@@ -2,9 +2,10 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { GithubAuthenticationCommand, GithubAuthenticationSnapshot } from "@octant/contracts";
 import type { GithubClient } from "@octant/client-runtime/github-client";
+import { writeHideAccountIdentities } from "../privacy/hideAccountIdentities";
 import { GitHubConnectionSettings } from "./GitHubConnectionSettings";
 
 const readySnapshot: GithubAuthenticationSnapshot = {
@@ -54,6 +55,8 @@ function makeClient(overrides: ClientOverrides = {}): GithubClient {
 }
 
 describe("GitHubConnectionSettings", () => {
+  afterEach(() => writeHideAccountIdentities(false));
+
   it("renders the compact account and per-capability state", async () => {
     render(<GitHubConnectionSettings client={makeClient()} />);
 
@@ -64,6 +67,19 @@ describe("GitHubConnectionSettings", () => {
     expect(screen.getByText("Pull requests")).toBeInTheDocument();
     expect(screen.getByText("Projects")).toBeInTheDocument();
     expect(screen.getByText("Grant read:project to enable Projects metadata.")).toBeInTheDocument();
+  });
+
+  it("hides the account login until it is revealed, and keeps it out of the page while masked", async () => {
+    const user = userEvent.setup();
+    writeHideAccountIdentities(true);
+    const { container } = render(<GitHubConnectionSettings client={makeClient()} />);
+    expect(await screen.findByText("Connected")).toBeVisible();
+    expect(screen.queryByText("octocat")).toBeNull();
+    expect(container.innerHTML).not.toContain("octocat");
+    await user.click(screen.getByRole("button", { name: "Reveal username" }));
+    expect(screen.getByText("octocat")).toBeVisible();
+    await user.tab();
+    expect(screen.queryByText("octocat")).toBeNull();
   });
 
   it("shows an honest transport failure and recovers through retry", async () => {

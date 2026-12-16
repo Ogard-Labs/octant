@@ -5,6 +5,7 @@ import { thisComputerName, useHostPlatform } from "../../platform";
 import { SettingRow } from "../../settings/primitives";
 import { getInjectedHostBridge, type ProviderDeviceSignInBridge } from "../../shell/hostBridge";
 import { DeviceCodeSignIn } from "../DeviceCodeSignIn";
+import { MaskedIdentity } from "../../privacy/MaskedIdentity";
 import { OctantAlert } from "../../ui/base/OctantAlert";
 import { OctantButton } from "../../ui/base/OctantButton";
 import { OctantInput } from "../../ui/base/OctantInput";
@@ -239,14 +240,15 @@ export function CloudEndpointSignIn(props: {
       {state.kind === "signed-in" && ended ? (
         <p role="status">
           The last check found the sign-in as{" "}
-          <span className="oct-meta--mono">{state.accountLabel}</span> no longer works. Sign out
-          removes what is left of it on this computer.
+          <MaskedIdentity className="oct-meta--mono" kind="account" value={state.accountLabel} /> no
+          longer works. Sign out removes what is left of it on this computer.
         </p>
       ) : null}
       {state.kind === "signed-in" && !ended ? (
         <>
           <p role="status">
-            Signed in as <span className="oct-meta--mono">{state.accountLabel}</span>
+            Signed in as{" "}
+            <MaskedIdentity className="oct-meta--mono" kind="account" value={state.accountLabel} />
           </p>
           <p className="provider-oauth-sign-in__consent">
             Sign out removes this computer's sign-in and asks your organization's portal to end the

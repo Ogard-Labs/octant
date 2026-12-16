@@ -17,6 +17,8 @@ import {
   Sparkles,
   type IconComponent,
 } from "../ui/icons";
+import { MaskedIdentity } from "../privacy/MaskedIdentity";
+import { spokenIdentity, useHideAccountIdentities } from "../privacy/hideAccountIdentities";
 import { UserAvatar } from "../profile/UserAvatar";
 import { ProviderGlyph } from "../providers/ProviderGlyph";
 import { OctantKbd } from "../ui/base/OctantKbd";
@@ -89,7 +91,9 @@ export const secondaryIcons: Record<SidebarAppMenuDescriptorId, IconComponent> =
  * refusing to open until a name exists would hide the very place a name is set.
  */
 export function SidebarProfile(props: SidebarProfileProps) {
+  const hideIdentities = useHideAccountIdentities();
   const label = profileLabel(props.profile);
+  const spoken = accountMenuSpokenName(label, hideIdentities);
   return (
     <div className="sidebar-foot sidebar-profile">
       <OctantMenuRoot>
@@ -99,11 +103,17 @@ export function SidebarProfile(props: SidebarProfileProps) {
           has reported the row as an unnamed button.
         */}
         <OctantMenuTrigger
-          aria-label={`Account menu, ${label}`}
+          aria-label={`Account menu, ${spoken}`}
           className="sidebar-item window-no-drag justify-start"
         >
-          <UserAvatar profile={props.profile} size={20} />
-          <span className="oct-nav-name sidebar-label">{label}</span>
+          <UserAvatar profile={accountFaceProfile(props.profile, hideIdentities)} size={20} />
+          <span className="oct-nav-name sidebar-label">
+            {label === "Set your name" ? (
+              label
+            ) : (
+              <MaskedIdentity interactive={false} kind="name" value={label} />
+            )}
+          </span>
           <ChevronUp aria-hidden="true" className="sidebar-profile__chevron" size={16} />
         </OctantMenuTrigger>
         <AccountMenuPopup {...props} side="top" />
@@ -128,7 +138,9 @@ export interface RailAccountProps extends SidebarProfileProps {
  */
 export function RailAccount(props: RailAccountProps) {
   const { usagePresentation = "ring", ...accountProps } = props;
+  const hideIdentities = useHideAccountIdentities();
   const label = profileLabel(props.profile);
+  const spoken = accountMenuSpokenName(label, hideIdentities);
   const usage = useAccountUsage();
   const line = usagePresentation === "ring" ? tightestUsageLine(usage) : undefined;
   const standingId = useId();
@@ -143,7 +155,7 @@ export function RailAccount(props: RailAccountProps) {
   };
   const trigger = (
     <OctantMenuTrigger
-      aria-label={`Account menu, ${label}`}
+      aria-label={`Account menu, ${spoken}`}
       className="sidebar-rail__button rail-account window-no-drag"
       onBlur={releaseCard}
       onPointerEnter={releaseCard}
@@ -152,7 +164,7 @@ export function RailAccount(props: RailAccountProps) {
     >
       <span aria-hidden="true" className="sidebar-rail__face rail-account__face">
         {line === undefined ? null : <RailUsage line={line} />}
-        <UserAvatar profile={props.profile} size={24} />
+        <UserAvatar profile={accountFaceProfile(props.profile, hideIdentities)} size={24} />
       </span>
     </OctantMenuTrigger>
   );
@@ -168,7 +180,12 @@ export function RailAccount(props: RailAccountProps) {
         }}
       >
         {line === undefined ? (
-          <OctantTooltip align="center" compact label={label} side="right">
+          <OctantTooltip
+            align="center"
+            compact
+            label={label === "Set your name" ? label : spoken}
+            side="right"
+          >
             {trigger}
           </OctantTooltip>
         ) : (
@@ -246,9 +263,27 @@ function profileLabel(profile: UserProfile): string {
   return name === "" ? "Set your name" : name;
 }
 
+/**
+ * Initials are the name, drawn. While identities are hidden the account face
+ * uses the person glyph instead, so the letters do not sit on screen next to
+ * a masked name. A photo the person imported is left: it is not an email,
+ * username or signed-in name. The profile editor still draws initials beside
+ * the fields they type.
+ */
+function accountFaceProfile(profile: UserProfile, hideIdentities: boolean): UserProfile {
+  if (!hideIdentities) return profile;
+  const { displayName: _hidden, ...rest } = profile;
+  return rest;
+}
+
+function accountMenuSpokenName(label: string, hideIdentities: boolean): string {
+  return label === "Set your name" ? label : spokenIdentity("name", label, hideIdentities);
+}
+
 function AccountMenuPopup(props: SidebarProfileProps & { readonly side: "top" | "right" }) {
   const openZen = props.onOpenZen;
   const usage = useAccountUsage();
+  const hideIdentities = useHideAccountIdentities();
   const openUsage = () => props.onOpenSettings({ section: "usage" });
   // The rail's one ring shows a single account, so the menu lists them all,
   // beside the rail and under a sidebar alike.
@@ -262,7 +297,15 @@ function AccountMenuPopup(props: SidebarProfileProps & { readonly side: "top" | 
             {/* The rail's face shows no name; the row under a sidebar does. */}
             <OctantMenuGroupLabel>
               <span className="truncate">
-                {props.side === "right" && name !== "" ? name : "Account"}
+                {props.side === "right" && name !== "" ? (
+                  hideIdentities ? (
+                    <MaskedIdentity kind="name" value={name} />
+                  ) : (
+                    name
+                  )
+                ) : (
+                  "Account"
+                )}
               </span>
             </OctantMenuGroupLabel>
             <ProfileAction

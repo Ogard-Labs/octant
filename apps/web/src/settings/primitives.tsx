@@ -126,6 +126,11 @@ export function useRevealedFocus(rowRef: RefObject<HTMLElement | null>, focused:
 export interface SettingRowProps {
   readonly settingId: string;
   readonly label: ReactNode;
+  /**
+   * Spoken name of the row when `label` is not plain text, so an identity
+   * drawn as a control does not become "[object Object] setting".
+   */
+  readonly accessibleLabel?: string;
   readonly badge?: ReactNode;
   readonly htmlFor?: string;
   readonly description?: ReactNode;
@@ -164,9 +169,16 @@ export interface SettingRowProps {
  * focused and scrolled into view so keyboard and screen-reader users land on
  * the exact destination.
  */
+function settingRowSpokenLabel(label: ReactNode, accessibleLabel: string | undefined): string {
+  if (accessibleLabel !== undefined) return accessibleLabel;
+  if (typeof label === "string" || typeof label === "number") return String(label);
+  return "Setting";
+}
+
 export function SettingRow({
   settingId,
   label,
+  accessibleLabel,
   badge,
   htmlFor,
   description,
@@ -180,12 +192,13 @@ export function SettingRow({
 }: SettingRowProps) {
   const rowRef = useRef<HTMLDivElement>(null);
   const pageScope = useContext(SettingsPageScope);
+  const spokenLabel = settingRowSpokenLabel(label, accessibleLabel);
 
   useRevealedFocus(rowRef, focused);
 
   return (
     <div
-      aria-label={`${label} setting`}
+      aria-label={`${spokenLabel} setting`}
       aria-describedby={
         // A hidden note named by id would still be read, so the default is
         // described only while it shows, once the value differs from it.
@@ -243,7 +256,7 @@ export function SettingRow({
           className="setrow-more"
           summary="More"
           summaryClassName="setrow-more__summary"
-          summaryProps={{ "aria-label": `More about ${label}` }}
+          summaryProps={{ "aria-label": `More about ${spokenLabel}` }}
         >
           <div className="setrow-more__body">{more}</div>
         </OctantCollapsible>

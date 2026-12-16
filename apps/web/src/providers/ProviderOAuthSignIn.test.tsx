@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { writeHideAccountIdentities } from "../privacy/hideAccountIdentities";
 import { ProviderOAuthSignIn, ProviderOAuthSignInPanel } from "./ProviderOAuthSignIn";
 import { runProviderOAuthCommand } from "./providerOAuthClient";
 
@@ -12,6 +13,8 @@ const handlers = () => ({
 });
 
 describe("provider sign-in", () => {
+  afterEach(() => writeHideAccountIdentities(false));
+
   it("carries the terms as one consent line under Sign in, so one click starts the sign-in", async () => {
     const user = userEvent.setup();
     const props = handlers();
@@ -71,6 +74,27 @@ describe("provider sign-in", () => {
     expect(screen.getByRole("button", { name: "Use an API key" })).toBeEnabled();
     await user.click(screen.getByRole("button", { name: "Sign out" }));
     expect(props.onSignOut).toHaveBeenCalledOnce();
+  });
+
+  it("hides the signed-in account until it is revealed, and keeps it out of the page while masked", async () => {
+    const user = userEvent.setup();
+    writeHideAccountIdentities(true);
+    const { container } = render(
+      <ProviderOAuthSignIn
+        {...handlers()}
+        accountLabel="ada@example.test"
+        state={{ kind: "signed-in", accountLabel: "ada@example.test" }}
+        termsRequired={false}
+        termsSummary="Terms"
+      />,
+    );
+    expect(screen.getByText(/Signed in as/)).toBeVisible();
+    expect(screen.queryByText("ada@example.test")).toBeNull();
+    expect(container.innerHTML).not.toContain("ada@example.test");
+    await user.click(screen.getByRole("button", { name: "Reveal account" }));
+    expect(screen.getByText("ada@example.test")).toBeVisible();
+    await user.tab();
+    expect(screen.queryByText("ada@example.test")).toBeNull();
   });
 
   it("asks to sign in again when the grant is expired and shows a refusal without a secret", () => {

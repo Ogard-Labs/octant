@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
+import { MaskedIdentity } from "../privacy/MaskedIdentity";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 
@@ -86,7 +87,12 @@ export function ProviderOAuthSignIn(props: ProviderOAuthSignInProps) {
       ) : null}
       {props.state.kind === "signed-in" ? (
         <p role="status">
-          Signed in as <span className="oct-meta--mono">{props.state.accountLabel}</span>
+          Signed in as{" "}
+          <MaskedIdentity
+            className="oct-meta--mono"
+            kind="account"
+            value={props.state.accountLabel}
+          />
         </p>
       ) : null}
       {props.state.kind === "signed-out" && props.state.notice !== undefined ? (
@@ -95,8 +101,12 @@ export function ProviderOAuthSignIn(props: ProviderOAuthSignInProps) {
       {props.state.kind === "not-revoked" ? (
         <p role="status">
           Couldn't reach the sign-in service to end the sign-in for{" "}
-          <span className="oct-meta--mono">{props.state.accountLabel}</span>, so it is still active.
-          Try again, or sign out on this computer only.
+          <MaskedIdentity
+            className="oct-meta--mono"
+            kind="account"
+            value={props.state.accountLabel}
+          />
+          , so it is still active. Try again, or sign out on this computer only.
         </p>
       ) : null}
       {props.state.kind === "expired" ? (

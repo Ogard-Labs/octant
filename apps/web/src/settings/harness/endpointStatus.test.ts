@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 import type { ProviderProbeFailure } from "../../providers/useProviderController";
 import {
   endpointModelCount,
+  endpointSignedInAccount,
   endpointStatus,
   endpointSubLine,
   endpointTakesKey,
@@ -311,6 +312,16 @@ describe("endpoint row state", () => {
     expect(
       endpointSubLine(gateway(), { kind: "signed-in", accountLabel: "someone@example.com" }, plan),
     ).toBe("Signed in as someone@example.com");
+    expect(
+      endpointSignedInAccount(
+        gateway(),
+        { kind: "signed-in", accountLabel: "someone@example.com" },
+        plan,
+      ),
+    ).toBe("someone@example.com");
+    expect(
+      endpointSignedInAccount(gateway(), { kind: "signed-out", termsRequired: false }, plan),
+    ).toBe(undefined);
   });
 
   it("counts shown models once some are hidden", () => {

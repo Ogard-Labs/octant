@@ -74,6 +74,7 @@ import { SliderField } from "../settings/SliderField";
 import { DefaultFolderSettings } from "../settings/DefaultFolderSettings";
 import { NextMessageSuggestionsSettings } from "../settings/NextMessageSuggestionsSettings";
 import { TurnSendSettings } from "../settings/TurnSendSettings";
+import { HideAccountIdentitiesSettings } from "../settings/HideAccountIdentitiesSettings";
 import { ComposerSendKeySettings } from "../settings/ComposerSendKeySettings";
 import { MarkdownAsYouTypeSettings } from "../settings/MarkdownAsYouTypeSettings";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
@@ -2600,6 +2601,9 @@ function GeneralSection({ focusedSetting, props }: SectionProps) {
               profile={props.settings.userProfile}
             />
           </SettingRow>
+          <HideAccountIdentitiesSettings
+            focused={focusedSetting === settingId("hide-account-identities")}
+          />
           <OctantInstructionsSettings
             client={props.octantInstructionsClient}
             focusedSetting={focusedSetting}
