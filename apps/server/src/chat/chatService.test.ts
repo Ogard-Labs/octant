@@ -366,6 +366,7 @@ function openFixture(options?: {
   readonly runtimeScratch?: ChatServiceOptions["runtimeScratch"];
   readonly toolRequest?: { readonly name: string; readonly inputJson: string };
   readonly responseFragments?: ReadonlyArray<string>;
+  readonly finishResponse?: Promise<void>;
   readonly verifyModelToolsOnFirstUse?: ChatServiceOptions["verifyModelToolsOnFirstUse"];
   readonly inputTransfer?: (directory: string) => Pick<ConversationInputTransfer, "prepare">;
   readonly accountSessionCarrier?: ChatServiceOptions["accountSessionCarrier"];
@@ -791,6 +792,8 @@ function openFixture(options?: {
             text,
           } as never);
         }
+        const finish = options?.finishResponse;
+        if (finish !== undefined) yield* Effect.promise(() => finish);
         yield* Queue.offer(queue, { kind: "completed", sessionId: input.sessionId } as never);
       }),
     interrupt: () => Effect.void,
@@ -13350,6 +13353,51 @@ function appendedCommits(append: {
 }
 
 describe("ChatService streamed delta batches", () => {
+  it.each([
+    { title: "makes the last words readable during a provider pause", fail: false },
+    { title: "keeps the last words when the timed write rolls back", fail: true },
+  ])("$title", async ({ fail }) => {
+    const finish = Promise.withResolvers<void>();
+    const { service, persistence } = openFixture({
+      responseFragments: ["First ", "and last."],
+      finishResponse: finish.promise,
+    });
+    const created = await service.execute({
+      kind: "create-chat-thread",
+      hostId: "local",
+      title: "Paused reply",
+    });
+    if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
+    const append = vi.spyOn(persistence.journal, "append");
+    if (fail) {
+      persistence.connection.exec(`
+        CREATE TRIGGER refuse_timed_write BEFORE INSERT ON event_journal
+        WHEN NEW.event_name = 'chat.attempt-response-appended@1'
+        BEGIN SELECT RAISE(ABORT, 'fixture write failure'); END;
+      `);
+    }
+    const sent = service.execute({
+      kind: "send-chat-turn",
+      threadId: created.thread.id,
+      expectedVersion: created.thread.version,
+      prompt: "Hello",
+    });
+    const read = () => service.read(created.thread.id);
+    try {
+      await until(() => appendedCommits(append).length === 1);
+      expect(read().turns[0]?.attempts[0]?.outcome).toBe("streaming");
+      expect(read().turns[0]?.attempts[0]?.responseRefs).toHaveLength(fail ? 1 : 2);
+      expect(read().contents.some((content) => content.body === "and last.")).toBe(!fail);
+    } finally {
+      if (fail) persistence.connection.exec("DROP TRIGGER refuse_timed_write");
+      finish.resolve();
+      await sent;
+    }
+    await until(() => read().turns[0]?.attempts[0]?.outcome === "completed");
+    expect(read().turns[0]?.attempts[0]?.responseRefs).toHaveLength(2);
+    expect(read().contents.map((content) => content.body)).toContain("and last.");
+  });
+
   it("folds a reply's streamed deltas into the burst's journal commits, ahead of the attempt's own event", async () => {
     const deltas = ["one ", "two ", "three ", "four ", "five ", "six."];
     // The fixture's clock never advances, so the whole reply is one burst and

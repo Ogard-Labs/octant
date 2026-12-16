@@ -87,7 +87,7 @@ it("reveals whole words where it can", () => {
   }
 });
 
-it("drains the rest within 100 ms when the stream ends", () => {
+it("shows the complete answer as soon as the stream ends and cancels pending steps", () => {
   const body = "x " + words(60);
   const view = renderHook((props) => useEvenReveal(props.body, props.streaming), {
     initialProps: { body: "x ", streaming: true },
@@ -96,8 +96,8 @@ it("drains the rest within 100 ms when the stream ends", () => {
   advance(32);
   expect(view.result.current.length).toBeLessThan(body.length);
   view.rerender({ body, streaming: false });
-  advance(100);
   expect(view.result.current).toBe(body);
+  expect(vi.getTimerCount()).toBe(0);
 });
 
 it("skips ahead when it falls far behind", () => {
@@ -106,10 +106,7 @@ it("skips ahead when it falls far behind", () => {
     initialProps: { body: "x " },
   });
   view.rerender({ body });
-  // A long answer steps every 100 ms.
-  advance(120);
-  // Pacing alone would have revealed a few dozen characters by now.
-  expect(view.result.current.length).toBeGreaterThan(body.length - 200);
+  expect(view.result.current).toBe(body);
 });
 
 it("shows a replacement or shrunk text immediately", () => {
@@ -174,11 +171,11 @@ it("holds a long answer to its update interval while streaming", () => {
     advance(16);
     seen.push(view.result.current.length);
   }
-  // At most one publish per 100 ms across the 320 ms advanced.
+  // At most one publish per 80 ms across the 320 ms advanced.
   expect(new Set(seen).size).toBeLessThanOrEqual(5);
 });
 
-it("paces a modest burst after a long pause instead of jumping", () => {
+it("paces a burst after a long pause and shows it all within a tenth of a second", () => {
   const view = renderHook((props) => useEvenReveal(props.body, true), {
     initialProps: { body: "start of the answer " },
   });
@@ -186,20 +183,37 @@ it("paces a modest burst after a long pause instead of jumping", () => {
   const body = "start of the answer " + "abcd efgh ijkl mnop";
   view.rerender({ body });
   advance(32);
+  expect(view.result.current.length).toBeGreaterThan("start of the answer ".length);
   expect(view.result.current.length).toBeLessThan(body.length);
-  advance(1_000);
+  advance(68);
   expect(view.result.current).toBe(body);
 });
 
-it("shows the finished answer on a timer when frames do not run", () => {
+it("keeps up when the provider sends a new burst before the old one is fully visible", () => {
+  let body = "start ";
+  const view = renderHook((props) => useEvenReveal(props.body, true), {
+    initialProps: { body },
+  });
+  advance(2_000);
+  for (let burst = 0; burst < 20; burst += 1) {
+    const previous = body;
+    body += "abcdefghijklmno";
+    view.rerender({ body });
+    advance(50);
+    expect(view.result.current.startsWith(previous)).toBe(true);
+  }
+  advance(50);
+  expect(view.result.current).toBe(body);
+});
+
+it("shows the finished answer even when frames do not run", () => {
   const body = "x " + words(60);
   const view = renderHook((props) => useEvenReveal(props.body, props.streaming), {
     initialProps: { body: "x ", streaming: true },
   });
-  view.rerender({ body, streaming: true });
   vi.stubGlobal("requestAnimationFrame", () => 0);
+  view.rerender({ body, streaming: true });
   view.rerender({ body, streaming: false });
-  advance(200);
   expect(view.result.current).toBe(body);
 });
 

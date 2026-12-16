@@ -55,6 +55,7 @@ import {
 import type { CodeLineNotesSendResult } from "./CodeLineNotes";
 import { prependEarlierTurns } from "@octant/domain";
 import { waitForReconnect } from "../lib/waitForReconnect";
+import { replyBeatDelay } from "../transcript/replyBeat";
 import {
   decodeCodeOperationId,
   decodeProviderSessionId,
@@ -342,16 +343,17 @@ const POLLED_THREAD_EVENTS_IDLE_MAX_MS = 3_000;
  * beats, not per chunk: every commit re-renders the workspace, and a reply's
  * chunks arrive far faster than a frame paints. The accumulated text stays
  * current in the stream loop, so the beat only decides when the state next
- * sees it. A reply's first text commits at once (`schedule(true)`), so the
- * person sees words start as soon as they arrive; only what follows waits.
- * `flush` commits what arrived on an exit, `settle` drops a beat whose truth a
- * reload supersedes.
+ * sees it. The first text commits at once (`schedule(true)`). Later bursts
+ * wait only for any time left on the beat. `flush` commits on exit.
  */
-const STREAM_REPLY_BEAT_MS = 50;
-
 function createReplyBeat(commit: () => void) {
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let lastCommit: number | undefined;
   let settled = false;
+  const publish = () => {
+    lastCommit = performance.now();
+    commit();
+  };
   const clear = () => {
     if (timer !== undefined) {
       clearTimeout(timer);
@@ -363,17 +365,18 @@ function createReplyBeat(commit: () => void) {
       if (settled) return;
       if (now) {
         clear();
-        commit();
+        publish();
       } else if (timer === undefined) {
         timer = setTimeout(() => {
           timer = undefined;
-          commit();
-        }, STREAM_REPLY_BEAT_MS);
+          publish();
+        }, replyBeatDelay(lastCommit));
       }
     },
     /** Re-arms a flushed beat: a replayed stream commits on beats again. */
     reset: () => {
       settled = false;
+      lastCommit = undefined;
     },
     flush: () => {
       if (settled) return;
@@ -2218,6 +2221,9 @@ export function useCodeController(options: CodeControllerOptions) {
                       return;
                     }
                   }
+                  // As for a turn sent here, continue straight into the
+                  // next replay page when the host returned frames.
+                  if (received > 0) continue;
                 } catch (error) {
                   // A gap means later deltas have no trustworthy base. Reload
                   // the durable conversation before replaying the operation
