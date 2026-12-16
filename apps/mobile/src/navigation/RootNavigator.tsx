@@ -87,6 +87,7 @@ import {
   sidebarOverlaysStage,
 } from "./columns";
 import { GoToAnything, GoToAnythingProvider, useOpenGoTo } from "./GoToAnything";
+import { PhoneContinuationNotice } from "./PhoneContinuationNotice";
 import {
   padFromPhone,
   padPagesOnScreen,
@@ -141,6 +142,7 @@ const PadStage = createNativeStackNavigator<PadStageParams>();
 interface PadOpenThread {
   readonly row: MobileInboxRow;
   readonly focusTurnId?: string | undefined;
+  readonly focusDiff?: MobileStackParams["thread"]["focusDiff"];
   readonly focusNonce: number;
 }
 
@@ -197,6 +199,7 @@ function PadOpenThreadView(props: {
   return (
     <ThreadScreen
       focusNonce={focusNonce}
+      focusDiff={props.open.focusDiff}
       focusTurnId={focusTurnId}
       inspectorHost={props.inspectorHost}
       key={threadKey(row)}
@@ -518,6 +521,7 @@ function ThreadRoute({ navigation, route }: ScreenProps<"thread">) {
   return (
     <ThreadScreen
       key={`${row.hostId}:${row.mode}:${row.threadId}`}
+      focusDiff={route.params.focusDiff}
       focusTurnId={route.params.focusTurnId}
       decisionReview={
         review && step
@@ -1254,13 +1258,17 @@ export function RootNavigator(props: RootNavigatorProps) {
     [popStageToRoot],
   );
   const openPadThread = useCallback(
-    (row: MobileInboxRow, focusTurnId?: string) => {
+    (
+      row: MobileInboxRow,
+      focusTurnId?: string,
+      focusDiff?: MobileStackParams["thread"]["focusDiff"],
+    ) => {
       padThreadNonce.current += 1;
       // The thread beside, opened again, moves over to be the main one.
       setPadBeside((beside) =>
         beside !== undefined && threadKey(beside.row) === threadKey(row) ? undefined : beside,
       );
-      setPadThread({ row, focusTurnId, focusNonce: padThreadNonce.current });
+      setPadThread({ row, focusTurnId, focusDiff, focusNonce: padThreadNonce.current });
       setPadPlace((current) => (current === "inbox" ? "inbox" : "threads"));
       popStageToRoot();
     },
@@ -1333,6 +1341,7 @@ export function RootNavigator(props: RootNavigatorProps) {
         setPadThread({
           row: carriedRow,
           focusTurnId: pad.thread.focusTurnId,
+          focusDiff: pad.thread.focusDiff,
           focusNonce: padThreadNonce.current,
         });
       } else {
@@ -1395,8 +1404,16 @@ export function RootNavigator(props: RootNavigatorProps) {
       }),
     [],
   );
-  const { environment, inboxHostFilter, hosts, hostsLoaded, hostsError, transport } =
-    useMobileSession();
+  const {
+    environment,
+    inboxHostFilter,
+    hosts,
+    hostsLoaded,
+    hostsError,
+    health,
+    transport,
+    transports,
+  } = useMobileSession();
   const previousTodoHostId = useRef(transport?.hostId);
   const previousTodoHostIdValue = previousTodoHostId.current;
   const todoHostId =
@@ -1604,6 +1621,35 @@ export function RootNavigator(props: RootNavigatorProps) {
           <LinkNotice onDismiss={() => setLinkNotice(undefined)} text={linkNotice} />
         </SafeAreaView>
       )}
+      {ready &&
+        hostsLoaded &&
+        !hostsError &&
+        environment.kind === "live" &&
+        transports.map((connection) => {
+          const computer = hosts.find((host) => host.hostId === connection.hostId);
+          if (
+            !computer ||
+            !health.some((item) => item.hostId === connection.hostId && item.kind === "ready")
+          )
+            return null;
+          return (
+            <PhoneContinuationNotice
+              key={connection.hostId}
+              transport={connection}
+              computer={computer.label}
+              onUnavailable={() =>
+                setLinkNotice("This location is no longer available. Try again from your computer.")
+              }
+              onOpen={(params) => {
+                if (wide) openPadThread(params.row, params.focusTurnId, params.focusDiff);
+                else if (navigation.isReady())
+                  navigation.navigate("threads", {
+                    state: { routes: [{ name: "threadsRoot" }, { name: "thread", params }] },
+                  });
+              }}
+            />
+          );
+        })}
       <ShellContext.Provider value={shell}>
         <SyncedThreadsProvider>
           <UsageWidgetSyncBridge />

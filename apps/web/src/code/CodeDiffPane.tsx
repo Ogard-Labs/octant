@@ -1,3 +1,4 @@
+import { PhoneContinuationContext } from "../continuity/PhoneContinuation";
 import { useCodeReviewLineAttribution } from "./CodeReviewLineAttribution";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { checkoutUnreadableReason } from "./checkoutUnreadableReason";
@@ -32,7 +33,7 @@ import {
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
-import { Ellipsis, Info, ListChecks, RefreshCw } from "../ui/icons";
+import { Ellipsis, Info, ListChecks, RefreshCw, Smartphone } from "../ui/icons";
 import { OctantIconButton } from "../ui/base/OctantButton";
 import {
   OctantMenuPopup,
@@ -105,6 +106,7 @@ export interface CodeDiffPaneProps {
   readonly createGitOperationId?: () => CodeGitOperationId;
   readonly createOperationId?: () => CodeOperationId;
   readonly diff: CodeDiffProjection;
+  readonly offerOnPhone?: boolean;
   /**
    * The thread's posture. Discarding is offered only when the thread may
    * mutate the checkout at all, and only through the same approval the host
@@ -472,6 +474,33 @@ function AvailableDiff(
         : undefined,
     workingTree: props.diff.state === "available" && props.staleNotice === undefined,
   });
+  const offer = useContext(PhoneContinuationContext);
+  function fileControls(file: ParsedDiffFile) {
+    return (
+      <>
+        {props.offerOnPhone &&
+          props.diff.state === "available" &&
+          !props.staleNotice &&
+          !file.binary &&
+          !file.nonUtf8Path &&
+          offer && (
+            <OctantIconButton
+              label={"Continue on phone — " + file.path}
+              onClick={() =>
+                offer({
+                  mode: "code",
+                  threadId: String(props.diff.threadId),
+                  diff: { checkoutId: String(props.diff.checkoutId), path: file.path },
+                })
+              }
+            >
+              <Smartphone aria-hidden="true" size={16} />
+            </OctantIconButton>
+          )}
+        {attribution.control(file)}
+      </>
+    );
+  }
   const selectedAttribution = useMemo(
     () =>
       selected === undefined ||
@@ -832,7 +861,7 @@ function AvailableDiff(
           >
             <UnifiedDiffList
               files={displayFiles}
-              renderFileAttribution={attribution.control}
+              renderFileAttribution={fileControls}
               renderAttributionLegend={attribution.legend}
               {...(attribution.marks === undefined || attribution.fileId === undefined
                 ? {}
@@ -893,7 +922,7 @@ function AvailableDiff(
               <h2 title={selected.path} aria-label={selected.path}>
                 <DiffPath path={selected.path} />
               </h2>
-              {attribution.control(selected)}
+              {fileControls(selected)}
               {props.diff.state === "available" &&
               providerReadsAvailable &&
               selected.nonUtf8Path !== true ? (

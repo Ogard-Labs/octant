@@ -14,6 +14,7 @@ import type { RemoteAccessAdministrationBridge } from "../shell/hostBridge";
 import { providerModelLabel } from "../providers/providerModelLabel";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
+import { PhoneContinuationContext } from "./PhoneContinuation";
 import { continuationLink } from "./continuationLink";
 import "../styles/conversation-inputs.css";
 
@@ -42,6 +43,7 @@ export function ContinueElsewhere(props: {
   readonly onProviderChange: (selection: ModelPickerSelection) => void | Promise<void>;
 }) {
   const screen = useContext(ContinuityScreenContext);
+  const continueOnPhone = useContext(PhoneContinuationContext);
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string>();
@@ -125,6 +127,15 @@ export function ContinueElsewhere(props: {
           <span className="thread-info__value">Text only</span>
         ) : null}
       </OctantButton>
+      {continueOnPhone && (
+        <OctantButton
+          variant="ghost"
+          size="sm"
+          onClick={() => continueOnPhone({ mode: props.mode, threadId: props.threadId })}
+        >
+          Continue on phone…
+        </OctantButton>
+      )}
       <OctantDialog
         label="Continue elsewhere"
         labelledBy={titleId}

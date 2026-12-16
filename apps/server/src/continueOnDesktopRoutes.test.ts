@@ -33,28 +33,143 @@ function setup() {
   const session = new AbortController();
   const resolve = vi.fn(async (): Promise<{ title: string } | undefined> => ({ title: "Build" }));
   const changed = vi.fn();
-  const routes = createContinueOnDesktopRoutes({ windowAuthorityStore: store, resolve, changed });
-  async function post(body: unknown, principal: ClientPrincipal | undefined, window = false) {
-    const request = new Request(path + (window ? "/window" : ""), {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        ...(principal === undefined ? { "x-octant-window-capability": capability } : {}),
+  const phones = vi.fn(() => [
+    {
+      device_id: device.deviceId,
+      host_id: device.hostId,
+      credential_generation: 1,
+      device_label: "Phone",
+    },
+  ]);
+  const routes = createContinueOnDesktopRoutes({
+    windowAuthorityStore: store,
+    resolve,
+    changed,
+    phones,
+  });
+  async function post(
+    body: unknown,
+    principal: ClientPrincipal | undefined,
+    window = false,
+    phone = false,
+  ) {
+    const request = new Request(
+      phone ? path.replace("desktop", "phone") : path + (window ? "/window" : ""),
+      {
+        method: body === undefined ? "GET" : "POST",
+        headers: {
+          "content-type": "application/json",
+          ...(principal === undefined ? { "x-octant-window-capability": capability } : {}),
+        },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       },
-      body: JSON.stringify(body),
-    });
+    );
     if (principal !== undefined)
       bindPrincipalRouteContext(request, {
         principal,
-        scopeId: decodeWindowId(device.deviceId),
+        scopeId: decodeWindowId(
+          principal.kind === "remote-device" ? principal.deviceId : device.deviceId,
+        ),
         abortSignal: session.signal,
       });
     const response = await routes(request);
     if (response === undefined) throw Error("No route");
     return response;
   }
-  return { post, session, resolve, changed, take: () => post({ kind: "take" }, undefined, true) };
+  return {
+    post,
+    session,
+    resolve,
+    changed,
+    phones,
+    take: () => post({ kind: "take" }, undefined, true),
+    window: (body: unknown) => post(body, undefined, true),
+    phone: (body?: unknown, principal: ClientPrincipal = device) =>
+      post(body, principal, false, true),
+  };
 }
+
+describe("Continue on phone", () => {
+  const send = { kind: "offer", deviceId: device.deviceId, target };
+  it("offers a location only to the chosen pairing and opens it once after checking it again", async () => {
+    const f = setup();
+    expect(await (await f.window({ kind: "phones" })).json()).toEqual([]);
+    expect((await f.window(send)).status).toBe(404);
+    expect((await f.phone()).status).toBe(204);
+    expect(await (await f.window({ kind: "phones" })).json()).toEqual([
+      { deviceId: device.deviceId, name: "Phone" },
+    ]);
+    expect(await (await f.window(send)).json()).toEqual({ status: "offered" });
+    const offer = await (await f.phone()).json();
+    expect(offer).toEqual({ requestId: expect.any(String), destination: "diff", title: "Build" });
+    const open = { kind: "open", requestId: offer.requestId };
+    for (const other of [
+      { ...device, deviceId: Schema.decodeUnknownSync(DeviceId)(randomUUID()) },
+      { ...device, hostId: Schema.decodeUnknownSync(StableHostId)(randomUUID()) },
+      { ...device, credentialGeneration: 2 },
+    ]) {
+      expect((await f.phone(undefined, other)).status).not.toBe(200);
+      expect((await f.phone(open, other)).status).not.toBe(200);
+    }
+    expect(await (await f.phone(open)).json()).toEqual({ target, title: "Build" });
+    expect(f.resolve).toHaveBeenLastCalledWith(device.deviceId, target, "phone");
+    expect((await f.phone(open)).status).toBe(404);
+    expect((await f.phone()).status).toBe(204);
+  });
+  it("rejects remote senders, restricted receivers, and anything beyond a location", async () => {
+    const f = setup();
+    expect((await f.post(send, device, true)).status).toBe(403);
+    await f.phone();
+    await f.window(send);
+    f.resolve.mockClear();
+    expect((await f.phone(send)).status).toBe(400);
+    for (const principal of [
+      { ...device, accessLevel: "read-only" as const },
+      { ...device, accessLevel: "approve-and-steer" as const },
+      { ...device, admittedBy: "hub-roster" as const },
+      { ...device, origin: AGENT_ACCESS_ORIGIN },
+    ])
+      expect((await f.phone(undefined, principal)).status).toBe(403);
+    expect((await f.window({ ...send, target: { ...target, draft: "secret" } })).status).toBe(400);
+    expect((await f.window({ ...send, hostId: device.hostId })).status).toBe(400);
+    expect((await f.window({ ...send, deviceId: randomUUID() })).status).toBe(404);
+    expect(f.resolve).not.toHaveBeenCalled();
+  });
+  it("drops dismissed, superseded, stale and disconnected offers", async () => {
+    const f = setup();
+    await f.phone();
+    async function offer() {
+      expect((await f.window(send)).status).toBe(200);
+      return { kind: "open", requestId: (await (await f.phone()).json()).requestId };
+    }
+    const first = await offer();
+    const second = await offer();
+    expect((await f.phone(first)).status).toBe(404);
+    expect((await f.phone({ ...second, kind: "dismiss" })).status).toBe(204);
+    expect((await f.phone(second)).status).toBe(404);
+    const stale = await offer();
+    f.resolve.mockResolvedValueOnce(undefined);
+    expect((await f.phone(stale)).status).toBe(404);
+    const revoked = await offer();
+    f.phones.mockReturnValue([]);
+    expect((await f.phone(revoked)).status).not.toBe(200);
+    expect((await f.window(send)).status).toBe(404);
+  });
+  it("expires a waiting offer after one minute even if the phone was locked", async () => {
+    vi.useFakeTimers();
+    try {
+      const f = setup();
+      await f.phone();
+      await f.window(send);
+      const offer = await (await f.phone()).json();
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect((await f.phone()).status).toBe(204);
+      expect((await f.phone({ kind: "open", requestId: offer.requestId })).status).toBe(404);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
 
 describe("Continue on desktop", () => {
   it("offers the exact checkout file once and checks again before a local window opens it", async () => {
@@ -68,7 +183,7 @@ describe("Continue on desktop", () => {
     const open = { kind: "open", requestId: offer.requestId };
     expect(await (await f.post(open, undefined, true)).json()).toEqual({ target, title: "Build" });
     expect((await f.post(open, undefined, true)).status).toBe(404);
-    expect(f.resolve).toHaveBeenCalledWith(expect.any(String), target);
+    expect(f.resolve).toHaveBeenCalledWith(expect.any(String), target, "desktop");
   });
   it("only accepts a directly paired Full device, a strict target and a local receiver", async () => {
     const f = setup();

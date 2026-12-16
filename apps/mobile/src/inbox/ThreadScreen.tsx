@@ -127,6 +127,7 @@ import { FloatingComposer } from "../ui/FloatingComposer";
 import { usageLimitWait } from "../ui/turnTime";
 import { SubagentsPill, SubagentsSheet } from "../agents/SubagentsSheet";
 import { useThreadSubagents } from "../agents/useThreadSubagents";
+import type { MobileDiffFocus } from "../navigation/routes";
 import type { MobileThreadPaneId } from "../panes/threadPanesPresentation";
 import { ThreadPanesContent, ThreadPanesSheet, type ThreadTool } from "../panes/ThreadPanesSheet";
 import { listMobileThreadTools } from "../panes/threadPanesPresentation";
@@ -227,6 +228,7 @@ export interface ThreadScreenProps {
   readonly onOpenPullRequest?: ((params: MobilePullRequestRouteParams) => void) | undefined;
   /** A turn a message search matched; the thread opens scrolled to it. */
   readonly focusTurnId?: string | undefined;
+  readonly focusDiff?: MobileDiffFocus | undefined;
   /** Incremented on each tap in a column so tapping the same hit or row again still scrolls. */
   readonly focusNonce?: number | undefined;
   /** When inside a wide split host, thread panes render in its inspector column. */
@@ -373,11 +375,13 @@ export function ThreadScreen(props: ThreadScreenProps) {
   // does not have room for an inline inspector column and uses the sheet instead.
   const usesInspectorColumn =
     showsInspectorColumn(windowWidth) && props.stageBar?.onCloseBeside === undefined;
+  const [reviewFocus, setReviewFocus] = useState<MobileDiffFocus>();
   const [localPanesOpen, setLocalPanesOpen] = useState(false);
   const inspectorHost = props.inspectorHost;
   const panesOpen = inspectorHost !== undefined ? inspectorHost.open : localPanesOpen;
   const setPanesOpen = useCallback(
     (next: boolean) => {
+      if (!next) setReviewFocus(undefined);
       setLocalPanesOpen(next);
       inspectorHost?.setOpen(next);
     },
@@ -1579,6 +1583,26 @@ export function ThreadScreen(props: ThreadScreenProps) {
     setViewFloating(false);
     setSurface("chat");
   }, [props.focusNonce, props.focusTurnId]);
+  const openedDiff = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    const diff = props.focusDiff;
+    if (
+      !diff ||
+      openedDiff.current === diff.requestId ||
+      props.onScreen === false ||
+      !code.thread ||
+      mode !== "code" ||
+      String(code.thread.id) !== threadId
+    )
+      return;
+    openedDiff.current = diff.requestId;
+    if (String(code.thread.checkoutId) !== String(diff.checkoutId)) {
+      setError("The checkout changed. This diff is no longer available.");
+      return;
+    }
+    setReviewFocus(diff);
+    openPanes("review");
+  }, [code.thread, mode, threadId, openPanes, props.focusDiff, props.onScreen]);
   // The thread on screen is named to the push module, so a completion about it
   // is listed without a banner; an approval about it still shows one.
   const openThreadId = selected?.threadId;
@@ -2067,6 +2091,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
           />
         </View>
         <ThreadPanesContent
+          focusDiff={reviewFocus}
           onContinueOnDesktop={continueOnDesktop}
           activePane={activePane}
           codeThread={selected.mode === "code" ? code.thread : undefined}
@@ -2119,6 +2144,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
     code.thread,
     colors,
     continueOnDesktop,
+    reviewFocus,
     initialPane,
     inspectorHost,
     offlineDemo,
@@ -3723,6 +3749,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
         </BottomSheet>
         {offlineDemo || transport === undefined || usesInspectorColumn ? null : (
           <ThreadPanesSheet
+            focusDiff={reviewFocus}
             onContinueOnDesktop={continueOnDesktop}
             activePane={activePane}
             codeThread={selected.mode === "code" ? code.thread : undefined}

@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it, vi } from "vitest";
+import { PhoneContinuationProvider } from "../continuity/PhoneContinuation";
 import { TurnTime } from "./TurnHeader";
 import { copyText, TurnActionMenu } from "./TurnActionMenu";
 
@@ -22,6 +23,45 @@ function menu(onAction = vi.fn()) {
 }
 
 describe("the turn action menu", () => {
+  it("offers just this turn only after a phone is chosen", async () => {
+    const user = userEvent.setup();
+    const target = {
+      mode: "work" as const,
+      threadId: "11111111-1111-4111-8111-111111111111",
+      turnId: "22222222-2222-4222-8222-222222222222",
+    };
+    const deviceId = "33333333-3333-4333-8333-333333333333";
+    const fetch = vi
+      .fn<typeof globalThis.fetch>()
+      .mockResolvedValueOnce(
+        Response.json([
+          { deviceId, name: "My phone" },
+          { deviceId: target.threadId, name: "Tablet" },
+        ]),
+      )
+      .mockResolvedValueOnce(Response.json({ status: "offered" }));
+    render(
+      <PhoneContinuationProvider
+        port={{ baseUrl: "http://127.0.0.1", windowCapability: "window", fetch }}
+      >
+        <TurnActionMenu actions={actions} onAction={vi.fn()} location={target}>
+          <p>This stays here.</p>
+        </TurnActionMenu>
+      </PhoneContinuationProvider>,
+    );
+    await user.click(screen.getByRole("button", { name: "More actions" }));
+    await user.click(await screen.findByRole("menuitem", { name: /Continue on phone/ }));
+    const choice = await screen.findByRole("button", { name: "My phone" });
+    expect(fetch).toHaveBeenCalledOnce();
+    await user.click(choice);
+    expect(await screen.findByText(/Open Octant on My phone/)).toBeVisible();
+    expect(JSON.parse(String(fetch.mock.calls[1]?.[1]?.body))).toEqual({
+      kind: "offer",
+      deviceId,
+      target,
+    });
+  });
+
   it("keeps secondary actions in one More actions control instead of as permanent text", () => {
     menu();
 

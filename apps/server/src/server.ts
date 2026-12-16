@@ -102,6 +102,7 @@ import { readActiveChatTurnIds, readChatAttempt } from "./persistence/chatProjec
 import { startPlannerStatisticsRefresh } from "./persistence/plannerStatistics";
 import { makeClaudeLibraryPublishes } from "./claudeLibraryPublishes";
 import { assertReadableChatThread } from "./chat/chatService";
+import { readFullDirectDevices } from "./persistence/remoteAccessProjection";
 import { createContinueOnDesktopRoutes } from "./continueOnDesktopRoutes";
 import { createThreadReadAuthority } from "./threadReadAuthority";
 import { createThreadNextMessagesRoutes } from "./followUps/threadNextMessagesRoutes";
@@ -3685,9 +3686,10 @@ export function startOctantServer(
       },
     });
     const continueOnDesktopRoutes = createContinueOnDesktopRoutes({
+      phones: () => readFullDirectDevices(persistence.connection),
       windowAuthorityStore,
       changed: () => machineChangeFeed.publish(["change-notices"]),
-      resolve: async (scope, target) => {
+      resolve: async (scope, target, destination) => {
         const { mode, threadId, turnId, diff } = target;
         if (mode === "chat") {
           const thread = assertReadableChatThread(persistence, decodeChatThreadId(threadId));
@@ -3715,6 +3717,20 @@ export function startOctantServer(
         }
         const { thread } = await routeCodeService.read(scope, decodeCodeThreadId(threadId));
         if (diff && String(thread.checkoutId) !== String(diff.checkoutId)) return undefined;
+        if (destination === "phone" && diff) {
+          const checkout = persistence.readCodeCheckout(thread.checkoutId);
+          if (checkout?.availability !== "available" || checkout.kind === "remote-root")
+            return undefined;
+          const root = await roots.resolve(scope, thread, checkout, diff.path);
+          if (!root) return undefined;
+          const observed = await gitObservationPort.observe(root.rootPath);
+          if (
+            observed.status !== "ready" ||
+            !observed.changedPaths.includes(diff.path) ||
+            root.current?.() === false
+          )
+            return undefined;
+        }
         if (turnId !== undefined) {
           const read = await routeCodeService.conversationWindow?.(scope, thread.id, {
             through: decodeCodeOperationId(turnId),

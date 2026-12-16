@@ -164,6 +164,7 @@ vi.mock("../inbox/ThreadScreen", async () => {
     await vi.importActual<typeof import("./StageHeaderBar")>("./StageHeaderBar");
   return {
     ThreadScreen: (props: {
+      readonly focusTurnId?: string;
       readonly selected?: MobileInboxRow;
       readonly decisionReview?: import("../inbox/NextThreadBar").DecisionReviewControl | undefined;
       readonly stageBar?: import("./StageHeaderBar").StageBarControls;
@@ -187,7 +188,15 @@ vi.mock("../inbox/ThreadScreen", async () => {
                 },
               ],
             }),
-        createElement("div", { "data-testid": "thread" }, props.selected?.threadId),
+        createElement(
+          "div",
+          {
+            "data-testid": "thread",
+            "data-turn": props.focusTurnId,
+            "data-host": props.selected?.hostId,
+          },
+          props.selected?.threadId,
+        ),
         props.decisionReview && createElement(DecisionReviewBar, props.decisionReview),
       ),
   };
@@ -976,6 +985,43 @@ describe("the phone's navigation", () => {
     expect(seen("mobile-link-notice")?.textContent).toContain("waiting");
     expect(seen("thread")).toBeUndefined();
   });
+
+  it.each(["open", "dismiss"])(
+    "waits for %s before answering an offer from the paired computer",
+    async (kind) => {
+      const requestId = "33333333-3333-4333-8333-333333333333";
+      const target = { mode: "work", threadId: laptop, turnId: studio };
+      const answers: unknown[] = [];
+      const paired: MobileRemoteTransport = {
+        hostId: studio,
+        authenticatedFetch: async (input) => {
+          if (input.path !== "/api/threads/continue-on-phone") return Response.json({});
+          if (input.method === "GET")
+            return Response.json({ requestId, destination: "turn", title: "Review" });
+          answers.push(JSON.parse(String(input.body)));
+          return Response.json({ title: "Review", target });
+        },
+      };
+      context.session = {
+        ...session,
+        health: [{ hostId: studio, kind: "ready" }],
+        transports: [paired],
+        transportForHost: () => paired,
+      };
+      await render();
+      expect(seen("mobile-phone-continuation")?.textContent).toContain("Studio");
+      expect(answers).toEqual([]);
+      expect(seen("thread")).toBeUndefined();
+      await press("mobile-phone-continuation-" + kind);
+      expect(answers).toEqual([{ kind, requestId }]);
+      expect(seen("mobile-phone-continuation")).toBeUndefined();
+      if (kind === "open") {
+        expect(seen("thread")?.textContent).toBe(laptop);
+        expect(seen("thread")?.dataset.host).toBe(studio);
+        expect(seen("thread")?.dataset.turn).toBe(studio);
+      } else expect(seen("thread")).toBeUndefined();
+    },
+  );
 
   it("opens a tapped thread notification on that thread, and Back returns to its list", async () => {
     const consumed = vi.fn();
