@@ -311,7 +311,10 @@ export function createRemotePairingClient(
         hostId: input.hostHello.hostId,
       });
     } catch {
-      throw new RemotePairingFailure("unavailable", "This browser could not create a device key.");
+      throw new RemotePairingFailure(
+        "unavailable",
+        "Octant could not create or save a device key.",
+      );
     }
 
     let publicKeyPem: string;
@@ -321,10 +324,7 @@ export function createRemotePairingClient(
       fingerprint = await publicKeyFingerprint(keyPair.publicKey);
     } catch {
       await deviceKeyStore.remove(keyId).catch(() => undefined);
-      throw new RemotePairingFailure(
-        "unavailable",
-        "This browser could not export the device key.",
-      );
+      throw new RemotePairingFailure("unavailable", "Octant could not export the device key.");
     }
 
     const requestBody = {
@@ -430,7 +430,7 @@ export function createRemotePairingClient(
       if (keyPair === undefined) {
         return failedStatus(
           "unavailable",
-          "This browser lost its approved device key; pair it again.",
+          "Octant could not find the approved device key. Pair this device again.",
         );
       }
       try {
@@ -444,7 +444,7 @@ export function createRemotePairingClient(
       } catch {
         return failedStatus(
           "unavailable",
-          "This browser could not save the approved device; retry to finish pairing.",
+          "Octant could not save the device approval. Retry to finish pairing.",
           true,
         );
       }
