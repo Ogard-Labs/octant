@@ -159,8 +159,8 @@ export function verifyStoreBackup(input: BackupCommonInput & { readonly backupPa
 
 /**
  * Whether a snapshot is a usable Octant store: it passed the integrity check,
- * and it carries an event journal, or is a first-launch baseline with no
- * migration applied yet. Returns its version and journal head, or throws a
+ * and it carries an event journal with its migration history, or is a
+ * first-launch baseline with no migration applied yet. Returns its version and journal head, or throws a
  * redacted verification failure.
  */
 export function judgeBackupFacts(facts: BackupFacts): {
@@ -180,6 +180,12 @@ export function judgeBackupFacts(facts: BackupFacts): {
       return { migrationVersion: 0, journalHead: 0 };
     }
     throw new BackupVerificationFailed({ reason: "not-an-octant-store" });
+  }
+  // A journal without its migration history cannot say which schema it holds.
+  // Restored, the next start would run the first migration over its tables and
+  // fail.
+  if (!facts.tables.includes("schema_migrations")) {
+    throw new BackupVerificationFailed({ reason: "unreadable" });
   }
   return { migrationVersion: facts.migrationVersion, journalHead: facts.journalHead };
 }

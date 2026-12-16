@@ -277,6 +277,35 @@ describe("restoreStoreBackup", () => {
     ).toThrow(PathOutsideDataDirectory);
   });
 
+  it("refuses a backup that holds a journal but no migration history, and keeps the live store", () => {
+    const { directory, databasePath } = temporaryStore();
+    const connection = openSqlite(databasePath);
+    applyMigrations(connection, MIGRATIONS, () => now);
+    seedEvent(connection, "1");
+    const backupPath = backupPathFor(databasePath, "no-history");
+    createStoreBackup({ connection, dataDirectory: directory, backupPath });
+    seedEvent(connection, "2");
+    connection.close();
+    // Restored, such a store would have the next start run the first migration
+    // over tables that already exist, and fail.
+    const snapshot = openSqlite(backupPath);
+    snapshot.exec("DROP TABLE schema_migrations;");
+    snapshot.close();
+
+    let observed: unknown;
+    try {
+      restoreStoreBackup({ dataDirectory: directory, databasePath, backupPath });
+    } catch (error) {
+      observed = error;
+    }
+    expect(observed).toMatchObject({ _tag: "BackupVerificationFailed", reason: "unreadable" });
+    const reopened = openSqlite(databasePath);
+    expect(
+      (reopened.prepare("SELECT count(*) AS c FROM event_journal").get() as { c: number }).c,
+    ).toBe(2);
+    reopened.close();
+  });
+
   it("leaves the live store untouched when the backup fails verification", () => {
     const { directory, databasePath } = temporaryStore();
     const connection = openSqlite(databasePath);
