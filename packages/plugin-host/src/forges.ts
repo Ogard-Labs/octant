@@ -69,9 +69,7 @@ export type ForgeAdapterDeclarationProblem =
  */
 export function declaredForgeCapabilities(adapter: ForgeAdapter): ReadonlySet<ForgeCapability> {
   return new Set(
-    adapter.capabilities.filter((value): value is ForgeCapability =>
-      KNOWN_CAPABILITIES.has(value),
-    ),
+    adapter.capabilities.filter((value): value is ForgeCapability => KNOWN_CAPABILITIES.has(value)),
   );
 }
 
@@ -133,7 +131,9 @@ export function offeredForgeAdapters(
         !hostForges.has(String(adapter.forge)) &&
         forgeAdapterDeclarationProblems(adapter).length === 0,
     )
-    .toSorted((left, right) => String(left.adapter.forge).localeCompare(String(right.adapter.forge)));
+    .toSorted((left, right) =>
+      String(left.adapter.forge).localeCompare(String(right.adapter.forge)),
+    );
 }
 
 export type ForgeViewerAction = "merge" | "approve" | "push-to-head";

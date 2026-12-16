@@ -280,7 +280,9 @@ export type ForgeRepositoryResult =
     }
   | ForgeUnavailable;
 
-export type ForgeViewerResult = { readonly status: "read"; readonly login: string } | ForgeUnavailable;
+export type ForgeViewerResult =
+  | { readonly status: "read"; readonly login: string }
+  | ForgeUnavailable;
 
 export type ForgeListResult =
   | { readonly status: "listed"; readonly changeRequests: ReadonlyArray<ForgeChangeRequest> }

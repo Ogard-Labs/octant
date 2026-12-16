@@ -102,8 +102,8 @@ describe("forge adapters", () => {
     // Without a permission read the forge's own refusal stays the answer.
     expect(forgeActionVisibleToViewer("merge", declared, undefined)).toBe(true);
     // An undeclared capability is never shown, whatever the viewer may do.
-    expect(
-      forgeActionVisibleToViewer("merge", new Set(), { ...permissions, merge: true }),
-    ).toBe(false);
+    expect(forgeActionVisibleToViewer("merge", new Set(), { ...permissions, merge: true })).toBe(
+      false,
+    );
   });
 });
