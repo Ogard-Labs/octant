@@ -12,6 +12,7 @@ import {
   type AutomationId,
 } from "@octant/contracts";
 import { EventActor } from "@octant/contracts/events";
+import { decodeStableHostId } from "@octant/contracts/remote-access";
 import { AggregateHeadsProjection } from "../persistence/aggregateHeadsProjection";
 import { EventRegistry } from "../persistence/eventRegistry";
 import { Journal } from "../persistence/journal";
@@ -49,6 +50,7 @@ const now = AUTOMATION_TEST_NOW;
 const windowCapability = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 const windowId = decodeWindowId("00000000-0000-4000-8000-000000000401");
 const remoteDeviceId = "00000000-0000-4000-8000-000000000402";
+const listenerHostId = decodeStableHostId("00000000-0000-4000-8000-000000000404");
 
 const actor = Schema.decodeUnknownSync(EventActor)({
   kind: "local-user",
@@ -121,6 +123,7 @@ function createHarness(
     store,
     projection,
     hostId: "local",
+    remoteHostId: () => listenerHostId,
     clock: () => now,
   });
   const authority = new WindowAuthorityStore();
@@ -142,6 +145,7 @@ function createHarness(
       }),
     },
     hostId: "local",
+    remoteHostId: () => listenerHostId,
     ...(options.prepareFileSource === undefined
       ? {}
       : { prepareFileSource: options.prepareFileSource }),
@@ -351,7 +355,7 @@ describe("automation routes", () => {
     bindPrincipalRouteContext(request, {
       principal: {
         kind: "remote-device",
-        hostId: "local" as never,
+        hostId: listenerHostId,
         deviceId: remoteDeviceId as never,
         credentialGeneration: 1,
         origin: "https://remote.example",
@@ -503,6 +507,7 @@ describe("automation routes", () => {
         }),
       },
       hostId: "local",
+      remoteHostId: () => listenerHostId,
       personPairedDeviceCurrent: () => true,
       webhookDeliveries: {
         // Rows of the shape the spoke stores, so the answer must name only the contract's fields.
@@ -1242,7 +1247,7 @@ describe("automation routes", () => {
     bindPrincipalRouteContext(remote, {
       principal: {
         kind: "remote-device",
-        hostId: "local" as never,
+        hostId: listenerHostId,
         deviceId: remoteDeviceId as never,
         credentialGeneration: 1,
         origin: "https://remote.example",
@@ -1276,7 +1281,7 @@ describe("automation routes", () => {
     bindPrincipalRouteContext(remote, {
       principal: {
         kind: "remote-device",
-        hostId: "local" as never,
+        hostId: listenerHostId,
         deviceId: remoteDeviceId as never,
         credentialGeneration: 1,
         origin: "https://remote.example",
@@ -1299,7 +1304,13 @@ describe("automation routes", () => {
 
   it("rejects a remote-device principal from another host and allows the owning host", async () => {
     const harness = createHarness();
+    const foreignHostId = decodeStableHostId("00000000-0000-4000-8000-000000000405");
     seedAutomation(harness, automationId("b201"));
+
+    const list = await harness.handler(
+      fromDevice(getRequest("/api/automations/list?mode=all"), "host-person"),
+    );
+    expect(await json(list)).toMatchObject({ items: [{ id: automationId("b201") }] });
 
     const foreignRequest = postCommand({
       kind: "run-now-automation",
@@ -1310,7 +1321,7 @@ describe("automation routes", () => {
     bindPrincipalRouteContext(foreignRequest, {
       principal: {
         kind: "remote-device",
-        hostId: "other-host" as never,
+        hostId: foreignHostId,
         deviceId: remoteDeviceId as never,
         credentialGeneration: 1,
         origin: "https://remote.example",
@@ -1332,7 +1343,7 @@ describe("automation routes", () => {
     bindPrincipalRouteContext(owningRequest, {
       principal: {
         kind: "remote-device",
-        hostId: "local" as never,
+        hostId: listenerHostId,
         deviceId: remoteDeviceId as never,
         credentialGeneration: 1,
         origin: "https://remote.example",
@@ -1351,7 +1362,7 @@ describe("automation routes", () => {
     bindPrincipalRouteContext(foreignRead, {
       principal: {
         kind: "remote-device",
-        hostId: "other-host" as never,
+        hostId: foreignHostId,
         deviceId: remoteDeviceId as never,
         credentialGeneration: 1,
         origin: "https://remote.example",
@@ -1417,7 +1428,7 @@ describe("automation routes", () => {
         bindPrincipalRouteContext(request, {
           principal: {
             kind: "remote-device",
-            hostId: "local" as never,
+            hostId: listenerHostId,
             deviceId: remoteDeviceId as never,
             credentialGeneration: 1,
             origin: "https://remote.example",
@@ -1447,7 +1458,7 @@ describe("automation routes", () => {
     bindPrincipalRouteContext(pause, {
       principal: {
         kind: "remote-device",
-        hostId: "local" as never,
+        hostId: listenerHostId,
         deviceId: remoteDeviceId as never,
         credentialGeneration: 1,
         origin: "https://remote.example",

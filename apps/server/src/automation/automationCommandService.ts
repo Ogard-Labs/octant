@@ -72,6 +72,8 @@ export interface AutomationCommandServiceOptions {
   readonly projection: AutomationProjection;
   /** The identifier of the host that owns every definition this server holds. */
   readonly hostId: string;
+  /** The listener's stable identity when definitions use a host-local id. */
+  readonly remoteHostId?: () => string;
   readonly clock: () => string;
   /**
    * A finished run's delegated children can still be writing into a file
@@ -150,6 +152,7 @@ export class AutomationCommandService {
   readonly #store: AutomationCommandServiceOptions["store"];
   readonly #projection: AutomationProjection;
   readonly #hostId: string;
+  readonly #remoteHostId: () => string;
   readonly #clock: () => string;
   readonly #readChildren: AutomationCommandServiceOptions["readChildren"];
   readonly #uuid: () => string;
@@ -161,6 +164,7 @@ export class AutomationCommandService {
     this.#store = options.store;
     this.#projection = options.projection;
     this.#hostId = options.hostId;
+    this.#remoteHostId = options.remoteHostId ?? (() => options.hostId);
     this.#clock = options.clock;
     this.#readChildren = options.readChildren;
     this.#uuid = options.uuid ?? randomUUID;
@@ -276,7 +280,7 @@ export class AutomationCommandService {
   }
 
   #checkPrincipalHost(principal: AutomationClientPrincipal): AutomationCommandFailure | undefined {
-    if (principal.kind === "remote-device" && String(principal.hostId) !== this.#hostId) {
+    if (principal.kind === "remote-device" && String(principal.hostId) !== this.#remoteHostId()) {
       return failure(
         "unauthorized",
         "Remote principals may only mutate Automations on their owning host.",
