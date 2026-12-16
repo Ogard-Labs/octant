@@ -3388,10 +3388,14 @@ export function createCodeOperationRuntime(
               turnUpperBoundTokens: WORK_TURN_SAFE_INPUT_TOKENS,
             });
             if (spendAdmission.status === "refused") {
+              // The caller journals the refusal before this call answers, so
+              // a crash between the two still reads as a spend refusal.
+              executeOptions?.recordSpendRefusal?.();
               throw new CodeServiceError(
                 decodeCodeFailure({
                   category: "unavailable",
                   message: spendAdmission.refusal.message,
+                  cause: "spend-ceiling",
                 }),
               );
             }
@@ -3477,6 +3481,10 @@ export function createCodeOperationRuntime(
     turnAwaiting: (threadId) => turns.awaiting(threadId),
     recordShieldReview: (input) => turns.recordShieldReview(input),
     settleCutOffTurns: (threadId) => turns.settleCutOffTurns(threadId),
+    settleCutOffOperation: (threadId, operationId) =>
+      Promise.resolve(turns.settleCutOffOperation(threadId, operationId)),
+    operationLive: (operationId) => turns.operationLive(operationId),
+    turnUnderWay: (threadId) => startingTurns.has(threadId) || turns.holdsTurn(threadId),
     settleUnconfirmedSteps: async (
       scopeId,
       { signal, stepTimeoutMs = UNCONFIRMED_STEP_TIMEOUT_MS },
@@ -4963,6 +4971,14 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     // A retry of the same operation noted its own command meanwhile.
     if (this.#pending.get(String(command.operationId)) === command)
       this.#pending.delete(String(command.operationId));
+  }
+
+  /** Whether this process runs the operation's turn or prepares its start. */
+  operationLive(operationId: string): boolean {
+    if (this.#pending.has(operationId)) return true;
+    for (const active of this.#active.values())
+      if (String(active.operationId) === operationId) return true;
+    return false;
   }
 
   /** Whether a live turn runs under this operation. */
@@ -8319,7 +8335,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
           open.requestId === requestId,
       );
       if (latest === undefined || owns !== true) return notWaiting;
-      return this.#interruptOwner(thread.id, latest, DEAD_TURN_FAILURE)
+      return this.#interruptOwner(thread.id, latest, DEAD_TURN_FAILURE) !== "unrecorded"
         ? turnState("interrupted", DEAD_TURN_FAILURE)
         : notWaiting;
     }
@@ -8353,7 +8369,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       }
     }
     if (owner === undefined || !owner.unsettled) return notWaiting;
-    return this.#interruptOwner(thread.id, owner, DEAD_TURN_FAILURE)
+    return this.#interruptOwner(thread.id, owner, DEAD_TURN_FAILURE) !== "unrecorded"
       ? turnState("interrupted", DEAD_TURN_FAILURE)
       : notWaiting;
   }
@@ -8382,6 +8398,8 @@ class RuntimeTurnController implements CodeOperationTurnPort {
    * it, the transcript says so too. A turn that is live now is never touched,
    * one still preparing to start included. A turn stopped at a usage limit
    * already ended and keeps its wait, so a resume at reset can still find it.
+   * A turn a host caller owns (a workflow step's) is left to that owner, which
+   * settles it alone by its id, whoever sweeps the thread.
    */
   settleCutOffTurns(threadIdInput: string): void {
     const threadId = decodeCodeThreadId(threadIdInput);
@@ -8389,7 +8407,11 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     const liveOperationId = this.#active.get(threadIdInput)?.operationId;
     if (history.status !== "ok") {
       const latest = this.#latestCutOffTurn(threadId, liveOperationId);
-      if (latest !== undefined && !this.#pending.has(String(latest.operationId)))
+      if (
+        latest !== undefined &&
+        !this.#pending.has(String(latest.operationId)) &&
+        !this.#ownedElsewhere(threadId, latest.operationId)
+      )
         this.#interruptOwner(threadId, latest, RESTART_FAILURE);
       return;
     }
@@ -8415,9 +8437,111 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       }
     }
     for (const turn of turns.values()) {
-      if (!turn.unsettled) continue;
+      if (!turn.unsettled || this.#ownedElsewhere(threadId, turn.operationId)) continue;
       this.#interruptOwner(threadId, turn, RESTART_FAILURE);
     }
+  }
+
+  /**
+   * Whether a host caller owns the operation, so only it settles the turn. A
+   * read that fails counts as owned: interrupting a turn its owner still
+   * reads would end the owner's step under it, while a turn left alone is
+   * settled by the owner or the next sweep.
+   */
+  #ownedElsewhere(threadId: CodeThreadId, operationId: CodeOperationId): boolean {
+    try {
+      return (
+        this.#options.operationOwnership?.({
+          threadId: String(threadId),
+          operationId: String(operationId),
+        }) === "owned"
+      );
+    } catch {
+      return true;
+    }
+  }
+
+  /**
+   * Settles one operation a host restart cut off, for the host caller that
+   * owns it, reading and writing that operation's rows alone: the thread's
+   * other turns and their asks stay exactly as they are. What already reads
+   * as ended (a terminal record, a usage-limit stop, a turn that ended asking
+   * the person, an earlier settlement) is never written again, and a stop
+   * marker or usage limit is never removed. A call repeated after a failed
+   * append finishes the asks the first one left open.
+   */
+  settleCutOffOperation(
+    threadIdInput: string,
+    operationIdInput: string,
+  ): CodeCutOffOperationSettlement {
+    let threadId: CodeThreadId;
+    let operationId: CodeOperationId;
+    try {
+      threadId = decodeCodeThreadId(threadIdInput);
+      operationId = decodeCodeOperationId(operationIdInput);
+    } catch {
+      return { status: "read-failed" };
+    }
+    if (this.operationLive(operationIdInput)) return { status: "live" };
+    const turn = this.#operationAsks(threadId, operationId);
+    if (turn === undefined) return { status: "read-failed" };
+    const last = turn.last;
+    if (last !== undefined && last.state !== "running" && last.state !== "waiting") {
+      // An earlier settlement whose ask appends failed: only its asks remain.
+      if (
+        last.state === "interrupted" &&
+        last.failure?.cause === "restart" &&
+        turn.asks.length > 0
+      ) {
+        return this.#settleOpenAsks(threadId, operationId, turn.cursor, turn.asks) === undefined
+          ? { status: "append-failed" }
+          : { status: "settled" };
+      }
+      return { status: "ended" };
+    }
+    if (
+      last?.state === "waiting" &&
+      (last.failure?.usageLimit !== undefined || turn.asks.length > 0)
+    )
+      return { status: "ended" };
+    if (!turn.launched) {
+      // Never sent to its provider. A person's Stop that came first keeps
+      // reading as theirs: the end is the one a stopped start records.
+      try {
+        this.#events.append({
+          threadId,
+          operationId,
+          expectedCursor: turn.cursor,
+          event: {
+            kind: "operation-result",
+            result: turn.stopMarked
+              ? { kind: "provider-turn-state", operationId, state: "interrupted" }
+              : {
+                  kind: "provider-turn-state",
+                  operationId,
+                  state: "failed",
+                  failure: RESTART_UNLAUNCHED_FAILURE,
+                },
+          },
+          journaledAs: "host",
+        });
+      } catch {
+        return { status: "append-failed" };
+      }
+      this.#observeRuntimeWorkOutcome(
+        this.#runtimeWork.settleOrphaned({
+          id: operationId,
+          threadId,
+          kind: "provider-turn",
+          state: turn.stopMarked ? "interrupted" : "failed",
+        }),
+      );
+      return { status: "unlaunched" };
+    }
+    return this.#interruptOwner(threadId, { operationId, cursor: turn.cursor }, RESTART_FAILURE) ===
+      "interrupted"
+      ? { status: "settled" }
+      : { status: "append-failed" };
   }
 
   /**
@@ -8433,6 +8557,9 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     const approvals = new Set<string>();
     let cursor = 0;
     let unsettled = true;
+    let launched = false;
+    let stopMarked = false;
+    let last: OperationAsks["last"];
     let afterCursor = 0;
     for (;;) {
       let replay: ReturnType<CodeOperationEventStore["replay"]>;
@@ -8462,20 +8589,31 @@ class RuntimeTurnController implements CodeOperationTurnPort {
           (event.ask === "approval" ? approvals : questions).delete(event.requestId);
         } else if (event.kind === "operation-state") {
           unsettled = readsCutOff(event);
+          last = { state: event.state, failure: event.failure };
+          if (event.state === "running") launched = true;
         } else if (
           event.kind === "operation-result" &&
           event.result.kind === "provider-turn-state"
         ) {
           unsettled = readsCutOff(event.result);
+          last = { state: event.result.state, failure: event.result.failure };
+          if (event.result.state === "running") launched = true;
+        } else if (event.kind === "operation-result" && event.result.kind === "operation-failed") {
+          last = { state: "refused", failure: event.result.failure };
+        } else if (event.kind === "conversation-turn-stop-requested") {
+          stopMarked = true;
         }
       }
-      const last = replay.frames.at(-1);
-      if (last === undefined || replay.frames.length < MAX_CODE_OPERATION_REPLAY_LIMIT) break;
-      afterCursor = last.cursor;
+      const lastFrame = replay.frames.at(-1);
+      if (lastFrame === undefined || replay.frames.length < MAX_CODE_OPERATION_REPLAY_LIMIT) break;
+      afterCursor = lastFrame.cursor;
     }
     return {
       cursor,
       unsettled,
+      launched,
+      stopMarked,
+      last,
       asks: [
         ...[...questions].map((requestId) => ({ ask: "question" as const, requestId })),
         ...[...approvals].map((requestId) => ({ ask: "approval" as const, requestId })),
@@ -8483,12 +8621,17 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     };
   }
 
-  /** Journals the turn interrupted with the reason and closes its runtime work record. */
+  /**
+   * Journals the turn interrupted with the reason and closes its runtime work
+   * record. `unrecorded`: the interruption itself was refused, so nothing
+   * changed. `asks-open`: the turn reads interrupted, but an ask it held could
+   * not be settled.
+   */
   #interruptOwner(
     threadId: CodeThreadId,
     owner: { readonly operationId: CodeOperationId; readonly cursor: number },
     failure: { readonly category: "failed"; readonly message: string },
-  ): boolean {
+  ): "interrupted" | "asks-open" | "unrecorded" {
     const open = this.#operationAsks(threadId, owner.operationId)?.asks ?? [];
     let cursor: number;
     try {
@@ -8501,22 +8644,9 @@ class RuntimeTurnController implements CodeOperationTurnPort {
         journaledAs: "host",
       }).cursor;
     } catch {
-      return false;
+      return "unrecorded";
     }
-    // An ask the ended turn still held can no longer be answered.
-    for (const { ask, requestId } of open) {
-      try {
-        cursor = this.#events.append({
-          threadId,
-          operationId: owner.operationId,
-          expectedCursor: cursor,
-          event: { kind: "input-settled", ask, requestId, resolution: "interrupted" },
-          journaledAs: "host",
-        }).cursor;
-      } catch {
-        break;
-      }
-    }
+    const settled = this.#settleOpenAsks(threadId, owner.operationId, cursor, open);
     this.#observeRuntimeWorkOutcome(
       this.#runtimeWork.settleOrphaned({
         id: owner.operationId,
@@ -8525,7 +8655,35 @@ class RuntimeTurnController implements CodeOperationTurnPort {
         state: "interrupted",
       }),
     );
-    return true;
+    return settled === undefined ? "asks-open" : "interrupted";
+  }
+
+  /**
+   * Settles the asks an ended turn still held, which can no longer be
+   * answered. Answers the last cursor, or undefined at the first append the
+   * journal refuses.
+   */
+  #settleOpenAsks(
+    threadId: CodeThreadId,
+    operationId: CodeOperationId,
+    afterCursor: number,
+    open: OperationAsks["asks"],
+  ): number | undefined {
+    let cursor = afterCursor;
+    for (const { ask, requestId } of open) {
+      try {
+        cursor = this.#events.append({
+          threadId,
+          operationId,
+          expectedCursor: cursor,
+          event: { kind: "input-settled", ask, requestId, resolution: "interrupted" },
+          journaledAs: "host",
+        }).cursor;
+      } catch {
+        return undefined;
+      }
+    }
+    return cursor;
   }
 
   /**
@@ -11067,6 +11225,20 @@ interface OperationAsks {
     readonly ask: "question" | "approval";
     readonly requestId: string;
   }>;
+  /** Whether a `running` result or state is on record: the turn reached its provider. */
+  readonly launched: boolean;
+  /** Whether a person's Stop marker is on record. */
+  readonly stopMarked: boolean;
+  /**
+   * The newest state on record, from a state change or a result; `refused`
+   * for a start refused before it ran. Undefined when none is.
+   */
+  readonly last:
+    | {
+        readonly state: "running" | "waiting" | "completed" | "interrupted" | "failed" | "refused";
+        readonly failure?: CodeOperationFailure | undefined;
+      }
+    | undefined;
 }
 
 const DEAD_TURN_FAILURE = {
@@ -11075,10 +11247,21 @@ const DEAD_TURN_FAILURE = {
     "The provider session that asked ended when Octant stopped. Send a new message to continue.",
 } as const;
 
+/** The end of a turn a restart cut off before it reached its provider. */
+const RESTART_UNLAUNCHED_FAILURE = {
+  category: "failed",
+  message:
+    "Octant restarted before this turn reached its provider, so its message was never sent. Send it again.",
+  cause: "restart",
+} as const;
+
 const RESTART_FAILURE = {
   category: "failed",
   message:
     "Octant restarted while this turn was running, so it did not finish. Send a new message to continue.",
+  // A workflow reads a cut-off only from this cause, so no other interruption
+  // of its turn reads as one.
+  cause: "restart",
 } as const;
 
 function normalizedOperationEvent(
