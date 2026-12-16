@@ -1123,6 +1123,26 @@ export class Journal {
     }
   }
 
+  /**
+   * Starts the timer's chunked flush now. A turn end is no reader, so the
+   * backlog it finds (after a long failure, the whole gap) is applied a
+   * bounded chunk per transaction, letting the event loop turn between them.
+   * A failure retries on the backoff; one already waiting keeps its time.
+   */
+  flushDerivedViewsSoon(): void {
+    if (
+      this.#nextChunk !== undefined ||
+      this.#flushFailures > 0 ||
+      !this.#derivedViewsWait() ||
+      this.#insideTransaction()
+    ) {
+      return;
+    }
+    if (this.#flushTimer !== undefined) clearTimeout(this.#flushTimer);
+    this.#flushTimer = undefined;
+    this.#flushOneChunk();
+  }
+
   /** Flushes once more before the store closes, and schedules nothing after it. */
   settleDerivedViews(): void {
     try {

@@ -364,9 +364,10 @@ flowchart LR
   in chunks of at most 32 events, one transaction each: each live view in its
   own savepoint, then their checkpoints move to the chunk's end. A loaded run
   measured 30–55 ms for about 56 bursts applied one at a time, so 32 keeps a
-  chunk near 8 ms of apply work. The timer and an overdue flush apply one
-  chunk and let the event loop turn (`setImmediate`) before the next; a reader
-  applies every chunk back to back before it reads. While events wait, an
+  chunk near 8 ms of apply work. The timer, an overdue flush and a turn end
+  apply one chunk and let the event loop turn (`setImmediate`) before the
+  next, so even a gap after a long failure never holds the loop for more than
+  a chunk; a reader applies every chunk back to back before it reads. While events wait, an
   append leaves the batched views' checkpoints where they are. The flush
   confirms each queued event in the journal by sequence and event id, since a
   rolled-back transaction gives its sequence back to the next event. When the

@@ -321,6 +321,26 @@ describe("derived views applied in batches", () => {
     connection.close();
   });
 
+  it("a turn end with a backlog applies one bounded chunk per transaction and yields before the next", () => {
+    vi.useFakeTimers();
+    const { connection: store } = openStore();
+    const applied: Array<number> = [];
+    const connection = observeCommits(store, () => applied.push(count(store, "fixture_batched_a")));
+    const { journal, appendTo } = journalFor(connection, [batchedView("fixture_batched_a")]);
+
+    appendTo("fixture", 100);
+    applied.length = 0;
+    journal.flushDerivedViewsSoon();
+    expect(applied).toEqual([32]);
+    // The next chunk waits for the event loop to turn, and no timer is left behind.
+    vi.advanceTimersToNextTimer();
+    expect(applied).toEqual([32, 64]);
+    vi.runAllTimers();
+    expect(applied).toEqual([32, 64, 96, 100]);
+    expect(checkpointOf(store, "fixture-batched-a")).toBe(100);
+    connection.close();
+  });
+
   it("a queue past its cap replays only the batched views' events, a bounded chunk per transaction, and host health reports the whole lag", () => {
     vi.useFakeTimers();
     const { connection: store } = openStore();
