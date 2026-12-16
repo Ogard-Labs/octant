@@ -128,6 +128,35 @@ all** on a thread.
   yet brought in stay listed and ticked, though the host may finish the request
   already sent.
 
+## First run: data folder
+
+On **Your first thread**, **Optional setup** offers **Data folder** above
+**Bring in past sessions** (maintainer request, 2026-12-16: the disk that holds
+Octant's data is best chosen before the data grows). It starts closed and adds
+no counted step or readiness requirement. It appears wherever Settings › Data &
+storage shows **Move…** for the data folder: in Octant's desktop app on macOS
+and Linux, in a window of the desktop that owns the data, when
+`OCTANT_DATA_DIR` does not name the folder. Paired clients, Nightly and browser
+windows show nothing.
+
+It shows the current folder and **Move…**, which runs the same picker, checks,
+confirmation and move as Settings; a move that waits for the next launch shows
+**Don't move** and **Relaunch now**. The rules are in [Desktop and host
+lifecycle](host-lifecycle.md#data-folder-location). **Move to Trash** for the
+previous folder stays in Settings. A move relaunches Octant and records no
+first-run outcome. While the folder the move copied from is still on disk,
+first run reopens at **Your first thread** with **Data folder** open on the new
+folder, as pending Computer use setup does (maintainer request, 2026-12-16),
+instead of walking the steps again; the rail still opens every step. Only the
+desktop's first answer counts, and only while the person is still on the first
+step, so an answer that lands later does not pull them back. A cancelled,
+failed or refused move records no previous folder of its own: unless an earlier
+move's folder is still on disk, setup starts again from its first step, as after
+any relaunch before setup is finished. Settings already saved move with the
+data; the first thread's Project, mode and message are chosen again. While
+Settings covers first run, a move recorded or dropped there shows in **Data
+folder** once first run is back in view.
+
 ## Optional capability card in Your first task
 
 On **Your first thread**, **Computer use** comes first under **Optional setup**.

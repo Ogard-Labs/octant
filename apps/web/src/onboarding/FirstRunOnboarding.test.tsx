@@ -22,6 +22,7 @@ import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { HostPlatformContext } from "../platform";
+import type { DataFolderState } from "../shell/hostBridge";
 import { FirstRunOnboarding, type FirstRunOnboardingProps } from "./FirstRunOnboarding";
 import type { FirstRunSessionImportClient } from "./firstRunSessionImportClient";
 import { summarizeFirstRunReadiness } from "./firstRunReadinessModel";
@@ -147,6 +148,7 @@ function mount(overrides: Partial<FirstRunOnboardingProps> = {}) {
     ...props,
     rerender: (next: Partial<FirstRunOnboardingProps>) =>
       view.rerender(<FirstRunOnboarding {...props} {...next} />),
+    unmount: view.unmount,
   };
 }
 
@@ -286,6 +288,167 @@ describe("FirstRunOnboarding", () => {
     await waitFor(() => expect(view.controller.complete).toHaveBeenCalledOnce());
     expect(helpers.update).not.toHaveBeenCalled();
     expect(memory.change).not.toHaveBeenCalled();
+  });
+
+  it("offers moving the data folder under Optional setup only where this desktop may move it", async () => {
+    const user = userEvent.setup();
+    const current = "/Users/ada/Library/Application Support/Octant";
+    const moveDataFolder = vi.fn(async () => ({ kind: "relaunching" as const }));
+    const view = mount({
+      ...readyHandoff(),
+      dataFolder: {
+        readDataFolder: async () => ({ status: "available", current, usual: true }),
+        chooseDataFolder: async () => ({
+          kind: "ready",
+          destination: "/Volumes/Data/Octant Data",
+          bytes: 12 * 1024 ** 2,
+          freeBytes: 800 * 1024 ** 3,
+        }),
+        moveDataFolder,
+      },
+    });
+    await openHandoff(user);
+
+    const optional = screen.getByRole("region", { name: "Optional setup" });
+    await user.click(await within(optional).findByText("Data folder"));
+    expect(within(optional).getByText("~/Library/Application Support/Octant")).toHaveAttribute(
+      "title",
+      current,
+    );
+    await user.click(within(optional).getByRole("button", { name: "Move…" }));
+    // Escape closes only the confirmation: it must not reach first run, which
+    // records a skip when it is dismissed.
+    expect(await screen.findByRole("dialog", { name: "Move Octant's data?" })).toBeVisible();
+    await user.keyboard("{Escape}");
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "Move Octant's data?" })).toBeNull(),
+    );
+    expect(screen.getByRole("dialog", { name: "Welcome to Octant" })).toBeVisible();
+    expect(view.controller.skip).not.toHaveBeenCalled();
+
+    await user.click(within(optional).getByRole("button", { name: "Move…" }));
+    const confirm = await screen.findByRole("dialog", { name: "Move Octant's data?" });
+    expect(confirm).toHaveTextContent("copies 12 MB to /Volumes/Data/Octant Data");
+    await user.click(within(confirm).getByRole("button", { name: "Move and relaunch" }));
+    expect(moveDataFolder).toHaveBeenCalledOnce();
+    // First run opens again after the move, so moving records no outcome.
+    expect(view.controller.complete).not.toHaveBeenCalled();
+    expect(view.controller.skip).not.toHaveBeenCalled();
+    view.unmount();
+
+    for (const dataFolder of [
+      undefined,
+      { readDataFolder: async () => ({ status: "unsupported" as const }) },
+      {
+        readDataFolder: async () => ({
+          status: "named-by-environment" as const,
+          current: "/srv/octant",
+        }),
+      },
+    ]) {
+      const read =
+        dataFolder?.readDataFolder === undefined ? undefined : vi.fn(dataFolder.readDataFolder);
+      const other = mount({
+        ...readyHandoff(),
+        ...(read === undefined ? {} : { dataFolder: { readDataFolder: read } }),
+      });
+      await openHandoff(user);
+      if (read !== undefined) await waitFor(() => expect(read).toHaveBeenCalledOnce());
+      await act(async () => undefined);
+      expect(
+        within(screen.getByRole("region", { name: "Optional setup" })).queryByText("Data folder"),
+      ).toBeNull();
+      other.unmount();
+    }
+  });
+
+  it("says why a picked folder cannot take the data, and forgets a move dropped in Settings once first run is back", async () => {
+    const user = userEvent.setup();
+    const current = "/Users/ada/Library/Application Support/Octant";
+    let stored: DataFolderState = {
+      status: "available",
+      current,
+      usual: true,
+      moveTo: "/Volumes/Data/Octant Data",
+    };
+    const view = mount({
+      ...readyHandoff(),
+      dataFolder: {
+        readDataFolder: async () => stored,
+        chooseDataFolder: async () => ({ kind: "refused", reason: "no-permissions" }),
+      },
+    });
+    await openHandoff(user);
+    const optional = () => screen.getByRole("region", { name: "Optional setup" });
+    await user.click(await within(optional()).findByText("Data folder"));
+    expect(
+      within(optional()).getByText(
+        "Octant moves its data to /Volumes/Data/Octant Data the next time it opens.",
+      ),
+    ).toBeVisible();
+    await user.click(within(optional()).getByRole("button", { name: "Move…" }));
+    expect(
+      await within(optional()).findByText(/cannot keep a folder private to your account/),
+    ).toBeVisible();
+
+    // Settings covers first run, and the move is dropped there.
+    view.rerender({ controller: controller({ visible: false }) });
+    stored = { status: "available", current, usual: true };
+    view.rerender({ controller: controller({ visible: true }) });
+    await waitFor(() =>
+      expect(within(optional()).queryByRole("button", { name: "Don't move" })).toBeNull(),
+    );
+    expect(within(optional()).getByRole("button", { name: "Move…" })).toBeVisible();
+  });
+
+  it("reopens at Your first thread with the data folder open after a move", async () => {
+    const user = userEvent.setup();
+    const current = "/Volumes/Data/Octant Data";
+    mount({
+      ...readyHandoff(),
+      dataFolder: {
+        readDataFolder: async () => ({
+          status: "available",
+          current,
+          usual: false,
+          previous: "/Users/ada/Library/Application Support/Octant",
+        }),
+      },
+    });
+
+    expect(await screen.findByRole("heading", { name: "Your first thread" })).toBeVisible();
+    const optional = screen.getByRole("region", { name: "Optional setup" });
+    expect(within(optional).getByText(current)).toBeVisible();
+    // The rail still opens every step.
+    await user.click(railStep("Providers"));
+    expect(screen.getByRole("heading", { name: "Choose your providers" })).toBeVisible();
+  });
+
+  it("starts at the first step without a move, and a move reported late does not pull the person back", async () => {
+    const user = userEvent.setup();
+    const unmoved = vi.fn(async () => ({
+      status: "available" as const,
+      current: "/Users/ada/Library/Application Support/Octant",
+      usual: true,
+    }));
+    const first = mount({ ...readyHandoff(), dataFolder: { readDataFolder: unmoved } });
+    await waitFor(() => expect(unmoved).toHaveBeenCalledOnce());
+    await act(async () => undefined);
+    expect(screen.getByRole("heading", { name: "Choose your providers" })).toBeVisible();
+    first.unmount();
+
+    const late = Promise.withResolvers<DataFolderState>();
+    mount({ ...readyHandoff(), dataFolder: { readDataFolder: () => late.promise } });
+    await user.click(railStep("Project"));
+    await act(async () => {
+      late.resolve({
+        status: "available",
+        current: "/Volumes/Data/Octant Data",
+        usual: false,
+        previous: "/Users/ada/Library/Application Support/Octant",
+      });
+    });
+    expect(screen.getByRole("heading", { name: "Choose a project folder" })).toBeVisible();
   });
 
   it("asks whether Octant may check for updates, off until answered, and waits for the answer before recording the outcome", async () => {

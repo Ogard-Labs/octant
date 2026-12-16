@@ -486,7 +486,9 @@ Support/Octant` on macOS and `$XDG_DATA_HOME/octant` (by default
 `~/.local/share/octant`) on Linux, unless another is chosen. Settings › Data &
 storage › **Data folder** moves it to another folder or disk (maintainer
 request, 2026-12-16: the data had filled an internal SSD that an external disk
-could relieve). It is offered in Octant's desktop app on macOS and Linux;
+could relieve), and first run offers the same move under Optional setup
+([Start screen](start-screen.md#first-run-data-folder)). It is offered in
+Octant's desktop app on macOS and Linux;
 Windows keeps its data in the native profile folder and shows no Data folder
 row, and Nightly's own test data is not affected.
 
