@@ -62,6 +62,8 @@ const SHELVES: ReadonlySet<string> = new Set(["working", "snoozed", "settled"]);
 /** Chat, Work and Code threads from every paired computer, in one list. */
 export function ThreadsScreen(props: {
   readonly onOpenActivity?: (() => void) | undefined;
+  readonly onQuickOpen?: () => void;
+  readonly searchFocusNonce?: number | undefined;
   readonly arrangement: MobileThreadArrangement;
   readonly onSelectArrangement: (arrangement: MobileThreadArrangement) => void;
   readonly mode: MobileThreadFilter["mode"];
@@ -332,6 +334,7 @@ export function ThreadsScreen(props: {
           search={{
             placeholder: MOBILE_COPY.searchThreads,
             onChangeText: (search) => keep({ search }),
+            focusNonce: props.searchFocusNonce,
             text: query,
           }}
           place
@@ -364,6 +367,14 @@ export function ThreadsScreen(props: {
                 onPress={props.onOpenActivity}
                 testID="mobile-threads-focus"
                 last
+/>):null}
+            {props.onQuickOpen ? (
+              <ListRow
+                icon="search"
+                label={MOBILE_COPY.goToAnything}
+                last
+                onPress={props.onQuickOpen}
+                testID="mobile-threads-go-to"
               />
             ) : null}
             <ScrollView

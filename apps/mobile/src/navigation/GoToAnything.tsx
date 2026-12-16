@@ -1,5 +1,15 @@
 import type { MobileInboxRow } from "@octant/client-runtime";
-import { useMemo, useRef, useState } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useMemo,
+  useRef,
+  useState,
+  type Dispatch,
+  type SetStateAction,
+  type ReactNode,
+} from "react";
 import {
   Modal,
   Platform,
@@ -12,53 +22,201 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Text, TextInput } from "../ui/Text";
 import { radii, space, typography, useTheme, withAlpha } from "../../design-system";
-import { MOBILE_COPY } from "../copy";
+import { MOBILE_COPY, MOBILE_SCREEN_TITLES } from "../copy";
+import { useThreadViews } from "../inbox/useThreadViews";
 import { useMobileThreads } from "../inbox/MobileThreadsContext";
 import { threadModeIcon, threadModeLabel } from "../inbox/threadRowPresentation";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
+import { useMobileSession } from "../session/MobileSessionContext";
 import { Icon } from "../ui/Icon";
 import { KeyboardPage } from "../ui/KeyboardRoom";
 import { LiquidGlassSurface } from "../ui/LiquidGlassSurface";
 import { PointerHover } from "../ui/PointerHover";
 import { goToHits, type GoToAction, type GoToHit } from "./goToHits";
+import { livePlaceListState } from "./placeListState";
+import { workbenchPlaces, type MobilePlaceId } from "./places";
 
-export type { GoToAction } from "./goToHits";
+// The navigator is replaced when the phone unfolds. Keep just the query above
+// it, so an open search carries over and uses the new layout's destinations.
+const GoToQuery = createContext<string | undefined>(undefined);
+const ChangeGoToQuery = createContext<Dispatch<SetStateAction<string | undefined>> | undefined>(
+  undefined,
+);
 
-/**
- * Go to anything (Command-K on a hardware keyboard): one field over the
- * workbench's actions and places and every listed thread, every typed word
- * required. Return opens the first answer.
- */
-export function GoToAnything(props: {
-  readonly visible: boolean;
-  readonly onClose: () => void;
-  readonly actions: ReadonlyArray<GoToAction>;
+function useChangeGoToQuery() {
+  const change = useContext(ChangeGoToQuery);
+  if (!change) throw new Error("Go to anything needs its provider.");
+  return change;
+}
+
+export function GoToAnythingProvider({ children }: { readonly children: ReactNode }) {
+  const [query, setQuery] = useState<string>();
+  return (
+    <ChangeGoToQuery.Provider value={setQuery}>
+      <GoToQuery.Provider value={query}>{children}</GoToQuery.Provider>
+    </ChangeGoToQuery.Provider>
+  );
+}
+
+export function useOpenGoTo() {
+  const change = useChangeGoToQuery();
+  return useCallback(() => change((query) => query ?? ""), [change]);
+}
+
+interface GoToAnythingProps {
   readonly onOpenThread: (row: MobileInboxRow) => void;
-}) {
+  readonly onSelectPlace: (place: MobilePlaceId) => void;
+  readonly onClearMode: () => void;
+  readonly onNewThread: (() => void) | undefined;
+  readonly onOpenActivity: () => void;
+  readonly onOpenSettings: () => void;
+  readonly onOpenTodos: () => void;
+  readonly sidebar?: { readonly open: boolean; readonly toggle: () => void };
+}
+
+function goToActions(props: GoToAnythingProps): ReadonlyArray<GoToAction> {
+  const actions: GoToAction[] = [];
+  if (props.onNewThread) {
+    actions.push({
+      id: "new-thread",
+      label: MOBILE_COPY.newThread,
+      icon: "create-outline",
+      onPress: props.onNewThread,
+    });
+  }
+  actions.push({
+    id: "activity",
+    label: MOBILE_SCREEN_TITLES.activity,
+    icon: "pulse-outline",
+    onPress: props.onOpenActivity,
+  });
+  if (props.sidebar) {
+    actions.push({
+      id: "overview",
+      label: MOBILE_COPY.overviewTitle,
+      icon: "home-outline",
+      onPress: () => props.onSelectPlace("home"),
+    });
+  }
+  for (const place of workbenchPlaces()) {
+    actions.push({
+      id: place.id,
+      label: place.label,
+      icon: place.icon,
+      onPress: () => props.onSelectPlace(place.id),
+    });
+  }
+  actions.push(
+    {
+      id: "settings",
+      label: MOBILE_SCREEN_TITLES.settings,
+      icon: "settings-outline",
+      onPress: props.onOpenSettings,
+    },
+    {
+      id: "todos",
+      label: MOBILE_SCREEN_TITLES.todos,
+      icon: "checkbox-outline",
+      onPress: props.onOpenTodos,
+    },
+  );
+  if (props.sidebar) {
+    actions.push({
+      id: "sidebar",
+      label: props.sidebar.open ? MOBILE_COPY.toggleSidebarHide : MOBILE_COPY.toggleSidebarShow,
+      icon: "browsers-outline",
+      onPress: props.sidebar.toggle,
+    });
+  }
+  return actions;
+}
+
+function presentHit(hit: GoToHit, hostLabel: (id: string) => string) {
+  switch (hit.kind) {
+    case "action":
+      return {
+        key: `action-${hit.action.id}`,
+        heading: MOBILE_COPY.goToAnythingActions,
+        label: hit.action.label,
+        detail: undefined,
+        icon: hit.action.icon,
+      };
+    case "project":
+      return {
+        key: `project-${hit.project.hostId}:${hit.project.projectId}`,
+        heading: MOBILE_COPY.projects,
+        label: formatScreenshotSafeLabel(hit.project.name),
+        detail: formatScreenshotSafeLabel(hostLabel(hit.project.hostId)),
+        icon: "folder-outline" as const,
+      };
+    case "thread":
+      return {
+        key: `thread-${hit.row.hostId}:${hit.row.mode}:${hit.row.threadId}`,
+        heading: MOBILE_COPY.goToAnythingThreads,
+        label: formatScreenshotSafeLabel(hit.row.title),
+        detail: `${formatScreenshotSafeLabel(hostLabel(hit.row.hostId))} · ${threadModeLabel(hit.row.mode)}`,
+        icon: threadModeIcon(hit.row.mode),
+      };
+  }
+}
+
+/** A local search across the paired computers. Return opens the first answer. */
+export function GoToAnything(props: GoToAnythingProps) {
   const { colors } = useTheme();
   const { height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  const { rows, hostLabel } = useMobileThreads();
-  const [query, setQuery] = useState("");
-  const hits = useMemo(
-    () => goToHits({ query, actions: props.actions, rows }),
-    [props.actions, query, rows],
-  );
-  const close = () => {
-    setQuery("");
-    props.onClose();
-  };
+  const { projects:allProjects, hostLabel } = useMobileThreads();
+ const {rows,restricted}=useThreadViews().focus;
+ const projects=restricted ? allProjects.filter(p=>rows.some(row=>row.hostId===p.hostId && row.projectId===p.projectId)) : allProjects;
+  const { setInboxHostFilter } = useMobileSession();
+  const query = useContext(GoToQuery);
+  const setQuery = useChangeGoToQuery();
+  const hits =
+    query === undefined
+      ? []
+      : goToHits({ query, actions: goToActions(props), rows, projects, hostLabel });
+  const close = () => setQuery(undefined);
   // What was chosen runs once this window has gone: iOS drops a sheet asked
   // for while another window is still leaving.
-  const pending = useRef<(() => void) | undefined>(undefined);
+  const pending = useRef<GoToHit | undefined>(undefined);
   const runPending = () => {
-    const next = pending.current;
+    // A pairing or permission can disappear during dismissal.
+    const hit = pending.current;
     pending.current = undefined;
-    next?.();
+    if (!hit) return;
+    if (hit.kind === "action") {
+      goToActions(props)
+        .find((action) => action.id === hit.action.id)
+        ?.onPress();
+      return;
+    }
+    if (hit.kind === "thread") {
+      const current = rows.find(
+        (row) =>
+          row.hostId === hit.row.hostId &&
+          row.mode === hit.row.mode &&
+          row.threadId === hit.row.threadId,
+      );
+      if (current) props.onOpenThread(current);
+      return;
+    }
+    // A saved view, collection or previous search can hide every thread
+    // of a Project on another computer. Only an explicit choice replaces it.
+    const { hostId, projectId } = hit.project;
+    if (!projects.some((item) => item.hostId === hostId && item.projectId === projectId)) return;
+    setInboxHostFilter(hostId);
+    props.onClearMode();
+    livePlaceListState.threads.keep({
+      project: { hostId, projectId },
+      collectionId: undefined,
+      saved: undefined,
+      search: "",
+      scroll: { offset: 0 },
+    });
+    props.onSelectPlace("threads");
   };
   const choose = (hit: GoToHit) => {
-    pending.current =
-      hit.kind === "action" ? hit.action.onPress : () => props.onOpenThread(hit.row);
+    pending.current = hit;
     close();
     if (Platform.OS !== "ios") runPending();
   };
@@ -82,8 +240,9 @@ export function GoToAnything(props: {
           backgroundColor: withAlpha(colors.shadow, 0.22),
         },
         card: { width: "100%", maxWidth: 560, maxHeight: "100%" },
+        content: { flexShrink: 1 },
         field: {
-          height: 56,
+          minHeight: 56,
           paddingHorizontal: 18,
           flexDirection: "row",
           alignItems: "center",
@@ -106,7 +265,7 @@ export function GoToAnything(props: {
           paddingBottom: 4,
         },
         hit: {
-          minHeight: 46,
+          minHeight: 48,
           marginHorizontal: 6,
           paddingHorizontal: 12,
           borderRadius: radii.sm,
@@ -130,23 +289,28 @@ export function GoToAnything(props: {
       }),
     [colors, height, insets.bottom, insets.left, insets.right, insets.top],
   );
-  const firstThread = hits.findIndex((hit) => hit.kind === "thread");
   return (
     <Modal
       animationType="fade"
       onDismiss={runPending}
       onRequestClose={close}
       transparent
-      visible={props.visible}
+      visible={query !== undefined}
     >
       <KeyboardPage leaves={insets.bottom} style={styles.backdrop}>
         <Pressable
           accessibilityLabel={MOBILE_COPY.goToAnythingClose}
+          accessibilityRole="button"
           onPress={close}
           style={styles.dismiss}
           testID="mobile-go-to-dismiss"
         />
-        <LiquidGlassSurface radius={radii.lg} style={styles.card} testID="mobile-go-to">
+        <LiquidGlassSurface
+          contentStyle={styles.content}
+          radius={radii.lg}
+          style={styles.card}
+          testID="mobile-go-to"
+        >
           <View style={styles.field}>
             <Icon color={colors.textSecondary} name="search" size={20} />
             <TextInput
@@ -164,31 +328,21 @@ export function GoToAnything(props: {
               returnKeyType="go"
               style={styles.input}
               testID="mobile-go-to-input"
-              value={query}
+              value={query ?? ""}
             />
           </View>
           <ScrollView keyboardShouldPersistTaps="handled" style={styles.list}>
-            {hits.length === 0 ? (
+            {query !== undefined && hits.length === 0 ? (
               <Text style={styles.none}>{MOBILE_COPY.goToAnythingNone}</Text>
             ) : null}
             {hits.map((hit, index) => {
-              const label =
-                hit.kind === "action" ? hit.action.label : formatScreenshotSafeLabel(hit.row.title);
-              const detail =
-                hit.kind === "action"
-                  ? undefined
-                  : `${hostLabel(hit.row.hostId)} · ${threadModeLabel(hit.row.mode)}`;
-              const key =
-                hit.kind === "action"
-                  ? `action-${hit.action.id}`
-                  : `thread-${hit.row.hostId}:${hit.row.mode}:${hit.row.threadId}`;
+              const { label, detail, key, heading, icon } = presentHit(hit, hostLabel);
               return (
                 <View key={key}>
-                  {index === 0 && hit.kind === "action" ? (
-                    <Text style={styles.heading}>{MOBILE_COPY.goToAnythingActions}</Text>
-                  ) : null}
-                  {index === firstThread ? (
-                    <Text style={styles.heading}>{MOBILE_COPY.goToAnythingThreads}</Text>
+                  {hits[index - 1]?.kind !== hit.kind ? (
+                    <Text accessibilityRole="header" style={styles.heading}>
+                      {heading}
+                    </Text>
                   ) : null}
                   <PointerHover effect="hover" radius={radii.sm}>
                     <Pressable
@@ -203,13 +357,7 @@ export function GoToAnything(props: {
                       ]}
                       testID={`mobile-go-to-${key}`}
                     >
-                      <Icon
-                        color={colors.textSecondary}
-                        name={
-                          hit.kind === "action" ? hit.action.icon : threadModeIcon(hit.row.mode)
-                        }
-                        size={18}
-                      />
+                      <Icon color={colors.textSecondary} name={icon} size={18} />
                       <View style={styles.hitText}>
                         <Text numberOfLines={1} style={styles.hitLabel}>
                           {label}
