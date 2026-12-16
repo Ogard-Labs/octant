@@ -257,6 +257,29 @@ describe("moving Octant's data folder", () => {
     expect(await readdir(picked)).toEqual(["notes.txt"]);
   });
 
+  it("keeps a file the person saved under a name the copy also needs, and fails the move", async () => {
+    const { home, current } = await fixture();
+    const picked = join(home, "Empty");
+    await mkdir(picked, { mode: 0o700 });
+    await writeStoredDataLocation(home, { dataDirectory: current, moveTo: picked });
+
+    const outcome = await moveIn(home, {
+      onProgress: ({ copiedBytes }) => {
+        // Before the first file is copied.
+        if (copiedBytes === 0) writeFileSync(join(picked, "octant.sqlite3"), "mine");
+      },
+    });
+
+    expect(outcome).toMatchObject({ kind: "failed", from: current, to: picked });
+    expect(outcome).not.toHaveProperty("keptCopy");
+    expect(await readdir(picked)).toEqual(["octant.sqlite3"]);
+    expect(await readFile(join(picked, "octant.sqlite3"), "utf8")).toBe("mine");
+    expect(readStoredDataLocation(home)).toEqual({
+      status: "stored",
+      location: { dataDirectory: current },
+    });
+  });
+
   it("refuses to move a folder that a command-line service starts Octant on", async () => {
     const { home, current, disk } = await fixture();
     const { control, requestRelaunch } = controlFor(home, current, undefined, async () => current);

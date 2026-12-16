@@ -225,6 +225,37 @@ function limitConcurrency(limit: number) {
   };
 }
 
+/** A folder, or a file or link, the copy made in the destination. */
+export interface MadeEntry {
+  readonly path: string;
+  readonly kind: "folder" | "entry";
+}
+
+/**
+ * Removes what a move made, and nothing else: its files and links, then its
+ * folders deepest first. A folder that still holds something the person put
+ * there stays. A folder kept read-only like its original (installed extension
+ * packages are 0500) is made writable before its entries go.
+ */
+async function removeMade(made: ReadonlyArray<MadeEntry>): Promise<void> {
+  const folders = made.filter((entry) => entry.kind === "folder").map((entry) => entry.path);
+  for (const folder of folders) {
+    const metadata = await lstat(folder).catch(() => undefined);
+    if (metadata?.isDirectory() === true && (metadata.mode & 0o700) !== 0o700)
+      await chmod(folder, (metadata.mode & 0o7777) | 0o700);
+  }
+  for (const entry of made) if (entry.kind === "entry") await rm(entry.path, { force: true });
+  // A folder's path is longer than its parent's, so longest goes first.
+  for (const folder of [...folders].sort((left, right) => right.length - left.length)) {
+    try {
+      await rmdir(folder);
+    } catch (error) {
+      const code = errorCode(error);
+      if (code !== "ENOENT" && code !== "ENOTEMPTY" && code !== "EEXIST") throw error;
+    }
+  }
+}
+
 /**
  * Copies the folder's contents into `to`, keeping each entry's permissions
  * and each file's times, recreating links as links and leaving out sockets and
@@ -238,27 +269,48 @@ export async function copyDataFolderContents(input: {
   readonly names: ReadonlyArray<string>;
   readonly cancelled: () => boolean;
   readonly onCopied: (bytes: number) => void;
+  /** Each folder, file or link the copy makes, as soon as it exists. */
+  readonly onMade: (made: MadeEntry) => void;
 }): Promise<void> {
   const limit = limitConcurrency(PARALLEL_FILE_COPIES);
+  // Every create is exclusive. One that finds its name taken made nothing and
+  // is not reported, so cleanup leaves what someone else put there; any other
+  // failure may have left part of a file, which is reported.
+  const make = async (
+    target: string,
+    kind: MadeEntry["kind"],
+    create: () => Promise<void>,
+  ): Promise<void> => {
+    try {
+      await create();
+    } catch (error) {
+      if (errorCode(error) !== "EEXIST") input.onMade({ path: target, kind });
+      throw error;
+    }
+    input.onMade({ path: target, kind });
+  };
   const copyEntry = async (source: string, target: string): Promise<void> => {
     if (input.cancelled()) throw new MoveCancelled();
     const metadata = await lstat(source);
     if (metadata.isDirectory()) {
       // Owner-writable while its contents arrive; its own mode comes after.
-      await mkdir(target, { mode: 0o700 });
+      await make(target, "folder", () => mkdir(target, { mode: 0o700 }).then(() => undefined));
       await copyChildren(source, target);
       await chmod(target, metadata.mode & 0o7777);
       return;
     }
     if (metadata.isSymbolicLink()) {
-      await symlink(await readlink(source), target);
+      const link = await readlink(source);
+      await make(target, "entry", () => symlink(link, target));
       return;
     }
     if (!metadata.isFile()) return;
     await limit(async () => {
       if (input.cancelled()) throw new MoveCancelled();
       // A clone where the disk can make one; otherwise a full copy.
-      await copyFile(source, target, constants.COPYFILE_EXCL | constants.COPYFILE_FICLONE);
+      await make(target, "entry", () =>
+        copyFile(source, target, constants.COPYFILE_EXCL | constants.COPYFILE_FICLONE),
+      );
       await chmod(target, metadata.mode & 0o7777);
       await utimes(target, metadata.atime, metadata.mtime);
       if ((await lstat(target)).size !== metadata.size) throw new CopyMismatch(source);
@@ -456,26 +508,27 @@ export async function runDataFolderMove(input: {
   }
 
   let claimed = false;
-  let names: ReadonlyArray<string> = [];
+  // Whether an earlier move's leftover in the claimed destination is gone.
+  let cleared = false;
+  const made: MadeEntry[] = [];
   let outcome: Exclude<DataFolderMoveOutcome, { readonly kind: "moved" }>;
   try {
     claimed = await claimDestination(to, check.makesFolder);
     if (!claimed) return refuse("not-empty");
-    // Until the copy starts, what cleanup removes is what the claim found.
-    names = (await readdir(to)).filter((name) => name !== DATA_FOLDER_MOVE_MARKER);
     await emptyCopy(to);
-    names = (await readdir(from)).filter((name) => !SKIPPED_AT_TOP.has(name));
+    cleared = true;
     let copiedBytes = 0;
     input.onProgress({ copiedBytes, totalBytes });
     await copyDataFolderContents({
       from,
       to,
-      names,
+      names: (await readdir(from)).filter((name) => !SKIPPED_AT_TOP.has(name)),
       cancelled: input.cancelled,
       onCopied: (bytes) => {
         copiedBytes += bytes;
         input.onProgress({ copiedBytes, totalBytes });
       },
+      onMade: (entry) => made.push(entry),
     });
     // Cancel holds until the switch: copies already running finish first.
     if (input.cancelled()) throw new MoveCancelled();
@@ -503,13 +556,14 @@ export async function runDataFolderMove(input: {
             ...(error instanceof CopyMismatch ? { path: error.path } : {}),
           };
   }
-  // Only a claimed destination is cleaned, and only of what this move put
-  // there: a file the person saved into the folder meanwhile stays. A folder
-  // this move made goes once it is empty.
+  // Only a claimed destination is cleaned, and only of what this move made
+  // there: a file the person saved into it meanwhile stays, even under a name
+  // the copy also wanted. A folder this move made goes once it is empty.
   let removed = true;
   if (claimed) {
     try {
-      for (const name of names) await removeCopied(join(to, name));
+      if (!cleared) await emptyCopy(to);
+      await removeMade(made);
       await rm(join(to, DATA_FOLDER_MOVE_MARKER), { force: true });
       if (check.makesFolder) await rmdir(to).catch(() => undefined);
     } catch {

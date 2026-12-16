@@ -10,15 +10,23 @@ import type {
  * window only shows these paths; no request it makes carries one back.
  */
 
-const REFUSALS: ReadonlyArray<DataFolderRefusal> = [
-  "inside-current",
-  "not-empty",
-  "no-permissions",
-  "symbolic-link",
-  "not-yours",
-  "no-space",
-  "unavailable",
-];
+// Keyed by the contract's refusals, so one added there does not compile here
+// until it is accepted: a refusal left out made Settings show "could not reach
+// the setting" instead of its reason.
+const REFUSALS: Readonly<Record<DataFolderRefusal, true>> = {
+  "inside-current": true,
+  "not-empty": true,
+  "no-permissions": true,
+  "symbolic-link": true,
+  "not-yours": true,
+  "no-space": true,
+  unavailable: true,
+  "named-by-service": true,
+};
+
+function refusal(value: unknown): value is DataFolderRefusal {
+  return typeof value === "string" && Object.hasOwn(REFUSALS, value);
+}
 
 const REMOVALS = ["trashed", "failed", "in-use"] as const;
 
@@ -86,12 +94,12 @@ export function decodeDataFolderChoice(value: unknown): DataFolderChoice {
       freeBytes: byteCount(choice.freeBytes),
     });
   }
-  if (choice.kind !== "refused" || !(REFUSALS as ReadonlyArray<unknown>).includes(choice.reason))
+  if (choice.kind !== "refused" || !refusal(choice.reason))
     throw new TypeError("Invalid Data folder answer.");
   onlyKeys(choice, ["kind", "reason", "destination"]);
   return Object.freeze({
     kind: "refused",
-    reason: choice.reason as DataFolderRefusal,
+    reason: choice.reason,
     ...(choice.destination === undefined ? {} : { destination: path(choice.destination) }),
   });
 }
@@ -102,8 +110,8 @@ export function decodeDataFolderMoveStart(value: unknown): DataFolderMoveStart {
     onlyKeys(start, ["kind"]);
     return Object.freeze({ kind: "relaunching" });
   }
-  if (start.kind !== "refused" || !(REFUSALS as ReadonlyArray<unknown>).includes(start.reason))
+  if (start.kind !== "refused" || !refusal(start.reason))
     throw new TypeError("Invalid Data folder answer.");
   onlyKeys(start, ["kind", "reason"]);
-  return Object.freeze({ kind: "refused", reason: start.reason as DataFolderRefusal });
+  return Object.freeze({ kind: "refused", reason: start.reason });
 }
