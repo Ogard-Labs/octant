@@ -57,6 +57,7 @@ describe("recentNotifications", () => {
             {
               threadId: "thread-b1",
               kind: "failure",
+              taskUpdate: "checks-failed",
               outcome: "failed",
               recordedAt: "2026-11-28T12:00:00.000Z" as UtcTimestamp,
             },
@@ -76,6 +77,7 @@ describe("recentNotifications", () => {
 
     expect(snapshot.rows[1]?.available).toBe(true);
     expect(snapshot.rows[1]?.title).toBe("Deploy check");
+    expect(snapshot.rows[1]?.kindLabel).toBe("Pull request checks failed");
     expect(snapshot.rows[1]?.row?.threadId).toBe("thread-b1");
 
     expect(snapshot.rows[2]?.available).toBe(true);

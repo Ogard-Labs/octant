@@ -110,21 +110,25 @@ export function readRecentPushDeliveries(
     : input.now;
   const rows = connection
     .prepare(
-      `SELECT thread_id, kind, outcome, recorded_at
-       FROM push_delivery_recent
-       WHERE host_id = ? AND device_id = ? AND recorded_at >= ?
+      `SELECT thread_id, kind, outcome, recorded_at,
+              json_extract(receipt.payload_json, '$.taskUpdate') AS task_update
+       FROM push_delivery_recent AS delivery
+       LEFT JOIN event_journal AS receipt ON receipt.event_id = delivery.event_id
+       WHERE delivery.host_id = ? AND delivery.device_id = ? AND delivery.recorded_at >= ?
        ORDER BY recorded_at DESC, last_sequence DESC
        LIMIT ?`,
     )
     .all(input.hostId, input.deviceId, cutoff, limit) as ReadonlyArray<{
     readonly thread_id: string;
     readonly kind: RemotePushDeliveryItemV1["kind"];
+    readonly task_update: RemotePushDeliveryItemV1["taskUpdate"] | null;
     readonly outcome: RemotePushDeliveryItemV1["outcome"];
     readonly recorded_at: string;
   }>;
   return rows.map((row) => ({
     threadId: row.thread_id,
     kind: row.kind,
+    ...(row.task_update ? { taskUpdate: row.task_update } : {}),
     outcome: row.outcome,
     recordedAt: row.recorded_at as UtcTimestamp,
   }));

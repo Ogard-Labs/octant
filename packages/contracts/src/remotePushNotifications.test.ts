@@ -15,6 +15,7 @@ import {
   decodeRemotePushRegistrationClearedV1,
   decodeRemotePushRegistrationRecordedV1,
   decodeRemotePushStatusV1,
+  decodeRemotePushTaskFollowUpdate,
   decodeRemotePushViewProfilesUpdate,
   decodeRemotePushTokenReceiptV1,
   decodeRemotePushTokenRegistrationV2,
@@ -30,6 +31,25 @@ const preferences = {
 };
 
 describe("remotePushNotifications", () => {
+  it("takes one scoped condition or an explicit cancellation, never a token or device", () => {
+    const update = (condition: unknown) => ({
+      expectedUpdatedAt: "2026-11-28T12:00:00.000Z",
+      taskFollow: { threadId: hostId, condition },
+    });
+    for (const condition of [null, { kind: "input" }, { kind: "elapsed", minutes: 15 }]) {
+      expect(decodeRemotePushTaskFollowUpdate(update(condition))).toEqual(update(condition));
+    }
+    for (const condition of [
+      { kind: "all" },
+      { kind: "elapsed", minutes: 0 },
+      { kind: "elapsed", minutes: 1.5 },
+      { kind: "completion", token: "token" },
+    ]) {
+      expect(() => decodeRemotePushTaskFollowUpdate(update(condition))).toThrow();
+    }
+    expect(() => decodeRemotePushTaskFollowUpdate({ ...update(null), deviceId: hostId })).toThrow();
+  });
+
   it("accepts v2 token registrations and rejects legacy v1 registrations with notificationPublicKey", () => {
     expect(
       decodeRemotePushTokenRegistrationV2({

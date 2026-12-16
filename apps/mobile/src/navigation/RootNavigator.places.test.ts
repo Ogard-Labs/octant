@@ -543,6 +543,36 @@ describe("the phone's navigation", () => {
     }
   });
 
+  it.each([390, 1024])(
+    "offers only Projects from the Project shortcut at %i points",
+    async (width) => {
+      const previous = document.documentElement.clientWidth;
+      const reset = livePlaceListState.threads.read();
+      context.projects = [{ projectId: "notes", name: "Team notes" }];
+      context.rows = [row("notes", { projectId: "notes" })];
+      try {
+        await resize(width);
+        await render({ pendingQuickAction: "projects" });
+        expect(seen("mobile-go-to-action-activity")).toBeUndefined();
+        expect(seen(`mobile-go-to-thread-${studio}:code:notes`)).toBeUndefined();
+        await typeInSearch(seen("mobile-go-to-input"), "notes studio");
+        expect(seen("mobile-go-to-filter")).toBeUndefined();
+        expect(seen("mobile-search-progress")).toBeUndefined();
+        expect(transcriptSearch).not.toHaveBeenCalled();
+        await press(`mobile-go-to-project-${studio}:notes`);
+        expect(livePlaceListState.threads.read().project).toEqual({
+          hostId: studio,
+          projectId: "notes",
+        });
+        await act(async () => context.shortcut?.("quick-open"));
+        expect(seen("mobile-go-to-action-activity")).toBeDefined();
+      } finally {
+        act(() => livePlaceListState.threads.keep(reset));
+        await resize(previous);
+      }
+    },
+  );
+
   it.each([390, 669])("opens a Project on its computer in Threads at %i points", async (width) => {
     const previous = document.documentElement.clientWidth;
     const reset = livePlaceListState.threads.read();
@@ -961,6 +991,16 @@ describe("the phone's navigation", () => {
       expect(seen("new-thread-page"), place).toBeUndefined();
     }
     expect(seen("settings")).toBeDefined();
+  });
+
+  it("opens an unsent draft from a shortcut and creates the thread only on Send", async () => {
+    context.placement = transport(studio);
+    context.created = row("from shortcut", { mode: "chat" });
+    await render({ pendingQuickAction: "new-chat" });
+    expect(seen("new-thread-page")).toBeDefined();
+    expect(seen("thread")).toBeUndefined();
+    await press("new-thread-send");
+    expect(seen("thread")?.textContent).toBe("from shortcut");
   });
 
   it("puts the thread a send makes in the New thread page's place, so Back returns to the list", async () => {

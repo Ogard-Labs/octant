@@ -29,6 +29,8 @@ import {
   RemotePushPlatform,
   RemotePushPreferencesV1,
   RemotePushViewProfiles,
+  RemotePushTaskFollows,
+  type TaskFollowCondition,
   decodeRemotePushRegistrationClearedV1,
   decodeRemotePushRegistrationRecordedV1,
   type RemotePushRegistrationClearReason,
@@ -55,6 +57,7 @@ export interface PushTokenRecord {
   readonly token: string;
   readonly preferences: RemotePushPreferencesV1;
   readonly viewProfiles?: RemotePushViewProfiles | undefined;
+  readonly taskFollows?: RemotePushTaskFollows | undefined;
   /** The host's own key for this destination's collapse ids, base64url. */
   readonly collapseKey: string;
   readonly updatedAt: string;
@@ -88,6 +91,13 @@ export interface PushNotificationTokenStore {
     readonly viewProfiles?: RemotePushViewProfiles;
     readonly now: string;
   }) => Pick<RemotePushTokenReceiptV1, "result">;
+  readonly setTaskFollow: (
+    device: { readonly hostId: string; readonly deviceId: string },
+    threadId: string,
+    condition: TaskFollowCondition | null,
+    now: string,
+    actor?: "device" | "host",
+  ) => Pick<RemotePushTokenReceiptV1, "result">;
   readonly clear: (input: {
     readonly hostId: string;
     readonly deviceId: string;
@@ -203,6 +213,7 @@ const StoredRegistrationV2 = Schema.Struct({
   token: Schema.NonEmptyString,
   preferences: RemotePushPreferencesV1,
   viewProfiles: Schema.optional(RemotePushViewProfiles),
+  taskFollows: Schema.optional(RemotePushTaskFollows),
   collapseKey: Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_-]{43}$/)),
   updatedAt: Schema.Trimmed.check(Schema.isNonEmpty()),
 });
@@ -395,6 +406,48 @@ export function createPushNotificationTokenStore(
     });
   };
 
+  const save = (record: PushTokenRecord, actor: "device" | "host") => {
+    const key = keyOf(record.hostId, record.deviceId);
+    const payload = decodeRemotePushRegistrationRecordedV1({
+      hostId: record.hostId,
+      deviceId: record.deviceId,
+      platform: record.platform,
+      change: !records.has(key) ? "added" : "changed",
+      recordedAt: record.updatedAt,
+    });
+    const next = new Map(records);
+    next.set(key, record);
+    // The file is written inside the journal's transaction, so a write that
+    // fails journals nothing. If the append fails after the write, the file
+    // goes back to what it held: no token is kept that the journal does not
+    // record.
+    try {
+      append({
+        deviceId: record.deviceId,
+        eventName: REMOTE_PUSH_REGISTRATION_EVENT_NAMES.recorded,
+        payload,
+        actor:
+          actor === "host"
+            ? hostActor
+            : { kind: "remote-device", actorId: record.deviceId, deviceId: record.deviceId },
+        occurredAt: record.updatedAt,
+        beforeEvents: () => write(next, liveStatusRecords),
+      });
+    } catch (error) {
+      write(records, liveStatusRecords);
+      throw error;
+    }
+    records.set(key, record);
+    return { result: "registered" as const };
+  };
+
+  // Preference edits use the registration timestamp as a revision, including
+  // when a match and another edit land in the same millisecond.
+  const revision = (now: string, existing: PushTokenRecord | undefined) =>
+    existing && Date.parse(existing.updatedAt) >= Date.parse(now)
+      ? new Date(Date.parse(existing.updatedAt) + 1).toISOString()
+      : now;
+
   return {
     register(input) {
       const key = keyOf(input.hostId, input.deviceId);
@@ -411,13 +464,6 @@ export function createPushNotificationTokenStore(
       ) {
         return { result: "already-registered" as const };
       }
-      const payload = decodeRemotePushRegistrationRecordedV1({
-        hostId: input.hostId,
-        deviceId: input.deviceId,
-        platform: input.platform,
-        change: existing === undefined ? "added" : "changed",
-        recordedAt: input.now,
-      });
       const record: PushTokenRecord = {
         version: 2,
         hostId: input.hostId,
@@ -429,29 +475,26 @@ export function createPushNotificationTokenStore(
         // A changed registration keeps its collapse key, so a notification
         // still replaces the one it updates on the phone.
         collapseKey: existing?.collapseKey ?? randomBytes(32).toString("base64url"),
-        updatedAt: input.now,
+        taskFollows: existing?.taskFollows,
+        updatedAt: revision(input.now, existing),
       };
-      const next = new Map(records);
-      next.set(key, record);
-      // The file is written inside the journal's transaction, so a write that
-      // fails journals nothing. If the append fails after the write, the file
-      // goes back to what it held: no token is kept that the journal does not
-      // record.
-      try {
-        append({
-          deviceId: input.deviceId,
-          eventName: REMOTE_PUSH_REGISTRATION_EVENT_NAMES.recorded,
-          payload,
-          actor: { kind: "remote-device", actorId: input.deviceId, deviceId: input.deviceId },
-          occurredAt: input.now,
-          beforeEvents: () => write(next, liveStatusRecords),
-        });
-      } catch (error) {
-        write(records, liveStatusRecords);
-        throw error;
-      }
-      records.set(key, record);
-      return { result: "registered" as const };
+      return save(record, "device");
+    },
+    setTaskFollow(device, threadId, condition, now, actor = "device") {
+      const existing = records.get(keyOf(device.hostId, device.deviceId));
+      if (!existing) return { result: "already-cleared" };
+      const entries = existing.taskFollows ?? [];
+      const next = entries.filter((entry) => entry.threadId !== threadId);
+      if (condition) next.push({ threadId, condition });
+      else if (next.length === entries.length) return { result: "already-registered" };
+      return save(
+        {
+          ...existing,
+          taskFollows: next.length ? next : undefined,
+          updatedAt: revision(now, existing),
+        },
+        actor,
+      );
     },
     clear(input) {
       const key = keyOf(input.hostId, input.deviceId);

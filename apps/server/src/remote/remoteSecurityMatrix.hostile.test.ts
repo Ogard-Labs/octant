@@ -156,6 +156,7 @@ function makeConfig(overrides: Partial<RemoteGatewayConfig["listener"]> = {}): R
 }
 
 interface SetupOptions {
+  readonly pushThreadMode?: RemoteGatewayOptions["pushThreadMode"];
   readonly config?: RemoteGatewayConfig;
   readonly productDispatch?: RemoteGatewayOptions["productDispatch"];
   /** A stopped host's data directory: the new harness is that host restarted. */
@@ -254,6 +255,7 @@ async function setup(options: SetupOptions = {}): Promise<Harness> {
     uuid,
     clock: () => nowIso,
     pushTokenStore: pushRegistrations,
+    ...(options.pushThreadMode ? { pushThreadMode: options.pushThreadMode } : {}),
     pushStatus: async () => ({ status: "available" }),
     config: options.config ?? makeConfig(),
   });
@@ -1276,6 +1278,76 @@ function pushRegistrationEvents(harness: Harness): ReadonlyArray<{
 }
 
 describe("push registrations follow the paired device (in-memory gateway)", () => {
+  it("binds a follow to the signed-in phone and a readable thread across rotation and restart", async () => {
+    const threadId = "c0000000-0000-4000-8000-000000000001";
+    const harness = await setup({ pushThreadMode: (id) => (id === threadId ? "chat" : undefined) });
+    try {
+      const phone = await establishSession(harness, deviceKeypair("Phone"));
+      const tablet = await establishSession(harness, deviceKeypair("Tablet"));
+      const read = (session: EstablishedSession) =>
+        callAuthenticated(harness, session, {
+          method: "GET",
+          path: PUSH_TOKEN_PATH,
+          nonce: nextNonce(),
+        });
+      const device = { hostId, deviceId: phone.deviceId };
+      const put = (body: unknown) =>
+        putPushToken(harness, phone, "unused", { body: JSON.stringify(body) });
+      const taskFollow = { threadId, condition: { kind: "elapsed", minutes: 10 } };
+      expect(
+        (await put({ expectedUpdatedAt: "2026-10-26T12:00:00.000Z", taskFollow })).status,
+      ).toBe(409);
+      await putPushToken(harness, phone, "phone-token");
+      const change = {
+        expectedUpdatedAt: harness.pushRegistrations.get(device)?.updatedAt,
+        taskFollow,
+      };
+      expect((await put({ ...change, deviceId: tablet.deviceId })).status).toBe(400);
+      expect(
+        (await put({ ...change, taskFollow: { ...taskFollow, threadId: tablet.deviceId } })).status,
+      ).toBe(409);
+      expect(
+        (await put({ ...change, taskFollow: { threadId, condition: { kind: "merge-ready" } } }))
+          .status,
+      ).toBe(409);
+      expect((await put(change)).status).toBe(200);
+      expect((await read(phone)).json()).toMatchObject({ taskFollows: { entries: [taskFollow] } });
+      expect((await read(tablet)).json()).toMatchObject({ taskFollows: null });
+      await putPushToken(harness, phone, "rotated-token");
+      expect((await put(change)).status).toBe(409);
+      expect((await read(phone)).bodyText).not.toContain("rotated-token");
+      expect(JSON.stringify(pushRegistrationEvents(harness))).not.toContain(threadId);
+      expect(harness.pushRegistrations.get(device)?.taskFollows).toEqual([taskFollow]);
+      expect(
+        (
+          await put({
+            expectedUpdatedAt: harness.pushRegistrations.get(device)?.updatedAt,
+            taskFollow: { threadId, condition: null },
+          })
+        ).status,
+      ).toBe(200);
+      expect((await read(phone)).json()).toMatchObject({ taskFollows: { entries: [] } });
+      expect(
+        (
+          await put({
+            expectedUpdatedAt: harness.pushRegistrations.get(device)?.updatedAt,
+            taskFollow,
+          })
+        ).status,
+      ).toBe(200);
+    } finally {
+      await harness.gateway.stop();
+    }
+    const restarted = await setup({ restartOf: harness.directory });
+    try {
+      expect(restarted.pushRegistrations.listDestinations()).toMatchObject([
+        { taskFollows: [{ threadId, condition: { kind: "elapsed", minutes: 10 } }] },
+      ]);
+    } finally {
+      await restarted.gateway.stop();
+    }
+  });
+
   it("changes saved view alerts only on the signed-in phone and keeps them through rotation and restart", async () => {
     const harness = await setup();
     const filterId = "10000000-0000-4000-8000-000000000001";

@@ -735,9 +735,7 @@ const styles = StyleSheet.create({
 function SyncedThreadsProvider({ children }: { readonly children: ReactNode }) {
   return (
     <MobileThreadsProvider>
-      <LiveStatusSyncBridge>
-        <GoToAnythingProvider>{children}</GoToAnythingProvider>
-      </LiveStatusSyncBridge>
+      <LiveStatusSyncBridge>{children}</LiveStatusSyncBridge>
     </MobileThreadsProvider>
   );
 }
@@ -1285,6 +1283,15 @@ function StagingNoticeBanner(props: { readonly isMock: boolean }) {
 }
 
 export function RootNavigator(props: RootNavigatorProps) {
+  return (
+    <GoToAnythingProvider>
+      <MobileNavigator {...props} />
+    </GoToAnythingProvider>
+  );
+}
+
+function MobileNavigator(props: RootNavigatorProps) {
+  const openProjects = useOpenGoTo("projects");
   const { colors, scheme } = useTheme();
   const { width } = useWindowDimensions();
   const wide = showsColumns(width);
@@ -1617,6 +1624,8 @@ export function RootNavigator(props: RootNavigatorProps) {
           params: pendingQuickAction,
           initial: false,
         });
+    } else if (pendingQuickAction === "projects") {
+      openProjects();
     } else if (pendingQuickAction === "activity") {
       if (wide) openPadSubpage("activity");
       else navigation.navigate("threads", { screen: "activity", initial: false });
@@ -1632,6 +1641,7 @@ export function RootNavigator(props: RootNavigatorProps) {
     navigation,
     onDeepLinkConsumed,
     openPadSubpage,
+    openProjects,
     pendingQuickAction,
     ready,
     selectPadPlace,

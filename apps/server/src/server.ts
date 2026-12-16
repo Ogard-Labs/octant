@@ -2869,6 +2869,9 @@ export function startOctantServer(
         workCoordinatorProjection,
         workThreadProjection,
       });
+    onPullRequestSnapshotRefreshed((_, freshRows) =>
+      threadNotifications.observePullRequests(freshRows),
+    );
     waitingAskAnnouncement.notify = notifyWaitingAsk;
     const {
       designSystemRoutes,

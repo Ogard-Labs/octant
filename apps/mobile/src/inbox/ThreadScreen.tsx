@@ -191,6 +191,7 @@ import { useWorkThread } from "./thread/useWorkThread";
 import { composerTextReplaced, typedClaimFor } from "@octant/client-runtime/typed-composer-text";
 import { useMobileShare } from "../share/ShareContext";
 import { mobileNotificationPort } from "../notifications/mobileNotificationPort";
+import { TaskFollowSheet } from "./TaskFollowSheet";
 import { useForegroundThread } from "../notifications/useForegroundThread";
 import { threadEntryFocus } from "../notifications/threadEntryFocus";
 import { combineComposerWithSharedText } from "../share/shareDestinations";
@@ -405,6 +406,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
     [setPanesOpen],
   );
   const [detailsOpen, setDetailsOpen] = useState(false);
+  const [followOpen, setFollowOpen] = useState(false);
   const [detailsProjectSummary, setDetailsProjectSummary] = useState<ProjectSummary | undefined>();
   const [generationChoiceBusy, setGenerationChoiceBusy] = useState<"image" | "video" | undefined>();
   // The composer's chip names the mode the next turn runs under and opens
@@ -1735,6 +1737,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
     setChatModelOpen(false);
     setAttachOpen(false);
     setDetailsOpen(false);
+    setFollowOpen(false);
     setLevelOpen(false);
     threadModelPicker.sheet.onClose();
   }, [draftKey, sheetSession, transport, liveSheet]);
@@ -2347,6 +2350,16 @@ export function ThreadScreen(props: ThreadScreenProps) {
                         "Open the thread on its computer and check the device’s direct pairing and Full access.",
                       );
                   },
+                },
+              ]
+            : []),
+          ...(canActAsHostPerson
+            ? [
+                {
+                  label: "Follow a task",
+                  icon: "notifications-outline" as const,
+                  testID: "mobile-thread-follow-open",
+                  onPress: () => setFollowOpen(true),
                 },
               ]
             : []),
@@ -3466,6 +3479,15 @@ export function ThreadScreen(props: ThreadScreenProps) {
             playbooks={playbooks}
             visible={playbooksOpen}
             watchingOnly={watchingOnly}
+          />
+        ) : null}
+        {followOpen && canActAsHostPerson && transport ? (
+          <TaskFollowSheet
+            key={draftKey}
+            mode={selected.mode}
+            threadId={selected.threadId}
+            transport={transport}
+            onClose={() => setFollowOpen(false)}
           />
         ) : null}
         <BottomSheet

@@ -8,6 +8,16 @@ import {
 
 const native = requireOptionalNativeModule<OctantPushNativeModule>("OctantPush");
 
+// App Intents also work on a phone with notifications switched off.
+export function observeAppShortcuts(open: (url: string) => void) {
+  if (Platform.OS !== "ios" || !native?.takeShortcut) return undefined;
+  return native.addListener?.("onShortcut", () => {
+    void native.takeShortcut?.().then((url) => {
+      if (typeof url === "string") open(url);
+    });
+  });
+}
+
 /** Android 13 added a run-time notification permission; earlier releases have none to ask. */
 async function requestAndroidRuntimePermission(): Promise<boolean> {
   if (typeof Platform.Version !== "number" || Platform.Version < 33) return true;

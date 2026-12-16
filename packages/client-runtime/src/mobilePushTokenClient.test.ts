@@ -7,11 +7,41 @@ import {
   registerMobileLiveStatusToken,
   registerMobilePushToken,
   sendMobilePushTest,
+  saveMobileTaskFollow,
   saveMobilePushViewProfiles,
 } from "./mobilePushTokenClient";
 import type { MobileRemoteTransport } from "./mobileInboxClient";
 
 describe("mobilePushTokenClient", () => {
+  it("enables and cancels just one follow without registering a token", async () => {
+    const updatedAt = "2026-11-28T12:00:00.000Z";
+    const threadId = "11111111-1111-4111-8111-111111111111";
+    const taskFollow = { threadId, condition: { kind: "input" } } as const;
+    const authenticatedFetch = vi
+      .fn<MobileRemoteTransport["authenticatedFetch"]>()
+      .mockResolvedValueOnce(
+        Response.json({ status: "available", taskFollows: { updatedAt, entries: [taskFollow] } }),
+      )
+      .mockResolvedValueOnce(Response.json({ result: "registered", occurredAt: updatedAt }))
+      .mockResolvedValueOnce(new Response(null, { status: 409 }));
+    const transport = { hostId: "computer", authenticatedFetch };
+    await expect(readMobilePushStatus(transport)).resolves.toMatchObject({
+      push: { taskFollows: { updatedAt, entries: [taskFollow] } },
+    });
+    await saveMobileTaskFollow(transport, updatedAt, threadId, taskFollow.condition);
+    expect(authenticatedFetch.mock.calls[1]?.[0]).toMatchObject({
+      method: "PUT",
+      path: "/api/remote/auth/push-token",
+      body: JSON.stringify({ expectedUpdatedAt: updatedAt, taskFollow }),
+    });
+    await expect(saveMobileTaskFollow(transport, updatedAt, threadId, null)).rejects.toMatchObject({
+      category: "stale",
+    });
+    expect(authenticatedFetch.mock.calls[2]?.[0].body).toBe(
+      JSON.stringify({ expectedUpdatedAt: updatedAt, taskFollow: { threadId, condition: null } }),
+    );
+  });
+
   it("reads host push availability and recognizes older hosts returning 404 or 405 as update-host", async () => {
     const transportOf = (response: () => Promise<Response>): MobileRemoteTransport => ({
       hostId: "11111111-1111-4111-8111-111111111111",

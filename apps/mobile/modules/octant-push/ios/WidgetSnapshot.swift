@@ -238,8 +238,10 @@ struct WidgetActivityView {
     return views
   }
 
-  static func resolve(_ id: String, in snapshot: WidgetSnapshotV1?) -> Self {
-    options(in: snapshot).first { $0.id == id }
+  static func resolve(_ selection: String?, in snapshot: WidgetSnapshotV1?) -> Self {
+    // Only a widget with no selection defaults to all threads.
+    let id = selection ?? allID
+    return options(in: snapshot).first { $0.id == id }
       ?? Self(id: id, title: "View unavailable", subtitle: nil, snapshot: nil)
   }
 }

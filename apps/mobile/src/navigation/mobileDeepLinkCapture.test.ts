@@ -92,6 +92,16 @@ describe("mobile deep-link capture", () => {
     }
   });
 
+  it("keeps just the latest shortcut behind unlock and rejects extra Project instructions", () => {
+    const draft = captureMobileDeepLink({}, "octant://new-chat");
+    const projects = captureMobileDeepLink(draft, "octant://projects");
+    expect(projects).toEqual({ pendingQuickAction: "projects" });
+    for (const extra of ["/studio", "?id=one", "#send", "?approve=1"]) {
+      expect(captureMobileDeepLink(draft, "octant://projects" + extra)).toBe(draft);
+    }
+    expect(consumeMobileDeepLink(projects)).toEqual({});
+  });
+
   it("captures New chat and Inbox quick actions behind the unlock gate without mutating", () => {
     expect(captureMobileDeepLink({}, "octant://new-chat")).toEqual({
       pendingQuickAction: "new-chat",
