@@ -958,6 +958,13 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
         "providers models agent runtimes provider type opencode codex kimi code acp cli login claude agent sdk subscription gemini qwen cline mistral vibe grok glm fx goose copilot antigravity agy google devin kilo pi binary path permissions permission persistence runtime capabilities connection detected installed scan opencode update managed cli version provider catalog drivers bundled installed trusted available enabled authenticated signed in ready set up setup guided add runtime endpoint find look on this host install modes chat work code agent loop harness capabilities",
       settings: [
         {
+          id: settingId("providers-computer"),
+          label: "Computer",
+          scope: "app",
+          keywords:
+            "computer device remote paired devbox switch machine configure providers setup another computer",
+        },
+        {
           id: settingId("automatic-model-thread-title"),
           label: "Thread titles",
           scope: "host",
@@ -1155,6 +1162,13 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
       keywords:
         "octant harness native agent loop model endpoints endpoint api openai-compatible anthropic-compatible ollama azure ai foundry deployment base url api key bearer protocol manual model ids sign in with chatgpt plan openrouter subscription model roles main model backup model slots default plan slow task smol vision advisor routing fallback cooldown delegate children follow-ups chips agents subagents helper agents child creation posture off on automatic bounded hierarchy navigator assistant default model provider dock help",
       settings: [
+        {
+          id: settingId("harness-computer"),
+          label: "Computer",
+          scope: "app",
+          keywords:
+            "computer device remote paired devbox switch machine configure model endpoints setup another computer",
+        },
         {
           id: settingId("model-endpoints"),
           label: "Model endpoints",

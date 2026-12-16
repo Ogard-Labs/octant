@@ -211,17 +211,16 @@ export interface RemoteHostModelEndpointsProps {
  * through host-driven routes without exposing secrets.
  */
 export function RemoteHostModelEndpoints(props: RemoteHostModelEndpointsProps) {
+  const keyHost = props.keyHost ?? null;
   const controller = useProviderController({
     client: props.client,
-    ...(props.keyHost === undefined ? {} : { hostBridge: props.keyHost }),
+    hostBridge: keyHost,
   });
   return (
     <ModelEndpointSettingsView
-      {...providerSettingsViewProps(controller, props.keyHost)}
+      {...providerSettingsViewProps(controller, keyHost)}
       onProviderOAuth={props.providerOAuth}
-      {...(props.providerDeviceSignIn === undefined
-        ? {}
-        : { onProviderDeviceSignIn: props.providerDeviceSignIn })}
+      onProviderDeviceSignIn={props.providerDeviceSignIn ?? null}
       {...(props.providerCloudSessionClient === undefined
         ? {}
         : { providerCloudSessionClient: props.providerCloudSessionClient })}

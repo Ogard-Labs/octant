@@ -75,6 +75,11 @@ export const PAIRED_COMPUTER_REQUEST_LIMITS = {
    * ordinary 30-second channel bound.
    */
   providerCommandTimeoutMs: 150_000,
+  /**
+   * Provider discovery scans allow up to 45 seconds in `createDiscoveryClient`,
+   * and connecting a discovered runtime probes before completing.
+   */
+  providerDiscoveryTimeoutMs: 60_000,
   pathChars: 2_048,
 } as const;
 
@@ -269,6 +274,30 @@ export const PAIRED_COMPUTER_ALLOWED_REQUESTS: ReadonlyArray<{
   { method: "POST", path: "/api/providers/oauth" },
   { method: "POST", path: "/api/providers/device-sign-in/begin" },
   { method: "POST", path: "/api/providers/device-sign-in/poll" },
+  // Write-only provider credentials and API key pools on person-paired
+  // computers; the remote host refuses every restricted, read-only, or
+  // hub-introduced device, and `/remove-provider` stays bridge-secret-only.
+  ...[
+    "/api/providers/credentials/status",
+    "/api/providers/credentials/set",
+    "/api/providers/credentials/remove",
+    "/api/providers/credentials/keys/list",
+    "/api/providers/credentials/keys/add",
+    "/api/providers/credentials/keys/rename",
+    "/api/providers/credentials/keys/replace",
+    "/api/providers/credentials/keys/remove",
+    "/api/providers/credentials/keys/set-active",
+    "/api/providers/credentials/keys/move",
+  ].map((path) => ({ method: "POST" as const, path })),
+  // Scanning for installed provider CLIs and connecting a found runtime on
+  // person-paired computers; native file-picker routes stay local-only.
+  ...["/api/providers/discovery/scan", "/api/providers/discovery/connect"].map((path) => ({
+    method: "POST" as const,
+    path,
+    timeoutMs: PAIRED_COMPUTER_REQUEST_LIMITS.providerDiscoveryTimeoutMs,
+  })),
+  // Provider cloud-session opt-in and management on person-paired computers.
+  { method: "POST", path: "/api/provider-cloud" },
   // Saved Project terminal actions and terminal shells on person-paired computers;
   // the remote host refuses every restricted, read-only, or hub-introduced device.
   { method: "POST", path: "/api/code/project-terminals" },

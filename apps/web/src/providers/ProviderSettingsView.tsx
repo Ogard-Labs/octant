@@ -77,7 +77,10 @@ export interface ProviderSettingsViewProps {
   readonly busy: boolean;
   readonly credentialManagementAvailable: boolean;
   readonly message?: string;
-  readonly hostBridge?: ProviderKeyHost;
+  readonly hostBridge?: ProviderKeyHost | null;
+  /** Desktop-managed OpenCode updates run over local desktop IPC only; pass
+   * `false` when viewing another computer so the section is omitted. */
+  readonly showManagedOpenCodeUpdate?: boolean;
   /** Open provider-owned sign-in pages through the desktop host bridge. */
   readonly onOpenExternalUrl?: (url: string) => void;
   readonly onCreate: (
@@ -270,8 +273,10 @@ export interface ProviderSettingsViewProps {
   readonly onProviderOAuth?: (
     command: import("./ProviderOAuthSignIn").ProviderOAuthCommand,
   ) => Promise<import("./ProviderOAuthSignIn").ProviderOAuthCommandResult | undefined>;
-  /** Starts and polls device-code organization sign-in (Bedrock or opted-in Azure AI Foundry). */
-  readonly onProviderDeviceSignIn?: import("../shell/hostBridge").ProviderDeviceSignInBridge["providerDeviceSignIn"];
+  /** Starts and polls device-code organization sign-in (Bedrock or opted-in Azure AI Foundry). Pass `null` on a remote computer without it to suppress the local bridge fallback. */
+  readonly onProviderDeviceSignIn?:
+    | import("../shell/hostBridge").ProviderDeviceSignInBridge["providerDeviceSignIn"]
+    | null;
   readonly onSetEnabled: (instanceId: ProviderInstanceId, enabled: boolean) => Promise<boolean>;
   /** Turns delivering documents as Claude artifacts on or off for one Claude account. */
   readonly onSetClaudeArtifactDelivery?: (
@@ -455,6 +460,7 @@ export function ProviderSettingsView(props: ProviderSettingsViewProps) {
           </section>
         }
         credentialManagementAvailable={props.credentialManagementAvailable}
+        {...(props.hostBridge === undefined ? {} : { hostBridge: props.hostBridge })}
         defaults={props.defaults}
         discoverySnapshot={props.discoverySnapshot}
         showDetectionGroups
@@ -590,21 +596,26 @@ export function ProviderSettingsView(props: ProviderSettingsViewProps) {
         </div>
       </SettingsSection>
       {props.discovery}
-      <OpenCodeManagedUpdate
-        instances={props.instances
-          .filter(
-            (instance) =>
-              instance.driverKind === "opencode" && instance.configuration.serverUrl === undefined,
-          )
-          .map((instance) => ({
-            id: instance.id,
-            displayName: instance.displayName,
-            binaryPath:
-              "binaryPath" in instance.configuration ? instance.configuration.binaryPath : "",
-          }))}
-        {...(props.hostBridge === undefined ? {} : { bridge: props.hostBridge })}
-        onChangeBinary={props.onChangeBinary}
-      />
+      {props.showManagedOpenCodeUpdate === false ? null : (
+        <OpenCodeManagedUpdate
+          instances={props.instances
+            .filter(
+              (instance) =>
+                instance.driverKind === "opencode" &&
+                instance.configuration.serverUrl === undefined,
+            )
+            .map((instance) => ({
+              id: instance.id,
+              displayName: instance.displayName,
+              binaryPath:
+                "binaryPath" in instance.configuration ? instance.configuration.binaryPath : "",
+            }))}
+          {...(props.hostBridge === undefined || props.hostBridge === null
+            ? {}
+            : { bridge: props.hostBridge })}
+          onChangeBinary={props.onChangeBinary}
+        />
+      )}
       <OctantDialogPresence>
         {wizard === undefined ? null : (
           <AddProviderWizard

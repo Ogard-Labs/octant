@@ -238,6 +238,29 @@ describe("ProviderApiKeyEditor", () => {
     expect(screen.getByText(/Manage API keys in the Octant desktop app/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Add key" })).not.toBeInTheDocument();
   });
+
+  it("never falls back to the injected desktop bridge when bridge is explicitly null", () => {
+    const localHost = bridgeWith([WORK]);
+    const previous = (window as { octantHost?: unknown }).octantHost;
+    Object.defineProperty(window, "octantHost", {
+      configurable: true,
+      value: localHost,
+      writable: true,
+    });
+    try {
+      render(
+        <ProviderApiKeyEditor bridge={null} displayName="Remote gateway" instanceId={instanceId} />,
+      );
+      expect(screen.getByText(/Manage API keys in the Octant desktop app/)).toBeInTheDocument();
+      expect(localHost.listProviderApiKeys).not.toHaveBeenCalled();
+    } finally {
+      Object.defineProperty(window, "octantHost", {
+        configurable: true,
+        value: previous,
+        writable: true,
+      });
+    }
+  });
 });
 
 describe("acceptsApiKeyPool", () => {

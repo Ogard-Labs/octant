@@ -509,6 +509,19 @@ describe("a window's request to a paired computer", () => {
         "POST /api/providers/oauth",
         "POST /api/providers/device-sign-in/begin",
         "POST /api/providers/device-sign-in/poll",
+        "POST /api/providers/credentials/status",
+        "POST /api/providers/credentials/set",
+        "POST /api/providers/credentials/remove",
+        "POST /api/providers/credentials/keys/list",
+        "POST /api/providers/credentials/keys/add",
+        "POST /api/providers/credentials/keys/rename",
+        "POST /api/providers/credentials/keys/replace",
+        "POST /api/providers/credentials/keys/remove",
+        "POST /api/providers/credentials/keys/set-active",
+        "POST /api/providers/credentials/keys/move",
+        "POST /api/providers/discovery/scan",
+        "POST /api/providers/discovery/connect",
+        "POST /api/provider-cloud",
         "POST /api/code/project-terminals",
         "POST /api/threads/tool-call-records",
         "GET /api/replica-sync/status",
@@ -1347,6 +1360,56 @@ describe("reaching a paired computer through its hub when away", () => {
       });
       expect(bootstrap.answer.status).toBe("answered");
       expect(timeoutSpy).toHaveBeenCalledWith(PAIRED_COMPUTER_REQUEST_LIMITS.timeoutMs);
+    } finally {
+      timeoutSpy.mockRestore();
+    }
+  });
+
+  it("allows remote provider credentials, discovery scan/connect, and cloud opt-in while refusing local-only provider routes", async () => {
+    const timeoutSpy = vi.spyOn(AbortSignal, "timeout");
+    try {
+      for (const path of [
+        "/api/providers/credentials/status",
+        "/api/providers/credentials/set",
+        "/api/providers/credentials/remove",
+        "/api/providers/credentials/keys/list",
+        "/api/providers/credentials/keys/add",
+        "/api/providers/credentials/keys/rename",
+        "/api/providers/credentials/keys/replace",
+        "/api/providers/credentials/keys/remove",
+        "/api/providers/credentials/keys/set-active",
+        "/api/providers/credentials/keys/move",
+        "/api/provider-cloud",
+      ]) {
+        const res = await ask({
+          origin: ORIGIN,
+          method: "POST",
+          path,
+          headers: { "content-type": "application/json" },
+          body: "{}",
+        });
+        expect(res.answer.status, path).toBe("answered");
+      }
+
+      for (const path of ["/api/providers/discovery/scan", "/api/providers/discovery/connect"]) {
+        timeoutSpy.mockClear();
+        const res = await ask({ origin: ORIGIN, method: "POST", path });
+        expect(res.answer.status, path).toBe("answered");
+        expect(timeoutSpy).toHaveBeenCalledWith(
+          PAIRED_COMPUTER_REQUEST_LIMITS.providerDiscoveryTimeoutMs,
+        );
+      }
+
+      for (const [method, path] of [
+        ["GET", "/api/providers/credentials/status"],
+        ["POST", "/api/providers/credentials/remove-provider"],
+        ["POST", "/api/providers/discovery/locate-binary"],
+        ["POST", "/api/providers/discovery/binary-receipts"],
+        ["POST", "/api/providers/80000000-0000-4000-8000-000000000001/probe"],
+      ] as const) {
+        const res = await ask({ origin: ORIGIN, method, path });
+        expect(res.answer.status, `${method} ${path}`).toBe("refused");
+      }
     } finally {
       timeoutSpy.mockRestore();
     }
