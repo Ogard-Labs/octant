@@ -3481,8 +3481,8 @@ export function createCodeOperationRuntime(
     turnAwaiting: (threadId) => turns.awaiting(threadId),
     recordShieldReview: (input) => turns.recordShieldReview(input),
     settleCutOffTurns: (threadId) => turns.settleCutOffTurns(threadId),
-    settleCutOffOperation: (threadId, operationId) =>
-      Promise.resolve(turns.settleCutOffOperation(threadId, operationId)),
+    settleCutOffOperation: async (threadId, operationId) =>
+      turns.settleCutOffOperation(threadId, operationId),
     operationLive: (operationId) => turns.operationLive(operationId),
     turnUnderWay: (threadId) => startingTurns.has(threadId) || turns.holdsTurn(threadId),
     settleUnconfirmedSteps: async (
