@@ -10053,6 +10053,12 @@ class RuntimeTurnController implements CodeOperationTurnPort {
         // A cancelled turn already reads `interrupted` here, but the runner
         // may still have died without journaling that: a turn with no
         // terminal frame stays Working in every client forever.
+        // A turn the shutdown stopped journals nothing more here; the outcome
+        // still settles its record when the provider's ending came first.
+        if (active.shutDown === true) {
+          this.#persistOutcome(active, "interrupted");
+          return;
+        }
         if (active.state !== "running" && active.lastPersistedState !== undefined) return;
         const outcome = active.state === "interrupted" ? "interrupted" : "failed";
         await this.#recordChangedFiles(active);
@@ -11047,8 +11053,17 @@ class RuntimeTurnController implements CodeOperationTurnPort {
   ): void {
     // A turn the host's shutdown stopped is journaled as a crash leaves it:
     // the runner's own `interrupted` would read as a person's Stop, and the
-    // next start would not continue it.
-    if (active.shutDown === true) return;
+    // next start would not continue it. A terminal state the journal already
+    // holds was not left out as the shutdown's answer: the provider reported
+    // it before the shutdown began, so it is how the turn ended, and its
+    // runtime work record settles too. Left running, the next start listed
+    // the failed turn as cut off and sent it again.
+    if (active.shutDown === true) {
+      const journaled = active.lastPersistedState;
+      if (journaled === "completed" || journaled === "failed" || journaled === "interrupted")
+        this.#persistRuntimeWork(active, journaled);
+      return;
+    }
     if (outcome === "completed" && active.deltaFlushFailure !== undefined) {
       outcome = "failed";
       failure = evidenceCapacityFailure(active.deltaFlushFailure.error);

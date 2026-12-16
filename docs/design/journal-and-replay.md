@@ -693,8 +693,11 @@ or .zip>` write the same files, built by one host command
   so the next start finds it the same way. The provider's own cancellation or
   failure is left out too when it arrives after the shutdown began, for a turn
   the person had not stopped. A person's Stop that came first, and a failure
-  the provider reported before the shutdown began, are still journaled: the
-  turn ended that way, not by the restart.
+  the provider reported before the shutdown began, are still journaled, and the
+  turn's runtime-work record settles to that state: the turn ended that way, not
+  by the restart, so the next start does not continue it. The host's own abort
+  that races the shutdown, such as the working folder becoming unavailable,
+  reads as cut off by the restart.
 
   A turn a workflow run claimed ([Workflows: Code agent steps](workflows.md#code-agent-steps)) is
   settled only by that run, by its operation id. The sweep of a thread's

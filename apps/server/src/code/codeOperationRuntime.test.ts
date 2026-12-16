@@ -26613,6 +26613,9 @@ describe("continuing a Code turn a restart cut off", () => {
       await settled.promise;
       const next = restartAfter(host);
       hosts.push(next.host);
+      // The failure ended the turn, so its record is settled and the restart
+      // finds nothing to continue.
+      expect(next.cutOff).toEqual([]);
       await expect(
         next.host.runtime.settleCutOffOperation?.(String(threadId), String(operationId(61))),
       ).resolves.toEqual({ status: "ended" });
