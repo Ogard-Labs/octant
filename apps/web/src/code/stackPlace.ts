@@ -1,4 +1,8 @@
-import type { ProjectId, PullRequestStackPlace } from "@octant/contracts";
+import type {
+  CodeProjectPullRequestForge,
+  ProjectId,
+  PullRequestStackPlace,
+} from "@octant/contracts";
 
 interface StackLayerIdentity {
   readonly projectId: ProjectId;
@@ -17,10 +21,18 @@ export function stackPlaceWords(place: PullRequestStackPlace): string {
   return `${String(place.position)} of ${String(place.size)}`;
 }
 
-/** The place as a sentence part, for a tooltip or an accessible name. */
-export function stackPlaceSentence(place: PullRequestStackPlace): string {
+/**
+ * The place as a sentence part, for a tooltip or an accessible name. GitLab
+ * writes the layer below as !11, because #11 is an issue there.
+ */
+export function stackPlaceSentence(
+  place: PullRequestStackPlace,
+  forge?: CodeProjectPullRequestForge,
+): string {
   const layer = `Layer ${stackPlaceWords(place)} of a stack`;
-  return place.parent === undefined ? `${layer}, the bottom` : `${layer}, on #${place.parent}`;
+  return place.parent === undefined
+    ? `${layer}, the bottom`
+    : `${layer}, on ${forge === "gitlab" ? "!" : "#"}${place.parent}`;
 }
 
 function isBasedOn(upper: StackListItem, lower: StackListItem): boolean {

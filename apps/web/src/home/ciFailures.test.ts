@@ -45,7 +45,7 @@ describe("rows from recorded failing checks", () => {
   it("lists a failing check on a person's open pull request, with the check, the repository, and when it failed", () => {
     const card = buildCiFailureCard({
       rows: [row()],
-      viewerLogin: "ada",
+      viewerLogin: { github: "ada" },
       currentBranches: [],
     });
     expect(card.rows).toEqual([
@@ -64,7 +64,7 @@ describe("rows from recorded failing checks", () => {
   it("lists a failing check on a Code Project's current branch even when someone else opened it", () => {
     const card = buildCiFailureCard({
       rows: [row({ author: "other", headBranch: "feature/current" })],
-      viewerLogin: "ada",
+      viewerLogin: { github: "ada" },
       currentBranches: [{ projectId: projectA, branch: "feature/current" }],
     });
     expect(card.rows).toEqual([
@@ -79,7 +79,7 @@ describe("rows from recorded failing checks", () => {
   it("leaves out a failing check that is neither the person's pull request nor a current branch", () => {
     const card = buildCiFailureCard({
       rows: [row({ author: "other", headBranch: "feature/elsewhere" })],
-      viewerLogin: "ada",
+      viewerLogin: { github: "ada" },
       currentBranches: [{ projectId: projectA, branch: "main" }],
     });
     expect(card.rows).toEqual([]);
@@ -88,7 +88,7 @@ describe("rows from recorded failing checks", () => {
   it("leaves out a fork's pull request whose head branch only shares its name with a current branch", () => {
     const card = buildCiFailureCard({
       rows: [row({ author: "other", headBranch: "main", crossRepository: true })],
-      viewerLogin: "ada",
+      viewerLogin: { github: "ada" },
       currentBranches: [{ projectId: projectA, branch: "main" }],
     });
     expect(card.rows).toEqual([]);
@@ -97,7 +97,7 @@ describe("rows from recorded failing checks", () => {
   it("lists the person's own pull request from a fork with no branch to start a fix from", () => {
     const card = buildCiFailureCard({
       rows: [row({ headBranch: "main", crossRepository: true })],
-      viewerLogin: "ada",
+      viewerLogin: { github: "ada" },
       currentBranches: [{ projectId: projectA, branch: "main" }],
     });
     expect(card.rows).toEqual([
@@ -112,7 +112,7 @@ describe("rows from recorded failing checks", () => {
         row({ state: "closed" }),
         row({ number: 13, checks: "passing", failingChecks: undefined }),
       ],
-      viewerLogin: "ada",
+      viewerLogin: { github: "ada" },
       currentBranches: [],
     });
     expect(card.rows).toEqual([]);
@@ -125,7 +125,7 @@ describe("rows from recorded failing checks", () => {
     }));
     const card = buildCiFailureCard({
       rows: [row({ failingChecks })],
-      viewerLogin: "ada",
+      viewerLogin: { github: "ada" },
       currentBranches: [],
     });
     expect(card.rows).toHaveLength(CI_FAILURES_CARD_ROW_LIMIT);
@@ -136,7 +136,7 @@ describe("rows from recorded failing checks", () => {
   it("does not invent a row when the refresh recorded a failing summary and no check", () => {
     const card = buildCiFailureCard({
       rows: [row({ failingChecks: undefined })],
-      viewerLogin: "ada",
+      viewerLogin: { github: "ada" },
       currentBranches: [{ projectId: projectB, branch: "feature/list" }],
     });
     expect(card.rows).toEqual([]);

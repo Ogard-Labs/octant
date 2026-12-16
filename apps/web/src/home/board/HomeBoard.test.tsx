@@ -39,6 +39,10 @@ import { defaultShellSettings } from "@octant/domain/shell-policy";
 import { RailAccount } from "../../shell/SidebarProfile";
 import { canvasFixture } from "../../canvas/test-fixtures";
 import { HomeBoard } from "./HomeBoard";
+import {
+  PullRequestActionsContext,
+  type PullRequestActions,
+} from "../../code/PullRequestActionsMenu";
 import { HomeTile } from "./HomeTile";
 import type { HomeBoardRow } from "./reading";
 import {
@@ -1425,11 +1429,63 @@ describe("GitLab merge requests on Home", () => {
     expect(await within(failures).findByText("app!12")).toBeVisible();
     await userEvent.click(within(failures).getByRole("button", { name: /Start a fix/ }));
     expect(onStartFix).toHaveBeenCalledWith(
-      expect.objectContaining({ projectId: acmeProject, branch: "feature/12" }),
+      expect.objectContaining({
+        projectId: acmeProject,
+        branch: "feature/12",
+        // On GitLab #12 is an issue, so the draft names the merge request.
+        prompt: expect.stringContaining("CI is failing on merge request !12: Read merge requests"),
+      }),
     );
     expect(load).toHaveBeenCalledTimes(1);
     expect(load).toHaveBeenCalledWith({ version: 1, forges: ["gitlab"] });
     expect(logins).toHaveBeenCalled();
+  });
+
+  it("names a GitLab row's More button for its merge request, !12", () => {
+    const actions: PullRequestActions = {
+      activeMode: "code",
+      openInSidePanel: vi.fn(),
+      openAsTab: vi.fn(),
+      openInBrowser: vi.fn(),
+      openInSystemBrowser: vi.fn(),
+      copyLink: vi.fn(),
+      addressOf: () => undefined,
+    };
+    render(
+      <PullRequestActionsContext value={actions}>
+        <HomeTile
+          emptySentence="No pull requests."
+          id="pull-requests"
+          name="Your pull requests"
+          reading={{
+            status: "ready",
+            rows: [
+              {
+                id: "mr",
+                glyph: "pull-request",
+                tone: "neutral",
+                label: "Open",
+                title: "Read merge requests",
+                meta: [],
+                pullRequest: {
+                  identity: {
+                    projectId: acmeProject,
+                    forge: "gitlab",
+                    repositoryOwner: "acme/platform",
+                    repositoryName: "app",
+                    number: 12,
+                  },
+                  title: "Read merge requests",
+                },
+              },
+            ],
+          }}
+          size="large"
+          view={{ piece: "list" }}
+        />
+      </PullRequestActionsContext>,
+    );
+    expect(screen.getByRole("button", { name: "More for merge request !12" })).toBeVisible();
   });
 
   it("lists GitLab's merge requests while GitHub is off", async () => {

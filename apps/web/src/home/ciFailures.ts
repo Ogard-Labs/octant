@@ -6,6 +6,7 @@ import type {
   ProjectId,
 } from "@octant/contracts";
 import { buildCiFailureFollowUpDraft } from "@octant/domain/code-follow-up-policy";
+import { pullRequestReference } from "../code/pullRequestListView";
 import { viewerLoginOf, type ViewerLogins } from "./forgeLogins";
 
 /** Rows the card lists. Further failures stay off the start screen. */
@@ -98,23 +99,19 @@ function byRecentFailure(left: CiFailureCardRow, right: CiFailureCardRow): numbe
  */
 export function buildCiFailureCard(input: {
   readonly rows: ReadonlyArray<CodeProjectPullRequestRow>;
-  /** GitHub's login alone, or each forge's. */
-  readonly viewerLogin: string | ViewerLogins;
+  /** Each forge's login: GitHub's, and glab's by GitLab address. */
+  readonly viewerLogin: ViewerLogins;
   readonly currentBranches: ReadonlyArray<CodeProjectCurrentBranch>;
 }): { readonly rows: ReadonlyArray<CiFailureCardRow> } {
-  const logins: ViewerLogins =
-    typeof input.viewerLogin === "string" ? { github: input.viewerLogin } : input.viewerLogin;
   const listed: CiFailureCardRow[] = [];
   for (const row of input.rows) {
     if (row.state !== "open") continue;
     const checks = row.failingChecks;
     if (checks === undefined || checks.length === 0) continue;
-    const yours = sameLogin(row.author, viewerLoginOf(row, logins));
+    const yours = sameLogin(row.author, viewerLoginOf(row, input.viewerLogin));
     const current = onCurrentBranch(row, input.currentBranches);
     if (!yours && !current) continue;
-    const place = yours
-      ? `${row.repositoryName}${row.forge === undefined ? "#" : "!"}${String(row.number)}`
-      : row.headBranch;
+    const place = yours ? `${row.repositoryName}${pullRequestReference(row)}` : row.headBranch;
     checks.forEach((check, index) => {
       listed.push({
         key: `${String(row.projectId)}:${row.repositoryOwner}/${row.repositoryName}#${String(row.number)}:${check.name}:${String(index)}`,
@@ -126,6 +123,7 @@ export function buildCiFailureCard(input: {
         repositoryName: row.repositoryName,
         ...(row.crossRepository === true ? {} : { branch: row.headBranch }),
         prompt: buildCiFailureFollowUpDraft({
+          forge: row.forge,
           number: row.number,
           title: row.title,
           checkName: check.name,

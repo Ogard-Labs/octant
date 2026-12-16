@@ -16,6 +16,7 @@ import {
   type FocusEvent,
   type ReactNode,
 } from "react";
+import { pullRequestLabel } from "../../code/pullRequestListView";
 import { absoluteTimeFormatter } from "../../lib/relativeTime";
 import { OctantStatusChip } from "../../ui/base/OctantStatusChip";
 import { OctantButton } from "../../ui/base/OctantButton";
@@ -876,7 +877,7 @@ function HomeTileRow(props: { readonly row: HomeBoardRow }) {
             pullRequest={row.pullRequest.identity}
             title={row.pullRequest.title}
             triggerClassName="home-tile__more"
-            triggerLabel={`More for pull request #${String(row.pullRequest.identity.number)}`}
+            triggerLabel={`More for ${pullRequestLabel(row.pullRequest.identity)}`}
           />
         )}
       </span>

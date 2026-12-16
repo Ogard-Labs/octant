@@ -54,4 +54,46 @@ describe("describeUtilityTabs", () => {
       "octant-site#3101",
     ]);
   });
+  it("labels a GitLab merge request tab with its !number, and a GitHub and a GitLab tab sharing a number need no repository", () => {
+    const mergeRequest: ThreadUtilityDockTab = {
+      id: "pull-request:gitlab",
+      surface: "pull-request",
+      pullRequest: {
+        projectId: "00000000-0000-4000-8000-000000000003" as never,
+        repositoryOwner: "group",
+        repositoryName: "web",
+        number: 12,
+        forge: "gitlab",
+      },
+    };
+    const otherMergeRequest: ThreadUtilityDockTab = {
+      id: "pull-request:gitlab-2",
+      surface: "pull-request",
+      pullRequest: {
+        projectId: "00000000-0000-4000-8000-000000000004" as never,
+        repositoryOwner: "group",
+        repositoryName: "app",
+        number: 12,
+        forge: "gitlab",
+      },
+    };
+    const pullRequest: ThreadUtilityDockTab = {
+      id: "pull-request:github",
+      surface: "pull-request",
+      pullRequest: {
+        projectId: "00000000-0000-4000-8000-000000000001" as never,
+        repositoryOwner: "Ogard-Labs",
+        repositoryName: "octant",
+        number: 12,
+      },
+    };
+    expect(describeUtilityTabs([mergeRequest, pullRequest]).map((tab) => tab.label)).toEqual([
+      "!12",
+      "#12",
+    ]);
+    expect(describeUtilityTabs([mergeRequest, otherMergeRequest]).map((tab) => tab.label)).toEqual([
+      "web!12",
+      "app!12",
+    ]);
+  });
 });
