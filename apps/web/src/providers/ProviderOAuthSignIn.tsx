@@ -1,6 +1,29 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useHideAccountIdentities } from "../privacy/hideAccountIdentitiesStore";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
+
+const MaskedIdentity = lazy(async () => {
+  const module = await import("../privacy/MaskedIdentity");
+  return { default: module.MaskedIdentity };
+});
+
+function signedInAccount(value: string, hiding: boolean): ReactNode {
+  if (!hiding) {
+    return <span className="oct-meta--mono">{value}</span>;
+  }
+  return (
+    <Suspense
+      fallback={
+        <span aria-hidden="true" className="oct-meta--mono">
+          ••••
+        </span>
+      }
+    >
+      <MaskedIdentity className="oct-meta--mono" kind="account" value={value} />
+    </Suspense>
+  );
+}
 
 export type ProviderOAuthSignInState =
   | { readonly kind: "checking" }
@@ -54,6 +77,7 @@ export interface ProviderOAuthSignInProps {
  * state it is given: no token, code verifier, or credential reference.
  */
 export function ProviderOAuthSignIn(props: ProviderOAuthSignInProps) {
+  const hiding = useHideAccountIdentities();
   const busy = ["checking", "opening-browser", "completing", "signing-out"].includes(
     props.state.kind,
   );
@@ -85,9 +109,7 @@ export function ProviderOAuthSignIn(props: ProviderOAuthSignInProps) {
         <p role="status">Sign-in cancelled. You can try again when you're ready.</p>
       ) : null}
       {props.state.kind === "signed-in" ? (
-        <p role="status">
-          Signed in as <span className="oct-meta--mono">{props.state.accountLabel}</span>
-        </p>
+        <p role="status">Signed in as {signedInAccount(props.state.accountLabel, hiding)}</p>
       ) : null}
       {props.state.kind === "signed-out" && props.state.notice !== undefined ? (
         <p role="status">{props.state.notice}</p>
@@ -95,8 +117,8 @@ export function ProviderOAuthSignIn(props: ProviderOAuthSignInProps) {
       {props.state.kind === "not-revoked" ? (
         <p role="status">
           Couldn't reach the sign-in service to end the sign-in for{" "}
-          <span className="oct-meta--mono">{props.state.accountLabel}</span>, so it is still active.
-          Try again, or sign out on this computer only.
+          {signedInAccount(props.state.accountLabel, hiding)}, so it is still active. Try again, or
+          sign out on this computer only.
         </p>
       ) : null}
       {props.state.kind === "expired" ? (

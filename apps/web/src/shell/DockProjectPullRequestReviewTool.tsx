@@ -1,3 +1,4 @@
+import { pullRequestRowStateMark } from "../code/pullRequestState";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { scheduleVisibleInterval } from "../polling/documentVisibility";
 import type { OwnerUnlockNotGiven, PullRequestReviewClient } from "@octant/client-runtime";
@@ -145,13 +146,8 @@ function provisionalViewFromFact(
 ): CodeProjectPullRequestDetailView | undefined {
   const url = githubPullRequestUrl(query, host);
   if (url === undefined) return undefined;
-  const pullRequestState =
-    fact.state === "draft" ||
-    fact.state === "open" ||
-    fact.state === "merged" ||
-    fact.state === "closed"
-      ? fact.state
-      : "open";
+  const pullRequestState = fact.state;
+  if (pullRequestState === "unknown") return undefined;
   const repo = `${query.repositoryOwner}/${query.repositoryName}`;
   return {
     version: 1,
@@ -194,8 +190,8 @@ function provisionalViewFromRow(
   row: CodeProjectPullRequestRow,
   host: string | undefined,
 ): CodeProjectPullRequestDetailView | undefined {
-  const pullRequestState = row.draft ? "draft" : row.state === "unknown" ? undefined : row.state;
-  if (pullRequestState === undefined) return undefined;
+  const pullRequestState = pullRequestRowStateMark(row).tone;
+  if (pullRequestState === "unknown") return undefined;
   const repo = `${query.repositoryOwner}/${query.repositoryName}`;
   const url = githubPullRequestUrl(query, host);
   if (url === undefined) return undefined;

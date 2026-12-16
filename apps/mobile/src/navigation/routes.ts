@@ -1,3 +1,4 @@
+import type { ContinuationMessage, ContinuationLine } from "@octant/contracts/continue-on-desktop";
 import type { DecisionReview } from "../inbox/computerActivity";
 import type { MobileInboxRow, MobilePullRequestSwitchTarget } from "@octant/client-runtime";
 import type { CodeProjectPullRequestRow } from "@octant/contracts";
@@ -24,6 +25,7 @@ export interface MobilePullRequestRouteParams {
 }
 
 export interface MobileDiffFocus {
+  readonly line?: ContinuationLine | undefined;
   readonly checkoutId: string;
   readonly path: string;
   readonly requestId: string;
@@ -49,6 +51,7 @@ export type MobileStackParams = {
     readonly row: MobileInboxRow;
     readonly focusNonce?: number | undefined;
     readonly focusTurnId?: string | undefined;
+    readonly focusMessage?: ContinuationMessage | undefined;
     readonly focusDiff?: MobileDiffFocus | undefined;
   };
   readonly settings: {

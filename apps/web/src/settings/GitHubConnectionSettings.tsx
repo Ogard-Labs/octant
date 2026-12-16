@@ -7,6 +7,7 @@ import type {
   GithubCapabilityKind,
   GithubConnectedProfile,
 } from "@octant/contracts";
+import { MaskedIdentity } from "../privacy/MaskedIdentity";
 import { ChevronDown } from "../ui/icons";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
@@ -176,7 +177,13 @@ export function GitHubConnectionSettings({
               : [
                   {
                     label: "Account",
-                    value: <span className="oct-meta--mono">{account.login}</span>,
+                    value: (
+                      <MaskedIdentity
+                        className="oct-meta--mono"
+                        kind="username"
+                        value={account.login}
+                      />
+                    ),
                   },
                 ]),
           ]}
@@ -208,9 +215,8 @@ export function GitHubConnectionSettings({
             {connectedProfiles.map((profile) => (
               <li key={`${profile.host}:${profile.login}`}>
                 <span className="oct-row-label oct-meta--mono">
-                  {profile.host === "github.com"
-                    ? profile.login
-                    : `${profile.login} · ${profile.host}`}
+                  <MaskedIdentity kind="username" value={profile.login} />
+                  {profile.host === "github.com" ? null : ` · ${profile.host}`}
                 </span>
                 <span
                   className={

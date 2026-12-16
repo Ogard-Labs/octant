@@ -4,6 +4,7 @@ import {
   type SidebarRowPreviewThread,
 } from "../settings/SidebarRowLayoutDialog";
 import { threadRowActivity, type ChatThreadNavigationItem } from "../shell/navigationModel";
+import { useHostNetworkName } from "../platform";
 import { useTimestampFormat } from "../theme/ThemeSettingsProvider";
 import { threadRowAgeFact } from "./ProjectThreadList";
 import { liveStepWords } from "./liveStepWords";
@@ -27,6 +28,7 @@ export function SidebarRowCustomizer({
 }: SidebarRowCustomizerProps) {
   const serverProjects = useServerCodeProjects();
   const clockFormat = useTimestampFormat();
+  const localName = useHostNetworkName();
   const previewThreads = threads.slice(0, 6).map((thread): SidebarRowPreviewThread => {
     const id = thread.navigationId ?? thread.threadId;
     const projectId = thread.projectId === undefined ? undefined : String(thread.projectId);
@@ -62,7 +64,7 @@ export function SidebarRowCustomizer({
       projectName,
       environment:
         remoteHost === undefined
-          ? { label: "This computer", kind: "local" }
+          ? { label: localName ?? "This computer", kind: "local" }
           : { label: remoteHost, kind: "remote" },
       ...(thread.checkoutChip === undefined ? {} : { checkout: thread.checkoutChip }),
       ...(pullRequest === undefined ? {} : { pullRequest }),

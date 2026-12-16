@@ -438,6 +438,9 @@ describe("CodePullRequestPane", () => {
     );
     expect(screen.getByText("feat: deliver panes")).toBeVisible();
     expect(screen.getByText("apps/web/src/code/CodePullRequestPane.tsx")).toBeVisible();
+    expect(screen.getByText("#182")).toHaveAttribute("data-forge-state", "open");
+    expect(screen.getByText("+12")).toHaveAttribute("data-diff-kind", "addition");
+    expect(screen.getByText("−3")).toHaveAttribute("data-diff-kind", "deletion");
     expect(screen.getByText("Failing")).toBeVisible();
     expect(screen.getByText("Tighten the guardrail.")).toBeVisible();
     expect(screen.getByText("Ready for review.")).toBeVisible();

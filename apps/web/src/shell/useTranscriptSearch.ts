@@ -3,8 +3,7 @@ import type {
   ThreadSearchClient,
   ThreadSearchRead,
 } from "@octant/client-runtime/thread-search-client";
-import { useEffect, useState } from "react";
-import { useDebouncedValue } from "../lib/useDebouncedValue";
+import { useEffect, useMemo, useState } from "react";
 import type { ThreadSearchContentHit } from "./threadSearchViewModel";
 
 export type TranscriptSearchStatus = "idle" | "loading" | "ready" | "unavailable";
@@ -33,73 +32,52 @@ export interface TranscriptSearchOptions {
   readonly minLength?: number;
 }
 
+interface Answered extends TranscriptSearchAnswer {
+  readonly request: Pick<TranscriptSearchOptions, "query" | "search">;
+  readonly status: "ready" | "unavailable";
+}
+
 export interface TranscriptSearchListing extends TranscriptSearchAnswer {
   readonly status: TranscriptSearchStatus;
 }
 
-interface Answered extends TranscriptSearchAnswer {
-  readonly query: string;
-  readonly search: TranscriptSearchOptions["search"];
-  readonly status: "ready" | "unavailable";
-}
+const EMPTY = { hits: [], truncated: false } as const;
 
-/**
- * Message-body hits for the Thread Search overlay, in whichever mode it
- * searches.
- *
- * The renderer never greps its own cache: every content row comes from the
- * host's authenticated transcript-search route for that mode, which already
- * applied host and Project listing authority.
- */
+/** Message hits come only from the host's authenticated search for this scope. */
 export function useTranscriptSearch(options: TranscriptSearchOptions): TranscriptSearchListing {
-  const { search } = options;
+  const { search, delayMs = 120 } = options;
   const query = options.query.trim();
-  const enabled = options.enabled && query.length >= (options.minLength ?? 1);
-  const debouncedQuery = useDebouncedValue(query, options.delayMs ?? 120);
-  // What the stored hits answer. Until it names the current debounced query
-  // and search, prior results must not paint for the new text or mode,
-  // including the render after debounce catches up but before the effect runs.
-  const [answered, setAnswered] = useState<Answered | undefined>(undefined);
+  const enabled = options.enabled && query !== "" && query.length >= (options.minLength ?? 1);
+  // Returning to the same text after another query still needs a fresh answer.
+  const request = useMemo(
+    () => (enabled ? { query, search } : undefined),
+    [enabled, query, search],
+  );
+  const [answered, setAnswered] = useState<Answered>();
 
   useEffect(() => {
-    if (!enabled || debouncedQuery === "") {
+    if (request === undefined) {
       setAnswered(undefined);
       return;
     }
-    let current = true;
-    // A request the person has typed past still runs on the host unless it
-    // is abandoned; the answer would be dropped here anyway.
+    // Abandon immediately on input, including during the next typing pause.
     const abandon = new AbortController();
-    void (async () => {
+    const timeout = setTimeout(async () => {
       try {
-        const result = await search(debouncedQuery, abandon.signal);
-        if (!current) return;
-        setAnswered({ ...result, query: debouncedQuery, search, status: "ready" });
+        const result = await request.search(request.query, abandon.signal);
+        if (!abandon.signal.aborted) setAnswered({ ...result, request, status: "ready" });
       } catch {
-        if (!current) return;
-        setAnswered({
-          hits: [],
-          truncated: false,
-          query: debouncedQuery,
-          search,
-          status: "unavailable",
-        });
+        if (!abandon.signal.aborted) setAnswered({ ...EMPTY, request, status: "unavailable" });
       }
-    })();
+    }, delayMs);
     return () => {
-      current = false;
+      clearTimeout(timeout);
       abandon.abort();
     };
-  }, [search, enabled, debouncedQuery]);
+  }, [request, delayMs]);
 
-  if (!enabled || query === "") return { hits: [], truncated: false, status: "idle" };
-  const fresh =
-    query === debouncedQuery &&
-    answered !== undefined &&
-    answered.query === debouncedQuery &&
-    answered.search === search;
-  if (!fresh) return { hits: [], truncated: false, status: "loading" };
-  return { hits: answered.hits, truncated: answered.truncated, status: answered.status };
+  if (request === undefined) return { ...EMPTY, status: "idle" };
+  return answered?.request === request ? answered : { ...EMPTY, status: "loading" };
 }
 
 /**

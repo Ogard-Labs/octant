@@ -11,6 +11,7 @@ import {
   isNativeHarnessDriverKind,
   modelCarriesAppManagedTools,
 } from "@octant/domain";
+import { MaskedIdentity } from "../privacy/MaskedIdentity";
 import { Plus } from "../ui/icons";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useHostPlatform } from "../platform";
@@ -27,6 +28,7 @@ import type { VoiceLinks } from "./harness/VoiceTip";
 import { AddEndpointDialog, EndpointChoices, SIGN_IN_ENDPOINTS } from "./harness/AddModelEndpoint";
 import {
   endpointModelCount,
+  endpointSignedInAccount,
   endpointStatus,
   endpointTakesKey,
   endpointSubLine,
@@ -177,12 +179,21 @@ export function ModelEndpointSettingsView(props: ModelEndpointSettingsViewProps)
       ...(signIn === undefined ? {} : { signIn }),
       ...(presentationOffer === undefined ? {} : { signInOffer: presentationOffer }),
     });
-    const subLine = endpointSubLine(
+    const observedForLine = props.observedByInstance.get(instance.id);
+    const signedInAs = endpointSignedInAccount(
       instance,
       heldSignIn,
       presentationOffer,
-      props.observedByInstance.get(instance.id),
+      observedForLine,
     );
+    const subLine =
+      signedInAs === undefined ? (
+        endpointSubLine(instance, heldSignIn, presentationOffer, observedForLine)
+      ) : (
+        <>
+          Signed in as <MaskedIdentity interactive={false} kind="account" value={signedInAs} />
+        </>
+      );
     return { offer, presentationOffer, signIn, observed, failure, status, checking, subLine };
   };
 

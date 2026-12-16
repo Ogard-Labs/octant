@@ -1,3 +1,4 @@
+import { DiffStat } from "../ui/DiffStat";
 import "../styles/code-overview.css";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import type { ProviderExecutionPolicy } from "@octant/contracts/providers";
@@ -20,7 +21,7 @@ import {
   ReviewDiff,
   Terminal,
 } from "../ui/icons";
-import { Fragment, useContext, useEffect, useRef, useState } from "react";
+import { Fragment, type ReactNode, useContext, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { compactRelativeTimeLabel } from "../lib/relativeTime";
 import type { CodeController, CodeThreadNavigationItem } from "./useCodeController";
@@ -717,7 +718,7 @@ function threadState(
 
 interface ThreadFact {
   readonly label: string;
-  readonly value: string;
+  readonly value: ReactNode;
 }
 
 /**
@@ -773,7 +774,9 @@ function detailThreadFacts(
     facts.push({
       label: "Pull request",
       value: withStaleness(
-        `#${card.linkedPullRequest.number} · ${card.linkedPullRequest.state}`,
+        <span data-forge-state={card.linkedPullRequest.state}>
+          #{card.linkedPullRequest.number} · {card.linkedPullRequest.state}
+        </span>,
         card.linkedPullRequest.freshness,
       ),
     });
@@ -805,21 +808,25 @@ function detailThreadFacts(
   return facts;
 }
 
-function withStaleness(value: string, freshness: CodeBoardCard["githubFreshness"]): string {
-  return freshness === "stale" ? `${value} · stale` : value;
+function withStaleness(value: ReactNode, freshness: CodeBoardCard["githubFreshness"]): ReactNode {
+  return freshness === "stale" ? <>{value} · stale</> : value;
 }
 
 function observedChangesLabel(
   changes: Extract<CodeBoardCard["changedFiles"], { readonly kind: "observed" }>,
-): string {
+): ReactNode {
   if (changes.workingTreeClean && changes.changedPathCount === 0 && changes.stagedCount === 0) {
     return changes.committedAhead > 0
       ? `Working tree clean · ${changes.committedAhead} committed ahead`
       : "Working tree clean";
   }
   const files = `${changes.changedPathCount} changed ${changes.changedPathCount === 1 ? "file" : "files"}`;
-  const diffstat = `+${changes.insertions.toLocaleString("en")} −${changes.deletions.toLocaleString("en")}`;
-  return `${files} · ${diffstat} · ${changes.stagedCount} staged · ${changes.committedAhead} committed ahead`;
+  return (
+    <>
+      {files} · <DiffStat additions={changes.insertions} deletions={changes.deletions} /> ·{" "}
+      {changes.stagedCount} staged · {changes.committedAhead} committed ahead
+    </>
+  );
 }
 
 function childAgentsLabel(agents: CodeBoardCard["childAgents"]): string | undefined {

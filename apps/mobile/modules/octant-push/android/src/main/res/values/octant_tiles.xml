@@ -1,0 +1,5 @@
+<resources>
+  <string name="octant_tile_projects">Open project</string>
+  <string name="octant_tile_draft">Start draft</string>
+  <string name="octant_tile_decisions">Review decisions</string>
+</resources>

@@ -468,7 +468,7 @@ export type RemoteDependencies = {
     /** Tells phones through the phone notification path that a new device joined or paired. */
     readonly threadNotifications: Pick<
       ThreadNotificationDeliveryService,
-      "notifyDeviceJoined" | "sendTest"
+      "notifyDeviceJoined" | "sendTest" | "threadMode"
     >;
     readonly liveStatusNotifications?: Pick<
       LiveStatusDeliveryService,
@@ -905,6 +905,7 @@ export function wireRemote(deps: RemoteDependencies) {
             (await peerCredentialRoutes(request)) ??
             hubOwnerRoutes(request)),
         pushStatus: services.pushStatus ?? (() => computerPush.status()),
+        pushThreadMode: (id) => deps.threadNotifications.threadMode(id),
         sendPushTest:
           services.sendPushTest ??
           (({ hostId, deviceId }) =>

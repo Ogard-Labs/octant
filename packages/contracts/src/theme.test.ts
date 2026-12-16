@@ -102,6 +102,14 @@ describe("theme contracts", () => {
     expect(decodeThemeSettings({ ...validSettings, fontSmoothing: "on" }).fontSmoothing).toBe("on");
   });
 
+  it("keeps workspace depth optional for existing settings and only accepts supported levels", () => {
+    expect(decodeThemeSettings(validSettings).depth).toBeUndefined();
+    for (const depth of ["flat", "subtle", "raised"]) {
+      expect(decodeThemeSettings({ ...validSettings, depth }).depth).toBe(depth);
+    }
+    expect(() => decodeThemeSettings({ ...validSettings, depth: "deep" })).toThrow();
+  });
+
   it("rejects unknown theme mode and density", () => {
     expect(() => decodeThemeSettings({ ...validSettings, mode: "auto" })).toThrow();
     expect(() => decodeThemeSettings({ ...validSettings, density: "dense" })).toThrow();

@@ -1515,6 +1515,8 @@ const DEFAULT_AUTHENTICATED_ROUTE_MATCHES = [
     // an answer: a hub-introduced device approves once or denies.
     kind: "exact" as const,
     path: "/api/extensions/tool-approvals",
+    // The route accepts ?include=connector-history only when listing.
+    allowQuery: true,
     methods: ["POST"] as const,
     allowedRequestHeaders: REMOTE_REQUEST_HEADERS,
     allowedContentTypes: ["application/json"] as const,

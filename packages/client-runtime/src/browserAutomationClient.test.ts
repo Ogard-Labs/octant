@@ -516,10 +516,8 @@ describe("the paired-device control client", () => {
       if (loads === 1) throw new Error("The chunk did not load.");
       return { createPairedBrowserControlClient: () => ({ release }) };
     });
-    vi.resetModules();
     try {
-      const { createBrowserAutomationClient: create } = await import("./browserAutomationClient");
-      const client = create({
+      const client = createBrowserAutomationClient({
         baseUrl: "http://127.0.0.1:13773",
         fetch: vi.fn(async () => Response.json({})),
         windowCapability: capability,
@@ -531,7 +529,6 @@ describe("the paired-device control client", () => {
       expect(release).toHaveBeenCalledOnce();
     } finally {
       vi.doUnmock("./pairedBrowserControlClient");
-      vi.resetModules();
     }
   });
 });

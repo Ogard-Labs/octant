@@ -58,6 +58,7 @@ function appendDelivery(
     readonly deviceId: string;
     readonly threadId: string;
     readonly kind: "completion" | "waiting" | "failure" | "approval-needed";
+    readonly taskUpdate?: "elapsed";
     readonly outcome: "delivered" | "failed" | "rate-limited" | "destination-gone";
     readonly recordedAt: string;
     readonly failureCategory?: string;
@@ -80,6 +81,7 @@ function appendDelivery(
           deviceId: input.deviceId,
           threadId: input.threadId,
           kind: input.kind,
+          ...(input.taskUpdate ? { taskUpdate: input.taskUpdate } : {}),
           outcome: input.outcome,
           ...(input.failureCategory === undefined
             ? {}
@@ -178,6 +180,7 @@ describe("PushDeliveryRecentProjection", () => {
           deviceId: deviceA,
           threadId: `thread-${String(i).padStart(3, "0")}`,
           kind: i % 2 === 0 ? "completion" : "waiting",
+          ...(i === 104 ? { taskUpdate: "elapsed" as const } : {}),
           outcome: i % 5 === 0 ? "rate-limited" : "delivered",
           recordedAt: new Date(baseMs + i * 1_000).toISOString(),
         });
@@ -187,6 +190,7 @@ describe("PushDeliveryRecentProjection", () => {
       const resultA = readRecentPushDeliveries(connection, { hostId, deviceId: deviceA, now });
       expect(resultA).toHaveLength(100);
       expect(resultA[0]?.threadId).toBe("thread-104");
+      expect(resultA[0]?.taskUpdate).toBe("elapsed");
       expect(resultA[99]?.threadId).toBe("thread-005");
       expect(resultA.some((item) => item.threadId === "thread-device-b")).toBe(false);
       expect(resultA.some((item) => item.threadId === "thread-too-old")).toBe(false);

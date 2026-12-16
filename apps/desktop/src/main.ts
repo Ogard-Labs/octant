@@ -1734,12 +1734,18 @@ configureDesktopProcessErrorNet({
   isShuttingDown: () => preparingQuit || quitAccepted || quitPrepared,
 });
 // The active-work confirmation only applies to quits the user starts inside
-// the app (menu, Cmd+Q). Signal- or event-driven termination (SIGTERM,
-// AppleScript "quit", logout) cannot answer a dialog and must still proceed.
+// the app (menu, Cmd+Q). Signal- or event-driven termination (SIGTERM, SIGINT,
+// SIGHUP, a logout or shutdown) cannot answer a dialog and must still proceed.
 let quitCanPrompt = false;
+// Set when SIGTERM, SIGINT or SIGHUP asked the app to quit: a forced exit, which
+// never waits on the unsaved-edits check or the session confirmation.
+let quitFromSignal = false;
 // Set once a start-up has failed: a signal quit then ends the app instead of
 // being swallowed while the failure is released and shown.
 let quitAfterFailedStartup: (() => void) | undefined;
+// Whether a start-up failed. Its own shutdown (or the recovery screen) then
+// owns the quit, so a person's Quit is handed to it through before-quit.
+let startupFailed = false;
 // Whether the system announced a restart, shutdown or session end. Until the
 // app is ready nothing is watching, and nothing has announced one.
 let systemShuttingDown: () => boolean = () => false;
@@ -5582,6 +5588,39 @@ function markNativeUpdateQuit(): void {
   filesClose.releaseAll();
 }
 
+/**
+ * What a person's quit (the menu, ⌘Q, the tray, a window's request) does. A
+ * failed start holds preparingQuit while it releases and shows the failure, so
+ * the already-quitting check alone dropped the menu's Quit without a word and
+ * only a signal ended the app (packaged app, 2026-12-16). That quit is handed
+ * to the failed start's own shutdown instead.
+ */
+export function decideInteractiveQuit(state: {
+  readonly startupFailed: boolean;
+  readonly preparingQuit: boolean;
+  readonly quitPrepared: boolean;
+  readonly quitAccepted: boolean;
+  readonly quitCanPrompt: boolean;
+  readonly quittingForNativeUpdate: boolean;
+  readonly systemShuttingDown: boolean;
+}): "end-failed-start" | "already-quitting" | "ask" {
+  // Only while the failed start still holds the quit: before-quit then ignores
+  // everything but that start's own quit, so app.quit() cannot come back here.
+  if (state.startupFailed && state.preparingQuit) return "end-failed-start";
+  // A quit already running or accepted never re-enters the Files question,
+  // and internal exits — updater restart, OS shutdown — never ask it.
+  if (
+    state.preparingQuit ||
+    state.quitPrepared ||
+    state.quitAccepted ||
+    state.quitCanPrompt ||
+    state.quittingForNativeUpdate ||
+    state.systemShuttingDown
+  )
+    return "already-quitting";
+  return "ask";
+}
+
 export function decideBeforeQuit(state: {
   readonly preparingQuit: boolean;
   readonly quitCanPrompt: boolean;
@@ -5589,8 +5628,10 @@ export function decideBeforeQuit(state: {
   readonly platform: NodeJS.Platform | string;
   readonly hasWindows: boolean;
   readonly systemShuttingDown: boolean;
+  readonly quitFromSignal: boolean;
 }): "ignore" | "interactive-local-quit" | "preflight-native-quit" | "prepare-noninteractive-quit" {
   if (state.preparingQuit) return "ignore";
+  if (state.quitFromSignal) return "prepare-noninteractive-quit";
   if (state.quitCanPrompt && !state.quittingForNativeUpdate) return "interactive-local-quit";
   if (
     shouldPreflightNativeQuit({
@@ -5603,6 +5644,23 @@ export function decideBeforeQuit(state: {
     return "preflight-native-quit";
   }
   return "prepare-noninteractive-quit";
+}
+
+/**
+ * Whether SIGTERM, SIGINT or SIGHUP starts a forced exit. A quit already under
+ * way keeps its own course, and one that is asking the person still waits for
+ * the answer: a signal that marked it anyway left the mark behind when the
+ * person cancelled, and every later Dock quit then skipped the unsaved-edits
+ * check (found in review, 2026-12-16). The unsaved-edits question counts as
+ * under way too: it runs before the quit itself starts, and a signal there
+ * quit without the person's answer (found in review, 2026-12-16).
+ */
+export function signalStartsForcedQuit(state: {
+  readonly preparingQuit: boolean;
+  readonly quitPrepared: boolean;
+  readonly askingAboutUnsavedEdits: boolean;
+}): boolean {
+  return !state.preparingQuit && !state.quitPrepared && !state.askingAboutUnsavedEdits;
 }
 
 export function planHostQuitAfterLastClient(state: {
@@ -6606,6 +6664,7 @@ function backgroundHost(): BackgroundHostSettings {
 }
 
 async function handleFatalStartup(error: unknown): Promise<void> {
+  startupFailed = true;
   preparingQuit = true;
   desktopQuitAccepted = true;
   hostLifecycle.acceptQuit();
@@ -6713,6 +6772,7 @@ function confirmPairedClose(
   if (
     quittingForNativeUpdate ||
     systemShuttingDown() ||
+    quitFromSignal ||
     quitPrepared ||
     window.isDestroyed() ||
     filesClose.holds(window)
@@ -6890,17 +6950,21 @@ const quitShortcutGuard = createQuitShortcutGuard({
 
 /** A person's quit: it may close only local windows, and asks before stopping running work. */
 function requestInteractiveQuit(): void {
-  // A quit already running or accepted never re-enters the Files question,
-  // and internal exits — updater restart, OS shutdown — never ask it.
-  if (
-    preparingQuit ||
-    quitPrepared ||
-    quitAccepted ||
-    quitCanPrompt ||
-    quittingForNativeUpdate ||
-    systemShuttingDown()
-  )
+  const decision = decideInteractiveQuit({
+    startupFailed,
+    preparingQuit,
+    quitPrepared,
+    quitAccepted,
+    quitCanPrompt,
+    quittingForNativeUpdate,
+    systemShuttingDown: systemShuttingDown(),
+  });
+  if (decision === "end-failed-start") {
+    // before-quit hands it to the failed start's quit or the recovery screen.
+    app.quit();
     return;
+  }
+  if (decision === "already-quitting") return;
   // One preflight owns the question at a time; a second ask joins nothing —
   // and must not cancel the relaunch the in-flight preflight owns.
   if (filesClose.preflighting() || interactiveQuitWindows !== undefined) return;
@@ -7044,6 +7108,33 @@ function startDesktopInstance(): void {
             window.on("session-end", listener);
           }),
       });
+      // A signal Electron already took before ready started a quit and left
+      // the default action behind, which a handler added now would replace.
+      const quitState = () => ({
+        preparingQuit,
+        quitPrepared,
+        askingAboutUnsavedEdits: filesClose.preflighting(),
+      });
+      if (process.platform !== "win32" && signalStartsForcedQuit(quitState())) {
+        // Electron turns these signals into the same quit the Dock's Quit
+        // sends, so on macOS with a window open a SIGTERM met the unsaved-edits
+        // check and the session confirmation, which nobody can answer (found
+        // by reading the quit path, 2026-12-16). Electron installs its own
+        // handlers after the main script has run, so only a handler added from
+        // here replaces them. Each is taken once, as Electron does: a second
+        // signal ends the process.
+        for (const signal of ["SIGTERM", "SIGINT", "SIGHUP"] as const) {
+          process.once(signal, () => {
+            if (!signalStartsForcedQuit(quitState())) {
+              writeDiagnostic(`Octant got ${signal} during a quit already under way.`);
+              return;
+            }
+            writeDiagnostic(`Octant is quitting on ${signal} and asks nothing first.`);
+            quitFromSignal = true;
+            app.quit();
+          });
+        }
+      }
       if (process.platform === "darwin") {
         // The update restart closes windows itself before `before-quit` runs:
         // anything a Files question still holds is released, not asked.
@@ -7199,7 +7290,12 @@ app.on("before-quit", (event) => {
   }
   event.preventDefault();
   if (quitAfterFailedStartup !== undefined) {
-    quitAfterFailedStartup();
+    // On the next turn: once the failed start has released, its quit calls
+    // app.quit() at once, and Electron stores this cancelled before-quit over
+    // that inner quit when the event returns. The windows then closed without
+    // quitting and the quit deadline ended the app ("Octant quit did not finish
+    // in time" after a menu Quit, packaged app, 2026-12-16).
+    setImmediate(quitAfterFailedStartup);
     return;
   }
   const action = decideBeforeQuit({
@@ -7209,6 +7305,7 @@ app.on("before-quit", (event) => {
     platform: process.platform,
     hasWindows: desktopWindows.active().length > 0,
     systemShuttingDown: systemShuttingDown(),
+    quitFromSignal,
   });
   if (action === "ignore") return;
   if (action === "interactive-local-quit") {

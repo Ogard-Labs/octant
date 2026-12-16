@@ -521,6 +521,7 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
       rateWindows: pushRateWindows,
       hasStanding: hasPushStanding,
       readThread,
+      turnStartedAt: (threadId) => liveTurns?.read(threadId)?.turnStartedAt,
       computerLabel: pushComputerLabel,
       readHeldSecrets: () => heldSecretValues.read(),
       clock: () => new Date().toISOString(),
@@ -593,6 +594,9 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
       onError: (message) => console.error(`[live-status] ${message}`),
     });
 
+    // A long-running turn need not produce a journal or progress event.
+    const followClock = setInterval(() => threadNotifications.checkElapsed(), 10_000);
+    followClock.unref();
     const unsubscribeProgress = liveTurns?.subscribeProgress?.(() =>
       liveStatusNotifications.refreshAll(),
     );
@@ -619,6 +623,7 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
     yield* Effect.addFinalizer(() =>
       Effect.sync(() => {
         unsubscribe();
+        clearInterval(followClock);
         unsubscribeProgress?.();
         liveStatusNotifications.stop();
       }),

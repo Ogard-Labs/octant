@@ -3,6 +3,7 @@ import {
   ACTIVITY_VIEW_STORAGE_KEY,
   buildSidebarActivityView,
   filterSidebarActivityView,
+  flattenSidebarStatusView,
   matchesSidebarSearch,
   buildSidebarStatusView,
   readThreadArrangement,
@@ -422,6 +423,16 @@ describe("buildSidebarStatusView", () => {
     ]);
     // A thread waiting on an approval needs you, so it is not listed as working.
     expect(view.working.map((row) => row.threadId)).toEqual(["working"]);
+    const flat = flattenSidebarStatusView(view);
+    expect(flat.working.map((row) => row.threadId)).toEqual(["working", "watching"]);
+    expect(flat.groups[0]?.threads.map((row) => row.threadId)).toEqual([
+      "asks",
+      "pinned",
+      "idle-new",
+      "idle-old",
+      "review",
+      "watched-unread",
+    ]);
   });
 
   it("keeps a coordinator with the pins and its worker under its own heading", () => {

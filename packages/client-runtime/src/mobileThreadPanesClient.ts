@@ -256,6 +256,7 @@ export function parseMobileUnifiedDiff(text: string): ReadonlyArray<MobileDiffFi
 }
 
 export interface MobileWorkingTreeReview {
+  readonly stateToken: string;
   readonly branch: string | undefined;
   readonly files: ReadonlyArray<MobileDiffFile>;
   /** The host cut the diff at the phone's byte bound; later files may be missing. */
@@ -300,6 +301,7 @@ export function loadMobileWorkingTreeReview(
         status: "ready",
         value: {
           branch,
+          stateToken: result.stateToken,
           files: mobileChangedFiles([], changedPaths, result.status),
           truncated: false,
         },
@@ -331,6 +333,7 @@ export function loadMobileWorkingTreeReview(
       status: "ready",
       value: {
         branch,
+        stateToken: result.stateToken,
         files: mobileChangedFiles(parseMobileUnifiedDiff(text), changedPaths, result.status),
         truncated: result.diff.truncated === true,
       },

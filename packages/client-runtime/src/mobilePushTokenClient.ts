@@ -7,6 +7,7 @@ import {
   type RemotePushPreferencesV1,
   type RemotePushStatusV1,
   type RemotePushViewProfiles,
+  type TaskFollowCondition,
   RemotePushStatusV1 as RemotePushStatusSchema,
   RemotePushTestResultV1,
   RemotePushTokenReceiptV1,
@@ -62,10 +63,29 @@ export async function saveMobilePushViewProfiles(
   expectedUpdatedAt: string,
   viewProfiles: RemotePushViewProfiles,
 ): Promise<void> {
+  return saveMobilePushChoices(transport, { expectedUpdatedAt, viewProfiles });
+}
+
+export function saveMobileTaskFollow(
+  transport: MobileRemoteTransport,
+  expectedUpdatedAt: string,
+  threadId: string,
+  condition: TaskFollowCondition | null,
+): Promise<void> {
+  return saveMobilePushChoices(transport, {
+    expectedUpdatedAt,
+    taskFollow: { threadId, condition },
+  });
+}
+
+async function saveMobilePushChoices(
+  transport: MobileRemoteTransport,
+  change: object,
+): Promise<void> {
   const response = await transport.authenticatedFetch({
     method: "PUT",
     path: "/api/remote/auth/push-token",
-    body: JSON.stringify({ expectedUpdatedAt, viewProfiles }),
+    body: JSON.stringify(change),
   });
   if (response.status === 409)
     throw new MobileInboxFailure("stale", "Review the latest notification choices.");

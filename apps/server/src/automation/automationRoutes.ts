@@ -144,6 +144,8 @@ export interface AutomationRouteDependencies {
   }>;
   /** The identity of the host that owns every Automation this server holds. */
   readonly hostId: string;
+  /** The listener's stable identity when definitions use a host-local id. */
+  readonly remoteHostId?: () => string;
   /**
    * False when start-up could not rebuild Automation history. The list then
    * says so instead of reading as empty, and commands are refused rather than
@@ -318,7 +320,7 @@ export function createAutomationRouteHandler(dependencies: AutomationRouteDepend
     // against its own authenticated host, never a foreign one.
     if (
       context.principal.kind === "remote-device" &&
-      String(context.principal.hostId) !== dependencies.hostId
+      String(context.principal.hostId) !== (dependencies.remoteHostId?.() ?? dependencies.hostId)
     ) {
       return failureResponse("Automation request is unauthorized.", 401, origin);
     }

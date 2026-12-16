@@ -9,8 +9,11 @@ import {
   createInMemoryDeviceKeyStore,
   createRemoteProductFetch,
   createRemoteSessionBridge,
+  listMobileExtensionToolApprovals,
+  listMobileRoutineProposals,
   loadMobileChatThread,
   loadMobileCodeConversation,
+  loadMobileNativeHarnessSession,
   loadMobileWorkTranscript,
   subscribeMobileChatEvents,
   type MobileRemoteTransport,
@@ -788,6 +791,25 @@ it.each([
                 bytes = 0;
 
                 if (listener !== undefined) {
+                  // Opening a conversation also refreshes its waiting cards. An empty
+                  // result is different from the host refusing the phone's read.
+                  const input = { transport: mobile, threadId };
+                  await expect.soft(listMobileExtensionToolApprovals(input)).resolves.toEqual([]);
+                  await expect.soft(listMobileRoutineProposals(input)).resolves.toEqual([]);
+                  for (const id of [threadId, projectThreads.work, projectThreads.code]) {
+                    await expect
+                      .soft(loadMobileNativeHarnessSession({ transport: mobile, threadId: id }))
+                      .resolves.toBeNull();
+                  }
+                  const missing = await mobile.authenticatedFetch({
+                    method: "GET",
+                    path: `/api/native-harness/sessions/${randomUUID()}`,
+                  });
+                  expect(missing.status).toBe(403);
+                  await missing.body?.cancel();
+                  requests = 0;
+                  bytes = 0;
+
                   const mobileWork = await loadMobileWorkTranscript(mobile, projectThreads.work);
                   verifyWorkContents(
                     mobileWork.turns,

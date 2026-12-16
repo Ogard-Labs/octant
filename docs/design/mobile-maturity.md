@@ -101,6 +101,16 @@ These rules hold for every phase and are not reopened by any slice:
   A changed head clears progress and scroll and requires explicit review of
   old notes and new anchors for line drafts. Never restore a submission,
   preview or authority to post. Limit Resume to visible reviews under Focus.
+- **System shortcuts.** On iOS, Siri and Shortcuts open Projects, start
+  an unsent Chat draft or open Activity for decisions. Android offers
+  these destinations as Quick Settings tiles. Queue an iOS launch request
+  in memory until the app subscribes. On iOS 18 and later, Control Center
+  and Lock Screen controls can also open a saved view in a push-enabled
+  build. Use the same opaque choice and expiry rules as the widget. An
+  unset widget View means all threads. A deleted or inaccessible selection
+  stays unavailable. Opening Projects restricts the picker to Projects,
+  including after folding, and never searches transcripts. All destinations
+  pass through the normal unlock and pairing checks.
 - **Navigation.** In Settings, Navigation independently orders and hides
   the phone tabs (one to four) and right rail (one to six), including
   Activity and To-dos. More keeps hidden destinations reachable, including
@@ -114,7 +124,13 @@ These rules hold for every phase and are not reopened by any slice:
   connection, the current transport's last successful list refresh, phone
   notification permission, registration, sender and last thread delivery.
   Sent means the notification service accepted the request. Test results
-  are separate. Refresh checks this computer. Offer Reconnect or Pair again
+  are separate. Refresh checks this computer. A failed network request marks
+  that computer unavailable even while its session is signed in. When a
+  restarted computer refuses the phone's session on a regular thread list,
+  pending request or device read, reconnect automatically once. Never replay
+  the refused request. A repeated refusal keeps Reconnect available until
+  one of those reads succeeds. Cancelled requests and results from old
+  sessions cannot change health. Offer Reconnect or Pair again
   as appropriate and keep the existing redacted diagnostics available.
 - **Changing layout.** When a window crosses 640 points, keep the open
   thread's Model, Attach, Thread details or Mode sheet in memory. Carry search,
@@ -247,17 +263,25 @@ These rules hold for every phase and are not reopened by any slice:
   request. Returning to Activity keeps the
   original filters. The queue cannot grant an approval.
 - **Continue on desktop.** A directly paired phone with Full access can
-  offer a live thread, turn or working-tree file to a running window on
+  offer a live thread, message, working-tree file or changed line to a window on
   the owning computer. Only explicit acceptance there opens it. Follow
   [remote client authority](remote-client-authority.md) for validation
-  and expiry. Send no draft or conversation content.
+  and expiry. A location carries identifiers only.
 - **Continue on phone.** A local desktop can offer a thread, message or
-  current working file to one directly paired Full phone that has checked
+  changed file or line to one directly paired Full phone that has checked
   in since startup. The in-app notice expires after one minute. The phone
   must be unlocked and in front to receive it. Open rechecks the exact
   target on that computer. Dismiss leaves the screen unchanged. Follow
   [remote client authority](remote-client-authority.md) for pairing,
-  delivery and validation. No push, queued action or transfer.
+  delivery and validation. No push or queued action.
+- **Drafts and history between screens.** In either direction, Include draft
+  copies only unsent text for one offer. Open with draft accepts it once
+  into an empty composer. Keep the original and never replace another draft
+  or send automatically. Remember Project and view in Thread details and
+  on desktop under Continue on phone requires both devices to opt in.
+  Show the last participating device and offer its recent conversation
+  or working Review. The owning computer forgets visits on opt-out and
+  clears choices and history on restart. Exclude Leave no trace threads.
 - **Review changes.** Swipe horizontally or use Previous and Next in a
   pull request or thread diff. Failed checks lead to the affected runs.
   Ask before opening a run's HTTPS details outside Octant. In the pull
@@ -699,6 +723,28 @@ its acceptance.
   clears delivered notifications, and marks the computer forgotten locally; a
   host it cannot reach drops the registration on its next delivery failure
   (`destination-gone`) or on revoke.
+
+### Follow a task
+
+From a live thread, More → Follow a task sets one condition for this
+phone and thread on its directly paired Full computer. Phone notifications
+must already be enabled. Replace the choice or stop following from the same
+sheet. Store the condition with the phone's registration and update it with
+a revision check. Keep it on token rotation and clear it on removal.
+
+Choose a successful turn, failure, a question or approval, a linked pull
+request ready to merge, or a turn still running after 5, 15, 30 or 60
+minutes. Failure includes structured test failures and linked open pull
+request check failures. Readiness uses the board's current rules. Repository
+events use the existing manual or enabled Project refresh with no new polling.
+
+Until the first match, limit ordinary alerts for that phone and thread to
+the selected condition. Consume the choice on the first match even if the
+phone's switches, quiet hours or rate limits suppress delivery. Then resume
+ordinary preferences. Grouping still applies. A receipt may carry a closed
+`taskUpdate` value. Use fixed words for Tests failed, Pull request checks
+failed, Pull request ready to merge, Thread still running and More thread
+updates. A notification never approves, merges or replies by itself.
 
 ### What the host keeps
 

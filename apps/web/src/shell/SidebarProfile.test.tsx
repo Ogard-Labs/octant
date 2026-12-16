@@ -1,12 +1,15 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { defaultShellSettings } from "@octant/domain/shell-policy";
+import { writeHideAccountIdentities } from "../privacy/hideAccountIdentities";
 import { SidebarProfile } from "./SidebarProfile";
 
 const profile = defaultShellSettings().userProfile;
 
 describe("SidebarProfile", () => {
+  afterEach(() => writeHideAccountIdentities(false));
+
   it("says a name is not set yet and still opens the place it is set", async () => {
     const user = userEvent.setup();
     const onOpenSettings = vi.fn();
@@ -62,6 +65,54 @@ describe("SidebarProfile", () => {
     const label = row.querySelector(".sidebar-label");
     expect(label).toHaveTextContent("Henrik");
     expect(label).not.toHaveAttribute("aria-hidden");
+  });
+
+  it("hides the person's name on the account row when hiding identities is on", () => {
+    writeHideAccountIdentities(true);
+    const { container } = render(
+      <SidebarProfile
+        onOpenNavigator={vi.fn()}
+        onOpenSettings={vi.fn()}
+        profile={{ ...profile, displayName: "Henrik Studio" }}
+      />,
+    );
+    expect(screen.getByRole("button", { name: "Account menu, hidden name" })).toBeVisible();
+    expect(screen.queryByText("Henrik Studio")).toBeNull();
+    expect(screen.queryByText("HS")).toBeNull();
+    expect(container.innerHTML).not.toContain("Henrik");
+    expect(container.innerHTML).not.toContain("HS");
+  });
+
+  it("hides the name on a mounted account row when the setting turns on", async () => {
+    render(
+      <SidebarProfile
+        onOpenNavigator={vi.fn()}
+        onOpenSettings={vi.fn()}
+        profile={{ ...profile, displayName: "Henrik Studio" }}
+      />,
+    );
+    expect(screen.getByRole("button", { name: "Account menu, Henrik Studio" })).toBeVisible();
+    writeHideAccountIdentities(true);
+    expect(await screen.findByRole("button", { name: "Account menu, hidden name" })).toBeVisible();
+    expect(screen.queryByText("Henrik Studio")).toBeNull();
+  });
+
+  it("lets the hidden name be revealed from the account menu under a sidebar", async () => {
+    const user = userEvent.setup();
+    writeHideAccountIdentities(true);
+    render(
+      <SidebarProfile
+        onOpenNavigator={vi.fn()}
+        onOpenSettings={vi.fn()}
+        profile={{ ...profile, displayName: "Henrik Studio" }}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "Account menu, hidden name" }));
+    const reveal = await screen.findByRole("button", { name: "Reveal name" });
+    expect(reveal).toBeVisible();
+    expect(screen.queryByText("Henrik Studio")).toBeNull();
+    await user.click(reveal);
+    expect(screen.getByText("Henrik Studio")).toBeVisible();
   });
 
   it("aligns the account menu with the leading edge of its row", async () => {

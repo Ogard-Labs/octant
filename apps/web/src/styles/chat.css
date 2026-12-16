@@ -1073,8 +1073,10 @@ html[data-octant-increased-contrast="true"] .thread-work-shelf form button {
 
 .tracker-reference-chip__tooltip {
   display: grid;
-  gap: 2px;
+  gap: var(--oct-space-1);
   max-width: 280px;
+  overflow-wrap: anywhere;
+  line-height: var(--oct-leading-detail);
 }
 
 .tracker-reference-chip__title {
@@ -1083,7 +1085,6 @@ html[data-octant-increased-contrast="true"] .thread-work-shelf form button {
 }
 
 .tracker-reference-chip__state {
-  color: var(--oct-muted);
   font-size: var(--oct-text-xs);
 }
 

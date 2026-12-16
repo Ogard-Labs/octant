@@ -1079,8 +1079,7 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   );
 }
 
-/* Row 2 of the sidebar head: full-width borderless New thread action row,
-   preserving the coordinator split menu when Code mode offers one. */
+/* Separate targets share the same trailing axis as Search and Add folder. */
 .sidebar__head-create {
   display: flex;
   min-width: 0;
@@ -1118,8 +1117,7 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
 }
 
 .sidebar__new-thread--row:hover > svg,
-.sidebar__new-thread--row:focus-visible > svg,
-.sidebar__new-thread-split:hover .sidebar__new-thread--row > svg {
+.sidebar__new-thread--row:focus-visible > svg {
   color: var(--oct-fg);
 }
 
@@ -1134,61 +1132,31 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   white-space: nowrap;
 }
 
-.sidebar__new-thread-split {
-  display: flex;
-  width: 100%;
-  min-width: 0;
-  height: 30px;
-  align-items: center;
-  border-radius: var(--oct-radius-sm);
+.sidebar__head-mode:has([data-code-toolbar]) {
+  flex-wrap: wrap;
 }
 
-.sidebar__new-thread-split:is(:hover, :has([aria-expanded="true"])) {
-  background: var(--oct-wash-hover);
-}
-
-.sidebar__new-thread-split:has(> button:active) {
-  background: var(--oct-wash-pressed);
-}
-
-.sidebar__new-thread-split > .sidebar__new-thread--row {
+.sidebar__head-mode > .sidebar__primary-actions[data-code-toolbar] {
   flex: 1 1 auto;
-  width: auto;
-  border-radius: var(--oct-radius-sm) 0 0 var(--oct-radius-sm);
-  background: transparent;
+  justify-content: flex-end;
+  min-width: 0;
 }
 
-.sidebar__new-thread-split > .sidebar__new-thread--row:hover,
-.sidebar__new-thread-split > .sidebar__new-thread--row:active {
-  background: transparent;
-}
-
-.sidebar__new-thread-options {
+.sidebar__head-mode [data-code-toolbar] .sidebar__search-toggle {
   display: inline-flex;
-  flex: none;
-  /* Share the trailing axis of Search and Add project. */
-  width: calc(2 * var(--oct-nav-inset) + var(--oct-icon-md));
-  height: 100%;
-  min-height: 0;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
-  border: 0;
-  border-radius: 0 var(--oct-radius-sm) var(--oct-radius-sm) 0;
-  background: transparent;
-  color: var(--oct-fg-2);
+  flex: 0 1 auto;
+  width: auto;
+  margin-inline-end: auto;
+  padding-inline: calc((var(--oct-rail-button-h) - var(--oct-icon-md)) / 2);
+  gap: var(--oct-space-2);
+  font-size: var(--oct-text-detail);
+  font-weight: var(--oct-weight-regular);
 }
 
-.sidebar__new-thread-split:hover .sidebar__new-thread-options,
-.sidebar__new-thread-split:focus-within .sidebar__new-thread-options,
-.sidebar__new-thread-options[aria-expanded="true"] {
-  color: var(--oct-fg);
-}
-
-.sidebar__new-thread-options:hover,
-.sidebar__new-thread-options:focus-visible,
-.sidebar__new-thread-options[aria-expanded="true"] {
-  color: var(--oct-fg-strong);
+.sidebar__head-mode .sidebar__search-toggle span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* The icon pair has no inset of its own: its first glyph stands the tray's 2px
@@ -1618,6 +1586,8 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
 .sidebar-navigation__thread[aria-current="page"] {
   color: var(--oct-fg);
   background: var(--oct-wash-selected);
+  background-image: var(--octant-depth-sheen);
+  box-shadow: var(--octant-depth-shadow);
 }
 
 /* A press shows on the open row too. Its selected fill has the weight of the
@@ -2204,7 +2174,7 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
   font-weight: var(--oct-weight-medium);
 }
 
-/* Activity keeps the project, title and execution details on separate
+/* Activity and Status keep the project, title and execution details on separate
    baselines. The ordinary list and saved row layouts keep their own rhythm. */
 .project-nav[data-activity-feed] {
   --feed-inset: var(--oct-space-2);
@@ -2214,6 +2184,16 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
 .project-nav[data-activity-feed] .sidebar-navigation__thread {
   --thread-line-context: var(--feed-caption-h);
   padding-block: var(--feed-inset);
+}
+
+.project-nav[data-activity-feed] .sidebar-navigation__thread-state-word[data-glyph="question"] {
+  color: color-mix(in oklab, var(--oct-in-progress), var(--oct-pr-merged) 45%);
+}
+
+.project-nav[data-activity-feed]
+  .sidebar-navigation__thread-state-word[data-activity="working"]
+  + .sidebar-navigation__thread-state-time {
+  color: var(--oct-in-progress);
 }
 
 .project-nav[data-activity-feed] .sidebar-navigation__thread-main {
@@ -2249,6 +2229,22 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
 .project-nav[data-activity-feed] .sidebar-navigation__thread-project {
   min-width: 0;
   grid-template-columns: minmax(0, 1fr);
+}
+
+/* Let the computer name shorten before the row loses an entire reference. */
+.project-nav[data-activity-feed] .sidebar-navigation__thread-detail {
+  gap: var(--oct-space-1);
+}
+
+.project-nav[data-activity-feed]
+  .sidebar-navigation__thread-detail
+  > .sidebar-navigation__thread-spacer:not(:first-child) {
+  margin-inline-start: calc(-1 * var(--oct-space-1));
+}
+
+.project-nav[data-activity-feed] .sidebar-navigation__thread-environment {
+  min-width: var(--oct-icon-md);
+  grid-template-columns: auto minmax(0, 1fr);
 }
 
 .project-nav[data-activity-feed] .sidebar-navigation__thread-context {
@@ -2860,6 +2856,7 @@ html[data-octant-density="compact"] .project-nav[data-activity-feed] {
     left: var(--octant-sheet-left);
     border: 1px solid var(--octant-pane-line);
     border-radius: var(--oct-radius-md);
+    box-shadow: var(--octant-depth-sheet);
     content: "";
     pointer-events: none;
   }
@@ -4115,19 +4112,24 @@ form > .attachment-strip.work-composer-adapter__attachments {
 }
 
 .pull-request-chip[data-checks="failing"]::before {
-  background: var(--octant-danger-text);
+  background: var(--oct-pr-closed);
 }
 
 .pull-request-chip[data-checks="pending"]::before {
-  border: 1px solid currentcolor;
+  border: 1px solid var(--oct-in-progress);
 }
 
-.pull-request-chip[data-checks="failing"] {
-  color: var(--octant-danger-text);
+.pull-request-chip[data-checks="failing"] .pull-request-chip__checks {
+  color: var(--oct-pr-closed);
+}
+
+.pull-request-chip[data-checks="pending"] .pull-request-chip__checks {
+  color: var(--oct-in-progress);
 }
 
 .pull-request-chip__checks::before {
   content: "· ";
+  color: var(--oct-meta);
 }
 
 /* A chip that opens somewhere keeps the chip's own paint; the button owns the
@@ -4169,25 +4171,6 @@ form > .attachment-strip.work-composer-adapter__attachments {
   color: inherit;
 }
 
-/* The pull-request mark is the one count that spends colour: its first pull
-   request's state, so a list of rows reads open, merged or closed at a glance.
-   The state is also in the mark's name and tooltip, never colour alone. */
-.sidebar-navigation__thread-pr-mark[data-pr-state="open"] {
-  color: var(--oct-pr-open);
-}
-
-.sidebar-navigation__thread-pr-mark[data-pr-state="merged"] {
-  color: var(--oct-pr-merged);
-}
-
-.sidebar-navigation__thread-pr-mark[data-pr-state="closed"] {
-  color: var(--oct-pr-closed);
-}
-
-.sidebar-navigation__thread-pr-mark:is([data-pr-state="draft"], [data-pr-state="unknown"]) {
-  color: var(--oct-pr-draft);
-}
-
 .sidebar-navigation__thread-pr-checks {
   display: inline-flex;
   flex: none;
@@ -4206,8 +4189,7 @@ form > .attachment-strip.work-composer-adapter__attachments {
   color: var(--oct-in-progress);
 }
 
-/* A stack's layers and a thread's issues: a muted glyph and a number in the
-   meta ink, the same size and rhythm as the pull-request mark beside them. */
+/* Counts use meta ink unless a linked issue reports its own state. */
 .sidebar-navigation__thread-count {
   display: inline-flex;
   flex: none;
@@ -4221,6 +4203,10 @@ form > .attachment-strip.work-composer-adapter__attachments {
 .sidebar-navigation__thread-count > svg {
   flex: none;
   color: var(--oct-meta);
+}
+
+.sidebar-navigation__thread-count[data-forge-state] > svg {
+  color: inherit;
 }
 
 /* An issue key can be long (a team prefix and five digits), so it is the one

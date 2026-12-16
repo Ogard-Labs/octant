@@ -1,3 +1,4 @@
+import { DiffStat } from "../ui/DiffStat";
 import { SnoozeChoices } from "../projects/ThreadSnoozeDialog";
 import { useSnoozeDialog } from "../projects/ThreadSnooze";
 import "../styles/review.css";
@@ -775,15 +776,15 @@ export function ReviewPage(props: ReviewPageProps) {
   );
 }
 
-function rowMeta(entry: ReviewEntry, facts: ReviewFacts | undefined): string {
-  const parts = [entry.projectName];
-  if (facts?.changes !== undefined) {
-    parts.push(
-      `${String(facts.changes.files)} ${facts.changes.files === 1 ? "file" : "files"}`,
-      `+${String(facts.changes.insertions)} −${String(facts.changes.deletions)}`,
-    );
-  }
-  return parts.join(" · ");
+function rowMeta(entry: ReviewEntry, facts: ReviewFacts | undefined) {
+  const changes = facts?.changes;
+  if (changes === undefined) return entry.projectName;
+  return (
+    <>
+      {entry.projectName} · {changes.files} {changes.files === 1 ? "file" : "files"} ·{" "}
+      <DiffStat additions={changes.insertions} deletions={changes.deletions} />
+    </>
+  );
 }
 
 function age(entry: ReviewEntry, facts: ReviewFacts | undefined, now: number): string {
@@ -957,9 +958,11 @@ function DiffFiles(props: {
               <span className="review-file__face">
                 <span className="review-file__path">{file.path}</span>
                 <span className="review-file__counts">
-                  {file.binary
-                    ? "binary"
-                    : `+${file.additions.toLocaleString("en")} −${file.deletions.toLocaleString("en")}`}
+                  {file.binary ? (
+                    "binary"
+                  ) : (
+                    <DiffStat additions={file.additions} deletions={file.deletions} />
+                  )}
                 </span>
               </span>
             </OctantButton>

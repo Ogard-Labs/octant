@@ -9,7 +9,6 @@
 }
 
 .sidebar-search-results__count,
-.sidebar-search-results__note,
 .sidebar-search-results__foot,
 .sidebar-search-results__heading {
   margin: 0;
@@ -17,6 +16,12 @@
   color: var(--oct-meta);
   font-size: var(--oct-text-detail);
   line-height: 24px;
+}
+
+.sidebar-search-results__count {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .sidebar-search-results__heading {

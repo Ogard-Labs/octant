@@ -204,7 +204,9 @@ export function ProjectPullRequestStack(props: ProjectPullRequestStackProps) {
               >
                 <mark.Icon aria-hidden="true" size={16} />
               </span>
-              <span className="code-pr-stack__number">#{layer.number}</span>
+              <span className="code-pr-stack__number" data-forge-state={mark.tone}>
+                #{layer.number}
+              </span>
               <span className="code-pr-stack__title" title={layer.title}>
                 {layer.title}
               </span>

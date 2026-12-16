@@ -444,39 +444,39 @@ describe("SidebarThreadRowContent default layout", () => {
       />,
     );
 
-  it("draws two crisp lines on a new install: title and state, then Project and what the thread carries", () => {
+  it("keeps the title between project status and linked work on a new install", () => {
     const { container } = defaultRow({
       age: { label: "14m" },
       checkout: { checkoutKind: "managed-worktree", label: "feature/rows" },
       environment: { label: "Build box", kind: "remote" },
       pullRequest,
-      runningTerminalCount: 2,
+      runningSubagentCount: 2,
       state: working,
     });
     const line = (key: string) => container.querySelector(`[data-line="${key}"]`);
-    expect(line("top")?.querySelector(".sidebar-navigation__thread-title")).toHaveTextContent(
+    expect(line("middle")?.querySelector(".sidebar-navigation__thread-title")).toHaveTextContent(
       "Tighten the sidebar",
     );
     expect(line("top")?.querySelector(".sidebar-navigation__thread-state")).toHaveTextContent(
       "Working 14m",
     );
-    const carries = line("middle");
-    expect(carries).toHaveTextContent("Harbor");
+    expect(line("top")).toHaveTextContent("Harbor");
+    const carries = line("bottom");
     expect(carries).toHaveTextContent("Build box");
-    expect(carries?.querySelector('[data-count="terminals"]')).toHaveTextContent("2");
+    expect(carries?.querySelector('[data-count="subagents"]')).toHaveTextContent("2");
     expect(carries?.querySelector(".sidebar-navigation__thread-pr")).toHaveTextContent("#1205");
-    expect(carries).toHaveTextContent("feature/rows");
+    expect(carries).not.toHaveTextContent("feature/rows");
     expect(carries?.lastElementChild).toHaveClass("sidebar-navigation__thread-provider");
-    expect(line("bottom")).toBeNull();
   });
 
-  it("keeps the distinguishing end of similar one-line titles beside their pinned age", () => {
+  it("keeps the distinguishing end of similar one-line titles below their pinned age", () => {
     for (const ending of ["desktop", "mobile"]) {
       const title = `Tidy the release notes for ${ending}`;
       const { container, unmount } = defaultRow({ title });
       const top = container.querySelector('[data-line="top"]');
-      expect(top?.querySelector(".sidebar-navigation__thread-title")?.textContent).toBe(title);
-      expect(top?.querySelector(".middle-truncated-text__tail")).toHaveTextContent(ending);
+      const middle = container.querySelector('[data-line="middle"]');
+      expect(middle?.querySelector(".sidebar-navigation__thread-title")?.textContent).toBe(title);
+      expect(middle?.querySelector(".middle-truncated-text__tail")).toHaveTextContent(ending);
       expect(top?.querySelector(".sidebar-navigation__thread-age")).toHaveTextContent("3h");
       unmount();
     }
@@ -505,7 +505,11 @@ describe("SidebarThreadRowContent default layout", () => {
         };
         const { container, rerender } = wakes
           ? render(<SidebarThreadRowContent {...snooze} />)
-          : defaultRow({ state: working });
+          : defaultRow({
+              state: working,
+              layout: DEFAULT_SIDEBAR_ROW_LAYOUTS.projects,
+              checkout: { checkoutKind: "managed-worktree", label: "feature/rows" },
+            });
         // A provider can be reported after the first sidebar snapshot.
         if (wakes) {
           rerender(

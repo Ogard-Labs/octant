@@ -7,7 +7,19 @@ import Foundation
 
 @main
 enum WidgetSnapshotTestMain {
+  @MainActor
   static func main() throws {
+    // Cold launch keeps the latest tap until the app can consume it.
+    ShortcutEntry.open("octant://new-chat")
+    ShortcutEntry.open("octant://projects")
+    var deliveries = 0
+    ShortcutEntry.onChange = { deliveries += 1 }
+    precondition(deliveries == 1 && ShortcutEntry.take() == "octant://projects")
+    precondition(ShortcutEntry.take() == nil)
+    ShortcutEntry.open("octant://activity")
+    precondition(deliveries == 2 && ShortcutEntry.take() == "octant://activity")
+    ShortcutEntry.onChange = nil
+
     let tempRoot = URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
       .appendingPathComponent("octant-widget-snapshot-test-\(UUID().uuidString)", isDirectory: true)
     try FileManager.default.createDirectory(at: tempRoot, withIntermediateDirectories: true)
@@ -251,17 +263,20 @@ enum WidgetSnapshotTestMain {
     )
     precondition(orphan.unavailable && ambiguous.unavailable && repeated.unavailable)
     precondition(orphan.openURL() == nil)
-    let all = WidgetActivityView.resolve(WidgetActivityView.allID, in: written)
+    let all = WidgetActivityView.resolve(nil, in: written)
+    precondition(all.id == WidgetActivityView.allID && !all.unavailable)
     precondition(all.snapshot?.orderedRows.first?.row.threadId == "unrelated")
     precondition(all.openURL()?.absoluteString == "octant://inbox")
     precondition(all.openURL(firstRow: filtered.rows.first) == filtered.rows.first?.deepLinkURL)
     let saved = WidgetActivityView.resolve(options[1].id, in: written)
+    precondition(saved.openURL(firstRow: filtered.rows.first) == saved.openURL())
     precondition(saved.snapshot?.hosts == [filtered] && saved.snapshot?.arrangement == "activity")
     precondition(saved.snapshot?.staleDeadlines(after: now) == [now.addingTimeInterval(600)])
     let links = saved.snapshot?.orderedRows.compactMap { $0.row.deepLinkURL?.absoluteString } ?? []
     let expectedLinks = ["one", "two"].map { "octant://hosts/\(firstHost.hostId)/threads/work/\($0)" }
     precondition(Set(links) == Set(expectedLinks))
     let empty = WidgetActivityView.resolve(options[2].id, in: written)
+    precondition(empty.openURL(firstRow: filtered.rows.first) == empty.openURL())
     precondition(!empty.unavailable && empty.snapshot?.hosts == [otherHost])
     precondition(empty.openURL()?.absoluteString ==
       "octant://threads/view/other%3A22222222-2222-4222-8222-222222222222")

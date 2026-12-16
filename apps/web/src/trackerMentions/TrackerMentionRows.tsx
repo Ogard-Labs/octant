@@ -3,7 +3,7 @@ import type { TrackerMentionCandidate } from "@octant/contracts/tracker-mention-
 import { OctantListboxOption } from "../ui/base/OctantListbox";
 import {
   TRACKER_MENTION_KIND_LABEL,
-  TrackerMentionIcon,
+  trackerMentionMark,
   trackerMentionStateText,
 } from "./trackerMentionPresentation";
 import "../chat/thread-mention-option.css";
@@ -19,29 +19,33 @@ export interface TrackerMentionRowsProps {
 
 /** The pull requests and issues of the `#` list, each shaped as a thread's row is. */
 export function TrackerMentionRows(props: TrackerMentionRowsProps) {
-  return props.candidates.map((candidate, index) => (
-    <li className="thread-mention__option" key={candidate.url} role="presentation">
-      <OctantListboxOption
-        id={`${props.listId}-${candidate.source}-${candidate.id}`}
-        onClick={() => props.onChoose(candidate)}
-        onMouseEnter={() => props.onHover(index)}
-        selected={index === props.activeIndex}
-        size="sm"
-        variant={index === props.activeIndex ? "secondary" : "ghost"}
-      >
-        <span className="thread-mention__mark">
-          <TrackerMentionIcon kind={candidate.kind} />
-        </span>
-        <span className="thread-mention__title">
-          {`${trackerMentionLabel(candidate)} ${candidate.title}`}
-        </span>
-        <span className="thread-mention__meta">
-          <span>{trackerMentionStateText(candidate.state)}</span>
-          <span className="thread-mention__origin">
-            {`${TRACKER_MENTION_KIND_LABEL[candidate.kind]} · ${candidate.container}`}
+  return props.candidates.map((candidate, index) => {
+    const { Icon, forgeState } = trackerMentionMark(candidate.kind, candidate.state);
+    return (
+      <li className="thread-mention__option" key={candidate.url} role="presentation">
+        <OctantListboxOption
+          id={`${props.listId}-${candidate.source}-${candidate.id}`}
+          onClick={() => props.onChoose(candidate)}
+          onMouseEnter={() => props.onHover(index)}
+          selected={index === props.activeIndex}
+          size="sm"
+          variant={index === props.activeIndex ? "secondary" : "ghost"}
+        >
+          <span className="thread-mention__mark">
+            <Icon aria-hidden="true" data-forge-state={forgeState} size={16} />
           </span>
-        </span>
-      </OctantListboxOption>
-    </li>
-  ));
+          <span className="thread-mention__title">
+            <span data-forge-state={forgeState}>{trackerMentionLabel(candidate)}</span>{" "}
+            {candidate.title}
+          </span>
+          <span className="thread-mention__meta">
+            <span data-forge-state={forgeState}>{trackerMentionStateText(candidate.state)}</span>
+            <span className="thread-mention__origin">
+              {`${TRACKER_MENTION_KIND_LABEL[candidate.kind]} · ${candidate.container}`}
+            </span>
+          </span>
+        </OctantListboxOption>
+      </li>
+    );
+  });
 }

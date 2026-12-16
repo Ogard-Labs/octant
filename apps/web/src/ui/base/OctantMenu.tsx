@@ -1,5 +1,6 @@
 import type { ReactNode, Ref } from "react";
 import { useId } from "react";
+import { OctantTooltip } from "./OctantTooltip";
 import {
   DropdownMenu,
   DropdownMenuChoiceItem,
@@ -202,6 +203,7 @@ export interface OctantMenuProps {
   readonly triggerRef?: Ref<HTMLButtonElement>;
   /** A tooltip for a trigger whose words a narrow room can hide. */
   readonly triggerTitle?: string;
+  readonly triggerTooltip?: string;
   readonly value: string;
   /** Action menus invoke every enabled item, including the current value. */
   readonly selectionMode?: "radio" | "action";
@@ -241,17 +243,24 @@ export function OctantMenu(props: OctantMenuProps) {
       </span>
     </>
   );
+  const trigger = (
+    <DropdownMenuTrigger
+      ref={props.triggerRef}
+      aria-label={props.triggerLabel}
+      className={cn(props.triggerClassName ?? "octant-menu__trigger", "window-no-drag")}
+      disabled={props.triggerDisabled === true}
+      {...(props.triggerTitle === undefined ? {} : { title: props.triggerTitle })}
+    >
+      {props.trigger}
+    </DropdownMenuTrigger>
+  );
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger
-        ref={props.triggerRef}
-        aria-label={props.triggerLabel}
-        className={cn(props.triggerClassName ?? "octant-menu__trigger", "window-no-drag")}
-        disabled={props.triggerDisabled === true}
-        {...(props.triggerTitle === undefined ? {} : { title: props.triggerTitle })}
-      >
-        {props.trigger}
-      </DropdownMenuTrigger>
+      {props.triggerTooltip === undefined ? (
+        trigger
+      ) : (
+        <OctantTooltip label={props.triggerTooltip}>{trigger}</OctantTooltip>
+      )}
       <DropdownMenuPortal>
         <DropdownMenuPositioner align={props.align ?? "start"}>
           <DropdownMenuPopup className="window-no-drag">

@@ -1,3 +1,4 @@
+import { issueForgeState } from "../ui/forgeState";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Check, ChevronLeft, CircleCheck, CircleDot, Search } from "../ui/icons";
 import type { GithubClient } from "@octant/client-runtime/github-client";
@@ -227,6 +228,7 @@ export function CreateFromIssuePicker(props: CreateFromIssuePickerProps) {
                     props.selected.owner === repository.owner &&
                     props.selected.name === repository.name &&
                     props.selected.number === row.number;
+                  const forgeState = issueForgeState(row.state, row.stateReason);
                   const State = row.state === "open" ? CircleDot : CircleCheck;
                   return (
                     <li key={row.number}>
@@ -253,12 +255,14 @@ export function CreateFromIssuePicker(props: CreateFromIssuePickerProps) {
                           aria-hidden="true"
                           className="create-from__state"
                           data-state={row.state}
+                          data-forge-state={forgeState}
                           size={16}
                         />
                         <span className="create-from__copy">
                           <span className="create-from__title">{row.title}</span>
                           <span className="oct-menu-detail create-from__meta">
-                            #{row.number} · {repository.owner}/{repository.name} · {row.author}
+                            <span data-forge-state={forgeState}>#{row.number}</span> ·{" "}
+                            {repository.owner}/{repository.name} · {row.author}
                           </span>
                         </span>
                         {selected ? (

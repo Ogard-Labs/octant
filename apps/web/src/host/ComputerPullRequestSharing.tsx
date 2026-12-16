@@ -241,7 +241,9 @@ export function SharedPullRequest({
       {preview && (
         <>
           <span>
-            #{preview.number} {preview.title} · {preview.state} · {preview.headSha.slice(0, 12)}
+            <span data-forge-state={preview.state}>#{preview.number}</span> {preview.title} ·{" "}
+            <span data-forge-state={preview.state}>{preview.state}</span> ·{" "}
+            {preview.headSha.slice(0, 12)}
           </span>
           {preview.canComment && grant.level === "act" && (
             <>

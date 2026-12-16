@@ -154,7 +154,7 @@ Pause new work, and **Keep the computer awake while agents work** — `Always`
 by default, `While on power`, or `Never`, with a quiet counts-only status line
 that reports held, idle, or unavailable and never shows thread titles: live on
 the desktop app, and as of the last load in a window with no desktop app), ahead of the facts about the background service; General had
-opened on those ten rows, before who the person is. General opens on Your identity (the profile), followed by Your instructions (a
+opened on those ten rows, before who the person is. General opens on Your identity (the profile), then **Hide account emails and usernames** (off by default, kept on this device only): when it is on, every place this window draws an account email, username or signed-in name shows a placeholder of similar width instead of the value. Click the placeholder, or press Enter or Space, to reveal it; it hides again when that control loses focus, including when its popover closes. The real value is not in the page, its title or its accessible name while it is masked, so copying and a screen reader cannot read it. Stored accounts, what agents see, and other computers stay as they are. The profile editor's own fields stay editable so a name or address can still be typed. The account face draws the person glyph instead of initials while names are hidden; a photo they imported is left. Followed by Your instructions (a)
 multi-line field with its count, limit, a likely-secret warning, and Save,
 read-only where the window cannot change it) and Orchestration, the same field
 for coordinator threads ([Octant instructions](octant-instructions.md#settings)),
@@ -575,7 +575,11 @@ Appearance also offers a continuous **Contrast** slider (`0–100`, default `50`
 for built-in presets that softens or sharpens borders, controls, and muted text
 while holding enabled labels at 4.5:1 on the workspace, selected tool, popup,
 cards and opaque composer. Increased contrast disables this slider. Density
-offers Compact, Comfortable or Spacious. A Custom preset per mode starts with
+offers Compact, Comfortable or Spacious. **Depth** offers Flat, Subtle (default)
+and Raised for the workspace edge, selected rows and cards. Older settings
+use Subtle. Increased contrast and forced colours temporarily use Flat.
+Changing depth leaves layout, density and transparency intact.
+A Custom preset per mode starts with
 readable Ground, Ink and Accent seeds at Soft, Standard and Firm. A refused
 edit shows the failing role, a colour sample and its contrast ratio while
 keeping the last valid palette. Appearance also offers

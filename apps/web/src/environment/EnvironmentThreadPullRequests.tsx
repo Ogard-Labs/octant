@@ -192,7 +192,6 @@ function reviewWord(summary: Summary): string | undefined {
 function RowMeta(props: { readonly summary: Summary }) {
   const summary = props.summary;
   const words = [
-    stateWord(summary) ?? "Status unknown",
     summary.stack === undefined ? undefined : stackPlaceWords(summary.stack),
     summary.stack?.parent === undefined ? undefined : `on top of #${String(summary.stack.parent)}`,
     reviewWord(summary),
@@ -204,7 +203,10 @@ function RowMeta(props: { readonly summary: Summary }) {
   const lines = lineCounts(summary);
   return (
     <span className="environment-thread-pr__meta">
-      <span className="environment-thread-pr__words">{words}</span>
+      <span className="environment-thread-pr__words">
+        <span data-forge-state={summary.state}>{stateWord(summary) ?? "Status unknown"}</span>
+        {words === "" ? null : ` · ${words}`}
+      </span>
       {lines === undefined ? null : (
         <>
           {" "}
@@ -349,7 +351,10 @@ function ThreadPullRequestRow(props: {
       </span>
       <span className="environment-thread-pr__text">
         <span className="environment-thread-pr__title-line">
-          <span className="environment-thread-pr__number">{`#${number}`}</span>
+          <span
+            className="environment-thread-pr__number"
+            data-forge-state={tone}
+          >{`#${number}`}</span>
           <span className="environment-thread-pr__title">{summary.title}</span>
         </span>
         <RowMeta summary={summary} />

@@ -91,6 +91,7 @@ export const SHELL_THREADS = [
     threadId: SHELL_THREAD_ID,
     title: SHELL_THREAD.title,
     activity: "attention" as const,
+    awaitingKind: "user-input" as const,
     updatedAt: "2026-08-18T08:58:00.000Z",
   },
   ...SIDEBAR_THREADS.filter((thread) =>
@@ -106,6 +107,7 @@ export const SHELL_THREADS = [
     projectId: String(STOREFRONT.id),
     threadId: "shell-storefront",
     title: "Round prices on the order page",
+    unread: true,
     updatedAt: "2026-08-17T15:00:00.000Z",
   },
 ];

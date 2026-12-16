@@ -14,6 +14,7 @@ import { ThemeProvider } from "../../design-system/theme";
 import type { MobileSessionContextValue } from "../session/MobileSessionContext";
 import type { NativeKeyboardScopeProps } from "../ui/NativeKeyboardScope";
 import { DEEP_LINK_HOST_NOT_PAIRED } from "./deepLinkNavigation";
+import { liveThreadDrafts } from "../inbox/threadDrafts";
 import { threadEntryFocus } from "../notifications/threadEntryFocus";
 import { livePlaceListState } from "./placeListState";
 import { RootNavigator, type RootNavigatorProps } from "./RootNavigator";
@@ -58,6 +59,10 @@ vi.mock("@octant/client-runtime", async (importOriginal) => ({
   }),
   fetchMobileWorkProjects: async () => [],
   fetchMobileCodeProjects: async () => context.projects,
+}));
+vi.mock("../inbox/MobileThreadsContext", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../inbox/MobileThreadsContext")>()),
+  mobileDraftsReady: () => true,
 }));
 vi.mock("../ui/NativeKeyboardScope", () => ({
   NativeKeyboardScope: (props: NativeKeyboardScopeProps) => {
@@ -200,6 +205,7 @@ vi.mock("../inbox/ThreadScreen", async () => {
     ThreadScreen: (props: {
       readonly inspectorHost?: import("../inbox/ThreadScreen").ThreadInspectorHost | undefined;
       readonly focusTurnId?: string;
+      readonly focusMessage?: { readonly role: string };
       readonly selected?: MobileInboxRow;
       readonly decisionReview?: import("../inbox/NextThreadBar").DecisionReviewControl | undefined;
       readonly stageBar?: import("./StageHeaderBar").StageBarControls;
@@ -228,6 +234,7 @@ vi.mock("../inbox/ThreadScreen", async () => {
           {
             "data-testid": "thread",
             "data-turn": props.focusTurnId,
+            "data-role": props.focusMessage?.role,
             "data-host": props.selected?.hostId,
           },
           props.selected?.threadId,
@@ -542,6 +549,36 @@ describe("the phone's navigation", () => {
       await resize(previous);
     }
   });
+
+  it.each([390, 1024])(
+    "offers only Projects from the Project shortcut at %i points",
+    async (width) => {
+      const previous = document.documentElement.clientWidth;
+      const reset = livePlaceListState.threads.read();
+      context.projects = [{ projectId: "notes", name: "Team notes" }];
+      context.rows = [row("notes", { projectId: "notes" })];
+      try {
+        await resize(width);
+        await render({ pendingQuickAction: "projects" });
+        expect(seen("mobile-go-to-action-activity")).toBeUndefined();
+        expect(seen(`mobile-go-to-thread-${studio}:code:notes`)).toBeUndefined();
+        await typeInSearch(seen("mobile-go-to-input"), "notes studio");
+        expect(seen("mobile-go-to-filter")).toBeUndefined();
+        expect(seen("mobile-search-progress")).toBeUndefined();
+        expect(transcriptSearch).not.toHaveBeenCalled();
+        await press(`mobile-go-to-project-${studio}:notes`);
+        expect(livePlaceListState.threads.read().project).toEqual({
+          hostId: studio,
+          projectId: "notes",
+        });
+        await act(async () => context.shortcut?.("quick-open"));
+        expect(seen("mobile-go-to-action-activity")).toBeDefined();
+      } finally {
+        act(() => livePlaceListState.threads.keep(reset));
+        await resize(previous);
+      }
+    },
+  );
 
   it.each([390, 669])("opens a Project on its computer in Threads at %i points", async (width) => {
     const previous = document.documentElement.clientWidth;
@@ -963,6 +1000,16 @@ describe("the phone's navigation", () => {
     expect(seen("settings")).toBeDefined();
   });
 
+  it("opens an unsent draft from a shortcut and creates the thread only on Send", async () => {
+    context.placement = transport(studio);
+    context.created = row("from shortcut", { mode: "chat" });
+    await render({ pendingQuickAction: "new-chat" });
+    expect(seen("new-thread-page")).toBeDefined();
+    expect(seen("thread")).toBeUndefined();
+    await press("new-thread-send");
+    expect(seen("thread")?.textContent).toBe("from shortcut");
+  });
+
   it("puts the thread a send makes in the New thread page's place, so Back returns to the list", async () => {
     context.placement = transport(studio);
     context.created = row("made", { mode: "chat" });
@@ -1225,36 +1272,52 @@ describe("the phone's navigation", () => {
     expect(seen("thread")).toBeUndefined();
   });
 
-  it.each(["open", "dismiss"])(
+  it.each(["open", "dismiss", "open-with-draft"])(
     "waits for %s before answering an offer from the paired computer",
     async (kind) => {
       const requestId = "33333333-3333-4333-8333-333333333333";
-      const target = { mode: "work", threadId: laptop, turnId: studio };
+      const target = {
+        mode: "work",
+        threadId: laptop,
+        turnId: studio,
+        message: { role: "assistant" },
+      };
+      const draftKey = ["key", studio, "work", laptop].join(":");
       const answers: unknown[] = [];
       const paired: MobileRemoteTransport = {
         hostId: studio,
         authenticatedFetch: async (input) => {
           if (input.path !== "/api/threads/continue-on-phone") return Response.json({});
           if (input.method === "GET")
-            return Response.json({ requestId, destination: "turn", title: "Review" });
+            return Response.json({
+              requestId,
+              destination: "turn",
+              title: "Review",
+              hasDraft: true,
+            });
           answers.push(JSON.parse(String(input.body)));
-          return Response.json({ title: "Review", target });
+          return Response.json({ title: "Review", target, draftText: "Unsent" });
         },
       };
       context.session = {
         ...session,
+        hosts: [{ hostId: studio, label: "Studio", hostKeyFingerprint: "key" }],
         health: [{ hostId: studio, kind: "ready" }],
         transports: [paired],
         transportForHost: () => paired,
       };
       await render();
+      expect(liveThreadDrafts.read(draftKey)).toBe("");
       expect(seen("mobile-phone-continuation")?.textContent).toContain("Studio");
       expect(answers).toEqual([]);
       expect(seen("thread")).toBeUndefined();
       await press("mobile-phone-continuation-" + kind);
       expect(answers).toEqual([{ kind, requestId }]);
       expect(seen("mobile-phone-continuation")).toBeUndefined();
-      if (kind === "open") {
+      expect(liveThreadDrafts.read(draftKey)).toBe(kind === "open-with-draft" ? "Unsent" : "");
+      liveThreadDrafts.keep(draftKey, "");
+      if (kind !== "dismiss") {
+        expect(seen("thread")?.dataset.role).toBe("assistant");
         expect(seen("thread")?.textContent).toBe(laptop);
         expect(seen("thread")?.dataset.host).toBe(studio);
         expect(seen("thread")?.dataset.turn).toBe(studio);

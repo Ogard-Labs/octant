@@ -46,6 +46,7 @@ export type MobileQuickActionTarget =
   | "new-chat"
   | "inbox"
   | "usage"
+  | "projects"
   | "activity"
   | { readonly viewId: string };
 
@@ -269,6 +270,7 @@ export function parseMobileQuickActionDeepLink(url: string): MobileQuickActionTa
     return undefined;
   }
   if (url === "octant://activity") return "activity";
+  if (url === "octant://projects") return "projects";
   let parsed: URL;
   try {
     parsed = new URL(url);

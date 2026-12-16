@@ -7,12 +7,13 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import type { TrackerReference, TrackerReferenceResolution } from "@octant/contracts";
+import type { TrackerReference } from "@octant/contracts";
 import { recognizeTrackerReferences, type TrackerReferenceSpan } from "@octant/domain";
 import { useDebouncedValue } from "../lib/useDebouncedValue";
 import {
   resolveTrackerReferences,
   trackerReferenceIdentity,
+  type TrackerReferenceDisplay,
   type TrackerReferenceResolvePorts,
 } from "./trackerReferenceResolve";
 
@@ -47,8 +48,8 @@ function recognizeCached(text: string, cacheWrite = true): ReadonlyArray<Tracker
 
 /** Keeps the current map reference whenever the resolved entries did not change. */
 function keepUnchanged(
-  next: Map<string, TrackerReferenceResolution>,
-): (current: Map<string, TrackerReferenceResolution>) => Map<string, TrackerReferenceResolution> {
+  next: Map<string, TrackerReferenceDisplay>,
+): (current: Map<string, TrackerReferenceDisplay>) => Map<string, TrackerReferenceDisplay> {
   return (current) => {
     if (current.size !== next.size) return next;
     for (const [key, value] of next) {
@@ -82,7 +83,7 @@ export function useTrackerReferencePorts(): TrackerReferenceResolvePorts | undef
 
 export interface TrackerReferenceResolutionView {
   readonly spans: ReadonlyArray<TrackerReferenceSpan>;
-  readonly byIdentity: ReadonlyMap<string, TrackerReferenceResolution>;
+  readonly byIdentity: ReadonlyMap<string, TrackerReferenceDisplay>;
 }
 
 const EMPTY_SPANS: ReadonlyArray<TrackerReferenceSpan> = [];
@@ -112,8 +113,8 @@ export function useTrackerReferenceResolutions(
           : recognizeCached(text, false),
     [computeSpans, debouncedText, resolveSpans, text],
   );
-  const cacheRef = useRef(new Map<string, TrackerReferenceResolution>());
-  const [byIdentity, setByIdentity] = useState(() => new Map<string, TrackerReferenceResolution>());
+  const cacheRef = useRef(new Map<string, TrackerReferenceDisplay>());
+  const [byIdentity, setByIdentity] = useState(() => new Map<string, TrackerReferenceDisplay>());
   const portsRef = useRef(ports);
   portsRef.current = ports;
   const githubAvailable = ports?.github?.available === true;
@@ -149,7 +150,7 @@ export function useTrackerReferenceResolutions(
         }
       }
       if (cancelled) return;
-      const next = new Map<string, TrackerReferenceResolution>();
+      const next = new Map<string, TrackerReferenceDisplay>();
       for (const reference of unique) {
         const identity = trackerReferenceIdentity(reference);
         const cached = cacheRef.current.get(identity);

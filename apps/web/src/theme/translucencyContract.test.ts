@@ -67,13 +67,12 @@ describe("window glass", () => {
     expect(shell.match(/--octant-veil-surface: var\(--octant-window-surface\);/g)).toHaveLength(1);
   });
 
-  it("draws Home's tiles flat with a hairline and never frosted under Glass", () => {
+  it("gives Home tiles the shared depth without frosting them under Glass", () => {
     const shell = read("styles/shell.css").replace(/\s+/g, " ");
     const surface = read("styles/surface.css").replace(/\s+/g, " ");
     const root = read("styles.css");
     const board = read("home/board/home-board.css");
-    // Home's tiles are flat on the sheet (maintainer decision, 2026-12-03): no
-    // rule dresses a tile, and no frost is defined for any other rule to ask for.
+    // The shared recipe owns the shadow and leaves the tiles opaque.
     for (const css of [shell, surface, root, board]) {
       expect(css).not.toContain("--octant-frost");
       expect(css).not.toMatch(/\.home-tile[^{]*\{[^}]*(backdrop-filter|box-shadow)/);
@@ -87,7 +86,8 @@ describe("window glass", () => {
     expect(card).toMatch(
       /\.octant-card \{[^}]*outline: 1px solid var\(--oct-hairline\); outline-offset: -1px;/,
     );
-    expect(card).not.toMatch(/\.octant-card[^{]*\{[^}]*(backdrop-filter|box-shadow: var)/);
+    expect(card).not.toMatch(/\.octant-card[^{]*\{[^}]*backdrop-filter/);
+    expect(card).toMatch(/\.octant-card \{[^}]*box-shadow: var\(--octant-depth-shadow\)/);
     // New thread's suggestions are the plain chips of every start screen,
     // flat on the sheet.
     expect(shell).not.toContain("code-home__suggestions");

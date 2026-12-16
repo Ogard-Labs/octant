@@ -7,6 +7,7 @@ import {
   type ThemeCustomContrast,
   type ThemeCustomSeeds,
   type ThemeDensity,
+  type ThemeDepth,
   type ThemeSettings,
   type ThemeStyle,
 } from "@octant/contracts/theme";
@@ -154,6 +155,7 @@ export function ThemeAppearanceEditor(props: {
       semanticOverrides: overridesForAccent(draft.semanticOverrides, id),
     });
   };
+  const shownDepth = draft.depth ?? "subtle";
   const shownDensity: ThemeDensity = draft.density ?? "comfortable";
   const shownContrast = draft.presetContrast ?? DEFAULT_PRESET_CONTRAST;
   const activePresetId = shownMode === "light" ? draft.lightPresetId : draft.darkPresetId;
@@ -407,7 +409,29 @@ export function ThemeAppearanceEditor(props: {
                 </OctantToggleGroup>
               </SettingRow>
               <SettingRow
-                description="Use colour for accents and status marks, or Mono for monochrome grey."
+                atDefault={shownDepth === "subtle"}
+                defaultValue="Subtle"
+                description="Adjust highlights and shadows on the workspace, cards and selected rows unless increased contrast is on."
+                focused={focusedSetting === "appearance.depth"}
+                label="Depth"
+                scope="app"
+                settingId="appearance.depth"
+              >
+                <OctantToggleGroup<ThemeDepth>
+                  aria-label="Depth"
+                  onValueChange={([depth]) => {
+                    if (depth !== undefined && depth !== shownDepth)
+                      void theme.applyPatch({ depth });
+                  }}
+                  value={[shownDepth]}
+                >
+                  <OctantToggleGroupItem value="flat">Flat</OctantToggleGroupItem>
+                  <OctantToggleGroupItem value="subtle">Subtle</OctantToggleGroupItem>
+                  <OctantToggleGroupItem value="raised">Raised</OctantToggleGroupItem>
+                </OctantToggleGroup>
+              </SettingRow>
+              <SettingRow
+                description="Mono softens accents while preserving status and diff colours."
                 focused={focusedSetting === "appearance.scheme.style"}
                 label="Style"
                 scope="app"

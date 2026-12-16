@@ -172,7 +172,7 @@ describe("glab login", () => {
 
   it("ends a hung glab run at its deadline and does not ask that host again for a while", async () => {
     const glab = fakeGlab(`echo $$ > "${folder}/pid"; exec sleep 600`);
-    const reader = login(glab, { deadlineMs: 400 });
+    const reader = login(glab, { deadlineMs: 1_000 });
     const started = Date.now();
     const read = await reader.readCredential(
       "gitlab.com",
@@ -194,7 +194,7 @@ describe("glab login", () => {
 
   it("reads already queued behind a hung run start no glab once that run times out", async () => {
     const glab = fakeGlab(`exec sleep 600`);
-    const reader = login(glab, { deadlineMs: 400 });
+    const reader = login(glab, { deadlineMs: 1_000 });
     await reader.version();
     const before = runs();
     const started = Date.now();

@@ -329,6 +329,12 @@ fill under the stage. Reduced transparency and increased contrast keep the
 reading background opaque: the plate's keep is 100% and it covers the whole
 pane there, and the pane's own fill stays under the thread.
 
+In reply prose, including table cells and emphasis, paired line counts such as
+`+112/−23` and `+7 -2` show additions in green and deletions in red. The signs,
+digits and separator stay as written. A single signed number, a path, a link
+label and code keep their own formatting. Pull request and issue references
+use the [same state colours as their cards](workspace-presentation.md#pull-requests-and-issues).
+
 The follow-up composer has 24px of space above it outside the transcript
 scroll frame, so a reply never touches the input. Running text, tables, code blocks and the cards a turn ends with (the files it
 changed, the finished receipt) all run the column's width, which is the reading
@@ -1009,6 +1015,10 @@ text. The facts are what this window's searches already returned: drawing a card
 asks no tracker anything. After a reload, a restored draft or a sent message
 shows only what the reference itself says (kind, number or key, title, and the
 repository or team), until a search in the window returns the item again.
+
+The list, prompt, sent reference and card use the held state for the glyph,
+number or key, and state word. The title keeps the ordinary text colour.
+A Linear workflow name the window cannot classify stays neutral.
 
 A ticket key in a mentioned item's title is part of that mention: neither the
 composer nor the sent message looks it up as a reference of its own. Keys

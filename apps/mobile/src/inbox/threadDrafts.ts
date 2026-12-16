@@ -166,3 +166,16 @@ export function createThreadDrafts(now: () => number = Date.now): ThreadDrafts {
  * written outlives them, and a send that lands meanwhile still finds its draft.
  */
 export const liveThreadDrafts = createThreadDrafts();
+
+/** A received draft has no authority to edit an existing or uncertain send. */
+export function acceptContinuationDraft(drafts: ThreadDrafts, thread: string, text: string) {
+  if (
+    drafts.read(thread) ||
+    drafts.unanswered(thread) ||
+    drafts.mayBeSent(thread) ||
+    drafts.readFileMentions(thread).length > 0
+  )
+    return false;
+  drafts.keep(thread, text);
+  return true;
+}

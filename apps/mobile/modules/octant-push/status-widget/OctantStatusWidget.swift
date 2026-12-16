@@ -20,11 +20,11 @@ private struct AgentActivityEntry: TimelineEntry {
   let date: Date
   let view: WidgetActivityView
 
-  static func current(_ id: String) -> Self {
+  static func current(_ id: String?) -> Self {
     Self(date: Date(), view: .resolve(id, in: WidgetSnapshotStore.load()))
   }
 
-  static func timeline(_ id: String) -> Timeline<Self> {
+  static func timeline(_ id: String?) -> Timeline<Self> {
     let entry = current(id)
     // An alert can refresh one computer without moving the others' deadlines.
     let deadlines = entry.view.snapshot?.staleDeadlines(after: entry.date) ?? []
@@ -96,7 +96,7 @@ struct AgentActivityOptions: EntityQuery {
 @available(iOS 17.0, *)
 struct AgentActivityConfiguration: WidgetConfigurationIntent {
   static let title: LocalizedStringResource = "Agent Activity"
-  @Parameter(title: "View") var view: AgentActivityOption
+  @Parameter(title: "View") var view: AgentActivityOption?
 }
 
 @available(iOS 17.0, *)
@@ -106,13 +106,13 @@ private struct ConfiguredActivityProvider: AppIntentTimelineProvider {
   func snapshot(
     for configuration: AgentActivityConfiguration, in context: Context
   ) async -> AgentActivityEntry {
-    .current(configuration.view.id)
+    .current(configuration.view?.id)
   }
 
   func timeline(
     for configuration: AgentActivityConfiguration, in context: Context
   ) async -> Timeline<AgentActivityEntry> {
-    AgentActivityEntry.timeline(configuration.view.id)
+    AgentActivityEntry.timeline(configuration.view?.id)
   }
 }
 
@@ -628,11 +628,36 @@ struct AgentActivityWidget: Widget {
   }
 #endif
 
+@available(iOS 18.0, *)
+struct OctantControlConfiguration: ControlConfigurationIntent {
+  static let title: LocalizedStringResource = "Open Octant"
+  @Parameter(title: "Destination") var destination: OctantDestination?
+}
+
+@available(iOS 18.0, *)
+struct OctantControl: ControlWidget {
+  var body: some ControlWidgetConfiguration {
+    AppIntentControlConfiguration(
+      kind: ShortcutEntry.controlKind, intent: OctantControlConfiguration.self
+    ) { configuration in
+      let destination = configuration.destination ?? .decisions
+      ControlWidgetButton(action: OpenOctantDestination(destination)) {
+        Label(destination.title, systemImage: destination.symbol)
+      }
+    }
+    .displayName("Open Octant")
+    .description("Choose a project, start a draft, review decisions, or open a saved view.")
+  }
+}
+
 @main
 struct OctantStatusWidgetBundle: WidgetBundle {
   var body: some Widget {
     AgentActivityWidget()
     UsageWidget()
+    if #available(iOS 18.0, *) {
+      OctantControl()
+    }
     #if canImport(ActivityKit)
       if #available(iOS 16.2, *) {
         AgentActivityLiveActivity()

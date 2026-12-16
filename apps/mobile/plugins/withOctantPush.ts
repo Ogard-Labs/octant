@@ -39,6 +39,8 @@ const NOTIFICATION_SHARED_SOURCES = [
 ] as const;
 const NOTIFICATION_EXTENSION_SOURCES = ["notification-service/NotificationService.swift"] as const;
 const WIDGET_SHARED_SOURCES = [
+  "ios/ShortcutEntry.swift",
+  "shortcuts/OctantOpenIntent.swift",
   "ios/WidgetSnapshot.swift",
   "ios/UsageWidgetSnapshot.swift",
   "ios/AgentActivityAttributes.swift",

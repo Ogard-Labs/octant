@@ -276,6 +276,7 @@ export function ThemeSettingsProvider(props: {
       // Density, smoothing, and timestamp clock format are plain attributes the
       // stylesheets and shared time formatter read; the contrast step scales
       // the derived washes only for a Custom preset.
+      root.dataset.octantDepth = increasedContrast ? "flat" : (accessible.depth ?? "subtle");
       root.dataset.octantDensity = accessible.density ?? "comfortable";
       root.dataset.octantFontSmoothing = accessible.fontSmoothing === "off" ? "off" : "on";
       if (accessible.timestampFormat === undefined) {
@@ -338,6 +339,7 @@ export function ThemeSettingsProvider(props: {
       root.style.removeProperty("--octant-workspace-sheet-veil-subtle");
       root.style.removeProperty("--octant-workspace-sheet-veil-strong");
       delete root.dataset.octantThemeMode;
+      delete root.dataset.octantDepth;
       delete root.dataset.octantDensity;
       delete root.dataset.octantFontSmoothing;
       delete root.dataset.octantTimestampFormat;

@@ -64,6 +64,15 @@ const SKIPPED_AT_TOP = new Set([
   "SingletonSocket",
   "SingletonCookie",
 ]);
+/**
+ * The receipt of the host that last ran on the old folder. It names that
+ * folder's host id and control socket, which derive from the folder's path, so
+ * a host on the new folder cannot verify it and refuses every start: on
+ * 2026-12-16 a move whose old host was ended mid-quit left Octant unable to
+ * open on the new folder ("socket-less owner receipt without verifiable
+ * identity"). The move has already checked that no host owns the old folder.
+ */
+const OWNER_RECEIPT = join("run", "owner.json");
 const OWNER_EXIT_WAIT_MS = 15_000;
 const OWNER_EXIT_POLL_MS = 250;
 const PARALLEL_FILE_COPIES = 8;
@@ -157,9 +166,12 @@ export async function checkDataFolderDestination(input: {
 }
 
 /**
- * Makes a private folder where the data would go and reads its permissions
- * back. A disk without Unix permissions (exFAT, FAT, many network shares)
- * reports another mode or owner, and the host would refuse to start there.
+ * Makes a folder where the data would go and checks that its disk keeps the
+ * permissions set on it. A disk without Unix permissions (exFAT, FAT, many
+ * network shares) reports another owner or mode, or reports every folder as
+ * owner-only whatever it is set to: a FAT32 disk on macOS 27 read a new folder
+ * back as 0700 and ignored chmod, so a probe that set and read only 0700
+ * accepted it. Setting a second mode and reading both back tells them apart.
  */
 async function probePrivateFolder(
   folder: string,
@@ -172,10 +184,11 @@ async function probePrivateFolder(
     return "unavailable";
   }
   try {
-    await chmod(probe, 0o700);
-    const metadata = await lstat(probe);
-    if (metadata.uid !== uid) return "not-yours";
-    if ((metadata.mode & 0o777) !== 0o700) return "no-permissions";
+    if ((await lstat(probe)).uid !== uid) return "not-yours";
+    for (const mode of [0o750, 0o700]) {
+      await chmod(probe, mode);
+      if (((await lstat(probe)).mode & 0o777) !== mode) return "no-permissions";
+    }
     return undefined;
   } catch {
     return "unavailable";
@@ -258,9 +271,10 @@ async function removeMade(made: ReadonlyArray<MadeEntry>): Promise<void> {
 
 /**
  * Copies the folder's contents into `to`, keeping each entry's permissions
- * and each file's times, recreating links as links and leaving out sockets and
- * other special files a stopped host does not need. Every copied file is read
- * back for its size. A cancel stops before the next file starts.
+ * and each file's times, recreating links as links and leaving out sockets,
+ * other special files and the owner receipt a stopped host does not need.
+ * Every copied file is read back for its size. A cancel stops before the next
+ * file starts.
  */
 export async function copyDataFolderContents(input: {
   readonly from: string;
@@ -291,6 +305,7 @@ export async function copyDataFolderContents(input: {
   };
   const copyEntry = async (source: string, target: string): Promise<void> => {
     if (input.cancelled()) throw new MoveCancelled();
+    if (source === join(input.from, OWNER_RECEIPT)) return;
     const metadata = await lstat(source);
     if (metadata.isDirectory()) {
       // Owner-writable while its contents arrive; its own mode comes after.
@@ -337,7 +352,7 @@ export async function copyDataFolderContents(input: {
 export async function dataFolderOwnerAlive(folder: string): Promise<boolean> {
   let pid: number;
   try {
-    pid = decodeOwnerReceipt(await readFile(join(folder, "run", "owner.json"), "utf8")).pid;
+    pid = decodeOwnerReceipt(await readFile(join(folder, OWNER_RECEIPT), "utf8")).pid;
   } catch {
     return false;
   }
