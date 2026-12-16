@@ -33,7 +33,7 @@ import {
  * An agent step on a Code Project, through the real Code runtime and the
  * fixture provider: the thread it runs on, the level it runs at, when it
  * settles and what it returns, how it waits for a busy thread, and the spend
- * ceiling's refusal of its correction and continuation turns. Every claim is
+ * ceiling's refusal of its first, correction and continuation turns. Every claim is
  * read back from the workflow's journal, Code's own records and the
  * provider's log, which lives outside the host.
  */
@@ -450,11 +450,11 @@ describe("a Code agent step through the real Code runtime", () => {
   }, 90_000);
 });
 
-describe("the spend ceiling on a Code agent step's later turns", () => {
+describe("the spend ceiling on a Code agent step's turns", () => {
   const levels = ["ask-first", "auto-accept-edits", "auto", "full-access"] as const;
 
   it.each(levels)(
-    "refuses the correction and the continuation at %s, journaled as spend-ceiling before Code answers, and still paused after a crash with the ceiling lifted, with zero provider requests and no reservation",
+    "refuses the first turn, the correction and the continuation at %s, journaled as spend-ceiling before Code answers, and still paused after a crash with the ceiling lifted, with zero provider requests and no reservation",
     async (level) => {
       let runId = "";
       let answers: ReturnType<typeof recordCodeStartAnswers> = [];
@@ -471,11 +471,42 @@ describe("the spend ceiling on a Code agent step's later turns", () => {
           return answer?.runEvents ?? [];
         }, WAIT);
 
+      // A first turn, past a ceiling no turn fits under.
+      await setSpendCeiling(host, { tokenBudget: 1 });
+      const firstMarker = `[fx:first-${level}]`;
+      let died = crashAfterLaunchRefused();
+      runId = await startCodeRun(host, `first-${level}`, level, {
+        brief: `${firstMarker} Label the report.`,
+      });
+      await died;
+      const first = runId;
+      const firstOperation = operationOf(claimsOf(host, first)[0]);
+      expect(refusals(first)).toEqual([
+        expect.objectContaining({ cause: "spend-ceiling", slot: "first" }),
+      ]);
+      expect(await atAnswer(firstOperation)).toContain("launch-refused");
+      expect(host.provider.requests).toHaveLength(0);
+      expect(await reservedTokens(host)).toBe(0);
+
+      // The person lifts the ceiling before the next boot; the journaled refusal still decides the claim.
+      await clearSpendCeiling(host);
+      await crash(host);
+      await host.settle(first);
+      await vi.waitFor(() => expect(paused(host, first)).toBe("spend-ceiling"), WAIT);
+      expect(refusals(first)).toHaveLength(1);
+      expect(claimsOf(host, first)).toHaveLength(1);
+      expect(claimsOf(host, first)[0]?.unsent).toMatchObject({ reason: "spend-ceiling" });
+      expect(eventsNamed(host, first, "launch-accepted")).toHaveLength(0);
+      expect(host.codeOperationRecords(firstOperation)).not.toContain("operation-result");
+      expect(host.provider.requestsMarked(firstMarker)).toHaveLength(0);
+      expect(host.provider.requests).toHaveLength(0);
+      expect(await reservedTokens(host)).toBe(0);
+
       // A correction, once the one turn the ceiling allows has been used.
       await setSpendCeiling(host, { turnBudget: 1 });
       const correctionMarker = `[fx:correction-${level}]`;
       reply(host, { [correctionMarker]: [submitOutput({ label: 5 }), text("Done.")] });
-      let died = crashAfterLaunchRefused();
+      died = crashAfterLaunchRefused();
       runId = await startCodeRun(host, `correction-${level}`, level, {
         brief: `${correctionMarker} Label the report.`,
         output: LABEL_SCHEMA,
@@ -546,10 +577,55 @@ describe("the spend ceiling on a Code agent step's later turns", () => {
       expect(host.provider.requestsMarked(continuationMarker)).toHaveLength(1);
       expect(host.provider.requests).toHaveLength(3);
       expect(await reservedTokens(host)).toBe(0);
-      // The correction's run stayed paused across both boots and sent nothing.
+      // The first turn's and the correction's runs stayed paused across every boot and sent nothing.
+      expect(paused(host, first)).toBe("spend-ceiling");
       expect(paused(host, correction)).toBe("spend-ceiling");
       expect(host.provider.errors).toEqual([]);
     },
-    150_000,
+    180_000,
   );
+
+  it("after the ceiling is lifted, Continue gives exactly one Code acceptance, one provider turn on the thread and one settlement", async () => {
+    const host = await codeHost();
+    await setSpendCeiling(host, { tokenBudget: 1 });
+    reply(host, { "[fx:lifted]": [submitOutput({ label: "bug" }), text("Labelled it.")] });
+    const runId = await startCodeRun(host, "lifted", "auto", {
+      brief: "[fx:lifted] Label the report.",
+      output: LABEL_SCHEMA,
+    });
+    await vi.waitFor(() => expect(paused(host, runId)).toBe("spend-ceiling"), WAIT);
+    expect(eventsNamed(host, runId, "launch-accepted")).toHaveLength(0);
+    expect(host.provider.requests).toHaveLength(0);
+
+    await clearSpendCeiling(host);
+    const pausedAt = host.engine.store.readRun(runId)?.pause?.version ?? 0;
+    const sendContinue = (commandId: string) =>
+      host.engine.driver.command({
+        kind: "continue",
+        runId,
+        commandId,
+        principal: PERSON,
+        pausedAt,
+      });
+    expect(sendContinue("continue-lifted").status).toBe("done");
+    // The same command repeated, and another one against a pause that is gone, add nothing.
+    expect(sendContinue("continue-lifted")).toMatchObject({ status: "done", repeated: true });
+    expect(sendContinue("continue-lifted-again")).toMatchObject({ status: "refused" });
+    await host.settle(runId);
+    await settled(host, runId);
+
+    expect(eventsNamed(host, runId, "launch-accepted")).toHaveLength(1);
+    const accepted = claimsOf(host, runId).filter(
+      (claim) => claim.identity.mode === "code" && claim.unsent === undefined,
+    );
+    expect(accepted).toHaveLength(1);
+    expect(code(host).providerTurnsOnThread(threadOf(host, runId))).toEqual([
+      operationOf(accepted[0]),
+    ]);
+    expect(host.provider.requestsMarked("[fx:lifted]")).toHaveLength(2);
+    expect(host.provider.requests).toHaveLength(2);
+    expect(settledPayload(host, runId)).toMatchObject({ outcome: "done", reply: "Labelled it." });
+    expect(await reservedTokens(host)).toBe(0);
+    expect(host.provider.errors).toEqual([]);
+  }, 90_000);
 });
