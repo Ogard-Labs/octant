@@ -1,10 +1,21 @@
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   REVIEW_IN_PARALLEL_SKILL_NAME,
+  WRITING_WORKFLOWS_API_DTS,
+  WRITING_WORKFLOWS_SKILL_NAME,
+  bundledSkillContent,
   bundledSkillRecords,
   reviewInParallelSkillContent,
   reviewInParallelSkillRecord,
+  writingWorkflowsSkillContent,
+  writingWorkflowsSkillRecord,
 } from "./bundledSkills";
+
+function skillFile(name: string): string {
+  return readFileSync(new URL(`../skills/${name}/SKILL.md`, import.meta.url), "utf8");
+}
 
 describe("bundled skills", () => {
   it("ships the review-in-parallel skill with bundled source kind", () => {
@@ -26,6 +37,48 @@ describe("bundled skills", () => {
   it("exposes a stable bundled catalog entry", () => {
     expect(bundledSkillRecords().map((record) => record.skill.name)).toEqual([
       REVIEW_IN_PARALLEL_SKILL_NAME,
+      WRITING_WORKFLOWS_SKILL_NAME,
     ]);
+  });
+
+  it("ships the writing-workflows skill to Work and Code turns with its instructions", () => {
+    const record = writingWorkflowsSkillRecord();
+    expect(record.skill.name).toBe("writing-workflows");
+    expect(record.skill.sourceKind).toBe("bundled");
+    expect(record.source).toEqual({ kind: "bundled", sourceRef: "app:writing-workflows" });
+    expect(record.effectiveState).toEqual({ kind: "effective" });
+    expect(record.instructions).toBe(writingWorkflowsSkillContent());
+    expect(record.contentBytes).toBe(new TextEncoder().encode(record.instructions).byteLength);
+    expect(writingWorkflowsSkillContent()).toContain("modes: work, code");
+  });
+
+  it("finds a bundled skill's text by its name and no other", () => {
+    expect(bundledSkillContent("writing-workflows")).toBe(writingWorkflowsSkillContent());
+    expect(bundledSkillContent("review-in-parallel")).toBe(reviewInParallelSkillContent());
+    expect(bundledSkillContent("not-bundled")).toBeUndefined();
+  });
+
+  it("keeps each bundled skill's browser-safe copy equal to its SKILL.md, and the writing-workflows digest equal to its text's sha256", () => {
+    expect(reviewInParallelSkillContent()).toBe(skillFile("review-in-parallel"));
+    expect(writingWorkflowsSkillContent()).toBe(skillFile("writing-workflows"));
+    expect(writingWorkflowsSkillRecord().skill.digest).toBe(
+      `sha256:${createHash("sha256").update(skillFile("writing-workflows")).digest("hex")}`,
+    );
+  });
+
+  it("holds the workflow-api.d.ts its recipes reference, verbatim", () => {
+    const content = writingWorkflowsSkillContent();
+    expect(content).toContain(`\`\`\`ts\n${WRITING_WORKFLOWS_API_DTS}\`\`\``);
+    const recipes = [
+      ...content.matchAll(/^File: \.octant\/workflows\/([a-z0-9-]+)\.ts\n\n```ts\n([\s\S]*?)```/gm),
+    ];
+    expect(recipes.map((recipe) => recipe[1])).toEqual([
+      "reviewed-fix",
+      "wait-for-signal",
+      "two-children",
+    ]);
+    for (const recipe of recipes) {
+      expect(recipe[2]).toMatch(/^\/\/\/ <reference path="\.\/workflow-api\.d\.ts" \/>\n/);
+    }
   });
 });

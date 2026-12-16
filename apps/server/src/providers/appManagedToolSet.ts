@@ -32,6 +32,15 @@ export interface AppManagedToolSet {
     sessionId: ProviderTurnInput["sessionId"],
   ) => ProviderTurnInput["providerWebSearch"];
   readonly close?: () => Promise<void>;
+  /**
+   * A tool this turn withholds on purpose, so a call to it is refused with its
+   * reason instead of `tool-unavailable`. A combined set routes by advertised
+   * definitions, so only this field lets a withheld tool's reason survive the
+   * enclosing sets.
+   */
+  readonly refuses?: (
+    name: string,
+  ) => { readonly error: string; readonly message: string } | undefined;
   readonly execute: (input: {
     readonly name: string;
     readonly inputJson: string;
@@ -106,8 +115,16 @@ export function combineAppManagedToolSets(
   const providerWebSearch = present.find(
     (set) => set.providerWebSearch !== undefined,
   )?.providerWebSearch;
+  const refuses = (name: string) => {
+    for (const set of present) {
+      const refusal = set.refuses?.(name);
+      if (refusal !== undefined) return refusal;
+    }
+    return undefined;
+  };
   return {
     definitions: present.flatMap((set) => set.definitions),
+    ...(present.some((set) => set.refuses !== undefined) ? { refuses } : {}),
     ...(questionFileSupport === undefined ? {} : { questionFileSupport }),
     ...(providerWebSearch === undefined ? {} : { providerWebSearch }),
     close: () => {
@@ -118,7 +135,12 @@ export function combineAppManagedToolSets(
       const owner = present.find((set) =>
         set.definitions.some((definition) => definition.name === input.name),
       );
-      if (owner === undefined) return { result: { error: "tool-unavailable" }, isError: true };
+      if (owner === undefined) {
+        const refusal = refuses(input.name);
+        return refusal === undefined
+          ? { result: { error: "tool-unavailable" }, isError: true }
+          : { result: refusal, isError: true };
+      }
       return owner.execute(input);
     },
   };

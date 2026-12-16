@@ -1,7 +1,18 @@
 import { describe, expect, it, vi } from "vitest";
 import type { ExtensionSnapshot } from "@octant/contracts/extension-rpc";
 import type { StandaloneSkillRecord } from "@octant/contracts/extensions";
-import { createCodeProfileSkillResolver } from "./codeProfileSkillResolver";
+import {
+  REVIEW_IN_PARALLEL_SKILL_NAME,
+  WRITING_WORKFLOWS_SKILL_NAME,
+  reviewInParallelSkillContent,
+  reviewInParallelSkillRecord,
+  writingWorkflowsSkillContent,
+  writingWorkflowsSkillRecord,
+} from "@octant/plugin-host/bundled-skills";
+import {
+  createCodeProfileSkillResolver,
+  createStoredCodeProfileSkillTextLoader,
+} from "./codeProfileSkillResolver";
 
 const digest = `sha256:${"a".repeat(64)}`;
 const qualifiedId = `agents-skills-directory:project:code-reviewer:${digest}`;
@@ -99,5 +110,24 @@ describe("createCodeProfileSkillResolver", () => {
       }),
     ).resolves.toEqual([]);
     expect(loadSkillText).not.toHaveBeenCalled();
+  });
+});
+
+describe("createStoredCodeProfileSkillTextLoader", () => {
+  const loader = createStoredCodeProfileSkillTextLoader({
+    snapshot: () => ({ packages: [] }),
+    readVerifiedComponentText: async () => {
+      throw new Error("a bundled skill is never read from a package");
+    },
+  });
+
+  it("loads a bundled skill's text by its name", async () => {
+    const { instructions: _instructions, ...withoutInstructions } = writingWorkflowsSkillRecord();
+    expect(withoutInstructions.skill.name).toBe(WRITING_WORKFLOWS_SKILL_NAME);
+    await expect(loader(withoutInstructions)).resolves.toBe(writingWorkflowsSkillContent());
+    expect(reviewInParallelSkillRecord().skill.name).toBe(REVIEW_IN_PARALLEL_SKILL_NAME);
+    await expect(loader(reviewInParallelSkillRecord())).resolves.toBe(
+      reviewInParallelSkillContent(),
+    );
   });
 });

@@ -8,11 +8,18 @@ import type {
 import {
   REVIEW_IN_PARALLEL_SKILL_CONTENT,
   REVIEW_IN_PARALLEL_SKILL_DIGEST,
+  WRITING_WORKFLOWS_API_DTS,
+  WRITING_WORKFLOWS_SKILL_CONTENT,
+  WRITING_WORKFLOWS_SKILL_DIGEST,
 } from "./bundledSkillData";
 import { sourceQualifiedSkillId } from "./model";
 
 export const REVIEW_IN_PARALLEL_SKILL_NAME = "review-in-parallel";
 const BUNDLED_SOURCE_REF = "app:review-in-parallel";
+
+export { WRITING_WORKFLOWS_API_DTS };
+
+export const WRITING_WORKFLOWS_SKILL_NAME = "writing-workflows";
 
 const skillContent = REVIEW_IN_PARALLEL_SKILL_CONTENT;
 const skillDigest = REVIEW_IN_PARALLEL_SKILL_DIGEST as ExtensionContentDigest;
@@ -22,10 +29,15 @@ const bundledSource: ExtensionSource = {
   sourceRef: BUNDLED_SOURCE_REF as ExtensionSourceReference,
 };
 
+const writingWorkflowsSource: ExtensionSource = {
+  kind: "bundled",
+  sourceRef: "app:writing-workflows" as ExtensionSourceReference,
+};
+
 const bundledEffectiveState: ExtensionEffectiveState = { kind: "effective" };
 
 export function bundledSkillRecords(): ReadonlyArray<StandaloneSkillRecord> {
-  return [reviewInParallelSkillRecord()];
+  return [reviewInParallelSkillRecord(), writingWorkflowsSkillRecord()];
 }
 
 export function reviewInParallelSkillRecord(): StandaloneSkillRecord {
@@ -51,4 +63,47 @@ export function reviewInParallelSkillRecord(): StandaloneSkillRecord {
 
 export function reviewInParallelSkillContent(): string {
   return skillContent;
+}
+
+/**
+ * Carries its text as `instructions`, so the harness skill tool loads it in
+ * Work and Code. Its `modes` line is advice: a bundled skill has no scope, so
+ * it also reaches Chat, where it does no harm.
+ */
+export function writingWorkflowsSkillRecord(): StandaloneSkillRecord {
+  const digest = WRITING_WORKFLOWS_SKILL_DIGEST as ExtensionContentDigest;
+  const skill = {
+    qualifiedId: sourceQualifiedSkillId(
+      writingWorkflowsSource,
+      WRITING_WORKFLOWS_SKILL_NAME,
+      digest,
+    ),
+    name: WRITING_WORKFLOWS_SKILL_NAME,
+    sourceKind: writingWorkflowsSource.kind,
+    digest,
+    available: true,
+  };
+  return {
+    skill,
+    source: writingWorkflowsSource,
+    displayName: "Writing workflows",
+    description: "Write, check and hand over a scripted workflow file for a Work or Code Project.",
+    instructions: WRITING_WORKFLOWS_SKILL_CONTENT,
+    provenance: { reviewed: true, reviewedAt: "2026-12-16T00:00:00.000Z" as never },
+    contentBytes: new TextEncoder().encode(WRITING_WORKFLOWS_SKILL_CONTENT).byteLength,
+    reviewed: true,
+    desiredEnabled: true,
+    effectiveState: bundledEffectiveState,
+  };
+}
+
+export function writingWorkflowsSkillContent(): string {
+  return WRITING_WORKFLOWS_SKILL_CONTENT;
+}
+
+/** The text of a bundled skill by its name, or undefined for a name nothing bundles. */
+export function bundledSkillContent(name: string): string | undefined {
+  if (name === REVIEW_IN_PARALLEL_SKILL_NAME) return reviewInParallelSkillContent();
+  if (name === WRITING_WORKFLOWS_SKILL_NAME) return writingWorkflowsSkillContent();
+  return undefined;
 }

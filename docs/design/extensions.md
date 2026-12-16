@@ -508,6 +508,22 @@ that is not yet effective for the thread is refused and never reaches the model.
   `scope` without a thread, so a client that predates it drops the field
   rather than refusing the snapshot; the host still filters every turn.
 
+  **Bundled skills** ship with the app: `review-in-parallel` and
+  `writing-workflows`. A bundled skill reaches every thread, Chat included. The
+  `modes` line in its `SKILL.md` is advice to the reader, not a scope, so
+  `writing-workflows` (`modes: work, code`) also reaches Chat, where it is
+  harmless. It carries its text on the record (`instructions`), so the
+  harness `skill` tool loads it in Work and Code without reading a package; the
+  Code profile resolver finds a bundled skill's text by its bundled name. The
+  web renderer cannot read files, so each bundled skill's text also lives in a
+  browser-safe copy (`bundledSkillData.ts`) that a test keeps equal to its
+  `SKILL.md`; `writing-workflows` also records the sha256 of its text as its
+  digest, and a skill's digest is part of its qualified id, so changing a
+  shipped digest changes the id a person's choice is stored under. The skill
+  teaches the workflow file rules and holds the editor types and three recipes;
+  [Workflows](workflows.md) owns the rules, and a test describes each recipe in
+  the real worker.
+
 ## Extension activation invariant
 
 - **Install ≠ trust ≠ enable.** Extensions contribute nothing until each of

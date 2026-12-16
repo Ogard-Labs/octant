@@ -267,6 +267,7 @@ function serviceOver(h: ScriptedTestHarness): ScriptedWorkflowService {
       discover: refuse,
       review: refuse,
       validate: refuse,
+      check: refuse,
       enable: refuse,
       disable: refuse,
       currentDigest: refuse,
