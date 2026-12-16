@@ -23,12 +23,14 @@ import {
   createAppearanceStore,
   DEFAULT_APPEARANCE,
   type AppearancePreferences,
+  type NavigationPreferences,
   type AppearanceStore,
   type ThreadDensity,
   type ActivitySection,
 } from "./AppearanceStore";
 
 export interface AppearanceContextValue {
+  readonly setNavigation: (navigation: NavigationPreferences) => void;
   readonly preferences: AppearancePreferences;
   readonly ready: boolean;
   readonly setCustomBackground: (dataUri: string) => Promise<void>;
@@ -145,6 +147,16 @@ export function AppearanceProvider(props: {
     [store],
   );
 
+  const setNavigation = useCallback(
+    (navigation: NavigationPreferences) => {
+      setPreferences((current) => ({ ...current, navigation }));
+      void store.setNavigation(navigation).catch(() => {
+        // A failed write leaves the layout in effect for this session.
+      });
+    },
+    [store],
+  );
+
   const setHiddenActivity = useCallback(
     (hiddenActivity: ReadonlyArray<ActivitySection>) => {
       setPreferences((current) => ({ ...current, hiddenActivity }));
@@ -191,6 +203,7 @@ export function AppearanceProvider(props: {
       setColorSchemePreference,
       setSurfaceStyle,
       setThreadArrangement,
+      setNavigation,
       setThreadDensity,
       setHiddenActivity,
       setThemeSource,
@@ -206,6 +219,7 @@ export function AppearanceProvider(props: {
       setColorSchemePreference,
       setSurfaceStyle,
       setThreadArrangement,
+      setNavigation,
       setThreadDensity,
       setHiddenActivity,
       setThemeSource,

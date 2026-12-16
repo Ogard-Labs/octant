@@ -36,6 +36,8 @@ const NAMES_THE_ACTOR_ELSEWHERE: Readonly<Record<string, string>> = {
     "reads existing next-message predictions without spending them or writing to the journal",
   "githubRoutes.ts":
     "reads GitHub authentication, profiles, and catalogue or runs local gh auth commands; journals nothing",
+  "gitlabRoutes.ts":
+    "reads GitLab sign-in states, or clears their in-memory caches and reads them again; journals nothing",
   "repositoryBootstrapRoutes.ts":
     "inspects local repos, clones onto this host and issues a one-use binding receipt, and lands explicitly chosen ignored files; journals nothing, and the Project command that spends the receipt names the device",
   "harness/nativeHarnessEgressRoutes.ts": "hands the device to the rules store, which journals it",
@@ -70,6 +72,8 @@ const NAMES_THE_ACTOR_ELSEWHERE: Readonly<Record<string, string>> = {
   "terminalSessions/terminalSessionAuthority.ts": "an authority predicate; changes nothing",
   "threadDocumentDeliveryAuthority.ts": "an authority predicate; changes nothing",
   "wiring/context.ts": "checks whether the device may open a thread; the check journals nothing",
+  "wiring/harness.ts":
+    "checks thread access after nativeHarnessSessionRoutes resolves the actor for the device's changes",
 };
 
 /**

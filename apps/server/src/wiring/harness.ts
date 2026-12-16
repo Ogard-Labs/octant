@@ -142,6 +142,7 @@ import type { ServerStart } from "./serverShape";
 import type { AuthorityWiring } from "./authority";
 import type { FoundationsWiring } from "./foundations";
 import { createThreadIsListed } from "./windowThreadListing";
+import { principalIsDirectlyPaired } from "../clientPrincipal";
 import type { IntegrationsWiring } from "./integrations";
 import type { WorkspaceWiring } from "./workspace";
 import type { HarnessStateWiring } from "./harnessState";
@@ -827,15 +828,16 @@ export function wireHarness(deps: HarnessDependencies) {
       parentThreadId: threadId as never,
       windowId,
     });
+  const threadIsListed = createThreadIsListed({
+    persistence,
+    workThreadProjection,
+    projectService: deps.projectService,
+  });
   const followUpSuggestionRoutes = createFollowUpSuggestionRouteHandler({
     ...followUpActions,
     windowAuthorityStore,
     authorizeThread: authorizeFollowUpThread,
-    authorizeListing: createThreadIsListed({
-      persistence,
-      workThreadProjection,
-      projectService: deps.projectService,
-    }),
+    authorizeListing: threadIsListed,
   });
   const sideTaskRoutes = createSideTaskRouteHandler({
     store: sideTasks,
@@ -1011,7 +1013,22 @@ export function wireHarness(deps: HarnessDependencies) {
         actor,
       );
     },
-    authorizeThread: authorizeFollowUpThread,
+    authorizeThread: (input) => {
+      const { principal, windowId } = input;
+      if (principal.kind === "local-window") return authorizeFollowUpThread(input);
+      // A phone has no desktop pane. Only a current Full pairing may reach
+      // the session of an active thread in this host's own thread list.
+      return (
+        principalIsDirectlyPaired(principal) &&
+        String(principal.deviceId) === windowId &&
+        isPersonPairedDeviceCurrent(
+          windowId,
+          principal.credentialGeneration,
+          String(principal.sessionId),
+        ) &&
+        threadIsListed(input)
+      );
+    },
   });
   const nativeHarnessObserver = new NativeHarnessTurnObserver({
     windowsShell: () => persistence.readCodeSettings()?.settings.windowsTerminalShell,

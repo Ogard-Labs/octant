@@ -25,6 +25,96 @@ describe("Go to anything", () => {
   ];
   const hostLabel = (hostId: string) => (hostId === "laptop" ? "Travel Mac" : "Studio");
 
+  it("puts unfinished work before visits, scopes both to visible threads and keeps draft text out of search", () => {
+    const rows = [thread("a", "Design"), thread("b", "Review")];
+    const input = {
+      rows,
+      actions: [],
+      projects: [],
+      hostLabel,
+      resume: [
+        { row: thread("other", "Hidden"), draft: true },
+        { row: rows[1] ?? thread("b", "Review"), draft: false },
+        { row: rows[0] ?? thread("a", "Design"), draft: true },
+      ],
+    };
+    expect(goToHits({ ...input, query: "" })).toMatchObject([
+      { kind: "resume", row: { threadId: "a" }, draft: true },
+      { kind: "resume", row: { threadId: "b" }, draft: false },
+    ]);
+    expect(goToHits({ ...input, query: "Review" })).toMatchObject([
+      { kind: "thread", row: { threadId: "b" } },
+    ]);
+  });
+
+  it("resumes unfinished reviews only in the same project and permitted Focus", () => {
+    const target = {
+      projectId: "app",
+      repositoryOwner: "team",
+      repositoryName: "repo",
+      number: 12,
+    };
+    const review = {
+      id: "one",
+      pullRequest: { hostId: "studio", target },
+      updatedAt: 42,
+      reviewed: 1,
+      total: 2,
+      drafts: 1,
+    };
+    const input = {
+      query: "",
+      rows: [thread("visible", "Project")],
+      actions: [],
+      projects: [],
+      hostLabel,
+      reviews: [review],
+      restricted: true,
+    };
+    expect(goToHits(input).some((hit) => hit.kind === "review")).toBe(false);
+    const linked = {
+      ...thread("linked", "Project"),
+      projectId: "app",
+      pullRequests: { ...target, count: 1, state: "open" as const },
+    };
+    expect(goToHits({ ...input, rows: [linked] }).at(0)).toMatchObject({ kind: "review", review });
+    expect(
+      goToHits({ ...input, rows: [{ ...linked, hostId: "laptop" }] }).some(
+        (hit) => hit.kind === "review",
+      ),
+    ).toBe(false);
+    expect(
+      goToHits({ ...input, rows: [linked], query: "repo" }).some((hit) => hit.kind === "review"),
+    ).toBe(false);
+  });
+
+  it("shows a saved view and keeps the matched message's computer and turn", () => {
+    const hit = {
+      hostId: "studio",
+      mode: "code" as const,
+      threadId: "a",
+      turnId: "second",
+      title: "Plan",
+      snippet: "Review target",
+    };
+    const hits = goToHits({
+      query: "Review",
+      rows: [],
+      projects: [],
+      actions: [],
+      hostLabel,
+      views: [
+        { id: "saved", name: "Review target", detail: "Studio" },
+        { id: "other", name: "Home", detail: "Travel" },
+      ],
+      messages: [hit],
+    });
+    expect(hits).toMatchObject([
+      { kind: "view", view: { id: "saved" } },
+      { kind: "message", hit },
+    ]);
+  });
+
   it("answers with the actions before the threads, every typed word required", () => {
     const hits = goToHits({
       query: "sync work",

@@ -184,8 +184,15 @@ never the navigation grammar.
 stack when the person chooses [Continue on desktop](remote-client-authority.md#remote-client-authority)
 on a paired phone. The window keeps its focus and drafts. Dismissing the notice
 leaves it where it was. **Open thread** uses the thread’s own mode and Project.
-**Open message** also jumps to the containing turn as a search result would.
-**Open diff** opens Review on the file in that thread’s current working tree.
+**Open message** jumps to the chosen message within its turn.
+**Open diff** opens Review on the file in that thread’s current working tree,
+including the selected added or removed line when the comparison still matches.
+**Include draft** offers a copy of unsent text. Only **Open with draft** can
+fill an empty composer. Nothing is sent automatically. **Remember Project
+and view** under **Continue on phone** shows the other participating screen
+and offers its recent conversation or Review when both sides opt in. These
+choices and locations last only until the host restarts. See the
+[phone handoff rules](remote-client-authority.md#remote-client-authority).
 If the file has left the comparison, Review says so and never substitutes a
 finished run’s diff. An expired or inaccessible location leaves the workspace
 alone and the window says it could not open it.

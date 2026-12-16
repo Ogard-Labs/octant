@@ -194,7 +194,10 @@ explanation scrolls independently so the title, close button and actions
 stay visible as text size changes. A failed deletion or a change from
 another device brings the warning into view above the explanation. If that
 change disables **Delete** while it has focus, focus returns to **Cancel**.
-Otherwise, focus stays on the current control.
+Otherwise, focus stays on the current control. As the confirmation starts
+to close, focus returns to the view selector or the inline view button so
+an immediate Tab moves on from there. If that button disappeared, focus
+returns to **Project view filters**.
 
 The sidebar keeps Projects as a first-class destination alongside the active mode's
 compact thread list. When Work has no Chat or Work Projects but Code does, the
@@ -2554,7 +2557,18 @@ browser's own command).
   window stops Quit. If a window is already asking about unsaved edits,
   Quit brings it forward and stops there; the person answers it and quits
   again. A file already saved stays saved. System shutdown, updater
-  restarts and forced exits do not wait for these decisions.
+  restarts and forced exits do not wait for these decisions. On macOS and
+  Linux, SIGTERM, SIGINT and SIGHUP are forced exits: Octant takes them itself
+  once it is ready, because Electron turns them into the same quit as the
+  Dock's Quit, which on macOS with a window open would wait on this check and
+  the session confirmation with nobody to answer. A signal that arrives while a
+  quit is already under way leaves it to its own course, so a quit that is
+  asking the person, about unsaved edits or running work, still waits for the
+  answer. A second signal ends the
+  process at once, as Electron's own handling does. A window whose page stops
+  responding while it asks about unsaved edits is asked about natively
+  instead, as the session confirmation is, because the person's answer has no
+  deadline.
 - The macOS status menu always offers **Fully quit Octant**. Ordinary Quit and
   Fully quit share one guarded shutdown: refresh current host activity, ask for
   confirmation when provider sessions remain open or the desktop cannot confirm
@@ -2587,6 +2601,11 @@ browser's own command).
   small, not modal, no buttons, outside the notice stack, and gone after the
   same 1.5 seconds; the second enters the guarded shutdown above
   unchanged, including its session confirmation. With no window open, the first
-  press quits directly. Choosing Quit with the pointer skips the second-press
-  guard, not the unsaved-edits check. A menu accelerator cannot tell a held key from a tap, so a
-  double press stands in for hold-to-quit.
+  press quits directly. Choosing Quit any other way (the pointer, VoiceOver or
+  another accessibility press, keyboard navigation of the menu) skips the
+  second-press guard, not the unsaved-edits check. Octant tells the ⌘Q key press
+  apart by the Command key on the event that chose Quit, because Electron
+  reports every choice that is not a mouse click as an accelerator; an
+  accessibility press on Quit was held as a first ⌘Q, and the app seemed to
+  ignore it (packaged app, 2026-12-16). A menu accelerator cannot tell a held
+  key from a tap, so a double press stands in for hold-to-quit.

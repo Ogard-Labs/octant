@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { decodeProjectSummary } from "@octant/contracts";
 import type {
   IntegrationAccountsSnapshot,
@@ -8,6 +8,7 @@ import type {
   IntegrationAuthenticationSnapshot,
 } from "@octant/contracts/integration";
 import type { IntegrationClient } from "@octant/client-runtime/integration-client";
+import { writeHideAccountIdentities } from "../privacy/hideAccountIdentities";
 import { LinearConnectionSettings } from "./LinearConnectionSettings";
 
 const readySnapshot: IntegrationAuthenticationSnapshot = {
@@ -52,6 +53,8 @@ function makeClient(
 }
 
 describe("LinearConnectionSettings", () => {
+  afterEach(() => writeHideAccountIdentities(false));
+
   it("keeps fields and their draft mounted while refreshing connection status", async () => {
     const pending = Promise.withResolvers<IntegrationAuthenticationSnapshot>();
     const authenticationSnapshot = vi
@@ -78,6 +81,19 @@ describe("LinearConnectionSettings", () => {
     expect(screen.getByText("Connected")).toBeInTheDocument();
     expect(screen.getByText("oauth")).toBeInTheDocument();
     expect(screen.queryByText(/access_token|refresh_token|lin_api_/i)).not.toBeInTheDocument();
+  });
+
+  it("hides the workspace login until it is revealed, and keeps it out of the page while masked", async () => {
+    const user = userEvent.setup();
+    writeHideAccountIdentities(true);
+    const { container } = render(<LinearConnectionSettings client={makeClient()} />);
+    expect(await screen.findByText("Connected")).toBeVisible();
+    expect(screen.queryByText("ogard-labs")).toBeNull();
+    expect(container.innerHTML).not.toContain("ogard-labs");
+    await user.click(await screen.findByRole("button", { name: "Reveal account" }));
+    expect(screen.getByText("ogard-labs")).toBeVisible();
+    await user.tab();
+    expect(screen.queryByText("ogard-labs")).toBeNull();
   });
 
   it("offers Connect when unauthorized", async () => {

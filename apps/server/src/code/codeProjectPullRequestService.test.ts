@@ -23,6 +23,7 @@ import {
   journalPullRequestMerge,
   type CodeProjectPullRequestAuthorizedProject,
   type CodeProjectPullRequestMergePort,
+  type PullRequestSnapshotListener,
 } from "./codeProjectPullRequestService";
 import { joinCodeThreadBoardPullRequests } from "./threadBoardPullRequestJoin";
 import type {
@@ -129,7 +130,7 @@ function serviceFixture(options: {
   readonly clock?: () => string;
   readonly cacheStats?: CacheStatsRecorder;
   readonly snapshotStore?: CodeProjectPullRequestSnapshotStore;
-  readonly onSnapshotRefreshed?: (rows: ReadonlyArray<CodeProjectPullRequestRow>) => void;
+  readonly onSnapshotRefreshed?: PullRequestSnapshotListener;
 }) {
   const listActive = vi.fn(
     options.list ??
@@ -1575,7 +1576,9 @@ describe("CodeProjectPullRequestService", () => {
   });
 
   it("refreshes only the requested Project and leaves the other cached rows in place", async () => {
+    const fresh: number[][] = [];
     const { service, listActive } = serviceFixture({
+      onSnapshotRefreshed: (_, rows) => fresh.push(rows.map((row) => row.number)),
       projects: [
         codeProject({ id: projectA, name: "Octant", root: "/repos/octant" }),
         codeProject({ id: projectC, name: "Docs", root: "/repos/docs" }),
@@ -1613,6 +1616,7 @@ describe("CodeProjectPullRequestService", () => {
     expect(listActive).toHaveBeenCalledTimes(1);
     expect(listActive.mock.calls[0]?.[0]).toMatchObject({ owner: "octant", name: "docs" });
     expect(view.rows.map((row) => row.number)).toEqual([12, 4]);
+    expect(fresh.at(-1)).toEqual([4]);
   });
 
   it("does not treat an untouched connected Project as an authoritative empty snapshot", async () => {

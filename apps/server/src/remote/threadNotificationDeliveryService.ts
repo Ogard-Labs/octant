@@ -35,6 +35,9 @@ import {
   REMOTE_PUSH_DELIVERY_EVENT_NAMES,
   REMOTE_PUSH_DEVICE_JOINED_DELIVERY_EVENT_NAMES,
   type OctantMode,
+  type CodeProjectPullRequestRow,
+  type TaskUpdate,
+  type TaskFollowCondition,
   type MobileThreadViews,
   type RemotePushAlertKind,
   type RemotePushDeliveryOutcome,
@@ -51,6 +54,7 @@ import {
   type CheckedPushMessageV2,
   type HeldSecretSnapshot,
 } from "@octant/domain/push-notification-policy";
+import { deriveConservativeReadyToMerge } from "@octant/domain/thread-board-pull-request-policy";
 import type { PushDeliveryTransport } from "../automation/pushDeliveryTransport";
 import type { Journal } from "../persistence/journal";
 import { RemotePushRateWindows } from "../push/remotePushRateWindows";
@@ -71,7 +75,11 @@ interface NotificationThread {
 
 export interface ThreadNotificationDeliveryOptions {
   readonly journal: Pick<Journal, "append" | "replayAggregate">;
-  readonly registrations: Pick<PushNotificationTokenStore, "listDestinations" | "get" | "clear">;
+  readonly registrations: Pick<
+    PushNotificationTokenStore,
+    "listDestinations" | "get" | "clear" | "setTaskFollow"
+  >;
+  readonly turnStartedAt?: (threadId: string) => string | undefined;
   readonly transport: PushDeliveryTransport;
   /** Whether a registered device stands (active, not revoked or expired). */
   readonly hasStanding: (hostId: string, deviceId: string) => boolean;
@@ -104,6 +112,8 @@ interface ThreadNotificationFact {
   readonly threadId: string;
   readonly kind: RemotePushNotificationKind;
   readonly runId: string;
+  /** Only a matching task follow can receive these additional events. */
+  readonly taskUpdate?: TaskUpdate;
   readonly turnId?: string;
   readonly input?: { readonly requestId: string; readonly kind: "approval" | "question" };
 }
@@ -128,6 +138,7 @@ interface Delivery {
   readonly destination: PushTokenRecord;
   /** Which budget it spends, and whether a refusal is counted for the summary. */
   readonly kind: RemotePushAlertKind;
+  readonly taskUpdate?: TaskUpdate | undefined;
   readonly receiptId: string;
   readonly collapseOn: string;
   readonly buildMessage: (input: {
@@ -203,6 +214,86 @@ const CodeOperationEventRecorded = Schema.Struct({
   ]),
 });
 const HarnessAsked = Schema.Struct({ id: Id });
+
+const TestResult = Schema.Struct({
+  threadId: Id,
+  event: Schema.Struct({
+    kind: Schema.Literal("operation-result"),
+    result: Schema.Struct({
+      kind: Schema.Literal("repository-test-state"),
+      testRunId: Id,
+      state: Schema.String,
+      verdict: Schema.optional(Schema.String),
+    }),
+  }),
+});
+
+const WatchWake = Schema.Struct({
+  threadId: Id,
+  target: Schema.Struct({ projectId: Id, number: Schema.Number }),
+  change: Schema.Struct({
+    kind: Schema.Literal("woke"),
+    headSha: Id,
+    signals: Schema.Array(Schema.Struct({ kind: Schema.String })),
+  }),
+});
+
+function failedCheck(event: CommittedFact): ThreadNotificationFact | undefined {
+  if (event.eventName === "code.operation-event-recorded@1") {
+    const frame = read(TestResult, event.payload);
+    const result = frame?.event.result;
+    if (
+      frame &&
+      result &&
+      (result.state === "failed" || (result.state === "completed" && result.verdict === "failed"))
+    ) {
+      return {
+        threadId: frame.threadId,
+        kind: "failure",
+        taskUpdate: "tests-failed",
+        runId: `test:${result.testRunId}`,
+      };
+    }
+  }
+  if (
+    event.eventName === "code.project-pull-request-watch-recorded@1" ||
+    event.eventName === "code.project-pull-request-watch-recorded@2"
+  ) {
+    const wake = read(WatchWake, event.payload);
+    if (wake?.change.signals.some((signal) => signal.kind === "checks-failed")) {
+      return {
+        threadId: wake.threadId,
+        kind: "failure",
+        taskUpdate: "checks-failed",
+        runId: `pr:${wake.target.projectId}:${wake.target.number}:${wake.change.headSha}`,
+      };
+    }
+  }
+  return undefined;
+}
+
+function matchesFollow(condition: TaskFollowCondition, fact: ThreadNotificationFact): boolean {
+  switch (condition.kind) {
+    case "input":
+      return fact.kind === "approval-needed" || fact.kind === "waiting";
+    case "completion":
+      return fact.kind === "completion" && !fact.taskUpdate;
+    case "failure":
+      return fact.kind === "failure";
+    case "merge-ready":
+      return fact.taskUpdate === "merge-ready";
+    case "elapsed":
+      return fact.taskUpdate === "elapsed";
+  }
+}
+
+type ObservedPullRequest = Pick<
+  CodeProjectPullRequestRow,
+  "state" | "draft" | "checks" | "review" | "mergeability" | "headSha" | "number"
+> & {
+  readonly projectId: string;
+  readonly linkedThreads: ReadonlyArray<{ readonly threadId: string }>;
+};
 
 function read<A, I>(schema: Schema.Codec<A, I>, value: unknown): A | undefined {
   return Option.getOrUndefined(Schema.decodeUnknownOption(schema)(value));
@@ -342,6 +433,7 @@ export class ThreadNotificationDeliveryService {
   readonly #transport: PushDeliveryTransport;
   readonly #hasStanding: ThreadNotificationDeliveryOptions["hasStanding"];
   readonly #readThread: ThreadNotificationDeliveryOptions["readThread"];
+  readonly #turnStartedAt: ThreadNotificationDeliveryOptions["turnStartedAt"];
   readonly #computerLabel: () => string;
   readonly #readHeldSecrets: () => Promise<HeldSecretSnapshot>;
   readonly #clock: () => string;
@@ -350,8 +442,12 @@ export class ThreadNotificationDeliveryService {
   readonly #onError: ((message: string) => void) | undefined;
   readonly #rateWindows: RemotePushRateWindows;
   readonly #schedule: (run: () => void, delayMs: number) => void;
-  /** Per registration, keep just the dedupe and thread IDs until the one-minute summary. */
-  readonly #grouped = new Map<string, Map<string, string>>();
+  // A task update can describe work that hasn't finished yet.
+  readonly #heldTaskUpdates = new Set<string>();
+  readonly #grouped = new Map<
+    string,
+    Map<string, Pick<ThreadNotificationFact, "threadId" | "taskUpdate">>
+  >();
   readonly #lastTestAt = new Map<string, number>();
   /** Notifications go out one at a time, in commit order. */
   #queue: Promise<void> = Promise.resolve();
@@ -363,6 +459,7 @@ export class ThreadNotificationDeliveryService {
     this.#transport = options.transport;
     this.#hasStanding = options.hasStanding;
     this.#readThread = options.readThread;
+    this.#turnStartedAt = options.turnStartedAt;
     this.#computerLabel = options.computerLabel;
     this.#readHeldSecrets = options.readHeldSecrets;
     this.#clock = options.clock;
@@ -382,12 +479,74 @@ export class ThreadNotificationDeliveryService {
   /** The single entry point `journal.subscribeCommitted` feeds. */
   onCommittedAppend(append: { readonly events: ReadonlyArray<CommittedFact> }): void {
     for (const event of append.events) {
-      const observed = threadNotificationFactOf(event);
-      if (observed === undefined) continue;
-      this.#queue = this.#queue
-        .then(() => this.#notify(observed))
-        .catch(() => this.#report("Thread notification delivery stopped on an unexpected error."));
+      const observed = threadNotificationFactOf(event) ?? failedCheck(event);
+      if (observed) this.#enqueue(observed);
     }
+  }
+
+  threadMode(threadId: string) {
+    return this.#readThread(threadId)?.mode;
+  }
+
+  /** Only rows from this refresh, never untouched Projects or stale snapshots. */
+  observePullRequests(freshRows: ReadonlyArray<ObservedPullRequest>): void {
+    for (const row of freshRows) {
+      if (row.state !== "open") continue;
+      const failing = row.checks === "failing";
+      if (
+        !failing &&
+        (row.draft ||
+          !deriveConservativeReadyToMerge({ ...row, state: "open", freshness: "fresh" }))
+      )
+        continue;
+      for (const { threadId } of row.linkedThreads) {
+        this.#enqueue({
+          threadId,
+          kind: failing ? "failure" : "completion",
+          taskUpdate: failing ? "checks-failed" : "merge-ready",
+          runId: `pr:${row.projectId}:${row.number}:${row.headSha ?? "unknown"}`,
+        });
+      }
+    }
+  }
+
+  checkElapsed(): void {
+    const now = Date.parse(this.#clock());
+    for (const device of this.#registrations.listDestinations()) {
+      for (const { threadId, condition } of device.taskFollows ?? []) {
+        if (condition.kind !== "elapsed") continue;
+        const started = this.#turnStartedAt?.(threadId);
+        if (started && now - Date.parse(started) >= condition.minutes * 60_000) {
+          this.#enqueue(
+            {
+              threadId,
+              kind: "completion",
+              taskUpdate: "elapsed",
+              runId: `elapsed:${started}:${condition.minutes}`,
+            },
+            [device],
+          );
+        }
+      }
+    }
+  }
+
+  #enqueue(
+    observed: ThreadNotificationFact,
+    devices = this.#registrations.listDestinations(),
+  ): void {
+    const targets = observed.taskUpdate
+      ? devices.filter((device) =>
+          device.taskFollows?.some(
+            (entry) =>
+              entry.threadId === observed.threadId && matchesFollow(entry.condition, observed),
+          ),
+        )
+      : devices;
+    if (!targets.length) return;
+    this.#queue = this.#queue
+      .then(() => this.#notify(observed, targets))
+      .catch(() => this.#report("Thread notification delivery stopped on an unexpected error."));
   }
 
   /**
@@ -396,11 +555,7 @@ export class ThreadNotificationDeliveryService {
    * needed setting. The notification names the thread and nothing of the ask.
    */
   notifyWaitingAsk(ask: { readonly threadId: string; readonly askId: string }): void {
-    this.#queue = this.#queue
-      .then(() =>
-        this.#notify({ threadId: ask.threadId, kind: "approval-needed", runId: ask.askId }),
-      )
-      .catch(() => this.#report("Thread notification delivery stopped on an unexpected error."));
+    this.#enqueue({ threadId: ask.threadId, kind: "approval-needed", runId: ask.askId });
   }
 
   /**
@@ -452,12 +607,13 @@ export class ThreadNotificationDeliveryService {
     }
   }
 
-  async #notify(observed: ThreadNotificationFact): Promise<void> {
-    // While direct push is unavailable, nothing is built, sent, or journaled.
-    if (this.#transport.providerDelivery() !== "available") return;
+  async #notify(
+    observed: ThreadNotificationFact,
+    devices: ReadonlyArray<PushTokenRecord>,
+  ): Promise<void> {
     const thread = this.#readThread(observed.threadId);
     if (thread === undefined) return;
-    for (const listed of this.#registrations.listDestinations()) {
+    for (const listed of devices) {
       await this.#notifyDevice(observed, thread, listed);
     }
   }
@@ -484,18 +640,50 @@ export class ThreadNotificationDeliveryService {
     thread: NotificationThread,
     listed: PushTokenRecord,
   ): Promise<void> {
-    const destination = this.#current(listed);
-    if (destination === undefined) return;
-    const delivery = this.#deliveryFor(destination, thread, observed.kind);
-    if (delivery === "off") return;
-    const receiptId = receiptAggregateId(destination, remotePushDedupeKey(observed));
+    let destination = this.#current(listed);
+    if (!destination || destination.collapseKey !== listed.collapseKey) return;
+    const follow = destination.taskFollows?.find((entry) => entry.threadId === observed.threadId);
+    if (!follow && observed.taskUpdate) return;
+    // A new follow can match another check run on the same commit. Ordinary
+    // alerts keep their event identity across registration changes and replay.
+    const key = remotePushDedupeKey(observed);
+    const receiptId = receiptAggregateId(
+      destination,
+      observed.taskUpdate ? `task:${destination.updatedAt}:${key}` : key,
+    );
     const pending = this.#grouped.get(destination.collapseKey);
     if (pending?.has(receiptId)) return;
+    if (follow) {
+      // A queued event predating a replacement cannot spend the new choice.
+      if (
+        !listed.taskFollows?.includes(follow) ||
+        !matchesFollow(follow.condition, observed) ||
+        this.#receipted(receiptId)
+      )
+        return;
+      // Consume before yielding. A suppressed match is not replayed on wake.
+      this.#registrations.setTaskFollow(
+        destination,
+        observed.threadId,
+        null,
+        this.#clock(),
+        "host",
+      );
+      destination = this.#current(listed);
+      if (!destination) return;
+    }
+    if (this.#transport.providerDelivery() !== "available") return;
+    const delivery = this.#deliveryFor(destination, thread, observed.kind);
+    if (delivery === "off") return;
     if (delivery === "grouped") {
       if (this.#receipted(receiptId)) return;
-      if (pending) pending.set(receiptId, observed.threadId);
+      const entry = {
+        threadId: observed.threadId,
+        ...(observed.taskUpdate ? { taskUpdate: observed.taskUpdate } : {}),
+      };
+      if (pending) pending.set(receiptId, entry);
       else {
-        this.#grouped.set(destination.collapseKey, new Map([[receiptId, observed.threadId]]));
+        this.#grouped.set(destination.collapseKey, new Map([[receiptId, entry]]));
         this.#scheduleSummary(
           `${destination.hostId}\0${destination.deviceId}`,
           destination.collapseKey,
@@ -507,12 +695,20 @@ export class ThreadNotificationDeliveryService {
     await this.#deliver({
       destination,
       kind: observed.kind,
-      ...this.#threadReceipt(destination, receiptId, observed.threadId, observed.kind),
+      taskUpdate: observed.taskUpdate,
+      ...this.#threadReceipt(
+        destination,
+        receiptId,
+        observed.threadId,
+        observed.kind,
+        observed.taskUpdate,
+      ),
       collapseOn: observed.threadId,
       buildMessage: ({ collapseId, sequence, occurredAt, heldSecrets }) =>
         buildPushAlert({
           source: "thread",
           kind: observed.kind,
+          taskUpdate: observed.taskUpdate,
           hostId: destination.hostId as StableHostId,
           threadId: observed.threadId,
           mode: thread.mode,
@@ -533,6 +729,7 @@ export class ThreadNotificationDeliveryService {
     receiptId: string,
     threadId: string,
     kind: RemotePushNotificationKind,
+    taskUpdate?: TaskUpdate,
   ): Pick<Delivery, "receiptId" | "receipt"> {
     return {
       receiptId,
@@ -543,6 +740,7 @@ export class ThreadNotificationDeliveryService {
           deviceId: destination.deviceId,
           threadId,
           kind,
+          ...(taskUpdate ? { taskUpdate } : {}),
           ...result,
           recordedAt,
         }),
@@ -691,6 +889,7 @@ export class ThreadNotificationDeliveryService {
     if (
       this.#rateWindows.admit(deviceKey, delivery.kind, Date.parse(recordedAt)) === "rate-limited"
     ) {
+      if (delivery.taskUpdate) this.#heldTaskUpdates.add(deviceKey);
       this.#receipt(delivery, { outcome: "rate-limited" });
       return;
     }
@@ -779,8 +978,10 @@ export class ThreadNotificationDeliveryService {
       this.#transport.providerDelivery() !== "available" ||
       (groupKey !== undefined && destination.collapseKey !== groupKey)
     ) {
-      if (groupKey === undefined) this.#rateWindows.takeHeld(deviceKey);
-      else this.#grouped.delete(groupKey);
+      if (groupKey === undefined) {
+        this.#rateWindows.takeHeld(deviceKey);
+        this.#heldTaskUpdates.delete(deviceKey);
+      } else this.#grouped.delete(groupKey);
       return;
     }
     const recordedAt = this.#clock();
@@ -797,7 +998,10 @@ export class ThreadNotificationDeliveryService {
         thread !== undefined && this.#deliveryFor(destination, thread, "completion") === "grouped"
       );
     };
-    const entries = group && [...group].filter(([, threadId]) => stillGrouped(threadId));
+    const entries = group && [...group].filter(([, entry]) => stillGrouped(entry.threadId));
+    const includesTaskUpdate = entries
+      ? entries.some(([, entry]) => entry.taskUpdate !== undefined)
+      : this.#heldTaskUpdates.delete(deviceKey);
     const count = entries?.length ?? this.#rateWindows.takeHeld(deviceKey);
     if (!count) return;
     this.#rateWindows.admit(deviceKey, "held-summary", Date.parse(recordedAt));
@@ -811,6 +1015,7 @@ export class ThreadNotificationDeliveryService {
     this.#sequence += 1;
     const message = buildPushAlert({
       source: "held-summary",
+      includesTaskUpdate,
       hostId: destination.hostId as StableHostId,
       computerLabel: this.#computerLabel(),
       count,
@@ -833,7 +1038,7 @@ export class ThreadNotificationDeliveryService {
         message,
         current: () =>
           this.#current(destination) === destination &&
-          (entries?.every(([, id]) => stillGrouped(id)) ?? true),
+          (entries?.every(([, entry]) => stillGrouped(entry.threadId)) ?? true),
       });
     } catch {
       this.#report("A held-notifications summary failed in the push transport.");
@@ -855,9 +1060,9 @@ export class ThreadNotificationDeliveryService {
         break;
     }
     this.#recordSummary(destination, count, outcome, failureCategory);
-    for (const [receiptId, threadId] of entries ?? []) {
+    for (const [receiptId, { threadId, taskUpdate }] of entries ?? []) {
       this.#receipt(
-        this.#threadReceipt(destination, receiptId, threadId, "completion"),
+        this.#threadReceipt(destination, receiptId, threadId, "completion", taskUpdate),
         failureCategory === undefined ? { outcome } : { outcome, failureCategory },
       );
     }

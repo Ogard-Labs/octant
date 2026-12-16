@@ -136,5 +136,9 @@ describe("desktop process error net", () => {
         await rm(workDirectory, { recursive: true, force: true });
       }
     },
+    // The build and the Electron run may each take up to 15 s. Alone the test
+    // takes about 2 s, but beside the rest of the desktop suite it passed the
+    // 5 s default and failed once (2026-12-16).
+    30_000,
   );
 });

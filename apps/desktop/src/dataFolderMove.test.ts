@@ -25,11 +25,30 @@ import {
   runDataFolderMove,
 } from "./dataFolderMove";
 
+/**
+ * Folders under these paths act like a FAT disk on macOS: every folder reads
+ * back as owner-only and chmod changes nothing.
+ */
+const permissionless = vi.hoisted(() => ({ roots: [] as string[] }));
+
+vi.mock("node:fs/promises", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("node:fs/promises")>();
+  return {
+    ...actual,
+    chmod: async (...args: Parameters<typeof actual.chmod>) => {
+      const [path] = args;
+      if (permissionless.roots.some((root) => String(path).startsWith(root))) return;
+      return actual.chmod(...args);
+    },
+  };
+});
+
 const platform: "darwin" | "linux" = process.platform === "darwin" ? "darwin" : "linux";
 const uid = process.getuid?.() ?? 0;
 const roots: string[] = [];
 
 afterEach(async () => {
+  permissionless.roots.splice(0);
   await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
 });
 
@@ -132,6 +151,20 @@ describe("moving Octant's data folder", () => {
     expect(await control.move()).toEqual({ kind: "refused", reason: "unavailable" });
   });
 
+  it("refuses a disk that reads every folder back as owner-only but keeps no permissions, as FAT does on macOS", async () => {
+    const { home, current } = await fixture();
+    const stick = join(home, "Stick");
+    await mkdir(stick, { mode: 0o700 });
+    permissionless.roots.push(stick);
+    const { control } = controlFor(home, current);
+
+    expect(await control.choose(stick)).toMatchObject({
+      kind: "refused",
+      reason: "no-permissions",
+    });
+    expect(await readdir(stick)).toEqual([]);
+  });
+
   it("copies every file with its permissions on the next launch, then opens the new folder", async () => {
     const { home, current, disk } = await fixture();
     const destination = join(disk, "Octant Data");
@@ -166,6 +199,18 @@ describe("moving Octant's data folder", () => {
     });
     // The old folder is untouched.
     expect(await readFile(join(current, "octant.sqlite3"), "utf8")).toBe("journal".repeat(1_000));
+  });
+
+  it("leaves the old host's owner receipt behind, so a host can start on the new folder", async () => {
+    const { home, current, disk } = await fixture();
+    const destination = join(disk, "Octant Data");
+    const receipt = JSON.stringify({ pid: 2_147_483_646, endpoint: "/tmp/octant-0/old.sock" });
+    await writeFile(join(current, "run", "owner.json"), receipt, { mode: 0o600 });
+    await writeStoredDataLocation(home, { dataDirectory: current, moveTo: destination });
+
+    expect(await moveIn(home)).toEqual({ kind: "moved", from: current, to: destination });
+    expect(await readdir(join(destination, "run"))).toEqual([]);
+    expect(await readFile(join(current, "run", "owner.json"), "utf8")).toBe(receipt);
   });
 
   it("removes the partial copy and forgets the move when it is cancelled", async () => {

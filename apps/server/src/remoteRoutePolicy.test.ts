@@ -383,6 +383,23 @@ describe("remote route policy", () => {
     expect(fixture.authenticatedProduct).toHaveBeenCalledTimes(2);
   });
 
+  it("keeps Settings › GitLab off the remote product surface", async () => {
+    const fixture = handler();
+    const read = await fixture.route(
+      request("/api/gitlab/connection", { headers: { origin, "sec-fetch-site": "same-origin" } }),
+    );
+    const check = await fixture.route(
+      request("/api/gitlab/connection/check", {
+        method: "POST",
+        headers: { origin, "sec-fetch-site": "same-origin" },
+      }),
+    );
+
+    expect(read.status).toBe(404);
+    expect(check.status).toBe(404);
+    expect(fixture.authenticatedProduct).not.toHaveBeenCalled();
+  });
+
   it("keeps development bootstrap, desktop, and unknown API routes before product dispatch", async () => {
     const fixture = handler();
 
@@ -1172,6 +1189,13 @@ describe("remote route policy", () => {
       surface: "authenticated-product",
       maxBodyBytes: 4_096,
     });
+    const withHistory = "/api/extensions/tool-approvals?include=connector-history";
+    expect(inspect(withHistory, "POST")).toMatchObject({
+      kind: "allow",
+      surface: "authenticated-product",
+      maxBodyBytes: 4_096,
+    });
+    expect(inspect(withHistory, "GET")).toMatchObject({ kind: "reject" });
     expect(inspect("/api/extensions/tool-approvals", "GET")).toMatchObject({ kind: "reject" });
     // Remembered approvals, and installing, trusting, and enabling a package,
     // are forwarded for the product dispatch to judge: it admits a device the

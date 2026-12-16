@@ -18,6 +18,7 @@ import {
   pullRequestMergeWhenReadyOn,
   reconcileHostPullRequestLists,
 } from "./pullRequestPresentation";
+import { createReviewDrafts, type ReviewDrafts } from "./reviewDrafts";
 import { toggleDescriptionTaskItem } from "./pullRequestTaskList";
 
 const context = vi.hoisted(() => {
@@ -35,6 +36,7 @@ const context = vi.hoisted(() => {
     rows: [] as ReadonlyArray<unknown>,
     // The pages the phone saved: the demo keeps none, so a test supplies them.
     kept: undefined as unknown,
+    reviews: undefined as ReviewDrafts | undefined,
   };
 });
 
@@ -48,7 +50,14 @@ vi.mock("../inbox/MobileThreadsContext", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../inbox/MobileThreadsContext")>();
   return {
     ...actual,
-    useMobileThreads: () => ({ ...actual.useMobileThreads(), keptPages: context.kept }),
+    useMobileThreads: () => {
+      const threads = actual.useMobileThreads();
+      return {
+        ...threads,
+        keptPages: context.kept,
+        reviewDrafts: context.reviews ?? threads.reviewDrafts,
+      };
+    },
   };
 });
 vi.mock("react-native-screens", () => ({}));
@@ -188,6 +197,20 @@ async function press(testId: string): Promise<void> {
   await act(async () => element.click());
   await settle();
 }
+const setField = async (testId: string, value: string) => {
+  const element = seen(testId) as HTMLTextAreaElement | HTMLInputElement | undefined;
+  if (element === undefined) throw new Error(`${testId} is not shown`);
+  const proto =
+    element instanceof HTMLTextAreaElement
+      ? HTMLTextAreaElement.prototype
+      : HTMLInputElement.prototype;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(proto, "value")?.set?.call(element, value);
+    element.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await settle();
+};
+
 function rowsIn(group: string): ReadonlyArray<string> {
   return [...(seen(`mobile-pr-group-${group}`)?.querySelectorAll("[data-testid]") ?? [])]
     .map((element) => element.getAttribute("data-testid") ?? "")
@@ -197,6 +220,7 @@ function rowsIn(group: string): ReadonlyArray<string> {
 beforeEach(async () => {
   globalThis.localStorage?.clear();
   scenario = createMobileMockScenario("full");
+  context.reviews = undefined;
   context.session = {
     environment: { kind: "mock", scenarioId: "full", label: "Full", offlineDemo: true },
     hosts: scenario.hosts,
@@ -259,9 +283,26 @@ async function mount(): Promise<void> {
   await settle();
   await press("mobile-tab-prs");
 }
+function phoneRestart() {
+  let text: string | undefined;
+  return async () => {
+    act(() => root.unmount());
+    document.body.replaceChildren();
+    await context.reviews?.flush();
+    context.reviews = createReviewDrafts({
+      load: async () => text ?? null,
+      keep: async (next) => {
+        text = next;
+      },
+    });
+    await context.reviews.setPairings(scenario.hosts);
+    await mount();
+  };
+}
 afterEach(() => {
   act(() => root.unmount());
   document.body.replaceChildren();
+  void context.reviews?.flush();
 });
 
 describe("the phone's pull requests", () => {
@@ -656,12 +697,15 @@ describe("the phone's pull requests", () => {
       ...(context.session as object),
       transportForHost: (id: string) => (id === studio ? restricted : undefined),
     };
+    context.reviews = createReviewDrafts();
     const alert = vi.spyOn(Alert, "alert").mockImplementation(() => undefined);
     try {
       await press("mobile-pr-row-815");
       await press("mobile-pr-tab-changes");
       await press("mobile-pr-file-0");
       expect(seen("mobile-diff-line-LEFT-12")).toBeUndefined();
+      expect(seen("mobile-pr-mark-reviewed")).toBeUndefined();
+      expect(context.reviews.resumes()).toEqual([]);
       await press("mobile-pr-failed-checks");
       const sheet = seen("mobile-pr-checks-sheet")?.textContent;
       expect(sheet).toContain("Build");
@@ -843,6 +887,62 @@ describe("the phone's pull requests", () => {
     expect(guidePaths.every((path) => path === "/api/code/pull-request-guides/query")).toBe(true);
   });
 
+  it("keeps reviewed progress, hidden files and a half-written line on the selected file when reopening a review", async () => {
+    const restart = phoneRestart();
+    await restart();
+    await press("mobile-pr-row-815");
+    await press("mobile-pr-tab-changes");
+    await press("mobile-pr-file-0");
+    await press("mobile-pr-mark-reviewed");
+    await press("mobile-pr-file-diff-back");
+    expect(seen("mobile-pr-files")?.textContent).toContain("1 of 2 files reviewed");
+    await press("mobile-pr-hide-reviewed");
+    expect(seen("mobile-pr-files")?.textContent).not.toContain("src/sync/worker.ts");
+    await press("mobile-pr-file-0");
+    await press("mobile-diff-line-RIGHT-6");
+    await setField("mobile-pr-line-comment-input", "Is there a timeout?");
+    await restart();
+    expect(context.reviews?.resumes()).toMatchObject([{ reviewed: 1, total: 2, drafts: 1 }]);
+    await press("mobile-pr-row-815");
+    expect((seen("mobile-pr-line-comment-input") as HTMLTextAreaElement)?.value).toBe(
+      "Is there a timeout?",
+    );
+    await press("mobile-pr-line-comment-save");
+    await press("mobile-pr-mark-reviewed");
+    expect(seen("mobile-pr-files")?.textContent).toContain("2 of 2 files reviewed");
+    await press("mobile-pr-hide-reviewed");
+    expect(seen("mobile-pr-file-1")).toBeDefined();
+  });
+
+  it("reopens a pending reply, comment and review note without posting, clearing only what was sent", async () => {
+    const restart = phoneRestart();
+    await restart();
+    await press("mobile-pr-row-812");
+    await press("mobile-pr-tab-conversation");
+    await press("mobile-pr-reply-open-0");
+    await setField("mobile-pr-reply-input-0", "Pending reply");
+    await setField("mobile-pr-comment-input", "General comment");
+    await setField("mobile-pr-review-note-input", "Take another look");
+    await press("mobile-pr-action-request-changes");
+    await restart();
+    await press("mobile-pr-row-812");
+    expect(seen("mobile-pr-review-preview")).toBeUndefined();
+    expect((seen("mobile-pr-reply-input-0") as HTMLTextAreaElement)?.value).toBe("Pending reply");
+    expect((seen("mobile-pr-review-note-input") as HTMLTextAreaElement)?.value).toBe(
+      "Take another look",
+    );
+    expect((seen("mobile-pr-comment-input") as HTMLTextAreaElement)?.value).toBe("General comment");
+    await press("mobile-pr-action-comment");
+    await restart();
+    expect(context.reviews?.resumes()).toMatchObject([{ drafts: 2 }]);
+    await press("mobile-pr-row-812");
+    expect((seen("mobile-pr-comment-input") as HTMLTextAreaElement)?.value).toBe("");
+    await press("mobile-pr-reply-send-0");
+    await press("mobile-pr-action-request-changes");
+    await press("mobile-pr-review-confirm");
+    expect(context.reviews?.resumes()).toEqual([]);
+  });
+
   it("keeps comments on their files and sides and posts the reviewed batch only after confirmation", async () => {
     const sentActions: Array<Record<string, unknown>> = [];
     const baseStudio = scenario.transports[0];
@@ -867,20 +967,6 @@ describe("the phone's pull requests", () => {
     act(() => root.unmount());
     document.body.replaceChildren();
     await mount();
-
-    const setField = async (testId: string, value: string) => {
-      const element = seen(testId) as HTMLTextAreaElement | HTMLInputElement | undefined;
-      if (element === undefined) throw new Error(`${testId} is not shown`);
-      const proto =
-        element instanceof HTMLTextAreaElement
-          ? HTMLTextAreaElement.prototype
-          : HTMLInputElement.prototype;
-      await act(async () => {
-        Object.getOwnPropertyDescriptor(proto, "value")?.set?.call(element, value);
-        element.dispatchEvent(new Event("input", { bubbles: true }));
-      });
-      await settle();
-    };
 
     await press("mobile-pr-row-815");
     await press("mobile-pr-tab-changes");
@@ -1155,7 +1241,9 @@ describe("the phone's pull requests", () => {
       });
       await settle();
       await press("mobile-pr-line-comment-save");
+      await press("mobile-pr-mark-reviewed");
       await press("mobile-pr-diff-review-drafts");
+      await setField("mobile-pr-review-note-input", "Please check this.");
       await press("mobile-pr-action-request-changes");
       expect(seen("mobile-pr-review-preview")?.textContent).toContain("Check this boundary");
 
@@ -1180,6 +1268,7 @@ describe("the phone's pull requests", () => {
       await settle();
       expect(seen("mobile-diff-line-RIGHT-2")).toBeDefined();
       await press("mobile-pr-file-diff-back");
+      expect(seen("mobile-pr-files")?.textContent).toContain("0 of 1 file reviewed");
       await press("mobile-pr-tab-conversation");
 
       // Draft text stays preserved, flagged as written on the older commit.
@@ -1202,6 +1291,8 @@ describe("the phone's pull requests", () => {
 
       expect(seen("mobile-pr-draft-comments-stale-notice")).toBeUndefined();
       expect(seen("mobile-pr-draft-comment-0")?.textContent).toContain(":3 (RIGHT)");
+      expect(seen("mobile-pr-action-request-changes")?.getAttribute("aria-disabled")).toBe("true");
+      await press("mobile-pr-keep-review-note");
 
       // Now submitting the review succeeds against the new head with the re-anchored line.
       await press("mobile-pr-action-review-comment");

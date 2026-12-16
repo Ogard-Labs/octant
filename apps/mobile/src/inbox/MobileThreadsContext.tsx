@@ -43,8 +43,10 @@ import type { ServerProjectCloudMachine } from "@octant/contracts/server-project
 import { createExpoSecureStringStorage } from "../hosts/expoSecureStorage";
 import { sealedFile } from "../outbox/sealedFile";
 import { createSealedText } from "../outbox/sealedText";
+import { createReviewDrafts, type ReviewDrafts } from "../pulls/reviewDrafts";
 import { useMobileSession } from "../session/MobileSessionContext";
 import { useModelPreferences } from "./useModelPreferences";
+import { useComposerInserts } from "./useComposerInserts";
 import { createKeptDraftsStore } from "./keptDraftsStore";
 import { KeptPagesStore } from "./keptPagesStore";
 import type { KeptPages } from "./keptPages";
@@ -72,7 +74,7 @@ import { createRequestGuard, type RequestGuard } from "./requestGuard";
 import { rowNamesProvider } from "./threadRowPresentation";
 import { reuseRows } from "./threadRowReuse";
 import { createReadingPositions, type ReadingPositions } from "./thread/readingPositions";
-import { useAwayRecap, type RecapItem } from "./useAwayRecap";
+import { useAwayRecap, type RecapItem, type VisitBriefing } from "./useAwayRecap";
 
 export interface MobileProjectRecord {
   readonly hostId: string;
@@ -107,6 +109,7 @@ export interface MobileThreads extends MobileThreadActions {
   /** Last successful read time on each current pairing with a complete list. */
   readonly currentLists: ReadonlyMap<MobileRemoteTransport, number>;
   readonly recap: ReadonlyArray<RecapItem>;
+  readonly briefing: VisitBriefing;
   readonly dismissRecap: () => void;
   readonly failures: ReadonlyArray<MobileInboxHostFailure>;
   readonly error: string | undefined;
@@ -123,8 +126,10 @@ export interface MobileThreads extends MobileThreadActions {
   readonly keptPages: KeptPages | undefined;
   /** What was being written in a thread, sealed on the phone through restarts. */
   readonly drafts: ThreadDrafts;
+  readonly reviewDrafts: ReviewDrafts;
   readonly readingPositions: ReadingPositions;
   readonly modelPreferences: ReturnType<typeof useModelPreferences>;
+  readonly composerInserts: ReturnType<typeof useComposerInserts>;
   /** Non-scratch Projects the paired computers name, for Project pickers and filters. */
   readonly projects: ReadonlyArray<MobileProjectRecord>;
   /** Settled threads the computers hold back and `loadOlderSettled` has not brought in. */
@@ -214,6 +219,16 @@ const liveReadingPositions = () =>
       storage: createExpoSecureStringStorage(),
     }),
   ));
+let keptReviews: ReviewDrafts | undefined;
+const liveReviewDrafts = () =>
+  (keptReviews ??= createReviewDrafts(
+    createSealedText({
+      crypto: globalThis.crypto,
+      file: sealedFile("pull-request-reviews.v1.sealed"),
+      keyName: "octant.pull-request-reviews.key.v1",
+      storage: createExpoSecureStringStorage(),
+    }),
+  ));
 // Unsent drafts, sealed under a key of their own and bound to the pairing.
 let keptDrafts: ReturnType<typeof createKeptDraftsStore> | undefined;
 const liveKeptDrafts = () =>
@@ -227,6 +242,11 @@ const liveKeptDrafts = () =>
     drafts: liveThreadDrafts,
     untraced: readUntraced,
   }));
+/** Never replace a sealed draft that has not been read yet. */
+export function mobileDraftsReady() {
+  return liveKeptDrafts().ready();
+}
+
 // Pages last read, each sealed in a slot under a key of its own, which is
 // deleted with the page. The slots lie in the app's cache, which the system
 // may clear, and the index lists them.
@@ -351,9 +371,16 @@ export function useMobileThreads(): MobileThreads {
 
 export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
   const { transports, hosts, hostsLoaded, hostsError, health, environment } = useMobileSession();
-  const { items: recap, dismiss: dismissRecap, note: noteRecap, beginVisit } = useAwayRecap();
+  const {
+    items: recap,
+    briefing,
+    dismiss: dismissRecap,
+    note: noteRecap,
+    beginVisit,
+  } = useAwayRecap();
   // Sample threads are read and forgotten with the demo.
   const keeps = environment.kind === "live";
+  const [reviewDrafts] = useState(() => (keeps ? liveReviewDrafts() : createReviewDrafts()));
   const [readingPositions] = useState(() =>
     keeps ? liveReadingPositions() : createReadingPositions(),
   );
@@ -1184,9 +1211,10 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
   useEffect(() => {
     if (!keeps) return;
     liveKeptDrafts().setPairings(pairings);
+    void reviewDrafts.setPairings(pairings);
     liveKeptPages().setPairings(pairings);
     readingPositions.setPairings(pairings);
-  }, [keeps, pairings, readingPositions]);
+  }, [keeps, pairings, readingPositions, reviewDrafts]);
   // iOS gives an app that leaves the front a few seconds, so words typed a
   // moment ago are written at once.
   useEffect(() => {
@@ -1194,14 +1222,16 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
     const subscription = AppState.addEventListener("change", (state) => {
       if (state === "background" || state === "inactive") {
         void liveKeptDrafts().flush();
+        void reviewDrafts.flush();
         void readingPositions.flush();
       }
     });
     return () => {
       subscription.remove();
+      void reviewDrafts.flush();
       void readingPositions.flush();
     };
-  }, [keeps, readingPositions]);
+  }, [keeps, readingPositions, reviewDrafts]);
   const pairingsNow = useRef(pairings);
   useEffect(() => {
     pairingsNow.current = pairings;
@@ -1342,6 +1372,7 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
     return shown.current.rows;
   }, [cursors, listed, outboxes, readAnswered]);
   const [drafts] = useState(() => (keeps ? liveThreadDrafts : createThreadDrafts()));
+  const composerInserts = useComposerInserts(keeps ? pairings : hosts, keeps, rows, currentLists);
   const [undoable, offerUndo] = useState<UndoableChange | undefined>();
   const clearUndo = useCallback(() => offerUndo(undefined), []);
   // Steady, so the thread that notes what was said is not asked again for it.
@@ -1443,14 +1474,17 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
       rows,
       currentLists,
       recap,
+      briefing,
       dismissRecap,
       failures,
       error,
       loading,
       reading,
       drafts,
+      reviewDrafts,
       readingPositions,
       modelPreferences,
+      composerInserts,
       keptPages: keeps ? liveKeptPages() : undefined,
       undoable,
       clearUndo,
@@ -1459,12 +1493,15 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
     }),
     [
       actions,
+      briefing,
       clearUndo,
       currentLists,
       dismissRecap,
       drafts,
+      reviewDrafts,
       readingPositions,
       modelPreferences,
+      composerInserts,
       error,
       failures,
       keeps,

@@ -42,7 +42,21 @@ describe("UnifiedDiffList", () => {
       ].join("\n"),
     );
 
-    render(<UnifiedDiffList files={files} onOpenFile={onOpenFile} onSelectLine={onSelectLine} />);
+    render(
+      <UnifiedDiffList
+        files={files}
+        onOpenFile={onOpenFile}
+        onSelectLine={onSelectLine}
+        requestedFile={{
+          path: "src/example.ts",
+          line: { side: "original", number: 10, stateToken: "a".repeat(64) },
+        }}
+      />,
+    );
+    expect(screen.getByText("const oldTwo = 2;").closest("tr")).toHaveAttribute(
+      "aria-current",
+      "location",
+    );
 
     expect(screen.getByRole("region", { name: "src/example.ts" })).toBeVisible();
     expect(screen.getByText("8 unchanged lines")).toBeVisible();

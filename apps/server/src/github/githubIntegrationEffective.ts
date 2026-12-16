@@ -3,6 +3,7 @@ import { resolveExtensionActivation } from "@octant/plugin-host/activation";
 import type { AppManagedToolSet } from "../providers/appManagedToolSet";
 
 const GITHUB_INTEGRATION_COMPONENT_ID = "github-integration";
+const GITLAB_INTEGRATION_COMPONENT_ID = "gitlab-integration";
 const LINEAR_INTEGRATION_COMPONENT_ID = "linear-integration";
 const THREAD_BOARD_COMPONENT_ID = "board";
 
@@ -47,6 +48,19 @@ export function isGithubIntegrationEffective(
   snapshot: Pick<ExtensionSnapshot, "packages">,
 ): boolean {
   return isFirstPartyIntegrationEffective(snapshot, GITHUB_INTEGRATION_COMPONENT_ID, {
+    missingRow: "effective",
+  });
+}
+
+/**
+ * Bundled GitLab is enabled by default. It makes no call until a Project's
+ * remote names a GitLab host; a stored disable, untrusted, or not-desired row
+ * withholds its forge adapter before any `glab` run or request.
+ */
+export function isGitlabIntegrationEffective(
+  snapshot: Pick<ExtensionSnapshot, "packages">,
+): boolean {
+  return isFirstPartyIntegrationEffective(snapshot, GITLAB_INTEGRATION_COMPONENT_ID, {
     missingRow: "effective",
   });
 }

@@ -236,6 +236,197 @@ const facts = {
 };
 
 describe("ordinary-thread notifications", () => {
+  it.each(["grouped", "rate-limited"])(
+    "does not describe a %s elapsed alert as a finished thread",
+    async (reason) => {
+      let at = Date.parse(now);
+      const scheduled: Array<() => void> = [];
+      const filterId = "10000000-0000-4000-8000-000000000001";
+      const rateWindows = new RemotePushRateWindows();
+      const { registrations, service, transport } = host({
+        rateWindows,
+        clock: () => new Date(at).toISOString(),
+        turnStartedAt: () => "2026-10-26T11:30:00.000Z",
+        schedule: (run) => scheduled.push(run),
+        readThread: () => ({
+          mode: "chat",
+          title: "Private title",
+          filters: [{ id: filterId, name: "Private view", mode: "chat", projectIds: [] }],
+        }),
+      });
+      const device = { hostId, deviceId: phone };
+      registrations.register({
+        ...device,
+        platform: "ios",
+        token: "phone-token",
+        now,
+        preferences: allKinds,
+        viewProfiles:
+          reason === "grouped" ? [{ filterId, profile: { completions: "grouped" } }] : [],
+      });
+      if (reason === "rate-limited") {
+        for (let index = 0; index < REMOTE_PUSH_RATE_LIMITS.normal.maximum; index += 1)
+          rateWindows.admit(`${hostId}\0${phone}`, "completion", at);
+      }
+      registrations.setTaskFollow(device, chatThread, { kind: "elapsed", minutes: 15 }, now);
+      service.checkElapsed();
+      await vi.waitFor(() => expect(scheduled).toHaveLength(1));
+      at += 60_001;
+      scheduled[0]?.();
+      await vi.waitFor(() => expect(transport?.sent).toHaveLength(1));
+      expect(transport?.sent[0]?.message).toMatchObject({
+        alert: { kind: "held-summary", title: "More thread updates" },
+      });
+    },
+  );
+
+  it("uses only a live turn's start time and claims the elapsed reminder once", async () => {
+    let started: string | undefined;
+    const { register, registrations, service, receipts, transport } = host({
+      turnStartedAt: () => started,
+    });
+    register(phone);
+    register(tablet);
+    const device = { hostId, deviceId: phone };
+    registrations.setTaskFollow(device, workThread, { kind: "elapsed", minutes: 15 }, now);
+    service.checkElapsed();
+    started = "2026-10-26T11:45:01.000Z";
+    service.checkElapsed();
+    service.onCommittedAppend(facts.chatCompleted());
+    await vi.waitFor(() => expect(receipts()).toHaveLength(2));
+    expect(registrations.get(device)?.taskFollows).toHaveLength(1);
+    started = "2026-10-26T11:45:00.000Z";
+    service.checkElapsed();
+    service.checkElapsed();
+    await vi.waitFor(() => expect(receipts()).toHaveLength(3));
+    expect(receipts().at(-1)).toMatchObject({ deviceId: phone, taskUpdate: "elapsed" });
+    expect(transport?.sent.at(-1)?.message).toMatchObject({
+      alert: { title: "Thread still running" },
+    });
+    expect(registrations.get(device)?.taskFollows ?? []).toEqual([]);
+  });
+
+  it("requires a fresh linked open PR with passing checks, approval and clean mergeability", async () => {
+    const { register, registrations, service, receipts, transport } = host();
+    register(phone);
+    register(tablet);
+    registrations.setTaskFollow(
+      { hostId, deviceId: phone },
+      codeThread,
+      { kind: "merge-ready" },
+      now,
+    );
+    registrations.setTaskFollow({ hostId, deviceId: tablet }, codeThread, { kind: "failure" }, now);
+    const row = {
+      projectId: "project",
+      number: 8,
+      headSha: "sha",
+      linkedThreads: [{ threadId: codeThread }],
+      state: "open",
+      draft: false,
+      checks: "passing",
+      review: "approved",
+      mergeability: "mergeable",
+    } as const;
+    service.observePullRequests([
+      { ...row, linkedThreads: [] },
+      { ...row, draft: true },
+      { ...row, review: "pending" },
+      { ...row, mergeability: "unknown" },
+      { ...row, state: "closed", checks: "failing" },
+    ]);
+    service.observePullRequests([{ ...row, checks: "failing" }]);
+    service.observePullRequests([row]);
+    service.observePullRequests([row]);
+    await vi.waitFor(() => expect(receipts()).toHaveLength(2));
+    expect(receipts()).toMatchObject([
+      { deviceId: tablet, taskUpdate: "checks-failed" },
+      { deviceId: phone, taskUpdate: "merge-ready" },
+    ]);
+    expect(transport?.sent[1]?.message).toMatchObject({
+      alert: { title: "Pull request ready to merge" },
+    });
+    expect(JSON.stringify(transport?.sent.map((s) => s.message))).not.toContain("sha");
+
+    // A rerun of the same commit can fail again after the user follows it again.
+    const device = { hostId, deviceId: tablet };
+    registrations.setTaskFollow(device, codeThread, { kind: "failure" }, now);
+    service.observePullRequests([{ ...row, checks: "failing" }]);
+    service.observePullRequests([{ ...row, checks: "failing" }]);
+    await vi.waitFor(() => expect(receipts()).toHaveLength(3));
+    expect(receipts().at(-1)).toMatchObject({ deviceId: tablet, taskUpdate: "checks-failed" });
+    expect(registrations.get(device)?.taskFollows ?? []).toEqual([]);
+  });
+
+  it("limits only this phone and thread until its first match and resumes normal alerts", async () => {
+    const { register, registrations, service, receipts } = host();
+    register(phone);
+    register(tablet);
+    const device = { hostId, deviceId: phone };
+    registrations.setTaskFollow(device, chatThread, { kind: "input" }, now);
+    service.onCommittedAppend(facts.chatCompleted());
+    service.onCommittedAppend(facts.workFailed());
+    await vi.waitFor(() => expect(receipts()).toHaveLength(3));
+    expect(receipts().filter((r) => r.threadId === chatThread)).toMatchObject([
+      { deviceId: tablet },
+    ]);
+    expect(registrations.get(device)?.taskFollows).toHaveLength(1);
+    service.onCommittedAppend(facts.chatHarnessApproval());
+    service.onCommittedAppend(facts.chatHarnessApproval());
+    service.onCommittedAppend(facts.chatCompleted("a0000000-0000-4000-8000-000000000002"));
+    await vi.waitFor(() => expect(receipts()).toHaveLength(7));
+    expect(registrations.get(device)?.taskFollows ?? []).toEqual([]);
+    expect(
+      receipts()
+        .filter((r) => r.deviceId === phone)
+        .map((r) => r.kind),
+    ).toEqual(["failure", "approval-needed", "completion"]);
+  });
+
+  it("stops on a match even when a device setting suppresses the alert", async () => {
+    const { register, registrations, service, receipts } = host();
+    register(phone, { ...allKinds, completion: false });
+    const device = { hostId, deviceId: phone };
+    registrations.setTaskFollow(device, chatThread, { kind: "completion" }, now);
+    service.onCommittedAppend(facts.chatCompleted());
+    service.onCommittedAppend(facts.chatHarnessApproval());
+    await vi.waitFor(() => expect(receipts()).toHaveLength(1));
+    expect(receipts()[0]?.kind).toBe("approval-needed");
+    expect(registrations.get(device)?.taskFollows ?? []).toEqual([]);
+  });
+
+  it("alerts only the following phone when a structured test run fails", async () => {
+    const { register, registrations, service, transport, receipts } = host();
+    register(phone);
+    register(tablet);
+    registrations.setTaskFollow({ hostId, deviceId: phone }, codeThread, { kind: "failure" }, now);
+    const result = (verdict: string) =>
+      committed("code.operation-event-recorded@1", {
+        threadId: codeThread,
+        event: {
+          kind: "operation-result",
+          result: {
+            kind: "repository-test-state",
+            state: "completed",
+            verdict,
+            testRunId: "test-1",
+          },
+        },
+      });
+    service.onCommittedAppend(result("inconclusive"));
+    service.onCommittedAppend(result("failed"));
+    service.onCommittedAppend(result("failed"));
+    await vi.waitFor(() => expect(receipts()).toHaveLength(1));
+    expect(receipts()[0]).toMatchObject({
+      deviceId: phone,
+      kind: "failure",
+      taskUpdate: "tests-failed",
+    });
+    expect(transport?.sent[0]?.message).toMatchObject({
+      alert: { title: "Tests failed", threadId: codeThread },
+    });
+  });
+
   it("notifies a paired phone of every kind in Chat, Work, and Code with checked v2 alerts and no titles by default", async () => {
     const { register, service, transport, receipts, connection } = host();
     register(phone);

@@ -57,6 +57,16 @@ describe("copying Octant's window preferences", () => {
     expect(isCopiedWindowPreference("octant.composer.send-key.v1")).toBe(true);
   });
 
+  it("the account-identity hide choice comes over to Nightly", () => {
+    expect(
+      selectWindowPreferences({
+        "octant.display.hide-account-identities.v1": "on",
+        "octant.composer.thread-drafts.v1": "secret draft",
+      }),
+    ).toEqual([["octant.display.hide-account-identities.v1", "on"]]);
+    expect(isCopiedWindowPreference("octant.display.hide-account-identities.v1")).toBe(true);
+  });
+
   it("the Markdown switch comes over to Nightly", () => {
     expect(selectWindowPreferences({ "octant.composer.markdown-as-you-type.v1": "off" })).toEqual([
       ["octant.composer.markdown-as-you-type.v1", "off"],

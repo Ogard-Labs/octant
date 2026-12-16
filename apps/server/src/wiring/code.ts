@@ -61,7 +61,6 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import {
   type CodePreparedLinkedCheckout,
-  type CodeProjectPullRequestRow,
   type CodeWorktreeRemoteFacts,
   decodeCodeCheckoutIdentity,
   decodeCodeFileId,
@@ -117,6 +116,7 @@ import {
   type CodeProjectPullRequestListPort,
   type CodeProjectPullRequestMergePort,
   CodeProjectPullRequestService,
+  type PullRequestSnapshotListener,
   journalPullRequestMerge,
 } from "../code/codeProjectPullRequestService";
 import { CodeCheckoutFetchCadence } from "../code/codeCheckoutFetchCadence";
@@ -2005,12 +2005,8 @@ export function wireCode(deps: CodeDependencies) {
       return facts;
     };
     // The Code runtime is composed after this service and subscribes here.
-    const pullRequestSnapshotListeners: Array<
-      (rows: ReadonlyArray<CodeProjectPullRequestRow>) => void
-    > = [];
-    const onPullRequestSnapshotRefreshed = (
-      listener: (rows: ReadonlyArray<CodeProjectPullRequestRow>) => void,
-    ): void => {
+    const pullRequestSnapshotListeners: Array<PullRequestSnapshotListener> = [];
+    const onPullRequestSnapshotRefreshed = (listener: PullRequestSnapshotListener): void => {
       pullRequestSnapshotListeners.push(listener);
     };
     // The switch service is composed in `wireCodeRuntime` after this area; it
@@ -2112,8 +2108,8 @@ export function wireCode(deps: CodeDependencies) {
         join(persistence.dataDirectory, "code", "pull-request-snapshot.json"),
       ),
       pullRequestLinks: pullRequestLinkService,
-      onSnapshotRefreshed: (rows) => {
-        for (const listener of pullRequestSnapshotListeners) listener(rows);
+      onSnapshotRefreshed: (rows, freshRows) => {
+        for (const listener of pullRequestSnapshotListeners) listener(rows, freshRows);
       },
       threads: {
         list: () => listProjectPullRequestThreadFacts(),

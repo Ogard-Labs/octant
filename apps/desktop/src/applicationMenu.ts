@@ -120,7 +120,7 @@ function viewMenu(options: ApplicationMenuOptions): MenuItemConstructorOptions {
 export interface ApplicationMenuOptions {
   readonly appName: string;
   readonly onOpenSettings: () => void;
-  /** `viaShortcut` is true when the ⌘Q accelerator, not a pointer click, chose Quit. */
+  /** `viaShortcut` is true only when the ⌘Q key press chose Quit. */
   readonly onQuit: (request: { readonly viaShortcut: boolean }) => void;
   /**
    * Whether View keeps Reload and Toggle Developer Tools. A packaged Octant
@@ -183,8 +183,15 @@ export function buildApplicationMenuTemplate(
         // event-driven termination that nobody can answer.
         {
           accelerator: "CmdOrCtrl+Q",
+          // Electron reports every choice that is not a mouse click as an
+          // accelerator, so an accessibility press (VoiceOver, System Events)
+          // or keyboard navigation of the menu looked like a first ⌘Q: the
+          // second-press guard held it and Quit seemed to do nothing (packaged
+          // app, 2026-12-16). Only the ⌘Q key press holds Command.
           click: (_item, _window, event) =>
-            options.onQuit({ viaShortcut: event?.triggeredByAccelerator === true }),
+            options.onQuit({
+              viaShortcut: event?.triggeredByAccelerator === true && event.metaKey === true,
+            }),
           label: `Quit ${options.appName}`,
         },
       ],

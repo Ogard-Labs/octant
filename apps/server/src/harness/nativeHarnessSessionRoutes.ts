@@ -1,4 +1,8 @@
-import { principalActsAsHostPerson, principalIsHubIntroduced } from "../clientPrincipal";
+import {
+  principalActsAsHostPerson,
+  principalIsHubIntroduced,
+  type ClientPrincipal,
+} from "../clientPrincipal";
 import { hubActRefusal, type HubActScopePort } from "../hub/hubActScope";
 import {
   type EventActor,
@@ -45,10 +49,11 @@ export interface NativeHarnessSessionRouteDependencies {
   readonly store: Pick<NativeHarnessSessionStore, "read" | "pause" | "resume" | "turnInFlight">;
   /** The thread's follow-up suggestions, which the session view shows but does not own. */
   readonly followUps: FollowUpSuggestionActionDependencies;
-  /** Whether this window may read and steer the thread; never a body field. */
+  /** Whether the authenticated window or Full device may read and steer the thread. */
   readonly authorizeThread: (input: {
     readonly threadId: string;
     readonly windowId: string;
+    readonly principal: ClientPrincipal;
   }) => boolean | Promise<boolean>;
   readonly interruptTurn?: (input: {
     readonly threadId: string;
@@ -169,6 +174,7 @@ export function createNativeHarnessSessionRouteHandler(
       return new Response(null, { status: 204, headers: corsHeaders(origin) });
     }
     let windowId: string;
+    let principal: ClientPrincipal;
     let person: ToolEgressPerson;
     let actor: EventActor;
     let hubIntroduced: boolean;
@@ -179,21 +185,20 @@ export function createNativeHarnessSessionRouteHandler(
         now: now(),
       });
       windowId = String(context.scopeId);
+      principal = context.principal;
       // A device the host's own person paired answers a thread's requests as a
       // local window does. Any other device session answers only the child
       // requests its own turns raised, once each.
       // The device is named either way, so what it decides is journaled as its own.
       person =
-        context.principal.kind !== "remote-device"
+        principal.kind !== "remote-device"
           ? { kind: "local-window" }
           : {
-              kind: principalActsAsHostPerson(context.principal)
-                ? "person-paired-device"
-                : "remote-device",
-              deviceId: String(context.principal.deviceId),
+              kind: principalActsAsHostPerson(principal) ? "person-paired-device" : "remote-device",
+              deviceId: String(principal.deviceId),
             };
-      actor = eventActorForPrincipal(context.principal);
-      hubIntroduced = principalIsHubIntroduced(context.principal);
+      actor = eventActorForPrincipal(principal);
+      hubIntroduced = principalIsHubIntroduced(principal);
     } catch (error) {
       if (error instanceof WindowAuthorityError) {
         return failure("Native harness session request is unauthorized.", 401, origin);
@@ -204,7 +209,7 @@ export function createNativeHarnessSessionRouteHandler(
     if (threadId.length === 0) return failure("Thread id is required.", 400, origin);
     if (
       person.kind !== "remote-device" &&
-      !(await dependencies.authorizeThread({ threadId, windowId }))
+      !(await dependencies.authorizeThread({ threadId, windowId, principal }))
     ) {
       return failure("Native harness session request is unauthorized.", 403, origin);
     }

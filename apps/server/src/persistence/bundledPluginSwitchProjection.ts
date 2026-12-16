@@ -50,14 +50,26 @@ export class BundledPluginSwitchProjection implements Projection {
   }
 }
 
-/**
- * The switch for one bundled plugin and the version a change must name. A
- * plugin nobody switched is on at version 0.
- */
+export interface BundledPluginSwitch {
+  readonly desired: boolean;
+  readonly stateVersion: number;
+}
+
+/** A plugin nobody switched is on at version 0. */
+export const UNSWITCHED_BUNDLED_PLUGIN: BundledPluginSwitch = { desired: true, stateVersion: 0 };
+
+function switchOf(row: {
+  readonly desired: number;
+  readonly aggregate_version: number;
+}): BundledPluginSwitch {
+  return { desired: row.desired === 1, stateVersion: row.aggregate_version };
+}
+
+/** The switch for one bundled plugin and the version a change must name. */
 export function readBundledPluginSwitch(
   connection: SqliteConnection,
   extensionId: string,
-): { readonly desired: boolean; readonly stateVersion: number } {
+): BundledPluginSwitch {
   const row = connection
     .prepare(
       `SELECT desired, aggregate_version FROM bundled_plugin_switch_projection
@@ -66,7 +78,27 @@ export function readBundledPluginSwitch(
     .get(extensionId) as
     | { readonly desired: number; readonly aggregate_version: number }
     | undefined;
-  return row === undefined
-    ? { desired: true, stateVersion: 0 }
-    : { desired: row.desired === 1, stateVersion: row.aggregate_version };
+  return row === undefined ? UNSWITCHED_BUNDLED_PLUGIN : switchOf(row);
+}
+
+/**
+ * Every switch a person has set, by extension id, in one statement. The
+ * extension snapshot behind every thread list needs them all, and reading
+ * them one plugin at a time added a statement to each list read for every
+ * bundled plugin that shipped. The table holds at most one row per bundled
+ * plugin.
+ */
+export function readBundledPluginSwitches(
+  connection: SqliteConnection,
+): ReadonlyMap<string, BundledPluginSwitch> {
+  const rows = connection
+    .prepare(
+      `SELECT extension_id, desired, aggregate_version FROM bundled_plugin_switch_projection`,
+    )
+    .all() as ReadonlyArray<{
+    readonly extension_id: string;
+    readonly desired: number;
+    readonly aggregate_version: number;
+  }>;
+  return new Map(rows.map((row) => [row.extension_id, switchOf(row)] as const));
 }

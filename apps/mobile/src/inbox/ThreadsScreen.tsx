@@ -1,12 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { ScrollView, StyleSheet } from "react-native";
 import { useFocusEffect } from "@react-navigation/native";
-import {
-  RESTRICTED_REMOTE_SESSION,
-  searchMobileTranscripts,
-  type MobileInboxRow,
-  type MobileTranscriptHit,
-} from "@octant/client-runtime";
+import { RESTRICTED_REMOTE_SESSION, type MobileInboxRow } from "@octant/client-runtime";
 import { presentStaleHostSecurity } from "@octant/domain";
 import { MOBILE_COPY, MOBILE_SCREEN_TITLES } from "../copy";
 import { space } from "../../design-system";
@@ -17,7 +12,12 @@ import { ScreenHeader } from "../navigation/ScreenHeader";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { useMobileSession } from "../session/MobileSessionContext";
 import { IconButton } from "../ui/IconButton";
-import { collectionRows, memberView } from "./threadCollections";
+import {
+  collectionActivityId,
+  collectionRows,
+  memberView,
+  projectActivityId,
+} from "./threadCollections";
 import { ThreadViewsSheet } from "./ThreadViewsSheet";
 import { useThreadViews } from "./useThreadViews";
 import { ChoicePill } from "../ui/ChoicePill";
@@ -26,6 +26,7 @@ import { searchHitsBesideList, threadMatchesQuery } from "./agentsListPresentati
 import { EmptyPlace } from "../ui/EmptyPlace";
 import { useMobileThreadActions, useMobileThreads } from "./MobileThreadsContext";
 import { useFollowThreadList } from "./useFollowThreadList";
+import { SearchProgress, useTranscriptSearch } from "./TranscriptSearch";
 import { SearchPill } from "./SearchPill";
 import { ThreadListNotices } from "./ThreadListNotices";
 import { AwayRecap } from "./AwayRecap";
@@ -61,8 +62,8 @@ const SHELVES: ReadonlySet<string> = new Set(["working", "snoozed", "settled"]);
 
 /** Chat, Work and Code threads from every paired computer, in one list. */
 export function ThreadsScreen(props: {
-  readonly onOpenActivity?: (() => void) | undefined;
-  readonly onQuickOpen?: () => void;
+  readonly onOpenActivity?: ((viewId?: string) => void) | undefined;
+  readonly onQuickOpen?: (initial?: string) => void;
   readonly searchFocusNonce?: number | undefined;
   readonly arrangement: MobileThreadArrangement;
   readonly onSelectArrangement: (arrangement: MobileThreadArrangement) => void;
@@ -101,36 +102,11 @@ export function ThreadsScreen(props: {
   const [{ search: query, project, folded, saved, collectionId }, keep] = usePlaceList(
     livePlaceListState.threads,
   );
-  const [messageHits, setMessageHits] = useState<ReadonlyArray<MobileTranscriptHit>>([]);
   useFocusEffect(
     useCallback(() => {
       void refreshIfStale();
     }, [refreshIfStale]),
   );
-  // Titles filter in place; message text is the host's search, asked once the
-  // person pauses typing, across every paired computer and every mode.
-  useEffect(() => {
-    const trimmed = query.trim();
-    if (trimmed.length < 2) {
-      setMessageHits([]);
-      return;
-    }
-    const controller = new AbortController();
-    const timer = setTimeout(() => {
-      void Promise.all(
-        transports.map((transport) =>
-          searchMobileTranscripts(transport, trimmed, controller.signal),
-        ),
-      ).then((results) => {
-        if (controller.signal.aborted) return;
-        setMessageHits(results.flatMap((result) => (result.status === "ready" ? result.hits : [])));
-      });
-    }, 300);
-    return () => {
-      clearTimeout(timer);
-      controller.abort();
-    };
-  }, [query, transports]);
 
   // Home can also narrow Threads to one computer, and a Project leaves with
   // the computer that holds it.
@@ -241,6 +217,13 @@ export function ThreadsScreen(props: {
   );
   const selectedProject =
     heldProject === "all" ? undefined : projectFor(heldProject.hostId, heldProject.projectId);
+  const overviewId = collection
+    ? collectionActivityId(collection.id)
+    : heldProject !== "all" && selectedProject
+      ? projectActivityId(heldProject.hostId, heldProject.projectId)
+      : active?.id && saved
+        ? saved.hostId + ":" + active.id
+        : undefined;
   const selectedProjectTransport =
     heldProject === "all"
       ? undefined
@@ -264,16 +247,45 @@ export function ThreadsScreen(props: {
     selectedProjectStanding.actsAsHostPerson &&
     selectedProjectStanding.accessLevel !== "read-only" &&
     !selectedProjectStale;
+  const searchHosts = new Set(
+    hosts
+      .map((h) => h.hostId)
+      .filter(
+        (id) =>
+          (inboxHostFilter === "all" || id === inboxHostFilter) &&
+          (heldProject === "all" || id === heldProject.hostId) &&
+          (!collectionId || collection?.members.some((m) => m.hostId === id)) &&
+          (!restricted || rows.some((row) => row.hostId === id)),
+      ),
+  );
+  const search = useTranscriptSearch(ready ? query : "", searchHosts);
+  const messageHits = search.hits;
   const threadHits = useMemo(() => {
     if (!ready) return [];
-    if (!restricted && saved === undefined && collectionId === undefined)
+    if (
+      !restricted &&
+      saved === undefined &&
+      collectionId === undefined &&
+      heldProject === "all" &&
+      props.mode === "all"
+    )
       return searchHitsBesideList(messageHits, shown);
     const allowed = new Set(filteredRows.map((row) => `${row.hostId}:${row.mode}:${row.threadId}`));
     return searchHitsBesideList(
       messageHits.filter((hit) => allowed.has(`${hit.hostId}:${hit.mode}:${hit.threadId}`)),
       shown,
     );
-  }, [saved, collectionId, filteredRows, messageHits, shown, restricted, ready]);
+  }, [
+    saved,
+    collectionId,
+    filteredRows,
+    messageHits,
+    shown,
+    restricted,
+    ready,
+    heldProject,
+    props.mode,
+  ]);
   const offeredProjects = projects.filter(
     (entry) => inboxHostFilter === "all" || entry.hostId === inboxHostFilter,
   );
@@ -315,7 +327,7 @@ export function ThreadsScreen(props: {
                   {
                     label: "Activity across computers",
                     icon: "pulse-outline" as const,
-                    onPress: props.onOpenActivity,
+                    onPress: () => props.onOpenActivity?.(),
                     testID: "mobile-open-activity",
                   },
                 ]
@@ -364,7 +376,7 @@ export function ThreadsScreen(props: {
                       ? "Collection unavailable"
                       : undefined)
                 }
-                onPress={props.onOpenActivity}
+                onPress={() => props.onOpenActivity?.()}
                 testID="mobile-threads-focus"
                 last
               />
@@ -372,9 +384,9 @@ export function ThreadsScreen(props: {
             {props.onQuickOpen ? (
               <ListRow
                 icon="search"
-                label={MOBILE_COPY.goToAnything}
+                label={query.trim() ? "Search everywhere" : MOBILE_COPY.goToAnything}
                 last
-                onPress={props.onQuickOpen}
+                onPress={() => props.onQuickOpen?.(query)}
                 testID="mobile-threads-go-to"
               />
             ) : null}
@@ -499,6 +511,16 @@ export function ThreadsScreen(props: {
                 last
               />
             ) : null}
+            {props.onOpenActivity && overviewId ? (
+              <ListRow
+                icon="pulse-outline"
+                accessory="chevron"
+                label={collection || active ? "View activity" : "Project overview"}
+                last
+                onPress={() => props.onOpenActivity?.(overviewId)}
+                testID="mobile-threads-project-overview"
+              />
+            ) : null}
             <AwayRecap onOpenThread={props.onOpenThread} />
             {canRunSelectedProjectActions && selectedProject !== undefined ? (
               <ListSection
@@ -517,7 +539,19 @@ export function ThreadsScreen(props: {
               </ListSection>
             ) : null}
             {loading && rows.length === 0 ? <SkeletonRows /> : null}
-            {!(loading && rows.length === 0) && groups.length === 0 && threadHits.length === 0 ? (
+            <SearchProgress
+              search={search}
+              label={(id) =>
+                !hiddenDetails.has(id) || hiddenDetails.get(id)?.includes("computer")
+                  ? "Computer"
+                  : hostLabel(id)
+              }
+            />
+            {!(loading && rows.length === 0) &&
+            !search.pending &&
+            !search.unavailable.length &&
+            groups.length === 0 &&
+            threadHits.length === 0 ? (
               <EmptyPlace
                 icon="chatbubbles-outline"
                 text={
@@ -533,13 +567,20 @@ export function ThreadsScreen(props: {
               <ListSection testID="mobile-agents-message-hits" title={MOBILE_COPY.searchMessages}>
                 {threadHits.map((hit, index) => (
                   <ListRow
-                    detail={formatScreenshotSafeLabel(
-                      hit.field === "tool"
-                        ? `${MOBILE_COPY.searchToolOutput} · ${hit.snippet}`
-                        : hit.field === "canvas"
-                          ? `${MOBILE_COPY.searchCanvas} · ${hit.snippet}`
-                          : hit.snippet,
-                    )}
+                    detail={[
+                      hiddenDetails.get(hit.hostId)?.includes("computer")
+                        ? undefined
+                        : formatScreenshotSafeLabel(hostLabel(hit.hostId)),
+                      formatScreenshotSafeLabel(
+                        hit.field === "tool"
+                          ? `${MOBILE_COPY.searchToolOutput} · ${hit.snippet}`
+                          : hit.field === "canvas"
+                            ? `${MOBILE_COPY.searchCanvas} · ${hit.snippet}`
+                            : hit.snippet,
+                      ),
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
                     icon={threadModeIcon(hit.mode)}
                     key={`${hit.hostId}:${hit.mode}:${hit.threadId}:${hit.turnId ?? hit.canvasId ?? "title"}`}
                     label={formatScreenshotSafeLabel(hit.title)}

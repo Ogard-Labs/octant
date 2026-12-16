@@ -1,10 +1,38 @@
-// Static Android launcher shortcuts (`res/xml/shortcuts.xml`) for Home Screen
-// quick actions: New chat and Inbox. Each opens Octant via `octant://` behind
-// the normal vault/session gate with zero auto-send or mutating action.
+// Android launcher shortcuts and iOS App Intents only request navigation
+// behind the vault and session gates. Neither requires push to be enabled.
 
-import { mkdirSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { withAndroidManifest, withDangerousMod, type ConfigPlugin } from "expo/config-plugins";
+import {
+  IOSConfig,
+  withAndroidManifest,
+  withDangerousMod,
+  withXcodeProject,
+  type ConfigPlugin,
+} from "expo/config-plugins";
+
+// Xcode extracts Siri phrases and the control's OpenIntent from the app
+// target itself. The widget receives its own copy of the opening intent.
+const withAppIntents: ConfigPlugin = (config) =>
+  withXcodeProject(config, (mod) => {
+    const { projectRoot, platformProjectRoot } = mod.modRequest;
+    const project = mod.modResults;
+    const groupName = IOSConfig.XcodeUtils.getProjectName(projectRoot);
+    for (const file of ["OctantOpenIntent.swift", "OctantShortcuts.swift"]) {
+      const filepath = join(groupName, file);
+      copyFileSync(
+        join(projectRoot, "modules", "octant-push", "shortcuts", file),
+        join(platformProjectRoot, filepath),
+      );
+      IOSConfig.XcodeUtils.addBuildSourceFileToGroup({
+        filepath,
+        groupName,
+        project,
+        targetUuid: project.getFirstTarget().uuid,
+      });
+    }
+    return mod;
+  });
 
 export const ANDROID_SHORTCUTS_RESOURCE_NAME = "shortcuts";
 
@@ -106,6 +134,6 @@ const withAndroidShortcutManifest: ConfigPlugin = (config) =>
   });
 
 const withOctantQuickActions: ConfigPlugin = (config) =>
-  withAndroidShortcutManifest(withAndroidShortcutFiles(config));
+  withAppIntents(withAndroidShortcutManifest(withAndroidShortcutFiles(config)));
 
 export default withOctantQuickActions;

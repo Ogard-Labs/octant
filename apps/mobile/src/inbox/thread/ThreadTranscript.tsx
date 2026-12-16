@@ -1,3 +1,4 @@
+import type { ContinuationMessage } from "@octant/contracts/continue-on-desktop";
 import { Fragment, useMemo, useRef, type ReactElement } from "react";
 import * as Clipboard from "expo-clipboard";
 import { StyleSheet, View } from "react-native";
@@ -59,7 +60,9 @@ export interface ThreadTranscriptProps {
   readonly workTurns: ReadonlyArray<WorkTurnState> | undefined;
   readonly codeConversation: MobileCodeConversation | undefined;
   readonly chat: ChatThread;
-  readonly onContinueOnDesktop?: ((turnId: string) => void) | undefined;
+  readonly onContinueOnDesktop?:
+    | ((turnId: string, message: ContinuationMessage) => void)
+    | undefined;
   /** Opens a Code thread's changes; absent where they cannot be read. */
   readonly onOpenReview?: (() => void) | undefined;
   /** Opens a file a Code reply cites; absent where the host cannot be asked to place it. */
@@ -81,7 +84,11 @@ export interface ThreadTranscriptProps {
    * one each mode keys its turns by: a Chat or Work turn id, or the operation
    * of a Code provider turn.
    */
-  readonly focus?: { readonly turnId: string };
+  readonly focus?: {
+    readonly turnId: string;
+    readonly message?: ContinuationMessage | undefined;
+    readonly onReplyOffset?: (offset: number) => void;
+  };
   /** Present while the thread holds turns before the oldest one shown; the row offers them. */
   readonly earlier?: { readonly state: LoadEarlierState; readonly onLoad: () => void } | undefined;
   /** Where the thread's attachments are read for their pictures; absent, each shows its name. */
@@ -338,12 +345,15 @@ export function useThreadTranscriptRows(
     [messages, view],
   );
   const looseAttachments = attachmentsByMessage.get("") ?? NO_ATTACHMENTS;
+  const onReplyOffset =
+    props.focus?.message?.role === "assistant" ? props.focus.onReplyOffset : undefined;
   const focusContentId =
-    focusTurnId === undefined || view === undefined
+    props.focus?.message?.contentId ??
+    (focusTurnId === undefined || view === undefined
       ? undefined
       : view.turns
           .find((turn) => String(turn.id) === focusTurnId)
-          ?.userMessageRef.contentId.toString();
+          ?.userMessageRef.contentId.toString());
   const { allowProductMutations, replyDetail, turnActionsFor, onContinueOnDesktop } = props;
   const { pendingPrompt, pendingFailure, activeAttempt, retryableAttempt } = chat;
   return useMemo(() => {
@@ -395,6 +405,7 @@ export function useThreadTranscriptRows(
         : { transport: appTransport, origin: appOrigin, mode, threadId, turnId };
     const messageActions = (
       turnId: string | undefined,
+      message: ContinuationMessage,
       targets?: MobileTurnTargets,
     ): ReadonlyArray<MessageActionItem> => {
       const actions = turnActionsFor(targets);
@@ -404,7 +415,7 @@ export function useThreadTranscriptRows(
           id: "continue-on-desktop",
           label: "Continue on desktop",
           icon: "desktop-outline",
-          onPress: () => onContinueOnDesktop(turnId),
+          onPress: () => onContinueOnDesktop(turnId, message),
         },
         ...actions,
       ];
@@ -467,6 +478,7 @@ export function useThreadTranscriptRows(
               testID={`mobile-work-prompt-${String(turn.turnId)}`}
               turnActions={messageActions(
                 String(turn.turnId),
+                { role: "user" },
                 mobileWorkTurnTargets(workTurns, index, "user"),
               )}
             />
@@ -490,6 +502,11 @@ export function useThreadTranscriptRows(
             />
             {turn.response !== undefined && turn.response.length > 0 ? (
               <MessageBubble
+                onReplyLayout={
+                  String(turn.turnId) === focusTurnId && onReplyOffset
+                    ? (event) => onReplyOffset(event.nativeEvent.layout.y)
+                    : undefined
+                }
                 {...(turn.status === "completed" ? { at: turn.updatedAt } : {})}
                 actionRow={index === workTurns.length - 1}
                 {...(stableOpenCitedFile === undefined
@@ -501,6 +518,7 @@ export function useThreadTranscriptRows(
                 testID={`mobile-work-reply-${String(turn.turnId)}`}
                 turnActions={messageActions(
                   String(turn.turnId),
+                  { role: "assistant" },
                   turn.status === "completed"
                     ? mobileWorkTurnTargets(workTurns, index, "assistant")
                     : undefined,
@@ -572,6 +590,7 @@ export function useThreadTranscriptRows(
                 testID={`mobile-code-prompt-${turn.operationId}`}
                 turnActions={messageActions(
                   turn.operationId,
+                  { role: "user" },
                   mobileCodeTurnTargets(codeTurns, turnIndex, "user"),
                 )}
               />
@@ -590,9 +609,14 @@ export function useThreadTranscriptRows(
             />
             {turn.assistant.map((part, index) => (
               <MessageBubble
+                key={`${turn.operationId}-${index}`}
+                onReplyLayout={
+                  index === 0 && String(turn.operationId) === focusTurnId && onReplyOffset
+                    ? (event) => onReplyOffset(event.nativeEvent.layout.y)
+                    : undefined
+                }
                 replyDetail={replyDetail}
                 body={part}
-                key={`${turn.operationId}-${index}`}
                 {...(stableOpenCitedFile === undefined
                   ? {}
                   : { onOpenCitedFile: stableOpenCitedFile })}
@@ -600,6 +624,7 @@ export function useThreadTranscriptRows(
                 testID={`mobile-code-reply-${turn.operationId}-${index}`}
                 turnActions={messageActions(
                   turn.operationId,
+                  { role: "assistant" },
                   index === turn.assistant.length - 1
                     ? mobileCodeTurnTargets(codeTurns, turnIndex, "assistant")
                     : undefined,
@@ -837,7 +862,14 @@ export function useThreadTranscriptRows(
                 ? { onOpenCitedFile: stableOpenCitedFile }
                 : {})}
               testID={`mobile-message-${content.contentId}`}
-              turnActions={messageActions(turnByContentId.get(String(content.contentId)), targets)}
+              turnActions={messageActions(
+                turnByContentId.get(String(content.contentId)),
+                {
+                  role: content.role.toLowerCase() === "user" ? "user" : "assistant",
+                  contentId: String(content.contentId),
+                },
+                targets,
+              )}
               {...(content.parts === undefined ? {} : { parts: content.parts })}
               {...(content.role === "user"
                 ? {
@@ -949,6 +981,7 @@ export function useThreadTranscriptRows(
     codeTurns,
     earlierState,
     focusContentId,
+    onReplyOffset,
     focusTurnId,
     hasEarlier,
     hasOpenCitedFile,

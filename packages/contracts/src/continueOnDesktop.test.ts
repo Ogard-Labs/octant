@@ -51,3 +51,26 @@ it("offers the selected phone only an exact thread, turn or file on this host", 
     }
   }
 });
+
+it("binds a message to its turn and an exact changed line to its side and snapshot", () => {
+  const reply = {
+    mode: "chat",
+    threadId,
+    turnId,
+    message: { role: "assistant", contentId: threadId },
+  };
+  expect(decodeDesktopContinuationTarget(reply)).toEqual(reply);
+  const line = { side: "original", number: 7, stateToken: "a".repeat(64) };
+  const file = { mode: "code", threadId, diff: { ...diff, line } };
+  expect(decodeDesktopContinuationTarget(file)).toEqual(file);
+  for (const invalid of [
+    { ...reply, turnId: undefined },
+    { ...reply, mode: "code" },
+    { ...reply, message: { role: "user", text: "input" } },
+    ...[{ number: 0 }, { side: "both" }, { stateToken: "" }].map((change) => ({
+      ...file,
+      diff: { ...diff, line: { ...line, ...change } },
+    })),
+  ])
+    expect(() => decodeDesktopContinuationTarget(invalid)).toThrow();
+});

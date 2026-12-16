@@ -15,6 +15,11 @@ describe("plugin settings-section module registry", () => {
     expect(result.kind).toBe("ready");
   });
 
+  it("returns the built-in GitLab settings section module", () => {
+    expect(loadPluginSettingsSectionModule("builtin:gitlab/settings").kind).toBe("ready");
+    expect(isPluginSettingsSectionEntryPoint("builtin:gitlab/settings")).toBe(true);
+  });
+
   it("reports built-in entry points as registered", () => {
     expect(isPluginSettingsSectionEntryPoint("builtin:github/settings")).toBe(true);
     expect(isPluginSettingsSectionEntryPoint("builtin:linear/settings")).toBe(true);

@@ -490,10 +490,11 @@ describe("octant_workflows through assembled Work and Code turns", () => {
     await enable(fixture, "target", "ask-first");
     const runId = await host.startRun(definitionId);
     host.script(runId).agent("look", { brief: "[fx:step] Look." });
-    await expect.poll(() => stepThread(host, runId), WAIT).toBeTypeOf("string");
+    // The thread exists before the step releases its sandbox. The run stays open after this step.
+    await expect.poll(() => host.names(runId), WAIT).toContain("step-settled");
     const stepThreadId = stepThread(host, runId);
     if (typeof stepThreadId !== "string") throw new Error("the step has no thread");
-    await expect.poll(() => host.engine.host.work.readThread(stepThreadId)?.id, WAIT).toBeDefined();
+    expect(host.engine.host.work.turnsOnThread(stepThreadId)[0]?.status).toBe("completed");
     const runs = runCount(host);
     const asked = await turn(fixture, ENVS[0] as Env, stepThreadId, [
       { args: { operation: "list" } },

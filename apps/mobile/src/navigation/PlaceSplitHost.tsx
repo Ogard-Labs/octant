@@ -7,6 +7,7 @@ import { inspectorColumnWidth, listColumnWidth } from "./columns";
 
 export interface PlaceSplitHostProps {
   readonly width: number;
+  readonly sidebarWidth?: number;
   readonly list: ReactNode;
   readonly thread: ReactNode;
   readonly inspector: ReactNode;
@@ -41,7 +42,7 @@ const SLIDE_MS = 260;
 export function PlaceSplitHost(props: PlaceSplitHostProps) {
   const { colors } = useTheme();
   const reduceMotion = useReduceMotion();
-  const listWidth = listColumnWidth(props.width);
+  const listWidth = props.sidebarWidth ?? listColumnWidth(props.width);
   const inspectorWidth = inspectorColumnWidth(props.width);
   const hidden = props.sidebarHidden === true;
   const overlays = props.sidebarOverlays === true;
@@ -77,9 +78,9 @@ export function PlaceSplitHost(props: PlaceSplitHostProps) {
   return (
     <View style={[styles.row, { backgroundColor: colors.canvas }]} testID="mobile-place-columns">
       <Animated.View
-        accessibilityElementsHidden={settledHidden}
-        aria-hidden={settledHidden}
-        importantForAccessibility={settledHidden ? "no-hide-descendants" : "auto"}
+        accessibilityElementsHidden={hidden}
+        aria-hidden={hidden}
+        importantForAccessibility={hidden ? "no-hide-descendants" : "auto"}
         pointerEvents={hidden ? "none" : "auto"}
         style={[
           overlays ? styles.overlayHost : styles.dockedHost,

@@ -63,20 +63,25 @@ Treat the states independently:
 
 ## Push on Android
 
-Push on Android needs the Firebase project's file at build time. Without it the
-APK installs and the phone reports that the build has no Firebase project.
-
-1. In Firebase, create a project and add an Android app with the package name
-   `app.octant.mobile`.
-2. Download `google-services.json` and upload it to EAS as a file variable named
-   `GOOGLE_SERVICES_JSON` (secret visibility) on the `production` environment,
-   which the `android-internal` profile uses. The file is never committed.
-3. In Google Cloud for that project, create a service account allowed to send
-   FCM messages and store its JSON key on the computer in Settings › General ›
-   Phone notifications.
-
-The workflow prints `Firebase config: present` or `Firebase config: absent`
-before the build, and never the file's path.
+1. **Build.** Register `app.octant.mobile` in the publisher's Firebase project.
+   Upload its `google-services.json` to this app's EAS production environment as
+   the secret file variable `GOOGLE_SERVICES_JSON`. The `android-internal` and
+   `production` Android builders require a matching client. A local configuration
+   check cannot read that secret. Rebuild after changing the file.
+2. **Register.** Enable **Settings › General › Phone notifications** on the sending
+   host or grant Push to a configured hub. The host or hub needs the publisher's
+   permission to send for this build. For Android, enable the Firebase Cloud
+   Messaging API and store the matching project's sending service account on
+   that trusted computer. For TestFlight use the publishing team's APNs key
+   and `app.octant.mobile` in production. Keep sender credentials out of builds,
+   repositories and testers' hands. Pair the physical phone, opt in for the
+   computer and allow notifications.
+3. **Send.** In **Settings › Remote access**, use **Send test** for that device
+   and check the provider result. Credentials for an unrelated Firebase project
+   or Apple team cannot send to this build.
+4. **Device receipt.** Confirm the alert appears on the backgrounded phone and
+   opens the intended computer. Record the build, OS, time and observed result
+   separately from provider acceptance. Omit tokens and credentials.
 
 ## What the Android build adds
 

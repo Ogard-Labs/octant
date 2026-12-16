@@ -13,7 +13,13 @@ import { hapticSelect } from "../ui/haptics";
 import { hasLiquidGlass } from "../ui/systemVersion";
 import { NewButton } from "./NewButton";
 import type { PlaceTabsProps } from "./PlaceTabs.types";
-import { placeFor, shippedMobilePlaces, type MobilePlaceId } from "./places";
+import {
+  hiddenPlaces,
+  MORE_TAB,
+  phoneTabs,
+  shippedMobilePlaces,
+  type MobilePlaceId,
+} from "./places";
 
 const NEW_KEY = "new";
 // iOS 26.1 sets a search tab apart at the bar's trailing end, and iOS 27 any one
@@ -23,7 +29,7 @@ const IOS = Platform.OS === "ios" ? Number.parseFloat(String(Platform.Version)) 
 const NEW_IS_A_TAB = IOS >= 26.1;
 
 type AndroidIcons = Readonly<
-  Partial<Record<MobilePlaceId, readonly [ImageSourcePropType, ImageSourcePropType]>>
+  Partial<Record<MobilePlaceId | "more", readonly [ImageSourcePropType, ImageSourcePropType]>>
 >;
 
 /**
@@ -36,7 +42,7 @@ function useAndroidIcons(glyph: string): AndroidIcons {
   useEffect(() => {
     let cancelled = false;
     void Promise.all(
-      shippedMobilePlaces()
+      [...shippedMobilePlaces(), MORE_TAB]
         .flatMap((place) =>
           Platform.OS === "android" || place.symbol === undefined ? [place] : [],
         )
@@ -98,16 +104,19 @@ export function PlaceTabs(props: PlaceTabsProps) {
   const pad = Platform.OS === "ios" && Platform.isPad;
   const androidIcons = useAndroidIcons(colors.ink);
   const androidAppearance = androidTabBarAppearance(colors, scheme);
+  const tabs = phoneTabs(props.phone);
+  const selected = tabs.some((tab) => tab.id === props.active) ? props.active : "more";
+  const newInBar = NEW_IS_A_TAB && tabs.length < 5;
   // The native bar holds the selection; a request names the state it was
   // derived from, so a late one cannot undo a tap.
   const provenance = useRef(0);
   const [request, setRequest] = useState<TabsHostNavStateRequest>({
-    selectedScreenKey: props.active,
+    selectedScreenKey: selected,
     baseProvenance: 0,
   });
   useEffect(() => {
-    setRequest({ selectedScreenKey: props.active, baseProvenance: provenance.current });
-  }, [props.active]);
+    setRequest({ selectedScreenKey: selected, baseProvenance: provenance.current });
+  }, [selected]);
 
   return (
     <View style={StyleSheet.absoluteFill}>
@@ -121,16 +130,25 @@ export function PlaceTabs(props: PlaceTabsProps) {
           // a place's list under its filter row or a thread's transcript.
           ...(hasLiquidGlass() ? { tabBarMinimizeBehavior: "onScrollDown" as const } : {}),
         }}
-        navStateRequest={request}
+        navStateRequest={
+          request.selectedScreenKey === selected
+            ? request
+            : { selectedScreenKey: selected, baseProvenance: provenance.current }
+        }
         onTabSelected={(event) => {
           const { actionOrigin, hasTriggeredSpecialEffect, isRepeated, selectedScreenKey } =
             event.nativeEvent;
           provenance.current = event.nativeEvent.provenance;
-          const place = placeFor(selectedScreenKey);
           // The bar also reports what it was told to select. Taken as a tap,
           // that returned the place to its root and closed the thread a link
           // had just opened there.
           if (actionOrigin === "programmatic-js") return;
+          if (selectedScreenKey === "more") {
+            if (actionOrigin === "user") props.onMore?.();
+            return;
+          }
+          const place = tabs.find((tab) => tab.id === selectedScreenKey)?.id;
+          if (place === undefined || place === "more") return;
           if (actionOrigin !== "user" && place === props.active) return;
           // The bar has already returned the place to its root.
           if (isRepeated && hasTriggeredSpecialEffect) return;
@@ -138,13 +156,16 @@ export function PlaceTabs(props: PlaceTabsProps) {
           props.onSelect(place);
         }}
         onTabSelectionPrevented={(event) => {
-          if (event.nativeEvent.preventedScreenKey === NEW_KEY) {
+          if (event.nativeEvent.preventedScreenKey === "more") {
+            hapticSelect();
+            props.onMore?.();
+          } else if (event.nativeEvent.preventedScreenKey === NEW_KEY) {
             hapticSelect();
             props.onNew();
           }
         }}
       >
-        {shippedMobilePlaces().map((place) => {
+        {tabs.map((place) => {
           const icons = androidIcons[place.id];
           return (
             <Tabs.Screen
@@ -179,16 +200,35 @@ export function PlaceTabs(props: PlaceTabsProps) {
               }
               key={place.id}
               screenKey={place.id}
+              {...(place.id === "more"
+                ? {
+                    preventNativeSelection: true,
+                    specialEffects: {
+                      repeatedTabSelection: { popToRoot: false, scrollToTop: false },
+                    },
+                  }
+                : {})}
               {...(pad ? { title: place.label } : {})}
               tabBarItemAccessibilityLabel={place.label}
               tabBarItemTestID={`mobile-tab-${place.id}`}
             >
               {/* Its own provider, so a screen's bottom inset includes the bar over it. */}
-              <SafeAreaProvider>{props.screens[place.id]}</SafeAreaProvider>
+              <SafeAreaProvider>
+                {place.id === "more"
+                  ? hiddenPlaces(props.phone).map(({ id }) => (
+                      <View
+                        key={id}
+                        style={id === props.active ? StyleSheet.absoluteFill : { display: "none" }}
+                      >
+                        {props.screens[id]}
+                      </View>
+                    ))
+                  : props.screens[place.id]}
+              </SafeAreaProvider>
             </Tabs.Screen>
           );
         })}
-        {NEW_IS_A_TAB && !props.newHidden && !props.newDisabled ? (
+        {newInBar && !props.newHidden && !props.newDisabled ? (
           <Tabs.Screen
             ios={{
               icon: { type: "sfSymbol", name: "square.and.pencil" },
@@ -203,7 +243,7 @@ export function PlaceTabs(props: PlaceTabsProps) {
           />
         ) : null}
       </Tabs.Host>
-      {NEW_IS_A_TAB || props.newHidden ? null : (
+      {newInBar || props.newHidden ? null : (
         <NewButton disabled={props.newDisabled} onPress={props.onNew} />
       )}
     </View>

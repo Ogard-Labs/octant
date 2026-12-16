@@ -25,6 +25,7 @@ import type {
   ForgeHost,
   ForgeHostPort,
   ForgeListResult,
+  ForgeUnavailable,
 } from "@octant/plugin-api/forge";
 import {
   declaredForgeCapabilities,
@@ -42,7 +43,7 @@ import type {
   ForgePullRequestSwitchPort,
   ForgePullRequestViewedPort,
 } from "../code/forgePullRequestPorts";
-import { createForgeHostPort } from "./forgeHostPort";
+import { createForgeHostPort, type ForgeRequestCredential } from "./forgeHostPort";
 import type {
   DeliveryTargetResolver,
   GithubForgeBridge,
@@ -94,6 +95,21 @@ export interface ForgeRouter {
   threadScoped(resolveTarget: DeliveryTargetResolver): CodeOperationPullRequestPort;
 }
 
+/**
+ * How long one adapter call may run. An adapter that ignores its abort signal
+ * would otherwise hold the service that asked, and its port, forever.
+ */
+export const FORGE_ADAPTER_CALL_DEADLINE_MS = 60_000;
+
+/**
+ * A forge's sign-in for one adapter call, read by the host: a credential the
+ * host attaches itself, or the reason the call is refused before the adapter
+ * runs. A plugin never sees the token.
+ */
+export type ForgeCallSignIn =
+  | { readonly status: "signed-in"; readonly credential: ForgeRequestCredential }
+  | { readonly status: "refused"; readonly reason: ForgeUnavailable["reason"] };
+
 const ACTION_UNAVAILABLE = { status: "unavailable", reason: "unavailable" } as const;
 const UNAVAILABLE = { status: "unavailable" } as const;
 
@@ -110,7 +126,37 @@ export function createForgeRouter(options: {
   readonly adapters?: () => ReadonlyArray<ForgeAdapterEntry>;
   /** Hosts where the host holds a forge's sign-in. */
   readonly signedIn?: (forge: string) => ReadonlySet<ForgeHost>;
+  /**
+   * Whether the host sets aside a plugin forge's claim on a host. GitLab
+   * leaves every host GitHub claims to GitHub, so a GitHub Enterprise host
+   * named like `code.gitlab.acme.com` keeps reaching `gh`.
+   */
+  readonly withholdsClaim?: (forge: string, host: string) => boolean;
+  /**
+   * The host a forge's alias stands for, such as gitlab.com for
+   * `altssh.gitlab.com`. Routing, the sign-in, the call's host port and the
+   * check of the forge's links all use it, so a call is sent to and checked
+   * against one host.
+   */
+  readonly canonicalHost?: (host: string) => string;
+  /**
+   * Reads the forges' sign-ins on a host nobody claims, once, before the
+   * call is refused: a host is a forge's only where that forge's login
+   * reaches it. `path` is the request's repository.
+   */
+  readonly readSignIns?: (host: string, path: string, signal: AbortSignal) => Promise<void>;
+  /**
+   * The host-held sign-in for one call of the plugin `pluginId`; undefined
+   * when the host holds none for that plugin.
+   */
+  readonly signIn?: (
+    pluginId: string,
+    host: ForgeHost,
+    path: string,
+    signal: AbortSignal,
+  ) => Promise<ForgeCallSignIn | undefined>;
   readonly fetch?: (input: Request) => Promise<Response>;
+  readonly callDeadlineMs?: number;
 }): ForgeRouter {
   const bridge = options.github;
   const fetch = options.fetch ?? ((input: Request) => globalThis.fetch(input));
@@ -121,6 +167,7 @@ export function createForgeRouter(options: {
     const forgeHost = decodedHost(host);
     if (forgeHost === undefined) return found;
     for (const entry of offered()) {
+      if (options.withholdsClaim?.(String(entry.adapter.forge), host) === true) continue;
       const signedIn = options.signedIn?.(String(entry.adapter.forge)) ?? new Set<ForgeHost>();
       try {
         if (entry.adapter.hosts.claims(forgeHost, signedIn) === true) found.push(entry);
@@ -131,13 +178,23 @@ export function createForgeRouter(options: {
     return found;
   };
 
-  const resolve = async (rawHost: string): Promise<Route | undefined> => {
-    const host = normalizeForgeHost(rawHost);
-    if (host === undefined) return undefined;
+  const resolve = async (
+    rawHost: string,
+    probe?: { readonly path: string; readonly signal: AbortSignal },
+  ): Promise<Route | undefined> => {
+    const normalized = normalizeForgeHost(rawHost);
+    if (normalized === undefined) return undefined;
+    const host = options.canonicalHost?.(normalized) ?? normalized;
     let found = claimants(host);
-    if (found.length === 0 && bridge.hostsSettled !== undefined) {
-      // An Enterprise host is claimed once the person's gh profiles were read.
+    if (!found.includes("github") && bridge.hostsSettled !== undefined) {
+      // An Enterprise host is claimed once the person's gh profiles were read,
+      // and a plugin's claim may be set aside for it: settle before routing.
       await bridge.hostsSettled().catch(() => undefined);
+      found = claimants(host);
+    }
+    if (found.length === 0 && probe !== undefined && options.readSignIns !== undefined) {
+      // A self-managed host is a plugin forge's once that forge's login reaches it.
+      await options.readSignIns(host, probe.path, probe.signal).catch(() => undefined);
       found = claimants(host);
     }
     const [only] = found;
@@ -162,30 +219,66 @@ export function createForgeRouter(options: {
     refusal: R,
     github: (ports: GithubForgeBridgePorts) => Promise<R>,
     plugin?: (route: Extract<Route, { kind: "plugin" }>) => Promise<R>,
+    probe?: { readonly path: string; readonly signal: AbortSignal },
   ): Promise<R> {
-    const route = await resolve(host);
+    const route = await resolve(host, probe);
     if (route === undefined) return refusal;
     if (route.kind === "github") return github(route.ports);
     if (capability !== "read" && !route.capabilities.has(capability)) return refusal;
     return plugin === undefined ? refusal : plugin(route);
   }
 
-  /** One adapter call, with a host port that is revoked when the call settles. */
+  /**
+   * One adapter call, with a host port that is revoked when the call settles
+   * or its deadline passes. A sign-in the host refuses ends the call before
+   * the adapter runs.
+   */
   async function callAdapter<R>(
     route: Extract<Route, { kind: "plugin" }>,
-    run: (port: ForgeHostPort) => Promise<R>,
-  ): Promise<R | { readonly status: "unavailable"; readonly reason: "failed" }> {
-    const { port, settle } = createForgeHostPort({
-      host: route.host,
-      effective: () => offered().some((entry) => entry.adapter === route.entry.adapter),
-      fetch,
+    path: string,
+    signal: AbortSignal,
+    run: (port: ForgeHostPort, signal: AbortSignal, site: ForgeSite) => Promise<R>,
+  ): Promise<R | ForgeUnavailable> {
+    const deadline = new AbortController();
+    const callSignal = AbortSignal.any([signal, deadline.signal]);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const expired = new Promise<ForgeUnavailable>((resolveExpired) => {
+      timer = setTimeout(() => {
+        deadline.abort();
+        resolveExpired({ status: "unavailable", reason: "timeout" });
+      }, options.callDeadlineMs ?? FORGE_ADAPTER_CALL_DEADLINE_MS);
     });
+    let settle: (() => void) | undefined;
+    const attempt = async (): Promise<R | ForgeUnavailable> => {
+      const signIn = await options.signIn?.(route.entry.pluginId, route.host, path, callSignal);
+      if (signIn?.status === "refused") return { status: "unavailable", reason: signIn.reason };
+      if (callSignal.aborted) {
+        signIn?.credential.release();
+        return { status: "unavailable", reason: "timeout" };
+      }
+      const created = createForgeHostPort({
+        host: route.host,
+        effective: () => offered().some((entry) => entry.adapter === route.entry.adapter),
+        fetch,
+        signal: callSignal,
+        ...(signIn === undefined ? {} : { credential: signIn.credential }),
+      });
+      settle = created.settle;
+      const site: ForgeSite =
+        signIn === undefined
+          ? { origin: new URL(`https://${String(route.host)}`).origin, prefix: "" }
+          : { origin: signIn.credential.origin, prefix: signIn.credential.prefix };
+      return await run(created.port, callSignal, site);
+    };
     try {
-      return await run(port);
-    } catch {
-      return { status: "unavailable", reason: "failed" };
+      return await Promise.race([
+        attempt().catch((): ForgeUnavailable => ({ status: "unavailable", reason: "failed" })),
+        expired,
+      ]);
     } finally {
-      settle();
+      clearTimeout(timer);
+      deadline.abort();
+      settle?.();
     }
   }
 
@@ -199,15 +292,25 @@ export function createForgeRouter(options: {
         async (route) => {
           const repository = repositoryOf(route, `${request.owner}/${request.name}`);
           if (repository === undefined) return { status: "disconnected" };
-          const listed = await callAdapter(route, (port) =>
-            route.entry.adapter.listChangeRequests(
-              { repository, state: "open", limit: request.limit },
-              port,
-              signal,
-            ),
+          const listed = await callAdapter(
+            route,
+            repository.path,
+            signal,
+            async (port, callSignal, site) =>
+              activeListFrom(
+                await route.entry.adapter.listChangeRequests(
+                  { repository, state: "open", limit: request.limit },
+                  port,
+                  callSignal,
+                ),
+                site,
+                repository.path,
+                request.limit,
+              ),
           );
-          return activeListFrom(listed, route.host, repository.path, request.limit);
+          return listed.status === "unavailable" ? listUnavailable(listed) : listed;
         },
+        { path: `${request.owner}/${request.name}`, signal },
       ),
     mergeByIdentity: (request, signal) =>
       call(request.host, "merge", ACTION_UNAVAILABLE, (ports) =>
@@ -450,42 +553,60 @@ function oneOf<T extends string>(value: unknown, allowed: ReadonlyArray<T>): T |
 }
 
 /**
+ * Where one adapter call's requests went: the forge's origin and subfolder,
+ * from the host-held sign-in, or `https://HOST` without one.
+ */
+interface ForgeSite {
+  readonly origin: string;
+  readonly prefix: string;
+}
+
+/** A refused or failed listing as the services read it. */
+function listUnavailable(answer: {
+  readonly reason?: unknown;
+  readonly retryAfterSeconds?: unknown;
+}): ForgeActivePullRequestListResult {
+  const retry = answer.retryAfterSeconds;
+  switch (answer.reason) {
+    case "signed-out":
+    case "forbidden":
+      return { status: "unauthorized" };
+    case "rate-limited":
+      return typeof retry === "number" && Number.isSafeInteger(retry) && retry > 0
+        ? { status: "rate-limited", retryAfterSeconds: retry }
+        : { status: "rate-limited" };
+    case "timeout":
+      return { status: "timeout" };
+    case "malformed":
+      return { status: "malformed" };
+    default:
+      return { status: "disconnected" };
+  }
+}
+
+/**
  * An adapter's listing as the services read it. The host does not trust the
  * adapter's shapes: a malformed answer is `malformed`, and a row is dropped
- * unless its link is HTTPS on the request's host and inside its repository.
+ * unless its link is on the call's forge origin, under its subfolder, and
+ * inside the repository. The origin is the one the sign-in checked against
+ * the Project's host, so a GitLab served from a subfolder or over plain http
+ * keeps its rows while another host's links are still dropped.
  */
 function activeListFrom(
-  result: ForgeListResult | { readonly status: "unavailable"; readonly reason: "failed" },
-  host: ForgeHost,
+  result: ForgeListResult | ForgeUnavailable,
+  site: ForgeSite,
   path: string,
   limit: number,
 ): ForgeActivePullRequestListResult {
   const answer: unknown = result;
   if (!isRecord(answer)) return { status: "malformed" };
-  if (answer.status === "unavailable") {
-    const retry = answer.retryAfterSeconds;
-    switch (answer.reason) {
-      case "signed-out":
-      case "forbidden":
-        return { status: "unauthorized" };
-      case "rate-limited":
-        return typeof retry === "number" && Number.isSafeInteger(retry) && retry > 0
-          ? { status: "rate-limited", retryAfterSeconds: retry }
-          : { status: "rate-limited" };
-      case "timeout":
-        return { status: "timeout" };
-      case "malformed":
-        return { status: "malformed" };
-      default:
-        return { status: "disconnected" };
-    }
-  }
+  if (answer.status === "unavailable") return listUnavailable(answer);
   if (answer.status !== "listed" || !Array.isArray(answer.changeRequests)) {
     return { status: "malformed" };
   }
   const rows: ForgeActivePullRequestRow[] = [];
   for (const item of answer.changeRequests as ReadonlyArray<unknown>) {
-    const row = activeRowFrom(item, host, path);
+    const row = activeRowFrom(item, site, path);
     if (row !== undefined) rows.push(row);
     if (rows.length === limit) break;
   }
@@ -494,7 +615,7 @@ function activeListFrom(
 
 function activeRowFrom(
   item: unknown,
-  host: ForgeHost,
+  site: ForgeSite,
   path: string,
 ): ForgeActivePullRequestRow | undefined {
   if (!isRecord(item)) return undefined;
@@ -522,9 +643,13 @@ function activeRowFrom(
     return undefined;
   }
   if (
-    link.protocol !== "https:" ||
-    link.host !== String(host) ||
-    !asciiLowerCase(link.pathname).startsWith(`/${asciiLowerCase(path)}/`)
+    link.origin !== site.origin ||
+    link.username !== "" ||
+    link.password !== "" ||
+    // The subfolder matches exactly, as the host port's API paths do; the
+    // repository path ignores ASCII case, as forges compare it.
+    !link.pathname.startsWith(`${site.prefix}/`) ||
+    !asciiLowerCase(link.pathname.slice(site.prefix.length)).startsWith(`/${asciiLowerCase(path)}/`)
   ) {
     return undefined;
   }

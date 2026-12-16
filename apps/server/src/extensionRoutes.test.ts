@@ -388,6 +388,21 @@ describe("bounded authenticated extension routes", () => {
     );
     expect(extended?.status).toBe(200);
     expect(await extended?.json()).toEqual(list());
+    for (const query of ["include=unknown", "include=connector-history&include=all", "extra=1"]) {
+      const refused = await handler(
+        pairedDeviceRequest(`/api/extensions/tool-approvals?${query}`, { kind: "list" }),
+      );
+      expect(refused?.status).toBe(400);
+    }
+    const unexpected = await handler(
+      pairedDeviceRequest("/api/extensions/tool-approvals?include=connector-history", {
+        kind: "decide",
+        approvalId: transfer.approvalId,
+        decision: "approved",
+      }),
+    );
+    expect(unexpected?.status).toBe(400);
+    expect(decide).not.toHaveBeenCalled();
     const decided = await handler(
       request("/api/extensions/tool-approvals", {
         kind: "decide",

@@ -81,6 +81,20 @@ function observeMobileWake(listener: () => void): () => void {
   return () => subscription?.remove();
 }
 
+// These regular reads are available to a signed-in phone. A feature-specific
+// refusal or the sign-in exchange itself must never restart the connection.
+function isSessionRead(request: RequestInfo | URL, init?: RequestInit): boolean {
+  if ((init?.method ?? "GET") !== "GET") return false;
+  const url =
+    typeof request === "string" ? request : request instanceof URL ? request.href : request.url;
+  const path = new URL(url).pathname;
+  return (
+    path === "/api/pending-requests" ||
+    path === "/api/thread-list" ||
+    path === "/api/remote/auth/device"
+  );
+}
+
 /**
  * One RemoteSessionBridge per paired host origin. Shared device key store;
  * revoke/remove of one origin does not disconnect the others.
@@ -95,6 +109,7 @@ export function createMobileHostSessionHub(input: {
   const supervisors = new Map<string, ConnectionSupervisor>();
   const registrations = new Map<string, MobileHostRegistration>();
   const listeners = new Set<() => void>();
+  const unreachable = new WeakSet<RemoteSessionBridgeState>();
 
   const emit = () => {
     for (const listener of listeners) listener();
@@ -112,8 +127,50 @@ export function createMobileHostSessionHub(input: {
   const ensureBridge = (registration: MobileHostRegistration): RemoteSessionBridge => {
     const existing = bridges.get(registration.origin);
     if (existing !== undefined) return existing;
-    const bridge = createRemoteSessionBridge({
-      fetch: input.fetch ?? mobileRemoteFetch,
+    // A signed-in session can outlive its network route. Observe the final
+    // transport outcome after direct/relay fallback, keeping the session and
+    // its ordinary recovery reads alive.
+    const send = input.fetch ?? mobileRemoteFetch;
+    let started = 0;
+    let settled = 0;
+    let awaitingConfirmation = false;
+    const bridge: RemoteSessionBridge = createRemoteSessionBridge({
+      fetch: async (request, init) => {
+        const state = bridge.getState();
+        if (state.kind !== "ready") return send(request, init);
+        const order = ++started;
+        const session = bridge.connection()?.session();
+        let response: Response | undefined;
+        try {
+          response = await send(request, init);
+          return response;
+        } finally {
+          if (
+            order > settled &&
+            !init?.signal?.aborted &&
+            bridges.get(registration.origin) === bridge &&
+            bridge.getState() === state &&
+            bridge.connection()?.session() === session
+          ) {
+            settled = order;
+            // A restart can discard the host's session before the phone's
+            // renewal deadline. Reconnect once, never replay the request.
+            // A second refusal leaves manual Reconnect available.
+            const check =
+              (awaitingConfirmation || response?.status === 401) && isSessionRead(request, init);
+            if (check && response?.ok) awaitingConfirmation = false;
+            if (check && response?.status === 401 && !awaitingConfirmation) {
+              awaitingConfirmation = true;
+              supervisor.retryNow();
+            } else if (response !== undefined && !awaitingConfirmation && response.status !== 401) {
+              if (unreachable.delete(state)) emit();
+            } else if ((response === undefined || check) && !unreachable.has(state)) {
+              unreachable.add(state);
+              emit();
+            }
+          }
+        }
+      },
       webBuildVersion: input.webBuildVersion,
       deviceKeyStore: input.deviceKeyStore,
     });
@@ -172,7 +229,7 @@ export function createMobileHostSessionHub(input: {
     },
     health() {
       return this.slots().map((slot) => {
-        const kind = healthKind(slot.state);
+        const kind = unreachable.has(slot.state) ? "unavailable" : healthKind(slot.state);
         const detail =
           "reason" in slot.state && typeof slot.state.reason === "string"
             ? slot.state.reason

@@ -51,7 +51,9 @@ this is what lives here.
   `OCTANT_MOBILE_PUSH=1`, which needs the push and App Group capabilities on
   the app's App ID and the extension's (`app.octant.mobile.notification-service`).
   Android takes its Firebase project file from the `GOOGLE_SERVICES_JSON` build
-  variable, never from the repository.
+  variable, never from the repository. Android internal and production builds
+  require a matching file on the EAS builder. See the [push setup and device
+  check](../../docs/mobile-android-internal.md#push-on-android).
 - To compile the iOS side without signing: `OCTANT_MOBILE_PUSH=1 bunx expo
 prebuild --platform ios --no-install`, `pod install` in `ios/`, then
   `xcodebuild build -workspace Octant.xcworkspace -scheme OctantPush -sdk

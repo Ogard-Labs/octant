@@ -61,6 +61,20 @@ describe("SettingRow", () => {
     expect(screen.getByText("This app")).toBeInTheDocument();
   });
 
+  it("uses the spoken label when the visible label is not plain text", () => {
+    render(
+      <SettingRow
+        accessibleLabel="hidden account"
+        settingId="linear-account-1"
+        label={<button type="button">Reveal account</button>}
+        scope="host"
+      >
+        <button type="button">Disconnect</button>
+      </SettingRow>,
+    );
+    expect(screen.getByRole("group", { name: "hidden account setting" })).toBeVisible();
+  });
+
   it("associates an explicit label with its control", () => {
     render(
       <SettingRow

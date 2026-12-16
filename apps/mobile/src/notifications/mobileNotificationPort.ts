@@ -9,3 +9,9 @@ import {
  */
 export const mobileNotificationPort: MobileNotificationPermissionPort =
   createUnavailableNotificationPermissionPort();
+
+export function observeAppShortcuts(
+  _open: (url: string) => void,
+): { readonly remove: () => void } | undefined {
+  return undefined;
+}

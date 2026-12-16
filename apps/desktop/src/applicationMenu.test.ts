@@ -47,9 +47,41 @@ describe("native application menu", () => {
       : undefined;
     expect(quit?.accelerator).toBe("CmdOrCtrl+Q");
     quit?.click?.({} as never, {} as never, {} as never);
-    quit?.click?.({} as never, {} as never, { triggeredByAccelerator: true } as never);
+    quit?.click?.(
+      {} as never,
+      {} as never,
+      { triggeredByAccelerator: true, metaKey: true } as never,
+    );
     expect(onQuit).toHaveBeenNthCalledWith(1, { viaShortcut: false });
     expect(onQuit).toHaveBeenNthCalledWith(2, { viaShortcut: true });
+  });
+
+  it("choosing Quit without the ⌘ key quits at once, even when Electron reports the choice as an accelerator", () => {
+    // On macOS Electron sets triggeredByAccelerator for any menu choice whose
+    // current event is not a mouse click: an accessibility press (VoiceOver,
+    // System Events) or keyboard navigation of the menu. Only ⌘Q holds ⌘.
+    const onQuit = vi.fn();
+    const template = buildApplicationMenuTemplate({
+      appName: "Octant",
+      onOpenSettings: vi.fn(),
+      onQuit,
+      developerTools: true,
+      onViewCommand: vi.fn(),
+    });
+    const appMenu = template[0];
+    const quit = Array.isArray(appMenu?.submenu)
+      ? appMenu.submenu.find((item) => item.label === "Quit Octant")
+      : undefined;
+    const choose = (event: { triggeredByAccelerator: boolean; metaKey: boolean }) =>
+      quit?.click?.({} as never, {} as never, event as never);
+
+    choose({ triggeredByAccelerator: true, metaKey: false });
+    choose({ triggeredByAccelerator: true, metaKey: true });
+    choose({ triggeredByAccelerator: false, metaKey: false });
+
+    expect(onQuit).toHaveBeenNthCalledWith(1, { viaShortcut: false });
+    expect(onQuit).toHaveBeenNthCalledWith(2, { viaShortcut: true });
+    expect(onQuit).toHaveBeenNthCalledWith(3, { viaShortcut: false });
   });
 
   it("does nothing from Settings, View or the quit shortcut while a window question holds the page inert", () => {
@@ -75,7 +107,11 @@ describe("native application menu", () => {
     const press = () => {
       settings?.click?.({} as never, {} as never, {} as never);
       sidebar?.click?.({} as never, {} as never, {} as never);
-      quit?.click?.({} as never, {} as never, { triggeredByAccelerator: true } as never);
+      quit?.click?.(
+        {} as never,
+        {} as never,
+        { triggeredByAccelerator: true, metaKey: true } as never,
+      );
     };
 
     press();
@@ -240,13 +276,15 @@ describe("Windows and Linux menu", () => {
       "Quit Octant",
     ]);
     item("Settings…")?.click?.({} as never, {} as never, {} as never);
+    // File › Quit carries no accelerator here, so choosing it from the
+    // keyboard (Alt+F, Q) is never the quit shortcut.
     item("Quit Octant")?.click?.(
       {} as never,
       {} as never,
-      { triggeredByAccelerator: true } as never,
+      { triggeredByAccelerator: true, metaKey: false } as never,
     );
     expect(onOpenSettings).toHaveBeenCalledOnce();
-    expect(onQuit).toHaveBeenCalledWith({ viaShortcut: true });
+    expect(onQuit).toHaveBeenCalledWith({ viaShortcut: false });
   });
 
   it("on Windows and Linux, File › Close registers no Control+W", () => {

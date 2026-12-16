@@ -19,6 +19,8 @@ import {
   linearIssueBrowseAvailable,
   type LinearIssueFilterOptions,
 } from "@octant/contracts/linear-issues";
+import { MaskedIdentity } from "../privacy/MaskedIdentity";
+import { hiddenIdentityName, useHideAccountIdentities } from "../privacy/hideAccountIdentities";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
@@ -95,6 +97,7 @@ export function LinearConnectionSettings({
   onProjectLinearTargetChange,
   focusedSetting,
 }: LinearConnectionSettingsProps) {
+  const hideIdentities = useHideAccountIdentities();
   const [snapshotState, setSnapshotState] = useState<SnapshotState>({ kind: "loading" });
   const [refreshing, setRefreshing] = useState(false);
   const [commandBusy, setCommandBusy] = useState(false);
@@ -409,7 +412,9 @@ export function LinearConnectionSettings({
               const linkedCount = countLinkedProjectsForAccount(entry);
               const descriptionParts = [
                 STATE_LABELS[entry.state],
-                ...(entry.account?.displayName === undefined ? [] : [entry.account.displayName]),
+                ...(entry.account?.displayName === undefined
+                  ? []
+                  : [hideIdentities ? hiddenIdentityName("name") : entry.account.displayName]),
                 ...(entry.account?.source === undefined ? [] : [entry.account.source]),
                 ...(projects === undefined
                   ? []
@@ -421,9 +426,10 @@ export function LinearConnectionSettings({
               ];
               return (
                 <SettingRow
+                  {...(hideIdentities ? { accessibleLabel: hiddenIdentityName("account") } : {})}
                   description={descriptionParts.join(" · ")}
                   key={entry.accountRef}
-                  label={label}
+                  label={hideIdentities ? <MaskedIdentity kind="account" value={label} /> : label}
                   scope="host"
                   settingId={`linear-account-${entry.accountRef}`}
                 >
@@ -440,7 +446,9 @@ export function LinearConnectionSettings({
                     ) : null}
                     <OctantButton
                       aria-haspopup="dialog"
-                      aria-label={`Disconnect ${label}`}
+                      aria-label={
+                        hideIdentities ? "Disconnect this account" : `Disconnect ${label}`
+                      }
                       disabled={commandBusy || refreshing}
                       onClick={() => setDisconnectTarget({ kind: "account", entry })}
                       type="button"
@@ -508,11 +516,20 @@ export function LinearConnectionSettings({
                 setDisconnectTarget(undefined);
                 void runCommand("logout", ref);
               }}
-              title={`Disconnect ${accountLabel(disconnectTarget.entry)}?`}
+              title={
+                hideIdentities
+                  ? "Disconnect this account?"
+                  : `Disconnect ${accountLabel(disconnectTarget.entry)}?`
+              }
             >
-              Remove {accountLabel(disconnectTarget.entry)} from this computer? Other Linear
-              accounts stay connected, and Projects bound to this workspace stay paused until you
-              reconnect.
+              Remove{" "}
+              {hideIdentities ? (
+                <MaskedIdentity kind="account" value={accountLabel(disconnectTarget.entry)} />
+              ) : (
+                accountLabel(disconnectTarget.entry)
+              )}{" "}
+              from this computer? Other Linear accounts stay connected, and Projects bound to this
+              workspace stay paused until you reconnect.
             </OctantConfirmDialog>
           ) : null}
         </OctantDialogPresence>
@@ -908,8 +925,20 @@ function SingleAccountLinearSettings(props: SingleAccountProps) {
             { label: "State", value: STATE_LABELS[snapshot.state] },
             ...(account?.displayName === undefined
               ? []
-              : [{ label: "User", value: account.displayName }]),
-            ...(account === undefined ? [] : [{ label: "Workspace", value: account.login }]),
+              : [
+                  {
+                    label: "User",
+                    value: <MaskedIdentity kind="name" value={account.displayName} />,
+                  },
+                ]),
+            ...(account === undefined
+              ? []
+              : [
+                  {
+                    label: "Workspace",
+                    value: <MaskedIdentity kind="account" value={account.login} />,
+                  },
+                ]),
             ...(account === undefined ? [] : [{ label: "Source", value: account.source }]),
             ...(connected && projects !== undefined
               ? [

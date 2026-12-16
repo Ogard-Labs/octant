@@ -251,6 +251,7 @@ describe("octantSettingsRegistry", () => {
       ["web-search-add", undefined],
       ["github-connection", "github"],
       ["github-logout", "github"],
+      ["gitlab-connection", "gitlab"],
       ["linear-connection", "linear"],
       ["linear-projects", "linear"],
       ["linear-disconnect", "linear"],
@@ -266,12 +267,19 @@ describe("octantSettingsRegistry", () => {
     const webSearch = ["web-search-policy", "web-search-provider-search", "web-search-add"];
     expect(rowsWithout("github")).toEqual([
       ...webSearch,
+      "gitlab-connection",
       "linear-connection",
       "linear-projects",
       "linear-disconnect",
     ]);
-    expect(rowsWithout("linear")).toEqual([...webSearch, "github-connection", "github-logout"]);
-    expect(rowsWithout("github", "linear")).toEqual(webSearch);
+    expect(rowsWithout("linear")).toEqual([
+      ...webSearch,
+      "github-connection",
+      "github-logout",
+      "gitlab-connection",
+    ]);
+    expect(rowsWithout("gitlab")).not.toContain("gitlab-connection");
+    expect(rowsWithout("github", "gitlab", "linear")).toEqual(webSearch);
     const found = (query: string, ...off: ReadonlyArray<string>) =>
       searchSettings(
         withoutAbsentContributions(sections, (section) => !off.includes(section)),
@@ -318,8 +326,9 @@ describe("octantSettingsRegistry", () => {
     ]);
     expect(section("host")?.keywords).toMatch(/lifecycle/);
     expect(section("host")?.keywords).toMatch(/diagnostics/);
-    expect(ids("general")?.slice(-6)).toEqual([
+    expect(ids("general")?.slice(-7)).toEqual([
       "user-profile",
+      "hide-account-identities",
       "your-instructions",
       "orchestration-instructions",
       "desktop-notifications",
@@ -788,6 +797,7 @@ describe("octantSettingsRegistry", () => {
         .map((result) => result.sectionId),
     ).toContain("skills");
     expect(first("sign out github")).toBe("integrations/github-logout");
+    expect(first("hide account emails")).toBe("general/hide-account-identities");
     expect(first("to-do")).toBe("data/todo-list-host");
     expect(first("notif")).toBeDefined();
     expect(first("display name")).toBe("providers/provider-display-name");

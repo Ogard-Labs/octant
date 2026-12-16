@@ -377,6 +377,7 @@ describe("phone native direct v2 push parsers", () => {
         "swiftc",
         [
           join(pushModuleRoot, "ios", "WidgetSnapshot.swift"),
+          join(pushModuleRoot, "ios", "ShortcutEntry.swift"),
           join(pushModuleRoot, "ios", "AgentActivityAttributes.swift"),
           join(pushModuleRoot, "test", "ios", "widget_main.swift"),
           "-o",

@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 import { useId } from "react";
 import {
   DropdownMenu,
@@ -199,6 +199,7 @@ export interface OctantMenuProps {
   /** A trigger that cannot open right now, such as a composer that is already sending. */
   readonly triggerDisabled?: boolean;
   readonly triggerLabel: string;
+  readonly triggerRef?: Ref<HTMLButtonElement>;
   /** A tooltip for a trigger whose words a narrow room can hide. */
   readonly triggerTitle?: string;
   readonly value: string;
@@ -243,6 +244,7 @@ export function OctantMenu(props: OctantMenuProps) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
+        ref={props.triggerRef}
         aria-label={props.triggerLabel}
         className={cn(props.triggerClassName ?? "octant-menu__trigger", "window-no-drag")}
         disabled={props.triggerDisabled === true}
