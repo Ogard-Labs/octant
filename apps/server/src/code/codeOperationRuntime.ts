@@ -8853,7 +8853,16 @@ class RuntimeTurnController implements CodeOperationTurnPort {
         if (active.state === "running" || active.state === "waiting")
           active.cutOffByShutdown = true;
         active.state = "interrupted";
-        this.settleSpendReservation(active.operationId);
+        // Settling the spend writes to the journal. A journal that refuses
+        // that write at shutdown (one already closing, or a full disk) must
+        // not leave this provider session or the terminals running: the
+        // throw used to end the close before either was stopped. The turn's
+        // record stays running, so the next start settles it as cut off.
+        try {
+          this.settleSpendReservation(active.operationId);
+        } catch {
+          // The write is lost as a crash would lose it.
+        }
         active.abort.abort();
         if (active.connection === undefined) return;
         await Effect.runPromise(
