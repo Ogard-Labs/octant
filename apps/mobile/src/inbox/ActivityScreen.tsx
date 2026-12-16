@@ -57,7 +57,8 @@ const empty = {
 };
 
 export function ActivityScreen(props: {
-  readonly initialViewId?: string | undefined;
+  readonly viewId: string | undefined;
+  readonly onSelectView: (id: string | undefined) => void;
   readonly onOpenPullRequest: (params: MobilePullRequestRouteParams) => void;
   readonly onOpenThread: (row: MobileInboxRow, review?: DecisionReview) => void;
 }) {
@@ -69,7 +70,7 @@ export function ActivityScreen(props: {
   const omitted = preferences.hiddenActivity;
   const [customizing, setCustomizing] = useState(false);
   const [showPulls, togglePulls] = useState(false);
-  const [collectionId, selectCollection] = useState(props.initialViewId);
+  const { viewId: collectionId, onSelectView: selectCollection } = props;
   const { current, rows, collection, choices, computers } = useActivityRows(collectionId);
   const [expanded, setExpanded] = useState<boolean>();
   const [computer, selectComputer] = useState<string>();
@@ -369,7 +370,7 @@ export function ActivityScreen(props: {
               />
             );
           })}
-          <ListRow label="Needs you" detail="Decisions always appear first on this device." last />
+          <ListRow label="Decisions always appear first" last />
         </ScrollView>
       </BottomSheet>
       <ThreadUndo />

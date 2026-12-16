@@ -485,7 +485,8 @@ function ActivityRoute({ navigation, route }: ScreenProps<"activity">) {
   return (
     <ActivityScreen
       key={route.params?.viewId}
-      initialViewId={route.params?.viewId}
+      viewId={route.params?.viewId}
+      onSelectView={(viewId) => navigation.setParams({ viewId })}
       onOpenPullRequest={(params) => navigation.push("pullRequest", params)}
       onOpenThread={(row, review) => navigation.push("thread", { row, review })}
     />
@@ -1664,45 +1665,44 @@ export function RootNavigator(props: RootNavigatorProps) {
                 quickActionNewChatKey={quickActionNewChatKey}
                 todoStart={todoStart}
               >
-  <ThreadSheetProvider wide={wide}>
-                <NavigationContainer
-                  key={wide ? "pad" : "phone"}
-                  onReady={() => setReadyLayout(wide ? "pad" : "phone")}
-                  onStateChange={(state) => {
-                    // Settings' own pages (Usage, a computer) keep its button chosen.
-                    setPadSettingsOpen(
-                      wide && (state?.routes.some((route) => route.name === "settings") ?? false),
-                    );
-                    if (wide) padPages.current = padPagesOnScreen(state);
-                    else phoneStack.current = phoneStackOnScreen(state);
-                  }}
-                  ref={navigation}
-                  theme={theme}
-                >
-                  {wide ? (
-                    <PadShell
-                      activePlace={padPlace}
-                      besideThread={padBeside}
-                      onCloseBeside={closePadBeside}
-                      onOpenBeside={openPadBeside}
-                      onOpenPullRequest={openPadPullRequest}
-                      onOpenSettings={() => openPadSubpage("settings", {})}
-                      onOpenThread={openPadThread}
-                      onOpenTodos={() => openPadSubpage("todos")}
-                      onOpenActivity={() => openPadSubpage("activity")}
-                      onOpenArchived={() => openPadSubpage("archived")}
-                      onSelectPlace={selectPadPlace}
-                      openPullRequest={padPullRequest}
-                      openThread={padThread}
-                      settingsOpen={padSettingsOpen}
-                      width={width}
-                    />
-                  ) : (
-                    <PlacesShell navigation={navigation} />
-                  )}
-                </NavigationContainer>
-
-</ThreadSheetProvider>
+                <ThreadSheetProvider wide={wide}>
+                  <NavigationContainer
+                    key={wide ? "pad" : "phone"}
+                    onReady={() => setReadyLayout(wide ? "pad" : "phone")}
+                    onStateChange={(state) => {
+                      // Settings' own pages (Usage, a computer) keep its button chosen.
+                      setPadSettingsOpen(
+                        wide && (state?.routes.some((route) => route.name === "settings") ?? false),
+                      );
+                      if (wide) padPages.current = padPagesOnScreen(state);
+                      else phoneStack.current = phoneStackOnScreen(state);
+                    }}
+                    ref={navigation}
+                    theme={theme}
+                  >
+                    {wide ? (
+                      <PadShell
+                        activePlace={padPlace}
+                        besideThread={padBeside}
+                        onCloseBeside={closePadBeside}
+                        onOpenBeside={openPadBeside}
+                        onOpenPullRequest={openPadPullRequest}
+                        onOpenSettings={() => openPadSubpage("settings", {})}
+                        onOpenThread={openPadThread}
+                        onOpenTodos={() => openPadSubpage("todos")}
+                        onOpenActivity={() => openPadSubpage("activity")}
+                        onOpenArchived={() => openPadSubpage("archived")}
+                        onSelectPlace={selectPadPlace}
+                        openPullRequest={padPullRequest}
+                        openThread={padThread}
+                        settingsOpen={padSettingsOpen}
+                        width={width}
+                      />
+                    ) : (
+                      <PlacesShell navigation={navigation} />
+                    )}
+                  </NavigationContainer>
+                </ThreadSheetProvider>
               </NewThreadProvider>
             </ShareProvider>
           </OutboxProvider>

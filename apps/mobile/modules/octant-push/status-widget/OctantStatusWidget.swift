@@ -446,6 +446,7 @@ struct AgentActivityWidget: Widget {
 #if canImport(ActivityKit)
   @available(iOS 16.2, *)
   struct LiveStatusLine: View {
+    @Environment(\.dynamicTypeSize) private var textSize
     let row: LiveStatusRowProps
     let staleAt: String
     let now: Date
@@ -460,27 +461,31 @@ struct AgentActivityWidget: Widget {
         Image(systemName: statusSymbol(for: row.status, outOfDate: stale))
           .foregroundStyle(stale ? .orange : .secondary)
           .accessibilityHidden(true)
-        Text(label(stale: stale))
+        ViewThatFits(in: .horizontal) {
+          Text(label(stale: stale)).fixedSize()
+          Text(shortLabel(stale: stale))
+        }
           .fontWeight(.medium)
           .foregroundStyle(stale ? .orange : .primary)
           .layoutPriority(1)
-        if let title = row.title {
+        if let title = row.title, !textSize.isAccessibilitySize {
           Text(title)
             .foregroundStyle(.secondary)
+            .frame(minWidth: 48, alignment: .leading)
         }
         Spacer(minLength: 0)
-        if let progress {
+        if let progress, textSize < .accessibility3 {
           Text(progress)
             .monospacedDigit()
             .layoutPriority(1)
         }
-        if let timer {
+        if let timer, textSize < .accessibility3, textSize < .xxLarge || progress == nil {
           Text(timerInterval: timer, countsDown: false)
             .monospacedDigit()
             .multilineTextAlignment(.trailing)
             .frame(width: 56)
             .accessibilityLabel("Turn elapsed")
-        } else if progress == nil, let project = row.projectName {
+        } else if progress == nil, !textSize.isAccessibilitySize, let project = row.projectName {
           Text(project)
             .foregroundStyle(.secondary)
         }
@@ -488,6 +493,15 @@ struct AgentActivityWidget: Widget {
       .font(.caption)
       .lineLimit(1)
       .minimumScaleFactor(0.8)
+    }
+
+    private func shortLabel(stale: Bool) -> String {
+      if stale { return "Out of date" }
+      switch row.status {
+      case "approval-needed": return "Approval"
+      case "needs-input": return "Input"
+      default: return label(stale: stale)
+      }
     }
 
     private func label(stale: Bool) -> String {
@@ -507,7 +521,7 @@ struct AgentActivityWidget: Widget {
     let now: Date
 
     var body: some View {
-      let limit = textSize.isAccessibilitySize ? 2 : textSize >= .xxLarge ? 3 : 5
+      let limit = textSize >= .accessibility3 ? 1 : textSize.isAccessibilitySize ? 2 : textSize >= .xxLarge ? 3 : 5
       VStack(alignment: .leading, spacing: 4) {
         if activity.rows.isEmpty {
           Text("No active threads")
@@ -547,6 +561,7 @@ struct AgentActivityWidget: Widget {
               .minimumScaleFactor(0.8)
               .layoutPriority(1)
           }
+          .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
           LiveStatusRows(activity: activity, now: now)
         }
         .padding(12)

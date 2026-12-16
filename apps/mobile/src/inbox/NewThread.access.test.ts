@@ -39,6 +39,13 @@ vi.mock("../outbox/sealedFile", () => ({
 }));
 vi.mock("expo-local-authentication", () => ({}));
 vi.mock("expo-clipboard", () => ({ setStringAsync: vi.fn(async () => true) }));
+vi.mock("./useThreadViews", async (importOriginal) => {
+  const { useMobileThreads } = await import("./MobileThreadsContext");
+  return {
+    ...(await importOriginal<typeof import("./useThreadViews")>()),
+    useThreadViews: () => ({ focus: { rows: useMobileThreads().rows } }),
+  };
+});
 vi.mock("../outbox/OutboxContext", () => ({
   OutboxProvider: (props: { readonly children: unknown }) => props.children,
   useOutbox: () => ({ waitingFor: () => [] }),

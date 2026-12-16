@@ -123,7 +123,7 @@ it("keeps a pending Chat pick distinct from the host's settings when its sheet r
         kind: "selection" as const,
         id: "effort",
         displayName: "Reasoning",
-        values: ["low", "high"],
+        values: ["low", "high"] as const,
       },
     ],
   }));

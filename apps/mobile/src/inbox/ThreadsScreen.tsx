@@ -367,7 +367,8 @@ export function ThreadsScreen(props: {
                 onPress={props.onOpenActivity}
                 testID="mobile-threads-focus"
                 last
-/>):null}
+              />
+            ) : null}
             {props.onQuickOpen ? (
               <ListRow
                 icon="search"

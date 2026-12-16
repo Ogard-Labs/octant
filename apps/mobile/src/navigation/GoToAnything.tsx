@@ -165,9 +165,13 @@ export function GoToAnything(props: GoToAnythingProps) {
   const { colors } = useTheme();
   const { height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  const { projects:allProjects, hostLabel } = useMobileThreads();
- const {rows,restricted}=useThreadViews().focus;
- const projects=restricted ? allProjects.filter(p=>rows.some(row=>row.hostId===p.hostId && row.projectId===p.projectId)) : allProjects;
+  const { projects: allProjects, hostLabel } = useMobileThreads();
+  const { rows, restricted } = useThreadViews().focus;
+  const projects = useMemo(() => {
+    if (!restricted) return allProjects;
+    const allowed = new Set(rows.map((row) => JSON.stringify([row.hostId, row.projectId])));
+    return allProjects.filter((p) => allowed.has(JSON.stringify([p.hostId, p.projectId])));
+  }, [restricted, rows, allProjects]);
   const { setInboxHostFilter } = useMobileSession();
   const query = useContext(GoToQuery);
   const setQuery = useChangeGoToQuery();
@@ -218,7 +222,9 @@ export function GoToAnything(props: GoToAnythingProps) {
   const choose = (hit: GoToHit) => {
     pending.current = hit;
     close();
-    if (Platform.OS !== "ios") runPending();
+    // The re-mounted iOS modal can lose its dismissal event after a fold.
+    // Only opening another sheet needs to wait for it.
+    if (Platform.OS !== "ios" || hit.kind !== "action" || hit.action.id !== "new-thread") runPending();
   };
   const styles = useMemo(
     () =>

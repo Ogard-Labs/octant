@@ -816,6 +816,53 @@ describe("the phone's navigation", () => {
     expect(seen("thread")?.textContent).toBe("code");
   });
 
+  it.each([390, 669])(
+    "keeps a widget scoped to one computer and never widens a missing view at %i points",
+    async (width) => {
+      const previous = document.documentElement.clientWidth;
+      const paired: MobileRemoteTransport = {
+        hostId: studio,
+        authenticatedFetch: async ({ path }) => {
+          if (path === "/api/remote/auth/device") return pairedDevice(studio);
+          if (path !== SHELL_SETTINGS_PATH) return Response.json({});
+          return Response.json({
+            version: 4,
+            settings: {
+              ...defaultShellSettings(),
+              mobileThreadViews: {
+                filters: [{ id: laptop, name: "Release", mode: "code", projectIds: ["notes"] }],
+                hidden: { projects: [], activity: [] },
+              },
+            },
+          });
+        },
+      };
+      context.session = {
+        ...session,
+        transports: [paired, transport(laptop)],
+        hosts: session.hosts.map((h) => ({ ...h, keyId: "widgets" })),
+        health: session.hosts.map((h) => ({ hostId: h.hostId, kind: "ready" })),
+      };
+      context.rows = [
+        row("right", { projectId: "notes", live: "working" }),
+        row("wrong", { hostId: laptop, projectId: "notes", live: "working" }),
+        row("other", { projectId: "other", live: "working" }),
+      ];
+      try {
+        await resize(width);
+        await render({ pendingQuickAction: { viewId: studio + ":" + laptop } });
+        expect(seen("mobile-activity-working")?.textContent).toBe("1");
+        expect(seen("mobile-activity")?.textContent).toContain("right");
+        expect(seen("mobile-activity")?.textContent).not.toContain("wrong");
+        await render({ pendingQuickAction: { viewId: "collection:removed" } });
+        expect(seen("mobile-activity")?.textContent).toContain("View unavailable");
+        expect(seen("mobile-activity-working")).toBeUndefined();
+      } finally {
+        await resize(previous);
+      }
+    },
+  );
+
   it("opens activity from a grouped alert and drills into exactly one computer and status", async () => {
     context.session = {
       ...session,
