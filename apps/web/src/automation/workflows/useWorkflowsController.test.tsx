@@ -194,7 +194,7 @@ describe("useWorkflowsController", () => {
     expect(runIds(result.current.runs)).toEqual(["run-1", "run-2", "run-4"]);
   });
 
-  it("still shows a changed first page after a Show more met a page too large to show", async () => {
+  it("still shows a changed first page after a Show more met a page the host refused", async () => {
     const list = { ids: ["run-1", "run-2"] };
     const runs = vi.fn(async (input: { cursor?: string }) =>
       input.cursor === undefined
@@ -202,7 +202,7 @@ describe("useWorkflowsController", () => {
             list.ids.map((runId) => workflowRunSummaryFixture({ runId })),
             "cursor-1",
           )
-        : { status: "item-too-large" as const, item: "run-3", bytes: 9_000_000 },
+        : { status: "refused" as const, reason: "workflows-unavailable" },
     );
     const client = fakeClient({ runs: runs as never });
     const { result } = renderHook(() => useWorkflowsController({ client, projectId: PROJECT }));
@@ -216,6 +216,94 @@ describe("useWorkflowsController", () => {
     await waitFor(() => expect(runIds(result.current.runs)).toEqual(["run-0", "run-1"]));
     const state = result.current.runs;
     expect(state.status === "ready" && state.value.next).toBe("cursor-1");
+  });
+
+  it("reads past a run too large to show and says one was left out", async () => {
+    const runs = vi.fn(async (input: { cursor?: string }) => {
+      if (input.cursor === undefined) {
+        return page(
+          ["run-1", "run-2"].map((runId) => workflowRunSummaryFixture({ runId })),
+          "cursor-1",
+        );
+      }
+      if (input.cursor === "cursor-1") {
+        return {
+          status: "item-too-large" as const,
+          item: "run-3",
+          bytes: 9_000_000,
+          skip: "cursor-2",
+        };
+      }
+      return page([workflowRunSummaryFixture({ runId: "run-4" })]);
+    });
+    const client = fakeClient({ runs: runs as never });
+    const { result } = renderHook(() => useWorkflowsController({ client, projectId: PROJECT }));
+    await waitFor(() => expect(runIds(result.current.runs)).toEqual(["run-1", "run-2"]));
+    act(() => result.current.loadMoreRuns());
+    await waitFor(() => expect(result.current.loadingMoreRuns).toBe(false));
+
+    expect(runIds(result.current.runs)).toEqual(["run-1", "run-2", "run-4"]);
+    const state = result.current.runs;
+    expect(state.status === "ready" && state.value.next).toBeUndefined();
+    expect(result.current.loadMoreRunsFailure).toBeDefined();
+  });
+
+  it("clears a Show more failure once a later read reaches the runs it missed", async () => {
+    const list = { ids: ["run-1", "run-2", "run-3", "run-4"], size: 2 };
+    const runs = vi.fn(async (input: { cursor?: string }) => {
+      const from = input.cursor === undefined ? 0 : Number(input.cursor);
+      const items = list.ids
+        .slice(from, from + list.size)
+        .map((runId) => workflowRunSummaryFixture({ runId }));
+      return page(items, from + list.size < list.ids.length ? String(from + list.size) : undefined);
+    });
+    const sized = runs.getMockImplementation();
+    if (sized === undefined) throw new Error("the runs read has no implementation");
+    runs
+      .mockImplementationOnce(sized)
+      .mockRejectedValueOnce(new ScriptedWorkflowClientFailure("network", "lost"));
+    const client = fakeClient({ runs: runs as never });
+    const { result } = renderHook(() => useWorkflowsController({ client, projectId: PROJECT }));
+    await waitFor(() => expect(runIds(result.current.runs)).toEqual(["run-1", "run-2"]));
+    act(() => result.current.loadMoreRuns());
+    await waitFor(() => expect(result.current.loadMoreRunsFailure).toBeDefined());
+
+    act(() => result.current.refresh());
+    await waitFor(() => expect(runIds(result.current.runs)).toHaveLength(4));
+    await act(async () => undefined);
+    expect(result.current.loadMoreRunsFailure).toBeUndefined();
+
+    // The read that reached them answers the Show more, so its runs stay
+    // when the host cuts its pages at new places.
+    list.size = 3;
+    const before = runs.mock.calls.length;
+    act(() => result.current.refresh());
+    await waitFor(() => expect(runs.mock.calls.length).toBeGreaterThan(before));
+    await act(async () => undefined);
+    expect(runIds(result.current.runs)).toEqual(["run-1", "run-2", "run-3", "run-4"]);
+  });
+
+  it("clears a Show more failure once the list has no next page", async () => {
+    const list = { ids: ["run-1", "run-2", "run-3"] };
+    const paged = pagedRuns(list);
+    const runs = vi.fn(async (input: { cursor?: string }) =>
+      input.cursor !== undefined && list.ids.length > 2
+        ? { status: "refused" as const, reason: "workflows-unavailable" }
+        : paged(input),
+    );
+    const client = fakeClient({ runs: runs as never });
+    const { result } = renderHook(() => useWorkflowsController({ client, projectId: PROJECT }));
+    await waitFor(() => expect(runIds(result.current.runs)).toEqual(["run-1", "run-2"]));
+    act(() => result.current.loadMoreRuns());
+    await waitFor(() => expect(result.current.loadMoreRunsFailure).toBeDefined());
+
+    list.ids = ["run-1", "run-2"];
+    act(() => result.current.refresh());
+    await waitFor(() => {
+      const state = result.current.runs;
+      expect(state.status === "ready" && state.value.next).toBeUndefined();
+    });
+    expect(result.current.loadMoreRunsFailure).toBeUndefined();
   });
 
   it("keeps every run a Show more loaded when the host cuts its pages at new places", async () => {

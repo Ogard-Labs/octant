@@ -139,9 +139,11 @@ type FirstListRead<V, T> =
     }
   | { readonly status: "whole"; readonly load: WorkflowsLoad<V> };
 
-/** A later page the host would not give: too large to show, or refused. */
+/** A later page the host would not give: refused, or one item too large to show. */
 interface ListStop {
   readonly stopped: string;
+  /** Set when one item was too large: the cursor past it, undefined when it was the last. */
+  readonly past?: { readonly next: string | undefined };
 }
 
 /** How one paged list is read from the host. */
@@ -169,7 +171,8 @@ interface ListRead<V> {
  * overlap, so an item seen twice counts once; a cursor that comes back round
  * ends the list rather than looping. A later page the host will not give ends
  * the read there: the pages before it are still fresh, so they are shown with
- * that page's cursor as the next one.
+ * that page's cursor as the next one. An item too large to show is left out and
+ * the read goes on past it, since asking for that page again cannot succeed.
  */
 async function readList<V, T>(
   source: ListSource<V, T>,
@@ -191,7 +194,9 @@ async function readList<V, T>(
     const page = await source.more(next, signal);
     if ("stopped" in page) {
       stopped = page.stopped;
-      break;
+      if (page.past === undefined) break;
+      next = page.past.next;
+      continue;
     }
     const seen = new Set(items.map(source.itemKey));
     items = [...items, ...page.items.filter((item) => !seen.has(source.itemKey(item)))];
@@ -211,12 +216,18 @@ function notReadMessage(load: WorkflowsLoad<unknown>): string | undefined {
   return undefined;
 }
 
-const TOO_LARGE_PAGE = "The next page holds an item too large to show here.";
+const LEFT_OUT = "One item is too large to show here and is left out.";
 const PAGE_NOT_READ = "The next page could not be read.";
 
 /** What a later page the host would not give says to the person. */
-function stopOf(answer: ScriptedWorkflowRouteRefusal | { readonly status: string }): ListStop {
-  if (answer.status === "item-too-large") return { stopped: TOO_LARGE_PAGE };
+function stopOf(
+  answer:
+    | ScriptedWorkflowRouteRefusal
+    | { readonly status: string; readonly skip?: string | undefined },
+): ListStop {
+  if (answer.status === "item-too-large" && !("reason" in answer)) {
+    return { stopped: LEFT_OUT, past: { next: answer.skip } };
+  }
   if ("reason" in answer) return { stopped: answer.message ?? answer.reason };
   return { stopped: PAGE_NOT_READ };
 }
@@ -227,7 +238,10 @@ interface ListReader<V> {
   /** True while a read of this list is in flight. */
   readonly reading: boolean;
   readonly loadingMore: boolean;
-  /** Why the last Load more could not read further, until the next one or a new key. */
+  /**
+   * Why the last Load more could not read further, until the next one, a new
+   * key, or a later read that reads past where it failed or finds no next page.
+   */
   readonly moreFailure: string | undefined;
   readonly loadMore: () => void;
   readonly reread: () => void;
@@ -260,9 +274,12 @@ function useListReader<V, T>(input: {
   const [moreFor, setMoreFor] = useState<string | undefined>(undefined);
   const moreForRef = useRef(moreFor);
   moreForRef.current = moreFor;
+  // `asked` is the width the failed Load more asked for.
   const [moreFailure, setMoreFailure] = useState<
-    { readonly key: string; readonly message: string } | undefined
+    { readonly key: string; readonly message: string; readonly asked: number } | undefined
   >(undefined);
+  const moreFailureRef = useRef(moreFailure);
+  moreFailureRef.current = moreFailure;
   const [reads, setReads] = useState(0);
   const [reading, setReading] = useState(true);
 
@@ -293,9 +310,20 @@ function useListReader<V, T>(input: {
       )
       .then((read) => {
         if (abort.signal.aborted) return;
-        // The first read to settle after a Load more is the one that answers it.
-        const answersMore = moreForRef.current === key;
         if (read !== undefined) {
+          // The first read to settle after a Load more is the one that answers
+          // it. So is a later read that gets past where a failed Load more
+          // stopped, without stopping itself: the person's rows are in it now.
+          const asked = width.current.count;
+          const failure = moreFailureRef.current;
+          const getsPastFailure =
+            failure?.key === key &&
+            read.load.status === "ready" &&
+            read.stopped === undefined &&
+            read.reached !== undefined &&
+            (read.reached >= failure.asked ||
+              sourceRef.current.pageOf(read.load.value)?.next === undefined);
+          const answersMore = moreForRef.current === key || getsPastFailure;
           setShown((previous) => ({
             key,
             load: keepOr(previous?.key === key ? previous.load : undefined, read.load),
@@ -309,7 +337,9 @@ function useListReader<V, T>(input: {
             width.current = { key, count: Math.max(width.current.count, read.reached) };
           }
           const missed = read.stopped ?? notReadMessage(read.load);
-          if (answersMore && missed !== undefined) setMoreFailure({ key, message: missed });
+          if (answersMore) {
+            setMoreFailure(missed === undefined ? undefined : { key, message: missed, asked });
+          }
         }
         setMoreFor(undefined);
         setReading(false);

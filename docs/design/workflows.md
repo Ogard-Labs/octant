@@ -1197,10 +1197,13 @@ workflow client over `/api/workflows`.
   replaces the list with what it read. Load more widens what that reader reads
   to every item the Load more reached, a new Project, filter or run starts it
   over at the first page, and a newer read cancels the one in flight, so only
-  the newest answer is shown. A later page the host will not give (too large or
-  refused) ends a read there: the pages before it are shown, Show more stays to
-  try again, later reads stop before that page, and a Show more that met it says
-  why under the list. The next poll waits until the current read has finished. A run reads from its
+  the newest answer is shown. A later page the host refuses ends a read there:
+  the pages before it are shown, Show more stays to try again, and later reads
+  stop before that page. An item too large to show is left out and the read
+  goes on from the `skip` cursor past it. A Show more that met either says why
+  under the list, until a later read gets past that point without one or the
+  list has no next page; that read then counts as the Show more's answer. The
+  next poll waits until the current read has finished. A run reads from its
   status, overlay and pause: Revoked and Suspended come from the overlay, a
   pause reads as Paused with its reason, and a running run says what it waits
   on. A `turn` wait reads Waiting for you only when the window's pending
