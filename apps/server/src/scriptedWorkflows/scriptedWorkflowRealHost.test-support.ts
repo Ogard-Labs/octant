@@ -486,15 +486,21 @@ export class RealWorkflowHost {
       const quiescing = driver;
       // The service needs the definitions service, which is built only once the
       // host is running, so the server's tool source reads it on its first call.
+      // It also needs the real fact sources, so a host on the fake policy offers
+      // no tool, as a host with the engine detached would.
       const toolService = () => this.toolService.service;
       return {
-        tools: {
-          get service() {
-            return toolService();
-          },
-          switchedOn: () => base.on,
-          platformSupported: () => true,
-        },
+        ...(this.realPolicy
+          ? {
+              tools: {
+                get service() {
+                  return toolService();
+                },
+                switchedOn: () => base.on,
+                platformSupported: () => true,
+              },
+            }
+          : {}),
         stop: unsubscribe,
         quiesce: (scope: ScriptedWorkflowErasureScope) => quiescing.quiesce(scope),
         recover: async () => {
