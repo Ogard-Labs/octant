@@ -23,7 +23,12 @@ import { createPhase1RuntimeRegistries } from "./runtimeRegistry";
 import { OCTANT_LOCAL_ACTOR_ID, ShellService } from "../shellService";
 import { applyMigrations, MIGRATIONS, type Migration } from "./migrations";
 import { openSqlite, type SqliteConnection } from "./sqlitePort";
-import { Persistence, PersistenceStartupFailed, makePersistenceLive } from "./persistenceService";
+import {
+  Persistence,
+  PersistenceStartupFailed,
+  makePersistenceLive,
+  type PersistenceService,
+} from "./persistenceService";
 import { SHELL_SETTINGS_AGGREGATE_ID } from "./shellProjection";
 import { verifyStoreBackup } from "./storeBackup";
 import { decodePersistedShellSettings } from "./shellPersistenceSchema";
@@ -249,6 +254,188 @@ describe("PersistenceLive", () => {
     // integrity check, while a diagnostic asking for a fresh answer gets one.
     expect(counts.afterGates).toBe(counts.afterStartup);
     expect(counts.afterFresh).toBe(counts.afterStartup + 1);
+  });
+
+  it("a fresh status, host diagnostics and a verified backup carry on when the search views cannot flush", async () => {
+    const directory = temporaryDirectory();
+    let refusing = false;
+    const outcome = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const persistence = yield* Persistence;
+          refusing = true;
+          persistence.journal.append({
+            aggregate: { aggregateType: "thread-message-steering", aggregateId: randomUUID() },
+            expectedVersion: 0,
+            events: [
+              {
+                eventId: randomUUID(),
+                eventName: "thread.message-steered@1",
+                eventVersion: 1,
+                correlationId: randomUUID(),
+                actor: { kind: "system", actorId: randomUUID() },
+                occurredAt: now,
+                payload: {
+                  kind: "thread-message-steered",
+                  mode: "code",
+                  threadId: randomUUID(),
+                  turnKey: randomUUID(),
+                  messageId: randomUUID(),
+                  body: "not searchable yet",
+                  steeredAt: now,
+                },
+              },
+            ],
+          });
+          const fresh = persistence.status({ fresh: true });
+          const inspected = yield* Effect.promise(() => persistence.inspectStatus());
+          const backup = yield* Effect.promise(() => persistence.createVerifiedBackup("manual"));
+          refusing = false;
+          return { fresh, inspected, backup };
+        }).pipe(
+          Effect.provide(
+            makePersistenceLive({
+              dataDirectory: directory,
+              clock: () => now,
+              openConnection: (path) => {
+                const connection = openSqlite(path);
+                return {
+                  ...connection,
+                  exec: (sql) => {
+                    if (refusing && sql.startsWith("SAVEPOINT octant_batched_view")) {
+                      throw Object.assign(new Error("disk I/O error"), { code: "SQLITE_IOERR" });
+                    }
+                    connection.exec(sql);
+                  },
+                };
+              },
+            }),
+          ),
+        ),
+      ),
+    );
+    // The lag shows as pending views; the next start's catch-up applies it.
+    expect(outcome.fresh.pendingDerivedViews).toContain("thread-search");
+    expect(outcome.inspected.pendingDerivedViews).toContain("thread-search");
+    expect(outcome.backup.journalHead).toBeGreaterThan(0);
+  });
+
+  /** Appends one steered message, which the batched thread-search view applies. */
+  const steer = (persistence: PersistenceService, body: string) =>
+    persistence.journal.append({
+      aggregate: { aggregateType: "thread-message-steering", aggregateId: randomUUID() },
+      expectedVersion: 0,
+      events: [
+        {
+          eventId: randomUUID(),
+          eventName: "thread.message-steered@1",
+          eventVersion: 1,
+          correlationId: randomUUID(),
+          actor: { kind: "system", actorId: randomUUID() },
+          occurredAt: now,
+          payload: {
+            kind: "thread-message-steered",
+            mode: "code",
+            threadId: randomUUID(),
+            turnKey: randomUUID(),
+            messageId: randomUUID(),
+            body,
+            steeredAt: now,
+          },
+        },
+      ],
+    });
+
+  it("a fresh status and a verified backup apply a long search backlog a chunk at a time, letting the event loop turn between chunks", async () => {
+    const directory = temporaryDirectory();
+    const outcome = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const persistence = yield* Persistence;
+          const queueBacklog = () => {
+            for (let index = 0; index < 200; index += 1) steer(persistence, `steered ${index}`);
+          };
+          // Records, on every turn of the event loop, how many events the
+          // search views still wait for while the status or backup runs.
+          const pendingOnEachTurn = async (body: () => Promise<unknown>) => {
+            const seen: Array<number> = [];
+            let watching = true;
+            const look = () => {
+              seen.push(persistence.journal.derivedViewLag().pendingEvents);
+              if (watching) setImmediate(look);
+            };
+            setImmediate(look);
+            await body();
+            watching = false;
+            return { seen, after: persistence.journal.derivedViewLag().pendingEvents };
+          };
+          queueBacklog();
+          const status = yield* Effect.promise(() =>
+            pendingOnEachTurn(() => persistence.inspectStatus()),
+          );
+          queueBacklog();
+          const backup = yield* Effect.promise(() =>
+            pendingOnEachTurn(() => persistence.createVerifiedBackup("manual")),
+          );
+          return { status, backup };
+        }).pipe(
+          Effect.provide(makePersistenceLive({ dataDirectory: directory, clock: () => now })),
+        ),
+      ),
+    );
+    // The loop turned while events still waited, and each finished with none.
+    expect(outcome.status.seen.some((pending) => pending > 0)).toBe(true);
+    expect(outcome.status.after).toBe(0);
+    expect(outcome.backup.seen.some((pending) => pending > 0)).toBe(true);
+    expect(outcome.backup.after).toBe(0);
+  });
+
+  it("an append while a fresh status applies a backlog starts no second flush beside it", async () => {
+    const directory = temporaryDirectory();
+    const outcome = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const persistence = yield* Persistence;
+          // Plain promises from here, so nothing turns the loop before the status starts.
+          return yield* Effect.promise(async () => {
+            const seen: Array<number> = [];
+            let watching = true;
+            const look = () => {
+              seen.push(persistence.journal.derivedViewLag().pendingEvents);
+              if (seen.length === 1) steer(persistence, "steered while the status applies");
+              if (watching) setImmediate(look);
+            };
+            // Held still while the backlog queues, so no append of it is overdue
+            // on a slow machine and starts the chunks before the status does.
+            const realNow = Date.now.bind(Date);
+            const clock = vi.spyOn(Date, "now").mockReturnValue(realNow());
+            try {
+              for (let index = 0; index < 200; index += 1) steer(persistence, `steered ${index}`);
+              // The first look's append finds the backlog overdue, as an append
+              // during a long apply would, so its commit would start the timer's chunks.
+              clock.mockImplementation(() => realNow() + 1_000);
+              setImmediate(look);
+              await persistence.inspectStatus();
+            } finally {
+              watching = false;
+              clock.mockRestore();
+            }
+            return { seen, after: persistence.journal.derivedViewLag().pendingEvents };
+          });
+        }).pipe(
+          Effect.provide(makePersistenceLive({ dataDirectory: directory, clock: () => now })),
+        ),
+      ),
+    );
+    // Between two turns of the loop the views applied one chunk of at most 32
+    // events (the first look appended one more); two flushes side by side
+    // applied twice that.
+    const applied = outcome.seen
+      .slice(1)
+      .map((pending, turn) => (outcome.seen[turn] ?? 0) + (turn === 0 ? 1 : 0) - pending);
+    expect(applied.length).toBeGreaterThan(1);
+    expect(Math.max(...applied)).toBeLessThanOrEqual(32);
+    expect(outcome.after).toBe(0);
   });
 
   it("migrates and catches up projections before reporting ready", async () => {

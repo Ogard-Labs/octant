@@ -406,6 +406,61 @@ describe("search across modes", () => {
     }
   });
 
+  it("a rebuild produces the same search rows as batched flushes", () => {
+    const store = openStore();
+    try {
+      store.thread(ids.thread, "Batched", now);
+      const capped = Array.from({ length: 260 }, (_, index) => `part ${index} `);
+      store.turn(ids.thread, operation(1), "a long deploy reply", capped);
+      const visible = [code(ids.thread)];
+      // One flush in the middle, so the bursts land in more than one batch;
+      // it holds more of the turn's bursts than the 256 the index keeps.
+      expect(searchThreads(store.connection, "deploy", visible, 50).matches).not.toEqual([]);
+      store.turn(ids.thread, operation(2), "second deploy step", ["deploy reply two"]);
+      store.terminal(ids.thread, operation(2), 3, "compiling...");
+      store.terminal(ids.thread, operation(2), 4, "edited output", true);
+      store.rewind(ids.thread, operation(3), operation(2), "conversation");
+      store.chatTurn(ids.otherThread, operation(4), "chat about deploy");
+      store.chatDeleted(ids.otherThread, 2);
+      // Two turns stream at once into one flush; each burst is led in by the
+      // end of its own turn's burst before it.
+      store.turn(ids.thread, operation(5), "first interleaved", []);
+      store.turn(ids.thread, operation(6), "second interleaved", []);
+      for (let part = 1; part <= 6; part += 1) {
+        store.burst(ids.thread, operation(5), part, `first ${part} deploy `);
+        store.burst(ids.thread, operation(6), part, `second ${part} deploy `);
+      }
+      // SQLite's substr from the end counts only the text before a NUL, so a
+      // burst holding one leads the next in with what comes before it.
+      store.turn(ids.thread, operation(7), "nul deploy", [
+        `${"a".repeat(100)}\0${"b".repeat(10)}`,
+        "after the nul deploy",
+      ]);
+      expect(searchThreads(store.connection, "deploy", visible, 50).matches).not.toEqual([]);
+      const rows = () =>
+        [
+          "SELECT * FROM thread_search_document ORDER BY doc_key",
+          "SELECT * FROM thread_search_part ORDER BY 1, 2",
+          "SELECT * FROM code_transcript_search_projection ORDER BY operation_id, content_role",
+          "SELECT * FROM code_transcript_reply_part_projection ORDER BY operation_id, sequence",
+        ].map((sql) => store.connection.prepare(sql).all());
+      const batched = rows();
+      for (const name of ["thread-search", "code-transcript-search"]) {
+        const projection = store.registries.projections.get(name);
+        if (projection === undefined) throw new Error(`${name} must be registered`);
+        rebuildProjection({
+          connection: store.connection,
+          journal: store.journal,
+          projection,
+          clock: () => now,
+        });
+      }
+      expect(rows()).toEqual(batched);
+    } finally {
+      store.connection.close();
+    }
+  });
+
   it("indexes a persisted legacy Code thread missing outcomeKind and preserves its Canvas across rewinds", () => {
     const store = openStore();
     try {
@@ -602,13 +657,15 @@ function openStore() {
         sessionId: ids.session,
         prompt: evidence.put(prompt),
       });
-      reply.forEach((part, index) =>
-        frame(threadId, operationId, index + 2, {
-          kind: "provider-content",
-          channel: "message",
-          content: evidence.put(part),
-        }),
-      );
+      reply.forEach((part, index) => this.burst(threadId, operationId, index + 1, part));
+    },
+    /** The reply's `part`-th streamed burst (counted from 1), as one journal append. */
+    burst(threadId: string, operationId: string, part: number, text: string) {
+      frame(threadId, operationId, part + 1, {
+        kind: "provider-content",
+        channel: "message",
+        content: evidence.put(text),
+      });
     },
     rewind(
       threadId: string,
@@ -747,6 +804,18 @@ function openStore() {
               byteLength: prompt.length,
             });
           },
+        },
+      );
+    },
+    chatDeleted(threadId: string, expectedVersion: number) {
+      append(
+        { aggregateType: "chat-thread", aggregateId: threadId },
+        expectedVersion,
+        "chat.deleted@1",
+        {
+          kind: "deleted",
+          threadId,
+          deletedAt: now,
         },
       );
     },

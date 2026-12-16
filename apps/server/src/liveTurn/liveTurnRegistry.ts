@@ -74,6 +74,11 @@ export interface LiveTurnRegistryOptions {
   readonly onChanged?: (topic: MachineChangeTopic) => void;
   /** How long changes to one topic are held back and merged into a single notice. */
   readonly coalesceMs?: number;
+  /**
+   * Told on the tick after a turn ends, in any mode, so the batched search
+   * views apply its last reply text without waiting for their timer.
+   */
+  readonly onTurnEnded?: () => void;
 }
 
 const DEFAULT_COALESCE_MS = 250;
@@ -157,6 +162,7 @@ export class LiveTurnRegistry {
   >();
   readonly #turns = new Map<string, LiveTurn>();
   readonly #onChanged: ((topic: MachineChangeTopic) => void) | undefined;
+  readonly #onTurnEnded: (() => void) | undefined;
   readonly #coalesceMs: number;
   readonly #pending = new Map<MachineChangeTopic, ReturnType<typeof setTimeout>>();
   readonly #progressListeners = new Set<() => void>();
@@ -170,6 +176,7 @@ export class LiveTurnRegistry {
 
   constructor(options: LiveTurnRegistryOptions = {}) {
     this.#onChanged = options.onChanged;
+    this.#onTurnEnded = options.onTurnEnded;
     this.#coalesceMs = options.coalesceMs ?? DEFAULT_COALESCE_MS;
   }
 
@@ -280,6 +287,8 @@ export class LiveTurnRegistry {
         this.#turns.delete(threadId);
         if (outcome !== "completed") this.forgetQuestions(threadId);
         this.#changed(topic);
+        const onTurnEnded = this.#onTurnEnded;
+        if (onTurnEnded !== undefined) setImmediate(onTurnEnded);
       },
     };
   }

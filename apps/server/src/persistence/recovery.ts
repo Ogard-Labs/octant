@@ -30,8 +30,17 @@ export interface DatabaseStatus {
    * instead, and db:rebuild repairs it.
    */
   readonly state: DatabaseRecoveryState;
-  /** Derived views that are quarantined or lagging, present only when any are. */
+  /**
+   * Derived views that are quarantined, or lag although they apply inside the
+   * append, present only when any are. db:rebuild repairs them.
+   */
   readonly heldDerivedViews?: ReadonlyArray<string>;
+  /**
+   * Batched derived views that lag without a quarantine row: events committed
+   * before a crash the views had not flushed yet. The next start's catch-up
+   * applies them; they need no rebuild.
+   */
+  readonly pendingDerivedViews?: ReadonlyArray<string>;
   readonly recoveryReason?: "journal-incompatible";
 }
 
@@ -297,6 +306,12 @@ function inspectDatabase(input: RecoveryInput): {
       .filter((projection) => projection.derived === true)
       .map((projection) => projection.name),
   );
+  const batchedNames = new Set(
+    input.projections
+      .all()
+      .filter((projection) => projection.batched === true)
+      .map((projection) => projection.name),
+  );
   let quarantineCount = 0;
   let authoritativeQuarantineCount = 0;
   const quarantinedDerived = new Set<string>();
@@ -332,10 +347,19 @@ function inspectDatabase(input: RecoveryInput): {
   const lagging = projections.some(
     (projection) => projection.lag > 0 && !derivedNames.has(projection.name),
   );
+  const pendingDerivedViews = projections
+    .filter(
+      (projection) =>
+        batchedNames.has(projection.name) &&
+        projection.lag > 0 &&
+        !quarantinedDerived.has(projection.name),
+    )
+    .map((projection) => projection.name);
   const heldDerivedViews = projections
     .filter(
       (projection) =>
         derivedNames.has(projection.name) &&
+        !pendingDerivedViews.includes(projection.name) &&
         (projection.lag > 0 || quarantinedDerived.has(projection.name)),
     )
     .map((projection) => projection.name);
@@ -354,6 +378,7 @@ function inspectDatabase(input: RecoveryInput): {
         lagging,
       }),
       ...(heldDerivedViews.length === 0 ? {} : { heldDerivedViews }),
+      ...(pendingDerivedViews.length === 0 ? {} : { pendingDerivedViews }),
       ...(compatibility.compatible ? {} : { recoveryReason: "journal-incompatible" as const }),
     },
     issues,

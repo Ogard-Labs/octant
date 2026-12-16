@@ -71,7 +71,7 @@ import { GeneratedImageStore } from "../image/generatedImageStore";
 import { WorkAttachmentStore } from "../work/workAttachmentStore";
 import { purgeThreadContent, writeChatContent } from "./chatProjection";
 import { readThreadToolCallRecords, writeThreadToolCallPart } from "./threadToolCallRecordStore";
-import { Journal } from "./journal";
+import { flushDerivedViews, Journal } from "./journal";
 import { applyMigrations, MIGRATIONS } from "./migrations";
 import { createPhase1RuntimeRegistries } from "./runtimeRegistry";
 import { recordAgentRunTurnUsage } from "../agentRun/agentRunUsageLedger";
@@ -894,6 +894,8 @@ describe("thread purge sweep", () => {
       scanHost(harness.connection, harness.directory, needles)
         .filter((hit) => !isSqliteStoreFile(hit.where))
         .map(formatHit);
+    // The search views first, so the scan sees the rows they will hold.
+    flushDerivedViews(harness.connection);
     const before = rowsAndFiles();
 
     for (const mode of ["chat", "code"] as const) {

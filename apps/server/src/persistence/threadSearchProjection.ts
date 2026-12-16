@@ -31,7 +31,14 @@ import {
   THREAD_MESSAGE_STEERED,
   THREAD_MESSAGE_STEERING_AGGREGATE_TYPE,
 } from "../messageQueue/threadMessageSteeredRecord";
+import {
+  applyInBurstRuns,
+  type CodeReplyBurst,
+  insertRowsInOrder,
+  readBurstTexts,
+} from "./batchedReplyBursts";
 import { readActiveChatTurnIds, readChatContent } from "./chatProjection";
+import { flushDerivedViews } from "./journal";
 import type { Projection } from "./projection";
 import type { SqliteConnection, SqliteStatement } from "./sqlitePort";
 import { clipSearchSnippet, escapeLikePattern, parseSearchTerms } from "./transcriptSearchText";
@@ -60,6 +67,13 @@ export const MAX_THREAD_SEARCH_TERMINAL_PIECES = 64;
  * the same amount however long the reply has grown.
  */
 const STREAM_LEAD_IN = 96;
+/** Code frames this view writes rows for besides reply bursts. */
+const WRITES_FOR: ReadonlySet<string> = new Set([
+  "conversation-turn-started",
+  "operation-result",
+  "terminal-output",
+  "tool-activity",
+]);
 
 const decodeWorkThreadCreated = Schema.decodeUnknownSync(WorkThreadCreated);
 const decodeWorkThreadUpdated = Schema.decodeUnknownSync(WorkThreadUpdated);
@@ -94,6 +108,9 @@ interface Statements {
   readonly turnKeysOf: SqliteStatement;
   readonly codeTurnStart: SqliteStatement;
   readonly codeTurnsFrom: SqliteStatement;
+  readonly documentsAmong: SqliteStatement;
+  readonly streamCounts: SqliteStatement;
+  readonly streamTails: SqliteStatement;
 }
 
 /**
@@ -114,12 +131,15 @@ interface Statements {
  * threads each mode lists for the caller.
  *
  * Derived: only search reads it, so a failing apply holds this view back
- * instead of rolling back the write that journaled the event.
+ * instead of rolling back the write that journaled the event. It is applied
+ * in batches after the append commits, so the full-text index updates once a
+ * batch instead of inside streamed appends; `searchThreads` flushes first.
  */
 export class ThreadSearchProjection implements Projection {
   readonly name = "thread-search";
   readonly dependencies: ReadonlyArray<string> = ["aggregate-heads", "chat"];
   readonly derived = true as const;
+  readonly batched = true as const;
   readonly aggregateTypes: ReadonlyArray<string> = [
     "chat-thread",
     "work-thread",
@@ -149,6 +169,20 @@ export class ThreadSearchProjection implements Projection {
       if (Schema.isSchemaError(error)) return;
       throw error;
     }
+  }
+
+  /**
+   * A flush's events, with each run of Code reply bursts written as one
+   * INSERT of pieces, whatever its length. The rows are the ones `apply`
+   * writes one burst at a time, lead-ins and the 256-piece cap included.
+   */
+  applyBatch(connection: SqliteConnection, events: ReadonlyArray<EventEnvelope>): void {
+    applyInBurstRuns(
+      events,
+      WRITES_FOR,
+      (bursts) => writeCodeReplyBursts(connection, this.#statementsFor(connection), bursts),
+      (event) => this.apply(connection, event),
+    );
   }
 
   #apply(connection: SqliteConnection, event: EventEnvelope): void {
@@ -440,6 +474,28 @@ export class ThreadSearchProjection implements Projection {
         ORDER BY start_sequence ASC, doc_id ASC
         LIMIT 1
       `),
+      documentsAmong: connection.prepare(`
+        SELECT doc_key FROM thread_search_document
+        WHERE doc_key IN (SELECT value FROM json_each(?))
+      `),
+      streamCounts: connection.prepare(`
+        SELECT stream_key, count(*) AS pieces FROM thread_search_document
+        WHERE stream_key IN (SELECT value FROM json_each(?))
+        GROUP BY stream_key
+      `),
+      // Each stream's newest piece, as `streamTail` picks it.
+      streamTails: connection.prepare(`
+        SELECT piece.stream_key, piece.start_sequence,
+               substr(piece.body, -${STREAM_LEAD_IN}) AS tail
+        FROM thread_search_document AS piece
+        WHERE piece.stream_key IN (SELECT value FROM json_each(?))
+          AND piece.doc_id = (
+            SELECT newest.doc_id FROM thread_search_document AS newest
+            WHERE newest.stream_key = piece.stream_key
+            ORDER BY newest.start_sequence DESC, newest.doc_id DESC
+            LIMIT 1
+          )
+      `),
       deleteDocument: connection.prepare(`DELETE FROM thread_search_document WHERE doc_key = ?`),
       deleteStream: connection.prepare(`DELETE FROM thread_search_document WHERE stream_key = ?`),
       deleteThread: connection.prepare(
@@ -562,6 +618,106 @@ function applyCodeFrame(
     );
     return;
   }
+}
+
+/**
+ * A run of Code reply bursts, as `applyCodeFrame` and `appendStream` write
+ * them one at a time: the turn's prompt must be indexed, a burst with no text
+ * or already indexed adds nothing, a reply stops at 256 pieces, and each piece
+ * is led in by the last characters of its stream's newest piece. The reads
+ * are made once for the run and the pieces inserted in journal order.
+ */
+function writeCodeReplyBursts(
+  connection: SqliteConnection,
+  statements: Statements,
+  bursts: ReadonlyArray<CodeReplyBurst>,
+): void {
+  const textOf = readBurstTexts(connection, bursts);
+  const planned = bursts.map((burst) => {
+    const at = {
+      mode: "code",
+      threadId: burst.threadId,
+      turnKey: burst.operationId,
+      anchorId: burst.operationId,
+    } as const;
+    const streamKey = `${documentKey({ ...at, field: "reply" })}:reply`;
+    return {
+      burst,
+      at,
+      promptKey: documentKey({ ...at, field: "prompt" }),
+      streamKey,
+      docKey: `${streamKey}:seq:${burst.sequence}`,
+    };
+  });
+  const indexed = new Set(
+    (
+      statements.documentsAmong.all(
+        JSON.stringify([
+          ...planned.map((piece) => piece.promptKey),
+          ...planned.map((piece) => piece.docKey),
+        ]),
+      ) as ReadonlyArray<{ readonly doc_key: string }>
+    ).map((row) => row.doc_key),
+  );
+  const streamKeys = JSON.stringify([...new Set(planned.map((piece) => piece.streamKey))]);
+  const counts = new Map(
+    (
+      statements.streamCounts.all(streamKeys) as ReadonlyArray<{
+        readonly stream_key: string;
+        readonly pieces: number;
+      }>
+    ).map((row) => [row.stream_key, row.pieces]),
+  );
+  const newest = new Map(
+    (
+      statements.streamTails.all(streamKeys) as ReadonlyArray<{
+        readonly stream_key: string;
+        readonly start_sequence: number;
+        readonly tail: string;
+      }>
+    ).map((row) => [row.stream_key, { sequence: row.start_sequence, tail: row.tail }]),
+  );
+  const rows: Array<ReadonlyArray<unknown>> = [];
+  for (const { burst, at, promptKey, streamKey, docKey } of planned) {
+    if (!indexed.has(promptKey)) continue;
+    const text = textOf(burst);
+    if (text.length === 0 || indexed.has(docKey)) continue;
+    const pieces = counts.get(streamKey) ?? 0;
+    if (pieces >= MAX_CODE_CONVERSATION_ASSISTANT_PARTS) continue;
+    const previous = newest.get(streamKey);
+    const body = (previous?.tail ?? "") + text;
+    rows.push([
+      docKey,
+      at.mode,
+      at.threadId,
+      at.turnKey,
+      at.anchorId,
+      "reply",
+      streamKey,
+      burst.sequence,
+      body,
+    ]);
+    indexed.add(docKey);
+    counts.set(streamKey, pieces + 1);
+    // A later piece is newer. The tail is what `substr(body, -96)` returns:
+    // SQLite counts characters, not UTF-16 units, and counts a negative start
+    // from the first NUL, so the text after one never leads a piece in.
+    if (previous === undefined || burst.sequence >= previous.sequence) {
+      newest.set(streamKey, {
+        sequence: burst.sequence,
+        tail: Array.from(body.split("\0", 1)[0] ?? "")
+          .slice(-STREAM_LEAD_IN)
+          .join(""),
+      });
+    }
+  }
+  if (rows.length === 0) return;
+  insertRowsInOrder(
+    connection,
+    "thread_search_document (doc_key, mode, thread_id, turn_key, anchor_id, field, stream_key, start_sequence, body)",
+    9,
+    rows,
+  );
 }
 
 /** Writes one event's changes; every document change goes through here. */
@@ -921,6 +1077,7 @@ export function searchThreads(
   if (terms.length === 0 || limit <= 0 || visible.length === 0) {
     return { matches: [], truncated: false };
   }
+  flushDerivedViews(connection);
   const parameters: Array<string | number> = [
     JSON.stringify(visible.map((thread) => [thread.mode, thread.threadId, thread.updatedAt])),
   ];

@@ -34,6 +34,13 @@ export interface HostHealthRecorderOptions {
    * on a loaded runner and would land in the shared tally.
    */
   readonly slowStatementWindow?: () => SlowStatementCounters;
+  /** How far the batched derived views lag now; absent leaves the figures out. */
+  readonly derivedViewLag?: () => {
+    readonly pendingEvents: number;
+    readonly oldestPendingMs: number;
+    readonly consecutiveFailures: number;
+    readonly lastFlushAt?: string;
+  };
   /** Stall milliseconds by cause since the previous sample; defaults to the host's own. */
   readonly stallWindow?: () => StallWindow;
   readonly clock?: () => string;
@@ -96,6 +103,7 @@ export class HostHealthRecorder {
       )();
       const stall = (this.#options.stallWindow ?? (() => stallAttribution.takeWindow()))();
       const databaseBytes = this.#options.databaseBytes?.();
+      const viewLag = this.#options.derivedViewLag?.();
       const sample = decodeHostHealthSample({
         sampledAt,
         windowMs: Math.max(1, Math.round(sampledMs - this.#lastSampleMs)),
@@ -111,6 +119,16 @@ export class HostHealthRecorder {
         stallProjectionMs: stall.projectionMs,
         stallGcMs: stall.gcMs,
         stallUnattributedMs: stall.unattributedMs,
+        ...(viewLag === undefined
+          ? {}
+          : {
+              derivedViewPendingEvents: viewLag.pendingEvents,
+              derivedViewOldestPendingMs: Math.round(viewLag.oldestPendingMs),
+              derivedViewFlushFailures: viewLag.consecutiveFailures,
+              ...(viewLag.lastFlushAt === undefined
+                ? {}
+                : { derivedViewLastFlushAt: viewLag.lastFlushAt }),
+            }),
         latency: this.#options.latencyWindow().map((window) => ({
           key: window.key,
           count: window.count,

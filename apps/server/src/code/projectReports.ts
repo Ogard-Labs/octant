@@ -6,6 +6,8 @@ import {
   type CodeProjectReportPage,
   type ProjectId,
 } from "@octant/contracts";
+import { codeTranscriptText } from "../persistence/codeTranscriptSearchProjection";
+import { flushDerivedViews } from "../persistence/journal";
 import type { SqliteConnection } from "../persistence/sqlitePort";
 
 const decodeReportActivity = Schema.decodeUnknownSync(
@@ -34,7 +36,7 @@ const reportSource = `
     json_extract(worker.thread_json, '$.title') AS title,
     turn.runtime_work_id AS operationId, turn.state, turn.updated_at AS updatedAt,
     max(turn.last_sequence, coalesce(reply.last_sequence, 0), coalesce(rec.sequence, 0)) AS sequence,
-    rec.sequence AS receiptSequence, reply.body_text AS replyBody
+    rec.sequence AS receiptSequence, ${codeTranscriptText("reply", "body_text")} AS replyBody
   FROM code_thread_projection worker
   JOIN code_thread_projection owner
     ON owner.thread_id = json_extract(worker.thread_json, '$.coordinatorThreadId')
@@ -47,7 +49,7 @@ const reportSource = `
     AND turn.state = 'completed'
   WHERE worker.project_id = (SELECT projectId FROM requested) AND turn.work_kind = 'provider-turn'
     AND turn.state <> 'running' AND COALESCE(reply.rewound, 0) = 0
-    AND (turn.state <> 'completed' OR rec.sequence IS NOT NULL OR length(trim(reply.body_text)) > 0)`;
+    AND (turn.state <> 'completed' OR rec.sequence IS NOT NULL OR length(trim(replyBody)) > 0)`;
 
 const reportContent = `
   SELECT workerId, title, operationId, state, updatedAt, sequence,
@@ -78,6 +80,7 @@ export function projectReportsReader(connection: SqliteConnection) {
       projectId: ProjectId,
       before?: CodeProjectReportCursor,
     ): CodeProjectReportPage => {
+      flushDerivedViews(connection);
       const rows = page.all(
         projectId,
         before?.sequence ?? null,
@@ -95,6 +98,8 @@ export function projectReportsReader(connection: SqliteConnection) {
       };
     },
     projectReportActivity: (projectId: ProjectId) => {
+      // Before the revision: a flush changes it.
+      flushDerivedViews(connection);
       const row = connectionRevision.get();
       const revision =
         typeof row === "object" && row !== null && "revision" in row ? row.revision : undefined;

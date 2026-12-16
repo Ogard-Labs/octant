@@ -455,9 +455,10 @@ export function makePersistenceLive(
 }
 
 /**
- * Closes the host connection at once, as it always has, then stops the store
- * worker and waits for it. Waiting for the worker first gave work a stopping
- * host had abandoned time to commit after the stop. The worker is told to
+ * Flushes the batched derived views, closes the host connection at once, as
+ * it always has, then stops the store worker and waits for it. Waiting for
+ * the worker first gave work a stopping host had abandoned time to commit
+ * after the stop. The worker is told to
  * stop only once the host connection is closed because its last step closes
  * its own handle on the `-shm` file, and closing any handle to a file drops
  * every lock this process holds on it, the host connection's included
@@ -465,6 +466,7 @@ export function makePersistenceLive(
  */
 async function releasePersistence(service: PersistenceService): Promise<void> {
   try {
+    service.journal.settleDerivedViews();
     service.connection.close();
   } finally {
     await service.storeWorker.stop();
@@ -816,6 +818,22 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
       databasePath: store.databasePath,
       ...(windows === undefined ? {} : { platform: "win32" as const }),
     });
+    // A status, host diagnostics and a backup report the search views' lag
+    // (`pendingDerivedViews`) rather than refuse over it: the flush retries on
+    // its own, and the next start's catch-up applies what it could not.
+    const flushDerivedViewsForDiagnostics = () => {
+      try {
+        journal.flushDerivedViews();
+      } catch {
+        // The lag shows in the status this flush was for.
+      }
+    };
+    // A fresh inspection and a backup are awaited and read no batched table,
+    // so they let the event loop turn between chunks of a long backlog.
+    const flushDerivedViewsYieldingForDiagnostics = () =>
+      journal.flushDerivedViewsYielding().catch(() => {
+        // The lag shows in the status this flush was for.
+      });
     const createVerifiedBackupNow = async (label: string) => {
       if (!/^[a-z0-9][a-z0-9-]{0,31}$/.test(label)) {
         throw new StoreBackupFailed({ operation: "create" });
@@ -847,7 +865,12 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
       connection,
       storeWorker,
       createVerifiedBackup: (label) => {
-        const backup = earlierBackups.then(() => createVerifiedBackupNow(label));
+        const backup = earlierBackups.then(async () => {
+          // The copy then holds no derived view behind its own journal; when
+          // the flush fails, the next start's catch-up applies the copy's lag.
+          await flushDerivedViewsYieldingForDiagnostics();
+          return createVerifiedBackupNow(label);
+        });
         earlierBackups = backup.catch(() => undefined);
         return backup;
       },
@@ -952,11 +975,13 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
         readProfilesForScope(connection, scopeKind, scopeRef),
       status: (statusOptions) => {
         if (statusOptions?.fresh === true) {
+          flushDerivedViewsForDiagnostics();
           inspectedStatus = databaseStatus({ connection, journal, projections });
         }
         return inspectedStatus;
       },
       inspectStatus: async () => {
+        await flushDerivedViewsYieldingForDiagnostics();
         const [check, compatibility] = await Promise.all([
           storeWorker.run({ kind: "integrity-check", check: "full" }),
           journal.inspectCompatibilityYielding(),
