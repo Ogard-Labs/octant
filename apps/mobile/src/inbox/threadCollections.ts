@@ -59,6 +59,31 @@ export function memberView(
   return views.get(member.hostId)?.filters.find((f) => f.id === member.filterId);
 }
 
+/** Match the opaque IDs published to widgets. A stale collection cannot open a subset. */
+export function activityViews(
+  views: ReadonlyMap<string, MobileThreadViews>,
+  collections: ReadonlyArray<ThreadCollection>,
+): ReadonlyArray<ThreadCollection> {
+  return [
+    ...collections.filter(
+      (c) => c.members.length > 0 && c.members.every((m) => memberView(m, views)),
+    ),
+    ...[...views].flatMap(([hostId, host]) =>
+      host.filters.flatMap((filter) =>
+        filter.id
+          ? [
+              {
+                id: hostId + ":" + filter.id,
+                name: filter.name,
+                members: [{ hostId, filterId: filter.id }],
+              },
+            ]
+          : [],
+      ),
+    ),
+  ];
+}
+
 /** Project IDs, filter IDs and even thread IDs can coincide on two computers.
  * Use the original row objects so overlapping filters count a thread only once. */
 export function collectionRows(

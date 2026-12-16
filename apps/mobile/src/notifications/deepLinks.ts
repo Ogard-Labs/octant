@@ -42,7 +42,12 @@ export interface MobileComputersDeepLinkTarget {
  * Strictly navigation — never auto-sends or mutates — and
  * always lands behind the normal vault and session gate.
  */
-export type MobileQuickActionTarget = "new-chat" | "inbox" | "usage" | "activity";
+export type MobileQuickActionTarget =
+  | "new-chat"
+  | "inbox"
+  | "usage"
+  | "activity"
+  | { readonly viewId: string };
 
 function octantLinkSegments(
   url: string,
@@ -251,6 +256,18 @@ export function buildMobilePromptDeepLink(input: {
  * so a quick action can never carry prompt text or trigger a mutation.
  */
 export function parseMobileQuickActionDeepLink(url: string): MobileQuickActionTarget | undefined {
+  const encoded = /^octant:\/\/threads\/view\/([^/?#\s]+)$/.exec(url)?.[1];
+  if (encoded) {
+    try {
+      const viewId = decodeURIComponent(encoded);
+      // Resolve the whole opaque ID against the current pairing after unlock.
+      if (/^[^:\s]+:.+$/.test(viewId) && !viewId.includes(String.fromCharCode(0)))
+        return { viewId };
+    } catch {
+      return undefined;
+    }
+    return undefined;
+  }
   if (url === "octant://activity") return "activity";
   let parsed: URL;
   try {

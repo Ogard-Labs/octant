@@ -7,6 +7,7 @@ import {
   accessibilityLabel,
   buttonBorderShape,
   buttonStyle,
+  fixedSize,
   font,
   foregroundStyle,
   tint,
@@ -22,7 +23,7 @@ export function FilterChips<Id extends string>(props: FilterChipsProps<Id>) {
   return (
     <ChipStrip contentContainerStyle={styles.content} style={styles.row} testID={props.testID}>
       <Host colorScheme={scheme} ignoreSafeArea="all" matchContents>
-        <HStack spacing={space.sm}>
+        <HStack spacing={space.sm} modifiers={[fixedSize({ horizontal: true, vertical: true })]}>
           {props.options.map((option) => {
             const selected = option.id === props.selected;
             return (
@@ -40,7 +41,7 @@ export function FilterChips<Id extends string>(props: FilterChipsProps<Id>) {
                 ]}
                 onPress={() => props.onSelect(option.id)}
               >
-                <HStack spacing={6}>
+                <HStack spacing={6} modifiers={[fixedSize({ horizontal: true, vertical: true })]}>
                   <Text
                     modifiers={[
                       font({ textStyle: "subheadline", weight: "medium" }),

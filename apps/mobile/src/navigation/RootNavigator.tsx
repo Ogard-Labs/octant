@@ -40,6 +40,7 @@ import { ThreadViewsContext, usePairedThreadViews } from "../inbox/useThreadView
 import { useFollowThreadList } from "../inbox/useFollowThreadList";
 import { reviewStep } from "../inbox/computerActivity";
 import { useActivityRows } from "../inbox/useActivityRows";
+import { ThreadSheetProvider } from "../inbox/thread/ThreadSheetProvider";
 import { ActivityScreen } from "../inbox/ActivityScreen";
 import { NotificationSnooze } from "../inbox/NotificationSnooze";
 import { ArchivedThreadsScreen } from "../inbox/ArchivedThreadsScreen";
@@ -478,9 +479,14 @@ function ArchivedRoute({ navigation }: ScreenProps<"archived">) {
   return <ArchivedThreadsScreen onOpenThread={(row) => navigation.push("thread", { row })} />;
 }
 
-function ActivityRoute({ navigation }: ScreenProps<"activity">) {
+function ActivityRoute({ navigation, route }: ScreenProps<"activity">) {
   return (
-    <ActivityScreen onOpenThread={(row, review) => navigation.push("thread", { row, review })} />
+    <ActivityScreen
+      key={route.params?.viewId}
+      initialViewId={route.params?.viewId}
+      onOpenPullRequest={(params) => navigation.push("pullRequest", params)}
+      onOpenThread={(row, review) => navigation.push("thread", { row, review })}
+    />
   );
 }
 
@@ -513,6 +519,7 @@ function ThreadRoute({ navigation, route }: ScreenProps<"thread">) {
       decisionReview={
         review && step
           ? {
+              waiting: step.state === "Waiting",
               label: `${review.position + 1} of ${review.items.length} · ${step.state}`,
               action: step.next
                 ? step.state === "Waiting"
@@ -705,7 +712,7 @@ function SyncedThreadsProvider({ children }: { readonly children: ReactNode }) {
 function LiveStatusSyncBridge({ children }: { readonly children: ReactNode }) {
   const views = usePairedThreadViews();
   const { environment, health, hosts, hostsLoaded, transportForHost } = useMobileSession();
-  const { currentLists, projectName, rows } = useMobileThreads();
+  const { currentLists, projectName } = useMobileThreads();
   useLiveStatusSync({
     currentLists,
     viewsByHost: views.byHost,
@@ -715,7 +722,7 @@ function LiveStatusSyncBridge({ children }: { readonly children: ReactNode }) {
     hosts,
     hostsLoaded,
     health,
-    rows,
+    rows: views.focus.rows,
     projectName,
     transportForHost,
     permission: mobileNotificationPort,
@@ -1553,6 +1560,14 @@ export function RootNavigator(props: RootNavigatorProps) {
     if (pendingQuickAction === "inbox") {
       if (wide) selectPadPlace("inbox");
       else navigation.navigate("inbox");
+    } else if (typeof pendingQuickAction === "object") {
+      if (wide) openPadSubpage("activity", pendingQuickAction);
+      else
+        navigation.navigate("threads", {
+          screen: "activity",
+          params: pendingQuickAction,
+          initial: false,
+        });
     } else if (pendingQuickAction === "activity") {
       if (wide) openPadSubpage("activity");
       else navigation.navigate("threads", { screen: "activity", initial: false });
@@ -1687,46 +1702,48 @@ export function RootNavigator(props: RootNavigatorProps) {
                 quickActionNewChatKey={quickActionNewChatKey}
                 todoStart={todoStart}
               >
-                <NavigationContainer
-                  key={wide ? "pad" : "phone"}
-                  onReady={() => setReadyLayout(wide ? "pad" : "phone")}
-                  onStateChange={(state) => {
-                    // Settings' own pages (Usage, a computer) keep its button chosen.
-                    setPadSettingsOpen(
-                      wide && (state?.routes.some((route) => route.name === "settings") ?? false),
-                    );
-                    if (wide) padPages.current = padPagesOnScreen(state);
-                    else phoneStack.current = phoneStackOnScreen(state);
-                  }}
-                  ref={navigation}
-                  theme={theme}
-                >
-                  {wide ? (
-                    <PadShell
-                      activePlace={padPlace}
-                      besideThread={padBeside}
-                      onCloseBeside={closePadBeside}
-                      onOpenBeside={openPadBeside}
-                      onOpenPullRequest={openPadPullRequest}
-                      onOpenSettings={() => openPadSubpage("settings", {})}
-                      onOpenThread={openPadThread}
-                      onOpenTodos={() => openPadSubpage("todos")}
-                      onOpenActivity={() => openPadSubpage("activity")}
-                      onOpenArchived={() => openPadSubpage("archived")}
-                      onSelectPlace={selectPadPlace}
-                      openPullRequest={padPullRequest}
-                      openThread={padThread}
-                      settingsOpen={padSettingsOpen}
-                      width={width}
-                    />
-                  ) : (
-                    <PlacesShell
-                      onNavigatePlace={(place) => {
-                        if (navigation.isReady()) navigation.navigate(place);
-                      }}
-                    />
-                  )}
-                </NavigationContainer>
+                <ThreadSheetProvider wide={wide}>
+                  <NavigationContainer
+                    key={wide ? "pad" : "phone"}
+                    onReady={() => setReadyLayout(wide ? "pad" : "phone")}
+                    onStateChange={(state) => {
+                      // Settings' own pages (Usage, a computer) keep its button chosen.
+                      setPadSettingsOpen(
+                        wide && (state?.routes.some((route) => route.name === "settings") ?? false),
+                      );
+                      if (wide) padPages.current = padPagesOnScreen(state);
+                      else phoneStack.current = phoneStackOnScreen(state);
+                    }}
+                    ref={navigation}
+                    theme={theme}
+                  >
+                    {wide ? (
+                      <PadShell
+                        activePlace={padPlace}
+                        besideThread={padBeside}
+                        onCloseBeside={closePadBeside}
+                        onOpenBeside={openPadBeside}
+                        onOpenPullRequest={openPadPullRequest}
+                        onOpenSettings={() => openPadSubpage("settings", {})}
+                        onOpenThread={openPadThread}
+                        onOpenTodos={() => openPadSubpage("todos")}
+                        onOpenActivity={() => openPadSubpage("activity")}
+                        onOpenArchived={() => openPadSubpage("archived")}
+                        onSelectPlace={selectPadPlace}
+                        openPullRequest={padPullRequest}
+                        openThread={padThread}
+                        settingsOpen={padSettingsOpen}
+                        width={width}
+                      />
+                    ) : (
+                      <PlacesShell
+                        onNavigatePlace={(place) => {
+                          if (navigation.isReady()) navigation.navigate(place);
+                        }}
+                      />
+                    )}
+                  </NavigationContainer>
+                </ThreadSheetProvider>
               </NewThreadProvider>
             </ShareProvider>
           </OutboxProvider>

@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from "react";
-import { StyleSheet, useWindowDimensions, View } from "react-native";
+import { ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { useFrameSize } from "@react-navigation/elements";
 import { useFocusEffect } from "@react-navigation/native";
 import type { MobileInboxRow } from "@octant/client-runtime";
@@ -16,6 +16,7 @@ import { ListRow } from "../ui/NativeChrome";
 import { SkeletonRows } from "../ui/SkeletonRows";
 import {
   activityLabels,
+  activityPullRequests,
   activityStates,
   computerActivity,
   type ActivityState,
@@ -32,7 +33,13 @@ import { ChoicePill } from "../ui/ChoicePill";
 import { ToolButton } from "../ui/ToolButton";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { useActivityRows } from "./useActivityRows";
-import { memberView } from "./threadCollections";
+import { FocusProfiles } from "./FocusProfiles";
+import { OutboxEntry } from "../outbox/OutboxEntry";
+import { useAppearance } from "../appearance/AppearanceContext";
+import { activitySections } from "../appearance/AppearanceStore";
+import type { MobilePullRequestRouteParams } from "../navigation/routes";
+import { BottomSheet } from "../ui/BottomSheet";
+import { threadPullRequestStatus } from "./threadRowState";
 import { useThreadViews } from "./useThreadViews";
 
 const icons = {
@@ -50,19 +57,21 @@ const empty = {
 };
 
 export function ActivityScreen(props: {
+  readonly initialViewId?: string | undefined;
+  readonly onOpenPullRequest: (params: MobilePullRequestRouteParams) => void;
   readonly onOpenThread: (row: MobileInboxRow, review?: DecisionReview) => void;
 }) {
   const { colors } = useTheme();
   const { hosts, hostsLoaded, health } = useMobileSession();
   const { loading, refresh, refreshIfStale, hostLabel } = useMobileThreads();
-  const { byHost, collections } = useThreadViews();
-  const [collectionId, selectCollection] = useState<string>();
-  const { current, rows, collection } = useActivityRows(collectionId);
+  const { byHost, focus } = useThreadViews();
+  const { preferences, setHiddenActivity } = useAppearance();
+  const omitted = preferences.hiddenActivity;
+  const [customizing, setCustomizing] = useState(false);
+  const [showPulls, togglePulls] = useState(false);
+  const [collectionId, selectCollection] = useState(props.initialViewId);
+  const { current, rows, collection, choices, computers } = useActivityRows(collectionId);
   const [expanded, setExpanded] = useState<boolean>();
-  const computers =
-    collectionId === undefined
-      ? hosts
-      : hosts.filter((h) => collection?.members.some((m) => m.hostId === h.hostId));
   const [computer, selectComputer] = useState<string>();
   const [status, selectStatus] = useState<ActivityState>();
   useFollowThreadList();
@@ -79,19 +88,26 @@ export function ActivityScreen(props: {
     () => computerActivity(rows, current, computer, new Date()),
     [rows, current, computer],
   );
+  const pulls = useMemo(() => activityPullRequests(activity.groups, hidden), [activity, hidden]);
+  const states = activityStates.filter((s) => s === "asking" || !omitted?.includes(s));
   const items = useMemo(
     () =>
-      flattenThreadGroups(activity.groups.filter((g) => status === undefined || status === g.id)),
-    [activity, status],
+      flattenThreadGroups(
+        activity.groups.filter((g) =>
+          status === undefined ? g.id === "asking" || !omitted?.includes(g.id) : status === g.id,
+        ),
+      ),
+    [activity, status, omitted],
   );
   const width = useFrameSize((frame) => frame.width, true);
   const { fontScale } = useWindowDimensions();
-  const columns = width / fontScale >= 520 ? 4 : width / fontScale >= 276 ? 2 : 1;
+  const columns = Math.min(
+    states.length,
+    width / fontScale >= 520 ? 4 : width / fontScale >= 276 ? 2 : 1,
+  );
   const decisions = activity.groups.find((g) => g.id === "asking")?.rows ?? [];
   const showComputers = expanded ?? (columns === 4 || current.size === 0);
-  const unavailable =
-    collectionId !== undefined &&
-    (!collection || collection.members.some((m) => !memberView(m, byHost)));
+  const unavailable = collectionId !== undefined && !collection;
   const selected = computers.find((h) => h.hostId === computer);
   const available = computer === undefined ? current.size > 0 : current.has(computer);
   const clear = () => {
@@ -104,6 +120,12 @@ export function ActivityScreen(props: {
       <ScreenHeader
         title={MOBILE_SCREEN_TITLES.activity}
         actions={[
+          {
+            icon: "options-outline",
+            label: "Customize activity",
+            testID: "mobile-activity-customize",
+            onPress: () => setCustomizing(true),
+          },
           {
             icon: "refresh-outline",
             label: "Refresh activity",
@@ -120,21 +142,45 @@ export function ActivityScreen(props: {
         onOpen={(row) => props.onOpenThread(row)}
         header={
           <>
-            {collections.length || collectionId ? (
+            {decisions.length > 0 && (status === undefined || status === "asking") ? (
+              <View style={styles.review}>
+                <ToolButton
+                  primary
+                  testID="mobile-activity-review"
+                  label={
+                    decisions.length === 1
+                      ? "Review decision"
+                      : `Review ${decisions.length} decisions`
+                  }
+                  onPress={() => {
+                    const first = decisions[0];
+                    if (first) props.onOpenThread(first, startReview(decisions, collectionId));
+                  }}
+                />
+              </View>
+            ) : null}
+            {!collectionId ? (
+              <OutboxEntry place="activity" onOpenThread={props.onOpenThread} />
+            ) : null}
+            {choices.length || collectionId ? (
               <View style={styles.scope}>
                 <ChoicePill
-                  title="Activity collection"
+                  title="Activity view"
                   neutral="all"
                   selected={collectionId ?? "all"}
                   testID="mobile-activity-collection"
                   options={[
                     { id: "all", label: "All projects" },
-                    ...collections.map((c) => ({
+                    ...choices.map((c) => ({
                       id: c.id,
-                      label: formatScreenshotSafeLabel(c.name),
+                      label:
+                        formatScreenshotSafeLabel(c.name) +
+                        (c.members.length === 1 && c.members[0]
+                          ? " · " + hostLabel(c.members[0].hostId)
+                          : ""),
                     })),
                     ...(collectionId && !collection
-                      ? [{ id: collectionId, label: "Collection unavailable" }]
+                      ? [{ id: collectionId, label: "View unavailable" }]
                       : []),
                   ]}
                   onSelect={(id) => {
@@ -164,11 +210,11 @@ export function ActivityScreen(props: {
             )}
             {available ? (
               <View style={styles.tiles}>
-                {activityStates.map((state) => (
+                {states.map((state) => (
                   <View
                     key={state}
                     style={{
-                      width: columns === 4 ? "25%" : columns === 2 ? "50%" : "100%",
+                      width: `${100 / columns}%`,
                       padding: space.xs,
                     }}
                   >
@@ -186,6 +232,39 @@ export function ActivityScreen(props: {
                 ))}
               </View>
             ) : null}
+            <FocusProfiles />
+            {!omitted?.includes("pullRequests") && !status && pulls.length ? (
+              <>
+                <GroupHeading
+                  label={`Pull requests · ${pulls.length}`}
+                  folded={!showPulls}
+                  onToggle={() => togglePulls(!showPulls)}
+                  testID="mobile-activity-pulls"
+                />
+                {showPulls
+                  ? pulls.map(({ key, row, pull, target }, index) => (
+                      <ListRow
+                        key={key}
+                        label={formatScreenshotSafeLabel(row.title)}
+                        detail={[
+                          threadPullRequestStatus(pull),
+                          hidden.get(row.hostId)?.includes("computer")
+                            ? undefined
+                            : hostLabel(row.hostId),
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
+                        onPress={() =>
+                          target
+                            ? props.onOpenPullRequest({ hostId: row.hostId, target })
+                            : props.onOpenThread(row)
+                        }
+                        last={index === pulls.length - 1}
+                      />
+                    ))
+                  : null}
+              </>
+            ) : null}
             {computers.length > 0 ? (
               <GroupHeading
                 label={`${selected ? hostLabel(selected.hostId) : "Computers"} · ${current.size} of ${computers.length} connected`}
@@ -195,11 +274,7 @@ export function ActivityScreen(props: {
               />
             ) : null}
             {unavailable ? (
-              <ListRow
-                label={collection ? "Some views are unavailable" : "Collection unavailable"}
-                detail="Refresh or choose another collection."
-                last
-              />
+              <ListRow label="View unavailable" detail="Refresh or choose another view." last />
             ) : null}
             {showComputers
               ? computers.map((host, index) => {
@@ -244,24 +319,7 @@ export function ActivityScreen(props: {
                   );
                 })
               : null}
-            {decisions.length > 0 && (status === undefined || status === "asking") ? (
-              <View style={styles.review}>
-                <ToolButton
-                  primary
-                  testID="mobile-activity-review"
-                  label={
-                    decisions.length === 1
-                      ? "Review decision"
-                      : `Review ${decisions.length} decisions`
-                  }
-                  onPress={() => {
-                    const first = decisions[0];
-                    if (first) props.onOpenThread(first, startReview(decisions, collectionId));
-                  }}
-                />
-              </View>
-            ) : null}
-            {!hostsLoaded || (loading && !available) ? (
+            {!hostsLoaded || (!focus.ready && !focus.error) || (loading && !available) ? (
               <SkeletonRows rows={3} />
             ) : items.length === 0 ? (
               <EmptyPlace
@@ -270,18 +328,50 @@ export function ActivityScreen(props: {
                   hosts.length === 0
                     ? MOBILE_COPY.inboxEmpty
                     : unavailable && !available
-                      ? "No activity available for this collection."
+                      ? "No activity available for this view."
                       : !available
                         ? "Connect to a computer to see its activity."
                         : status
                           ? empty[status]
-                          : "No active threads."
+                          : activity.groups.length
+                            ? "Other activity is hidden. Customize activity to see more."
+                            : "No active threads."
                 }
               />
             ) : null}
           </>
         }
       />
+      <BottomSheet
+        visible={customizing}
+        title="Customize activity"
+        onClose={() => setCustomizing(false)}
+      >
+        <ScrollView>
+          {activitySections.map((section) => {
+            const label = section === "pullRequests" ? "Pull requests" : activityLabels[section];
+            const shown = !omitted?.includes(section);
+            return (
+              <ListRow
+                key={section}
+                label={label}
+                testID={"mobile-activity-show-" + section}
+                accessibilityLabel={label + (shown ? ", shown" : ", hidden")}
+                accessory={shown ? "check" : "none"}
+                onPress={() => {
+                  if (status === section) selectStatus(undefined);
+                  setHiddenActivity(
+                    shown
+                      ? [...(omitted ?? []), section]
+                      : (omitted ?? []).filter((key) => key !== section),
+                  );
+                }}
+              />
+            );
+          })}
+          <ListRow label="Needs you" detail="Decisions always appear first on this device." last />
+        </ScrollView>
+      </BottomSheet>
       <ThreadUndo />
     </ScreenBody>
   );

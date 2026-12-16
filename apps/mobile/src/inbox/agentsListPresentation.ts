@@ -1,5 +1,5 @@
 import type { MobileInboxRow } from "@octant/client-runtime";
-import { lifecycleNeedsPerson } from "./inboxWorkPresentation";
+import { lifecycleNeedsPerson } from "./threadRowState";
 
 export type AgentSection = "attention" | "working" | "review" | "read";
 

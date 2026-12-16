@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  useContext,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -154,11 +162,13 @@ import type { TranscriptListRef } from "./thread/transcriptListShape";
 import { ResumeBar, type ResumeOffer } from "./thread/ResumeBar";
 import { useThreadReplyDetail } from "./thread/useThreadReplyDetail";
 import type { ThreadHookInput, ThreadTarget, ThreadUi } from "./thread/threadTypes";
+import { ThreadViewsContext } from "./useThreadViews";
 import { useMobileThreads } from "./MobileThreadsContext";
 import { nextThreadNeedingYou } from "./inboxFilters";
 import {
   NEXT_THREAD_HEIGHT,
   NextThreadBar,
+  DecisionReviewHint,
   DecisionReviewBar,
   type DecisionReviewControl,
   useJustAnswered,
@@ -1505,7 +1515,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
       transport !== undefined &&
       livePage !== undefined &&
       !(mode === "code" && code.conversation?.hasLater),
-    focused: props.focusTurnId !== undefined,
+    focused: props.focusTurnId !== undefined || props.decisionReview !== undefined,
   });
   // A search hit lands on its turn once that turn has been read.
   const focusIndex = transcriptRows.findIndex((row) => row.focused);
@@ -1625,15 +1635,16 @@ export function ThreadScreen(props: ThreadScreenProps) {
     if (restoring || props.focusTurnId !== undefined) return;
     void listRef.current?.scrollToEnd({ animated: false });
   }, [livePage, props.focusTurnId, restoring]);
+  const focusedRows = useContext(ThreadViewsContext)?.focus.rows ?? allThreadRows;
   const nextThread = useMemo(
     () =>
-      nextThreadNeedingYou(allThreadRows, selected, {
+      nextThreadNeedingYou(focusedRows, selected, {
         reachable: (id) => {
           const known = health.find((entry) => entry.hostId === id);
           return known === undefined || known.kind === "ready";
         },
       }),
-    [allThreadRows, health, selected],
+    [focusedRows, health, selected],
   );
   const currentRow =
     selected === undefined
@@ -2660,6 +2671,27 @@ export function ThreadScreen(props: ThreadScreenProps) {
                         allowMutations={staleGate.allowProductMutations}
                         playbooks={playbooks}
                         watchingOnly={watchingOnly}
+                      />
+                    ) : null}
+                    {props.decisionReview?.waiting ? (
+                      <DecisionReviewHint
+                        demo={offlineDemo}
+                        offline={
+                          unreachable || transport === undefined || saved.shown !== undefined
+                        }
+                        readOnly={watchingOnly}
+                        changesRequested={currentRow?.reviewState === "changes-requested"}
+                        openPull={
+                          !offlineDemo &&
+                          !unreachable &&
+                          transport &&
+                          !watchingOnly &&
+                          saved.shown === undefined &&
+                          currentRow?.reviewState === "changes-requested" &&
+                          linkedPull
+                            ? openLinkedPull
+                            : undefined
+                        }
                       />
                     ) : null}
                   </WaitingAsks>

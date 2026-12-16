@@ -1,6 +1,5 @@
 import type { MobileInboxRow } from "@octant/client-runtime";
-import { rowsToReview } from "./inboxWorkPresentation";
-import { sectionForAgentRow } from "./agentsListPresentation";
+import { needsInboxAttention, rowsToReview } from "./inboxWorkPresentation";
 import { mobileThreadShelf } from "./threadArrangement";
 import { threadRowState } from "./threadRowState";
 
@@ -23,10 +22,6 @@ export const MOBILE_INBOX_FILTERS: ReadonlyArray<{
   { id: "finished", label: "Finished", empty: "No finished turns waiting." },
   { id: "failed", label: "Failed", empty: "No failed turns." },
 ];
-
-function waits(row: MobileInboxRow, now: Date): boolean {
-  return mobileThreadShelf(row, now) === "active" && sectionForAgentRow(row) === "attention";
-}
 
 /** Stuck is every wait that is not a decision, as on the desktop. */
 function matches(
@@ -59,7 +54,7 @@ export function rowsForInboxFilter(
       (row) =>
         mobileThreadShelf(row, now) === "active" && threadRowState(row, now).kind === "failed",
     );
-  return rows.filter((row) => waits(row, now) && matches(row, filter));
+  return rows.filter((row) => needsInboxAttention(row, now) && matches(row, filter));
 }
 
 export function inboxFilterCounts(

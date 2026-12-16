@@ -80,6 +80,18 @@ describe("mobile deep-link capture", () => {
     }
   });
 
+  it("keeps the widget's exact view behind unlock and refuses extra routing instructions", () => {
+    for (const id of ["studio:release", "collection:one"]) {
+      const url = "octant://threads/view/" + encodeURIComponent(id);
+      const captured = captureMobileDeepLink({}, url);
+      expect(captured).toEqual({ pendingQuickAction: { viewId: id } });
+      expect(consumeMobileDeepLink(captured)).toEqual({});
+      for (const suffix of ["/other", "?host=x", "#send", "%FF", "%00"]) {
+        expect(captureMobileDeepLink({}, url + suffix)).toEqual({});
+      }
+    }
+  });
+
   it("captures New chat and Inbox quick actions behind the unlock gate without mutating", () => {
     expect(captureMobileDeepLink({}, "octant://new-chat")).toEqual({
       pendingQuickAction: "new-chat",

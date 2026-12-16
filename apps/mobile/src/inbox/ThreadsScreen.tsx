@@ -81,7 +81,6 @@ export function ThreadsScreen(props: {
   const { environment, health, transports, hosts, inboxHostFilter, setInboxHostFilter } =
     useMobileSession();
   const {
-    rows,
     loading,
     refreshIfStale,
     projects,
@@ -94,6 +93,7 @@ export function ThreadsScreen(props: {
   useFollowThreadList();
   const [viewsOpen, setViewsOpen] = useState(false);
   const shared = useThreadViews();
+  const { rows, restricted, ready } = shared.focus;
   const [actionsOpen, setActionsOpen] = useState(false);
   // The place keeps these, so folding or unfolding the phone keeps them too.
   const [{ search: query, project, folded, saved, collectionId }, keep] = usePlaceList(
@@ -263,14 +263,15 @@ export function ThreadsScreen(props: {
     selectedProjectStanding.accessLevel !== "read-only" &&
     !selectedProjectStale;
   const threadHits = useMemo(() => {
-    if (saved === undefined && collectionId === undefined)
+    if (!ready) return [];
+    if (!restricted && saved === undefined && collectionId === undefined)
       return searchHitsBesideList(messageHits, shown);
     const allowed = new Set(filteredRows.map((row) => `${row.hostId}:${row.mode}:${row.threadId}`));
     return searchHitsBesideList(
       messageHits.filter((hit) => allowed.has(`${hit.hostId}:${hit.mode}:${hit.threadId}`)),
       shown,
     );
-  }, [saved, collectionId, filteredRows, messageHits, shown]);
+  }, [saved, collectionId, filteredRows, messageHits, shown, restricted, ready]);
   const offeredProjects = projects.filter(
     (entry) => inboxHostFilter === "all" || entry.hostId === inboxHostFilter,
   );
@@ -343,6 +344,28 @@ export function ThreadsScreen(props: {
         header={
           <>
             <ThreadListNotices />
+            {restricted && (ready || shared.focus.error) ? (
+              <ListRow
+                label={
+                  shared.focus.active === "urgent"
+                    ? "Urgent only"
+                    : shared.focus.active === "work"
+                      ? "Work focus"
+                      : "Personal focus"
+                }
+                detail={
+                  shared.focus.error ??
+                  (shared.focus.collection
+                    ? formatScreenshotSafeLabel(shared.focus.collection.name)
+                    : shared.focus.collectionId
+                      ? "Collection unavailable"
+                      : undefined)
+                }
+                onPress={props.onOpenActivity}
+                testID="mobile-threads-focus"
+                last
+              />
+            ) : null}
             <ScrollView
               contentContainerStyle={styles.pills}
               horizontal
