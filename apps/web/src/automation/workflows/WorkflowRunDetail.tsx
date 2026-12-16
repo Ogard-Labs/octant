@@ -97,6 +97,9 @@ export function WorkflowRunDetail(props: WorkflowRunDetailProps) {
   const { notice, settle } = useCommandNotice();
   const pause = run.pause;
   const onlyCancel = admits.length === 1 && admits[0] === "cancel";
+  // The host lists a pause's buttons in the order its table gives, so the first
+  // one that is not Cancel is the one filled button; Cancel is never filled.
+  const primaryButton = admits.find((button) => button !== "cancel");
 
   const press = async (button: ScriptedWorkflowRouteButton): Promise<void> => {
     setConfirming(undefined);
@@ -157,7 +160,7 @@ export function WorkflowRunDetail(props: WorkflowRunDetailProps) {
                   else void press(button);
                 }}
                 type="button"
-                variant={button === "cancel" ? "outline" : "default"}
+                variant={button === primaryButton ? "default" : "outline"}
               >
                 {WORKFLOW_BUTTON_WORDS[button].label}
               </OctantButton>

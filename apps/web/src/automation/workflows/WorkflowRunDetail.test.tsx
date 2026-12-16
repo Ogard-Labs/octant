@@ -61,6 +61,30 @@ describe("the workflow run detail", () => {
     },
   );
 
+  it.each(SCRIPTED_WORKFLOW_PAUSE_REASONS)(
+    "a %s pause fills one button, the first the pause offers, and never Cancel",
+    (reason) => {
+      const answer = workflowPausedRunFixture(reason, { validReset: true });
+      renderDetail(answer);
+      const group = screen.getByRole("group", { name: "Run actions" });
+      const filled = within(group)
+        .getAllByRole("button")
+        .filter((button) => button.className.includes("octant-button-ink"))
+        .map((button) => button.textContent);
+      const first = (answer.run.admits ?? []).find((button) => button !== "cancel");
+      expect(filled).toEqual(first === undefined ? [] : [WORKFLOW_BUTTON_WORDS[first].label]);
+    },
+  );
+
+  it("a pause that offers only Cancel fills no button", () => {
+    renderDetail(workflowPausedRunFixture("limit", { limitAtMaximum: true }));
+    expect(
+      within(screen.getByRole("group", { name: "Run actions" }))
+        .getAllByRole("button")
+        .filter((button) => button.className.includes("octant-button-ink")),
+    ).toEqual([]);
+  });
+
   it("offers Continue at reset only when the host admits it", () => {
     const { unmount } = render(
       <WorkflowRunDetail
