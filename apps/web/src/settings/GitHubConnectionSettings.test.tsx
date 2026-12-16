@@ -76,7 +76,7 @@ describe("GitHubConnectionSettings", () => {
     expect(await screen.findByText("Connected")).toBeVisible();
     expect(screen.queryByText("octocat")).toBeNull();
     expect(container.innerHTML).not.toContain("octocat");
-    await user.click(screen.getByRole("button", { name: "Reveal username" }));
+    await user.click(await screen.findByRole("button", { name: "Reveal username" }));
     expect(screen.getByText("octocat")).toBeVisible();
     await user.tab();
     expect(screen.queryByText("octocat")).toBeNull();

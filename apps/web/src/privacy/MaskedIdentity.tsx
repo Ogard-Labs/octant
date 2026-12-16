@@ -1,13 +1,5 @@
-import { useState, type ReactNode } from "react";
-import { OctantButton } from "../ui/base/OctantButton";
-import { OctantTooltip } from "../ui/base/OctantTooltip";
-import {
-  revealIdentityHint,
-  revealIdentityLabel,
-  useHideAccountIdentities,
-  type MaskedValueKind,
-} from "./hideAccountIdentities";
-import "./masked-identity.css";
+import { lazy, Suspense, type ReactNode } from "react";
+import { useHideAccountIdentities, type MaskedValueKind } from "./hideAccountIdentities";
 
 export interface MaskedIdentityProps {
   readonly value: string;
@@ -21,9 +13,10 @@ export interface MaskedIdentityProps {
   readonly interactive?: boolean;
 }
 
-function identityClassName(...parts: ReadonlyArray<string | undefined>): string {
-  return parts.filter((part): part is string => part !== undefined && part !== "").join(" ");
-}
+const MaskedIdentityControl = lazy(async () => {
+  const module = await import("./MaskedIdentityControl");
+  return { default: module.MaskedIdentityControl };
+});
 
 /**
  * One account identity as drawn on screen. With the setting off this is the
@@ -32,10 +25,12 @@ function identityClassName(...parts: ReadonlyArray<string | undefined>): string 
  * stands in, and a click (or Enter or Space) swaps the value in. Blur puts
  * the placeholder back, so a popover that closes or a Tab away re-masks
  * without a timer that would cut a screen-reader short.
+ *
+ * The reveal control and its stylesheet load with the view that needs them,
+ * not on the first paint of the shell.
  */
 export function MaskedIdentity(props: MaskedIdentityProps): ReactNode {
   const hiding = useHideAccountIdentities();
-  const [revealed, setRevealed] = useState(false);
   if (props.value === "") return null;
   if (!hiding) {
     return props.className === undefined ? (
@@ -44,46 +39,20 @@ export function MaskedIdentity(props: MaskedIdentityProps): ReactNode {
       <span className={props.className}>{props.value}</span>
     );
   }
-  const placeholder = (
-    <span
-      aria-hidden="true"
-      className="masked-identity__placeholder"
-      style={{ width: `${String(Math.max(props.value.length, 4))}ch` }}
-    >
-      {"•".repeat(Math.max(props.value.length, 4))}
-    </span>
-  );
-  if (props.interactive === false) {
-    return (
-      <span className={identityClassName("masked-identity", props.className)} data-masked="true">
-        {placeholder}
-      </span>
-    );
-  }
-  const open = revealed;
-  const control = (
-    <OctantButton
-      className={identityClassName(
-        "masked-identity",
-        "h-auto p-0 inline select-text",
-        props.className,
-      )}
-      data-masked={open ? "false" : "true"}
-      data-revealed={open ? "true" : "false"}
-      onBlur={() => setRevealed(false)}
-      onClick={() => setRevealed((shown) => !shown)}
-      type="button"
-      variant="bare"
-      {...(open ? {} : { "aria-label": revealIdentityLabel(props.kind) })}
-    >
-      {open ? props.value : placeholder}
-    </OctantButton>
-  );
-  // Keep this one button mounted: wrapping it only while masked remounted it
-  // on reveal, so it lost focus and blur never hid the value again.
   return (
-    <OctantTooltip disabled={open} label={revealIdentityHint(props.kind)} side="top">
-      {control}
-    </OctantTooltip>
+    <Suspense
+      fallback={
+        <span
+          aria-hidden="true"
+          className={props.className}
+          data-masked="true"
+          style={{ display: "inline-block", width: `${String(Math.max(props.value.length, 4))}ch` }}
+        >
+          {"•".repeat(Math.max(props.value.length, 4))}
+        </span>
+      }
+    >
+      <MaskedIdentityControl {...props} />
+    </Suspense>
   );
 }

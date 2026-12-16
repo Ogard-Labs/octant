@@ -91,7 +91,7 @@ describe("provider sign-in", () => {
     expect(screen.getByText(/Signed in as/)).toBeVisible();
     expect(screen.queryByText("ada@example.test")).toBeNull();
     expect(container.innerHTML).not.toContain("ada@example.test");
-    await user.click(screen.getByRole("button", { name: "Reveal account" }));
+    await user.click(await screen.findByRole("button", { name: "Reveal account" }));
     expect(screen.getByText("ada@example.test")).toBeVisible();
     await user.tab();
     expect(screen.queryByText("ada@example.test")).toBeNull();

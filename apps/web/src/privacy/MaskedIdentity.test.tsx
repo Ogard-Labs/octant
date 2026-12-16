@@ -38,10 +38,10 @@ describe("MaskedIdentity", () => {
     expect(container.textContent).toBe(`Signed in as ${EMAIL}`);
   });
 
-  it("keeps the real value out of text and attributes while it is masked", () => {
+  it("keeps the real value out of text and attributes while it is masked", async () => {
     writeHideAccountIdentities(true);
     const { container } = render(<MaskedIdentity kind="email" value={EMAIL} />);
-    const control = screen.getByRole("button", { name: "Reveal email" });
+    const control = await screen.findByRole("button", { name: "Reveal email" });
     expect(control).toBeVisible();
     expect(control).not.toHaveTextContent(EMAIL);
     expect(markupHasValue(container, EMAIL)).toBe(false);
@@ -57,7 +57,7 @@ describe("MaskedIdentity", () => {
         <button type="button">Away</button>
       </div>,
     );
-    const control = screen.getByRole("button", { name: "Reveal email" });
+    const control = await screen.findByRole("button", { name: "Reveal email" });
     await user.hover(control);
     expect(await screen.findByRole("tooltip")).toHaveTextContent("Click to reveal email");
     expect(screen.getByRole("tooltip")).not.toHaveTextContent(EMAIL);
@@ -68,9 +68,9 @@ describe("MaskedIdentity", () => {
 
     await user.click(screen.getByRole("button", { name: "Away" }));
     expect(screen.queryByText(EMAIL)).toBeNull();
-    expect(screen.getByRole("button", { name: "Reveal email" })).toBeVisible();
+    expect(await screen.findByRole("button", { name: "Reveal email" })).toBeVisible();
 
-    screen.getByRole("button", { name: "Reveal email" }).focus();
+    (await screen.findByRole("button", { name: "Reveal email" })).focus();
     await user.keyboard("{Enter}");
     expect(screen.getByText(EMAIL)).toBeVisible();
     await user.tab();

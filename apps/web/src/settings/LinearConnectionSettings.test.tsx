@@ -90,7 +90,7 @@ describe("LinearConnectionSettings", () => {
     expect(await screen.findByText("Connected")).toBeVisible();
     expect(screen.queryByText("ogard-labs")).toBeNull();
     expect(container.innerHTML).not.toContain("ogard-labs");
-    await user.click(screen.getByRole("button", { name: "Reveal account" }));
+    await user.click(await screen.findByRole("button", { name: "Reveal account" }));
     expect(screen.getByText("ogard-labs")).toBeVisible();
     await user.tab();
     expect(screen.queryByText("ogard-labs")).toBeNull();
