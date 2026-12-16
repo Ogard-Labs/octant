@@ -392,6 +392,39 @@ describe("the thread list after a restart", { timeout: 60_000 }, () => {
     await second.quit();
   });
 
+  it("seals unsent pull request reviews separately from saved pages and drops them on rejection", async () => {
+    pairedWith("key-1");
+    phone.inbox = { rows: [row], reachable: true, offline: [] };
+    const first = await launch();
+    const { emptyReview, reviewScope } = await import("../pulls/reviewDrafts");
+    const scope = reviewScope(
+      { hostId: studio, hostKeyFingerprint: "key-1", keyId: "device-key" },
+      {
+        hostId: studio,
+        target: { projectId: "travel", repositoryOwner: "org", repositoryName: "repo", number: 12 },
+      },
+    );
+    const file = "pull-request-reviews.v1.sealed";
+    const draft = { ...emptyReview("abc", 3), comment: "Keep this on my phone" };
+    first.threads().reviewDrafts.save(scope, draft);
+    await first.quit();
+    await settled(() => expect(phone.files.has(file)).toBe(true));
+    expect(phone.files.get(file)).not.toContain(draft.comment);
+
+    const second = await launch();
+    await settled(() => expect(second.threads().reviewDrafts.read(scope)).toEqual(draft));
+    phone.session = {
+      ...(phone.session as object),
+      health: [{ hostId: studio, kind: "unauthorized" }],
+      transports: [],
+    };
+    await second.again();
+    expect(second.threads().reviewDrafts.resumes()).toEqual([]);
+    await settled(() => expect(phone.files.has(file)).toBe(false));
+    expect(phone.secure.has("octant.pull-request-reviews.key.v1")).toBe(false);
+    await second.quit();
+  });
+
   it("keeps favorite and recent model ids sealed through restart and forgets them on re-pair", async () => {
     pairedWith("key-1", true);
     phone.inbox = { rows: [row], reachable: true, offline: [] };

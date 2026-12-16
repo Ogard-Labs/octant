@@ -9,6 +9,11 @@ import {
   numberedDiffLines,
   type NumberedDiffLine,
 } from "../panes/threadPanesPresentation";
+import {
+  useKeptListScroll,
+  type KeptListScroll,
+  type PlaceList,
+} from "../navigation/placeListState";
 import { diffSides, grammarForPath, type CodeToken } from "./codeHighlight";
 import { HighlightedCode } from "./HighlightedCode";
 import { useCodeHighlight } from "./useCodeHighlight";
@@ -48,6 +53,7 @@ function commentTargetForLine(
  */
 export function UnifiedDiff(props: {
   readonly file: MobileDiffFile;
+  readonly position?: PlaceList<{ readonly scroll: KeptListScroll }> | undefined;
   readonly truncated?: boolean;
   readonly testID?: string;
   readonly onPressLine?: ((target: DiffLineCommentTarget) => void) | undefined;
@@ -59,6 +65,8 @@ export function UnifiedDiff(props: {
   // so a number never wraps and a line never clips at the largest size.
   const { fontScale } = useWindowDimensions();
   const lines = useMemo(() => numberedDiffLines(props.file.lines), [props.file.lines]);
+  // An index identifies one diff row for this file and commit, even when wrapping changes.
+  const scroll = useKeptListScroll(props.position, () => lines.map((_, index) => String(index)));
   const sides = useMemo(() => diffSides(lines), [lines]);
   const grammar = grammarForPath(props.file.path);
   const oldColours = useCodeHighlight(sides.oldCode, grammar);
@@ -156,6 +164,7 @@ export function UnifiedDiff(props: {
   return (
     <View style={diffStyles.frame} testID={props.testID ?? "mobile-pane-review-diff"}>
       <LegendList
+        {...(props.position ? scroll : {})}
         // Rows hold no state, so recycling them while scrolling is safe.
         recycleItems
         // Web hands this style to the DOM as written, so no shorthand padding.

@@ -3,7 +3,11 @@ import { act, createElement, Fragment, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { defaultShellSettings } from "@octant/domain/shell-policy";
 import { SHELL_SETTINGS_PATH } from "@octant/contracts";
-import type { MobileInboxRow, MobileRemoteTransport } from "@octant/client-runtime";
+import type {
+  MobileInboxRow,
+  MobileRemoteTransport,
+  MobileTranscriptSearch,
+} from "@octant/client-runtime";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SafeAreaInsetsContext, SafeAreaProvider } from "react-native-safe-area-context";
 import { ThemeProvider } from "../../design-system/theme";
@@ -38,8 +42,12 @@ const context = vi.hoisted(() => {
   };
 });
 
+const transcriptSearch = vi.hoisted(() =>
+  vi.fn<(t: MobileRemoteTransport, query: string) => Promise<MobileTranscriptSearch>>(),
+);
 vi.mock("@octant/client-runtime", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@octant/client-runtime")>()),
+  searchMobileTranscripts: transcriptSearch,
   listAllHostsMobileInbox: async () => ({ rows: context.rows, failures: [] }),
   readMobileHostInbox: async ({ hostId }: MobileRemoteTransport) => ({
     hostId,
@@ -343,6 +351,7 @@ async function back(): Promise<void> {
 }
 
 beforeEach(() => {
+  transcriptSearch.mockReset().mockResolvedValue({ status: "ready", hits: [], truncated: false });
   context.session = session;
   context.projects = [];
   context.shortcut = undefined;
@@ -366,12 +375,88 @@ afterEach(() => {
 });
 
 describe("the phone's navigation", () => {
+  it("shows messages from a fast computer while another is still searching, then retries just that computer", async () => {
+    const slow = Promise.withResolvers<MobileTranscriptSearch>();
+    transcriptSearch.mockImplementation(async ({ hostId }) =>
+      hostId === laptop
+        ? slow.promise
+        : {
+            status: "ready",
+            truncated: false,
+            hits: [
+              {
+                hostId: studio,
+                mode: "code",
+                threadId: "code",
+                turnId: "turn",
+                title: "Session",
+                snippet: "quartz clock",
+              },
+            ],
+          },
+    );
+    await render();
+    await press("mobile-threads-go-to");
+    await typeInSearch(seen("mobile-go-to-input"), "quartz");
+    expect(seen("mobile-search-progress")?.textContent).toContain("Searching");
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 400));
+    });
+    const result = seen("mobile-go-to-message-" + studio + ":code:code:turn");
+    expect(result?.textContent).toContain("quartz clock");
+    expect(result?.textContent).toContain("Studio");
+    expect(seen("mobile-search-progress")?.textContent).toContain("1 of 2");
+    await act(async () => slow.resolve({ status: "unavailable", message: "Not available" }));
+    transcriptSearch.mockResolvedValue({ status: "ready", hits: [], truncated: false });
+    await press("mobile-search-retry-" + laptop);
+    expect(transcriptSearch.mock.calls.map(([t]) => t.hostId)).toEqual([studio, laptop, laptop]);
+    expect(seen("mobile-search-retry-" + laptop)).toBeUndefined();
+    await typeInSearch(seen("mobile-go-to-input"), "different");
+    expect(seen("mobile-go-to-message-" + studio + ":code:code:turn")).toBeUndefined();
+  });
+
+  it("keeps earlier matches when another computer reconnects and returns a full page", async () => {
+    context.session = { ...session, transports: session.transports.slice(1) };
+    transcriptSearch.mockImplementation(async ({ hostId }) => ({
+      status: "ready",
+      truncated: false,
+      hits: Array.from({ length: hostId === studio ? 8 : 1 }, (_, index) => ({
+        hostId,
+        mode: "code",
+        threadId: "code",
+        turnId: String(index),
+        title: "Result",
+        snippet: "quartz clock",
+      })),
+    }));
+    await render();
+    await press("mobile-threads-go-to");
+    await typeInSearch(seen("mobile-go-to-input"), "quartz");
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 400));
+    });
+    const first = "mobile-go-to-message-" + laptop + ":code:code:0";
+    expect(seen(first)).toBeDefined();
+    context.session = session;
+    await render();
+    expect(seen(first)).toBeDefined();
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 400));
+    });
+    expect(transcriptSearch.mock.calls.map(([t]) => t.hostId)).toEqual([laptop, studio]);
+    expect(seen(first)).toBeDefined();
+    expect(seen("mobile-go-to-message-" + studio + ":code:code:0")).toBeDefined();
+    expect(seen("mobile-search-progress")?.textContent).toContain("Narrow your search");
+  });
+
   it("opens Go to anything by touch and shortcut without replacing the phone's thread search", async () => {
     context.accessReason = "Read-only";
     livePlaceListState.threads.keep({ search: "work" });
     try {
       await render();
       await press("mobile-threads-go-to");
+      expect(seen("mobile-go-to-input")).toHaveProperty("value", "work");
+      await typeInSearch(seen("mobile-go-to-input"), "");
       expect(seen("mobile-go-to-action-new-thread")).toBeUndefined();
       expect(seen("mobile-go-to-action-sidebar")).toBeUndefined();
       expect(seen("mobile-go-to-action-overview")).toBeUndefined();
@@ -660,6 +745,13 @@ describe("the phone's navigation", () => {
         seen("mobile-pad-sidebar")?.querySelector(`[data-testid="${row}"]`) ?? null;
       expect(sidebar("mobile-home-thread-row-work-work")).not.toBeNull();
       expect(sidebar("mobile-home-thread-row-code-code")).toBeNull();
+      await press("mobile-sidebar-go-to");
+      expect(seen("mobile-go-to-input")).toHaveProperty("value", "work");
+      await typeInSearch(seen("mobile-go-to-input"), "code");
+      await press("mobile-go-to-filter");
+      expect(seen("mobile-sidebar-search")).toHaveProperty("value", "code");
+      expect(sidebar("mobile-home-thread-row-work-work")).toBeNull();
+      expect(sidebar("mobile-home-thread-row-code-code")).not.toBeNull();
     } finally {
       // The place keeps its search for the app's life, and the next test with it.
       act(() => livePlaceListState.threads.keep({ search: "" }));

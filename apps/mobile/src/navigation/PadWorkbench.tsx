@@ -59,7 +59,7 @@ export interface PadWorkbenchProps {
   readonly onOpenTodos: () => void;
   /** Opens the computers' archived threads on the stage, from the foot of the threads list. */
   readonly onOpenArchived: () => void;
-  readonly onQuickOpen: () => void;
+  readonly onQuickOpen: (initial?: string) => void;
   readonly onNewThread: () => void;
   readonly newDisabled: boolean;
   /** The open page's actions, which More lists first. */
@@ -251,7 +251,7 @@ export function PadWorkbench(props: PadWorkbenchProps) {
             id: "go-to",
             label: MOBILE_COPY.goToAnything,
             icon: "search" as const,
-            onPress: onQuickOpen,
+            onPress: () => onQuickOpen(),
           },
           {
             id: "todos",
@@ -407,7 +407,7 @@ export function PadWorkbench(props: PadWorkbenchProps) {
           variant="ghost"
           accessibilityLabel="Activity across computers"
           testID="mobile-sidebar-activity"
-          onPress={props.onOpenActivity}
+          onPress={() => props.onOpenActivity()}
         />
       </View>
 
@@ -425,7 +425,21 @@ export function PadWorkbench(props: PadWorkbenchProps) {
         style={styles.searchDock}
       >
         <LiquidGlassSurface contentStyle={styles.searchRow} interactive radius={24}>
-          <Icon color={colors.textSecondary} name="search" size={19} />
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={MOBILE_COPY.goToAnything}
+            testID="mobile-sidebar-go-to"
+            onPress={() => onQuickOpen(activeQuery)}
+            style={{
+              minWidth: 44,
+              minHeight: 48,
+              marginLeft: -12,
+              justifyContent: "center",
+              alignItems: "center",
+            }}
+          >
+            <Icon color={colors.textSecondary} name="search" size={19} />
+          </Pressable>
           <TextInput
             accessibilityLabel={searchPlaceholder}
             autoCapitalize="none"

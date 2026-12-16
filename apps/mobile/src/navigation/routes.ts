@@ -45,6 +45,7 @@ export type MobileStackParams = {
   readonly thread: {
     readonly review?: DecisionReview | undefined;
     readonly row: MobileInboxRow;
+    readonly focusNonce?: number | undefined;
     readonly focusTurnId?: string | undefined;
     readonly focusDiff?: MobileDiffFocus | undefined;
   };

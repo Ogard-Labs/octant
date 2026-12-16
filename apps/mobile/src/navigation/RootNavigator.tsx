@@ -523,6 +523,7 @@ function ThreadRoute({ navigation, route }: ScreenProps<"thread">) {
       key={`${row.hostId}:${row.mode}:${row.threadId}`}
       focusDiff={route.params.focusDiff}
       focusTurnId={route.params.focusTurnId}
+      focusNonce={route.params.focusNonce}
       decisionReview={
         review && step
           ? {
@@ -822,7 +823,7 @@ function PadShell(props: {
   readonly onOpenPullRequest: (params: MobilePullRequestRouteParams) => void;
   readonly onOpenSettings: () => void;
   readonly onOpenTodos: () => void;
-  readonly onOpenActivity: () => void;
+  readonly onOpenActivity: (viewId?: string) => void;
   readonly onOpenArchived: () => void;
   /** Settings is on top of the stage. */
   readonly settingsOpen: boolean;
@@ -901,10 +902,13 @@ function PadShell(props: {
     },
     [onSelectPlace, sidebarOverlays],
   );
-  const openActivity = useCallback(() => {
-    if (sidebarOverlays) setSidebarOpen(false);
-    props.onOpenActivity();
-  }, [props.onOpenActivity, sidebarOverlays]);
+  const openActivity = useCallback(
+    (viewId?: string) => {
+      if (sidebarOverlays) setSidebarOpen(false);
+      props.onOpenActivity(viewId);
+    },
+    [props.onOpenActivity, sidebarOverlays],
+  );
   // New thread takes the stage, which an overlaid sidebar would cover.
   const openNewThread = useCallback(() => {
     if (sidebarOverlays) setSidebarOpen(false);
@@ -1032,6 +1036,7 @@ function PadShell(props: {
         onNewThread={newDisabled ? undefined : openNewThread}
         onOpenActivity={openActivity}
         onOpenSettings={props.onOpenSettings}
+        onOpenPullRequest={onOpenPullRequest}
         onOpenThread={onOpenThread}
         onOpenTodos={props.onOpenTodos}
         onSelectPlace={selectPlace}
@@ -1059,7 +1064,7 @@ function PadShellInner(props: {
   readonly onOpenTodos: () => void;
   readonly onOpenActivity: () => void;
   readonly onOpenArchived: () => void;
-  readonly onQuickOpen: () => void;
+  readonly onQuickOpen: (initial?: string) => void;
   readonly onNewThread: () => void;
   readonly newDisabled: boolean;
   readonly pageActions: StagePageActions | undefined;
@@ -1143,12 +1148,19 @@ function PlacesShell({
       <GoToAnything
         onClearMode={() => shell.setMode("all")}
         onNewThread={newDisabled ? undefined : openNewThread}
-        onOpenActivity={() =>
-          navigation.navigate("threads", { screen: "activity", initial: false })
+        onOpenActivity={(viewId) =>
+          navigation.navigate("threads", { screen: "activity", initial: false, params: { viewId } })
         }
         onOpenSettings={() => selectRoot("settings")}
-        onOpenThread={(row) =>
-          navigation.navigate("threads", { screen: "thread", initial: false, params: { row } })
+        onOpenPullRequest={(params) =>
+          navigation.navigate("prs", { screen: "pullRequest", initial: false, params })
+        }
+        onOpenThread={(row, focusTurnId) =>
+          navigation.navigate("threads", {
+            screen: "thread",
+            initial: false,
+            params: { row, focusTurnId, focusNonce: ++searchRequests.current },
+          })
         }
         onOpenTodos={() => navigation.navigate("threads", { screen: "todos", initial: false })}
         onSelectPlace={selectRoot}
@@ -1737,7 +1749,7 @@ export function RootNavigator(props: RootNavigatorProps) {
                         onOpenSettings={() => openPadSubpage("settings", {})}
                         onOpenThread={openPadThread}
                         onOpenTodos={() => openPadSubpage("todos")}
-                        onOpenActivity={() => openPadSubpage("activity")}
+                        onOpenActivity={(viewId) => openPadSubpage("activity", { viewId })}
                         onOpenArchived={() => openPadSubpage("archived")}
                         onSelectPlace={selectPadPlace}
                         openPullRequest={padPullRequest}
