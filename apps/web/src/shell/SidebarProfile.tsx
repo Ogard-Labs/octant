@@ -17,13 +17,11 @@ import {
   Sparkles,
   type IconComponent,
 } from "../ui/icons";
-import { MaskedIdentity } from "../privacy/MaskedIdentity";
-import { spokenIdentity, useHideAccountIdentities } from "../privacy/hideAccountIdentities";
 import { UserAvatar } from "../profile/UserAvatar";
 import { ProviderGlyph } from "../providers/ProviderGlyph";
 import { OctantKbd } from "../ui/base/OctantKbd";
 import { OctantTooltip } from "../ui/base/OctantTooltip";
-import { useId, useRef, useState } from "react";
+import { lazy, Suspense, useId, useRef, useState, useSyncExternalStore } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantPreviewCard } from "../ui/base/OctantPreviewCard";
 import {
@@ -54,6 +52,49 @@ import type { SidebarAppMenuDescriptorId } from "./navigationModel";
  */
 export const SIDEBAR_ACCOUNT_TRIGGER_SELECTOR =
   "[data-octant-sidebar] [aria-label^='Account menu'], [data-octant-sidebar-rail] [aria-label^='Account menu']";
+
+const MaskedIdentity = lazy(async () => {
+  const module = await import("../privacy/MaskedIdentity");
+  return { default: module.MaskedIdentity };
+});
+
+// Same strings as `hideAccountIdentitiesKey.ts`. Duplicated so the privacy
+// module stays off the first paint of the shell.
+const hideAccountIdentitiesKey = "octant.display.hide-account-identities.v1";
+const hideAccountIdentitiesEvent = "octant-hide-account-identities";
+
+function readHideAccountIdentitiesPref(): boolean {
+  try {
+    return globalThis.localStorage.getItem(hideAccountIdentitiesKey) === "on";
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The shell's own read of the hide-account-identities choice. The React store
+ * and reveal control stay off the first paint; this only watches the key and
+ * the same-tab event the store fires when the setting changes.
+ */
+function useHideAccountIdentitiesPref(): boolean {
+  return useSyncExternalStore(
+    (onStoreChange) => {
+      const onStorage = (event: StorageEvent) => {
+        if (event.key === hideAccountIdentitiesKey || event.key === null) {
+          onStoreChange();
+        }
+      };
+      globalThis.addEventListener("storage", onStorage);
+      globalThis.addEventListener(hideAccountIdentitiesEvent, onStoreChange);
+      return () => {
+        globalThis.removeEventListener("storage", onStorage);
+        globalThis.removeEventListener(hideAccountIdentitiesEvent, onStoreChange);
+      };
+    },
+    readHideAccountIdentitiesPref,
+    () => false,
+  );
+}
 
 export interface SidebarSecondaryAction {
   readonly id: SidebarAppMenuDescriptorId;
@@ -91,7 +132,7 @@ export const secondaryIcons: Record<SidebarAppMenuDescriptorId, IconComponent> =
  * refusing to open until a name exists would hide the very place a name is set.
  */
 export function SidebarProfile(props: SidebarProfileProps) {
-  const hideIdentities = useHideAccountIdentities();
+  const hideIdentities = useHideAccountIdentitiesPref();
   const label = profileLabel(props.profile);
   const spoken = accountMenuSpokenName(label, hideIdentities);
   return (
@@ -108,10 +149,12 @@ export function SidebarProfile(props: SidebarProfileProps) {
         >
           <UserAvatar profile={accountFaceProfile(props.profile, hideIdentities)} size={20} />
           <span className="oct-nav-name sidebar-label">
-            {label === "Set your name" ? (
+            {label === "Set your name" || !hideIdentities ? (
               label
             ) : (
-              <MaskedIdentity interactive={false} kind="name" value={label} />
+              <Suspense fallback={<span aria-hidden="true">••••</span>}>
+                <MaskedIdentity interactive={false} kind="name" value={label} />
+              </Suspense>
             )}
           </span>
           <ChevronUp aria-hidden="true" className="sidebar-profile__chevron" size={16} />
@@ -138,7 +181,7 @@ export interface RailAccountProps extends SidebarProfileProps {
  */
 export function RailAccount(props: RailAccountProps) {
   const { usagePresentation = "ring", ...accountProps } = props;
-  const hideIdentities = useHideAccountIdentities();
+  const hideIdentities = useHideAccountIdentitiesPref();
   const label = profileLabel(props.profile);
   const spoken = accountMenuSpokenName(label, hideIdentities);
   const usage = useAccountUsage();
@@ -277,13 +320,13 @@ function accountFaceProfile(profile: UserProfile, hideIdentities: boolean): User
 }
 
 function accountMenuSpokenName(label: string, hideIdentities: boolean): string {
-  return label === "Set your name" ? label : spokenIdentity("name", label, hideIdentities);
+  return label === "Set your name" ? label : hideIdentities ? "hidden name" : label;
 }
 
 function AccountMenuPopup(props: SidebarProfileProps & { readonly side: "top" | "right" }) {
   const openZen = props.onOpenZen;
   const usage = useAccountUsage();
-  const hideIdentities = useHideAccountIdentities();
+  const hideIdentities = useHideAccountIdentitiesPref();
   const openUsage = () => props.onOpenSettings({ section: "usage" });
   // The rail's one ring shows a single account, so the menu lists them all,
   // beside the rail and under a sidebar alike.
@@ -303,7 +346,9 @@ function AccountMenuPopup(props: SidebarProfileProps & { readonly side: "top" | 
             <OctantMenuGroupLabel>
               <span className="truncate">
                 {hideIdentities && name !== "" ? (
-                  <MaskedIdentity kind="name" value={name} />
+                  <Suspense fallback={<span aria-hidden="true">••••</span>}>
+                    <MaskedIdentity kind="name" value={name} />
+                  </Suspense>
                 ) : props.side === "right" && name !== "" ? (
                   name
                 ) : (

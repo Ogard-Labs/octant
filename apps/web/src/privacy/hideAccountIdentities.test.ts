@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import {
+  HIDE_ACCOUNT_IDENTITIES_EVENT,
   HIDE_ACCOUNT_IDENTITIES_STORAGE_KEY,
   hiddenIdentityName,
   readHideAccountIdentities,
@@ -48,6 +49,23 @@ describe("hiding account identities", () => {
     } finally {
       if (before === undefined) Reflect.deleteProperty(globalThis, "localStorage");
       else Object.defineProperty(globalThis, "localStorage", before);
+    }
+  });
+
+  it("tells this window when the choice changes", () => {
+    let seen = 0;
+    const onChange = () => {
+      seen += 1;
+    };
+    globalThis.addEventListener?.(HIDE_ACCOUNT_IDENTITIES_EVENT, onChange);
+    try {
+      writeHideAccountIdentities(true);
+      writeHideAccountIdentities(false);
+      if (typeof globalThis.addEventListener === "function") {
+        expect(seen).toBe(2);
+      }
+    } finally {
+      globalThis.removeEventListener?.(HIDE_ACCOUNT_IDENTITIES_EVENT, onChange);
     }
   });
 
