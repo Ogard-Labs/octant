@@ -94,7 +94,9 @@ export function PhoneContinuationNotice({
           paddingVertical: space.sm,
           flexDirection: "row",
           alignItems: "center",
-          gap: space.sm,
+          columnGap: space.sm,
+          rowGap: space.xs,
+          justifyContent: "flex-end",
           flexWrap: "wrap",
         }}
       >
@@ -116,30 +118,41 @@ export function PhoneContinuationNotice({
             {names[offer.destination]} · {formatScreenshotSafeLabel(offer.title)}
           </Text>
         </View>
-        {(["dismiss", "open", "open-with-draft"] as const).map((kind) =>
-          kind === "open-with-draft" && !hasDraft ? null : (
-            <Pressable
-              key={kind}
-              accessibilityRole="button"
-              testID={"mobile-phone-continuation-" + kind}
-              onPress={() => void answer(kind)}
-              style={{
-                minHeight: 44,
-                minWidth: 44,
-                alignItems: "center",
-                justifyContent: "center",
-              }}
-            >
-              <Text style={{ color: kind === "dismiss" ? colors.textSecondary : colors.accent }}>
-                {kind === "open-with-draft"
-                  ? "Open with draft"
-                  : kind === "open"
-                    ? "Open"
-                    : "Dismiss"}
-              </Text>
-            </Pressable>
-          ),
-        )}
+        <View
+          style={{
+            flexDirection: "row",
+            flexWrap: "wrap",
+            maxWidth: "100%",
+            justifyContent: "flex-end",
+            columnGap: space.md,
+          }}
+        >
+          {(["dismiss", "open", "open-with-draft"] as const).map((kind) =>
+            kind === "open-with-draft" && !hasDraft ? null : (
+              <Pressable
+                key={kind}
+                accessibilityRole="button"
+                testID={"mobile-phone-continuation-" + kind}
+                onPress={() => void answer(kind)}
+                style={{
+                  maxWidth: "100%",
+                  minHeight: 44,
+                  minWidth: 44,
+                  alignItems: "center",
+                  justifyContent: "center",
+                }}
+              >
+                <Text style={{ color: kind === "dismiss" ? colors.textSecondary : colors.accent }}>
+                  {kind === "open-with-draft"
+                    ? "Open with draft"
+                    : kind === "open"
+                      ? "Open"
+                      : "Dismiss"}
+                </Text>
+              </Pressable>
+            ),
+          )}
+        </View>
       </View>
     </SafeAreaView>
   );
