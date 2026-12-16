@@ -767,6 +767,10 @@
 
 .project-dialog > p {
   margin: var(--oct-space-2) 0 var(--oct-space-4);
+}
+
+.project-dialog > p,
+.code-project-views__fields > p {
   color: var(--oct-muted);
   font-size: var(--oct-text-sm);
   line-height: var(--oct-line-snug);

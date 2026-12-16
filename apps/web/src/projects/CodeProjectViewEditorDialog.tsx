@@ -74,6 +74,7 @@ export default function CodeProjectViewEditorDialog(props: {
   const nameInputRef = useRef<HTMLInputElement>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
   const submitRef = useRef<HTMLButtonElement>(null);
+  const deleteDetailsRef = useRef<HTMLDivElement>(null);
   const [name, setName] = useState(props.view?.name ?? "");
   const [icon, setIcon] = useState<CodeProjectViewIcon>(
     props.view?.icon ?? DEFAULT_CODE_PROJECT_VIEW_ICON,
@@ -132,6 +133,12 @@ export default function CodeProjectViewEditorDialog(props: {
             : invalid && normalized
               ? { field: "name", message: "Choose a different view name." }
               : undefined;
+
+  // A new warning can otherwise land above a long, scrolled view name.
+  useLayoutEffect(() => {
+    if (deleteDetailsRef.current && (stale || saveState === "failed"))
+      deleteDetailsRef.current.scrollTop = 0;
+  }, [stale, saveState]);
 
   // Disabling the submitted control can leave keyboard focus outside the dialog.
   useLayoutEffect(() => {
@@ -202,6 +209,16 @@ export default function CodeProjectViewEditorDialog(props: {
     props.onSave(deleting ? undefined : { ...input, id: SHARED_VIEW_PREFIX + id });
   }
 
+  const notice =
+    problem || saveState === "failed" ? (
+      <OctantAlert id={problemId} layout="row" tone={problem ? "warning" : "danger"}>
+        {problem?.message ??
+          (deleting
+            ? "Couldn’t delete. Check your connection and try again."
+            : "Couldn’t save. Check your connection and try again.")}
+      </OctantAlert>
+    ) : null;
+
   return (
     <OctantDialog
       className="project-dialog code-project-views__editor"
@@ -231,19 +248,20 @@ export default function CodeProjectViewEditorDialog(props: {
           <X aria-hidden="true" size={16} />
         </OctantButton>
       </div>
-      {deleting ? (
-        <p id={descriptionId}>
-          “{name}” will be removed from this computer and its paired devices. Your projects and
-          threads stay in place.
-        </p>
-      ) : (
-        <span className="sr-only" id={descriptionId}>
-          Choose which projects appear together in this sidebar.
-        </span>
-      )}
       <form noValidate onSubmit={submit}>
-        {deleting ? null : (
+        {deleting ? (
+          <div className="code-project-views__fields" ref={deleteDetailsRef}>
+            {notice}
+            <p id={descriptionId}>
+              “{name}” will be removed from this computer and its paired devices. Your projects and
+              threads stay in place.
+            </p>
+          </div>
+        ) : (
           <div className="code-project-views__fields">
+            <span className="sr-only" id={descriptionId}>
+              Choose which projects appear together in this sidebar.
+            </span>
             <label htmlFor="code-project-view-name">Project view name</label>
             <div className="code-project-views__identity">
               <span className="sr-only" id={selectionId}>
@@ -377,14 +395,7 @@ export default function CodeProjectViewEditorDialog(props: {
             </fieldset>
           </div>
         )}
-        {problem || saveState === "failed" ? (
-          <OctantAlert id={problemId} layout="row" tone={problem ? "warning" : "danger"}>
-            {problem?.message ??
-              (deleting
-                ? "Couldn’t delete. Check your connection and try again."
-                : "Couldn’t save. Check your connection and try again.")}
-          </OctantAlert>
-        ) : null}
+        {deleting ? null : notice}
         <div className="project-dialog__actions">
           <OctantButton
             ref={cancelRef}
