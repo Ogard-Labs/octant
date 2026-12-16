@@ -4711,6 +4711,12 @@ interface ActiveTurn {
   hostAsked?: boolean;
   /** Set when the host's shutdown stopped the turn; it journals no outcome of its own. */
   shutDown?: boolean;
+  /**
+   * Set when the shutdown found the turn still running or waiting: no Stop,
+   * plan change or failure had ended it first, so the provider's later
+   * cancellation or failure answers the shutdown and is left out.
+   */
+  cutOffByShutdown?: boolean;
   /** A burst that could not be journaled; the turn may not report `completed` afterwards. */
   deltaFlushFailure?: { readonly error: unknown };
   /** Reason a forced stop journals instead of the runner's generic cancellation copy. */
@@ -8839,6 +8845,8 @@ class RuntimeTurnController implements CodeOperationTurnPort {
         this.#flushBeforeStop(active);
         active.closed = true;
         active.shutDown = true;
+        if (active.state === "running" || active.state === "waiting")
+          active.cutOffByShutdown = true;
         active.state = "interrupted";
         this.settleSpendReservation(active.operationId);
         active.abort.abort();
@@ -9947,11 +9955,16 @@ class RuntimeTurnController implements CodeOperationTurnPort {
               });
               active.cursor = frame.cursor;
             }),
-          persistEvent: (event) =>
+          persistEvent: (event) => {
+            // Whether the shutdown had already cut the turn off when the event
+            // arrived, read before the change list's await: a failure the
+            // provider reported first, still awaiting that read when the
+            // person quit, is how the turn ended and is journaled.
+            const cutOffByShutdown = active.cutOffByShutdown === true;
             // The provider's own completion, interruption, or failure is
             // journaled as the turn's terminal state, ahead of the outcome
             // below. The change list goes in before whichever comes first.
-            Effect.promise(() =>
+            return Effect.promise(() =>
               event.category === "completion" ||
               event.category === "interruption" ||
               event.category === "failure"
@@ -9961,9 +9974,18 @@ class RuntimeTurnController implements CodeOperationTurnPort {
               Effect.andThen(
                 event.category === "approval"
                   ? Effect.promise(() => this.#reviewProviderApproval(active, event))
-                  : Effect.sync(() => this.#persistNormalized(active, event)),
+                  : Effect.sync(() =>
+                      this.#persistNormalized(
+                        active,
+                        event,
+                        undefined,
+                        undefined,
+                        cutOffByShutdown,
+                      ),
+                    ),
               ),
-            ),
+            );
+          },
           persistOutcome: (outcome, failure) =>
             // What changed is journaled before the terminal state, so a client
             // following the turn has it by the time the turn reads as settled.
@@ -10290,6 +10312,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     event: CodeTurnEvent,
     planRef?: RecordedThreadPlanRef,
     formattedPlan?: string,
+    cutOffByShutdown = active.cutOffByShutdown === true,
   ): void {
     this.#observeTurnTiming(active, event);
     if (event.category === "message" || event.category === "reasoning") {
@@ -10309,8 +10332,10 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     // interrupt is not how the turn ended: like the outcome, it is left out,
     // so the turn reads as a crash leaves it. Journaled, it read as a
     // person's Stop, and a workflow's Code step failed instead of pausing cut off.
+    // A person's Stop that came first, or a failure reported before the
+    // shutdown began, is still how the turn ended and is journaled.
     if (
-      active.shutDown === true &&
+      cutOffByShutdown &&
       operationEvent.kind === "operation-state" &&
       (operationEvent.state === "interrupted" || operationEvent.state === "failed")
     )

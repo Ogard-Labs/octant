@@ -26524,6 +26524,108 @@ describe("continuing a Code turn a restart cut off", () => {
     }
   });
 
+  it("keeps a person's Stop that the provider confirms during shutdown as the person's Stop after restart", async () => {
+    const first = provider();
+    const settled = Promise.withResolvers<void>();
+    const host = runtimeFixture({
+      provider: providerDriver(first.connection),
+      onProjectHookTurnSettled: async () => settled.resolve(),
+    });
+    const hosts: Host[] = [host];
+    try {
+      await host.runtime.execute(windowId, start(61));
+      await vi.waitFor(() => expect(first.connection.send).toHaveBeenCalledOnce());
+      // The driver acknowledges the person's Stop but has not yet said how
+      // the turn ended when the person quits.
+      await expect(
+        host.runtime.execute(windowId, {
+          kind: "cancel-provider-turn",
+          operationId: operationId(62),
+          threadId,
+          checkoutId,
+        }),
+      ).resolves.toMatchObject({ kind: "provider-turn-state", state: "interrupted" });
+      vi.mocked(first.connection.interrupt).mockImplementation(() =>
+        Queue.offer(
+          first.queue,
+          providerEvent({ kind: "interrupted", message: "The provider request was cancelled." }),
+        ),
+      );
+      await host.runtime.close();
+      await settled.promise;
+      const next = restartAfter(host);
+      hosts.push(next.host);
+      await expect(
+        next.host.runtime.settleCutOffOperation?.(String(threadId), String(operationId(61))),
+      ).resolves.toEqual({ status: "ended" });
+      const last = journaledEvents(next.host, operationId(61)).at(-1);
+      expect(last).toMatchObject({ kind: "operation-state", state: "interrupted" });
+      expect(last).not.toMatchObject({ failure: { cause: "restart" } });
+    } finally {
+      for (const open of hosts) open.close();
+    }
+  });
+
+  it("keeps a failure the provider reported before shutdown began, while its changed files were still being read", async () => {
+    const first = provider();
+    const settled = Promise.withResolvers<void>();
+    const reading = Promise.withResolvers<void>();
+    const held = Promise.withResolvers<void>();
+    let holdRead = false;
+    const host = runtimeFixture({
+      provider: providerDriver(first.connection),
+      onProjectHookTurnSettled: async () => settled.resolve(),
+      gitTreeChanges: [{ path: "src/app.ts", insertions: 1, deletions: 1, binary: false }],
+      gitTreeDiff: async () => {
+        if (holdRead) {
+          reading.resolve();
+          await held.promise;
+        }
+        const text =
+          "diff --git a/src/app.ts b/src/app.ts\n--- a/src/app.ts\n+++ b/src/app.ts\n@@ -1 +1 @@\n-old\n+new\n";
+        return {
+          status: "ready",
+          paths: ["src/app.ts"],
+          diff: { text, byteLength: Buffer.byteLength(text), truncated: false },
+        };
+      },
+    });
+    const hosts: Host[] = [host];
+    try {
+      await host.runtime.execute(windowId, start(61));
+      await vi.waitFor(() => expect(first.connection.send).toHaveBeenCalledOnce());
+      holdRead = true;
+      await Effect.runPromise(
+        Queue.offer(
+          first.queue,
+          providerEvent({
+            kind: "failed",
+            failure: { category: "provider-failed", message: "Provider process died." },
+          }),
+        ),
+      );
+      // The failure's persist is still reading the changed files when the
+      // person quits.
+      await reading.promise;
+      const closing = host.runtime.close();
+      held.resolve();
+      await closing;
+      await settled.promise;
+      const next = restartAfter(host);
+      hosts.push(next.host);
+      await expect(
+        next.host.runtime.settleCutOffOperation?.(String(threadId), String(operationId(61))),
+      ).resolves.toEqual({ status: "ended" });
+      expect(journaledEvents(next.host, operationId(61)).at(-1)).toMatchObject({
+        kind: "operation-state",
+        state: "failed",
+        failure: { message: "Provider process died." },
+      });
+    } finally {
+      for (const open of hosts) open.close();
+    }
+  });
+
   it("holds a thread a person's quit cut off, with the quit as its reason, and starts nothing", async () => {
     const first = await hostRunningTurn();
     const hosts: Host[] = [first.host];

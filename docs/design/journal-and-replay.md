@@ -690,8 +690,11 @@ or .zip>` write the same files, built by one host command
   start's result could not be journaled, the transcript gets the same end.
   A clean shutdown, which a reboot performs, leaves a running turn exactly as a
   crash does: its runtime-work record stays running and no outcome is journaled,
-  not even the provider's own cancellation or failure that answers the
-  shutdown's interrupt, so the next start finds it the same way.
+  so the next start finds it the same way. The provider's own cancellation or
+  failure is left out too when it arrives after the shutdown began, for a turn
+  the person had not stopped. A person's Stop that came first, and a failure
+  the provider reported before the shutdown began, are still journaled: the
+  turn ended that way, not by the restart.
 
   A turn a workflow run claimed ([Workflows: Code agent steps](workflows.md#code-agent-steps)) is
   settled only by that run, by its operation id. The sweep of a thread's
