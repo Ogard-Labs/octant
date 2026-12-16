@@ -333,6 +333,18 @@ export function readDeviceApprovedByPerson(
   return rows.length > 0 && rows.every((row) => row.reasonCode === "user-approved");
 }
 
+/** A phone choosing a move or opening a location must be the person's own direct pairing. */
+export function readFullDirectDevices(connection: SqliteConnection) {
+  if (readRemoteAccessPaused(connection)) return [];
+  return readDeviceRegistrations(connection).filter(
+    (row) =>
+      row.state === "active" &&
+      Date.parse(row.expires_at) > Date.now() &&
+      readDeviceAccessLevel(connection, row.device_id) === "full" &&
+      readDeviceApprovedByPerson(connection, row.device_id),
+  );
+}
+
 /** The level the person chose for a device they paired; Full when none is recorded. */
 export function readDeviceAccessLevel(
   connection: SqliteConnection,

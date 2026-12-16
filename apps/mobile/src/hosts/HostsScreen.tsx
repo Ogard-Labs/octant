@@ -4,6 +4,7 @@ import { Text } from "../ui/Text";
 import { AppearanceBackgroundPanel } from "../appearance/AppearanceBackgroundPanel";
 import { DeviceRevokePanel } from "../approvals/DeviceRevokePanel";
 import { MOBILE_COPY, MOBILE_SCREEN_TITLES, mobileHostHealthLabel } from "../copy";
+import { useThreadViews } from "../inbox/useThreadViews";
 import { useTheme } from "../../design-system";
 import { ScreenBody } from "../navigation/ScreenBody";
 import { ScreenHeader } from "../navigation/ScreenHeader";
@@ -140,6 +141,7 @@ export function HostsScreen(props: {
     [deviceKeyStore, hub, registry, relayChoices],
   );
   const notificationPermission = mobileNotificationPort;
+  const { focus } = useThreadViews();
   const pushRegistrations = mobilePushRegistrationBook();
   const removeHost = useCallback(
     (hostId: string) => {
@@ -403,6 +405,8 @@ export function HostsScreen(props: {
                       notificationStep: (paired: PairedHost) => (
                         <PushNotificationsPanel
                           hostLabel={paired.label}
+                          decisionsOnly={focus.decisionsOnly}
+                          onRegistrationChange={focus.notifications?.retry}
                           permission={notificationPermission}
                           transport={transportForHost(paired.hostId)}
                           book={pushRegistrations}
@@ -495,6 +499,8 @@ export function HostsScreen(props: {
                         <AccessActivityPanel transport={transportForHost(host.hostId)} />
                         <PushNotificationsPanel
                           hostLabel={host.label}
+                          decisionsOnly={focus.decisionsOnly}
+                          onRegistrationChange={focus.notifications?.retry}
                           permission={notificationPermission}
                           transport={transportForHost(host.hostId)}
                           book={pushRegistrations}

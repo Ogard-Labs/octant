@@ -26,6 +26,7 @@ import {
   SEND_TO_USER_TOOL_NAME,
   SUBMIT_OUTPUT_TOOL_NAME,
   THEME_TOOL_NAME,
+  WORKFLOWS_TOOL_NAME,
 } from "./platformTools";
 
 const PACKAGE_ID = "10000000-0000-4000-8000-000000000099";
@@ -722,6 +723,210 @@ describe("coordinator playbooks tool", () => {
     expect(platformToolResultTaintsThread(call("save"))).toBe(false);
     expect(platformToolResultTaintsThread(call("complete"))).toBe(false);
     expect(platformToolResultTaintsThread(call("help"))).toBe(false);
+  });
+});
+
+describe("workflows tool", () => {
+  type Recorded = {
+    readonly operation: string;
+    readonly input: unknown;
+    readonly signal?: AbortSignal | undefined;
+  };
+  function workflowsPort(calls: Array<Recorded>): NonNullable<PlatformToolHostPort["workflows"]> {
+    const answer = (operation: string) => async (input: unknown, signal?: AbortSignal) => {
+      calls.push({ operation, input, signal });
+      return { status: "ok" as const, result: { operation } };
+    };
+    return {
+      list: answer("list"),
+      validate: answer("validate"),
+      start: answer("start"),
+      runs: answer("runs"),
+      run: answer("run"),
+      step: answer("step"),
+      result: answer("result"),
+      signal: answer("signal"),
+      cancel: answer("cancel"),
+    };
+  }
+
+  function turn(
+    overrides: Partial<PlatformToolHostPort["turn"]> = {},
+  ): PlatformToolHostPort["turn"] {
+    return {
+      mode: "code",
+      inPlan: () => false,
+      fullAccess: () => false,
+      strict: () => true,
+      allowed: () => true,
+      ...overrides,
+    };
+  }
+
+  const execute = (
+    workflows: PlatformToolHostPort["workflows"],
+    input: object | string,
+    options: {
+      readonly turn?: PlatformToolHostPort["turn"];
+      readonly confirm?: PlatformToolHostPort["confirm"];
+      readonly signal?: AbortSignal;
+    } = {},
+  ) =>
+    composeBuiltinPlatformToolSet({
+      port: {
+        turn: options.turn ?? turn(),
+        ...(options.confirm === undefined ? {} : { confirm: options.confirm }),
+        ...(workflows === undefined ? {} : { workflows }),
+      },
+    }).execute({
+      name: WORKFLOWS_TOOL_NAME,
+      inputJson: typeof input === "string" ? input : JSON.stringify(input),
+      ...(options.signal === undefined ? {} : { signal: options.signal }),
+    });
+
+  it("offers octant_workflows in Work and Code turns only when the host gives a workflows port, and never in Chat", () => {
+    const names = (port: PlatformToolHostPort) =>
+      composeBuiltinPlatformToolSet({ port }).definitions.map((definition) => definition.name);
+    expect(names(basePort())).not.toContain(WORKFLOWS_TOOL_NAME);
+    for (const mode of ["work", "code"] as const) {
+      expect(names(basePort({ turn: turn({ mode }), workflows: workflowsPort([]) }))).toContain(
+        WORKFLOWS_TOOL_NAME,
+      );
+    }
+    expect(
+      names(basePort({ turn: turn({ mode: "chat" }), workflows: workflowsPort([]) })),
+    ).not.toContain(WORKFLOWS_TOOL_NAME);
+  });
+
+  it("refuses start, signal and cancel in Plan before the port is reached, and lets reads and validate through", async () => {
+    const calls: Array<Recorded> = [];
+    const port = workflowsPort(calls);
+    const planned = turn({ inPlan: () => true });
+    for (const input of [
+      { operation: "start", workflow: "fix", key: "k1" },
+      { operation: "signal", runId: "r1", waitId: "w1", value: 1, signalId: "s1" },
+      { operation: "cancel", runId: "r1" },
+    ]) {
+      const answer = await execute(port, input, { turn: planned });
+      expect(answer).toMatchObject({ isError: true, result: { error: "plan-mode-read-only" } });
+    }
+    expect(calls).toEqual([]);
+    for (const input of [
+      { operation: "list" },
+      { operation: "runs" },
+      { operation: "run", runId: "r1" },
+      { operation: "step", runId: "r1", seq: 1 },
+      { operation: "result", runId: "r1" },
+      { operation: "validate", file: "fix" },
+    ]) {
+      expect((await execute(port, input, { turn: planned })).isError).toBe(false);
+    }
+    expect(calls.map((call) => call.operation)).toEqual([
+      "list",
+      "runs",
+      "run",
+      "step",
+      "result",
+      "validate",
+    ]);
+  });
+
+  it("asks nothing itself and hands the call's abort signal to start and signal", async () => {
+    const calls: Array<Recorded> = [];
+    const confirm = vi.fn(async () => "approved" as const);
+    const controller = new AbortController();
+    await execute(
+      workflowsPort(calls),
+      { operation: "start", workflow: "fix", key: "k1", input: { a: 1 } },
+      { confirm, signal: controller.signal },
+    );
+    await execute(
+      workflowsPort(calls),
+      { operation: "signal", runId: "r1", waitId: "w1", value: null, signalId: "s1" },
+      { confirm, signal: controller.signal },
+    );
+    expect(confirm).not.toHaveBeenCalled();
+    expect(calls).toHaveLength(2);
+    expect(calls[0]).toMatchObject({
+      input: { workflow: "fix", key: "k1", input: { a: 1 } },
+      signal: controller.signal,
+    });
+    expect(calls[1]).toMatchObject({
+      input: { runId: "r1", waitId: "w1", value: null, signalId: "s1" },
+      signal: controller.signal,
+    });
+  });
+
+  it("passes a start's input only when the call names it", async () => {
+    const calls: Array<Recorded> = [];
+    await execute(workflowsPort(calls), { operation: "start", workflow: "fix", key: "k1" });
+    expect(calls[0]?.input).toEqual({ workflow: "fix", key: "k1" });
+  });
+
+  it("answers a refusal by its name and an oversized answer as answer-too-large", async () => {
+    const refusing: NonNullable<PlatformToolHostPort["workflows"]> = {
+      ...workflowsPort([]),
+      runs: async () => ({ status: "refused", error: "not-found", message: "No such run." }),
+      list: async () => ({ status: "ok", result: { text: "x".repeat(32 * 1024 - 11) } }),
+      cancel: async () => ({ status: "ok", result: { text: "x".repeat(32 * 1024 - 10) } }),
+    };
+    expect(await execute(refusing, { operation: "runs" })).toEqual({
+      result: { error: "not-found", message: "No such run." },
+      isError: true,
+    });
+    // JSON.stringify of { text } adds 11 bytes: exactly the limit passes, one more does not.
+    expect((await execute(refusing, { operation: "list" })).isError).toBe(false);
+    expect(await execute(refusing, { operation: "cancel", runId: "r1" })).toMatchObject({
+      isError: true,
+      result: { error: "answer-too-large" },
+    });
+  });
+
+  it("refuses a malformed call by name before the port is reached", async () => {
+    const calls: Array<Recorded> = [];
+    const port = workflowsPort(calls);
+    for (const input of [
+      { operation: "start", workflow: "fix" },
+      { operation: "start", key: "k1" },
+      { operation: "signal", runId: "r1", waitId: "w1", signalId: "s1" },
+      { operation: "cancel" },
+      { operation: "step", runId: "r1", seq: 0 },
+      { operation: "step", runId: "r1", seq: 1.5 },
+      { operation: "step", runId: "r1" },
+      { operation: "result", runId: "r1", offset: -1 },
+      { operation: "run", runId: "" },
+      { operation: "validate" },
+      { operation: "nope" },
+      "[]",
+    ]) {
+      const answer = await execute(port, input);
+      expect(answer).toMatchObject({ isError: true, result: { error: "invalid-input" } });
+    }
+    expect(calls).toEqual([]);
+  });
+
+  it("answers help without reaching the port", async () => {
+    const calls: Array<Recorded> = [];
+    const answer = await execute(workflowsPort(calls), { operation: "help" });
+    expect(answer.result).toMatchObject({ tool: WORKFLOWS_TOOL_NAME });
+    expect(calls).toEqual([]);
+  });
+
+  it("marks the reading thread for run, step and result and for no other workflows operation", () => {
+    const call = (operation: string) => ({
+      name: WORKFLOWS_TOOL_NAME,
+      inputJson: JSON.stringify({ operation }),
+    });
+    for (const operation of ["run", "step", "result"]) {
+      expect(platformToolResultTaintsThread(call(operation))).toBe(true);
+    }
+    for (const operation of ["help", "list", "runs", "validate", "start", "signal", "cancel"]) {
+      expect(platformToolResultTaintsThread(call(operation))).toBe(false);
+    }
+  });
+
+  it("reserves octant_workflows so a contributed tool cannot take the name", () => {
+    expect(isReservedBuiltinPlatformToolName("octant_workflows")).toBe(true);
   });
 });
 

@@ -69,6 +69,7 @@ export function taintAppManagedToolResults(
       ? {}
       : { providerWebSearch: input.tools.providerWebSearch }),
     ...(input.tools.close === undefined ? {} : { close: input.tools.close }),
+    ...(input.tools.refuses === undefined ? {} : { refuses: input.tools.refuses }),
     execute: async (call) => {
       const outcome = await input.tools.execute(call);
       if (outcome.isError === true) return flagRefusedSecretRead(input, call, outcome);

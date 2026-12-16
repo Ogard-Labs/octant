@@ -24,12 +24,14 @@ export function selectableModelSettings(
 export function chosenReasoningLabel(
   settings: ReadonlyArray<ProviderModelOption> | undefined,
   values: ProviderModelOptionValues,
+  defaultLabel?: string,
 ): string | undefined {
   const option = selectableModelSettings(settings).find((entry) =>
     /(reasoning|effort|thinking|thought)/i.test(`${entry.id} ${entry.displayName}`),
   );
-  const value = option === undefined ? undefined : values[option.id];
-  return value === undefined ? undefined : modelSettingValueLabel(value);
+  if (option === undefined) return undefined;
+  const value = values[option.id];
+  return value === undefined ? defaultLabel : modelSettingValueLabel(value);
 }
 
 /**

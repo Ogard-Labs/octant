@@ -95,6 +95,50 @@ import Foundation
       self.occurredAt = occurredAt
       self.staleAt = staleAt
     }
+
+    func presentation(now: Date, isStale: Bool) -> LiveStatusPresentation {
+      let priorities = WidgetSnapshotStore.statusPriority
+      let ordered = rows.sorted { (priorities[$0.status] ?? 99) < (priorities[$1.status] ?? 99) }
+      let expired = isStale || (WidgetSnapshotStore.parseISO(staleAt) ?? .distantPast) <= now
+      return LiveStatusPresentation(props: self, rows: ordered, stale: expired && rows.contains(where: \.unfinished))
+    }
+  }
+
+  // Both the banner and the Island jump to the first visible wait. Counts
+  // cover all threads on the computer, even when only five rows were sent.
+  struct LiveStatusPresentation {
+    let props: LiveStatusProps
+    let rows: [LiveStatusRowProps]
+    let stale: Bool
+
+    var attention: Int { props.counts.needsYou + props.counts.failed }
+
+    var primaryCount: Int {
+      if attention > 0 { return attention }
+      return props.counts.working > 0 ? props.counts.working : props.counts.done
+    }
+
+    var summary: String {
+      if stale { return "Out of date" }
+      let counts = props.counts
+      var parts: [String] = []
+      if counts.needsYou > 0 && counts.failed > 0 { parts.append("\(attention) need you") }
+      else if counts.needsYou > 0 { parts.append("\(counts.needsYou) waiting") }
+      else if counts.failed > 0 { parts.append("\(counts.failed) failed") }
+      if counts.working > 0 { parts.append("\(counts.working) working") }
+      if parts.isEmpty { return counts.done > 0 ? "\(counts.done) done" : "Idle" }
+      return parts.joined(separator: " · ")
+    }
+
+    func url(for row: LiveStatusRowProps) -> URL? {
+      let waiting = row.status == "approval-needed" || row.status == "needs-input"
+      let focus = !stale && waiting ? "?focus=card" : ""
+      return URL(string: "octant://hosts/\(props.hostId)/threads/\(row.mode)/\(row.threadId)\(focus)")
+    }
+
+    var primaryURL: URL? {
+      rows.first.flatMap(url(for:)) ?? URL(string: "octant://inbox")
+    }
   }
 
 #if canImport(ActivityKit) && os(iOS)

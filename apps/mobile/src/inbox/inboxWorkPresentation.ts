@@ -1,32 +1,31 @@
 import type { MobileInboxRow } from "@octant/client-runtime";
+import { threadRowState } from "./threadRowState";
 import { mobileThreadShelf } from "./threadArrangement";
 
 export type InboxWorkSectionId = "attention" | "working" | "review" | "recent";
 
-/**
- * A Code thread whose own lifecycle the host records as `waiting` or
- * `interrupted` needs the person, as the desktop's sidebar counts it
- * (`attention`). These are the host's lifecycle values, matched whole: the
- * text of a status is never searched for words like "fail" or "error".
- */
-export function lifecycleNeedsPerson(status: string): boolean {
-  return status === "waiting" || status === "interrupted";
+function sectionFor(row: MobileInboxRow, now: Date): InboxWorkSectionId {
+  switch (threadRowState(row, now, false).kind) {
+    case "asking":
+    case "input":
+    case "changes-requested":
+      return "attention";
+    case "working":
+      return "working";
+    case "in-review":
+    case "approved":
+      return "review";
+    default:
+      return "recent";
+  }
 }
 
-function sectionFor(
-  status: string,
-  reviewState?: MobileInboxRow["reviewState"],
-  live?: MobileInboxRow["live"],
-): InboxWorkSectionId {
-  // The host's runtime report is the authority on what a thread is doing now.
-  // A thread's lifecycle is "active" whether or not a turn runs, so reading
-  // "active" as working counted every open thread as Working.
-  if (live === "needs-input") return "attention";
-  if (reviewState === "changes-requested") return "attention";
-  if (live === "working") return "working";
-  if (lifecycleNeedsPerson(status)) return "attention";
-  if (reviewState === "pending" || reviewState === "approved") return "review";
-  return "recent";
+export function needsInboxAttention(row: MobileInboxRow, now: Date) {
+  return (
+    row.status !== "archived" &&
+    mobileThreadShelf(row, now) === "active" &&
+    sectionFor(row, now) === "attention"
+  );
 }
 
 export interface InboxStatusCounts {
@@ -37,9 +36,8 @@ export interface InboxStatusCounts {
 }
 
 /** A Chat counts only while it waits on the person, as Home has always counted it. */
-function countedSection(row: MobileInboxRow): InboxWorkSectionId | undefined {
-  if (row.mode === "chat" && row.waitingAsk === undefined) return undefined;
-  return sectionFor(row.status, row.reviewState, row.live);
+function counted(row: MobileInboxRow): boolean {
+  return row.mode !== "chat" || row.waitingAsk !== undefined || row.live === "needs-input";
 }
 
 /** The threads one of Home's counts counts, so its number and its list agree. */
@@ -49,7 +47,8 @@ export function inboxCountedRows(
   now: Date = new Date(),
 ): ReadonlyArray<MobileInboxRow> {
   if (section === "review") return rowsToReview(rows, now);
-  return rows.filter((row) => countedSection(row) === section);
+  if (section === "attention") return rows.filter((row) => needsInboxAttention(row, now));
+  return rows.filter((row) => counted(row) && sectionFor(row, now) === section);
 }
 
 /**
@@ -71,9 +70,9 @@ export function inboxStatusCounts(
   now: Date = new Date(),
 ): InboxStatusCounts {
   return {
-    all: rows.filter((row) => countedSection(row) !== undefined).length,
-    working: inboxCountedRows(rows, "working").length,
-    needsAttention: inboxCountedRows(rows, "attention").length,
+    all: rows.filter(counted).length,
+    working: inboxCountedRows(rows, "working", now).length,
+    needsAttention: inboxCountedRows(rows, "attention", now).length,
     toReview: inboxCountedRows(rows, "review", now).length,
   };
 }
@@ -94,12 +93,13 @@ export function inboxPriorityRows(
   rows: ReadonlyArray<MobileInboxRow>,
   limit: number,
 ): ReadonlyArray<MobileInboxRow> {
+  const now = new Date();
   return rows
     .filter((row) => row.mode !== "chat" || row.waitingAsk !== undefined)
     .map((row, index) => ({
       row,
       index,
-      rank: SECTION_ORDER[sectionFor(row.status, row.reviewState, row.live)],
+      rank: SECTION_ORDER[sectionFor(row, now)],
     }))
     .sort((a, b) => a.rank - b.rank || a.index - b.index)
     .slice(0, limit)

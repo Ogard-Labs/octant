@@ -730,6 +730,23 @@ describe("RemoteShellView", () => {
     }
   });
 
+  it("offers only Providers in Computer settings on a client-only paired desktop at Full standing", async () => {
+    const seen: ProductRequest[] = [];
+    const { bridge } = await readyBridge(seen, false, true);
+    const page = render(
+      <RemoteShellView pairedDesktop bridge={bridge} origin={ORIGIN} onReset={vi.fn()} />,
+    );
+    try {
+      const settings = await screen.findByRole("region", { name: "Computer settings" });
+      expect(within(settings).getByRole("button", { name: "Providers" })).toBeInTheDocument();
+      expect(within(settings).queryByRole("button", { name: "Paired devices" })).toBeNull();
+      expect(within(settings).queryByRole("button", { name: "Extensions" })).toBeNull();
+    } finally {
+      page.unmount();
+      bridge.disconnect();
+    }
+  });
+
   it("opens an app's sign-in approval from the sign-in page's link, which stays at the web app's root", async () => {
     // The packaged web app loads its scripts relative to the page, so only a
     // link at the root reaches a page that runs.

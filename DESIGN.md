@@ -1918,8 +1918,9 @@ is costly to render mounts only while open.
   label and icon in the danger ink (see Menus).
 - **States.** Highlighted row `--octant-float-hover`; a chosen radio carries a
   check, never a fill; disabled 0.75. Glass: dense float.
-- **Accessibility.** Opens on the current choice; a pick closes the menu and
-  returns focus. A choice item's name is its label alone and its description
+- **Accessibility.** Opens on the current choice. A pick closes the menu and
+  returns focus to the trigger. If an action opens a dialog, the dialog keeps
+  focus as the menu closes. A choice item's name is its label alone and its description
   is its description. A switch item is a `menuitemcheckbox`: Space, Enter or a
   click turns it over and the menu stays open. It is Octant's own list in the
   desktop app too.

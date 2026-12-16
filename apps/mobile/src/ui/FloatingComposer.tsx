@@ -60,6 +60,7 @@ export interface FloatingComposerProps {
   readonly onPressModel?: () => void;
   /** The Work or Code model and permission level are separate controls. */
   readonly onPressThreadModel?: (() => void) | undefined;
+  readonly modelUnavailable?: string | undefined;
   readonly threadModel?:
     | {
         readonly driverKind?: string;
@@ -361,15 +362,23 @@ export function FloatingComposer(props: FloatingComposerProps) {
         variant="ghost"
       />
     ) : null;
-  const ThreadControl = props.onPressThreadModel ? Pressable : View;
+  const [explainingModel, setExplainingModel] = useState(false);
+  const reason = props.onPressThreadModel ? undefined : props.modelUnavailable;
+  useEffect(() => {
+    if (!reason) setExplainingModel(false);
+  }, [reason]);
+  const pressModel =
+    props.onPressThreadModel ?? (reason ? () => setExplainingModel((open) => !open) : undefined);
+  const ThreadControl = pressModel ? Pressable : View;
   const identity =
     thread === undefined ? null : (
       <ThreadControl
         accessible
-        accessibilityLabel={thread.fullLabel}
-        {...(props.onPressThreadModel
+        accessibilityLabel={reason ? `${thread.fullLabel}. ${reason}` : thread.fullLabel}
+        {...(pressModel
           ? {
-              onPress: props.onPressThreadModel,
+              onPress: pressModel,
+              ...(reason ? { accessibilityState: { expanded: explainingModel } } : {}),
               accessibilityRole: "button" as const,
               hitSlop: { top: 6, bottom: 6 },
             }
@@ -395,6 +404,8 @@ export function FloatingComposer(props: FloatingComposerProps) {
         ) : null}
         {props.onPressThreadModel ? (
           <Icon color={colors.textSecondary} name="chevron-down" size={13} />
+        ) : reason ? (
+          <Icon color={colors.textSecondary} name="information-circle-outline" size={14} />
         ) : null}
       </ThreadControl>
     );
@@ -703,6 +714,11 @@ export function FloatingComposer(props: FloatingComposerProps) {
           </View>
         ) : null}
       </ComposerSurface>
+      {thread && explainingModel && reason ? (
+        <Text accessibilityLiveRegion="polite" style={styles.footerHint}>
+          {reason}
+        </Text>
+      ) : null}
       {props.voice?.notice !== undefined ? (
         <Text style={styles.footerHint} testID="mobile-composer-voice-notice">
           {props.voice.notice}

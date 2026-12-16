@@ -64,6 +64,7 @@ vi.mock("../inbox/MobileThreadsContext", () => ({
   useMobileThreadActions: () => ({ lastStanding: () => undefined }),
   useMobileThreads: () => ({
     rows: [],
+    projects: [],
     projectName: () => undefined,
     lastStanding: () => undefined,
     noteStanding: () => undefined,

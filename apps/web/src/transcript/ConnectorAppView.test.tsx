@@ -67,8 +67,13 @@ function host(app: Extract<ConnectorAppRunOutcome, { kind: "ready" }>) {
   return vi.fn<RunConnectorApp>(async (request) => (request.run ? { ...app, page: PAGE } : app));
 }
 
+// The app view is a lazy chunk, and the first test to draw it pays the import.
+// Under the full web suite's load that took longer than the default second, and
+// the region was missing although the file passed alone.
+const APP_LOAD = { timeout: 3_000 } as const;
+
 async function appFrame(): Promise<HTMLIFrameElement> {
-  const region = await screen.findByRole("region", { name: "App from Weather" });
+  const region = await screen.findByRole("region", { name: "App from Weather" }, APP_LOAD);
   const frame = await waitFor(() => {
     const found = region.querySelector("iframe");
     if (!(found instanceof HTMLIFrameElement)) throw new Error("No frame yet");
@@ -163,7 +168,7 @@ describe("a connector call's app in the thread", () => {
     const { unmount } = render(
       <TurnActivityRows activity={activity} connectorApps={turn(strict)} running={false} />,
     );
-    const region = await screen.findByRole("region", { name: "App from Weather" });
+    const region = await screen.findByRole("region", { name: "App from Weather" }, APP_LOAD);
     expect(region).toHaveTextContent("Strict is on");
     expect(region.querySelector("iframe")).toBeNull();
     expect(strict).toHaveBeenCalledTimes(1);
@@ -233,7 +238,7 @@ describe("a connector call's app in the thread", () => {
     try {
       const run = host(kept({ hosts: ["api.weather.example"], permissions: ["geolocation"] }));
       render(<TurnActivityRows activity={activity} connectorApps={turn(run)} running={false} />);
-      const region = await screen.findByRole("region", { name: "App from Weather" });
+      const region = await screen.findByRole("region", { name: "App from Weather" }, APP_LOAD);
       const surface = await vi.waitFor(() => {
         const found = region.querySelector("canvas");
         if (found === null) throw new Error("No surface yet");
@@ -358,7 +363,7 @@ describe("a connector call's app in the thread", () => {
           running={false}
         />,
       );
-      const region = await screen.findByRole("region", { name: "App from Weather" });
+      const region = await screen.findByRole("region", { name: "App from Weather" }, APP_LOAD);
       await vi.waitFor(() => expect(opened).toHaveLength(1));
       const surface = region.querySelector("canvas");
       if (surface === null) throw new Error("No surface");

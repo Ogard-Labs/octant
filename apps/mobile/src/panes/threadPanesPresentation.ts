@@ -62,6 +62,26 @@ export function diffstatText(additions: number, deletions: number): string {
   return `+${formatExactCount(additions)} −${formatExactCount(deletions)}`;
 }
 
+/**
+ * One changed file's row in Review: what to say under its path, its diffstat,
+ * and whether it opens. A file left without lines by a cut diff has unknown
+ * counts, so it shows none rather than `+0 −0`; it still opens, where the
+ * diff view says why its patch is not there.
+ */
+export function changedFileRow(
+  file: MobileDiffFile,
+  truncated: boolean,
+): { readonly detail?: string; readonly value?: string; readonly opens: boolean } {
+  if (file.binary) return { detail: "Binary file", opens: false };
+  if (file.withoutDiff === true) return { detail: "New file", opens: false };
+  if (file.lines.length === 0 && truncated) return { detail: "Cut at phone's limit", opens: true };
+  return {
+    ...(file.lines.length === 0 ? { detail: "No patch lines" } : {}),
+    value: diffstatText(file.additions, file.deletions),
+    opens: true,
+  };
+}
+
 /** A diff line with the file's own line numbers, where the line has them. */
 export interface NumberedDiffLine extends MobileDiffLine {
   readonly oldNumber?: number;

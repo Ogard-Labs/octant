@@ -104,6 +104,24 @@
     Choosing Open checks the location again and resolves the Project on the
     host. This is transient navigation. Nothing is written to the thread,
     queued for later delivery or sent to a provider.
+  - **Continue on phone.** A local desktop window can offer the same exact
+    location from Thread info, a message’s actions or a working-tree file in
+    Review. The window lists phones and chooses one through the loopback-only
+    `/api/threads/continue-on-desktop/window` route. Pairing has no device-type
+    field, so only registrations that have checked for mobile offers since
+    this host started appear. That check grants no authority. The host requires
+    an active, unexpired direct pairing at Full, with remote access enabled.
+    Bind the offer to this host, device and credential generation. The latest
+    offer per phone lives in memory for one minute, including time locked.
+    After unlock, the foreground app checks each connected computer with
+    `GET /api/threads/continue-on-phone`. It shows only the computer, host-supplied
+    thread title and kind of location. Only Open or Dismiss posts the one-use
+    request id back to that computer. Dismiss leaves the screen alone. Open
+    rechecks the pairing and location before navigating. At both offer and
+    Open, verify thread access, turn membership and, for a file, a current
+    change on that thread’s own checkout. The phone displays only the matching
+    file from its normal Review read. There is no draft, message or patch in
+    the handoff, no push or offline queue, and no automatic thread action.
   - **What a Full device holds today.** Each journaled as the device, its
     pairing re-read on the host where a window's capability would be: shell
     settings; Browser session, upload and download permissions for every
@@ -1077,7 +1095,17 @@
       `POST /api/code/commands` and `/api/code/evidence/batch`;
       `PUT /api/code/evidence`;
       `GET /api/projects/bootstrap`, `/api/providers/bootstrap`,
-      `/api/provider-usage-limits` and `/api/pending-requests`; `POST /api/extensions/tool-approvals`, so a
+      `/api/provider-usage-limits` and `/api/pending-requests`; `POST /api/providers/commands`
+      (including `probe-provider`, since `POST /api/providers/:id/probe` stays local-only, and with a 150-second timeout for CLI updates), `/api/providers/oauth`,
+      `/api/providers/device-sign-in/begin`, `/api/providers/device-sign-in/poll`,
+      `/api/providers/credentials/{status,set,remove}`,
+      `/api/providers/credentials/keys/{list,add,rename,replace,remove,set-active,move}`,
+      `/api/providers/discovery/{scan,connect}` (60-second timeout), and
+      `/api/provider-cloud`, so Settings in a desktop window can scan, add, check,
+      sign in, and store write-only API keys for providers on a paired computer
+      (the receiving host admits only a Full host-person paired device and keeps
+      `/api/providers/credentials/remove-provider`, `/api/providers/discovery/locate-binary`,
+      and `/api/providers/discovery/binary-receipts` refused); `POST /api/extensions/tool-approvals`, so a
       thread's MCP tool approval that Needs you opens there can be answered
       (the computer answers only its own person's device); `POST /api/extensions/snapshot`, `/connections`,
       `/user-servers`, `/sign-in` and `/mcp-sign-in/relay`, so Settings can read a

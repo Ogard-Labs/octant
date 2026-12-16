@@ -116,8 +116,10 @@ has no host of its own and is always a client of Octant's host.
 
 ## One host serves both
 
-This section describes Nightly set to Octant's data. Octant's data folder has
-one host, and it is Octant's.
+This section describes Nightly set to Octant's data. Octant's data folder (the
+one chosen in Octant's Settings, or its usual one; see [Data folder
+location](host-lifecycle.md#data-folder-location)) has one host, and it is
+Octant's.
 
 - The journal has one writer, and its migrations are forward-only: a host
   refuses data that a newer host has migrated

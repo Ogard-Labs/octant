@@ -50,6 +50,7 @@ import {
   type ScriptedWorkflowErasureScope,
 } from "./scriptedWorkflowOwnership";
 import type { ScriptedWorkflowProjection } from "./scriptedWorkflowProjection";
+import type { ScriptedWorkflowToolSource } from "./scriptedWorkflowTools";
 
 /**
  * What the host hands the workflow engine when it attaches: its journal and
@@ -79,6 +80,8 @@ export interface ScriptedWorkflowAttachment {
    * throws when a run is still stopping at its bound, and the purge stops.
    */
   readonly quiesce?: (scope: ScriptedWorkflowErasureScope) => Promise<{ readonly end: () => void }>;
+  /** What a turn's workflows tool is built over; absent when the engine offers it to no turn. */
+  readonly tools?: ScriptedWorkflowToolSource;
 }
 
 /** Attaches the engine to a host; layer A ships no production caller. */

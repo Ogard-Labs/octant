@@ -5,7 +5,7 @@
 //    minimal, and expanded views), one activity per computer.
 //
 // Awareness only: zero approve, deny, send, or mutating actions. Tapping opens
-// the relevant thread (or Inbox) inside Octant behind the ordinary unlock gate.
+// the thread, selected view or Inbox behind the ordinary unlock gate.
 
 import AppIntents
 import Foundation
@@ -179,7 +179,6 @@ private struct AgentActivityWidgetView: View {
     let rows = entry.view.snapshot?.orderedRows ?? []
     let counts = WidgetSummary(entry)
     let singleLink = family == .systemSmall || family == .accessoryRectangular
-    let topURL = singleLink ? rows.first?.row.deepLinkURL : nil
 
     Group {
       if entry.view.unavailable {
@@ -201,7 +200,7 @@ private struct AgentActivityWidgetView: View {
         }
       }
     }
-    .widgetURL(topURL ?? URL(string: "octant://inbox"))
+    .widgetURL(entry.view.openURL(firstRow: singleLink ? rows.first?.row : nil))
     .octantWidgetContainerBackground()
   }
 
@@ -447,6 +446,7 @@ struct AgentActivityWidget: Widget {
 #if canImport(ActivityKit)
   @available(iOS 16.2, *)
   struct LiveStatusLine: View {
+    @Environment(\.dynamicTypeSize) private var textSize
     let row: LiveStatusRowProps
     let staleAt: String
     let now: Date
@@ -461,27 +461,31 @@ struct AgentActivityWidget: Widget {
         Image(systemName: statusSymbol(for: row.status, outOfDate: stale))
           .foregroundStyle(stale ? .orange : .secondary)
           .accessibilityHidden(true)
-        Text(label(stale: stale))
+        ViewThatFits(in: .horizontal) {
+          Text(label(stale: stale)).fixedSize()
+          Text(shortLabel(stale: stale))
+        }
           .fontWeight(.medium)
           .foregroundStyle(stale ? .orange : .primary)
           .layoutPriority(1)
-        if let title = row.title {
+        if let title = row.title, !textSize.isAccessibilitySize {
           Text(title)
             .foregroundStyle(.secondary)
+            .frame(minWidth: 48, alignment: .leading)
         }
         Spacer(minLength: 0)
-        if let progress {
+        if let progress, textSize < .accessibility3 {
           Text(progress)
             .monospacedDigit()
             .layoutPriority(1)
         }
-        if let timer {
+        if let timer, textSize < .accessibility3, textSize < .xxLarge || progress == nil {
           Text(timerInterval: timer, countsDown: false)
             .monospacedDigit()
             .multilineTextAlignment(.trailing)
             .frame(width: 56)
             .accessibilityLabel("Turn elapsed")
-        } else if progress == nil, let project = row.projectName {
+        } else if progress == nil, !textSize.isAccessibilitySize, let project = row.projectName {
           Text(project)
             .foregroundStyle(.secondary)
         }
@@ -489,6 +493,15 @@ struct AgentActivityWidget: Widget {
       .font(.caption)
       .lineLimit(1)
       .minimumScaleFactor(0.8)
+    }
+
+    private func shortLabel(stale: Bool) -> String {
+      if stale { return "Out of date" }
+      switch row.status {
+      case "approval-needed": return "Approval"
+      case "needs-input": return "Input"
+      default: return label(stale: stale)
+      }
     }
 
     private func label(stale: Bool) -> String {
@@ -502,61 +515,64 @@ struct AgentActivityWidget: Widget {
   }
 
   @available(iOS 16.2, *)
+  private struct LiveStatusRows: View {
+    @Environment(\.dynamicTypeSize) private var textSize
+    let activity: LiveStatusPresentation
+    let now: Date
+
+    var body: some View {
+      let limit = textSize >= .accessibility3 ? 1 : textSize.isAccessibilitySize ? 2 : textSize >= .xxLarge ? 3 : 5
+      VStack(alignment: .leading, spacing: 4) {
+        if activity.rows.isEmpty {
+          Text("No active threads")
+            .font(.caption)
+            .foregroundStyle(.secondary)
+        }
+        ForEach(Array(activity.rows.prefix(limit).enumerated()), id: \.offset) { _, row in
+          let line = LiveStatusLine(
+            row: row, staleAt: activity.props.staleAt, now: now, isStale: activity.stale
+          )
+          if let url = activity.url(for: row) {
+            Link(destination: url) { line.contentShape(Rectangle()) }
+              .buttonStyle(.plain)
+          } else {
+            line
+          }
+        }
+      }
+    }
+  }
+
+  @available(iOS 16.2, *)
   struct AgentActivityLiveActivity: Widget {
     var body: some WidgetConfiguration {
       ActivityConfiguration(for: AgentActivityAttributes.self) { context in
-        let props = context.state.props
         let now = Date()
-        let topURL =
-          props.rows.first.flatMap { row in
-            URL(string: "octant://hosts/\(props.hostId)/threads/\(row.mode)/\(row.threadId)")
-          } ?? URL(string: "octant://inbox")
-
+        let activity = context.state.props.presentation(now: now, isStale: context.isStale)
         VStack(alignment: .leading, spacing: 4) {
           HStack {
-            Text(props.computerName)
+            Text(activity.props.computerName)
               .lineLimit(1)
               .font(.caption.weight(.semibold))
-            Spacer()
-            Text(context.isStale ? "Out of date" : liveCountsLine(props.counts))
-              .font(.caption2)
-              .foregroundStyle(.secondary)
+            Spacer(minLength: 4)
+            Text(activity.summary)
+              .font(.caption2.weight(.medium))
+              .lineLimit(1)
+              .minimumScaleFactor(0.8)
+              .layoutPriority(1)
           }
-          if props.rows.isEmpty {
-            Text("No active threads")
-              .font(.caption)
-              .foregroundStyle(.secondary)
-          } else {
-            ForEach(Array(props.rows.prefix(5).enumerated()), id: \.offset) { _, row in
-              let line = LiveStatusLine(row: row, staleAt: props.staleAt, now: now, isStale: context.isStale)
-              let rowURL = URL(
-                string: "octant://hosts/\(props.hostId)/threads/\(row.mode)/\(row.threadId)"
-              )
-              Group {
-                if let rowURL {
-                  Link(destination: rowURL) {
-                    line
-                  }
-                } else {
-                  line
-                }
-              }
-            }
-          }
+          .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+          LiveStatusRows(activity: activity, now: now)
         }
-        .padding(14)
-        .widgetURL(topURL)
+        .padding(12)
+        .widgetURL(activity.primaryURL)
       } dynamicIsland: { context in
         let props = context.state.props
         let now = Date()
-        let topURL =
-          props.rows.first.flatMap { row in
-            URL(string: "octant://hosts/\(props.hostId)/threads/\(row.mode)/\(row.threadId)")
-          } ?? URL(string: "octant://inbox")
-        let attentionCount = props.counts.needsYou + props.counts.failed
-        let stale = props.rows.contains(where: { $0.unfinished })
-          && (context.isStale || (WidgetSnapshotStore.parseISO(props.staleAt) ?? .distantPast) <= now)
-        let symbol = stale ? "clock.badge.exclamationmark" : attentionCount > 0 ? "hand.raised.fill" : "bolt.fill"
+        let activity = props.presentation(now: now, isStale: context.isStale)
+        let working = props.counts.working
+        let split = !activity.stale && activity.attention > 0 && working > 0
+        let symbol = statusSymbol(for: activity.rows.first?.status ?? "", outOfDate: activity.stale)
 
         return DynamicIsland {
           DynamicIslandExpandedRegion(.leading) {
@@ -565,47 +581,49 @@ struct AgentActivityWidget: Widget {
               .lineLimit(1)
           }
           DynamicIslandExpandedRegion(.trailing) {
-            Text(context.isStale ? "Out of date" : liveCountsLine(props.counts))
-              .font(.caption2)
-              .foregroundStyle(.secondary)
+            Text(activity.summary)
+              .font(.caption2.weight(.medium))
+              .multilineTextAlignment(.trailing)
+              .lineLimit(2)
           }
           DynamicIslandExpandedRegion(.bottom) {
-            VStack(alignment: .leading, spacing: 4) {
-              ForEach(Array(props.rows.prefix(5).enumerated()), id: \.offset) { _, row in
-                LiveStatusLine(row: row, staleAt: props.staleAt, now: now, isStale: context.isStale)
-              }
-            }
+            LiveStatusRows(activity: activity, now: now)
           }
         } compactLeading: {
-          Image(systemName: symbol)
-            .foregroundStyle(stale || attentionCount > 0 ? .orange : .primary)
+          HStack(spacing: 2) {
+            Image(systemName: symbol)
+            if split { Text("\(activity.attention)") }
+          }
+          .font(.caption.weight(.semibold))
+          .foregroundStyle(activity.stale || activity.attention > 0 ? Color.orange : Color.primary)
+          .accessibilityElement(children: .ignore)
+          .accessibilityLabel(activity.summary)
         } compactTrailing: {
-          if stale {
+          if activity.stale {
             Text("Stale").font(.caption2)
-          } else if attentionCount == 0, props.counts.working == 1,
-            let interval = props.rows.first?.elapsedInterval(staleAt: props.staleAt, now: now) {
+          } else if split {
+            HStack(spacing: 2) {
+              Image(systemName: "bolt.fill")
+              Text("\(working)")
+            }
+            .font(.caption.weight(.semibold))
+            .accessibilityHidden(true)
+          } else if activity.attention == 0, working == 1,
+            let interval = activity.rows.first?.elapsedInterval(staleAt: props.staleAt, now: now) {
             Text(timerInterval: interval, countsDown: false)
               .font(.caption2.monospacedDigit())
               .frame(width: 50)
           } else {
-            Text("\(attentionCount > 0 ? attentionCount : props.counts.working)")
+            Text("\(activity.primaryCount)")
               .font(.caption2.weight(.semibold))
           }
         } minimal: {
           Image(systemName: symbol)
-            .foregroundStyle(stale || attentionCount > 0 ? .orange : .primary)
+            .foregroundStyle(activity.stale || activity.attention > 0 ? Color.orange : Color.primary)
+            .accessibilityLabel(activity.summary)
         }
-        .widgetURL(topURL)
+        .widgetURL(activity.primaryURL)
       }
-    }
-
-    private func liveCountsLine(_ counts: WidgetCountsV1) -> String {
-      var parts: [String] = []
-      if counts.needsYou > 0 { parts.append("\(counts.needsYou) needs you") }
-      if counts.failed > 0 { parts.append("\(counts.failed) failed") }
-      if counts.working > 0 { parts.append("\(counts.working) working") }
-      if counts.done > 0 { parts.append("\(counts.done) done") }
-      return parts.isEmpty ? "Idle" : parts.joined(separator: " · ")
     }
   }
 #endif

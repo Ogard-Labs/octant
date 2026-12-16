@@ -104,6 +104,8 @@ const GUIDE_LINES: Readonly<Record<string, string>> = {
   octant_threads:
     "See, search, message, launch, organize, configure, fork, queue, or inspect worktrees across threads with octant_threads.",
   octant_transcribe: TRANSCRIBE_TOOL_HOST_LINE,
+  octant_workflows:
+    "Start, follow, signal or cancel this Project's enabled workflows, or validate a workflow file, with octant_workflows; write one with the writing-workflows skill.",
   octant_zen:
     "Read and arrange this Zen space with octant_zen: pin threads, add widgets, move elements.",
   organize_threads:

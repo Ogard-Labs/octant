@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { decodeDesktopContinuationTarget } from "./continueOnDesktop";
+import {
+  decodeDesktopContinuationCommand,
+  decodeDesktopContinuationTarget,
+} from "./continueOnDesktop";
 
 const threadId = "30000000-0000-4000-8000-000000000001";
 const turnId = "40000000-0000-4000-8000-000000000002";
@@ -26,4 +29,25 @@ describe("desktop locations", () => {
       decodeDesktopContinuationTarget({ ...file, diff: { ...diff, path: "../outside" } }),
     ).toThrow();
   });
+});
+
+it("offers the selected phone only an exact thread, turn or file on this host", () => {
+  const offer = { kind: "offer", deviceId: turnId };
+  for (const target of [
+    { mode: "chat", threadId },
+    { mode: "work", threadId, turnId },
+    { mode: "code", threadId, diff },
+  ]) {
+    expect(decodeDesktopContinuationCommand({ ...offer, target })).toEqual({ ...offer, target });
+    for (const other of [
+      { text: "message" },
+      { draft: "private" },
+      { hostId: turnId },
+      { url: "https://example.org" },
+    ]) {
+      expect(() =>
+        decodeDesktopContinuationCommand({ ...offer, target: { ...target, ...other } }),
+      ).toThrow();
+    }
+  }
 });

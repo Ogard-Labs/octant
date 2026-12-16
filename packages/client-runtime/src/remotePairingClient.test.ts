@@ -417,7 +417,7 @@ describe("RemotePairingClient", () => {
     ).resolves.toEqual({
       kind: "failed",
       category: "unavailable",
-      message: "This browser could not save the approved device; retry to finish pairing.",
+      message: "Octant could not save the device approval. Retry to finish pairing.",
       retryable: true,
     });
     await expect(store.get(previousKeyId)).resolves.toBeDefined();
@@ -446,7 +446,7 @@ describe("RemotePairingClient", () => {
     ).resolves.toEqual({
       kind: "failed",
       category: "unavailable",
-      message: "This browser lost its approved device key; pair it again.",
+      message: "Octant could not find the approved device key. Pair this device again.",
     });
   });
 
@@ -568,6 +568,30 @@ describe("RemotePairingClient", () => {
       name: "ECDSA",
       namedCurve: "P-256",
     });
+  });
+
+  it("reports a device key storage failure without sending a pairing claim", async () => {
+    const store = createInMemoryDeviceKeyStore();
+    vi.spyOn(store, "set").mockRejectedValueOnce(new Error("Secure storage unavailable"));
+    const fetch = createMockFetch([hostHelloFetch]);
+    const client = createRemotePairingClient({
+      baseUrl: serverBaseUrl,
+      fetch,
+      webBuildVersion: "0.1.0",
+      deviceKeyStore: store,
+    });
+
+    await expect(
+      client.claimPairing({
+        ticket: { ticketId, ticketProof },
+        deviceLabel: "Phone",
+        hostHello: await client.requestHostHello(),
+      }),
+    ).rejects.toMatchObject({
+      category: "unavailable",
+      message: "Octant could not create or save a device key.",
+    });
+    expect(fetch).toHaveBeenCalledTimes(1);
   });
 
   it("removes the device key after a failed claim", async () => {

@@ -318,3 +318,17 @@ it("remembers thread density on this device without overwriting the chosen view"
     "comfortable",
   );
 });
+
+it("keeps Activity sections on this device and never hides decisions", async () => {
+  const storage = memoryStorage();
+  await createAppearanceStore(storage).setHiddenActivity(["finished", "recent"]);
+  expect((await createAppearanceStore(storage).load()).hiddenActivity).toEqual([
+    "finished",
+    "recent",
+  ]);
+  expect(
+    parseAppearancePreferences(
+      JSON.stringify({ hiddenActivity: ["asking", "working", "unknown", "working"] }),
+    ).hiddenActivity,
+  ).toEqual(["working"]);
+});

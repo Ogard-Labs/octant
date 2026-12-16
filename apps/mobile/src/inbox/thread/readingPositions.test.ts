@@ -64,3 +64,72 @@ describe("returning to a transcript", () => {
     expect(positions.latest(key)).toBeUndefined();
   });
 });
+
+describe("resuming after the phone restarts", () => {
+  const host = { hostId: "studio", keyId: "phone", hostKeyFingerprint: "fp" };
+  const thread = readingKey(host, { mode: "work", threadId: "thread" });
+  const other = readingKey(host, { mode: "chat", threadId: "thread" });
+  const anchor = { rowKey: "work:first", offset: 23, oldest: "work:start" };
+  const latest = { key: "work:last", status: "running", files: 2, oldest: "work:start" };
+
+  function file() {
+    let text: string | null = null;
+    return {
+      load: async () => text,
+      keep: async (saved: string | undefined) => {
+        text = saved ?? null;
+      },
+    };
+  }
+
+  it("keeps only the visible row and the last turn facts, then drops both on revocation", async () => {
+    const sealed = file();
+    const first = createReadingPositions(50, sealed);
+    first.setPairings([host]);
+    await first.restoring();
+    const row = { ...anchor, body: "private words" };
+    const turn = { ...latest, prompt: "private prompt" };
+    first.keep(thread, row);
+    first.note(thread, turn);
+    first.note(other, null);
+    await first.flush();
+    expect(await sealed.load()).toBeNull();
+    first.noteUntraced(host.hostId, { status: "read", threads: new Set(["chat:thread"]) });
+    await first.flush();
+    expect(await sealed.load()).not.toContain("private");
+
+    const next = createReadingPositions(50, sealed);
+    next.setPairings([host]);
+    await next.restoring();
+    expect(next.read(thread)).toEqual(anchor);
+    expect(next.latest(thread)).toEqual(latest);
+    expect(next.latest(other)).toBeUndefined();
+    next.setPairings(undefined);
+    expect(next.read(thread)).toEqual(anchor);
+    next.setPairings([]);
+    await next.flush();
+    expect(next.read(thread)).toBeUndefined();
+    expect(await sealed.load()).toBeNull();
+  });
+
+  it("checks the current pairing after a slow read and refuses to carry an old permission across it", async () => {
+    const sealed = file();
+    const first = createReadingPositions(50, sealed);
+    first.setPairings([host]);
+    await first.restoring();
+    first.noteUntraced(host.hostId, { status: "read", threads: new Set() });
+    first.keep(thread, anchor);
+    await first.flush();
+    expect(await sealed.load()).toContain(anchor.rowKey);
+    const next = createReadingPositions(50, sealed);
+    const replacement = { ...host, keyId: "other" };
+    next.setPairings([host]);
+    next.noteUntraced(host.hostId, { status: "read", threads: new Set() });
+    next.setPairings([replacement]);
+    await next.restoring();
+    expect(next.read(thread)).toBeUndefined();
+    next.keep(readingKey(replacement, { mode: "work", threadId: "thread" }), anchor);
+    await next.flush();
+    expect(await sealed.load()).toBeNull();
+  });
+});

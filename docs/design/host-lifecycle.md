@@ -479,6 +479,97 @@ owner's cleanup rather than relying on the global net. `bun run style:check`
 refuses any other `uncaughtException` or `unhandledRejection` listener
 registration in shipped code outside that single module.
 
+## Data folder location
+
+Octant's host keeps its data in one folder: `~/Library/Application
+Support/Octant` on macOS and `$XDG_DATA_HOME/octant` (by default
+`~/.local/share/octant`) on Linux, unless another is chosen. Settings › Data &
+storage › **Data folder** moves it to another folder or disk (maintainer
+request, 2026-12-16: the data had filled an internal SSD that an external disk
+could relieve), and first run offers the same move under Optional setup
+([Start screen](start-screen.md#first-run-data-folder)). It is offered in
+Octant's desktop app on macOS and Linux;
+Windows keeps its data in the native profile folder and shows no Data folder
+row, and Nightly's own test data is not affected.
+
+- **Where the choice lives.** `~/.octant/data-location.json`, outside every
+  data folder, so the desktop, the `octant` command and the background service
+  read the same choice before any of them opens a folder.
+  `@octant/host-runtime/paths` reads it whenever no `OCTANT_DATA_DIR` names a
+  folder; `OCTANT_DATA_DIR` still wins for its own process, and while it names
+  the folder Settings shows it and moves nothing. A chosen folder is laid out
+  like one `OCTANT_DATA_DIR` names (`config` and `state` inside it), which is
+  how the desktop's own host already sees every folder.
+- **Choosing.** **Move…** opens the system folder picker. The data goes into
+  the picked folder when it is empty, otherwise into an `Octant Data` folder
+  inside it (not `Octant`: `~/Octant` is the host's default folder, so picking
+  the home folder would put Work and Code without a Project inside the data).
+  The top of a disk always gets that folder, because on Linux the empty folder
+  a disk mounts on stays when the disk is gone. The desktop refuses a folder
+  inside the current data folder or holding it, one that already holds files,
+  one reached through a symbolic link, one owned by another account, one on a
+  disk that cannot keep a folder private (owner-only 0700: exFAT, FAT and many
+  network shares cannot, and the host would refuse to start there), and one
+  whose disk lacks room for the data plus 1 GB. It also refuses while a
+  service set up with `octant server install` names the current folder with
+  `OCTANT_DATA_DIR`: that service would go on starting a host on the old
+  folder, so the person removes it, moves, and sets it up again. The desktop's
+  own background service names no folder and follows the move. The
+  confirmation names the size, the destination and the free space, and says
+  the old folder stays. The window never sends a path: the desktop main
+  process runs the picker and moves to the last folder it accepted. On a disk
+  set to ignore ownership, as macOS sets external disks by default, every
+  account sees the folder as its own; Settings says so.
+- **Moving.** Settings only records the destination and relaunches through
+  the usual quit checks, as a launch with a window even when the background
+  service started the Octant that asked (on Linux, from the AppImage file). The next launch with a window makes
+  the move before the host or any window opens the data; a host the
+  background service starts never makes it. The move first takes Octant's
+  single-instance lock in the old folder's window storage, so an Octant that
+  is still open, or a second launch, cannot run beside it: the open one shows
+  its window and the move waits for the next launch. It waits up to 15
+  seconds for a host that still owns the old folder (by its owner receipt) and
+  otherwise refuses. It then claims the destination by writing a marker into
+  it first: a folder it makes is new, and a folder that already exists must
+  still hold nothing but an earlier move's marked leftover, or the move
+  refuses and leaves it alone. It copies every file with its permissions and
+  times (links as links; sockets, Chromium's process-lock links and the marker
+  stay behind), compares each copied file's size with its original, and only
+  then stores the new folder, with the old one recorded as the previous
+  folder, and relaunches on it. Its window shows the bytes copied and
+  **Cancel**, which takes effect up to that switch and relaunches on the old
+  folder. A refusal, a failure or Cancel removes what the move put into the
+  claimed destination (making read-only folders, such as installed extension
+  packages, writable first; a file the person saved there meanwhile stays) and
+  forgets the pending move, so no launch keeps retrying it; nothing in the old
+  folder changes. A partial copy Octant cannot remove is named in
+  the window rather than reported as gone. That launch keeps its browser files
+  in a temporary folder and leaves the compiled-code cache off, so nothing
+  writes into the folder being copied. Processes a stopped host left behind
+  are not waited for, and the owner receipt is read only before and after the
+  copy, so a host that starts and stops again during it goes unnoticed; what
+  they write stays in the old folder.
+- **The old folder** stays where it was. Settings lists it as **Previous data
+  folder** with **Move to Trash**, after a confirmation and refused while a host
+  owns it. Only the recorded folder is ever moved there, never the one in use.
+- **A missing folder.** A chosen folder is never made at start-up. When its
+  disk is not connected the start is refused with its path and "connect that
+  disk", instead of opening an empty folder in its place that would look like
+  lost data. A location file that is not a small regular file holding only the
+  known fields, each an absolute path, refuses the start the same way and
+  names the file.
+- **What stays.** Worktrees (they have [their own
+  location](code-worktrees.md#repository-identity)), files in Projects, the
+  default folder (`~/Octant`), Keychain and Secret Service items, and the
+  service logs in `~/Library/Logs/Octant` stay where they are. Scratch folders
+  made after a move go to `<data folder>/scratch-folders`, as for any data
+  folder that is not the usual one; earlier ones stay in `~/.octant/scratch`.
+  On Linux the usual layout keeps `octant` command settings and state in
+  `$XDG_CONFIG_HOME/octant` and `$XDG_STATE_HOME/octant`; a chosen folder keeps
+  them in its own `config` and `state`, so a policy set with `octant server
+disable` must be set again after a move.
+  Nightly reads Octant's chosen folder for its overlap check and its import.
+
 ## Host-owned folders outside the data directory
 
 The host makes one folder tree of its own outside its data directory:
@@ -491,7 +582,8 @@ no symbolic link on the path below the person's home folder (resolved first,
 since on some Linux systems `/home` is a link), each folder it makes 0700, and
 the root, its parent and each new folder owned by the person and the first
 two not writable by others. It is made on first
-use, not at host start.
+use, not at host start. Beside it, `~/.octant/data-location.json` holds the
+[data folder location](#data-folder-location) when one was chosen.
 
 Inside the data directory the host keeps one more private tree, made and
 checked the same way: `runtime-scratch/<thread id>`, a thread's

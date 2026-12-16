@@ -65,11 +65,12 @@ export function usePlacement(options: { readonly fallbackToFirstHost: boolean })
     setAccessRefresh((previous) => previous + 1);
     void refreshHosts();
   }, [refreshHosts]);
-  const standing = useRemoteSessionStanding(
+  const session = useRemoteSessionStanding(
     placementTransport,
     environment.kind === "mock" && environment.offlineDemo,
     accessRefresh,
   );
+  const standing = session.checking ? RESTRICTED_REMOTE_SESSION : session;
   const placementAccessReason =
     placementTransport === undefined || !staleGate.allowProductMutations
       ? undefined

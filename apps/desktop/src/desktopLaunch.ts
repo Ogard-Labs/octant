@@ -98,6 +98,27 @@ export const DESKTOP_HOST_ONLY_SWITCH = "--octant-host-only";
  */
 export const DESKTOP_BACKGROUND_SERVICE_SWITCH = "--octant-background-service";
 
+/**
+ * How a relaunch Settings asks for, or one after a data folder move, starts
+ * Octant again: with a window, so without the background service's switches
+ * (a pending move runs only in a launch the person sees), and on Linux from
+ * the AppImage file itself, since the image unmounts the executable running
+ * now once the app exits.
+ */
+export function windowedRelaunch(
+  argv: ReadonlyArray<string>,
+  env: Readonly<Record<string, string | undefined>>,
+): { readonly args: string[]; readonly execPath?: string } {
+  const args = argv
+    .slice(1)
+    .filter(
+      (argument) =>
+        argument !== DESKTOP_HOST_ONLY_SWITCH && argument !== DESKTOP_BACKGROUND_SERVICE_SWITCH,
+    );
+  const image = env.APPIMAGE;
+  return image === undefined || image === "" ? { args } : { args, execPath: image };
+}
+
 export const DESKTOP_TERMINAL_SWITCH = "--octant-terminal-cli";
 
 export type PackagedDesktopLaunch =

@@ -117,6 +117,8 @@ function renderChatTranscript(
     setModelOptionId: vi.fn(),
     modelOptionValues: {},
     setModelOptionValue: vi.fn(),
+    modelChoice: undefined,
+    restoreModelChoice: vi.fn(),
     choiceWaits: false,
     hasEarlier: false,
     earlier: "idle",

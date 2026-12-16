@@ -153,23 +153,41 @@ export interface MobileDiffFile {
   readonly binary: boolean;
   readonly lines: ReadonlyArray<MobileDiffLine>;
   /**
-   * True when Git lists the path as changed but the diff holds no text for it,
-   * as for a new untracked file, so the row says so instead of showing an
-   * empty diff.
+   * True for an untracked file, which Git never puts in the diff, so the row
+   * says it is new instead of showing an empty diff.
    */
   readonly withoutDiff?: boolean;
 }
 
+type MobileGitStatus = Extract<
+  Awaited<ReturnType<typeof executeMobileCodeOperation>>,
+  { readonly kind: "git-observed" }
+>["status"];
+
 /**
  * Every path Git reports as changed, with its diff where the diff has one. The
  * diff alone misses untracked files: a checkout holding only new files has an
- * empty diff, and reading the diff alone called it clean.
+ * empty diff, and reading the diff alone called it clean. A tracked file can
+ * be missing too, above all when the diff was cut, and it is not a new file.
  */
 export function mobileChangedFiles(
   diffFiles: ReadonlyArray<MobileDiffFile>,
   changedPaths: ReadonlyArray<string>,
+  status: MobileGitStatus,
 ): ReadonlyArray<MobileDiffFile> {
   const seen = new Set(diffFiles.map((file) => file.path));
+  const tracked = new Set<string>();
+  const untracked = new Set<string>();
+  for (const entry of status) {
+    (entry.index === "?" ? untracked : tracked).add(String(entry.path));
+  }
+  // A rename's old name has no row of its own: the new name's row stands for
+  // it, also when a cut diff left the new name out. A path with its own status
+  // entry (a file made again where a renamed one used to be) keeps its row.
+  for (const entry of status) {
+    const from = entry.originalPath === undefined ? undefined : String(entry.originalPath);
+    if (from !== undefined && !tracked.has(from) && !untracked.has(from)) seen.add(from);
+  }
   const missing = changedPaths
     .filter((path) => !seen.has(path))
     .map(
@@ -179,7 +197,7 @@ export function mobileChangedFiles(
         deletions: 0,
         binary: false,
         lines: [],
-        withoutDiff: true,
+        ...(untracked.has(path) && !tracked.has(path) ? { withoutDiff: true } : {}),
       }),
     );
   return [...diffFiles, ...missing];
@@ -280,7 +298,11 @@ export function loadMobileWorkingTreeReview(
     if (result.diff.byteLength === 0) {
       return {
         status: "ready",
-        value: { branch, files: mobileChangedFiles([], changedPaths), truncated: false },
+        value: {
+          branch,
+          files: mobileChangedFiles([], changedPaths, result.status),
+          truncated: false,
+        },
       };
     }
     const batch = await readJson(
@@ -309,7 +331,7 @@ export function loadMobileWorkingTreeReview(
       status: "ready",
       value: {
         branch,
-        files: mobileChangedFiles(parseMobileUnifiedDiff(text), changedPaths),
+        files: mobileChangedFiles(parseMobileUnifiedDiff(text), changedPaths, result.status),
         truncated: result.diff.truncated === true,
       },
     };

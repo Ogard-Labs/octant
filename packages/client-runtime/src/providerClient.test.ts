@@ -34,6 +34,30 @@ describe("ProviderClient", () => {
     }
   });
 
+  it("probes through POST /api/providers/commands when probeViaCommand is enabled", async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>(async (input, init) => {
+      expect(new URL(String(input)).pathname).toBe("/api/providers/commands");
+      expect(init?.method).toBe("POST");
+      expect(JSON.parse(String(init?.body))).toEqual({ kind: "probe-provider", instanceId });
+      return Response.json({ kind: "provider-probed", result: observation() });
+    });
+    const client = createProviderClient({
+      baseUrl: "http://127.0.0.1:13773",
+      fetch,
+      windowCapability: capability,
+      probeViaCommand: true,
+    });
+    await expect(client.probe(instanceId)).resolves.toEqual(observation());
+
+    const unexpected = createProviderClient({
+      baseUrl: "http://127.0.0.1:13773",
+      fetch: async () => Response.json({ kind: "provider-created", instance: provider() }),
+      windowCapability: capability,
+      probeViaCommand: true,
+    });
+    await expect(unexpected.probe(instanceId)).rejects.toMatchObject({ category: "protocol" });
+  });
+
   it("fetches and decodes thread provider mentions with project scope", async () => {
     const threadId = "80000000-0000-4000-8000-000000000039";
     const fetch = vi.fn<typeof globalThis.fetch>(async () =>

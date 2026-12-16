@@ -111,6 +111,7 @@ export function ScreenHeader(props: {
      * through `onChangeText`.
      */
     readonly text?: string;
+    readonly focusNonce?: number | undefined;
   };
 }) {
   const navigation = useNavigation<NativeStackNavigationProp<ParamListBase>>();
@@ -174,6 +175,14 @@ export function ScreenHeader(props: {
     fieldText.current = wantedText;
     searchBar.current.setText(wantedText);
   }, [wantedText]);
+  // A shortcut can bring the place back from under a thread. Let the
+  // navigator install the search bar before asking it to take focus.
+  const focusNonce = search?.focusNonce;
+  useEffect(() => {
+    if (focusNonce === undefined) return;
+    const frame = requestAnimationFrame(() => searchBar.current?.focus());
+    return () => cancelAnimationFrame(frame);
+  }, [focusNonce]);
   const shown = JSON.stringify({
     title,
     subtitle,

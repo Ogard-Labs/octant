@@ -521,6 +521,48 @@ describe("the phone's pull requests", () => {
     expect(seen("mobile-pr-files")).toBeDefined();
   });
 
+  it.each([true, false])(
+    "opens a handed-off diff only on its original checkout (matching %s)",
+    async (matching) => {
+      const transport = scenario.transports[0];
+      if (!transport) throw new Error("Missing sample computer");
+      const response = await transport.authenticatedFetch({
+        method: "GET",
+        path: "/api/code/bootstrap",
+      });
+      const codeThread = decodeCodeBootstrap(await response.json()).threads[0];
+      if (!codeThread) throw new Error("Missing sample checkout");
+      await act(async () =>
+        root.render(
+          createElement(ThemeProvider, {
+            preference: "light",
+            children: createElement(ThreadPanesContent, {
+              visible: true,
+              activePane: "review",
+              mode: "code",
+              codeThread,
+              threadId: codeThread.id,
+              transport,
+              focusDiff: {
+                requestId: "request",
+                checkoutId: matching ? codeThread.checkoutId : "another",
+                path: "apps/mobile/src/inbox/ThreadScreen.tsx",
+              },
+              views: [],
+              tools: [],
+              onOpenView: vi.fn(),
+              onOpenTool: vi.fn(),
+            }),
+          }),
+        ),
+      );
+      await settle();
+      if (matching)
+        expect(seen("mobile-pane-review-file")?.textContent).toContain("ThreadScreen.tsx");
+      else expect(seen("mobile-pane-review-file")).toBeUndefined();
+    },
+  );
+
   it("offers the working-tree file currently on screen to the desktop after moving between diffs", async () => {
     const transport = scenario.transports[0];
     if (!transport) throw new Error("Missing sample computer");

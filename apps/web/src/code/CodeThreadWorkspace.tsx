@@ -3047,6 +3047,16 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                         className={`code-thread-workspace__message ${hostDelivered ? "turn-child-result" : message.role === "user" ? "turn-user" : "turn-agent"}`}
                       >
                         <TurnActionMenu
+                          location={
+                            message.operationId === undefined ||
+                            message.sourceThreadId !== undefined
+                              ? undefined
+                              : {
+                                  mode: "code",
+                                  threadId: String(props.threadId),
+                                  turnId: String(message.operationId),
+                                }
+                          }
                           actions={
                             readOnly
                               ? []

@@ -63,8 +63,7 @@ export function KeyboardShortcutsProvider(props: {
   readonly onNewThread: () => void;
   readonly onSelectPlace: (place: MobilePlaceId) => void;
   readonly onSearch: () => void;
-  /** Opens Go to anything; absent where the layout has none (the phone). */
-  readonly onQuickOpen?: (() => void) | undefined;
+  readonly onQuickOpen: () => void;
   readonly children: ReactNode;
 }) {
   const threadActionsRef = useRef<ThreadShortcutActions>({});
@@ -101,7 +100,7 @@ export function KeyboardShortcutsProvider(props: {
           return;
         }
         if (id === "quick-open") {
-          callbacksRef.current.onQuickOpen?.();
+          callbacksRef.current.onQuickOpen();
           return;
         }
         const place = placeForShortcut(id);

@@ -5,6 +5,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./crash-records": "./src/crashRecords.ts",
+    "./data-location": "./src/dataLocation.ts",
     "./desktop-data-choice": "./src/desktopDataChoice.ts",
     "./desktop-identity": "./src/desktopIdentity.ts",
     "./owner-receipt": "./src/ownerReceipt.ts",

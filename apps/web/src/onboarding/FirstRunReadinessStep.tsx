@@ -12,6 +12,8 @@ export interface FirstRunReadinessStepProps {
   readonly options: ReactNode;
   readonly children: ReactNode;
   readonly computerUse: ReactNode;
+  /** Moving Octant's data folder, offered where this window may; absent hides it. */
+  readonly dataFolder?: ReactNode;
   /** The optional step that brings in past provider sessions; absent hides it. */
   readonly sessionImport?: ReactNode;
   readonly onSetup: (target: FirstRunHandoffSetupTarget) => void;
@@ -189,6 +191,7 @@ export function FirstRunReadinessStep(props: FirstRunReadinessStepProps) {
         <h2>Optional setup</h2>
         {props.computerUse}
         {props.options}
+        {props.dataFolder}
         {props.sessionImport}
         <FirstRunOption
           icon={Brain}

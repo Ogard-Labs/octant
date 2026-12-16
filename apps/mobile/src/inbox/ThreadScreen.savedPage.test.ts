@@ -93,6 +93,8 @@ vi.mock("../session/MobileSessionContext", () => ({ useMobileSession: () => cont
 vi.mock("./MobileThreadsContext", async () => {
   const { createThreadDrafts } = await import("./threadDrafts");
   const drafts = createThreadDrafts();
+  const { createReadingPositions } = await import("./thread/readingPositions");
+  const readingPositions = createReadingPositions();
   const keptPages = {
     noteThreadPage: async (...args: unknown[]) => void kept.noted.push(args),
     notePullRequestPage: async () => undefined,
@@ -107,6 +109,7 @@ vi.mock("./MobileThreadsContext", async () => {
     useMobileThreads: () => ({
       rows: [],
       drafts,
+      readingPositions,
       keptPages,
       lastStanding: () => undefined,
       noteStanding: () => undefined,

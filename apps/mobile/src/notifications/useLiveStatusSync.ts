@@ -32,6 +32,12 @@ export function useLiveStatusSync(input: {
   readonly hostsLoaded: boolean;
   readonly health: ReadonlyArray<MobileHostHealth>;
   readonly rows: ReadonlyArray<MobileInboxRow>;
+  readonly widgetFocus:
+    | {
+        readonly restricted: boolean;
+        readonly rows: ReadonlyArray<MobileInboxRow>;
+      }
+    | undefined;
   readonly projectName: (row: MobileInboxRow) => string | undefined;
   readonly transportForHost: (hostId: string) => MobileRemoteTransport | undefined;
   readonly permission: MobileNotificationPermissionPort;
@@ -53,6 +59,10 @@ export function useLiveStatusSync(input: {
     transportForHost,
   } = input;
 
+  // Focus narrows the phone's widget. Per-computer Live Activities still
+  // follow all active turns, just like updates delivered by the host.
+  const widgetRows = input.widgetFocus?.rows ?? rows;
+  const focusRestricted = input.widgetFocus?.restricted ?? false;
   const [prefList, setPrefList] = useState<ReadonlyArray<HostLiveStatusPreference>>([]);
   const sequenceRef = useRef(0);
   const activeLiveHosts = useRef(new Map<string, { readonly threadTitles: boolean }>());
@@ -207,12 +217,13 @@ export function useLiveStatusSync(input: {
       viewsByHost,
       collections,
       hosts: currentHosts,
-      rows,
+      rows: widgetRows,
       projectName,
       threadTitlesForHost: (hostId) => prefByHost.get(hostId)?.threadTitles === true,
       nowMs,
     });
     const comparable = JSON.stringify({
+      focusRestricted,
       arrangement,
       hosts: snapshot.hosts,
       collections: snapshot.collections,
@@ -220,7 +231,7 @@ export function useLiveStatusSync(input: {
     });
     if (comparable !== lastWidgetJson.current) {
       lastWidgetJson.current = comparable;
-      void permission.writeWidgetSnapshot?.(JSON.stringify(snapshot));
+      void permission.writeWidgetSnapshot?.(JSON.stringify({ ...snapshot, focusRestricted }));
     }
 
     // Update or end per-computer Live Activities / Android ongoing notifications.
@@ -292,6 +303,8 @@ export function useLiveStatusSync(input: {
     preferences,
     projectName,
     rows,
+    widgetRows,
+    focusRestricted,
     transportForHost,
   ]);
 }

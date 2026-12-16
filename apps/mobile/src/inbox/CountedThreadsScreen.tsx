@@ -9,6 +9,7 @@ import { ScreenHeader } from "../navigation/ScreenHeader";
 import { inboxCountedRows } from "./inboxWorkPresentation";
 import { EmptyPlace } from "../ui/EmptyPlace";
 import type { MobileIconName } from "../ui/symbols";
+import { useThreadViews } from "./useThreadViews";
 import { useMobileThreads } from "./MobileThreadsContext";
 import { useFollowThreadList } from "./useFollowThreadList";
 import { ThreadListNotices } from "./ThreadListNotices";
@@ -46,7 +47,8 @@ export function CountedThreadsScreen(props: {
   readonly view: CountedThreads;
   readonly onOpenThread: (row: MobileInboxRow) => void;
 }) {
-  const { rows, loading, refreshIfStale } = useMobileThreads();
+  const { loading, refreshIfStale } = useMobileThreads();
+  const { rows } = useThreadViews().focus;
   useFollowThreadList();
   useFocusEffect(
     useCallback(() => {

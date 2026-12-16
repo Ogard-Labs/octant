@@ -2915,11 +2915,17 @@ describe("useCodeController", () => {
       useCodeController({ activeThreadId: ids.thread, client, reconnectDelayMs: 60_000 }),
     );
 
-    await waitFor(() =>
-      expect(result.current.conversation.map((message) => message.text)).toEqual([
-        "check tests",
-        "tests failed",
-      ]),
+    // The fork reads its own thread, the source thread and the source's
+    // conversation before any text shows. Under the full web suite's load that
+    // once took longer than the default second (the list was still empty,
+    // 2026-12-16).
+    await waitFor(
+      () =>
+        expect(result.current.conversation.map((message) => message.text)).toEqual([
+          "check tests",
+          "tests failed",
+        ]),
+      { timeout: 3_000 },
     );
     expect(result.current.conversation[1]).toMatchObject({
       operationId,

@@ -14,6 +14,7 @@ import { useHostPlatform } from "../platform";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantDialog } from "../ui/base/OctantDialog";
+import { useDataFolderMove, type DataFolderBridge } from "../settings/DataFolderSettings";
 import {
   projectsForMode,
   resolveFirstRunHandoff,
@@ -34,6 +35,7 @@ import {
 import { FirstRunSessionImport } from "./FirstRunSessionImport";
 import type { FirstRunSessionImportClient } from "./firstRunSessionImportClient";
 import { FirstRunReadinessStep } from "./FirstRunReadinessStep";
+import { FirstRunDataFolder } from "./FirstRunDataFolder";
 import { FirstRunAppearance, type FirstRunAppearanceProps } from "./FirstRunAppearance";
 import {
   FirstRunCapabilityChecks,
@@ -71,6 +73,8 @@ const MODE_LABEL: Record<FirstRunTaskMode, string> = {
 export interface FirstRunOnboardingProps {
   readonly appearance?: Omit<FirstRunAppearanceProps, "track">;
   readonly checks?: Pick<FirstRunCapabilityChecksProps, "projectTerminalClient" | "hostBridge">;
+  /** The desktop's data folder requests; absent where this window cannot move the data. */
+  readonly dataFolder?: DataFolderBridge | undefined;
   readonly capabilities?: Omit<FirstTaskCapabilitiesProps, "browser" | "onDismiss">;
   readonly controller: FirstRunOnboardingController;
   readonly readiness: FirstRunReadinessSummary;
@@ -170,6 +174,9 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
   const [handoffOpen, setHandoffOpen] = useState(
     props.capabilities?.computerUse?.setupPending === true,
   );
+  const dataFolderMove = useDataFolderMove(props.dataFolder, controller.visible);
+  const [dataFolderOpen, setDataFolderOpen] = useState(false);
+  const [dataFolderAnswered, setDataFolderAnswered] = useState(false);
   const [selectedMode, setSelectedMode] = useState<FirstRunTaskMode>("code");
   const [chosenProjectId, setChosenProjectId] = useState<ProjectId>();
   const [firstTask, setFirstTask] = useState<{
@@ -201,6 +208,25 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
       (project) => !known.has(String(project.id)),
     );
     if (added !== undefined) setChosenProjectId(added.id);
+  }
+
+  // A move relaunches Octant before first run is answered, and the folder it
+  // copied from stays on disk until Settings moves it to the Trash. While it is
+  // there, reopen where the move was made, as pending Computer use setup does,
+  // rather than walking the steps again. Only the desktop's first answer
+  // counts, and only before the person has left the first step: an answer that
+  // lands later must not pull them back.
+  if (!dataFolderAnswered && dataFolderMove.state !== undefined) {
+    setDataFolderAnswered(true);
+    if (
+      dataFolderMove.state.status === "available" &&
+      dataFolderMove.state.previous !== undefined &&
+      step === "providers" &&
+      passedSteps.size === 0
+    ) {
+      setHandoffOpen(true);
+      setDataFolderOpen(true);
+    }
   }
 
   const busy = controller.submitting !== undefined || resolving;
@@ -579,6 +605,13 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
                       />
                     ),
                   })}
+              dataFolder={
+                <FirstRunDataFolder
+                  move={dataFolderMove}
+                  onOpenChange={setDataFolderOpen}
+                  open={dataFolderOpen}
+                />
+              }
               handoff={handoff}
               onSetup={openSetup}
               updateChecks={

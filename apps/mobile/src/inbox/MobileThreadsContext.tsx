@@ -71,7 +71,7 @@ import {
 import { createRequestGuard, type RequestGuard } from "./requestGuard";
 import { rowNamesProvider } from "./threadRowPresentation";
 import { reuseRows } from "./threadRowReuse";
-import { liveReadingPositions } from "./thread/readingPositions";
+import { createReadingPositions, type ReadingPositions } from "./thread/readingPositions";
 import { useAwayRecap, type RecapItem } from "./useAwayRecap";
 
 export interface MobileProjectRecord {
@@ -123,6 +123,7 @@ export interface MobileThreads extends MobileThreadActions {
   readonly keptPages: KeptPages | undefined;
   /** What was being written in a thread, sealed on the phone through restarts. */
   readonly drafts: ThreadDrafts;
+  readonly readingPositions: ReadingPositions;
   readonly modelPreferences: ReturnType<typeof useModelPreferences>;
   /** Non-scratch Projects the paired computers name, for Project pickers and filters. */
   readonly projects: ReadonlyArray<MobileProjectRecord>;
@@ -202,6 +203,17 @@ export const sealedThreads = () =>
     keyName: "octant.threads.key.v1",
     storage: createExpoSecureStringStorage(),
   }));
+let keptPositions: ReadingPositions | undefined;
+const liveReadingPositions = () =>
+  (keptPositions ??= createReadingPositions(
+    50,
+    createSealedText({
+      crypto: globalThis.crypto,
+      file: sealedFile("reading-positions.v1.sealed"),
+      keyName: "octant.reading-positions.key.v1",
+      storage: createExpoSecureStringStorage(),
+    }),
+  ));
 // Unsent drafts, sealed under a key of their own and bound to the pairing.
 let keptDrafts: ReturnType<typeof createKeptDraftsStore> | undefined;
 const liveKeptDrafts = () =>
@@ -223,7 +235,11 @@ let keptPages: KeptPagesStore | undefined;
 let transportsNow: ReadonlyArray<MobileRemoteTransport> = [];
 const readUntraced = async (hostId: string): Promise<MobileUntracedThreadsRead> => {
   const transport = transportsNow.find((entry) => entry.hostId === hostId);
-  return transport === undefined ? { status: "unavailable" } : readMobileUntracedThreads(transport);
+  if (transport === undefined) return { status: "unavailable" };
+  const answer = await readMobileUntracedThreads(transport);
+  if (!transportsNow.includes(transport)) return { status: "unavailable" };
+  keptPositions?.noteUntraced(hostId, answer);
+  return answer;
 };
 const liveKeptPages = () =>
   (keptPages ??= new KeptPagesStore({
@@ -338,6 +354,9 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
   const { items: recap, dismiss: dismissRecap, note: noteRecap, beginVisit } = useAwayRecap();
   // Sample threads are read and forgotten with the demo.
   const keeps = environment.kind === "live";
+  const [readingPositions] = useState(() =>
+    keeps ? liveReadingPositions() : createReadingPositions(),
+  );
   useEffect(() => {
     transportsNow = transports;
   }, [transports]);
@@ -772,9 +791,7 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
             )
               continue;
             untracedAskedAt.set(hostId, Date.now());
-            void readMobileUntracedThreads(transport).then((read) =>
-              pages.noteUntraced(hostId, read),
-            );
+            void readUntraced(hostId).then((read) => pages.noteUntraced(hostId, read));
           }
         }
         lastRead.current = Date.now();
@@ -1168,17 +1185,23 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
     if (!keeps) return;
     liveKeptDrafts().setPairings(pairings);
     liveKeptPages().setPairings(pairings);
-    liveReadingPositions.setPairings(pairings);
-  }, [keeps, pairings]);
+    readingPositions.setPairings(pairings);
+  }, [keeps, pairings, readingPositions]);
   // iOS gives an app that leaves the front a few seconds, so words typed a
   // moment ago are written at once.
   useEffect(() => {
     if (!keeps) return;
     const subscription = AppState.addEventListener("change", (state) => {
-      if (state === "background" || state === "inactive") void liveKeptDrafts().flush();
+      if (state === "background" || state === "inactive") {
+        void liveKeptDrafts().flush();
+        void readingPositions.flush();
+      }
     });
-    return () => subscription.remove();
-  }, [keeps]);
+    return () => {
+      subscription.remove();
+      void readingPositions.flush();
+    };
+  }, [keeps, readingPositions]);
   const pairingsNow = useRef(pairings);
   useEffect(() => {
     pairingsNow.current = pairings;
@@ -1426,6 +1449,7 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
       loading,
       reading,
       drafts,
+      readingPositions,
       modelPreferences,
       keptPages: keeps ? liveKeptPages() : undefined,
       undoable,
@@ -1439,6 +1463,7 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
       currentLists,
       dismissRecap,
       drafts,
+      readingPositions,
       modelPreferences,
       error,
       failures,

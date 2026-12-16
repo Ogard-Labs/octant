@@ -6,7 +6,9 @@ import type { ProviderController } from "./useProviderController";
 /** Account setup is shared by the first-run dialog and Providers settings. */
 export function providerSetupProps(
   controller: ProviderController,
-  hostBridge: ProviderKeyHost | undefined,
+  hostBridge: ProviderKeyHost | null | undefined,
+  externalUrlHost: Pick<ProviderKeyHost, "openBrowserExternal"> | undefined = hostBridge ??
+    undefined,
 ) {
   return {
     busy: controller.busy,
@@ -14,7 +16,7 @@ export function providerSetupProps(
     instances: controller.instances,
     ...(controller.message === undefined ? {} : { message: controller.message }),
     observedByInstance: controller.observedByInstance,
-    onOpenExternalUrl: (url: string) => openExternalUrl(hostBridge, url),
+    onOpenExternalUrl: (url: string) => openExternalUrl(externalUrlHost, url),
     onBeginProviderAuthentication: controller.beginProviderAuthentication,
     onCompleteProviderAuthentication: controller.completeProviderAuthentication,
     onUpdateProviderCli: controller.updateProviderCli,
@@ -35,10 +37,11 @@ export function providerSetupProps(
  */
 export function providerSettingsViewProps(
   controller: ProviderController,
-  hostBridge: ProviderKeyHost | undefined,
+  hostBridge: ProviderKeyHost | null | undefined,
+  externalUrlHost?: Pick<ProviderKeyHost, "openBrowserExternal">,
 ): Omit<ProviderSettingsViewProps, "discovery" | "discoverySnapshot"> {
   return {
-    ...providerSetupProps(controller, hostBridge),
+    ...providerSetupProps(controller, hostBridge, externalUrlHost),
     defaults: controller.defaults,
     presentationObservedByInstance: controller.presentationObservedByInstance,
     ...(hostBridge === undefined ? {} : { hostBridge: hostBridge }),

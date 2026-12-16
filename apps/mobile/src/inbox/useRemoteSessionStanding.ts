@@ -8,6 +8,7 @@ import { usePolledResource } from "../runtime/usePolledResource";
 
 type SessionStandingTransport = Parameters<typeof askRemoteSessionStanding>[0];
 const DEMO_STANDING: RemoteSessionStanding = { actsAsHostPerson: true };
+const CHECKING = { ...RESTRICTED_REMOTE_SESSION, checking: true } as const;
 const STANDING_REFRESH_INTERVAL_MS = 10_000;
 
 /**
@@ -23,7 +24,7 @@ export function useRemoteSessionStanding(
   refresh = 0,
   /** Told what the host said, and nothing when it could not be reached. */
   onAnswered?: (standing: RemoteSessionStanding) => void,
-): RemoteSessionStanding {
+): RemoteSessionStanding & { readonly checking?: boolean } {
   const load = useCallback(async () => {
     const asked =
       transport === undefined
@@ -41,7 +42,8 @@ export function useRemoteSessionStanding(
   // The offline demo has no host to ask. For live sessions, access from the
   // previous computer cannot apply while the new one is still answering.
   if (offlineDemo) return DEMO_STANDING;
+  if (transport === undefined) return RESTRICTED_REMOTE_SESSION;
   return read !== undefined && read.transport === transport && read.refresh === refresh
     ? read.standing
-    : RESTRICTED_REMOTE_SESSION;
+    : CHECKING;
 }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  changedFileRow,
   contextMeterPresentation,
   diffstatText,
   folderName,
@@ -23,6 +24,21 @@ describe("the thread panes on the phone", () => {
       "context",
       "agents",
     ]);
+  });
+
+  it("says a tracked file past the diff's cut was cut, without counting it as unchanged", () => {
+    const file = { path: "src/later.ts", additions: 0, deletions: 0, binary: false, lines: [] };
+
+    expect(changedFileRow(file, true)).toEqual({ detail: "Cut at phone's limit", opens: true });
+    expect(changedFileRow(file, false)).toEqual({
+      detail: "No patch lines",
+      value: "+0 −0",
+      opens: true,
+    });
+    expect(changedFileRow({ ...file, withoutDiff: true }, true)).toEqual({
+      detail: "New file",
+      opens: false,
+    });
   });
 
   it("states a measured context fill and never draws a bar for an unreported one", () => {

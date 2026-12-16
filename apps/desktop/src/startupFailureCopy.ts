@@ -33,6 +33,17 @@ export function formatDesktopStartupFailure(
           `Point OCTANT_DATA_DIR at the real folder, or move the data to a path without ` +
           `links, then open Octant again.`
         );
+      case "data-folder-unavailable":
+        return (
+          `Octant keeps your data in ${folder}, which is not available now. If it is on ` +
+          `another disk, connect that disk and open Octant again. Octant does not make an ` +
+          `empty folder in its place, so nothing there is lost.`
+        );
+      case "data-location-unreadable":
+        return (
+          `Octant could not read where its data folder is from ${folder}. Restore the file, ` +
+          `or remove it to open Octant on its usual data folder, then open Octant again.`
+        );
       default:
         return `Octant could not use ${folder}. ${error.message}`;
     }

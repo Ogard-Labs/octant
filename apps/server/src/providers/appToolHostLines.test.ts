@@ -58,6 +58,7 @@ const BROADEST = [
   "octant_theme",
   "octant_threads",
   "octant_transcribe",
+  "octant_workflows",
   "octant_zen",
 ];
 
@@ -183,8 +184,9 @@ describe("appToolHostLines", () => {
     // was measured with octant_credential's thread-secrets line, to 1,220
     // when adding octant_environment, octant_html, octant_projects,
     // octant_send_to_user, octant_submit_output, and octant_theme, and to
-    // 1,270 for octant_request_secret and 1,290 for octant_ask_user.
-    expect(Math.ceil(characters / 4)).toBeLessThanOrEqual(1_290);
+    // 1,270 for octant_request_secret, 1,290 for octant_ask_user, and 1,325 for
+    // octant_workflows.
+    expect(Math.ceil(characters / 4)).toBeLessThanOrEqual(1_325);
   });
 
   it("fails for a first-party tool name with no line and passes for the names deliberately left out", () => {

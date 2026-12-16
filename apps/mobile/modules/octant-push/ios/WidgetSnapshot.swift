@@ -126,6 +126,7 @@ public struct WidgetSnapshotV1: Codable, Equatable, Hashable {
   public let updatedAt: String
   public let staleAt: String
   public let arrangement: String?
+  public let focusRestricted: Bool?
   public let filters: [WidgetFilterV1]?
   public let collections: [WidgetCollectionV1]?
 
@@ -135,6 +136,7 @@ public struct WidgetSnapshotV1: Codable, Equatable, Hashable {
     updatedAt: String,
     staleAt: String,
     arrangement: String? = nil,
+    focusRestricted: Bool? = nil,
     filters: [WidgetFilterV1]? = nil,
     collections: [WidgetCollectionV1]? = nil
   ) {
@@ -143,6 +145,7 @@ public struct WidgetSnapshotV1: Codable, Equatable, Hashable {
     self.updatedAt = updatedAt
     self.staleAt = staleAt
     self.arrangement = arrangement
+    self.focusRestricted = focusRestricted
     self.filters = filters
     self.collections = collections.map { WidgetCollectionV1.eligible($0, among: hosts) }
   }
@@ -155,6 +158,7 @@ public struct WidgetSnapshotV1: Codable, Equatable, Hashable {
       updatedAt: try fields.decode(String.self, forKey: .updatedAt),
       staleAt: try fields.decode(String.self, forKey: .staleAt),
       arrangement: try fields.decodeIfPresent(String.self, forKey: .arrangement),
+      focusRestricted: try fields.decodeIfPresent(Bool.self, forKey: .focusRestricted),
       filters: try fields.decodeIfPresent([WidgetFilterV1].self, forKey: .filters),
       collections: try? fields.decode([WidgetCollectionV1].self, forKey: .collections)
     )
@@ -181,6 +185,17 @@ struct WidgetActivityView {
   let snapshot: WidgetSnapshotV1?
 
   var unavailable: Bool { id != Self.allID && snapshot == nil }
+
+  // Only unfiltered, single-target widgets open the leading thread. The
+  // "saved:" namespace belongs to WidgetKit, not the phone's snapshot.
+  func openURL(firstRow: WidgetRowV1? = nil) -> URL? {
+    if id == Self.allID { return firstRow?.deepLinkURL ?? URL(string: "octant://inbox") }
+    guard !unavailable else { return nil }
+    let choice = id.hasPrefix("saved:") ? String(id.dropFirst("saved:".count)) : id
+    let allowed = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.!~*'()")
+    guard let encoded = choice.addingPercentEncoding(withAllowedCharacters: allowed) else { return nil }
+    return URL(string: "octant://threads/view/\(encoded)")
+  }
 
   static func options(in snapshot: WidgetSnapshotV1?) -> [Self] {
     var views = [Self(id: allID, title: "All threads", subtitle: nil, snapshot: snapshot)]
@@ -235,7 +250,7 @@ public enum WidgetSnapshotStore {
   public static let staleIntervalSeconds: TimeInterval = 10 * 60
   public static let maxRowsPerHost = 5
 
-  private static let statusPriority: [String: Int] = [
+  static let statusPriority: [String: Int] = [
     "approval-needed": 0,
     "needs-input": 1,
     "failed": 2,
@@ -350,6 +365,7 @@ public enum WidgetSnapshotStore {
         updatedAt: isoString(now),
         staleAt: isoString(now.addingTimeInterval(staleIntervalSeconds)),
         arrangement: current.arrangement,
+        focusRestricted: current.focusRestricted,
         filters: current.filters?.filter { $0.host.hostId != hostId },
         collections: current.collections
       )
@@ -383,6 +399,9 @@ public enum WidgetSnapshotStore {
     let isoStale = isoString(occurredAt.addingTimeInterval(staleIntervalSeconds))
     return update(in: containerURL) { file in
       let current = read(at: file)
+      // An alert lacks the checked Project and active-shelf facts needed
+      // to add a row to a restricted Focus or refresh its deadline.
+      guard current?.focusRestricted != true else { return nil }
       let existingHost = current?.hosts.first(where: { $0.hostId == hostId })
       let computerName = existingHost?.computerName ?? extractComputerName(from: body)
 
@@ -426,6 +445,7 @@ public enum WidgetSnapshotStore {
         updatedAt: isoNow,
         staleAt: isoStale,
         arrangement: current?.arrangement,
+        focusRestricted: current?.focusRestricted,
         // Alerts carry no checked Project membership or complete view counts.
         // Only a refresh from the phone can replace these rows and deadlines.
         filters: current?.filters,

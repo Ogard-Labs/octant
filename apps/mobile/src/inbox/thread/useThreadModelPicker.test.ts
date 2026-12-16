@@ -173,6 +173,7 @@ it("keeps effort editable on a bound session but drops its draft on a newer read
   await render();
   act(() => picker.open?.());
   expect(picker.sheet.options.map((model) => model.label)).toEqual(["first"]);
+  expect(picker.sheet.settingsOnly).toBe(true);
   act(() => picker.sheet.onChangeValue("effort", undefined));
   expect(picker.sheet.applyDisabled).toBe(false);
   await render({ version: 8 });
@@ -185,6 +186,35 @@ it("keeps effort editable on a bound session but drops its draft on a newer read
   expect(picker.open).toBeUndefined();
   await render({ version: 8, done: true });
   expect(picker.open).toBeUndefined();
+  expect(picker.inactive).toBe(true);
+  expect(posts).toHaveLength(0);
+});
+
+it("resumes a staged model and effort only on a still eligible thread version", async () => {
+  const { render, posts } = harness();
+  await render();
+  act(() => picker.open?.());
+  act(() => picker.sheet.onSelect(`${thread.providerInstanceId}::second`));
+  act(() => picker.sheet.onChangeValue("effort", "low"));
+  const draft = picker.draft;
+  if (!draft) throw new Error("Missing staged model");
+  act(() => picker.sheet.onClose());
+  act(() => {
+    expect(picker.restore(draft)).toBe(true);
+  });
+  expect(picker.sheet.visible).toBe(true);
+  expect(picker.sheet.selectedId).toBe(`${thread.providerInstanceId}::second`);
+  expect(picker.sheet.values).toEqual({ effort: "low" });
+  await render({ enabled: false });
+  act(() => {
+    expect(picker.restore(draft)).toBe(false);
+  });
+  expect(picker.sheet.visible).toBe(false);
+  await render({ version: 8 });
+  act(() => {
+    expect(picker.restore(draft)).toBe(false);
+  });
+  expect(picker.sheet.visible).toBe(false);
   expect(posts).toHaveLength(0);
 });
 

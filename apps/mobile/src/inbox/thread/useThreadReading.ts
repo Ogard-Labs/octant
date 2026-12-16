@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { AppState } from "react-native";
-import { changedRows, type liveReadingPositions, type MarkedRow } from "./readingPositions";
+import { changedRows, type ReadingPositions, type MarkedRow } from "./readingPositions";
 import type { LoadEarlierState } from "./LoadEarlier";
 import type { TranscriptListRef } from "./transcriptListShape";
 
 interface ReadingInput {
   readonly thread: string;
-  readonly positions: typeof liveReadingPositions;
+  readonly positions: ReadingPositions;
   readonly rows: ReadonlyArray<MarkedRow>;
   readonly list: RefObject<TranscriptListRef | null>;
   readonly earlier: { readonly state: LoadEarlierState; readonly onLoad: () => void } | undefined;
@@ -20,6 +20,7 @@ export function useThreadReading(input: ReadingInput) {
   const { thread, positions, rows, list, earlier, visible, live, focused } = input;
   const open = () => ({
     thread,
+    pending: positions.restoring(),
     before: positions.latest(thread),
     place: positions.read(thread),
     restored: false,
@@ -38,9 +39,27 @@ export function useThreadReading(input: ReadingInput) {
     setVisit(open());
     setAwayFromEnd(false);
   }
-  const { before, place, restored, dismissed } = visit;
+  const { before, place, restored, dismissed, pending } = visit;
+  // A deep link can reach this screen before the secure store answers.
+  // Never let the initial scroll replace the anchor we are still reading.
+  useEffect(() => {
+    if (!pending) return;
+    let closed = false;
+    void pending.then(() => {
+      if (closed) return;
+      setVisit((current) => ({
+        ...current,
+        pending: undefined,
+        before: positions.latest(thread),
+        place: positions.read(thread),
+      }));
+    });
+    return () => {
+      closed = true;
+    };
+  }, [pending, positions, thread]);
   const returning = !focused && !dismissed && (place !== undefined || before !== undefined);
-  const restoring = returning && !restored && live;
+  const restoring = !pending && returning && !restored && live;
   const dismiss = useCallback(() => {
     setVisit((current) => (current.dismissed ? current : { ...current, dismissed: true }));
   }, []);
@@ -96,7 +115,7 @@ export function useThreadReading(input: ReadingInput) {
 
   // A hidden page and a search result have no say in how far the person
   // has read. While reading back, leave arriving turns for the next visit.
-  const canRecord = live && visible && !focused && !restoring;
+  const canRecord = live && visible && !focused && !restoring && !pending;
   useEffect(() => {
     if (!canRecord || awayFromEnd || AppState.currentState === "background") return;
     const latest = rows.findLast((row) => row.mark !== undefined);
@@ -120,7 +139,7 @@ export function useThreadReading(input: ReadingInput) {
     if (following) positions.keep(thread, undefined);
     else {
       const anchor = list.current.anchorVisibleContent({ hold: false });
-      if (anchor && keys.has(anchor.key))
+      if (anchor && Number.isFinite(anchor.offset) && keys.has(anchor.key))
         positions.keep(thread, { rowKey: anchor.key, offset: anchor.offset, oldest });
     }
   };

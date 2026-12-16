@@ -25,6 +25,7 @@ import {
   type AppearancePreferences,
   type AppearanceStore,
   type ThreadDensity,
+  type ActivitySection,
 } from "./AppearanceStore";
 
 export interface AppearanceContextValue {
@@ -37,6 +38,7 @@ export interface AppearanceContextValue {
   readonly setColorSchemePreference: (preference: ColorSchemePreference) => Promise<void>;
   readonly setSurfaceStyle: (style: SurfaceStylePreference) => Promise<void>;
   readonly setThreadArrangement: (arrangement: MobileThreadArrangement) => void;
+  readonly setHiddenActivity: (sections: ReadonlyArray<ActivitySection>) => void;
   readonly setThreadDensity: (density: ThreadDensity) => void;
   readonly setThemeSource: (source: string | undefined) => Promise<void>;
   readonly setAccentStyle: (style: AccentStylePreference) => Promise<void>;
@@ -143,6 +145,16 @@ export function AppearanceProvider(props: {
     [store],
   );
 
+  const setHiddenActivity = useCallback(
+    (hiddenActivity: ReadonlyArray<ActivitySection>) => {
+      setPreferences((current) => ({ ...current, hiddenActivity }));
+      void store.setHiddenActivity(hiddenActivity).catch(() => {
+        // The selection still applies for this session.
+      });
+    },
+    [store],
+  );
+
   const setThreadDensity = useCallback(
     (threadDensity: ThreadDensity) => {
       setPreferences((current) => ({ ...current, threadDensity }));
@@ -180,6 +192,7 @@ export function AppearanceProvider(props: {
       setSurfaceStyle,
       setThreadArrangement,
       setThreadDensity,
+      setHiddenActivity,
       setThemeSource,
       setAccentStyle,
     }),
@@ -194,6 +207,7 @@ export function AppearanceProvider(props: {
       setSurfaceStyle,
       setThreadArrangement,
       setThreadDensity,
+      setHiddenActivity,
       setThemeSource,
       setAccentStyle,
     ],

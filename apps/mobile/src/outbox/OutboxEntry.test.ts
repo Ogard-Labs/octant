@@ -1,0 +1,141 @@
+// @vitest-environment jsdom
+import { act, createElement, type ReactNode } from "react";
+import { createRoot } from "react-dom/client";
+import { Alert } from "react-native";
+import { afterEach, expect, it, vi } from "vitest";
+import { ThemeProvider } from "../../design-system/theme";
+import { MOBILE_COPY } from "../copy";
+import type { WaitingMessage } from "./outbox";
+import { OutboxEntry } from "./OutboxEntry";
+
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+vi.mock("../../design-system", async () => ({
+  ...(await import("../../design-system/theme")),
+  ...(await import("../../design-system/tokens")),
+}));
+vi.mock("../ui/Icon", () => ({ Icon: () => null }));
+vi.mock("../ui/BottomSheet", () => ({
+  BottomSheet: (props: { visible: boolean; children: ReactNode }) =>
+    props.visible ? props.children : null,
+}));
+
+const pairing = { hostKeyFingerprint: "fp", keyId: "phone" };
+const studio = { hostId: "studio", ...pairing, label: "Studio" };
+const laptop = { hostId: "laptop", ...pairing, label: "Laptop" };
+const row = { hostId: "laptop", mode: "work", threadId: "one", title: "Release notes" };
+const waiting = (id: string, fields: Partial<WaitingMessage> = {}): WaitingMessage => ({
+  id,
+  text: "Words " + id,
+  mode: "work",
+  threadId: "one",
+  hostId: "studio",
+  pairing,
+  writtenAt: new Date().toISOString(),
+  ...fields,
+});
+
+const outbox = {
+  messages: [] as ReadonlyArray<WaitingMessage>,
+  unsaved: false,
+  remove: vi.fn(),
+  tryAgain: vi.fn(),
+};
+vi.mock("./OutboxContext", async () => {
+  const { useState } = await import("react");
+  return {
+    useOutbox: () => {
+      const [openAt, showAt] = useState<string>();
+      return { ...outbox, openAt, showAt };
+    },
+  };
+});
+vi.mock("../session/MobileSessionContext", () => ({
+  useMobileSession: () => ({
+    hosts: [studio, laptop],
+    health: [
+      { hostId: "studio", kind: "ready" },
+      { hostId: "laptop", kind: "unavailable" },
+    ],
+  }),
+}));
+vi.mock("../inbox/MobileThreadsContext", () => ({
+  useMobileThreads: () => ({
+    rows: [
+      { ...row, mode: "code", title: "Wrong mode" },
+      row,
+      { ...row, title: "Design", hostId: "studio" },
+    ],
+    hostLabel: (id: string) => (id === "studio" ? "Studio" : "Laptop"),
+    lastStanding: () => ({ accessLevel: "full", actsAsHostPerson: true }),
+  }),
+}));
+
+afterEach(() => vi.restoreAllMocks());
+
+it("shows only a nonempty Outbox, links the exact thread and never retries an uncertain send", async () => {
+  const node = document.createElement("div");
+  const root = createRoot(node);
+  const open = vi.fn();
+  const render = () =>
+    act(async () =>
+      root.render(
+        createElement(ThemeProvider, {
+          preference: "light",
+          children: createElement(OutboxEntry, { onOpenThread: open }),
+        }),
+      ),
+    );
+  const click = async (id: string) => {
+    const button = node.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+    expect(button).not.toBeNull();
+    await act(async () => button?.click());
+  };
+  const refused = waiting("blocked", { refused: "Queue full." });
+  const alert = vi.spyOn(Alert, "alert").mockImplementation(() => undefined);
+  try {
+    await render();
+    expect(node.textContent).toBe("");
+    outbox.messages = [
+      refused,
+      waiting("behind"),
+      waiting("maybe", { attempted: true, hostId: "laptop" }),
+      waiting("later", { threadId: "two", hostId: "laptop" }),
+      waiting("replaced", { pairing: { ...pairing, hostKeyFingerprint: "old" }, refused: "Held" }),
+    ];
+    outbox.unsaved = true;
+    await render();
+    expect(node.textContent).toContain("Outbox");
+    expect(node.textContent).not.toContain("Words");
+    await click("mobile-open-outbox");
+    for (const text of [
+      "Studio",
+      "Laptop",
+      "Release notes",
+      "Queue full.",
+      MOBILE_COPY.outboxOtherComputer,
+      "earlier message",
+      MOBILE_COPY.outboxMayBeSent,
+      MOBILE_COPY.outboxWaiting,
+      MOBILE_COPY.outboxUnsaved,
+    ])
+      expect(node.textContent).toContain(text);
+    expect(node.textContent).not.toContain("Wrong mode");
+    expect(node.querySelectorAll('[data-testid^="mobile-outbox-retry-"]')).toHaveLength(1);
+    expect(outbox.tryAgain).not.toHaveBeenCalled();
+    await click("mobile-outbox-open-replaced");
+    expect(open).not.toHaveBeenCalled();
+    await click("mobile-outbox-delete-maybe");
+    expect(alert).toHaveBeenCalledWith(
+      MOBILE_COPY.outboxDeleteTitle,
+      MOBILE_COPY.outboxDeleteSent,
+      expect.any(Array),
+    );
+    expect(outbox.remove).not.toHaveBeenCalled();
+    await click("mobile-outbox-retry-blocked");
+    expect(outbox.tryAgain).toHaveBeenCalledWith(refused);
+    await click("mobile-outbox-open-maybe");
+    expect(open).toHaveBeenCalledWith(row);
+  } finally {
+    act(() => root.unmount());
+  }
+});
