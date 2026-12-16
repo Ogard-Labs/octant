@@ -817,6 +817,7 @@ describe("SettingsView", () => {
       "Coordinators",
       "Pull requests",
       "Waiting",
+      "Workflows",
       "Pick element",
       "Browser recording",
       "Automations",

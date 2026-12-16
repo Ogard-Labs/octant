@@ -219,4 +219,31 @@ describe("Octant's own limits in Settings", () => {
       expect(onSettingsChange).toHaveBeenLastCalledWith(patch);
     }
   });
+
+  it("shows the four Workflows limits with their ranges and writes a raised one alone", async () => {
+    const onSettingsChange = vi.fn();
+    render(
+      <OctantLimitsSettings
+        focusedSetting={undefined}
+        onSettingsChange={onSettingsChange}
+        settings={defaultShellSettings()}
+      />,
+    );
+    const steps = screen.getByRole("spinbutton", { name: "Steps per workflow run" });
+    expect(steps).toHaveAttribute("min", "10");
+    expect(steps).toHaveAttribute("max", "1000");
+    expect(screen.getByRole("spinbutton", { name: "Workflow runs at once" })).toHaveAttribute(
+      "max",
+      "64",
+    );
+    expect(
+      screen.getByRole("spinbutton", { name: "Agent turns per workflow run" }),
+    ).toHaveAttribute("max", "1000");
+    expect(
+      screen.getByRole("spinbutton", { name: "Seconds a workflow script may run" }),
+    ).toHaveAttribute("max", "600");
+    await userEvent.setup().clear(steps);
+    await userEvent.setup().type(steps, "300");
+    expect(onSettingsChange).toHaveBeenLastCalledWith({ workflowStepsPerRunLimit: 300 });
+  });
 });

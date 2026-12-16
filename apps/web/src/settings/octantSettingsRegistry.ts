@@ -1799,7 +1799,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
     {
       ...octantSettingsNavigation.limits,
       keywords:
-        "limits octant own limits unattended tool steps turns wake-ups wakeups messages shield denials coordinators pull requests watch auto-fix waiting follow-ups routines how many how long",
+        "limits octant own limits workflows unattended tool steps turns wake-ups wakeups messages shield denials coordinators pull requests watch auto-fix waiting follow-ups routines how many how long",
       settings: [
         {
           id: settingId("tool-steps-per-turn"),
@@ -1947,6 +1947,24 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           label: "Latest a follow-up still runs",
           scope: "host",
           keywords: "follow-up follow up late missed hours routine asleep",
+        },
+        {
+          id: settingId("workflow-steps-per-run"),
+          label: "Steps per workflow run",
+          scope: "host",
+          keywords: "workflows steps run pause limit continue runs at once queue",
+        },
+        {
+          id: settingId("workflow-agent-turns-per-run"),
+          label: "Agent turns per workflow run",
+          scope: "host",
+          keywords: "workflows agent turns run pause limit",
+        },
+        {
+          id: settingId("workflow-script-seconds"),
+          label: "Seconds a workflow script may run",
+          scope: "host",
+          keywords: "workflows script seconds worker time limit",
         },
         {
           id: settingId("tooling-command-confirm"),
@@ -2503,6 +2521,12 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
       keywords:
         "host service lifecycle cpu ram memory load hardware resource limits pause keep awake stop restart enable disable startup policy identity owner mode versions readiness store replay clients uptime capabilities headless automation notifications push waiting approval failure completion apns fcm federated hosts maintenance reset layout window bounds diagnostics export support",
       settings: [
+        {
+          id: settingId("workflows"),
+          label: "Workflows",
+          scope: "host",
+          keywords: "workflows experimental scripted workflow switch",
+        },
         {
           id: settingId("resource-limits"),
           label: "Computer resources",
