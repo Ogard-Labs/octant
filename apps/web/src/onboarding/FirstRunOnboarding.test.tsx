@@ -22,6 +22,7 @@ import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { HostPlatformContext } from "../platform";
+import type { DataFolderState } from "../shell/hostBridge";
 import { FirstRunOnboarding, type FirstRunOnboardingProps } from "./FirstRunOnboarding";
 import type { FirstRunSessionImportClient } from "./firstRunSessionImportClient";
 import { summarizeFirstRunReadiness } from "./firstRunReadinessModel";
@@ -330,7 +331,7 @@ describe("FirstRunOnboarding", () => {
     expect(confirm).toHaveTextContent("copies 12 MB to /Volumes/Data/Octant Data");
     await user.click(within(confirm).getByRole("button", { name: "Move and relaunch" }));
     expect(moveDataFolder).toHaveBeenCalledOnce();
-    // Setup starts again after the move, so moving records no first-run outcome.
+    // First run opens again after the move, so moving records no outcome.
     expect(view.controller.complete).not.toHaveBeenCalled();
     expect(view.controller.skip).not.toHaveBeenCalled();
     view.unmount();
@@ -359,6 +360,56 @@ describe("FirstRunOnboarding", () => {
       ).toBeNull();
       other.unmount();
     }
+  });
+
+  it("reopens at Your first thread with the data folder open after a move", async () => {
+    const user = userEvent.setup();
+    const current = "/Volumes/Data/Octant Data";
+    mount({
+      ...readyHandoff(),
+      dataFolder: {
+        readDataFolder: async () => ({
+          status: "available",
+          current,
+          usual: false,
+          previous: "/Users/ada/Library/Application Support/Octant",
+        }),
+      },
+    });
+
+    expect(await screen.findByRole("heading", { name: "Your first thread" })).toBeVisible();
+    const optional = screen.getByRole("region", { name: "Optional setup" });
+    expect(within(optional).getByText(current)).toBeVisible();
+    // The rail still opens every step.
+    await user.click(railStep("Providers"));
+    expect(screen.getByRole("heading", { name: "Choose your providers" })).toBeVisible();
+  });
+
+  it("starts at the first step without a move, and a move reported late does not pull the person back", async () => {
+    const user = userEvent.setup();
+    const unmoved = vi.fn(async () => ({
+      status: "available" as const,
+      current: "/Users/ada/Library/Application Support/Octant",
+      usual: true,
+    }));
+    const first = mount({ ...readyHandoff(), dataFolder: { readDataFolder: unmoved } });
+    await waitFor(() => expect(unmoved).toHaveBeenCalledOnce());
+    await act(async () => undefined);
+    expect(screen.getByRole("heading", { name: "Choose your providers" })).toBeVisible();
+    first.unmount();
+
+    const late = Promise.withResolvers<DataFolderState>();
+    mount({ ...readyHandoff(), dataFolder: { readDataFolder: () => late.promise } });
+    await user.click(railStep("Project"));
+    await act(async () => {
+      late.resolve({
+        status: "available",
+        current: "/Volumes/Data/Octant Data",
+        usual: false,
+        previous: "/Users/ada/Library/Application Support/Octant",
+      });
+    });
+    expect(screen.getByRole("heading", { name: "Choose a project folder" })).toBeVisible();
   });
 
   it("asks whether Octant may check for updates, off until answered, and waits for the answer before recording the outcome", async () => {

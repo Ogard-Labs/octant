@@ -2,8 +2,7 @@ import {
   DataFolderMoveConfirm,
   DataFolderPath,
   DataFolderPendingMove,
-  useDataFolderMove,
-  type DataFolderBridge,
+  type DataFolderMove,
 } from "../settings/DataFolderSettings";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -16,16 +15,26 @@ import { FirstRunOption } from "./FirstRunOption";
  * can move it, so a window without that bridge, or a folder that
  * OCTANT_DATA_DIR names, shows nothing here.
  */
-export function FirstRunDataFolder(props: { readonly bridge: DataFolderBridge | undefined }) {
-  const move = useDataFolderMove(props.bridge);
+export function FirstRunDataFolder(props: {
+  readonly move: DataFolderMove;
+  readonly open: boolean;
+  readonly onOpenChange: (open: boolean) => void;
+}) {
+  const { move } = props;
   const state = move.state;
   if (state?.status !== "available") return null;
   return (
-    <FirstRunOption className="first-run__data-folder" icon={Database} label="Data folder">
+    <FirstRunOption
+      className="first-run__data-folder"
+      icon={Database}
+      label="Data folder"
+      onOpenChange={props.onOpenChange}
+      open={props.open}
+    >
       <p className="first-run__caveat" role="note">
         Octant keeps your threads, their history, settings and caches in this folder. To keep them
         on another disk, move it now while it is small. Octant relaunches from the new folder and
-        setup starts again from the first step.
+        opens this page again.
       </p>
       <div className="first-run__data-folder-row">
         <DataFolderPath path={state.current} />
