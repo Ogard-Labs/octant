@@ -2557,7 +2557,15 @@ browser's own command).
   window stops Quit. If a window is already asking about unsaved edits,
   Quit brings it forward and stops there; the person answers it and quits
   again. A file already saved stays saved. System shutdown, updater
-  restarts and forced exits do not wait for these decisions.
+  restarts and forced exits do not wait for these decisions. On macOS and
+  Linux, SIGTERM, SIGINT and SIGHUP are forced exits: Octant takes them itself
+  once it is ready, because Electron turns them into the same quit as the
+  Dock's Quit, which on macOS with a window open would wait on this check and
+  the session confirmation with nobody to answer. A second signal ends the
+  process at once, as Electron's own handling does. A window whose page stops
+  responding while it asks about unsaved edits is asked about natively
+  instead, as the session confirmation is, because the person's answer has no
+  deadline.
 - The macOS status menu always offers **Fully quit Octant**. Ordinary Quit and
   Fully quit share one guarded shutdown: refresh current host activity, ask for
   confirmation when provider sessions remain open or the desktop cannot confirm

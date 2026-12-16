@@ -1734,9 +1734,12 @@ configureDesktopProcessErrorNet({
   isShuttingDown: () => preparingQuit || quitAccepted || quitPrepared,
 });
 // The active-work confirmation only applies to quits the user starts inside
-// the app (menu, Cmd+Q). Signal- or event-driven termination (SIGTERM,
-// AppleScript "quit", logout) cannot answer a dialog and must still proceed.
+// the app (menu, Cmd+Q). Signal- or event-driven termination (SIGTERM, SIGINT,
+// SIGHUP, a logout or shutdown) cannot answer a dialog and must still proceed.
 let quitCanPrompt = false;
+// Set when SIGTERM, SIGINT or SIGHUP asked the app to quit: a forced exit, which
+// never waits on the unsaved-edits check or the session confirmation.
+let quitFromSignal = false;
 // Set once a start-up has failed: a signal quit then ends the app instead of
 // being swallowed while the failure is released and shown.
 let quitAfterFailedStartup: (() => void) | undefined;
@@ -5589,8 +5592,10 @@ export function decideBeforeQuit(state: {
   readonly platform: NodeJS.Platform | string;
   readonly hasWindows: boolean;
   readonly systemShuttingDown: boolean;
+  readonly quitFromSignal: boolean;
 }): "ignore" | "interactive-local-quit" | "preflight-native-quit" | "prepare-noninteractive-quit" {
   if (state.preparingQuit) return "ignore";
+  if (state.quitFromSignal) return "prepare-noninteractive-quit";
   if (state.quitCanPrompt && !state.quittingForNativeUpdate) return "interactive-local-quit";
   if (
     shouldPreflightNativeQuit({
@@ -6713,6 +6718,7 @@ function confirmPairedClose(
   if (
     quittingForNativeUpdate ||
     systemShuttingDown() ||
+    quitFromSignal ||
     quitPrepared ||
     window.isDestroyed() ||
     filesClose.holds(window)
@@ -7044,6 +7050,22 @@ function startDesktopInstance(): void {
             window.on("session-end", listener);
           }),
       });
+      if (process.platform !== "win32") {
+        // Electron turns these signals into the same quit the Dock's Quit
+        // sends, so on macOS with a window open a SIGTERM met the unsaved-edits
+        // check and the session confirmation, which nobody can answer (found
+        // by reading the quit path, 2026-12-16). Electron installs its own
+        // handlers after the main script has run, so only a handler added from
+        // here replaces them. Each is taken once, as Electron does: a second
+        // signal ends the process.
+        for (const signal of ["SIGTERM", "SIGINT", "SIGHUP"] as const) {
+          process.once(signal, () => {
+            writeDiagnostic(`Octant is quitting on ${signal} and asks nothing first.`);
+            quitFromSignal = true;
+            app.quit();
+          });
+        }
+      }
       if (process.platform === "darwin") {
         // The update restart closes windows itself before `before-quit` runs:
         // anything a Files question still holds is released, not asked.
@@ -7209,6 +7231,7 @@ app.on("before-quit", (event) => {
     platform: process.platform,
     hasWindows: desktopWindows.active().length > 0,
     systemShuttingDown: systemShuttingDown(),
+    quitFromSignal,
   });
   if (action === "ignore") return;
   if (action === "interactive-local-quit") {
