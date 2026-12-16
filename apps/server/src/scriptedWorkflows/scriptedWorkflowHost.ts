@@ -5,6 +5,8 @@ import {
   decodeWorkThreadId,
   decodeWorkTurnId,
   decodeWorkTurnRequestId,
+  type CodeCheckoutId,
+  type CodeCheckoutIdentity,
   type CodeEvidenceReference,
   type CodeOperationId,
   type CodeOperationResult,
@@ -368,6 +370,7 @@ export interface ScriptedWorkflowCodeReceiverDependencies {
   readonly recoverCheckouts: () => Promise<void>;
   readonly journal: Journal;
   readonly readThread: (threadId: CodeThreadId) => CodeThread | undefined;
+  readonly readCheckout: (checkoutId: CodeCheckoutId) => CodeCheckoutIdentity | undefined;
   readonly readRuntimeWorks: (threadId: CodeThreadId) => ReadonlyArray<ProjectedCodeRuntimeWork>;
   readonly threadOnRecord: (threadId: string) => boolean;
   /** The host's record that a purge erased this Code thread. */
@@ -473,7 +476,26 @@ export function createScriptedWorkflowCodeReceiver(
     recoverUnboundCreation: (threadId) => deps.code.recoverUnboundCreation(threadId),
     stageEvidence: (threadId, prompt) =>
       deps.code.stageEvidence(ROUTINE_HOST_SCOPE_ID, decodeCodeThreadId(threadId), prompt),
-    startTurn: (command, options) => deps.runtime.execute(ROUTINE_HOST_SCOPE_ID, command, options),
+    startTurn: async (command, options) => {
+      // A restart leaves every checkout waiting until a window's first read
+      // revalidates it. A step's turn opens no window, so its own start would
+      // be refused as unavailable on every claim until a person looked; the
+      // host revalidates first, as that read would.
+      const threadId = command["threadId"];
+      let thread: CodeThread | undefined;
+      try {
+        thread = typeof threadId === "string" ? readThread(threadId) : undefined;
+      } catch {
+        thread = undefined;
+      }
+      if (
+        thread !== undefined &&
+        deps.readCheckout(thread.checkoutId)?.availability === "waiting"
+      ) {
+        await deps.recoverCheckouts().catch(() => undefined);
+      }
+      return deps.runtime.execute(ROUTINE_HOST_SCOPE_ID, command, options);
+    },
     observeOperation: (operationId) =>
       deps.runtime.observeOperation?.(operationId) ?? { status: "read-failed" },
     interruptOperation: (input) =>

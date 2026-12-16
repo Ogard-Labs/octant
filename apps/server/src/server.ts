@@ -2569,6 +2569,7 @@ export function startOctantServer(
               },
               journal: persistence.journal,
               readThread: (threadId) => persistence.readCodeThread(threadId),
+              readCheckout: (checkoutId) => persistence.readCodeCheckout(checkoutId),
               readRuntimeWorks: (threadId) => persistence.readCodeRuntimeWorks(threadId),
               threadOnRecord: (threadId) => hasThreadRecord(persistence.connection, threadId),
               purgeRecorded: (threadId) => {
