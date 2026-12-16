@@ -767,13 +767,14 @@ decision, 2026-12-09).
 Navigator, the first bot, stands at the rail's foot
 in both states, over a divider above plan usage and the account face, in every
 window that has a Navigator (maintainer decision, 2026-12-07): its
-icon opens and closes Navigator. While open it shows the hover wash and
+robot icon opens and closes Navigator. The small star distinguishes it from
+the plain robot used for Agents in the same tool menu. While open it shows the hover wash and
 reports its expanded state. The current destination alone keeps the selected
 wash and filled silhouette. When Navigator closes, focus goes back to
 where the person was. Its face is round, as the person's
 own at the rail's foot is, and says what Navigator is doing in the words of
-[Bots](bots.md), one at a time in this order: the count of asks waiting on the
-person as its badge ("Navigator, 2 waiting for you"), a breathing dot while
+[Bots](bots.md), one at a time in this order: an upper accent dot for waiting asks, with the count in
+the tooltip and accessible name ("Navigator, 2 waiting for you"), a breathing dot while
 a reply is on its way ("Navigator, replying"), the danger dot after a reply
 failed ("Navigator, reply failed"), and the accent dot for a reply that ended
 while Navigator was closed ("Navigator, new reply"), until Navigator opens. An

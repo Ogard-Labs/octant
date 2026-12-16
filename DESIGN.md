@@ -1488,13 +1488,14 @@ place (maintainer decision, 2026-12-07;
 window's edge and no popover. It can also be a tab in a thread's side panel,
 where it is a tool tile like any other. Its head is a sheet's 42px header at
 every interface size and starts with Navigator's face, a 24px round tile
-in the accent's 16% wash holding the compass in accent ink. Its words are one
+in the accent's 16% wash holding a robot with a small star in accent ink. Its words are one
 line: the name, then the model in the muted ink, which gives way first and is whole in
 its tooltip, then "Replying…", which is never cut. Zen's panel has a
 taller head with the model under the name. On the rail
 Navigator's face is round too, as the account face is, with a bot's status
-dot (the shared 6px dot) at its lower shoulder and the count of its asks as
-the badge at the upper one.
+dot (the shared 6px dot) at its lower shoulder. Waiting asks take priority,
+with an accent dot at the upper shoulder and the count in the tooltip and
+accessible name.
 
 **The sidebar.** 280px by default, resizable (220 to 420px); Settings shares the
 saved width. It starts under the window row, at y 40, and holds none of the

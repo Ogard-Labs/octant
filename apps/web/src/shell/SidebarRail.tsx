@@ -1,4 +1,4 @@
-import { Compass, Folders, House, Settings, type IconComponent } from "../ui/icons";
+import { BotSparkle, Folders, House, Settings, type IconComponent } from "../ui/icons";
 import type { PointerEvent, ReactNode } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantContextMenu } from "../ui/base/OctantContextMenu";
@@ -243,7 +243,7 @@ export function SidebarRail(props: SidebarRailProps) {
               <RailButton
                 expanded={props.navigator.open}
                 badge={props.navigator.activity.asks}
-                icon={Compass}
+                icon={BotSparkle}
                 item="navigator"
                 label={botAccessibleName("Navigator", props.navigator.activity)}
                 onSelect={props.navigator.onToggle}

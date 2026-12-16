@@ -75,6 +75,12 @@ import {
   Bot24Regular,
   Bot24Filled,
 } from "@fluentui/react-icons/headless/svg/bot";
+import {
+  BotSparkle16Regular,
+  BotSparkle20Regular,
+  BotSparkle24Regular,
+  BotSparkle24Filled,
+} from "@fluentui/react-icons/headless/svg/bot-sparkle";
 import { Box16Regular } from "@fluentui/react-icons/headless/svg/box";
 import { Braces16Regular } from "@fluentui/react-icons/headless/svg/braces";
 import { Brain16Regular } from "@fluentui/react-icons/headless/svg/brain";
@@ -159,9 +165,7 @@ import { Comment16Regular } from "@fluentui/react-icons/headless/svg/comment";
 import {
   CompassNorthwest16Regular,
   CompassNorthwest20Regular,
-  CompassNorthwest24Regular,
   CompassNorthwest20Filled,
-  CompassNorthwest24Filled,
 } from "@fluentui/react-icons/headless/svg/compass-northwest";
 import {
   Compose16Regular,
@@ -465,6 +469,11 @@ export const Bot = /* @__PURE__ */ makeIcon(
   { 12: Bot12Regular, 16: Bot16Regular, 20: Bot20Regular, 24: Bot24Regular },
   { 20: Bot20Filled, 24: Bot24Filled },
 );
+export const BotSparkle = /* @__PURE__ */ makeIcon(
+  "bot-sparkle",
+  { 16: BotSparkle16Regular, 20: BotSparkle20Regular, 24: BotSparkle24Regular },
+  { 24: BotSparkle24Filled },
+);
 export const Box = /* @__PURE__ */ makeIcon("box", { 16: Box16Regular });
 export const Braces = /* @__PURE__ */ makeIcon("braces", { 16: Braces16Regular });
 export const Brain = /* @__PURE__ */ makeIcon("brain", { 16: Brain16Regular });
@@ -575,8 +584,8 @@ export const CodeJs = /* @__PURE__ */ makeIcon("code-js", { 16: CodeJs16Regular 
 export const CodeTs = /* @__PURE__ */ makeIcon("code-ts", { 16: CodeTs16Regular });
 export const Compass = /* @__PURE__ */ makeIcon(
   "compass",
-  { 16: CompassNorthwest16Regular, 20: CompassNorthwest20Regular, 24: CompassNorthwest24Regular },
-  { 20: CompassNorthwest20Filled, 24: CompassNorthwest24Filled },
+  { 16: CompassNorthwest16Regular, 20: CompassNorthwest20Regular },
+  { 20: CompassNorthwest20Filled },
 );
 export const Copy = /* @__PURE__ */ makeIcon("copy", { 16: Copy16Regular });
 export const CornerUpLeft = /* @__PURE__ */ makeIcon("corner-up-left", {

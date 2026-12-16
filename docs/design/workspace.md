@@ -2726,13 +2726,13 @@ streams, renders as markdown, shows its tool activity and can be stopped.
 Opening Navigator is what creates the conversation, if the host has none, and
 puts it on the configured model; the composer names that model and offers no
 other, and **Change model** opens the setting. Navigator is one surface: its
-head holds its face (the first bot's compass on a round tile), its name and
+head holds its face (a robot with a small star on a round tile), its name and
 three icon controls (read replies aloud, Change model, Close), the thread runs
 to its edges on the head's inset, and the caret starts in the composer. Closed, the main workspace surface only hides: its conversation keeps following a reply still on its
 way, and it opens again where it was, the draft in its composer included.
 The thread menu is not offered, because
 Navigator's conversation is not one to file, move or hand off. Beside its name
-(under it in the popover and in Zen)
+(under it in Zen)
 the head says which model the host has it on, and "Replying…" while a reply is
 on its way. Above the conversation in the main workspace Navigator shows what is waiting and what is
 in progress on every computer the window reaches inside a grouped hairline card, in the Board's words: one
