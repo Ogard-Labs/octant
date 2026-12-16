@@ -648,7 +648,25 @@ export function createScriptedWorkflowCodeLaunchPort(
           ? code.stoppedPrompt(previous.identity.operationId)
           : undefined,
       );
-      const prompt = await code.stageEvidence(input.threadId, text);
+      let prompt;
+      try {
+        prompt = await code.stageEvidence(input.threadId, text);
+      } catch (error) {
+        // Code refuses to stage a prompt on a thread the host may no longer
+        // send to, such as one whose Project was archived after its creation.
+        // That refusal has no answer of its own to read later, so the fence
+        // names the change that caused it, as it would at admission.
+        if (!(error instanceof CodeServiceError)) throw error;
+        const answer = input.fence("admission");
+        if (answer.status !== "current") {
+          return { status: "fenced", recorded: answer.status === "refused" };
+        }
+        return {
+          status: "refused",
+          answer: codeFailureAnswer(error.failure),
+          message: error.failure.message,
+        };
+      }
       const unrecorded = ingestionRefusal(input.run, input.threadId, claim);
       if (unrecorded !== undefined) return unrecorded;
       let fenced: ScriptedWorkflowFenceAnswer | undefined;

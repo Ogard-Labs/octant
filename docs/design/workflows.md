@@ -1082,7 +1082,9 @@ Archive is a change of the live facts; erasure is the purge's cancel.
   reauthorized one by one. It behaves like suspension for that run until
   Reauthorize.
 - **Project archive** fails the live facts, so the fence refuses and the run
-  pauses as `authority-changed`. Unarchiving and Continue resumes it.
+  pauses as `authority-changed`. Unarchiving gives the Project a new version,
+  which the run's approval does not hold, so a Continue pauses it again;
+  Reauthorize approves the new version and resumes it.
 - **Erasure** is the purge's cancel, under a barrier, so no claim lands
   meanwhile (see [Purge and erasure](#purge-and-erasure)).
 
