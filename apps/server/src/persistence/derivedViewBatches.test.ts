@@ -461,6 +461,27 @@ describe("derived views applied in batches", () => {
     connection.close();
   });
 
+  it("after a flush, an event an outer rollback took back is no longer pending and no flush keeps running for it", () => {
+    vi.useFakeTimers();
+    const { connection } = openStore();
+    const { journal, append } = journalFor(connection, [batchedView("fixture_batched_a")]);
+
+    append();
+    flushDerivedViews(connection);
+    expect(() =>
+      connection.transaction(() => {
+        append();
+        throw new Error("outer work failed");
+      })(),
+    ).toThrow("outer work failed");
+    flushDerivedViews(connection);
+    vi.advanceTimersByTime(1_000);
+    expect(journal.derivedViewLag()).toMatchObject({ pendingEvents: 0, oldestPendingMs: 0 });
+    expect(vi.getTimerCount()).toBe(0);
+    expect(sequences(connection, "fixture_batched_a")).toEqual([1]);
+    connection.close();
+  });
+
   it("a read from a committed listener during a unit of several appends drops none of the unit's events", () => {
     vi.useFakeTimers();
     const { connection } = openStore();

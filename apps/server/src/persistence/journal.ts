@@ -1301,13 +1301,12 @@ export class Journal {
       this.#pending = rest < 0 ? [] : this.#pending.slice(rest);
       return "more";
     }
-    // Events past the target were committed after it was read; they still wait.
-    this.#pending = this.#pending.filter((event) => event.globalSequence > chunk.end);
+    // Every committed event in the queue is at or below the target: each
+    // append and each unit raises the committed sequence before any listener
+    // can flush. What is left past it was taken back by an outer rollback;
+    // kept, it held host health's lag up and re-armed the timer every window.
+    this.#pending = [];
     this.#pendingGap = false;
-    if (this.#pending.length > 0) {
-      this.#schedule(FLUSH_WINDOW_MS);
-      return "done";
-    }
     this.#oldestPendingAt = undefined;
     pendingJournals.get(this.#connection)?.delete(this);
     return "done";
