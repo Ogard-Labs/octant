@@ -5585,20 +5585,6 @@ function markNativeUpdateQuit(): void {
   filesClose.releaseAll();
 }
 
-/**
- * Whether SIGTERM, SIGINT or SIGHUP starts a forced exit. A quit already under
- * way keeps its own course, and one that is asking the person still waits for
- * the answer: a signal that marked it anyway left the mark behind when the
- * person cancelled, and every later Dock quit then skipped the unsaved-edits
- * check (found in review, 2026-12-16).
- */
-export function signalStartsForcedQuit(state: {
-  readonly preparingQuit: boolean;
-  readonly quitPrepared: boolean;
-}): boolean {
-  return !state.preparingQuit && !state.quitPrepared;
-}
-
 export function decideBeforeQuit(state: {
   readonly preparingQuit: boolean;
   readonly quitCanPrompt: boolean;
@@ -5622,6 +5608,20 @@ export function decideBeforeQuit(state: {
     return "preflight-native-quit";
   }
   return "prepare-noninteractive-quit";
+}
+
+/**
+ * Whether SIGTERM, SIGINT or SIGHUP starts a forced exit. A quit already under
+ * way keeps its own course, and one that is asking the person still waits for
+ * the answer: a signal that marked it anyway left the mark behind when the
+ * person cancelled, and every later Dock quit then skipped the unsaved-edits
+ * check (found in review, 2026-12-16).
+ */
+export function signalStartsForcedQuit(state: {
+  readonly preparingQuit: boolean;
+  readonly quitPrepared: boolean;
+}): boolean {
+  return !state.preparingQuit && !state.quitPrepared;
 }
 
 export function planHostQuitAfterLastClient(state: {
