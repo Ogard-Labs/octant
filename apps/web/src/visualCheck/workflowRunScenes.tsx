@@ -109,15 +109,35 @@ export const WORKFLOW_RUN_RENDERERS: ReadonlyArray<{
   { id: "workflow-run-signal", render: () => detail(workflowRunFixture("signal-open")) },
   {
     id: "workflow-run-pauses-1",
-    render: () => pauseGallery(SCRIPTED_WORKFLOW_PAUSE_REASONS.slice(0, 5)),
+    render: () => pauseGallery(SCRIPTED_WORKFLOW_PAUSE_REASONS.slice(0, 2)),
   },
   {
     id: "workflow-run-pauses-2",
-    render: () => pauseGallery(SCRIPTED_WORKFLOW_PAUSE_REASONS.slice(5, 10)),
+    render: () => pauseGallery(SCRIPTED_WORKFLOW_PAUSE_REASONS.slice(2, 4)),
   },
   {
     id: "workflow-run-pauses-3",
-    render: () => pauseGallery(SCRIPTED_WORKFLOW_PAUSE_REASONS.slice(10, 15)),
+    render: () => pauseGallery(SCRIPTED_WORKFLOW_PAUSE_REASONS.slice(4, 6)),
+  },
+  {
+    id: "workflow-run-pauses-4",
+    render: () => pauseGallery(SCRIPTED_WORKFLOW_PAUSE_REASONS.slice(6, 8)),
+  },
+  {
+    id: "workflow-run-pauses-5",
+    render: () => pauseGallery(SCRIPTED_WORKFLOW_PAUSE_REASONS.slice(8, 10)),
+  },
+  {
+    id: "workflow-run-pauses-6",
+    render: () => pauseGallery(SCRIPTED_WORKFLOW_PAUSE_REASONS.slice(10, 12)),
+  },
+  {
+    id: "workflow-run-pauses-7",
+    render: () => pauseGallery(SCRIPTED_WORKFLOW_PAUSE_REASONS.slice(12, 14)),
+  },
+  {
+    id: "workflow-run-pauses-8",
+    render: () => pauseGallery(SCRIPTED_WORKFLOW_PAUSE_REASONS.slice(14, 16)),
   },
   {
     id: "workflow-definitions",

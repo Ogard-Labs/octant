@@ -947,6 +947,44 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
     ),
   },
   {
+    id: "settings-workflows",
+    render: () => (
+      <SettingsView
+        initialDeepLink={{ section: "host", setting: "workflows" }}
+        nativeBoundsAvailable
+        onResetLayout={noop}
+        onResetNativeBounds={noop}
+        onSearchChange={noop}
+        onSettingsChange={noop}
+        search=""
+        settings={defaultShellSettings()}
+        sidebarVibrancySupported
+        themeController={themeController()}
+      />
+    ),
+  },
+  {
+    id: "settings-workflow-limits",
+    settled: async () => {
+      const options = { block: "center", container: "nearest" } as const;
+      document.querySelector('[data-setting-id="workflow-runs-active"]')?.scrollIntoView(options);
+    },
+    render: () => (
+      <SettingsView
+        initialDeepLink={{ section: "limits", setting: "workflow-runs-active" }}
+        nativeBoundsAvailable
+        onResetLayout={noop}
+        onResetNativeBounds={noop}
+        onSearchChange={noop}
+        onSettingsChange={noop}
+        search=""
+        settings={defaultShellSettings()}
+        sidebarVibrancySupported
+        themeController={themeController()}
+      />
+    ),
+  },
+  {
     id: "settings-usage",
     render: () => (
       <SettingsView

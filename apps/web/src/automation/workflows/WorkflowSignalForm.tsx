@@ -85,6 +85,7 @@ export function WorkflowSignalForm(props: WorkflowSignalFormProps) {
             <OctantAlert tone="warning">{sending.words}</OctantAlert>
           ) : null}
           <OctantButton
+            className="workflow-signal__send"
             disabled={sending.status === "sending" || text.trim() === ""}
             onClick={() => void send()}
             type="button"
