@@ -4,7 +4,7 @@ import {
   insertAtSelection,
   recentPrompts,
   threadReferences,
-  focusedPulls,
+  visiblePulls,
 } from "./composerInserts";
 
 const secret = "use sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789ABCD";
@@ -52,7 +52,13 @@ it("keeps thread links on this computer and excludes Leave no trace and the open
 });
 
 it("limits pull references to exact links in Focus on the selected computer", () => {
-  const pull = { projectId: "p", repositoryOwner: "a", repositoryName: "tools", number: 3 };
+  const pull = {
+    projectId: "p",
+    repositoryOwner: "a",
+    repositoryName: "tools",
+    number: 3,
+    linkedThreads: [],
+  };
   const row = {
     hostId: "mac",
     mode: "code" as const,
@@ -62,7 +68,7 @@ it("limits pull references to exact links in Focus on the selected computer", ()
     freshness: "",
     pullRequests: { ...pull, count: 1, state: "open" as const },
   };
-  const scope = focusedPulls(
+  const scope = visiblePulls(
     [
       row,
       { ...row, hostId: "other", pullRequests: { ...row.pullRequests, number: 4 } },
@@ -70,6 +76,7 @@ it("limits pull references to exact links in Focus on the selected computer", ()
     ],
     "mac",
     new Set(["code:hidden"]),
+    true,
   );
   expect(
     [
@@ -80,7 +87,16 @@ it("limits pull references to exact links in Focus on the selected computer", ()
       { ...pull, repositoryName: "different" },
     ].filter(scope),
   ).toEqual([pull]);
-  expect(focusedPulls([], "mac", new Set())(pull)).toBe(false);
+  expect(visiblePulls([], "mac", new Set(), true)(pull)).toBe(false);
+});
+
+it("excludes private-only pull requests even when Focus allows all projects", () => {
+  const pull = { projectId: "p", repositoryOwner: "a", repositoryName: "tools", number: 3 };
+  const visible = visiblePulls([], "mac", new Set(["code:hidden"]), false);
+  const hidden = { threadId: "hidden" };
+  expect(visible({ ...pull, linkedThreads: [hidden] })).toBe(false);
+  expect(visible({ ...pull, linkedThreads: [hidden, { threadId: "other" }] })).toBe(true);
+  expect(visible({ ...pull, linkedThreads: [] })).toBe(true);
 });
 
 it("keeps both sides of a caret, including Unicode, and separates references from surrounding words", () => {

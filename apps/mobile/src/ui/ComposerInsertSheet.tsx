@@ -12,7 +12,7 @@ import { radii, space, typography, useTheme } from "../../design-system";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { BottomSheet } from "./BottomSheet";
 import {
-  focusedPulls,
+  visiblePulls,
   recentPrompts,
   reusableText,
   threadReferences,
@@ -92,7 +92,7 @@ function useReferences(
     if (noLinks) return [];
     if (!pullList || pullList.hostId !== transport.hostId || !untraced) return undefined;
     const list = pullList;
-    const allowed = restricted ? focusedPulls(rows, transport.hostId, untraced) : undefined;
+    const allowed = visiblePulls(rows, transport.hostId, untraced, restricted ?? false);
     const hosts = new Map(
       list.projects.flatMap((project) =>
         project.kind === "connected" && project.host
@@ -102,7 +102,7 @@ function useReferences(
     );
     const choices = new Map<string, Reference>();
     for (const row of list.rows) {
-      if (allowed && !allowed(row)) continue;
+      if (!allowed(row)) continue;
       const repo = `${row.repositoryOwner}/${row.repositoryName}`;
       const host = hosts.get(row.projectId) ?? "github.com";
       const text = `https://${host}/${repo}/pull/${row.number}`;

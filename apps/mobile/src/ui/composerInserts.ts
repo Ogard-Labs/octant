@@ -64,10 +64,11 @@ export function recentPrompts(page: KeptThreadPage | undefined): ReadonlyArray<s
   return [...recent];
 }
 
-export function focusedPulls(
+export function visiblePulls(
   rows: ReadonlyArray<MobileInboxRow>,
   hostId: string,
   untraced: ReadonlySet<string>,
+  restricted: boolean,
 ) {
   type Link = Pick<
     NonNullable<MobileInboxRow["pullRequests"]>,
@@ -76,12 +77,25 @@ export function focusedPulls(
   const identity = (pull: Link) =>
     JSON.stringify([pull.projectId, pull.repositoryOwner, pull.repositoryName, pull.number]);
   const allowed = new Set<string>();
+  const privateLinks = new Set<string>();
   for (const row of rows) {
     const pull = row.pullRequests;
-    if (row.hostId !== hostId || untraced.has(`${row.mode}:${row.threadId}`)) continue;
-    if (pull?.projectId && pull.repositoryOwner && pull.repositoryName) allowed.add(identity(pull));
+    if (row.hostId !== hostId || !pull?.projectId || !pull.repositoryOwner || !pull.repositoryName)
+      continue;
+    const links = untraced.has(`${row.mode}:${row.threadId}`) ? privateLinks : allowed;
+    links.add(identity(pull));
   }
-  return (pull: Link) => allowed.has(identity(pull));
+  return (
+    pull: Link & { readonly linkedThreads: ReadonlyArray<{ readonly threadId: string }> },
+  ) => {
+    const key = identity(pull);
+    if (restricted && !allowed.has(key)) return false;
+    // The cached overview includes links beyond the first PR shown on each thread.
+    if (pull.linkedThreads.length) {
+      return pull.linkedThreads.some(({ threadId }) => !untraced.has(`code:${threadId}`));
+    }
+    return !privateLinks.has(key) || allowed.has(key);
+  };
 }
 
 export function threadReferences(
