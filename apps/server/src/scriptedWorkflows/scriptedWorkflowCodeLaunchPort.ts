@@ -85,6 +85,10 @@ export interface ScriptedWorkflowCodeLaunchOptions {
   readonly clock?: () => string;
 }
 
+/** How long a send waits for Code to let go of a turn whose end is already journaled. */
+const ENDED_TURN_RELEASE_MS = 2_000;
+const ENDED_TURN_POLL_MS = 20;
+
 /** Code's message for a paused harness session; the only `waiting` refusal no wait clears. */
 const HARNESS_PAUSED = "Resume the harness session to continue.";
 
@@ -490,6 +494,37 @@ export function createScriptedWorkflowCodeLaunchPort(
     };
   };
 
+  /**
+   * Code journals a turn's end before its runtime lets go of the thread, and
+   * nothing is journaled when it does. A correction, or the next step on the
+   * same thread, sent at the end the run recorded found the thread still busy
+   * with that same turn on the real runtime, and waited out the whole retry
+   * delay. While a turn this run already recorded as ended is still live in
+   * Code, the send waits a short while for the thread to come free. Answers
+   * whether it did.
+   */
+  const endedTurnsLetGo = async (
+    run: ScriptedWorkflowFoldedRun,
+    threadId: string,
+  ): Promise<boolean> => {
+    const ended = run.steps.flatMap((step) =>
+      step.attempts.flatMap((attempt) =>
+        attempt.claims.flatMap((candidate) =>
+          candidate.identity.mode === "code" && candidate.ended !== undefined
+            ? [candidate.identity.operationId]
+            : [],
+        ),
+      ),
+    );
+    if (!ended.some((operationId) => code.operationLive(operationId))) return false;
+    const deadline = Date.now() + ENDED_TURN_RELEASE_MS;
+    while (code.threadBusy(threadId)) {
+      if (Date.now() >= deadline) return false;
+      await new Promise((resolve) => setTimeout(resolve, ENDED_TURN_POLL_MS));
+    }
+    return true;
+  };
+
   const acceptedAtOf = (operationId: string): UtcTimestamp => {
     const read = code.observeOperation(operationId);
     const record = read.status === "read" ? read.records.find(launched) : undefined;
@@ -619,7 +654,7 @@ export function createScriptedWorkflowCodeLaunchPort(
       }
       // Another turn on a continued thread runs first; a repeat of this
       // claim's own send is answered by Code from the operation it started.
-      if (code.threadBusy(input.threadId)) {
+      if (code.threadBusy(input.threadId) && !(await endedTurnsLetGo(input.run, input.threadId))) {
         const own = code.observeOperation(identity.operationId);
         if (own.status !== "read" || own.records.length === 0) {
           return {

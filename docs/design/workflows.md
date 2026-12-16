@@ -861,7 +861,12 @@ its lookup as `read-failed`.
   before it ran reads as `stopped`, and any other refusal maps as Work's do:
   `unauthorized`, `spend-refused`, draining, a paused harness, and a compaction
   or session adoption (`thread-busy`). Before it sends, the adapter answers
-  `thread-busy` itself while another turn runs on the thread.
+  `thread-busy` itself while another turn runs on the thread. Code journals a
+  turn's end before its runtime lets go of the thread, and journals nothing when
+  it does, so a turn this run already recorded as ended can still hold the
+  thread for a moment. The adapter waits up to 2 seconds for Code to let go of
+  such a turn before it answers `thread-busy`; otherwise a correction, or the
+  next step on the same thread, would wait out the whole 30-second re-check.
 - **The lookup.** The lookup reads the operation's records and answers from them
   alone. It never starts, resends or replays a turn:
 
