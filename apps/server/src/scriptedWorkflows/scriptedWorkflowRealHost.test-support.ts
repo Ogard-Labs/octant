@@ -352,6 +352,12 @@ export class RealWorkflowHost {
    * own Code is untouched.
    */
   wrapCode: ((code: ScriptedWorkflowCodeReceiver) => ScriptedWorkflowCodeReceiver) | undefined;
+  /**
+   * Test seams at Code's barriers. Each runs once, the next time Code reaches
+   * it, inside the call Code makes there: a change it commits lands exactly
+   * on that side of the barrier. None is production configuration.
+   */
+  readonly codeBarriers: CodeBarriers = {};
   #sources: ScriptedWorkflowAuthorityFactSources | undefined;
   #boot: RealWorkflowBoot | undefined;
   #setUp = false;
@@ -416,7 +422,8 @@ export class RealWorkflowHost {
       // The state machine's test policy, with the predecessor rule read from
       // Work's own turns or Code's operations, by the stopped claim's mode.
       const workPredecessorHolds = scriptedWorkflowWorkPredecessorHolds(host.work);
-      const code = host.code === undefined ? undefined : (this.wrapCode?.(host.code) ?? host.code);
+      const received = host.code === undefined ? undefined : this.#withBarriers(host.code);
+      const code = received === undefined ? undefined : (this.wrapCode?.(received) ?? received);
       const codePredecessorHolds =
         code === undefined
           ? undefined
@@ -759,6 +766,114 @@ export class RealWorkflowHost {
     });
   }
 
+  #barrier<Name extends keyof CodeBarriers>(name: Name): CodeBarriers[Name] {
+    const hook = this.codeBarriers[name];
+    delete this.codeBarriers[name];
+    return hook;
+  }
+
+  /** The host's own Code receiver with the test's barrier seams around Code's calls. */
+  #withBarriers(code: ScriptedWorkflowCodeReceiver): ScriptedWorkflowCodeReceiver {
+    return {
+      ...code,
+      createThread: (creation, options) =>
+        code.createThread(creation, {
+          ...options,
+          onCreationBoundary: () => {
+            this.#barrier("beforeCreationBoundary")?.();
+            options.onCreationBoundary();
+            this.#barrier("afterCreationBoundary")?.();
+          },
+        }),
+      stageEvidence: async (threadId, prompt) => {
+        await this.#barrier("beforeSend")?.();
+        return code.stageEvidence(threadId, prompt);
+      },
+      startTurn: (command, options) => {
+        const acceptanceCurrent = options.acceptanceCurrent;
+        return code.startTurn(
+          command,
+          acceptanceCurrent === undefined
+            ? options
+            : {
+                ...options,
+                acceptanceCurrent: () => {
+                  this.#barrier("beforeAcceptance")?.();
+                  return acceptanceCurrent();
+                },
+              },
+        );
+      },
+    };
+  }
+
+  /** Enables a workflow on the Code Project and starts a run whose one agent step is `marker`'s brief. */
+  async startCodeStep(
+    marker: string,
+    options: Readonly<Record<string, unknown>> = {},
+    level: ScriptedWorkflowLevel = "auto",
+  ): Promise<{ readonly definitionId: string; readonly runId: string }> {
+    const definitionId = this.enable(
+      "code-step",
+      level,
+      { kind: "local-user" },
+      this.codeProjectId,
+    );
+    const runId = await this.startRun(definitionId);
+    this.script(runId).agent("code-step", { brief: `${marker} Label the report.`, ...options });
+    return { definitionId, runId };
+  }
+
+  /** The Code identity of a step attempt's claim, by its index. */
+  codeClaim(
+    runId: string,
+    index = 0,
+    seq = 1,
+  ): { readonly operationId: string; readonly sessionId: string } {
+    const claim = this.engine.store.readRun(runId)?.steps[seq - 1]?.attempts.at(-1)?.claims[index];
+    if (claim?.identity.mode !== "code") throw new Error("the step has no Code claim");
+    return { operationId: claim.identity.operationId, sessionId: claim.identity.sessionId };
+  }
+
+  /** The worktrees Git lists for the Code repository besides the repository's own folder. */
+  async codeWorktrees(): Promise<ReadonlyArray<string>> {
+    const listed = await git("-C", this.codeRoot, "worktree", "list", "--porcelain");
+    return listed
+      .split("\n\n")
+      .slice(1)
+      .filter((entry) => !entry.split("\n").some((line) => line.startsWith("prunable")))
+      .flatMap((entry) => {
+        const line = entry.split("\n").find((candidate) => candidate.startsWith("worktree "));
+        return line === undefined ? [] : [line.slice("worktree ".length)];
+      });
+  }
+
+  /** A Code operation's events, in journal order, read straight from the journal. */
+  codeOperationEvents(operationId: string): ReadonlyArray<Readonly<Record<string, unknown>>> {
+    return this.engine.host.journal
+      .replayAggregate({
+        aggregateType: "code-operation",
+        aggregateId: operationId,
+        afterVersion: 0,
+        limit: 1_000,
+      })
+      .map((envelope) => {
+        const payload = envelope.payload;
+        const event =
+          typeof payload === "object" && payload !== null && "event" in payload
+            ? payload.event
+            : undefined;
+        return typeof event === "object" && event !== null
+          ? Object.fromEntries(Object.entries(event))
+          : { kind: envelope.eventName };
+      });
+  }
+
+  /** The kinds of a Code operation's events, in journal order. */
+  codeOperationRecords(operationId: string): ReadonlyArray<string> {
+    return this.codeOperationEvents(operationId).map((event) => String(event["kind"]));
+  }
+
   /** The Code Project's repository: one commit on `main`, no remote. */
   get codeRoot(): string {
     return join(this.directory, "repository");
@@ -981,6 +1096,18 @@ export class RealWorkflowHost {
   names(runId: string): string[] {
     return this.engine.store.projection.runEvents(runId).map((event) => event.name);
   }
+}
+
+/** Hooks at Code's barriers; see `RealWorkflowHost.codeBarriers`. */
+export interface CodeBarriers {
+  /** Just before Code asks the claim's fence at its creation boundary. */
+  beforeCreationBoundary?: () => void;
+  /** Just after the fence answered current there, before the worktree is made. */
+  afterCreationBoundary?: () => void;
+  /** As the adapter stages the turn's prompt, before it hands the start to Code. */
+  beforeSend?: () => Promise<void> | void;
+  /** After Code's controller took the turn on, just before its final check at the result append. */
+  beforeAcceptance?: () => void;
 }
 
 const execFileAsync = promisify(execFile);

@@ -1,9 +1,13 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { UtcTimestamp } from "@octant/contracts";
 import type { ScriptedWorkflowRunEvent } from "@octant/contracts/scripted-workflows";
 import { SCRIPTED_WORKFLOW_RETRY_DELAY_MS } from "@octant/domain/scripted-workflow-policy";
 import { Gate, PROJECT_ID, ScriptedTestHarness, T0 } from "./scriptedTestScript.test-support";
-import { scriptedWorkflowThreadLinkId } from "./scriptedWorkflowEventStore";
+import {
+  scriptedWorkflowNewThreadId,
+  scriptedWorkflowThreadLinkId,
+} from "./scriptedWorkflowEventStore";
+import { RealWorkflowHost } from "./scriptedWorkflowRealHost.test-support";
 
 const harnesses: ScriptedTestHarness[] = [];
 afterEach(() => {
@@ -882,4 +886,121 @@ describe("a step that settles while a person cancels", () => {
     expect(h.run(runId).ended?.payload.outcome).toBe("cancelled");
     expect(h.receiver.sends).toHaveLength(1);
   });
+});
+
+describe("a new Code thread at its creation boundary, on the real Code runtime", () => {
+  const hosts: RealWorkflowHost[] = [];
+  afterEach(async () => {
+    for (const host of hosts.splice(0)) await host.close();
+  });
+  const WAIT = { timeout: 30_000, interval: 25 } as const;
+
+  async function codeHost(): Promise<RealWorkflowHost> {
+    const host = await RealWorkflowHost.create();
+    hosts.push(host);
+    host.codeProject = true;
+    await host.start();
+    return host;
+  }
+
+  function realEvents<N extends EventName>(host: RealWorkflowHost, runId: string, name: N) {
+    return host.engine.store.projection
+      .runEvents(runId)
+      .filter(
+        (event): event is Extract<ScriptedWorkflowRunEvent, { name: N }> => event.name === name,
+      );
+  }
+
+  async function unsent(host: RealWorkflowHost, runId: string): Promise<void> {
+    await vi.waitFor(() => expect(host.names(runId)).toContain("launch-unsent"), WAIT);
+    await host.engine.driver.idle();
+  }
+
+  it("a Disable before the Code creation boundary makes nothing and revokes the run", async () => {
+    const host = await codeHost();
+    let definition = "";
+    host.codeBarriers.beforeCreationBoundary = () => host.disable(definition);
+    const { definitionId, runId } = await host.startCodeStep("[fx:disable-before]");
+    definition = definitionId;
+    await unsent(host, runId);
+
+    expect(realEvents(host, runId, "launch-refused")[0]?.payload).toMatchObject({
+      cause: "revoked",
+      phase: "creation",
+      by: "fence",
+    });
+    expect(realEvents(host, runId, "launch-unsent")[0]?.payload).toMatchObject({
+      proof: "answer",
+      reason: "revoked",
+    });
+    const threadId = scriptedWorkflowNewThreadId(runId, 1, 1);
+    const code = host.engine.host.code;
+    expect(code?.readThread(threadId)).toBeUndefined();
+    expect(code?.threadOnRecord(threadId)).toBe(false);
+    expect(host.engine.store.projection.link(scriptedWorkflowThreadLinkId(runId, 1, 1))).toBe(
+      undefined,
+    );
+    expect(await host.codeWorktrees()).toEqual([]);
+    const run = host.engine.store.readRun(runId);
+    expect(run === undefined ? undefined : host.engine.driver.overlay(run)).toBe("revoked");
+    expect(host.provider.requests).toHaveLength(0);
+  }, 60_000);
+
+  it("a Disable after the boundary lets the Code thread be created and refuses its send as revoked", async () => {
+    const host = await codeHost();
+    let definition = "";
+    host.codeBarriers.afterCreationBoundary = () => host.disable(definition);
+    const { definitionId, runId } = await host.startCodeStep("[fx:disable-after]");
+    definition = definitionId;
+    await unsent(host, runId);
+
+    const threadId = scriptedWorkflowNewThreadId(runId, 1, 1);
+    expect(host.engine.host.code?.readThread(threadId)).toBeDefined();
+    expect(await host.codeWorktrees()).toHaveLength(1);
+    expect(realEvents(host, runId, "launch-refused")[0]?.payload).toMatchObject({
+      cause: "revoked",
+      phase: "admission",
+    });
+    expect(realEvents(host, runId, "launch-unsent")[0]?.payload.reason).toBe("revoked");
+    // The send was refused before Code journaled anything for the claim's operation.
+    expect(host.codeOperationRecords(host.codeClaim(runId).operationId)).toEqual([]);
+    expect(host.engine.host.code?.providerTurnsOnThread(threadId)).toEqual([]);
+    expect(host.provider.requests).toHaveLength(0);
+  }, 60_000);
+
+  it("a cancel after the boundary leaves either no live worktree or an empty linked thread, and the claim is unsent", async () => {
+    const host = await codeHost();
+    let run = "";
+    host.codeBarriers.afterCreationBoundary = () => {
+      const outcome = host.engine.driver.command({
+        kind: "cancel",
+        runId: run,
+        commandId: "cancel-after-boundary",
+        principal: PERSON,
+      });
+      expect(outcome.status).toBe("done");
+    };
+    const { runId } = await host.startCodeStep("[fx:cancel-after]");
+    run = runId;
+    await vi.waitFor(() => expect(host.names(runId)).toContain("run-ended"), WAIT);
+    await host.engine.driver.idle();
+
+    expect(realEvents(host, runId, "launch-unsent")).toHaveLength(1);
+    expect(host.engine.store.readRun(runId)?.ended?.payload.outcome).toBe("cancelled");
+    const threadId = scriptedWorkflowNewThreadId(runId, 1, 1);
+    const thread = host.engine.host.code?.readThread(threadId);
+    const worktrees = await host.codeWorktrees();
+    if (thread === undefined) {
+      expect(worktrees).toEqual([]);
+    } else {
+      expect(
+        host.engine.store.projection.link(scriptedWorkflowThreadLinkId(runId, 1, 1)),
+      ).toMatchObject({
+        workflowLinkedThreadId: threadId,
+      });
+      expect(host.engine.host.code?.providerTurnsOnThread(threadId)).toEqual([]);
+    }
+    expect(host.codeOperationRecords(host.codeClaim(runId).operationId)).toEqual([]);
+    expect(host.provider.requests).toHaveLength(0);
+  }, 60_000);
 });
