@@ -1,6 +1,10 @@
 import { githubPullRequestUrl } from "../threadBoard/githubPullRequestUrl";
 import { ACCESS_LEVEL_RENDERERS } from "./accessLevelScenes";
 import { COORDINATOR_RENDERERS } from "./coordinatorScenes";
+import { WORKFLOW_PAGE_RENDERERS } from "./workflowPageScenes";
+import { WORKFLOW_QUESTION_RENDERERS } from "./workflowQuestionScenes";
+import { WORKFLOW_RUN_RENDERERS } from "./workflowRunScenes";
+import { WORKFLOW_SHEET_RENDERERS } from "./workflowSheetScenes";
 import { askRenderers } from "./askScenes";
 import { composerRenderers } from "./composerScenes";
 import type { ComposerNoticeItem } from "../composer/ComposerNotice";
@@ -1199,6 +1203,10 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
   ...composerRenderers((parts) => <ThreadScene asks={null} {...parts} />),
   ...SURFACE_RENDERERS,
   ...COORDINATOR_RENDERERS,
+  ...WORKFLOW_RUN_RENDERERS,
+  ...WORKFLOW_SHEET_RENDERERS,
+  ...WORKFLOW_QUESTION_RENDERERS,
+  ...WORKFLOW_PAGE_RENDERERS,
   // The rail with the pointer resting on Home: the compact tooltip beside the
   // face.
   { id: "tooltip-rail", render: () => <RailScene /> },

@@ -275,7 +275,15 @@ function WorkflowsPage(props: WorkflowsViewProps) {
   }
 
   return (
-    <div className="workflows" data-narrow={props.narrow === true}>
+    <div
+      className="workflows"
+      // The visual check waits for this: the first reads of the runs and the
+      // files have landed, so a picture shows rows or an empty state.
+      data-ready={
+        controller.runs.status !== "loading" && controller.definitions.status !== "loading"
+      }
+      data-narrow={props.narrow === true}
+    >
       {props.settings.workflowsEnabled ? null : (
         <OctantAlert
           action={

@@ -3,6 +3,11 @@
  * them so the check, which runs in Node, can read the list without importing
  * a stylesheet.
  */
+import { WORKFLOW_PAGE_SCENES } from "./workflowPageSceneList";
+import { WORKFLOW_QUESTION_SCENES } from "./workflowQuestionSceneList";
+import { WORKFLOW_RUN_SCENES } from "./workflowRunSceneList";
+import { WORKFLOW_SHEET_SCENES } from "./workflowSheetSceneList";
+
 export interface SceneMeta {
   readonly id: string;
   /** A selector for the control to click once the scene has drawn, for a popup. */
@@ -120,6 +125,10 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   { id: "agents-table", narrow: true },
   { id: "artifacts-table", narrow: true },
   { id: "automations-table", narrow: true },
+  ...WORKFLOW_RUN_SCENES,
+  ...WORKFLOW_SHEET_SCENES,
+  ...WORKFLOW_QUESTION_SCENES,
+  ...WORKFLOW_PAGE_SCENES,
   { id: "routine-webhook-conditions" },
   { id: "routine-webhook-detail" },
   {
