@@ -25,6 +25,55 @@ describe("Go to anything", () => {
   ];
   const hostLabel = (hostId: string) => (hostId === "laptop" ? "Travel Mac" : "Studio");
 
+  it("puts unfinished work before visits, scopes both to visible threads and keeps draft text out of search", () => {
+    const rows = [thread("a", "Design"), thread("b", "Review")];
+    const input = {
+      rows,
+      actions: [],
+      projects: [],
+      hostLabel,
+      resume: [
+        { row: thread("other", "Hidden"), draft: true },
+        { row: rows[1] ?? thread("b", "Review"), draft: false },
+        { row: rows[0] ?? thread("a", "Design"), draft: true },
+      ],
+    };
+    expect(goToHits({ ...input, query: "" })).toMatchObject([
+      { kind: "resume", row: { threadId: "a" }, draft: true },
+      { kind: "resume", row: { threadId: "b" }, draft: false },
+    ]);
+    expect(goToHits({ ...input, query: "Review" })).toMatchObject([
+      { kind: "thread", row: { threadId: "b" } },
+    ]);
+  });
+
+  it("shows a saved view and keeps the matched message's computer and turn", () => {
+    const hit = {
+      hostId: "studio",
+      mode: "code" as const,
+      threadId: "a",
+      turnId: "second",
+      title: "Plan",
+      snippet: "Review target",
+    };
+    const hits = goToHits({
+      query: "Review",
+      rows: [],
+      projects: [],
+      actions: [],
+      hostLabel,
+      views: [
+        { id: "saved", name: "Review target", detail: "Studio" },
+        { id: "other", name: "Home", detail: "Travel" },
+      ],
+      messages: [hit],
+    });
+    expect(hits).toMatchObject([
+      { kind: "view", view: { id: "saved" } },
+      { kind: "message", hit },
+    ]);
+  });
+
   it("answers with the actions before the threads, every typed word required", () => {
     const hits = goToHits({
       query: "sync work",

@@ -107,21 +107,24 @@ export function createReadingPositions(limit = 50, sealed?: ReturnType<typeof cr
     for (const prefix of prefixes.values()) if (thread.startsWith(prefix)) return prefix;
     return undefined;
   };
+  // Only records eligible for the pairing's reading history can be suggested.
+  // Until that computer answers, keep only previously verified visits.
+  function mayKeep(thread: string) {
+    if (!sealed) return true;
+    const prefix = prefixFor(thread);
+    if (!prefix) return false;
+    const answer = untraced.get(prefix);
+    if (answer?.status === "refused") return false;
+    return answer?.status === "read"
+      ? !answer.threads.has(thread.slice(prefix.length))
+      : restored.has(thread);
+  }
   const flush = async () => {
     clearTimeout(timer);
     if (!sealed || !loaded) return;
     const entries: Array<Visit & { readonly thread: string }> = [];
     for (const [thread, visit] of kept) {
-      const prefix = prefixFor(thread);
-      if (!prefix) continue;
-      const answer = untraced.get(prefix);
-      // Leave no trace is checked by the existing page and draft reads.
-      // Until a computer answers, only its previously kept visits can stay.
-      if (answer?.status === "refused") continue;
-      if (answer?.status === "read") {
-        if (answer.threads.has(thread.slice(prefix.length))) continue;
-      } else if (!restored.has(thread)) continue;
-      entries.push({ thread, ...visit });
+      if (mayKeep(thread)) entries.push({ thread, ...visit });
     }
     const text = entries.length ? JSON.stringify(visits(entries)) : undefined;
     if (text === lastSaved) return writing;
@@ -172,6 +175,7 @@ export function createReadingPositions(limit = 50, sealed?: ReturnType<typeof cr
   };
   return {
     restoring: () => pending,
+    recent: () => [...kept.keys()].reverse().filter(mayKeep),
     flush,
     read: (thread: string) => kept.get(thread)?.position,
     keep: (thread: string, position: ReadingPosition | undefined) =>

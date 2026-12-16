@@ -809,7 +809,7 @@ export const MOBILE_COPY = {
   openBeside: "Open beside",
   overviewTitle: "Overview",
   goToAnything: "Go to anything",
-  goToAnythingPlaceholder: "Threads, projects, actions",
+  goToAnythingPlaceholder: "Threads, messages, projects, views, actions",
   goToAnythingNone: "Nothing matches.",
   goToAnythingThreads: "Threads",
   goToAnythingActions: "Actions",

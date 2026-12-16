@@ -32,7 +32,10 @@ import { Icon } from "../ui/Icon";
 import { KeyboardPage } from "../ui/KeyboardRoom";
 import { LiquidGlassSurface } from "../ui/LiquidGlassSurface";
 import { PointerHover } from "../ui/PointerHover";
-import { goToHits, type GoToAction, type GoToHit } from "./goToHits";
+import { SearchProgress, useTranscriptSearch } from "../inbox/TranscriptSearch";
+import { readingKey } from "../inbox/thread/readingPositions";
+import { activityViews, collectionRows } from "../inbox/threadCollections";
+import { goToHits, messageId, type GoToAction, type GoToHit } from "./goToHits";
 import { livePlaceListState } from "./placeListState";
 import { workbenchPlaces, type MobilePlaceId } from "./places";
 
@@ -60,15 +63,18 @@ export function GoToAnythingProvider({ children }: { readonly children: ReactNod
 
 export function useOpenGoTo() {
   const change = useChangeGoToQuery();
-  return useCallback(() => change((query) => query ?? ""), [change]);
+  return useCallback(
+    (initial?: string) => change((query) => query ?? (typeof initial === "string" ? initial : "")),
+    [change],
+  );
 }
 
 interface GoToAnythingProps {
-  readonly onOpenThread: (row: MobileInboxRow) => void;
+  readonly onOpenThread: (row: MobileInboxRow, focusTurnId?: string) => void;
   readonly onSelectPlace: (place: MobilePlaceId) => void;
   readonly onClearMode: () => void;
   readonly onNewThread: (() => void) | undefined;
-  readonly onOpenActivity: () => void;
+  readonly onOpenActivity: (viewId?: string) => void;
   readonly onOpenSettings: () => void;
   readonly onOpenTodos: () => void;
   readonly sidebar?: { readonly open: boolean; readonly toggle: () => void };
@@ -88,7 +94,7 @@ function goToActions(props: GoToAnythingProps): ReadonlyArray<GoToAction> {
     id: "activity",
     label: MOBILE_SCREEN_TITLES.activity,
     icon: "pulse-outline",
-    onPress: props.onOpenActivity,
+    onPress: () => props.onOpenActivity(),
   });
   if (props.sidebar) {
     actions.push({
@@ -131,7 +137,7 @@ function goToActions(props: GoToAnythingProps): ReadonlyArray<GoToAction> {
   return actions;
 }
 
-function presentHit(hit: GoToHit, hostLabel: (id: string) => string) {
+function presentHit(hit: GoToHit, hostLabel: (id: string) => string, hideMode: boolean) {
   switch (hit.kind) {
     case "action":
       return {
@@ -140,6 +146,40 @@ function presentHit(hit: GoToHit, hostLabel: (id: string) => string) {
         label: hit.action.label,
         detail: undefined,
         icon: hit.action.icon,
+      };
+    case "resume":
+      return {
+        key: `resume-${hit.row.hostId}:${hit.row.mode}:${hit.row.threadId}`,
+        heading: "Resume",
+        label: formatScreenshotSafeLabel(hit.row.title),
+        detail: [
+          hit.draft ? "Unsent draft" : "Recently opened",
+          formatScreenshotSafeLabel(hostLabel(hit.row.hostId)),
+        ]
+          .filter(Boolean)
+          .join(" · "),
+        icon: hit.draft ? ("create-outline" as const) : ("time-outline" as const),
+      };
+    case "view":
+      return {
+        key: "view-" + hit.view.id,
+        heading: "Saved views",
+        label: formatScreenshotSafeLabel(hit.view.name),
+        detail: hit.view.detail,
+        icon: "layers-outline" as const,
+      };
+    case "message":
+      return {
+        key: "message-" + messageId(hit.hit),
+        heading: MOBILE_COPY.searchMessages,
+        label: formatScreenshotSafeLabel(hit.hit.title),
+        detail: [
+          formatScreenshotSafeLabel(hostLabel(hit.hit.hostId)),
+          formatScreenshotSafeLabel(hit.hit.snippet),
+        ]
+          .filter(Boolean)
+          .join(" · "),
+        icon: threadModeIcon(hit.hit.mode),
       };
     case "project":
       return {
@@ -154,31 +194,119 @@ function presentHit(hit: GoToHit, hostLabel: (id: string) => string) {
         key: `thread-${hit.row.hostId}:${hit.row.mode}:${hit.row.threadId}`,
         heading: MOBILE_COPY.goToAnythingThreads,
         label: formatScreenshotSafeLabel(hit.row.title),
-        detail: `${formatScreenshotSafeLabel(hostLabel(hit.row.hostId))} · ${threadModeLabel(hit.row.mode)}`,
+        detail:
+          [
+            formatScreenshotSafeLabel(hostLabel(hit.row.hostId)),
+            hideMode ? undefined : threadModeLabel(hit.row.mode),
+          ]
+            .filter(Boolean)
+            .join(" · ") || undefined,
         icon: threadModeIcon(hit.row.mode),
       };
   }
 }
 
-/** A local search across the paired computers. Return opens the first answer. */
+/** Local matches stay first as results from each computer arrive. */
 export function GoToAnything(props: GoToAnythingProps) {
   const { colors } = useTheme();
   const { height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  const { projects: allProjects, hostLabel } = useMobileThreads();
-  const { rows, restricted } = useThreadViews().focus;
+  const {
+    projects: allProjects,
+    hostLabel: computerLabel,
+    drafts,
+    readingPositions,
+  } = useMobileThreads();
+  const {
+    focus: { rows, restricted, ready },
+    byHost,
+    collections,
+  } = useThreadViews();
+  const hostLabel = useCallback(
+    (id: string) => (byHost.get(id)?.hidden.activity.includes("computer") ? "" : computerLabel(id)),
+    [byHost, computerLabel],
+  );
   const projects = useMemo(() => {
     if (!restricted) return allProjects;
     const allowed = new Set(rows.map((row) => JSON.stringify([row.hostId, row.projectId])));
     return allProjects.filter((p) => allowed.has(JSON.stringify([p.hostId, p.projectId])));
   }, [restricted, rows, allProjects]);
-  const { setInboxHostFilter } = useMobileSession();
+  const { setInboxHostFilter, hosts } = useMobileSession();
   const query = useContext(GoToQuery);
   const setQuery = useChangeGoToQuery();
+  const search = useTranscriptSearch(
+    ready ? (query ?? "") : "",
+    restricted ? new Set(rows.map((row) => row.hostId)) : undefined,
+  );
+  const isOpen = query !== undefined;
+  const views = useMemo(
+    () =>
+      !isOpen
+        ? []
+        : activityViews(byHost, collections).flatMap((view) => {
+            if (restricted && !collectionRows(rows, view, byHost).length) return [];
+            const first = view.members[0];
+            return [
+              {
+                id: view.id,
+                name: view.name,
+                detail:
+                  first && view.members.length === 1
+                    ? formatScreenshotSafeLabel(hostLabel(first.hostId))
+                    : `${new Set(view.members.map((m) => m.hostId)).size} computers`,
+              },
+            ];
+          }),
+    [isOpen, byHost, collections, restricted, rows, hostLabel],
+  );
+  const resume = useMemo(() => {
+    if (query?.trim() !== "") return [];
+    const registered = new Map(hosts.map((host) => [host.hostId, host]));
+    const recent = readingPositions.recent();
+    if (!recent.length) return [];
+    const keys = new Set(recent);
+    const visible = new Map(
+      rows.flatMap((row) => {
+        const host = registered.get(row.hostId);
+        return host && keys.has(readingKey(host, row))
+          ? [
+              [
+                readingKey(host, row),
+                {
+                  row,
+                  draft:
+                    drafts
+                      .read(`${host.hostKeyFingerprint}:${row.hostId}:${row.mode}:${row.threadId}`)
+                      .trim().length > 0,
+                },
+              ] as const,
+            ]
+          : [];
+      }),
+    );
+    return recent.flatMap((key) => visible.get(key) ?? []);
+  }, [query, rows, hosts, drafts, readingPositions]);
+  const messages = restricted
+    ? search.hits.filter((hit) =>
+        rows.some(
+          (row) =>
+            row.hostId === hit.hostId && row.threadId === hit.threadId && row.mode === hit.mode,
+        ),
+      )
+    : search.hits;
   const hits =
     query === undefined
       ? []
-      : goToHits({ query, actions: goToActions(props), rows, projects, hostLabel });
+      : goToHits({
+          query,
+          actions: goToActions(props),
+          rows,
+          projects,
+          hostLabel,
+          resume,
+          views,
+          messages,
+        });
   const close = () => setQuery(undefined);
   // What was chosen runs once this window has gone: iOS drops a sheet asked
   // for while another window is still leaving.
@@ -194,7 +322,33 @@ export function GoToAnything(props: GoToAnythingProps) {
         ?.onPress();
       return;
     }
-    if (hit.kind === "thread") {
+    if (hit.kind === "view") {
+      if (views.some((view) => view.id === hit.view.id)) props.onOpenActivity(hit.view.id);
+      return;
+    }
+    if (hit.kind === "message") {
+      const found = messages.find((item) => messageId(item) === messageId(hit.hit));
+      if (!found) return;
+      const row = rows.find(
+        (item) =>
+          item.hostId === found.hostId &&
+          item.threadId === found.threadId &&
+          item.mode === found.mode,
+      );
+      props.onOpenThread(
+        row ?? {
+          hostId: found.hostId,
+          threadId: found.threadId,
+          mode: found.mode,
+          title: found.title,
+          status: "active",
+          freshness: "",
+        },
+        found.turnId,
+      );
+      return;
+    }
+    if (hit.kind === "thread" || hit.kind === "resume") {
       const current = rows.find(
         (row) =>
           row.hostId === hit.row.hostId &&
@@ -337,13 +491,37 @@ export function GoToAnything(props: GoToAnythingProps) {
               testID="mobile-go-to-input"
               value={query ?? ""}
             />
+            {query ? (
+              <Pressable
+                accessibilityLabel={MOBILE_COPY.clearSearch}
+                accessibilityRole="button"
+                style={{
+                  minWidth: 44,
+                  minHeight: 48,
+                  justifyContent: "center",
+                  alignItems: "center",
+                }}
+                onPress={() => setQuery("")}
+              >
+                <Icon name="close-circle" size={18} color={colors.textSecondary} />
+              </Pressable>
+            ) : null}
           </View>
           <ScrollView keyboardShouldPersistTaps="handled" style={styles.list}>
-            {query !== undefined && hits.length === 0 ? (
+            <SearchProgress search={search} label={(id) => hostLabel(id) || "Computer"} />
+            {query !== undefined &&
+            hits.length === 0 &&
+            !search.pending &&
+            !search.unavailable.length ? (
               <Text style={styles.none}>{MOBILE_COPY.goToAnythingNone}</Text>
             ) : null}
             {hits.map((hit, index) => {
-              const { label, detail, key, heading, icon } = presentHit(hit, hostLabel);
+              const { label, detail, key, heading, icon } = presentHit(
+                hit,
+                hostLabel,
+                hit.kind === "thread" &&
+                  !!byHost.get(hit.row.hostId)?.hidden.activity.includes("mode"),
+              );
               return (
                 <View key={key}>
                   {hits[index - 1]?.kind !== hit.kind ? (
@@ -371,7 +549,7 @@ export function GoToAnything(props: GoToAnythingProps) {
                         </Text>
                         {detail === undefined ? null : (
                           <Text
-                            numberOfLines={1}
+                            numberOfLines={hit.kind === "message" ? 2 : 1}
                             style={[styles.hitDetail, index === 0 ? styles.firstDetail : null]}
                           >
                             {detail}
@@ -383,6 +561,21 @@ export function GoToAnything(props: GoToAnythingProps) {
                 </View>
               );
             })}
+            {query?.trim() ? (
+              <Pressable
+                accessibilityRole="button"
+                style={styles.hit}
+                testID="mobile-go-to-filter"
+                onPress={() => {
+                  livePlaceListState.threads.keep({ search: query, scroll: { offset: 0 } });
+                  close();
+                  props.onSelectPlace("threads");
+                }}
+              >
+                <Icon name="options-outline" size={18} color={colors.textSecondary} />
+                <Text style={styles.hitLabel}>Filter current threads</Text>
+              </Pressable>
+            ) : null}
             <View style={styles.foot} />
           </ScrollView>
         </LiquidGlassSurface>
