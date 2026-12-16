@@ -175,9 +175,13 @@ with matching Projects and edits preserve the other sidebar's membership.
 All-Projects and coordinator filters stay on mobile. Renaming a shared view
 preserves its identity. Confirm deletion across devices and refuse stale edits.
 
-In both sidebars the Project view editor puts **Projects** before the optional
-icon and color under **Appearance**, which starts closed and previews the
-chosen icon in its color. Long Project names wrap. The fields scroll, keeping
+In both sidebars the Project view editor puts **Icon and color** beside the
+name. The button previews the chosen icon in its color. It opens both groups
+in one popover above the scrolling fields. Each group names its current
+choice and takes one Tab stop. Arrow keys change the selection. Escape
+closes the palette and returns focus to the button. The name keeps initial
+focus and Tab moves forward to sharing or Projects.
+Long Project names wrap. The fields scroll, keeping
 validation and both actions visible. While the owning computer confirms a
 save or deletion, the editor accepts no edits, repeat submissions or dismissal.
 If the request fails, the editor keeps every choice for retry. Delete

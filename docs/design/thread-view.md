@@ -1622,7 +1622,9 @@ confirmation identify the draft by its preview and known Project. From search,
 Enter takes a compatible result only when it is the sole match. Down focuses
 the first available draft. Up and Down move between available drafts, skipping
 Remove, and Up from the first returns to search. Tab reaches Remove. Escape
-clears a query before closing the dialog. A new task waits to move an oversized
+cancels an open removal confirmation first. Anywhere in Saved drafts, including
+on Remove, Escape clears a query and focuses search. With no query it closes
+the dialog. A new task waits to move an oversized
 attachment until it fits the composer.
 
 On New thread the stash's save is **Save draft**, a button beside Send as well
@@ -1704,7 +1706,8 @@ of an expanded list fades over the last 12px while more rows remain below.
 
 The popup keeps a 456px by 352px frame where space permits, fitting five
 single-line models, the reveal action, one strip of levels and a tier setting.
-A single model without settings or a benchmark hint uses a shorter 128px frame.
+A single model without model settings or a benchmark hint uses a 128px frame,
+or 140px when the rail includes **Provider settings** so all four controls fit.
 Allow 192px or 15rem, whichever is larger, when the runtime has a note.
 Long notes scroll within half the pane to leave the model reachable. Keep
 the frame stable when searching hides the note or a larger catalog filters
