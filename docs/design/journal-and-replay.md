@@ -692,7 +692,7 @@ or .zip>` write the same files, built by one host command
   crash does: its runtime-work record stays running and no outcome is journaled,
   so the next start finds it the same way.
 
-  A turn a workflow run claimed ([Workflows: ownership](workflows.md)) is
+  A turn a workflow run claimed ([Workflows: Code agent steps](workflows.md#code-agent-steps)) is
   settled only by that run, by its operation id. The sweep of a thread's
   cut-off turns leaves out every operation the run's claim owns, whoever
   sweeps: restart continuation, the harness lift, the person's harness Resume,

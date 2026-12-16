@@ -11,8 +11,8 @@ coordinator's agent drives, so an agent turn sits between its steps. A Workflow
 needs no agent turn between steps, because the host reads the journal and decides
 the next one. Playbooks do not change.
 
-Status: the engine's state machine, the worker that runs scripts, Work agent
-steps through the real Work runtime, redaction before append, the purge's
+Status: the engine's state machine, the worker that runs scripts, Work and Code
+agent steps through the real Work and Code runtimes, redaction before append, the purge's
 quiescence and erasure of workflow records, the definitions service (discovery,
 review, validate, Enable and Disable, see
 [Definitions and Enable](#definitions-and-enable)), the workflow service (see
@@ -21,7 +21,9 @@ The host constructs the engine at start-up (see
 [Production wiring](#production-wiring)), inert while the switch is off, and the
 switch itself is a field of the shell settings. Not built: the Settings page's
 Workflows section and its Experimental row, the page that lists and starts runs,
-the `octant_workflows` agent tool, and the steps and routes
+the `octant_workflows` agent tool, the outside-content ingestion recorder (so
+the agent steps of a run marked as holding outside content are refused as
+`ingestion-unrecorded` and start nothing), and the steps and routes
 marked "not built yet" below. This document owns the engine and grows as those parts land. A rule
 marked "not built yet" is the design for that part.
 
@@ -316,7 +318,8 @@ per claim; a second answers the first.
   refuses the turn before its acceptance, with no provider request. The journal
   holds `launch-refused { authority, admission }` with `by: receiver`, and the run
   pauses as `authority-changed`. An ordinary Work turn, which has no claim, is
-  admitted as before. Code's turn gets the same check with Code agent steps.
+  admitted as before. A Code step's turn gets the same check (see
+  [Code agent steps](#code-agent-steps)).
 
 So every cancel, revocation or switch-off that commits before acceptance refuses
 the turn. One that commits later finds an accepted turn, which the receiver may
@@ -1044,20 +1047,26 @@ Agent threads stay ordinary threads. The failures that end a run Failed are
 `invalid-arguments`, `value-too-large`, `secret-in-key`,
 `secret-in-control-value` and `output-mismatch`.
 
-**Winner table.** Each row is the launch's state when the event commits, for Work.
-Archive is a change of the live facts; erasure is the purge's cancel. Code rows
-are not built yet.
+**Winner table.** Each row is the launch's state when the event commits.
+Archive is a change of the live facts; erasure is the purge's cancel.
 
-| Launch state                          | Cancel or erasure                                                                                        | Disable                                                                              | Switch-off                                             | Project archive                                                         |
-| ------------------------------------- | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ | ------------------------------------------------------ | ----------------------------------------------------------------------- |
-| Run paused, nothing outstanding       | The run ends cancelled.                                                                                  | Revoked, over the pause.                                                             | Suspended, over the pause.                             | Nothing until a command; the next claim pauses as `authority-changed`.  |
-| Running, before the claim             | The claim is refused; the cancel finishes.                                                               | The claim is refused; the run is Revoked.                                            | No claim while off.                                    | The claim is refused; pause `authority-changed`.                        |
-| Claimed, thread being created         | The thread is created, empty and linked. Then `launch-unsent { cancelled }`.                             | Creation finishes, then the fence refuses the send: `revoked`.                       | As Disable, with `suspended`.                          | As Disable, with `authority`.                                           |
-| Thread ready, the service preparing   | The fence refuses: `cancelled`.                                                                          | The fence refuses: `revoked`.                                                        | The fence refuses: `suspended`.                        | The fence refuses: `authority`.                                         |
-| Accepted, before its provider request | Interrupted by identity; may be refused in preparation. The step settles `cancelled`.                    | Refused in preparation: the turn goes back and the run is Revoked.                   | As Disable; the slot is claimed again at switch-on.    | As Disable; pause `authority-changed`.                                  |
-| Dispatched                            | Interrupted by identity.                                                                                 | The turn runs to its end, which is recorded. Nothing new starts; the run is Revoked. | The turn runs to its end; nothing new until switch-on. | The turn runs to its end; the next claim pauses as `authority-changed`. |
-| Run already ended                     | An accepted turn still running is interrupted by identity, at host start and on every later observation. | none                                                                                 | none                                                   | none                                                                    |
+| Launch state                                                          | Cancel or erasure                                                                                                                                                                                                                                                                         | Disable                                                                                                                                                                                                     | Switch-off                                             | Project archive                                                         |
+| --------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ | ----------------------------------------------------------------------- |
+| Run paused, nothing outstanding                                       | The run ends cancelled.                                                                                                                                                                                                                                                                   | Revoked, over the pause.                                                                                                                                                                                    | Suspended, over the pause.                             | Nothing until a command; the next claim pauses as `authority-changed`.  |
+| Running, before the claim                                             | The claim is refused; the cancel finishes.                                                                                                                                                                                                                                                | The claim is refused; the run is Revoked.                                                                                                                                                                   | No claim while off.                                    | The claim is refused; pause `authority-changed`.                        |
+| Claimed, thread being created                                         | Work: the thread is created, empty and linked. Code: before its creation boundary the `creation` fence refuses and nothing is made; after it the cancel aborts the creation and Code rolls it back, or a thread already bound stays empty and linked. Then `launch-unsent { cancelled }`. | Work: creation finishes, then the fence refuses the send. Code: before its boundary the `creation` fence refuses and nothing is made; after it creation finishes and the fence refuses the send. `revoked`. | As Disable, with `suspended`.                          | As Disable, with `authority`.                                           |
+| Thread ready, the service preparing; Code before its `running` result | The fence refuses: `cancelled`. Code asks it last, when it appends the result.                                                                                                                                                                                                            | The fence refuses: `revoked`.                                                                                                                                                                               | The fence refuses: `suspended`.                        | The fence refuses: `authority`.                                         |
+| Work accepted, before its provider request                            | Interrupted by identity; may be refused in preparation. The step settles `cancelled`.                                                                                                                                                                                                     | Refused in preparation: the turn goes back and the run is Revoked.                                                                                                                                          | As Disable; the slot is claimed again at switch-on.    | As Disable; pause `authority-changed`.                                  |
+| Code `running`, or Work dispatched                                    | Interrupted by identity.                                                                                                                                                                                                                                                                  | The turn runs to its end, which is recorded. Nothing new starts; the run is Revoked.                                                                                                                        | The turn runs to its end; nothing new until switch-on. | The turn runs to its end; the next claim pauses as `authority-changed`. |
+| Run already ended                                                     | An accepted turn still running is interrupted by identity, at host start and on every later observation.                                                                                                                                                                                  | none                                                                                                                                                                                                        | none                                                   | none                                                                    |
 
+- **A Stop is not the workflow's cancel.** A person's Stop before Code's
+  `running` result makes the claim unsent as `stopped`; after it, or on an
+  accepted Work turn, the turn ends `stopped`. Either way, unless a cancel is
+  pending, the step fails as `stopped` and nothing claims again. Code reads the
+  Stop before it asks the fence, so a Stop registered by then decides the claim
+  even over a cancel that committed earlier. A pending cancel still settles the
+  step `cancelled` and ends the run.
 - **Switch-off suspends.** Suspension is derived from the setting and not
   journaled. No worker runs and every send is fenced. The driver still observes
   accepted turns, records evidence, ends and settlements, and runs agent

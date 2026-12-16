@@ -160,7 +160,7 @@ continuation. The run reads whether a reset is valid by the defaults' own rule:
 not a billing stop, a reset still ahead, not left to an account handoff, and an
 account that takes host continuations.
 
-A Code start a [workflow step](workflows.md) claimed carries a final
+A Code start a [workflow step](workflows.md#code-agent-steps) claimed carries a final
 acceptance check, and Code decides the start once, at the append of its
 `operation-result`, with nothing awaited between the reads and the append.
 The person's Stop is read first: a start their Stop reached before `running`
