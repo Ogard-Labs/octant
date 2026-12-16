@@ -1,11 +1,15 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { Keyboard, Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Text, TextInput } from "./Text";
 import type { ProviderModelOption, ProviderModelOptionValues } from "@octant/contracts";
 import { Icon } from "./Icon";
 import { ChoicePill } from "./ChoicePill";
 import { hasProviderMark, ProviderMark } from "./ProviderMark";
-import { modelSettingValueLabel, selectableModelSettings } from "../inbox/modelSettings";
+import {
+  chosenReasoningLabel,
+  modelSettingValueLabel,
+  selectableModelSettings,
+} from "../inbox/modelSettings";
 import type { ModelPreferences } from "../inbox/useModelPreferences";
 import { ToolButton } from "./ToolButton";
 import { radii, space, typography, useTheme } from "../../design-system";
@@ -26,9 +30,12 @@ export interface ModelPickerSheetProps {
   readonly options: ReadonlyArray<ModelOption>;
   readonly selectedId?: string | undefined;
   readonly modelPreferences?: ModelPreferences | undefined;
+  /** Only a live thread moving between layouts carries the open search. */
+  readonly search?: RefObject<ModelSearch | undefined> | undefined;
   /** Only a confirmed change belongs in Recent. */
   readonly onApply?: (() => Promise<boolean>) | undefined;
   readonly applyDisabled?: boolean | undefined;
+  readonly settingsOnly?: boolean | undefined;
   readonly handoff?: boolean | undefined;
   readonly onSelect: (id: string) => void;
   /** What the selected model declares, such as reasoning effort. */
@@ -48,6 +55,11 @@ interface ProviderGroup {
 
 const DEFAULT_CHOICE = "default";
 type Shelf = "all" | "favorites" | "recent" | `account:${string}`;
+export interface ModelSearch {
+  readonly query: string;
+  readonly filter?: Shelf;
+}
+const emptySearch: ModelSearch = { query: "" };
 const SEARCH_THRESHOLD = 6;
 const valueChoice = (value: string) => `value:${value}`;
 
@@ -91,8 +103,17 @@ function groupModelOptions(options: ReadonlyArray<ModelOption>): ReadonlyArray<P
 export function ModelPickerSheet(props: ModelPickerSheetProps) {
   const { colors } = useTheme();
   const { modelPreferences: preferences, onApply, onChangeValue } = props;
-  const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState<Shelf>();
+  const [{ query, filter }, setSearch] = useState<ModelSearch>(emptySearch);
+  const { visible: open, search } = props;
+  useLayoutEffect(() => {
+    if (!open) return;
+    setSearch(search?.current ?? emptySearch);
+  }, [open, search]);
+  function changeSearch(next: ModelSearch) {
+    setSearch(next);
+    if (search) search.current = next;
+  }
+  const setQuery = (query: string) => changeSearch(filter ? { query, filter } : { query });
   const list = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const groups = useMemo(() => groupModelOptions(props.options), [props.options]);
   const multiple = groups.length > 1;
@@ -105,15 +126,25 @@ export function ModelPickerSheet(props: ModelPickerSheetProps) {
   const mixed = term !== "" || shelf === "recent" || shelf === "favorites";
   const settings = selectableModelSettings(props.settings);
   const selected = chosenGroup?.options.find((model) => model.id === props.selectedId);
+  const summary =
+    onApply && selected && chosenGroup
+      ? [
+          selected.label,
+          chosenGroup.label,
+          chosenReasoningLabel(settings, props.values ?? {}, "Default reasoning"),
+        ]
+          .filter(Boolean)
+          .join(" · ")
+      : undefined;
   const hasRail = multiple || preferences !== undefined;
   const showApply = onApply !== undefined;
   const account = groups.find((g) => shelf === "account:" + g.key);
-  useEffect(() => {
-    if (!props.visible || (shelf.startsWith("account:") && !account)) {
-      setFilter(undefined);
-      setQuery("");
+  useLayoutEffect(() => {
+    if (!open || (shelf.startsWith("account:") && !account)) {
+      setSearch(emptySearch);
+      if (search) search.current = undefined;
     }
-  }, [props.visible, shelf, account]);
+  }, [open, search, shelf, account]);
   useEffect(() => {
     list.current?.scrollTo({ y: 0, animated: false });
   }, [shelf, term]);
@@ -162,8 +193,7 @@ export function ModelPickerSheet(props: ModelPickerSheetProps) {
         testID={testID}
         onPress={() => {
           Keyboard.dismiss();
-          setQuery("");
-          setFilter(target);
+          changeSearch({ query: "", filter: target });
         }}
         style={styles.tab}
       >
@@ -399,9 +429,24 @@ export function ModelPickerSheet(props: ModelPickerSheetProps) {
               testID="mobile-model-handoff"
             >{`Your next message shares conversation context with ${chosenGroup.label}.`}</Text>
           ) : null}
+          {props.settingsOnly && selected ? (
+            <Text style={[styles.notice, quiet]}>
+              Only this model is available for this thread. You can still change its settings.
+            </Text>
+          ) : null}
           {preferences?.temporary ? (
             <Text style={[styles.notice, quiet]}>
               Favorites and recent models are available for this session only.
+            </Text>
+          ) : null}
+          {summary ? (
+            <Text
+              accessibilityLabel={`Selected model, ${summary}`}
+              numberOfLines={2}
+              style={[styles.notice, { color: colors.textPrimary, fontWeight: "500" }]}
+              testID="mobile-model-selection"
+            >
+              {summary}
             </Text>
           ) : null}
           {showSearch || showApply ? (

@@ -961,6 +961,26 @@ describe("the workflow service's authority table", () => {
       });
     });
 
+    it("journals an agent's cancel reason redacted and within 2 KiB", async () => {
+      const { host, fx } = await serviceHost();
+      await enabled(fx);
+      const { caller } = agentCaller(host);
+      const owned = await fx.service.agentStart(caller, { name: "triage", input: {}, key: "own" });
+      if (owned.status !== "started") throw new Error("the start was refused");
+      const secret = `sk-${"AbCdEfGh12345678".repeat(2)}`;
+
+      expect(
+        fx.service.agentCancel(caller, owned.runId, `Stopped: ${secret} ${"x".repeat(4_000)}`),
+      ).toEqual({ status: "done" });
+      await host.settle(owned.runId);
+
+      const cancel = eventsNamed(host, owned.runId, "cancel-requested")[0]?.payload;
+      const reason = cancel?.reason ?? "";
+      expect(reason.length).toBeGreaterThan(0);
+      expect(reason).not.toContain(secret);
+      expect(new TextEncoder().encode(reason).length).toBeLessThanOrEqual(2 * 1_024);
+    });
+
     it("reads and validates only its own Project, and starts nothing in another", async () => {
       const { host, fx } = await serviceHost();
       const { caller } = agentCaller(host);

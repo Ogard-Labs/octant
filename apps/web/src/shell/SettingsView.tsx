@@ -133,7 +133,11 @@ import type { DiskCleanupClient } from "@octant/client-runtime/disk-cleanup-clie
 import type { SafeNetworksClient } from "@octant/client-runtime/safe-networks-client";
 import { SafeNetworksSettings } from "../settings/SafeNetworksSettings";
 import type { HostFederationLifecycle } from "@octant/client-runtime/host-federation-lifecycle";
-import type { HostFederationTransports } from "@octant/client-runtime/host-federation-transports";
+import type {
+  FederatedHostTransportSlot,
+  HostFederationTransports,
+} from "@octant/client-runtime/host-federation-transports";
+import type { ProviderCloudSessionClient } from "@octant/client-runtime/provider-cloud-session-client";
 import type { GithubClient } from "@octant/client-runtime/github-client";
 import type { IntegrationClient } from "@octant/client-runtime/integration-client";
 import {
@@ -255,6 +259,7 @@ import {
 import type { AutomationNotificationClient } from "@octant/client-runtime/automation-notification-client";
 import { ThemeAppearanceEditor } from "../theme/ThemeAppearanceEditor";
 import { AppUpdateSettings } from "../settings/AppUpdateSettings";
+import { DataFolderSettings } from "../settings/DataFolderSettings";
 import { BackgroundHostSettings } from "../settings/BackgroundHostSettings";
 import {
   MarketplaceFetchDisclosure,
@@ -274,6 +279,16 @@ import {
   type RemoteAccessAdministrationBridge,
 } from "./hostBridge";
 import { providerSettingsViewProps } from "../providers/providerSettingsViewProps";
+import type { ProviderKeyHost } from "../providers/providerKeyHost";
+import type {
+  ProviderOAuthCommand,
+  ProviderOAuthCommandResult,
+} from "../providers/ProviderOAuthSignIn";
+import type { ExternalUrlHost } from "./openExternalUrl";
+import {
+  ProviderComputerPicker,
+  usePairedProviderComputers,
+} from "../settings/ProviderComputerPicker";
 import { ApplicationIdentity } from "./ApplicationIdentity";
 import { OctantRadioGroup, OctantRadioGroupItem } from "../ui/base/OctantRadioGroup";
 import { TerminalTextSettings } from "../code/TerminalTextSettings";
@@ -295,6 +310,10 @@ export { RemoteProviderTooling } from "../remote/RemoteProviderTooling";
 
 // The public entrance's page and its screens load only when it is opened.
 const LazyPublicEntranceSettings = lazy(() => import("../host/PublicEntranceSettingsSection"));
+// Remote provider setup clients load only after the person picks a paired computer.
+const LazyRemoteComputerProviderScope = lazy(async () => ({
+  default: (await import("../settings/RemoteComputerProviders")).RemoteComputerProviderScope,
+}));
 
 export interface SettingsViewProps {
   readonly pickSkillFolder?: () => Promise<string | undefined>;
@@ -506,6 +525,25 @@ export function SettingsView(props: SettingsViewProps) {
   const [harnessEndpoint, setHarnessEndpoint] = useState<string>();
   // A Provider catalog entry's setup sub-page, named in the narrow title bar.
   const [catalogEntry, setCatalogEntry] = useState<string>();
+  const stackTransports = useHostFederationStack()?.transports;
+  const federationTransports = props.hostFederationTransports ?? stackTransports;
+  const { localLabel: localProviderComputerLabel, remoteSlots: remoteProviderComputers } =
+    usePairedProviderComputers(federationTransports);
+  const [selectedProviderHostId, setSelectedProviderHostId] = useState(() => String(LOCAL_HOST_ID));
+  const effectiveProviderHostId = remoteProviderComputers.some(
+    (slot) => String(slot.hostId) === selectedProviderHostId,
+  )
+    ? selectedProviderHostId
+    : String(LOCAL_HOST_ID);
+  const selectedRemoteProviderHost =
+    route.activeSection === "providers" || route.activeSection === "harness"
+      ? remoteProviderComputers.find((slot) => String(slot.hostId) === effectiveProviderHostId)
+      : undefined;
+  const selectProviderHost = useCallback((hostId: string) => {
+    setSelectedProviderHostId(hostId);
+    setHarnessEndpoint(undefined);
+    setCatalogEntry(undefined);
+  }, []);
   const resetAppearanceButton = useRef<HTMLButtonElement>(null);
   const [outline, setOutline] = useState<ReadonlyArray<SettingsOutlineEntry>>([]);
   const registerSection = useCallback((entry: SettingsOutlineEntry) => {
@@ -576,6 +614,14 @@ export function SettingsView(props: SettingsViewProps) {
 
   const focusedSettingId = route.focusedSetting;
   useEffect(() => {
+    if (
+      focusedSettingId !== undefined &&
+      !REMOTE_PROVIDER_SUPPORTED_SETTINGS.has(String(focusedSettingId))
+    ) {
+      setSelectedProviderHostId(String(LOCAL_HOST_ID));
+    }
+  }, [focusedSettingId]);
+  useEffect(() => {
     if (route.activeSection !== "appearance") return;
     if (focusedSettingId !== settingId("reset-appearance")) return;
     resetAppearanceButton.current?.focus();
@@ -631,14 +677,19 @@ export function SettingsView(props: SettingsViewProps) {
   };
   // A page says once which scope it applies to; its rows then only name a
   // scope that differs (see SettingsPageScope).
-  const activeSectionScope = availableSections.find(
-    (section) => section.id === route.activeSection,
-  )?.scope;
+  const activeSectionScope =
+    selectedRemoteProviderHost !== undefined
+      ? undefined
+      : availableSections.find((section) => section.id === route.activeSection)?.scope;
   const hostComputer = thisComputerName(useHostPlatform());
   const activeSectionDescription =
-    route.activeSection === "computer-use"
-      ? `Let agents use apps on ${hostComputer}, and keep the simulator tools current.`
-      : SECTION_DESCRIPTIONS[route.activeSection];
+    selectedRemoteProviderHost !== undefined
+      ? route.activeSection === "providers"
+        ? `Agent runtimes and providers on ${selectedRemoteProviderHost.displayName}.`
+        : `Model endpoints on ${selectedRemoteProviderHost.displayName}.`
+      : route.activeSection === "computer-use"
+        ? `Let agents use apps on ${hostComputer}, and keep the simulator tools current.`
+        : SECTION_DESCRIPTIONS[route.activeSection];
   const subPage = hasQuery
     ? undefined
     : route.activeSection === "harness"
@@ -869,12 +920,17 @@ export function SettingsView(props: SettingsViewProps) {
                       activeSection={route.activeSection}
                       capabilities={capabilities}
                       focusedSetting={route.focusedSetting}
+                      localProviderComputerLabel={localProviderComputerLabel}
                       onApplyDeepLink={route.applyDeepLink}
                       onHarnessEndpointChange={setHarnessEndpoint}
                       onCatalogEntryChange={setCatalogEntry}
+                      onSelectProviderHost={selectProviderHost}
                       harnessEndpointOpen={subPage !== undefined}
                       integrationEntryPoints={integrationEntryPoints}
                       props={{ ...savingProps, sandboxInitialScope: route.sandboxScope }}
+                      remoteProviderComputers={remoteProviderComputers}
+                      selectedProviderHostId={effectiveProviderHostId}
+                      selectedRemoteProviderHost={selectedRemoteProviderHost}
                     />
                   </SecretStoresClientContext.Provider>
                 </SettingsPageScope.Provider>
@@ -992,6 +1048,13 @@ function SettingsSearchField(props: {
   );
 }
 
+const REMOTE_PROVIDER_SUPPORTED_SETTINGS: ReadonlySet<string> = new Set([
+  "providers-computer",
+  "harness-computer",
+  "model-endpoints",
+  "provider-cloud-sessions",
+]);
+
 interface ActiveSectionContentProps {
   readonly activeSection: SettingsSectionId;
   readonly focusedSetting: SettingsSettingId | undefined;
@@ -1002,6 +1065,11 @@ interface ActiveSectionContentProps {
   readonly integrationEntryPoints: ReadonlyArray<string>;
   readonly props: SettingsViewProps;
   readonly capabilities: SettingsNativeCapabilities;
+  readonly localProviderComputerLabel: string;
+  readonly remoteProviderComputers: ReadonlyArray<FederatedHostTransportSlot>;
+  readonly selectedProviderHostId: string;
+  readonly selectedRemoteProviderHost: FederatedHostTransportSlot | undefined;
+  readonly onSelectProviderHost: (hostId: string) => void;
 }
 
 function ActiveSectionContent({
@@ -1014,6 +1082,11 @@ function ActiveSectionContent({
   integrationEntryPoints,
   props,
   capabilities,
+  localProviderComputerLabel,
+  remoteProviderComputers,
+  selectedProviderHostId,
+  selectedRemoteProviderHost,
+  onSelectProviderHost,
 }: ActiveSectionContentProps) {
   // Add endpoint can assign Octant Harness roles; the roles panel then reads
   // them again rather than keep a table whose version the host has moved past.
@@ -1248,190 +1321,274 @@ function ActiveSectionContent({
           />
         </>
       );
-    case "providers":
+    case "providers": {
       // The catalog of every provider Octant can set up sits under the ones
       // this host has, so finding and configuring a provider is one page. A
       // catalog entry's own page hides the configured list while it is open.
-      return props.providerController !== undefined ? (
+      if (props.providerController === undefined && remoteProviderComputers.length === 0) {
+        return null;
+      }
+      const scrollToProviders = () =>
+        // The list is on this page; once the catalog's setup closes,
+        // bring the providers to the top of the view.
+        requestAnimationFrame(() =>
+          document
+            .getElementById("settings-configured-providers")
+            ?.scrollIntoView?.({ block: "start" }),
+        );
+      return (
         <div className="settings-section-stack" id="settings-providers">
-          <div
-            className="settings-section-stack"
-            hidden={harnessEndpointOpen}
-            id="settings-configured-providers"
-          >
-            <ProvidersSection
-              discoveryController={props.discoveryController}
-              {...(props.hostBridge === undefined ? {} : { hostBridge: props.hostBridge })}
-              {...(props.providerUsageLimitsClient === undefined
-                ? {}
-                : { usageLimitsClient: props.providerUsageLimitsClient })}
-              providerController={props.providerController}
-            />
-          </div>
-          <div hidden={harnessEndpointOpen} id="settings-automatic-models">
-            <AutomaticModelSettings
-              codeSettings={props.codeController?.bootstrap?.settings}
-              onCodeUpdate={props.codeController?.updateSettings ?? (async () => false)}
-              onOpenModelEndpoints={openModelEndpoints}
-              onThreadTitlesChange={(threadTitles) => props.onSettingsChange({ threadTitles })}
-              personMemoryClient={props.personMemoryClient}
-              providerSnapshot={props.providerController.snapshot}
-              threadTitles={props.settings.threadTitles}
-              {...(focusedSetting === undefined ? {} : { focusedSetting })}
-            />
-          </div>
-          <div hidden={harnessEndpointOpen} id="settings-stalled-turns">
-            <SettingsSection title="Stalled turns">
-              <div className="setgroup">
-                <SettingRow
-                  description="Notices a turn when its provider sends nothing for this long, and ends it under Strict."
-                  more="A tool call the provider reports as running is not silence, up to the tool-call pause limit. Changes to this limit and the two below apply from the next turn."
-                  focused={focusedSetting === settingId("stalled-turn-limit")}
-                  label="Stalled-turn limit"
-                  scope="host"
-                  settingId="stalled-turn-limit"
-                >
-                  <StalledTurnLimitSelect
-                    minutes={props.settings.stalledTurnLimitMinutes}
-                    onChange={(minutes) =>
-                      props.onSettingsChange({ stalledTurnLimitMinutes: minutes })
-                    }
-                  />
-                </SettingRow>
-                <SettingRow
-                  description="The stalled-turn limit for a Work or Code turn at Full access."
-                  atDefault={props.settings.fullAccessStalledTurnLimitMinutes === null}
-                  defaultValue="Off"
-                  more="Off by default, since Full access adds no limit of Octant's own; a thread under Strict keeps the stalled-turn limit above at every level."
-                  focused={focusedSetting === settingId("full-access-stalled-turn-limit")}
-                  label="Stalled-turn limit at Full access"
-                  scope="host"
-                  settingId="full-access-stalled-turn-limit"
-                >
-                  <StalledTurnLimitSelect
-                    id="full-access-stalled-turn-limit"
-                    label="Stalled-turn limit at Full access"
-                    minutes={props.settings.fullAccessStalledTurnLimitMinutes}
-                    onChange={(minutes) =>
-                      props.onSettingsChange({ fullAccessStalledTurnLimitMinutes: minutes })
-                    }
-                  />
-                </SettingRow>
-                <SettingRow
-                  description="Pauses the stalled-turn limit for up to this long while a running tool call has not finished."
-                  focused={focusedSetting === settingId("provider-tool-call-pause-limit")}
-                  label="Tool-call pause limit"
-                  scope="host"
-                  settingId="provider-tool-call-pause-limit"
-                >
-                  <ProviderToolCallPauseLimitSelect
-                    minutes={props.settings.providerToolCallPauseLimitMinutes}
-                    onChange={(minutes) =>
-                      props.onSettingsChange({ providerToolCallPauseLimitMinutes: minutes })
-                    }
-                  />
-                </SettingRow>
-                <SettingRow
-                  description="Stops a provider session that only runs background work once its thread has had no turn for this long."
-                  more="Background work is something like a dev server. Its tasks stop with it."
-                  focused={focusedSetting === settingId("background-session-idle-limit")}
-                  label="Background work limit"
-                  scope="host"
-                  settingId="background-session-idle-limit"
-                >
-                  <ProviderToolCallPauseLimitSelect
-                    id="background-session-idle-limit"
-                    label="Background work limit"
-                    minutes={props.settings.backgroundSessionIdleLimitMinutes}
-                    onChange={(minutes) =>
-                      props.onSettingsChange({ backgroundSessionIdleLimitMinutes: minutes })
-                    }
-                  />
-                </SettingRow>
+          {remoteProviderComputers.length === 0 ? null : (
+            <div hidden={harnessEndpointOpen}>
+              <ProviderComputerPicker
+                focused={focusedSetting === settingId("providers-computer")}
+                localLabel={localProviderComputerLabel}
+                onSelect={onSelectProviderHost}
+                remoteSlots={remoteProviderComputers}
+                selectedHostId={selectedProviderHostId}
+                selectedRemote={selectedRemoteProviderHost}
+                settingId="providers-computer"
+                subject="providers"
+              />
+            </div>
+          )}
+          {selectedRemoteProviderHost !== undefined ? (
+            <Suspense fallback={null}>
+              <LazyRemoteComputerProviderScope
+                externalUrlHost={
+                  props.hostBridge?.openBrowserExternal === undefined
+                    ? undefined
+                    : { openBrowserExternal: props.hostBridge.openBrowserExternal }
+                }
+                slot={selectedRemoteProviderHost}
+              >
+                {(remote) => (
+                  <>
+                    <div
+                      className="settings-section-stack"
+                      hidden={harnessEndpointOpen}
+                      id="settings-configured-providers"
+                    >
+                      <ProvidersSection
+                        allowAdoptScannedBinary={false}
+                        discoveryController={remote.discoveryController}
+                        {...(remote.externalUrlHost === undefined
+                          ? {}
+                          : { externalUrlHost: remote.externalUrlHost })}
+                        hostBridge={remote.keyHost}
+                        onProviderOAuth={remote.providerOAuth}
+                        providerCloudSessionClient={remote.providerCloudSessionClient}
+                        providerController={remote.providerController}
+                        showManagedOpenCodeUpdate={false}
+                      />
+                    </div>
+                    <ProviderCatalogSection
+                      allowAdoptScannedBinary={false}
+                      discoveryController={remote.discoveryController}
+                      {...(remote.externalUrlHost === undefined
+                        ? {}
+                        : { externalUrlHost: remote.externalUrlHost })}
+                      hostBridge={remote.keyHost}
+                      onDetailChange={onCatalogEntryChange}
+                      onOpenModelEndpoints={openModelEndpoints}
+                      onOpenProviders={scrollToProviders}
+                      onProviderOAuth={remote.providerOAuth}
+                      providerController={remote.providerController}
+                    />
+                    <p className="oct-meta" hidden={harnessEndpointOpen}>
+                      Automatic model calls, stalled turns, and provider channel settings are
+                      changed on {selectedRemoteProviderHost.displayName}. Each computer keeps its
+                      own sign-ins and API keys.
+                    </p>
+                  </>
+                )}
+              </LazyRemoteComputerProviderScope>
+            </Suspense>
+          ) : props.providerController === undefined ? null : (
+            <>
+              <div
+                className="settings-section-stack"
+                hidden={harnessEndpointOpen}
+                id="settings-configured-providers"
+              >
+                <ProvidersSection
+                  discoveryController={props.discoveryController}
+                  {...(props.hostBridge === undefined ? {} : { hostBridge: props.hostBridge })}
+                  {...(props.hostBridge?.selectRuntimeBinary === undefined
+                    ? {}
+                    : { selectRuntimeBinary: props.hostBridge.selectRuntimeBinary })}
+                  {...(props.providerUsageLimitsClient === undefined
+                    ? {}
+                    : { usageLimitsClient: props.providerUsageLimitsClient })}
+                  providerController={props.providerController}
+                />
               </div>
-            </SettingsSection>
-          </div>
-          <div hidden={harnessEndpointOpen} id="settings-claude-code">
-            <SettingsSection title="Claude Code">
-              <div className="setgroup">
-                <SettingRow
-                  description="Lets Claude Code use your signed-in browser through its installed extension."
-                  more="Applies to subscription accounts on this computer in Work and Code with native MCP enabled, outside Strict, Plan and sandboxed sessions. Claude handles the connection and site permissions. Changes apply to new sessions."
-                  focused={focusedSetting === settingId("claude-in-chrome")}
-                  label="Claude in Chrome"
-                  scope="host"
-                  settingId="claude-in-chrome"
-                >
-                  <OctantSwitch
-                    checked={props.settings.claudeChrome === true}
-                    label="Claude in Chrome"
-                    onCheckedChange={(checked) => props.onSettingsChange({ claudeChrome: checked })}
-                  />
-                </SettingRow>
+              <div hidden={harnessEndpointOpen} id="settings-automatic-models">
+                <AutomaticModelSettings
+                  codeSettings={props.codeController?.bootstrap?.settings}
+                  onCodeUpdate={props.codeController?.updateSettings ?? (async () => false)}
+                  onOpenModelEndpoints={openModelEndpoints}
+                  onThreadTitlesChange={(threadTitles) => props.onSettingsChange({ threadTitles })}
+                  personMemoryClient={props.personMemoryClient}
+                  providerSnapshot={props.providerController.snapshot}
+                  threadTitles={props.settings.threadTitles}
+                  {...(focusedSetting === undefined ? {} : { focusedSetting })}
+                />
               </div>
-            </SettingsSection>
-          </div>
-          <div hidden={harnessEndpointOpen} id="settings-provider-channels">
-            <SettingsSection title="Provider channels">
-              <div className="setgroup">
-                <SettingRow
-                  description="Leaves each provider's own usage metrics, error reports and feedback uploads to its own settings."
-                  more="Off by default: Octant turns them off at launch. Strict turns them off whatever this says. This switch and the one below apply from the next turn."
-                  focused={focusedSetting === settingId("provider-own-telemetry")}
-                  label="Let providers send their own telemetry"
-                  scope="host"
-                  settingId="provider-own-telemetry"
-                >
-                  <OctantSwitch
-                    label="Let providers send their own telemetry"
-                    checked={props.settings.providerTelemetry}
-                    onCheckedChange={(checked) =>
-                      props.onSettingsChange({ providerTelemetry: checked })
-                    }
-                  />
-                </SettingRow>
-                <SettingRow
-                  description="Lets each provider check for and install a newer version of itself."
-                  more="Off by default, since Octant installs and updates provider CLIs; Update CLI is unaffected. Strict keeps it off."
-                  focused={focusedSetting === settingId("provider-self-update")}
-                  label="Let providers update themselves"
-                  scope="host"
-                  settingId="provider-self-update"
-                >
-                  <OctantSwitch
-                    label="Let providers update themselves"
-                    checked={props.settings.providerSelfUpdate}
-                    onCheckedChange={(checked) =>
-                      props.onSettingsChange({ providerSelfUpdate: checked })
-                    }
-                  />
-                </SettingRow>
+              <div hidden={harnessEndpointOpen} id="settings-stalled-turns">
+                <SettingsSection title="Stalled turns">
+                  <div className="setgroup">
+                    <SettingRow
+                      description="Notices a turn when its provider sends nothing for this long, and ends it under Strict."
+                      more="A tool call the provider reports as running is not silence, up to the tool-call pause limit. Changes to this limit and the two below apply from the next turn."
+                      focused={focusedSetting === settingId("stalled-turn-limit")}
+                      label="Stalled-turn limit"
+                      scope="host"
+                      settingId="stalled-turn-limit"
+                    >
+                      <StalledTurnLimitSelect
+                        minutes={props.settings.stalledTurnLimitMinutes}
+                        onChange={(minutes) =>
+                          props.onSettingsChange({ stalledTurnLimitMinutes: minutes })
+                        }
+                      />
+                    </SettingRow>
+                    <SettingRow
+                      description="The stalled-turn limit for a Work or Code turn at Full access."
+                      atDefault={props.settings.fullAccessStalledTurnLimitMinutes === null}
+                      defaultValue="Off"
+                      more="Off by default, since Full access adds no limit of Octant's own; a thread under Strict keeps the stalled-turn limit above at every level."
+                      focused={focusedSetting === settingId("full-access-stalled-turn-limit")}
+                      label="Stalled-turn limit at Full access"
+                      scope="host"
+                      settingId="full-access-stalled-turn-limit"
+                    >
+                      <StalledTurnLimitSelect
+                        id="full-access-stalled-turn-limit"
+                        label="Stalled-turn limit at Full access"
+                        minutes={props.settings.fullAccessStalledTurnLimitMinutes}
+                        onChange={(minutes) =>
+                          props.onSettingsChange({ fullAccessStalledTurnLimitMinutes: minutes })
+                        }
+                      />
+                    </SettingRow>
+                    <SettingRow
+                      description="Pauses the stalled-turn limit for up to this long while a running tool call has not finished."
+                      focused={focusedSetting === settingId("provider-tool-call-pause-limit")}
+                      label="Tool-call pause limit"
+                      scope="host"
+                      settingId="provider-tool-call-pause-limit"
+                    >
+                      <ProviderToolCallPauseLimitSelect
+                        minutes={props.settings.providerToolCallPauseLimitMinutes}
+                        onChange={(minutes) =>
+                          props.onSettingsChange({ providerToolCallPauseLimitMinutes: minutes })
+                        }
+                      />
+                    </SettingRow>
+                    <SettingRow
+                      description="Stops a provider session that only runs background work once its thread has had no turn for this long."
+                      more="Background work is something like a dev server. Its tasks stop with it."
+                      focused={focusedSetting === settingId("background-session-idle-limit")}
+                      label="Background work limit"
+                      scope="host"
+                      settingId="background-session-idle-limit"
+                    >
+                      <ProviderToolCallPauseLimitSelect
+                        id="background-session-idle-limit"
+                        label="Background work limit"
+                        minutes={props.settings.backgroundSessionIdleLimitMinutes}
+                        onChange={(minutes) =>
+                          props.onSettingsChange({ backgroundSessionIdleLimitMinutes: minutes })
+                        }
+                      />
+                    </SettingRow>
+                  </div>
+                </SettingsSection>
               </div>
-            </SettingsSection>
-            <ProviderCredentialPassThroughSettings
-              focusedSetting={focusedSetting}
-              onChange={(next) => props.onSettingsChange({ providerCredentialPassThrough: next })}
-              value={props.settings.providerCredentialPassThrough}
-            />
-          </div>
-          <ProviderCatalogSection
-            discoveryController={props.discoveryController}
-            {...(props.hostBridge === undefined ? {} : { hostBridge: props.hostBridge })}
-            onDetailChange={onCatalogEntryChange}
-            onOpenModelEndpoints={openModelEndpoints}
-            onOpenProviders={() =>
-              // The list is on this page; once the catalog's setup closes,
-              // bring the providers to the top of the view.
-              requestAnimationFrame(() =>
-                document
-                  .getElementById("settings-configured-providers")
-                  ?.scrollIntoView?.({ block: "start" }),
-              )
-            }
-            providerController={props.providerController}
-          />
+              <div hidden={harnessEndpointOpen} id="settings-claude-code">
+                <SettingsSection title="Claude Code">
+                  <div className="setgroup">
+                    <SettingRow
+                      description="Lets Claude Code use your signed-in browser through its installed extension."
+                      more="Applies to subscription accounts on this computer in Work and Code with native MCP enabled, outside Strict, Plan and sandboxed sessions. Claude handles the connection and site permissions. Changes apply to new sessions."
+                      focused={focusedSetting === settingId("claude-in-chrome")}
+                      label="Claude in Chrome"
+                      scope="host"
+                      settingId="claude-in-chrome"
+                    >
+                      <OctantSwitch
+                        checked={props.settings.claudeChrome === true}
+                        label="Claude in Chrome"
+                        onCheckedChange={(checked) =>
+                          props.onSettingsChange({ claudeChrome: checked })
+                        }
+                      />
+                    </SettingRow>
+                  </div>
+                </SettingsSection>
+              </div>
+              <div hidden={harnessEndpointOpen} id="settings-provider-channels">
+                <SettingsSection title="Provider channels">
+                  <div className="setgroup">
+                    <SettingRow
+                      description="Leaves each provider's own usage metrics, error reports and feedback uploads to its own settings."
+                      more="Off by default: Octant turns them off at launch. Strict turns them off whatever this says. This switch and the one below apply from the next turn."
+                      focused={focusedSetting === settingId("provider-own-telemetry")}
+                      label="Let providers send their own telemetry"
+                      scope="host"
+                      settingId="provider-own-telemetry"
+                    >
+                      <OctantSwitch
+                        label="Let providers send their own telemetry"
+                        checked={props.settings.providerTelemetry}
+                        onCheckedChange={(checked) =>
+                          props.onSettingsChange({ providerTelemetry: checked })
+                        }
+                      />
+                    </SettingRow>
+                    <SettingRow
+                      description="Lets each provider check for and install a newer version of itself."
+                      more="Off by default, since Octant installs and updates provider CLIs; Update CLI is unaffected. Strict keeps it off."
+                      focused={focusedSetting === settingId("provider-self-update")}
+                      label="Let providers update themselves"
+                      scope="host"
+                      settingId="provider-self-update"
+                    >
+                      <OctantSwitch
+                        label="Let providers update themselves"
+                        checked={props.settings.providerSelfUpdate}
+                        onCheckedChange={(checked) =>
+                          props.onSettingsChange({ providerSelfUpdate: checked })
+                        }
+                      />
+                    </SettingRow>
+                  </div>
+                </SettingsSection>
+                <ProviderCredentialPassThroughSettings
+                  focusedSetting={focusedSetting}
+                  onChange={(next) =>
+                    props.onSettingsChange({ providerCredentialPassThrough: next })
+                  }
+                  value={props.settings.providerCredentialPassThrough}
+                />
+              </div>
+              <ProviderCatalogSection
+                discoveryController={props.discoveryController}
+                {...(props.hostBridge === undefined ? {} : { hostBridge: props.hostBridge })}
+                {...(props.hostBridge?.selectRuntimeBinary === undefined
+                  ? {}
+                  : { selectRuntimeBinary: props.hostBridge.selectRuntimeBinary })}
+                onDetailChange={onCatalogEntryChange}
+                onOpenModelEndpoints={openModelEndpoints}
+                onOpenProviders={scrollToProviders}
+                providerController={props.providerController}
+              />
+            </>
+          )}
         </div>
-      ) : null;
+      );
+    }
     case "compaction":
       return (
         <CompactionSettings
@@ -1450,81 +1607,138 @@ function ActiveSectionContent({
       // Ask and Automatic differ).
       return (
         <div className="settings-section-stack" id="settings-harness">
-          {props.providerController === undefined ? null : (
-            <ModelEndpointSettingsView
-              {...providerSettingsViewProps(props.providerController, props.hostBridge)}
-              {...(props.codeController?.client.providerCloudSessions === undefined
-                ? {}
-                : {
-                    providerCloudSessionClient: props.codeController.client.providerCloudSessions,
-                  })}
-              {...(props.discoveryController?.snapshot === undefined
-                ? {}
-                : { discoverySnapshot: props.discoveryController.snapshot })}
-              focused={focusedSetting === settingId("model-endpoints")}
-              onDetailChange={onHarnessEndpointChange}
-              voice={{
-                settings: props.settings.voice,
-                onUseForTranscription: (providerInstanceId, modelId) => {
-                  // Choosing an endpoint here replaces Apple Speech, as the
-                  // Transcribe with menu does.
-                  const { transcriptionEngine: _engine, ...voice } = props.settings.voice;
-                  props.onSettingsChange({
-                    voice: { ...voice, transcription: { providerInstanceId, modelId } },
-                  });
-                },
-                onOpenVoice: () =>
-                  onApplyDeepLink({ section: "voice", setting: settingId("transcription") }),
-              }}
-              probeFailures={props.providerController.probeFailures}
-              onCheckModelTools={props.providerController.checkModelTools}
-              {...(props.nativeHarnessClient === undefined
-                ? {}
-                : {
-                    onRolesUsing: nativeHarnessRolesUsing(props.nativeHarnessClient),
-                    roles: { client: props.nativeHarnessClient, hostId: LOCAL_HOST_ID },
-                    onRolesSaved: () => setRolesRevision((revision) => revision + 1),
-                  })}
-            />
+          {remoteProviderComputers.length === 0 ? null : (
+            <div hidden={harnessEndpointOpen}>
+              <ProviderComputerPicker
+                focused={focusedSetting === settingId("harness-computer")}
+                localLabel={localProviderComputerLabel}
+                onSelect={onSelectProviderHost}
+                remoteSlots={remoteProviderComputers}
+                selectedHostId={selectedProviderHostId}
+                selectedRemote={selectedRemoteProviderHost}
+                settingId="harness-computer"
+                subject="model endpoints"
+              />
+            </div>
           )}
-          {/* Hidden rather than unmounted while an endpoint's page is open, so
+          {selectedRemoteProviderHost !== undefined ? (
+            <Suspense fallback={null}>
+              <LazyRemoteComputerProviderScope
+                externalUrlHost={
+                  props.hostBridge?.openBrowserExternal === undefined
+                    ? undefined
+                    : { openBrowserExternal: props.hostBridge.openBrowserExternal }
+                }
+                slot={selectedRemoteProviderHost}
+              >
+                {(remote) => (
+                  <>
+                    <ModelEndpointSettingsView
+                      {...providerSettingsViewProps(
+                        remote.providerController,
+                        remote.keyHost,
+                        remote.externalUrlHost,
+                      )}
+                      providerCloudSessionClient={remote.providerCloudSessionClient}
+                      onProviderOAuth={remote.providerOAuth}
+                      onProviderDeviceSignIn={remote.providerDeviceSignIn}
+                      {...(remote.discoveryController?.snapshot === undefined
+                        ? {}
+                        : { discoverySnapshot: remote.discoveryController.snapshot })}
+                      focused={focusedSetting === settingId("model-endpoints")}
+                      onDetailChange={onHarnessEndpointChange}
+                      probeFailures={remote.providerController.probeFailures}
+                      onCheckModelTools={remote.providerController.checkModelTools}
+                    />
+                    <p className="oct-meta" hidden={harnessEndpointOpen}>
+                      Model roles, agent settings, and Navigator models are changed on{" "}
+                      {selectedRemoteProviderHost.displayName}. Only its model endpoints are shown
+                      here.
+                    </p>
+                  </>
+                )}
+              </LazyRemoteComputerProviderScope>
+            </Suspense>
+          ) : (
+            <>
+              {props.providerController === undefined ? null : (
+                <ModelEndpointSettingsView
+                  {...providerSettingsViewProps(props.providerController, props.hostBridge)}
+                  {...(props.codeController?.client.providerCloudSessions === undefined
+                    ? {}
+                    : {
+                        providerCloudSessionClient:
+                          props.codeController.client.providerCloudSessions,
+                      })}
+                  {...(props.discoveryController?.snapshot === undefined
+                    ? {}
+                    : { discoverySnapshot: props.discoveryController.snapshot })}
+                  focused={focusedSetting === settingId("model-endpoints")}
+                  onDetailChange={onHarnessEndpointChange}
+                  voice={{
+                    settings: props.settings.voice,
+                    onUseForTranscription: (providerInstanceId, modelId) => {
+                      // Choosing an endpoint here replaces Apple Speech, as the
+                      // Transcribe with menu does.
+                      const { transcriptionEngine: _engine, ...voice } = props.settings.voice;
+                      props.onSettingsChange({
+                        voice: { ...voice, transcription: { providerInstanceId, modelId } },
+                      });
+                    },
+                    onOpenVoice: () =>
+                      onApplyDeepLink({ section: "voice", setting: settingId("transcription") }),
+                  }}
+                  probeFailures={props.providerController.probeFailures}
+                  onCheckModelTools={props.providerController.checkModelTools}
+                  {...(props.nativeHarnessClient === undefined
+                    ? {}
+                    : {
+                        onRolesUsing: nativeHarnessRolesUsing(props.nativeHarnessClient),
+                        roles: { client: props.nativeHarnessClient, hostId: LOCAL_HOST_ID },
+                        onRolesSaved: () => setRolesRevision((revision) => revision + 1),
+                      })}
+                />
+              )}
+              {/* Hidden rather than unmounted while an endpoint's page is open, so
               an open backup list or a backup being added survives the visit. */}
-          {props.nativeHarnessClient === undefined ? null : (
-            <div className="settings-section-stack" hidden={harnessEndpointOpen}>
-              <NativeHarnessRoutingPanel
-                client={props.nativeHarnessClient}
-                focused={focusedSetting === settingId("model-roles")}
-                groups={modelRolePickerGroups(props.providerController)}
-                key={rolesRevision}
-                hostId={LOCAL_HOST_ID}
-                onOpenModelEndpoints={openModelEndpoints}
-                providers={modelRoleProviderOptions(props.providerController)}
-                {...(props.providerController === undefined
-                  ? {}
-                  : { onVerifyTools: props.providerController.verifyModelTools })}
-              />
-            </div>
-          )}
-          {props.agentRunSettingsClient === undefined ? null : (
-            <div className="settings-section-stack" hidden={harnessEndpointOpen}>
-              <AgentRunSettingsPanel
-                client={props.agentRunSettingsClient}
-                focused={focusedSetting === settingId("subagent-creation-posture")}
-              />
-            </div>
-          )}
-          {/* Navigator's models are one more job a model does, so they sit
+              {props.nativeHarnessClient === undefined ? null : (
+                <div className="settings-section-stack" hidden={harnessEndpointOpen}>
+                  <NativeHarnessRoutingPanel
+                    client={props.nativeHarnessClient}
+                    focused={focusedSetting === settingId("model-roles")}
+                    groups={modelRolePickerGroups(props.providerController)}
+                    key={rolesRevision}
+                    hostId={LOCAL_HOST_ID}
+                    onOpenModelEndpoints={openModelEndpoints}
+                    providers={modelRoleProviderOptions(props.providerController)}
+                    {...(props.providerController === undefined
+                      ? {}
+                      : { onVerifyTools: props.providerController.verifyModelTools })}
+                  />
+                </div>
+              )}
+              {props.agentRunSettingsClient === undefined ? null : (
+                <div className="settings-section-stack" hidden={harnessEndpointOpen}>
+                  <AgentRunSettingsPanel
+                    client={props.agentRunSettingsClient}
+                    focused={focusedSetting === settingId("subagent-creation-posture")}
+                  />
+                </div>
+              )}
+              {/* Navigator's models are one more job a model does, so they sit
               with the roles rather than on a page of their own. */}
-          <div className="settings-section-stack" hidden={harnessEndpointOpen}>
-            <NavigatorAssistantSettingsView
-              focusedSetting={focusedSetting}
-              onSettingsChange={props.onSettingsChange}
-              {...(props.providerController?.snapshot === undefined
-                ? {}
-                : { providerSnapshot: props.providerController.snapshot })}
-              settings={props.settings.navigatorAssistant}
-            />
-          </div>
+              <div className="settings-section-stack" hidden={harnessEndpointOpen}>
+                <NavigatorAssistantSettingsView
+                  focusedSetting={focusedSetting}
+                  onSettingsChange={props.onSettingsChange}
+                  {...(props.providerController?.snapshot === undefined
+                    ? {}
+                    : { providerSnapshot: props.providerController.snapshot })}
+                  settings={props.settings.navigatorAssistant}
+                />
+              </div>
+            </>
+          )}
         </div>
       );
     case "usage":
@@ -1976,6 +2190,7 @@ function ActiveSectionContent({
     case "todos":
       return (
         <div className="settings-section-stack" id="settings-data">
+          <DataFolderSettings bridge={props.hostBridge} focusedSetting={focusedSetting} />
           {props.hostControlClient !== undefined ? (
             <HostDataSettingsSection
               client={props.hostControlClient}
@@ -2169,7 +2384,15 @@ function RememberedBrowserOriginsPanel(props: {
 function ProvidersSection(props: {
   readonly providerController: ProviderController;
   readonly discoveryController: DiscoveryController | undefined;
-  readonly hostBridge?: OctantHostBridge;
+  readonly hostBridge?: ProviderKeyHost | null;
+  readonly externalUrlHost?: ExternalUrlHost;
+  readonly selectRuntimeBinary?: OctantHostBridge["selectRuntimeBinary"];
+  readonly allowAdoptScannedBinary?: boolean;
+  readonly showManagedOpenCodeUpdate?: boolean;
+  readonly onProviderOAuth?: (
+    command: ProviderOAuthCommand,
+  ) => Promise<ProviderOAuthCommandResult | undefined>;
+  readonly providerCloudSessionClient?: ProviderCloudSessionClient;
   readonly usageLimitsClient?: ProviderUsageLimitsClient;
 }) {
   const discoveryController = props.discoveryController;
@@ -2198,17 +2421,28 @@ function ProvidersSection(props: {
   const onLocateBinary = locateRuntimeBinary(
     props.providerController,
     discoveryController,
-    props.hostBridge,
+    props.selectRuntimeBinary,
   );
-  const onUseScannedBinary = adoptScannedRuntimeBinary(
-    props.providerController,
-    discoveryController,
-  );
+  const onUseScannedBinary =
+    props.allowAdoptScannedBinary === false
+      ? undefined
+      : adoptScannedRuntimeBinary(props.providerController, discoveryController);
 
   return (
     <div id="settings-providers">
       <ProviderSettingsView
-        {...providerSettingsViewProps(props.providerController, props.hostBridge)}
+        {...providerSettingsViewProps(
+          props.providerController,
+          props.hostBridge,
+          props.externalUrlHost,
+        )}
+        {...(props.onProviderOAuth === undefined ? {} : { onProviderOAuth: props.onProviderOAuth })}
+        {...(props.providerCloudSessionClient === undefined
+          ? {}
+          : { providerCloudSessionClient: props.providerCloudSessionClient })}
+        {...(props.showManagedOpenCodeUpdate === undefined
+          ? {}
+          : { showManagedOpenCodeUpdate: props.showManagedOpenCodeUpdate })}
         {...(props.usageLimitsClient === undefined
           ? {}
           : { usageLimitsClient: props.usageLimitsClient })}
@@ -2246,9 +2480,8 @@ function ProvidersSection(props: {
 function locateRuntimeBinary(
   providerController: ProviderController,
   discoveryController: DiscoveryController | undefined,
-  hostBridge: OctantHostBridge | undefined,
+  selectRuntimeBinary: OctantHostBridge["selectRuntimeBinary"] | undefined,
 ): ((instanceId: ProviderInstanceId) => Promise<LocateBinaryOutcome>) | undefined {
-  const selectRuntimeBinary = hostBridge?.selectRuntimeBinary;
   if (selectRuntimeBinary === undefined || discoveryController === undefined) return undefined;
   return async (instanceId) => {
     let picked: Awaited<ReturnType<typeof selectRuntimeBinary>>;
@@ -2310,7 +2543,13 @@ async function refreshAfterLocated(
 function ProviderCatalogSection(props: {
   readonly providerController: ProviderController;
   readonly discoveryController: DiscoveryController | undefined;
-  readonly hostBridge?: OctantHostBridge;
+  readonly hostBridge?: ProviderKeyHost | null;
+  readonly externalUrlHost?: ExternalUrlHost;
+  readonly selectRuntimeBinary?: OctantHostBridge["selectRuntimeBinary"];
+  readonly allowAdoptScannedBinary?: boolean;
+  readonly onProviderOAuth?: (
+    command: ProviderOAuthCommand,
+  ) => Promise<ProviderOAuthCommandResult | undefined>;
   readonly onDetailChange: (entryName: string | undefined) => void;
   readonly onOpenModelEndpoints: () => void;
   readonly onOpenProviders: () => void;
@@ -2318,9 +2557,19 @@ function ProviderCatalogSection(props: {
   const controller = props.providerController;
   const client = controller.client;
   const discoveryController = props.discoveryController;
-  const onLocateBinary = locateRuntimeBinary(controller, discoveryController, props.hostBridge);
-  const onUseScannedBinary = adoptScannedRuntimeBinary(controller, discoveryController);
-  const cardProps = providerSettingsViewProps(controller, props.hostBridge);
+  const onLocateBinary = locateRuntimeBinary(
+    controller,
+    discoveryController,
+    props.selectRuntimeBinary,
+  );
+  const onUseScannedBinary =
+    props.allowAdoptScannedBinary === false
+      ? undefined
+      : adoptScannedRuntimeBinary(controller, discoveryController);
+  const cardProps = {
+    ...providerSettingsViewProps(controller, props.hostBridge, props.externalUrlHost),
+    ...(props.onProviderOAuth === undefined ? {} : { onProviderOAuth: props.onProviderOAuth }),
+  };
   const [setupOpen, setSetupOpen] = useState(false);
   return (
     <div id="settings-provider-catalog">

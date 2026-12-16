@@ -51,6 +51,7 @@ export interface ComposerStashBinding {
   readonly readCaret?: () => number | undefined;
   readonly unavailable?: string | undefined;
   readonly submission?: RefObject<ComposerStashSubmission | undefined>;
+  readonly pendingDiscard?: Promise<void> | undefined;
   /** Only the window's New thread draft is followed from the first word. */
   readonly newThreadDraft?: NewThreadDraftBinding | undefined;
   readonly prepare: (
@@ -184,6 +185,10 @@ export function useComposerStash(
     setBusy(true);
     const initial = latest.current;
     const hydrate = async () => {
+      // A send or discard can remount the composer before its lazy cleanup
+      // finishes. Reading first would put the old words back into the sidebar.
+      if (initial.pendingDiscard) await initial.pendingDiscard;
+      if (!observing) return;
       const record = await store.readRecovery(initial.target.location);
       if (!observing) return;
       hydrated.current = true;
@@ -394,6 +399,17 @@ export function useComposerStash(
       ...withTypedNote(input.draft, input.typedScope),
       caret: input.readCaret?.() ?? input.draft.caret,
     };
+    // Only the picker offers Add to draft. If hydration brought back other
+    // edits, leave those open and the sidebar entry available for another try.
+    if (
+      entry !== undefined &&
+      binding.newThreadDraft?.restore?.entry.id === entry.id &&
+      (hasComposerStashContent(before) ||
+        (recovery.current !== undefined && hasComposerStashContent(recovery.current.draft)))
+    ) {
+      report("Your edits are still open. Choose the saved draft again to switch.");
+      return;
+    }
     if (entry === undefined && !hasComposerStashContent(before)) return;
     const plan =
       entry === undefined

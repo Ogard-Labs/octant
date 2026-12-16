@@ -17,7 +17,16 @@ const IMAGE_KEY = "appearance.backgroundImage.v1";
 
 export type ThreadDensity = "compact" | "comfortable" | "spacious";
 
+export const activitySections = [
+  "failed",
+  "working",
+  "finished",
+  "recent",
+  "pullRequests",
+] as const;
+export type ActivitySection = (typeof activitySections)[number];
 export interface AppearancePreferences {
+  readonly hiddenActivity?: ReadonlyArray<ActivitySection>;
   readonly threadArrangement: MobileThreadArrangement;
   readonly threadDensity: ThreadDensity;
   readonly picture: GroundPicture;
@@ -114,7 +123,12 @@ export function parseAppearancePreferences(raw: string | null): AppearancePrefer
       record.threadDensity === "compact" || record.threadDensity === "spacious"
         ? record.threadDensity
         : DEFAULT_APPEARANCE.threadDensity;
+    const hidden = record.hiddenActivity;
+    const hiddenActivity = Array.isArray(hidden)
+      ? activitySections.filter((key) => hidden.includes(key))
+      : [];
     const base = {
+      ...(hiddenActivity.length ? { hiddenActivity } : {}),
       threadArrangement,
       threadDensity,
       effect: parseEffect(record.effect),
@@ -138,6 +152,9 @@ export function parseAppearancePreferences(raw: string | null): AppearancePrefer
 export interface AppearanceStore {
   readonly setThreadArrangement: (
     arrangement: MobileThreadArrangement,
+  ) => Promise<AppearancePreferences>;
+  readonly setHiddenActivity: (
+    sections: ReadonlyArray<ActivitySection>,
   ) => Promise<AppearancePreferences>;
   readonly setThreadDensity: (density: ThreadDensity) => Promise<AppearancePreferences>;
   readonly load: () => Promise<AppearancePreferences>;
@@ -204,6 +221,7 @@ export function createAppearanceStore(
     const meta: Record<string, unknown> = {
       threadArrangement: prefs.threadArrangement,
       threadDensity: prefs.threadDensity,
+      hiddenActivity: prefs.hiddenActivity,
       picture: prefs.picture,
       effect: prefs.effect,
       colorSchemePreference: prefs.colorSchemePreference,
@@ -274,6 +292,7 @@ export function createAppearanceStore(
     setSurfaceStyle: (style) => update((current) => ({ ...current, surfaceStyle: style })),
     setThreadArrangement: (threadArrangement) =>
       update((current) => ({ ...current, threadArrangement })),
+    setHiddenActivity: (hiddenActivity) => update((current) => ({ ...current, hiddenActivity })),
     setThreadDensity: (threadDensity) => update((current) => ({ ...current, threadDensity })),
     setThemeSource: (source) =>
       update(({ themeSource: _old, ...current }) =>

@@ -95,7 +95,9 @@ export type ProviderAuthenticationOutcome = "completed" | "pending" | "failed";
 
 export interface ProviderControllerOptions {
   readonly client?: ProviderClient;
-  readonly hostBridge?: ProviderKeyHost;
+  /** Pass `null` when targeting a remote computer without credential access so
+   * the controller never falls back to the local desktop bridge. */
+  readonly hostBridge?: ProviderKeyHost | null;
   readonly serverUrl?: string;
   readonly windowCapability?: string;
 }
@@ -188,8 +190,11 @@ function apiKeyLabel(kind: AcpAgentKind): string {
 
 export function useProviderController(options: ProviderControllerOptions) {
   const hostBridge =
-    options.hostBridge ??
-    (typeof window === "undefined" ? undefined : getInjectedHostBridge(window));
+    options.hostBridge === undefined
+      ? typeof window === "undefined"
+        ? undefined
+        : getInjectedHostBridge(window)
+      : (options.hostBridge ?? undefined);
   const fallbackClient = useMemo(
     () =>
       options.serverUrl !== undefined && options.windowCapability !== undefined

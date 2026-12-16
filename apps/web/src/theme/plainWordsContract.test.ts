@@ -282,6 +282,11 @@ const SERVER_NOT_OCTANT_COMPUTER: ReadonlyArray<{ readonly where: RegExp; readon
       text: /\bservers?\b/i,
     },
     { where: /^settings\/harness\/(addEndpointSteps|endpointStatus)\.ts:/, text: /\bservers?\b/i },
+    // The commands that set up and remove a background service.
+    {
+      where: /^settings\/DataFolderSettings\.tsx:/,
+      text: /\boctant server (install|uninstall)\b/,
+    },
   ];
 
 function sentencesSaying(

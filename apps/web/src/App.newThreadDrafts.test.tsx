@@ -4,6 +4,7 @@ import { ChatClientFailure } from "@octant/client-runtime/chat-client";
 import { ProjectClientFailure, type ProjectClient } from "@octant/client-runtime/project-client";
 import { applyWorkspaceOperation } from "@octant/domain";
 import {
+  decodeMentionableThreadId,
   decodeWorkThread,
   decodeWorkThreadId,
   type AggregateVersion,
@@ -27,14 +28,18 @@ import {
   chatShellBootstrap,
   chats,
   client,
+  codeDraftShellBootstrap,
+  codeThreadId,
   codes,
   contextClient,
   credentialHostOperations,
   hostClient,
+  otherProjectId,
   projectBootstrap,
   projectId,
   projectWindowCapability,
   projects,
+  projectsWithArchivedCodeProject,
   providers,
   providersWithToolModel,
   windowId,
@@ -43,7 +48,14 @@ import {
   workShellBootstrap,
   workThreadId,
 } from "./App.test-fixtures";
-import type { ComposerStashDraft, ComposerStashLocation } from "./composer/composerStashDraft";
+import {
+  composerStashRecoveryKey,
+  emptyComposerStashDraft,
+  hasComposerStashContent,
+  type ComposerStashDraft,
+  type ComposerStashLocation,
+} from "./composer/composerStashDraft";
+import * as stashStorage from "./composer/composerStashStore";
 import type { OctantHostBridge } from "./shell/hostBridge";
 import type { ComposerDraftRecovery, SavedComposerDraft } from "./composer/composerStashStore";
 import { writeThreadArrangement } from "./shell/activityViewModel";
@@ -55,18 +67,18 @@ import { writeThreadArrangement } from "./shell/activityViewModel";
  * listing the saved drafts takes them in, as the browser's released lock lets
  * the real store do.
  */
-const disk = vi.hoisted(() => ({
+const disk = {
   saved: new Map<string, SavedComposerDraft>(),
   recovered: new Map<string, ComposerDraftRecovery>(),
   openWindows: new Set<string>(),
   listeners: new Set<() => void>(),
-}));
+};
 
-vi.mock("./composer/composerStashStore", async () => {
-  const { composerStashRecoveryKey, emptyComposerStashDraft, hasComposerStashContent } =
-    await vi.importActual<typeof import("./composer/composerStashDraft")>(
-      "./composer/composerStashDraft",
-    );
+// A send clears the pane, welcome and new-thread records concurrently.
+// Parallel lazy imports could bypass a module mock and try to open IndexedDB
+// in jsdom, leaving the sent text in the test store. Spy on the exports
+// shared by the sidebar, composer and all three cleanup calls.
+beforeAll(() => {
   const changed = <Value,>(value: Value): Value => {
     for (const listener of disk.listeners) listener();
     return value;
@@ -192,31 +204,23 @@ vi.mock("./composer/composerStashStore", async () => {
     },
     removePurgedThreads: async () => undefined,
   };
-  return {
-    createComposerStashStore: () => store,
-    subscribeSavedComposerDrafts: (listener: () => void) => {
-      disk.listeners.add(listener);
-      return () => {
-        disk.listeners.delete(listener);
-      };
-    },
-    removePurgedComposerDrafts: async () => undefined,
-    reconcileComposerStashPurges: async () => undefined,
-    connectComposerStashWindow: (id: string, _client: unknown, signal: AbortSignal) => {
-      disk.openWindows.add(id);
-      signal.addEventListener("abort", () => disk.openWindows.delete(id), { once: true });
-    },
-    discardComposerNewTaskRecovery: (composerId: string, id?: string) =>
-      store.discardNewTaskRecovery(composerId, id),
-  };
-});
-
-// The sidebar's Drafts load on demand. Loaded first from inside a render, the
-// module was handed the real store rather than this file's stand-in (seen with
-// vitest 4.1), and listed nothing; loading it here, before any render, binds
-// it to the stand-in like every other reader.
-beforeAll(async () => {
-  await import("./shell/SidebarDrafts");
+  vi.spyOn(stashStorage, "createComposerStashStore").mockReturnValue(store);
+  vi.spyOn(stashStorage, "subscribeSavedComposerDrafts").mockImplementation((listener) => {
+    disk.listeners.add(listener);
+    return () => {
+      disk.listeners.delete(listener);
+    };
+  });
+  vi.spyOn(stashStorage, "removePurgedComposerDrafts").mockResolvedValue(undefined);
+  vi.spyOn(stashStorage, "reconcileComposerStashPurges").mockResolvedValue(undefined);
+  vi.spyOn(stashStorage, "connectComposerStashWindow").mockImplementation((id, _client, signal) => {
+    disk.openWindows.add(id);
+    signal.addEventListener("abort", () => disk.openWindows.delete(id), { once: true });
+  });
+  vi.spyOn(stashStorage, "discardComposerNewTaskRecovery").mockImplementation(
+    store.discardNewTaskRecovery,
+  );
+  return () => vi.restoreAllMocks();
 });
 
 beforeEach(() => {
@@ -432,10 +436,13 @@ describe("New thread's drafts", () => {
     await user.keyboard("{Escape}");
     await waitFor(() => expect(filteredRemove).toHaveFocus());
     expect(search).toHaveValue("sITe");
+    const results = list.getByRole("list");
+    results.scrollTop = 165;
     await user.keyboard("{Escape}");
     expect(search).toHaveFocus();
     expect(search).toHaveValue("");
     expect(list.getAllByRole("listitem")).toHaveLength(3);
+    expect(results.scrollTop).toBe(0);
     await user.keyboard("sITe");
     await user.keyboard("{ArrowDown}{Enter}");
     await waitFor(() =>
@@ -505,6 +512,7 @@ describe("New thread's drafts", () => {
           .mock.calls.some(([command]) => command.kind === "create-chat-thread"),
       ).toBe(true),
     );
+    await waitFor(() => expect(disk.recovered.size).toBe(0));
     await waitFor(() => expect(draftsSection()).toBeNull());
     expect(disk.saved.size).toBe(0);
   });
@@ -753,6 +761,141 @@ describe("New thread's drafts", () => {
       await drafts.findByRole("button", { name: "Draft: Tidy the README, in Octant" }),
     ).toBeVisible();
     expect(drafts.getByRole("button", { name: "Draft: Fix the parser, in Octant" })).toBeVisible();
+  });
+
+  async function saveFirstMessage() {
+    const user = userEvent.setup();
+    render(
+      <App
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects({ ...projectBootstrap(), availability: [] })}
+        projectWindowCapability={projectWindowCapability}
+        shellClient={client(codeHomeShellBootstrap())}
+      />,
+    );
+    await act(() => vi.dynamicImportSettled());
+    const composer = await screen.findByRole(
+      "textbox",
+      { name: "First message" },
+      { timeout: 5000 },
+    );
+    await user.type(composer, "Review design notes");
+    await user.click(screen.getByRole("button", { name: "Save draft" }));
+    await waitFor(() => expect(composer).toHaveValue(""));
+    const row = await screen.findByRole("button", { name: "Draft: Review design notes" });
+    return { user, row };
+  }
+
+  it("restores a freshly saved draft on the first sidebar click and keeps it recoverable", async () => {
+    const { user, row } = await saveFirstMessage();
+    await user.click(row);
+    await act(() => vi.dynamicImportSettled());
+    await waitFor(() =>
+      expect(screen.getByRole("textbox", { name: "First message" })).toHaveValue(
+        "Review design notes",
+      ),
+    );
+    expect(disk.saved.size).toBe(0);
+    expect([...disk.recovered.values()].map(({ draft }) => draft.text)).toEqual([
+      "Review design notes",
+    ]);
+  });
+
+  it("closes Saved drafts on the first Escape after removing the last draft through search", async () => {
+    const { user } = await saveFirstMessage();
+    await user.click(screen.getByRole("button", { name: "Saved drafts" }));
+    const dialog = await screen.findByRole("dialog", { name: "Saved drafts" });
+    await user.type(within(dialog).getByRole("searchbox"), "design");
+    await user.click(within(dialog).getByRole("button", { name: /^Remove saved draft/ }));
+    const confirm = await screen.findByRole("dialog", { name: "Remove this saved draft?" });
+    await user.click(within(confirm).getByRole("button", { name: "Remove" }));
+    expect(await within(dialog).findByText(/Save a message before sending/)).toBeVisible();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(dialog).not.toBeInTheDocument());
+  });
+
+  async function openArchivedDraft(context: ComposerStashDraft["context"] = []) {
+    const user = userEvent.setup();
+    disk.saved.set("proposal", {
+      id: "proposal",
+      source: {
+        host: "local",
+        mode: "code",
+        projectId: otherProjectId,
+        composerId: "code:new-thread",
+        threadId: null,
+      },
+      draft: { text: "Review proposal", caret: 15, files: [], context },
+      savedAt: Date.now(),
+    });
+    render(
+      <App
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projectsWithArchivedCodeProject()}
+        projectWindowCapability={projectWindowCapability}
+        shellClient={client(codeDraftShellBootstrap(projectId))}
+      />,
+    );
+    await act(() => vi.dynamicImportSettled());
+    const composer = await screen.findByRole(
+      "textbox",
+      { name: "First message" },
+      { timeout: 5000 },
+    );
+    await user.type(composer, "Keep my edits");
+    await user.click(await screen.findByRole("button", { name: /^Draft: Review proposal/ }));
+    await act(() => vi.dynamicImportSettled());
+  }
+
+  it("opens an archived Project's message with no Project and keeps the other Project's edits", async () => {
+    await openArchivedDraft();
+    await waitFor(() =>
+      expect(screen.getByRole("textbox", { name: "First message" })).toHaveValue("Review proposal"),
+    );
+    expect([...disk.recovered.values()]).toMatchObject([
+      { location: { projectId: null }, draft: { text: "Review proposal" } },
+    ]);
+    expect([...disk.saved.values()]).toMatchObject([
+      { source: { projectId }, draft: { text: "Keep my edits" } },
+    ]);
+  });
+
+  it("leaves both drafts intact when a selection needs the archived Project", async () => {
+    await openArchivedDraft([
+      {
+        kind: "thread",
+        value: {
+          threadId: decodeMentionableThreadId(codeThreadId),
+          title: "Proposal",
+          mode: "code",
+          placementLabel: "Retired repo",
+        },
+      },
+    ]);
+    expect(await screen.findByText(/restore the archived project/i)).toBeVisible();
+    expect(screen.getByRole("textbox", { name: "First message" })).toHaveValue("Keep my edits");
+    expect([...disk.saved.keys()]).toEqual(["proposal"]);
+  });
+
+  it("keeps a sidebar draft separate when the empty composer recovers other words", async () => {
+    const { user, row } = await saveFirstMessage();
+    for (const [key, marker] of disk.recovered) {
+      disk.recovered.set(key, {
+        ...marker,
+        revision: crypto.randomUUID(),
+        draft: { ...marker.draft, text: "Unsaved edits" },
+      });
+    }
+    await user.click(row);
+    await act(() => vi.dynamicImportSettled());
+    expect(await screen.findByText(/Your edits are still open/)).toBeVisible();
+    expect(screen.getByRole("textbox", { name: "First message" })).toHaveValue("Unsaved edits");
+    expect([...disk.saved.values()].map(({ draft }) => draft.text)).toEqual([
+      "Review design notes",
+    ]);
+    expect([...disk.recovered.values()].map(({ draft }) => draft.text)).toEqual(["Unsaved edits"]);
   });
 
   it("opens a kept draft from its row in place of the open one, which is kept", async () => {

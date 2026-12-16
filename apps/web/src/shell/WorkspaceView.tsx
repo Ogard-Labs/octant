@@ -16,6 +16,7 @@ import { WorkspaceViewStateContext, useWorkspaceViewStore } from "./workspaceVie
 import { TranscriptFindSeedContext } from "../transcript/transcriptFindSeed";
 import type { ProjectMemoryProposalClient } from "../projects/ProjectMemoryProposalPrompt";
 import { workspaceContentStorageKey } from "./workspaceContentPersistence";
+import { PhoneContinuationContext } from "../continuity/PhoneContinuation";
 import { ContinuityScreenContext } from "../continuity/ContinueElsewhere";
 import type { CodeReviewFileRequest } from "../code/codeReviewNavigation";
 import type { CitedFile } from "../markdown/citedFile";
@@ -1548,13 +1549,10 @@ function PaneThreadCards(props: {
       </ComposerSubagentsContext>
     </ThreadAsksContext>
   );
+  if (!onOwnHost(surface))
+    return <PhoneContinuationContext value={undefined}>{cards}</PhoneContinuationContext>;
   const client = props.props.nativeHarnessClient;
-  if (
-    client === undefined ||
-    !offersThreadComposer(surface) ||
-    !("threadId" in surface) ||
-    !onOwnHost(surface)
-  ) {
+  if (client === undefined || !offersThreadComposer(surface) || !("threadId" in surface)) {
     return cards;
   }
   const threadId = String(surface.threadId);

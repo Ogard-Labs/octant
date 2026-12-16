@@ -17,6 +17,7 @@ import {
   DefaultTheme,
   NavigationContainer,
   StackActions,
+  type NavigationContainerRef,
   type ParamListBase,
   useFocusEffect,
   useIsFocused,
@@ -31,7 +32,7 @@ import type { PendingThreadLink } from "./mobileDeepLinkCaptureState";
 import type { Todo } from "@octant/contracts/todos";
 import { fonts, ScreenCanvas, space, typography, useTheme } from "../../design-system";
 import { useAppearance } from "../appearance/AppearanceContext";
-import { MOBILE_COPY, MOBILE_SCREEN_TITLES } from "../copy";
+import { MOBILE_COPY } from "../copy";
 import { OutboxProvider } from "../outbox/OutboxContext";
 import { CloneRepositoriesScreen } from "../hosts/CloneRepositoriesScreen";
 import { HostsScreen } from "../hosts/HostsScreen";
@@ -40,6 +41,7 @@ import { ThreadViewsContext, usePairedThreadViews } from "../inbox/useThreadView
 import { useFollowThreadList } from "../inbox/useFollowThreadList";
 import { reviewStep } from "../inbox/computerActivity";
 import { useActivityRows } from "../inbox/useActivityRows";
+import { ThreadSheetProvider } from "../inbox/thread/ThreadSheetProvider";
 import { ActivityScreen } from "../inbox/ActivityScreen";
 import { NotificationSnooze } from "../inbox/NotificationSnooze";
 import { ArchivedThreadsScreen } from "../inbox/ArchivedThreadsScreen";
@@ -61,9 +63,7 @@ import type {
 import { mobileLiveStatusPreferences } from "../notifications/liveStatusPreferences";
 import { threadEntryFocus } from "../notifications/threadEntryFocus";
 import { mobileNotificationPort } from "../notifications/mobileNotificationPort";
-import { mobilePushRegistrationBook } from "../notifications/mobilePushRegistrationBook";
 import { useLiveStatusSync } from "../notifications/useLiveStatusSync";
-import { usePhoneNotificationRotation } from "../notifications/usePhoneNotificationRotation";
 import { useMobileSession } from "../session/MobileSessionContext";
 import { ShareProvider, useMobileShare } from "../share/ShareContext";
 import { TodosScreen } from "../todos/TodosScreen";
@@ -86,7 +86,8 @@ import {
   showsInspectorColumn,
   sidebarOverlaysStage,
 } from "./columns";
-import { GoToAnything, type GoToAction } from "./GoToAnything";
+import { GoToAnything, GoToAnythingProvider, useOpenGoTo } from "./GoToAnything";
+import { PhoneContinuationNotice } from "./PhoneContinuationNotice";
 import {
   padFromPhone,
   padPagesOnScreen,
@@ -107,7 +108,7 @@ import { NativeKeyboardScope } from "../ui/NativeKeyboardScope";
 import { PadWorkbench } from "./PadWorkbench";
 import { createPlaceTabNavigator } from "./PlaceTabNavigator";
 import { PlaceColumns } from "./PlaceColumns";
-import { MOBILE_PLACES, shippedMobilePlaces, workbenchPlaces, type MobilePlaceId } from "./places";
+import { MOBILE_PLACES, shippedMobilePlaces, type MobilePlaceId } from "./places";
 import { OnWorkbenchStage } from "./stageBar";
 import {
   StageEmptyState,
@@ -141,6 +142,7 @@ const PadStage = createNativeStackNavigator<PadStageParams>();
 interface PadOpenThread {
   readonly row: MobileInboxRow;
   readonly focusTurnId?: string | undefined;
+  readonly focusDiff?: MobileStackParams["thread"]["focusDiff"];
   readonly focusNonce: number;
 }
 
@@ -197,6 +199,7 @@ function PadOpenThreadView(props: {
   return (
     <ThreadScreen
       focusNonce={focusNonce}
+      focusDiff={props.open.focusDiff}
       focusTurnId={focusTurnId}
       inspectorHost={props.inspectorHost}
       key={threadKey(row)}
@@ -391,6 +394,7 @@ function FirstRunRoute({ navigation }: ScreenProps<"threadsRoot">) {
 function ThreadsRoute(props: ScreenProps<"threadsRoot">) {
   const { navigation } = props;
   const shell = useShell();
+  const openGoTo = useOpenGoTo();
   const { hosts, hostsLoaded } = useMobileSession();
   if (inboxEmptyState({ hosts, hostsLoaded }) !== undefined) return <FirstRunRoute {...props} />;
   return (
@@ -403,8 +407,10 @@ function ThreadsRoute(props: ScreenProps<"threadsRoot">) {
           onOpenArchived={() => navigation.push("archived")}
           onOpenThread={openThread}
           onOpenTodos={() => navigation.push("todos")}
+          onQuickOpen={openGoTo}
           onSelectArrangement={shell.setArrangement}
           onSelectMode={shell.setMode}
+          searchFocusNonce={props.route.params?.focusSearch}
         />
       )}
       navigation={navigation}
@@ -478,9 +484,15 @@ function ArchivedRoute({ navigation }: ScreenProps<"archived">) {
   return <ArchivedThreadsScreen onOpenThread={(row) => navigation.push("thread", { row })} />;
 }
 
-function ActivityRoute({ navigation }: ScreenProps<"activity">) {
+function ActivityRoute({ navigation, route }: ScreenProps<"activity">) {
   return (
-    <ActivityScreen onOpenThread={(row, review) => navigation.push("thread", { row, review })} />
+    <ActivityScreen
+      key={route.params?.viewId}
+      viewId={route.params?.viewId}
+      onSelectView={(viewId) => navigation.setParams({ viewId })}
+      onOpenPullRequest={(params) => navigation.push("pullRequest", params)}
+      onOpenThread={(row, review) => navigation.push("thread", { row, review })}
+    />
   );
 }
 
@@ -509,10 +521,12 @@ function ThreadRoute({ navigation, route }: ScreenProps<"thread">) {
   return (
     <ThreadScreen
       key={`${row.hostId}:${row.mode}:${row.threadId}`}
+      focusDiff={route.params.focusDiff}
       focusTurnId={route.params.focusTurnId}
       decisionReview={
         review && step
           ? {
+              waiting: step.state === "Waiting",
               label: `${review.position + 1} of ${review.items.length} · ${step.state}`,
               action: step.next
                 ? step.state === "Waiting"
@@ -697,7 +711,9 @@ const styles = StyleSheet.create({
 function SyncedThreadsProvider({ children }: { readonly children: ReactNode }) {
   return (
     <MobileThreadsProvider>
-      <LiveStatusSyncBridge>{children}</LiveStatusSyncBridge>
+      <LiveStatusSyncBridge>
+        <GoToAnythingProvider>{children}</GoToAnythingProvider>
+      </LiveStatusSyncBridge>
     </MobileThreadsProvider>
   );
 }
@@ -716,6 +732,7 @@ function LiveStatusSyncBridge({ children }: { readonly children: ReactNode }) {
     hostsLoaded,
     health,
     rows,
+    widgetFocus: views.focus,
     projectName,
     transportForHost,
     permission: mobileNotificationPort,
@@ -826,7 +843,7 @@ function PadShell(props: {
   const [inspectorOpen, setInspectorOpen] = useState(false);
   const [inspectorNode, setInspectorNode] = useState<ReactNode>(null);
   const [pageActions, setPageActions] = useState<StagePageActions | undefined>();
-  const [goToOpen, setGoToOpen] = useState(false);
+  const openGoTo = useOpenGoTo();
 
   const inspectorHost = useMemo<ThreadInspectorHost | undefined>(
     () =>
@@ -922,66 +939,6 @@ function PadShell(props: {
     () => ({ ...stageBar, onCloseBeside: props.onCloseBeside }),
     [props.onCloseBeside, stageBar],
   );
-  const goToActions = useMemo<ReadonlyArray<GoToAction>>(
-    () => [
-      ...(newDisabled
-        ? []
-        : [
-            {
-              id: "new-thread",
-              label: MOBILE_COPY.newThread,
-              icon: "create-outline" as const,
-              onPress: openNewThread,
-            },
-          ]),
-      {
-        id: "activity",
-        label: MOBILE_SCREEN_TITLES.activity,
-        icon: "pulse-outline",
-        onPress: openActivity,
-      },
-      {
-        id: "overview",
-        label: MOBILE_COPY.overviewTitle,
-        icon: "home-outline",
-        onPress: () => selectPlace("home"),
-      },
-      ...workbenchPlaces().map((place) => ({
-        id: place.id,
-        label: place.label,
-        icon: place.icon,
-        onPress: () => selectPlace(place.id),
-      })),
-      {
-        id: "settings",
-        label: MOBILE_SCREEN_TITLES.settings,
-        icon: "settings-outline",
-        onPress: props.onOpenSettings,
-      },
-      {
-        id: "todos",
-        label: MOBILE_SCREEN_TITLES.todos,
-        icon: "checkbox-outline",
-        onPress: props.onOpenTodos,
-      },
-      {
-        id: "sidebar",
-        label: sidebarOpen ? MOBILE_COPY.toggleSidebarHide : MOBILE_COPY.toggleSidebarShow,
-        icon: "browsers-outline",
-        onPress: () => setSidebarOpen((open) => !open),
-      },
-    ],
-    [
-      newDisabled,
-      openActivity,
-      openNewThread,
-      props.onOpenSettings,
-      props.onOpenTodos,
-      selectPlace,
-      sidebarOpen,
-    ],
-  );
-
   const besideThread = besideFits ? props.besideThread : undefined;
   const { onOpenBeside } = props;
   const mainKey = props.openThread === undefined ? undefined : threadKey(props.openThread.row);
@@ -1025,7 +982,7 @@ function PadShell(props: {
       onNewThread={() => {
         if (!newDisabled) openNewThread();
       }}
-      onQuickOpen={() => setGoToOpen(true)}
+      onQuickOpen={openGoTo}
       onSearch={() => {
         setSidebarOpen(true);
         if (props.activePlace === "home") selectPlace("threads");
@@ -1048,7 +1005,7 @@ function PadShell(props: {
           onOpenTodos={props.onOpenTodos}
           onOpenActivity={openActivity}
           onOpenArchived={props.onOpenArchived}
-          onQuickOpen={() => setGoToOpen(true)}
+          onQuickOpen={openGoTo}
           onSelectArrangement={shell.setArrangement}
           onSelectMode={shell.setMode}
           onSelectPlace={selectPlace}
@@ -1071,10 +1028,14 @@ function PadShell(props: {
         />
       </OpenBesideContext.Provider>
       <GoToAnything
-        actions={goToActions}
-        onClose={() => setGoToOpen(false)}
-        onOpenThread={(row) => onOpenThread(row)}
-        visible={goToOpen}
+        onClearMode={() => shell.setMode("all")}
+        onNewThread={newDisabled ? undefined : openNewThread}
+        onOpenActivity={openActivity}
+        onOpenSettings={props.onOpenSettings}
+        onOpenThread={onOpenThread}
+        onOpenTodos={props.onOpenTodos}
+        onSelectPlace={selectPlace}
+        sidebar={{ open: sidebarOpen, toggle: stageBar.onToggleSidebar }}
       />
     </KeyboardShortcutsProvider>
   );
@@ -1149,7 +1110,16 @@ function PadShellInner(props: {
   );
 }
 
-function PlacesShell(props: { readonly onNavigatePlace: (place: MobilePlaceId) => void }) {
+function PlacesShell({
+  navigation,
+}: {
+  readonly navigation: NavigationContainerRef<ParamListBase>;
+}) {
+  const shell = useShell();
+  const openGoTo = useOpenGoTo();
+  const searchRequests = useRef(0);
+  const selectRoot = (place: MobilePlaceId) =>
+    navigation.navigate(place, { screen: `${place}Root`, pop: true });
   const { openNewThread, accessReason } = useNewThread();
   const { hosts } = useMobileSession();
   const newDisabled = accessReason !== undefined || hosts.length === 0;
@@ -1158,10 +1128,31 @@ function PlacesShell(props: { readonly onNavigatePlace: (place: MobilePlaceId) =
       onNewThread={() => {
         if (!newDisabled) openNewThread();
       }}
-      onSearch={() => props.onNavigatePlace("threads")}
-      onSelectPlace={(place) => props.onNavigatePlace(phonePlace(place))}
+      onQuickOpen={openGoTo}
+      onSearch={() => {
+        searchRequests.current += 1;
+        navigation.navigate("threads", {
+          screen: "threadsRoot",
+          pop: true,
+          params: { focusSearch: searchRequests.current },
+        });
+      }}
+      onSelectPlace={(place) => navigation.navigate(phonePlace(place))}
     >
       <PlacesShellInner newDisabled={newDisabled} onNew={openNewThread} />
+      <GoToAnything
+        onClearMode={() => shell.setMode("all")}
+        onNewThread={newDisabled ? undefined : openNewThread}
+        onOpenActivity={() =>
+          navigation.navigate("threads", { screen: "activity", initial: false })
+        }
+        onOpenSettings={() => selectRoot("settings")}
+        onOpenThread={(row) =>
+          navigation.navigate("threads", { screen: "thread", initial: false, params: { row } })
+        }
+        onOpenTodos={() => navigation.navigate("threads", { screen: "todos", initial: false })}
+        onSelectPlace={selectRoot}
+      />
     </KeyboardShortcutsProvider>
   );
 }
@@ -1268,13 +1259,17 @@ export function RootNavigator(props: RootNavigatorProps) {
     [popStageToRoot],
   );
   const openPadThread = useCallback(
-    (row: MobileInboxRow, focusTurnId?: string) => {
+    (
+      row: MobileInboxRow,
+      focusTurnId?: string,
+      focusDiff?: MobileStackParams["thread"]["focusDiff"],
+    ) => {
       padThreadNonce.current += 1;
       // The thread beside, opened again, moves over to be the main one.
       setPadBeside((beside) =>
         beside !== undefined && threadKey(beside.row) === threadKey(row) ? undefined : beside,
       );
-      setPadThread({ row, focusTurnId, focusNonce: padThreadNonce.current });
+      setPadThread({ row, focusTurnId, focusDiff, focusNonce: padThreadNonce.current });
       setPadPlace((current) => (current === "inbox" ? "inbox" : "threads"));
       popStageToRoot();
     },
@@ -1347,6 +1342,7 @@ export function RootNavigator(props: RootNavigatorProps) {
         setPadThread({
           row: carriedRow,
           focusTurnId: pad.thread.focusTurnId,
+          focusDiff: pad.thread.focusDiff,
           focusNonce: padThreadNonce.current,
         });
       } else {
@@ -1415,8 +1411,8 @@ export function RootNavigator(props: RootNavigatorProps) {
     hosts,
     hostsLoaded,
     hostsError,
+    health,
     transport,
-    transportForHost,
     transports,
   } = useMobileSession();
   const previousTodoHostId = useRef(transport?.hostId);
@@ -1458,14 +1454,6 @@ export function RootNavigator(props: RootNavigatorProps) {
     },
     [],
   );
-  usePhoneNotificationRotation({
-    enabled: environment.kind === "live",
-    book: mobilePushRegistrationBook(),
-    permission: mobileNotificationPort,
-    transportForHost,
-    transports,
-  });
-
   const {
     pendingDeepLinkRow,
     pendingComputersLink,
@@ -1553,6 +1541,14 @@ export function RootNavigator(props: RootNavigatorProps) {
     if (pendingQuickAction === "inbox") {
       if (wide) selectPadPlace("inbox");
       else navigation.navigate("inbox");
+    } else if (typeof pendingQuickAction === "object") {
+      if (wide) openPadSubpage("activity", pendingQuickAction);
+      else
+        navigation.navigate("threads", {
+          screen: "activity",
+          params: pendingQuickAction,
+          initial: false,
+        });
     } else if (pendingQuickAction === "activity") {
       if (wide) openPadSubpage("activity");
       else navigation.navigate("threads", { screen: "activity", initial: false });
@@ -1626,6 +1622,35 @@ export function RootNavigator(props: RootNavigatorProps) {
           <LinkNotice onDismiss={() => setLinkNotice(undefined)} text={linkNotice} />
         </SafeAreaView>
       )}
+      {ready &&
+        hostsLoaded &&
+        !hostsError &&
+        environment.kind === "live" &&
+        transports.map((connection) => {
+          const computer = hosts.find((host) => host.hostId === connection.hostId);
+          if (
+            !computer ||
+            !health.some((item) => item.hostId === connection.hostId && item.kind === "ready")
+          )
+            return null;
+          return (
+            <PhoneContinuationNotice
+              key={connection.hostId}
+              transport={connection}
+              computer={computer.label}
+              onUnavailable={() =>
+                setLinkNotice("This location is no longer available. Try again from your computer.")
+              }
+              onOpen={(params) => {
+                if (wide) openPadThread(params.row, params.focusTurnId, params.focusDiff);
+                else if (navigation.isReady())
+                  navigation.navigate("threads", {
+                    state: { routes: [{ name: "threadsRoot" }, { name: "thread", params }] },
+                  });
+              }}
+            />
+          );
+        })}
       <ShellContext.Provider value={shell}>
         <SyncedThreadsProvider>
           <UsageWidgetSyncBridge />
@@ -1687,46 +1712,44 @@ export function RootNavigator(props: RootNavigatorProps) {
                 quickActionNewChatKey={quickActionNewChatKey}
                 todoStart={todoStart}
               >
-                <NavigationContainer
-                  key={wide ? "pad" : "phone"}
-                  onReady={() => setReadyLayout(wide ? "pad" : "phone")}
-                  onStateChange={(state) => {
-                    // Settings' own pages (Usage, a computer) keep its button chosen.
-                    setPadSettingsOpen(
-                      wide && (state?.routes.some((route) => route.name === "settings") ?? false),
-                    );
-                    if (wide) padPages.current = padPagesOnScreen(state);
-                    else phoneStack.current = phoneStackOnScreen(state);
-                  }}
-                  ref={navigation}
-                  theme={theme}
-                >
-                  {wide ? (
-                    <PadShell
-                      activePlace={padPlace}
-                      besideThread={padBeside}
-                      onCloseBeside={closePadBeside}
-                      onOpenBeside={openPadBeside}
-                      onOpenPullRequest={openPadPullRequest}
-                      onOpenSettings={() => openPadSubpage("settings", {})}
-                      onOpenThread={openPadThread}
-                      onOpenTodos={() => openPadSubpage("todos")}
-                      onOpenActivity={() => openPadSubpage("activity")}
-                      onOpenArchived={() => openPadSubpage("archived")}
-                      onSelectPlace={selectPadPlace}
-                      openPullRequest={padPullRequest}
-                      openThread={padThread}
-                      settingsOpen={padSettingsOpen}
-                      width={width}
-                    />
-                  ) : (
-                    <PlacesShell
-                      onNavigatePlace={(place) => {
-                        if (navigation.isReady()) navigation.navigate(place);
-                      }}
-                    />
-                  )}
-                </NavigationContainer>
+                <ThreadSheetProvider wide={wide}>
+                  <NavigationContainer
+                    key={wide ? "pad" : "phone"}
+                    onReady={() => setReadyLayout(wide ? "pad" : "phone")}
+                    onStateChange={(state) => {
+                      // Settings' own pages (Usage, a computer) keep its button chosen.
+                      setPadSettingsOpen(
+                        wide && (state?.routes.some((route) => route.name === "settings") ?? false),
+                      );
+                      if (wide) padPages.current = padPagesOnScreen(state);
+                      else phoneStack.current = phoneStackOnScreen(state);
+                    }}
+                    ref={navigation}
+                    theme={theme}
+                  >
+                    {wide ? (
+                      <PadShell
+                        activePlace={padPlace}
+                        besideThread={padBeside}
+                        onCloseBeside={closePadBeside}
+                        onOpenBeside={openPadBeside}
+                        onOpenPullRequest={openPadPullRequest}
+                        onOpenSettings={() => openPadSubpage("settings", {})}
+                        onOpenThread={openPadThread}
+                        onOpenTodos={() => openPadSubpage("todos")}
+                        onOpenActivity={() => openPadSubpage("activity")}
+                        onOpenArchived={() => openPadSubpage("archived")}
+                        onSelectPlace={selectPadPlace}
+                        openPullRequest={padPullRequest}
+                        openThread={padThread}
+                        settingsOpen={padSettingsOpen}
+                        width={width}
+                      />
+                    ) : (
+                      <PlacesShell navigation={navigation} />
+                    )}
+                  </NavigationContainer>
+                </ThreadSheetProvider>
               </NewThreadProvider>
             </ShareProvider>
           </OutboxProvider>

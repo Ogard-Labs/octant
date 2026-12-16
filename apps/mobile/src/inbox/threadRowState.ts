@@ -2,7 +2,15 @@ import type { MobileInboxRow, MobileRowPullRequests } from "@octant/client-runti
 import { settledCauseText } from "@octant/domain/thread-completion-policy";
 import { PULL_REQUEST_PRESENTATION } from "@octant/theme/status-presentation";
 import { MOBILE_COPY } from "../copy";
-import { lifecycleNeedsPerson } from "./inboxWorkPresentation";
+/**
+ * A Code thread whose own lifecycle the host records as `waiting` or
+ * `interrupted` needs the person, as the desktop's sidebar counts it
+ * (`attention`). These are the host's lifecycle values, matched whole: the
+ * text of a status is never searched for words like "fail" or "error".
+ */
+export function lifecycleNeedsPerson(status: string): boolean {
+  return status === "waiting" || status === "interrupted";
+}
 
 /**
  * What a row says about its thread. A wait on the person (`input`, `asking`)

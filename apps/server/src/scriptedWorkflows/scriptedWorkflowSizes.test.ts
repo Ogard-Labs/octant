@@ -29,13 +29,22 @@ import {
   SCRIPTED_WORKFLOW_ROUTE_ANSWER_BYTES,
 } from "@octant/contracts/scripted-workflow-routes";
 import { Schema } from "effect";
+import {
+  MAX_WORKFLOWS_TOOL_ANSWER_BYTES,
+  WORKFLOWS_TOOL_NAME,
+} from "@octant/plugin-host/platform-tools";
 import { afterEach, describe, expect, it } from "vitest";
 import type { WindowId } from "@octant/contracts";
 import { EventRegistry } from "../persistence/eventRegistry";
 import { WindowAuthorityStore } from "../windowAuthorityStore";
 import { PROJECT_ID, ScriptedTestHarness } from "./scriptedTestScript.test-support";
 import { createScriptedWorkflowRouteHandler } from "./scriptedWorkflowRoutes";
-import { ScriptedWorkflowService } from "./scriptedWorkflowService";
+import {
+  ScriptedWorkflowService,
+  type ScriptedWorkflowServiceOptions,
+} from "./scriptedWorkflowService";
+import type { ScriptedWorkflowDiscovery } from "./scriptedWorkflowDefinitions";
+import { createScriptedWorkflowTools, scriptedWorkflowToolRefusal } from "./scriptedWorkflowTools";
 import { registerScriptedWorkflowEvents } from "./scriptedWorkflowEventStore";
 import {
   SCRIPTED_WORKFLOW_IPC_FRAME_BYTES,
@@ -678,6 +687,7 @@ describe("the largest route answers", () => {
           },
         }),
         validate: async () => ({ status: "refused", reason: "no-folder" }),
+        check: async () => ({ status: "refused", reason: "no-folder" }),
         enable: async () => ({ status: "refused", reason: "no-folder" }),
         disable: async () => ({ status: "refused", reason: "not-found" }),
         currentDigest: async () => ({ status: "file-missing" }),
@@ -823,3 +833,314 @@ describe("the largest route answers", () => {
     });
   });
 });
+
+describe("the largest workflows tool answers", () => {
+  const harnesses: ScriptedTestHarness[] = [];
+  afterEach(() => {
+    for (const h of harnesses.splice(0)) h.close();
+  });
+  const THREAD_ID = "a1000000-0000-4000-8000-000000000001";
+
+  type Check = Awaited<ReturnType<ScriptedWorkflowServiceOptions["definitions"]["check"]>>;
+
+  /** The tool as a provider calls it: the platform plugin over the server port and a real service. */
+  function toolRig(
+    options: {
+      readonly discovered?: ScriptedWorkflowDiscovery;
+      readonly check?: Check;
+      readonly logLines?: () => ReadonlyArray<string>;
+    } = {},
+  ) {
+    const h = new ScriptedTestHarness();
+    harnesses.push(h);
+    const service = new ScriptedWorkflowService({
+      store: h.store,
+      driver: h.driver,
+      definitions: {
+        discover: async () => options.discovered ?? { status: "discovered", workflows: [] },
+        check: async () => options.check ?? { status: "refused", reason: "file-missing" },
+        currentDigest: async () => ({ status: "read", digest: DIGEST }),
+        review: async () => ({ status: "no-folder" }),
+        validate: async () => ({ status: "refused", reason: "no-folder" }),
+        enable: async () => ({ status: "refused", reason: "no-folder" }),
+        disable: async () => ({ status: "refused", reason: "not-found" }),
+      },
+      facts: {
+        hostId: () => "host-1",
+        readProject: () => undefined,
+        readProviderInstance: () => undefined,
+        offeredModelIds: () => undefined,
+        readThread: () => undefined,
+      },
+      windowHoldsProject: () => true,
+      switchedOn: () => true,
+      ...(options.logLines === undefined ? {} : { logLines: options.logLines }),
+    });
+    const tools = createScriptedWorkflowTools({
+      source: { service, switchedOn: () => true, platformSupported: () => true },
+      turn: {
+        hostRun: false,
+        caller: {
+          threadId: THREAD_ID,
+          projectId: PROJECT_ID,
+          liveLevel: () => "full-access",
+          inPlan: () => false,
+          fullAccess: () => true,
+          strict: () => false,
+          threadExists: () => true,
+          allowed: () => true,
+        },
+      },
+      context: {
+        mode: "code",
+        inPlan: () => false,
+        fullAccess: () => true,
+        strict: () => false,
+        allowed: () => true,
+      },
+      threadId: THREAD_ID,
+      recordExternalContentIngestion: () => ({
+        kind: "recorded",
+        taint: { externalContentIngested: true, ingestedSources: [] },
+      }),
+      uuid: () => crypto.randomUUID(),
+    });
+    /** One call; the bytes are those of the whole encoded answer the provider receives. */
+    const call = async (input: Record<string, unknown>) => {
+      const outcome = await tools.execute({
+        name: WORKFLOWS_TOOL_NAME,
+        inputJson: JSON.stringify(input),
+      });
+      const encoded = JSON.stringify(outcome.result);
+      expect(encoded).not.toContain("answer-too-large");
+      const bytes = new TextEncoder().encode(encoded).byteLength;
+      expect(bytes).toBeLessThanOrEqual(MAX_WORKFLOWS_TOOL_ANSWER_BYTES);
+      const result: Record<string, unknown> = JSON.parse(encoded);
+      return { result, isError: outcome.isError === true, bytes };
+    };
+    return { h, call };
+  }
+
+  const name63 = (index: number) => `${String(index).padStart(2, "0")}${"n".repeat(61)}`;
+  const array = (value: unknown): ReadonlyArray<Record<string, unknown>> =>
+    Array.isArray(value) ? value : [];
+
+  /** Every page of a list or runs call, following `next`. */
+  async function pages(
+    call: ReturnType<typeof toolRig>["call"],
+    operation: "list" | "runs",
+    key: "workflows" | "runs",
+  ) {
+    const all: Array<Record<string, unknown>> = [];
+    const sizes: number[] = [];
+    let cursor: string | undefined;
+    do {
+      const page = await call({ operation, ...(cursor === undefined ? {} : { cursor }) });
+      expect(page.isError).toBe(false);
+      all.push(...array(page.result[key]));
+      sizes.push(page.bytes);
+      cursor = typeof page.result["next"] === "string" ? page.result["next"] : undefined;
+    } while (cursor !== undefined);
+    return { all, sizes };
+  }
+
+  /** Every page of a step or result read, concatenated. */
+  async function paged(call: ReturnType<typeof toolRig>["call"], input: Record<string, unknown>) {
+    let text = "";
+    let offset = 0;
+    let count = 0;
+    let length = -1;
+    for (;;) {
+      const page = await call({ ...input, offset });
+      expect(page.isError).toBe(false);
+      expect(page.result["offset"]).toBe(offset);
+      text += String(page.result["text"]);
+      length = Number(page.result["length"]);
+      count += 1;
+      if (typeof page.result["nextOffset"] !== "number") break;
+      offset = page.result["nextOffset"];
+    }
+    expect(text.length).toBe(length);
+    return { text, count };
+  }
+
+  it("keeps a definitions page of 63-character names with every file status within 32 KiB", async () => {
+    const statuses = ["present", "missing", "link", "too-large", "unreadable", "invalid-text"];
+    const names = Array.from({ length: 45 }, (_, index) => name63(index));
+    const workflows: Array<
+      Extract<ScriptedWorkflowDiscovery, { status: "discovered" }>["workflows"][number]
+    > = [];
+    names.forEach((name, index) => {
+      const status = statuses[index % statuses.length];
+      if (status === "present") {
+        workflows.push({
+          name,
+          status: "read",
+          digest: DIGEST,
+          bytes: 10,
+          state: "changed-since-review",
+        });
+      } else if (status === "link" || status === "too-large") workflows.push({ name, status });
+      else if (status === "unreadable" || status === "invalid-text") {
+        workflows.push({ name, status });
+      }
+    });
+    const discovered: ScriptedWorkflowDiscovery = { status: "discovered", workflows };
+    const { h, call } = toolRig({ discovered });
+    for (const name of names) h.enable(name, "full-access");
+
+    const { all, sizes } = await pages(call, "list", "workflows");
+
+    expect(all).toHaveLength(45);
+    expect(new Set(all.map((item) => item["file"]))).toEqual(
+      new Set(["present", "missing", "link", "too-large", "unreadable", "invalid-text"]),
+    );
+    expect(sizes.length).toBeGreaterThan(1);
+  });
+
+  it("keeps a runs page of the longest workflow names and pause reasons within 32 KiB", async () => {
+    const { h, call } = toolRig();
+    for (let index = 0; index < 45; index += 1) {
+      const runId = await h.start(h.enable(name63(index), "full-access"), `start-${index}`);
+      h.store.appendRun(h.run(runId), [
+        {
+          name: "paused",
+          payload: {
+            reason: "continuation-superseded",
+            message: "The continuation was superseded.",
+          },
+        },
+      ]);
+    }
+
+    const { all, sizes } = await pages(call, "runs", "runs");
+
+    expect(all).toHaveLength(45);
+    expect(all.every((run) => asPause(run) === "continuation-superseded")).toBe(true);
+    expect(sizes.length).toBeGreaterThan(1);
+  });
+
+  it("keeps a run with an escape-heavy label, twenty long step names, an open wait and a full log within 32 KiB", async () => {
+    const { h, call } = toolRig({
+      logLines: () => Array.from({ length: 100 }, () => worstText(256)),
+    });
+    const runId = await h.start(h.enable(name63(0), "full-access"), "start-big");
+    const activationId = h.host.activations.current(runId);
+    if (activationId === undefined) throw new Error("the run has no activation");
+    h.driver.label(runId, activationId, {
+      title: worstText(MAX_SCRIPTED_WORKFLOW_TITLE_BYTES),
+      subject: `https://example.test/${"\u0001".repeat(300)}`,
+      tags: Array.from({ length: MAX_SCRIPTED_WORKFLOW_TAGS }, () =>
+        worstText(MAX_SCRIPTED_WORKFLOW_TAG_BYTES),
+      ),
+    });
+    const script = h.script(runId);
+    for (let seq = 1; seq <= 25; seq += 1) {
+      script.step(`${String(seq).padStart(3, "0")}${"s".repeat(125)}`, seq, null);
+    }
+    script.wait("w".repeat(128), { signal: true, timeout: "30 days" });
+    await h.settle(runId);
+
+    const first = await call({ operation: "run", runId });
+    expect(first.isError).toBe(false);
+    expect(array(first.result["steps"])).toHaveLength(20);
+    expect(array(first.result["waits"])).toHaveLength(1);
+    expect(array(first.result["log"]).length).toBeGreaterThan(0);
+    expect(first.result["run"]).toMatchObject({
+      label: { title: expect.any(String), subject: expect.any(String), tags: expect.any(Array) },
+    });
+    expect(first.result).not.toHaveProperty("run.definitionId");
+    const next = first.result["next"];
+    if (typeof next !== "string") throw new Error("the steps did not continue");
+    const last = await call({ operation: "run", runId, cursor: next });
+    expect(last.isError).toBe(false);
+    expect(array(last.result["waits"])).toHaveLength(1);
+  });
+
+  it("keeps a 64 KiB step value and run result of escape-heavy and non-ASCII text within 32 KiB a page and reassembles them", async () => {
+    const { h, call } = toolRig();
+    const value = json(MAX_SCRIPTED_WORKFLOW_VALUE_BYTES - 64);
+    const runId = await h.start(h.enable("pages", "full-access"), "start-pages");
+    const script = h.script(runId);
+    script.step("big", value, null);
+    script.finish(value);
+    await h.settle(runId);
+
+    const step = await paged(call, { operation: "step", runId, seq: 1 });
+    const result = await paged(call, { operation: "result", runId });
+
+    expect(step.count).toBeGreaterThan(1);
+    expect(result.count).toBeGreaterThan(1);
+    expect(JSON.parse(step.text)).toMatchObject({ outcome: "done", value });
+    expect(JSON.parse(result.text)).toMatchObject({ outcome: "completed", value });
+  });
+
+  it("keeps a validate answer with a 2 KiB escape-heavy diagnostic within 32 KiB", async () => {
+    const message = worstText(2 * KIB);
+    const { call } = toolRig({ check: { status: "refused", reason: "invalid", message } });
+
+    const answer = await call({ operation: "validate", file: "triage" });
+
+    expect(answer.result).toMatchObject({ valid: false, reason: "invalid", message });
+  });
+
+  it("keeps every refusal name within 32 KiB", () => {
+    const names = [
+      "host-scope",
+      "workflows-off",
+      "unsupported-platform",
+      "runtime-unavailable",
+      "plan-mode-read-only",
+      "not-enabled",
+      "level-exceeds-thread",
+      "revoked",
+      "revision-changed",
+      "needs-review",
+      "wait-not-open",
+      "from-workflow-step",
+      "key-reused",
+      "signal-id-reused",
+      "thread-gone",
+      "not-held",
+      "not-found",
+      "not-owned-by-thread",
+      "run-ended",
+      "bad-cursor",
+      "bad-offset",
+      "no-value",
+      "invalid-key",
+      "invalid-input",
+      "invalid-value",
+      "invalid-signal-id",
+      "value-too-large",
+      "secret-in-key",
+      "secret-in-control-value",
+      "confirmation-declined",
+      "confirmation-unavailable",
+      "file-missing",
+      "file-unreadable",
+      "unauthorized",
+      "conflict",
+      "erasing",
+      "project-unavailable",
+      "folder-link",
+      "folder-unreadable",
+      "answer-too-large",
+    ];
+    for (const name of names) {
+      const refusal = scriptedWorkflowToolRefusal(name);
+      expect(refusal.error).toBe(name);
+      expect(refusal.message.length).toBeGreaterThan(0);
+      expect(scriptedWorkflowJsonBytes(refusal)).toBeLessThanOrEqual(
+        MAX_WORKFLOWS_TOOL_ANSWER_BYTES,
+      );
+    }
+  });
+});
+
+function asPause(run: Record<string, unknown>): unknown {
+  const pause = run["pause"];
+  return typeof pause === "object" && pause !== null && "reason" in pause
+    ? pause.reason
+    : undefined;
+}

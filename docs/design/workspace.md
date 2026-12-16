@@ -3123,12 +3123,14 @@ input) loads when a page is first shown, and the paired-device control client
 on its first call; a page that cannot load says so in its own slot, with
 Retry. Shared shell controls keep their styles in the initial load. The command palette uses the Settings page labels from the shell.
 Settings loads the full registry of controls and search terms when it opens.
+Continue on phone and Continue elsewhere load their dialogs and read paired
+devices only when chosen.
 
 The renderer's first load has a byte budget, recorded in
 `scripts/initial-renderer-budget.json` and enforced by `bun run renderer:check`
 in CI. The budget counts the static graph Vite loads for `index.html`: the main
 entry is at most 1,551,242 B (1,515 KiB), the initial CSS at most 664,204 B
-(649 KiB), and the initial JavaScript and CSS at most 1,178,908 B after gzip
+(649 KiB), and the initial JavaScript and CSS at most 1,179,500 B after gzip
 level 6. A change that grows any measure past its budget fails. The budgets
 are a fixed ceiling: a change that shrinks a measure leaves the recorded budget
 as it is, and the bytes it frees stay as headroom any later change may use

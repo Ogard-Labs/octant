@@ -135,6 +135,19 @@ it("leaves room above the keys for a long draft, keeps Queue and Stop separate a
   expect(all("mobile-composer-show-queue")).toHaveLength(0);
 });
 
+it("explains why a model is unavailable until the picker can open", async () => {
+  const threadModel = { modelLabel: "Balanced", fullLabel: "Personal — Balanced" };
+  const showReason = async () =>
+    act(async () =>
+      host.querySelector<HTMLElement>('[data-testid="mobile-composer-thread-model"]')?.click(),
+    );
+  await draw({ threadModel, modelUnavailable: "Wait for this turn to finish." });
+  await showReason();
+  expect(host.textContent).toContain("Wait for this turn to finish.");
+  await draw({ threadModel, onPressThreadModel: vi.fn() });
+  expect(host.textContent).not.toContain("Wait for this turn to finish.");
+});
+
 it("keeps the last command reachable above the keyboard and inserts it without sending", async () => {
   const onChangeText = vi.fn();
   const onSubmit = vi.fn();

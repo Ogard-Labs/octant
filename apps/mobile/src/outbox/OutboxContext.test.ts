@@ -93,6 +93,29 @@ beforeEach(() => {
 afterEach(() => act(() => root.unmount()));
 
 describe("a message written while its computer is out of reach", () => {
+  it("keeps the phone queue visible across computers without mixing a replacement computer into a thread", async () => {
+    held.kept = JSON.stringify({
+      messages: [message({ attempted: true }), message({ id: "other", hostId: "laptop" })],
+    });
+    const hosts = [
+      { hostId: "studio", ...pairing },
+      { hostId: "laptop", ...pairing },
+    ];
+    await render("unavailable", { hosts });
+    expect(outbox.messages.map((entry) => entry.id)).toEqual([id, "other"]);
+    expect(waiting()).toEqual([id]);
+    const first = outbox.messages[0];
+    if (!first) throw new Error("No message to check.");
+    await act(async () => outbox.tryAgain(first));
+    expect(outbox.messages[0]).toBe(first);
+    await render("unavailable", {
+      hosts: [{ hostId: "studio", ...pairing, hostKeyFingerprint: "another" }],
+    });
+    expect(waiting()).toEqual([]);
+    expect(outbox.messages).toEqual([first]);
+    expect(sent).toEqual([]);
+  });
+
   it("waits, and is sent once when the computer is ready", async () => {
     await render("unavailable");
     act(() => void outbox.keep(message()));

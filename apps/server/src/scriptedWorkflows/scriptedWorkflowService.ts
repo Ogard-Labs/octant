@@ -36,6 +36,7 @@ import {
 } from "./scriptedWorkflowAuthorityFacts";
 import {
   commandIdRefusal,
+  type ScriptedWorkflowCheck,
   type ScriptedWorkflowDefinitions,
   type ScriptedWorkflowDisableOutcome,
   type ScriptedWorkflowDiscovery,
@@ -291,7 +292,7 @@ export interface ScriptedWorkflowServiceOptions {
   >;
   readonly definitions: Pick<
     ScriptedWorkflowDefinitions,
-    "discover" | "review" | "validate" | "enable" | "disable" | "currentDigest"
+    "discover" | "review" | "validate" | "check" | "enable" | "disable" | "currentDigest"
   >;
   /** The sources the facts are read from; its device reader answers every live principal check. */
   readonly facts: ScriptedWorkflowAuthorityFactSources;
@@ -409,12 +410,27 @@ export type ScriptedWorkflowAgentCancelResult =
       readonly reason: "not-found" | "ended" | "conflict" | "not-owned" | ScriptedWorkflowRefusal;
     };
 
+/**
+ * What bounds an agent's read: the encoded bytes of an answer, the items of a
+ * page and the log's share of a run answer. A person's read has the route's.
+ */
+export interface ScriptedWorkflowReadBounds {
+  readonly answerBytes: number;
+  readonly pageItems: number;
+  readonly logBytes: number;
+}
+
 /** Who is reading: the person, or an agent confined to its own Project. */
 export type ScriptedWorkflowReader =
   | { readonly kind: "person"; readonly principal: ClientPrincipal }
-  | { readonly kind: "agent"; readonly caller: ScriptedWorkflowAgentCaller };
+  | {
+      readonly kind: "agent";
+      readonly caller: ScriptedWorkflowAgentCaller;
+      readonly bounds?: ScriptedWorkflowReadBounds;
+    };
 
-type ReadRefusal = {
+/** A read that was refused, and why. */
+export type ScriptedWorkflowReadRefusal = {
   readonly status: "refused";
   readonly reason: ScriptedWorkflowRefusal | "not-found" | "bad-cursor" | "not-permitted";
 };
@@ -453,7 +469,7 @@ export type ScriptedWorkflowDefinitionsRead =
   | ({ readonly status: "page" } & ScriptedWorkflowPage<ScriptedWorkflowDefinitionSummary>)
   | { readonly status: Exclude<ScriptedWorkflowDiscovery["status"], "discovered"> }
   | ScriptedWorkflowItemTooLarge
-  | ReadRefusal;
+  | ScriptedWorkflowReadRefusal;
 
 export interface ScriptedWorkflowRunSummary {
   readonly runId: string;
@@ -495,7 +511,7 @@ export interface ScriptedWorkflowRunSummary {
 export type ScriptedWorkflowRunsRead =
   | ({ readonly status: "page" } & ScriptedWorkflowPage<ScriptedWorkflowRunSummary>)
   | ScriptedWorkflowItemTooLarge
-  | ReadRefusal;
+  | ScriptedWorkflowReadRefusal;
 
 export interface ScriptedWorkflowStepSummary {
   readonly seq: number;
@@ -525,12 +541,30 @@ export type ScriptedWorkflowRunRead =
       readonly log: ReadonlyArray<string>;
     }
   | ScriptedWorkflowItemTooLarge
-  | ReadRefusal;
+  | ScriptedWorkflowReadRefusal;
+
+/** A step's settled value as canonical JSON text, never naming who answered. */
+export type ScriptedWorkflowStepValueRead =
+  | {
+      readonly status: "found";
+      readonly seq: number;
+      readonly name: string;
+      readonly kind: string;
+      readonly text: string;
+    }
+  | { readonly status: "no-value"; readonly reason: "not-settled" }
+  | ScriptedWorkflowReadRefusal;
+
+/** A run's result as canonical JSON text. */
+export type ScriptedWorkflowRunResultRead =
+  | { readonly status: "found"; readonly outcome: string; readonly text: string }
+  | { readonly status: "no-value"; readonly reason: "not-ended" }
+  | ScriptedWorkflowReadRefusal;
 
 export type ScriptedWorkflowStepRead =
   | { readonly status: "found"; readonly step: ScriptedWorkflowFoldedStep }
   | ScriptedWorkflowItemTooLarge
-  | ReadRefusal;
+  | ScriptedWorkflowReadRefusal;
 
 export type ScriptedWorkflowDefinitionRead =
   | {
@@ -546,7 +580,7 @@ export type ScriptedWorkflowDefinitionRead =
       };
     }
   | { readonly status: "unavailable"; readonly reason: ScriptedWorkflowReview["status"] }
-  | ReadRefusal;
+  | ScriptedWorkflowReadRefusal;
 
 export type ScriptedWorkflowRevisionRead =
   | {
@@ -577,7 +611,7 @@ export type ScriptedWorkflowRevisionRead =
       };
       readonly definitionActive: boolean;
     }
-  | ReadRefusal;
+  | ScriptedWorkflowReadRefusal;
 
 // ---------------------------------------------------------------------------
 
@@ -654,7 +688,26 @@ export class ScriptedWorkflowService {
     return undefined;
   }
 
-  #readGate(reader: ScriptedWorkflowReader, projectId: string): ReadRefusal | undefined {
+  /** The bounds a read answers within: the agent's own, or the route's. */
+  #bounds(reader: ScriptedWorkflowReader, pageItems: number): ScriptedWorkflowReadBounds {
+    return reader.kind === "agent" && reader.bounds !== undefined
+      ? reader.bounds
+      : { answerBytes: this.#answerBytes, pageItems, logBytes: LOG_SECTION_BYTES };
+  }
+
+  /**
+   * A run of another Project is not found from an agent: `not-held` would
+   * confirm that it exists. Asked before the gate, which keeps `thread-gone`
+   * and `not-held` for the caller's own scope.
+   */
+  #inOtherProject(reader: ScriptedWorkflowReader, run: ScriptedWorkflowFoldedRun): boolean {
+    return reader.kind === "agent" && String(run.started.projectId) !== reader.caller.projectId;
+  }
+
+  #readGate(
+    reader: ScriptedWorkflowReader,
+    projectId: string,
+  ): ScriptedWorkflowReadRefusal | undefined {
     if (reader.kind === "person") {
       const person = this.#person(reader.principal, projectId);
       return "refusal" in person ? { status: "refused", reason: person.refusal } : undefined;
@@ -678,7 +731,7 @@ export class ScriptedWorkflowService {
       readonly name: string;
       readonly choices: ScriptedWorkflowEnableChoices;
     },
-  ): Promise<ScriptedWorkflowValidation | ReadRefusal> {
+  ): Promise<ScriptedWorkflowValidation | ScriptedWorkflowReadRefusal> {
     const refusal = this.#readGate(reader, request.projectId);
     if (refusal !== undefined) return Promise.resolve(refusal);
     return this.#options.definitions.validate({
@@ -701,7 +754,7 @@ export class ScriptedWorkflowService {
       readonly choices: ScriptedWorkflowEnableChoices;
       readonly commandId: string;
     },
-  ): Promise<ScriptedWorkflowEnableOutcome | ReadRefusal> {
+  ): Promise<ScriptedWorkflowEnableOutcome | ScriptedWorkflowReadRefusal> {
     const person = this.#person(principal, request.projectId);
     if ("refusal" in person) return { status: "refused", reason: person.refusal };
     return this.#options.definitions.enable({
@@ -716,7 +769,7 @@ export class ScriptedWorkflowService {
   async disable(
     principal: ClientPrincipal,
     request: { readonly projectId: string; readonly name: string; readonly commandId: string },
-  ): Promise<ScriptedWorkflowDisableOutcome | ReadRefusal> {
+  ): Promise<ScriptedWorkflowDisableOutcome | ScriptedWorkflowReadRefusal> {
     const person = this.#person(principal, request.projectId);
     if ("refusal" in person) return { status: "refused", reason: person.refusal };
     return this.#options.definitions.disable({
@@ -945,10 +998,25 @@ export class ScriptedWorkflowService {
     return { revisionId: String(enabled.revisionId), level: enabled.snapshot.level };
   }
 
+  /**
+   * Checks a file's shape for an agent: call sites, declared models and
+   * whether it declares an input and an output. It needs no model choices and
+   * answers neither source nor digests.
+   */
+  agentValidate(
+    caller: ScriptedWorkflowAgentCaller,
+    request: { readonly name: string },
+  ): Promise<ScriptedWorkflowCheck | ScriptedWorkflowReadRefusal> {
+    const refusal = this.#readGate({ kind: "agent", caller }, caller.projectId);
+    if (refusal !== undefined) return Promise.resolve(refusal);
+    return this.#options.definitions.check(caller.projectId, request.name);
+  }
+
   /** Stops a run the thread owns. Not in Plan; no ask, because it only stops work. */
   agentCancel(
     caller: ScriptedWorkflowAgentCaller,
     runId: string,
+    reason?: string,
   ): ScriptedWorkflowAgentCancelResult {
     const gate = this.#agentWriteGate(caller, { plan: true });
     if (gate !== undefined) return { status: "refused", reason: gate };
@@ -962,7 +1030,7 @@ export class ScriptedWorkflowService {
     if (String(run.started.ownerThreadId ?? "") !== caller.threadId) {
       return { status: "refused", reason: "not-owned" };
     }
-    return this.#options.driver.agentCancel(runId);
+    return this.#options.driver.agentCancel(runId, reason);
   }
 
   /**
@@ -1156,6 +1224,7 @@ export class ScriptedWorkflowService {
   ): Promise<ScriptedWorkflowDefinitionsRead> {
     const refusal = this.#readGate(reader, projectId);
     if (refusal !== undefined) return refusal;
+    const bounds = this.#bounds(reader, SCRIPTED_WORKFLOW_DEFINITIONS_PAGE);
     const discovered = await this.#options.definitions.discover(projectId);
     const projection = this.#options.store.projection;
     const known = projection.definitionNamesOf(projectId);
@@ -1222,8 +1291,8 @@ export class ScriptedWorkflowService {
     const page = this.#fit(
       summaries,
       start,
-      SCRIPTED_WORKFLOW_DEFINITIONS_PAGE,
-      this.#answerBytes,
+      bounds.pageItems,
+      bounds.answerBytes,
       (item) => item.name,
     );
     return page.status === "item-too-large" ? page : { status: "page", ...page.page };
@@ -1242,9 +1311,12 @@ export class ScriptedWorkflowService {
   ): ScriptedWorkflowRunsRead {
     const refusal = this.#readGate(reader, request.projectId);
     if (refusal !== undefined) return refusal;
+    const bounds = this.#bounds(reader, SCRIPTED_WORKFLOW_RUNS_PAGE);
+    const bounded = reader.kind === "agent" && reader.bounds !== undefined;
+    const fallback = bounded ? bounds.pageItems : 50;
     const limit = Math.min(
-      Math.max(Math.trunc(request.limit ?? 50) || 50, 1),
-      SCRIPTED_WORKFLOW_RUNS_PAGE,
+      Math.max(Math.trunc(request.limit ?? fallback) || fallback, 1),
+      bounds.pageItems,
     );
     const summaries: ScriptedWorkflowRunSummary[] = [];
     for (const runId of [...this.#options.store.projection.runIds()].reverse()) {
@@ -1257,19 +1329,22 @@ export class ScriptedWorkflowService {
     }
     const start = this.#startAfter(summaries, (item) => item.runId, request.cursor);
     if (start === "bad-cursor") return { status: "refused", reason: "bad-cursor" };
-    const page = this.#fit(summaries, start, limit, this.#answerBytes, (item) => item.runId);
+    const page = this.#fit(summaries, start, limit, bounds.answerBytes, (item) => item.runId);
     return page.status === "item-too-large" ? page : { status: "page", ...page.page };
   }
 
   /** One run, with a page of its step summaries and its log within the answer bound. */
   run(reader: ScriptedWorkflowReader, runId: string, cursor?: string): ScriptedWorkflowRunRead {
     const run = this.#options.store.readRun(runId);
-    if (run === undefined) return { status: "refused", reason: "not-found" };
+    if (run === undefined || this.#inOtherProject(reader, run)) {
+      return { status: "refused", reason: "not-found" };
+    }
     const refusal = this.#readGate(reader, String(run.started.projectId));
     if (refusal !== undefined) return refusal;
+    const bounds = this.#bounds(reader, SCRIPTED_WORKFLOW_STEPS_PAGE);
     const times = this.#versionTimes(runId);
     const summary = this.#summaryOf(run, times);
-    const log = this.#logWithin(runId, LOG_SECTION_BYTES);
+    const log = this.#logWithin(runId, bounds.logBytes);
     const steps = run.steps.map((step): ScriptedWorkflowStepSummary => {
       const attempt = step.attempts.at(-1);
       const outcome = attempt?.settled?.payload.outcome;
@@ -1293,15 +1368,13 @@ export class ScriptedWorkflowService {
     const question = reader.kind === "person" ? this.#questionOf(run) : undefined;
     const budget = Math.max(
       0,
-      this.#answerBytes -
-        Math.min(RUN_HEADER_BYTES, Math.floor(this.#answerBytes / 4)) -
+      bounds.answerBytes -
+        Math.min(RUN_HEADER_BYTES, Math.floor(bounds.answerBytes / 4)) -
         scriptedWorkflowJsonBytes(summary) -
         scriptedWorkflowJsonBytes(log) -
         (question === undefined ? 0 : scriptedWorkflowJsonBytes(question)),
     );
-    const page = this.#fit(steps, start, SCRIPTED_WORKFLOW_STEPS_PAGE, budget, (item) =>
-      String(item.seq),
-    );
+    const page = this.#fit(steps, start, bounds.pageItems, budget, (item) => String(item.seq));
     if (page.status === "item-too-large") return page;
     const open = openScriptedWorkflowWait(run);
     const waits = open === undefined ? [] : [scriptedWorkflowRouteWait(open)];
@@ -1317,17 +1390,97 @@ export class ScriptedWorkflowService {
 
   /** One step's request, values and outcome, whole or named as too large. */
   step(reader: ScriptedWorkflowReader, runId: string, seq: number): ScriptedWorkflowStepRead {
-    const run = this.#options.store.readRun(runId);
-    if (run === undefined) return { status: "refused", reason: "not-found" };
-    const refusal = this.#readGate(reader, String(run.started.projectId));
-    if (refusal !== undefined) return refusal;
-    const step = run.steps[seq - 1];
+    const opened = this.#openRun(reader, runId);
+    if (opened.status === "refused") return opened;
+    const step = opened.run.steps[seq - 1];
     if (step === undefined) return { status: "refused", reason: "not-found" };
     const bytes = scriptedWorkflowJsonBytes(step);
-    if (bytes > this.#answerBytes - RUN_HEADER_BYTES) {
+    if (bytes > this.#bounds(reader, 0).answerBytes - RUN_HEADER_BYTES) {
       return { status: "item-too-large", item: String(seq), bytes };
     }
     return { status: "found", step };
+  }
+
+  /**
+   * One step's settled value as canonical JSON text, from its latest attempt.
+   * An agent step's value is the last output its attempt accepted. It names
+   * what was answered or signalled and when, never who did.
+   */
+  stepValue(
+    reader: ScriptedWorkflowReader,
+    runId: string,
+    seq: number,
+  ): ScriptedWorkflowStepValueRead {
+    const opened = this.#openRun(reader, runId);
+    if (opened.status === "refused") return opened;
+    const step = opened.run.steps[seq - 1];
+    if (step === undefined) return { status: "refused", reason: "not-found" };
+    const attempt = step.attempts.at(-1);
+    const settled = attempt?.settled?.payload;
+    if (attempt === undefined || settled === undefined) {
+      return { status: "no-value", reason: "not-settled" };
+    }
+    const accepted =
+      step.kind === "agent"
+        ? attempt.claims.findLast((claim) => claim.output !== undefined)
+        : undefined;
+    const value = step.kind === "agent" ? accepted?.output?.value : settled.value;
+    const text = canonicalText({
+      outcome: settled.outcome,
+      ...(value === undefined ? {} : { value }),
+      ...(settled.reply === undefined ? {} : { reply: settled.reply }),
+      ...(settled.truncated === undefined ? {} : { truncated: settled.truncated }),
+      ...(settled.reason === undefined ? {} : { reason: settled.reason }),
+      ...(settled.failure === undefined ? {} : { failure: settled.failure }),
+      ...(settled.closedBy === undefined ? {} : { closedBy: settled.closedBy }),
+      ...(settled.answer === undefined
+        ? {}
+        : {
+            answer: {
+              choice: settled.answer.choice,
+              ...(settled.answer.reason === undefined ? {} : { reason: settled.answer.reason }),
+            },
+          }),
+      ...(settled.signal === undefined
+        ? {}
+        : {
+            signal: {
+              signalId: settled.signal.signalId,
+              waitId: settled.signal.waitId,
+              receivedAt: settled.signal.receivedAt,
+            },
+          }),
+    });
+    return { status: "found", seq: step.seq, name: step.name, kind: step.kind, text };
+  }
+
+  /** The run's result as canonical JSON text, once it has ended. */
+  runResult(reader: ScriptedWorkflowReader, runId: string): ScriptedWorkflowRunResultRead {
+    const opened = this.#openRun(reader, runId);
+    if (opened.status === "refused") return opened;
+    const ended = opened.run.ended?.payload;
+    if (ended === undefined) return { status: "no-value", reason: "not-ended" };
+    const text = canonicalText({
+      outcome: ended.outcome,
+      ...(ended.value === undefined ? {} : { value: ended.value }),
+      ...(ended.reason === undefined ? {} : { reason: ended.reason }),
+    });
+    return { status: "found", outcome: ended.outcome, text };
+  }
+
+  /** The run a reader may read: not found from another Project, then the reader's own gate. */
+  #openRun(
+    reader: ScriptedWorkflowReader,
+    runId: string,
+  ):
+    | { readonly status: "open"; readonly run: ScriptedWorkflowFoldedRun }
+    | ScriptedWorkflowReadRefusal {
+    const run = this.#options.store.readRun(runId);
+    if (run === undefined || this.#inOtherProject(reader, run)) {
+      return { status: "refused", reason: "not-found" };
+    }
+    const refusal = this.#readGate(reader, String(run.started.projectId));
+    return refusal ?? { status: "open", run };
   }
 
   /**
@@ -1726,6 +1879,13 @@ function decodeCursor(cursor: string): string | undefined {
     return undefined;
   }
   return undefined;
+}
+
+function canonicalText(value: unknown): string {
+  const canonical = canonicalizeScriptedWorkflowJson(value);
+  // Every part came from a journaled payload, which is JSON data already.
+  if (canonical.status !== "canonical") throw new Error("A settled value is not canonical JSON.");
+  return canonical.text;
 }
 
 function digestOfJson(value: unknown): string {

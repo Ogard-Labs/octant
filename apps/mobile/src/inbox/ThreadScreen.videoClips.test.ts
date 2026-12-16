@@ -70,10 +70,13 @@ vi.mock("../session/MobileSessionContext", () => ({ useMobileSession: () => cont
 vi.mock("./MobileThreadsContext", async () => {
   const { createThreadDrafts } = await import("./threadDrafts");
   const drafts = createThreadDrafts();
+  const { createReadingPositions } = await import("./thread/readingPositions");
+  const readingPositions = createReadingPositions();
   return {
     useMobileThreads: () => ({
       rows: [],
       drafts,
+      readingPositions,
       lastStanding: () => undefined,
       noteStanding: () => undefined,
       projectName: () => undefined,

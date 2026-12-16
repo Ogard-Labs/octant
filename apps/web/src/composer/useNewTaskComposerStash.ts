@@ -63,7 +63,7 @@ export function useNewTaskComposerStash(options: {
   // The scope the prompt's composer notes its typing under, so a stash and a
   // restore of the draft carry that note.
   const typedScope = useNewTaskTypedScope();
-  const windowId = useContext(NewTaskDraftsContext)?.windowId;
+  const drafts = useContext(NewTaskDraftsContext);
   // New thread's own draft, as opposed to a Project page's or a welcome's
   // composer: it is the one Save draft keeps and the sidebar's Drafts list.
   const newThread = useContext(NewThreadDraftContext);
@@ -96,6 +96,7 @@ export function useNewTaskComposerStash(options: {
   ];
   return {
     typedScope,
+    pendingDiscard: drafts?.pendingDiscard(draftScope ?? options.mode),
     link: options.link,
     target: {
       location: {
@@ -104,7 +105,7 @@ export function useNewTaskComposerStash(options: {
         projectId: options.projectId ?? null,
         composerId: draftScope ?? options.mode,
         threadId: null,
-        windowId,
+        windowId: drafts?.windowId,
         extensionScope: options.extensions?.scopeKey,
       },
       todoSeed: options.todo?.seed,

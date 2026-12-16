@@ -1,5 +1,8 @@
 import {
   CONTINUE_ON_DESKTOP_PATH,
+  CONTINUE_ON_PHONE_PATH,
+  ContinuationPhones,
+  decodeDesktopContinuationCommand,
   DESKTOP_CONTINUATION_WINDOW_PATH,
   DesktopContinuation,
   DesktopContinuationOffer,
@@ -47,7 +50,7 @@ export function createDesktopContinuationClient(port: {
 }) {
   const fetch = bindFetchPort(port.fetch);
   async function post<T>(
-    command: { readonly kind: "take" } | { readonly kind: "open"; readonly requestId: string },
+    command: ReturnType<typeof decodeDesktopContinuationCommand>,
     decode: (value: unknown) => T,
   ) {
     try {
@@ -66,8 +69,47 @@ export function createDesktopContinuationClient(port: {
     }
   }
   return {
+    phones: () => post({ kind: "phones" }, decodeHostAnswer(ContinuationPhones)),
+    async offer(deviceId: string, target: unknown) {
+      try {
+        const command = decodeDesktopContinuationCommand({ kind: "offer", deviceId, target });
+        return post(command, decodeHostAnswer(DesktopContinuationReceipt));
+      } catch {
+        return undefined;
+      }
+    },
     take: () => post({ kind: "take" }, decodeHostAnswer(DesktopContinuationOffer)),
     open: (requestId: string) =>
       post({ kind: "open", requestId }, decodeHostAnswer(DesktopContinuation)),
   };
+}
+
+export async function readPhoneContinuation(transport: MobileRemoteTransport) {
+  const response = await transport.authenticatedFetch({
+    method: "GET",
+    path: CONTINUE_ON_PHONE_PATH,
+  });
+  if (!response.ok || response.status === 204) return undefined;
+  return decodeHostAnswer(DesktopContinuationOffer)(await response.json());
+}
+
+export async function answerPhoneContinuation(
+  transport: MobileRemoteTransport,
+  hostId: string,
+  kind: "open" | "dismiss",
+  requestId: string,
+) {
+  if (transport.hostId !== hostId) return undefined;
+  try {
+    const response = await transport.authenticatedFetch({
+      method: "POST",
+      path: CONTINUE_ON_PHONE_PATH,
+      contentType: "application/json",
+      body: JSON.stringify({ kind, requestId }),
+    });
+    if (kind !== "open" || !response.ok) return undefined;
+    return decodeHostAnswer(DesktopContinuation)(await response.json());
+  } catch {
+    return undefined;
+  }
 }

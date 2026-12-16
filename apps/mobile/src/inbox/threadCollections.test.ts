@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { MobileInboxRow } from "@octant/client-runtime";
 import type { MobileThreadViews } from "@octant/contracts";
 import { buildMobileWidgetSnapshot } from "../notifications/liveStatusSync";
-import { collectionRows, restoreCollections } from "./threadCollections";
+import { collectionRows, restoreCollections, activityViews } from "./threadCollections";
 
 const hosts = ["studio", "mini"].map((hostId) => ({
   hostId,
@@ -47,6 +47,27 @@ const rows: ReadonlyArray<MobileInboxRow> = hosts.flatMap(({ hostId }) =>
   })),
 );
 describe("a collection of project views", () => {
+  it("matches the whole saved widget ID and refuses a partially available collection", () => {
+    const choices = activityViews(views, [collection]);
+    expect(
+      collectionRows(
+        rows,
+        choices.find((c) => c.id === "studio:a"),
+        views,
+      ),
+    ).toEqual([rows[0]]);
+    expect(choices.find((c) => c.id === collection.id)).toEqual(collection);
+    const reduced = activityViews(new Map([...views].slice(1)), [collection]);
+    expect(reduced.map((c) => c.id)).toEqual(["mini:a", "mini:b"]);
+    expect(
+      collectionRows(
+        rows,
+        reduced.find((c) => c.id === collection.id),
+        views,
+      ),
+    ).toEqual([]);
+  });
+
   it("unions matching threads once by computer and mode even when projects, filters and threads share IDs", () => {
     expect(collectionRows(rows, collection, views)).toEqual([rows[0], rows[3]]);
     expect(collectionRows(rows, collection, new Map([...views].slice(1)))).toEqual([rows[3]]);

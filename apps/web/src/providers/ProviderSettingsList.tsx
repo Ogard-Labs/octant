@@ -112,6 +112,7 @@ export type ProviderSettingsListProps = Pick<
   | "latestVersions"
   | "busy"
   | "credentialManagementAvailable"
+  | "hostBridge"
   | "onRename"
   | "onChangeBinary"
   | "onLocateBinary"
@@ -361,6 +362,7 @@ export function ProviderSettingsList(props: ProviderSettingsListProps) {
         {...(props.usageLimitsClient === undefined
           ? {}
           : { usageLimitsClient: props.usageLimitsClient })}
+        {...(props.hostBridge === undefined ? {} : { hostBridge: props.hostBridge })}
         instance={instance}
         key={instance.id}
         needsAttention={attentionId !== undefined && String(attentionId) === String(instance.id)}
@@ -766,6 +768,7 @@ interface ProviderRowProps {
   readonly latestVersion?: string;
   readonly reordering: boolean;
   readonly credentialManagementAvailable: boolean;
+  readonly hostBridge?: ProviderSettingsViewProps["hostBridge"];
   readonly index: number;
   readonly count: number;
   readonly onMove: (index: number, direction: -1 | 1) => void;
@@ -1230,6 +1233,7 @@ function ProviderRow(props: ProviderRowProps) {
               ) : null}
               {usesCredential && acceptsApiKeyPool(props.instance) && !browserClaudeKeySetup ? (
                 <ProviderApiKeyEditor
+                  {...(props.hostBridge === undefined ? {} : { bridge: props.hostBridge })}
                   disabled={disabled}
                   displayName={name}
                   instanceId={props.instance.id}

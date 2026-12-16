@@ -412,6 +412,8 @@ describe("octantSettingsRegistry", () => {
     expect(section("data")?.label).toBe("Data & storage");
     expect(section("data")?.scope).toBe("host");
     expect(ids("data")).toEqual([
+      "data-folder",
+      "data-folder-previous",
       "data-map",
       "host-backup",
       "browser-accounts",
@@ -564,6 +566,7 @@ describe("octantSettingsRegistry", () => {
     ]);
     const providers = octantSettingsRegistry.sections.find((s) => s.id === "providers");
     expect(providers?.settings.map((setting) => setting.id)).toEqual([
+      "providers-computer",
       "automatic-model-thread-title",
       "automatic-model-thread-title-model",
       "automatic-model-judge",
@@ -672,6 +675,7 @@ describe("octantSettingsRegistry", () => {
     expect(ids).not.toContain("agents");
     const harness = octantSettingsRegistry.sections.find((s) => s.id === "harness");
     expect(harness?.settings.map((setting) => setting.id)).toEqual([
+      "harness-computer",
       "model-endpoints",
       "provider-cloud-sessions",
       "model-roles",

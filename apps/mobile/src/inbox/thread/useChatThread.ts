@@ -32,6 +32,11 @@ import { runLoad, runMutation, sendThenReload } from "./runMutation";
 import type { RefreshOptions, ThreadHookInput } from "./threadTypes";
 import { useThreadAttachments } from "./useThreadAttachments";
 
+export interface ChatModelChoice {
+  readonly selectedId: string;
+  readonly values: ProviderModelOptionValues | undefined;
+}
+
 /**
  * The selected Chat thread. `focusTurnId` is a message search hit's turn: when
  * it is older than the newest window, earlier pages are read until it is held,
@@ -40,6 +45,7 @@ import { useThreadAttachments } from "./useThreadAttachments";
 export function useChatThread(
   input: ThreadHookInput & {
     readonly modelOptions: ReadonlyArray<MobileModelOption>;
+    readonly modelSession?: string | undefined;
     readonly focusTurnId?: string;
   },
 ) {
@@ -115,10 +121,13 @@ export function useChatThread(
     setPendingPrompt(undefined);
     setPendingFailure(undefined);
     setToolsChanged(false);
-    setModelOptionIdState(undefined);
-    setChosenValues(undefined);
     setReconnecting(false);
   }, [identity]);
+
+  useEffect(() => {
+    setModelOptionIdState(undefined);
+    setChosenValues(undefined);
+  }, [identity, transport, input.modelSession]);
 
   // Matching the thread's model is its own step, not part of the reload: a
   // reload keyed on the model list wiped a just-picked attachment.
@@ -131,7 +140,7 @@ export function useChatThread(
       modelId: loadedModel,
     });
     if (match !== undefined) setModelOptionIdState(match.id);
-  }, [loadedModel, loadedProvider, modelOptions]);
+  }, [loadedModel, loadedProvider, modelOptions, transport, input.modelSession]);
 
   // A value the newly chosen model does not declare would make the host refuse
   // the change, so choosing a model drops what it does not offer.
@@ -237,6 +246,23 @@ export function useChatThread(
   const choiceWaits =
     chosenChange !== undefined &&
     (chosenChange.needsChange || chosenChange.settingsToSend !== undefined);
+
+  // Carry only what the person chose. Restoring the host's old settings as a
+  // local edit would undo a change made on another device on the next send.
+  const modelChoice =
+    choiceWaits && modelOptionId !== undefined
+      ? { selectedId: modelOptionId, values: chosenValues }
+      : undefined;
+  const restoreModelChoice = (choice: ChatModelChoice) => {
+    const model = modelOptions.find((option) => option.id === choice.selectedId);
+    if (!model) return;
+    setModelOptionIdState(model.id);
+    setChosenValues(
+      choice.values === undefined
+        ? undefined
+        : keepDeclaredModelOptionValues(model.settings, choice.values),
+    );
+  };
 
   const send = async (options?: { readonly toolCatalogHandoff?: boolean }) => {
     // Read now, before anything is awaited: the claim is of the text being sent.
@@ -428,6 +454,8 @@ export function useChatThread(
     pendingFailure,
     pendingAttachments,
     modelOptionId,
+    modelChoice,
+    restoreModelChoice,
     setModelOptionId,
     modelOptionValues,
     setModelOptionValue,

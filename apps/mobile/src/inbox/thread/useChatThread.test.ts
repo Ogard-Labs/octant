@@ -76,7 +76,10 @@ function newestWindowJoinedOnto(newest: FakeView, newestHasEarlier: boolean) {
   };
 }
 
-function render(focusTurnId?: string) {
+function render(
+  focusTurnId?: string,
+  modelOptions: Parameters<typeof useChatThread>[0]["modelOptions"] = [],
+) {
   const guard = createSelectedThreadGuard();
   guard.select("host:chat-1");
   const latest: { current: ReturnType<typeof useChatThread> | undefined } = { current: undefined };
@@ -90,7 +93,7 @@ function render(focusTurnId?: string) {
       prompt: "",
       typedScope: "thread:host:chat-1",
       setPrompt: () => undefined,
-      modelOptions: [],
+      modelOptions,
       ...(focusTurnId === undefined ? {} : { focusTurnId }),
     });
     return null;
@@ -104,6 +107,48 @@ beforeEach(() => {
   runtimeMocks.loadMobileEarlierChatTurns.mockReset();
   runtimeMocks.runChatEventLoop.mockReset();
   runtimeMocks.runChatEventLoop.mockReturnValue(new Promise(() => undefined));
+});
+
+it("keeps a pending Chat pick distinct from the host's settings when its sheet returns", async () => {
+  const options = ["first", "second"].map((id) => ({
+    id: `p::${id}`,
+    label: id,
+    detail: "Home",
+    driverKind: "codex",
+    providerInstanceId: "p",
+    modelId: id,
+    attachmentModalities: [],
+    settings: [
+      {
+        kind: "selection" as const,
+        id: "effort",
+        displayName: "Reasoning",
+        values: ["low", "high"] as const,
+      },
+    ],
+  }));
+  runtimeMocks.loadMobileChatTail.mockResolvedValue({
+    view: {
+      ...view(),
+      thread: { id: "chat-1", providerInstanceId: "p", modelId: "first", version: 2 },
+    },
+    hasEarlier: false,
+  });
+  const { root, latest, mount } = render(undefined, options);
+  await mount();
+  await act(async () => {
+    await latest.current?.refresh();
+  });
+  act(() =>
+    latest.current?.restoreModelChoice({
+      selectedId: "p::second",
+      values: { effort: "low", obsolete: "yes" },
+    }),
+  );
+  expect(latest.current?.modelOptionId).toBe("p::second");
+  expect(latest.current?.modelOptionValues).toEqual({ effort: "low" });
+  expect(latest.current?.choiceWaits).toBe(true);
+  act(() => root.unmount());
 });
 
 it("pages earlier until a search hit's turn older than the newest window is on the phone", async () => {

@@ -3183,6 +3183,7 @@ export class ScriptedWorkflowRunDriver {
    */
   agentCancel(
     runId: string,
+    reason?: string,
   ):
     | { readonly status: "done" }
     | { readonly status: "refused"; readonly reason: "not-found" | "ended" | "conflict" } {
@@ -3196,7 +3197,13 @@ export class ScriptedWorkflowRunDriver {
           this.#store.appendRun(run, [
             {
               name: "cancel-requested",
-              payload: { cause: "agent", by: { kind: "agent" } },
+              payload: {
+                cause: "agent",
+                by: { kind: "agent" },
+                ...(reason === undefined
+                  ? {}
+                  : { reason: fitRedactedText(reason, MAX_SCRIPTED_WORKFLOW_MESSAGE_BYTES) }),
+              },
             },
           ]),
         );

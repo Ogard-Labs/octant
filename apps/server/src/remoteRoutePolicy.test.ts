@@ -1486,6 +1486,12 @@ describe("remote route policy", () => {
         }),
       );
     const forwarded = { kind: "allow", surface: "authenticated-product" };
+    for (const method of ["GET", "POST"] as const) {
+      expect(inspect("/api/threads/continue-on-phone", method)).toMatchObject(forwarded);
+      expect(
+        classifyProductAction(new Request(origin + "/api/threads/continue-on-phone", { method })),
+      ).toBeUndefined();
+    }
     expect(inspect("/api/threads/continue-on-desktop/window", "POST")).toMatchObject({
       kind: "reject",
     });

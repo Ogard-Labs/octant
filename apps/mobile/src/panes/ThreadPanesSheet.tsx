@@ -46,6 +46,7 @@ import { threadStats, threadStatsInputOf } from "@octant/domain";
 import { radii, space, typography, useTheme } from "../../design-system";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { BottomSheet } from "../ui/BottomSheet";
+import type { MobileDiffFocus } from "../navigation/routes";
 import type { MobileIconName } from "../ui/IconButton";
 import { ImagePreviewModal } from "../ui/ImagePreviewModal";
 import { ListNote, ListRow, ListSection } from "../ui/NativeChrome";
@@ -53,6 +54,7 @@ import { SegmentedControl } from "../ui/SegmentedControl";
 import { UnifiedDiff } from "../ui/UnifiedDiff";
 import { ChangedFilePager } from "../pulls/ChangedFilePager";
 import {
+  changedFileRow,
   contextMeterPresentation,
   diffstatText,
   folderName,
@@ -66,6 +68,7 @@ import {
 export interface ThreadPanesContentProps {
   /** Whether the panes are currently visible (sheet open or inspector column shown). */
   readonly visible: boolean;
+  readonly focusDiff?: MobileDiffFocus | undefined;
   /** The pane it opens on; the last one shown otherwise. */
   readonly initialPane?: MobileThreadPaneId | undefined;
   readonly onContinueOnDesktop?:
@@ -223,7 +226,10 @@ export function ThreadPanesContent(props: ThreadPanesContentProps) {
         // The Review pane brings its own scrolling: its open diff is a
         // virtualized list, which a vertical ScrollView around it would defeat.
         <ReviewPane
-          key={`${props.transport.hostId}:${scope.threadId}:${scope.checkoutId}`}
+          key={`${props.transport.hostId}:${scope.threadId}:${scope.checkoutId}:${props.focusDiff?.requestId ?? ""}`}
+          initialPath={
+            props.focusDiff?.checkoutId === scope.checkoutId ? props.focusDiff.path : undefined
+          }
           scope={scope}
           transport={props.transport}
           onContinueOnDesktop={props.onContinueOnDesktop}
@@ -740,6 +746,7 @@ function EnvironmentPane(props: {
 }
 
 function ReviewPane(props: {
+  readonly initialPath?: string | undefined;
   readonly onContinueOnDesktop?: ThreadPanesContentProps["onContinueOnDesktop"];
   readonly transport: MobileRemoteTransport;
   readonly scope: PaneScope;
@@ -754,7 +761,7 @@ function ReviewPane(props: {
     () => loadMobileGitHistory(props.transport, props.scope),
     `history:${key}`,
   );
-  const [open, setOpen] = useState<string | undefined>();
+  const [open, setOpen] = useState<string | undefined>(props.initialPath);
   const [previewBusy, setPreviewBusy] = useState(false);
   const [previewError, setPreviewError] = useState<string | undefined>();
   const [imageModal, setImageModal] = useState<
@@ -774,7 +781,7 @@ function ReviewPane(props: {
     );
   }
   const files = changes.status === "ready" ? changes.value.files : [];
-  const opened = files.find((file) => file.path === open);
+  const opened = files.find((file) => file.path === open && !file.binary && !file.withoutDiff);
   const previewCodeFile = async (path: string) => {
     if (previewBusy) return;
     setPreviewBusy(true);
@@ -857,6 +864,9 @@ function ReviewPane(props: {
   return (
     <ScrollView contentContainerStyle={styles.content} style={styles.scroll}>
       <View testID="mobile-pane-review">
+        {open && changes.status === "ready" ? (
+          <ListNote text="This file no longer has a readable diff." tone={colors.textSecondary} />
+        ) : null}
         <ListSection
           footer={
             changes.status === "ready" && changes.value.truncated
@@ -874,33 +884,20 @@ function ReviewPane(props: {
           ) : files.length === 0 ? (
             <ListNote last text="No uncommitted changes." tone={colors.textSecondary} />
           ) : (
-            files.map((file, index) => (
-              <ListRow
-                detail={
-                  file.binary
-                    ? "Binary file"
-                    : file.withoutDiff === true
-                      ? "New file"
-                      : file.lines.length === 0
-                        ? changes.value.truncated
-                          ? "Cut at phone's limit"
-                          : "No patch lines"
-                        : undefined
-                }
-                key={file.path}
-                label={file.path}
-                last={index === files.length - 1}
-                onPress={
-                  file.binary || file.withoutDiff === true ? undefined : () => setOpen(file.path)
-                }
-                testID={`mobile-pane-review-file-${index}`}
-                value={
-                  file.binary || file.withoutDiff === true
-                    ? undefined
-                    : diffstatText(file.additions, file.deletions)
-                }
-              />
-            ))
+            files.map((file, index) => {
+              const row = changedFileRow(file, changes.value.truncated);
+              return (
+                <ListRow
+                  detail={row.detail}
+                  key={file.path}
+                  label={file.path}
+                  last={index === files.length - 1}
+                  onPress={row.opens ? () => setOpen(file.path) : undefined}
+                  testID={`mobile-pane-review-file-${index}`}
+                  value={row.value}
+                />
+              );
+            })
           )}
         </ListSection>
         <ListSection title="History">

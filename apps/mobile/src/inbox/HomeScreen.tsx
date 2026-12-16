@@ -17,6 +17,7 @@ import { GroupHeading } from "../ui/GroupHeading";
 import { WelcomeReturnLink } from "../demo/MobileEntryGate";
 import { inboxEmptyState } from "./inboxEmptyState";
 import { inboxPriorityRows, inboxStatusCounts } from "./inboxWorkPresentation";
+import { useThreadViews } from "./useThreadViews";
 import { useMobileThreads } from "./MobileThreadsContext";
 import { useFollowThreadList } from "./useFollowThreadList";
 import { ThreadListNotices } from "./ThreadListNotices";
@@ -49,7 +50,8 @@ export function HomeScreen(props: HomeScreenProps) {
   const embedded = props.embeddedInStage === true;
   const { colors } = useTheme();
   const { hosts, hostsLoaded, health, transports } = useMobileSession();
-  const { rows, loading, refreshIfStale } = useMobileThreads();
+  const { loading, refreshIfStale } = useMobileThreads();
+  const { rows } = useThreadViews().focus;
   useFollowThreadList();
   const emptyState = inboxEmptyState({ hosts, hostsLoaded });
   const pairing = emptyState !== undefined;

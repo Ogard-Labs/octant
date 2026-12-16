@@ -91,6 +91,8 @@ import { threadWorkingDirectoryCurrent } from "./threadWorkingDirectoryAuthority
 import { createProjectHookJournal } from "./projectHooks/projectHookJournal";
 import { codeSessionKey } from "./code/codeOperationRuntime";
 import { isRoutineHostScope } from "./routineHostScope";
+import { lowerScriptedWorkflowLevel } from "@octant/domain/scripted-workflow-policy";
+import type { ScriptedWorkflowLevel } from "@octant/contracts/scripted-workflows";
 import { platformToolOfferedUnderScope, turnScopeCurrent } from "./turnScope";
 import { createThreadWaitsRouteHandler } from "./threadWaits/threadWaitsRoutes";
 import { safeParentThreadId, ThreadWaitsService } from "./threadWaits/threadWaitsService";
@@ -102,6 +104,7 @@ import { readActiveChatTurnIds, readChatAttempt } from "./persistence/chatProjec
 import { startPlannerStatisticsRefresh } from "./persistence/plannerStatistics";
 import { makeClaudeLibraryPublishes } from "./claudeLibraryPublishes";
 import { assertReadableChatThread } from "./chat/chatService";
+import { readFullDirectDevices } from "./persistence/remoteAccessProjection";
 import { createContinueOnDesktopRoutes } from "./continueOnDesktopRoutes";
 import { createThreadReadAuthority } from "./threadReadAuthority";
 import { createThreadNextMessagesRoutes } from "./followUps/threadNextMessagesRoutes";
@@ -238,6 +241,13 @@ import {
   createScriptedWorkflowWorkReceiver,
   type ScriptedWorkflowHost,
 } from "./scriptedWorkflows/scriptedWorkflowHost";
+import {
+  createScriptedWorkflowsHostPort,
+  refuseScriptedWorkflowToolInHostScope,
+  scriptedWorkflowLevelOfCodeAccess,
+  scriptedWorkflowToolOffered,
+  type ScriptedWorkflowToolSource,
+} from "./scriptedWorkflows/scriptedWorkflowTools";
 import { wireBenchmarks, type BenchmarkThreadPurgeSlot } from "./wiring/benchmarks";
 import { integrationEventSources } from "./integration/integrationEventSources";
 import { wireThreadNotifications } from "./wiring/notifications";
@@ -1491,6 +1501,8 @@ export function startOctantServer(
     } = {};
     const workThreadReadsSlot: { current?: ThreadReadToolPort } = {};
     const workThreadActionsSlot: WorkThreadActionsSlot = {};
+    // Set once the engine attaches, long after the Work turn builder is wired.
+    const scriptedWorkflowToolsSlot: { current?: ScriptedWorkflowToolSource } = {};
     const {
       androidToolchainRoutes,
       appleToolchainRoutes,
@@ -2113,6 +2125,7 @@ export function startOctantServer(
       newThreadOfferIds,
       threadRuntimeScratch,
       workThreadActionsSlot,
+      scriptedWorkflowToolsSlot,
       codeThreadActionsFor,
       structuredOutputs,
       htmlVisualToolsFor: (input) =>
@@ -2573,6 +2586,9 @@ export function startOctantServer(
     }
     const scriptedWorkflowAttachment =
       options.scriptedWorkflows?.(scriptedWorkflowHost) ?? scriptedWorkflowEngine?.attachment;
+    if (scriptedWorkflowAttachment?.tools !== undefined) {
+      scriptedWorkflowToolsSlot.current = scriptedWorkflowAttachment.tools;
+    }
     if (scriptedWorkflowAttachment !== undefined) {
       yield* Effect.addFinalizer(() => Effect.sync(() => scriptedWorkflowAttachment.stop?.()));
       // A restart path that failed logged it already; the runs still recover.
@@ -3075,6 +3091,12 @@ export function startOctantServer(
       ) => Promise<MidTurnMessageDeliveryResult> | MidTurnMessageDeliveryResult;
       readonly toolConstraints?: ReadonlyArray<string>;
       readonly profileDisplayName?: string;
+      /** A Code turn's workflows tool: the turn's live reads, and whether the host runs the turn as itself. */
+      readonly workflows?: {
+        readonly hostRun: boolean;
+        readonly liveLevel: () => ScriptedWorkflowLevel | undefined;
+        readonly threadExists: () => boolean;
+      };
     }) => {
       const allowlist = input.toolConstraints ?? [];
       const structuredOutput = createStructuredOutputHostPort(input.threadId, structuredOutputs);
@@ -3085,6 +3107,37 @@ export function startOctantServer(
         projectId: input.projectId,
         isCoordinator: (threadId) => coordinatorService.isCoordinator(threadId),
       });
+      const workflowsHostRun =
+        (input.workflows?.hostRun ?? false) || isRoutineHostScope(input.windowId);
+      const workflowTools = scriptedWorkflowAttachment?.tools;
+      const workflows =
+        input.mode === "code" &&
+        input.workflows !== undefined &&
+        input.projectId !== null &&
+        scriptedWorkflowToolOffered(workflowTools, {
+          hostRun: workflowsHostRun,
+          restrictedDevice: isRestrictedDeviceScope(input.windowId),
+        })
+          ? createScriptedWorkflowsHostPort(workflowTools, {
+              hostRun: false,
+              caller: {
+                threadId: input.threadId,
+                projectId: input.projectId,
+                liveLevel: input.workflows.liveLevel,
+                inPlan: () => input.readPosture?.() === "plan",
+                fullAccess: () => input.readPosture?.() === "full-access",
+                strict: input.readStrict ?? (() => true),
+                threadExists: input.workflows.threadExists,
+                allowed: () =>
+                  turnScopeCurrent(input.windowId, {
+                    registeredWindowIds: () => windowAuthorityStore.listWindowIds(),
+                    isPairedDeviceScope,
+                    isRestrictedDeviceScope,
+                  }),
+              },
+              ...(input.askConfirm === undefined ? {} : { confirm: input.askConfirm }),
+            })
+          : undefined;
       const port: PlatformToolHostPort = {
         turn: {
           mode: input.mode,
@@ -3253,6 +3306,7 @@ export function startOctantServer(
         }),
         html: buildInlineHtmlHostPort(input),
         ...(playbooks === undefined ? {} : { playbooks }),
+        ...(workflows === undefined ? {} : { workflows }),
         threadFolders: createThreadFolderHostPort({
           windowId: input.windowId,
           defaultMode: input.mode === "code" ? "code" : "work",
@@ -3303,16 +3357,21 @@ export function startOctantServer(
           };
         },
       };
-      return taintAppManagedToolResults({
+      const tainted = taintAppManagedToolResults({
         tools: rawTools,
         threadId: input.threadId,
         recordExternalContentIngestion: (entry) => externalContentIngestionStore.record(entry),
         uuid: randomUUID,
         resultTaintsThread: platformToolResultTaintsThread,
       });
+      // A Code turn the host runs as itself is not offered the tool, and a
+      // call that names it anyway is refused by name through every set around this one.
+      return input.mode === "code" && input.workflows !== undefined
+        ? refuseScriptedWorkflowToolInHostScope(tainted, workflowsHostRun)
+        : tainted;
     };
     contributeCodeTools(
-      ({ windowId, thread, readThread, folders, askPerson, deliverMidTurnMessage }) =>
+      ({ windowId, thread, readThread, folders, askPerson, deliverMidTurnMessage, routineRun }) =>
         buildPlatformTools({
           windowId,
           mode: "code",
@@ -3322,6 +3381,19 @@ export function startOctantServer(
           readPosture: () => readThread()?.executionPolicy ?? thread.executionPolicy,
           readStrict: () => resolveThreadStrict(String(thread.id)),
           askConfirm: askPerson,
+          workflows: {
+            hostRun: routineRun !== undefined || isRoutineHostScope(windowId),
+            // The lower of what the turn asked for and what the thread holds now;
+            // either one unreadable leaves the turn no level.
+            liveLevel: () => {
+              const requested = scriptedWorkflowLevelOfCodeAccess(thread);
+              const granted = scriptedWorkflowLevelOfCodeAccess(readThread());
+              return requested === undefined || granted === undefined
+                ? undefined
+                : lowerScriptedWorkflowLevel(requested, granted);
+            },
+            threadExists: () => readThread()?.lifecycle === "active",
+          },
           ...(deliverMidTurnMessage === undefined ? {} : { deliverMidTurnMessage }),
           ...(thread.toolConstraints === undefined
             ? {}
@@ -3685,9 +3757,10 @@ export function startOctantServer(
       },
     });
     const continueOnDesktopRoutes = createContinueOnDesktopRoutes({
+      phones: () => readFullDirectDevices(persistence.connection),
       windowAuthorityStore,
       changed: () => machineChangeFeed.publish(["change-notices"]),
-      resolve: async (scope, target) => {
+      resolve: async (scope, target, destination) => {
         const { mode, threadId, turnId, diff } = target;
         if (mode === "chat") {
           const thread = assertReadableChatThread(persistence, decodeChatThreadId(threadId));
@@ -3715,6 +3788,20 @@ export function startOctantServer(
         }
         const { thread } = await routeCodeService.read(scope, decodeCodeThreadId(threadId));
         if (diff && String(thread.checkoutId) !== String(diff.checkoutId)) return undefined;
+        if (destination === "phone" && diff) {
+          const checkout = persistence.readCodeCheckout(thread.checkoutId);
+          if (checkout?.availability !== "available" || checkout.kind === "remote-root")
+            return undefined;
+          const root = await roots.resolve(scope, thread, checkout, diff.path);
+          if (!root) return undefined;
+          const observed = await gitObservationPort.observe(root.rootPath);
+          if (
+            observed.status !== "ready" ||
+            !observed.changedPaths.includes(diff.path) ||
+            root.current?.() === false
+          )
+            return undefined;
+        }
         if (turnId !== undefined) {
           const read = await routeCodeService.conversationWindow?.(scope, thread.id, {
             through: decodeCodeOperationId(turnId),

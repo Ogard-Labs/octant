@@ -17,7 +17,12 @@ import { sealedFile } from "./sealedFile";
 import { OutboxStore, type OutboxPorts } from "./outboxStore";
 import { createSealedText } from "./sealedText";
 
+type OutboxPlace = "inbox" | "activity";
+
 export interface OutboxApi {
+  readonly messages: ReadonlyArray<WaitingMessage>;
+  readonly openAt: OutboxPlace | undefined;
+  readonly showAt: (place: OutboxPlace | undefined) => void;
   readonly waitingFor: (
     thread: Pick<WaitingMessage, "hostId" | "mode" | "threadId">,
   ) => ReadonlyArray<WaitingMessage>;
@@ -98,6 +103,8 @@ export function OutboxProvider(props: {
   );
   const { outbox, unsaved } = useSyncExternalStore(store.subscribe, store.read);
   useEffect(() => store.attach(), [store]);
+  // Stay in the same sheet when the place moves between one and two columns.
+  const [openAt, showAt] = useState<OutboxPlace>();
 
   const pairings = useMemo(
     () =>
@@ -130,9 +137,23 @@ export function OutboxProvider(props: {
       store.keepHosts(new Set(hosts.map((host) => host.hostId)));
   }, [hosts, hostsError, hostsLoaded, outbox, store]);
 
+  const messages = useMemo(
+    () => outbox.messages.filter((message) => pairings.has(message.hostId)),
+    [outbox, pairings],
+  );
+  useEffect(() => {
+    if (messages.length === 0) showAt(undefined);
+  }, [messages]);
   const value = useMemo<OutboxApi>(
     () => ({
-      waitingFor: (thread) => waitingFor(outbox, thread),
+      messages,
+      openAt,
+      showAt,
+      waitingFor: (thread) =>
+        waitingFor(outbox, thread).filter(
+          (entry) =>
+            pairings.get(entry.hostId)?.hostKeyFingerprint === entry.pairing.hostKeyFingerprint,
+        ),
       unsaved: unsaved && outbox.messages.length > 0,
       keep: (message) => {
         const pairing = pairings.get(message.hostId);
@@ -141,9 +162,18 @@ export function OutboxProvider(props: {
         return status === "added" ? undefined : MOBILE_COPY.outboxRefusal[status];
       },
       remove: (id) => store.remove(id),
-      tryAgain: (message) => store.tryAgain(message.id, pairings.get(message.hostId)),
+      tryAgain: (message) => {
+        const pairing = pairings.get(message.hostId);
+        if (
+          pairing?.hostKeyFingerprint !== message.pairing.hostKeyFingerprint ||
+          message.refused === undefined ||
+          !store.read().outbox.messages.includes(message)
+        )
+          return;
+        store.tryAgain(message.id, pairing);
+      },
     }),
-    [outbox, pairings, store, unsaved],
+    [messages, openAt, outbox, pairings, store, unsaved],
   );
   return <Context.Provider value={value}>{props.children}</Context.Provider>;
 }

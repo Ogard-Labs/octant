@@ -26,7 +26,7 @@ type Subject =
   | { readonly mode: "work"; readonly thread: WorkThread; readonly started: boolean }
   | { readonly mode: "code"; readonly thread: CodeThread; readonly started: boolean };
 
-interface ModelDraft {
+export interface ModelDraft {
   readonly transport: MobileRemoteTransport;
   readonly identity: string;
   readonly version: number;
@@ -90,16 +90,18 @@ export function useThreadModelPicker(
     });
   }, [catalog, mode, onServer, options, started, thread]);
   const current = thread === undefined ? undefined : modelOptionForThread(choices, thread);
-  const canOpen =
-    input.enabled &&
-    gate.allowProductMutations &&
+  const active =
     thread?.lifecycle === "active" &&
     thread.completedAt === undefined &&
     (subject?.mode === "work"
       ? subject.thread.completionConfirmed !== true
-      : subject?.thread.markedDoneAt === undefined) &&
-    (choices.some((choice) => choice !== current) ||
-      selectableModelSettings(current?.settings).length > 0);
+      : subject?.thread.markedDoneAt === undefined);
+  const alternatives = choices.some((choice) => choice !== current);
+  const canOpen =
+    input.enabled &&
+    gate.allowProductMutations &&
+    active &&
+    (alternatives || selectableModelSettings(current?.settings).length > 0);
   const sameThread =
     draft !== undefined && draft.transport === transport && draft.identity === identity;
   const visible = sameThread && canOpen && draft.version === thread?.version;
@@ -163,6 +165,19 @@ export function useThreadModelPicker(
   };
 
   return {
+    inactive: thread !== undefined && !active,
+    draft: visible ? draft : undefined,
+    restore: (saved: ModelDraft) => {
+      if (!canOpen || saved.transport !== transport || saved.identity !== identity) return false;
+      if (saved.version !== thread?.version) {
+        ui.setError("The thread changed. Open the model picker again.");
+        return false;
+      }
+      const choice = choices.find((option) => option.id === saved.selectedId);
+      if (saved.selectedId !== undefined && choice === undefined) return false;
+      setDraft({ ...saved, values: keepDeclaredModelOptionValues(choice?.settings, saved.values) });
+      return true;
+    },
     open:
       !canOpen || transport === undefined || identity === undefined || thread === undefined
         ? undefined
@@ -176,6 +191,7 @@ export function useThreadModelPicker(
             }),
     sheet: {
       visible,
+      settingsOnly: !alternatives,
       options: choices,
       selectedId: selected?.id,
       handoff:

@@ -2,9 +2,8 @@ import type { ExtensionSnapshot } from "@octant/contracts/extension-rpc";
 import type { StandaloneSkillRecord } from "@octant/contracts/extensions";
 import { admitApprovedProfileSkills } from "@octant/domain/agent-profile-policy";
 import {
-  REVIEW_IN_PARALLEL_SKILL_NAME,
+  bundledSkillContent,
   filterSkillCatalogForScope,
-  reviewInParallelSkillContent,
   sourceQualifiedSkillId,
 } from "@octant/plugin-host";
 import type { CodeProfileSkillContribution } from "./codeTurnContext";
@@ -76,8 +75,9 @@ export function createStoredCodeProfileSkillTextLoader(options: {
     if (record.instructions !== undefined) {
       return record.instructions;
     }
-    if (record.source.kind === "bundled" && record.skill.name === REVIEW_IN_PARALLEL_SKILL_NAME) {
-      return reviewInParallelSkillContent();
+    if (record.source.kind === "bundled") {
+      const text = bundledSkillContent(record.skill.name);
+      if (text !== undefined) return text;
     }
     const snapshot = options.snapshot();
     for (const pkg of snapshot.packages) {

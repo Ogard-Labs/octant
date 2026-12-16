@@ -103,6 +103,8 @@ export interface NewTaskDrafts {
   /** Drafts' + uses the active composer so it saves linked selections too. */
   readonly saveActive: React.RefObject<(() => void) | null>;
   readonly windowId: string | undefined;
+  readonly discardRecovery: (scope: string) => void;
+  readonly pendingDiscard: (scope: string) => Promise<void> | undefined;
   readonly read: (scope: string) => string;
   readonly write: (scope: string, text: string) => void;
   readonly readImages: (scope: string) => ReadonlyArray<File>;
@@ -165,6 +167,7 @@ function sameCodeCheckout(
 
 export function createNewTaskDrafts(windowId?: string): NewTaskDrafts {
   const drafts = new Map<string, string>();
+  const discards = new Map<string, Promise<void>>();
   const images = new Map<string, ReadonlyArray<File>>();
   const createFrom = new Map<string, NewTaskCreateFromSelection>();
   const codeCheckouts = new Map<string, NewTaskCodeCheckoutDraft>();
@@ -181,6 +184,19 @@ export function createNewTaskDrafts(windowId?: string): NewTaskDrafts {
   };
   return {
     windowId,
+    discardRecovery: (scope) => {
+      if (globalThis.indexedDB === undefined) return;
+      const done = Promise.all([discards.get(scope), import("./composerStashStore")])
+        .then(([, { discardComposerNewTaskRecovery }]) =>
+          discardComposerNewTaskRecovery(scope, windowId),
+        )
+        .catch(() => undefined);
+      discards.set(scope, done);
+      void done.then(() => {
+        if (discards.get(scope) === done) discards.delete(scope);
+      });
+    },
+    pendingDiscard: (scope) => discards.get(scope),
     saveActive: { current: null },
     read: (scope) => drafts.get(scope) ?? "",
     write: (scope, text) => {
@@ -246,7 +262,12 @@ export function createNewTaskDrafts(windowId?: string): NewTaskDrafts {
 export const NewTaskDraftsContext = createContext<NewTaskDrafts | undefined>(undefined);
 export const NewTaskDraftScopeContext = createContext<string | undefined>(undefined);
 
-function discardNewTaskDraftScope(drafts: NewTaskDrafts, scope: string): void {
+function discardNewTaskDraftScope(
+  drafts: NewTaskDrafts,
+  scope: string,
+  recovery: "discard" | "replace" = "discard",
+): void {
+  if (recovery === "discard") drafts.discardRecovery(scope);
   drafts.bumpGeneration(scope);
   drafts.write(scope, "");
   drafts.writeImages(scope, []);
@@ -255,13 +276,6 @@ function discardNewTaskDraftScope(drafts: NewTaskDrafts, scope: string): void {
   drafts.writeMentionChips(scope, []);
   drafts.writeExtensionReceipts(scope, []);
   drafts.writeEnvironmentOpen(scope, false);
-  if (globalThis.indexedDB !== undefined) {
-    void import("./composerStashStore")
-      .then(({ discardComposerNewTaskRecovery }) =>
-        discardComposerNewTaskRecovery(scope, drafts.windowId),
-      )
-      .catch(() => undefined);
-  }
 }
 
 /**
@@ -290,14 +304,15 @@ export function newThreadDraftHasContent(
   );
 }
 
-/** Drop the window's New thread draft in this mode: it was sent or discarded. */
+/** A sidebar restore replaces recovery in the same transaction that consumes the saved draft. */
 export function discardNewThreadDraft(
   drafts: NewTaskDrafts | undefined,
   mode: "chat" | "work" | "code",
+  recovery: "discard" | "replace" = "discard",
 ): void {
   const scope = newThreadDraftScope(mode);
   composerTextReplaced(newTaskTypedScope(scope), "");
-  if (drafts !== undefined) discardNewTaskDraftScope(drafts, scope);
+  if (drafts !== undefined) discardNewTaskDraftScope(drafts, scope, recovery);
 }
 
 /**

@@ -195,7 +195,7 @@ describe("useRemoteSessionStanding", () => {
     });
     // One read at a time, however often the phone wakes.
     expect(session.reads).toHaveLength(1);
-    expect(JSON.parse(harness.output())).toEqual(RESTRICTED);
+    expect(JSON.parse(harness.output())).toEqual({ ...RESTRICTED, checking: true });
 
     await session.answer(0, { actsAsHostPerson: true });
     expect(session.reads).toHaveLength(2);
@@ -247,11 +247,11 @@ describe("useRemoteSessionStanding", () => {
       emit("active");
     });
     await harness.select(second.transport);
-    expect(JSON.parse(harness.output())).toEqual(RESTRICTED);
+    expect(JSON.parse(harness.output())).toEqual({ ...RESTRICTED, checking: true });
     await first.answer(0, { actsAsHostPerson: true });
     expect(first.reads).toHaveLength(1);
     expect(second.reads).toHaveLength(1);
-    expect(JSON.parse(harness.output())).toEqual(RESTRICTED);
+    expect(JSON.parse(harness.output())).toEqual({ ...RESTRICTED, checking: true });
 
     await act(async () => {
       emit("background");

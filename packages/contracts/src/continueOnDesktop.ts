@@ -3,10 +3,11 @@ import { CodeCheckoutId, CodeRelativePath } from "./code";
 import { OctantMode } from "./modes";
 import { GuidString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 
+export const CONTINUE_ON_PHONE_PATH = "/api/threads/continue-on-phone";
 export const CONTINUE_ON_DESKTOP_PATH = "/api/threads/continue-on-desktop";
 export const DESKTOP_CONTINUATION_WINDOW_PATH = `${CONTINUE_ON_DESKTOP_PATH}/window`;
 
-/** A location only. The host supplies the title and Project, never the phone. */
+/** A location only. The host supplies the title and Project, never the sending screen. */
 export const DesktopContinuationTarget = Schema.Struct({
   mode: OctantMode,
   threadId: GuidString,
@@ -26,6 +27,12 @@ export const decodeDesktopContinuationTarget = Schema.decodeUnknownSync(
 
 export const decodeDesktopContinuationCommand = Schema.decodeUnknownSync(
   Schema.Union([
+    Schema.Struct({ kind: Schema.Literal("phones") }),
+    Schema.Struct({
+      kind: Schema.Literal("offer"),
+      deviceId: GuidString,
+      target: DesktopContinuationTarget,
+    }),
     Schema.Struct({ kind: Schema.Literal("take") }),
     Schema.Struct({ kind: Schema.Literal("open"), requestId: GuidString }),
   ]),
@@ -45,3 +52,11 @@ export const DesktopContinuation = Schema.Struct({
 });
 export type DesktopContinuation = typeof DesktopContinuation.Type;
 export const DesktopContinuationReceipt = Schema.Struct({ status: Schema.Literal("offered") });
+
+export const ContinuationPhones = Schema.Array(
+  Schema.Struct({ deviceId: GuidString, name: Schema.String }),
+);
+export const decodePhoneContinuationAnswer = Schema.decodeUnknownSync(
+  Schema.Struct({ kind: Schema.Literals(["open", "dismiss"]), requestId: GuidString }),
+  STRICT_DECODE_OPTIONS,
+);

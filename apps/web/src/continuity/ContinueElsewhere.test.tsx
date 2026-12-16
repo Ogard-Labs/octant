@@ -8,6 +8,7 @@ import {
   decodeProviderModelId,
 } from "@octant/contracts";
 import { memberThreadPage, type PickerGroup } from "@octant/domain";
+import { PhoneContinuationContext } from "./PhoneContinuation";
 import { ContinueElsewhere, ContinuityScreenContext } from "./ContinueElsewhere";
 import { continuationLink, readContinuationLink } from "./continuationLink";
 import { useContinuationInputPolicy } from "./useContinuationInputPolicy";
@@ -96,9 +97,20 @@ describe("continuing the same task elsewhere", () => {
         </ContinuityScreenContext.Provider>
       );
     }
-    render(<Example />);
+    const offer = vi.fn();
+    render(
+      <PhoneContinuationContext value={offer}>
+        <Example />
+      </PhoneContinuationContext>,
+    );
+    await user.click(screen.getByRole("button", { name: "Continue on phone…" }));
+    expect(offer).toHaveBeenCalledWith({ mode: "work", threadId: id });
+    expect(change).not.toHaveBeenCalled();
+    expect(screen.getByRole("textbox", { name: "Unsent draft" })).toHaveValue("Keep this draft");
     await user.click(screen.getByRole("button", { name: "Continue elsewhere" }));
-    expect(screen.getAllByText("Execution Mac", { exact: true }).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText("Execution Mac", { exact: true })).length).toBeGreaterThan(
+      0,
+    );
     expect(screen.getByText("Current browser")).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Text only: omit files and images" }));
     await user.click(await screen.findByRole("option", { name: /second model/ }));

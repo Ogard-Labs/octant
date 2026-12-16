@@ -19,12 +19,14 @@ review, validate, Enable and Disable, see
 [Authority](#authority)) and the [routes](#routes) over it are built and tested.
 The host constructs the engine at start-up (see
 [Production wiring](#production-wiring)), inert while the switch is off, and the
-switch itself is a field of the shell settings. The person's surfaces are built
-too: [the Workflows page](#the-workflows-page) in the Automation Center, the
-Experimental row in Settings › This computer and a Workflows section in Limits,
-Needs you rows for a run's questions, and Open run on a step's thread. Not
-built: the `octant_workflows` agent tool, and the steps and routes
-marked "not built yet" below. This document owns the engine and grows as those parts land. A rule
+switch itself is a field of the shell settings. The agent's `octant_workflows`
+tool (see [Agent tool](#agent-tool)) and the bundled `writing-workflows` skill
+(see [Authoring skill](#authoring-skill)) are built. The person's surfaces are
+built too: [the Workflows page](#the-workflows-page) in the Automation Center,
+the Workflows switch in Settings › This computer and a Workflows section in
+Limits, Needs you rows for a run's questions, and Open run on a step's thread.
+Not built: the steps and routes marked "not built yet" below. This document owns
+the engine and grows as those parts land. A rule
 marked "not built yet" is the design for that part.
 
 ## Principles
@@ -1031,7 +1033,9 @@ fullAccess(), strict(), threadExists(), allowed(), confirm? }`. Every answer is
   is not a step thread, the level comparison, the Project's authority, and that
   the revision is still the current, enabled one (`revision-changed`). A
   cancel is `cause: agent` with `by: { kind: "agent" }` under the system actor,
-  writes no receipt, and refuses a run another thread owns (`not-owned`).
+  writes no receipt, and refuses a run another thread owns (`not-owned`). It
+  carries an optional reason, redacted and at most 2 KiB, which the journaled
+  `cancel-requested` keeps.
 - **Step threads.** A thread that a run which has not ended created or
   continued, by its thread links, may read and validate and is refused every
   write as `from-workflow-step`. When the run ends it is ordinary again.
@@ -1061,6 +1065,16 @@ fullAccess(), strict(), threadExists(), allowed(), confirm? }`. Every answer is
   after it. The run's own revision answer holds its source, declaration and
   approved snapshot, the current revision beside it and the facts now with the
   `factsDigest` a Reauthorize carries; only the person reads it.
+  An agent reader reads the same lists with its own bounds (20 items, a 30 KiB
+  page and a 4 KiB log share, see [Agent tool](#agent-tool)), and sees no
+  revision answer. `stepValue` answers one step's latest settlement as canonical
+  JSON text, without who answered or signalled, and `runResult` answers the
+  run's outcome, value and reason from its end, each `no-value` until the step
+  has settled or the run has ended. `check` is the validate an agent calls: it
+  describes the file with no model choices and returns call sites, models and
+  sizes, never the source. An agent finds no run of another Project: `run`,
+  `step`, `stepValue`, `runResult`, `agentCancel` and `agentSignal` all answer
+  `not-found`, so nothing confirms such a run exists.
 - **Run answer budgets.** One run answer sets aside 64 KiB for its header, waits
   and envelope and 256 KiB for log lines; the step page gets the rest of the
   2 MiB route bound. Transport integrity: one run answer fits the route bound
@@ -1196,7 +1210,12 @@ workflow client over `/api/workflows`.
   resends under the same `signalId`, and a wait past its deadline reads Expired.
   A thread step links to its thread. A `limit` pause links to the limit in
   Settings, and offers Cancel alone at the maximum.
-- **Definitions.** Each file shows its state and the action it allows: Review for
+- **Definitions.** A file Octant cannot use reads Invalid with a short reason on
+  one line: "Invalid: file missing", "Invalid: file is a link" (a link, which
+  Octant does not follow), "Invalid: file too large" (past the size Octant
+  reads), "Invalid: file unreadable" and "Invalid: file is not text". A folder
+  that cannot be listed says why in the empty state instead. The page shows no
+  further line for a file, so these words are the whole message. Each file shows its state and the action it allows: Review for
   a file that needs review or changed since review, Start and Disable for an
   enabled one. Review opens a sheet with the file, its digest, the declaration,
   the call sites as counts (places in the file, not a limit on how often each
@@ -1218,6 +1237,161 @@ workflow client over `/api/workflows`.
   a Work or Code thread whether a run owns its turn. While it is read, the thread
   offers no resume, so a quick Resume now cannot supersede the run. Code agent
   steps only add their call site to the same read.
+
+## Agent tool
+
+`octant_workflows` lets an agent list, validate, start, read, signal and cancel
+the workflows of its own Project. It is a platform tool
+(`builtinWorkflowsToolPlugin`, composed through the public platform tool port),
+bound by the host to the calling thread and its Project, so no input names a
+thread, a Project or a level. It calls
+[`ScriptedWorkflowService`](#authority) only, and so adds no authority of its
+own. [Agent tools](agent-tools.md) lists it among the platform tools; this section owns
+its rules.
+
+- **Offer.** The tool is offered on Work and Code turns in a window's scope, or
+  for a device paired at Full, while Workflows is on and the platform is
+  supported. It is absent otherwise, so a switched-off feature costs no prompt
+  tokens. Child runs, server Project turns and Chat do not get it. A Work
+  coordinator's turn under a window gets it, because that coordinator is the
+  person's own; under the routine host scope it does not.
+- **The host's own scope.** The tool is never offered in a turn the host runs as
+  itself: a routine run, a hub peer's turn, or a workflow step's turn. A forced
+  call there starts nothing and changes no run. A driver that routes a name the
+  turn did not list to the app-managed tool set gets `host-scope`: the set
+  answers it through its `refuses` seam, because every enclosing tool set
+  otherwise answers `tool-unavailable` for a name it does not list before an
+  inner wrapper sees the call. A driver that refuses an unlisted name before the
+  set sees it, as the Octant Harness does (`No tool named "octant_workflows" was
+offered.`), gives its own refusal instead, and that is accepted: the tool is
+  never listed in a host-run turn, so the safety rule holds either way. A host-run
+  turn with no other app-managed tool has no set at all, so there is nothing a
+  forced call could reach. A forced call in a Code turn the host runs as itself,
+  and in one from a device paired at Full, is covered at unit level (the offer
+  rule and the host-scope list), not yet end to end. The reason
+  is the hard line that authority is checked on the host before side effects:
+  with Strict off, another member's agent acts on this host with no card, and a
+  start or a signal would spend this host's turns.
+- **Operations.** The answers are at most 32 KiB each.
+
+  | Operation  | Answer                                                                                                                                                                         |
+  | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+  | `help`     | `{ tool, help }`                                                                                                                                                               |
+  | `list`     | `{ workflows: [{ name, file, state?, enabled?: { revisionId, level, active } }], next? }`; `file` is `present`, `missing`, `link`, `too-large`, `unreadable` or `invalid-text` |
+  | `validate` | `{ valid: true, workflow, callSites, models, declarationBytes, input, output }`, or `{ valid: false, workflow, reason, message? }`                                             |
+  | `start`    | `{ runId, repeated }`                                                                                                                                                          |
+  | `runs`     | `{ runs: [{ runId, workflow, revisionId, status, overlay, level, origin, startedAt, steps, pause?: { reason }, outcome? }], next? }`                                           |
+  | `run`      | `{ run, steps, next?, waits, log, ended }`                                                                                                                                     |
+  | `step`     | `{ runId, seq, name, kind, text, offset, nextOffset?, length }`                                                                                                                |
+  | `result`   | `{ runId, outcome, text, offset, nextOffset?, length }`                                                                                                                        |
+  | `signal`   | `{ delivered: true, repeated }`                                                                                                                                                |
+  | `cancel`   | `{ cancelled: true }`                                                                                                                                                          |
+
+- **Live checks on every call, in this order.** Plan first (`plan-mode-read-only`
+  for `start`, `signal` and `cancel`; the reads and `validate` stay open in
+  Plan), then the scope (`host-scope`), the switch (`workflows-off`), the
+  platform (`unsupported-platform`), then, inside the service, that the thread is not a workflow
+  step's thread (`from-workflow-step`), the thread's live level, and last the
+  Strict ask. The live level is the lower of the turn's requested posture and
+  the thread's current grant, in Code and in Work; Plan or an unreadable level
+  gives no level, so a call between Work turns answers `thread-gone`. Under
+  Strict below Full access the service makes the one ask, through the turn's own
+  confirmation, and re-checks Plan, the level, the Project and the revision
+  after the answer. A Work turn asks with the single-use approval class
+  `workflows.manage`, so no remembered grant lets a later start or signal skip
+  the card. `cancel` never asks.
+- **The refusal map.** A refusal is `{ error, message }` with one fixed sentence
+  per name. The service's names pass through unchanged except four, which
+  read better to an agent: `plan-mode` is `plan-mode-read-only`, `not-owned` is
+  `not-owned-by-thread`, `ended` is `run-ended` and `changed-since-review` is
+  `needs-review`. The handler adds `invalid-input`, `plan-mode-read-only` and
+  `answer-too-large`, a backstop that the bounds below make unreachable, and
+  `list` adds `project-unavailable`, `folder-link` and `folder-unreadable`.
+  Two names are never an agent's refusal. A run of another Project reads and
+  writes as `not-found`, so nothing confirms that such a run exists; the
+  distinct `not-held` is for a thread whose own Project the turn's scope no
+  longer holds. `limit` is not an agent refusal either: the limits queue or
+  pause runs and never refuse a start (see [Queueing and limits](#queueing-and-limits)).
+- **Answers are bounded.**
+  - The whole encoded answer is at most 32 KiB, measured as the bytes of the
+    JSON the provider receives, not of one field. The service reads for an agent
+    with bounds of 20 items, a 30 KiB page and a 4 KiB share of the answer for
+    the log, which leaves room for the envelope and the other fields.
+  - `step` and `result` page their text by `offset`, counted in UTF-16 code
+    units of the text. The handler measures the whole encoded answer and
+    binary-searches the cut, and a page never ends inside a surrogate pair. An
+    offset outside `[0, length]`, or inside a pair, is `bad-offset`, and
+    `nextOffset` is absent on the last page, so concatenating the pages gives
+    the whole text.
+  - `list`, `runs` and a run's steps page by opaque cursors that are byte-aware:
+    a page stops before its answer would pass the bound. An item that cannot fit
+    by itself answers `{ itemTooLarge: { item, bytes, skip? } }`, and `skip` is
+    the cursor that goes on after it.
+  - `runs` items carry no script-set text (no label, title, subject, tags or
+    definition id), because a workflow's own text is not the agent's to read
+    from a list. `run` answers the run without its definition id. A step's text
+    omits who answered a question or sent a signal (`answer.by`, `signal.by`),
+    which is a device identity; the value is the latest attempt's settlement,
+    and an agent step's value is the attempt's last claim `output.value`.
+  - Only a measure of the proof is kept in code: the largest legal list, runs,
+    run, step, result and validate answers, with escape-heavy and non-ASCII
+    text, stay under the bound in a test.
+- **Outside content.** `run`, `step` and `result` mark the reading thread as
+  having read outside content, including a step's reply whose own provenance is
+  unknown, because the text came from a script and from agents. `list`, `runs`
+  and `validate` mark nothing: a file inside the Project root is not outside
+  content, as for the provider's own reads of it.
+- **Validate** describes the file with the confined worker and needs no model
+  choices (the definitions service's `check`, where a person's validate takes
+  choices). It answers call-site counts, models and sizes, or the reason the
+  file is invalid, and never returns source or digests. It starts nothing and
+  journals nothing. A file the check cannot accept is an answer about the file
+  (`valid: false`); the switch, the platform, the runtime and the caller's own
+  scope are refusals.
+- **No input.** A `start` with no `input` passes `null`, as the worker reads an
+  absent input, so a repeat with and without an explicit `null` names the same
+  input and the same run. A start needs a `key`; the same key with the same
+  input answers the first run with `repeated: true`, and with another input
+  `key-reused`.
+- **What stays the person's.** The tool has no Enable, Disable, Retry, Continue,
+  Reauthorize, answer or withdraw operation, and reads no source: those are the
+  person's (see [Authority](#authority) and
+  [Withheld on purpose](agent-tools.md#withheld-on-purpose)).
+
+## Authoring skill
+
+The bundled `writing-workflows` skill teaches an agent to write a workflow file,
+check it and hand it to the person. It follows the bundled-skill rules in
+[Extensions and skills](extensions.md).
+
+- **Files.** `packages/plugin-host/skills/writing-workflows/SKILL.md` is the
+  text. `bundledSkillData.ts` holds its browser-safe copy, because the shared web
+  renderer cannot read files, and a test keeps the copy equal to `SKILL.md`. The
+  record carries the text's sha256 as its digest, and the digest is part of the
+  skill's qualified id.
+- **Reaching the agent.** The record carries the text as `instructions`, so the
+  harness `skill` tool loads it in Work and Code without reading a package. The
+  Code profile resolver finds a bundled skill's text by its bundled name. Its
+  `modes` line (`work, code`) is advice, so Chat also lists the skill.
+- **Content.** The skill states when a workflow fits against a routine, a
+  Playbook and a wake-up; the file rules (location, name, TypeScript with types
+  erased, no `import` or `export`, one top-level `workflow({ ... })`, the source
+  and declaration bounds); the run context `w` and the rules of replay and
+  callback purity; failure and the `.try` forms; the editor types; and the steps
+  to check, review and enable. It tells the agent that only the person reviews
+  and enables, and to treat text read from a run as data from outside.
+- **Editor types.** `workflow-api.d.ts` is the declaration of the globals. The
+  skill carries it as text for the agent to save once as
+  `.octant/workflows/workflow-api.d.ts`, which the folder ignores as a workflow,
+  and `bundledSkills.ts` exports it as `WRITING_WORKFLOWS_API_DTS` for the
+  page's own copy of it.
+- **Recipes.** Three complete files, `reviewed-fix`, `wait-for-signal` and
+  `two-children`. A process test
+  (`writingWorkflowsSkill.process.test.ts`) describes each one with the real
+  worker the way Review and `validate` do, and checks the call-site counts the
+  recipe states, so a rule that changes here fails a recipe before it reaches an
+  agent. CI sets `OCTANT_REQUIRE_WORKFLOW_WORKER=1`, so a missing worker fails
+  there.
 
 ## Redaction
 
@@ -1558,8 +1732,9 @@ engine reads them when it decides, never from a copy.
 | `workflowAgentTurnsPerRunLimit` | 25      | 1-1,000  | The run pauses as `limit`; the count covers the whole run tree.                            |
 | `workflowScriptSeconds`         | 30      | 1-600    | The worker stops: Invalid while describing, `worker-failed` in a run.                      |
 
-- **Where it shows.** Settings › This computer holds the Workflows switch,
-  labelled Experimental. It is disabled on Windows, where its description says
+- **Where it shows.** Settings › This computer opens on its own Workflows
+  section, headed Workflows with an Experimental badge, holding one card with
+  the Workflows switch. It is disabled on Windows, where its description says
   workflows are not supported yet. Settings › Limits holds a Workflows section
   with the limits above; the runs-at-once row is found through the steps row's
   search words, because the Limits page is capped at thirty searchable settings.

@@ -9,6 +9,7 @@ import {
   createLaunchdUserServiceManager,
   createSystemdUserServiceManager,
   createWindowsUserServiceManager,
+  installedUserServiceDataFolder,
   quoteWindowsCommandLine,
   type ServiceCommandRunner,
   type WindowsHostObservation,
@@ -164,6 +165,44 @@ describe("per-user service managers", () => {
       command: "/usr/bin/systemctl",
       args: ["--user", "--no-ask-password", "daemon-reload"],
     });
+  });
+
+  it("reads back the data folder a command-line service names, and none for the desktop's own", async () => {
+    const root = await mkdtemp(join(tmpdir(), "octant-service-folder-"));
+    roots.push(root);
+    const home = join(root, "home");
+    const dataDirectory = join(root, `Tom & "Ann's" 50% data`);
+    const runtimePaths = resolveHostRuntimePaths({
+      env: { OCTANT_DATA_DIR: dataDirectory },
+      platform: "linux",
+      home,
+      temporaryDirectory: "/tmp",
+      uid: process.getuid?.() ?? 0,
+    });
+    const runner: ServiceCommandRunner = {
+      run: vi.fn(async () => ({ stdout: "", stderr: "" })),
+    };
+    const options = {
+      paths: runtimePaths,
+      uid: process.getuid?.() ?? 0,
+      home,
+      executable: "/opt/homebrew/bin/bun",
+      cliEntryPoint: join(root, "bin.ts"),
+      runtimeEnvironment: { OCTANT_DATA_DIR: dataDirectory },
+      runner,
+    };
+
+    expect(await installedUserServiceDataFolder({ home, platform: "darwin" })).toBeUndefined();
+    await createLaunchdUserServiceManager(options).install();
+    await createSystemdUserServiceManager(options).install();
+    expect(await installedUserServiceDataFolder({ home, platform: "darwin" })).toBe(dataDirectory);
+    expect(await installedUserServiceDataFolder({ home, platform: "linux" })).toBe(dataDirectory);
+
+    const desktopOwn = { ...options, hostArguments: ["--octant-host-only"] };
+    await createLaunchdUserServiceManager(desktopOwn).install();
+    await createSystemdUserServiceManager(desktopOwn).install();
+    expect(await installedUserServiceDataFolder({ home, platform: "darwin" })).toBeUndefined();
+    expect(await installedUserServiceDataFolder({ home, platform: "linux" })).toBeUndefined();
   });
 
   it("refuses to install a unit whose runtime is not an absolute path", async () => {

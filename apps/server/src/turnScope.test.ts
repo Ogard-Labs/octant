@@ -5,6 +5,7 @@ import {
   PLAYBOOKS_TOOL_NAME,
   SEND_TO_USER_TOOL_NAME,
   SUBMIT_OUTPUT_TOOL_NAME,
+  WORKFLOWS_TOOL_NAME,
 } from "@octant/plugin-host/platform-tools";
 import { describe, expect, it } from "vitest";
 import { ROUTINE_HOST_SCOPE_ID } from "./routineHostScope";
@@ -49,6 +50,7 @@ describe("a turn's platform tools under each scope a turn runs as", () => {
       SEND_TO_USER_TOOL_NAME,
       PLAYBOOKS_TOOL_NAME,
       FILE_THREADS_TOOL_NAME,
+      WORKFLOWS_TOOL_NAME,
     ]) {
       expect(platformToolOfferedUnderScope(name, ROUTINE_HOST_SCOPE_ID)).toBe(false);
     }

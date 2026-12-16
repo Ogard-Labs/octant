@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { AskStackContext } from "../surfaces/AskSlot";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, StyleSheet } from "react-native";
 import type { MobileInboxRow } from "@octant/client-runtime";
 import { space, typography, useTheme } from "../../design-system";
@@ -84,7 +85,45 @@ export function NextThreadBar(props: {
 export interface DecisionReviewControl {
   readonly label: string;
   readonly action: string;
+  readonly waiting?: boolean;
   readonly onPress: () => void;
+}
+
+/** A review can arrive before its request, or on a phone that cannot answer it. */
+export function DecisionReviewHint(props: {
+  readonly demo: boolean;
+  readonly readOnly: boolean;
+  readonly offline: boolean;
+  readonly changesRequested: boolean;
+  readonly openPull?: (() => void) | undefined;
+}) {
+  const stack = useContext(AskStackContext);
+  const { colors } = useTheme();
+  if (stack?.shown !== undefined) return null;
+  const hint = props.demo
+    ? "This sample decision is read-only. Open a paired thread to answer a request."
+    : props.offline
+      ? "Reconnect to the computer to review this request."
+      : props.readOnly
+        ? "This connection is read-only. Respond on the computer."
+        : props.changesRequested
+          ? "Changes requested. Review the pull request."
+          : "No request is visible yet. Check this thread on the computer if it stays empty.";
+  return (
+    <Text
+      testID="mobile-decision-hint"
+      accessibilityLiveRegion="polite"
+      accessibilityRole={props.openPull ? "button" : undefined}
+      onPress={props.openPull}
+      style={{
+        color: props.openPull ? colors.accent : colors.textSecondary,
+        fontSize: typography.detail.fontSize,
+        paddingVertical: space.md,
+      }}
+    >
+      {hint}
+    </Text>
+  );
 }
 
 export function DecisionReviewBar({ label, action, onPress }: DecisionReviewControl) {

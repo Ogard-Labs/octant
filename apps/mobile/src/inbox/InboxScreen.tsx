@@ -14,6 +14,7 @@ import { FilterChips } from "../ui/FilterChips";
 import { GroupHeading } from "../ui/GroupHeading";
 import { inboxFilterCounts, MOBILE_INBOX_FILTERS, rowsForInboxFilter } from "./inboxFilters";
 import { EmptyPlace } from "../ui/EmptyPlace";
+import { useThreadViews } from "./useThreadViews";
 import { useMobileThreadActions, useMobileThreads } from "./MobileThreadsContext";
 import { threadMatchesQuery } from "./agentsListPresentation";
 import { useFollowThreadList } from "./useFollowThreadList";
@@ -24,6 +25,7 @@ import {
   type RecentNotificationHostInput,
 } from "./recentNotifications";
 import { SearchPill } from "./SearchPill";
+import { OutboxEntry } from "../outbox/OutboxEntry";
 import { ThreadListNotices } from "./ThreadListNotices";
 import { ThreadList } from "./ThreadList";
 import { ThreadUndo } from "./ThreadUndo";
@@ -43,7 +45,8 @@ export function InboxScreen(props: {
   const embedded = props.embeddedInSidebar === true;
   const { colors } = useTheme();
   const { environment, hosts, transports } = useMobileSession();
-  const { rows, loading, refreshIfStale } = useMobileThreads();
+  const { loading, refreshIfStale } = useMobileThreads();
+  const { rows, restricted, ready } = useThreadViews().focus;
   const { hostLabel, projectName } = useMobileThreadActions();
   useFollowThreadList();
   // The place keeps these, so folding or unfolding the phone keeps them too.
@@ -104,17 +107,18 @@ export function InboxScreen(props: {
       knownRows: rows,
     });
     const wanted = query.trim().toLowerCase();
-    if (wanted.length === 0) return snapshot;
+    if (!ready) return { rows: [], notices: [] };
     return {
-      notices: snapshot.notices,
+      notices: restricted ? [] : snapshot.notices,
       rows: snapshot.rows.filter(
         (entry) =>
-          entry.title.toLowerCase().includes(wanted) ||
-          entry.kindLabel.toLowerCase().includes(wanted) ||
-          entry.hostLabel.toLowerCase().includes(wanted),
+          (!restricted || entry.available) &&
+          (entry.title.toLowerCase().includes(wanted) ||
+            entry.kindLabel.toLowerCase().includes(wanted) ||
+            entry.hostLabel.toLowerCase().includes(wanted)),
       ),
     };
-  }, [query, recentHostInputs, rows]);
+  }, [query, recentHostInputs, rows, restricted, ready]);
 
   const multipleHosts = hosts.length > 1;
   const styles = useMemo(
@@ -273,6 +277,7 @@ export function InboxScreen(props: {
         header={
           <>
             <ThreadListNotices />
+            <OutboxEntry onOpenThread={props.onOpenThread} />
             <FilterChips
               onSelect={(chosen) => keep({ filter: chosen })}
               options={MOBILE_INBOX_FILTERS.map((option) => ({

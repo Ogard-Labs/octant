@@ -13,6 +13,7 @@ import {
   type DesktopIdentity,
 } from "@octant/host-runtime/desktop-identity";
 import { readStoredDesktopDataChoice } from "@octant/host-runtime/desktop-data-choice";
+import { octantDataDirectory } from "@octant/host-runtime/paths";
 import { decodeOwnerReceipt } from "@octant/host-runtime/owner-receipt";
 import type { NightlyDataState } from "@octant/contracts/app-updates";
 import type { KeychainServiceFamily } from "./keychainCredentialStore";
@@ -150,17 +151,18 @@ export function resolveHostOwningStartup(options: {
 }
 
 /**
- * Octant's default data folder, named without touching it: resolving it
- * through the host-runtime resolver would create the folder.
+ * Octant's data folder (the one chosen in Settings, or its usual one), named
+ * without touching it: resolving it through the host-runtime resolver would
+ * create the folder.
  */
 export function octantDefaultDataDirectory(
   home: string,
   platform: NodeJS.Platform,
   env: Readonly<Record<string, string | undefined>>,
 ): string {
-  return platform === "darwin"
-    ? join(home, "Library", "Application Support", "Octant")
-    : join(xdgDirectory(env.XDG_DATA_HOME, home, ".local/share"), "octant");
+  if (platform === "darwin" || platform === "linux")
+    return octantDataDirectory(home, platform, env);
+  return join(xdgDirectory(env.XDG_DATA_HOME, home, ".local/share"), "octant");
 }
 
 /** The same XDG rule the host-runtime path resolver applies. */

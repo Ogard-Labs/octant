@@ -180,12 +180,21 @@ name. The button previews the chosen icon in its color. It opens both groups
 in one popover above the scrolling fields. Each group names its current
 choice and takes one Tab stop. Arrow keys change the selection. Escape
 closes the palette and returns focus to the button. The name keeps initial
-focus and Tab moves forward to sharing or Projects.
-Long Project names wrap. The fields scroll, keeping
-validation and both actions visible. While the owning computer confirms a
+focus and Tab moves forward to sharing or Projects. When sharing is on,
+a short hint under the checkbox names what syncs. It scrolls with the fields
+so the Project list has room at larger text sizes.
+Long Project names wrap. The fields scroll, keeping validation and both
+actions visible. When the footer is narrow for the text size, the primary
+button shows **Create**, **Save** or **Delete** and keeps its full accessible
+name. Both actions can wrap if needed. While the owning computer confirms a
 save or deletion, the editor accepts no edits, repeat submissions or dismissal.
 If the request fails, the editor keeps every choice for retry. Delete
-confirmation opens with focus on **Cancel**.
+confirmation opens with focus on **Cancel**. When space is tight, the
+explanation scrolls independently so the title, close button and actions
+stay visible as text size changes. A failed deletion or a change from
+another device brings the warning into view above the explanation. If that
+change disables **Delete** while it has focus, focus returns to **Cancel**.
+Otherwise, focus stays on the current control.
 
 The sidebar keeps Projects as a first-class destination alongside the active mode's
 compact thread list. When Work has no Chat or Work Projects but Code does, the

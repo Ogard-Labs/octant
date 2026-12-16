@@ -10,6 +10,7 @@ import { usePolledResource } from "../runtime/usePolledResource";
 import { useMobileSession } from "../session/MobileSessionContext";
 import { useMobileThreadActions } from "./MobileThreadsContext";
 import { useThreadCollections } from "./useThreadCollections";
+import { useFocusProfiles } from "./useFocusProfiles";
 
 const EMPTY: MobileThreadViews = { filters: [], hidden: { activity: [], projects: [] } };
 
@@ -113,7 +114,9 @@ export function usePairedThreadViews() {
     }
   }
   const collections = useThreadCollections();
+  const focus = useFocusProfiles(collections.collections, byHost);
   return {
+    focus,
     ...collections,
     sources,
     byHost,

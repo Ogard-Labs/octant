@@ -677,15 +677,17 @@ On the phone, Jump to latest floats whenever the reader has scrolled away
 from the end, riding the keyboard with the composer, and a short
 thread sits against the composer rather than under the header. Dragging the
 transcript pulls the keyboard down with the finger, and the newest message
-stays above the composer while it moves. In memory, the phone keeps the
-visible row and offset and the last turn seen at the end for the 50 most
-recent threads, separately by pairing, mode and thread. Removing or revoking
-the pairing clears them. The demo has its own temporary history. These marks
+stays above the composer while it moves. The phone keeps the visible row
+and offset, earlier page boundary and last turn seen for the 50 most
+recent threads, separately by pairing, mode and thread. Seal these marks
+separately under a device key after 500 ms idle and on background or close.
+A changed host fingerprint or phone key, removal or revocation clears the
+old marks. Leave no trace, unverified visits and the demo stay in memory. These marks
 contain identifiers, counts and turn states only and do not change the
 [shared read state](mobile-maturity.md). Reopening or crossing between one and
 two columns restores the row, loading earlier pages as needed. A missing row
-falls back to the end. Search hits, notification actions and tapping the open
-row take precedence.
+falls back to the end. Search hits, decision reviews, notification actions
+and tapping the open row take precedence.
 
 On a live return, **Since last visit** jumps to the first unread message and
 the first turn for each reported change, including completed and failed turns
@@ -1623,8 +1625,9 @@ Enter takes a compatible result only when it is the sole match. Down focuses
 the first available draft. Up and Down move between available drafts, skipping
 Remove, and Up from the first returns to search. Tab reaches Remove. Escape
 cancels an open removal confirmation first. Anywhere in Saved drafts, including
-on Remove, Escape clears a query and focuses search. With no query it closes
-the dialog. A new task waits to move an oversized
+on Remove, Escape clears a query and focuses search. Changing or clearing
+the query shows the top of the resulting list. With no query or no saved
+drafts left, Escape closes the dialog. A new task waits to move an oversized
 attachment until it fits the composer.
 
 On New thread the stash's save is **Save draft**, a button beside Send as well

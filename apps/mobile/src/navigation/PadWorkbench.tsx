@@ -15,7 +15,7 @@ import { MOBILE_COPY, MOBILE_PRODUCT_NAME, MOBILE_SCREEN_TITLES } from "../copy"
 import { IconButton } from "../ui/IconButton";
 import { InboxScreen } from "../inbox/InboxScreen";
 import { inboxStatusCounts } from "../inbox/inboxWorkPresentation";
-import { useMobileThreads } from "../inbox/MobileThreadsContext";
+import { useThreadViews } from "../inbox/useThreadViews";
 import {
   MOBILE_THREAD_ARRANGEMENTS,
   type MobileThreadArrangement,
@@ -86,7 +86,7 @@ export function PadWorkbench(props: PadWorkbenchProps) {
   const baseNavigationTheme = useNavigationTheme();
   const insets = useSafeAreaInsets();
   const { environment, hosts, hostsLoaded, health } = useMobileSession();
-  const { rows } = useMobileThreads();
+  const { rows } = useThreadViews().focus;
   const [threadsState, keepThreads] = usePlaceList(livePlaceListState.threads);
   const [inboxState, keepInbox] = usePlaceList(livePlaceListState.inbox);
   const [prQuery, setPrQuery] = useState("");

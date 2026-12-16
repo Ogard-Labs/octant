@@ -16,6 +16,13 @@ export interface ProviderClientOptions {
   readonly baseUrl: string;
   readonly fetch: typeof globalThis.fetch;
   readonly windowCapability: string;
+  /**
+   * Run `probe` via `POST /api/providers/commands` (`probe-provider`) instead
+   * of `POST /api/providers/:id/probe`. Paired-device listeners keep the direct
+   * probe path local-only while forwarding the command route for Full
+   * host-person sessions.
+   */
+  readonly probeViaCommand?: boolean;
 }
 
 export interface ProviderClient {
@@ -54,6 +61,28 @@ export class ProviderClientFailure extends Error {
 
 export function createProviderClient(options: ProviderClientOptions): ProviderClient {
   const headers = { "x-octant-window-capability": options.windowCapability };
+  const execute: ProviderClient["execute"] = async (command) => {
+    // Command decoders are only needed when a person changes a provider in Settings.
+    const { decodeProviderRegistryCommand, ProviderRegistryCommandResult } =
+      await import("@octant/contracts/provider-commands");
+    let validated: ProviderRegistryCommand;
+    try {
+      validated = decodeProviderRegistryCommand(command);
+    } catch {
+      throw invalidCommand();
+    }
+    return request(
+      options.fetch,
+      new URL("/api/providers/commands", options.baseUrl).toString(),
+      {
+        method: "POST",
+        headers: { ...headers, "content-type": "application/json" },
+        body: JSON.stringify(validated),
+      },
+      decodeHostAnswer(ProviderRegistryCommandResult),
+      "command",
+    );
+  };
   return {
     bootstrap() {
       return request(
@@ -64,28 +93,7 @@ export function createProviderClient(options: ProviderClientOptions): ProviderCl
         "bootstrap",
       );
     },
-    async execute(command) {
-      // Command decoders are only needed when a person changes a provider in Settings.
-      const { decodeProviderRegistryCommand, ProviderRegistryCommandResult } =
-        await import("@octant/contracts/provider-commands");
-      let validated: ProviderRegistryCommand;
-      try {
-        validated = decodeProviderRegistryCommand(command);
-      } catch {
-        throw invalidCommand();
-      }
-      return request(
-        options.fetch,
-        new URL("/api/providers/commands", options.baseUrl).toString(),
-        {
-          method: "POST",
-          headers: { ...headers, "content-type": "application/json" },
-          body: JSON.stringify(validated),
-        },
-        decodeHostAnswer(ProviderRegistryCommandResult),
-        "command",
-      );
-    },
+    execute,
     async threadNativeSetup(threadRequest) {
       const { ThreadNativeSetupResult } = await import("@octant/contracts/provider-commands");
       return request(
@@ -128,7 +136,12 @@ export function createProviderClient(options: ProviderClientOptions): ProviderCl
         "command",
       );
     },
-    probe(instanceId) {
+    async probe(instanceId) {
+      if (options.probeViaCommand === true) {
+        const result = await execute({ kind: "probe-provider", instanceId });
+        if (result.kind !== "provider-probed") throw protocol();
+        return result.result;
+      }
       return request(
         options.fetch,
         new URL(

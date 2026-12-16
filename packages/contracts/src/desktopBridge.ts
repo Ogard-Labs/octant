@@ -70,6 +70,69 @@ export interface BackgroundHostChange {
 }
 
 /**
+ * Why a folder cannot take Octant's data: it is inside the current data folder
+ * or holds it, it already holds files, its disk does not keep owner-only
+ * permissions (exFAT, FAT, many network shares), its path goes through a
+ * symbolic link, it belongs to another account, its disk has too little free
+ * space, or Octant cannot write there.
+ */
+export type DataFolderRefusal =
+  | "inside-current"
+  | "not-empty"
+  | "no-permissions"
+  | "symbolic-link"
+  | "not-yours"
+  | "no-space"
+  | "unavailable"
+  /** A service set up with `octant server install` names the current folder. */
+  | "named-by-service";
+
+/**
+ * Settings › Data & storage › Data folder, as the desktop main process reads
+ * it. `named-by-environment` when `OCTANT_DATA_DIR` chose the folder for this
+ * launch; `unsupported` where the desktop does not own a host it can move.
+ * Folders are this computer's own paths, shown to the person; the window never
+ * sends one back.
+ */
+export type DataFolderState =
+  | { readonly status: "unsupported" }
+  | { readonly status: "named-by-environment"; readonly current: string }
+  | {
+      readonly status: "available";
+      readonly current: string;
+      /** The platform's usual folder, where Octant keeps data until it is moved. */
+      readonly usual: boolean;
+      /** A move chosen here, made when Octant next opens. */
+      readonly moveTo?: string;
+      /** The folder the last move copied from, while it is still on disk. */
+      readonly previous?: string;
+      /** What the last request to remove `previous` did. */
+      readonly removal?: "trashed" | "failed" | "in-use";
+    };
+
+/**
+ * A folder picked for the data. `destination` is where the data would go: the
+ * picked folder when it is empty and not the top of a disk, otherwise an
+ * `Octant Data` folder inside it.
+ */
+export type DataFolderChoice =
+  | { readonly kind: "cancelled" }
+  | {
+      readonly kind: "ready";
+      readonly destination: string;
+      /** The size of the current data folder. */
+      readonly bytes: number;
+      /** Free space on the destination's disk. */
+      readonly freeBytes: number;
+    }
+  | { readonly kind: "refused"; readonly reason: DataFolderRefusal; readonly destination?: string };
+
+/** Asking for the move: Octant quits and makes it on the next launch, or says why not. */
+export type DataFolderMoveStart =
+  | { readonly kind: "relaunching" }
+  | { readonly kind: "refused"; readonly reason: DataFolderRefusal };
+
+/**
  * Live status of the desktop app's prevent-app-suspension assertion; the same
  * shape as the host's own hold. Active summaries are built strictly from work
  * counts — never thread titles.

@@ -5,6 +5,7 @@
 
 package sh.octant.push
 
+import java.net.URLEncoder
 import java.time.Instant
 
 data class TurnProgress(val completed: Int, val total: Int?) {
@@ -81,7 +82,12 @@ data class WidgetCollection(
   override val label = name ?: "Collection $number"
 }
 
-data class WidgetView(val label: String?, val updatedAt: String, val rows: List<WidgetThread>)
+data class WidgetView(
+  val label: String?,
+  val updatedAt: String,
+  val rows: List<WidgetThread>,
+  val deepLink: String,
+)
 
 data class WidgetSnapshot(
   val updatedAt: String,
@@ -96,10 +102,14 @@ data class WidgetSnapshot(
 
   // Only an explicit choice of All threads may show rows from other filters.
   fun view(id: String?): WidgetView? {
-    if (id == null) return WidgetView(null, updatedAt, rows)
+    if (id == null) return WidgetView(null, updatedAt, rows, "octant://inbox")
     val choice = choices.singleOrNull { it.id == id } ?: return null
     val oldest = choice.hosts.minOfOrNull { it.occurredAt } ?: return null
-    return WidgetView(choice.label, oldest, LiveStatusNotificationParser.widgetRows(choice.hosts, arrangement))
+    val encoded = URLEncoder.encode(choice.id, "UTF-8").replace("+", "%20")
+    return WidgetView(
+      choice.label, oldest, LiveStatusNotificationParser.widgetRows(choice.hosts, arrangement),
+      "octant://threads/view/$encoded",
+    )
   }
 
   fun nextRedrawMs(nowMs: Long): Long? =
@@ -364,6 +374,29 @@ object LiveStatusNotificationParser {
         !isRowOutOfDate(it.status, status.staleAt, nowMs)
     }
 
+  fun openLink(status: ParsedLiveStatus, nowMs: Long): String =
+    when (currentRow(status, nowMs)?.status) {
+      "approval-needed", "needs-input" -> "${status.deepLink}?focus=card"
+      else -> status.deepLink
+    }
+
+  // The collapsed title has room for two counts. Use the full computer
+  // totals, not the number of rows that fit in the push.
+  fun compactSummary(status: ParsedLiveStatus, nowMs: Long): String? {
+    if (status.rows.any { isRowOutOfDate(it.status, status.staleAt, nowMs) }) return "Out of date"
+    val counts = status.counts
+    val attention = counts.needsYou.toLong() + counts.failed
+    if (attention + counts.working < 2) return null
+    val parts = mutableListOf<String>()
+    when {
+      counts.needsYou > 0 && counts.failed > 0 -> parts.add("$attention need you")
+      counts.needsYou > 0 -> parts.add("${counts.needsYou} waiting")
+      counts.failed > 0 -> parts.add("${counts.failed} failed")
+    }
+    if (counts.working > 0) parts.add("${counts.working} working")
+    return parts.joinToString(" · ")
+  }
+
   // The chronometer, progress bar and tap target must describe the same thread.
   fun turnStartMs(status: ParsedLiveStatus, nowMs: Long): Long? =
     currentRow(status, nowMs)?.turnStartedAt?.takeIf { it in 1L..nowMs }
@@ -403,17 +436,21 @@ object LiveStatusNotificationParser {
     }
   }
 
-  fun formatSummaryTitle(status: ParsedLiveStatus, nowEpochMs: Long): String {
+  fun formatSummaryTitle(
+    status: ParsedLiveStatus, nowEpochMs: Long, includeComputer: Boolean = true,
+  ): String {
+    val prefix = if (includeComputer) "${status.computerName} · " else ""
     if (status.rows.any { isRowOutOfDate(it.status, status.staleAt, nowEpochMs) }) {
-      return "${status.computerName} · Out of date"
+      return "${prefix}Out of date"
     }
     val parts = mutableListOf<String>()
-    if (status.counts.needsYou > 0) parts.add("${status.counts.needsYou} needs you")
+    val waiting = status.counts.needsYou
+    if (waiting > 0) parts.add(if (waiting == 1) "1 needs you" else "$waiting need you")
     if (status.counts.failed > 0) parts.add("${status.counts.failed} failed")
     if (status.counts.working > 0) parts.add("${status.counts.working} working")
     if (status.counts.done > 0) parts.add("${status.counts.done} done")
     val summary = if (parts.isEmpty()) "All caught up" else parts.joinToString(" · ")
-    return "${status.computerName} · $summary"
+    return prefix + summary
   }
 
   fun formatLines(status: ParsedLiveStatus, nowEpochMs: Long): List<String> =

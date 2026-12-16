@@ -1,4 +1,3 @@
-import type { MobileInboxRow } from "@octant/client-runtime";
 import type { NavigationState, PartialState } from "@react-navigation/native";
 import type { MobilePlaceId } from "./places";
 import type { MobilePullRequestRouteParams, MobileStackParams } from "./routes";
@@ -25,7 +24,7 @@ export interface PhoneStack {
 export interface PadLayout {
   readonly place: "threads" | "inbox" | "prs";
   readonly thread?:
-    | { readonly row: MobileInboxRow; readonly focusTurnId?: string | undefined }
+    | Pick<MobileStackParams["thread"], "row" | "focusTurnId" | "focusDiff">
     | undefined;
   readonly pullRequest?: MobilePullRequestRouteParams | undefined;
   readonly pages: ReadonlyArray<CarriedPage>;
@@ -68,9 +67,11 @@ export function padFromPhone(stack: PhoneStack): PadLayout {
   if (thread?.params !== undefined) {
     const place = padPlaceFor(stack.place);
     const params = thread.params as MobileStackParams["thread"];
+    // Only the stacked thread owns the queue controls and Back to Activity.
+    if (params.review !== undefined) return { place, pages: stack.pages };
     return {
       place: place === "prs" ? "threads" : place,
-      thread: { row: params.row, focusTurnId: params.focusTurnId },
+      thread: { row: params.row, focusTurnId: params.focusTurnId, focusDiff: params.focusDiff },
       pages: stack.pages.slice(threadAt + 1),
     };
   }
@@ -108,6 +109,7 @@ export function phoneFromPad(layout: PadLayout): {
               name: "thread",
               params: {
                 row: layout.thread.row,
+                ...(layout.thread.focusDiff ? { focusDiff: layout.thread.focusDiff } : {}),
                 ...(layout.thread.focusTurnId === undefined
                   ? {}
                   : { focusTurnId: layout.thread.focusTurnId }),

@@ -67,12 +67,14 @@ export default function CodeProjectViewEditorDialog(props: {
 }) {
   const titleId = useId();
   const descriptionId = useId();
+  const sharingHintId = useId();
   const problemId = useId();
   const selectionId = useId();
   const [paletteOpen, setPaletteOpen] = useState(false);
   const nameInputRef = useRef<HTMLInputElement>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
   const submitRef = useRef<HTMLButtonElement>(null);
+  const deleteDetailsRef = useRef<HTMLDivElement>(null);
   const [name, setName] = useState(props.view?.name ?? "");
   const [icon, setIcon] = useState<CodeProjectViewIcon>(
     props.view?.icon ?? DEFAULT_CODE_PROJECT_VIEW_ICON,
@@ -84,6 +86,8 @@ export default function CodeProjectViewEditorDialog(props: {
     () => new Set(props.view?.projectIds ?? []),
   );
   const deleting = props.mode === "delete";
+  const action = deleting ? "Delete" : props.mode === "create" ? "Create" : "Save";
+  const object = deleting ? "shared view" : "project view";
   const title = deleting
     ? "Delete shared view?"
     : props.mode === "create"
@@ -123,12 +127,23 @@ export default function CodeProjectViewEditorDialog(props: {
       : duplicate
         ? { field: "name", message: "Choose a different name for this shared view." }
         : share && !selected.size
-          ? { field: "projects", message: "Select a project to share this view." }
+          ? { field: "projects", message: "Select a project." }
           : share && normalized.length > 80
             ? { field: "name", message: "Use up to 80 characters for a shared view." }
             : invalid && normalized
               ? { field: "name", message: "Choose a different view name." }
               : undefined;
+
+  useLayoutEffect(() => {
+    const details = deleteDetailsRef.current;
+    if (!details || (!stale && saveState !== "failed")) return;
+    // A new warning can otherwise land above a long, scrolled view name.
+    details.scrollTop = 0;
+    // Chromium can drop focus to the body as soon as Delete becomes disabled.
+    const { activeElement, body } = details.ownerDocument;
+    if (stale && (activeElement === submitRef.current || activeElement === body))
+      cancelRef.current?.focus();
+  }, [stale, saveState]);
 
   // Disabling the submitted control can leave keyboard focus outside the dialog.
   useLayoutEffect(() => {
@@ -199,6 +214,16 @@ export default function CodeProjectViewEditorDialog(props: {
     props.onSave(deleting ? undefined : { ...input, id: SHARED_VIEW_PREFIX + id });
   }
 
+  const notice =
+    problem || saveState === "failed" ? (
+      <OctantAlert id={problemId} layout="row" tone={problem ? "warning" : "danger"}>
+        {problem?.message ??
+          (deleting
+            ? "Couldn’t delete. Check your connection and try again."
+            : "Couldn’t save. Check your connection and try again.")}
+      </OctantAlert>
+    ) : null;
+
   return (
     <OctantDialog
       className="project-dialog code-project-views__editor"
@@ -228,16 +253,20 @@ export default function CodeProjectViewEditorDialog(props: {
           <X aria-hidden="true" size={16} />
         </OctantButton>
       </div>
-      <p id={descriptionId}>
-        {deleting
-          ? `“${name}” will be removed from this computer and its paired devices. Your projects and threads stay in place.`
-          : share
-            ? "The name and projects sync with paired devices. The icon, color and sidebar filters stay here."
-            : "Choose which projects appear together in this sidebar."}
-      </p>
       <form noValidate onSubmit={submit}>
-        {deleting ? null : (
+        {deleting ? (
+          <div className="code-project-views__fields" ref={deleteDetailsRef}>
+            {notice}
+            <p id={descriptionId}>
+              “{name}” will be removed from this computer and its paired devices. Your projects and
+              threads stay in place.
+            </p>
+          </div>
+        ) : (
           <div className="code-project-views__fields">
+            <span className="sr-only" id={descriptionId}>
+              Choose which projects appear together in this sidebar.
+            </span>
             <label htmlFor="code-project-view-name">Project view name</label>
             <div className="code-project-views__identity">
               <span className="sr-only" id={selectionId}>
@@ -325,14 +354,24 @@ export default function CodeProjectViewEditorDialog(props: {
               />
             </div>
             {props.sharedViews ? (
-              <label className="code-project-views__choice">
-                <OctantCheckbox
-                  checked={share}
-                  disabled={pending || !!sharedId}
-                  onChange={() => setShare(!share)}
-                />
-                <span>{sharedId ? "Shared with paired devices" : "Share with paired devices"}</span>
-              </label>
+              <div>
+                <label className="code-project-views__choice">
+                  <OctantCheckbox
+                    aria-describedby={share ? sharingHintId : undefined}
+                    checked={share}
+                    disabled={pending || !!sharedId}
+                    onChange={() => setShare(!share)}
+                  />
+                  <span>
+                    {sharedId ? "Shared with paired devices" : "Share with paired devices"}
+                  </span>
+                </label>
+                {share ? (
+                  <p className="code-project-views__sharing-hint" id={sharingHintId}>
+                    Name and projects only.
+                  </p>
+                ) : null}
+              </div>
             ) : null}
             <fieldset
               aria-describedby={problem?.field === "projects" ? problemId : undefined}
@@ -341,7 +380,15 @@ export default function CodeProjectViewEditorDialog(props: {
             >
               <legend>Projects</legend>
               {props.projects.map((project) => (
-                <label className="code-project-views__choice" key={project.id}>
+                <label
+                  className="code-project-views__choice"
+                  key={project.id}
+                  onFocus={(event) => {
+                    // Tab exposes the checkbox, but its name may wrap below the fold.
+                    if (event.target.matches(":focus-visible"))
+                      event.currentTarget.scrollIntoView?.({ block: "nearest" });
+                  }}
+                >
                   <OctantCheckbox
                     checked={selected.has(String(project.id))}
                     disabled={pending}
@@ -353,14 +400,7 @@ export default function CodeProjectViewEditorDialog(props: {
             </fieldset>
           </div>
         )}
-        {problem || saveState === "failed" ? (
-          <OctantAlert id={problemId} layout="row" tone={problem ? "warning" : "danger"}>
-            {problem?.message ??
-              (deleting
-                ? "Couldn’t delete. Check your connection and try again."
-                : "Couldn’t save. Check your connection and try again.")}
-          </OctantAlert>
-        ) : null}
+        {deleting ? null : notice}
         <div className="project-dialog__actions">
           <OctantButton
             ref={cancelRef}
@@ -374,19 +414,23 @@ export default function CodeProjectViewEditorDialog(props: {
           </OctantButton>
           <OctantButton
             ref={submitRef}
+            aria-label={pending ? undefined : `${action} ${object}`}
             variant={deleting ? "destructive" : "default"}
             disabled={pending || !!problem || (!deleting && invalid)}
             type="submit"
           >
-            {pending
-              ? deleting
-                ? "Deleting…"
-                : "Saving…"
-              : deleting
-                ? "Delete shared view"
-                : props.mode === "create"
-                  ? "Create project view"
-                  : "Save project view"}
+            {pending ? (
+              deleting ? (
+                "Deleting…"
+              ) : (
+                "Saving…"
+              )
+            ) : (
+              <span>
+                {action}
+                <span className="code-project-views__action-detail"> {object}</span>
+              </span>
+            )}
           </OctantButton>
         </div>
       </form>

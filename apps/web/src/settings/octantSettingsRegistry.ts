@@ -958,6 +958,13 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
         "providers models agent runtimes provider type opencode codex kimi code acp cli login claude agent sdk subscription gemini qwen cline mistral vibe grok glm fx goose copilot antigravity agy google devin kilo pi binary path permissions permission persistence runtime capabilities connection detected installed scan opencode update managed cli version provider catalog drivers bundled installed trusted available enabled authenticated signed in ready set up setup guided add runtime endpoint find look on this host install modes chat work code agent loop harness capabilities",
       settings: [
         {
+          id: settingId("providers-computer"),
+          label: "Computer",
+          scope: "app",
+          keywords:
+            "computer device remote paired devbox switch machine configure providers setup another computer",
+        },
+        {
           id: settingId("automatic-model-thread-title"),
           label: "Thread titles",
           scope: "host",
@@ -1155,6 +1162,13 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
       keywords:
         "octant harness native agent loop model endpoints endpoint api openai-compatible anthropic-compatible ollama azure ai foundry deployment base url api key bearer protocol manual model ids sign in with chatgpt plan openrouter subscription model roles main model backup model slots default plan slow task smol vision advisor routing fallback cooldown delegate children follow-ups chips agents subagents helper agents child creation posture off on automatic bounded hierarchy navigator assistant default model provider dock help",
       settings: [
+        {
+          id: settingId("harness-computer"),
+          label: "Computer",
+          scope: "app",
+          keywords:
+            "computer device remote paired devbox switch machine configure model endpoints setup another computer",
+        },
         {
           id: settingId("model-endpoints"),
           label: "Model endpoints",
@@ -2134,8 +2148,21 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
     {
       ...octantSettingsNavigation.data,
       keywords:
-        "data privacy backup snapshot restore recovery stored data map location journal projections artifacts credentials keychain caches what leaves this machine retention purge export erase delete history to-dos todo list keep host hub paired computer where sync",
+        "data privacy backup snapshot restore recovery stored data map location journal projections artifacts credentials keychain caches what leaves this machine retention purge export erase delete history to-dos todo list keep host hub paired computer where sync data folder move disk drive external",
       settings: [
+        {
+          id: settingId("data-folder"),
+          label: "Data folder",
+          scope: "app",
+          keywords:
+            "data folder location move another disk external drive ssd storage space where octant keeps data path",
+        },
+        {
+          id: settingId("data-folder-previous"),
+          label: "Previous data folder",
+          scope: "app",
+          keywords: "previous old data folder trash free space after move",
+        },
         {
           id: settingId("data-map"),
           label: "Data map",

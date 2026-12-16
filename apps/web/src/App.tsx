@@ -161,6 +161,7 @@ import { PromptLinkScopeContext } from "./composer/promptLinkProjects";
 import { SidebarContainer } from "./app/SidebarContainer";
 import { threadRestRowActions } from "./app/threadRestRowActions";
 import { TerminalShellContext, type TerminalShellFacts } from "./shell/terminalSlot";
+import { PhoneContinuationProvider } from "./continuity/PhoneContinuation";
 import { ThreadPaneContainer } from "./app/ThreadPaneContainer";
 import { useStableActions } from "./app/useStableActions";
 import { PaneDockToolsContext, type PaneDockTools, type ThreadPanel } from "./shell/PaneDockTools";
@@ -1499,7 +1500,9 @@ function LaunchedShell(
       // says nothing about it: discarding the draft from its Drafts row while a
       // welcome was active emptied that welcome.
       if (paneId !== undefined) discardNewTaskDraftForPane(newTaskDrafts, mode, String(paneId));
-      discardNewThreadDraft(newTaskDrafts, mode);
+      // Save draft leaves an empty revision for the next move. A separate
+      // deletion can race the new composer's read or erase its restored text.
+      discardNewThreadDraft(newTaskDrafts, mode, takeIn === undefined ? "discard" : "replace");
       setDraftResetRevisions((current) => ({ ...current, [scope]: (current[scope] ?? 0) + 1 }));
       // Handed over with the clear, the kept draft reaches only the composer
       // that starts over. Handed over at once, it reached the one being left
@@ -9976,7 +9979,8 @@ function LaunchedShell(
     }
     void afterDraftKept(resetNewTaskDraft(mode, undefined, "keep", takeIn), () => {
       closeWorkspaceReaders();
-      setDraftStartFrom(undefined);
+      if (takeIn) aimDraftAtThisComputer();
+      else setDraftStartFrom(undefined);
       setDraftError(undefined);
       setDraftPendingMessage(undefined);
       setDraftProjectSelection(({ [mode]: _previous, ...rest }) => rest);
@@ -10001,6 +10005,20 @@ function LaunchedShell(
         : projectController.allProjects.find(
             (candidate) => String(candidate.id) === projectId && !isScratchProject(candidate),
           );
+    if (project?.lifecycle === "archived") {
+      // Selected context needs its original Project. Refuse before putting
+      // away the open draft, and never strip the selection to move its text.
+      if (entry.draft.context.length > 0) {
+        setWindowNotice({
+          title: "This draft needs its original project",
+          detail: `Restore the archived project “${project.name}” to open this draft with its selections.`,
+          tone: "warning",
+        });
+        return;
+      }
+      openNewThreadIn(mode, undefined, { takeIn: entry });
+      return;
+    }
     openNewThreadIn(mode, project?.id, { takeIn: entry });
   }
 
@@ -12890,6 +12908,7 @@ function LaunchedShell(
                   }),
               },
               checks: { projectTerminalClient, hostBridge: props.hostBridge },
+              dataFolder: props.hostBridge,
               capabilities: {
                 helpers: launchedClients.agentRunSettingsClient,
                 memory: launchedClients.personMemoryClient,
@@ -13346,7 +13365,7 @@ function LaunchedShell(
     </>
   );
 
-  return (
+  const windowContents = (
     <WindowNoticeContext.Provider value={setWindowNotice}>
       <WindowNoticeStackContext value={noticeStack}>
         <ThreadNoticeProvider value={threadNotices.slot}>
@@ -13824,6 +13843,19 @@ function LaunchedShell(
         </ThreadNoticeProvider>
       </WindowNoticeStackContext>
     </WindowNoticeContext.Provider>
+  );
+  return (
+    <PhoneContinuationProvider
+      port={
+        props.hostBridge?.subscribeCodeDeepLinks !== undefined &&
+        dockThreadHostId === String(LOCAL_HOST_ID) &&
+        controller.workspace?.contextByMode[activeMode].host === "local"
+          ? launchedClients.accessActivityPort
+          : undefined
+      }
+    >
+      {windowContents}
+    </PhoneContinuationProvider>
   );
 }
 

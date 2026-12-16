@@ -496,6 +496,7 @@ export function createScriptedWorkflowEngine(
       void activations.stopAll();
     },
     quiesce: (scope) => running.quiesce(scope),
+    tools: { service, switchedOn: () => settings().switchedOn, platformSupported },
   };
   return { attachment, service, driver: running, activations, launcher };
 }

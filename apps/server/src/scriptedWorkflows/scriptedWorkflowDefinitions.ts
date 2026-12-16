@@ -8,6 +8,7 @@ import {
   MAX_SCRIPTED_WORKFLOW_DECLARATION_BYTES,
   MAX_SCRIPTED_WORKFLOW_EVENT_BYTES,
   MAX_SCRIPTED_WORKFLOW_KEY_BYTES,
+  MAX_SCRIPTED_WORKFLOW_MESSAGE_BYTES,
   MAX_SCRIPTED_WORKFLOW_SNAPSHOT_BYTES,
   MAX_SCRIPTED_WORKFLOW_SOURCE_BYTES,
   SCRIPTED_WORKFLOW_DEFINITION_AGGREGATE_TYPE,
@@ -46,6 +47,7 @@ import {
 } from "./scriptedWorkflowEventStore";
 import type { ScriptedWorkflowOwnership } from "./scriptedWorkflowOwnership";
 import {
+  fitRedactedText,
   redactScriptedWorkflowSource,
   requireScriptedWorkflowPayloadWithoutSecrets,
   scriptedWorkflowTextHoldsSecret,
@@ -210,6 +212,32 @@ export type ScriptedWorkflowValidation =
         | "too-large"
         | "facts-unreadable";
       readonly part?: PayloadPart;
+      readonly message?: string;
+    };
+
+/**
+ * What checking a file answers an agent: the file's shape, never its source or
+ * digests, and no model choices were needed to get it.
+ */
+export type ScriptedWorkflowCheck =
+  | {
+      readonly status: "valid";
+      readonly callSites: ScriptedWorkflowCallSites;
+      readonly models: ReadonlyArray<string>;
+      readonly declarationBytes: number;
+      readonly input: boolean;
+      readonly output: boolean;
+    }
+  | {
+      readonly status: "refused";
+      readonly reason:
+        | DescribeRefusal
+        | FolderRefusal
+        | FileRefusal
+        | "invalid"
+        | "source-contains-secret"
+        | "too-large";
+      readonly part?: "declaration";
       readonly message?: string;
     };
 
@@ -499,6 +527,43 @@ export class ScriptedWorkflowDefinitions {
     return assembled.status === "assembled"
       ? { status: "valid", eventBytes: assembled.eventBytes }
       : { status: "refused", ...assembled.refusal };
+  }
+
+  /**
+   * Describes the file and answers its shape: call sites, declared model keys
+   * and whether it declares an input and an output. It needs no model choices
+   * or facts and returns neither source nor digests, which is why an agent may
+   * ask. It appends nothing.
+   */
+  async check(projectId: string, name: string): Promise<ScriptedWorkflowCheck> {
+    const prepared = await this.#prepare(projectId, name, { describe: "required" });
+    if (prepared.status !== "prepared") return { status: "refused", reason: prepared.status };
+    const described = prepared.declaration;
+    if (described.status === "withheld") return { status: "refused", reason: described.reason };
+    if (described.status === "invalid") {
+      return {
+        status: "refused",
+        reason: "invalid",
+        message: fitRedactedText(described.message, MAX_SCRIPTED_WORKFLOW_MESSAGE_BYTES),
+      };
+    }
+    if (described.status !== "described") return { status: "refused", reason: described.reason };
+    const declarationBytes = scriptedWorkflowJsonBytes(described.declaration);
+    if (declarationBytes > MAX_SCRIPTED_WORKFLOW_DECLARATION_BYTES) {
+      return { status: "refused", reason: "too-large", part: "declaration" };
+    }
+    const declaration = described.declaration;
+    return {
+      status: "valid",
+      callSites: countScriptedWorkflowCallSites(prepared.source),
+      models:
+        isRecord(declaration) && isRecord(declaration.models)
+          ? Object.keys(declaration.models)
+          : [],
+      declarationBytes,
+      input: isRecord(declaration) && "input" in declaration,
+      output: isRecord(declaration) && "output" in declaration,
+    };
   }
 
   // -------------------------------------------------------------------------

@@ -23,16 +23,22 @@ export interface MobilePullRequestRouteParams {
   readonly siblingRows?: ReadonlyArray<CodeProjectPullRequestRow> | undefined;
 }
 
+export interface MobileDiffFocus {
+  readonly checkoutId: string;
+  readonly path: string;
+  readonly requestId: string;
+}
+
 export type MobileStackParams = {
   // Each place's first screen. Their names differ from the places that hold them.
-  readonly threadsRoot: undefined;
+  readonly threadsRoot: { readonly focusSearch: number } | undefined;
   readonly settingsRoot: {
     readonly notice?: string | undefined;
     readonly linkOpened?: number | undefined;
   };
   readonly inboxRoot: undefined;
   readonly prsRoot: undefined;
-  readonly activity: undefined;
+  readonly activity: { readonly viewId: string | undefined } | undefined;
   readonly archived: undefined;
   readonly counted: { readonly view: CountedThreads };
   readonly pullRequest: MobilePullRequestRouteParams;
@@ -40,6 +46,7 @@ export type MobileStackParams = {
     readonly review?: DecisionReview | undefined;
     readonly row: MobileInboxRow;
     readonly focusTurnId?: string | undefined;
+    readonly focusDiff?: MobileDiffFocus | undefined;
   };
   readonly settings: {
     readonly notice?: string | undefined;
