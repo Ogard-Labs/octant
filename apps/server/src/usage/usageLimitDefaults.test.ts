@@ -265,6 +265,32 @@ describe("usage-limit defaults", () => {
     expect(scheduleResume).toHaveBeenCalledTimes(2);
   });
 
+  it("reads a Code turn that stopped at a usage limit while running as a stop", () => {
+    const limit = { kind: "exhausted", resetsAt: AHEAD } as const;
+    const envelope = (event: Record<string, unknown>) =>
+      ({
+        eventName: "code.operation-event-recorded@1",
+        payload: {
+          threadId: THREAD,
+          operationId: TURN,
+          cursor: 4,
+          occurredAt: NOW.toISOString(),
+          event,
+        },
+      }) as never;
+    const failure = { category: "failed", message: "Limit.", usageLimit: limit };
+
+    expect(
+      usageLimitStopOf(envelope({ kind: "operation-state", state: "waiting", failure })),
+    ).toEqual({ mode: "code", threadId: THREAD, turnId: TURN, usageLimit: limit });
+    expect(
+      usageLimitStopOf(envelope({ kind: "operation-state", state: "waiting" })),
+    ).toBeUndefined();
+    expect(
+      usageLimitStopOf(envelope({ kind: "operation-state", state: "interrupted", failure })),
+    ).toBeUndefined();
+  });
+
   it("reads a waiting usage-limited Work turn update as a stop, and nothing else", () => {
     const envelope = (status: string, usageLimit?: ProviderUsageLimit) =>
       ({

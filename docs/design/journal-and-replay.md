@@ -532,6 +532,14 @@ or .zip>` write the same files, built by one host command
   provider session cursors, or earlier events. Already settled turns remain settled;
   repeated startup does not append duplicate recovery events. A follow-up resumes
   the retained native identity under the ordinary current-authority checks.
+
+  Settling cut-off turns as interrupted ends only turns that still read as under
+  way. A turn stopped at a usage limit has already ended: it stays `waiting`, so
+  Resume at reset still finds it. A turn that is live, or still preparing to
+  start, is left alone. A turn the host took on but never sent to its provider
+  closes its runtime-work record when it is released, `interrupted` after a Stop
+  and `failed` otherwise, so a restart does not count it as cut off. If its
+  start's result could not be journaled, the transcript gets the same end.
   A clean shutdown, which a reboot performs, leaves a running turn exactly as a
   crash does: its runtime-work record stays running and no outcome is journaled,
   so the next start finds it the same way.

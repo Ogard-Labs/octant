@@ -162,7 +162,6 @@ import {
   type CodeThreadId,
   type CoordinatorWorkerChoice,
   type CodeThreadView,
-  type CodeOperationEventFrame,
   type Project,
   type EventEnvelope,
   type EventActor,
@@ -188,7 +187,6 @@ import {
   personalSignInRefusals,
   type ThreadUsageLimitContinuation,
 } from "@octant/contracts";
-import { decodeCodeOperationEventFrame } from "@octant/contracts/code-operation-events";
 import type {
   AgentProfile,
   AgentProfileId,
@@ -220,6 +218,7 @@ import type { InactiveSettleInput, InactiveSettleOutcome } from "../inactiveThre
 import { THREAD_MOVE_REFUSALS, decideThreadMove } from "@octant/domain/thread-project-move-policy";
 import { Schema } from "effect";
 import type { Journal } from "../persistence/journal";
+import { readCodeProviderTurnRecordedState } from "./codeProviderTurnRecordedState";
 import type { FinishedReportSettleOutcome } from "../finishedReceipts/finishedReportSettle";
 import {
   ConcurrencyConflict,
@@ -568,19 +567,6 @@ function profileContextSnapshot(profiled: ProfiledThreadAuthority): {
   if (profiled.profileContext === undefined) return {};
   return { profileContext: profiled.profileContext };
 }
-
-/**
- * A provider turn's last recorded state, as journaled on its operation
- * aggregate. A turn that ran records it as an `operation-state` frame; only a
- * provider-turn result carries the resume `evidence`.
- */
-type CodeProviderTurnRecordedState = Pick<
-  Extract<
-    Extract<CodeOperationEventFrame["event"], { kind: "operation-result" }>["result"],
-    { kind: "provider-turn-state" }
-  >,
-  "state" | "failure" | "evidence"
->;
 
 export interface CodePersistencePort {
   readonly journal: Pick<Journal, "append" | "replay" | "replayAggregate"> &
@@ -2493,7 +2479,7 @@ export class CodeService {
     const key = `${String(latest.id)} ${String(latest.updatedAt)}`;
     let read = this.#limitStops.get(String(thread.id));
     if (read === undefined || read.key !== key) {
-      const stopped = this.#latestProviderTurnState(latest.id);
+      const stopped = readCodeProviderTurnRecordedState(this.#persistence.journal, latest.id);
       read = { key, state: stopped?.state, limit: stopped?.failure?.usageLimit };
       this.#limitStops.set(String(thread.id), read);
     }
@@ -4495,7 +4481,10 @@ export class CodeService {
             "Only the thread's latest stopped provider turn can resume at reset.",
           );
         }
-        const stopped = this.#latestProviderTurnState(command.operationId);
+        const stopped = readCodeProviderTurnRecordedState(
+          this.#persistence.journal,
+          command.operationId,
+        );
         if (
           stopped === undefined ||
           stopped.state !== "waiting" ||
@@ -7723,7 +7712,10 @@ export class CodeService {
       .filter(({ work }) => work.kind === "provider-turn")
       .at(-1);
     if (providerTurn === undefined || providerTurn.work.state !== "waiting") return undefined;
-    const stopped = this.#latestProviderTurnState(providerTurn.work.id);
+    const stopped = readCodeProviderTurnRecordedState(
+      this.#persistence.journal,
+      providerTurn.work.id,
+    );
     return stopped?.state === "waiting" && stopped.failure?.usageLimit !== undefined
       ? String(providerTurn.work.id)
       : undefined;
@@ -7755,7 +7747,9 @@ export class CodeService {
       .filter(({ work }) => work.kind === "provider-turn")
       .at(-1);
     const stopped =
-      providerTurn === undefined ? undefined : this.#latestProviderTurnState(providerTurn.work.id);
+      providerTurn === undefined
+        ? undefined
+        : readCodeProviderTurnRecordedState(this.#persistence.journal, providerTurn.work.id);
     const limitStopId =
       providerTurn !== undefined &&
       stopped !== undefined &&
@@ -7862,7 +7856,9 @@ export class CodeService {
       .filter(({ work }) => work.kind === "provider-turn")
       .at(-1);
     const stopped =
-      providerTurn === undefined ? undefined : this.#latestProviderTurnState(providerTurn.work.id);
+      providerTurn === undefined
+        ? undefined
+        : readCodeProviderTurnRecordedState(this.#persistence.journal, providerTurn.work.id);
     if (
       stopped === undefined ||
       stopped.state !== "waiting" ||
@@ -7875,43 +7871,6 @@ export class CodeService {
       throw this.#failure("invalid", "The provider did not disclose when the limit resets.");
     }
     return resetsAt;
-  }
-
-  /**
-   * The latest provider-turn state the operation aggregate recorded, with that
-   * frame's own failure. A running turn that stops at a usage limit journals
-   * it as an `operation-state` frame, after the `running` result its start
-   * answered with, so reading results alone never sees the stop.
-   */
-  #latestProviderTurnState(operationId: string): CodeProviderTurnRecordedState | undefined {
-    // Provider turns journal an event per streamed frame, so a long turn can
-    // outgrow one page; the recorded stop always sits at the stream's tail.
-    const pageSize = 1_000;
-    let latest: CodeProviderTurnRecordedState | undefined;
-    let afterVersion = 0;
-    for (;;) {
-      const frames = this.#persistence.journal.replayAggregate({
-        aggregateType: "code-operation",
-        aggregateId: operationId,
-        afterVersion,
-        limit: pageSize,
-      });
-      for (const committed of frames) {
-        afterVersion = committed.aggregateVersion;
-        if (committed.eventName !== "code.operation-event-recorded@1") continue;
-        const frame = decodeCodeOperationEventFrame(committed.payload);
-        if (frame.event.kind === "operation-state") {
-          latest = frame.event;
-        } else if (
-          frame.event.kind === "operation-result" &&
-          frame.event.result.kind === "provider-turn-state"
-        ) {
-          latest = frame.event.result;
-        }
-      }
-      if (frames.length < pageSize) break;
-    }
-    return latest;
   }
 
   #publicFrame(

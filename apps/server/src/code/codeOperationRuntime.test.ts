@@ -8,6 +8,7 @@ import { PROPOSE_PLAN_TOOL_NAME } from "../plan/planProposalTools";
 import { HOST_DRAINING_REFUSAL, HostDrain } from "../hostDrain";
 import { WorkTurnFileObserver } from "../work/workTurnFileObserver";
 import { createAuthenticatedProductDispatch } from "../authenticatedProductRoutes";
+import { createUsageResumePorts } from "../usage/usageResumePorts";
 import {
   ContentIngestedPayload,
   HubMemberId,
@@ -15,6 +16,8 @@ import {
   THREAD_EXTERNAL_CONTENT_EVENT_NAMES,
   decodeCodeCheckoutHead,
   decodeProject,
+  decodeUtcTimestamp,
+  type UsageResumeRecord,
 } from "@octant/contracts";
 import { providerApprovalCall } from "../providers/providerApprovalCall";
 import { makeCodexDriver, type CodexClientPort } from "../providers/codexDriver";
@@ -17776,6 +17779,9 @@ function runtimeFixture(options: {
   resolveSideChatReturns?: Parameters<
     typeof createCodeOperationRuntime
   >[0]["resolveSideChatReturns"];
+  consumeIssueContextFramed?: Parameters<
+    typeof createCodeOperationRuntime
+  >[0]["consumeIssueContextFramed"];
   appleToolchain?: Parameters<typeof createCodeOperationRuntime>[0]["appleToolchain"];
   computerUseTools?: Parameters<typeof createCodeOperationRuntime>[0]["computerUseTools"];
   threadDesktopDestination?: Parameters<
@@ -18242,6 +18248,9 @@ function runtimeFixture(options: {
     ...(options.inputTransfer === undefined
       ? {}
       : { conversationInputTransfer: options.inputTransfer(directory) }),
+    ...(options.consumeIssueContextFramed === undefined
+      ? {}
+      : { consumeIssueContextFramed: options.consumeIssueContextFramed }),
     ...(options.resolveSideChatReturns === undefined
       ? {}
       : { resolveSideChatReturns: options.resolveSideChatReturns }),
@@ -19194,6 +19203,327 @@ it("settles a turn a host restart cut off as interrupted when the harness gives 
   } finally {
     fixture.close();
   }
+});
+
+/** A journaled turn nobody finished: its start, then the state it was left in. */
+function leaveTurnRunning(fixture: ReturnType<typeof runtimeFixture>, turn: CodeOperationId) {
+  [
+    {
+      kind: "conversation-turn-started",
+      providerInstanceId: thread().providerInstanceId,
+      modelId: thread().modelId,
+      sessionId,
+      prompt: fixture.prompt,
+    },
+    { kind: "operation-state", state: "running" },
+  ].forEach((event, index) =>
+    fixture.operationEvents.append({
+      threadId,
+      operationId: turn,
+      expectedCursor: index,
+      event: decodeCodeOperationEvent(event),
+    }),
+  );
+}
+
+function journaledEvents(fixture: ReturnType<typeof runtimeFixture>, turn: CodeOperationId) {
+  const replay = fixture.operationEvents.replay({
+    threadId,
+    operationId: turn,
+    afterCursor: 0,
+    limit: 50,
+  });
+  if (replay.status !== "ok") throw new Error("Expected the turn's rows");
+  return replay.frames.map((frame) => frame.event);
+}
+
+/** Runs a turn to the provider's own usage-limit stop. */
+async function stopAtUsageLimit(turn: CodeOperationId, resetsAt: string) {
+  const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
+  const connection = providerConnection(queue);
+  const fixture = runtimeFixture({ provider: providerDriver(connection) });
+  await fixture.runtime.execute(windowId, {
+    kind: "start-provider-turn",
+    operationId: turn,
+    threadId,
+    checkoutId,
+    sessionId,
+    prompt: fixture.prompt,
+  });
+  await vi.waitFor(() => expect(connection.send).toHaveBeenCalledOnce());
+  await Effect.runPromise(
+    Queue.offer(
+      queue,
+      providerEvent({
+        kind: "failed",
+        failure: {
+          category: "rate-limited",
+          message: "The provider's usage window is spent.",
+          usageLimit: { kind: "exhausted", resetsAt },
+        },
+      }),
+    ),
+  );
+  await vi.waitFor(() => expect(fixture.runtimeWorks().at(-1)?.state).toBe("waiting"));
+  return fixture;
+}
+
+it.each([
+  { history: "whole", tooLong: false },
+  { history: "too long to read whole", tooLong: true },
+])(
+  "leaves a turn stopped at a usage limit waiting when a restart's cut-off turns are settled ($history)",
+  async ({ tooLong }) => {
+    const limited = operationId(23);
+    const fixture = await stopAtUsageLimit(limited, "2026-12-17T00:00:00.000Z");
+    try {
+      const older = operationId(90);
+      if (!tooLong) leaveTurnRunning(fixture, older);
+      else
+        vi.spyOn(fixture.operationEvents, "historyForThread").mockReturnValue({
+          status: "rebuild-required",
+        });
+      const before = journaledEvents(fixture, limited);
+
+      fixture.runtime.settleCutOffTurns?.(String(threadId));
+
+      expect(journaledEvents(fixture, limited)).toEqual(before);
+      if (!tooLong)
+        expect(journaledEvents(fixture, older).at(-1)).toMatchObject({
+          kind: "operation-state",
+          state: "interrupted",
+        });
+    } finally {
+      await fixture.runtime.close();
+      fixture.close();
+    }
+  },
+);
+
+it("resumes a usage-limited turn at reset after a restart has settled an older cut-off turn", async () => {
+  const limited = operationId(23);
+  const resetsAt = decodeUtcTimestamp("2026-12-17T00:00:00.000Z");
+  const fixture = await stopAtUsageLimit(limited, resetsAt);
+  try {
+    leaveTurnRunning(fixture, operationId(90));
+    fixture.runtime.settleCutOffTurns?.(String(threadId));
+    const record: UsageResumeRecord = {
+      threadId: String(threadId),
+      turnId: String(limited),
+      providerInstanceId: thread().providerInstanceId,
+      usageLimit: { kind: "exhausted", resetsAt },
+      resetsAt,
+      scheduledAt: decodeUtcTimestamp(now),
+    };
+    const staged: Array<string> = [];
+    const dispatched: Array<string> = [];
+    const resume = createUsageResumePorts({
+      connection: fixture.connection,
+      journal: fixture.journal,
+      clock: () => new Date(now),
+      uuid: randomUUID,
+      chat: {
+        readThread: () => undefined,
+        readThreadView: () => undefined,
+        execute: async () => ({}),
+      },
+      work: {
+        isEnabled: () => false,
+        readThread: () => undefined,
+        listTurns: () => [],
+        startFirstTurn: async () => {
+          throw new Error("not used");
+        },
+      },
+      code: {
+        readThread: () =>
+          decodeCodeThread({ ...thread(), usageResume: { record, status: "scheduled" } }),
+        readRuntimeWorks: () => readCodeRuntimeWorks(fixture.connection, threadId),
+        readOperationContents: async (scope, request) => {
+          if (fixture.runtime.readEvidenceBatch === undefined) throw new Error("not wired");
+          return fixture.runtime.readEvidenceBatch(scope, request);
+        },
+        stageEvidence: async (_scope, _threadId, text) => {
+          staged.push(text);
+          return fixture.prompt;
+        },
+        executeOperation: async (_scope, command) => {
+          dispatched.push(command.kind);
+          return {
+            kind: "provider-turn-state",
+            operationId: command.operationId,
+            state: "running",
+          };
+        },
+      },
+      agentRun: {
+        readRun: () => undefined,
+        liveAuthority: () => undefined,
+        resume: () => ({ kind: "run-command-failed", reason: "invalid", message: "not used" }),
+      },
+    });
+
+    await expect(resume.code.inspect(record)).resolves.toEqual({ kind: "ready" });
+    await expect(resume.code.dispatch(record)).resolves.toEqual({ kind: "dispatched" });
+    expect(staged).toEqual(["Implement this."]);
+    expect(dispatched).toEqual(["start-provider-turn"]);
+  } finally {
+    await fixture.runtime.close();
+    fixture.close();
+  }
+});
+
+it.each([
+  { history: "whole", tooLong: false },
+  { history: "too long to read whole", tooLong: true },
+])(
+  "leaves a turn that is still preparing alone when cut-off turns are settled ($history)",
+  async ({ tooLong }) => {
+    const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
+    const connection = providerConnection(queue);
+    const entered = Promise.withResolvers<void>();
+    const credential = Promise.withResolvers<string | undefined>();
+    const fixture = runtimeFixture({
+      provider: providerDriver(connection),
+      credentialReferences: [{ environmentName: "TOKEN", reference: "token" }],
+      credentialResolver: {
+        resolve: () => {
+          entered.resolve();
+          return credential.promise;
+        },
+      },
+    });
+    try {
+      const preparing = operationId(31);
+      const starting = fixture.runtime.execute(windowId, {
+        kind: "start-provider-turn",
+        operationId: preparing,
+        threadId,
+        checkoutId,
+        sessionId,
+        prompt: fixture.prompt,
+      });
+      await entered.promise;
+      const before = journaledEvents(fixture, preparing);
+      expect(before).toMatchObject([{ kind: "conversation-turn-started" }]);
+      if (tooLong)
+        vi.spyOn(fixture.operationEvents, "historyForThread").mockReturnValueOnce({
+          status: "rebuild-required",
+        });
+
+      fixture.runtime.settleCutOffTurns?.(String(threadId));
+
+      expect(journaledEvents(fixture, preparing)).toEqual(before);
+      credential.resolve("secret");
+      await expect(starting).resolves.toMatchObject({ state: "running" });
+    } finally {
+      await fixture.runtime.close();
+      fixture.close();
+    }
+  },
+);
+
+describe("an accepted Code turn that never reaches its provider", () => {
+  const start = (prompt: CodeEvidenceReference) =>
+    ({
+      kind: "start-provider-turn",
+      operationId: operationId(61),
+      threadId,
+      checkoutId,
+      sessionId,
+      prompt,
+    }) as const;
+
+  function cutOffAfterRestart(fixture: ReturnType<typeof runtimeFixture>) {
+    return reconcileCodeRestart({
+      connection: fixture.connection,
+      journal: fixture.journal,
+      reconciledAt: now,
+    });
+  }
+
+  it("stops reading as working, and a restart does not call it cut off, when its result cannot be journaled", async () => {
+    const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
+    const connection = providerConnection(queue);
+    const fixture = runtimeFixture({ provider: providerDriver(connection) });
+    try {
+      const append = fixture.journal.append.bind(fixture.journal);
+      vi.spyOn(fixture.journal, "append").mockImplementation((input) => {
+        if (JSON.stringify(input).includes('"kind":"operation-result"'))
+          throw new Error("operation journal unavailable");
+        return append(input);
+      });
+
+      await expect(fixture.runtime.execute(windowId, start(fixture.prompt))).rejects.toThrow();
+
+      expect(fixture.runtimeWorks().at(-1)).toMatchObject({
+        id: String(operationId(61)),
+        state: "failed",
+      });
+      // The transcript gets an end too: nothing sweeps a turn a restart no
+      // longer lists as cut off.
+      expect(journaledEvents(fixture, operationId(61)).at(-1)).toMatchObject({
+        kind: "operation-state",
+        state: "failed",
+      });
+      expect(cutOffAfterRestart(fixture)).toEqual([]);
+      expect(connection.send).not.toHaveBeenCalled();
+    } finally {
+      await fixture.runtime.close();
+      fixture.close();
+    }
+  });
+
+  it("closes the turn's record and tools when the start answers with a refusal", async () => {
+    const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
+    const connection = providerConnection(queue);
+    const close = vi.fn(async () => undefined);
+    const fixture = runtimeFixture({
+      provider: providerDriver(connection),
+      supportsAppManagedTools: true,
+      resolveSelectedExtensions: async () => ({
+        kind: "resolved",
+        context: [],
+        tools: {
+          definitions: [{ name: "notes_search", inputSchema: { type: "object" } }],
+          execute: async () => ({ result: "framed notes" }),
+          close,
+        },
+      }),
+      // Fails once the runtime has already taken the turn on, so the start is
+      // answered as failed rather than running.
+      consumeIssueContextFramed: () => {
+        throw new Error("issue context unavailable");
+      },
+    });
+    try {
+      await expect(
+        fixture.runtime.execute(windowId, {
+          ...start(fixture.prompt),
+          extensionSelections: [
+            {
+              kind: "plugin",
+              extensionId: "94000000-0000-4000-8000-000000000011" as never,
+              packageId: "94000000-0000-4000-8000-000000000012" as never,
+              componentId: "notes-server" as never,
+              packageVersion: "1.0.0" as never,
+              packageDigest: `sha256:${"a".repeat(64)}` as never,
+              catalogEpoch: `sha256:${"b".repeat(64)}` as never,
+              origin: { kind: "draft", reference: "notes" },
+            },
+          ],
+        }),
+      ).resolves.toMatchObject({ kind: "operation-failed" });
+
+      expect(fixture.runtimeWorks().at(-1)).toMatchObject({ state: "failed" });
+      expect(cutOffAfterRestart(fixture)).toEqual([]);
+      expect(close).toHaveBeenCalledOnce();
+      expect(connection.send).not.toHaveBeenCalled();
+    } finally {
+      await fixture.runtime.close();
+      fixture.close();
+    }
+  });
 });
 
 it("settles an answer to a provider question a host exit left waiting as interrupted", async () => {

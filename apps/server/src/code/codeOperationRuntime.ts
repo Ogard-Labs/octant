@@ -3411,7 +3411,7 @@ export function createCodeOperationRuntime(
           // The record closes rather than staying open for a unit that will never
           // report again.
           if (command.kind === "start-provider-turn") {
-            turns.abandonUnlaunched(command.threadId, command.operationId);
+            turns.abandonUnlaunched(command.threadId, command.operationId, "result-unrecorded");
             if (ownsReservation) turns.settleSpendReservation(command.operationId);
           }
           if (observed !== undefined)
@@ -4971,8 +4971,19 @@ class RuntimeTurnController implements CodeOperationTurnPort {
   /**
    * Releases an accepted turn that never reached `launch` (for example because
    * journaling its result threw or a concurrent Stop journaled `interrupted`).
+   * Its runtime work record opened when the turn was taken on, so it is closed
+   * here: left `running`, the thread read Working, and a restart sent the
+   * host's continue prompt for a turn that never ran.
+   *
+   * A start that threw may have journaled no result at all. Its rows then get
+   * the same end, since no restart or sweep will reach a turn whose record is
+   * closed, and a turn with no end still reads as under way.
    */
-  abandonUnlaunched(threadId: CodeThreadId, operationId: CodeOperationId): void {
+  abandonUnlaunched(
+    threadId: CodeThreadId,
+    operationId: CodeOperationId,
+    result?: "result-unrecorded",
+  ): void {
     const key = String(threadId);
     const active = this.#active.get(key);
     if (
@@ -4987,6 +4998,40 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     delete active.releaseDrain;
     this.#active.delete(key);
     releaseDrain?.();
+    // The runner closes these when a turn ends, and no runner ever starts.
+    void active.serverTools?.close?.().catch(() => undefined);
+    void active.extensionTools?.close?.().catch(() => undefined);
+    active.hookFileObservation?.finish();
+    const ended = active.state === "interrupted" ? "interrupted" : "failed";
+    this.#persistRuntimeWork(active, ended);
+    if (result === "result-unrecorded") this.#journalUnstartedEnd(threadId, operationId, ended);
+  }
+
+  #journalUnstartedEnd(
+    threadId: CodeThreadId,
+    operationId: CodeOperationId,
+    state: "interrupted" | "failed",
+  ): void {
+    const turn = this.#operationAsks(threadId, operationId);
+    if (turn === undefined || !turn.unsettled) return;
+    try {
+      this.#events.append({
+        threadId,
+        operationId,
+        expectedCursor: turn.cursor,
+        event: {
+          kind: "operation-state",
+          state,
+          failure: {
+            category: "failed",
+            message: "The turn could not be started. Send the message again.",
+          },
+        },
+        journaledAs: "host",
+      });
+    } catch {
+      // The journal that refused the result may refuse this too.
+    }
   }
 
   settleSpendReservation(operationId: CodeOperationId): void {
@@ -8306,7 +8351,9 @@ class RuntimeTurnController implements CodeOperationTurnPort {
    * A host restart ends the turn it cut off, but the journal keeps reading it
    * running or waiting: only a provider turn can outlive the process as a
    * wait, and nothing can resume this one. Once the harness has given up on
-   * it, the transcript says so too. A turn that is live now is never touched.
+   * it, the transcript says so too. A turn that is live now is never touched,
+   * one still preparing to start included. A turn stopped at a usage limit
+   * already ended and keeps its wait, so a resume at reset can still find it.
    */
   settleCutOffTurns(threadIdInput: string): void {
     const threadId = decodeCodeThreadId(threadIdInput);
@@ -8314,7 +8361,8 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     const liveOperationId = this.#active.get(threadIdInput)?.operationId;
     if (history.status !== "ok") {
       const latest = this.#latestCutOffTurn(threadId, liveOperationId);
-      if (latest !== undefined) this.#interruptOwner(threadId, latest, RESTART_FAILURE);
+      if (latest !== undefined && !this.#pending.has(String(latest.operationId)))
+        this.#interruptOwner(threadId, latest, RESTART_FAILURE);
       return;
     }
     const turns = new Map<
@@ -8323,7 +8371,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     >();
     for (const frame of history.frames) {
       const key = String(frame.operationId);
-      if (key === String(liveOperationId)) continue;
+      if (key === String(liveOperationId) || this.#pending.has(key)) continue;
       const event = frame.event;
       if (event.kind === "conversation-turn-started") {
         turns.set(key, { operationId: frame.operationId, cursor: frame.cursor, unsettled: true });
@@ -8333,9 +8381,9 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       if (turn === undefined) continue;
       turn.cursor = frame.cursor;
       if (event.kind === "operation-state") {
-        turn.unsettled = event.state === "running" || event.state === "waiting";
+        turn.unsettled = readsCutOff(event);
       } else if (event.kind === "operation-result" && event.result.kind === "provider-turn-state") {
-        turn.unsettled = event.result.state === "running" || event.result.state === "waiting";
+        turn.unsettled = readsCutOff(event.result);
       }
     }
     for (const turn of turns.values()) {
@@ -8385,12 +8433,12 @@ class RuntimeTurnController implements CodeOperationTurnPort {
         } else if (event.kind === "input-settled") {
           (event.ask === "approval" ? approvals : questions).delete(event.requestId);
         } else if (event.kind === "operation-state") {
-          unsettled = event.state === "running" || event.state === "waiting";
+          unsettled = readsCutOff(event);
         } else if (
           event.kind === "operation-result" &&
           event.result.kind === "provider-turn-state"
         ) {
-          unsettled = event.result.state === "running" || event.result.state === "waiting";
+          unsettled = readsCutOff(event.result);
         }
       }
       const last = replay.frames.at(-1);
@@ -11449,6 +11497,18 @@ function answeredTurnState(state: ActiveTurn["state"]): ReturnType<typeof turnSt
         message: "The turn that asked has ended. Send a new message to continue.",
       })
     : turnState(state);
+}
+
+/**
+ * Whether a turn's journaled state still reads as under way. A `waiting` that
+ * names a usage limit is how that turn ended: nothing was cut off.
+ */
+function readsCutOff(recorded: {
+  readonly state: string;
+  readonly failure?: { readonly usageLimit?: unknown } | undefined;
+}): boolean {
+  if (recorded.state === "running") return true;
+  return recorded.state === "waiting" && recorded.failure?.usageLimit === undefined;
 }
 
 function turnState(

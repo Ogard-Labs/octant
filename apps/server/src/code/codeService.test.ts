@@ -9465,6 +9465,45 @@ describe("scheduling a Code thread's usage-limit resume", () => {
     );
   });
 
+  it("schedules a resume for a running turn that stopped at a usage limit, from the prompt it started with", async () => {
+    // A live stop writes no result carrying evidence: the start's `running`
+    // result, then the state the turn stopped in.
+    const started = {
+      ...eventEnvelope(1, "code.operation-event-recorded@1", {
+        threadId: ids.thread,
+        operationId,
+        cursor: 1,
+        occurredAt: now,
+        event: {
+          kind: "conversation-turn-started",
+          providerInstanceId: thread().providerInstanceId,
+          modelId: thread().modelId,
+          sessionId: testUuid(3103),
+          prompt: { contentId: testUuid(3101), digest: "a".repeat(64), byteLength: 12 },
+        },
+      }),
+      aggregateType: "code-operation" as never,
+      aggregateId: operationId as never,
+    };
+    const fixture = serviceFixture({
+      threads: [thread()],
+      events: [started, ...runningThenStoppedEnvelopes()],
+    });
+    fixture.persistence.readCodeRuntimeWorks.mockReturnValue(waitingProviderWork());
+
+    const result = await fixture.service.execute(ids.window, {
+      kind: "schedule-code-usage-resume",
+      threadId: ids.thread,
+      expectedVersion: 1,
+      operationId,
+    });
+
+    expect(result).toMatchObject({
+      kind: "thread-updated",
+      thread: { usageResume: { status: "scheduled", record: { turnId: operationId, resetsAt } } },
+    });
+  });
+
   it("arms the default resume at reset as the host, through the ordinary command", async () => {
     const fixture = serviceFixture({
       threads: [thread()],
