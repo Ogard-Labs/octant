@@ -4,6 +4,20 @@ import { Markdown, settledMarkdownBlocks } from "./Markdown";
 import { MarkdownFileActionsContext, MarkdownLinkActionsContext } from "./markdownLinkActions";
 
 describe("Markdown", () => {
+  it("colours line count pairs in review prose without marking links or code", () => {
+    const { container } = render(
+      <Markdown
+        body={
+          "Changes include +72/−38 across five files. See [**+7 -2**](https://example.test) or `+9 -3`."
+        }
+        skipHtml
+      />,
+    );
+    expect(container.querySelector('[data-diff-kind="addition"]')).toHaveTextContent("+72");
+    expect(container.querySelector('[data-diff-kind="deletion"]')).toHaveTextContent("−38");
+    expect(container.querySelector("strong")).toHaveTextContent("+7 -2");
+    expect(container.querySelectorAll("[data-diff-kind]")).toHaveLength(2);
+  });
   // A link definition renders nothing and makes the renderer parse the whole
   // document, so it is the reference for what split rendering must match.
   const WHOLE = "\n\n[unused-reference]: https://example.test";

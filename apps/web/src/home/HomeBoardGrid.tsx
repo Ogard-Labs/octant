@@ -17,16 +17,24 @@ export function HomeBoardGrid(props: {
   const work: ReactNode[] = [];
   const summary: ReactNode[] = [];
   let decisions: ReactNode;
+  let working: ReactNode;
+  let recent: ReactNode;
   props.placements.forEach(({ id }, index) => {
     const tile = props.children[index];
     if (id === "needs-you") decisions = tile;
+    else if (id === "working-now") working = tile;
+    else if (id === "recent-work") recent = tile;
     else if (id === "usage" || id === "today" || id === "activity") summary.push(tile);
     else work.push(tile);
   });
   return (
     <div className="home-overview">
       {decisions}
-      <div className="home-overview__work">{work}</div>
+      <div className="home-overview__work">
+        {working}
+        {recent}
+        {work}
+      </div>
       <div className="home-overview__summary">{summary}</div>
     </div>
   );

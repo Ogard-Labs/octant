@@ -385,19 +385,19 @@ counts as holding none.
 
 ### The page
 
-- **Header.** The default page puts the date and last update above "Home".
-  The header offers the timeframe for This week, **Refresh Home**, **Customize**
-  and **New thread**. New thread opens the usual draft in the current mode.
-  Customize and New thread become named icon buttons on narrow pages. The
+- **Header.** The default page puts the date and last update below "Home".
+  The header offers **Refresh Home**, **Customize Home** and **New thread**.
+  New thread opens the usual draft in the current mode. Customize is a named
+  icon button on the overview. Both actions use icons on narrow pages. The
   actions can move below the title when space is tight. An update to the time
   keeps the header's height.
-- **Status line.** The summary under the header reads "2 threads need you ·
-  3 working · 5 open pull requests". Counts wrap as phrases on narrow pages.
+- **Status line.** Only the grid has a summary under its header, "2 threads
+  need you · 3 working · 5 open pull requests". Counts wrap on narrow pages.
   The first two match the foot of New thread. The pull request count appears
   where GitHub is on and a snapshot can supply a count. An unchecked or
   stale empty snapshot supplies no count. A placeholder bar holds the space
   for a pending count.
-- **Loading.** The opening outline shares the page's header, status line and
+- **Loading.** The opening outline shares the page's header, any status line and
   layout. Each placement starts with placeholder bars in its own section.
 - **No frost.** Home has no frosted or glass cards (maintainer decision,
   2026-12-03). It reads on the veil every destination page lays over the
@@ -406,15 +406,19 @@ counts as holding none.
 ### The board
 
 **Default overview.** Home centres a measure up to 1,000px wide. **Needs you**
-spans the measure in a single card, with the existing answers available on
-each request. On narrow cards the answers sit below the request. Working now,
-Your pull requests, Recent work and New issues follow in a list. Usage, Today
-and This week share a single inset card with fine dividers. The summary sits
-beside the work list when the board is at least 768px and 48rem wide, and
-below it otherwise. The reading and keyboard order stays the same. Counts
+spans the measure in a single card using the workspace depth setting. The
+overview counts requests where it lists them. A separate thread total could
+say nobody needed an answer when a decision was waiting. On narrow cards the
+answers sit below the request. **Working now** appears only while work is
+running. **Recent work**, **Pull requests** and **Issues** follow. The last
+two show the same rows as **Your pull requests** and **New issues** in a saved grid.
+
+Usage, Today and the activity timeframe form a flat summary with fine dividers
+beside the work list when the board is at least 608px and 40rem wide, and
+below it otherwise. Reading and keyboard order stay the same. List counts
 sit beside their headings and See all stays on the trailing edge. On narrow
 tiles a pull request's review state and actions move below its title and
-metadata. Empty sections keep their heading and one sentence without a
+metadata. Other empty lists keep their heading and one sentence without a
 redundant zero count. Unused slots collapse.
 
 **Customize and saved boards.** These use a grid of tiles in reading order,
@@ -559,8 +563,16 @@ come the requests the person's other computers hold, which open on that
 computer. The head counts requests, not threads. Refresh Home asks the host
 again, and the rows drawn stay until it answers.
 
-A row in a Home slot is the request's mark, the thread's title over one line
-that says what is asked, and at most two answers at the row's end in a slot of
+On the overview an active decision leads with the question. The Project (or
+thread title if the Project is unknown) and wait appear above it. The question
+opens the thread. For a lone decision **Answer** opens the Inbox with the
+choices. When several requests are waiting, **Answer** opens that decision's
+thread and **See all** opens the Inbox. Neither chooses an option. Deferred
+and settled decisions retain their status.
+
+In a saved grid and for other requests, a row in a Home slot is the request's
+mark, the thread's title over one line that says what is asked, and at most
+two answers at the row's end in a slot of
 fixed width: **Deny** with an edge and **Approve** in ink, or a question's two
 short choices. Anything a slot cannot hold whole (more choices, a decision's
 options, a reply) offers **Answer…**, which opens the thread. A refusal, or how
@@ -668,12 +680,14 @@ so in the neutral status chip; the amber stays on the track. It reads the window
 reading, which the rail's rings already hold, so it asks the host nothing more
 and always agrees with the rings.
 
-**Today** draws today's turns as bars over the person's own hours from
-midnight, under the day's total. It asks the host's turn diagnostics for
-today's hours once when the page opens and once per Refresh. The host keys
-each bucket by its UTC hour, so in a zone a whole number of hours from UTC each
-bucket is one local hour; with a half-hour offset a bucket straddles two and
-counts in the hour it starts in.
+The overview shows the provider mark beside each usage window. **Today** shows
+the turn total and the number of rows in Working now, including zero. It adds
+hourly bars for two or more turns. Grid widgets keep their hourly chart at all
+totals. The chart uses the person's own hours from midnight. It asks the host's
+turn diagnostics for today's hours once when the page opens and once per
+Refresh. The host keys each bucket by its UTC hour. In a zone a whole number
+of hours from UTC each bucket is one local hour. With a half-hour offset a
+bucket straddles two and counts in the hour it starts in.
 
 #### Your pull requests
 
@@ -682,7 +696,9 @@ Project the window can access, from the cached Project pull-request snapshot,
 with those whose review was requested from the signed-in person first, wearing
 "Waiting on your review". A pull request that is both is listed once, as
 waiting. Anything that is neither is left out. A row shows the title, a short
-repository and number, and the state of its checks and review as a chip. A row
+repository and number, and the state of its checks and review as a chip.
+Only the icon and reference take the pull request's own state colour. A
+failing check keeps its failure mark even beside an open pull request. A row
 opens that pull request's existing review for its Project. Reading the
 snapshot does not poll; the existing per-Project refresh cadence, an explicit
 refresh on the Pull requests workspace and that page's
@@ -710,14 +726,18 @@ of the snapshot.
 **Recent work** lists the threads to pick back up: Code's from its board, with
 where each stands and its Project and branch; elsewhere the latest threads the window lists, newest first.
 Threads that are running or waiting on the person are left out: they are on
-Home already. A row opens its thread.
+Home already. The overview also checks the local requests in Needs you,
+since a finished turn can leave a decision after its thread goes idle.
+A row opens its thread.
 
 **Open issues** lists open issues nobody has been assigned, from the recent
 repositories and then Linear, the most recently updated first. **New issues**
 lists the same issues newest first by when each was opened, from the same
-fetch. A host that predates the opening date, or one that could not read it,
-leaves an issue undated: it follows the dated ones, so no issue is dropped for
-a date the host did not send. Picking an issue starts New thread with it
+fetch. The issue icon and identifier take the reported issue state colour.
+An unknown state stays neutral. A host that predates the opening date, or
+one that could not read it, leaves an issue undated. It follows the dated
+ones, so no issue is dropped for a date the host did not send. Picking an
+issue starts New thread with it
 attached as the thread's Create from. See all opens the Issues page, or
 Linear's issues when GitHub is off, since the Issues page cannot show Linear's
 rows. With neither GitHub nor Linear on, both say "GitHub and Linear are
@@ -728,10 +748,13 @@ is empty.
 #### This week
 
 **This week** holds four counts, **Pull requests merged**, **Issues closed**,
-**Releases published** and **Successful runs**, over the timeframe in Home's
-header against the matching previous stretch. Its name follows that choice:
-the head reads "Today" once the person picks today. Each count is a figure
-with its caption and one line of context; its caption is known before the read
+**Releases published** and **Successful runs**, over the selected timeframe
+against the matching previous stretch. The timeframe selector heads the
+overview's activity list and stays in the page header for a saved grid.
+The overview puts successful runs first, with values aligned at the end of
+each row. Routine comparisons are available on hover and to screen readers.
+Missing, stale or partial readings keep visible explanations. The grid shows
+the context under each figure. Each caption is known before the read
 answers, so a count's place is named from the first frame and only its value
 arrives. The count opens a drill-down dialog listing the records (at most 25 a
 page against the frozen snapshot); a run opens its thread, a pull request or

@@ -75,7 +75,10 @@ describe("window glass", () => {
     // The shared recipe owns the shadow and leaves the tiles opaque.
     for (const css of [shell, surface, root, board]) {
       expect(css).not.toContain("--octant-frost");
-      expect(css).not.toMatch(/\.home-tile[^{]*\{[^}]*(backdrop-filter|box-shadow)/);
+      expect(css).not.toMatch(/\.home-tile[^{]*\{[^}]*backdrop-filter/);
+      for (const shadow of css.matchAll(/\.home-tile[^{]*\{[^}]*box-shadow:\s*([^;]+);/g)) {
+        expect(shadow[1]).toMatch(/^(none|var\(--octant-depth-shadow, none\))$/);
+      }
     }
     // The tile is the one in-page card, whose edge is a hairline that takes
     // no room and which draws no frost of its own.
@@ -92,6 +95,12 @@ describe("window glass", () => {
     // flat on the sheet.
     expect(shell).not.toContain("code-home__suggestions");
     expect(surface).toContain(".start-suggestions {");
+    // Transparent overview sections must not cast a second, square shadow
+    // around the decision card or a separate one behind each work list.
+    expect(surface).toMatch(/\.home-overview \.home-tile\[data-size\] \{[^}]*box-shadow: none/);
+    expect(surface).toMatch(
+      /\.home-overview > \.home-tile \.home-tile__slots \{[^}]*box-shadow: var\(--octant-depth-shadow/,
+    );
     // Every tile on Home is the ordinary one in the markup.
     for (const component of [
       "board/HomeBoard.tsx",

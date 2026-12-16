@@ -125,3 +125,18 @@
   background: color-mix(in oklab, var(--canvas-hue) 18%, transparent);
   color: var(--canvas-hue);
 }
+
+:is(.pr-preview-card__meta, .work-list__tooltip) [data-checks="passing"],
+:is(.pr-preview-card__meta, .work-list__tooltip) [data-review="approved"] {
+  color: var(--oct-pr-open);
+}
+
+:is(.pr-preview-card__meta, .work-list__tooltip) [data-checks="failing"],
+:is(.pr-preview-card__meta, .work-list__tooltip) [data-review="changes-requested"],
+.work-list__tooltip [data-mergeability="conflicting"] {
+  color: var(--oct-pr-closed);
+}
+
+:is(.pr-preview-card__meta, .work-list__tooltip) [data-checks="pending"] {
+  color: var(--oct-in-progress);
+}

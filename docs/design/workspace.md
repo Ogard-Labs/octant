@@ -1974,13 +1974,15 @@ and reads are specified in [Start screen](start-screen.md).
   the host has threads and New thread when it has none; a restored thread or
   page, and first-run setup, stay as they are. A person who presses or types
   while the thread lists still load keeps what they are using.
-- **The board.** Needs you precedes active work and pull requests, with usage
-  and activity alongside or below them. New thread uses the existing draft flow.
+- **The board.** Needs you precedes active work, Recent work, pull requests and
+  issues, with usage and activity alongside or below them. The overview leaves
+  out the Working now list when it is empty and shows its count under Today.
+  New thread uses the existing draft flow.
   Customized boards and the arrangement view keep their fixed Small, Wide and
   Large tiles in the chosen order. Reset restores the overview.
 - **States.** Loading is still bars in a tile's slots; empty is the read's one
   sentence in the first slot; unavailable and failed are one sentence with at
-  most one button. A tile is never hidden because its read is unavailable or
+  most one button. A grid tile is never hidden because its read is unavailable or
   empty, and failed is never drawn as empty.
 - **Reads.** Home only reads: no new authority, write path, server read, event
   or polling cadence. Each widget names one read from a closed list Octant owns;
@@ -2298,17 +2300,16 @@ the pane holds the panes' one empty state, centred. Under 760px the page
 is one column, the list or the pull request, with a back button over the
 pane.
 
-A row is two lines. Line one is the title at medium weight, cut after
-two lines in the page's list (one line in the dock), and at its trailing edge the one thing that needs attention, in
-words and as the quiet chip (Conflicts, Checks failing, Changes
-requested, Checks pending, Review pending; a draft has none, its glyph says it), or a small check when the pull
-request is mergeable and nothing blocks it. A state
-glyph coloured by state sits at the row's start across both lines. Line two is one meta line: the repository's name, the author, the age ("2h",
-"5d") and a link mark when a thread is linked, with the number (`#2344`) in
-tabular numerals at the trailing edge. The repository's name is the bare name
+The [pull request row](workspace-presentation.md#pull-requests-and-issues)
+gives the title, state glyph and number the full first line. The repository,
+author, age and linked thread mark follow. The bottom line holds the checks
+and actions. It names the blocking fact once (Conflicts, Checks failing,
+Changes requested, Checks pending or Review pending). A draft's glyph
+identifies it. A checks summary with runs opens their details independently
+of selecting the pull request. The repository's name is the bare name
 in a group and `owner/name` on an ungrouped list that spans repositories, in both
-lists. Every row, flagged or not, is one tooltip trigger that opens on hover and
-on keyboard focus of the whole row, with the status sentence and then
+lists. Hovering or focusing the title and metadata shows a tooltip with
+the status sentence and then
 "head → base", and the same text is visually hidden text of the row, so no fact
 is pointer-only. A row has no hairline under it, rows are 4px apart, the row under the pointer
 takes the hover wash and the open row `--oct-wash-selected`, and clicking a row
@@ -2722,7 +2723,7 @@ the latest turns says those rows cover only the turns still listed. There is no 
 Project overviews retain loaded content during same-Project refreshes
 on the same client connection. Changing Project or client clears retained
 content; disconnect and authorization failures remain explicit unavailable
-states. Project memory lives on every mode's Project Overview. Navigator is one host-owned conversation. By default it opens as a primary thread in the main workspace stage at every window width, using the full centered reading column of a thread while leaving the sidebar and icon rail in place (maintainer decision, 2026-12-07). On the icon rail, Home leads the places at the top while Navigator (and future pinned bots) sit anchored in the lower rail directly above the usage rings and account control, separated by a hairline rule. Navigator opens from its lower-rail icon, the account menu, the command palette's Open Navigator, or its chord; the rail icon, the chord, or Close return to the active thread underneath without changing the active Project or thread. In addition, Navigator can be added as a tab inside any thread's side dock (from the `+` launcher's **Bots** group, establishing the seam future bots share), automatically binding that thread as Navigator's context chip (`pageThread`) so Navigator receives the thread's context without leaving it. The account menu shows the Navigator row in every window that has a Navigator, before a model is chosen too: Navigator then centers a calm setup card with the model chooser in place and saves the choice as its default model, and it never picks a model itself. It
+states. Project memory lives on every mode's Project Overview. Navigator is one host-owned conversation. By default it opens as a primary thread in the main workspace stage at every window width, using the full centered reading column of a thread while leaving the sidebar and icon rail in place (maintainer decision, 2026-12-07). On the icon rail, Home leads the places at the top while Navigator (and future pinned bots) sit anchored in the lower rail directly above the usage rings and account control, separated by a hairline rule. Navigator opens from its lower-rail icon, the account menu, the command palette's Open Navigator, or its chord; the rail icon, the chord, or Close return to the active thread underneath without changing the active Project or thread. In addition, Navigator can be added as a tab inside any thread's side dock (directly from the [Add tool menu](workspace-presentation.md#side-panel-tabs)), automatically binding that thread as Navigator's context chip (`pageThread`) so Navigator receives the thread's context without leaving it. The account menu shows the Navigator row in every window that has a Navigator, before a model is chosen too: Navigator then centers a calm setup card with the model chooser in place and saves the choice as its default model, and it never picks a model itself. It
 shows the conversation with the Chat thread workspace, so a reply
 streams, renders as markdown, shows its tool activity and can be stopped.
 Opening Navigator is what creates the conversation, if the host has none, and

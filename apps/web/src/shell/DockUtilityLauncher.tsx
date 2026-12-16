@@ -1,6 +1,16 @@
-import { GitPullRequest, Plus } from "../ui/icons";
-import { DockToolIcon } from "./dockToolIcons";
-import { groupDockTools } from "./dockToolGroups";
+import { useLayoutEffect, useRef, useState, type ReactElement } from "react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  GitPullRequest,
+  LayoutGrid,
+  Monitor,
+  Plus,
+  Search,
+} from "../ui/icons";
+import { pullRequestStateMark, type PullRequestStateKind } from "../code/pullRequestState";
+import { OctantInput } from "../ui/base/OctantInput";
+import { OctantKbd } from "../ui/base/OctantKbd";
 import {
   OctantMenuRoot,
   OctantMenuTrigger,
@@ -8,27 +18,36 @@ import {
   OctantMenuPositioner,
   OctantMenuPopup,
   OctantMenuItem,
-  OctantMenuGroup,
   OctantMenuGroupLabel,
+  OctantMenuGroup,
   OctantMenuSeparator,
 } from "../ui/base/OctantMenu";
+import { DockToolIcon } from "./dockToolIcons";
+import { groupDockTools } from "./dockToolGroups";
 import type { RightUtilityDockSurfaceId } from "./rightUtilityDockModel";
+
+export const ADD_KEYS: Readonly<Partial<Record<RightUtilityDockSurfaceId, string>>> = {
+  browser: "B",
+  terminal: "T",
+  files: "F",
+  review: "R",
+  "pull-requests": "P",
+  "side-chat": "S",
+};
 
 export interface DockUtilityLauncherSurface {
   readonly id: RightUtilityDockSurfaceId;
   readonly label: string;
+  readonly disabledReason?: string;
+  readonly pressed?: boolean;
+  readonly open?: boolean;
 }
 
-/**
- * Something this thread is already about that can be opened as a tab.
- *
- * The tool list answers "what kind of tab"; this answers "which one", so the
- * reader does not have to leave the dock, find the pull request on another
- * surface, and come back.
- */
 export interface DockUtilityLauncherReference {
   readonly id: string;
-  readonly label: string;
+  readonly number: number;
+  readonly title: string;
+  readonly state: PullRequestStateKind;
   readonly detail?: string;
   readonly onOpen: () => void;
 }
@@ -36,95 +55,247 @@ export interface DockUtilityLauncherReference {
 export interface DockUtilityLauncherProps {
   readonly onOpen: (surface: RightUtilityDockSurfaceId) => void;
   readonly surfaces: ReadonlyArray<DockUtilityLauncherSurface>;
-  readonly references?: ReadonlyArray<DockUtilityLauncherReference>;
+  readonly references?: ReadonlyArray<DockUtilityLauncherReference> | undefined;
+  readonly trigger?: ReactElement;
 }
 
-export function DockUtilityLauncher(props: DockUtilityLauncherProps) {
-  // A subject whose remaining tools are all gated away has nothing to offer,
-  // and a permanently greyed-out plus reads as a broken control rather than as
-  // an honest "nothing to add here". Absence is the honest state.
-  const references = props.references ?? [];
-  if (props.surfaces.length === 0 && references.length === 0) return null;
-
+export function DockPullRequestLabel({
+  reference,
+}: {
+  readonly reference: DockUtilityLauncherReference;
+}) {
+  const { Icon } = pullRequestStateMark(reference.state);
   return (
-    <span className="dock-utility-launcher">
-      <OctantMenuRoot>
-        <OctantMenuTrigger
-          aria-label="Add tool"
-          className="shell-icon-button dock-tile__control window-no-drag"
-        >
-          <Plus aria-hidden="true" size={16} />
-        </OctantMenuTrigger>
-        <OctantMenuPortal>
-          <OctantMenuPositioner>
-            <OctantMenuPopup aria-label="Add tool">
-              <DockToolLaunchList
-                onOpen={(surface) => {
-                  props.onOpen(surface);
-                }}
-                surfaces={props.surfaces}
-              />
-              {references.length === 0 ? null : (
-                <>
-                  <OctantMenuSeparator />
-                  <OctantMenuGroup>
-                    <OctantMenuGroupLabel>Relevant to this thread</OctantMenuGroupLabel>
-                    {references.map((reference) => (
-                      <OctantMenuItem
-                        className="workspace-disclosure__action window-no-drag"
-                        key={reference.id}
-                        onClick={() => {
-                          reference.onOpen();
-                        }}
-                      >
-                        <GitPullRequest aria-hidden="true" size={16} />
-                        <span className="dock-utility-launcher__reference">
-                          <span>{reference.label}</span>
-                          {reference.detail === undefined ? null : (
-                            <span className="dock-utility-launcher__reference-detail">
-                              {reference.detail}
-                            </span>
-                          )}
-                        </span>
-                      </OctantMenuItem>
-                    ))}
-                  </OctantMenuGroup>
-                </>
-              )}
-            </OctantMenuPopup>
-          </OctantMenuPositioner>
-        </OctantMenuPortal>
-      </OctantMenuRoot>
-    </span>
+    <>
+      <Icon aria-hidden="true" data-forge-state={reference.state} size={16} />
+      <span className="truncate text-left">
+        <span data-forge-state={reference.state}>#{reference.number}</span> {reference.title}
+      </span>
+    </>
   );
 }
 
-export function DockToolLaunchList(props: {
-  readonly onOpen: (surface: RightUtilityDockSurfaceId) => void;
-  readonly surfaces: ReadonlyArray<DockUtilityLauncherSurface>;
-}) {
+const RELATED = "Related pull requests";
+const SEARCH = "Find a tool or pull request";
+
+export function DockUtilityLauncher(props: DockUtilityLauncherProps) {
+  const [open, setOpen] = useState(false);
+  const [group, setGroup] = useState("");
+  const [query, setQuery] = useState("");
+  const search = useRef<HTMLInputElement>(null);
+  const popup = useRef<HTMLDivElement>(null);
+  const returnTo = useRef("");
+  const references = props.references ?? [];
   const groups = groupDockTools(props.surfaces);
+  const folders = groups.filter(({ label }) => label === "More tools" || label === "Devices");
+  const term = query.trim().toLowerCase();
+  const tools = groups.flatMap(({ label, surfaces }) => {
+    if (term) return surfaces.filter((tool) => tool.label.toLowerCase().includes(term));
+    return (group ? group === label : label === "Core tools" || label === "Bots") ? surfaces : [];
+  });
+  const requests = term
+    ? references.filter((ref) =>
+        `#${ref.number} ${ref.title} ${ref.detail ?? ""}`.toLowerCase().includes(term),
+      )
+    : group === RELATED
+      ? references
+      : [];
+
+  // A group replaces the current items in place. Keep the keyboard on Back,
+  // then return it to the very item that opened the group.
+  useLayoutEffect(() => {
+    if (!open || !returnTo.current) return;
+    popup.current
+      ?.querySelector<HTMLElement>(`[data-folder="${group ? "back" : returnTo.current}"]`)
+      ?.focus();
+    if (!group) returnTo.current = "";
+  }, [group, open]);
+
+  if (groups.length === 0 && references.length === 0) return null;
+
+  function choose(tool: DockUtilityLauncherSurface) {
+    if (tool.disabledReason !== undefined) return;
+    setOpen(false);
+    props.onOpen(tool.id);
+  }
+
+  function folder(label: string) {
+    const Icon = label === RELATED ? GitPullRequest : label === "Devices" ? Monitor : LayoutGrid;
+    return (
+      <OctantMenuItem
+        key={label}
+        data-folder={label}
+        closeOnClick={false}
+        label={label}
+        onClick={() => {
+          returnTo.current = label;
+          setGroup(label);
+        }}
+      >
+        <Icon aria-hidden="true" size={16} />
+        <span className="side-panel-add__label">{label}</span>
+        {label === RELATED ? <span className="oct-meta">{references.length}</span> : null}
+        <ChevronRight aria-hidden="true" size={16} />
+      </OctantMenuItem>
+    );
+  }
+
   return (
-    <>
-      {groups.map((group) => (
-        <OctantMenuGroup
-          aria-label={groups.length > 1 ? group.label : undefined}
-          className="dock-utility-launcher__group"
-          key={group.label}
-        >
-          {groups.length > 1 ? <OctantMenuGroupLabel>{group.label}</OctantMenuGroupLabel> : null}
-          {group.surfaces.map((surface) => (
-            <OctantMenuItem
-              className="workspace-disclosure__action window-no-drag"
-              key={surface.id}
-              onClick={() => props.onOpen(surface.id)}
-            >
-              <DockToolIcon surface={surface.id} />
-              <span>{surface.label}</span>
-            </OctantMenuItem>
-          ))}
-        </OctantMenuGroup>
-      ))}
-    </>
+    <OctantMenuRoot
+      open={open}
+      onOpenChange={(next, details) => {
+        if (!next && details.reason === "escape-key" && (term || group)) {
+          details.cancel();
+          if (term) {
+            setQuery("");
+            search.current?.focus();
+          } else setGroup("");
+          return;
+        }
+        if (next) {
+          setGroup("");
+          setQuery("");
+          returnTo.current = "";
+        }
+        setOpen(next);
+      }}
+    >
+      {props.trigger ?? (
+        <span className="dock-utility-launcher">
+          <OctantMenuTrigger
+            aria-label="Add tool"
+            className="shell-icon-button dock-tile__control window-no-drag"
+          >
+            <Plus aria-hidden="true" size={16} />
+          </OctantMenuTrigger>
+        </span>
+      )}
+      <OctantMenuPortal>
+        <OctantMenuPositioner align="start" collisionAvoidance={{ align: "shift" }}>
+          <OctantMenuPopup
+            aria-label="Add tool"
+            ref={popup}
+            className="side-panel-add max-h-[min(var(--available-height),537px)] w-[290px] min-w-0"
+            onKeyDown={(event) => {
+              if (event.target === search.current || event.metaKey || event.ctrlKey || event.altKey)
+                return;
+              const find = event.key === "/" || (event.key === "Tab" && !event.shiftKey);
+              const tool = props.surfaces.find(
+                ({ id }) => ADD_KEYS[id] === event.key.toUpperCase(),
+              );
+              if (!find && !tool) return;
+              // Also suppress type-to-find for an unavailable shortcut. Otherwise
+              // pressing T still moves to Tests when Terminal cannot be opened.
+              event.preventDefault();
+              event.preventBaseUIHandler();
+              if (tool) choose(tool);
+              else search.current?.focus();
+            }}
+          >
+            <div className="relative mb-1 flex items-center">
+              <Search
+                aria-hidden="true"
+                className="pointer-events-none absolute left-2 text-muted-foreground"
+                size={16}
+              />
+              {/* Let the menu take initial focus so B/T/F/R/P/S still work on open. */}
+              <OctantInput
+                aria-label={SEARCH}
+                aria-keyshortcuts="/"
+                className="pl-8"
+                placeholder={SEARCH}
+                ref={search}
+                tabIndex={-1}
+                type="search"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Escape") return;
+                  event.stopPropagation();
+                  if (
+                    event.nativeEvent.isComposing ||
+                    (event.key !== "ArrowDown" && event.key !== "Enter")
+                  )
+                    return;
+                  event.preventDefault();
+                  const first = popup.current?.querySelector<HTMLElement>(
+                    '[role="menuitem"]:not([aria-disabled="true"])',
+                  );
+                  if (event.key === "Enter") first?.click();
+                  else first?.focus();
+                }}
+              />
+            </div>
+            {group && !term ? (
+              <>
+                <OctantMenuItem
+                  data-folder="back"
+                  aria-label={`Back from ${group}`}
+                  closeOnClick={false}
+                  onClick={() => setGroup("")}
+                >
+                  <ChevronLeft aria-hidden="true" size={16} />
+                  {group}
+                </OctantMenuItem>
+                <OctantMenuSeparator />
+              </>
+            ) : null}
+            {tools.map((tool) => {
+              const key = ADD_KEYS[tool.id];
+              return (
+                <OctantMenuItem
+                  aria-description={
+                    tool.disabledReason ?? (tool.open || tool.pressed ? "Open" : undefined)
+                  }
+                  aria-keyshortcuts={key}
+                  className="data-disabled:pointer-events-auto"
+                  disabled={tool.disabledReason !== undefined}
+                  title={tool.disabledReason}
+                  key={tool.id}
+                  label={tool.label}
+                  onClick={() => choose(tool)}
+                >
+                  <DockToolIcon surface={tool.id} />
+                  <span className="side-panel-add__label">{tool.label}</span>
+                  {key === undefined ? null : <OctantKbd decorative>{key}</OctantKbd>}
+                </OctantMenuItem>
+              );
+            })}
+            {!term && !group ? (
+              <>
+                {tools.length > 0 && (folders.length > 0 || references.length > 0) ? (
+                  <OctantMenuSeparator />
+                ) : null}
+                {folders.map(({ label }) => folder(label))}
+                {references.length > 0 ? folder(RELATED) : null}
+              </>
+            ) : null}
+            {requests.length > 0 ? (
+              <OctantMenuGroup>
+                {requests[0]?.detail ? (
+                  <OctantMenuGroupLabel>
+                    <span className="truncate">{requests[0].detail}</span>
+                  </OctantMenuGroupLabel>
+                ) : null}
+                {requests.map((ref) => (
+                  <OctantMenuItem
+                    key={ref.id}
+                    onClick={ref.onOpen}
+                    title={`#${ref.number} ${ref.title}`}
+                  >
+                    <DockPullRequestLabel reference={ref} />
+                  </OctantMenuItem>
+                ))}
+              </OctantMenuGroup>
+            ) : null}
+            {term && tools.length === 0 && requests.length === 0 ? (
+              <div className="oct-meta p-2" role="status">
+                No tools or pull requests found
+              </div>
+            ) : null}
+          </OctantMenuPopup>
+        </OctantMenuPositioner>
+      </OctantMenuPortal>
+    </OctantMenuRoot>
   );
 }

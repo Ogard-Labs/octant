@@ -543,28 +543,13 @@ html[data-octant-increased-contrast="true"] .floating-environment {
   margin-left: 2px;
 }
 
-/* The menu is a portal popup under the plus: a plain list that sizes to its
-   longest label, with the popup recipe's roomy padding tightened to the rows'. */
-.dock-utility-launcher__menu {
-  display: grid;
-  min-width: 176px;
-  padding: var(--oct-space-1);
+.side-panel-add {
+  --oct-menu-row-h: var(--oct-nav-row-h);
+  --oct-menu-inset: var(--oct-space-2);
 }
 
-.dock-utility-launcher__group {
-  display: grid;
-}
-
-.dock-utility-launcher__group + .dock-utility-launcher__group {
-  margin-top: var(--oct-space-1);
-  border-top: 1px solid var(--octant-pane-line, var(--oct-border-soft));
-}
-
-.dock-utility-launcher__group-title {
-  padding: var(--oct-space-1) var(--oct-space-2);
+.side-panel-add .oct-menu-option > svg:not([data-forge-state]) {
   color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
-  font-weight: var(--oct-weight-medium);
 }
 
 /* Scroll and padding come from .dock-body. */
@@ -1115,12 +1100,12 @@ html[data-octant-increased-contrast="true"] .floating-environment {
   padding: 0 var(--oct-space-2);
 }
 
-.side-panel-empty__item > svg {
+.side-panel-empty__item > svg:not([data-forge-state]) {
   color: var(--oct-muted);
 }
 
-.side-panel-empty__item:hover:not(:disabled) > svg,
-.side-panel-empty__item:focus-visible:not(:disabled) > svg {
+.side-panel-empty__item:hover:not(:disabled) > svg:not([data-forge-state]),
+.side-panel-empty__item:focus-visible:not(:disabled) > svg:not([data-forge-state]) {
   color: var(--oct-fg-strong);
 }
 

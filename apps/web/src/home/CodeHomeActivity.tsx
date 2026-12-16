@@ -404,7 +404,7 @@ function activityFigure(
       shortNote: "Refresh failed",
     };
   } else if (view.status === "partial") {
-    context = activityIssue(view);
+    context = { shortNote: "Partial history", ...activityIssue(view) };
   } else if (fallback !== undefined) {
     context = { note: fallback, shortNote: unknown ? "Unavailable" : "Octant only" };
   } else {
@@ -431,10 +431,11 @@ function activityFigure(
   };
 }
 
-/** The board's timeframe, in Home's header: This week's counts and its name follow it. */
+/** The activity heading on the overview, or a header control on saved boards. */
 export function ActivityTimeframeField(props: {
   readonly customization: HomeCardCustomization;
   readonly onCustomizationChange: (next: HomeCardCustomization) => void;
+  readonly overview?: boolean;
   /** Overrides the locale's week start; absent reads the client's own. */
   readonly weekStartsOn?: number;
 }) {
@@ -459,6 +460,7 @@ export function ActivityTimeframeField(props: {
       }
       resolve={resolve}
       value={activity.sharedRange}
+      variant={props.overview ? "bare" : "default"}
     />
   );
 }
@@ -839,7 +841,8 @@ function recordActions(
             href={`https://${record.host ?? "github.com"}/${record.repositoryOwner}/${record.repositoryName}/pull/${record.number}`}
             onOpenExternal={props.onOpenExternal}
           >
-            {record.repositoryOwner}/{record.repositoryName}#{record.number}
+            {record.repositoryOwner}/{record.repositoryName}
+            <span data-forge-state="merged">#{record.number}</span>
           </ExternalLink>
           {record.threadId === undefined ? null : (
             <ThreadLink
@@ -861,15 +864,16 @@ function recordActions(
             href={`https://${record.host ?? "github.com"}/${record.repositoryOwner}/${record.repositoryName}/issues/${record.number}`}
             onOpenExternal={props.onOpenExternal}
           >
-            {record.repositoryOwner}/{record.repositoryName}#{record.number}
+            {record.repositoryOwner}/{record.repositoryName}
+            <span data-forge-state="closed">#{record.number}</span>
           </ExternalLink>
           {record.closingPullRequest === undefined ? null : (
             <ExternalLink
               href={`https://${record.host ?? "github.com"}/${record.closingPullRequest.repositoryOwner}/${record.closingPullRequest.repositoryName}/pull/${record.closingPullRequest.number}`}
               onOpenExternal={props.onOpenExternal}
             >
-              closed by {record.closingPullRequest.repositoryName}#
-              {record.closingPullRequest.number}
+              closed by {record.closingPullRequest.repositoryName}
+              <span data-forge-state="merged">#{record.closingPullRequest.number}</span>
             </ExternalLink>
           )}
           {record.threadId === undefined ? null : (

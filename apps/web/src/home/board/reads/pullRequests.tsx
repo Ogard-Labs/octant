@@ -172,7 +172,16 @@ export function useFailingChecksReading(
           tone: "negative",
           label: "Failing",
           title: row.checkName,
-          meta: [row.place, row.failedAt === undefined ? "" : relativeTimeLabel(row.failedAt, now)],
+          meta: [
+            row.pullRequest === undefined
+              ? row.place
+              : {
+                  prefix: row.repositoryName,
+                  reference: `#${String(row.pullRequest.number)}`,
+                  state: row.pullRequest.state,
+                },
+            row.failedAt === undefined ? "" : relativeTimeLabel(row.failedAt, now),
+          ],
           ...(row.failedAt === undefined ? {} : { at: row.failedAt }),
           controls: (
             <>

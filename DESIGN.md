@@ -587,10 +587,12 @@ transparent desktop window can skip that blur.
   float; a card over the ground under Glass is its card colour at 94%. Increased
   contrast and Reduced transparency make every surface opaque. A browser keeps
   the frosted fills, where the blur is drawn over an opaque page.
-- **Home** keeps work lists flat. Needs you uses the theme's decision surface.
-  Usage, Today and This week share one card surface with inset dividers.
-  Saved boards and Customize retain fixed in-page tiles. Both layouts use
-  the shared depth without frost.
+- **Home** keeps work lists flat. Needs you leads with decisions on the
+  theme's decision surface. Empty Working now takes no space. Recent work
+  comes before pull requests and issues. Usage, Today and the selected period
+  form a flat summary with fine dividers. Saved boards and Customize retain
+  fixed in-page tiles. The decision surface and saved tiles use the shared
+  depth without frost.
 - **Settings** fills the window with the workspace surface. No background
   content shows through, including under Glass. The workspace stays mounted
   behind the page. See [Full-window Settings](docs/design/settings.md#full-window-settings).
@@ -2394,7 +2396,8 @@ in [Workspace: Shell grid and thread header](docs/design/workspace-presentation.
 
 ### One pane bar
 
-The side panel has a 42px tool strip and an **Add tool** control.
+The side panel has a 42px tool strip and an **Add tool** control. Its menu
+opens rightward from **+** and shifts to stay inside the window.
 Each tool's own controls follow in a 42px row when needed, with the Browser
 navigation row described [separately](docs/design/workspace-presentation.md#browser-toolbar).
 The bar
@@ -2434,7 +2437,10 @@ hairline and a medium label. In a narrow panel inactive tabs show their icons
 and expose their names to assistive technology. Colour accents the active tool
 icon and its matching Environment shortcut. Mono keeps both neutral. Tools and the inspector use the same opaque workspace hue. Increased contrast uses the
 theme's solid surface and selection roles. Browser pages have a separate 36px
-strip under the address when at least two are open. The selected page has a quieter fill and a short underline. **New page** stays separate from **Add tool**. Each page tab sizes to its title between 112px and 196px with room for its close.
+strip under the address when at least two are open. The selected page has a quiet fill and
+a faint inset edge. Other pages rest on the toolbar. A persistent **+** opens
+**New page**, separate from **Add tool**. Each page tab normally takes 112px
+to 176px, keeping room for its close.
 In the Files pane, a top-level file already named in the pane's tab bar does not
 repeat its bare filename in a stacked sub-header bar underneath unless there is
 a nested directory path, read-only status, or a preview toggle to show.
@@ -2449,7 +2455,8 @@ ellipsises at 180px, and a 16px × that always keeps its slot. The open tab
 (`aria-selected`) is clearly filled (`--oct-fill-1`) in the primary ink; a tab
 at rest keeps a quiet tab shape of its own (`--oct-fill-4`, secondary ink) and
 the pointer's fill sits between the two (`--oct-fill-2`), because bare text
-beside one filled tab read as a label and a link, not as tabs. A Browser tab is
+beside one filled tab read as a label and a link, not as tabs. Browser pages
+use the quieter treatment above. A Browser tab is
 named for what its page shows (the title, else the host, "New tab" before a
 page loads). The × shows on the open tab, on hover and
 on focus by opacity alone, so a label never shifts. A tab with unsaved edits

@@ -6,7 +6,13 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { SurfaceLoading } from "../surface/SurfaceLoading";
 import { PluginHomeWidgetsContext, type PluginHomeWidgets } from "../theme/pluginGrounds";
-import { boardSources } from "./board/HomeBoard.test-fixtures";
+import {
+  activityView,
+  boardSources,
+  listedThread,
+  todayAt,
+  turnsReport,
+} from "./board/HomeBoard.test-fixtures";
 import { HomePage, type HomePageProps } from "./HomePage";
 
 const RECENT_WORK_ONLY: HomeCardCustomization = {
@@ -55,17 +61,76 @@ describe("the Home page", () => {
 
     expect(boardOrder()).toEqual([
       "needs-you",
-      "working-now",
-      "pull-requests",
       "recent-work",
+      "pull-requests",
       "new-issues",
       "usage",
       "today",
       "activity",
     ]);
+    expect(screen.queryByText(/threads need you/)).toBeNull();
+    expect(screen.queryByText("Nothing is working right now.")).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "New thread" }));
     expect(onNewThread).toHaveBeenCalledOnce();
     expect(onCustomizationChange).not.toHaveBeenCalled();
+  });
+
+  it("counts the listed work and a single turn beside the activity timeframe without an hourly chart", async () => {
+    const onCustomizationChange = vi.fn();
+    renderHome({
+      customization: { order: [], visibility: [] },
+      onCustomizationChange,
+      sources: boardSources({
+        workingNow: {
+          ...boardSources().workingNow,
+          threads: [listedThread(1, { activity: "working" })],
+        },
+        turns: {
+          client: {
+            diagnostics: async () => turnsReport([{ at: todayAt(9), stopReason: "end-of-turn" }]),
+          },
+        },
+        activity: {
+          choice: { sharedRange: { kind: "this-week" }, source: "github", pins: [] },
+          read: async () => activityView(),
+          onOpenThread: vi.fn(),
+        },
+      }),
+    });
+    expect(boardOrder().slice(0, 3)).toEqual(["needs-you", "working-now", "recent-work"]);
+    expect(await within(tileOf("today")).findByText("Turns")).toBeVisible();
+    expect(tileOf("today")).toHaveTextContent(/Turns\s*1\s*Working now\s*1/);
+    expect(within(tileOf("today")).queryByRole("table")).toBeNull();
+    const timeframe = within(tileOf("activity")).getByRole("combobox", {
+      name: "Activity timeframe",
+    });
+    await userEvent.click(timeframe);
+    await userEvent.click(await screen.findByRole("option", { name: "Today" }));
+    expect(onCustomizationChange).toHaveBeenCalledWith(
+      expect.objectContaining({
+        activity: expect.objectContaining({ sharedRange: { kind: "today" } }),
+      }),
+    );
+  });
+
+  it("omits the thread totals while the overview loads", () => {
+    render(
+      <SurfaceLoading
+        counts={{ needYou: 0, working: 0 }}
+        overview
+        placements={homeBoardOf({ order: [], visibility: [] })}
+        pullRequests
+        timeframe
+        variant="board"
+      />,
+    );
+    expect(screen.queryByText(/threads need you/)).toBeNull();
+    expect(boardOrder().slice(0, 4)).toEqual([
+      "needs-you",
+      "working-now",
+      "recent-work",
+      "pull-requests",
+    ]);
   });
 
   it("titles the page Home with today's date, and says just now once its reads have answered", async () => {

@@ -406,6 +406,7 @@ describe("the records drill-down", () => {
     );
     const dialog = await screen.findByRole("dialog", { name: /Pull requests merged/ });
     expect(within(dialog).getByText("Ship the panel")).toBeInTheDocument();
+    expect(within(dialog).getByText("#41")).toHaveAttribute("data-forge-state", "merged");
     expect(within(dialog).getByText(/Your GitHub account/)).toBeInTheDocument();
 
     await user.click(within(dialog).getByRole("button", { name: "Load more" }));

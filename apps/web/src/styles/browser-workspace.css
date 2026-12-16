@@ -456,7 +456,7 @@
 /* Glass keeps the underlying sheet visible around controls. */
 .shell--material-translucent .browser-workspace,
 .shell--material-translucent .browser-workspace__chrome,
-.shell--material-translucent .browser-page-row > .panel-tabs {
+.shell--material-translucent .browser-page-row {
   background: transparent;
 }
 
@@ -642,20 +642,31 @@
 /* The Browser's pages, as a row under its address bar. It stands only with two
    or more pages. Two short page tabs and New page fit even at 280px. */
 .browser-page-row {
+  display: flex;
   min-width: 0;
-}
-.browser-page-row > .panel-tabs {
-  color: var(--oct-muted);
-  height: 36px;
+  align-items: center;
   gap: var(--oct-space-1);
-  padding: 0 var(--oct-space-2);
+  padding-inline: var(--oct-space-2);
+  color: var(--oct-muted);
   background: var(--workspace-tool-chrome, var(--octant-surface-canvas));
+  box-shadow: inset 0 -1px var(--octant-pane-line, var(--oct-border-soft));
+}
+
+.browser-page-row > .panel-tabs {
+  height: 36px;
+  flex: 0 1 auto;
+  gap: inherit;
+  padding: 0;
+}
+
+.browser-page-row > .panel-tabs::after {
+  display: none;
 }
 
 .browser-page-row .content-tab {
-  flex: 0 1 auto;
+  flex: 0 1 176px;
   min-width: 112px;
-  max-width: 196px;
+  max-width: 176px;
 }
 
 .browser-page-row .content-tab:not(:hover, :has([aria-selected="true"])) {
@@ -665,20 +676,17 @@
 .browser-page-row .content-tab:has([role="tab"][aria-selected="true"]) {
   min-width: max(112px, calc(4em + 56px));
   background: var(--oct-fill-3);
-  box-shadow: inset 0 -2px var(--oct-muted);
+  box-shadow: inset 0 0 0 1px var(--oct-border-faint);
 }
 
-.browser-page-row .panel-tabs__new {
-  font-size: var(--oct-type-meta);
-}
-
-@container browser-workspace (max-width: 399px) {
-  .browser-page-row .panel-tabs__new {
-    width: 28px;
-    padding-inline: 0;
+@container browser-workspace (max-width: 438px) {
+  .browser-page-row {
+    padding-inline: var(--oct-space-1);
   }
-  .browser-page-row .panel-tabs__new > span {
-    display: none;
+
+  .browser-page-row .content-tab {
+    flex-basis: 120px;
+    min-width: 88px;
   }
 }
 
