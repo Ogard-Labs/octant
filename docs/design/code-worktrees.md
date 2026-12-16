@@ -268,6 +268,34 @@ A move to a worktree and an imported thread's continuation bind a new folder to
 a thread that already exists, so their failed removals are not retried. The
 pass spends at most 30 seconds and tries again at the next start.
 
+_Recovering one thread's creation._ A creation that crashed or failed partway
+can also be recovered by its thread id alone, through the host's own
+`CodeService.recoverUnboundCreation`. It is host-only, never a command, and a
+workflow uses it before it creates a step's thread again under the same id.
+It reads only that thread's records:
+
+- Each worktree receipt and set receipt has an index entry, in a folder named
+  for its thread, written before the receipt itself. A crash after the entry
+  leaves an entry with no receipt, which reads as nothing. Another thread's
+  receipt is never read, so its damage never holds this thread.
+- Receipts written before the index have no entry. They are not migrated: the
+  start-up pass above still finds them.
+
+Recovery answers one of four ways:
+
+- `bound`: a thread or purge record exists under the id, and nothing changes.
+- `clear`: no `creating`, `ready` or `cleanup-pending` receipt or set of the
+  thread is left, either before or after its rollback.
+- `pending`, with the folders a rollback could not remove. Their receipts stay
+  `cleanup-pending`, and the next call rolls them back again under the rule
+  above: no thread or purge record, and a folder unchanged since creation.
+- `read-failed`, with the file when one is known: the thread record, the index
+  or a receipt could not be read. Nothing is changed, and no mutation is
+  retried after a failed read.
+
+A creation of that thread still under way in the same process answers
+`read-failed`, so the caller waits instead of racing its own rollback.
+
 ## Turn changes and checkout records
 
 **Records of what a turn changed** describe the observed checkout delta. A

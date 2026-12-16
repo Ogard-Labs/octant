@@ -208,8 +208,44 @@ The launch seed is `runId:seq:attempt:slot:claim`.
   accepted turn was refused before any provider request. A new identity therefore
   never duplicates a launch that may have run.
 
-In this build the policy is injected and the only launch mode is Work. Code steps
-are not run yet, and neither are child starts.
+The identity depends on the Project's mode, read inside the claim's
+transaction:
+
+- A Work step's identity is a request id and a turn id, each derived from the
+  seed (`<seed>:request`, `<seed>:turn`).
+- A Code step's identity is an operation id and a requested session id
+  (`<seed>:operation`, `<seed>:session`). The receipt records the requested
+  session, never the one Code later selects.
+
+In this build the policy is injected. The driver mints a Code identity for a
+Code Project's step, but nothing runs a Code step's turn yet, and child starts
+are not run yet either.
+
+### Recovering a new Code thread's creation
+
+A new Code thread's creation can stop partway: the host crashed, or a rollback
+could not remove the folder it made. Its checkout's receipt then stays behind,
+and creating the thread again under the same id would meet it. So before the
+driver claims such a step again, when an earlier claim of the same attempt
+never linked the thread, it asks Code to recover that creation by the thread
+id (`recoverUnboundCreation`, see
+[Code checkouts](code-worktrees.md#repository-identity)):
+
+- `bound` (the thread exists) or `clear` (nothing is left): the claim is made.
+  A `bound` thread is adopted by the claim.
+- `pending`: the run pauses as `checkout-pending`, naming the folders.
+- `read-failed`: nothing is recorded, and the driver looks again after 30
+  seconds.
+
+The thread's preparation can answer the last two itself, from Code's own
+creation: `checkout-pending` makes the claim unsent and pauses the run in one
+append, and `read-failed` records nothing and is looked at again after 30
+seconds.
+
+Recovery runs in the driver, not in the launch adapter, so every caller keeps
+the erasure rule: under an erasure barrier no recovery runs and the claim waits
+on the erasure. Reads for evidence still run there. The purge and the next host
+start deal with the folder.
 
 ## The fence
 
@@ -802,7 +838,7 @@ the state lifts.
 | `limit`                   | A step or agent-turn limit                                                             | Continue after raising the setting; Cancel only at the maximum |
 | `harness-paused`          | A harness session for the thread is paused                                             | Continue, Cancel                                               |
 | `turn-refused`            | Any other refusal, with the service's message                                          | Continue, Retry, Cancel                                        |
-| `checkout-pending`        | A crashed Code creation could not be rolled back                                       | Continue, Retry, Cancel (Code steps are not built yet)         |
+| `checkout-pending`        | A Code creation left a folder it could not remove; the pause names it                  | Continue (recovers, then creates), Retry, Cancel               |
 | `continuation-superseded` | The predecessor rule failed                                                            | Retry, Cancel                                                  |
 | `worker-failed`           | The worker could not start, died, broke protocol or ran past its script time           | Continue, Cancel                                               |
 
@@ -905,7 +941,12 @@ Cancel works in six steps:
    `cancel-requested` with cause `parent` on each live child, wakes it, and waits
    for its end; the step then settles `cancelled` in the child's end transaction.
 6. Append `ended@1`: `cancelled`, or for `run-failed`, `failed` with the recorded
-   failure. A crash between steps 1 and 6 still ends the run Failed.
+   failure. A crash between steps 1 and 6 still ends the run Failed. Just before
+   it, a new Code thread an attempt claimed and never linked is recovered once
+   more, outside an erasure barrier, with a wait of at most 10 seconds. A folder
+   it could not remove is named in the end's reason: "This folder could not be
+   removed. Octant removes it when it next starts: <folder>". The run never
+   waits on the folder.
 
 Agent threads stay ordinary threads. The failures that end a run Failed are
 `unsettled-step`, `parallel-step`, `stalled`, `foreign-ref`, `script-error`,
