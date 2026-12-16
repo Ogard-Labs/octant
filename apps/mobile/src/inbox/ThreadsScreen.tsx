@@ -12,7 +12,12 @@ import { ScreenHeader } from "../navigation/ScreenHeader";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { useMobileSession } from "../session/MobileSessionContext";
 import { IconButton } from "../ui/IconButton";
-import { collectionRows, memberView } from "./threadCollections";
+import {
+  collectionActivityId,
+  collectionRows,
+  memberView,
+  projectActivityId,
+} from "./threadCollections";
 import { ThreadViewsSheet } from "./ThreadViewsSheet";
 import { useThreadViews } from "./useThreadViews";
 import { ChoicePill } from "../ui/ChoicePill";
@@ -57,7 +62,7 @@ const SHELVES: ReadonlySet<string> = new Set(["working", "snoozed", "settled"]);
 
 /** Chat, Work and Code threads from every paired computer, in one list. */
 export function ThreadsScreen(props: {
-  readonly onOpenActivity?: (() => void) | undefined;
+  readonly onOpenActivity?: ((viewId?: string) => void) | undefined;
   readonly onQuickOpen?: (initial?: string) => void;
   readonly searchFocusNonce?: number | undefined;
   readonly arrangement: MobileThreadArrangement;
@@ -212,6 +217,13 @@ export function ThreadsScreen(props: {
   );
   const selectedProject =
     heldProject === "all" ? undefined : projectFor(heldProject.hostId, heldProject.projectId);
+  const overviewId = collection
+    ? collectionActivityId(collection.id)
+    : heldProject !== "all" && selectedProject
+      ? projectActivityId(heldProject.hostId, heldProject.projectId)
+      : active?.id && saved
+        ? saved.hostId + ":" + active.id
+        : undefined;
   const selectedProjectTransport =
     heldProject === "all"
       ? undefined
@@ -315,7 +327,7 @@ export function ThreadsScreen(props: {
                   {
                     label: "Activity across computers",
                     icon: "pulse-outline" as const,
-                    onPress: props.onOpenActivity,
+                    onPress: () => props.onOpenActivity?.(),
                     testID: "mobile-open-activity",
                   },
                 ]
@@ -364,7 +376,7 @@ export function ThreadsScreen(props: {
                       ? "Collection unavailable"
                       : undefined)
                 }
-                onPress={props.onOpenActivity}
+                onPress={() => props.onOpenActivity?.()}
                 testID="mobile-threads-focus"
                 last
               />
@@ -497,6 +509,16 @@ export function ThreadsScreen(props: {
                 detail="Choose another view or reconnect the computer."
                 onPress={() => setViewsOpen(true)}
                 last
+              />
+            ) : null}
+            {props.onOpenActivity && overviewId ? (
+              <ListRow
+                icon="pulse-outline"
+                accessory="chevron"
+                label={collection || active ? "View activity" : "Project overview"}
+                last
+                onPress={() => props.onOpenActivity?.(overviewId)}
+                testID="mobile-threads-project-overview"
               />
             ) : null}
             <AwayRecap onOpenThread={props.onOpenThread} />

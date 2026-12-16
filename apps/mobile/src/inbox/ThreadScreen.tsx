@@ -274,6 +274,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
   const insets = useSafeAreaInsets();
   const {
     drafts,
+    composerInserts,
     readingPositions,
     modelPreferences,
     currentLists,
@@ -1670,7 +1671,8 @@ export function ThreadScreen(props: ThreadScreenProps) {
     if (restoring || props.focusTurnId !== undefined) return;
     void listRef.current?.scrollToEnd({ animated: false });
   }, [livePage, props.focusTurnId, restoring]);
-  const focusedRows = useContext(ThreadViewsContext)?.focus.rows ?? allThreadRows;
+  const focus = useContext(ThreadViewsContext)?.focus;
+  const focusedRows = focus?.rows ?? allThreadRows;
   const nextThread = useMemo(
     () =>
       nextThreadNeedingYou(focusedRows, selected, {
@@ -1820,6 +1822,19 @@ export function ThreadScreen(props: ThreadScreenProps) {
   const onOpenThread = props.onOpenThread;
   const [answerFocus, setAnswerFocus] = useState<AnswerFocus>();
   const answering = answerFocus === "keyboard";
+  const [inserting, setInserting] = useState(false);
+  const inserts =
+    editableSheet && !unreached && !saved.shown && selected
+      ? composerInserts?.(
+          transport,
+          standing,
+          {
+            id: `${selected.mode}:${selected.threadId}`,
+            page: livePage,
+          },
+          focus,
+        )
+      : undefined;
   useThreadKeyboardShortcuts(
     {
       nextWaitingThread:
@@ -1831,6 +1846,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
           : () => setPanesOpen(!panesOpen),
       stopTurn: triggerStop,
       send:
+        !inserting &&
         answerFocus === undefined &&
         (mode === "chat" || (!busy && !threadModelPicker.sheet.visible))
           ? triggerSubmit
@@ -3282,6 +3298,8 @@ export function ThreadScreen(props: ThreadScreenProps) {
                   onFocusChange={setComposerFocused}
                   prediction={prediction}
                   onKeyboardChange={setTyping}
+                  inserts={inserts}
+                  onInsertsChange={setInserting}
                   footerHint={unreached ? undefined : composerAccess.reason}
                   modelDriverKind={
                     selectedModel === undefined
@@ -3347,6 +3365,8 @@ export function ThreadScreen(props: ThreadScreenProps) {
                 onFocusChange={setComposerFocused}
                 prediction={prediction}
                 onKeyboardChange={setTyping}
+                inserts={inserts}
+                onInsertsChange={setInserting}
                 footerHint={unreached ? undefined : composerAccess.reason}
                 threadModel={threadModel}
                 onPressThreadModel={threadModelPicker.open}

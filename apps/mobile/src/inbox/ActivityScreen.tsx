@@ -12,7 +12,7 @@ import { useMobileSession } from "../session/MobileSessionContext";
 import { CountTile } from "../ui/CountTile";
 import { EmptyPlace } from "../ui/EmptyPlace";
 import { GroupHeading } from "../ui/GroupHeading";
-import { ListRow } from "../ui/NativeChrome";
+import { ListNote, ListRow } from "../ui/NativeChrome";
 import { SkeletonRows } from "../ui/SkeletonRows";
 import {
   activityLabels,
@@ -39,8 +39,10 @@ import { useAppearance } from "../appearance/AppearanceContext";
 import { activitySections } from "../appearance/AppearanceStore";
 import type { MobilePullRequestRouteParams } from "../navigation/routes";
 import { BottomSheet } from "../ui/BottomSheet";
-import { threadPullRequestStatus } from "./threadRowState";
 import { useThreadViews } from "./useThreadViews";
+import { ActivityBriefing, ActivityPullRow } from "./ActivityBriefing";
+import { ProjectOverview } from "./ProjectOverview";
+import { memberView, projectActivityId } from "./threadCollections";
 
 const icons = {
   asking: "file-tray",
@@ -61,17 +63,19 @@ export function ActivityScreen(props: {
   readonly onSelectView: (id: string | undefined) => void;
   readonly onOpenPullRequest: (params: MobilePullRequestRouteParams) => void;
   readonly onOpenThread: (row: MobileInboxRow, review?: DecisionReview) => void;
+  readonly onOpenComputer?: (hostId: string) => void;
 }) {
   const { colors } = useTheme();
   const { hosts, hostsLoaded, health } = useMobileSession();
-  const { loading, refresh, refreshIfStale, hostLabel } = useMobileThreads();
+  const { loading, refresh, refreshIfStale, hostLabel, briefing } = useMobileThreads();
   const { byHost, focus } = useThreadViews();
   const { preferences, setHiddenActivity } = useAppearance();
   const omitted = preferences.hiddenActivity;
   const [customizing, setCustomizing] = useState(false);
   const [showPulls, togglePulls] = useState(false);
   const { viewId: collectionId, onSelectView: selectCollection } = props;
-  const { current, rows, collection, choices, computers } = useActivityRows(collectionId);
+  const { current, rows, collection, choices, computers, project, offered, todoProjects } =
+    useActivityRows(collectionId);
   const [expanded, setExpanded] = useState<boolean>();
   const [computer, selectComputer] = useState<string>();
   const [status, selectStatus] = useState<ActivityState>();
@@ -89,16 +93,19 @@ export function ActivityScreen(props: {
     () => computerActivity(rows, current, computer, new Date()),
     [rows, current, computer],
   );
-  const pulls = useMemo(() => activityPullRequests(activity.groups, hidden), [activity, hidden]);
+  const visible = useMemo(
+    () => activity.groups.filter((g) => g.id === "asking" || !omitted?.includes(g.id)),
+    [activity, omitted],
+  );
+  const pulls = useMemo(
+    () => (omitted?.includes("pullRequests") ? [] : activityPullRequests(activity.groups, hidden)),
+    [activity, hidden, omitted],
+  );
   const states = activityStates.filter((s) => s === "asking" || !omitted?.includes(s));
   const items = useMemo(
     () =>
-      flattenThreadGroups(
-        activity.groups.filter((g) =>
-          status === undefined ? g.id === "asking" || !omitted?.includes(g.id) : status === g.id,
-        ),
-      ),
-    [activity, status, omitted],
+      flattenThreadGroups(status === undefined ? visible : visible.filter((g) => status === g.id)),
+    [visible, status],
   );
   const width = useFrameSize((frame) => frame.width, true);
   const { fontScale } = useWindowDimensions();
@@ -108,7 +115,19 @@ export function ActivityScreen(props: {
   );
   const decisions = activity.groups.find((g) => g.id === "asking")?.rows ?? [];
   const showComputers = expanded ?? (columns === 4 || current.size === 0);
-  const unavailable = collectionId !== undefined && !collection;
+  const unavailable = collectionId !== undefined && !collection && !project;
+  const overview = !!(project || collection);
+  const scope = computers.filter((h) => computer === undefined || computer === h.hostId);
+  const currentScope = new Set(scope.filter((h) => current.has(h.hostId)).map((h) => h.hostId));
+  const offline = scope
+    .filter((h) => health.some((s) => s.hostId === h.hostId && s.kind === "unavailable"))
+    .map((h) => h.hostId);
+  const links = {
+    onOpenThread: props.onOpenThread,
+    onOpenPullRequest: props.onOpenPullRequest,
+    hostLabel: (id: string) =>
+      hidden.get(id)?.includes("computer") ? undefined : formatScreenshotSafeLabel(hostLabel(id)),
+  };
   const selected = computers.find((h) => h.hostId === computer);
   const available = computer === undefined ? current.size > 0 : current.has(computer);
   const clear = () => {
@@ -119,7 +138,11 @@ export function ActivityScreen(props: {
   return (
     <ScreenBody style={styles.fill} testID="mobile-activity">
       <ScreenHeader
-        title={MOBILE_SCREEN_TITLES.activity}
+        title={
+          overview
+            ? formatScreenshotSafeLabel(project?.name ?? collection?.name ?? "Project")
+            : MOBILE_SCREEN_TITLES.activity
+        }
         actions={[
           {
             icon: "options-outline",
@@ -163,7 +186,7 @@ export function ActivityScreen(props: {
             {!collectionId ? (
               <OutboxEntry place="activity" onOpenThread={props.onOpenThread} />
             ) : null}
-            {choices.length || collectionId ? (
+            {choices.length || offered.length || collectionId ? (
               <View style={styles.scope}>
                 <ChoicePill
                   title="Activity view"
@@ -174,13 +197,22 @@ export function ActivityScreen(props: {
                     { id: "all", label: "All projects" },
                     ...choices.map((c) => ({
                       id: c.id,
-                      label:
-                        formatScreenshotSafeLabel(c.name) +
-                        (c.members.length === 1 && c.members[0]
-                          ? " · " + hostLabel(c.members[0].hostId)
-                          : ""),
+                      label: [
+                        formatScreenshotSafeLabel(c.name),
+                        c.members.length === 1 &&
+                          c.members[0] &&
+                          links.hostLabel(c.members[0].hostId),
+                      ]
+                        .filter(Boolean)
+                        .join(" · "),
                     })),
-                    ...(collectionId && !collection
+                    ...offered.map((p) => ({
+                      id: projectActivityId(p.hostId, p.projectId),
+                      label: [formatScreenshotSafeLabel(p.name), links.hostLabel(p.hostId)]
+                        .filter(Boolean)
+                        .join(" · "),
+                    })),
+                    ...(collectionId && unavailable
                       ? [{ id: collectionId, label: "View unavailable" }]
                       : []),
                   ]}
@@ -209,8 +241,28 @@ export function ActivityScreen(props: {
                 action={computer || status ? { label: "Clear filters", onPress: clear } : undefined}
               />
             )}
+            {collection?.members.some((member) => !memberView(member, byHost)) ? (
+              <ListNote
+                text="Some project filters are unavailable. Only matching activity is shown."
+                last
+              />
+            ) : null}
+            {!status && scope.length > 0 ? (
+              <ActivityBriefing
+                {...links}
+                viewId={collectionId}
+                groups={visible}
+                briefing={briefing}
+                pulls={pulls}
+                current={currentScope}
+                computerCount={scope.length}
+                offline={offline}
+                hidden={omitted}
+                onOpenComputer={props.onOpenComputer}
+              />
+            ) : null}
             {available ? (
-              <View style={styles.tiles}>
+              <View style={[styles.tiles, overview && !status && { marginBottom: space.md }]}>
                 {states.map((state) => (
                   <View
                     key={state}
@@ -220,7 +272,9 @@ export function ActivityScreen(props: {
                     }}
                   >
                     <CountTile
-                      label={activityLabels[state]}
+                      label={
+                        overview && state === "working" ? "Active agents" : activityLabels[state]
+                      }
                       icon={icons[state]}
                       hue={threadRowInk(state, colors)}
                       count={activity.counts[state]}
@@ -233,8 +287,19 @@ export function ActivityScreen(props: {
                 ))}
               </View>
             ) : null}
+            {overview && available && !status ? (
+              <ProjectOverview
+                {...links}
+                groups={visible}
+                details={hidden}
+                pulls={pulls}
+                projects={todoProjects.filter((p) => currentScope.has(p.hostId))}
+                hidden={omitted}
+                urgent={focus.active === "urgent"}
+              />
+            ) : null}
             <FocusProfiles />
-            {!omitted?.includes("pullRequests") && !status && pulls.length ? (
+            {!overview && !omitted?.includes("pullRequests") && !status && pulls.length ? (
               <>
                 <GroupHeading
                   label={`Pull requests · ${pulls.length}`}
@@ -243,23 +308,11 @@ export function ActivityScreen(props: {
                   testID="mobile-activity-pulls"
                 />
                 {showPulls
-                  ? pulls.map(({ key, row, pull, target }, index) => (
-                      <ListRow
-                        key={key}
-                        label={formatScreenshotSafeLabel(row.title)}
-                        detail={[
-                          threadPullRequestStatus(pull),
-                          hidden.get(row.hostId)?.includes("computer")
-                            ? undefined
-                            : hostLabel(row.hostId),
-                        ]
-                          .filter(Boolean)
-                          .join(" · ")}
-                        onPress={() =>
-                          target
-                            ? props.onOpenPullRequest({ hostId: row.hostId, target })
-                            : props.onOpenThread(row)
-                        }
+                  ? pulls.map((entry, index) => (
+                      <ActivityPullRow
+                        {...links}
+                        key={entry.key}
+                        entry={entry}
                         last={index === pulls.length - 1}
                       />
                     ))
@@ -283,7 +336,7 @@ export function ActivityScreen(props: {
                   const kind = health.find((h) => h.hostId === host.hostId)?.kind;
                   const summary =
                     counts &&
-                    activityStates
+                    states
                       .filter((key) => counts[key])
                       .map((key) => {
                         const label =
@@ -294,7 +347,8 @@ export function ActivityScreen(props: {
                       })
                       .join(" · ");
                   const detail = counts
-                    ? summary || "Up to date"
+                    ? summary ||
+                      (activityStates.some((key) => counts[key]) ? "Activity hidden" : "Up to date")
                     : kind && kind !== "ready"
                       ? mobileHostHealthLabel(kind)
                       : loading

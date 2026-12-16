@@ -38,7 +38,7 @@ import { SearchProgress, useTranscriptSearch } from "../inbox/TranscriptSearch";
 import { useReviewResumes } from "../pulls/useReviewResumes";
 import type { MobilePullRequestRouteParams } from "./routes";
 import { readingKey } from "../inbox/thread/readingPositions";
-import { activityViews, collectionRows } from "../inbox/threadCollections";
+import { activityViews, collectionActivityId, collectionRows } from "../inbox/threadCollections";
 import { goToHits, MOST_PER_GROUP, messageId, type GoToAction, type GoToHit } from "./goToHits";
 import { livePlaceListState } from "./placeListState";
 import { workbenchPlaces, type MobilePlaceId } from "./places";
@@ -272,7 +272,10 @@ export function GoToAnything(props: GoToAnythingProps) {
     () =>
       !isOpen
         ? []
-        : activityViews(byHost, collections).flatMap((view) => {
+        : [
+            ...collections.map((c) => ({ ...c, id: collectionActivityId(c.id) })),
+            ...activityViews(byHost, []),
+          ].flatMap((view) => {
             if (restricted && !collectionRows(rows, view, byHost).length) return [];
             const first = view.members[0];
             return [

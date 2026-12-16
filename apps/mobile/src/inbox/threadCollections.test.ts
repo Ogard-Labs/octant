@@ -2,7 +2,13 @@ import { describe, expect, it } from "vitest";
 import type { MobileInboxRow } from "@octant/client-runtime";
 import type { MobileThreadViews } from "@octant/contracts";
 import { buildMobileWidgetSnapshot } from "../notifications/liveStatusSync";
-import { collectionRows, restoreCollections, activityViews } from "./threadCollections";
+import {
+  collectionRows,
+  restoreCollections,
+  activityViews,
+  projectActivityId,
+  projectInCollection,
+} from "./threadCollections";
 
 const hosts = ["studio", "mini"].map((hostId) => ({
   hostId,
@@ -47,6 +53,16 @@ const rows: ReadonlyArray<MobileInboxRow> = hosts.flatMap(({ hostId }) =>
   })),
 );
 describe("a collection of project views", () => {
+  it("separates Projects with the same id and requires the matching computer and mode", () => {
+    const code = { hostId: "studio", projectId: "private", name: "Private", mode: "code" } as const;
+    expect(projectActivityId(code.hostId, code.projectId)).not.toBe(
+      projectActivityId("mini", code.projectId),
+    );
+    expect(projectInCollection(code, collection, views)).toBe(true);
+    expect(projectInCollection({ ...code, hostId: "mini" }, collection, views)).toBe(false);
+    expect(projectInCollection({ ...code, projectId: "second" }, collection, views)).toBe(true);
+    expect(projectInCollection(code, collection, new Map())).toBe(false);
+  });
   it("matches the whole saved widget ID and refuses a partially available collection", () => {
     const choices = activityViews(views, [collection]);
     expect(

@@ -135,6 +135,30 @@ These rules hold for every phase and are not reopened by any slice:
   on the phone use the default palette. Keep mode, text size, wallpaper and
   materials local. Fall back to phone colours when disconnected or refused.
   A replacement pairing requires a fresh choice.
+- **Insert into a draft.** The bookmark opens a picker in an editable
+  thread or New thread. Insert at the caret or replace the selection without
+  sending. Reuse at most five distinct prompts from the displayed live
+  transcript, excluding sensitive text. Store only explicitly saved snippets
+  under a separate phone seal, scoped to the computer fingerprint and device
+  key. Remove them when the pairing goes away. Check Leave no trace before
+  displaying choices and again before saving. Keep the demo in memory.
+  References come from the same computer's threads and cached pull requests.
+  When Focus limits the list, offer only visible threads and their exact
+  linked pull requests. Exclude links from Leave no trace threads.
+  Bound Work and Code threads can also insert file mentions. New thread has
+  no transcript or file scope.
+- **Briefing and Project overview.** Activity compares changes since the
+  last visit in memory, even after dismissal of the recap. Today and Last
+  7 days use local calendar dates and the latest visible active thread
+  updates. Finished includes unread results and visit completions. Separate
+  unavailable computers from those missing a current list. A Project in
+  Threads opens its own overview. In-app collections can show the available
+  members with a notice. Widget links still require every member. Count
+  waiting decisions, active agents, changes and the first visible open or
+  draft pull request per thread. Use recorded check outcomes and explicit
+  host readiness. Refresh eligible to-dos every 30 seconds while focused
+  and show only exact Project or active thread links, read-only. Omit them
+  in Urgent only. No new model call or remote history scan is involved.
 - **Next messages.** A focused, empty follow-up field reads
   [the current reply's predictions](thread-view.md#suggested-follow-ups)
   while the thread is current, idle and editable. Keep previews out of
