@@ -167,6 +167,7 @@ it("keeps settings with the checked row, stars independently, and applies only t
         onApply: apply,
         applyDisabled: selectedId === "o1::gpt5",
         onChangeValue: () => undefined,
+        values: { effort: "high" },
         settings: [
           { id: "effort", kind: "selection", displayName: "Reasoning", values: ["low", "high"] },
         ],
@@ -198,10 +199,12 @@ it("keeps settings with the checked row, stars independently, and applies only t
   expect(find("option-c1::opus")?.textContent).toContain("Claude Opus");
   expect(find("option-o1::mini")).toBeNull();
   expect(find("setting-effort")).toBeNull();
+  expect(find("selection")?.textContent).toContain("GPT-5 · Codex · High");
   await click("recent");
   expect(find("option-g1::pro")?.textContent).toContain("Gemini Pro");
   expect(container.textContent).not.toContain("missing");
   await click("option-g1::pro");
+  expect(find("selection")?.textContent).toContain("Gemini Pro · Gemini · High");
   expect(record).not.toHaveBeenCalled();
   await click("apply");
   expect(record).not.toHaveBeenCalled();

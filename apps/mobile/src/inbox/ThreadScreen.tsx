@@ -136,7 +136,7 @@ import { CanvasHtmlImportSheet } from "../surfaces/CanvasHtmlImportSheet";
 import { ProjectActionsSheet } from "../surfaces/ProjectActionsSheet";
 import { ProjectPageSheet, ProjectTerminalSheet } from "../surfaces/ProjectToolSheets";
 import { PromoteScratchProjectSheet } from "./PromoteScratchProjectSheet";
-import { ModelPickerSheet } from "../ui/ModelPickerSheet";
+import { ModelPickerSheet, type ModelSearch } from "../ui/ModelPickerSheet";
 import { RewindSheet } from "../ui/RewindSheet";
 import { modelOptionForThread } from "./thread/pendingAttachments";
 import { ReadAloudStage } from "../voice/ReadAloudStage";
@@ -184,6 +184,7 @@ import { declineThreadApprovalsForMessage } from "../approvals/declineForMessage
 import { useChatThread } from "./thread/useChatThread";
 import { useCodeThread } from "./thread/useCodeThread";
 import { useThreadModelPicker } from "./thread/useThreadModelPicker";
+import { useThreadSheet } from "./thread/ThreadSheetProvider";
 import { useThreadTurnActions } from "./thread/useThreadTurnActions";
 import { useWorkThread } from "./thread/useWorkThread";
 import { composerTextReplaced, typedClaimFor } from "@octant/client-runtime/typed-composer-text";
@@ -365,6 +366,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
   const [error, setError] = useState<string | undefined>();
   const [busy, setBusy] = useState(false);
   const [chatModelOpen, setChatModelOpen] = useState(false);
+  const modelSearch = useRef<ModelSearch | undefined>(undefined);
   const [attachOpen, setAttachOpen] = useState(false);
   const { width: windowWidth } = useWindowDimensions();
   // A beside thread shares the stage side-by-side with the main thread, so it
@@ -417,6 +419,14 @@ export function ThreadScreen(props: ThreadScreenProps) {
     [hostId, noteStanding],
   );
   const standing = useRemoteSessionStanding(transport, offlineDemo, 0, noteAnswered);
+  const sheetSession = standing.checking
+    ? undefined
+    : JSON.stringify([
+        selectedHost?.keyId,
+        selectedHost?.credentialGeneration,
+        standing.actsAsHostPerson,
+        standing.accessLevel,
+      ]);
   const watchingOnly = standing.accessLevel === "read-only";
   // A phone its person paired at Full or at Approve and steer confirms its
   // own Simulator actions here, where a window would confirm natively.
@@ -524,6 +534,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
   const chat = useChatThread({
     ...shared(targetFor("chat")),
     modelOptions: models.options,
+    modelSession: staleGate.allowProductMutations ? sheetSession : undefined,
     ...(props.focusTurnId === undefined ? {} : { focusTurnId: props.focusTurnId }),
   });
   const work = useWorkThread(shared(targetFor("work")), props.focusTurnId);
@@ -584,7 +595,6 @@ export function ThreadScreen(props: ThreadScreenProps) {
   useEffect(() => {
     setError(undefined);
     setBusy(false);
-    setChatModelOpen(false);
     setPanesOpen(false);
     setOpenTool(undefined);
     setCanvasesOpen(false);
@@ -1659,6 +1669,12 @@ export function ThreadScreen(props: ThreadScreenProps) {
   const justAnswered = useJustAnswered(currentRow);
   const checkedRow =
     transport !== undefined && currentLists?.has(transport) ? currentRow : undefined;
+  const liveSheet =
+    transport !== undefined && props.onScreen !== false && staleGate.allowProductMutations;
+  const editableSheet = liveSheet && composerAccess.editable;
+  const modelBusy =
+    busy || turnLive || turnControl.pending || checkedRow?.live || checkedRow?.waitingAsk;
+  const earlierCode = mode === "code" && code.conversation?.hasLater === true;
   const threadModelPicker = useThreadModelPicker({
     transport,
     identity,
@@ -1669,15 +1685,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
     catalog: models.catalog,
     options: models.options,
     onServer: threadProject === undefined ? undefined : threadProject.onServer === true,
-    enabled:
-      canActAsHostPerson &&
-      composerAccess.editable &&
-      !busy &&
-      !turnLive &&
-      !turnControl.pending &&
-      !checkedRow?.live &&
-      !checkedRow?.waitingAsk &&
-      props.onScreen !== false,
+    enabled: canActAsHostPerson && editableSheet && !modelBusy,
     // A Code page can end at a search hit, or be streaming a reply without
     // polling. Only a settled page at the newest turn can change the model.
     subject:
@@ -1697,6 +1705,76 @@ export function ThreadScreen(props: ThreadScreenProps) {
             }
           : undefined,
   });
+  useEffect(() => {
+    setChatModelOpen(false);
+    setAttachOpen(false);
+    setDetailsOpen(false);
+    setLevelOpen(false);
+    threadModelPicker.sheet.onClose();
+  }, [draftKey, sheetSession, transport, liveSheet]);
+  useThreadSheet({
+    thread: draftKey,
+    session: sheetSession,
+    transport,
+    // Only the main stage moves onto the phone stack.
+    active: liveSheet && props.stageBar?.onCloseBeside === undefined,
+    open: chatModelOpen
+      ? { kind: "chat", choice: chat.modelChoice, search: modelSearch }
+      : threadModelPicker.draft
+        ? { kind: "model", draft: threadModelPicker.draft, search: modelSearch }
+        : attachOpen
+          ? { kind: "attach" }
+          : levelOpen
+            ? { kind: "level" }
+            : detailsOpen
+              ? { kind: "details" }
+              : undefined,
+    restore: (sheet) => {
+      if (sheet.kind === "details") {
+        setDetailsOpen(true);
+        return;
+      }
+      if (!editableSheet || saved.shown !== undefined) return;
+      if (!threadChoice && !error) return "pending";
+      if (!threadChoice || String(threadChoice.id) !== threadId) return;
+      if (sheet.kind === "level") {
+        if (canActAsHostPerson && mode !== "chat") setLevelOpen(true);
+        return;
+      }
+      if (!models.loaded) return "pending";
+      if (sheet.kind === "attach") {
+        if (!turnLive && attachProps.onPressAttach) setAttachOpen(true);
+        return;
+      }
+      if (models.error) return;
+      if (sheet.kind === "chat" && mode === "chat") {
+        if (sheet.choice) chat.restoreModelChoice(sheet.choice);
+        modelSearch.current = sheet.search.current;
+        setChatModelOpen(true);
+      } else if (sheet.kind === "model" && threadModelPicker.restore(sheet.draft)) {
+        modelSearch.current = sheet.search.current;
+      }
+    },
+  });
+  function modelUnavailable() {
+    if (threadModelPicker.open) return undefined;
+    if (offlineDemo) return "Changing this thread’s model requires a live computer.";
+    if (!liveSheet || saved.shown !== undefined) return "Reconnect to change the model.";
+    if (!canActAsHostPerson || !composerAccess.editable)
+      return "Changing the model requires Full access.";
+    if (earlierCode)
+      return "You’re reading an earlier page. Tap Jump to latest to change the model.";
+    if (checkedRow?.waitingAsk || checkedRow?.live === "needs-input")
+      return "Answer the pending request before changing the model.";
+    if (turnLive || checkedRow?.live)
+      return "Wait for this turn to finish before changing the model.";
+    if (modelBusy) return "Wait for the thread to finish updating.";
+    if (threadModelPicker.inactive) return "Only active threads can change models.";
+    if (models.error) return "The computer’s models couldn’t be loaded.";
+    if (!models.loaded) return "The computer’s models are still loading.";
+    if (!threadProject) return "The project’s location is unavailable.";
+    return "No other models or settings are available for this thread.";
+  }
   const linkedPull =
     checkedRow === undefined || saved.shown !== undefined
       ? selected?.pullRequests
@@ -2962,7 +3040,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
                 }}
               />
             ) : null}
-            {selected.mode === "code" && code.conversation?.hasLater === true ? (
+            {earlierCode ? (
               <ResumeBar
                 busy={false}
                 offer={{
@@ -3186,7 +3264,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
                   }
                   modelLabel={modelLabel}
                   onChangeText={setPrompt}
-                  onPressModel={() => setChatModelOpen(true)}
+                  {...(editableSheet ? { onPressModel: () => setChatModelOpen(true) } : {})}
                   slashCommands={attachmentModel?.commands}
                   slashProviderLabel={attachmentModel?.detail}
                   onSubmit={() =>
@@ -3246,6 +3324,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
                 footerHint={unreached ? undefined : composerAccess.reason}
                 threadModel={threadModel}
                 onPressThreadModel={threadModelPicker.open}
+                modelUnavailable={modelUnavailable()}
                 {...(levelLabel === undefined
                   ? {}
                   : {
@@ -3843,6 +3922,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
           visible={attachOpen}
         />
         <ModelPickerSheet
+          search={modelSearch}
           modelPreferences={modelPreferences?.(hostId)}
           {...(selected.mode === "chat"
             ? {
@@ -3863,7 +3943,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
                 selectedId: chat.modelOptionId,
                 settings: selectedModel?.settings,
                 values: chat.modelOptionValues,
-                visible: chatModelOpen,
+                visible: chatModelOpen && editableSheet,
               }
             : threadModelPicker.sheet)}
         />

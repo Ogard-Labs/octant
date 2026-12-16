@@ -18,6 +18,7 @@ import {
   type ReadingPositions,
 } from "./thread/readingPositions";
 import { ThreadScreen, type ThreadInspectorHost } from "./ThreadScreen";
+import { ThreadSheetProvider } from "./thread/ThreadSheetProvider";
 import { STAGE_BAR_HEIGHT, type StageBarControls } from "../navigation/StageHeaderBar";
 import { NEXT_THREAD_HEIGHT } from "./NextThreadBar";
 
@@ -38,6 +39,12 @@ const harness = vi.hoisted(() => {
     health: "ready",
     pairing: 0,
     readingPositions: undefined as ReadingPositions | undefined,
+    openModel: undefined as (() => void) | undefined,
+    unavailable: undefined as string | undefined,
+    jumpToLatest: vi.fn(),
+    checking: false,
+    restricted: false,
+    modelsLoaded: true,
     rows: [] as ReadonlyArray<MobileInboxRow>,
     hitOffset: 0,
     scrollToIndexCalls: [] as Array<number>,
@@ -182,11 +189,23 @@ vi.mock("../share/ShareContext", () => ({
 }));
 
 vi.mock("../session/usePlacementHostModels", () => ({
-  usePlacementHostModels: () => ({ options: [], providerDirectory: [] }),
+  usePlacementHostModels: () => ({
+    loaded: harness.modelsLoaded,
+    options: harness.modelsLoaded
+      ? [
+          { id: "p::m", label: "Balanced", providerLabel: "Home", providerInstanceId: "p" },
+          { id: "q::f", label: "Fast", providerLabel: "Studio", providerInstanceId: "q" },
+        ]
+      : [],
+    providerDirectory: [],
+  }),
 }));
 
 vi.mock("./useRemoteSessionStanding", () => ({
-  useRemoteSessionStanding: () => stableFixtures.standing,
+  useRemoteSessionStanding: () =>
+    harness.checking || harness.restricted
+      ? { checking: harness.checking, actsAsHostPerson: false, accessLevel: "read-only" }
+      : stableFixtures.standing,
 }));
 
 vi.mock("../voice/useVoiceDictation", () => ({
@@ -342,7 +361,7 @@ vi.mock("./thread/useCodeThread", () => ({
     looksForNewTurn: false,
     noticeTurnStartedElsewhere: async () => undefined,
     refresh: async () => undefined,
-    jumpToLatest: async () => undefined,
+    jumpToLatest: harness.jumpToLatest,
     sendFollowUp: async () => {
       harness.sentCodeMentions.push(input.fileMentionPaths);
     },
@@ -387,6 +406,8 @@ vi.mock("./thread/ThreadTranscript", () => ({
 
 vi.mock("../ui/FloatingComposer", () => ({
   FloatingComposer: (props: {
+    readonly onPressModel?: () => void;
+    readonly modelUnavailable?: string;
     readonly value?: string;
     readonly onKeyboardChange?: (open: boolean) => void;
     readonly onChangeText?: (value: string) => void;
@@ -394,6 +415,8 @@ vi.mock("../ui/FloatingComposer", () => ({
     readonly onSubmit?: () => void;
   }) => {
     harness.onComposerKeyboard = props.onKeyboardChange;
+    harness.openModel = props.onPressModel;
+    harness.unavailable = props.modelUnavailable;
     harness.latestComposerValue = props.value ?? "";
     harness.latestComposerOnChange = props.onChangeText;
     harness.latestComposerOnChooseFileMention = props.onChooseFileMention;
@@ -475,10 +498,24 @@ vi.mock("../../design-system", async () => ({
   ...(await import("../../design-system/tone")),
   GlassSurface: (props: { readonly children?: ReactNode }) => props.children ?? null,
 }));
-vi.mock("../ui/BottomSheet", () => ({ BottomSheet: () => null }));
+vi.mock("../ui/BottomSheet", () => ({
+  BottomSheet: (props: {
+    readonly children: ReactNode;
+    readonly title: string;
+    readonly visible: boolean;
+    readonly onClose: () => void;
+  }) =>
+    props.visible && props.title === "Model"
+      ? createElement(
+          "div",
+          null,
+          createElement("button", { id: "close-model", onClick: props.onClose }),
+          props.children,
+        )
+      : null,
+}));
 vi.mock("../ui/RewindSheet", () => ({ RewindSheet: () => null }));
 vi.mock("../ui/AttachSourceSheet", () => ({ AttachSourceSheet: () => null }));
-vi.mock("../ui/ModelPickerSheet", () => ({ ModelPickerSheet: () => null }));
 vi.mock("../ui/KeyboardRoom", () => ({
   KeyboardRoom: (props: { readonly children: ReactNode }) =>
     createElement("div", null, props.children),
@@ -520,6 +557,10 @@ beforeEach(() => {
   harness.pairing += 1;
   harness.readingPositions = createReadingPositions();
   harness.health = "ready";
+  harness.modelsLoaded = true;
+  harness.checking = false;
+  harness.restricted = false;
+  harness.jumpToLatest.mockClear();
   harness.changes = false;
   harness.hideOldest = false;
   harness.openPull.mockClear();
@@ -544,6 +585,100 @@ beforeEach(() => {
 
 afterEach(() => {
   act(() => root.unmount());
+});
+
+it("keeps the Chat search and account across a fold only while the same live sheet remains open", async () => {
+  const render = (wide: boolean, row = ROWS.chat) =>
+    act(async () => {
+      root.render(
+        createElement(ThemeProvider, {
+          preference: "light",
+          children: createElement(ThreadSheetProvider, {
+            wide,
+            children: createElement(ThreadScreen, {
+              key: `${wide ? "pad" : "phone"}:${row.threadId}`,
+              selected: row,
+              onOpenThread: () => undefined,
+            }),
+          }),
+        }),
+      );
+    });
+  const search = () =>
+    container.querySelector<HTMLInputElement>('[data-testid="mobile-model-search"]');
+  const type = async (text: string) => {
+    const input = search();
+    if (!input) throw new Error("Missing model search");
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(input, text);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  };
+  await render(false);
+  act(() => harness.openModel?.());
+  await act(async () =>
+    container.querySelector<HTMLElement>('[data-testid="mobile-model-provider-q"]')?.click(),
+  );
+  await type("Fast");
+  harness.modelsLoaded = false;
+  // The workbench can briefly mount its last stage before it takes the phone's thread.
+  await render(true, ROWS.work);
+  expect(search()).toBeNull();
+  harness.checking = true;
+  await render(true);
+  harness.checking = false;
+  await render(true);
+  harness.modelsLoaded = true;
+  await render(true);
+  expect(search()?.value).toBe("Fast");
+  await type("");
+  expect(container.textContent).toContain("Fast");
+  expect(container.textContent).not.toContain("Balanced");
+  await render(false);
+  expect(search()).not.toBeNull();
+  await type("old search");
+  act(() => container.querySelector<HTMLElement>("#close-model")?.click());
+  await render(true);
+  expect(search()).toBeNull();
+  act(() => harness.openModel?.());
+  expect(search()?.value).toBe("");
+  await render(true, ROWS.work);
+  await render(true);
+  expect(search()).toBeNull();
+  act(() => harness.openModel?.());
+  harness.restricted = true;
+  await render(false);
+  harness.restricted = false;
+  await render(true);
+  expect(search()).toBeNull();
+  act(() => harness.openModel?.());
+  harness.pairing += 1;
+  await render(false);
+  expect(search()).toBeNull();
+  act(() => harness.openModel?.());
+  harness.health = "stale";
+  await render(false);
+  harness.health = "ready";
+  await render(true);
+  expect(search()).toBeNull();
+});
+
+it("explains earlier Code pages and keeps one explicit way to jump to the latest turn", async () => {
+  harness.codeHasLater = true;
+  await renderThread({ mode: "code" });
+  expect(harness.unavailable).toContain("earlier page");
+  const actions = container.querySelectorAll<HTMLElement>(
+    '[data-testid="mobile-thread-resume-action"]',
+  );
+  expect(actions).toHaveLength(1);
+  expect(actions[0]?.textContent).toBe("Jump to latest");
+  expect(harness.jumpToLatest).not.toHaveBeenCalled();
+  act(() => actions[0]?.click());
+  expect(harness.jumpToLatest).toHaveBeenCalledOnce();
+  harness.codeHasLater = false;
+  harness.rows = [{ ...ROWS.code, live: "working" }];
+  await renderThread({ mode: "code" });
+  expect(harness.unavailable).toContain("turn to finish");
 });
 
 async function renderThread(props: {
