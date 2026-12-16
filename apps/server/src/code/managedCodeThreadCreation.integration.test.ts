@@ -1,8 +1,9 @@
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { managedMoveCommand } from "../environment/personalCodeMoves";
 import { personalMoveHistory } from "../environment/personalMoveHistory";
 import { writeChatContent } from "../persistence/chatProjection";
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -53,8 +54,13 @@ import {
 import {
   createManagedCodeThreadCreationPort,
   deriveManagedWorktreeCheckoutId,
+  recoverUnboundCreation,
   type ManagedCodeThreadCreationDeps,
 } from "./managedCodeThreadCreation";
+import { createManagedWorktreeNodePorts } from "./managedWorktreeNodePorts";
+import { ManagedWorktreeReceiptStore } from "./managedWorktreeReceiptStore";
+import { ManagedWorktreeSetReceiptStore } from "./managedWorktreeSetReceiptStore";
+import { ManagedWorktreeSetService } from "./managedWorktreeSetService";
 import { ManagedRootGrantStore } from "./managedRootGrantStore";
 import { CodeSessionAuthorityStore } from "./codeSessionAuthorityStore";
 import type { CodeForkConversationReader } from "./codeForkHandoff";
@@ -2262,4 +2268,194 @@ it("binds a moved conversation to one managed worktree and frames its history on
     { role: "user", text: "Continue these edits" },
     { role: "assistant", text: "Updated the notes." },
   ]);
+});
+
+describe("recovering a creation that never bound its thread", () => {
+  const recoveredThreadId = "61000000-0000-4000-8000-000000000001";
+  const recoveredCheckoutId = "61000000-0000-4000-8000-000000000002";
+  const branch = "feature/unbound";
+  let directory: string;
+
+  beforeEach(() => {
+    directory = realpathSync(mkdtempSync(join(tmpdir(), "octant-unbound-creation-")));
+  });
+
+  afterEach(() => {
+    rmSync(directory, { recursive: true, force: true });
+  });
+
+  function run(cwd: string, args: ReadonlyArray<string>): string {
+    return execFileSync("git", [...args], { cwd, encoding: "utf8" }).trim();
+  }
+
+  async function fixture() {
+    const repository = join(directory, "repository");
+    mkdirSync(repository);
+    run(repository, ["init", "-b", "main"]);
+    run(repository, ["config", "user.name", "Test"]);
+    run(repository, ["config", "user.email", "test@octant.test"]);
+    writeFileSync(join(repository, "a.txt"), "a\n");
+    run(repository, ["add", "a.txt"]);
+    run(repository, ["commit", "-m", "first"]);
+    const head = run(repository, ["rev-parse", "HEAD"]);
+    const ports = createManagedWorktreeNodePorts();
+    const observed = await ports.repository.observe(repository, new AbortController().signal);
+    if (observed.status !== "available") throw new Error("repository unavailable");
+    const dataDirectory = join(directory, "data");
+    const receipts = new ManagedWorktreeReceiptStore({ dataDirectory });
+    const setReceipts = new ManagedWorktreeSetReceiptStore({ dataDirectory });
+    const threadOnRecord = vi.fn((_threadId: string): boolean => false);
+    const removeWorktree = vi.fn(ports.git.removeWorktree);
+    const shared = {
+      grants: new ManagedRootGrantStore(),
+      ...ports,
+      git: { ...ports.git, removeWorktree },
+      authority: {
+        threadOnRecord,
+        observeCleanupEligibility: async () => ({ status: "unavailable" as const }),
+      },
+    };
+    const service = new ManagedWorktreeService({ ...shared, receipts });
+    const setService = new ManagedWorktreeSetService({ ...shared, setReceipts });
+    const worktree = join(directory, "worktree");
+    const receiptInput = {
+      repositoryId: observed.repositoryId,
+      threadId: recoveredThreadId,
+      checkoutId: recoveredCheckoutId,
+      canonicalRepositoryPath: repository,
+      canonicalWorktreePath: worktree,
+      branchIntent: branch,
+      refIntent: `refs/heads/${branch}`,
+      expectedHead: head,
+    };
+    run(repository, ["worktree", "add", "-b", branch, worktree, head]);
+    const recover = () =>
+      recoverUnboundCreation(
+        { receipts, setReceipts, service, setService, threadOnRecord },
+        recoveredThreadId,
+      );
+    return {
+      repository,
+      worktree,
+      receiptInput,
+      receipts,
+      setReceipts,
+      threadOnRecord,
+      removeWorktree,
+      recover,
+    };
+  }
+
+  it("recovering an unbound creation removes its worktree and retires its receipt", async () => {
+    const made = await fixture();
+    const receipt = await made.receipts.create(made.receiptInput);
+
+    await expect(made.recover()).resolves.toEqual({ status: "clear" });
+
+    expect(existsSync(made.worktree)).toBe(false);
+    expect(run(made.repository, ["branch", "--list", branch])).toBe("");
+    expect((await made.receipts.load(receipt.receiptId))?.state).toBe("removed");
+  });
+
+  it("recovering a set rolls back every member", async () => {
+    const made = await fixture();
+    const second = join(directory, "second");
+    const secondBranch = `${branch}-second`;
+    run(made.repository, [
+      "worktree",
+      "add",
+      "-b",
+      secondBranch,
+      second,
+      made.receiptInput.expectedHead,
+    ]);
+    const setId = made.setReceipts.allocateId();
+    const firstId = made.setReceipts.allocateId();
+    const secondId = made.setReceipts.allocateId();
+    await made.setReceipts.createSet({
+      setId,
+      threadId: recoveredThreadId,
+      projectId: String(projectId),
+      projectMainRoot: made.repository,
+      layoutRoot: directory,
+      memberReceiptIds: [firstId, secondId],
+    });
+    await made.setReceipts.createMember({
+      ...made.receiptInput,
+      setId,
+      receiptId: firstId,
+      relativePath: "worktree",
+      label: "first",
+    });
+    await made.setReceipts.createMember({
+      ...made.receiptInput,
+      setId,
+      receiptId: secondId,
+      relativePath: "second",
+      label: "second",
+      canonicalWorktreePath: second,
+      branchIntent: secondBranch,
+      refIntent: `refs/heads/${secondBranch}`,
+    });
+
+    await expect(made.recover()).resolves.toEqual({ status: "clear" });
+
+    expect(existsSync(made.worktree)).toBe(false);
+    expect(existsSync(second)).toBe(false);
+    expect((await made.setReceipts.loadSet(setId))?.state).toBe("removed");
+    expect((await made.setReceipts.loadMember(firstId))?.state).toBe("removed");
+    expect((await made.setReceipts.loadMember(secondId))?.state).toBe("removed");
+  });
+
+  it("recovering a creation whose thread exists changes nothing and answers bound", async () => {
+    const made = await fixture();
+    const receipt = await made.receipts.create(made.receiptInput);
+    made.threadOnRecord.mockReturnValue(true);
+
+    await expect(made.recover()).resolves.toEqual({ status: "bound" });
+
+    expect(existsSync(made.worktree)).toBe(true);
+    expect(await made.receipts.load(receipt.receiptId)).toEqual(receipt);
+  });
+
+  it("a failed thread read answers read-failed and removes nothing", async () => {
+    const made = await fixture();
+    const receipt = await made.receipts.create(made.receiptInput);
+    made.threadOnRecord.mockImplementation(() => {
+      throw new Error("journal unreadable");
+    });
+
+    await expect(made.recover()).resolves.toEqual({ status: "read-failed" });
+
+    expect(existsSync(made.worktree)).toBe(true);
+    expect(await made.receipts.load(receipt.receiptId)).toEqual(receipt);
+  });
+
+  it("a damaged receipt of the thread answers read-failed naming it and removes nothing", async () => {
+    const made = await fixture();
+    const receipt = await made.receipts.create(made.receiptInput);
+    const file = join(directory, "data", "managed-worktree-receipts", `${receipt.receiptId}.json`);
+    writeFileSync(file, "not json");
+
+    await expect(made.recover()).resolves.toEqual({ status: "read-failed", file });
+
+    expect(existsSync(made.worktree)).toBe(true);
+  });
+
+  it("a removal that fails leaves the receipt and answers pending naming the folder, and a later call answers clear", async () => {
+    const made = await fixture();
+    const receipt = await made.receipts.create(made.receiptInput);
+    made.removeWorktree.mockResolvedValueOnce({ status: "rejected" });
+
+    await expect(made.recover()).resolves.toEqual({
+      status: "pending",
+      folders: [made.worktree],
+    });
+    expect(existsSync(made.worktree)).toBe(true);
+    expect((await made.receipts.load(receipt.receiptId))?.state).toBe("cleanup-pending");
+
+    await expect(made.recover()).resolves.toEqual({ status: "clear" });
+    expect(existsSync(made.worktree)).toBe(false);
+    expect((await made.receipts.load(receipt.receiptId))?.state).toBe("removed");
+  });
 });

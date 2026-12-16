@@ -12,10 +12,12 @@ import type {
   ManagedCodeThreadPrepareOutcome,
   ManagedCodeThreadPreparation,
 } from "./codeService";
+import type { ManagedWorktreeReceiptStore } from "./managedWorktreeReceiptStore";
 import type {
   ManagedWorktreeRepositoryPort,
   ManagedWorktreeService,
 } from "./managedWorktreeService";
+import type { ManagedWorktreeSetReceiptStore } from "./managedWorktreeSetReceiptStore";
 import type { ManagedWorktreeSetService } from "./managedWorktreeSetService";
 import { managedWorktreeHostScope } from "./managedWorktreeHostScope";
 import { discoverProjectRepositories } from "./projectRepositoryDiscovery";
@@ -518,4 +520,100 @@ export function createManagedCodeThreadCreationPort(
       return deps.service.rollbackCreation(cleanupInput.receiptId, signal);
     },
   };
+}
+
+/**
+ * What recovering a thread's unfinished creation found:
+ * - `bound`: the thread, or its purge record, exists, so its checkout is the
+ *   thread's and nothing was changed;
+ * - `clear`: no unfinished checkout of the thread is left;
+ * - `pending`: a rollback did not finish, and these folders are still there;
+ * - `read-failed`: a record of the thread could not be read, so nothing was
+ *   changed.
+ */
+export type CodeUnboundCreationRecovery =
+  | { readonly status: "bound" }
+  | { readonly status: "clear" }
+  | { readonly status: "pending"; readonly folders: ReadonlyArray<string> }
+  | { readonly status: "read-failed"; readonly file?: string };
+
+export interface CodeUnboundCreationRecoveryDeps {
+  readonly receipts: Pick<ManagedWorktreeReceiptStore, "listForThread">;
+  readonly setReceipts: Pick<ManagedWorktreeSetReceiptStore, "listSetsForThread">;
+  readonly service: Pick<ManagedWorktreeService, "rollbackCreation">;
+  readonly setService?: Pick<ManagedWorktreeSetService, "rollbackCreation">;
+  readonly threadOnRecord: (threadId: string) => boolean | Promise<boolean>;
+}
+
+const UNFINISHED_CREATION_STATES: ReadonlySet<string> = new Set([
+  "creating",
+  "ready",
+  "cleanup-pending",
+]);
+
+/**
+ * Rolls back a creation that never bound its thread, found by the thread id
+ * alone, so the thread can be created again under the same id. A crash, or a
+ * rollback that could not remove its folder, leaves the checkout's receipt
+ * behind; creating the thread again would then collide with it.
+ *
+ * Only the thread's own receipts are read, through the per-thread index, so
+ * another thread's damaged receipt never holds this one. Any failed read
+ * answers `read-failed` before anything is changed, and no mutation is retried
+ * after one. A receipt left `cleanup-pending` by an earlier failed removal is
+ * rolled back again; the worktree service resumes it only while no thread or
+ * purge record exists and the folder is unchanged since creation.
+ */
+export async function recoverUnboundCreation(
+  deps: CodeUnboundCreationRecoveryDeps,
+  threadId: string,
+): Promise<CodeUnboundCreationRecovery> {
+  try {
+    if (await deps.threadOnRecord(threadId)) return { status: "bound" };
+  } catch {
+    return { status: "read-failed" };
+  }
+  const receipts = await deps.receipts
+    .listForThread(threadId)
+    .catch(() => ({ status: "read-failed" as const, file: undefined }));
+  if (receipts.status === "read-failed") return readFailed(receipts.file);
+  const sets = await deps.setReceipts
+    .listSetsForThread(threadId)
+    .catch(() => ({ status: "read-failed" as const, file: undefined }));
+  if (sets.status === "read-failed") return readFailed(sets.file);
+
+  // An imported receipt names Octant's checkout, which this host never removes.
+  const unfinished = receipts.receipts.filter(
+    (receipt) =>
+      UNFINISHED_CREATION_STATES.has(receipt.state) && receipt.importedFrom === undefined,
+  );
+  const unfinishedSets = sets.sets.filter(({ set }) => UNFINISHED_CREATION_STATES.has(set.state));
+  if (unfinished.length === 0 && unfinishedSets.length === 0) return { status: "clear" };
+
+  const signal = new AbortController().signal;
+  const folders: string[] = [];
+  for (const receipt of unfinished) {
+    const outcome = await deps.service
+      .rollbackCreation(receipt.receiptId, signal)
+      .catch(() => ({ status: "interrupted" as const }));
+    if (outcome.status !== "removed") folders.push(receipt.canonicalWorktreePath);
+  }
+  for (const { set, members } of unfinishedSets) {
+    const outcome =
+      deps.setService === undefined
+        ? { status: "refused" as const }
+        : await deps.setService
+            .rollbackCreation(set.setId, signal)
+            .catch(() => ({ status: "interrupted" as const }));
+    if (outcome.status === "removed") continue;
+    const left = members
+      .filter((member) => member.state !== "removed")
+      .map((member) => member.canonicalWorktreePath);
+    folders.push(...(left.length === 0 ? [set.layoutRoot] : left));
+  }
+  return folders.length === 0 ? { status: "clear" } : { status: "pending", folders };
+}
+
+function readFailed(file: string | undefined): CodeUnboundCreationRecovery {
+  return file === undefined ? { status: "read-failed" } : { status: "read-failed", file };
 }

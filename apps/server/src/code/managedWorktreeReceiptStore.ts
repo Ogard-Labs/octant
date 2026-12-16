@@ -16,9 +16,17 @@ import {
   unlink,
   link,
 } from "node:fs/promises";
-import { isAbsolute, join, normalize, resolve } from "node:path";
+import { basename, isAbsolute, join, normalize, resolve } from "node:path";
 
 const RECEIPTS_DIRECTORY = "managed-worktree-receipts";
+/**
+ * One small entry per receipt, in a folder named for its thread, so a reader
+ * that asks about one thread never opens another thread's receipt. Receipts
+ * written before the index have no entry; the host-start leftover sweep
+ * still finds those by listing every receipt.
+ */
+const THREAD_INDEX_DIRECTORY = "by-thread";
+const CLAIM_FILE_PATTERN = /^\.claim-[a-f0-9]{64}\.json$/;
 const RECEIPT_VERSION = 1;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const REPOSITORY_ID_PATTERN = /^repo_[a-f0-9]{64}$/;
@@ -126,6 +134,11 @@ export interface ManagedWorktreeReceipt extends CreateManagedWorktreeReceiptInpu
   readonly createdAt: string;
   readonly updatedAt: string;
 }
+
+/** A thread's receipts, or the one file of that thread that could not be read. */
+export type ManagedWorktreeThreadReceipts =
+  | { readonly status: "ok"; readonly receipts: ReadonlyArray<ManagedWorktreeReceipt> }
+  | { readonly status: "read-failed"; readonly file: string };
 
 export interface ManagedWorktreeReceiptStoreOptions {
   readonly dataDirectory: string;
@@ -353,6 +366,13 @@ export class ManagedWorktreeReceiptStore {
     });
     await this.#ensureRoot();
 
+    // The index entry goes first: a crash after it leaves an entry with no
+    // receipt, which reads as nothing, never a receipt no index can find.
+    await this.#writeIndexEntry(receipt).catch((error: unknown) => {
+      throw hasErrorCode(error, "EEXIST")
+        ? new Error("managed worktree receipt already exists")
+        : error;
+    });
     const temporaryPath = await this.#writeTemporary(receipt);
     try {
       await link(temporaryPath, this.#claimPath(receipt));
@@ -392,6 +412,64 @@ export class ManagedWorktreeReceiptStore {
       claimed = receipt;
     }
     return claimed;
+  }
+
+  /**
+   * Every receipt the thread's index names, reading no other thread's files.
+   * An index entry whose receipt was never linked is a creation that stopped
+   * before its receipt existed, and is left out. Any file of this thread that
+   * cannot be read answers `read-failed` with that file, so a caller never
+   * mistakes an unreadable receipt for no receipt.
+   */
+  async listForThread(threadId: string): Promise<ManagedWorktreeThreadReceipts> {
+    if (!isUuid(threadId)) return { status: "ok", receipts: [] };
+    const folder = join(this.#root, THREAD_INDEX_DIRECTORY, threadId);
+    let entries: string[];
+    try {
+      entries = await readdir(folder);
+    } catch (error) {
+      if (hasErrorCode(error, "ENOENT")) return { status: "ok", receipts: [] };
+      return { status: "read-failed", file: folder };
+    }
+    const receipts: ManagedWorktreeReceipt[] = [];
+    for (const entry of entries.toSorted()) {
+      if (!/^[0-9a-f-]{36}\.json$/i.test(entry)) continue;
+      const entryPath = join(folder, entry);
+      let indexed: { readonly receiptId: string; readonly claim: string };
+      try {
+        indexed = decodeIndexEntry(
+          JSON.parse(await readFile(entryPath, "utf8")),
+          threadId,
+          entry.slice(0, -".json".length),
+        );
+      } catch {
+        return { status: "read-failed", file: entryPath };
+      }
+      const receiptPath = this.#receiptPath(indexed.receiptId);
+      let receipt: ManagedWorktreeReceipt | undefined;
+      try {
+        receipt = await this.#readReceipt(receiptPath);
+      } catch {
+        return { status: "read-failed", file: receiptPath };
+      }
+      if (receipt === undefined) {
+        // A crash between the claim and the receipt leaves only the claim.
+        const claimPath = join(this.#root, indexed.claim);
+        let claimed: ManagedWorktreeReceipt | undefined;
+        try {
+          claimed = await this.#readReceipt(claimPath);
+        } catch {
+          return { status: "read-failed", file: claimPath };
+        }
+        if (claimed?.receiptId !== indexed.receiptId) continue;
+        receipt = claimed;
+      }
+      if (receipt.receiptId !== indexed.receiptId || receipt.threadId !== threadId) {
+        return { status: "read-failed", file: receiptPath };
+      }
+      receipts.push(receipt);
+    }
+    return { status: "ok", receipts };
   }
 
   /**
@@ -619,6 +697,41 @@ export class ManagedWorktreeReceiptStore {
     return next;
   }
 
+  async #writeIndexEntry(receipt: ManagedWorktreeReceipt): Promise<void> {
+    const folder = join(this.#root, THREAD_INDEX_DIRECTORY, receipt.threadId);
+    await mkdir(folder, { recursive: true, mode: 0o700 });
+    const metadata = await lstat(folder);
+    if (metadata.isSymbolicLink() || !metadata.isDirectory()) {
+      throw new Error("managed worktree receipt directory is unavailable");
+    }
+    const temporaryPath = join(
+      this.#root,
+      `.index-${receipt.receiptId}.${process.pid}.${randomUUID()}.tmp`,
+    );
+    const handle = await open(temporaryPath, "wx", 0o600);
+    try {
+      await chmod(temporaryPath, 0o600);
+      await handle.writeFile(
+        `${JSON.stringify({
+          version: RECEIPT_VERSION,
+          threadId: receipt.threadId,
+          receiptId: receipt.receiptId,
+          claim: basename(this.#claimPath(receipt)),
+        })}\n`,
+        "utf8",
+      );
+      await handle.sync();
+    } finally {
+      await handle.close();
+    }
+    try {
+      await link(temporaryPath, join(folder, `${receipt.receiptId}.json`));
+      await syncDirectory(folder);
+    } finally {
+      await unlink(temporaryPath).catch(() => undefined);
+    }
+  }
+
   #receiptPath(receiptId: string): string {
     return join(this.#root, `${receiptId}.json`);
   }
@@ -679,6 +792,34 @@ export class ManagedWorktreeReceiptStore {
     } finally {
       await handle.close();
     }
+  }
+}
+
+function decodeIndexEntry(
+  value: unknown,
+  threadId: string,
+  receiptId: string,
+): { readonly receiptId: string; readonly claim: string } {
+  if (
+    !isRecord(value) ||
+    Object.keys(value).length !== 4 ||
+    value.version !== RECEIPT_VERSION ||
+    value.threadId !== threadId ||
+    value.receiptId !== receiptId ||
+    typeof value.claim !== "string" ||
+    !CLAIM_FILE_PATTERN.test(value.claim)
+  ) {
+    throw invalidReceipt();
+  }
+  return { receiptId, claim: value.claim };
+}
+
+async function syncDirectory(path: string): Promise<void> {
+  const handle = await open(path, "r");
+  try {
+    await handle.sync();
+  } finally {
+    await handle.close();
   }
 }
 
