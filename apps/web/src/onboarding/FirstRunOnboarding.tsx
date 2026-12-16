@@ -14,6 +14,7 @@ import { useHostPlatform } from "../platform";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantDialog } from "../ui/base/OctantDialog";
+import type { DataFolderBridge } from "../settings/DataFolderSettings";
 import {
   projectsForMode,
   resolveFirstRunHandoff,
@@ -34,6 +35,7 @@ import {
 import { FirstRunSessionImport } from "./FirstRunSessionImport";
 import type { FirstRunSessionImportClient } from "./firstRunSessionImportClient";
 import { FirstRunReadinessStep } from "./FirstRunReadinessStep";
+import { FirstRunDataFolder } from "./FirstRunDataFolder";
 import { FirstRunAppearance, type FirstRunAppearanceProps } from "./FirstRunAppearance";
 import {
   FirstRunCapabilityChecks,
@@ -71,6 +73,8 @@ const MODE_LABEL: Record<FirstRunTaskMode, string> = {
 export interface FirstRunOnboardingProps {
   readonly appearance?: Omit<FirstRunAppearanceProps, "track">;
   readonly checks?: Pick<FirstRunCapabilityChecksProps, "projectTerminalClient" | "hostBridge">;
+  /** The desktop's data folder requests; absent where this window cannot move the data. */
+  readonly dataFolder?: DataFolderBridge | undefined;
   readonly capabilities?: Omit<FirstTaskCapabilitiesProps, "browser" | "onDismiss">;
   readonly controller: FirstRunOnboardingController;
   readonly readiness: FirstRunReadinessSummary;
@@ -579,6 +583,7 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
                       />
                     ),
                   })}
+              dataFolder={<FirstRunDataFolder bridge={props.dataFolder} />}
               handoff={handoff}
               onSetup={openSetup}
               updateChecks={

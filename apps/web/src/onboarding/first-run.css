@@ -1028,6 +1028,26 @@ button.first-run__fact-action {
   gap: var(--oct-space-3);
 }
 
+/* The folder takes the line beside Move… and drops below it when the panel
+   is too narrow for both. */
+.first-run__data-folder-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--oct-space-2);
+}
+
+.first-run__data-folder-row > .data-folder-settings__path {
+  flex: 1;
+  min-width: 0;
+  max-width: none;
+}
+
+.first-run__data-folder-row ~ * {
+  margin-block-start: var(--oct-space-3);
+}
+
 .first-run__session-scope {
   display: flex;
   flex-direction: column;

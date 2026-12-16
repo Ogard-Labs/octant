@@ -147,6 +147,7 @@ function mount(overrides: Partial<FirstRunOnboardingProps> = {}) {
     ...props,
     rerender: (next: Partial<FirstRunOnboardingProps>) =>
       view.rerender(<FirstRunOnboarding {...props} {...next} />),
+    unmount: view.unmount,
   };
 }
 
@@ -286,6 +287,67 @@ describe("FirstRunOnboarding", () => {
     await waitFor(() => expect(view.controller.complete).toHaveBeenCalledOnce());
     expect(helpers.update).not.toHaveBeenCalled();
     expect(memory.change).not.toHaveBeenCalled();
+  });
+
+  it("offers moving the data folder under Optional setup only where this desktop may move it", async () => {
+    const user = userEvent.setup();
+    const current = "/Users/ada/Library/Application Support/Octant";
+    const moveDataFolder = vi.fn(async () => ({ kind: "relaunching" as const }));
+    const view = mount({
+      ...readyHandoff(),
+      dataFolder: {
+        readDataFolder: async () => ({ status: "available", current, usual: true }),
+        chooseDataFolder: async () => ({
+          kind: "ready",
+          destination: "/Volumes/Data/Octant Data",
+          bytes: 12 * 1024 ** 2,
+          freeBytes: 800 * 1024 ** 3,
+        }),
+        moveDataFolder,
+      },
+    });
+    await openHandoff(user);
+
+    const optional = screen.getByRole("region", { name: "Optional setup" });
+    await user.click(await within(optional).findByText("Data folder"));
+    expect(within(optional).getByText("~/Library/Application Support/Octant")).toHaveAttribute(
+      "title",
+      current,
+    );
+    await user.click(within(optional).getByRole("button", { name: "Move…" }));
+    const confirm = await screen.findByRole("dialog", { name: "Move Octant's data?" });
+    expect(confirm).toHaveTextContent("copies 12 MB to /Volumes/Data/Octant Data");
+    await user.click(within(confirm).getByRole("button", { name: "Move and relaunch" }));
+    expect(moveDataFolder).toHaveBeenCalledOnce();
+    // Setup opens again after the move, so moving records no first-run outcome.
+    expect(view.controller.complete).not.toHaveBeenCalled();
+    expect(view.controller.skip).not.toHaveBeenCalled();
+    view.unmount();
+
+    for (const dataFolder of [
+      undefined,
+      { readDataFolder: async () => ({ status: "unsupported" as const }) },
+      {
+        readDataFolder: async () => ({
+          status: "named-by-environment" as const,
+          current: "/srv/octant",
+        }),
+      },
+    ]) {
+      const read =
+        dataFolder?.readDataFolder === undefined ? undefined : vi.fn(dataFolder.readDataFolder);
+      const other = mount({
+        ...readyHandoff(),
+        ...(read === undefined ? {} : { dataFolder: { readDataFolder: read } }),
+      });
+      await openHandoff(user);
+      if (read !== undefined) await waitFor(() => expect(read).toHaveBeenCalledOnce());
+      await act(async () => undefined);
+      expect(
+        within(screen.getByRole("region", { name: "Optional setup" })).queryByText("Data folder"),
+      ).toBeNull();
+      other.unmount();
+    }
   });
 
   it("asks whether Octant may check for updates, off until answered, and waits for the answer before recording the outcome", async () => {

@@ -12835,6 +12835,7 @@ function LaunchedShell(
                   }),
               },
               checks: { projectTerminalClient, hostBridge: props.hostBridge },
+              dataFolder: props.hostBridge,
               capabilities: {
                 helpers: launchedClients.agentRunSettingsClient,
                 memory: launchedClients.personMemoryClient,

@@ -112,7 +112,8 @@ export type DataFolderState =
 
 /**
  * A folder picked for the data. `destination` is where the data would go: the
- * picked folder when it is empty, otherwise an `Octant` folder inside it.
+ * picked folder when it is empty and not the top of a disk, otherwise an
+ * `Octant Data` folder inside it.
  */
 export type DataFolderChoice =
   | { readonly kind: "cancelled" }

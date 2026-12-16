@@ -128,6 +128,25 @@ all** on a thread.
   yet brought in stay listed and ticked, though the host may finish the request
   already sent.
 
+## First run: data folder
+
+On **Your first thread**, **Optional setup** offers **Data folder** above
+**Bring in past sessions** (maintainer request, 2026-12-16: the disk that holds
+Octant's data is best chosen before the data grows). It starts closed and adds
+no counted step or readiness requirement. It appears wherever Settings › Data &
+storage shows **Move…** for the data folder: in Octant's desktop app on macOS
+and Linux, in a window of the desktop that owns the data, when
+`OCTANT_DATA_DIR` does not name the folder. Paired clients, Nightly and browser
+windows show nothing.
+
+It shows the current folder and **Move…**, which runs the same picker, checks,
+confirmation and move as Settings; a move that waits for the next launch shows
+**Don't move** and **Relaunch now**. The rules are in [Desktop and host
+lifecycle](host-lifecycle.md#data-folder-location). **Move to Trash** for the
+previous folder stays in Settings. A move relaunches Octant and records no
+first-run outcome, so setup opens again from the new folder: answers the host
+already saved move with the data, and a first-message draft does not.
+
 ## Optional capability card in Your first task
 
 On **Your first thread**, **Computer use** comes first under **Optional setup**.
