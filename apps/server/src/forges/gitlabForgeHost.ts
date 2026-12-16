@@ -30,16 +30,10 @@ export interface GitlabForgeHost {
   /**
    * The GitLab project a Project's remote names: its canonical host and its
    * path relative to the instance, which every adapter call for that Project
-   * names. Undefined while the GitLab plugin is off, on a host another forge
-   * claims, or where the remote names no project on that instance.
-   */
-  readonly repositoryOf: (
-    remote: string,
-    signal: AbortSignal,
-  ) => Promise<{ readonly host: ForgeHost; readonly path: string } | undefined>;
-  /**
-   * As `repositoryOf`, and also says when an HTTPS remote names a GitLab
-   * address (one GitLab's name vouches for) where glab holds no login.
+   * names; or that an HTTPS remote names a GitLab address (one GitLab's name
+   * vouches for) where glab holds no login. Undefined while the GitLab plugin
+   * is off, on a host another forge claims, or where the remote names no
+   * project on that instance.
    */
   readonly remoteRepository: (
     remote: string,
@@ -155,10 +149,6 @@ export function createGitlabForgeHost(options: {
   };
 
   return {
-    repositoryOf: async (remote, signal) => {
-      const answer = await remoteRepository(remote, signal);
-      return answer?.status === "resolved" ? { host: answer.host, path: answer.path } : undefined;
-    },
     remoteRepository,
     router: {
       signedIn: (forge) =>

@@ -29,6 +29,7 @@ import {
   decodeUsageResumeRecord,
   decodeCodeThread,
   decodeCodeThreadId,
+  decodeCoordinatorDoneWhen,
   decodeCodeWorktreeSourcePreview,
   decodeProjectId,
   decodeUtcTimestamp,
@@ -4259,7 +4260,7 @@ describe("CodeService commands", () => {
   });
 
   it("journals a coordinator's done-when condition, preserves it across bounds changes, clears it, and drops it when stopping", async () => {
-    const workerId = "00000000-0000-4000-8000-000000000099" as never;
+    const workerId = decodeCodeThreadId("00000000-0000-4000-8000-000000000099");
     const current = thread({ coordinator: true, messageWake: true });
     const worker = thread({ id: workerId, coordinatorThreadId: ids.thread });
     const fixture = serviceFixture({ threads: [current, worker] });
@@ -8947,7 +8948,7 @@ describe("completing and snoozing a Code thread", () => {
   });
 
   it("a done-when on a GitLab merge request is refused with its reason", async () => {
-    const workerId = "00000000-0000-4000-8000-000000000099" as never;
+    const workerId = decodeCodeThreadId("00000000-0000-4000-8000-000000000099");
     const fixture = serviceFixture({
       threads: [
         thread({ coordinator: true, messageWake: true }),
@@ -8960,7 +8961,7 @@ describe("completing and snoozing a Code thread", () => {
         kind: "set-code-thread-coordinator-done-when",
         threadId: ids.thread,
         expectedVersion: 1,
-        doneWhen: { items } as never,
+        doneWhen: decodeCoordinatorDoneWhen({ items }),
       });
 
     await expect(

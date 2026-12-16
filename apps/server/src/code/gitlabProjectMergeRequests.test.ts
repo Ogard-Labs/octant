@@ -23,6 +23,7 @@ import type {
   ForgeActivePullRequestRow,
   ForgePullRequestReviewResult,
 } from "./forgePullRequestPorts";
+import type { PullRequestLinkOwner } from "./pullRequestLinkService";
 import {
   GitlabProjectMergeRequests,
   type GitlabMergeRequestReads,
@@ -43,7 +44,16 @@ function codeProject(
   return { id, name, type: "code", lifecycle: "active", binding: { canonicalRoot: root } };
 }
 
-const remote = (url: string) => [{ name: "origin", fetchUrl: url, pushUrl: url }];
+interface FixtureRemote {
+  readonly name: string;
+  readonly fetchUrl: string;
+  readonly pushUrl: string;
+  readonly credentialed?: boolean;
+}
+
+const remote = (url: string): ReadonlyArray<FixtureRemote> => [
+  { name: "origin", fetchUrl: url, pushUrl: url },
+];
 
 function listedRow(overrides: Partial<ForgeActivePullRequestRow> = {}): ForgeActivePullRequestRow {
   return {
@@ -127,7 +137,7 @@ const resolvedAt = (host: string, path: string): GitlabRemoteRepository => ({
 function fixture(
   options: {
     readonly projects?: ReadonlyArray<CodeProjectPullRequestAuthorizedProject>;
-    readonly remotes?: Readonly<Record<string, ReturnType<typeof remote>>>;
+    readonly remotes?: Readonly<Record<string, ReadonlyArray<FixtureRemote>>>;
     readonly remoteRepository?: GitlabMergeRequestReads["remoteRepository"];
     readonly gitlabList?: GitlabMergeRequestReads["listActive"];
     readonly gitlabDetail?: GitlabMergeRequestReads["observeReviewByIdentity"];
@@ -176,20 +186,34 @@ function fixture(
   const recordMerge = vi.fn();
   const mergeByIdentity = vi.fn(async () => ({ status: "merged" }) as const);
   const linkCalls: string[] = [];
-  // Every link the service would record is a journal write; GitLab must make none.
-  const pullRequestLinks = new Proxy(
-    {},
-    {
-      get: (_target, name) =>
-        typeof name === "string"
-          ? (...args: ReadonlyArray<unknown>) => {
-              linkCalls.push(name);
-              void args;
-              return undefined;
-            }
-          : undefined,
+  // Every link the service would record is a journal write, and every read
+  // of one is a GitHub link lookup; GitLab must make neither.
+  const touched =
+    <T>(name: string, answer: T) =>
+    (): T => {
+      linkCalls.push(name);
+      return answer;
+    };
+  const pullRequestLinks: PullRequestLinkOwner = {
+    recordObservation: async () => {
+      linkCalls.push("recordObservation");
+      throw new Error("a GitLab read records no pull-request link");
     },
-  );
+    listActive: touched("listActive", []),
+    listForProject: touched("listForProject", []),
+    listForThread: touched("listForThread", []),
+    findById: touched("findById", undefined),
+    resolveCanonical: touched("resolveCanonical", undefined),
+    findByForgeId: touched("findByForgeId", undefined),
+    findByDisplay: touched("findByDisplay", undefined),
+    resolveLink: touched("resolveLink", undefined),
+    displayAliasesForLink: touched("displayAliasesForLink", []),
+    mergedLinkIdsForLink: touched("mergedLinkIdsForLink", []),
+    repositoryAliasesFor: touched("repositoryAliasesFor", []),
+    areSameRepository: touched("areSameRepository", false),
+    canonicalRepository: touched("canonicalRepository", undefined),
+    recordRepositoryAlias: touched("recordRepositoryAlias", undefined),
+  };
   const gitlab = new GitlabProjectMergeRequests({
     reads: {
       isEffective: options.effective ?? (() => true),
@@ -215,7 +239,7 @@ function fixture(
     merge: { mergeByIdentity },
     recordDelivery,
     recordMerge,
-    ...(options.links === true ? { pullRequestLinks: pullRequestLinks as never } : {}),
+    ...(options.links === true ? { pullRequestLinks } : {}),
     threads: { list: async () => [] },
     clock: options.clock ?? (() => now),
     gitlab,
@@ -636,16 +660,19 @@ describe("GitLab merge requests on the Pull requests views", () => {
   });
 
   it("a Project whose remotes name two GitLab projects, or carry credentials, stays unconnected", async () => {
-    for (const remotes of [
-      [
-        ...remote("https://gitlab.com/acme/platform/app.git"),
-        { name: "upstream", fetchUrl: "git@gitlab.com:acme/other.git", pushUrl: "" },
-      ],
-      [{ ...remote("https://gitlab.com/acme/platform/app.git")[0], credentialed: true }],
-    ]) {
+    const origin = {
+      name: "origin",
+      fetchUrl: "https://gitlab.com/acme/platform/app.git",
+      pushUrl: "https://gitlab.com/acme/platform/app.git",
+    };
+    const cases: ReadonlyArray<ReadonlyArray<FixtureRemote>> = [
+      [origin, { name: "upstream", fetchUrl: "git@gitlab.com:acme/other.git", pushUrl: "" }],
+      [{ ...origin, credentialed: true }],
+    ];
+    for (const remotes of cases) {
       const { service, gitlabList } = fixture({
         projects: [codeProject(gitlabProject, "App", "/repos/app")],
-        remotes: { "/repos/app": remotes as never },
+        remotes: { "/repos/app": remotes },
         remoteRepository: gitlabAnswers({
           "https://gitlab.com/acme/platform/app.git": resolvedAt("gitlab.com", "acme/platform/app"),
           "git@gitlab.com:acme/other.git": resolvedAt("gitlab.com", "acme/other"),

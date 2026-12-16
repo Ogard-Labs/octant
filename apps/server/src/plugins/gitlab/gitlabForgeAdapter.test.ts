@@ -172,7 +172,8 @@ describe("GitLab adapter, merge request lists", () => {
       { number: 14, checks: "pending", review: "pending", mergeability: "conflicting" },
       { number: 15, checks: undefined, review: "none", mergeability: "conflicting" },
     ]);
-    expect(rows(result)[0]?.reviewRequestedFrom).toEqual(["grace"]);
+    // The host, not the adapter, folds logins that differ only in case.
+    expect(rows(result)[0]?.reviewRequestedFrom).toEqual(["grace", "Grace"]);
 
     const [listCall, graphqlCall] = fetch.mock.calls.map(([request]) => request);
     expect(listCall?.url).toBe(

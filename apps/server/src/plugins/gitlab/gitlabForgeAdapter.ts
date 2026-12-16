@@ -174,18 +174,16 @@ function mergeabilityOf(
   return MERGEABLE_STATUSES.has(status) ? "mergeable" : "unknown";
 }
 
+/**
+ * The requested reviewers' usernames as GitLab lists them. The host bounds
+ * and de-duplicates them, as it must for any plugin's answer.
+ */
 function reviewersOf(value: unknown): ReadonlyArray<string> {
-  const seen = new Set<string>();
-  const logins: string[] = [];
-  for (const reviewer of records(value)) {
-    const login = reviewer.username;
-    if (typeof login !== "string" || login.length === 0) continue;
-    const key = login.toLowerCase();
-    if (seen.has(key)) continue;
-    seen.add(key);
-    logins.push(login);
-  }
-  return logins;
+  return records(value).flatMap((reviewer) =>
+    typeof reviewer.username === "string" && reviewer.username.length > 0
+      ? [reviewer.username]
+      : [],
+  );
 }
 
 /** A pipeline's status (GraphQL's upper case or REST's lower case) as a row's summary. */

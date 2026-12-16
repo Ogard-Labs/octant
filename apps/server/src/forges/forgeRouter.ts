@@ -47,6 +47,7 @@ import {
   offeredForgeAdapters,
   type ForgeAdapterEntry,
 } from "@octant/plugin-host/forges";
+import { mapConcurrentOrdered } from "../code/boundedReads";
 import type { CodeOperationPullRequestPort } from "../code/codeOperationService";
 import type {
   ForgeActivePullRequestListResult,
@@ -423,25 +424,26 @@ export function createForgeRouter(options: {
       .filter((row) => row.checks === "failing")
       .slice(0, MAX_FAILING_ROW_CHECK_READS)
       .map((row) => row.number);
-    const checksOf = new Map<number, ReadonlyArray<RoutedCheck>>();
-    let next = 0;
-    const worker = async (): Promise<void> => {
-      while (next < failing.length && !signal.aborted) {
-        const number = failing[next];
-        next += 1;
-        if (number === undefined) continue;
-        const read = await callAdapter(route, repository.path, signal, (port, callSignal) =>
-          route.entry.adapter.readChangeRequest(
-            { repository, changeRequest: { number }, sections: ["checks"], maxDiffBytes: 0 },
-            port,
-            callSignal,
+    const read = await mapConcurrentOrdered(
+      failing,
+      FAILING_ROW_CHECK_CONCURRENCY,
+      async (number) =>
+        [
+          number,
+          checksFrom(
+            await callAdapter(route, repository.path, signal, (port, callSignal) =>
+              route.entry.adapter.readChangeRequest(
+                { repository, changeRequest: { number }, sections: ["checks"], maxDiffBytes: 0 },
+                port,
+                callSignal,
+              ),
+            ),
           ),
-        );
-        const checks = checksFrom(read);
-        if (checks !== undefined) checksOf.set(number, checks);
-      }
-    };
-    await Promise.all(Array.from({ length: FAILING_ROW_CHECK_CONCURRENCY }, worker));
+        ] as const,
+    );
+    const checksOf = new Map<number, ReadonlyArray<RoutedCheck>>(
+      read.flatMap(([number, checks]) => (checks === undefined ? [] : [[number, checks] as const])),
+    );
     return rows.map((row) => {
       const checks = checksOf.get(row.number);
       return checks === undefined ? row : { ...row, ...listCheckFacts(checks) };
