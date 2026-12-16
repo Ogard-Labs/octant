@@ -1,0 +1,152 @@
+import { SCRIPTED_WORKFLOW_PAUSE_REASONS } from "@octant/contracts/scripted-workflows";
+import type { ReactNode } from "react";
+import { WorkflowDefinitions } from "../automation/workflows/WorkflowDefinitions";
+import { WorkflowRunDetail } from "../automation/workflows/WorkflowRunDetail";
+import { WorkflowRunList } from "../automation/workflows/WorkflowRunList";
+import type { WorkflowFoundRun } from "../automation/workflows/workflowLoads";
+import {
+  WORKFLOW_FIXTURE_NOW,
+  workflowDefinitionsPageFixture,
+  workflowPausedRunFixture,
+  workflowRunFixture,
+  workflowRunSummaryFixture,
+} from "../automation/workflows/workflowTestFixtures";
+
+/**
+ * Scenes for the Workflows page's parts, each drawn by its real component at
+ * a fixed clock. Nothing answers a button: the callbacks do nothing.
+ */
+
+const NOW = Date.parse(WORKFLOW_FIXTURE_NOW);
+const PROJECT_ID = "1c7a4b63-6e1f-4d9f-8e6f-2a3b4c5d6e7f";
+const noop = (): void => undefined;
+const done = (): Promise<{ readonly status: "done" }> => Promise.resolve({ status: "done" });
+const none: ReadonlySet<string> = new Set();
+
+function detail(answer: WorkflowFoundRun, awaiting: ReadonlySet<string> = none): ReactNode {
+  return (
+    <WorkflowRunDetail
+      answer={answer}
+      hasMoreSteps={false}
+      now={NOW}
+      onAnswer={done}
+      onButton={done}
+      onExpandStep={noop}
+      onLoadMoreSteps={noop}
+      onOpenLimits={noop}
+      onOpenThread={noop}
+      onSignal={done}
+      steps={new Map()}
+      threadsAwaitingPerson={awaiting}
+    />
+  );
+}
+
+function pauseGallery(reasons: ReadonlyArray<(typeof SCRIPTED_WORKFLOW_PAUSE_REASONS)[number]>) {
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: "var(--oct-space-4)" }}>
+      {reasons.map((reason) =>
+        detail(
+          workflowPausedRunFixture(reason, {
+            validReset: reason === "usage-limited",
+          }),
+        ),
+      )}
+    </div>
+  );
+}
+
+const RUN_IDS = [
+  "0b6f3a52-5d0e-4c8e-9d5e-1f2a3b4c5d6e",
+  "0b6f3a52-5d0e-4c8e-9d5e-1f2a3b4c5d6f",
+  "0b6f3a52-5d0e-4c8e-9d5e-1f2a3b4c5d70",
+  "0b6f3a52-5d0e-4c8e-9d5e-1f2a3b4c5d71",
+] as const;
+
+function runList(): ReactNode {
+  return (
+    <WorkflowRunList
+      hasMore
+      now={NOW}
+      onLoadMore={noop}
+      onSelect={noop}
+      projectNames={new Map([[PROJECT_ID, "Docs Project"]])}
+      runs={[
+        workflowRunSummaryFixture({
+          runId: RUN_IDS[0],
+          label: { title: "Triage the inbox", subject: "https://example.com/issues/4" },
+        }),
+        workflowPausedRunFixture("usage-limited").run,
+        workflowRunFixture("needs-you").run,
+        workflowRunSummaryFixture({
+          runId: RUN_IDS[1],
+          status: "ended",
+          outcome: "completed",
+          origin: "agent",
+          admits: [],
+        }),
+        workflowRunSummaryFixture({ runId: RUN_IDS[2], overlay: "revoked" }),
+      ]}
+      selectedRunId={RUN_IDS[0]}
+      threadsAwaitingPerson={none}
+    />
+  );
+}
+
+export const WORKFLOW_RUN_RENDERERS: ReadonlyArray<{
+  readonly id: string;
+  readonly render: () => ReactNode;
+}> = [
+  { id: "workflow-runs-list", render: runList },
+  { id: "workflow-run-running", render: () => detail(workflowRunFixture("running")) },
+  {
+    id: "workflow-run-waiting-turn",
+    render: () => detail(workflowRunFixture("waiting-turn"), new Set(["work:thread-fixture-1"])),
+  },
+  { id: "workflow-run-needs-you", render: () => detail(workflowRunFixture("needs-you")) },
+  { id: "workflow-run-suspended", render: () => detail(workflowRunFixture("suspended")) },
+  { id: "workflow-run-revoked", render: () => detail(workflowRunFixture("revoked")) },
+  { id: "workflow-run-signal", render: () => detail(workflowRunFixture("signal-open")) },
+  {
+    id: "workflow-run-pauses-1",
+    render: () => pauseGallery(SCRIPTED_WORKFLOW_PAUSE_REASONS.slice(0, 5)),
+  },
+  {
+    id: "workflow-run-pauses-2",
+    render: () => pauseGallery(SCRIPTED_WORKFLOW_PAUSE_REASONS.slice(5, 10)),
+  },
+  {
+    id: "workflow-run-pauses-3",
+    render: () => pauseGallery(SCRIPTED_WORKFLOW_PAUSE_REASONS.slice(10, 15)),
+  },
+  {
+    id: "workflow-definitions",
+    render: () => {
+      const page = workflowDefinitionsPageFixture();
+      return (
+        <WorkflowDefinitions
+          answer={
+            page.status === "page"
+              ? {
+                  ...page,
+                  items: [
+                    ...page.items,
+                    {
+                      name: "retired",
+                      file: page.items[0]?.file ?? { status: "missing" },
+                      state: "disabled",
+                    },
+                  ],
+                }
+              : page
+          }
+          hasMore={false}
+          onDisable={done}
+          onLoadMore={noop}
+          onReview={noop}
+          onStart={noop}
+        />
+      );
+    },
+  },
+];
