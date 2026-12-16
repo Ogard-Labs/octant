@@ -18,7 +18,7 @@ import type { ProjectMemoryProposalClient } from "../projects/ProjectMemoryPropo
 import { workspaceContentStorageKey } from "./workspaceContentPersistence";
 import type { ContinuationMessage } from "@octant/contracts/continue-on-desktop";
 import { PhoneContinuationContext } from "../continuity/PhoneContinuation";
-import { ContinuityScreenContext } from "../continuity/ContinueElsewhere";
+import { ContinuityScreenContext } from "../continuity/continuityScreen";
 import type { CodeReviewFileRequest } from "../code/codeReviewNavigation";
 import type { CitedFile } from "../markdown/citedFile";
 import type { WorkspaceContentTabs } from "./workspaceContentTabs";

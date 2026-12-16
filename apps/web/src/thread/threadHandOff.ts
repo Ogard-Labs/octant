@@ -1,5 +1,4 @@
 import type { ThreadHandOffClient } from "@octant/client-runtime/thread-hand-off-client";
-import { createThreadHandOffClient } from "@octant/client-runtime/thread-hand-off-client";
 import type { OctantMode } from "@octant/contracts/modes";
 import type { ThreadHandOffOutcome } from "@octant/contracts/thread-hand-off";
 
@@ -11,11 +10,18 @@ export function resolveThreadHandOffClient(input: {
 }): ThreadHandOffClient | undefined {
   if (input.client !== undefined) return input.client;
   if (input.serverUrl === undefined || input.windowCapability === undefined) return undefined;
-  return createThreadHandOffClient({
+  const port = {
     baseUrl: input.serverUrl,
     fetch: globalThis.fetch,
     windowCapability: input.windowCapability,
-  });
+  };
+  return {
+    async handOffThread(request) {
+      const { createThreadHandOffClient } =
+        await import("@octant/client-runtime/thread-hand-off-client");
+      return createThreadHandOffClient(port).handOffThread(request);
+    },
+  };
 }
 
 /**
