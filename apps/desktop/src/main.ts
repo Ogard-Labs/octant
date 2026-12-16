@@ -26,8 +26,13 @@ import {
   DESKTOP_BACKGROUND_SERVICE_SWITCH,
   DESKTOP_HOST_ONLY_SWITCH,
   resolvePackagedDesktopLaunch,
+  windowedRelaunch,
 } from "./desktopLaunch";
-import { createUserServiceManager, userServiceStartup } from "@octant/cli/service-manager";
+import {
+  createUserServiceManager,
+  installedUserServiceDataFolder,
+  userServiceStartup,
+} from "@octant/cli/service-manager";
 import {
   createBackgroundHostSettings,
   decodeBackgroundHostChange,
@@ -192,9 +197,11 @@ import {
 import { copyOctantWindowPreferences } from "./nightlyOctantImportPreferences";
 import { readCopiedLocalStorage, writeNightlyLocalStorage } from "./nightlyOctantImportStorage";
 import { createNightlyInstaller } from "./nightlyInstaller";
+import { createDataFolderControl } from "./dataFolderMove";
 import {
   createNightlyDataControl,
   createRelaunchIntent,
+  desktopHomeDirectory,
   resolveHostOwningStartup,
   resolveStartupHostRole,
 } from "./nightlyTestData";
@@ -1477,11 +1484,12 @@ const pairedClient = pairedWindowsOnly && packagedLaunch?.kind !== "host-only";
 const desktopMayStartHost =
   !pairedClient && (applicationIdentity.mayStartHost || desktopHostRole.kind === "test-host");
 const desktopKeychainServiceFamily = desktopHostStartup.keychainServiceFamily;
-// The relaunch quits through the same interactive path as Quit in the menu, so
-// running work is confirmed first and a cancelled confirmation cancels it.
-const nightlyRelaunch = createRelaunchIntent({
+// A relaunch Settings asks for (Nightly's Data, or a data folder move) quits
+// through the same interactive path as Quit in the menu, so running work is
+// confirmed first and a cancelled confirmation cancels it.
+const settingsRelaunch = createRelaunchIntent({
   quit: requestInteractiveQuit,
-  relaunch: () => app.relaunch(),
+  relaunch: () => app.relaunch(windowedRelaunch(process.argv, process.env)),
 });
 const nightlyDataControl =
   desktopHostRole.kind === "test-host"
@@ -1497,7 +1505,28 @@ const nightlyDataControl =
         ),
         env: process.env,
         trashItem: (path) => shell.trashItem(path),
-        requestRelaunch: () => nightlyRelaunch.request(),
+        requestRelaunch: () => settingsRelaunch.request(),
+      })
+    : undefined;
+// Octant's own host on macOS and Linux can move its data folder from
+// Settings; the move itself runs on the next launch (see entry.ts).
+const dataFolderControl =
+  applicationIdentity.flavor === "stable" &&
+  desktopWindowsHost === undefined &&
+  (process.platform === "darwin" || process.platform === "linux")
+    ? createDataFolderControl({
+        home: desktopHomeDirectory(app.getPath("appData"), process.platform),
+        platform: process.platform,
+        env: process.env,
+        uid: process.getuid?.() ?? 0,
+        current: desktopDataDirectory,
+        trashItem: (path) => shell.trashItem(path),
+        serviceDataFolder: () =>
+          installedUserServiceDataFolder({
+            home: desktopHomeDirectory(app.getPath("appData"), process.platform),
+            platform: process.platform,
+          }),
+        requestRelaunch: () => settingsRelaunch.request(),
       })
     : undefined;
 let nightlyImportStartsRelease: (() => void) | undefined;
@@ -5076,6 +5105,37 @@ function installIpcHandlers(): void {
     if (change === undefined) throw new Error("Octant rejected an invalid background setting.");
     return backgroundHost().change(change).then(rememberBackgroundHost);
   });
+  // The data folder requests carry nothing: the picker runs here, and a move
+  // goes to the last folder it accepted.
+  ipcMain.handle(IPC_CHANNELS.dataFolderChoose, async (event, ...rest: ReadonlyArray<unknown>) => {
+    const { window } = ownedTopLevelWindowContext(event);
+    if (rest.length !== 0 || dataFolderControl === undefined)
+      throw new Error("Octant rejected a Data folder request.");
+    const picked = await dialog.showOpenDialog(window, {
+      title: "Choose where Octant keeps its data",
+      buttonLabel: "Choose",
+      properties: ["openDirectory", "createDirectory"],
+    });
+    return dataFolderControl.choose(picked.canceled ? undefined : picked.filePaths[0]);
+  });
+  for (const [channel, request] of [
+    [IPC_CHANNELS.dataFolderState, (control) => control.state()],
+    [IPC_CHANNELS.dataFolderMove, (control) => control.move()],
+    [IPC_CHANNELS.dataFolderCancelMove, (control) => control.cancelMove()],
+    [IPC_CHANNELS.dataFolderTrashPrevious, (control) => control.trashPrevious()],
+  ] as const satisfies ReadonlyArray<
+    readonly [string, (control: NonNullable<typeof dataFolderControl>) => Promise<unknown>]
+  >) {
+    ipcMain.handle(channel, (event, ...rest: ReadonlyArray<unknown>) => {
+      ownedTopLevelWindowContext(event);
+      if (rest.length !== 0) throw new Error("Octant rejected a Data folder request.");
+      if (dataFolderControl === undefined) {
+        if (channel === IPC_CHANNELS.dataFolderState) return { status: "unsupported" };
+        throw new Error("Octant rejected a Data folder request.");
+      }
+      return request(dataFolderControl);
+    });
+  }
   ipcMain.handle(IPC_CHANNELS.keepAwakeStatus, (event) => {
     ownedTopLevelWindowContext(event);
     return keepAwakeController?.status() ?? { state: "idle", reason: "no-work" };
@@ -6355,7 +6415,7 @@ async function prepareToQuit(stillRequested?: () => boolean): Promise<void> {
     filesClose.releaseAll();
     interactiveQuitWindows = undefined;
     preparingQuit = false;
-    nightlyRelaunch.quitCancelled();
+    settingsRelaunch.quitCancelled();
     // A native or portable-image update restart may have arrived while the
     // interactive confirmation dialog was open; re-enter quit now that it ended.
     if (quittingForNativeUpdate) app.quit();
@@ -6375,13 +6435,13 @@ async function prepareToQuit(stillRequested?: () => boolean): Promise<void> {
       filesClose.releaseAll();
       interactiveQuitWindows = undefined;
       preparingQuit = false;
-      nightlyRelaunch.quitCancelled();
+      settingsRelaunch.quitCancelled();
       if (quittingForNativeUpdate) app.quit();
       return;
     }
   }
   desktopQuitAccepted = true;
-  nightlyRelaunch.quitAccepted();
+  settingsRelaunch.quitAccepted();
   hostLifecycle.acceptQuit();
   desktopBackendSupervisor.release();
   // Closing admission here fences a client arriving during the later flush.
@@ -6866,7 +6926,7 @@ function requestInteractiveQuit(): void {
         // back, and a request it did not open (a window already asking) is
         // not this quit's to release.
         if (allowed) for (const window of expected) filesClose.release(window);
-        nightlyRelaunch.quitCancelled();
+        settingsRelaunch.quitCancelled();
         return;
       }
       interactiveQuitWindows = expected;
@@ -7160,7 +7220,7 @@ app.on("before-quit", (event) => {
       // quit that ended here.
       filesClose.releaseAll();
       interactiveQuitWindows = undefined;
-      nightlyRelaunch.quitCancelled();
+      settingsRelaunch.quitCancelled();
       if (result === "failed") {
         logQuitProblem("Octant could not finish closing its local windows.");
       }

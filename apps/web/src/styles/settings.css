@@ -3081,6 +3081,25 @@ html[data-octant-increased-contrast="true"]
   color: var(--oct-muted);
 }
 
+/* The data folder row matches the default folder's: a one-line path and its
+   button at the control edge. */
+.data-folder-settings {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--oct-space-2);
+}
+
+.data-folder-settings__path {
+  max-width: 32ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--oct-text-detail);
+  color: var(--oct-muted);
+}
+
 .default-folder-settings--editing > input {
   min-width: 26ch;
 }

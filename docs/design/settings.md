@@ -121,7 +121,12 @@ then draws the Settings section each enabled plugin contributes, GitHub then
 Linear. Every heading on it names its integration (Web search backends, GitHub
 connection, Linear connection), and a plugin switched off takes its section
 with it. **Limits** holds Tool
-steps and Octant's own limits (see below). **Data & storage** ends on
+steps and Octant's own limits (see below). **Data & storage** opens on
+**Data folder** in Octant's desktop app on macOS and Linux: where this
+computer's Octant keeps its data, with **Move…**, a line while a move waits
+for the next launch (**Don't move**, **Relaunch now**), and after a move
+**Previous data folder** with **Move to Trash**; its rules are in [Desktop and
+host lifecycle](host-lifecycle.md#data-folder-location). It ends on
 **To-dos**, the computer that keeps the list. A link to a folded page opens
 the page that holds its settings now, and the command palette finds a page by
 the command of a page it took in, typed whole ("Settings: GitHub") or by name;

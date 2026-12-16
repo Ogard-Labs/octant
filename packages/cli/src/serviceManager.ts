@@ -1,7 +1,7 @@
 import { execFile, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { existsSync, realpathSync } from "node:fs";
-import { chmod, lstat, mkdir, rename, rm, writeFile } from "node:fs/promises";
+import { chmod, lstat, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, win32 } from "node:path";
 import { promisify } from "node:util";
@@ -72,6 +72,41 @@ export function userServiceStartup(
       if (manager.kind !== "launchd") await manager.enable();
     },
   };
+}
+
+/**
+ * The data folder the installed per-user service names with `OCTANT_DATA_DIR`,
+ * if it names one. `octant server install` writes it into the service, which
+ * then starts on that folder whatever the desktop later chooses, so the
+ * desktop does not move a folder a service names. The desktop's own
+ * background service names none.
+ */
+export async function installedUserServiceDataFolder(input: {
+  readonly home: string;
+  readonly platform: NodeJS.Platform;
+}): Promise<string | undefined> {
+  let descriptor: string;
+  try {
+    descriptor = await readFile(
+      input.platform === "darwin"
+        ? join(input.home, "Library", "LaunchAgents", `${LAUNCHD_LABEL}.plist`)
+        : join(input.home, ".config", "systemd", "user", SYSTEMD_UNIT),
+      "utf8",
+    );
+  } catch {
+    return undefined;
+  }
+  if (input.platform === "darwin") {
+    const named = /<key>OCTANT_DATA_DIR<\/key><string>([^<]*)<\/string>/.exec(descriptor)?.[1];
+    return named === undefined ? undefined : unescapeXml(named);
+  }
+  for (const line of descriptor.split("\n")) {
+    if (!line.startsWith("Environment=")) continue;
+    const assignment = systemdUnquote(line.slice("Environment=".length));
+    if (assignment.startsWith("OCTANT_DATA_DIR="))
+      return assignment.slice("OCTANT_DATA_DIR=".length);
+  }
+  return undefined;
 }
 
 export class ServiceManagerError extends Error {
@@ -565,6 +600,14 @@ function assertSafeDescriptorValue(value: string): void {
   }
 }
 
+function unescapeXml(value: string): string {
+  return value.replace(
+    /&(amp|lt|gt|quot|apos);/g,
+    (_entity, name: string) =>
+      ({ amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" })[name] ?? `&${name};`,
+  );
+}
+
 function escapeXml(value: string): string {
   return value.replace(
     /[&<>"']/g,
@@ -577,6 +620,15 @@ function escapeXml(value: string): string {
         "'": "&apos;",
       })[character] ?? character,
   );
+}
+
+/** Reverses `systemdQuote` for one value. */
+function systemdUnquote(value: string): string {
+  const unquoted =
+    value.startsWith('"') && value.endsWith('"') && value.length >= 2
+      ? value.slice(1, -1).replace(/\\(["\\])/g, "$1")
+      : value;
+  return unquoted.replaceAll("%%", "%");
 }
 
 function systemdQuote(literal: string): string {
