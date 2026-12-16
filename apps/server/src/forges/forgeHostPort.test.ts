@@ -278,3 +278,159 @@ describe("forge host port with a host-attached sign-in", () => {
     expect(held.renewals()).toBe(1);
   });
 });
+
+describe("forge read call's port", () => {
+  const project = "acme/platform/app";
+  const encoded = encodeURIComponent(project);
+  const readPort = (
+    fetch: (request: Request) => Promise<Response>,
+    held: ForgeRequestCredential | undefined = credential(),
+  ) =>
+    createForgeHostPort({
+      host,
+      effective: () => true,
+      fetch,
+      readScope: { repositoryPath: project },
+      ...(held === undefined ? {} : { credential: held }),
+    });
+  const graphql = (port: { readonly signIn?: string }, body: unknown) =>
+    signedIn(port, "https://gitlab.example/api/graphql", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: typeof body === "string" ? body : JSON.stringify(body),
+    });
+  const query =
+    "query($fullPath: ID!, $iids: [String!]) { project(fullPath: $fullPath) { mergeRequests(iids: $iids) { nodes { iid } } } }";
+
+  it("a read call's port refuses a write method", async () => {
+    const fetch = vi.fn(async (_request: Request) => new Response("{}"));
+    const { port } = readPort(fetch);
+    const url = `https://gitlab.example/api/v4/projects/${encoded}/merge_requests/12`;
+    for (const method of ["POST", "PUT", "PATCH", "DELETE"]) {
+      await expect(
+        port.fetch(signedIn(port, url, { method, body: method === "DELETE" ? null : "{}" })),
+        method,
+      ).rejects.toThrow(/refused/);
+    }
+    expect(fetch).not.toHaveBeenCalled();
+    await port.fetch(signedIn(port, url));
+    await port.fetch(signedIn(port, url, { method: "HEAD" }));
+    expect(fetch.mock.calls.map(([request]) => request.method)).toEqual(["GET", "HEAD"]);
+  });
+
+  it("a read call's port refuses another project's path on the same host", async () => {
+    const fetch = vi.fn(async (_request: Request) => new Response("{}"));
+    const { port } = readPort(fetch);
+    for (const path of [
+      "/api/v4/user",
+      "/api/v4/projects",
+      "/api/v4/projects/42",
+      `/api/v4/projects/${encodeURIComponent("acme/platform/other")}`,
+      `/api/v4/projects/${encodeURIComponent("acme/platform/app-two")}/merge_requests`,
+      `/api/v4/projects/${encodeURIComponent("acme/platform/app/../other")}/merge_requests`,
+      `/api/v4/projects/${encoded}/../${encodeURIComponent("acme/other")}/merge_requests`,
+      "/api/v4/groups/acme/merge_requests",
+    ]) {
+      await expect(
+        port.fetch(signedIn(port, `https://gitlab.example${path}`)),
+        path,
+      ).rejects.toThrow(/refused/);
+    }
+    expect(fetch).not.toHaveBeenCalled();
+    await port.fetch(signedIn(port, `https://gitlab.example/api/v4/projects/${encoded}`));
+    await port.fetch(
+      signedIn(
+        port,
+        `https://gitlab.example/api/v4/projects/${encodeURIComponent("ACME/Platform/App")}/merge_requests?state=opened`,
+      ),
+    );
+    expect(fetch).toHaveBeenCalledTimes(2);
+
+    const away = vi.fn(async (_request: Request) =>
+      redirect(`/api/v4/projects/${encodeURIComponent("acme/other")}`),
+    );
+    const redirected = readPort(away);
+    await expect(
+      redirected.port.fetch(
+        signedIn(redirected.port, `https://gitlab.example/api/v4/projects/${encoded}`),
+      ),
+    ).rejects.toThrow(/refused/);
+    expect(away).toHaveBeenCalledOnce();
+  });
+
+  it("a read call's port admits a GraphQL query about its own project and nothing else", async () => {
+    const fetch = vi.fn(async (_request: Request) => new Response("{}"));
+    const { port } = readPort(fetch);
+    await port.fetch(graphql(port, { query, variables: { fullPath: project, iids: ["1", "12"] } }));
+    expect(fetch).toHaveBeenCalledOnce();
+    for (const [label, body] of [
+      [
+        "a mutation",
+        {
+          query:
+            "mutation($fullPath: ID!) { mergeRequestAccept(input: {projectPath: $fullPath}) { errors } }",
+          variables: { fullPath: project },
+        },
+      ],
+      [
+        "a subscription",
+        { query: "subscription { mergeRequestMergeStatusUpdated { iid } }", variables: {} },
+      ],
+      [
+        "a string literal",
+        {
+          query: 'query { project(fullPath: "acme/other") { mergeRequests { nodes { iid } } } }',
+          variables: {},
+        },
+      ],
+      ["a foreign variable", { query, variables: { fullPath: "acme/other", iids: ["1"] } }],
+      [
+        "a foreign variable in a list",
+        { query, variables: { fullPath: project, iids: ["1", "x"] } },
+      ],
+      ["another field", { query, variables: { fullPath: project }, operationName: "Other" }],
+      ["no query", { variables: { fullPath: project } }],
+      ["not JSON", "query { currentUser { username } }"],
+    ] as const) {
+      await expect(port.fetch(graphql(port, body)), label).rejects.toThrow(/refused/);
+    }
+    await expect(
+      port.fetch(
+        signedIn(port, `https://gitlab.example/api/graphql?query=${encodeURIComponent(query)}`),
+      ),
+    ).rejects.toThrow(/refused/);
+    expect(fetch).toHaveBeenCalledOnce();
+  });
+
+  it("an allowed GraphQL request carries only the opaque sign-in reference to the host", async () => {
+    const seen: Request[] = [];
+    const fetch = vi.fn(async (request: Request) => {
+      seen.push(request);
+      return new Response("{}");
+    });
+    const { port } = readPort(fetch);
+    expect(port.signIn).toEqual(expect.any(String));
+    expect(port.signIn).not.toContain(TOKEN);
+    const asked = graphql(port, { query, variables: { fullPath: project } });
+    expect(asked.headers.get(INTEGRATION_CREDENTIAL_REF_HEADER)).toBe(port.signIn);
+    await port.fetch(asked);
+    const sent = seen[0];
+    expect(sent?.headers.get("authorization")).toBe(`Bearer ${TOKEN}`);
+    expect(sent?.headers.has(INTEGRATION_CREDENTIAL_REF_HEADER)).toBe(false);
+    await expect(sent?.text()).resolves.not.toContain(TOKEN);
+  });
+
+  it("a redirect of a POST with a body to another address is refused without the credential", async () => {
+    const away = vi.fn(async (_request: Request) =>
+      redirect("https://elsewhere.example/api/graphql", 307),
+    );
+    const { port } = readPort(away);
+    await expect(
+      port.fetch(graphql(port, { query, variables: { fullPath: project } })),
+    ).rejects.toThrow(/refused/);
+    expect(away).toHaveBeenCalledOnce();
+    expect(
+      away.mock.calls.every(([request]) => new URL(request.url).host === "gitlab.example"),
+    ).toBe(true);
+  });
+});

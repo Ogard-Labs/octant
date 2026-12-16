@@ -6,6 +6,7 @@ import type {
   ForgeListResult,
 } from "@octant/plugin-api/forge";
 import type { ForgeAdapterEntry } from "@octant/plugin-host/forges";
+import { INTEGRATION_CREDENTIAL_REF_HEADER } from "@octant/plugin-api/integration";
 import type { CodeThreadId } from "@octant/contracts";
 import type { GhCommandPort } from "../code/ghPullRequestPort";
 import { createGithubForgeBridge, type GithubForgeBridgePorts } from "./githubForgeBridge";
@@ -603,6 +604,44 @@ describe("forge router", () => {
       /refused/,
     );
     expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("an adapter's read reaches only its own project, and only to read", async () => {
+    const outcomes: string[] = [];
+    const listChangeRequests = vi.fn<ForgeAdapter["listChangeRequests"]>(async (_request, port) => {
+      for (const [method, path] of [
+        ["GET", "/api/v4/projects/group%2Fapp/merge_requests"],
+        ["GET", "/api/v4/projects/group%2Fother/merge_requests"],
+        ["GET", "/api/v4/user"],
+        ["DELETE", "/api/v4/projects/group%2Fapp/merge_requests/1"],
+      ] as const) {
+        const headers = new Headers();
+        if (port.signIn !== undefined) headers.set(INTEGRATION_CREDENTIAL_REF_HEADER, port.signIn);
+        outcomes.push(
+          await port.fetch(new Request(`https://gitlab.example${path}`, { method, headers })).then(
+            () => `${method} ${path}: sent`,
+            () => `${method} ${path}: refused`,
+          ),
+        );
+      }
+      return { status: "listed", changeRequests: [] };
+    });
+    const fetch = vi.fn(async (_request: Request) => new Response("[]"));
+    const entry = plugin(pluginAdapter({ listChangeRequests }));
+    const router = createForgeRouter({
+      github: { claims: githubClaims },
+      adapters: () => [entry],
+      signIn: signedInAt("https://gitlab.example", ""),
+      fetch,
+    });
+    await router.pullRequests.listActive({ ...gitlab, limit: 5 }, signal);
+    expect(outcomes).toEqual([
+      "GET /api/v4/projects/group%2Fapp/merge_requests: sent",
+      "GET /api/v4/projects/group%2Fother/merge_requests: refused",
+      "GET /api/v4/user: refused",
+      "DELETE /api/v4/projects/group%2Fapp/merge_requests/1: refused",
+    ]);
+    expect(fetch).toHaveBeenCalledOnce();
   });
 
   it("a sign-in the host refuses ends the call before the adapter runs", async () => {

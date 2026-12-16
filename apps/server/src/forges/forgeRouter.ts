@@ -231,7 +231,9 @@ export function createForgeRouter(options: {
   /**
    * One adapter call, with a host port that is revoked when the call settles
    * or its deadline passes. A sign-in the host refuses ends the call before
-   * the adapter runs.
+   * the adapter runs. Every adapter call the router makes is a read, so the
+   * port admits only reads of the call's own repository: an adapter cannot
+   * use the person's login on another project, or to write.
    */
   async function callAdapter<R>(
     route: Extract<Route, { kind: "plugin" }>,
@@ -261,6 +263,7 @@ export function createForgeRouter(options: {
         effective: () => offered().some((entry) => entry.adapter === route.entry.adapter),
         fetch,
         signal: callSignal,
+        readScope: { repositoryPath: path },
         ...(signIn === undefined ? {} : { credential: signIn.credential }),
       });
       settle = created.settle;

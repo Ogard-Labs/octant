@@ -26,6 +26,73 @@ function refused(reason: string): TypeError {
 }
 
 /**
+ * A read call's reach: the one repository the host resolved for the Project.
+ * The port then admits only GET and HEAD on that project's REST paths, and a
+ * GraphQL query that names nothing but that project. A plugin cannot read
+ * another project with the person's login, or write with it, through a read.
+ */
+export interface ForgeReadScope {
+  readonly repositoryPath: string;
+}
+
+const GRAPHQL_PATH = "/api/graphql";
+const GRAPHQL_WRITE_TOKEN = /(?:^|[^A-Za-z0-9_])(?:mutation|subscription)(?![A-Za-z0-9_])/i;
+const DECIMAL = /^\d{1,20}$/;
+
+function asciiLower(value: string): string {
+  return value.replace(/[A-Z]/g, (letter) => letter.toLowerCase());
+}
+
+/**
+ * Whether every string in a GraphQL variables value is the project's own path
+ * or a decimal id (an iid). Anything else could name another project.
+ */
+function variablesNameOnly(value: unknown, repositoryPath: string): boolean {
+  if (typeof value === "string") {
+    return DECIMAL.test(value) || asciiLower(value) === asciiLower(repositoryPath);
+  }
+  if (value === null || typeof value === "number" || typeof value === "boolean") return true;
+  if (Array.isArray(value)) {
+    return (value as ReadonlyArray<unknown>).every((item) =>
+      variablesNameOnly(item, repositoryPath),
+    );
+  }
+  if (typeof value === "object") {
+    return Object.values(value).every((item) => variablesNameOnly(item, repositoryPath));
+  }
+  return false;
+}
+
+/**
+ * A GraphQL body a read call may send: JSON `{query, variables}` whose query
+ * holds no `mutation` or `subscription` token and no string literal, so every
+ * name it reaches arrives through variables, and every string variable is the
+ * project's path or decimal digits.
+ */
+function isProjectGraphqlRead(body: ArrayBuffer | undefined, repositoryPath: string): boolean {
+  if (body === undefined) return false;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(body));
+  } catch {
+    return false;
+  }
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return false;
+  const { query, variables, ...rest } = parsed as Readonly<Record<string, unknown>>;
+  return (
+    Object.keys(rest).length === 0 &&
+    typeof query === "string" &&
+    !query.includes('"') &&
+    !GRAPHQL_WRITE_TOKEN.test(query) &&
+    (variables === undefined ||
+      (typeof variables === "object" &&
+        variables !== null &&
+        !Array.isArray(variables) &&
+        variablesNameOnly(variables, repositoryPath)))
+  );
+}
+
+/**
  * A sign-in the host holds for one adapter call. The token stays inside
  * `authorization`, which only the host calls while it builds the outgoing
  * request; the plugin sees an opaque reference instead.
@@ -72,6 +139,8 @@ export function createForgeHostPort(options: {
   readonly credential?: ForgeRequestCredential;
   /** Ends every request of the call, as its deadline or its caller's abort. */
   readonly signal?: AbortSignal;
+  /** Set for a read call: only reads of this one project are admitted. */
+  readonly readScope?: ForgeReadScope;
 }): { readonly port: ForgeHostPort; readonly settle: () => void } {
   let settled = false;
   let renewed = false;
@@ -80,6 +149,11 @@ export function createForgeHostPort(options: {
   const portOrigin = `https://${String(options.host)}`;
   const targetOrigin = credential?.origin ?? portOrigin;
   const prefix = credential?.prefix ?? "";
+  const readScope = options.readScope;
+  const projectApi =
+    readScope === undefined
+      ? undefined
+      : asciiLower(`/api/v4/projects/${encodeURIComponent(readScope.repositoryPath)}`);
 
   const onApiPath = (pathname: string): boolean => {
     if (credential === undefined) return true;
@@ -89,13 +163,34 @@ export function createForgeHostPort(options: {
       path.endsWith("/") ? rest.startsWith(path) && rest.length > path.length : rest === path,
     );
   };
-  const admitTarget = (url: URL): void => {
+  /**
+   * A read call's request: GET or HEAD on the project's own REST paths, or a
+   * POST of a GraphQL query about the project. The path is checked after URL
+   * parsing has resolved any `..`, so a dot segment cannot climb out.
+   */
+  const admitRead = (url: URL, method: string, body: ArrayBuffer | undefined): boolean => {
+    if (readScope === undefined || projectApi === undefined) return true;
+    if (prefix !== "" && !url.pathname.startsWith(`${prefix}/`)) return false;
+    const rest = url.pathname.slice(prefix.length);
+    if (method === "POST") {
+      return (
+        rest === GRAPHQL_PATH &&
+        url.search === "" &&
+        isProjectGraphqlRead(body, readScope.repositoryPath)
+      );
+    }
+    if (method !== "GET" && method !== "HEAD") return false;
+    const lowered = asciiLower(rest);
+    return lowered === projectApi || lowered.startsWith(`${projectApi}/`);
+  };
+  const admitTarget = (url: URL, method: string, body: ArrayBuffer | undefined): void => {
     if (settled) throw refused("the call has settled");
     if (!options.effective()) throw refused("the forge plugin is not effective");
     if (url.origin !== targetOrigin || url.username !== "" || url.password !== "") {
       throw refused("only the request's forge host is reachable");
     }
     if (!onApiPath(url.pathname)) throw refused("only the forge's API is reachable");
+    if (!admitRead(url, method, body)) throw refused("a read reaches only its own project");
   };
 
   const send = async (input: Request): Promise<Response> => {
@@ -110,11 +205,11 @@ export function createForgeHostPort(options: {
     if (named !== null && named !== reference) throw refused("an unknown sign-in reference");
     const signed = named === null ? undefined : credential;
     let url = new URL(`${targetOrigin}${prefix}${asked.pathname}${asked.search}`);
-    admitTarget(url);
-    // The body is read once so a 307 or 308 and the one retry after a 401 can
-    // send it again; a streamed body cannot be replayed.
-    const body = input.body === null ? undefined : await input.arrayBuffer();
     let method = input.method;
+    // The body is read once so a 307 or 308 and the one retry after a 401 can
+    // send it again; a streamed body cannot be replayed. A read call's body is
+    // checked with its target before anything is sent.
+    const body = input.body === null ? undefined : await input.arrayBuffer();
     const signal =
       options.signal === undefined ? input.signal : AbortSignal.any([input.signal, options.signal]);
     const outgoing = (): Request => {
@@ -130,12 +225,12 @@ export function createForgeHostPort(options: {
       });
     };
     for (let redirects = 0; ; redirects += 1) {
-      admitTarget(url);
+      admitTarget(url, method, body);
       let response = await options.fetch(outgoing());
       if (response.status === 401 && signed !== undefined && !renewed) {
         renewed = true;
         if (await signed.renew()) {
-          admitTarget(url);
+          admitTarget(url, method, body);
           response = await options.fetch(outgoing());
           if (response.status === 401) signed.refusedAgain?.();
         }
