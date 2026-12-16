@@ -125,6 +125,7 @@ describe("mobile notification settings", () => {
     await act(async () => {
       root.render(
         createElement(ThemeProvider, {
+          preference: "light",
           children: createElement(PushNotificationsPanel, {
             healthRefreshKey: "first",
             transport: {
@@ -286,6 +287,7 @@ describe("mobile notification settings", () => {
       act(async () => {
         root.render(
           createElement(ThemeProvider, {
+            preference: "dark",
             children: createElement(PushNotificationsPanel, {
               healthRefreshKey: refreshKey,
               transport,
