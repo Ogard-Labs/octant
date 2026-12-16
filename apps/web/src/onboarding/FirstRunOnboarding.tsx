@@ -174,7 +174,7 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
   const [handoffOpen, setHandoffOpen] = useState(
     props.capabilities?.computerUse?.setupPending === true,
   );
-  const dataFolderMove = useDataFolderMove(props.dataFolder);
+  const dataFolderMove = useDataFolderMove(props.dataFolder, controller.visible);
   const [dataFolderOpen, setDataFolderOpen] = useState(false);
   const [dataFolderAnswered, setDataFolderAnswered] = useState(false);
   const [selectedMode, setSelectedMode] = useState<FirstRunTaskMode>("code");

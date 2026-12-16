@@ -62,8 +62,15 @@ export interface DataFolderMove {
  * desktop main process runs the picker and the checks; a move is made on the
  * next launch, before the host opens the data, so this only records it and
  * relaunches. Settings and first run share it.
+ *
+ * `inView` reads again each time the surface comes back into view. First run
+ * stays mounted while Settings covers it, and a move dropped there otherwise
+ * stayed on offer in first run, where Relaunch now was refused.
  */
-export function useDataFolderMove(bridge: DataFolderBridge | undefined): DataFolderMove {
+export function useDataFolderMove(
+  bridge: DataFolderBridge | undefined,
+  inView = true,
+): DataFolderMove {
   const read = bridge?.readDataFolder;
   const choose = bridge?.chooseDataFolder;
   const move = bridge?.moveDataFolder;
@@ -75,7 +82,7 @@ export function useDataFolderMove(bridge: DataFolderBridge | undefined): DataFol
   const [message, setMessage] = useState<string>();
 
   useEffect(() => {
-    if (read === undefined) return;
+    if (read === undefined || !inView) return;
     let active = true;
     void read().then(
       (next) => {
@@ -86,7 +93,7 @@ export function useDataFolderMove(bridge: DataFolderBridge | undefined): DataFol
     return () => {
       active = false;
     };
-  }, [read]);
+  }, [read, inView]);
 
   const run = async (action: () => Promise<void>): Promise<void> => {
     setBusy(true);

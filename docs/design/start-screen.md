@@ -149,11 +149,13 @@ first run reopens at **Your first thread** with **Data folder** open on the new
 folder, as pending Computer use setup does (maintainer request, 2026-12-16),
 instead of walking the steps again; the rail still opens every step. Only the
 desktop's first answer counts, and only while the person is still on the first
-step, so an answer that lands later does not pull them back. A cancelled or
-failed move leaves no previous folder, so setup starts again from its first
-step, as after any relaunch before setup is finished. Settings already saved
-move with the data; the first thread's Project, mode and message are chosen
-again.
+step, so an answer that lands later does not pull them back. A cancelled,
+failed or refused move records no previous folder of its own: unless an earlier
+move's folder is still on disk, setup starts again from its first step, as after
+any relaunch before setup is finished. Settings already saved move with the
+data; the first thread's Project, mode and message are chosen again. While
+Settings covers first run, a move recorded or dropped there shows in **Data
+folder** once first run is back in view.
 
 ## Optional capability card in Your first task
 

@@ -362,6 +362,45 @@ describe("FirstRunOnboarding", () => {
     }
   });
 
+  it("says why a picked folder cannot take the data, and forgets a move dropped in Settings once first run is back", async () => {
+    const user = userEvent.setup();
+    const current = "/Users/ada/Library/Application Support/Octant";
+    let stored: DataFolderState = {
+      status: "available",
+      current,
+      usual: true,
+      moveTo: "/Volumes/Data/Octant Data",
+    };
+    const view = mount({
+      ...readyHandoff(),
+      dataFolder: {
+        readDataFolder: async () => stored,
+        chooseDataFolder: async () => ({ kind: "refused", reason: "no-permissions" }),
+      },
+    });
+    await openHandoff(user);
+    const optional = () => screen.getByRole("region", { name: "Optional setup" });
+    await user.click(await within(optional()).findByText("Data folder"));
+    expect(
+      within(optional()).getByText(
+        "Octant moves its data to /Volumes/Data/Octant Data the next time it opens.",
+      ),
+    ).toBeVisible();
+    await user.click(within(optional()).getByRole("button", { name: "Move…" }));
+    expect(
+      await within(optional()).findByText(/cannot keep a folder private to your account/),
+    ).toBeVisible();
+
+    // Settings covers first run, and the move is dropped there.
+    view.rerender({ controller: controller({ visible: false }) });
+    stored = { status: "available", current, usual: true };
+    view.rerender({ controller: controller({ visible: true }) });
+    await waitFor(() =>
+      expect(within(optional()).queryByRole("button", { name: "Don't move" })).toBeNull(),
+    );
+    expect(within(optional()).getByRole("button", { name: "Move…" })).toBeVisible();
+  });
+
   it("reopens at Your first thread with the data folder open after a move", async () => {
     const user = userEvent.setup();
     const current = "/Volumes/Data/Octant Data";
