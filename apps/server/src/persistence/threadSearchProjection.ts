@@ -699,11 +699,15 @@ function writeCodeReplyBursts(
     ]);
     indexed.add(docKey);
     counts.set(streamKey, pieces + 1);
-    // A later piece is newer; SQLite's substr counts characters, not UTF-16 units.
+    // A later piece is newer. The tail is what `substr(body, -96)` returns:
+    // SQLite counts characters, not UTF-16 units, and counts a negative start
+    // from the first NUL, so the text after one never leads a piece in.
     if (previous === undefined || burst.sequence >= previous.sequence) {
       newest.set(streamKey, {
         sequence: burst.sequence,
-        tail: Array.from(body).slice(-STREAM_LEAD_IN).join(""),
+        tail: Array.from(body.split("\0", 1)[0] ?? "")
+          .slice(-STREAM_LEAD_IN)
+          .join(""),
       });
     }
   }

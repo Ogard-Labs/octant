@@ -430,6 +430,12 @@ describe("search across modes", () => {
         store.burst(ids.thread, operation(5), part, `first ${part} deploy `);
         store.burst(ids.thread, operation(6), part, `second ${part} deploy `);
       }
+      // SQLite's substr from the end counts only the text before a NUL, so a
+      // burst holding one leads the next in with what comes before it.
+      store.turn(ids.thread, operation(7), "nul deploy", [
+        `${"a".repeat(100)}\0${"b".repeat(10)}`,
+        "after the nul deploy",
+      ]);
       expect(searchThreads(store.connection, "deploy", visible, 50).matches).not.toEqual([]);
       const rows = () =>
         [
