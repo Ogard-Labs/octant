@@ -73,9 +73,13 @@ function observingTransport(
       head: { kind: "branch", name: "feature/panes", oid: "b".repeat(40) },
       stateToken: "a".repeat(64),
       status,
-      changedPaths: status.flatMap((entry) =>
-        entry.originalPath === undefined ? [entry.path] : [entry.path, entry.originalPath],
-      ),
+      changedPaths: [
+        ...new Set(
+          status.flatMap((entry) =>
+            entry.originalPath === undefined ? [entry.path] : [entry.path, entry.originalPath],
+          ),
+        ),
+      ],
       diff: { contentId, digest: "d".repeat(64), byteLength: DIFF.length, truncated },
       remotes: [],
       upstream: null,
@@ -238,7 +242,6 @@ describe("phone thread panes", () => {
         { path: "src/app.ts", index: " ", worktree: "M" },
         { path: "src/gone.ts", index: " ", worktree: "D" },
         { path: "src/later.ts", index: "M", worktree: " " },
-        { path: "src/moved.ts", originalPath: "src/old.ts", index: "R", worktree: " " },
       ],
       true,
     );
@@ -247,9 +250,43 @@ describe("phone thread panes", () => {
 
     const files = read.status === "ready" ? read.value.files : [];
     expect(files.map((file) => file.path)).toEqual(
-      expect.arrayContaining(["src/gone.ts", "src/later.ts", "src/moved.ts", "src/old.ts"]),
+      expect.arrayContaining(["src/gone.ts", "src/later.ts"]),
     );
     expect(files.filter((file) => file.withoutDiff === true)).toEqual([]);
+  });
+
+  it("lists a renamed file once when the cut left it out of the diff", async () => {
+    const transport = observingTransport(
+      [
+        { path: "src/app.ts", index: " ", worktree: "M" },
+        { path: "src/moved.ts", originalPath: "src/old.ts", index: "R", worktree: " " },
+      ],
+      true,
+    );
+
+    const read = await loadMobileWorkingTreeReview(transport, { threadId, checkoutId });
+
+    const files = read.status === "ready" ? read.value.files : [];
+    expect(files.map((file) => file.path)).toEqual(["src/app.ts", "logo.png", "src/moved.ts"]);
+    expect(files.filter((file) => file.withoutDiff === true)).toEqual([]);
+  });
+
+  it("keeps a new file made where a renamed file used to be", async () => {
+    const transport = observingTransport(
+      [
+        { path: "src/app.ts", originalPath: "src/main.ts", index: "R", worktree: " " },
+        { path: "src/main.ts", index: "?", worktree: "?" },
+      ],
+      false,
+    );
+
+    const read = await loadMobileWorkingTreeReview(transport, { threadId, checkoutId });
+
+    const files = read.status === "ready" ? read.value.files : [];
+    expect(files.map((file) => file.path)).toEqual(["src/app.ts", "logo.png", "src/main.ts"]);
+    expect(files.filter((file) => file.withoutDiff === true).map((file) => file.path)).toEqual([
+      "src/main.ts",
+    ]);
   });
 
   it("an untracked file is still called a new file", async () => {

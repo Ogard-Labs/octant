@@ -181,10 +181,12 @@ export function mobileChangedFiles(
   for (const entry of status) {
     (entry.index === "?" ? untracked : tracked).add(String(entry.path));
   }
-  // A rename's old name has no diff of its own: the new name's entry is it.
+  // A rename's old name has no row of its own: the new name's row stands for
+  // it, also when a cut diff left the new name out. A path with its own status
+  // entry (a file made again where a renamed one used to be) keeps its row.
   for (const entry of status) {
     const from = entry.originalPath === undefined ? undefined : String(entry.originalPath);
-    if (from !== undefined && seen.has(String(entry.path)) && !tracked.has(from)) seen.add(from);
+    if (from !== undefined && !tracked.has(from) && !untracked.has(from)) seen.add(from);
   }
   const missing = changedPaths
     .filter((path) => !seen.has(path))
