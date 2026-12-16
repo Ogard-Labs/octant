@@ -4,7 +4,7 @@
  *
  * Every built-in platform tool (`octant_projects`, `octant_environment`,
  * `octant_theme`, `octant_html`, `octant_submit_output`, `octant_send_to_user`,
- * `octant_playbooks`, `octant_propose_plan`, `organize_threads`, `file_threads`)
+ * `octant_playbooks`, `octant_workflows`, `octant_propose_plan`, `organize_threads`, `file_threads`)
  * and any third-party platform tool plugin composes its tool definitions and
  * execution strictly through `PlatformToolHostPort`. Window/thread authority,
  * persistence, filesystem confinement, git cloning, secret redaction,
@@ -34,6 +34,7 @@ import {
   type PlatformEnvironmentPreferencesPatch,
   type PlatformPlanProposalInput,
   type PlatformPlaybookOutcome,
+  type PlatformWorkflowsOutcome,
   type PlatformThemeOverrideInput,
   type PlatformThreadFolderProposalGroupInput,
   type PlatformToolHostPort,
@@ -49,6 +50,7 @@ export const HTML_VISUAL_TOOL_NAME = "octant_html" as const;
 export const SUBMIT_OUTPUT_TOOL_NAME = "octant_submit_output" as const;
 export const SEND_TO_USER_TOOL_NAME = "octant_send_to_user" as const;
 export const PLAYBOOKS_TOOL_NAME = "octant_playbooks" as const;
+export const WORKFLOWS_TOOL_NAME = "octant_workflows" as const;
 export const PROPOSE_PLAN_TOOL_NAME = "octant_propose_plan" as const;
 export const ORGANIZE_THREADS_TOOL_NAME = "organize_threads" as const;
 export const FILE_THREADS_TOOL_NAME = "file_threads" as const;
@@ -61,12 +63,15 @@ export const BUILTIN_PLATFORM_TOOL_NAMES = [
   SUBMIT_OUTPUT_TOOL_NAME,
   SEND_TO_USER_TOOL_NAME,
   PLAYBOOKS_TOOL_NAME,
+  WORKFLOWS_TOOL_NAME,
   PROPOSE_PLAN_TOOL_NAME,
   ORGANIZE_THREADS_TOOL_NAME,
   FILE_THREADS_TOOL_NAME,
 ] as const;
 
 const ALL_MODES: ReadonlyArray<OctantMode> = ["chat", "work", "code"];
+/** The most bytes one workflows answer may carry, measured on its whole encoded JSON. */
+export const MAX_WORKFLOWS_TOOL_ANSWER_BYTES = 32 * 1024;
 const MAX_PLAN_SUMMARY_CHARACTERS = 2_048;
 const MAX_HTML_BYTES = 256 * 1024;
 const MIN_HTML_WIDTH = 240;
@@ -715,6 +720,12 @@ export function platformToolResultTaintsThread(call: {
   // A playbook's saved text and a step's result were written by agents, so
   // reading them marks the thread; a write answers only with a host receipt.
   if (call.name === PLAYBOOKS_TOOL_NAME) return operation === "list" || operation === "read";
+  // Step values, replies, logs, labels and results are set by scripts and
+  // agents, and a reply's own provenance may be unknown, so these reads mark
+  // the thread conservatively. list, runs and validate carry no script-set text.
+  if (call.name === WORKFLOWS_TOOL_NAME) {
+    return operation === "run" || operation === "step" || operation === "result";
+  }
   return true;
 }
 
@@ -1676,6 +1687,195 @@ export const builtinPlaybooksToolPlugin: PlatformToolPluginDefinition = {
   },
 };
 
+const WORKFLOW_OPERATIONS = [
+  "help",
+  "list",
+  "validate",
+  "start",
+  "runs",
+  "run",
+  "step",
+  "result",
+  "signal",
+  "cancel",
+] as const;
+
+export const WORKFLOWS_TOOL_DEFINITION: ProviderToolDefinition = {
+  name: WORKFLOWS_TOOL_NAME,
+  description:
+    "Read, validate, start, signal and cancel this Project's workflows (.octant/workflows/*.ts). The person reviews and enables a workflow before it can start. Plan allows only reads and validate. Call help for operations.",
+  inputSchema: {
+    type: "object",
+    additionalProperties: false,
+    required: ["operation"],
+    properties: {
+      operation: { type: "string", enum: WORKFLOW_OPERATIONS },
+      cursor: { type: "string", maxLength: 512, description: "list, runs, run: the next page." },
+      file: {
+        type: "string",
+        maxLength: 256,
+        description: "validate: a workflow name, <name>.ts or .octant/workflows/<name>.ts.",
+      },
+      workflow: {
+        type: "string",
+        maxLength: 63,
+        description: "start: an enabled workflow's name.",
+      },
+      input: { description: "start: the workflow's input, any JSON." },
+      key: {
+        type: "string",
+        maxLength: 128,
+        description: "start: your key for this start; the same key and input return the same run.",
+      },
+      runId: { type: "string", description: "The run an operation acts on." },
+      seq: { type: "integer", minimum: 1, description: "step: the step number, counted from 1." },
+      offset: { type: "integer", minimum: 0, description: "step, result: where the page starts." },
+      waitId: { type: "string", maxLength: 128, description: "signal: the open wait's id." },
+      value: { description: "signal: the value to deliver, any JSON." },
+      signalId: {
+        type: "string",
+        maxLength: 128,
+        description: "signal: your receipt key for this delivery.",
+      },
+      reason: { type: "string", maxLength: 2048, description: "cancel: why." },
+    },
+  },
+};
+
+export const WORKFLOWS_TOOL_HELP = [
+  "list { cursor? }: this Project's workflow files and which are enabled, 20 per page.",
+  "validate { file }: file is a name, <name>.ts or .octant/workflows/<name>.ts. It checks the file and returns diagnostics, never source, and is allowed in Plan.",
+  "start { workflow, input?, key }: only an enabled workflow at or below this thread's level. The same key and input return the same run.",
+  "runs { cursor? }: this Project's runs.",
+  "run { runId, cursor? }: the run, 20 step summaries per page, and each open wait's waitId.",
+  "step { runId, seq, offset? } and result { runId, offset? } answer JSON text in pages; follow nextOffset until it is absent.",
+  "signal { runId, waitId, value, signalId }: only a run this thread started; signalId is the receipt key, so a repeat is not delivered twice.",
+  "cancel { runId, reason? }.",
+  "An answer is at most 32 KiB. Enabling a workflow, answering its questions, Continue and Retry belong to the person.",
+].join(" ");
+
+function workflowsText(value: unknown): string | undefined {
+  return typeof value === "string" && value.length > 0 ? value : undefined;
+}
+
+function workflowsAnswer(outcome: PlatformWorkflowsOutcome): PlatformToolResult {
+  if (outcome.status === "refused") {
+    return { result: { error: outcome.error, message: outcome.message }, isError: true };
+  }
+  if (
+    textEncoder.encode(JSON.stringify(outcome.result)).byteLength > MAX_WORKFLOWS_TOOL_ANSWER_BYTES
+  ) {
+    return fail("answer-too-large", "The answer exceeds 32 KiB.");
+  }
+  return ok(outcome.result);
+}
+
+/**
+ * Project workflows. The host offers this only to a Work or Code turn in a
+ * window's scope or for a device paired at Full. It asks nothing itself: under
+ * Strict below Full access the service asks inside its own check, ask,
+ * check-again sequence, so the card binds the reviewed revision and the exact
+ * value. Plan refuses start, signal and cancel before the port is reached.
+ */
+export const builtinWorkflowsToolPlugin: PlatformToolPluginDefinition = {
+  kind: PLATFORM_TOOL_CONTRIBUTION_KIND,
+  id: "builtin-workflows",
+  modes: ["work", "code"],
+  createTools(port) {
+    const workflows = port.workflows;
+    if (workflows === undefined) return undefined;
+    return {
+      definitions: [WORKFLOWS_TOOL_DEFINITION],
+      close: () => undefined,
+      execute: async ({ name, inputJson, signal }) => {
+        if (signal?.aborted) return fail("tool-interrupted");
+        if (name !== WORKFLOWS_TOOL_NAME) return fail("tool-unavailable");
+        const parsed = parseObjectInput(inputJson);
+        if (!parsed.ok) return fail("invalid-input", "Expected JSON object.");
+        const { fields } = parsed;
+        const operation = fields.operation;
+        if (operation === "help")
+          return ok({ tool: WORKFLOWS_TOOL_NAME, help: WORKFLOWS_TOOL_HELP });
+        const cursor = fields.cursor === undefined ? undefined : workflowsText(fields.cursor);
+        if (fields.cursor !== undefined && cursor === undefined) {
+          return fail("invalid-input", "cursor must be a non-empty string.");
+        }
+        const cursorField = cursor === undefined ? {} : { cursor };
+        if (operation === "list") return workflowsAnswer(await workflows.list(cursorField));
+        if (operation === "runs") return workflowsAnswer(await workflows.runs(cursorField));
+        if (operation === "validate") {
+          const file = workflowsText(fields.file);
+          if (file === undefined) return fail("invalid-input", "file is required.");
+          return workflowsAnswer(await workflows.validate({ file }));
+        }
+        const runId = workflowsText(fields.runId);
+        const offset = fields.offset;
+        if (
+          offset !== undefined &&
+          !(typeof offset === "number" && Number.isInteger(offset) && offset >= 0)
+        ) {
+          return fail("invalid-input", "offset must be an integer of at least 0.");
+        }
+        const offsetField = offset === undefined ? {} : { offset };
+        if (operation === "run") {
+          if (runId === undefined) return fail("invalid-input", "runId is required.");
+          return workflowsAnswer(await workflows.run({ runId, ...cursorField }));
+        }
+        if (operation === "step") {
+          const seq = fields.seq;
+          if (runId === undefined || typeof seq !== "number" || !Number.isInteger(seq) || seq < 1) {
+            return fail("invalid-input", "runId and a seq of at least 1 are required.");
+          }
+          return workflowsAnswer(await workflows.step({ runId, seq, ...offsetField }));
+        }
+        if (operation === "result") {
+          if (runId === undefined) return fail("invalid-input", "runId is required.");
+          return workflowsAnswer(await workflows.result({ runId, ...offsetField }));
+        }
+        if (operation !== "start" && operation !== "signal" && operation !== "cancel") {
+          return fail(
+            "invalid-input",
+            `Unknown operation. Use one of: ${WORKFLOW_OPERATIONS.join(", ")}.`,
+          );
+        }
+        if (port.turn.inPlan()) return fail("plan-mode-read-only", "Plan mode is read-only.");
+        if (operation === "start") {
+          const workflow = workflowsText(fields.workflow);
+          const key = workflowsText(fields.key);
+          if (workflow === undefined || key === undefined) {
+            return fail("invalid-input", "workflow and key are required.");
+          }
+          return workflowsAnswer(
+            await workflows.start(
+              { workflow, key, ...("input" in fields ? { input: fields.input } : {}) },
+              signal,
+            ),
+          );
+        }
+        if (operation === "signal") {
+          const waitId = workflowsText(fields.waitId);
+          const signalId = workflowsText(fields.signalId);
+          if (runId === undefined || waitId === undefined || signalId === undefined) {
+            return fail("invalid-input", "runId, waitId and signalId are required.");
+          }
+          if (!("value" in fields)) return fail("invalid-input", "value is required.");
+          return workflowsAnswer(
+            await workflows.signal({ runId, waitId, value: fields.value, signalId }, signal),
+          );
+        }
+        if (runId === undefined) return fail("invalid-input", "runId is required.");
+        const reason = workflowsText(fields.reason);
+        if (fields.reason !== undefined && reason === undefined) {
+          return fail("invalid-input", "reason must be a non-empty string.");
+        }
+        return workflowsAnswer(
+          await workflows.cancel({ runId, ...(reason === undefined ? {} : { reason }) }),
+        );
+      },
+    };
+  },
+};
+
 function parsePlanProposalInput(
   inputJson: string,
 ):
@@ -2036,6 +2236,7 @@ export const BUILTIN_PLATFORM_TOOL_PLUGINS: ReadonlyArray<PlatformToolPluginDefi
   builtinThemeToolPlugin,
   builtinHtmlVisualToolPlugin,
   builtinPlaybooksToolPlugin,
+  builtinWorkflowsToolPlugin,
   builtinPlanProposalToolPlugin,
   builtinThreadFoldersToolPlugin,
 ];

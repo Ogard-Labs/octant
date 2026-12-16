@@ -353,6 +353,51 @@ export interface PlatformPlaybooksHostPort {
   }) => Promise<PlatformPlaybookOutcome>;
 }
 
+/** What a workflows operation answers: a page or receipt, or a refusal naming why. */
+export type PlatformWorkflowsOutcome =
+  | { readonly status: "ok"; readonly result: Readonly<Record<string, unknown>> }
+  | { readonly status: "refused"; readonly error: string; readonly message: string };
+
+/**
+ * Capability-scoped host port for the Project's workflows. The host binds it to
+ * the calling thread and its Project, so no input names a thread, Project or level.
+ */
+export interface PlatformWorkflowsHostPort {
+  readonly list: (input: { readonly cursor?: string }) => Promise<PlatformWorkflowsOutcome>;
+  readonly validate: (input: { readonly file: string }) => Promise<PlatformWorkflowsOutcome>;
+  readonly start: (
+    input: { readonly workflow: string; readonly input?: unknown; readonly key: string },
+    signal?: AbortSignal,
+  ) => Promise<PlatformWorkflowsOutcome>;
+  readonly runs: (input: { readonly cursor?: string }) => Promise<PlatformWorkflowsOutcome>;
+  readonly run: (input: {
+    readonly runId: string;
+    readonly cursor?: string;
+  }) => Promise<PlatformWorkflowsOutcome>;
+  readonly step: (input: {
+    readonly runId: string;
+    readonly seq: number;
+    readonly offset?: number;
+  }) => Promise<PlatformWorkflowsOutcome>;
+  readonly result: (input: {
+    readonly runId: string;
+    readonly offset?: number;
+  }) => Promise<PlatformWorkflowsOutcome>;
+  readonly signal: (
+    input: {
+      readonly runId: string;
+      readonly waitId: string;
+      readonly value: unknown;
+      readonly signalId: string;
+    },
+    signal?: AbortSignal,
+  ) => Promise<PlatformWorkflowsOutcome>;
+  readonly cancel: (input: {
+    readonly runId: string;
+    readonly reason?: string;
+  }) => Promise<PlatformWorkflowsOutcome>;
+}
+
 /** One ordered step inside a proposed ThreadPlan. */
 export interface PlatformPlanProposalStepInput {
   readonly title: string;
@@ -527,6 +572,8 @@ export interface PlatformToolHostPort {
   readonly midTurnMessage?: PlatformMidTurnMessageHostPort;
   /** Present only on a coordinator's Code turn. */
   readonly playbooks?: PlatformPlaybooksHostPort;
+  /** Present only on Work and Code turns in a window's scope or for a device paired at Full, while Workflows is on and the platform is supported. */
+  readonly workflows?: PlatformWorkflowsHostPort;
   /** Present only on interactive Code and Work turns that may propose a ThreadPlan in Plan mode. */
   readonly planProposal?: PlatformPlanProposalHostPort;
   /** Present only when sidebar thread folders and agent proposals are both turned on. */
