@@ -31,6 +31,7 @@ describe("first-party plugin catalog", () => {
       "boat-cloud-machine",
       "git-branch-delivery",
       "github",
+      "gitlab",
       "linear",
       "azure-arm",
       "appearance",

@@ -39,10 +39,14 @@ import { TerminalSessionImports } from "../terminalSessions/terminalSessionImpor
 import { createTerminalSessionRouteHandler } from "../terminalSessionRoutes";
 import {
   isGithubIntegrationEffective,
+  isGitlabIntegrationEffective,
   isLinearIntegrationEffective,
   isFirstPartyIntegrationEffective,
 } from "../github/githubIntegrationEffective";
 import { createGithubRouteHandler } from "../githubRoutes";
+import { createGitlabRouteHandler } from "../gitlabRoutes";
+import { createGitlabForgeHost } from "../forges/gitlabForgeHost";
+import { GitObservationPort } from "../code/gitObservationPort";
 import {
   createBrokerSecretVault,
   createUnavailableSecretVault,
@@ -453,13 +457,42 @@ export function wireIntegrations(deps: IntegrationsDependencies) {
     // host-private bridge over `gh`; it is not gated by the GitHub plugin
     // switch. Forge plugins register their adapters here.
     const forgeAdapters = new ForgeAdapterRegistry();
+    const githubForgeBridge = createGithubForgeBridge({
+      ...(githubCommand === undefined ? {} : { command: githubCommand }),
+      admittedHosts: () => githubAdmittedHosts.current(),
+      admittedHostsRead: () => githubAdmittedHosts.firstRead(),
+    });
+    // GitLab is a bundled forge plugin. The host reads the person's glab
+    // login for each of its calls and attaches it; the plugin never sees it.
+    const gitlabIntegrationIsEffective = () =>
+      isGitlabIntegrationEffective(githubExtensionSnapshot.read());
+    const gitlabRemotes = new GitObservationPort();
+    const gitlabForgeHost = createGitlabForgeHost({
+      registry: forgeAdapters,
+      isEffective: gitlabIntegrationIsEffective,
+      otherForgeClaims: (host) => githubForgeBridge.claims(host),
+      projectRemotes: async (signal) => {
+        const urls: string[] = [];
+        for (const project of persistence.readProjects({ type: "code", lifecycle: "active" })) {
+          if (project.type !== "code" || project.binding === undefined) continue;
+          const remotes = await gitlabRemotes.observeRemotes(project.binding.canonicalRoot, signal);
+          for (const remote of remotes ?? []) urls.push(remote.fetchUrl, remote.pushUrl);
+        }
+        return urls;
+      },
+      dataDirectory: persistence.dataDirectory,
+      environment: process.env,
+      platform: process.platform,
+    });
     const forgeRouter = createForgeRouter({
-      github: createGithubForgeBridge({
-        ...(githubCommand === undefined ? {} : { command: githubCommand }),
-        admittedHosts: () => githubAdmittedHosts.current(),
-        admittedHostsRead: () => githubAdmittedHosts.firstRead(),
-      }),
+      github: githubForgeBridge,
       adapters: () => forgeAdapters.entries(),
+      ...gitlabForgeHost.router,
+    });
+    const gitlabRoutes = createGitlabRouteHandler({
+      service: gitlabForgeHost.settings,
+      windowAuthorityStore,
+      isEffective: gitlabIntegrationIsEffective,
     });
     const mergePort: ForgePullRequestSwitchPort | undefined = forgeRouter.githubAvailable
       ? forgeRouter.switches
@@ -490,6 +523,9 @@ export function wireIntegrations(deps: IntegrationsDependencies) {
     yield* Effect.addFinalizer(() =>
       Effect.sync(() => {
         if (githubMergeRegistration?.kind === "registered") githubMergeRegistration.release();
+        if (gitlabForgeHost.registration?.kind === "registered") {
+          gitlabForgeHost.registration.release();
+        }
         if (githubActivityRegistration?.kind === "registered") {
           githubActivityRegistration.release();
         }
@@ -715,6 +751,7 @@ export function wireIntegrations(deps: IntegrationsDependencies) {
       githubIssueContextService,
       githubReadToolService,
       githubRoutes,
+      gitlabRoutes,
       integrationRoutes,
       credentialOperations: () => [
         ...(integrationService.credentialOperations?.() ?? []),

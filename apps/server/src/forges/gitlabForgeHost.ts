@@ -1,0 +1,141 @@
+/**
+ * The host's side of GitLab: the bundled plugin's registration, the `glab`
+ * sign-in it may use, and Settings › GitLab. While the GitLab plugin is
+ * switched off nothing here runs `glab` or makes a request, and nothing is
+ * deleted: switching it on again finds the person's login where `glab` keeps
+ * it.
+ */
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
+import type { GitlabConnectionSnapshot } from "@octant/contracts/gitlab-connection";
+import {
+  gitlabRemoteLocation,
+  isRecognisedGitlabHost,
+} from "@octant/domain/gitlab-remote-identity";
+import type { ForgeHost } from "@octant/plugin-api/forge";
+import type { IntegrationSourceRegistration } from "@octant/plugin-api/integration";
+import { createIntegrationHostPort } from "../integration/integrationHostPort";
+import { contributeGitlabForge } from "../plugins/gitlab/gitlabForgeAdapter";
+import { resolveCliExecutableFromPath } from "../serverConfig";
+import type { ForgeAdapterRegistry } from "./forgeAdapterRegistry";
+import type { ForgeCallSignIn } from "./forgeRouter";
+import { GitlabSignIn, GITLAB_VERSION_FLOOR_TEXT } from "./gitlabSignIn";
+import { GlabLogin, GLAB_MIN_VERSION_TEXT } from "./glabLogin";
+
+/** The bundled GitLab plugin's slot in the forge adapter registry. */
+export const GITLAB_FORGE_PLUGIN_ID = "gitlab";
+
+export interface GitlabForgeHost {
+  /** What the forge router asks the host about GitLab. */
+  readonly router: {
+    readonly signedIn: (forge: string) => ReadonlySet<ForgeHost>;
+    readonly readSignIns: (host: string, path: string, signal: AbortSignal) => Promise<void>;
+    readonly signIn: (
+      pluginId: string,
+      host: ForgeHost,
+      path: string,
+      signal: AbortSignal,
+    ) => Promise<ForgeCallSignIn | undefined>;
+  };
+  readonly settings: {
+    snapshot(signal: AbortSignal): Promise<GitlabConnectionSnapshot>;
+    checkAgain(signal: AbortSignal): Promise<GitlabConnectionSnapshot>;
+  };
+  readonly registration: IntegrationSourceRegistration | undefined;
+}
+
+export function createGitlabForgeHost(options: {
+  readonly registry: ForgeAdapterRegistry;
+  readonly isEffective: () => boolean;
+  /** Whether another forge (GitHub, through `gh`) claims a host. */
+  readonly otherForgeClaims: (host: string) => boolean;
+  /** Every Code Project's observed remote URLs. */
+  readonly projectRemotes: (signal: AbortSignal) => Promise<ReadonlyArray<string>>;
+  readonly dataDirectory: string;
+  readonly environment: NodeJS.ProcessEnv;
+  readonly platform: NodeJS.Platform;
+  readonly login?: GlabLogin;
+  readonly fetch?: (input: Request) => Promise<Response>;
+}): GitlabForgeHost {
+  const workFolder = join(options.dataDirectory, "forges", "glab");
+  const packaged =
+    options.environment.OCTANT_PACKAGED_RUNTIME === "1" ||
+    options.environment.ELECTRON_RUN_AS_NODE === "1";
+  const login =
+    options.login ??
+    new GlabLogin({
+      resolveExecutable: () =>
+        resolveCliExecutableFromPath("glab", options.environment.PATH, { trustedOnly: packaged }),
+      workFolder,
+      inherited: options.environment,
+      platform: options.platform,
+    });
+  if (options.login === undefined) mkdirSync(workFolder, { recursive: true, mode: 0o700 });
+  const signIn = new GitlabSignIn({
+    login,
+    otherForgeClaims: options.otherForgeClaims,
+    ...(options.fetch === undefined ? {} : { fetch: options.fetch }),
+  });
+
+  const registration = contributeGitlabForge(
+    createIntegrationHostPort({
+      registerForgeAdapter: options.registry.registrationFor(GITLAB_FORGE_PLUGIN_ID, () => ({
+        installed: true,
+        trusted: true,
+        enabled: options.isEffective(),
+      })),
+      // The plugin reaches GitLab only through each forge call's host port.
+      fetch: async () => {
+        throw new TypeError("GitLab is reached only through a forge call's host port.");
+      },
+    }),
+  );
+
+  const snapshot = async (signal: AbortSignal): Promise<GitlabConnectionSnapshot> => {
+    if (!options.isEffective()) {
+      return {
+        glab: { status: "missing" },
+        minimumGlabVersion: GLAB_MIN_VERSION_TEXT,
+        gitlabVersionFloor: GITLAB_VERSION_FLOOR_TEXT,
+        hosts: [],
+      };
+    }
+    const remotes: Array<{ readonly host: string; readonly path: string }> = [];
+    for (const remote of await options.projectRemotes(signal)) {
+      const location = gitlabRemoteLocation(remote);
+      // GitHub's hosts are GitHub's rows; a recognised GitLab name stays, so
+      // a host two forges claim is shown with its reason.
+      if (location === undefined) continue;
+      if (options.otherForgeClaims(location.host) && !isRecognisedGitlabHost(location.host)) {
+        continue;
+      }
+      remotes.push(location);
+    }
+    return signIn.snapshot(remotes, signal);
+  };
+
+  return {
+    router: {
+      signedIn: (forge) =>
+        forge === "gitlab" && options.isEffective() ? signIn.signedInHosts() : new Set(),
+      readSignIns: async (host, path, signal) => {
+        if (options.isEffective()) await signIn.readSignIn(host, path, signal);
+      },
+      signIn: async (pluginId, host, path, signal) => {
+        // The person's glab login is attached only to the bundled GitLab
+        // plugin's calls, never to another plugin that names the same forge.
+        if (pluginId !== GITLAB_FORGE_PLUGIN_ID) return undefined;
+        if (!options.isEffective()) return { status: "refused", reason: "failed" };
+        return signIn.callSignIn(String(host), path, signal);
+      },
+    },
+    settings: {
+      snapshot,
+      checkAgain: (signal) => {
+        signIn.clear();
+        return snapshot(signal);
+      },
+    },
+    registration,
+  };
+}
