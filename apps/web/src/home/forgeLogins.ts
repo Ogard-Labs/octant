@@ -7,7 +7,10 @@ import type { CodeProjectPullRequestRow, CodeProjectPullRequestView } from "@oct
 export interface ViewerLogins {
   /** Absent while GitHub's pull requests cannot be read here. */
   readonly github: string | undefined;
-  /** Login by GitLab address, from Settings › GitLab's reading. */
+  /**
+   * Login by GitLab address, from the GitLab connection's reading on
+   * Settings › Integrations.
+   */
   readonly gitlabByHost?: ReadonlyMap<string, string>;
   /** Each GitLab Project's address, from the snapshot's connections. */
   readonly gitlabHostByProject?: ReadonlyMap<string, string>;

@@ -245,8 +245,9 @@ export interface CodeProjectPullRequestsProps {
    */
   readonly forges?: ReadonlyArray<CodeProjectPullRequestForge>;
   /**
-   * Settings › GitLab's reading, for the sign-in line of a GitLab address
-   * that holds no sign-in. Read once per visit, never on the list's poll.
+   * The GitLab connection's reading (Settings › Integrations), for the sign-in
+   * line of a GitLab address that holds no sign-in. Read once per visit, never
+   * on the list's poll.
    */
   readonly readGitlabConnection?: () => Promise<GitlabConnectionSnapshot>;
   /** Injectable for tests; defaults to `window.localStorage` when available. */
@@ -569,18 +570,35 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
   // decision, 2026-11-29). A cached check of any listed Project, a failed one
   // included, leaves the list to Refresh and the Project's own cadence.
   // A GitLab-only list needs no GitHub login to ask GitLab.
+  const unchecked =
+    workspace.status === "ready" && !dock
+      ? connectedProjects.filter((project) => {
+          const freshness = projectFreshnessFor(workspace.view, project.projectId);
+          return freshness.status === "empty" && freshness.lastSuccessfulRefreshAt === undefined;
+        })
+      : [];
   const firstVisitDue =
-    !dock &&
     (props.viewerLogin !== undefined || (gitlabShown && githubConnected.length === 0)) &&
-    workspace.status === "ready" &&
     connectedProjects.length > 0 &&
-    connectedProjects.every((project) => {
-      const freshness = projectFreshnessFor(workspace.view, project.projectId);
-      return freshness.status === "empty" && freshness.lastSuccessfulRefreshAt === undefined;
-    });
+    unchecked.length === connectedProjects.length;
+  // GitLab has no background cadence, so a GitLab Project never checked is
+  // read on the first visit even when another Project's check is cached (a
+  // GitHub snapshot survives a restart). Only those Projects are asked, so
+  // GitHub's own rule above is unchanged.
+  const uncheckedGitlab =
+    gitlabShown && unchecked.length < connectedProjects.length
+      ? unchecked.filter((project) => project.forge !== undefined)
+      : [];
   const firstVisitFetch = props.firstVisitFetch ?? windowFirstVisitFetch;
   useEffect(() => {
     if (firstVisitDue && firstVisitFetch.claim()) void runRefresh({ kind: "refresh-all" });
+    else if (uncheckedGitlab.length > 0 && firstVisitFetch.claim()) {
+      void (async () => {
+        for (const project of uncheckedGitlab) {
+          await runRefresh({ kind: "refresh-project", projectId: project.projectId });
+        }
+      })();
+    }
   });
   // A successful refresh elsewhere can leave one host signed out. With
   // more than one host, only a Project's own result can name its host.
@@ -799,7 +817,8 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
     return (
       <PullRequestSignIn
         busy={busy}
-        // Settings › GitLab's own command; glab's usual one until it is read.
+        // The GitLab connection's own command (Settings › Integrations); glab's
+        // usual one until it is read.
         command={
           signedOut === undefined ? `glab auth login --hostname ${host}` : signedOut.signInCommand
         }
@@ -1222,7 +1241,7 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
           {gitlabRefused.map((project) => (
             <p className="pr-page__soft-note" key={String(project.projectId)} role="note">
               {project.projectName}: GitLab did not let Octant read this Project's merge requests.
-              Check Settings › GitLab.
+              Check Settings › Integrations.
             </p>
           ))}
           {dock || staleProjects === 0 ? null : (
@@ -1970,7 +1989,8 @@ const PullRequestRow = memo(function PullRequestRow(props: {
   readonly onSelect: (key: string) => void;
 }) {
   const { row, stack } = props;
-  const stackSentence = stack === undefined ? undefined : `${stackPlaceSentence(stack)}.`;
+  const stackSentence =
+    stack === undefined ? undefined : `${stackPlaceSentence(stack, row.forge)}.`;
   // A draft is said by its glyph, so only a state that needs the person is a pill.
   const attention = row.draft ? undefined : pullRequestAttention(row);
   const sentence = pullRequestStatusSentence(row);

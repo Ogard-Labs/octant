@@ -6,7 +6,10 @@ import type { GitlabConnectionSnapshot } from "@octant/contracts/gitlab-connecti
 export interface GitlabPullRequestReads {
   /** Sent with each pull-request read and refresh, so the host includes GitLab. */
   readonly forges: ReadonlyArray<CodeProjectPullRequestForge>;
-  /** Settings › GitLab's reading: each address's sign-in line and login. */
+  /**
+   * The GitLab connection's reading (Settings › Integrations): each address's
+   * sign-in line and login.
+   */
   readonly readConnection: () => Promise<GitlabConnectionSnapshot>;
 }
 

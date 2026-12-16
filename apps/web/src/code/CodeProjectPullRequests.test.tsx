@@ -2427,6 +2427,7 @@ describe("GitLab merge requests on the Pull requests page", () => {
     } = {},
   ) {
     const cached = options.cached ?? withGitlab();
+    const firstVisitFetch = createFirstVisitFetch();
     const load = vi.fn(async (_query: CodeProjectPullRequestQuery) => cached);
     const refresh = vi.fn(async (_command: CodeProjectPullRequestRefreshCommand) => cached);
     render(
@@ -2437,6 +2438,7 @@ describe("GitLab merge requests on the Pull requests page", () => {
             .mockRejectedValue(new PullRequestControlsUnavailableError()),
           setProjectPullRequestAutoFix: vi.fn(),
         }}
+        firstVisitFetch={firstVisitFetch}
         forges={["gitlab"]}
         load={load}
         refresh={refresh}
@@ -2464,6 +2466,51 @@ describe("GitLab merge requests on the Pull requests page", () => {
     expect(load).toHaveBeenCalledWith({ version: 1, forges: ["gitlab"] });
     await userEvent.click(screen.getByRole("button", { name: "Refresh all" }));
     expect(refresh).toHaveBeenCalledWith({ kind: "refresh-all", forges: ["gitlab"] });
+  });
+
+  it("the first visit reads a GitLab Project never checked, and leaves GitHub's cached check alone", async () => {
+    const { refresh } = renderGitlab({
+      cached: withGitlab({
+        rows: view().rows,
+        projectFreshness: [
+          {
+            projectId: projectA,
+            freshness: { status: "fresh", lastSuccessfulRefreshAt: generatedAt },
+          },
+          { projectId: projectB, freshness: { status: "empty" } },
+        ],
+      }),
+    });
+    await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+    expect(refresh).toHaveBeenCalledWith({
+      kind: "refresh-project",
+      projectId: projectB,
+      forges: ["gitlab"],
+    });
+    // The answer is still unchecked here, and the visit does not ask twice.
+    await screen.findByRole("button", { name: "Refresh all" });
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("a GitLab Project GitLab refused points to its connection on Settings › Integrations", async () => {
+    const { refresh } = renderGitlab({
+      cached: withGitlab({
+        projectFreshness: [
+          {
+            projectId: projectA,
+            freshness: { status: "fresh", lastSuccessfulRefreshAt: generatedAt },
+          },
+          { projectId: projectB, freshness: { status: "stale", staleReason: "disconnected" } },
+        ],
+      }),
+    });
+    expect(
+      await screen.findByText(
+        "Platform app: GitLab did not let Octant read this Project's merge requests. Check Settings › Integrations.",
+      ),
+    ).toBeVisible();
+    // A refused Project has been checked, so the first visit does not ask again.
+    expect(refresh).not.toHaveBeenCalled();
   });
 
   it("offers no Babysit on a GitLab merge request", async () => {
