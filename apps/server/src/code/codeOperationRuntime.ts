@@ -11,6 +11,10 @@ import { sanitizeLoopNoticeToolName, type StalledTurnScope } from "../providers/
 import type { OctantInstructionsBlock } from "../octantInstructions/octantInstructionsStore";
 import type { DesignSystemTurnContext } from "../designSystems/designSystemContext";
 import type { RestartCutOffNotes } from "../providers/restartCutOffTasks";
+import type {
+  CodeCutOffOperationSettlement,
+  CodeOperationOwnership,
+} from "./codeOperationObservation";
 import type { RuntimeApprovalRecovery } from "../providers/runtimeApprovalRecovery";
 import { withHandoverSummary } from "../agentRun/conversationHandoff";
 import { projectExtraFolderRoots, validateQuestionnaireAnswer } from "@octant/domain";
@@ -476,6 +480,14 @@ export interface CodeTrackerToolInput {
 }
 
 export interface CodeOperationRuntimeOptions {
+  /**
+   * Whether a host caller owns an operation, so the restart sweep leaves an
+   * owned one to its owner. A throw reads as `owned`.
+   */
+  readonly operationOwnership?: (input: {
+    readonly threadId: string;
+    readonly operationId: string;
+  }) => CodeOperationOwnership;
   readonly projectHooksBeforeCommit?: CodeOperationServiceOptions["projectHooksBeforeCommit"];
   readonly onProjectHookTurnSettled?: (input: {
     readonly windowId: WindowId;
@@ -1638,6 +1650,19 @@ export interface CodeOperationRuntime {
    * instead of waiting for a person who can no longer answer it.
    */
   settleCutOffTurns?(threadId: string): void;
+  /**
+   * Settles one operation a host restart cut off, by its id alone, for the
+   * host caller that owns it. Every other operation on the thread, and its
+   * open asks, are left as they are. Repeatable: a second call appends nothing.
+   */
+  settleCutOffOperation?(
+    threadId: string,
+    operationId: string,
+  ): Promise<CodeCutOffOperationSettlement>;
+  /** The operation is running or being prepared in this process. */
+  operationLive?(operationId: string): boolean;
+  /** The thread has a provider turn running or being prepared in this process. */
+  turnUnderWay?(threadId: string): boolean;
   /**
    * Looks once, as `scopeId`, at the remote of every thread holding a push or
    * pull request step whose outcome a restart left unknown, and settles each

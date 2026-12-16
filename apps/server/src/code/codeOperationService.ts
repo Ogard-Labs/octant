@@ -1597,6 +1597,22 @@ export interface CodeOperationExecuteOptions {
    * wakes, or benchmarks). Host-only: the wire command cannot carry it.
    */
   readonly coordinatorHostTurn?: true;
+  /**
+   * The synchronous final check of a claimed start, read after the Stop check
+   * at its result append: false refuses the start, so nothing is dispatched.
+   * Host-only: the wire command cannot carry it.
+   */
+  readonly acceptanceCurrent?: () => boolean;
+  /**
+   * Called by the runtime before it throws its spend refusal, so the caller
+   * journals the refusal first. Host-only: the wire command cannot carry it.
+   */
+  readonly recordSpendRefusal?: () => void;
+  /**
+   * Called when the resolved extensions are no longer effective at
+   * preparation. Host-only: the wire command cannot carry it.
+   */
+  readonly recordAuthorityRefusal?: () => void;
 }
 
 /**
