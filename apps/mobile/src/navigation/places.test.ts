@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   MOBILE_PLACES,
+  phoneTabs,
   placeFor,
   screenHidesNew,
   shippedMobilePlaces,
@@ -9,18 +10,16 @@ import {
 
 describe("the phone's places", () => {
   it("opens on Threads, then Inbox, Pull requests and Settings, while Bots stays hidden until its work lands", () => {
-    expect(shippedMobilePlaces().map((place) => place.id)).toEqual([
-      "threads",
-      "inbox",
-      "prs",
-      "settings",
-    ]);
+    expect(phoneTabs().map((place) => place.id)).toEqual(["threads", "inbox", "prs", "settings"]);
+    expect(shippedMobilePlaces().map((place) => place.id)).not.toContain("bots");
     expect(MOBILE_PLACES.map((place) => place.id)).toEqual([
       "threads",
       "bots",
       "inbox",
       "prs",
       "settings",
+      "activity",
+      "todos",
     ]);
   });
 

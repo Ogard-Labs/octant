@@ -1,3 +1,4 @@
+import type { MobileInboxRow } from "@octant/client-runtime";
 import {
   TODO_TITLE_MAX_CHARACTERS,
   decodeTodoCommand,
@@ -37,6 +38,27 @@ export function mobileTodoSections(todos: ReadonlyArray<Todo>): MobileTodoSectio
     open: todos.filter((todo) => todo.state === "open"),
     done: todos.filter((todo) => todo.state === "done"),
   };
+}
+
+/** A list host can name another computer's Project or thread. Match the
+ * computer on each link, never the list's address or the saved Project name. */
+export function projectTodos(
+  todos: ReadonlyArray<Todo>,
+  projects: ReadonlyArray<{ readonly hostId: string; readonly projectId: string }>,
+  rows: ReadonlyArray<MobileInboxRow>,
+) {
+  const projectIds = new Set(projects.map((p) => JSON.stringify([p.hostId, p.projectId])));
+  const rowKey = (r: Pick<MobileInboxRow, "hostId" | "mode" | "threadId">) =>
+    JSON.stringify([r.hostId, r.mode, r.threadId]);
+  const byThread = new Map(rows.map((row) => [rowKey(row), row]));
+  return todos.flatMap((todo) => {
+    if (todo.state !== "open") return [];
+    const thread = todo.threads.findLast((link) => byThread.has(rowKey(link)));
+    const row = thread && byThread.get(rowKey(thread));
+    if (!row && !todo.projects.some((p) => projectIds.has(JSON.stringify([p.hostId, p.projectId]))))
+      return [];
+    return [{ todo, row }];
+  });
 }
 
 export function mobileTodoDetail(

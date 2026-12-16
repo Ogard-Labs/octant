@@ -60,6 +60,7 @@ describe("Since you were away", () => {
     phone.read([ask, old, row("chat", { mode: "chat", lastSequence: 2 })]);
     phone.read([row("same", { hostId: "laptop", lastSequence: 6 })], "laptop");
     expect(phone.items()).toEqual([]);
+    expect(phone.recap().briefing.compared.size).toBe(0);
     phone.read([ask, old, row("now", { lastSequence: 81 })]);
     expect(phone.items()).toEqual([]);
     act(() => phone.recap().beginVisit());
@@ -101,6 +102,8 @@ describe("Since you were away", () => {
     act(() => phone.recap().dismiss());
     phone.read(rows);
     expect(phone.items()).toEqual([]);
+    expect([...phone.recap().briefing.compared]).toEqual(["studio", "laptop"]);
+    expect(phone.recap().briefing.items.map(({ row }) => row.threadId)).toEqual(["chat", "same"]);
     phone.close();
   });
 

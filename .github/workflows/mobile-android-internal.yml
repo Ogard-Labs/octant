@@ -48,18 +48,7 @@ jobs:
           eas-version: 24.7.0
           packager: bun
           token: ${{ secrets.EXPO_TOKEN }}
-      # Push on Android needs the Firebase project's file, an EAS file variable
-      # named GOOGLE_SERVICES_JSON. A build without it installs fine and then
-      # reports push unavailable, so the run says which it is. The logs are
-      # public: only whether the variable exists is printed, never its path.
-      - name: Report whether the Firebase file is present
-        working-directory: apps/mobile
-        run: |
-          if eas env:exec production 'test -n "$GOOGLE_SERVICES_JSON"' --non-interactive >/dev/null 2>&1; then
-            echo "Firebase config: present"
-          else
-            echo "Firebase config: absent (this APK will report push unavailable)"
-          fi
+      # Only the EAS builder can validate the Firebase secret file in app.config.ts.
       # Anyone holding an internal build's page or APK link can install it,
       # and this repository's workflow logs are public. EAS's own output stays
       # on the runner; the log shows it only with every link and build id

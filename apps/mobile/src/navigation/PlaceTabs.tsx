@@ -4,11 +4,12 @@ import { Icon } from "../ui/Icon";
 import { radii, useTheme } from "../../design-system";
 import { MOBILE_COPY } from "../copy";
 import type { PlaceTabsProps } from "./PlaceTabs.types";
-import { shippedMobilePlaces } from "./places";
+import { phoneTabs, shippedMobilePlaces } from "./places";
 
 /** The development mock's stand-in for the system bar: a layout check, not a fidelity one. */
 export function PlaceTabs(props: PlaceTabsProps) {
   const { colors } = useTheme();
+  const tabs = phoneTabs(props.phone);
   const styles = useMemo(
     () =>
       StyleSheet.create({
@@ -68,15 +69,19 @@ export function PlaceTabs(props: PlaceTabsProps) {
       ))}
       <View style={styles.dock}>
         <View accessibilityRole="tablist" style={styles.bar} testID="mobile-tab-bar">
-          {shippedMobilePlaces().map((place) => {
-            const active = place.id === props.active;
+          {tabs.map((place) => {
+            const active =
+              place.id === "more"
+                ? !tabs.some((entry) => entry.id === props.active)
+                : place.id === props.active;
             return (
               <Pressable
                 accessibilityLabel={place.label}
                 accessibilityRole="tab"
+                aria-selected={active}
                 accessibilityState={{ selected: active }}
                 key={place.id}
-                onPress={() => props.onSelect(place.id)}
+                onPress={() => (place.id === "more" ? props.onMore?.() : props.onSelect(place.id))}
                 style={styles.tab}
                 testID={`mobile-tab-${place.id}`}
               >

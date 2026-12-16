@@ -116,6 +116,44 @@ describe("mobile notification settings", () => {
     expect(render(false)).not.toContain("Turn on for this computer");
   });
 
+  it("still offers the first Android permission prompt when notifications start disabled", async () => {
+    const hostId = "11111111-1111-4111-8111-111111111111";
+    const request = vi.fn(async () => "denied" as const);
+    const container = document.createElement("div");
+    const root = createRoot(container);
+    roots.push(root);
+    await act(async () => {
+      root.render(
+        createElement(ThemeProvider, {
+          preference: "light",
+          children: createElement(PushNotificationsPanel, {
+            healthRefreshKey: "first",
+            transport: {
+              hostId,
+              authenticatedFetch: async () => Response.json({ status: "available" }),
+            },
+            permission: {
+              ...createUnavailableNotificationPermissionPort("android"),
+              available: true,
+              getStatus: async () => "denied" as const,
+              request,
+            },
+            hostLabel: "Studio Mac",
+            book: createPushRegistrationBook(emptyStorage()),
+            liveStatusPreferences: createLiveStatusPreferencesStore(memoryStorage()),
+            resolveDeviceId: async () => "22222222-2222-4222-8222-222222222222",
+          }),
+        }),
+      );
+    });
+    expect(request).not.toHaveBeenCalled();
+    await act(async () => {
+      container.querySelector<HTMLElement>('[data-testid="mobile-push-enable"]')?.click();
+    });
+    expect(request).toHaveBeenCalledOnce();
+    expect(container.textContent).toContain("this phone's settings");
+  });
+
   it("shows Apple's refusal in plain words when a test notification fails", async () => {
     const hostId = "11111111-1111-4111-8111-111111111111";
     const book = createPushRegistrationBook(memoryStorage());
@@ -125,11 +163,13 @@ describe("mobile notification settings", () => {
       tokenDigest: "a",
     });
     const asked: string[] = [];
+    let removed = false;
     const transport: MobileRemoteTransport = {
       hostId,
       authenticatedFetch: async ({ method, path }) => {
         asked.push(`${method} ${path}`);
         if (path === "/api/remote/auth/push-token/test") {
+          if (removed) return Response.json({ outcome: "destination-gone" });
           return Response.json({ outcome: "failed", failureCategory: "apns-wrong-environment" });
         }
         return Response.json({ status: "available", platforms: { ios: true, android: true } });
@@ -144,8 +184,13 @@ describe("mobile notification settings", () => {
         createElement(ThemeProvider, {
           preference: "light",
           children: createElement(PushNotificationsPanel, {
+            healthRefreshKey: "first",
             transport,
-            permission: { ...createUnavailableNotificationPermissionPort("ios"), available: true },
+            permission: {
+              ...createUnavailableNotificationPermissionPort("ios"),
+              available: true,
+              getStatus: async () => "granted" as const,
+            },
             hostLabel: "Studio Mac",
             book,
             liveStatusPreferences: createLiveStatusPreferencesStore(memoryStorage()),
@@ -161,6 +206,16 @@ describe("mobile notification settings", () => {
     });
     expect(asked).toContain("POST /api/remote/auth/push-token/test");
     expect(container.textContent).toContain("turn Development build off");
+    expect(container.querySelector('[data-testid="mobile-push-kind-approval"]')).toBeNull();
+    await act(async () => {
+      container.querySelector<HTMLElement>('[data-testid="mobile-push-settings"]')?.click();
+    });
+    expect(container.querySelector('[data-testid="mobile-push-kind-approval"]')).toBeTruthy();
+    removed = true;
+    await act(async () => (button as HTMLElement).click());
+    expect(container.querySelector('[data-testid="mobile-push-enable"]')).toBeTruthy();
+    expect(container.querySelector('[data-testid="mobile-push-test"]')).toBeNull();
+    expect(container.textContent).not.toContain("Notifications are on");
     container.remove();
   });
 
@@ -201,6 +256,61 @@ describe("mobile notification settings", () => {
       "Notifications are on for Studio Mac.",
     );
     container.remove();
+  });
+
+  it("rechecks blocked or removed registrations without requesting permission or saying alerts are on", async () => {
+    const hostId = "11111111-1111-4111-8111-111111111111";
+    const deviceId = "22222222-2222-4222-8222-222222222222";
+    const book = createPushRegistrationBook(memoryStorage());
+    await book.record({ hostId, deviceId, tokenDigest: "a" });
+    const permission = {
+      ...createUnavailableNotificationPermissionPort("ios"),
+      available: true,
+      request: vi.fn(),
+      getStatus: vi
+        .fn(async (): Promise<"granted" | "denied"> => "granted")
+        .mockResolvedValueOnce("granted")
+        .mockResolvedValueOnce("denied"),
+    };
+    const transport = {
+      hostId,
+      authenticatedFetch: vi
+        .fn(async () => Response.json({ status: "available", viewProfiles: null }))
+        .mockResolvedValueOnce(Response.json({ status: "unavailable", reason: "off" }))
+        .mockResolvedValueOnce(Response.json({ status: "available" })),
+    };
+    const container = document.createElement("div");
+    const root = createRoot(container);
+    roots.push(root);
+    const liveStatusPreferences = createLiveStatusPreferencesStore(memoryStorage());
+    const show = (refreshKey: string) =>
+      act(async () => {
+        root.render(
+          createElement(ThemeProvider, {
+            preference: "dark",
+            children: createElement(PushNotificationsPanel, {
+              healthRefreshKey: refreshKey,
+              transport,
+              permission,
+              hostLabel: "Studio Mac",
+              book,
+              liveStatusPreferences,
+              resolveDeviceId: async () => deviceId,
+            }),
+          }),
+        );
+      });
+    await show("first");
+    expect(container.textContent).toContain("Turn on Phone notifications");
+    expect(container.textContent).not.toContain("Notifications are on");
+    expect(container.querySelector('[data-testid="mobile-push-test"]')).toBeNull();
+    await show("again");
+    expect(container.textContent).toContain("this phone's settings");
+    expect(container.textContent).not.toContain("Notifications are on");
+    await show("removed");
+    expect(container.querySelector('[data-testid="mobile-push-enable"]')).toBeTruthy();
+    expect(container.textContent).not.toContain("Notifications are on");
+    expect(permission.request).not.toHaveBeenCalled();
   });
 
   it("says once that notifications are on after turning them on", async () => {

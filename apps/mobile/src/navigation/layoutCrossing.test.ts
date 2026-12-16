@@ -33,6 +33,17 @@ describe("crossing the column width", () => {
     expect(phoneFromPad(wide).routes).toEqual([{ name: "threadsRoot" }, ...pages]);
   });
 
+  it("keeps a selected Activity view under its decision when the tab becomes a page and back", () => {
+    const rootParams = { viewId: "work" };
+    const thread = { name: "thread", params: { row, review: { items: [row], position: 0 } } };
+    const wide = padFromPhone({ place: "activity", rootParams, pages: [thread] });
+    expect(wide.pages).toEqual([{ name: "activity", params: rootParams }, thread]);
+    expect(phoneFromPad(wide, ["activity", "threads"])).toEqual({
+      place: "activity",
+      routes: [{ name: "activityRoot", params: rootParams }, thread],
+    });
+  });
+
   it("puts a pull request opened from the Pull requests list on the stage", () => {
     expect(
       padFromPhone({
