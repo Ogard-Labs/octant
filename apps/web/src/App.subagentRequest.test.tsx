@@ -2,7 +2,10 @@ import type { AgentRunClient } from "@octant/client-runtime/agent-run-client";
 import type { CodeClient } from "@octant/client-runtime/code-client";
 import { decodeAgentRunId } from "@octant/contracts/agent-run";
 import { decodeCodeThreadId } from "@octant/contracts/code";
-import { decodePendingRequest, type PendingRequest } from "@octant/contracts/pending-requests";
+import {
+  decodeThreadPendingRequest,
+  type ThreadPendingRequest,
+} from "@octant/contracts/pending-requests";
 import { decodeWorkThread } from "@octant/contracts/work-threads";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -40,8 +43,8 @@ function childRequest(input: {
   readonly threadId: string;
   readonly threadTitle: string;
   readonly projectId: string;
-}): PendingRequest {
-  return decodePendingRequest({
+}): ThreadPendingRequest {
+  return decodeThreadPendingRequest({
     mode: input.mode,
     kind: "child-approval",
     projectId: input.projectId,
@@ -54,12 +57,14 @@ function childRequest(input: {
 }
 
 /** The host's pending-requests route, which the shell reads through its own client. */
-function hostListsPendingRequests(...requests: ReadonlyArray<PendingRequest>): void {
+function hostListsPendingRequests(...requests: ReadonlyArray<ThreadPendingRequest>): void {
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: RequestInfo | URL) => {
       const url = typeof input === "string" ? input : input.toString();
-      if (!url.endsWith("/api/pending-requests")) throw new Error(`unexpected fetch ${url}`);
+      // The client sends a `reads` word, so match the path and not the whole URL.
+      if (new URL(url, "http://host.test").pathname !== "/api/pending-requests")
+        throw new Error(`unexpected fetch ${url}`);
       return new Response(JSON.stringify({ requests, truncated: false }), {
         status: 200,
         headers: { "content-type": "application/json" },

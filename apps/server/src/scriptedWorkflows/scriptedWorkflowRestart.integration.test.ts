@@ -1,7 +1,10 @@
 import { afterEach, describe, expect, it } from "vitest";
 import type { UtcTimestamp } from "@octant/contracts";
 import type { ScriptedWorkflowRunEvent } from "@octant/contracts/scripted-workflows";
-import type { ScriptedWorkflowFoldedClaim } from "@octant/domain/scripted-workflow-policy";
+import {
+  scriptedWorkflowThreadRef,
+  type ScriptedWorkflowFoldedClaim,
+} from "@octant/domain/scripted-workflow-policy";
 import {
   DIGEST,
   Gate,
@@ -11,12 +14,20 @@ import {
   type FakeTurn,
   type ScriptedTestScript,
 } from "./scriptedTestScript.test-support";
+import { scriptedWorkflowChildRunId } from "./scriptedWorkflowChildRun";
+import { scriptedWorkflowThreadLinkId } from "./scriptedWorkflowEventStore";
 
 const SECOND = 1_000;
 const MINUTE = 60 * SECOND;
 const HOUR = 60 * MINUTE;
 const RETRY_DELAY = 30 * SECOND;
 const BRIEF = { brief: "Do the thing." };
+const SIGNAL_WAIT = { signal: true, timeout: "10 minutes" };
+const QUESTION = {
+  title: "Open a pull request?",
+  choices: ["Open", "Hold"],
+  timeout: "10 minutes",
+};
 
 const harnesses: ScriptedTestHarness[] = [];
 afterEach(() => {
@@ -102,6 +113,39 @@ async function runningAgent(h: ScriptedTestHarness, options: Record<string, unkn
   return { ...started, requestId: turn.requestId };
 }
 
+/** A run whose agent step finished and whose thread wait on that thread is open, due in 10 minutes. */
+async function openThreadWait(h: ScriptedTestHarness) {
+  const { runId, script } = await startRun(h);
+  h.receiver.plan({ endsWith: { kind: "completed" } });
+  script.agent("triage", BRIEF);
+  await h.settle(runId);
+  const threadId = h.store.projection.link(
+    scriptedWorkflowThreadLinkId(runId, 1, 1),
+  )?.workflowLinkedThreadId;
+  if (threadId === undefined) throw new Error("the agent step has no thread");
+  const replay = h.script(runId);
+  replay.agent("triage", BRIEF);
+  replay.wait("watch", {
+    thread: scriptedWorkflowThreadRef(runId, 1, 1),
+    until: "turn-finished",
+    timeout: "10 minutes",
+  });
+  await h.settle(runId);
+  return { runId, threadId };
+}
+
+/** A run that has called `w.start`, with the host switched off so nothing claims the child yet. */
+async function startedChild(h: ScriptedTestHarness, options: { readonly claimed: boolean }) {
+  const parentDef = h.enable("parent", "auto");
+  h.enable("kid", "auto");
+  const runId = await h.start(parentDef, "start-parent");
+  h.script(runId).start("run-kid", "kid", { x: 1 });
+  // Switched off in the same tick the step is journaled, before its claim runs.
+  if (!options.claimed) h.policy.on = false;
+  await h.driver.idle();
+  return { runId, childId: scriptedWorkflowChildRunId(runId, 1, 1) };
+}
+
 /** A host crash and restart, then host start's recovery. */
 async function crashAndRecover(h: ScriptedTestHarness): Promise<void> {
   h.restart();
@@ -182,6 +226,8 @@ interface Ctx {
   readonly runId: string;
   readonly otherRunId?: string;
   readonly requestId?: string;
+  /** The Work thread a thread wait watches. */
+  readonly threadId?: string;
   /** The run's journal when the host crashed, for rows that must append nothing. */
   readonly names?: ReadonlyArray<string>;
 }
@@ -456,6 +502,238 @@ const ROWS: ReadonlyArray<RestartRow> = [
     },
   },
   {
+    state: "has an open question that is not due",
+    action: "listing it again with a timer just past its deadline",
+    drive: async (h) => {
+      const { runId, script } = await startRun(h);
+      script.ask("ship", QUESTION);
+      await h.driver.idle();
+      return { runId, names: h.names(runId) };
+    },
+    expectRecovered: async (h, ctx) => {
+      expect(h.names(ctx.runId)).toEqual(ctx.names);
+      expect(await h.driver.recover(ctx.runId)).toMatchObject({
+        waiting: ["timer"],
+        wakeAt: stamp(10 * MINUTE + 1),
+      });
+    },
+  },
+  {
+    state: "has an open question with no deadline",
+    action: "leaving it for the person's answer",
+    drive: async (h) => {
+      const { runId, script } = await startRun(h);
+      script.ask("ship", { title: "Ship it?", choices: ["Open"] });
+      await h.driver.idle();
+      return { runId, names: h.names(runId) };
+    },
+    expectRecovered: async (h, ctx) => {
+      expect(h.names(ctx.runId)).toEqual(ctx.names);
+      expect(await h.driver.recover(ctx.runId)).toMatchObject({ waiting: ["answer"] });
+    },
+  },
+  {
+    state: "has an open question past its deadline",
+    action: "settling it timed out by the deadline and starting an activation",
+    drive: async (h) => {
+      const { runId, script } = await startRun(h);
+      script.ask("ship", QUESTION);
+      await h.driver.idle();
+      return { runId };
+    },
+    recover: async (h) => {
+      h.restart();
+      h.clock.advance(10 * MINUTE + 1);
+      await h.driver.recoverAll();
+      await h.driver.idle();
+    },
+    expectRecovered: (h, ctx) => {
+      expect(h.names(ctx.runId).at(-1)).toBe("step-settled");
+      expect(eventsNamed(h, ctx.runId, "step-settled")).toHaveLength(1);
+      expect(eventsNamed(h, ctx.runId, "step-settled")[0]?.payload).toMatchObject({
+        outcome: "timed-out",
+        closedBy: "deadline",
+      });
+      expect(h.run(ctx.runId).pause).toBeUndefined();
+      expect(h.host.activations.current(ctx.runId)).toBeDefined();
+    },
+  },
+  {
+    state: "has a question answered at its deadline",
+    action: "continuing from the answer, as the first recovery did",
+    drive: async (h) => {
+      const { runId, script } = await startRun(h);
+      script.ask("ship", QUESTION);
+      await h.driver.idle();
+      h.clock.advance(10 * MINUTE);
+      const requestId = `scripted-workflow-question:${runId}:1:1`;
+      expect(
+        h.driver.command({
+          kind: "answer",
+          runId,
+          requestId,
+          attempt: 1,
+          choice: "Open",
+          commandId: "answer-1",
+          principal: { kind: "local-user" },
+        }).status,
+      ).toBe("done");
+      await h.driver.idle();
+      return { runId };
+    },
+    expectRecovered: (h, ctx) => {
+      expect(eventsNamed(h, ctx.runId, "step-settled")).toHaveLength(1);
+      expect(eventsNamed(h, ctx.runId, "step-settled")[0]?.payload).toMatchObject({
+        outcome: "done",
+        closedBy: "answer",
+      });
+      expect(h.host.activations.current(ctx.runId)).toBeDefined();
+    },
+  },
+  {
+    state: "has an open signal wait that is not due",
+    action: "arming its timer just past its deadline and leaving it to a signal",
+    drive: async (h) => {
+      const { runId, script } = await startRun(h);
+      script.wait("go", SIGNAL_WAIT);
+      await h.driver.idle();
+      return { runId, names: h.names(runId) };
+    },
+    expectRecovered: async (h, ctx) => {
+      expect(h.names(ctx.runId)).toEqual(ctx.names);
+      expect(await h.driver.recover(ctx.runId)).toMatchObject({
+        waiting: ["timer"],
+        wakeAt: stamp(10 * MINUTE + 1),
+      });
+    },
+  },
+  {
+    state: "has an open signal wait with no deadline",
+    action: "leaving it for a signal",
+    drive: async (h) => {
+      const { runId, script } = await startRun(h);
+      script.wait("go", { signal: true });
+      await h.driver.idle();
+      return { runId, names: h.names(runId) };
+    },
+    expectRecovered: async (h, ctx) => {
+      expect(h.names(ctx.runId)).toEqual(ctx.names);
+      expect(await h.driver.recover(ctx.runId)).toMatchObject({ waiting: ["signal"] });
+    },
+  },
+  {
+    state: "has an open signal wait past its deadline",
+    action: "settling it timed out and starting an activation",
+    drive: async (h) => {
+      const { runId, script } = await startRun(h);
+      script.wait("go", SIGNAL_WAIT);
+      await h.driver.idle();
+      return { runId };
+    },
+    recover: async (h) => {
+      h.restart();
+      h.clock.advance(10 * MINUTE + 1);
+      await h.driver.recoverAll();
+      await h.driver.idle();
+    },
+    expectRecovered: (h, ctx) => {
+      expect(eventsNamed(h, ctx.runId, "step-settled")).toHaveLength(1);
+      expect(eventsNamed(h, ctx.runId, "step-settled")[0]?.payload).toMatchObject({
+        outcome: "timed-out",
+      });
+      expect(h.run(ctx.runId).pause).toBeUndefined();
+      expect(h.host.activations.current(ctx.runId)).toBeDefined();
+    },
+  },
+  {
+    state: "has a signal delivered at its wait's deadline",
+    action: "continuing from the signal, as the first recovery did",
+    drive: async (h) => {
+      const { runId, script } = await startRun(h);
+      script.wait("go", SIGNAL_WAIT);
+      await h.driver.idle();
+      h.clock.advance(10 * MINUTE);
+      expect(
+        h.driver.signal({
+          runId,
+          waitId: "1:1",
+          signalId: "sig-1",
+          value: { go: true },
+          principal: { kind: "local-user" },
+        }).status,
+      ).toBe("done");
+      await h.driver.idle();
+      return { runId };
+    },
+    expectRecovered: (h, ctx) => {
+      expect(eventsNamed(h, ctx.runId, "step-settled")).toHaveLength(1);
+      expect(eventsNamed(h, ctx.runId, "step-settled")[0]?.payload).toMatchObject({
+        outcome: "done",
+        signal: { signalId: "sig-1", waitId: "1:1" },
+      });
+      expect(h.host.activations.current(ctx.runId)).toBeDefined();
+    },
+  },
+  {
+    state: "has an open thread wait that is not due",
+    action: "reading the thread again and watching it with a timer just past its deadline",
+    drive: async (h) => {
+      const { runId } = await openThreadWait(h);
+      return { runId, names: h.names(runId) };
+    },
+    expectRecovered: async (h, ctx) => {
+      expect(h.names(ctx.runId)).toEqual(ctx.names);
+      expect(await h.driver.recover(ctx.runId)).toMatchObject({
+        waiting: ["thread", "timer"],
+        wakeAt: stamp(10 * MINUTE + 1),
+      });
+    },
+  },
+  {
+    state: "has an open thread wait whose thread finished a turn while the host was down",
+    action: "settling it done at the finish's own time",
+    drive: async (h) => {
+      const { runId, threadId } = await openThreadWait(h);
+      return { runId, threadId };
+    },
+    recover: async (h, ctx) => {
+      h.restart();
+      h.clock.advance(5 * MINUTE);
+      h.receiver.threadFacts.set(String(ctx.threadId), {
+        kind: "present",
+        done: false,
+        latestCompletedTurn: { turnId: "turn-while-down", completedAt: stamp(3 * MINUTE) },
+      });
+      await h.driver.recoverAll();
+      await h.driver.idle();
+    },
+    expectRecovered: (h, ctx) => {
+      expect(
+        eventsNamed(h, ctx.runId, "step-settled").find((event) => event.payload.seq === 2)?.payload,
+      ).toMatchObject({ outcome: "done", finishedAt: stamp(3 * MINUTE) });
+    },
+  },
+  {
+    state: "has an open thread wait past its deadline and a thread that never finished",
+    action: "settling it timed out",
+    drive: async (h) => {
+      const { runId } = await openThreadWait(h);
+      return { runId };
+    },
+    recover: async (h) => {
+      h.restart();
+      h.clock.advance(10 * MINUTE + 1);
+      await h.driver.recoverAll();
+      await h.driver.idle();
+    },
+    expectRecovered: (h, ctx) => {
+      expect(
+        eventsNamed(h, ctx.runId, "step-settled").find((event) => event.payload.seq === 2)?.payload,
+      ).toMatchObject({ outcome: "timed-out" });
+      expect(h.run(ctx.runId).pause).toBeUndefined();
+    },
+  },
+  {
     state: "has a sleep that is due",
     action: "settling it done with null and starting an activation",
     drive: async (h) => {
@@ -478,6 +756,46 @@ const ROWS: ReadonlyArray<RestartRow> = [
         value: null,
       });
       expect(h.host.activations.current(ctx.runId)).toBeDefined();
+    },
+  },
+  {
+    state: "has a start step requested and no claim",
+    action: "claiming the child with its start and admission in one transaction",
+    drive: async (h) => {
+      const { runId, childId } = await startedChild(h, { claimed: false });
+      expect(h.names(runId).at(-1)).toBe("step-requested");
+      return { runId, otherRunId: childId };
+    },
+    recover: async (h) => {
+      h.restart();
+      h.policy.on = true;
+      await h.driver.recoverAll();
+      await h.driver.idle();
+    },
+    expectRecovered: (h, ctx) => {
+      const claims = claimsOf(h, ctx.runId);
+      expect(claims.map((claim) => [claim.slot, claim.claim])).toEqual([["first", 1]]);
+      expect(claims[0]?.identity).toEqual({ mode: "child", childRunId: ctx.otherRunId });
+      expect(h.names(ctx.otherRunId ?? "").slice(0, 2)).toEqual(["run-started", "run-admitted"]);
+      expect(h.host.activations.current(ctx.otherRunId ?? "")).toBeDefined();
+      expect(h.receiver.sends).toHaveLength(0);
+    },
+  },
+  {
+    state: "has a start step whose child was claimed",
+    action: "driving that child and never claiming another",
+    drive: async (h) => {
+      const { runId, childId } = await startedChild(h, { claimed: true });
+      expect(h.names(runId).at(-1)).toBe("launch-claimed");
+      return { runId, otherRunId: childId };
+    },
+    expectRecovered: async (h, ctx) => {
+      const claims = claimsOf(h, ctx.runId);
+      expect(claims).toHaveLength(1);
+      expect(claims[0]?.identity).toEqual({ mode: "child", childRunId: ctx.otherRunId });
+      expect(h.store.projection.runIds()).toHaveLength(2);
+      expect(h.host.activations.current(ctx.otherRunId ?? "")).toBeDefined();
+      expect(await h.driver.recover(ctx.runId)).toMatchObject({ waiting: ["child"] });
     },
   },
   {

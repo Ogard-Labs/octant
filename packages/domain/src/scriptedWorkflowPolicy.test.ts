@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import type { UtcTimestamp } from "@octant/contracts";
+import type {
+  AutomationOpaqueReference,
+  AutomationThreadId,
+  ProjectId,
+  UtcTimestamp,
+} from "@octant/contracts";
 import {
   SCRIPTED_WORKFLOW_EVENT_NAMES,
   SCRIPTED_WORKFLOW_FENCE_CAUSES,
@@ -13,6 +18,7 @@ import {
   SCRIPTED_WORKFLOW_RECEIVER_ANSWERS,
   SCRIPTED_WORKFLOW_REFUSAL_ACTIONS,
   canonicalizeScriptedWorkflowJson,
+  answerScriptedWorkflowCall,
   checkScriptedWorkflowNewCall,
   classifyScriptedWorkflowClaim,
   compareScriptedWorkflowLevels,
@@ -21,19 +27,26 @@ import {
   isScriptedWorkflowRefIssued,
   isScriptedWorkflowRevoked,
   judgeScriptedWorkflowIdle,
+  judgeScriptedWorkflowThreadWait,
   lowerScriptedWorkflowLevel,
   readScriptedWorkflowDuration,
   scriptedWorkflowCommandsAdmitted,
   scriptedWorkflowLimitOfPause,
   scriptedWorkflowPauseButtons,
   scriptedWorkflowPredecessorHolds,
+  scriptedWorkflowRecordedResult,
   scriptedWorkflowRefusalReason,
+  scriptedWorkflowWaitId,
   scriptedWorkflowTurnEndOutcome,
   readScriptedWorkflowThreadRef,
   settleScriptedWorkflowAgentStep,
   type ScriptedWorkflowAgentSettlementInput,
   type ScriptedWorkflowFoldedRun,
 } from "./scriptedWorkflowPolicy";
+import {
+  evaluateThreadFinishWait,
+  type ThreadFinishTargetFacts,
+} from "./automationThreadFinishPolicy";
 
 const RUN_ID = "0b6f3a52-5d0e-4c8e-9d5e-1f2a3b4c5d6e";
 const PROJECT_ID = "1c7a4b63-6e1f-4d9f-8e6f-2a3b4c5d6e7f";
@@ -640,6 +653,313 @@ describe("scripted workflow policy", () => {
       expect(isScriptedWorkflowRefIssued(run, ref), token).toBe(false);
     }
   });
+
+  describe("questions, waits and child runs", () => {
+    const stepOf = (
+      kind: "ask" | "wait" | "start",
+      form: "call" | "try",
+      extra: Record<string, unknown> = {},
+    ) =>
+      [
+        "step-requested",
+        {
+          seq: 1,
+          attempt: 1,
+          kind,
+          form,
+          name: "the-step",
+          argsDigest: DIGEST,
+          request: {},
+          ...extra,
+        },
+      ] as const;
+    const settled = (payload: Record<string, unknown>) =>
+      ["step-settled", { seq: 1, attempt: 1, ...payload }] as const;
+    const recorded = (events: ReadonlyArray<ScriptedWorkflowRunEvent>, childEnded?: unknown) => {
+      const run = fold(events);
+      const step = run.steps[0];
+      if (step === undefined) throw new Error("no step");
+      return scriptedWorkflowRecordedResult(
+        run,
+        step,
+        childEnded as Parameters<typeof scriptedWorkflowRecordedResult>[2],
+      );
+    };
+
+    it("names a wait by its step and attempt", () => {
+      expect(scriptedWorkflowWaitId(3, 2)).toBe("3:2");
+    });
+
+    it("gives the script null for a question or a wait that timed out, and an ok null from a try wait", () => {
+      const timedOut = settled({ outcome: "timed-out", closedBy: "deadline" });
+      expect(recorded(history(started, stepOf("ask", "call"), timedOut))).toBeNull();
+      expect(recorded(history(started, stepOf("wait", "call"), timedOut))).toBeNull();
+      expect(recorded(history(started, stepOf("wait", "try"), timedOut))).toEqual({
+        ok: true,
+        value: null,
+      });
+    });
+
+    it("still returns a failure for a try step that timed out where a timeout is a failure", () => {
+      const run = history(
+        started,
+        ["step-requested", { ...agentStep(1, "triage")[1], form: "try" }],
+        settled({ outcome: "timed-out", reason: "Too slow." }),
+      );
+      expect(recorded(run)).toEqual({ ok: false, outcome: "timed-out", reason: "Too slow." });
+    });
+
+    it("builds a start step's result from the child's end, not from the step's own value", () => {
+      const done = settled({ outcome: "done", value: { copied: "from the step" } });
+      const events = history(started, stepOf("start", "call"), done);
+      expect(recorded(events, { runId: RUN_ID, outcome: "completed", value: { n: 1 } })).toEqual({
+        outcome: "completed",
+        value: { n: 1 },
+      });
+      expect(recorded(events, { runId: RUN_ID, outcome: "completed" })).toEqual({
+        outcome: "completed",
+        value: null,
+      });
+      expect(recorded(events, { runId: RUN_ID, outcome: "stopped", reason: "No need." })).toEqual({
+        outcome: "stopped",
+        reason: "No need.",
+      });
+      expect(recorded(events, { runId: RUN_ID, outcome: "failed" })).toEqual({
+        outcome: "failed",
+        reason: "",
+      });
+      expect(
+        recorded(history(started, stepOf("start", "try"), done), {
+          runId: RUN_ID,
+          outcome: "cancelled",
+          reason: "Parent cancelled.",
+        }),
+      ).toEqual({ ok: true, value: { outcome: "cancelled", reason: "Parent cancelled." } });
+    });
+
+    it("answers a replayed start with the child's own end", () => {
+      const events = history(started, stepOf("start", "call"), settled({ outcome: "done" }));
+      const run = fold(events);
+      const call = {
+        seq: 1,
+        kind: "start",
+        form: "call",
+        name: "the-step",
+        argsDigest: DIGEST,
+      } as const;
+      expect(
+        answerScriptedWorkflowCall(run, call, 1, {
+          runId: RUN_ID,
+          outcome: "completed",
+          value: { n: 2 },
+        } as Parameters<typeof answerScriptedWorkflowCall>[3]),
+      ).toEqual({
+        answer: "recorded",
+        seq: 1,
+        result: { outcome: "completed", value: { n: 2 } },
+      });
+    });
+
+    it("a wait on a permanently erased ref offers Cancel only", () => {
+      expect(scriptedWorkflowPauseButtons("step-failed")).toEqual(["retry", "cancel"]);
+      expect(scriptedWorkflowPauseButtons("step-failed", { refErased: true })).toEqual(["cancel"]);
+    });
+
+    it("a newly armed thread-wait attempt keeps its own baseline", () => {
+      const first = { latestFinishedTurnId: "turn-1", armedAt: at(1) };
+      const second = { latestFinishedTurnId: "turn-2", armedAt: at(50) };
+      const run = fold(
+        history(
+          started,
+          ["run-admitted", {}],
+          stepOf("wait", "call", { baseline: first, deadline: at(100) }),
+          settled({ outcome: "failed", reason: "The thread was archived." }),
+          ["paused", { reason: "step-failed", message: "The wait failed." }],
+          [
+            "attempt-authorized",
+            {
+              pausedAt: 5,
+              commandId: "retry-1",
+              seq: 1,
+              attempt: 2,
+              kind: "retry",
+              baseline: second,
+            },
+          ],
+        ),
+      );
+      const attempts = run.steps[0]?.attempts ?? [];
+      expect(attempts.map((attempt) => attempt.baseline)).toEqual([first, second]);
+    });
+
+    it("runs a child under the attenuated approval it started with, until a reauthorization replaces it", () => {
+      const attenuated = {
+        level: "ask-first",
+        defaultModel: { providerInstanceId: "p", model: "m" },
+        models: {},
+        facts: {},
+      };
+      const child = fold(
+        history([
+          started[0],
+          {
+            ...started[1],
+            origin: "parent",
+            attenuated: { snapshot: attenuated, factsDigest: DIGEST },
+          },
+        ]),
+      );
+      expect(child.approved.snapshot).toEqual(attenuated);
+      expect(child.approved.revisionId).toBe(REVISION_ID);
+      expect(fold(history(started)).approved.snapshot).toBeUndefined();
+    });
+
+    describe("a thread wait", () => {
+      const baseline = { latestFinishedTurnId: "turn-1", armedAt: at(10) };
+      const judge = (
+        facts: Parameters<typeof judgeScriptedWorkflowThreadWait>[0]["facts"],
+        extra: {
+          until?: "turn-finished" | "done";
+          deadline?: UtcTimestamp;
+          now?: UtcTimestamp;
+        } = {},
+      ) =>
+        judgeScriptedWorkflowThreadWait({
+          baseline,
+          until: extra.until ?? "turn-finished",
+          facts,
+          deadline: extra.deadline,
+          now: extra.now ?? at(60),
+        });
+      const present = (
+        latest?: { turnId: string; completedAt: UtcTimestamp },
+        done: { done: boolean; doneAt?: UtcTimestamp } = { done: false },
+      ) =>
+        ({
+          kind: "present",
+          done: done.done,
+          ...(done.doneAt === undefined ? {} : { doneAt: done.doneAt }),
+          ...(latest === undefined ? {} : { latestCompletedTurn: latest }),
+        }) as const;
+
+      it("counts only completed turns, and one finished at its arming time, as the thread-finish policy does", () => {
+        const cases: ReadonlyArray<{
+          readonly why: string;
+          readonly latest?: { turnId: string; completedAt: UtcTimestamp };
+          readonly settles: boolean;
+        }> = [
+          { why: "no completed turn yet", settles: false },
+          {
+            why: "the baseline turn",
+            latest: { turnId: "turn-1", completedAt: at(30) },
+            settles: false,
+          },
+          {
+            why: "a turn finished before arming",
+            latest: { turnId: "turn-0", completedAt: at(9) },
+            settles: false,
+          },
+          {
+            why: "a turn finished at the arming time",
+            latest: { turnId: "turn-2", completedAt: at(10) },
+            settles: true,
+          },
+          {
+            why: "a turn finished after arming",
+            latest: { turnId: "turn-3", completedAt: at(30) },
+            settles: true,
+          },
+        ];
+        for (const { why, latest, settles } of cases) {
+          const facts = present(latest);
+          const policyFacts: ThreadFinishTargetFacts = {
+            kind: "present",
+            threadId: "thread",
+            mode: "work",
+            projectId: "project",
+            working: false,
+            hasOpenRequest: false,
+            hasPendingDecision: false,
+            hasQueuedMessage: false,
+            done: false,
+            ...(latest === undefined ? {} : { latestCompletedTurn: latest }),
+          };
+          const precedent = evaluateThreadFinishWait({
+            wait: {
+              condition: "turn-finished",
+              armedAt: baseline.armedAt,
+              expiresAt: at(1_000),
+              baselineTurnId: baseline.latestFinishedTurnId as AutomationOpaqueReference,
+              targetThreadId: "thread" as AutomationThreadId,
+              targetMode: "work",
+              targetProjectId: "project" as ProjectId,
+            },
+            target: policyFacts,
+            now: at(60),
+          });
+          expect(precedent.kind === "fire", `precedent: ${why}`).toBe(settles);
+          const judged = judge(facts);
+          expect(judged.status === "settled", why).toBe(settles);
+          if (judged.status === "settled" && latest !== undefined) {
+            expect(judged.at).toBe(latest.completedAt);
+          }
+        }
+      });
+
+      it("settles on Done recorded at or after arming, and not on one recorded before it", () => {
+        expect(judge(present(undefined, { done: true, doneAt: at(9) }), { until: "done" })).toEqual(
+          {
+            status: "waiting",
+          },
+        );
+        expect(
+          judge(present(undefined, { done: true, doneAt: at(20) }), { until: "done" }),
+        ).toEqual({
+          status: "settled",
+          at: at(20),
+        });
+        expect(judge(present(undefined, { done: false }), { until: "done" }).status).toBe(
+          "waiting",
+        );
+      });
+
+      it("lets a finish at or before the deadline win and times out otherwise", () => {
+        const deadline = at(40);
+        const early = present({ turnId: "turn-2", completedAt: at(40) });
+        const late = present({ turnId: "turn-2", completedAt: at(41) });
+        expect(judge(early, { deadline, now: at(90) }).status).toBe("settled");
+        expect(judge(late, { deadline, now: at(90) })).toEqual({ status: "timed-out" });
+        expect(judge(present(), { deadline, now: at(40) }).status).toBe("waiting");
+        expect(judge(present(), { deadline, now: at(41) })).toEqual({ status: "timed-out" });
+      });
+
+      it("times out rather than fails when the deadline passed and the thread is gone", () => {
+        const deadline = at(40);
+        expect(judge({ kind: "purged" }, { deadline, now: at(41) })).toEqual({
+          status: "timed-out",
+        });
+        expect(
+          judge({ kind: "unavailable", reason: "archived" }, { deadline, now: at(41) }),
+        ).toEqual({ status: "timed-out" });
+        expect(judge({ kind: "purged" }, { deadline, now: at(40) }).status).toBe("failed");
+      });
+
+      it("fails with Retry offered when the thread was archived, moved or deleted, and with Cancel only when it was purged", () => {
+        for (const reason of ["archived", "moved", "deleted"] as const) {
+          expect(judge({ kind: "unavailable", reason }), reason).toMatchObject({
+            status: "failed",
+            outcome: "failed",
+            refErased: false,
+          });
+        }
+        expect(judge({ kind: "purged" })).toMatchObject({
+          status: "failed",
+          outcome: "thread-purged",
+          refErased: true,
+        });
+      });
+    });
+  });
 });
 
 describe("revocation by epoch age", () => {
@@ -692,6 +1012,10 @@ describe("revocation by epoch age", () => {
       "cancel",
     ]);
     expect(scriptedWorkflowCommandsAdmitted(run, "revoked")).toEqual(["reauthorize", "cancel"]);
+    // Only reauthorizing the parent lifts a revocation that came through an ancestor.
+    expect(
+      scriptedWorkflowCommandsAdmitted(run, "revoked", { revokedThroughAncestorOnly: true }),
+    ).toEqual(["cancel"]);
     expect(scriptedWorkflowCommandsAdmitted(fold(history(started)), "suspended")).toEqual([
       "cancel",
     ]);

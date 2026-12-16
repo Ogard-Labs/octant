@@ -1,10 +1,10 @@
 import {
-  decodePendingRequest,
+  decodeThreadPendingRequest,
   type NativeHarnessApproval,
   type NativeHarnessQuestion,
   type NativeHarnessSession,
   type OctantMode,
-  type PendingRequest,
+  type ThreadPendingRequest,
   type ProjectId,
 } from "@octant/contracts";
 import { modeQuestionnaire, modeText } from "../agentRun/childPendingRequests";
@@ -216,8 +216,8 @@ async function findableThread(
 export async function listLeadApprovalRequests(
   sources: LeadApprovalRowSources,
   windowId: string,
-): Promise<ReadonlyArray<PendingRequest>> {
-  const requests: PendingRequest[] = [];
+): Promise<ReadonlyArray<ThreadPendingRequest>> {
+  const requests: ThreadPendingRequest[] = [];
   for (const lead of leadApprovals(sources)) {
     const thread = await findableThread(sources, lead, windowId);
     if (thread === undefined) continue;
@@ -225,7 +225,7 @@ export async function listLeadApprovalRequests(
     if (text === undefined) continue;
     try {
       requests.push(
-        decodePendingRequest({
+        decodeThreadPendingRequest({
           mode: lead.mode,
           kind: "lead-approval",
           ...(thread.projectId === undefined ? {} : { projectId: thread.projectId }),
@@ -256,8 +256,8 @@ export async function listLeadApprovalRequests(
 export async function listLeadQuestionRequests(
   sources: LeadQuestionRowSources,
   windowId: string,
-): Promise<ReadonlyArray<PendingRequest>> {
-  const requests: PendingRequest[] = [];
+): Promise<ReadonlyArray<ThreadPendingRequest>> {
+  const requests: ThreadPendingRequest[] = [];
   for (const lead of leadQuestions(sources)) {
     if (lead.mode !== "work") continue;
     const thread = await findableThread(sources, lead, windowId);
@@ -267,7 +267,7 @@ export async function listLeadQuestionRequests(
     const questionnaire = modeQuestionnaire("work", lead.question.questionnaire);
     try {
       requests.push(
-        decodePendingRequest({
+        decodeThreadPendingRequest({
           mode: "work",
           kind: "lead-question",
           projectId: thread.projectId,

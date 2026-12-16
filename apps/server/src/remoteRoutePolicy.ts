@@ -1730,7 +1730,8 @@ const DEFAULT_AUTHENTICATED_ROUTE_MATCHES = [
   },
   // The route reads and bounds its own query: `?threadId=` narrows the list
   // to one thread, `reads=approval-answers` asks for what each approval can be
-  // answered with, and any other query is refused there.
+  // answered with, `reads=workflow-questions` asks to be listed workflow
+  // questions, and any other query is refused there.
   {
     kind: "exact" as const,
     path: PENDING_REQUESTS_PATH,

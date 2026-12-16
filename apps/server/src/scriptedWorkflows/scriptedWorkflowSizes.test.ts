@@ -177,6 +177,7 @@ const LARGEST_EVENTS: ReadonlyArray<readonly [string, string, unknown]> = [
       input: json(MAX_SCRIPTED_WORKFLOW_VALUE_BYTES),
       requestDigest: DIGEST,
       outsideContent: "agent-settlement",
+      attenuated: { snapshot: fullSnapshot(), factsDigest: DIGEST },
     },
   ],
   ["run admitted", SCRIPTED_WORKFLOW_EVENT_NAMES.runAdmitted, { runId: uuid(1) }],
@@ -707,10 +708,21 @@ describe("the largest route answers", () => {
       return { bytes: new TextEncoder().encode(raw).byteLength, body: JSON.parse(raw ?? "") };
     };
 
+    // A run on its last page of steps, each at the longest legal name, with a signal wait open
+    // under the longest legal name: its answer holds the steps, the wait and the log together.
+    const waitingId = await h.start(h.enable("waiting"), "start-waiting");
+    const waiter = h.script(waitingId);
+    for (let seq = 1; seq < 50; seq += 1) {
+      waiter.step(`${String(seq).padStart(3, "0")}${"s".repeat(125)}`, seq, null);
+    }
+    waiter.wait("w".repeat(128), { signal: true, timeout: "30 days" });
+    await h.settle(waitingId);
+
     const definition = await read(`definition?projectId=${PROJECT_ID}&name=triage`);
     const run = await read(`run?runId=${runId}`);
     const step = await read(`step?runId=${runId}&seq=1`);
     const revisionAnswer = await read(`revision?runId=${runId}`);
+    const waitingAnswer = await read(`run?runId=${waitingId}`);
 
     // Each is the answer the route sends for the largest legal values, and each decodes as its contract.
     expect(decodeScriptedWorkflowRouteAnswer.definition(definition.body)).toMatchObject({
@@ -719,11 +731,16 @@ describe("the largest route answers", () => {
     });
     expect(decodeScriptedWorkflowRouteAnswer.run(run.body)).toMatchObject({ status: "found" });
     expect(decodeScriptedWorkflowRouteAnswer.step(step.body)).toMatchObject({ status: "found" });
+    expect(decodeScriptedWorkflowRouteAnswer.run(waitingAnswer.body)).toMatchObject({
+      status: "found",
+      steps: { items: expect.any(Array) },
+      waits: [{ waitId: "50:1", kind: "signal", name: "w".repeat(128) }],
+    });
     expect(decodeScriptedWorkflowRouteAnswer.revision(revisionAnswer.body)).toMatchObject({
       status: "found",
       currentRevision: { revisionId: expect.any(String) },
     });
-    for (const answer of [definition, run, step, revisionAnswer]) {
+    for (const answer of [definition, run, step, revisionAnswer, waitingAnswer]) {
       expect(answer.bytes).toBeGreaterThan(32 * KIB);
       expect(answer.bytes).toBeLessThan(SCRIPTED_WORKFLOW_ROUTE_ANSWER_BYTES);
     }

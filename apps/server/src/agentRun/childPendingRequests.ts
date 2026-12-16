@@ -2,7 +2,7 @@ import { Schema } from "effect";
 import { validateQuestionnaireAnswer } from "@octant/domain";
 import {
   decodeEventActor,
-  decodePendingRequest,
+  decodeThreadPendingRequest,
   MAX_CHILD_PENDING_REQUEST_TASK_LENGTH,
   MAX_CODE_OPERATION_SUMMARY_BYTES,
   MAX_CODE_QUESTION_PROMPT_BYTES,
@@ -10,7 +10,7 @@ import {
   type AgentRunId,
   type NativeHarnessInteractionSource,
   type NativeHarnessSessionView,
-  type PendingRequest,
+  type ThreadPendingRequest,
   type ProjectId,
   type Questionnaire,
   type UtcTimestamp,
@@ -145,7 +145,7 @@ export function windowMayListChildThread(
 export async function listChildPendingRequests(
   sources: ChildPendingRequestSources,
   reader: ChildPendingReader,
-): Promise<ReadonlyArray<PendingRequest>> {
+): Promise<ReadonlyArray<ThreadPendingRequest>> {
   const waiting = [
     ...sources.approvals
       .waiting()
@@ -155,7 +155,7 @@ export async function listChildPendingRequests(
       .map(({ threadId, questionId }) => ({ kind: "question" as const, threadId, id: questionId })),
   ];
   const authorized = new Map<string, boolean>();
-  const requests: PendingRequest[] = [];
+  const requests: ThreadPendingRequest[] = [];
   for (const wait of waiting) {
     const view = sources.readSession(wait.threadId);
     if (view === undefined) continue;
@@ -196,7 +196,7 @@ export async function listChildPendingRequests(
     if (text === undefined || task === undefined) continue;
     try {
       requests.push(
-        decodePendingRequest({
+        decodeThreadPendingRequest({
           mode: run.routingReceipt.mode,
           kind: wait.kind === "approval" ? "child-approval" : "child-question",
           ...(run.workspaceReceipt.kind === "chat-virtual"

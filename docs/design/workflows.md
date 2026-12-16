@@ -3,7 +3,7 @@
 [Architecture](../architecture.md#modes-chat-work-and-code) states the system boundary.
 
 A Workflow is a script that the host drives step by step: agent turns, plain
-steps and sleeps (questions, waits and child Workflows are designed, not built).
+steps, sleeps, questions, waits and child Workflows.
 Every step is journaled, so a restart continues where the run stopped, and a run
 spends model tokens only in agent steps. A Workflow differs from a
 [Playbook](coordinator-threads.md#playbooks): a Playbook is a saved plan that a
@@ -21,8 +21,8 @@ The host constructs the engine at start-up (see
 [Production wiring](#production-wiring)), inert while the switch is off, and the
 switch itself is a field of the shell settings. Not built: the Settings page's
 Workflows section and its Experimental row, the page that lists and starts runs,
-the `octant_workflows` agent tool, and the steps and routes marked "not built
-yet" below. This document owns the engine and grows as those parts land. A rule
+the `octant_workflows` agent tool, and the steps and routes
+marked "not built yet" below. This document owns the engine and grows as those parts land. A rule
 marked "not built yet" is the design for that part.
 
 ## Principles
@@ -88,12 +88,39 @@ Run events carry the prefix `scripted-workflow-run-`: `started@1`, `admitted@1`,
   `launch-uncertain`; `launch-refused` when the fence or the spend ceiling refused
   the claim; `output-accepted` when output arrives, which may come before
   `launch-accepted`; `turn-ended` per accepted claim; and `step-settled`.
-  `ask`, `wait` and `start` steps are not built yet.
+  An `ask` journals `step-requested` with its deadline, when it has a `timeout`,
+  and then `step-settled` ([Questions](#questions)). A `wait` journals
+  `step-requested` with its deadline, when it has a `timeout`, and for a thread
+  wait the baseline it armed with, and then `step-settled`
+  ([Waits](#waits)). A `start` step journals `step-requested` with the child's
+  Workflow and input, and `step-settled` in the transaction that ends the child
+  ([Child runs](#child-runs)).
 - **The journal holds the full request.** The host canonicalizes a new call's
   arguments (keys sorted, UTF-8), computes `argsDigest`, redacts the request and
   journals `step-requested` with the whole redacted request (see
   [Redaction](#redaction)). Every launch uses
   that journaled request, never live arguments, so recovery needs no worker.
+- **Fields a question, a wait and a child run add.**
+  - `step-requested` carries a thread wait's `baseline` (the thread's latest
+    finished turn id and the arming time). `attempt-authorized` carries a fresh
+    `baseline` for every retried attempt, so each attempt counts finishes from
+    its own arming.
+  - `started` carries `attenuated` (`snapshot` and `factsDigest`) for a child
+    run only. It is the approval the child runs under when its level is below
+    its reviewed maximum, kept apart from the revision, and it is the run's
+    approved snapshot until a reauthorization replaces it.
+  - `step-settled` carries `answer`, `closedBy`, `signal` and `finishedAt`. A
+    question or wait that timed out gives the script `null` (a `.try` wait gives
+    `{ ok: true, value: null }`). A `start` step's result is read from the
+    child's own `run-ended` (`{ outcome: "completed", value }`, or `{ outcome,
+reason }`), never copied from the step's settlement.
+  - A receipt's `principal` is a person's principal, or `{ kind: "agent" }` for
+    an agent's signal. A signal names its wait by `<seq>:<attempt>`.
+  - A thread wait settles by the thread-finish rule: only completed turns
+    count, a finish at or after the arming time counts, the baseline turn never
+    does, and there are no idle-time gates. A thread that was archived, moved or
+    deleted fails the wait with Retry offered; a purged thread offers Cancel
+    only.
 - **Event identity comes from aggregate and version.** An event's id is derived
   from its aggregate type, aggregate id and the version it lands at. Every legal
   event, such as a second claim, a second pause or a repeated label, lands at a new
@@ -121,8 +148,8 @@ Run events carry the prefix `scripted-workflow-run-`: `started@1`, `admitted@1`,
   effect: Enable, Disable, and a person's Start, Continue, Continue at reset,
   Reauthorize, Retry, Run again, Cancel, answer, withdraw and signal. A read writes
   none, and a refused command writes none. Of these, the engine builds Enable,
-  Disable, Continue, Continue at reset, Reauthorize, Retry, Run again, Cancel and
-  the person's Start; the rest are not built yet.
+  Disable, Continue, Continue at reset, Reauthorize, Retry, Run again, Cancel,
+  answer, withdraw, signal and the person's Start.
 - A person's `commandId` is scoped to the host. A `signalId` is scoped to its run.
   An agent's start `key` is scoped to its thread and definition, and its run id is
   its receipt.
@@ -343,7 +370,7 @@ answer or journal.
 
 An agent claim reserves one turn of the run tree's agent-turn count when it is
 claimed. A `launch-unsent`, and a turn refused before its provider request, give
-the turn back. A child claim would reserve none (child steps are not built yet).
+the turn back. A child claim reserves none.
 At the limit the run pauses as `limit` before or after a slot exists.
 
 ## The refusal map
@@ -457,7 +484,89 @@ Deadlines are absolute timestamps in `step-requested`, `attempt-authorized` and
   let a slow restart turn a finished step into a timeout.
 - Late input is refused at the door (output as `expired`), before anything is
   journaled, also while the run is Suspended or Revoked and the step is not yet
-  settled. Answers and signals follow the same rule when they are built.
+  settled. An answer or a withdrawal follows it today (see
+  [Questions](#questions)); a signal follows them (see [Waits](#waits)).
+
+## Questions
+
+`w.ask(name, { title, choices, detail?, links?, timeout? })` journals
+`step-requested` with the normalized request: plain-string choices expand to
+`{ value }`, `timeout` becomes `timeoutMs`, and choice values stay unique. With
+no `timeout` the question has no deadline. A question has no `.try` form: one
+that goes unanswered returns `null` already, so `w.ask.try` fails the run as
+`invalid-arguments`.
+
+- **Identity.** A question is listed and answered under the request id
+  `scripted-workflow-question:<runId>:<seq>:<attempt>`. The pending-request list
+  carries it as a `workflow-question` row to the host's person only, for
+  readers that send `reads=workflow-questions` (see
+  [Approvals](approvals.md)). It lists a question while the run is Suspended or
+  Revoked too, and not once its deadline has passed.
+- **Answer and withdraw** are commands of the host's person (see
+  [Authority](#authority)). Both are refused as `not-open` unless that exact
+  question and attempt is open and its deadline has not passed (an answer at the
+  deadline itself is accepted), also while the run is Suspended or Revoked, and
+  also with Workflows off: they journal, and nothing they cause runs until
+  switch-on. An unknown choice, or a missing reason where the choice requires
+  one, is refused as `invalid-answer`. A refused command writes no receipt.
+- **Settlement.** An answer settles the step `done` with `closedBy: "answer"`
+  and the `answer` (choice, reason, `answeredAt`, the person's principal); the
+  script reads `{ choice, reason?, answeredAt }`. A withdrawal settles it `done`
+  with `closedBy: "withdraw"` and no answer. A deadline settles it `timed-out`
+  with `closedBy: "deadline"`. The script reads `null` for both of the latter,
+  and neither pauses the run: `closedBy` tells them apart.
+- **A repeat.** A receipt binds the question, attempt, choice and reason. The
+  same command id from the same person answers its first outcome, also after a
+  restart, once the person's authority is checked again; the same id for
+  anything else is `command-id-reused`. Another id against a question that has
+  settled is `not-open`.
+
+## Waits
+
+`w.wait(name, request)` opens a wait the host settles from an outside event. The
+request is exactly one of `{ signal: true, timeout? }` (a signal wait) or
+`{ thread: <thread ref of an agent step>, until: "turn-finished" | "done", timeout? }` (a thread wait). `timeout`
+becomes `timeoutMs`; with none, the wait has no deadline. A wait is listed
+under the wait id `<seq>:<attempt>`, which the run answer's `waits` carries for
+every open wait. `w.wait.try` returns `{ ok, value }` like the other steps, but a
+signal wait has no `.try`: it fails the run as `invalid-arguments`, since a
+timeout already returns `null`.
+
+- **Signal.** A signal is a command (`signal`, with the run, `waitId`, a
+  `signalId` of at most 128 bytes and a `value`). The value is canonicalized,
+  redacted and limited to 64 KiB, and the script reads it as the wait's value.
+  The check order is: authority, the value, the receipt, then the wait. A repeat
+  of the same signal answers its first outcome, also once the wait has settled
+  and once the run has ended or been revoked: an agent's repeat meets only the
+  caller's own gate (thread, Project, Plan, step thread, level), not the run's state;
+  the same `signalId` with anything else is `signal-id-reused`. Any other signal
+  for a wait that is not open (another attempt's, or one past its deadline,
+  which a signal at the deadline itself still beats) is `wait-not-open`. A
+  refused signal writes no receipt, so one refused before its wait opened can be
+  sent again once it opens. The receipt is appended in the same transaction as
+  the settlement, which records `signal` (`signalId`, `waitId`, the value's
+  digest, `receivedAt` and, for an agent, `by`). A signal journals while
+  Workflows is off and while the run is Suspended or Revoked, and nothing it
+  causes runs until switch-on. A signal after the deadline is refused even then.
+- **Thread wait.** "Finished" (`turn-finished`, or `done` for a thread marked Done) follows the thread-finish rule: only a completed
+  turn counts, a finish at or after the arming time counts, and the turn that was
+  already the thread's latest when the wait armed never does. A Done mark
+  counts at the time it was made, whether or not it put the thread away. There
+  are no idleness gates. The wait arms with a baseline (the thread's latest finished
+  turn and the arming time), which is read again at every Retry, so a retry never
+  settles on what an older attempt saw. The host reads the thread when Work
+  commits a change to it, at host start, and once more just before it times out,
+  so a completion at or before the deadline wins and a rewind or an undone Done
+  does not count. While the run is Suspended or Revoked the wait still reads the
+  thread on a wake and settles a finish at or before its deadline, so a later turn
+  cannot replace it; only the `timed-out` settlement waits until the run can act.
+  The script reads `{ finishedAt }`, or `null` after the deadline.
+- **A thread that is gone.** A thread that is archived, moved or deleted fails
+  the wait as `failed`; the run pauses as `step-failed`, and Retry
+  arms a fresh baseline. A thread that is permanently erased fails it as
+  `thread-purged` and offers Cancel only, since no retry could read it. `.try`
+  returns `thread-purged` to the script. Once the deadline has passed with no
+  qualifying finish, the wait times out instead, whatever happened to the thread.
 
 ## Recovery
 
@@ -480,6 +589,12 @@ evidence appends nothing unless it finds proof.
 | Admitted, no open step | none                                                                  | Start an activation.                                                                                                                        |
 | Open `step`            | none                                                                  | Start an activation; answer the replayed call with `run-callback`.                                                                          |
 | Open `sleep`           | none                                                                  | Settle `done` with `null` if due; otherwise arm its timer.                                                                                  |
+| Open `ask`             | Deadline not passed, or none                                          | List the question again, with its timer just past the deadline when it has one.                                                             |
+| Open `ask`             | Deadline passed                                                       | Settle `timed-out` with `closedBy: "deadline"`, also at switch-on, before any later record.                                                 |
+| Open signal `wait`     | Deadline not passed, or none                                          | Do nothing until a signal; arm a timer just past the deadline when it has one.                                                              |
+| Open signal `wait`     | Deadline passed                                                       | Settle `timed-out` with no `closedBy`, also at switch-on, before any later record.                                                          |
+| Open thread `wait`     | Deadline not passed, or none                                          | Read the thread; settle if it finished since the baseline, fail if it is gone, else arm a timer.                                            |
+| Open thread `wait`     | Deadline passed                                                       | Read the thread once more, settle `done` if it finished at or before the deadline, else `timed-out`.                                        |
 | Open `agent`           | No claim in the current slot                                          | Claim the slot, with the next claim number.                                                                                                 |
 | Open `agent`           | A claim, send in flight here                                          | Wait for its answer.                                                                                                                        |
 | Open `agent`           | A claim with no evidence, no send in flight                           | Look up the evidence.                                                                                                                       |
@@ -495,8 +610,12 @@ evidence appends nothing unless it finds proof.
 | Any state              | A drain obligation of an earlier attempt or a settled step            | Observe it, interrupt by identity, record its evidence and end. The settled step does not change.                                           |
 | Scheduled continue     | Due                                                                   | Append `continued` with cause `usage-reset`, if the pause is still current and the continuation is not superseded.                          |
 
-Open `ask`, `wait` and `start` steps have no recovery rows yet. This host journals
-none of them, and a run that somehow holds one is left to its cancel.
+An open `start` step recovers in two rows:
+
+| Folded state | Condition | Action                                                                                                                                                           |
+| ------------ | --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Open `start` | No claim  | Claim the child ([Child runs](#child-runs)).                                                                                                                     |
+| Open `start` | Claimed   | Drive the existing child and never claim again; the parent step settles in the child's `run-ended` transaction. A child that already ended settles the step now. |
 
 - **Holds are re-taken at start.** The output store is process-local. At host
   start, before any submission is admitted, the driver holds again the expectation
@@ -635,8 +754,9 @@ services (`scriptedWorkflowHost.ts`).
     not built yet.
   - A Resume now that a person or an older client sends anyway is an ordinary turn,
     and supersedes the workflow's continuation by the predecessor rule.
-- **Outside content** is not built yet: output is admitted with no outside-content
-  mark.
+- **Outside content** is built only for child runs: a marked parent's child starts
+  `inherited`, and a child's result marks its parent as `child-result`. The other
+  marks are not built yet: other output is admitted with no outside-content mark.
 
 ## Pauses, buttons and commands
 
@@ -645,23 +765,23 @@ button. Revoked and Suspended are states over a run, not pauses: a pause the run
 had stays underneath with its reason and frozen time, and its buttons return when
 the state lifts.
 
-| Pause reason              | Cause                                                                        | Buttons                                                        |
-| ------------------------- | ---------------------------------------------------------------------------- | -------------------------------------------------------------- |
-| `step-failed`             | A failed step without `.try`                                                 | Retry, Cancel                                                  |
-| `unknown-outcome`         | An uncertain launch                                                          | Run again (the earlier launch may have run), Cancel            |
-| `cut-off`                 | A restart cut off the step's turn, with no accepted output                   | Continue, Retry, Cancel                                        |
-| `usage-limited`           | The turn stopped at a usage limit, with no accepted output                   | Continue, Continue at reset (valid reset only), Retry, Cancel  |
-| `diverged`                | Replay differs                                                               | Cancel                                                         |
-| `authority-changed`       | A live fact no longer matches the snapshot, or the Project was archived      | Continue, Reauthorize, Cancel                                  |
-| `thread-changed`          | A continued thread's level, provider, model or policy differs, or it is Done | Continue, Cancel                                               |
-| `plan-mode`               | A continued thread is in Plan                                                | Continue, Cancel                                               |
-| `spend-ceiling`           | The spend ceiling refused a turn                                             | Continue, Cancel                                               |
-| `limit`                   | A step or agent-turn limit                                                   | Continue after raising the setting; Cancel only at the maximum |
-| `harness-paused`          | A harness session for the thread is paused                                   | Continue, Cancel                                               |
-| `turn-refused`            | Any other refusal, with the service's message                                | Continue, Retry, Cancel                                        |
-| `checkout-pending`        | A crashed Code creation could not be rolled back                             | Continue, Cancel (Code steps are not built yet)                |
-| `continuation-superseded` | The predecessor rule failed                                                  | Retry, Cancel                                                  |
-| `worker-failed`           | The worker could not start, died, broke protocol or ran past its script time | Continue, Cancel                                               |
+| Pause reason              | Cause                                                                                  | Buttons                                                        |
+| ------------------------- | -------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| `step-failed`             | A failed step without `.try`; a wait on a permanently erased thread offers Cancel only | Retry, Cancel                                                  |
+| `unknown-outcome`         | An uncertain launch                                                                    | Run again (the earlier launch may have run), Cancel            |
+| `cut-off`                 | A restart cut off the step's turn, with no accepted output                             | Continue, Retry, Cancel                                        |
+| `usage-limited`           | The turn stopped at a usage limit, with no accepted output                             | Continue, Continue at reset (valid reset only), Retry, Cancel  |
+| `diverged`                | Replay differs                                                                         | Cancel                                                         |
+| `authority-changed`       | A live fact no longer matches the snapshot, or the Project was archived                | Continue, Reauthorize, Cancel                                  |
+| `thread-changed`          | A continued thread's level, provider, model or policy differs, or it is Done           | Continue, Cancel                                               |
+| `plan-mode`               | A continued thread is in Plan                                                          | Continue, Cancel                                               |
+| `spend-ceiling`           | The spend ceiling refused a turn                                                       | Continue, Cancel                                               |
+| `limit`                   | A step or agent-turn limit                                                             | Continue after raising the setting; Cancel only at the maximum |
+| `harness-paused`          | A harness session for the thread is paused                                             | Continue, Cancel                                               |
+| `turn-refused`            | Any other refusal, with the service's message                                          | Continue, Retry, Cancel                                        |
+| `checkout-pending`        | A crashed Code creation could not be rolled back                                       | Continue, Cancel (Code steps are not built yet)                |
+| `continuation-superseded` | The predecessor rule failed                                                            | Retry, Cancel                                                  |
+| `worker-failed`           | The worker could not start, died, broke protocol or ran past its script time           | Continue, Cancel                                               |
 
 - **Journaled effects.** Retry is `attempt-authorized { retry }`: a new attempt
   with new ids and, for a new-thread step, a new thread. Run again is
@@ -670,7 +790,10 @@ the state lifts.
   `continued { continuation-turn }` for a cut-off or usage-limited turn, which
   claims `continuation-<n>` on the same thread in the same attempt. Continue at
   reset is `continue-scheduled`. Reauthorize is `reauthorized`.
-- **Overlays.** A Revoked run admits Reauthorize and Cancel. A Suspended run
+- **Overlays.** A Revoked run admits Reauthorize and Cancel; a run revoked only
+  through an ancestor admits Cancel alone, and a Reauthorize command on it is
+  refused as `not-admitted` with no receipt, because only reauthorizing the
+  ancestor lifts it. A Suspended run
   (Workflows off) admits Cancel and the commands that answer its pause:
   Continue, Continue at reset, Retry, Run again and Reauthorize. They journal
   and start nothing until the switch is on. A run that is cancelling and a run
@@ -702,6 +825,40 @@ the state lifts.
 - **Worker failures** pause the run only while the script runs. Open host-driven
   steps go on without a worker, and an activation starts when they settle.
 
+## Child runs
+
+`w.start(workflow, input)` runs another enabled Workflow of the same Project as a
+child run and returns its outcome. The child is an ordinary run with its own
+journal, and the parent's step settles from the child's `run-ended`.
+
+- **Level.** A child runs at the lower of its reviewed level and the parent's run
+  level. When that is below its reviewed level, the child's `run-started` carries
+  an `attenuated` approval (snapshot and facts digest), stored apart from the
+  reviewed maximum. The fence and the authority check hold against the attenuated
+  approval, and a reauthorize keeps the attenuated level.
+- **Chain.** A Workflow already among the ancestors is refused as `cycle`, and a
+  chain deeper than 16 as `depth`. Children take no queue slot, reserve no agent
+  turn and share the run tree's agent-turn count.
+- **Claim.** One transaction appends the parent's `launch-claimed`, the child's
+  `run-started` and the child's `run-admitted`. The child's id derives from the
+  parent run, step and attempt, so a replay finds the same child. The child's
+  `run-started` records `origin: "parent"`, the parent's run, step and attempt,
+  the root and the ancestors.
+- **Before the claim** the host checks that the child's file still has the
+  reviewed digest, and refuses as `changed-since-review`, `file-missing` or
+  `file-unreadable`. It also refuses as `not-enabled` and as `authority` when an
+  attenuated approval cannot be made.
+- **Refusal.** A refused start fails the step as `failed` with a reason that
+  begins with the cause and a colon. The plain form pauses the run `step-failed`;
+  `.try` returns `{ ok: false, outcome: "failed", reason }`.
+- **Revocation.** Disabling a parent revokes its children: a run is Revoked when
+  its own epoch or any ancestor's differs from its definition's. Reauthorizing the
+  parent lifts it.
+- **Cancel.** A parent's cancel reaches live children as `cancel-requested` with
+  cause `parent`, and the fence refuses their sends at once.
+- **Erasure.** The erasure scope follows `parentRunId`, so purging the owner or the
+  Project removes the child runs with the parent.
+
 ## Cancel and the winner table
 
 Cancel works in six steps:
@@ -718,7 +875,9 @@ Cancel works in six steps:
 4. Wait for in-flight sends and creations to answer, record their evidence, and
    interrupt any turn they report accepted. Repeat until nothing changes.
 5. Settle open steps `cancelled`: a callback's step, an agent step once its turns
-   have ended, a sleep.
+   have ended, a question, a sleep, a wait. A `start` step: the cancel appends
+   `cancel-requested` with cause `parent` on each live child, wakes it, and waits
+   for its end; the step then settles `cancelled` in the child's end transaction.
 6. Append `ended@1`: `cancelled`, or for `run-failed`, `failed` with the recorded
    failure. A crash between steps 1 and 6 still ends the run Failed.
 
@@ -835,15 +994,16 @@ workflow's name is its file's name (`<name>.ts`).
 `octant_workflows` tool call only it. Two kinds of caller reach it and share
 nothing.
 
-| Operation                                                  | Host's person | Agent (window or Full-paired device scope)                                                                                               | Any other principal, and a turn the host runs as itself |
-| ---------------------------------------------------------- | ------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
-| Read definitions and runs                                  | Yes           | Its own Project                                                                                                                          | Refused                                                 |
-| Validate a file                                            | Yes           | Any file in its own Project, also in Plan                                                                                                | Refused                                                 |
-| Enable, Disable                                            | Yes           | Refused                                                                                                                                  | Refused                                                 |
-| Start                                                      | Yes           | Enabled workflows of its own Project at or below the thread's live level, with a `key`; not in Plan; asks under Strict below Full access | Refused                                                 |
-| Retry, Continue, Continue at reset, Reauthorize, Run again | Yes           | Refused                                                                                                                                  | Refused                                                 |
-| Cancel                                                     | Yes           | Runs its thread owns; not in Plan; no ask                                                                                                | Refused                                                 |
-| Signal a wait                                              | Not built yet | Not built yet (the seam is `agentWriteGate`)                                                                                             | Refused                                                 |
+| Operation                                                  | Host's person | Agent (window or Full-paired device scope)                                                                                                               | Any other principal, and a turn the host runs as itself |
+| ---------------------------------------------------------- | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| Read definitions and runs                                  | Yes           | Its own Project                                                                                                                                          | Refused                                                 |
+| Validate a file                                            | Yes           | Any file in its own Project, also in Plan                                                                                                                | Refused                                                 |
+| Enable, Disable                                            | Yes           | Refused                                                                                                                                                  | Refused                                                 |
+| Start                                                      | Yes           | Enabled workflows of its own Project at or below the thread's live level, with a `key`; not in Plan; asks under Strict below Full access                 | Refused                                                 |
+| Retry, Continue, Continue at reset, Reauthorize, Run again | Yes           | Refused                                                                                                                                                  | Refused                                                 |
+| Cancel                                                     | Yes           | Runs its thread owns; not in Plan; no ask                                                                                                                | Refused                                                 |
+| Answer or withdraw a question                              | Yes           | Refused                                                                                                                                                  | Refused                                                 |
+| Signal a wait                                              | Yes           | Open signal waits of runs its thread owns, at or below the thread's live level, not ended, not Revoked, not in Plan; asks under Strict below Full access | Refused                                                 |
 
 - **The host's person** is exactly `principalActsAsHostPerson`: a window whose
   workspace holds the Project, a device the person paired at Full, or an owner
@@ -929,12 +1089,16 @@ them again.
   `GET run?runId&cursor`, `GET step?runId&seq` and `GET revision?runId` answer
   as the [reads](#authority) do, whole or as `item-too-large`.
 - `POST commands` with `kind`: `enable`, `disable`, `validate`, `start`,
-  `continue`, `continue-at-reset`, `retry`, `run-again`, `reauthorize` and
-  `cancel`. Every one but `validate` carries a `commandId`; a command that
-  answers a pause, except `cancel`, carries `pausedAt`; `enable` and
-  `reauthorize` carry the `factsDigest` the person reviewed. Decoding is strict,
-  so an unknown field is `malformed`. `answer`, `withdraw` and `signal` are the
-  questions-and-signals slice's: they answer `not-built` (501) until it lands.
+  `continue`, `continue-at-reset`, `retry`, `run-again`, `reauthorize`,
+  `cancel`, `answer` and `withdraw`. Every one but `validate` carries a
+  `commandId`; a command that answers a pause, except `cancel`, carries
+  `pausedAt`; `enable` and `reauthorize` carry the `factsDigest` the person
+  reviewed; `answer` and `withdraw` carry the `runId`, `requestId` and `attempt`
+  of the question they answer, and `answer` its `choice` and an optional
+  `reason`. Decoding is strict, so an unknown field is `malformed`. `signal` is
+  `signal`, which carries the `runId`, `waitId`, `signalId` and `value` in place
+  of a `commandId`. The run answer's `waits` lists each open wait with its
+  `waitId`.
 - With Workflows off, `enable` and `validate` are refused `workflows-off`, as is
   describing a file on the definition route. Reads, `disable`, `cancel` and
   the pause commands are accepted.
@@ -1120,9 +1284,9 @@ activation of one run, then exits.
   active-run limit's live activations plus one describe worker, because the
   definitions service runs describes one at a time, host-wide. The setting is
   therefore an upper bound on workers, not a memory budget: the limit is the
-  most that can be live at once, and most runs hold fewer. Child steps are
-  not built: a parent waiting on one holds no worker, but several children of
-  one parent can run at once, so the count is checked again when they land. The replay benchmark
+  most that can be live at once, and most runs hold fewer. A parent
+  waiting on a child holds no worker, because its activation parks at idle, so a
+  run tree has one live worker at a time. The replay benchmark
   records the worker's peak resident memory: a worker that replayed 1,000 steps
   of 64 KiB values peaked at about 94 MiB on macOS (arm64) and 139 MiB on hosted
   Linux (x64).
@@ -1253,7 +1417,7 @@ order is a protocol break (`worker-failed`).
 - Child runs take no slot and no queue position: a child is admitted in its
   claim's transaction, so a parent never waits for a slot its own child needs.
   `w.start` refuses a Workflow already in its chain of ancestors as `cycle`, and a
-  chain deeper than 16 as `depth`. Child steps are not built yet.
+  chain deeper than 16 as `depth`. See [Child runs](#child-runs).
 - The agent-turn count covers the whole run tree. Agent claims read and reserve
   it, and child claims do not. Unsent claims and turns refused before their
   provider request give a turn back (Turn count, above).

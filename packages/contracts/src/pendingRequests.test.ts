@@ -600,4 +600,23 @@ describe("pending request contract", () => {
       }),
     ).toThrow();
   });
+
+  it("lists a workflow question that belongs to a run and refuses one that names a thread", () => {
+    const question = {
+      kind: "workflow-question",
+      requestId: "q-ship",
+      runId: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+      attempt: 1,
+      workflow: "ship-release",
+      projectId: ids.project,
+      mode: "code",
+      step: "confirm",
+      title: "Ship the release?",
+      choices: [{ value: "ship" }, { value: "hold", requireReason: true }],
+      requestedAt: "2026-10-06T08:00:00.000Z",
+    };
+    expect(decodePendingRequest(question)).toMatchObject({ kind: "workflow-question" });
+    expect(() => decodePendingRequest({ ...question, threadId: ids.codeThread })).toThrow();
+    expect(() => decodePendingRequest({ ...question, choices: [] })).toThrow();
+  });
 });

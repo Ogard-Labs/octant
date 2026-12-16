@@ -140,6 +140,13 @@ export const WorkThread = Schema.Struct({
   completionEvidence: Schema.optional(WorkThreadCompletionEvidence),
   /** Fresh finished receipt recorded as completion evidence when a person marked the thread Done. */
   completionReceiptId: Schema.optional(FinishedReceiptId),
+  /**
+   * When a person marked the thread Done, dropped with the mark. A mark that
+   * does not put the thread away leaves `completedAt` unset, and a finish wait
+   * still needs the time it was made. Absent on a mark journaled before this
+   * field existed.
+   */
+  markedDoneAt: Schema.optional(UtcTimestamp),
   providerInstanceId: ProviderInstanceId,
   modelId: ProviderModelId,
   modelOptionValues: Schema.optional(ProviderModelOptionValues),

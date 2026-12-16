@@ -2404,6 +2404,9 @@ describe("WorkThreadService", () => {
       thread: { id: ids.thread, lifecycle: "active", version: 2, completionConfirmed: true },
     });
     if (!("thread" in marked)) throw new Error("Expected the marked thread.");
+    // The mark keeps its own time: a thread that stays out has no completedAt
+    // for a finish wait to read.
+    expect(marked.thread.markedDoneAt).toBe(now);
     // No note means no evidence record, so a paired phone on an older build
     // still decodes the thread.
     expect(marked.thread).not.toHaveProperty("completionEvidence");
@@ -2734,6 +2737,7 @@ describe("WorkThreadService", () => {
     if (!("thread" in reactivated)) throw new Error("Expected the thread update.");
     expect(reactivated.thread).not.toHaveProperty("completionConfirmed");
     expect(reactivated.thread).not.toHaveProperty("completionEvidence");
+    expect(reactivated.thread).not.toHaveProperty("markedDoneAt");
 
     await expect(
       fixture.service.execute(ids.window, {
@@ -2771,6 +2775,7 @@ describe("WorkThreadService", () => {
     if (!("thread" in reopened)) throw new Error("Expected the thread update.");
     expect(reopened.thread).not.toHaveProperty("completionConfirmed");
     expect(reopened.thread).not.toHaveProperty("completionEvidence");
+    expect(reopened.thread).not.toHaveProperty("markedDoneAt");
     expect(fixture.projection.read(ids.thread)).not.toHaveProperty("completionConfirmed");
     await expect(
       fixture.service.execute(ids.window, {

@@ -36,9 +36,11 @@ import {
   createScriptedWorkflowLiveFacts,
   type ScriptedWorkflowAuthorityFactSources,
 } from "./scriptedWorkflowAuthorityFacts";
+import { scriptedWorkflowChildFileRead } from "./scriptedWorkflowChildRun";
 import { ScriptedWorkflowDefinitions } from "./scriptedWorkflowDefinitions";
 import { ScriptedWorkflowEventStore } from "./scriptedWorkflowEventStore";
 import {
+  wakeScriptedWorkflowRunsOnThreads,
   wakeScriptedWorkflowRunsOnWorkTurns,
   type ScriptedWorkflowAttachment,
   type ScriptedWorkflowHost,
@@ -53,7 +55,11 @@ import {
   readScriptedWorkflowSettings,
   type ScriptedWorkflowSettings,
 } from "./scriptedWorkflowSettings";
-import { createScriptedWorkflowApproval, ScriptedWorkflowService } from "./scriptedWorkflowService";
+import {
+  createScriptedWorkflowApproval,
+  createScriptedWorkflowChildApproval,
+  ScriptedWorkflowService,
+} from "./scriptedWorkflowService";
 import {
   resolveScriptedWorkflowRuntime,
   ScriptedWorkflowWorkerLauncher,
@@ -374,24 +380,6 @@ export function createScriptedWorkflowEngine(
     log,
   });
 
-  const running = new ScriptedWorkflowRunDriver({
-    store,
-    ownership,
-    policy,
-    launch,
-    activations,
-    uuid: randomUUID,
-    approval: createScriptedWorkflowApproval({
-      sources,
-      store,
-      providerRefusesUnattended,
-      platformSupported,
-    }),
-    recovered: wakes.arm,
-  });
-  driver = running;
-  activations.attach(running);
-
   // Aborted at host stop: describes are not runs, so `stopAll` does not reach them.
   const describes = new AbortController();
   const definitions = new ScriptedWorkflowDefinitions({
@@ -416,6 +404,32 @@ export function createScriptedWorkflowEngine(
     providerRefusesUnattended,
     uuid: randomUUID,
   });
+  const running = new ScriptedWorkflowRunDriver({
+    store,
+    ownership,
+    policy,
+    launch,
+    activations,
+    uuid: randomUUID,
+    approval: createScriptedWorkflowApproval({
+      sources,
+      store,
+      providerRefusesUnattended,
+      platformSupported,
+    }),
+    childApproval: createScriptedWorkflowChildApproval({
+      sources,
+      store,
+      providerRefusesUnattended,
+      platformSupported,
+    }),
+    childFile: (projectId, workflow) =>
+      definitions.currentDigest(projectId, workflow).then(scriptedWorkflowChildFileRead),
+    recovered: wakes.arm,
+  });
+  driver = running;
+  activations.attach(running);
+
   const service = new ScriptedWorkflowService({
     store,
     driver: running,
@@ -438,6 +452,20 @@ export function createScriptedWorkflowEngine(
       });
     },
   });
+  const unsubscribeThreadWake = wakeScriptedWorkflowRunsOnThreads({
+    journal: host.journal,
+    threadOfTurn: (requestId) => {
+      const read = host.work.observeTurn(requestId);
+      return read.status === "found" ? String(read.turn.threadId) : undefined;
+    },
+    waitingOn: (threadId) => running.runsWaitingOnThread(threadId),
+    wake: (runId) => {
+      if (!recovery.started()) return;
+      void running.recover(runId).catch((error: unknown) => {
+        log("[scripted-workflows] A run waiting on a thread did not recover.", error);
+      });
+    },
+  });
   const unsubscribeSwitch = followScriptedWorkflowSwitch({
     subscribe: subscribeToSettingsReplaced(host.journal),
     switchedOn: () => policy.switchedOn(),
@@ -455,6 +483,7 @@ export function createScriptedWorkflowEngine(
     stop: () => {
       running.close();
       unsubscribeWake();
+      unsubscribeThreadWake();
       unsubscribeSwitch();
       wakes.stop();
       describes.abort();

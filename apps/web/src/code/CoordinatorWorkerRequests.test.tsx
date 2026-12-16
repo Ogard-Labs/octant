@@ -1,5 +1,5 @@
 import type { PendingRequestClient } from "@octant/client-runtime/pending-request-client";
-import type { PendingRequest } from "@octant/contracts/pending-requests";
+import type { ThreadPendingRequest } from "@octant/contracts/pending-requests";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
@@ -15,7 +15,7 @@ import {
 
 const requestedAt = new Date(Date.now() - 3 * 60_000).toISOString();
 
-function approval(threadId: string, threadTitle: string, approvalId: string): PendingRequest {
+function approval(threadId: string, threadTitle: string, approvalId: string): ThreadPendingRequest {
   return {
     mode: "code",
     kind: "approval",
@@ -26,7 +26,7 @@ function approval(threadId: string, threadTitle: string, approvalId: string): Pe
     approves: "tool-call",
     requestedAt,
     answer: { threadId, checkoutId: "checkout-1", approvalId },
-  } as unknown as PendingRequest;
+  } as unknown as ThreadPendingRequest;
 }
 
 const workerApproval = approval("worker-1", "Fix the parser", "approval-1");
@@ -40,7 +40,7 @@ const secondWorkerQuestion = {
   options: [{ label: "Guide" }, { label: "Reference" }],
   requestedAt,
   answer: { threadId: "worker-2", checkoutId: "checkout-2", requestId: "input-1" },
-} as unknown as PendingRequest;
+} as unknown as ThreadPendingRequest;
 const unrelatedApproval = approval("other-thread", "Someone else's thread", "approval-9");
 
 const workers: ReadonlyArray<CoordinatorWorker> = [
@@ -48,7 +48,9 @@ const workers: ReadonlyArray<CoordinatorWorker> = [
   { threadId: "worker-2", title: "Write the docs" },
 ];
 
-function reader(...reads: ReadonlyArray<ReadonlyArray<PendingRequest>>): PendingRequestClient {
+function reader(
+  ...reads: ReadonlyArray<ReadonlyArray<ThreadPendingRequest>>
+): PendingRequestClient {
   let index = 0;
   return {
     list: vi.fn(async () => {

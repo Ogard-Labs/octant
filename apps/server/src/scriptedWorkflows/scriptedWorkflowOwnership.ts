@@ -221,6 +221,37 @@ export class ScriptedWorkflowOwnership {
     return false;
   }
 
+  /**
+   * Revoked: the run's own authorization epoch, or an ancestor's, is older
+   * than its definition's, or a definition is gone. A child holds no epoch of
+   * its own against its parent's, so disabling a parent revokes the children
+   * it admitted, and reauthorizing the parent lifts it again.
+   */
+  revoked(run: ScriptedWorkflowFoldedRun): boolean {
+    let current: ScriptedWorkflowFoldedRun | undefined = run;
+    for (let depth = 0; current !== undefined && depth <= 17; depth += 1) {
+      const definition = this.#store.projection.definition(String(current.started.definitionId));
+      if (isScriptedWorkflowRevoked(current.authorizationEpoch, definition?.epoch)) return true;
+      const parentId: string | undefined =
+        current.started.parentRunId === undefined ? undefined : String(current.started.parentRunId);
+      current = parentId === undefined ? undefined : this.#store.readRun(parentId);
+    }
+    return false;
+  }
+
+  /**
+   * Revoked only because an ancestor's epoch is stale: the run's own definition
+   * is present and its own epoch current, so reauthorizing the run cannot lift it.
+   */
+  revokedThroughAncestorOnly(run: ScriptedWorkflowFoldedRun): boolean {
+    const definition = this.#store.projection.definition(String(run.started.definitionId));
+    return (
+      definition !== undefined &&
+      !isScriptedWorkflowRevoked(run.authorizationEpoch, definition.epoch) &&
+      this.revoked(run)
+    );
+  }
+
   /** The thread this attempt runs on is being erased, though its run is outside the purge. */
   attemptThreadErasing(run: ScriptedWorkflowFoldedRun, seq: number, attempt: number): boolean {
     if (this.#erasingThreads.size === 0) return false;
@@ -277,7 +308,6 @@ export class ScriptedWorkflowOwnership {
       latest.slot === claim.slot &&
       latest.claim === claim.claim;
     const continuation = claim.slot.startsWith("continuation-");
-    const definition = this.#store.projection.definition(String(run.started.definitionId));
     const facts = this.#policy.liveFacts(run, claim);
     return firstScriptedWorkflowFenceCause({
       cancelledOrEnded: this.#cancelledOrEnded(run),
@@ -293,7 +323,7 @@ export class ScriptedWorkflowOwnership {
           }
         : {}),
       deadlinePassed: hasScriptedWorkflowDeadlinePassed(this.#store.now(), open?.attempt.deadline),
-      epochCurrent: !isScriptedWorkflowRevoked(run.authorizationEpoch, definition?.epoch),
+      epochCurrent: !this.revoked(run),
       switchedOn: this.#policy.switchedOn(),
       erasing: this.erasingRun(run) || this.attemptThreadErasing(run, claim.seq, claim.attempt),
       ...(run.outsideContent

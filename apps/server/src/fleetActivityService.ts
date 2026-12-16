@@ -1,4 +1,5 @@
 import {
+  isThreadPendingRequest,
   decodeFleetActivity,
   MAX_FLEET_ACTIVITY_THREADS,
   MAX_FLEET_ACTIVITY_TITLE_LENGTH,
@@ -208,7 +209,7 @@ export class FleetActivityService {
       ...pending.requests,
       ...boundCode.flat(),
       ...boundChildren.flat().filter((request) => modes.includes(request.mode)),
-    ]) {
+    ].filter(isThreadPendingRequest)) {
       const key = `${request.mode}:${String(request.threadId)}`;
       if (rows.has(key)) continue;
       rows.set(

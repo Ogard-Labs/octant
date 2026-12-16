@@ -1,4 +1,4 @@
-import type { PendingRequest } from "@octant/contracts/pending-requests";
+import type { ThreadPendingRequest } from "@octant/contracts/pending-requests";
 import { createContext, useContext, useRef, type ReactNode } from "react";
 import type { ChildPendingRequest } from "../pendingRequests/pendingRequests";
 import type { CommandThread } from "./buildOctantCommands";
@@ -120,7 +120,7 @@ export function useOctantCommands(): ReadonlyArray<OctantCommand> {
  * palette has no Needs you group.
  */
 export interface NeedsYouSource {
-  readonly requests: ReadonlyArray<PendingRequest>;
+  readonly requests: ReadonlyArray<ThreadPendingRequest>;
   /** Read the list again. The palette calls it each time it opens; nothing polls. */
   readonly refresh: () => void;
   readonly onOpenThread: (thread: CommandThread) => void;

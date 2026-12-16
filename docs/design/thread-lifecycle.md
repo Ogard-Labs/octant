@@ -585,7 +585,10 @@ and in Code, from a routine or anything else acting as the host, and no
 provider tool can send it, so an agent cannot mark a thread Done; the same
 callers are refused when they try to reopen a thread a person marked. An optional note sent with the mark is
 kept as the thread's completion evidence; without one the thread carries no
-evidence record.
+evidence record. The mark records when it was made (`markedDoneAt`), as a Code
+thread's does, and Reopen drops it with the mark: a mark that does not put the
+thread away leaves `completedAt` unset, and a finish wait reads the mark's own
+time rather than the thread's last turn, which the wait may have armed on.
 
 A Work or Code lead outside Plan may call `octant_report_finished` to say a
 thread is finished with proof built by the host (maintainer decision,

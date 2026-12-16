@@ -1,5 +1,6 @@
 import {
   PENDING_REQUEST_APPROVAL_SUBJECTS_MEDIA_TYPE,
+  WORKFLOW_QUESTIONS_READ,
   type PendingQuestionDeferral,
 } from "@octant/contracts/pending-requests";
 import { PendingRequestFailure, PendingRequestList, decodeHostAnswer } from "@octant/contracts";
@@ -25,11 +26,14 @@ export interface PendingRequestClient {
 
 export class PendingRequestClientFailure extends Error {
   readonly code: PendingRequestFailure["code"];
+  /** The HTTP status the host answered with, when it answered. */
+  readonly status: number | undefined;
 
-  constructor(failure: PendingRequestFailure) {
+  constructor(failure: PendingRequestFailure, status?: number) {
     super(failure.message);
     this.name = "PendingRequestClientFailure";
     this.code = failure.code;
+    this.status = status;
   }
 }
 
@@ -48,45 +52,68 @@ export function createPendingRequestClient(
     });
     return response.ok;
   };
+  const read = async (target: string, signal?: AbortSignal): Promise<PendingRequestList> => {
+    let response: Response;
+    try {
+      response = await options.fetch(target, {
+        method: "GET",
+        headers: {
+          accept: PENDING_REQUEST_APPROVAL_SUBJECTS_MEDIA_TYPE,
+          "x-octant-window-capability": options.windowCapability,
+        },
+        ...(signal === undefined ? {} : { signal }),
+      });
+    } catch (error) {
+      if (signal?.aborted === true || (error instanceof Error && error.name === "AbortError")) {
+        throw error;
+      }
+      throw unavailable("Octant pending requests are unavailable.");
+    }
+    let body: unknown;
+    try {
+      body = await response.json();
+    } catch {
+      throw malformedResponse(response.ok ? undefined : response.status);
+    }
+    if (!response.ok) {
+      let failure: PendingRequestFailure;
+      try {
+        failure = decodeHostAnswer(PendingRequestFailure)(body);
+      } catch {
+        throw malformedResponse(response.status);
+      }
+      throw new PendingRequestClientFailure(failure, response.status);
+    }
+    try {
+      return decodeHostAnswer(PendingRequestList)(body);
+    } catch {
+      throw malformedResponse();
+    }
+  };
+  /** False once this host has refused the workflow-questions word, so later reads send one request. */
+  let hostReadsWorkflowQuestions = true;
   return {
     ...(local ? { defer } : {}),
+    // An older host answers 400 to a query word it does not know, and its
+    // remote listener, which lists the path without allowing a query, answers
+    // 404 whatever the body; the read is sent once more without the word, and a
+    // refusal the plain read shares is a real one.
     async list(signal) {
-      let response: Response;
+      if (!hostReadsWorkflowQuestions) return read(url, signal);
+      const asking = new URL(url);
+      asking.searchParams.set("reads", WORKFLOW_QUESTIONS_READ);
       try {
-        response = await options.fetch(url, {
-          method: "GET",
-          headers: {
-            accept: PENDING_REQUEST_APPROVAL_SUBJECTS_MEDIA_TYPE,
-            "x-octant-window-capability": options.windowCapability,
-          },
-          ...(signal === undefined ? {} : { signal }),
-        });
+        return await read(asking.toString(), signal);
       } catch (error) {
-        if (signal?.aborted === true || (error instanceof Error && error.name === "AbortError")) {
+        if (
+          !(error instanceof PendingRequestClientFailure) ||
+          (error.status !== 400 && error.status !== 404)
+        )
           throw error;
-        }
-        throw unavailable("Octant pending requests are unavailable.");
       }
-      let body: unknown;
-      try {
-        body = await response.json();
-      } catch {
-        throw malformedResponse();
-      }
-      if (!response.ok) {
-        let failure: PendingRequestFailure;
-        try {
-          failure = decodeHostAnswer(PendingRequestFailure)(body);
-        } catch {
-          throw malformedResponse();
-        }
-        throw new PendingRequestClientFailure(failure);
-      }
-      try {
-        return decodeHostAnswer(PendingRequestList)(body);
-      } catch {
-        throw malformedResponse();
-      }
+      const plain = await read(url, signal);
+      hostReadsWorkflowQuestions = false;
+      return plain;
     },
   };
 }
@@ -114,6 +141,9 @@ function unavailable(message: string): PendingRequestClientFailure {
   return new PendingRequestClientFailure({ code: "unavailable", message });
 }
 
-function malformedResponse(): PendingRequestClientFailure {
-  return unavailable("Pending request service returned an invalid response.");
+function malformedResponse(status?: number): PendingRequestClientFailure {
+  return new PendingRequestClientFailure(
+    { code: "unavailable", message: "Pending request service returned an invalid response." },
+    status,
+  );
 }

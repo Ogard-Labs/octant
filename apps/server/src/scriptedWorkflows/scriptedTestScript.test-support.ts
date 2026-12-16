@@ -15,6 +15,7 @@ import {
   type ScriptedWorkflowFoldedRun,
   type ScriptedWorkflowReceiverAnswer,
   type ScriptedWorkflowReceiverTurnEnd,
+  type ScriptedWorkflowThreadWaitFacts,
 } from "@octant/domain/scripted-workflow-policy";
 import { deterministicUuid } from "../deterministicUuid";
 import { Journal } from "../persistence/journal";
@@ -34,6 +35,7 @@ import {
 } from "./scriptedWorkflowOwnership";
 import type { ScriptedWorkflowActivations } from "./scriptedWorkflowActivations";
 import type { ScriptedWorkflowSettings } from "./scriptedWorkflowSettings";
+import type { ScriptedWorkflowChildFileRead } from "./scriptedWorkflowChildRun";
 import {
   ScriptedWorkflowRunDriver,
   scriptedWorkflowDigest,
@@ -195,6 +197,10 @@ export interface FakeTurn {
  */
 export class FakeReceiver implements ScriptedWorkflowAgentLaunchPort {
   readonly turns = new Map<string, FakeTurn>();
+  /** What a thread wait reads of each thread; a thread with no entry is present, not Done, with no finished turn. */
+  readonly threadFacts = new Map<string, ScriptedWorkflowThreadWaitFacts>();
+  /** Every thread a thread wait read, in order. */
+  readonly threadReads: string[] = [];
   readonly threads = new Set<string>();
   readonly purgedThreads = new Set<string>();
   readonly busyThreads = new Set<string>();
@@ -360,6 +366,12 @@ export class FakeReceiver implements ScriptedWorkflowAgentLaunchPort {
     }
   };
 
+  readonly readThreadWait: ScriptedWorkflowAgentLaunchPort["readThreadWait"] = ({ threadId }) => {
+    this.threadReads.push(threadId);
+    if (this.purgedThreads.has(threadId)) return { kind: "purged" };
+    return this.threadFacts.get(threadId) ?? { kind: "present", done: false };
+  };
+
   readonly threadIdle = (threadId: string): boolean =>
     !this.busyThreads.has(threadId) &&
     ![...this.turns.values()].some((turn) => turn.threadId === threadId && turn.end === undefined);
@@ -495,6 +507,8 @@ export class ScriptedTestHarness {
   readonly receiver: FakeReceiver;
   readonly #directory: string;
   readonly #path: string;
+  /** What a child's file reads as, by workflow name; unset, it is the enabled revision's own digest. */
+  readonly files = new Map<string, ScriptedWorkflowChildFileRead>();
   readonly #workers:
     | ((store: ScriptedWorkflowEventStore) => ScriptedWorkflowActivations)
     | undefined;
@@ -564,6 +578,24 @@ export class ScriptedTestHarness {
         factsDigest: DIGEST,
         approvalDigest: DIGEST,
       }),
+      childApproval: (request) => ({
+        status: "approved",
+        snapshot: snapshotFor(request.level),
+        factsDigest: DIGEST,
+        approvalDigest: DIGEST,
+      }),
+      childFile: async (projectId, name) => {
+        const set = this.files.get(name);
+        if (set !== undefined) return set;
+        const definitionId = store.projection.definitionIdByName(projectId, name);
+        const digest =
+          definitionId === undefined
+            ? undefined
+            : store.projection.definition(definitionId)?.enabled?.sourceDigest;
+        return digest === undefined
+          ? { status: "file-missing" as const }
+          : { status: "read" as const, digest };
+      },
     });
     workers?.attach(driver);
     return {
@@ -856,8 +888,29 @@ export class ScriptedTestScript {
     return this.call({ kind: "agent", name, args: options, form });
   }
 
+  start(
+    name: string,
+    workflow: string,
+    input: unknown = {},
+    form: ScriptedWorkflowCallForm = "call",
+  ) {
+    return this.call({ kind: "start", name, args: { workflow, input }, form });
+  }
+
   sleep(name: string, duration: string) {
     return this.call({ kind: "sleep", name, args: { duration } });
+  }
+
+  ask(
+    name: string,
+    options: Record<string, unknown> = { title: "Ship it?", choices: ["Open", "Hold"] },
+    form: ScriptedWorkflowCallForm = "call",
+  ) {
+    return this.call({ kind: "ask", name, args: options, form });
+  }
+
+  wait(name: string, options: Record<string, unknown>, form: ScriptedWorkflowCallForm = "call") {
+    return this.call({ kind: "wait", name, args: options, form });
   }
 
   idle(answered = this.answered): ScriptedWorkflowActivationAnswer {

@@ -23,6 +23,7 @@ import {
   scriptedWorkflowJsonBytes,
   type ScriptedWorkflowAgentRequest,
   type ScriptedWorkflowApprovalSnapshot,
+  type ScriptedWorkflowBy,
   type ScriptedWorkflowCall,
   type ScriptedWorkflowHostMessage,
   type ScriptedWorkflowLaunchIdentity,
@@ -31,10 +32,12 @@ import {
   type ScriptedWorkflowPrincipal,
   type ScriptedWorkflowRefusalReason,
   type ScriptedWorkflowReleasedTurn,
+  type ScriptedWorkflowRunEnded,
   type ScriptedWorkflowRunFailure,
   type ScriptedWorkflowRunFailureKind,
   type ScriptedWorkflowStepSettled,
   type ScriptedWorkflowTryOutcome,
+  type ScriptedWorkflowWaitBaseline,
 } from "@octant/contracts/scripted-workflows";
 import {
   SCRIPTED_WORKFLOW_REFUSAL_ACTIONS,
@@ -48,9 +51,9 @@ import {
   isScriptedWorkflowContinuationPause,
   isScriptedWorkflowDrainObligation,
   isScriptedWorkflowRefIssued,
-  isScriptedWorkflowRevoked,
   judgeScriptedWorkflowFinish,
   judgeScriptedWorkflowIdle,
+  judgeScriptedWorkflowThreadWait,
   lastScriptedWorkflowTurn,
   openScriptedWorkflowStep,
   readScriptedWorkflowDuration,
@@ -71,6 +74,7 @@ import {
   type ScriptedWorkflowReceiverAnswer,
   type ScriptedWorkflowReceiverTurnEnd,
   type ScriptedWorkflowRunStatus,
+  type ScriptedWorkflowThreadWaitFacts,
 } from "@octant/domain/scripted-workflow-policy";
 import { deterministicUuid } from "../deterministicUuid";
 import { ConcurrencyConflict, DuplicateEventIdentity } from "../persistence/journalErrors";
@@ -80,6 +84,7 @@ import {
   scriptedWorkflowNewThreadId,
   scriptedWorkflowReceiptId,
   scriptedWorkflowThreadLinkId,
+  SCRIPTED_WORKFLOW_SYSTEM_ACTOR,
   type ScriptedWorkflowEventStore,
   type ScriptedWorkflowRunEventDraft,
 } from "./scriptedWorkflowEventStore";
@@ -90,6 +95,27 @@ import type {
   ScriptedWorkflowOwnership,
   ScriptedWorkflowPolicy,
 } from "./scriptedWorkflowOwnership";
+import {
+  planScriptedWorkflowChild,
+  readScriptedWorkflowStartRequest,
+  scriptedWorkflowChildFileRefusal,
+  scriptedWorkflowChildRefusalReason,
+  scriptedWorkflowChildRunId,
+  type ScriptedWorkflowChildApprovalAnswer,
+  type ScriptedWorkflowChildApprovalRequest,
+  type ScriptedWorkflowChildFileRead,
+  type ScriptedWorkflowChildRefusal,
+} from "./scriptedWorkflowChildRun";
+import {
+  isValidScriptedWorkflowAnswer,
+  normalizeScriptedWorkflowAsk,
+  normalizeScriptedWorkflowWait,
+  openScriptedWorkflowQuestion,
+  openScriptedWorkflowSignalWait,
+  openScriptedWorkflowWait,
+  readScriptedWorkflowWaitRequest,
+  type ScriptedWorkflowOpenWait,
+} from "./scriptedWorkflowWait";
 import {
   fitRedactedText,
   redactScriptedWorkflowText,
@@ -179,6 +205,15 @@ export interface ScriptedWorkflowAgentLaunchPort {
    * Only then is `thread-purged` an outcome, so it commits with the erasure.
    */
   readonly threadPurged?: (threadId: string) => boolean;
+  /**
+   * What a thread wait reads of the thread now: whether it is Done and when,
+   * its newest completed turn, or that it is archived, moved, deleted or
+   * erased. A read, made again at every look at the wait.
+   */
+  readonly readThreadWait: (input: {
+    readonly threadId: string;
+    readonly projectId: string;
+  }) => ScriptedWorkflowThreadWaitFacts;
 }
 
 /** Starts and stops a run's worker process (`ScriptedWorkflowActivations`, or a test's stand-in). */
@@ -207,6 +242,22 @@ export interface ScriptedWorkflowRunDriverOptions {
     run: ScriptedWorkflowFoldedRun,
     request: { readonly principal: ScriptedWorkflowPrincipal; readonly factsDigest: string },
   ) => ScriptedWorkflowApprovalAnswer | undefined;
+  /**
+   * The approval a child below its reviewed level runs under, read from the
+   * facts at that level in the synchronous section that claims the child.
+   * Absent, such a child is refused: nothing can approve it.
+   */
+  readonly childApproval?: (
+    request: ScriptedWorkflowChildApprovalRequest,
+  ) => ScriptedWorkflowChildApprovalAnswer;
+  /**
+   * A workflow's file as it is on disk now, read before each new child. Absent,
+   * a start has no file to compare with the reviewed digest.
+   */
+  readonly childFile?: (
+    projectId: string,
+    workflow: string,
+  ) => Promise<ScriptedWorkflowChildFileRead>;
   /** How long a purge waits for runs to go quiet before it stops; 10 seconds. */
   readonly quiesceTimeoutMs?: number;
   /**
@@ -265,7 +316,7 @@ const QUIESCE_POLL_MS = 25;
 export interface ScriptedWorkflowRecovery {
   readonly status: ScriptedWorkflowRunStatus | "missing";
   readonly overlay: ScriptedWorkflowOverlay;
-  /** What the run waits on: `send`, `evidence`, `turn`, `timer`, `activation`, `admission`, `thread`. */
+  /** What the run waits on: `send`, `evidence`, `turn`, `timer`, `activation`, `admission`, `thread`, `answer`, `signal`, `child`. */
   readonly waiting: ReadonlyArray<string>;
   readonly wakeAt?: string;
 }
@@ -296,6 +347,26 @@ export type ScriptedWorkflowCommand =
       readonly commandId: string;
       readonly principal: ScriptedWorkflowPrincipal;
       readonly reason?: string;
+    }
+  | {
+      /** A question's answer: the exact question and attempt, and a choice it offers. */
+      readonly kind: "answer";
+      readonly runId: string;
+      readonly commandId: string;
+      readonly principal: ScriptedWorkflowPrincipal;
+      readonly requestId: string;
+      readonly attempt: number;
+      readonly choice: string;
+      readonly reason?: string;
+    }
+  | {
+      /** Settles a question unanswered; the script reads null, as for a timeout. */
+      readonly kind: "withdraw";
+      readonly runId: string;
+      readonly commandId: string;
+      readonly principal: ScriptedWorkflowPrincipal;
+      readonly requestId: string;
+      readonly attempt: number;
     };
 
 export type ScriptedWorkflowCommandOutcome =
@@ -318,6 +389,8 @@ export type ScriptedWorkflowCommandOutcome =
         | "command-id-reused"
         | "pause-changed"
         | "not-admitted"
+        | "not-open"
+        | "invalid-answer"
         | "wrong-revision"
         | ScriptedWorkflowReauthorizeRefusal
         | "ended"
@@ -325,6 +398,36 @@ export type ScriptedWorkflowCommandOutcome =
       /** `facts-changed`: the facts now and their digest. */
       readonly facts?: Readonly<Record<string, unknown>>;
       readonly factsDigest?: string;
+    };
+
+/**
+ * A signal for one wait of one run. `principal` is the person, or the agent of
+ * the run's own thread (the service checked it): `{ kind: "agent" }`.
+ */
+export interface ScriptedWorkflowSignalCommand {
+  readonly runId: string;
+  readonly waitId: string;
+  /** The signal's only receipt key, scoped to its run. */
+  readonly signalId: string;
+  readonly value: unknown;
+  readonly principal: ScriptedWorkflowPrincipal | ScriptedWorkflowBy;
+}
+
+export type ScriptedWorkflowSignalOutcome =
+  | Extract<ScriptedWorkflowCommandOutcome, { readonly status: "done" }>
+  | {
+      readonly status: "refused";
+      readonly reason:
+        | "not-found"
+        | "unauthorized"
+        | "invalid-signal-id"
+        | "secret-in-control-value"
+        | "secret-in-key"
+        | "invalid-value"
+        | "value-too-large"
+        | "signal-id-reused"
+        | "wait-not-open"
+        | "conflict";
     };
 
 export interface ScriptedWorkflowStartRequest {
@@ -465,6 +568,8 @@ export class ScriptedWorkflowRunDriver {
   readonly #uuid: () => string;
   readonly #authorizes: (principal: ScriptedWorkflowPrincipal, projectId: string) => boolean;
   readonly #approval: ScriptedWorkflowRunDriverOptions["approval"];
+  readonly #childApproval: ScriptedWorkflowRunDriverOptions["childApproval"];
+  readonly #childFile: ScriptedWorkflowRunDriverOptions["childFile"];
   readonly #queues = new Map<string, Promise<unknown>>();
   readonly #inFlight = new Map<string, Promise<void>>();
   /** When each turn was last asked to stop; a restart forgets it, so the request goes out again. */
@@ -473,6 +578,8 @@ export class ScriptedWorkflowRunDriver {
   readonly #activation = new Map<string, ActivationState>();
   /** Workers asked to stop, by run, until each has exited: a purge waits for them. */
   readonly #stopping = new Map<string, Set<string>>();
+  /** The thread each run's open thread wait watches, so Work's events on it can wake the run. */
+  readonly #threadWaits = new Map<string, string>();
   readonly #quiesceTimeoutMs: number;
   readonly #recovered: ScriptedWorkflowRunDriverOptions["recovered"];
   #admission: Promise<unknown> = Promise.resolve();
@@ -487,6 +594,8 @@ export class ScriptedWorkflowRunDriver {
     this.#uuid = options.uuid;
     this.#authorizes = options.authorizes ?? (() => true);
     this.#approval = options.approval;
+    this.#childApproval = options.childApproval;
+    this.#childFile = options.childFile;
     this.#quiesceTimeoutMs = options.quiesceTimeoutMs ?? QUIESCE_TIMEOUT_MS;
     this.#recovered = options.recovered;
   }
@@ -511,20 +620,26 @@ export class ScriptedWorkflowRunDriver {
   }
 
   /**
-   * Revoked when the run's epoch is older than its definition's or the
-   * definition is gone; Suspended while Workflows is off. A disabled
-   * definition's run that was reauthorized holds the current epoch and is not
-   * Revoked.
+   * Revoked when the run's epoch, or an ancestor's, is older than its
+   * definition's or the definition is gone; Suspended while Workflows is off.
+   * A disabled definition's run that was reauthorized holds the current epoch
+   * and is not Revoked, and its children go with it.
    */
   overlay(run: ScriptedWorkflowFoldedRun): ScriptedWorkflowOverlay {
-    const definition = this.#store.projection.definition(String(run.started.definitionId));
-    if (isScriptedWorkflowRevoked(run.authorizationEpoch, definition?.epoch)) return "revoked";
+    if (this.#ownership.revoked(run)) return "revoked";
     return this.#policy.switchedOn() ? "none" : "suspended";
   }
 
   /** A read: it changes nothing and has no recovery effect. */
   read(runId: string): ScriptedWorkflowFoldedRun | undefined {
     return this.#store.readRun(runId);
+  }
+
+  /** The runs whose open thread wait watches this thread, as the last recovery of each saw it. */
+  runsWaitingOnThread(threadId: string): ReadonlyArray<string> {
+    return [...this.#threadWaits].flatMap(([runId, watched]) =>
+      watched === threadId ? [runId] : [],
+    );
   }
 
   // -------------------------------------------------------------------------
@@ -809,6 +924,10 @@ export class ScriptedWorkflowRunDriver {
     const end = () => {
       release();
       for (const runId of onThread) this.#wake(runId);
+      // A thread wait on the erased thread now reads it as purged.
+      if (scope.kind === "thread") {
+        for (const runId of this.runsWaitingOnThread(scope.threadId)) this.#wake(runId);
+      }
     };
     try {
       this.#cancelForErasure(inScope);
@@ -983,6 +1102,7 @@ export class ScriptedWorkflowRunDriver {
 
   async #recoverOnce(runId: string): Promise<ScriptedWorkflowRecovery | "again"> {
     const run = this.#store.readRun(runId);
+    this.#threadWaits.delete(runId);
     if (run === undefined) return { status: "missing", overlay: "none", waiting: [] };
     const now = this.#store.now();
     const status = scriptedWorkflowRunStatus(run);
@@ -1080,11 +1200,56 @@ export class ScriptedWorkflowRunDriver {
         }
         this.#settle(runId, step.seq, attempt.attempt, { outcome: "done", value: null });
         return "again";
-      case "ask":
-      case "wait":
-      case "start":
-        // Layer A journals no such step; a host that does not run them leaves them to the run's cancel.
-        return result();
+      case "ask": {
+        // Only a person's answer or withdrawal settles a question before its
+        // deadline, and neither needs a worker. A deadline that passed while
+        // the run was Suspended or Revoked settles when it can run again.
+        if (overlay !== "none") return result();
+        const deadline = attempt.deadline;
+        if (deadline === undefined) {
+          waits.push({ wait: "answer" });
+          return result();
+        }
+        if (!hasScriptedWorkflowDeadlinePassed(now, deadline)) {
+          // An answer at the deadline itself is in time, so the timer fires just after it.
+          waits.push({ wait: "timer", wakeAt: addMs(deadline, 1) });
+          return result();
+        }
+        this.#settle(runId, step.seq, attempt.attempt, {
+          outcome: "timed-out",
+          closedBy: "deadline",
+        });
+        return "again";
+      }
+      case "wait": {
+        const wait = openScriptedWorkflowWait(run);
+        if (wait === undefined) {
+          this.#failRun(runId, {
+            kind: "invalid-arguments",
+            message: "The wait's request cannot be read.",
+            seq: step.seq,
+          });
+          return "again";
+        }
+        return this.#driveWait(run, wait, overlay, now, waits) ? "again" : result();
+      }
+      case "start": {
+        // A claimed child is driven by its own recovery; its end settles this step.
+        const child = this.#claimedChildOf(attempt);
+        if (child !== undefined) {
+          const ended = this.#store.readRun(child);
+          if (ended?.ended !== undefined) {
+            // Its end and this settlement commit together, so only a history this host did not write lands here.
+            this.#appendFresh(runId, (fresh) => this.#startSettlement(fresh, ended));
+            return "again";
+          }
+          if (ended !== undefined) this.#wake(child);
+          waits.push({ wait: "child" });
+          return result();
+        }
+        if (overlay !== "none") return result();
+        return (await this.#startChild(run, step.seq, attempt.attempt)) ? "again" : result();
+      }
       case "agent": {
         if (openAttemptWaits > 0) return result();
         // A purge of this step's thread holds the step until its erasure ends:
@@ -1099,6 +1264,112 @@ export class ScriptedWorkflowRunDriver {
         return result();
       }
     }
+  }
+
+  /**
+   * Looks at an open wait. A signal wait settles only on its deadline: the
+   * signal itself settles it at the door. A thread wait reads the thread now,
+   * every time it is looked at: when Work announced a change, at host start,
+   * and once more when its deadline passes, so a finish before the deadline
+   * wins however late the run notices it. While the run is Suspended or Revoked
+   * a finish in time (or the thread being gone) still settles, so a later turn
+   * cannot replace it; only the timeout waits until the run can act. Returns
+   * whether it settled, so the caller looks again.
+   */
+  #driveWait(
+    run: ScriptedWorkflowFoldedRun,
+    wait: ScriptedWorkflowOpenWait,
+    overlay: ScriptedWorkflowOverlay,
+    now: UtcTimestamp,
+    waits: Array<{ readonly wait: string; readonly wakeAt?: string }>,
+  ): boolean {
+    const { attempt, step, request } = wait;
+    const deadline = attempt.deadline;
+    const settle = (settled: SettleFields): true => {
+      this.#settle(run.runId, step.seq, attempt.attempt, settled);
+      return true;
+    };
+    // An answer or a signal at the deadline itself is in time, so the timer fires just after it.
+    const arm = (): void => {
+      if (deadline !== undefined) waits.push({ wait: "timer", wakeAt: addMs(deadline, 1) });
+    };
+    if ("signal" in request) {
+      if (overlay !== "none") return false;
+      if (deadline === undefined) {
+        waits.push({ wait: "signal" });
+        return false;
+      }
+      if (!hasScriptedWorkflowDeadlinePassed(now, deadline)) {
+        arm();
+        return false;
+      }
+      return settle({ outcome: "timed-out" });
+    }
+    const watched = this.#watchedThread(run, request.thread);
+    if (watched !== undefined) this.#threadWaits.set(run.runId, watched);
+    if (attempt.baseline === undefined) {
+      this.#failRun(run.runId, {
+        kind: "invalid-arguments",
+        message: "The thread wait's baseline cannot be read.",
+        seq: step.seq,
+      });
+      return true;
+    }
+    const judged = judgeScriptedWorkflowThreadWait({
+      baseline: attempt.baseline,
+      until: request.until,
+      facts: this.#threadFactsOf(run, request.thread),
+      deadline,
+      now,
+    });
+    switch (judged.status) {
+      case "settled":
+        return settle({ outcome: "done", finishedAt: judged.at });
+      case "timed-out":
+        // A deadline that passed while the run could not act settles when it can again.
+        return overlay === "none" ? settle({ outcome: "timed-out" }) : false;
+      case "failed":
+        return settle({ outcome: "failed", failure: judged.outcome, reason: judged.message });
+      case "waiting":
+        waits.push({ wait: "thread" });
+        if (overlay === "none") arm();
+        return false;
+    }
+  }
+
+  /** The thread a ref names, through its link; a purge erased the link with the thread. */
+  #watchedThread(
+    run: ScriptedWorkflowFoldedRun,
+    ref: Parameters<typeof readScriptedWorkflowThreadRef>[0],
+  ): string | undefined {
+    const parts = readScriptedWorkflowThreadRef(ref);
+    if (parts.runId !== run.runId) return undefined;
+    return this.#store.projection.link(
+      scriptedWorkflowThreadLinkId(parts.runId, parts.seq, parts.attempt),
+    )?.workflowLinkedThreadId;
+  }
+
+  #threadFactsOf(
+    run: ScriptedWorkflowFoldedRun,
+    ref: Parameters<typeof readScriptedWorkflowThreadRef>[0],
+  ): ScriptedWorkflowThreadWaitFacts {
+    const threadId = this.#watchedThread(run, ref);
+    if (threadId === undefined) return { kind: "purged" };
+    return this.#launch.readThreadWait({ threadId, projectId: String(run.started.projectId) });
+  }
+
+  /** What a thread wait counts finishes from: the thread's latest finished turn, and now. */
+  #waitBaseline(
+    run: ScriptedWorkflowFoldedRun,
+    ref: Parameters<typeof readScriptedWorkflowThreadRef>[0],
+    now: UtcTimestamp,
+  ): ScriptedWorkflowWaitBaseline {
+    const facts = this.#threadFactsOf(run, ref);
+    const latest = facts.kind === "present" ? facts.latestCompletedTurn : undefined;
+    return {
+      ...(latest === undefined ? {} : { latestFinishedTurnId: latest.turnId }),
+      armedAt: now,
+    };
   }
 
   /** Records a claim's evidence and its turn's end from the receiver's own records. */
@@ -2101,6 +2372,291 @@ export class ScriptedWorkflowRunDriver {
   }
 
   // -------------------------------------------------------------------------
+  // Child runs
+
+  /** The child run the attempt's claim names, if it claimed one. */
+  #claimedChildOf(attempt: ScriptedWorkflowFoldedAttempt): string | undefined {
+    const identity = attempt.claims.at(-1)?.identity;
+    return identity?.mode === "child" ? String(identity.childRunId) : undefined;
+  }
+
+  /**
+   * Starts the child an open `start` step asks for. The checks that need a
+   * file read come first, because a claim is one synchronous transaction; the
+   * claim then reads the child's workflow again and refuses to go on if it
+   * changed in between. A child that cannot start fails the step with its
+   * cause named. Returns whether the journal changed.
+   */
+  async #startChild(
+    run: ScriptedWorkflowFoldedRun,
+    seq: number,
+    attemptNo: number,
+  ): Promise<boolean> {
+    const step = run.steps[seq - 1];
+    const request = step === undefined ? undefined : readScriptedWorkflowStartRequest(step.request);
+    if (request === undefined) {
+      this.#failRun(run.runId, {
+        kind: "invalid-arguments",
+        message: "The start step's request cannot be read.",
+        seq,
+      });
+      return true;
+    }
+    const refuse = (cause: ScriptedWorkflowChildRefusal): true => {
+      this.#settle(run.runId, seq, attemptNo, {
+        outcome: "failed",
+        failure: "failed",
+        reason: fitRedactedText(
+          scriptedWorkflowChildRefusalReason(request.workflow, cause),
+          MAX_SCRIPTED_WORKFLOW_MESSAGE_BYTES,
+        ),
+      });
+      return true;
+    };
+    const plan = planScriptedWorkflowChild({
+      projection: this.#store.projection,
+      parent: run,
+      workflow: request.workflow,
+    });
+    if (plan.status === "refused") return refuse(plan.cause);
+    if (this.#childFile !== undefined) {
+      const file = await this.#childFile(String(run.started.projectId), request.workflow);
+      const refusal = scriptedWorkflowChildFileRefusal(file, plan.enabled.sourceDigest);
+      if (refusal !== undefined) return refuse(refusal);
+    }
+    const outcome = this.#claimChild(run.runId, seq, attemptNo, request, plan.revisionId);
+    if (outcome.status === "refused") return refuse(outcome.cause);
+    if (outcome.status === "claimed") this.#wake(outcome.childRunId);
+    return outcome.status !== "unchanged";
+  }
+
+  /**
+   * One transaction: the parent's `launch-claimed` naming the child, and the
+   * child's `run-started` and `run-admitted`. A child takes no queue slot and
+   * reserves no agent turn, so nothing here counts against the tree.
+   */
+  #claimChild(
+    runId: string,
+    seq: number,
+    attemptNo: number,
+    request: { readonly workflow: string; readonly input: unknown },
+    checkedRevisionId: string,
+  ):
+    | { readonly status: "claimed"; readonly childRunId: string }
+    | { readonly status: "refused"; readonly cause: ScriptedWorkflowChildRefusal }
+    | { readonly status: "unchanged" | "changed" } {
+    let answer:
+      | { readonly status: "claimed"; readonly childRunId: string }
+      | { readonly status: "refused"; readonly cause: ScriptedWorkflowChildRefusal }
+      | { readonly status: "unchanged" | "changed" } = { status: "unchanged" };
+    try {
+      this.#store.transaction(() => {
+        const run = this.#store.readRun(runId);
+        if (
+          this.#closed ||
+          run === undefined ||
+          scriptedWorkflowRunStatus(run) !== "running" ||
+          this.overlay(run) !== "none" ||
+          this.#ownership.erasingRun(run) ||
+          this.#ownership.refusesStart(String(run.started.projectId))
+        )
+          return;
+        const open = openScriptedWorkflowStep(run);
+        if (
+          open === undefined ||
+          open.step.seq !== seq ||
+          open.attempt.attempt !== attemptNo ||
+          open.attempt.claims.length > 0
+        )
+          return;
+        const plan = planScriptedWorkflowChild({
+          projection: this.#store.projection,
+          parent: run,
+          workflow: request.workflow,
+        });
+        if (plan.status === "refused") {
+          answer = plan;
+          return;
+        }
+        // The file was checked against another revision: look again before claiming.
+        if (plan.revisionId !== checkedRevisionId) {
+          answer = { status: "changed" };
+          return;
+        }
+        const canonical = canonicalizeScriptedWorkflowJson(request.input);
+        if (canonical.status !== "canonical") {
+          answer = { status: "refused", cause: "not-enabled" };
+          return;
+        }
+        let attenuated:
+          | {
+              readonly snapshot: ScriptedWorkflowApprovalSnapshot;
+              readonly factsDigest: string;
+              readonly approvalDigest: string;
+            }
+          | undefined;
+        if (plan.attenuated) {
+          const approved = this.#childApproval?.({
+            parent: run,
+            definitionId: plan.definitionId,
+            revisionId: plan.revisionId,
+            level: plan.level,
+          });
+          if (approved === undefined || approved.status === "refused") {
+            answer = { status: "refused", cause: "authority" };
+            return;
+          }
+          attenuated = approved;
+        }
+        const childRunId = scriptedWorkflowChildRunId(runId, seq, attemptNo);
+        const ref: ScriptedWorkflowClaimRef = {
+          runId,
+          seq,
+          attempt: attemptNo,
+          slot: open.attempt.dueSlot,
+          claim: 1,
+        };
+        this.#store.appendRun(run, [
+          {
+            name: "launch-claimed",
+            payload: {
+              ...claimFields(ref),
+              identity: { mode: "child", childRunId: toRunId(childRunId) },
+            },
+          },
+        ]);
+        this.#store.appendRun({ runId: childRunId, version: 0 }, [
+          {
+            name: "run-started",
+            payload: {
+              projectId: plan.enabled.projectId,
+              definitionId: plan.enabled.definitionId,
+              revisionId: plan.enabled.revisionId,
+              authorizationEpoch: plan.epoch,
+              approvalDigest: attenuated?.approvalDigest ?? plan.enabled.approvalDigest,
+              workflow: plan.enabled.name,
+              runLevel: plan.level,
+              rootRunId: run.started.rootRunId,
+              parentRunId: toRunId(runId),
+              parentSeq: seq,
+              parentAttempt: attemptNo,
+              ancestors: plan.ancestors,
+              origin: "parent",
+              input: request.input,
+              requestDigest: scriptedWorkflowDigest(canonical.text),
+              ...(run.outsideContent ? { outsideContent: "inherited" as const } : {}),
+              ...(attenuated === undefined
+                ? {}
+                : {
+                    attenuated: {
+                      snapshot: attenuated.snapshot,
+                      factsDigest: attenuated.factsDigest,
+                    },
+                  }),
+            },
+          },
+          { name: "run-admitted", payload: {} },
+        ]);
+        answer = { status: "claimed", childRunId };
+      });
+    } catch (error) {
+      if (!isRace(error)) throw error;
+      this.#store.reloadRun(runId);
+      this.#store.reloadRun(scriptedWorkflowChildRunId(runId, seq, attemptNo));
+      return { status: "changed" };
+    }
+    return answer;
+  }
+
+  /**
+   * What ending a child does to its parent: the open `start` step it was
+   * claimed for settles, `cancelled` once the parent asked to stop, and a
+   * marked child marks its parent before the result reaches the script.
+   * Nothing when the parent is no longer waiting for this child.
+   */
+  #startSettlement(
+    parent: ScriptedWorkflowFoldedRun,
+    child: ScriptedWorkflowFoldedRun,
+  ): ReadonlyArray<ScriptedWorkflowRunEventDraft> | undefined {
+    if (parent.ended !== undefined) return undefined;
+    const open = openScriptedWorkflowStep(parent);
+    if (
+      open === undefined ||
+      open.step.kind !== "start" ||
+      open.step.seq !== child.started.parentSeq ||
+      open.attempt.attempt !== child.started.parentAttempt ||
+      this.#claimedChildOf(open.attempt) !== child.runId
+    )
+      return undefined;
+    return [
+      ...(child.outsideContent && !parent.outsideContent
+        ? [{ name: "outside-content" as const, payload: { source: "child-result" as const } }]
+        : []),
+      {
+        name: "step-settled",
+        payload: {
+          seq: open.step.seq,
+          attempt: open.attempt.attempt,
+          outcome: parent.cancel === undefined ? "done" : "cancelled",
+        },
+      },
+    ];
+  }
+
+  /** A start step's child end, for the script's recorded result. */
+  #childEndOf(run: ScriptedWorkflowFoldedRun, seq: number): ScriptedWorkflowRunEnded | undefined {
+    const step = run.steps[seq - 1];
+    if (step?.kind !== "start") return undefined;
+    const attempt = step.attempts.at(-1);
+    const child = attempt === undefined ? undefined : this.#claimedChildOf(attempt);
+    return child === undefined ? undefined : this.#store.readRun(child)?.ended?.payload;
+  }
+
+  /**
+   * Ends a run. Its `run-ended` and, for a child, its parent's settlement of
+   * the `start` step commit together, so a parent never waits on a child that
+   * has ended. Builds from the run as it is now and tries again when it loses
+   * a race. Returns whether the run ended here.
+   */
+  #endRun(
+    runId: string,
+    build: (
+      run: ScriptedWorkflowFoldedRun,
+    ) => ReadonlyArray<ScriptedWorkflowRunEventDraft> | undefined,
+  ): boolean {
+    let parentRunId: string | undefined;
+    let ended = false;
+    for (let tries = 0; tries < 4 && !ended; tries += 1) {
+      const run = this.#store.readRun(runId);
+      if (run === undefined) return false;
+      const drafts = build(run);
+      if (drafts === undefined || drafts.length === 0) return false;
+      parentRunId =
+        run.started.parentRunId === undefined ? undefined : String(run.started.parentRunId);
+      const parent = parentRunId === undefined ? undefined : this.#store.readRun(parentRunId);
+      const settlement = parent === undefined ? undefined : this.#startSettlement(parent, run);
+      try {
+        this.#store.transaction(() => {
+          this.#store.appendRun(run, drafts);
+          if (parent !== undefined && settlement !== undefined) {
+            this.#store.appendRun(parent, settlement);
+          }
+        });
+        ended = true;
+      } catch (error) {
+        if (!isRace(error)) throw error;
+        this.#store.reloadRun(runId);
+        if (parentRunId !== undefined) this.#store.reloadRun(parentRunId);
+      }
+    }
+    if (!ended) return false;
+    this.#releaseAll(runId);
+    this.#track(this.admitQueued());
+    if (parentRunId !== undefined) this.#wake(parentRunId);
+    return true;
+  }
+
+  // -------------------------------------------------------------------------
   // Cancel
 
   async #finishCancel(
@@ -2118,10 +2674,25 @@ export class ScriptedWorkflowRunDriver {
       if (observed === "appended") return "again";
       if (observed !== "nothing") waits.push(observed);
     }
+    // A child still running is told to stop, and its end settles this step.
+    const open = openScriptedWorkflowStep(run);
+    const childId = open?.step.kind === "start" ? this.#claimedChildOf(open.attempt) : undefined;
+    const child = childId === undefined ? undefined : this.#store.readRun(childId);
+    if (child !== undefined && child.ended === undefined) {
+      if (child.cancel === undefined) {
+        this.#appendFresh(child.runId, (fresh) =>
+          fresh.cancel !== undefined || fresh.ended !== undefined
+            ? undefined
+            : [{ name: "cancel-requested", payload: { cause: "parent" } }],
+        );
+      }
+      this.#wake(child.runId);
+      waits.push({ wait: "child" });
+    }
     if (waits.length > 0) return waits;
     const cancel = run.cancel;
     if (cancel === undefined) return "again";
-    const appended = this.#appendFresh(run.runId, (fresh) => {
+    const appended = this.#endRun(run.runId, (fresh) => {
       if (fresh.ended !== undefined) return undefined;
       const drafts: ScriptedWorkflowRunEventDraft[] = [];
       const open = openScriptedWorkflowStep(fresh);
@@ -2142,11 +2713,7 @@ export class ScriptedWorkflowRunDriver {
       });
       return drafts;
     });
-    if (appended !== undefined) {
-      this.#releaseAll(run.runId);
-      this.#track(this.admitQueued());
-    }
-    return appended === undefined ? [] : "again";
+    return appended ? "again" : [];
   }
 
   #failRun(runId: string, failure: ScriptedWorkflowRunFailure): void {
@@ -2278,9 +2845,18 @@ export class ScriptedWorkflowRunDriver {
     }
     const receiptId = scriptedWorkflowReceiptId("command", command.commandId);
     const valueDigest = scriptedWorkflowDigest(
-      `${command.kind}:${command.runId}:${"pausedAt" in command ? String(command.pausedAt ?? "") : ""}:${
-        command.kind === "cancel" ? (command.reason ?? "") : ""
-      }${command.kind === "reauthorize" ? `:${command.revisionId}:${command.factsDigest}` : ""}`,
+      command.kind === "answer" || command.kind === "withdraw"
+        ? JSON.stringify([
+            command.kind,
+            command.runId,
+            command.requestId,
+            command.attempt,
+            command.kind === "answer" ? command.choice : "",
+            command.kind === "answer" ? (command.reason ?? "") : "",
+          ])
+        : `${command.kind}:${command.runId}:${"pausedAt" in command ? String(command.pausedAt ?? "") : ""}:${
+            command.kind === "cancel" ? (command.reason ?? "") : ""
+          }${command.kind === "reauthorize" ? `:${command.revisionId}:${command.factsDigest}` : ""}`,
     );
     const answerFromReceipt = (): ScriptedWorkflowCommandOutcome | undefined => {
       const receipt = this.#store.projection.receipt(receiptId);
@@ -2301,6 +2877,13 @@ export class ScriptedWorkflowRunDriver {
     const repeated = answerFromReceipt();
     if (repeated !== undefined) return repeated;
 
+    if (command.kind === "answer" || command.kind === "withdraw") {
+      // The question's own rules, not the pause's: an answer journals on a
+      // Suspended or Revoked run, and nothing it causes runs until it can.
+      const decided = this.#questionDrafts(run, command);
+      if ("status" in decided) return decided;
+      return this.#commit(run, command, receiptId, valueDigest, decided, answerFromReceipt);
+    }
     if (run.ended !== undefined) return { status: "refused", reason: "ended" };
     const overlay = this.overlay(run);
     const answersPause =
@@ -2345,6 +2928,194 @@ export class ScriptedWorkflowRunDriver {
     ) {
       return { status: "refused", reason: "secret-in-control-value" };
     }
+    return this.#commit(run, command, receiptId, valueDigest, drafts, answerFromReceipt);
+  }
+
+  /**
+   * A signal for one wait. The checks run in the plan's order: the value, then
+   * the receipt for `(runId, signalId)`, then whether `waitId` names the open
+   * signal wait. A refused signal leaves no receipt, so the same id can be
+   * sent again once its wait is open; a delivered one is a receipt, appended in
+   * the settlement's own transaction. It journals while Workflows is off and
+   * while the run is Suspended or Revoked, until the wait's deadline.
+   */
+  signal(command: ScriptedWorkflowSignalCommand): ScriptedWorkflowSignalOutcome {
+    if (
+      command.signalId.length === 0 ||
+      utf8Bytes(command.signalId) > MAX_SCRIPTED_WORKFLOW_KEY_BYTES
+    ) {
+      return { status: "refused", reason: "invalid-signal-id" };
+    }
+    if (scriptedWorkflowTextHoldsSecret(command.signalId)) {
+      return { status: "refused", reason: "secret-in-control-value" };
+    }
+    const value = readSignalValue(command.value);
+    if (value.status === "refused") return value;
+    const scope = `signal:${command.runId}`;
+    const receiptId = scriptedWorkflowReceiptId(scope, command.signalId);
+    for (let pass = 0; pass < 4; pass += 1) {
+      const run = this.#store.readRun(command.runId);
+      if (run === undefined) return { status: "refused", reason: "not-found" };
+      if (
+        command.principal.kind !== "agent" &&
+        !this.#authorizes(command.principal, String(run.started.projectId))
+      ) {
+        return { status: "refused", reason: "unauthorized" };
+      }
+      const receipt = this.#store.projection.receipt(receiptId);
+      if (receipt !== undefined) {
+        const p = receipt.payload;
+        const same =
+          p.kind === "signal" &&
+          p.target.kind === "wait" &&
+          String(p.target.runId) === command.runId &&
+          p.target.waitId === command.waitId &&
+          isSamePrincipal(p.principal, command.principal) &&
+          p.valueDigest === value.digest;
+        return same
+          ? { status: "done", repeated: true, outcome: p.outcome }
+          : { status: "refused", reason: "signal-id-reused" };
+      }
+      const now = this.#store.now();
+      const open = openScriptedWorkflowSignalWait(run, now);
+      if (open === undefined || open.waitId !== command.waitId) {
+        return { status: "refused", reason: "wait-not-open" };
+      }
+      let outcomeVersion = 0;
+      // An agent's act never names a thread in an actor: `by` says whose it is.
+      const actor =
+        command.principal.kind === "agent"
+          ? SCRIPTED_WORKFLOW_SYSTEM_ACTOR
+          : principalActor(command.principal);
+      try {
+        this.#store.transaction(() => {
+          outcomeVersion = this.#store.appendRun(
+            run,
+            [
+              {
+                name: "step-settled",
+                payload: {
+                  seq: open.step.seq,
+                  attempt: open.attempt.attempt,
+                  outcome: "done",
+                  value: value.value,
+                  signal: {
+                    signalId: command.signalId,
+                    waitId: open.waitId,
+                    valueDigest: value.digest,
+                    receivedAt: now,
+                    ...(command.principal.kind === "agent" ? { by: { kind: "agent" } } : {}),
+                  },
+                },
+              },
+            ],
+            actor,
+          );
+          this.#store.appendReceipt(
+            receiptId,
+            {
+              scope,
+              id: command.signalId,
+              kind: "signal",
+              principal: command.principal,
+              target: { kind: "wait", runId: toRunId(command.runId), waitId: open.waitId },
+              valueDigest: value.digest,
+              projectId: run.started.projectId,
+              runId: toRunId(command.runId),
+              definitionId: run.started.definitionId,
+              outcome: {
+                aggregateType: SCRIPTED_WORKFLOW_RUN_AGGREGATE_TYPE,
+                aggregateId: command.runId,
+                aggregateVersion: outcomeVersion,
+              },
+            },
+            actor,
+          );
+        });
+      } catch (error) {
+        if (!isRace(error)) throw error;
+        // Another writer moved the run or took the receipt: decide again from what it left.
+        this.#store.reloadRun(command.runId);
+        this.#store.reload(SCRIPTED_WORKFLOW_RECEIPT_AGGREGATE_TYPE, receiptId);
+        continue;
+      }
+      this.#wake(command.runId);
+      return {
+        status: "done",
+        repeated: false,
+        outcome: {
+          aggregateType: SCRIPTED_WORKFLOW_RUN_AGGREGATE_TYPE,
+          aggregateId: command.runId,
+          aggregateVersion: outcomeVersion,
+        },
+      };
+    }
+    return { status: "refused", reason: "conflict" };
+  }
+
+  /**
+   * The settlement an answer or a withdrawal journals, or why it is refused.
+   * The question must be this exact one and still open: a later answer is
+   * refused at the door and leaves no receipt.
+   */
+  #questionDrafts(
+    run: ScriptedWorkflowFoldedRun,
+    command: Extract<ScriptedWorkflowCommand, { readonly kind: "answer" | "withdraw" }>,
+  ):
+    | ReadonlyArray<ScriptedWorkflowRunEventDraft>
+    | Extract<ScriptedWorkflowCommandOutcome, { readonly status: "refused" }> {
+    const now = this.#store.now();
+    const question = openScriptedWorkflowQuestion(run, now);
+    if (
+      question === undefined ||
+      question.requestId !== command.requestId ||
+      question.attempt.attempt !== command.attempt
+    ) {
+      return { status: "refused", reason: "not-open" };
+    }
+    const { seq } = question.step;
+    const attempt = question.attempt.attempt;
+    if (command.kind === "withdraw") {
+      return [
+        { name: "step-settled", payload: { seq, attempt, outcome: "done", closedBy: "withdraw" } },
+      ];
+    }
+    const reason =
+      command.reason === undefined
+        ? undefined
+        : fitRedactedText(command.reason, MAX_SCRIPTED_WORKFLOW_MESSAGE_BYTES);
+    if (!isValidScriptedWorkflowAnswer(question.request, { choice: command.choice, reason })) {
+      return { status: "refused", reason: "invalid-answer" };
+    }
+    return [
+      {
+        name: "step-settled",
+        payload: {
+          seq,
+          attempt,
+          outcome: "done",
+          closedBy: "answer",
+          answer: {
+            requestId: command.requestId,
+            choice: command.choice,
+            ...(reason === undefined ? {} : { reason }),
+            answeredAt: now as UtcTimestamp,
+            by: command.principal,
+          },
+        },
+      },
+    ];
+  }
+
+  /** Journals a command's drafts and its receipt in one transaction; a lost race answers from the winner's receipt. */
+  #commit(
+    run: ScriptedWorkflowFoldedRun,
+    command: ScriptedWorkflowCommand,
+    receiptId: string,
+    valueDigest: string,
+    drafts: ReadonlyArray<ScriptedWorkflowRunEventDraft>,
+    answerFromReceipt: () => ScriptedWorkflowCommandOutcome | undefined,
+  ): ScriptedWorkflowCommandOutcome {
     let outcomeVersion = 0;
     try {
       this.#store.transaction(() => {
@@ -2435,12 +3206,21 @@ export class ScriptedWorkflowRunDriver {
   #commandContext(run: ScriptedWorkflowFoldedRun): {
     readonly validReset: boolean;
     readonly limitAtMaximum: boolean;
+    readonly refErased: boolean;
+    readonly revokedThroughAncestorOnly: boolean;
   } {
     const limits = this.#policy.limits();
     const resetAt = run.pause?.payload.resetAt;
     const open = openScriptedWorkflowStep(run);
     const last = open === undefined ? undefined : lastScriptedWorkflowTurn(open.attempt);
+    const pausedStep =
+      run.pause?.payload.seq === undefined ? undefined : run.steps[run.pause.payload.seq - 1];
     return {
+      revokedThroughAncestorOnly: this.#ownership.revokedThroughAncestorOnly(run),
+      // A wait on a thread a purge erased can never succeed: Cancel is all that is left.
+      refErased:
+        pausedStep?.kind === "wait" &&
+        pausedStep.attempts.at(-1)?.settled?.payload.failure === "thread-purged",
       validReset:
         resetAt !== undefined &&
         last?.resetValid === true &&
@@ -2465,6 +3245,10 @@ export class ScriptedWorkflowRunDriver {
     const open = openScriptedWorkflowStep(run);
     const remaining = pause?.payload.remainingMs;
     switch (command.kind) {
+      case "answer":
+      case "withdraw":
+        // Settled by `#questionDrafts`: a question has no pause to answer.
+        return undefined;
       case "cancel":
         if (run.cancel !== undefined) return [];
         return [
@@ -2524,8 +3308,17 @@ export class ScriptedWorkflowRunDriver {
         const step = seq === undefined ? undefined : run.steps[seq - 1];
         if (pause === undefined || step === undefined) return undefined;
         const attempt = (step.attempts.at(-1)?.attempt ?? 0) + 1;
+        const waitRequest =
+          step.kind === "wait" ? readScriptedWorkflowWaitRequest(step.request) : undefined;
         const timeoutMs =
-          step.kind === "agent" ? readAgentRequest(step.request)?.timeoutMs : undefined;
+          step.kind === "agent"
+            ? readAgentRequest(step.request)?.timeoutMs
+            : waitRequest?.timeoutMs;
+        // A new attempt of a thread wait counts finishes from its own arming.
+        const baseline =
+          waitRequest !== undefined && "thread" in waitRequest
+            ? this.#waitBaseline(run, waitRequest.thread, now)
+            : undefined;
         return [
           {
             name: "attempt-authorized",
@@ -2536,6 +3329,7 @@ export class ScriptedWorkflowRunDriver {
               attempt,
               kind: command.kind,
               ...(timeoutMs === undefined ? {} : { deadline: addMs(now, timeoutMs) }),
+              ...(baseline === undefined ? {} : { baseline }),
             },
           },
         ];
@@ -2737,7 +3531,12 @@ export class ScriptedWorkflowRunDriver {
       });
       return this.#answer(state, { type: "stop" });
     }
-    const answer = answerScriptedWorkflowCall(run, call, state.nextSeq);
+    const answer = answerScriptedWorkflowCall(
+      run,
+      call,
+      state.nextSeq,
+      this.#childEndOf(run, call.seq),
+    );
     switch (answer.answer) {
       case "out-of-order":
         return this.#workerBroke(runId, state, "The worker called steps out of order.");
@@ -2832,11 +3631,47 @@ export class ScriptedWorkflowRunDriver {
     const now = this.#store.now();
     let request: unknown = redacted.value;
     let deadline: UtcTimestamp | undefined;
+    let baseline: ScriptedWorkflowWaitBaseline | undefined;
     switch (call.kind) {
-      case "ask":
-      case "wait":
-      case "start":
-        return fail("invalid-arguments", `This host does not run ${call.kind} steps yet.`);
+      case "ask": {
+        if (call.form === "try") {
+          return fail(
+            "invalid-arguments",
+            "w.ask has no try form: a question nobody answers returns null.",
+          );
+        }
+        const normalized = normalizeScriptedWorkflowAsk(redacted.value);
+        if (normalized.status !== "read") return fail("invalid-arguments", normalized.message);
+        request = normalized.request;
+        if (normalized.request.timeoutMs !== undefined) {
+          deadline = addMs(now, normalized.request.timeoutMs);
+        }
+        break;
+      }
+      case "wait": {
+        const normalized = normalizeScriptedWorkflowWait(redacted.value, call.form);
+        if (normalized.status !== "read") return fail("invalid-arguments", normalized.message);
+        request = normalized.request;
+        if (normalized.request.timeoutMs !== undefined) {
+          deadline = addMs(now, normalized.request.timeoutMs);
+        }
+        // Counted from here: a turn finished before the wait was armed never settles it.
+        if ("thread" in normalized.request) {
+          baseline = this.#waitBaseline(run, normalized.request.thread, now);
+        }
+        break;
+      }
+      case "start": {
+        const normalized = readScriptedWorkflowStartRequest(redacted.value);
+        if (normalized === undefined) {
+          return fail(
+            "invalid-arguments",
+            "w.start needs the name of an enabled workflow and a JSON input.",
+          );
+        }
+        request = normalized;
+        break;
+      }
       case "sleep": {
         const duration =
           args !== null &&
@@ -2878,6 +3713,7 @@ export class ScriptedWorkflowRunDriver {
                 argsDigest: call.argsDigest,
                 request,
                 ...(deadline === undefined ? {} : { deadline }),
+                ...(baseline === undefined ? {} : { baseline }),
               },
             },
           ],
@@ -3057,7 +3893,7 @@ export class ScriptedWorkflowRunDriver {
       return this.#answer(state, { type: "stop" });
     }
     this.#stopActivation(runId);
-    const ended = this.#appendFresh(runId, (fresh) =>
+    this.#endRun(runId, (fresh) =>
       fresh.ended !== undefined || fresh.cancel !== undefined || fresh.pause !== undefined
         ? undefined
         : [
@@ -3075,10 +3911,6 @@ export class ScriptedWorkflowRunDriver {
             },
           ],
     );
-    if (ended !== undefined) {
-      this.#releaseAll(runId);
-      this.#track(this.admitQueued());
-    }
     return this.#answer(state, { type: "stop" });
   }
 
@@ -3246,17 +4078,41 @@ function readScriptedWorkflowLabel(label: {
   return { status: "read", label: read };
 }
 
+/**
+ * A signal's value as it is journaled: redacted in place, at most 64 KiB, and
+ * digested from its canonical form, so the receipt binds the same bytes a
+ * repeat of the signal would send.
+ */
+function readSignalValue(value: unknown):
+  | { readonly status: "read"; readonly value: unknown; readonly digest: string }
+  | {
+      readonly status: "refused";
+      readonly reason: "invalid-value" | "secret-in-key" | "value-too-large";
+    } {
+  const canonical = canonicalizeScriptedWorkflowJson(value);
+  if (canonical.status !== "canonical") return { status: "refused", reason: "invalid-value" };
+  const redacted = redactScriptedWorkflowValue(value);
+  if (redacted.status === "refused") return { status: "refused", reason: "secret-in-key" };
+  if (scriptedWorkflowJsonBytes(redacted.value) > MAX_SCRIPTED_WORKFLOW_VALUE_BYTES) {
+    return { status: "refused", reason: "value-too-large" };
+  }
+  const settled = canonicalizeScriptedWorkflowJson(redacted.value);
+  if (settled.status !== "canonical") return { status: "refused", reason: "invalid-value" };
+  return { status: "read", value: redacted.value, digest: scriptedWorkflowDigest(settled.text) };
+}
+
 function utf8Bytes(text: string): number {
   return new TextEncoder().encode(text).byteLength;
 }
 
 export function isSamePrincipal(
-  a: ScriptedWorkflowPrincipal,
-  b: ScriptedWorkflowPrincipal,
+  a: ScriptedWorkflowPrincipal | ScriptedWorkflowBy,
+  b: ScriptedWorkflowPrincipal | ScriptedWorkflowBy,
 ): boolean {
   if (a.kind !== b.kind) return false;
   return (
     a.kind === "local-user" ||
+    a.kind === "agent" ||
     (b.kind === "remote-device" && String(a.deviceId) === String(b.deviceId))
   );
 }
@@ -3299,7 +4155,9 @@ function settleDrafts(
       },
     });
   } else if (
-    (settled.outcome === "failed" || settled.outcome === "timed-out") &&
+    (settled.outcome === "failed" ||
+      // A question or wait that ran out of time is an ordinary answer, not a failure.
+      (settled.outcome === "timed-out" && step.kind !== "ask" && step.kind !== "wait")) &&
     step.form === "call"
   ) {
     drafts.push({
@@ -3322,8 +4180,13 @@ function remainingOf(deadline: string | undefined, from: string): number | undef
   return Math.max(0, Date.parse(deadline) - Date.parse(from));
 }
 
+/** Every claim of a launched turn. A child's claim is not a turn: it has no evidence to look up. */
 function allClaims(run: ScriptedWorkflowFoldedRun): ReadonlyArray<ScriptedWorkflowFoldedClaim> {
-  return run.steps.flatMap((step) => step.attempts.flatMap((attempt) => attempt.claims));
+  return run.steps.flatMap((step) =>
+    step.attempts.flatMap((attempt) =>
+      attempt.claims.filter((claim) => claim.identity.mode !== "child"),
+    ),
+  );
 }
 
 function findClaim(

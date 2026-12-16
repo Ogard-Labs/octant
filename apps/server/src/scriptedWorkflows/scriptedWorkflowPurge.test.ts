@@ -15,6 +15,7 @@ import {
   scriptedWorkflowNewThreadId,
   scriptedWorkflowThreadLinkId,
 } from "./scriptedWorkflowEventStore";
+import { scriptedWorkflowChildRunId } from "./scriptedWorkflowChildRun";
 import type { ScriptedWorkflowErasureScope } from "./scriptedWorkflowOwnership";
 import {
   FIXTURE_MODEL,
@@ -121,6 +122,32 @@ async function openStep(
   const link = host.engine.store.projection.link(scriptedWorkflowThreadLinkId(runId, 1, 1));
   if (link === undefined) throw new Error("The step has no thread.");
   return {
+    runId,
+    threadId: link.workflowLinkedThreadId,
+    requestId: claim.identity.requestId,
+    turnId: claim.identity.turnId,
+  };
+}
+
+/** A run that started a child, whose own agent step has its turn open at the provider. */
+async function openChildStep(
+  host: RealWorkflowHost,
+  marker: string,
+  ownerThreadId?: string,
+): Promise<OpenStep & { readonly parentId: string }> {
+  host.enable("kid");
+  const parentId = await startRun(host, ownerThreadId);
+  host.script(parentId).start("run-kid", "kid", {});
+  await host.settle(parentId);
+  const runId = scriptedWorkflowChildRunId(parentId, 1, 1);
+  host.script(runId).agent("triage", { brief: `${marker} Label the report.` });
+  await vi.waitFor(() => expect(host.provider.requestsMarked(marker)).toHaveLength(1), WAIT);
+  const claim = host.engine.store.readRun(runId)?.steps[0]?.attempts[0]?.claims[0];
+  if (claim?.identity.mode !== "work") throw new Error("The child's step has no Work claim.");
+  const link = host.engine.store.projection.link(scriptedWorkflowThreadLinkId(runId, 1, 1));
+  if (link === undefined) throw new Error("The child's step has no thread.");
+  return {
+    parentId,
     runId,
     threadId: link.workflowLinkedThreadId,
     requestId: claim.identity.requestId,
@@ -311,6 +338,30 @@ describe("purging a workflow's threads", () => {
     expect(ownership(host, step)).toBe("released");
   }, 60_000);
 
+  it("purging the owner removes the whole tree, child runs and their step turns included", async () => {
+    const host = await realHost();
+    const owner = await personThread(host);
+    const step = await openChildStep(host, "[fx:tree]", owner);
+    const seen = atQuiet(host, () => ({
+      parent: host.engine.store.readRun(step.parentId)?.ended?.payload.outcome,
+      child: host.engine.store.readRun(step.runId)?.ended?.payload.outcome,
+      childCause: host.engine.store.readRun(step.runId)?.cancel?.payload.cause,
+      turnEnded: turnEnded(host, step.requestId),
+    }));
+
+    await purgeThread(host, owner);
+
+    expect(seen).toEqual([
+      { parent: "cancelled", child: "cancelled", childCause: "erasure", turnEnded: true },
+    ]);
+    expect(host.engine.store.projection.runIds()).toEqual([]);
+    expect(workflowRowsNaming(host, step.runId)).toBe(0);
+    expect(workflowRowsNaming(host, step.parentId)).toBe(0);
+    expect(releasedOn(host, step.threadId)).toEqual([
+      { mode: "work", requestId: step.requestId, turnId: step.turnId },
+    ]);
+  }, 60_000);
+
   it("after erasure a fresh read of the running host shows nothing of the scope", async () => {
     const host = await realHost();
     const owner = await personThread(host);
@@ -443,6 +494,25 @@ describe("erasing a Project", () => {
     expect(workflowRowsNaming(host, host.projectId)).toBe(0);
     // No retention window selected the step's thread: it stays, with its turn released.
     expect(turnEnded(host, step.requestId)).toBe(true);
+    expect(ownership(host, step)).toBe("released");
+  }, 60_000);
+});
+
+describe("erasing a Project with a child run", () => {
+  it("erasing a Project ends a parent and its child before removing both", async () => {
+    const host = await realHost();
+    const step = await openChildStep(host, "[fx:project-tree]");
+    const seen = atQuiet(host, () => ({
+      parent: host.engine.store.readRun(step.parentId)?.ended?.payload.outcome,
+      child: host.engine.store.readRun(step.runId)?.ended?.payload.outcome,
+      turnEnded: turnEnded(host, step.requestId),
+    }));
+
+    await eraseProject(host);
+
+    expect(seen).toEqual([{ parent: "cancelled", child: "cancelled", turnEnded: true }]);
+    expect(host.engine.store.projection.runIds()).toEqual([]);
+    expect(workflowRowsNaming(host, host.projectId)).toBe(0);
     expect(ownership(host, step)).toBe("released");
   }, 60_000);
 });

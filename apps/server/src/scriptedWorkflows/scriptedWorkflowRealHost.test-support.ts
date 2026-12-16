@@ -57,6 +57,7 @@ import { ScriptedWorkflowRunDriver } from "./scriptedWorkflowRunDriver";
 import {
   ScriptedWorkflowService,
   createScriptedWorkflowApproval,
+  createScriptedWorkflowChildApproval,
   type ScriptedWorkflowServiceOptions,
 } from "./scriptedWorkflowService";
 import {
@@ -433,6 +434,23 @@ export class RealWorkflowHost {
                 };
               }
             : createScriptedWorkflowApproval({
+                sources,
+                store,
+                providerRefusesUnattended: refusesUnattended,
+                platformSupported: () => true,
+              }),
+        childApproval:
+          sources === undefined
+            ? (request) => {
+                const approved = this.#approvedFacts(request.level, { kind: "local-user" });
+                return {
+                  status: "approved" as const,
+                  snapshot: approved.snapshot,
+                  factsDigest: approved.factsDigest,
+                  approvalDigest: DIGEST,
+                };
+              }
+            : createScriptedWorkflowChildApproval({
                 sources,
                 store,
                 providerRefusesUnattended: refusesUnattended,

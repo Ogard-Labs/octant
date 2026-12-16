@@ -112,6 +112,7 @@ import {
   LOCAL_HOST_ID,
   decodeCanvasActor,
   decodeThreadMessageQueueScope,
+  isThreadPendingRequest,
   type DiagnosticLanguageServers,
   type ProviderExecutionPolicy,
   type PublishedSnapshotRunRequest,
@@ -2800,6 +2801,7 @@ export function startOctantServer(
       pendingApproval: async (threadId) => {
         const pending = await codeOperationRuntime?.pendingRequests?.(ROUTINE_HOST_SCOPE_ID);
         const oldest = (pending ?? [])
+          .filter(isThreadPendingRequest)
           .filter((request) => String(request.threadId) === threadId)
           .sort((left, right) =>
             String(left.requestedAt).localeCompare(String(right.requestedAt)),
@@ -2857,6 +2859,8 @@ export function startOctantServer(
       threadSearchRoutes,
       workThreadRoutes,
     } = wireWorkRequests({
+      scriptedWorkflowQuestions: (reader) =>
+        scriptedWorkflowEngine?.service.questions(reader) ?? [],
       threadReadPositionService,
       threadSecrets,
       hubActScopeSlot,

@@ -1755,6 +1755,7 @@ export class WorkThreadService {
               }
             : current),
           completionConfirmed: true,
+          markedDoneAt: markedAt,
           ...(command.satisfactionEvidence === undefined
             ? {}
             : {
@@ -3557,6 +3558,7 @@ function withoutDoneMark(current: WorkThread): WorkThread {
     completionConfirmed: _completionConfirmed,
     completionEvidence: _completionEvidence,
     completionReceiptId: _completionReceiptId,
+    markedDoneAt: _markedDoneAt,
     ...unmarked
   } = current;
   return unmarked as WorkThread;

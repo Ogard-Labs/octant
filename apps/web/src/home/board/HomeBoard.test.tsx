@@ -16,7 +16,10 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import type { PendingRequestClient } from "@octant/client-runtime/pending-request-client";
-import { decodePendingRequest, type PendingRequest } from "@octant/contracts/pending-requests";
+import {
+  decodeThreadPendingRequest,
+  type ThreadPendingRequest,
+} from "@octant/contracts/pending-requests";
 import { automationSummaryFixture } from "../../automation/automationTestFixtures";
 import { workApproval } from "../../palette/pendingRequests.test-fixtures";
 import { NewThreadFoot } from "../../shell/NewThreadFoot";
@@ -650,7 +653,7 @@ describe("Home's board", () => {
   it("keeps an answered request's row in its slot until the pointer leaves the widget", async () => {
     const user = userEvent.setup();
     const approval = (index: number) =>
-      decodePendingRequest({
+      decodeThreadPendingRequest({
         ...workApproval(),
         threadId: `33333333-3333-4333-8333-00000000000${String(index)}`,
         threadTitle: `Report ${String(index)}`,
@@ -660,7 +663,7 @@ describe("Home's board", () => {
         },
       });
     const execute = vi.fn(async () => undefined);
-    const waiting = (requests: ReadonlyArray<PendingRequest>, read: number) =>
+    const waiting = (requests: ReadonlyArray<ThreadPendingRequest>, read: number) =>
       boardSources({
         needsYou: {
           pendingRequestClient: { list: vi.fn() },

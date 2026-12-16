@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Effect } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { decodeWindowId } from "@octant/contracts";
+import { decodePendingRequest, decodeWindowId } from "@octant/contracts";
 import { Persistence, makePersistenceLive } from "../persistence/persistenceService";
 import type { PersistenceService } from "../persistence/persistenceService";
 import { startOctantServer, type ServeOptions } from "../server";
@@ -152,6 +152,48 @@ describe("the engine a host builds for itself", () => {
     await new Promise((resolve) => setTimeout(resolve, 20));
 
     expect(launches).not.toHaveBeenCalled();
+  });
+
+  it("lists a question the engine's service holds on the pending-request list, only to a reader that asks for it", async () => {
+    const build = engineModule.createScriptedWorkflowEngine;
+    const engines: engineModule.ScriptedWorkflowEngine[] = [];
+    vi.spyOn(engineModule, "createScriptedWorkflowEngine").mockImplementation((...args) => {
+      const engine = build(...args);
+      engines.push(engine);
+      return engine;
+    });
+    const host = await boot();
+    const engine = engines[0];
+    if (engine === undefined) throw new Error("The host built no engine.");
+    const runId = randomUUID();
+    const question = decodePendingRequest({
+      kind: "workflow-question",
+      requestId: `scripted-workflow-question:${runId}:1:1`,
+      runId,
+      attempt: 1,
+      workflow: "triage",
+      projectId: UNHELD_PROJECT,
+      mode: "work",
+      step: "ship",
+      title: "Open a pull request?",
+      choices: [{ value: "Open" }],
+      requestedAt: "2026-12-15T10:00:00.000Z",
+    });
+    if (question.kind !== "workflow-question") throw new Error("The fixture is not a question.");
+    const questions = vi.spyOn(engine.service, "questions").mockReturnValue([question]);
+
+    const asked = await host.request("/api/pending-requests?reads=workflow-questions");
+    const plain = await host.request("/api/pending-requests");
+
+    expect(asked.status).toBe(200);
+    expect(
+      ((await asked.json()) as { requests: ReadonlyArray<{ kind: string }> }).requests.map(
+        (request) => request.kind,
+      ),
+    ).toEqual(["workflow-question"]);
+    expect(plain.status).toBe(200);
+    expect(((await plain.json()) as { requests: ReadonlyArray<unknown> }).requests).toEqual([]);
+    expect(questions).toHaveBeenCalledTimes(1);
   });
 
   it("leaves Workflows unavailable and starts the host when the engine cannot be built", async () => {

@@ -1,5 +1,5 @@
 import type { OctantMode } from "@octant/contracts";
-import type { PendingRequest } from "@octant/contracts/pending-requests";
+import type { ThreadPendingRequest } from "@octant/contracts/pending-requests";
 import { useEffect, useMemo, useRef } from "react";
 import {
   pendingRequestKey,
@@ -33,7 +33,7 @@ export interface BoardCardRequest {
   readonly now: number;
   readonly onOpenSubagent?: ((request: ChildPendingRequest) => void) | undefined;
   readonly onAnswer: (
-    request: PendingRequest,
+    request: ThreadPendingRequest,
     response: PendingRequestResponse,
   ) => Promise<PendingRequestAnswerResult>;
 }

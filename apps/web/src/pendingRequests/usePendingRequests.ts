@@ -1,6 +1,7 @@
+import { isThreadPendingRequest } from "@octant/contracts";
 import type { PendingRequestClient } from "@octant/client-runtime/pending-request-client";
 import type {
-  PendingRequest,
+  ThreadPendingRequest,
   PendingRequestList,
   WaitingAsk,
 } from "@octant/contracts/pending-requests";
@@ -42,7 +43,7 @@ export type PendingRequestRead =
   | { readonly status: "loading" }
   | {
       readonly status: "ready";
-      readonly requests: ReadonlyArray<PendingRequest>;
+      readonly requests: ReadonlyArray<ThreadPendingRequest>;
       /** Every other waiting ask; empty from a host that lists none. */
       readonly asks: ReadonlyArray<WaitingAsk>;
       readonly lostOfferModes: ReadonlySet<WaitingAsk["mode"]>;
@@ -109,6 +110,8 @@ export function usePendingRequests(
               ),
             };
       const nextAsks = list.asks ?? EMPTY_WAITING_ASKS;
+      // A workflow question has no row here until a later release renders it.
+      const requests = list.requests.filter(isThreadPendingRequest);
       setRead((current) => {
         const nextLost =
           lost ?? (current.status === "ready" ? current.lostOfferModes : EMPTY_LOST_OFFER_MODES);
@@ -118,7 +121,7 @@ export function usePendingRequests(
         if (
           !explicitRefresh &&
           current.status === "ready" &&
-          samePollingData(current.requests, list.requests) &&
+          samePollingData(current.requests, requests) &&
           samePollingData(current.asks, nextAsks) &&
           sameModeSet(current.lostOfferModes, nextLost)
         ) {
@@ -126,7 +129,7 @@ export function usePendingRequests(
         }
         return {
           status: "ready",
-          requests: list.requests,
+          requests,
           asks: nextAsks,
           lostOfferModes: nextLost,
           read: current.status === "ready" ? current.read + 1 : 1,

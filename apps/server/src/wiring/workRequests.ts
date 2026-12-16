@@ -50,7 +50,11 @@ import {
   windowsBoundToAProject,
 } from "../fleetActivityService";
 import { createPendingRequestRouteHandler } from "../pendingRequestRoutes";
-import { PendingRequestService, type PendingRequestReader } from "../pendingRequestService";
+import {
+  PendingRequestService,
+  type PendingRequestReader,
+  type PendingRequestSources,
+} from "../pendingRequestService";
 import { waitingAsksFrom, type WaitingAskThread } from "../waitingAsks";
 import type { ContextWiring } from "./context";
 import type { BrowserWiring } from "./browser";
@@ -107,6 +111,12 @@ export type WorkRequestsDependencies = Pick<ServerStart, "persistence"> & {
     | "complete"
     | "recordUsage"
   >;
+} & {
+  /**
+   * The questions scripted workflows have open for a reader. Read for each
+   * list, so a host that has not attached the engine yet lists none.
+   */
+  readonly scriptedWorkflowQuestions?: PendingRequestSources["workflowQuestions"];
 } & Pick<FoundationsWiring, "isProjectPolicyTargetAllowed"> &
   Pick<
     AuthorityWiring,
@@ -193,6 +203,7 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
     workArtifactProjection,
     workCoordinatorService,
     workflowService,
+    scriptedWorkflowQuestions,
     workProjectStatusReader,
     workRequestService,
     workResearchProjection,
@@ -478,6 +489,9 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
     ],
     chat: () => chatService.listPendingQuestions(),
     children: childPendingForReader,
+    ...(scriptedWorkflowQuestions === undefined
+      ? {}
+      : { workflowQuestions: scriptedWorkflowQuestions }),
     offerHostRun: randomUUID(),
     // Each list is the holding service's own for this reader, so who may
     // answer an ask is decided where it always was.

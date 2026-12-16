@@ -19,7 +19,7 @@ import {
   workLeadQuestion,
 } from "../palette/pendingRequests.test-fixtures";
 import type { AssignedLinearIssuesList } from "./loadAssignedLinearIssues";
-import { decodePendingRequest } from "@octant/contracts/pending-requests";
+import { decodeThreadPendingRequest } from "@octant/contracts/pending-requests";
 import { ProjectIconContext } from "../projects/ProjectIcon";
 import { iconSourceFor } from "../projects/projectIcon.test-support";
 import { InboxView, type InboxDecisionSource } from "./InboxView";
@@ -214,7 +214,7 @@ describe("InboxView triage", () => {
 
   it("heads each Project group with its count and its urgent count", async () => {
     const source = decisionSource(decisionClients(), [
-      decodePendingRequest({ ...codeDecision(), urgent: true }),
+      decodeThreadPendingRequest({ ...codeDecision(), urgent: true }),
       workChildApproval(),
     ]);
     render(

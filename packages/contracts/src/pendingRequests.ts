@@ -23,6 +23,13 @@ import {
   WorkRequestId,
   WorkRequestSanitizedText,
 } from "./workRequests";
+import {
+  ScriptedWorkflowAskRequest,
+  ScriptedWorkflowIdText,
+  ScriptedWorkflowName,
+  ScriptedWorkflowRunId,
+  ScriptedWorkflowStepName,
+} from "./scriptedWorkflowAsk";
 import { WorkThreadId } from "./workThreads";
 import { WorkTurnAuthority, WorkTurnId } from "./workTurns";
 
@@ -358,6 +365,36 @@ const LeadQuestionFields = {
   questionnaire: Schema.optional(WorkQuestionnaire),
 } as const;
 
+/**
+ * The query word a reader sends to be listed workflow questions. An older
+ * client decodes the list strictly and refuses a row of a kind it does not
+ * know, so only a reader that says `reads=workflow-questions` is sent one.
+ */
+export const WORKFLOW_QUESTIONS_READ = "workflow-questions";
+
+/**
+ * A scripted workflow waiting on the person's choice. It belongs to a run, not
+ * to a thread, so it has no `threadId` and no `threadTitle`; `mode` is the
+ * Project's. It is answered through the workflow routes, never through a
+ * mode's own answer command.
+ */
+export const WorkflowQuestionPendingRequest = Schema.Struct({
+  kind: Schema.Literal("workflow-question"),
+  requestId: ScriptedWorkflowIdText,
+  runId: ScriptedWorkflowRunId,
+  attempt: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)),
+  workflow: ScriptedWorkflowName,
+  projectId: ProjectId,
+  mode: Schema.Literals(["chat", "work", "code"]),
+  step: ScriptedWorkflowStepName,
+  title: ScriptedWorkflowAskRequest.fields.title,
+  detail: ScriptedWorkflowAskRequest.fields.detail,
+  choices: ScriptedWorkflowAskRequest.fields.choices,
+  links: ScriptedWorkflowAskRequest.fields.links,
+  requestedAt: UtcTimestamp,
+  deadline: Schema.optional(UtcTimestamp),
+});
+
 export const PendingRequest = Schema.Union([
   Schema.Struct({
     ...WorkPendingRequestFields,
@@ -482,6 +519,7 @@ export const PendingRequest = Schema.Union([
 
     .check(Schema.makeFilter(leadTextKeepsModeBounds, { jsonSchema: {} })),
   Schema.Struct(LeadQuestionFields),
+  WorkflowQuestionPendingRequest,
   Schema.Struct({
     ...PendingRequestFields,
     mode: Schema.Literal("chat"),
@@ -503,6 +541,13 @@ export const PendingRequest = Schema.Union([
     .check(Schema.makeFilter(sameThread, { jsonSchema: {} })),
 ]).annotate(personDecides);
 export type PendingRequest = typeof PendingRequest.Type;
+export type WorkflowQuestionPendingRequest = typeof WorkflowQuestionPendingRequest.Type;
+/** Every request that belongs to a thread: all of them but a workflow question. */
+export type ThreadPendingRequest = Exclude<PendingRequest, { readonly kind: "workflow-question" }>;
+
+/** The rows a client that does not render workflow questions keeps. */
+export const isThreadPendingRequest = (request: PendingRequest): request is ThreadPendingRequest =>
+  request.kind !== "workflow-question";
 
 export const MAX_PENDING_REQUESTS = 128;
 
@@ -603,6 +648,12 @@ export const PendingRequestFailure = Schema.Struct({
 export type PendingRequestFailure = typeof PendingRequestFailure.Type;
 
 export const decodePendingRequest = Schema.decodeUnknownSync(PendingRequest, STRICT_DECODE_OPTIONS);
+/** For a producer or fixture that builds a thread's request and must not build a workflow question. */
+export const decodeThreadPendingRequest = (input: unknown): ThreadPendingRequest => {
+  const request = decodePendingRequest(input);
+  if (!isThreadPendingRequest(request)) throw new TypeError("Expected a thread's pending request.");
+  return request;
+};
 export const decodePendingRequestList = Schema.decodeUnknownSync(
   PendingRequestList,
   STRICT_DECODE_OPTIONS,

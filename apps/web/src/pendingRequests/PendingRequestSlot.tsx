@@ -1,4 +1,4 @@
-import type { PendingRequest } from "@octant/contracts/pending-requests";
+import type { ThreadPendingRequest } from "@octant/contracts/pending-requests";
 import type { ReactNode } from "react";
 import { preventPermissionEnter } from "../ui/base/AskAnswer";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -34,7 +34,7 @@ const SLOT_CHOICE_LENGTH = 12;
  * answers, more choices than fit) offers one Answer… that opens the thread.
  */
 export function requestSlotAnswers(
-  request: PendingRequest,
+  request: ThreadPendingRequest,
   state: { readonly deferred: boolean; readonly questionnaire: boolean },
   act: {
     readonly answer: (response: PendingRequestResponse) => void;

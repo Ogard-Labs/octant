@@ -1,4 +1,6 @@
 import type { PlatformToolConfirmOutcome } from "@octant/plugin-api/platform-tools";
+import type { UtcTimestamp, WorkflowQuestionPendingRequest } from "@octant/contracts";
+import type { ScriptedWorkflowRouteWait } from "@octant/contracts/scripted-workflow-routes";
 import {
   MAX_SCRIPTED_WORKFLOW_KEY_BYTES,
   type ScriptedWorkflowApprovalSnapshot,
@@ -35,11 +37,17 @@ import {
   type ScriptedWorkflowReview,
   type ScriptedWorkflowValidation,
 } from "./scriptedWorkflowDefinitions";
+import type { ScriptedWorkflowChildApprovalAnswer } from "./scriptedWorkflowChildRun";
 import {
   scriptedWorkflowReceiptId,
   type ScriptedWorkflowEventStore,
 } from "./scriptedWorkflowEventStore";
 import { scriptedWorkflowTextHoldsSecret } from "./scriptedWorkflowRedaction";
+import {
+  openScriptedWorkflowQuestion,
+  openScriptedWorkflowWait,
+  scriptedWorkflowRouteWait,
+} from "./scriptedWorkflowWait";
 import {
   scriptedWorkflowAgentRunId,
   scriptedWorkflowDigest,
@@ -47,6 +55,7 @@ import {
   type ScriptedWorkflowCommandOutcome,
   type ScriptedWorkflowRunDriver,
   type ScriptedWorkflowRunDriverOptions,
+  type ScriptedWorkflowSignalOutcome,
   type ScriptedWorkflowStartOutcome,
 } from "./scriptedWorkflowRunDriver";
 
@@ -142,6 +151,48 @@ export function createScriptedWorkflowApproval(
   };
 }
 
+/**
+ * The approval a child below its reviewed level runs under: its own revision's
+ * choices at the level it runs at, with the facts read now. It is stored in
+ * the child's start, apart from the revision, so the fence compares the child
+ * with the level it actually has.
+ */
+export function createScriptedWorkflowChildApproval(
+  options: ScriptedWorkflowApprovalOptions,
+): NonNullable<ScriptedWorkflowRunDriverOptions["childApproval"]> {
+  return (request): ScriptedWorkflowChildApprovalAnswer => {
+    const revision = options.store.projection.revision(request.revisionId);
+    if (revision === undefined) return { status: "refused", reason: "authority" };
+    try {
+      const snapshot: ScriptedWorkflowApprovalSnapshot = {
+        ...revision.snapshot,
+        level: request.level,
+      };
+      const read = readRunFacts(options.sources, request.parent, snapshot, revision.principal);
+      if (read.status !== "read") return { status: "refused", reason: "authority" };
+      if (
+        factThatCannotHold(options, String(request.parent.started.projectId), snapshot) !==
+        undefined
+      ) {
+        return { status: "refused", reason: "authority" };
+      }
+      const approved: ScriptedWorkflowApprovalSnapshot = { ...snapshot, facts: { ...read.facts } };
+      return {
+        status: "approved",
+        snapshot: approved,
+        factsDigest: read.factsDigest,
+        approvalDigest: digestOfJson({
+          sourceDigest: scriptedWorkflowDigest(revision.source),
+          declarationDigest: revision.declarationDigest,
+          snapshot: approved,
+        }),
+      };
+    } catch {
+      return { status: "refused", reason: "authority" };
+    }
+  };
+}
+
 type RunFactsRead =
   | {
       readonly status: "read";
@@ -224,10 +275,10 @@ export interface ScriptedWorkflowAgentCaller {
 }
 
 export interface ScriptedWorkflowServiceOptions {
-  readonly store: Pick<ScriptedWorkflowEventStore, "projection" | "readRun">;
+  readonly store: Pick<ScriptedWorkflowEventStore, "projection" | "readRun" | "now">;
   readonly driver: Pick<
     ScriptedWorkflowRunDriver,
-    "startRun" | "command" | "agentCancel" | "overlay"
+    "startRun" | "command" | "agentCancel" | "overlay" | "signal"
   >;
   readonly definitions: Pick<
     ScriptedWorkflowDefinitions,
@@ -303,11 +354,42 @@ export type ScriptedWorkflowPersonCommand =
       readonly runId: string;
       readonly commandId: string;
       readonly reason?: string;
+    }
+  | {
+      readonly kind: "answer";
+      readonly runId: string;
+      readonly commandId: string;
+      readonly requestId: string;
+      readonly attempt: number;
+      readonly choice: string;
+      readonly reason?: string;
+    }
+  | {
+      readonly kind: "withdraw";
+      readonly runId: string;
+      readonly commandId: string;
+      readonly requestId: string;
+      readonly attempt: number;
     };
 
 export type ScriptedWorkflowCommandResult =
   | ScriptedWorkflowCommandOutcome
   | { readonly status: "refused"; readonly reason: ScriptedWorkflowRefusal };
+
+/** A signal's outcome, or why the caller may not send it. */
+export type ScriptedWorkflowSignalResult =
+  | Extract<ScriptedWorkflowSignalOutcome, { readonly status: "done" }>
+  | {
+      readonly status: "refused";
+      readonly reason:
+        | Extract<ScriptedWorkflowSignalOutcome, { readonly status: "refused" }>["reason"]
+        | ScriptedWorkflowRefusal
+        | "not-owned"
+        | "ended"
+        | "revoked"
+        | "confirmation-declined"
+        | "confirmation-unavailable";
+    };
 
 export type ScriptedWorkflowAgentCancelResult =
   | { readonly status: "done" }
@@ -398,8 +480,8 @@ export type ScriptedWorkflowRunRead =
       readonly status: "found";
       readonly run: ScriptedWorkflowRunSummary;
       readonly steps: ScriptedWorkflowPage<ScriptedWorkflowStepSummary>;
-      /** Open waits with their `waitId`: none until questions and signals exist. */
-      readonly waits: ReadonlyArray<never>;
+      /** The run's open signal and thread waits, with the `waitId` a signal names. */
+      readonly waits: ReadonlyArray<ScriptedWorkflowRouteWait>;
       readonly log: ReadonlyArray<string>;
     }
   | ScriptedWorkflowItemTooLarge
@@ -651,7 +733,7 @@ export class ScriptedWorkflowService {
     });
   }
 
-  /** Retry, Continue, Continue at reset, Reauthorize, Run again and Cancel. */
+  /** Retry, Continue, Continue at reset, Reauthorize, Run again, Cancel, and a question's answer or withdrawal. */
   command(
     principal: ClientPrincipal,
     command: ScriptedWorkflowPersonCommand,
@@ -667,6 +749,31 @@ export class ScriptedWorkflowService {
       return { status: "refused", reason: "not-the-person" };
     }
     return this.#options.driver.command({ ...command, principal: person });
+  }
+
+  /**
+   * The person's signal: any open signal wait of a run of a Project they hold.
+   * It is the signal's own id that makes a repeat safe, never a command id.
+   */
+  signal(
+    principal: ClientPrincipal,
+    request: {
+      readonly runId: string;
+      readonly waitId: string;
+      readonly signalId: string;
+      readonly value: unknown;
+    },
+  ): ScriptedWorkflowSignalResult {
+    const run = this.#options.store.readRun(request.runId);
+    if (run === undefined) return { status: "refused", reason: "not-found" };
+    const projectId = String(run.started.projectId);
+    const person = this.#person(principal, projectId);
+    if ("refusal" in person) return { status: "refused", reason: person.refusal };
+    // Live admission, as for every command of the person.
+    if (!this.#personIsLive(principal, projectId)) {
+      return { status: "refused", reason: "not-the-person" };
+    }
+    return this.#options.driver.signal({ ...request, principal: person });
   }
 
   // -------------------------------------------------------------------------
@@ -816,15 +923,152 @@ export class ScriptedWorkflowService {
     return this.#options.driver.agentCancel(runId);
   }
 
-  /*
-   * An agent's signal (open signal waits of runs its thread owns) is the
-   * questions-and-signals slice's: it joins here with `#agentWriteGate`, the
-   * level comparison against the target run's level, the run's authorization
-   * and the same ask-then-recheck as `agentStart`.
+  /**
+   * An agent's signal to a run its thread owns. The run's level must be at or
+   * below the thread's live level, its own authorization current (its epoch,
+   * or its own reauthorization, whatever revision was enabled since) and the
+   * run not ended. Under Strict below Full access it asks first, and every
+   * fact is read again after the answer, in the section that journals. A
+   * repeat answers its first outcome without asking, once the caller's
+   * authority has been checked again.
    */
+  async agentSignal(
+    caller: ScriptedWorkflowAgentCaller,
+    request: {
+      readonly runId: string;
+      readonly waitId: string;
+      readonly signalId: string;
+      readonly value: unknown;
+    },
+  ): Promise<ScriptedWorkflowSignalResult> {
+    const repeated =
+      this.#options.store.projection.receipt(
+        scriptedWorkflowReceiptId(`signal:${request.runId}`, request.signalId),
+      ) !== undefined;
+    const refused = this.#agentSignalRefusal(caller, request.runId, repeated);
+    if (refused !== undefined) return refused;
+    if (!repeated && caller.strict() && !caller.fullAccess()) {
+      const canonical = canonicalizeScriptedWorkflowJson(request.value);
+      if (canonical.status !== "canonical") return { status: "refused", reason: "invalid-value" };
+      if (caller.confirm === undefined) {
+        return { status: "refused", reason: "confirmation-unavailable" };
+      }
+      const answer = await caller.confirm(
+        `Signal wait ${request.waitId} of the workflow run ${request.runId} with value ${scriptedWorkflowDigest(canonical.text)}.`,
+      );
+      if (answer !== "approved") {
+        return {
+          status: "refused",
+          reason: answer === "unavailable" ? "confirmation-unavailable" : "confirmation-declined",
+        };
+      }
+      // A person can take minutes: the grant, the thread and the run may all have moved.
+      const stale = this.#agentSignalRefusal(caller, request.runId, false);
+      if (stale !== undefined) return stale;
+    }
+    return this.#options.driver.signal({ ...request, principal: { kind: "agent" } });
+  }
+
+  /**
+   * The refusals an agent's signal meets, read live and in the order they are
+   * told. A repeat answers its first outcome, as an agent's repeated start
+   * does, so it meets only who is asking and not the run's state, which may
+   * have ended or been revoked since.
+   */
+  #agentSignalRefusal(
+    caller: ScriptedWorkflowAgentCaller,
+    runId: string,
+    repeat: boolean,
+  ): Extract<ScriptedWorkflowSignalResult, { readonly status: "refused" }> | undefined {
+    const gate = this.#agentWriteGate(caller, { plan: true });
+    if (gate !== undefined) return { status: "refused", reason: gate };
+    const run = this.#options.store.readRun(runId);
+    // A run of another Project is not found from here: `not-owned` would confirm that it exists.
+    if (run === undefined || String(run.started.projectId) !== caller.projectId) {
+      return { status: "refused", reason: "not-found" };
+    }
+    if (String(run.started.ownerThreadId ?? "") !== caller.threadId) {
+      return { status: "refused", reason: "not-owned" };
+    }
+    if (!repeat) {
+      if (run.ended !== undefined) return { status: "refused", reason: "ended" };
+      // The run's own authorization, not its revision's: a pinned or individually
+      // reauthorized run keeps it while a newer revision is enabled.
+      if (this.#options.driver.overlay(run) === "revoked") {
+        return { status: "refused", reason: "revoked" };
+      }
+    }
+    const live = caller.liveLevel();
+    if (live === undefined) return { status: "refused", reason: "thread-gone" };
+    // A lower-authority turn never steers a more powerful run.
+    if (compareScriptedWorkflowLevels(run.started.runLevel, live) > 0) {
+      return { status: "refused", reason: "level-exceeds-thread" };
+    }
+    return undefined;
+  }
 
   // -------------------------------------------------------------------------
   // Reads
+
+  /**
+   * The questions open on runs of Projects this reader may answer for, for the
+   * pending-request list. Only the host's person is listed one, so a reader
+   * with no person behind it gets none. A question on a Suspended or Revoked
+   * run is listed: its answer journals either way.
+   */
+  questions(reader: {
+    readonly scopeId: string;
+    readonly principal?: ClientPrincipal;
+  }): ReadonlyArray<WorkflowQuestionPendingRequest> {
+    const { projection } = this.#options.store;
+    const now = this.#options.store.now();
+    const rows: WorkflowQuestionPendingRequest[] = [];
+    const reads = new Map<string, boolean>();
+    const mayAnswer = (projectId: string): boolean => {
+      const known = reads.get(projectId);
+      if (known !== undefined) return known;
+      const principal = reader.principal;
+      const person =
+        principal === undefined
+          ? this.#options.windowHoldsProject(reader.scopeId, projectId)
+          : !("refusal" in this.#person(principal, projectId)) &&
+            this.#personIsLive(principal, projectId);
+      reads.set(projectId, person);
+      return person;
+    };
+    for (const runId of projection.runIds()) {
+      const run = this.#options.store.readRun(runId);
+      if (run === undefined) continue;
+      const question = openScriptedWorkflowQuestion(run, now);
+      if (question === undefined) continue;
+      const projectId = String(run.started.projectId);
+      const project = this.#options.facts.readProject(projectId);
+      if (project === undefined || !mayAnswer(projectId)) continue;
+      const requestedAt = projection
+        .runEvents(runId)
+        .find((event) => event.version === question.step.requestedVersion)?.occurredAt;
+      if (requestedAt === undefined) continue;
+      rows.push({
+        kind: "workflow-question",
+        requestId: question.requestId,
+        runId: run.started.runId,
+        attempt: question.attempt.attempt,
+        workflow: run.started.workflow,
+        projectId: run.started.projectId,
+        mode: project.type,
+        step: question.step.name,
+        title: question.request.title,
+        ...(question.request.detail === undefined ? {} : { detail: question.request.detail }),
+        choices: question.request.choices,
+        ...(question.request.links === undefined ? {} : { links: question.request.links }),
+        requestedAt,
+        ...(question.attempt.deadline === undefined
+          ? {}
+          : { deadline: question.attempt.deadline as UtcTimestamp }),
+      });
+    }
+    return rows;
+  }
 
   /** One definition's sheet: the file as reviewed, the facts, and the enabled revision beside it. */
   async definition(
@@ -1006,7 +1250,9 @@ export class ScriptedWorkflowService {
       String(item.seq),
     );
     if (page.status === "item-too-large") return page;
-    return { status: "found", run: summary, steps: page.page, waits: [], log };
+    const open = openScriptedWorkflowWait(run);
+    const waits = open === undefined ? [] : [scriptedWorkflowRouteWait(open)];
+    return { status: "found", run: summary, steps: page.page, waits, log };
   }
 
   /** One step's request, values and outcome, whole or named as too large. */

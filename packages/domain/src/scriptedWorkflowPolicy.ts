@@ -201,6 +201,8 @@ export interface ScriptedWorkflowFoldedAttempt {
   readonly kind: "first" | "retry" | "run-again";
   readonly authorizedVersion: number;
   readonly deadline?: string;
+  /** A thread wait's baseline, read when this attempt was armed; every attempt keeps its own. */
+  readonly baseline?: ScriptedWorkflowWaitBaseline;
   /** The slot claimed next when no live claim holds it. */
   readonly dueSlot: string;
   readonly claims: ReadonlyArray<ScriptedWorkflowFoldedClaim>;
@@ -248,7 +250,8 @@ export interface ScriptedWorkflowFoldedRun {
    * What the run is approved with: its own revision, and the snapshot and
    * principal of the latest reauthorization. `run-started` records neither,
    * so before a reauthorization the snapshot is the one its revision was
-   * enabled with, which the host reads from that revision.
+   * enabled with, which the host reads from that revision. A child run
+   * started below its reviewed level carries its own attenuated snapshot.
    */
   readonly approved: {
     readonly revisionId: string;
@@ -312,7 +315,12 @@ export function foldScriptedWorkflowRun(
     admitted: false,
     authorizationEpoch: first.payload.authorizationEpoch,
     approvalDigest: first.payload.approvalDigest,
-    approved: { revisionId: String(first.payload.revisionId) },
+    approved: {
+      revisionId: String(first.payload.revisionId),
+      ...(first.payload.attenuated === undefined
+        ? {}
+        : { snapshot: first.payload.attenuated.snapshot }),
+    },
     steps: [],
     lastResumeVersion: 0,
     outsideContent: first.payload.outsideContent !== undefined,
@@ -367,6 +375,7 @@ export function foldScriptedWorkflowRun(
           dueSlot: "first",
           claims: [],
           ...(p.deadline === undefined ? {} : { deadline: p.deadline }),
+          ...(p.baseline === undefined ? {} : { baseline: p.baseline }),
         };
         attempts.set(`${p.seq}:${p.attempt}`, attempt);
         steps.push({
@@ -397,6 +406,7 @@ export function foldScriptedWorkflowRun(
           dueSlot: "first",
           claims: [],
           ...(p.deadline === undefined ? {} : { deadline: p.deadline }),
+          ...(p.baseline === undefined ? {} : { baseline: p.baseline }),
         };
         attempts.set(`${p.seq}:${p.attempt}`, attempt);
         step.attempts = [...step.attempts, attempt];
@@ -1096,10 +1106,18 @@ export type ScriptedWorkflowButton =
  */
 export function scriptedWorkflowPauseButtons(
   reason: ScriptedWorkflowPauseReason,
-  context: { readonly validReset?: boolean; readonly limitAtMaximum?: boolean } = {},
+  context: {
+    readonly validReset?: boolean;
+    readonly limitAtMaximum?: boolean;
+    /** The step's ref names a thread that is permanently gone, so a retry could never succeed. */
+    readonly refErased?: boolean;
+    /** The run's own epoch is current; an ancestor's is not, and only the ancestor's Reauthorize lifts that. */
+    readonly revokedThroughAncestorOnly?: boolean;
+  } = {},
 ): ReadonlyArray<ScriptedWorkflowButton> {
   switch (reason) {
     case "step-failed":
+      return context.refErased === true ? ["cancel"] : ["retry", "cancel"];
     case "continuation-superseded":
       return ["retry", "cancel"];
     case "unknown-outcome":
@@ -1156,12 +1174,20 @@ export type ScriptedWorkflowOverlay = "none" | "revoked" | "suspended";
 export function scriptedWorkflowCommandsAdmitted(
   run: ScriptedWorkflowFoldedRun,
   overlay: ScriptedWorkflowOverlay,
-  context: { readonly validReset?: boolean; readonly limitAtMaximum?: boolean } = {},
+  context: {
+    readonly validReset?: boolean;
+    readonly limitAtMaximum?: boolean;
+    readonly refErased?: boolean;
+    /** The run's own epoch is current; an ancestor's is not, and only reauthorizing the ancestor lifts that. */
+    readonly revokedThroughAncestorOnly?: boolean;
+  } = {},
 ): ReadonlyArray<ScriptedWorkflowButton> {
   if (run.ended !== undefined) return [];
   // A cancel in progress or a damaged history admits nothing that could start work again.
   if (run.cancel !== undefined || run.conflict !== undefined) return ["cancel"];
-  if (overlay === "revoked") return ["reauthorize", "cancel"];
+  if (overlay === "revoked") {
+    return context.revokedThroughAncestorOnly === true ? ["cancel"] : ["reauthorize", "cancel"];
+  }
   if (run.pause === undefined) return ["cancel"];
   const buttons = scriptedWorkflowPauseButtons(run.pause.payload.reason, context);
   return buttons.includes("cancel") ? buttons : [...buttons, "cancel"];
@@ -1199,6 +1225,8 @@ export function answerScriptedWorkflowCall(
   run: ScriptedWorkflowFoldedRun,
   call: ScriptedWorkflowCall,
   expectedSeq: number,
+  /** A `start` step's child's own end, read by the caller from the child's journal. */
+  childEnded?: ScriptedWorkflowRunEnded,
 ): ScriptedWorkflowCallAnswer {
   if (call.seq !== expectedSeq) return { answer: "out-of-order", seq: call.seq };
   const step = run.steps[call.seq - 1];
@@ -1213,7 +1241,11 @@ export function answerScriptedWorkflowCall(
   }
   const attempt = step.attempts.at(-1);
   if (attempt?.settled !== undefined) {
-    return { answer: "recorded", seq: call.seq, result: scriptedWorkflowRecordedResult(run, step) };
+    return {
+      answer: "recorded",
+      seq: call.seq,
+      result: scriptedWorkflowRecordedResult(run, step, childEnded),
+    };
   }
   if (step.kind === "step") {
     return { answer: "run-callback", seq: call.seq, attempt: attempt?.attempt ?? 1 };
@@ -1313,14 +1345,23 @@ export function isScriptedWorkflowRefIssued(
   return attempt?.settled?.payload.outcome === "done";
 }
 
-/** The value the script receives for a settled step, built from the journal alone. */
+/**
+ * The value the script receives for a settled step, built from the journal
+ * alone. A `start` step's result is the child's own end, which the caller
+ * reads from the child's journal and passes in.
+ */
 export function scriptedWorkflowRecordedResult(
   run: ScriptedWorkflowFoldedRun,
   step: ScriptedWorkflowFoldedStep,
+  childEnded?: ScriptedWorkflowRunEnded,
 ): unknown {
   const attempt = step.attempts.at(-1);
   const settled = attempt?.settled?.payload;
   if (attempt === undefined || settled === undefined) return null;
+  if (settled.outcome === "timed-out" && (step.kind === "ask" || step.kind === "wait")) {
+    // A question or wait that ran out of time is an ordinary answer, not a failure.
+    return step.form === "try" ? { ok: true, value: null } : null;
+  }
   if (settled.outcome !== "done") {
     return {
       ok: false,
@@ -1328,7 +1369,7 @@ export function scriptedWorkflowRecordedResult(
       reason: settled.reason ?? "",
     };
   }
-  const value = doneValue(run, step, attempt, settled);
+  const value = doneValue(run, step, attempt, settled, childEnded);
   return step.form === "try" ? { ok: true, value } : value;
 }
 
@@ -1337,6 +1378,7 @@ function doneValue(
   step: ScriptedWorkflowFoldedStep,
   attempt: ScriptedWorkflowFoldedAttempt,
   settled: ScriptedWorkflowStepSettled,
+  childEnded: ScriptedWorkflowRunEnded | undefined,
 ): unknown {
   switch (step.kind) {
     case "step":
@@ -1366,6 +1408,112 @@ function doneValue(
       if (settled.finishedAt !== undefined) return { at: settled.finishedAt };
       return null;
     case "start":
-      return settled.value ?? null;
+      if (childEnded === undefined) return null;
+      return childEnded.outcome === "completed"
+        ? { outcome: "completed", value: childEnded.value ?? null }
+        : { outcome: childEnded.outcome, reason: childEnded.reason ?? "" };
   }
+}
+
+// ---------------------------------------------------------------------------
+// Waits
+
+/** The id a signal names: a wait is open for one attempt of one step, never a later one. */
+export function scriptedWorkflowWaitId(seq: number, attempt: number): string {
+  return `${String(seq)}:${String(attempt)}`;
+}
+
+/** What the host reads of the thread a thread wait watches, now. */
+export type ScriptedWorkflowThreadWaitFacts =
+  | {
+      readonly kind: "present";
+      readonly done: boolean;
+      /** When the thread was marked Done, when that time is known. */
+      readonly doneAt?: UtcTimestamp | undefined;
+      /** The newest turn whose outcome is `completed`; failed, stopped and interrupted turns never appear. */
+      readonly latestCompletedTurn?:
+        | { readonly turnId: string; readonly completedAt: UtcTimestamp }
+        | undefined;
+    }
+  /** Archived, moved or deleted: gone from where the run can read it, but not erased. */
+  | { readonly kind: "unavailable"; readonly reason: "archived" | "moved" | "deleted" }
+  | { readonly kind: "purged" };
+
+export type ScriptedWorkflowThreadWaitJudgement =
+  | { readonly status: "waiting" }
+  | { readonly status: "settled"; readonly at: UtcTimestamp }
+  | { readonly status: "timed-out" }
+  | {
+      readonly status: "failed";
+      readonly outcome: "failed" | "thread-purged";
+      readonly message: string;
+      /** True when no retry could succeed, so the pause offers Cancel only. */
+      readonly refErased: boolean;
+    };
+
+/**
+ * Whether a thread wait has settled, from the thread's current state. This
+ * follows the thread-finish rule (`evaluateThreadFinishWait`) without its idle
+ * gates: only a completed turn counts, a finish at or after the arming time
+ * counts, and the baseline turn never does. A finish at or before the deadline
+ * wins over a later read; a thread that is archived, moved or deleted fails the
+ * wait with a retry offered, and a purged one offers Cancel alone, unless the
+ * deadline has passed, which times the wait out.
+ */
+export function judgeScriptedWorkflowThreadWait(input: {
+  readonly baseline: ScriptedWorkflowWaitBaseline;
+  readonly until: "turn-finished" | "done";
+  readonly facts: ScriptedWorkflowThreadWaitFacts;
+  readonly deadline: string | undefined;
+  readonly now: string;
+}): ScriptedWorkflowThreadWaitJudgement {
+  const { facts, baseline } = input;
+  // No finish can be seen on a thread that is gone, so a passed deadline is the outcome there.
+  const gone = facts.kind === "purged" || facts.kind === "unavailable";
+  if (gone && hasScriptedWorkflowDeadlinePassed(input.now, input.deadline)) {
+    return { status: "timed-out" };
+  }
+  if (facts.kind === "purged") {
+    return {
+      status: "failed",
+      outcome: "thread-purged",
+      message: "The thread was erased.",
+      refErased: true,
+    };
+  }
+  if (facts.kind === "unavailable") {
+    return {
+      status: "failed",
+      outcome: "failed",
+      message: `The thread was ${facts.reason}.`,
+      refErased: false,
+    };
+  }
+  const armedMs = Date.parse(baseline.armedAt);
+  const latest = facts.latestCompletedTurn;
+  let finishedAt: UtcTimestamp | undefined;
+  if (input.until === "done") {
+    if (facts.done) {
+      finishedAt = facts.doneAt ?? latest?.completedAt;
+      const isBaselineTurn =
+        facts.doneAt === undefined &&
+        baseline.latestFinishedTurnId !== undefined &&
+        latest?.turnId === baseline.latestFinishedTurnId;
+      if (finishedAt !== undefined && (Date.parse(finishedAt) < armedMs || isBaselineTurn)) {
+        finishedAt = undefined;
+      }
+    }
+  } else if (
+    latest !== undefined &&
+    latest.turnId !== baseline.latestFinishedTurnId &&
+    Date.parse(latest.completedAt) >= armedMs
+  ) {
+    finishedAt = latest.completedAt;
+  }
+  if (finishedAt !== undefined && isScriptedWorkflowAtOrBefore(finishedAt, input.deadline)) {
+    return { status: "settled", at: finishedAt };
+  }
+  return hasScriptedWorkflowDeadlinePassed(input.now, input.deadline)
+    ? { status: "timed-out" }
+    : { status: "waiting" };
 }
