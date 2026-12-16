@@ -2378,7 +2378,7 @@ describe("recovering a creation that never bound its thread", () => {
       sourceMode: "local" as const,
     };
     const plan = await made.service.planCreation(input, signal);
-    if (plan.status !== "planned") throw new Error(`expected a plan, got ${plan.status}`);
+    if (plan.status !== "planned") return plan;
     return made.service.create({ ...input, grantId: plan.grant.grantId }, signal);
   }
 
@@ -2526,6 +2526,7 @@ describe("recovering a creation that never bound its thread", () => {
     await expect(made.recover()).resolves.toEqual({
       status: "pending",
       folders: [made.worktree],
+      kept: [made.worktree],
     });
 
     expect(readFileSync(join(made.worktree, "a.txt"), "utf8")).toBe("edited\n");
@@ -2548,14 +2549,76 @@ describe("recovering a creation that never bound its thread", () => {
     await expect(made.recover()).resolves.toEqual({
       status: "pending",
       folders: [first.targetPath],
+      kept: [first.targetPath],
     });
+    // Recovery alone deletes the branch creation made, which still sits where
+    // creation left it.
     run(made.repository, ["worktree", "remove", "--force", first.targetPath]);
-    run(made.repository, ["branch", "-D", createdBranch]);
     await expect(made.recover()).resolves.toEqual({ status: "clear" });
 
     const again = await createThroughService(made, createdBranch);
     expect(again.status).toBe("ready");
     expect(run(made.repository, ["branch", "--list", createdBranch])).toContain(createdBranch);
+  });
+
+  it("a leftover deleted outside Git stays registered with Git, so recovery clears and creating again is refused", async () => {
+    const made = await fixture();
+    const createdBranch = "feature/deleted-outside";
+    const first = await createThroughService(made, createdBranch);
+    if (first.status !== "ready") throw new Error(`expected a worktree, got ${first.status}`);
+    rmSync(first.targetPath, { recursive: true, force: true });
+
+    await expect(made.recover()).resolves.toEqual({ status: "clear" });
+    expect(run(made.repository, ["branch", "--list", createdBranch])).toContain(createdBranch);
+    await expect(createThroughService(made, createdBranch)).resolves.toMatchObject({
+      status: "refused",
+      reason: "inventory-ambiguous",
+    });
+  });
+
+  it("a kept leftover left on a detached head and then removed with --force is created again", async () => {
+    const made = await fixture();
+    const createdBranch = "feature/detached";
+    const first = await createThroughService(made, createdBranch);
+    if (first.status !== "ready") throw new Error(`expected a worktree, got ${first.status}`);
+    run(first.targetPath, ["checkout", "--quiet", "--detach"]);
+
+    await expect(made.recover()).resolves.toEqual({
+      status: "pending",
+      folders: [first.targetPath],
+      kept: [first.targetPath],
+    });
+    run(made.repository, ["worktree", "remove", "--force", first.targetPath]);
+    await expect(made.recover()).resolves.toEqual({ status: "clear" });
+    expect(run(made.repository, ["branch", "--list", createdBranch])).toBe("");
+
+    await expect(createThroughService(made, createdBranch)).resolves.toMatchObject({
+      status: "ready",
+    });
+  });
+
+  it("a kept leftover whose branch gained a commit keeps its branch after removal with --force, so creating again is refused", async () => {
+    const made = await fixture();
+    const createdBranch = "feature/committed";
+    const first = await createThroughService(made, createdBranch);
+    if (first.status !== "ready") throw new Error(`expected a worktree, got ${first.status}`);
+    writeFileSync(join(first.targetPath, "notes.txt"), "mine\n");
+    run(first.targetPath, ["add", "notes.txt"]);
+    run(first.targetPath, ["commit", "--quiet", "-m", "mine"]);
+
+    await expect(made.recover()).resolves.toEqual({
+      status: "pending",
+      folders: [first.targetPath],
+      kept: [first.targetPath],
+    });
+    run(made.repository, ["worktree", "remove", "--force", first.targetPath]);
+    await expect(made.recover()).resolves.toEqual({ status: "clear" });
+    expect(run(made.repository, ["branch", "--list", createdBranch])).toContain(createdBranch);
+
+    await expect(createThroughService(made, createdBranch)).resolves.toMatchObject({
+      status: "refused",
+      reason: "branch-collision",
+    });
   });
 
   it("creating a set again after recovery cleared an untouched set leftover under the same thread succeeds", async () => {
@@ -2580,6 +2643,7 @@ describe("recovering a creation that never bound its thread", () => {
     await expect(made.recover()).resolves.toEqual({
       status: "pending",
       folders: [made.worktree],
+      kept: [made.worktree],
     });
 
     expect(existsSync(join(made.worktree, "scratch.txt"))).toBe(true);
@@ -2628,9 +2692,11 @@ describe("recovering a creation that never bound its thread", () => {
     });
     writeFileSync(join(second, "a.txt"), "edited\n");
 
-    const outcome = await made.recover();
-
-    expect(outcome.status).toBe("pending");
+    await expect(made.recover()).resolves.toEqual({
+      status: "pending",
+      folders: [made.worktree, second],
+      kept: [made.worktree, second],
+    });
     expect(existsSync(made.worktree)).toBe(true);
     expect(readFileSync(join(second, "a.txt"), "utf8")).toBe("edited\n");
     expect((await made.setReceipts.loadSet(setId))?.state).toBe("creating");
@@ -2644,6 +2710,7 @@ describe("recovering a creation that never bound its thread", () => {
     await expect(made.recover()).resolves.toEqual({
       status: "pending",
       folders: [made.worktree],
+      kept: [],
     });
     expect(existsSync(made.worktree)).toBe(true);
     expect((await made.receipts.load(receipt.receiptId))?.state).toBe("cleanup-pending");

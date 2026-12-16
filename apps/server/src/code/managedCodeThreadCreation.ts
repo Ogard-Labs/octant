@@ -15,6 +15,7 @@ import type {
 import type { ManagedWorktreeReceiptStore } from "./managedWorktreeReceiptStore";
 import type {
   ManagedWorktreeRepositoryPort,
+  ManagedWorktreeRollbackResult,
   ManagedWorktreeService,
 } from "./managedWorktreeService";
 import type { ManagedWorktreeSetReceiptStore } from "./managedWorktreeSetReceiptStore";
@@ -527,14 +528,21 @@ export function createManagedCodeThreadCreationPort(
  * - `bound`: the thread, or its purge record, exists, so its checkout is the
  *   thread's and nothing was changed;
  * - `clear`: no unfinished checkout of the thread is left;
- * - `pending`: a rollback did not finish, and these folders are still there;
+ * - `pending`: these folders are still there. `kept` names those a rollback
+ *   declined to touch, mostly because they changed since creation: Octant
+ *   never removes them, and asking again cannot clear them. The rest are
+ *   folders whose removal could not finish, which the next call tries again;
  * - `read-failed`: a record of the thread could not be read, so nothing was
  *   changed.
  */
 export type CodeUnboundCreationRecovery =
   | { readonly status: "bound" }
   | { readonly status: "clear" }
-  | { readonly status: "pending"; readonly folders: ReadonlyArray<string> }
+  | {
+      readonly status: "pending";
+      readonly folders: ReadonlyArray<string>;
+      readonly kept: ReadonlyArray<string>;
+    }
   | { readonly status: "read-failed"; readonly file?: string };
 
 export interface CodeUnboundCreationRecoveryDeps {
@@ -563,8 +571,9 @@ const UNFINISHED_CREATION_STATES: ReadonlySet<string> = new Set([
  * after one. A folder is removed only while it is unchanged since creation:
  * the thread's record may be gone (a database reset or an older restore), so
  * only the folder shows whether someone worked in it. A changed folder is
- * answered `pending` and left as it is, with its receipt unchanged; once the
- * person removes it, a later call answers `clear`. A receipt left
+ * answered `pending` among the `kept` folders and left as it is, with its
+ * receipt unchanged; once the person removes it through Git, a later call
+ * answers `clear`. A receipt left
  * `cleanup-pending` by an earlier failed removal is rolled back again under
  * the same rule.
  */
@@ -596,26 +605,36 @@ export async function recoverUnboundCreation(
 
   const signal = new AbortController().signal;
   const folders: string[] = [];
+  const kept: string[] = [];
+  // `refused` is a rollback that would not touch the checkout (a changed
+  // folder above all); `waiting` and `interrupted` are a removal that could
+  // not finish and is tried again.
+  const leave = (status: ManagedWorktreeRollbackResult["status"], left: ReadonlyArray<string>) => {
+    if (status === "removed") return;
+    folders.push(...left);
+    if (status === "refused") kept.push(...left);
+  };
   for (const receipt of unfinished) {
     const outcome = await deps.service
       .rollbackCreation(receipt.receiptId, signal, { onlyUntouched: true })
-      .catch(() => ({ status: "interrupted" as const }));
-    if (outcome.status !== "removed") folders.push(receipt.canonicalWorktreePath);
+      .catch((): ManagedWorktreeRollbackResult => ({ status: "interrupted" }));
+    leave(outcome.status, [receipt.canonicalWorktreePath]);
   }
   for (const { set, members } of unfinishedSets) {
-    const outcome =
+    // Without the set service nothing can roll the set back yet; it reads as a
+    // removal that could not finish rather than as a folder Octant keeps.
+    const outcome: ManagedWorktreeRollbackResult =
       deps.setService === undefined
-        ? { status: "refused" as const }
+        ? { status: "interrupted" }
         : await deps.setService
             .rollbackCreation(set.setId, signal, { onlyUntouched: true })
-            .catch(() => ({ status: "interrupted" as const }));
-    if (outcome.status === "removed") continue;
+            .catch((): ManagedWorktreeRollbackResult => ({ status: "interrupted" }));
     const left = members
       .filter((member) => member.state !== "removed")
       .map((member) => member.canonicalWorktreePath);
-    folders.push(...(left.length === 0 ? [set.layoutRoot] : left));
+    leave(outcome.status, left.length === 0 ? [set.layoutRoot] : left);
   }
-  return folders.length === 0 ? { status: "clear" } : { status: "pending", folders };
+  return folders.length === 0 ? { status: "clear" } : { status: "pending", folders, kept };
 }
 
 function readFailed(file: string | undefined): CodeUnboundCreationRecovery {

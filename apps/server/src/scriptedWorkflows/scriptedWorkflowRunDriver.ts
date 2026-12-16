@@ -148,14 +148,27 @@ export type ScriptedWorkflowPrepareThreadAnswer =
 
 /**
  * What recovering a new thread's unfinished creation found, by the thread id:
- * the thread exists (`bound`), nothing unfinished is left (`clear`), a folder
- * could not be removed (`pending`), or a record could not be read.
+ * the thread exists (`bound`), nothing unfinished is left (`clear`), folders
+ * are still there (`pending`), or a record could not be read. Of a `pending`
+ * answer's folders, `kept` are those Octant keeps because they may hold work:
+ * only the person can remove them. The rest could not be removed yet, and
+ * asking again tries again.
  */
 export type ScriptedWorkflowCreationRecovery =
   | { readonly status: "bound" }
   | { readonly status: "clear" }
-  | { readonly status: "pending"; readonly folders: ReadonlyArray<string> }
+  | {
+      readonly status: "pending";
+      readonly folders: ReadonlyArray<string>;
+      readonly kept: ReadonlyArray<string>;
+    }
   | { readonly status: "read-failed"; readonly file?: string };
+
+/** The folders a creation left: all of them, and those of them Octant keeps. */
+type ScriptedWorkflowLeftFolders = Readonly<{
+  folders: ReadonlyArray<string>;
+  kept: ReadonlyArray<string>;
+}>;
 
 export type ScriptedWorkflowSendAnswer =
   | { readonly status: "accepted"; readonly acceptedAt: UtcTimestamp }
@@ -618,7 +631,7 @@ export class ScriptedWorkflowRunDriver {
    */
   readonly #creationReadWaits = new Map<string, string>();
   /** Runs whose cancel asked for creation recovery once, with the folders still left. */
-  readonly #cancelRecoveries = new Map<string, ReadonlyArray<string>>();
+  readonly #cancelRecoveries = new Map<string, ScriptedWorkflowLeftFolders>();
   readonly #background = new Set<Promise<unknown>>();
   readonly #activation = new Map<string, ActivationState>();
   /** Workers asked to stop, by run, until each has exited: a purge waits for them. */
@@ -1892,17 +1905,12 @@ export class ScriptedWorkflowRunDriver {
         .recoverCreation(threadId)
         .catch((): ScriptedWorkflowCreationRecovery => ({ status: "read-failed" }));
       if (recovered.status === "pending") {
-        return this.#pause(
-          run.runId,
-          "checkout-pending",
-          checkoutPendingMessage(recovered.folders),
-          {
-            seq: step.seq,
-            attempt: attempt.attempt,
-            slot: latest.slot,
-            remainingMs: remainingOf(attempt.deadline, now),
-          },
-        )
+        return this.#pause(run.runId, "checkout-pending", checkoutPendingMessage(recovered), {
+          seq: step.seq,
+          attempt: attempt.attempt,
+          slot: latest.slot,
+          remainingMs: remainingOf(attempt.deadline, now),
+        })
           ? "again"
           : [];
       }
@@ -2168,7 +2176,7 @@ export class ScriptedWorkflowRunDriver {
           claim,
           "answer",
           "unknown",
-          checkoutPendingMessage(prepared.folders),
+          checkoutPendingMessage({ folders: prepared.folders, kept: [] }),
           undefined,
           "checkout-pending",
         );
@@ -2886,11 +2894,7 @@ export class ScriptedWorkflowRunDriver {
     if (waits.length > 0) return waits;
     const cancel = run.cancel;
     if (cancel === undefined) return "again";
-    const folders = await this.#recoverForCancel(run);
-    const left =
-      folders.length === 0
-        ? undefined
-        : `This folder could not be removed. Octant removes it when it next starts: ${folders.join(", ")}`;
+    const left = cancelLeftMessage(await this.#recoverForCancel(run));
     const appended = this.#endRun(run.runId, (fresh) => {
       if (fresh.ended !== undefined) return undefined;
       const drafts: ScriptedWorkflowRunEventDraft[] = [];
@@ -2931,13 +2935,16 @@ export class ScriptedWorkflowRunDriver {
    * an erasure barrier nothing is recovered; the purge and the next host
    * start deal with the folder.
    */
-  async #recoverForCancel(run: ScriptedWorkflowFoldedRun): Promise<ReadonlyArray<string>> {
+  async #recoverForCancel(run: ScriptedWorkflowFoldedRun): Promise<ScriptedWorkflowLeftFolders> {
     const asked = this.#cancelRecoveries.get(run.runId);
     if (asked !== undefined) return asked;
     const recoverCreation = this.#launch.recoverCreation;
     const folders: string[] = [];
-    this.#cancelRecoveries.set(run.runId, folders);
-    if (recoverCreation === undefined || this.#ownership.erasingRun(run)) return folders;
+    const kept: string[] = [];
+    this.#cancelRecoveries.set(run.runId, { folders, kept });
+    if (recoverCreation === undefined || this.#ownership.erasingRun(run)) {
+      return { folders, kept };
+    }
     const threads: string[] = [];
     for (const step of run.steps) {
       for (const attempt of step.attempts) {
@@ -2948,10 +2955,13 @@ export class ScriptedWorkflowRunDriver {
     }
     const recoveries = threads.map(async (threadId) => {
       const recovered = await recoverCreation(threadId).catch(() => undefined);
-      if (recovered?.status === "pending") folders.push(...recovered.folders);
+      if (recovered?.status === "pending") {
+        folders.push(...recovered.folders);
+        kept.push(...recovered.kept);
+      }
     });
     await within(Promise.all(recoveries), CANCEL_RECOVERY_TIMEOUT_MS);
-    return [...folders];
+    return { folders: [...folders], kept: [...kept] };
   }
 
   #failRun(runId: string, failure: ScriptedWorkflowRunFailure): void {
@@ -4491,13 +4501,63 @@ function releasedKey(turn: ScriptedWorkflowReleasedTurn): string {
     : `code:${turn.operationId}`;
 }
 
-/** The pause message for a checkout a creation left: it names the folders. */
-function checkoutPendingMessage(folders: ReadonlyArray<string>): string {
-  const named = folders.length === 0 ? "" : `: ${folders.join(", ")}`;
-  return fitRedactedText(
-    `A checkout the step's thread creation made could not be removed${named}. Continue tries again.`,
-    MAX_SCRIPTED_WORKFLOW_MESSAGE_BYTES,
-  );
+/**
+ * The pause message for checkouts a creation left: it names the folders. A
+ * kept folder is never removed by Octant, so Continue alone cannot clear it;
+ * its message says how the person discards it or keeps it instead.
+ */
+function checkoutPendingMessage(left: ScriptedWorkflowLeftFolders): string {
+  const { kept, stuck } = splitLeftFolders(left);
+  const parts: string[] = [];
+  if (kept.length > 0) {
+    parts.push(
+      `A checkout the step's thread creation made was kept because it may hold work: ${kept.join(", ")}. ` +
+        `To discard it and its changes, run ${discardCommands(kept)}, then press Continue. ` +
+        "To keep it, use Retry for a new thread, or Cancel.",
+    );
+  }
+  if (stuck.length > 0 || kept.length === 0) {
+    const named = stuck.length === 0 ? "" : `: ${stuck.join(", ")}`;
+    parts.push(
+      `A checkout the step's thread creation made could not be removed${named}. Continue tries again.`,
+    );
+  }
+  return fitRedactedText(parts.join(" "), MAX_SCRIPTED_WORKFLOW_MESSAGE_BYTES);
+}
+
+/** What a cancelled run's end says of the folders its creations left, if any. */
+function cancelLeftMessage(left: ScriptedWorkflowLeftFolders): string | undefined {
+  const { kept, stuck } = splitLeftFolders(left);
+  const parts: string[] = [];
+  if (stuck.length > 0) {
+    parts.push(
+      `This folder could not be removed. Octant removes it when it next starts: ${stuck.join(", ")}`,
+    );
+  }
+  if (kept.length > 0) {
+    parts.push(
+      `This folder was kept because it may hold work: ${kept.join(", ")}. ` +
+        `To discard it and its changes, run ${discardCommands(kept)}.`,
+    );
+  }
+  return parts.length === 0 ? undefined : parts.join(" ");
+}
+
+function splitLeftFolders(left: ScriptedWorkflowLeftFolders): {
+  readonly kept: ReadonlyArray<string>;
+  readonly stuck: ReadonlyArray<string>;
+} {
+  const kept = new Set(left.kept);
+  return { kept: [...kept], stuck: left.folders.filter((folder) => !kept.has(folder)) };
+}
+
+/**
+ * Plain `git worktree remove` refuses exactly the folders Octant keeps
+ * (modified or untracked files, initialized submodules), so the way out
+ * names `--force`.
+ */
+function discardCommands(folders: ReadonlyArray<string>): string {
+  return folders.map((folder) => `git worktree remove --force ${folder}`).join(" and ");
 }
 
 function delay(ms: number): Promise<void> {

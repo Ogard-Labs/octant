@@ -397,22 +397,13 @@ export class ManagedWorktreeReceiptStore {
    * again), so that claim gives way once. A live claim still refuses.
    */
   async #claimTarget(temporaryPath: string, receipt: ManagedWorktreeReceipt): Promise<void> {
-    const claimPath = this.#claimPath(receipt);
-    try {
-      await link(temporaryPath, claimPath);
-      return;
-    } catch (error) {
-      if (!hasErrorCode(error, "EEXIST")) throw error;
-    }
-    const claimed = await this.#readReceipt(claimPath);
-    const current = claimed === undefined ? undefined : await this.load(claimed.receiptId);
-    if ((current ?? claimed)?.state !== "removed") {
-      throw new Error("managed worktree receipt already exists");
-    }
-    await unlink(claimPath).catch((error: unknown) => {
-      if (!hasErrorCode(error, "ENOENT")) throw error;
+    const taken = await takeTargetClaim(temporaryPath, this.#claimPath(receipt), async (path) => {
+      const claimed = await this.#readReceipt(path);
+      if (claimed === undefined) return undefined;
+      const current = await this.load(claimed.receiptId);
+      return (current ?? claimed).state === "removed" ? claimed.receiptId : undefined;
     });
-    await link(temporaryPath, claimPath);
+    if (!taken) throw new Error("managed worktree receipt already exists");
   }
 
   async load(receiptId: string): Promise<ManagedWorktreeReceipt | undefined> {
@@ -863,6 +854,57 @@ function sameReceiptLookup(
     receipt.branchIntent === input.branchIntent &&
     receipt.refIntent === input.refIntent
   );
+}
+
+/**
+ * Links a new receipt as a folder's claim, giving way to a claim whose
+ * receipt `givesWay` names as holding nothing; answers whether the claim was
+ * taken. Two creators can both read the same stale claim (a thread's creation
+ * is not locked per thread id in the process, and a removed receipt's claim
+ * outlives it), so a plain unlink and link would let each unlink the other's
+ * fresh claim and both hold the folder; the loser's forced rollback would
+ * then remove the winner's checkout. So the right to replace a stale claim is
+ * itself a link only one creator can make, named for that receipt and made
+ * from the claim as it is then; the claim is replaced only when that link
+ * still holds the stale receipt. A crash while holding it leaves the claim
+ * refusing, as before this rule, never shared.
+ */
+export async function takeTargetClaim(
+  temporaryPath: string,
+  claimPath: string,
+  givesWay: (claimPath: string) => Promise<string | undefined>,
+): Promise<boolean> {
+  if (await linkedIfFree(temporaryPath, claimPath)) return true;
+  const stale = await givesWay(claimPath);
+  if (stale === undefined) return false;
+  const taking = `${claimPath}.taking-${stale}`;
+  try {
+    if (!(await linkedIfFree(claimPath, taking))) return false;
+  } catch (error) {
+    if (!hasErrorCode(error, "ENOENT")) throw error;
+    // Another creator already removed the stale claim; the free name goes to
+    // whoever links it first.
+    return linkedIfFree(temporaryPath, claimPath);
+  }
+  try {
+    if ((await givesWay(taking)) !== stale) return false;
+    await unlink(claimPath).catch((error: unknown) => {
+      if (!hasErrorCode(error, "ENOENT")) throw error;
+    });
+    return await linkedIfFree(temporaryPath, claimPath);
+  } finally {
+    await unlink(taking).catch(() => undefined);
+  }
+}
+
+async function linkedIfFree(temporaryPath: string, claimPath: string): Promise<boolean> {
+  try {
+    await link(temporaryPath, claimPath);
+    return true;
+  } catch (error) {
+    if (hasErrorCode(error, "EEXIST")) return false;
+    throw error;
+  }
 }
 
 function hasErrorCode(error: unknown, code: string): boolean {

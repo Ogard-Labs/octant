@@ -1,4 +1,4 @@
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -31,9 +31,15 @@ function store(directory: string) {
 
 async function createSet(
   receipts: ManagedWorktreeSetReceiptStore,
-  input: { readonly setId: string; readonly threadId: string; readonly memberId: string },
+  input: {
+    readonly setId: string;
+    readonly threadId: string;
+    readonly memberId: string;
+    readonly layoutRoot?: string;
+  },
 ) {
-  const layoutRoot = `/Users/octant/.octant-worktrees/sets/${projectId}/${input.threadId}`;
+  const layoutRoot =
+    input.layoutRoot ?? `/Users/octant/.octant-worktrees/sets/${projectId}/${input.threadId}`;
   const set = await receipts.createSet({
     setId: input.setId,
     threadId: input.threadId,
@@ -42,7 +48,20 @@ async function createSet(
     layoutRoot,
     memberReceiptIds: [input.memberId],
   });
-  const member = await receipts.createMember({
+  const member = await createMember(receipts, { ...input, layoutRoot });
+  return { set, member };
+}
+
+function createMember(
+  receipts: ManagedWorktreeSetReceiptStore,
+  input: {
+    readonly setId: string;
+    readonly threadId: string;
+    readonly memberId: string;
+    readonly layoutRoot: string;
+  },
+) {
+  return receipts.createMember({
     setId: input.setId,
     receiptId: input.memberId,
     relativePath: "repository",
@@ -51,12 +70,11 @@ async function createSet(
     threadId: input.threadId,
     checkoutId: "51000000-0000-4000-8000-000000000007",
     canonicalRepositoryPath: "/Users/octant/repository",
-    canonicalWorktreePath: join(layoutRoot, "repository"),
+    canonicalWorktreePath: join(input.layoutRoot, "repository"),
     branchIntent: "octant/set",
     refIntent: "refs/heads/main",
     expectedHead: "a".repeat(40),
   });
-  return { set, member };
 }
 
 describe("a thread's worktree sets", () => {
@@ -104,5 +122,65 @@ describe("a thread's worktree sets", () => {
       status: "ok",
       sets: [],
     });
+  });
+});
+
+describe("a set member folder's claim", () => {
+  const againId = "51000000-0000-4000-8000-000000000009";
+
+  it("only one of several creators takes the claim of a removed member at once", async () => {
+    const directory = await dataDirectory();
+    const receipts = store(directory);
+    const layoutRoot = join(directory, "sets", threadId);
+    await createSet(receipts, { setId, threadId, memberId, layoutRoot });
+    await receipts.transitionMember(memberId, "cleanup-pending");
+    await receipts.transitionMember(memberId, "removed");
+
+    const ids = Array.from(
+      { length: 8 },
+      (_, index) => `51000000-0000-4000-8000-0000000001${String(index).padStart(2, "0")}`,
+    );
+    const outcomes = await Promise.allSettled(
+      ids.map((id) => createMember(receipts, { setId, threadId, memberId: id, layoutRoot })),
+    );
+
+    expect(outcomes.filter((outcome) => outcome.status === "fulfilled")).toHaveLength(1);
+  });
+
+  it("a claim whose member receipt was never written gives way while its folder does not exist", async () => {
+    const directory = await dataDirectory();
+    const receipts = store(directory);
+    const layoutRoot = join(directory, "sets", threadId);
+    await createSet(receipts, { setId, threadId, memberId, layoutRoot });
+    // A crash between the claim and the member receipt leaves the claim alone.
+    await unlink(join(receipts.directory, `member-${memberId}.json`));
+
+    await expect(
+      createMember(receipts, { setId, threadId, memberId: againId, layoutRoot }),
+    ).resolves.toMatchObject({ receiptId: againId, state: "creating" });
+  });
+
+  it("a claim whose member receipt was never written still refuses while its folder exists", async () => {
+    const directory = await dataDirectory();
+    const receipts = store(directory);
+    const layoutRoot = join(directory, "sets", threadId);
+    await createSet(receipts, { setId, threadId, memberId, layoutRoot });
+    await unlink(join(receipts.directory, `member-${memberId}.json`));
+    await mkdir(join(layoutRoot, "repository"), { recursive: true });
+
+    await expect(
+      createMember(receipts, { setId, threadId, memberId: againId, layoutRoot }),
+    ).rejects.toThrow("managed worktree set member receipt already exists");
+  });
+
+  it("a live member's claim refuses another receipt for its folder", async () => {
+    const directory = await dataDirectory();
+    const receipts = store(directory);
+    const layoutRoot = join(directory, "sets", threadId);
+    await createSet(receipts, { setId, threadId, memberId, layoutRoot });
+
+    await expect(
+      createMember(receipts, { setId, threadId, memberId: againId, layoutRoot }),
+    ).rejects.toThrow("managed worktree set member receipt already exists");
   });
 });

@@ -14,6 +14,7 @@ import {
 import { basename, dirname, isAbsolute, join, normalize, resolve } from "node:path";
 import { managedWorktreeHostScope } from "./managedWorktreeHostScope";
 import {
+  takeTargetClaim,
   THREAD_INDEX_DIRECTORY,
   type ManagedWorktreeSourceProvenance,
 } from "./managedWorktreeReceiptStore";
@@ -599,30 +600,30 @@ export class ManagedWorktreeSetReceiptStore {
    * Takes a member folder's claim for a new receipt. A claim whose receipt was
    * removed holds nothing: a creation that was rolled back is made again at the
    * same folder (a step's thread keeps its id when it is claimed again), so
-   * that claim gives way once. A live claim still refuses.
+   * that claim gives way once. So does a claim whose member receipt was never
+   * written, while its folder does not exist: a crash between the claim and
+   * the member receipt leaves it, recovery finds no member to roll back, and
+   * the folder shows no checkout was made there. A live claim still refuses.
    */
   async #claimMemberTarget(
     temporaryPath: string,
     receipt: ManagedWorktreeSetMemberReceipt,
   ): Promise<void> {
-    const claimPath = this.#memberClaimPath(receipt);
-    try {
-      await link(temporaryPath, claimPath);
-      return;
-    } catch (error) {
-      if (!hasErrorCode(error, "EEXIST")) throw error;
-    }
-    const parsed = await this.#readJson(claimPath);
-    const claimed =
-      parsed === undefined ? undefined : decodeManagedWorktreeSetMemberReceipt(parsed);
-    const current = claimed === undefined ? undefined : await this.loadMember(claimed.receiptId);
-    if ((current ?? claimed)?.state !== "removed") {
-      throw new Error("managed worktree set member receipt already exists");
-    }
-    await unlink(claimPath).catch((error: unknown) => {
-      if (!hasErrorCode(error, "ENOENT")) throw error;
-    });
-    await link(temporaryPath, claimPath);
+    const taken = await takeTargetClaim(
+      temporaryPath,
+      this.#memberClaimPath(receipt),
+      async (path) => {
+        const parsed = await this.#readJson(path);
+        if (parsed === undefined) return undefined;
+        const claimed = decodeManagedWorktreeSetMemberReceipt(parsed);
+        const current = await this.loadMember(claimed.receiptId);
+        if (current !== undefined) {
+          return current.state === "removed" ? claimed.receiptId : undefined;
+        }
+        return (await pathExists(claimed.canonicalWorktreePath)) ? undefined : claimed.receiptId;
+      },
+    );
+    if (!taken) throw new Error("managed worktree set member receipt already exists");
   }
 
   async loadSet(setId: string): Promise<ManagedWorktreeSetReceipt | undefined> {
@@ -950,6 +951,16 @@ export class ManagedWorktreeSetReceiptStore {
     } finally {
       await handle.close();
     }
+  }
+}
+
+async function pathExists(path: string): Promise<boolean> {
+  try {
+    await lstat(path);
+    return true;
+  } catch (error) {
+    if (hasErrorCode(error, "ENOENT")) return false;
+    throw error;
   }
 }
 

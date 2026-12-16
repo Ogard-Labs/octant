@@ -170,6 +170,24 @@ describe("ManagedWorktreeReceiptStore", () => {
     expect(await receipts.load(receiptId)).toMatchObject({ state: "removed" });
   });
 
+  it("lets only one of several creations at once take the target of a receipt that was removed", async () => {
+    const directory = await dataDirectory();
+    const receipts = store(directory);
+    await receipts.create(input);
+    await receipts.transition(receiptId, "cleanup-pending");
+    await receipts.transition(receiptId, "removed");
+
+    const ids = Array.from(
+      { length: 8 },
+      (_, index) => `50000000-0000-4000-8000-0000000001${String(index).padStart(2, "0")}`,
+    );
+    const outcomes = await Promise.allSettled(
+      ids.map((id) => store(directory, () => id).create(input)),
+    );
+
+    expect(outcomes.filter(({ status }) => status === "fulfilled")).toHaveLength(1);
+  });
+
   it("allows only forward lifecycle transitions and persists them across reload", async () => {
     const directory = await dataDirectory();
     const receipts = store(directory);

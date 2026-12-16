@@ -1092,6 +1092,45 @@ describe("a Code step's new thread", () => {
     expect(h.receiver.sends).toHaveLength(1);
   });
 
+  it("a folder kept because it changed pauses the run with how to discard or keep it, not with Continue trying again", async () => {
+    const h = newHarness();
+    const runId = await pausedOnCheckout(h);
+    h.receiver.recoveries.push({ status: "pending", folders: [FOLDER], kept: [FOLDER] });
+
+    requireDone(
+      h.driver.command({
+        kind: "continue",
+        runId,
+        commandId: "continue-kept",
+        principal: PERSON,
+        pausedAt: pauseVersion(h, runId),
+      }),
+    );
+    await h.settle(runId);
+
+    expect(pauseReason(h, runId)).toBe("checkout-pending");
+    const message = h.run(runId).pause?.payload.message;
+    expect(message).toContain(`git worktree remove --force ${FOLDER}`);
+    expect(message).toContain("Retry");
+    expect(message).not.toContain("could not be removed");
+    expect(message).not.toContain("Continue tries again");
+  });
+
+  it("a cancel names a kept folder as kept, not as one Octant removes when it next starts", async () => {
+    const h = newHarness();
+    const runId = await pausedOnCheckout(h);
+    h.receiver.recoveries.push({ status: "pending", folders: [FOLDER], kept: [FOLDER] });
+
+    requireDone(
+      h.driver.command({ kind: "cancel", runId, commandId: "cancel-kept", principal: PERSON }),
+    );
+    await h.settle(runId);
+
+    const reason = h.run(runId).ended?.payload.reason;
+    expect(reason).toContain(`git worktree remove --force ${FOLDER}`);
+    expect(reason).not.toContain("Octant removes it when it next starts");
+  });
+
   it("an earlier creation is recovered before the step creates that thread again", async () => {
     const h = newHarness();
     h.receiver.codeProjects.add(PROJECT_ID);
@@ -1146,7 +1185,7 @@ describe("a Code step's new thread", () => {
     const h = newHarness();
     const runId = await pausedOnCheckout(h);
     const thread = scriptedWorkflowNewThreadId(runId, 1, 1);
-    h.receiver.recoveries.push({ status: "pending", folders: [FOLDER] });
+    h.receiver.recoveries.push({ status: "pending", folders: [FOLDER], kept: [] });
 
     requireDone(
       h.driver.command({ kind: "cancel", runId, commandId: "cancel-1", principal: PERSON }),

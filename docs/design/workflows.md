@@ -235,8 +235,13 @@ id (`recoverUnboundCreation`, see
 
 - `bound` (the thread exists) or `clear` (nothing is left): the claim is made.
   A `bound` thread is adopted by the claim.
-- `pending`: the run pauses as `checkout-pending`, naming the folders. How a
-  kept folder is discarded is in
+- `pending`: the run pauses as `checkout-pending`, naming the folders. For a
+  folder whose removal could not finish, the message says Continue tries
+  again. A folder recovery kept because it may hold work is never cleared by
+  Continue alone, so its message names it and says how to discard it
+  (`git worktree remove --force <folder>`, which discards its changes, then
+  Continue) or keep it (Retry for a new thread, or Cancel). What creating the
+  thread again then does is in
   [Code checkouts](code-worktrees.md#repository-identity).
 - `read-failed`: nothing is recorded, and the driver looks again after 30
   seconds.
@@ -1048,8 +1053,10 @@ Cancel works in six steps:
    it, a new Code thread an attempt claimed and never linked is recovered once
    more, outside an erasure barrier, with a wait of at most 10 seconds. A folder
    it could not remove is named in the end's reason: "This folder could not be
-   removed. Octant removes it when it next starts: <folder>". The run never
-   waits on the folder.
+   removed. Octant removes it when it next starts: <folder>". A folder it kept
+   because it may hold work is named with how to discard it: "This folder was
+   kept because it may hold work: <folder>. To discard it and its changes, run
+   git worktree remove --force <folder>." The run never waits on the folder.
 
 Agent threads stay ordinary threads. The failures that end a run Failed are
 `unsettled-step`, `parallel-step`, `stalled`, `foreign-ref`, `script-error`,
