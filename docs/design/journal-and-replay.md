@@ -374,7 +374,9 @@ flowchart LR
   queue no longer matches the journal (its 10,000-event cap, or events an
   outer transaction rolled back), the flush reads from the views' checkpoints
   instead, in the same chunks and only rows of the aggregate types the batched
-  views apply. A flush inside an open transaction applies what that
+  views apply. Each such chunk walks at most 4,096 journal rows, so a stretch
+  with few search events never makes one chunk read it all (one chunk read
+  200,000 rows that held none in 11 ms). A flush inside an open transaction applies what that
   transaction sees, its own appends included, and keeps the queue until a
   flush outside it commits, so an outer rollback loses nothing; the timer and
   an overdue flush wait for such a transaction to end. Within one chunk,

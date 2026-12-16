@@ -143,6 +143,13 @@ const MAX_PENDING_EVENTS = 10_000;
  * turn's bursts are written together.
  */
 const FLUSH_CHUNK_EVENTS = 32;
+/**
+ * Journal rows one gap-replay chunk walks at most. The replay walks the
+ * primary key and skips other aggregate types in SQL, so without a window a
+ * stretch with few search events made one chunk read it all: 11 ms for 200,000
+ * small rows holding none, and more for real ones.
+ */
+const GAP_SCAN_ROWS = 4_096;
 
 /** The view whose own apply failed a flush, and the event it failed at. */
 interface FailingView {
@@ -1375,15 +1382,16 @@ export class Journal {
     return { events, end: more ? last.globalSequence : target };
   }
 
-  /** The batched views' next chunk of events after `from`, read from the journal. */
+  /** The batched views' next chunk of events after `from`, read from a bounded stretch of the journal. */
   #journalChunk(
     from: number,
     target: number,
   ): { readonly events: ReadonlyArray<EventEnvelope>; readonly end: number } {
+    const windowEnd = Math.min(target, from + GAP_SCAN_ROWS);
     const events = (
       this.#replayBatchedRows.all(
         from,
-        target,
+        windowEnd,
         this.#batchedAggregateTypes,
         this.#batchedAggregateTypes,
         FLUSH_CHUNK_EVENTS,
@@ -1393,7 +1401,9 @@ export class Journal {
     return {
       events,
       end:
-        events.length === FLUSH_CHUNK_EVENTS && last !== undefined ? last.globalSequence : target,
+        events.length === FLUSH_CHUNK_EVENTS && last !== undefined
+          ? last.globalSequence
+          : windowEnd,
     };
   }
 

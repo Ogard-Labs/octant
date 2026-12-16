@@ -371,6 +371,31 @@ describe("derived views applied in batches", () => {
     connection.close();
   });
 
+  it("a gap replay reads a bounded stretch of the journal per transaction, however few of its events the views apply", () => {
+    vi.useFakeTimers();
+    const { connection: store } = openStore();
+    const stretches: Array<number> = [];
+    let reached = 0;
+    const connection = observeCommits(store, () => {
+      const checkpoint = checkpointOf(store, "fixture-batched-a");
+      if (checkpoint !== reached) stretches.push(checkpoint - reached);
+      reached = checkpoint;
+    });
+    const { appendTo } = journalFor(connection, [batchedView("fixture_batched_a")]);
+
+    for (let round = 0; round < 10; round += 1) appendTo("fixture", 1_000);
+    appendTo("fixture");
+    for (let round = 0; round < 20; round += 1) appendTo("other", 1_000);
+    appendTo("fixture");
+    stretches.length = 0;
+
+    flushDerivedViews(connection);
+    expect(count(store, "fixture_batched_a")).toBe(10_002);
+    expect(checkpointOf(store, "fixture-batched-a")).toBe(30_002);
+    expect(Math.max(...stretches)).toBeLessThanOrEqual(4_096);
+    connection.close();
+  });
+
   it("an outer rollback loses no queued event, and a read inside a transaction sees the journal it has seen", () => {
     vi.useFakeTimers();
     const { connection } = openStore();
