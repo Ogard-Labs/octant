@@ -103,7 +103,7 @@ export function createScriptedWorkflowClient(
     decode: (input: unknown) => A,
     signal: AbortSignal | undefined,
   ): Promise<A | ScriptedWorkflowRefused> {
-    const url = new URL(`/api/workflows/${route}`, options.baseUrl);
+    const url = new URL(route, options.baseUrl);
     for (const [key, value] of Object.entries(query)) {
       if (value !== undefined) url.searchParams.set(key, String(value));
     }
@@ -157,14 +157,14 @@ export function createScriptedWorkflowClient(
   return {
     definitions: (input, signal) =>
       read(
-        "definitions",
+        "/api/workflows/definitions",
         { projectId: input.projectId, cursor: input.cursor },
         decodeHostAnswer(ScriptedWorkflowRouteDefinitionsAnswer),
         signal,
       ),
     definition: (input, signal) =>
       read(
-        "definition",
+        "/api/workflows/definition",
         {
           projectId: input.projectId,
           name: input.name,
@@ -175,7 +175,7 @@ export function createScriptedWorkflowClient(
       ),
     runs: (input, signal) =>
       read(
-        "runs",
+        "/api/workflows/runs",
         {
           projectId: input.projectId,
           workflow: input.workflow,
@@ -188,28 +188,28 @@ export function createScriptedWorkflowClient(
       ),
     run: (input, signal) =>
       read(
-        "run",
+        "/api/workflows/run",
         { runId: input.runId, cursor: input.cursor },
         decodeHostAnswer(ScriptedWorkflowRouteRunAnswer),
         signal,
       ),
     step: (input, signal) =>
       read(
-        "step",
+        "/api/workflows/step",
         { runId: input.runId, seq: input.seq },
         decodeHostAnswer(ScriptedWorkflowRouteStepAnswer),
         signal,
       ),
     revision: (input, signal) =>
       read(
-        "revision",
+        "/api/workflows/revision",
         { runId: input.runId },
         decodeHostAnswer(ScriptedWorkflowRouteRevisionAnswer),
         signal,
       ),
     turnOwner: (input, signal) =>
       read(
-        "turn-owner",
+        "/api/workflows/turn-owner",
         input.mode === "work"
           ? { mode: input.mode, threadId: input.threadId, turnId: input.turnId }
           : { mode: input.mode, threadId: input.threadId, operationId: input.operationId },
