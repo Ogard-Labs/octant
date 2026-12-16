@@ -1,6 +1,7 @@
 import type { UtcTimestamp } from "@octant/contracts";
 import {
   MAX_SCRIPTED_WORKFLOW_DURATION_MS,
+  SCRIPTED_WORKFLOW_BUTTONS,
   SCRIPTED_WORKFLOW_FENCE_CAUSES,
   SCRIPTED_WORKFLOW_LEVELS,
   type ScriptedWorkflowApprovalSnapshot,
@@ -1092,13 +1093,7 @@ export function lastScriptedWorkflowTurn(
 // ---------------------------------------------------------------------------
 // Pauses, buttons and commands
 
-export type ScriptedWorkflowButton =
-  | "continue"
-  | "continue-at-reset"
-  | "retry"
-  | "run-again"
-  | "reauthorize"
-  | "cancel";
+export type ScriptedWorkflowButton = (typeof SCRIPTED_WORKFLOW_BUTTONS)[number];
 
 /**
  * A pause's buttons. Continue is `run-continued { continuation-turn }` for a

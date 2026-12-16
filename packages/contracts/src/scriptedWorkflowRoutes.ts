@@ -1,8 +1,10 @@
 import { Schema } from "effect";
 import { ProjectId } from "./projects";
 import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
+import { ScriptedWorkflowAskRequest } from "./scriptedWorkflowAsk";
 import {
   MAX_SCRIPTED_WORKFLOW_MESSAGE_BYTES,
+  SCRIPTED_WORKFLOW_BUTTONS,
   ScriptedWorkflowAnswer,
   ScriptedWorkflowApprovalSnapshot,
   ScriptedWorkflowDigest,
@@ -10,6 +12,7 @@ import {
   ScriptedWorkflowKey,
   ScriptedWorkflowLevel,
   ScriptedWorkflowName,
+  ScriptedWorkflowPauseReason,
   ScriptedWorkflowRevisionId,
   ScriptedWorkflowRunId,
   scriptedWorkflowJsonBytes,
@@ -19,8 +22,10 @@ import {
  * The `/api/workflows/*` routes: what a window or a device the host's person
  * paired sends and reads. The rules live in `docs/design/workflows.md`
  * ("Routes"). A command's fields carry what the person's sheet showed, so the
- * host can refuse one that is stale. Schema-only: the host answers from
- * `ScriptedWorkflowService`.
+ * host can refuse one that is stale. A run's answer carries the buttons the
+ * host admits for it and the question it waits on, so a page never works them
+ * out itself. Fields added to an answer are optional: a newer client reads an
+ * older host. Schema-only: the host answers from `ScriptedWorkflowService`.
  */
 
 export const SCRIPTED_WORKFLOW_RUN_STATUSES = [
@@ -31,6 +36,25 @@ export const SCRIPTED_WORKFLOW_RUN_STATUSES = [
   "ended",
 ] as const;
 export const ScriptedWorkflowRouteRunStatus = Schema.Literals(SCRIPTED_WORKFLOW_RUN_STATUSES);
+export type ScriptedWorkflowRouteRunStatus = typeof ScriptedWorkflowRouteRunStatus.Type;
+
+/** A button the host can admit for a run: the commands that answer a pause, and Cancel. */
+export const ScriptedWorkflowRouteButton = Schema.Literals(SCRIPTED_WORKFLOW_BUTTONS);
+export type ScriptedWorkflowRouteButton = typeof ScriptedWorkflowRouteButton.Type;
+
+/** What a run that is neither running nor ended is held up by. */
+export const SCRIPTED_WORKFLOW_ROUTE_WAITING_ON = [
+  "time",
+  "signal",
+  "thread",
+  "child",
+  "question",
+  "turn",
+  "evidence",
+] as const;
+
+/** Revoked and Suspended are states over a run, not pauses. */
+export const ScriptedWorkflowRouteOverlay = Schema.Literals(["none", "revoked", "suspended"]);
 
 /** A route answer is at most this many encoded bytes: the remote route policy's cap. */
 export const SCRIPTED_WORKFLOW_ROUTE_ANSWER_BYTES = 2 * 1_048_576;
@@ -151,6 +175,23 @@ export const decodeScriptedWorkflowRouteCommand = Schema.decodeUnknownSync(
   STRICT_DECODE_OPTIONS,
 );
 
+const TurnIdText = Schema.String.check(Schema.isNonEmpty(), Schema.isMaxLength(128));
+
+/** Asks whether a workflow run owns one turn: a Work thread's turn, or a Code thread's operation. */
+export const ScriptedWorkflowRouteTurnOwnerQuery = Schema.Union([
+  Schema.Struct({
+    mode: Schema.Literal("work"),
+    threadId: TurnIdText,
+    turnId: TurnIdText,
+  }),
+  Schema.Struct({
+    mode: Schema.Literal("code"),
+    threadId: TurnIdText,
+    operationId: TurnIdText,
+  }),
+]);
+export type ScriptedWorkflowRouteTurnOwnerQuery = typeof ScriptedWorkflowRouteTurnOwnerQuery.Type;
+
 const ScriptedWorkflowRouteQueries = {
   definitions: Schema.Struct({ projectId: ProjectId, cursor: Schema.optional(Cursor) }),
   /** `choices` is the sheet's choices as JSON; without it the enabled revision's own are read. */
@@ -171,6 +212,7 @@ const ScriptedWorkflowRouteQueries = {
     seq: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)),
   }),
   revision: Schema.Struct({ runId: ScriptedWorkflowRunId }),
+  turnOwner: ScriptedWorkflowRouteTurnOwnerQuery,
 } as const;
 
 /** The reads' query strings, strictly decoded: a missing or unknown key is refused. */
@@ -187,6 +229,10 @@ export const decodeScriptedWorkflowRouteQuery = {
   run: Schema.decodeUnknownSync(ScriptedWorkflowRouteQueries.run, STRICT_DECODE_OPTIONS),
   step: Schema.decodeUnknownSync(ScriptedWorkflowRouteQueries.step, STRICT_DECODE_OPTIONS),
   revision: Schema.decodeUnknownSync(ScriptedWorkflowRouteQueries.revision, STRICT_DECODE_OPTIONS),
+  turnOwner: Schema.decodeUnknownSync(
+    ScriptedWorkflowRouteQueries.turnOwner,
+    STRICT_DECODE_OPTIONS,
+  ),
 } as const;
 
 // ---------------------------------------------------------------------------
@@ -203,6 +249,7 @@ export const ScriptedWorkflowRouteRefusal = Schema.Struct({
   changed: Schema.optional(Schema.Literals(["source", "declaration"])),
   part: Schema.optional(Schema.String),
 });
+export type ScriptedWorkflowRouteRefusal = typeof ScriptedWorkflowRouteRefusal.Type;
 
 /** An item that cannot fit an answer by itself; `skip` is the cursor that goes on after it. */
 export const ScriptedWorkflowRouteItemTooLarge = Schema.Struct({
@@ -256,12 +303,16 @@ export const ScriptedWorkflowRouteDefinitionsAnswer = Schema.Union([
   }),
   ScriptedWorkflowRouteItemTooLarge,
 ]);
+export type ScriptedWorkflowRouteDefinitionsAnswer =
+  typeof ScriptedWorkflowRouteDefinitionsAnswer.Type;
 
 /** What the page of one file shows: its source, what it declares, the facts now, and the enabled revision. */
 export const ScriptedWorkflowRouteDefinitionAnswer = Schema.Union([
   Schema.Struct({
     status: Schema.Literal("found"),
     name: Schema.String,
+    /** The providers that refuse an unattended turn, by name, so the sheet can say which steps would stop. */
+    refusesUnattended: Schema.optional(Schema.Array(Schema.String)),
     file: Schema.Struct({ digest: ScriptedWorkflowDigest, bytes: NonNegativeInt }),
     /** Redacted by the narrow rule. */
     source: Schema.String,
@@ -336,6 +387,8 @@ export const ScriptedWorkflowRouteDefinitionAnswer = Schema.Union([
     ]),
   }),
 ]);
+export type ScriptedWorkflowRouteDefinitionAnswer =
+  typeof ScriptedWorkflowRouteDefinitionAnswer.Type;
 
 export const ScriptedWorkflowRouteRunSummary = Schema.Struct({
   runId: Schema.String,
@@ -343,16 +396,43 @@ export const ScriptedWorkflowRouteRunSummary = Schema.Struct({
   definitionId: Schema.String,
   revisionId: Schema.String,
   status: ScriptedWorkflowRouteRunStatus,
-  overlay: Schema.String,
+  overlay: ScriptedWorkflowRouteOverlay,
   level: ScriptedWorkflowLevel,
   origin: Schema.String,
   by: Schema.optional(Schema.Struct({ kind: Schema.Literal("agent") })),
+  projectId: Schema.optional(Schema.String),
   startedAt: Schema.String,
   steps: NonNegativeInt,
-  pause: Schema.optional(Schema.Struct({ reason: Schema.String, version: NonNegativeInt })),
+  agentTurns: Schema.optional(NonNegativeInt),
+  pause: Schema.optional(
+    Schema.Struct({
+      reason: ScriptedWorkflowPauseReason,
+      /** The pause's version: the `pausedAt` a button's command carries. */
+      version: NonNegativeInt,
+      seq: Schema.optional(PositiveInt),
+      message: Schema.optional(Schema.String),
+      occurredAt: Schema.optional(Schema.String),
+      /** A usage-limited turn's reset, and when a scheduled continue is due. */
+      resetAt: Schema.optional(Schema.String),
+      scheduledAt: Schema.optional(Schema.String),
+      limit: Schema.optional(Schema.Literals(["steps", "agent-turns"])),
+    }),
+  ),
   outcome: Schema.optional(Schema.String),
+  /** What a run that is not ended waits on. */
+  waiting: Schema.optional(
+    Schema.Struct({
+      on: Schema.Literals(SCRIPTED_WORKFLOW_ROUTE_WAITING_ON),
+      since: Schema.optional(Schema.String),
+      until: Schema.optional(Schema.String),
+      threadId: Schema.optional(Schema.String),
+    }),
+  ),
+  /** The buttons the host's command rule admits now. A missing list means none. */
+  admits: Schema.optional(Schema.Array(ScriptedWorkflowRouteButton)),
   label: Schema.Unknown,
 });
+export type ScriptedWorkflowRouteRunSummary = typeof ScriptedWorkflowRouteRunSummary.Type;
 
 export const ScriptedWorkflowRouteRunsAnswer = Schema.Union([
   Schema.Struct({
@@ -362,6 +442,7 @@ export const ScriptedWorkflowRouteRunsAnswer = Schema.Union([
   }),
   ScriptedWorkflowRouteItemTooLarge,
 ]);
+export type ScriptedWorkflowRouteRunsAnswer = typeof ScriptedWorkflowRouteRunsAnswer.Type;
 
 /** A wait the run holds open: its id is `<seq>:<attempt>`, immutable for that attempt. */
 export const ScriptedWorkflowRouteWait = Schema.Struct({
@@ -377,34 +458,64 @@ export const ScriptedWorkflowRouteWait = Schema.Struct({
 });
 export type ScriptedWorkflowRouteWait = typeof ScriptedWorkflowRouteWait.Type;
 
+export const ScriptedWorkflowRouteStepSummary = Schema.Struct({
+  seq: Schema.Int,
+  kind: Schema.String,
+  form: Schema.String,
+  name: Schema.String,
+  attempts: NonNegativeInt,
+  outcome: Schema.optional(Schema.String),
+  requestedAt: Schema.optional(Schema.String),
+  settledAt: Schema.optional(Schema.String),
+  /** An agent step: where its turn stands, and the thread it runs in. */
+  agent: Schema.optional(
+    Schema.Struct({
+      position: Schema.Literals(["created", "sent", "running", "ended"]),
+      since: Schema.optional(Schema.String),
+      thread: Schema.optional(
+        Schema.Struct({ mode: Schema.Literals(["work", "code"]), threadId: Schema.String }),
+      ),
+    }),
+  ),
+});
+export type ScriptedWorkflowRouteStepSummary = typeof ScriptedWorkflowRouteStepSummary.Type;
+
+/** The question a run waits on, with the choices the person answers from. */
+export const ScriptedWorkflowRouteQuestion = Schema.Struct({
+  requestId: ScriptedWorkflowIdText,
+  attempt: PositiveInt,
+  step: Schema.String,
+  title: ScriptedWorkflowAskRequest.fields.title,
+  detail: ScriptedWorkflowAskRequest.fields.detail,
+  choices: ScriptedWorkflowAskRequest.fields.choices,
+  links: ScriptedWorkflowAskRequest.fields.links,
+  deadline: Schema.optional(Schema.String),
+});
+export type ScriptedWorkflowRouteQuestion = typeof ScriptedWorkflowRouteQuestion.Type;
+
 export const ScriptedWorkflowRouteRunAnswer = Schema.Union([
   Schema.Struct({
     status: Schema.Literal("found"),
     run: ScriptedWorkflowRouteRunSummary,
     steps: Schema.Struct({
-      items: Schema.Array(
-        Schema.Struct({
-          seq: Schema.Int,
-          kind: Schema.String,
-          form: Schema.String,
-          name: Schema.String,
-          attempts: NonNegativeInt,
-          outcome: Schema.optional(Schema.String),
-        }),
-      ),
+      items: Schema.Array(ScriptedWorkflowRouteStepSummary),
       next: Schema.optional(Cursor),
     }),
     /** The run's open signal and thread waits, each with the `waitId` a signal names. */
     waits: Schema.Array(ScriptedWorkflowRouteWait),
+    /** The open question, when the run waits on one. */
+    question: Schema.optional(ScriptedWorkflowRouteQuestion),
     log: Schema.Array(Schema.String),
   }),
   ScriptedWorkflowRouteItemTooLarge,
 ]);
+export type ScriptedWorkflowRouteRunAnswer = typeof ScriptedWorkflowRouteRunAnswer.Type;
 
 export const ScriptedWorkflowRouteStepAnswer = Schema.Union([
   Schema.Struct({ status: Schema.Literal("found"), step: Schema.Unknown }),
   ScriptedWorkflowRouteItemTooLarge,
 ]);
+export type ScriptedWorkflowRouteStepAnswer = typeof ScriptedWorkflowRouteStepAnswer.Type;
 
 export const ScriptedWorkflowRouteRevisionAnswer = Schema.Struct({
   status: Schema.Literal("found"),
@@ -436,6 +547,7 @@ export const ScriptedWorkflowRouteRevisionAnswer = Schema.Struct({
   ),
   definitionActive: Schema.Boolean,
 });
+export type ScriptedWorkflowRouteRevisionAnswer = typeof ScriptedWorkflowRouteRevisionAnswer.Type;
 
 /** What a command that succeeded answers: the first four are Enable, Disable, start and the rest. */
 export const ScriptedWorkflowRouteCommandAnswer = Schema.Union([
@@ -467,6 +579,19 @@ export const ScriptedWorkflowRouteCommandAnswer = Schema.Union([
   }),
   Schema.Struct({ status: Schema.Literal("valid"), eventBytes: NonNegativeInt }),
 ]);
+export type ScriptedWorkflowRouteCommandAnswer = typeof ScriptedWorkflowRouteCommandAnswer.Type;
+
+/** Whether a run owns one turn. A released turn answers `not-owned`. */
+export const ScriptedWorkflowRouteTurnOwnerAnswer = Schema.Union([
+  Schema.Struct({
+    status: Schema.Literal("owned"),
+    runId: Schema.String,
+    workflow: Schema.String,
+    projectId: Schema.String,
+  }),
+  Schema.Struct({ status: Schema.Literal("not-owned") }),
+]);
+export type ScriptedWorkflowRouteTurnOwnerAnswer = typeof ScriptedWorkflowRouteTurnOwnerAnswer.Type;
 
 export const decodeScriptedWorkflowRouteAnswer = {
   refusal: Schema.decodeUnknownSync(ScriptedWorkflowRouteRefusal, STRICT_DECODE_OPTIONS),
@@ -483,4 +608,5 @@ export const decodeScriptedWorkflowRouteAnswer = {
   step: Schema.decodeUnknownSync(ScriptedWorkflowRouteStepAnswer, STRICT_DECODE_OPTIONS),
   revision: Schema.decodeUnknownSync(ScriptedWorkflowRouteRevisionAnswer, STRICT_DECODE_OPTIONS),
   command: Schema.decodeUnknownSync(ScriptedWorkflowRouteCommandAnswer, STRICT_DECODE_OPTIONS),
+  turnOwner: Schema.decodeUnknownSync(ScriptedWorkflowRouteTurnOwnerAnswer, STRICT_DECODE_OPTIONS),
 } as const;
