@@ -37,15 +37,44 @@ export function canonicalGitlabHost(host: string): string {
   return host === GITLAB_COM_ALTSSH ? "gitlab.com" : host;
 }
 
+/** Where a remote names a GitLab repository, and whether it is reached over HTTPS or SSH. */
+export interface GitlabRemoteLocation {
+  readonly host: string;
+  readonly path: string;
+  readonly transport: "https" | "ssh";
+}
+
 /**
  * A remote's GitLab host and repository path, with `altssh.gitlab.com`
  * mapped to gitlab.com, or undefined when it is no well-formed remote.
  */
-export function gitlabRemoteLocation(
-  remote: string,
-): { readonly host: string; readonly path: string } | undefined {
+export function gitlabRemoteLocation(remote: string): GitlabRemoteLocation | undefined {
   const split = splitForgeRemote(remote);
   if (split === undefined) return undefined;
   const host = normalizeForgeHost(split.host);
-  return host === undefined ? undefined : { host: canonicalGitlabHost(host), path: split.path };
+  return host === undefined
+    ? undefined
+    : { host: canonicalGitlabHost(host), path: split.path, transport: split.transport };
+}
+
+/**
+ * A remote's repository path relative to its GitLab instance, as GitLab's
+ * API names the project; `prefix` is the subfolder the instance is served
+ * from (`/gitlab`), or empty. An HTTPS remote's URL carries that subfolder
+ * and drops it once; an SSH remote never carries it, so its path is used as
+ * given and a top-level group named like the subfolder stays that group. An
+ * HTTPS remote outside the subfolder names no project on that instance.
+ */
+export function gitlabInstanceRepositoryPath(
+  location: GitlabRemoteLocation,
+  prefix: string,
+): string | undefined {
+  const subfolder = prefix.split("/").filter((segment) => segment !== "");
+  if (location.transport === "ssh" || subfolder.length === 0) return location.path;
+  const segments = location.path.split("/");
+  // URL paths are case-sensitive, so the subfolder must match exactly.
+  const inside = subfolder.every((segment, index) => segments[index] === segment);
+  return inside && segments.length > subfolder.length
+    ? segments.slice(subfolder.length).join("/")
+    : undefined;
 }

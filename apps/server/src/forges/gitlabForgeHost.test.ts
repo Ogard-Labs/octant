@@ -7,10 +7,15 @@ import type { ForgeAdapter } from "@octant/plugin-api/forge";
 import type { ForgeAdapterEntry } from "@octant/plugin-host/forges";
 import type { GithubForgeBridgePorts } from "./githubForgeBridge";
 import { ForgeAdapterRegistry } from "./forgeAdapterRegistry";
+import { createForgeHostPort } from "./forgeHostPort";
 import { createForgeRouter } from "./forgeRouter";
 import { createGitlabForgeHost } from "./gitlabForgeHost";
 import { GlabLogin } from "./glabLogin";
-import { decodeForgeHost } from "@octant/contracts/forge-identity";
+import {
+  decodeForgeHost,
+  decodeForgeKind,
+  decodeForgeRepositoryPath,
+} from "@octant/contracts/forge-identity";
 import { gitlabForgeAdapter } from "../plugins/gitlab/gitlabForgeAdapter";
 
 const TOKEN = `glpat-${"Zq9Xw8Vt".repeat(4)}`;
@@ -35,10 +40,10 @@ afterEach(() => {
 });
 
 /** A fake glab whose first credential read answers TOKEN and every later one RENEWED. */
-function fakeGlab(): GlabLogin {
+function fakeGlab(instanceUrl = "https://gitlab.acme.example"): GlabLogin {
   const path = join(folder, "glab");
   const answer = (token: string) =>
-    `echo '{"type":"success","instance_url":"https://gitlab.acme.example","token":{"type":"oauth2","token":"${token}"}}'`;
+    `echo '{"type":"success","instance_url":"${instanceUrl}","token":{"type":"oauth2","token":"${token}"}}'`;
   writeFileSync(
     path,
     [
@@ -81,16 +86,29 @@ const mergeRequest = {
   updated_at: "2026-12-16T10:00:00Z",
 };
 
-/** GitLab: `refused` tokens answer 401 everywhere; the merge-request list refuses `expired` ones. */
-function gitlab(options: { readonly expired?: ReadonlySet<string> } = {}) {
+/**
+ * GitLab, served from `prefix`: `refused` tokens answer 401 everywhere; the
+ * merge-request list refuses `expired` ones and lists `listed`.
+ */
+function gitlab(
+  options: {
+    readonly expired?: ReadonlySet<string>;
+    readonly prefix?: string;
+    readonly listed?: ReadonlyArray<typeof mergeRequest>;
+  } = {},
+) {
+  const prefix = options.prefix ?? "";
   return vi.fn(async (request: Request) => {
     const token = request.headers.get("authorization")?.replace(/^Bearer /, "") ?? "";
     const path = new URL(request.url).pathname;
-    if (path === "/api/v4/version") return Response.json({ version: "19.6.0-ee" });
+    if (path === `${prefix}/api/v4/version`) return Response.json({ version: "19.6.0-ee" });
     if (options.expired?.has(token) === true) return new Response(null, { status: 401 });
-    if (path === "/api/v4/user") return Response.json({ username: "ada" });
-    if (path === "/api/v4/projects/platform%2Ftools/merge_requests") {
-      return Response.json([mergeRequest]);
+    if (path === `${prefix}/api/v4/user`) return Response.json({ username: "ada" });
+    if (path === `${prefix}/api/v4/projects/platform%2Ftools/merge_requests`) {
+      return Response.json(options.listed ?? [mergeRequest]);
+    }
+    if (path === `${prefix}/api/v4/projects/platform%2Ftools`) {
+      return Response.json({ id: 7, path_with_namespace: "platform/tools" });
     }
     return new Response(null, { status: 404 });
   });
@@ -105,6 +123,7 @@ function setup(
     readonly githubClaims?: (host: string) => boolean;
     readonly hostsSettled?: () => Promise<void>;
     readonly remotes?: ReadonlyArray<string>;
+    readonly instanceUrl?: string;
   } = {},
 ) {
   const githubClaims = options.githubClaims ?? isRecognisedGithubHost;
@@ -120,7 +139,7 @@ function setup(
     dataDirectory: folder,
     environment: {},
     platform: "darwin",
-    login: fakeGlab(),
+    login: fakeGlab(options.instanceUrl),
     fetch,
   });
   const router = createForgeRouter({
@@ -191,6 +210,183 @@ describe("GitLab forge host", () => {
     for (const spy of logged) expect(JSON.stringify(spy.mock.calls)).not.toContain(TOKEN);
     // Every request went to the Project's own host.
     expect(sent.every((request) => new URL(request.url).host === "gitlab.acme.example")).toBe(true);
+  });
+
+  it("merge requests of an altssh.gitlab.com remote are listed as gitlab.com's", async () => {
+    const asked: Array<{ readonly repositoryHost: string; readonly portHost: string }> = [];
+    const fetch = gitlab({
+      listed: [
+        { ...mergeRequest, web_url: "https://gitlab.com/platform/tools/-/merge_requests/12" },
+      ],
+    });
+    const { router, host } = setup({
+      fetch,
+      instanceUrl: "https://gitlab.com",
+      remotes: ["ssh://git@altssh.gitlab.com:443/platform/tools.git"],
+      inspect: (entry) => ({
+        ...entry,
+        adapter: {
+          ...entry.adapter,
+          listChangeRequests: (request, port, callSignal) => {
+            asked.push({
+              repositoryHost: String(request.repository.host),
+              portHost: String(port.host),
+            });
+            return entry.adapter.listChangeRequests(request, port, callSignal);
+          },
+        },
+      }),
+    });
+
+    await expect(
+      router.pullRequests.listActive({ ...project, host: "altssh.gitlab.com" }, signal),
+    ).resolves.toMatchObject({ status: "ok", rows: [{ number: 12 }] });
+    expect(asked).toEqual([{ repositoryHost: "gitlab.com", portHost: "gitlab.com" }]);
+    const sent = fetch.mock.calls.map(([request]) => new URL(request.url).host);
+    expect(sent.length).toBeGreaterThan(0);
+    expect(sent.every((sentTo) => sentTo === "gitlab.com")).toBe(true);
+    await expect(host.settings.snapshot(signal)).resolves.toMatchObject({
+      hosts: [{ state: "connected", host: "gitlab.com" }],
+    });
+  });
+
+  it("merge requests on a GitLab in a subfolder are listed with their subfolder links", async () => {
+    const fetch = gitlab({
+      prefix: "/gitlab",
+      listed: [
+        {
+          ...mergeRequest,
+          web_url: "https://gitlab.acme.example/gitlab/platform/tools/-/merge_requests/12",
+        },
+      ],
+    });
+    const { router } = setup({ fetch, instanceUrl: "https://gitlab.acme.example/gitlab" });
+
+    await expect(router.pullRequests.listActive(project, signal)).resolves.toMatchObject({
+      status: "ok",
+      rows: [
+        {
+          number: 12,
+          url: "https://gitlab.acme.example/gitlab/platform/tools/-/merge_requests/12",
+        },
+      ],
+    });
+    expect(fetch.mock.calls.map(([request]) => new URL(request.url).pathname)).toContain(
+      "/gitlab/api/v4/projects/platform%2Ftools/merge_requests",
+    );
+  });
+
+  it("a Project's HTTPS remote under the instance's subfolder and its SSH remote list and read the same project", async () => {
+    const subfolderLink = "https://gitlab.acme.example/gitlab/platform/tools/-/merge_requests/12";
+    for (const remote of [
+      "https://gitlab.acme.example/gitlab/platform/tools.git",
+      "git@gitlab.acme.example:platform/tools.git",
+      "ssh://git@gitlab.acme.example/platform/tools.git",
+    ]) {
+      const fetch = gitlab({
+        prefix: "/gitlab",
+        listed: [{ ...mergeRequest, web_url: subfolderLink }],
+      });
+      const { host, router } = setup({
+        fetch,
+        instanceUrl: "https://gitlab.acme.example/gitlab",
+        remotes: [remote],
+      });
+
+      const repository = await host.repositoryOf(remote, signal);
+      expect(
+        repository && { host: String(repository.host), path: repository.path },
+        remote,
+      ).toEqual({ host: "gitlab.acme.example", path: "platform/tools" });
+      if (repository === undefined) continue;
+      const segments = repository.path.split("/");
+      const name = segments.pop() ?? "";
+      await expect(
+        router.pullRequests.listActive(
+          { host: String(repository.host), owner: segments.join("/"), name, limit: 5 },
+          signal,
+        ),
+        remote,
+      ).resolves.toMatchObject({ status: "ok", rows: [{ number: 12, url: subfolderLink }] });
+
+      // Any other adapter call names the same project under the same sign-in.
+      const signIn = await host.router.signIn("gitlab", repository.host, repository.path, signal);
+      if (signIn?.status !== "signed-in") throw new Error(`no sign-in for ${remote}`);
+      const call = createForgeHostPort({
+        host: repository.host,
+        effective: () => true,
+        fetch,
+        credential: signIn.credential,
+      });
+      await expect(
+        gitlabForgeAdapter().readRepository(
+          {
+            repository: {
+              forge: decodeForgeKind("gitlab"),
+              host: repository.host,
+              path: decodeForgeRepositoryPath(repository.path),
+            },
+          },
+          call.port,
+          signal,
+        ),
+        remote,
+      ).resolves.toMatchObject({ status: "read", forgeId: "7" });
+      call.settle();
+      expect(
+        fetch.mock.calls.map(([request]) => new URL(request.url).pathname),
+        remote,
+      ).toEqual(
+        expect.arrayContaining([
+          "/gitlab/api/v4/projects/platform%2Ftools/merge_requests",
+          "/gitlab/api/v4/projects/platform%2Ftools",
+        ]),
+      );
+    }
+  });
+
+  it("an SSH remote whose top-level group shares the subfolder's name keeps that group", async () => {
+    const { host } = setup({ instanceUrl: "https://gitlab.acme.example/gitlab" });
+    const repository = await host.repositoryOf("git@gitlab.acme.example:gitlab/tools.git", signal);
+    expect(repository?.path).toBe("gitlab/tools");
+  });
+
+  it("an HTTPS remote outside the instance's subfolder, or on a host whose glab login names another instance, names no project", async () => {
+    const { host } = setup({ instanceUrl: "https://gitlab.acme.example/gitlab" });
+    for (const remote of [
+      "https://gitlab.acme.example/platform/tools.git",
+      "https://gitlab.acme.example/Gitlab/platform/tools.git",
+      "https://gitlab.com.evil.com/platform/tools.git",
+    ]) {
+      await expect(host.repositoryOf(remote, signal), remote).resolves.toBeUndefined();
+    }
+  });
+
+  it("an altssh.gitlab.com remote names gitlab.com's project", async () => {
+    const { host } = setup({ instanceUrl: "https://gitlab.com" });
+    const repository = await host.repositoryOf(
+      "ssh://git@altssh.gitlab.com:443/platform/tools.git",
+      signal,
+    );
+    expect(repository && String(repository.host)).toBe("gitlab.com");
+  });
+
+  it("an HTTPS gitlab.com remote names its project while glab holds no login", async () => {
+    // glab's login names another instance, so it could not vouch for gitlab.com.
+    const { host } = setup({ instanceUrl: "https://gitlab.acme.example" });
+    const repository = await host.repositoryOf("https://gitlab.com/platform/tools.git", signal);
+    expect(repository && { host: String(repository.host), path: repository.path }).toEqual({
+      host: "gitlab.com",
+      path: "platform/tools",
+    });
+    expect(glabRuns()).toEqual([]);
+  });
+
+  it("an HTTPS remote on a self-managed host whose subfolder no glab login of its own names stays unresolved", async () => {
+    const { host } = setup({ instanceUrl: "https://gitlab.acme.example" });
+    await expect(
+      host.repositoryOf("https://code.gitlab.example/platform/tools.git", signal),
+    ).resolves.toBeUndefined();
   });
 
   it("an OAuth login that expires during a request is read again once, and a second refusal shows signed out", async () => {
@@ -322,7 +518,7 @@ describe("GitLab forge host", () => {
       remotes: [`git@${enterprise}:platform/tools.git`],
     });
     await expect(host.settings.snapshot(signal)).resolves.toMatchObject({ hosts: [] });
-    expect(glabRuns().filter((run) => run.includes(enterprise))).toEqual([]);
+    expect(glabRuns().filter((run) => run.startsWith("auth"))).toEqual([]);
     expect(fetch).not.toHaveBeenCalled();
   });
 });

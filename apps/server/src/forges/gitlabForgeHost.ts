@@ -8,7 +8,7 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import type { GitlabConnectionSnapshot } from "@octant/contracts/gitlab-connection";
-import { gitlabRemoteLocation } from "@octant/domain/gitlab-remote-identity";
+import { canonicalGitlabHost, gitlabRemoteLocation } from "@octant/domain/gitlab-remote-identity";
 import type { ForgeHost } from "@octant/plugin-api/forge";
 import type { IntegrationSourceRegistration } from "@octant/plugin-api/integration";
 import { createIntegrationHostPort } from "../integration/integrationHostPort";
@@ -23,10 +23,21 @@ import { GlabLogin, GLAB_MIN_VERSION_TEXT } from "./glabLogin";
 export const GITLAB_FORGE_PLUGIN_ID = "gitlab";
 
 export interface GitlabForgeHost {
+  /**
+   * The GitLab project a Project's remote names: its canonical host and its
+   * path relative to the instance, which every adapter call for that Project
+   * names. Undefined while the GitLab plugin is off, on a host another forge
+   * claims, or where the remote names no project on that instance.
+   */
+  readonly repositoryOf: (
+    remote: string,
+    signal: AbortSignal,
+  ) => Promise<{ readonly host: ForgeHost; readonly path: string } | undefined>;
   /** What the forge router asks the host about GitLab. */
   readonly router: {
     readonly signedIn: (forge: string) => ReadonlySet<ForgeHost>;
     readonly withholdsClaim: (forge: string, host: string) => boolean;
+    readonly canonicalHost: (host: string) => string;
     readonly readSignIns: (host: string, path: string, signal: AbortSignal) => Promise<void>;
     readonly signIn: (
       pluginId: string,
@@ -118,10 +129,23 @@ export function createGitlabForgeHost(options: {
   };
 
   return {
+    repositoryOf: async (remote, signal) => {
+      if (!options.isEffective()) return undefined;
+      const location = gitlabRemoteLocation(remote);
+      if (location === undefined) return undefined;
+      // A GitHub Enterprise host gh signs in to is GitHub's, so it must be
+      // known before glab is asked about the host.
+      await options.otherForgeHostsSettled?.().catch(() => undefined);
+      if (options.otherForgeClaims(location.host)) return undefined;
+      return signIn.repositoryOf(location, signal);
+    },
     router: {
       signedIn: (forge) =>
         forge === "gitlab" && options.isEffective() ? signIn.signedInHosts() : new Set(),
       withholdsClaim: (forge, host) => forge === "gitlab" && options.otherForgeClaims(host),
+      // An altssh.gitlab.com remote is gitlab.com's, so its calls go to,
+      // sign in on and check links against gitlab.com.
+      canonicalHost: canonicalGitlabHost,
       readSignIns: async (host, path, signal) => {
         if (options.isEffective()) await signIn.readSignIn(host, path, signal);
       },

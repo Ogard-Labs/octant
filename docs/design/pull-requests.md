@@ -253,8 +253,9 @@ hold for every action in it:
   `gitlab`); `host` is lowercase with one trailing dot dropped, an HTTPS
   non-default port kept and an `ssh://` port dropped; `path` is 2 to 22
   segments of `[A-Za-z0-9_.-]` (never `.` or `..`, at most 1,024 bytes),
-  stored as observed and compared ignoring ASCII case; `forgeId` is always the
-  base (target) repository's id. Two repositories are the same only when
+  stored as observed (a GitLab path relative to its instance, below) and
+  compared ignoring ASCII case; `forgeId` is always the base (target)
+  repository's id. Two repositories are the same only when
   forge, host and path all match, so the same path on gitlab.com and on a
   self-managed host is two repositories. GitHub keeps exactly two segments,
   its owner and name. A change request is `{ number, forgeId? }`: GitHub's
@@ -267,6 +268,18 @@ hold for every action in it:
   claiming it, leaves it unconnected, and a look-alike of a declared host
   (`gitlab.com.evil.com`, `gitlab.com-work`, `gitlab.com:8443`) is another
   host.
+
+  A GitLab path is the project's path relative to its instance, as GitLab's
+  API names it, and the host resolves it from the remote. An SSH remote never
+  carries the subfolder an instance is served from, so its path is used as
+  given, and a top-level group named like that subfolder stays that group. An
+  HTTPS remote's URL carries the subfolder, which only `glab`'s login names
+  (its `instance_url`): the host drops it once, matched exactly, so an HTTPS
+  and an SSH remote of one project name the same repository. gitlab.com is
+  never served from a subfolder, so an HTTPS gitlab.com remote names its path
+  as given without asking `glab`. Any other HTTPS remote outside that
+  subfolder, or on a host where `glab` holds no login whose instance URL is on
+  that host, names no repository.
 
   The journal keeps `@1` wherever the identity fits it and adds `@2` where a
   nested path cannot: `code.pull-request-link-created@2`,
@@ -305,7 +318,12 @@ hold for every action in it:
   line. For a host nobody claims the
   router asks `glab` once for that host and path and checks the claim again.
   Every call names the Project's resolved host and repository, so the same path
-  on two hosts is two repositories.
+  on two hosts is two repositories. The router routes, signs in, scopes the
+  host port and checks the forge's links on the canonical host, so a call for
+  an `altssh.gitlab.com` remote goes to and is checked against `gitlab.com`.
+  A listed merge request is kept only when its link is on the sign-in's origin
+  (plain `http` only where `glab`'s login names it), beneath the instance's
+  subfolder and inside the repository; any other row is dropped.
 - **GitLab credential.** The login is read from the person's own `glab` for
   each call with `glab auth credential-helper --repo https://HOST/PATH` (never
   `glab config get token`). The run uses an allowlisted environment, so an

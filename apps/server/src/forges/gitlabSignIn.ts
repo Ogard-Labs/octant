@@ -15,7 +15,13 @@ import type {
   GitlabTokenKind,
 } from "@octant/contracts/gitlab-connection";
 import { decodeForgeHost } from "@octant/contracts/forge-identity";
-import { canonicalGitlabHost, isRecognisedGitlabHost } from "@octant/domain/gitlab-remote-identity";
+import { isForgeRepositoryPath } from "@octant/domain/forge-remote-identity";
+import {
+  canonicalGitlabHost,
+  gitlabInstanceRepositoryPath,
+  isRecognisedGitlabHost,
+  type GitlabRemoteLocation,
+} from "@octant/domain/gitlab-remote-identity";
 import type { ForgeHost } from "@octant/plugin-api/forge";
 import type { ForgeCallSignIn } from "./forgeRouter";
 import type { ForgeRequestCredential } from "./forgeHostPort";
@@ -30,6 +36,7 @@ import { GLAB_MIN_VERSION_TEXT, type GlabCredentialRead, type GlabLogin } from "
 export const GITLAB_VERSION_FLOOR = { major: 19, minor: 4 } as const;
 export const GITLAB_VERSION_FLOOR_TEXT = `${GITLAB_VERSION_FLOOR.major}.${GITLAB_VERSION_FLOOR.minor}`;
 
+const GITLAB_COM = "gitlab.com";
 const VERSION_CACHE_MS = 60 * 60_000;
 const VERSION_RETRY_MS = 5 * 60_000;
 const LOGIN_NAME_CACHE_MS = 30_000;
@@ -121,6 +128,36 @@ export class GitlabSignIn {
   async readSignIn(host: string, path: string, signal: AbortSignal): Promise<void> {
     if (this.#otherForgeClaims(host)) return;
     await this.#login.loginOn(canonicalGitlabHost(host), path, signal);
+  }
+
+  /**
+   * The project a remote names on its GitLab: the canonical host and the path
+   * relative to the instance, as every adapter call names it. An SSH remote
+   * never carries the instance's subfolder, so its path is used as given, and
+   * a top-level group named like the subfolder stays that group. An HTTPS
+   * remote carries it; only glab's login says which subfolder that is, so
+   * such a remote names no project until glab holds a login on its host whose
+   * instance URL is on that host, and none when it lies outside the subfolder.
+   * gitlab.com is never served from a subfolder, so its HTTPS remotes resolve
+   * without glab: a Project there names its project before anyone signs in.
+   */
+  async repositoryOf(
+    location: GitlabRemoteLocation,
+    signal: AbortSignal,
+  ): Promise<{ readonly host: ForgeHost; readonly path: string } | undefined> {
+    const host = canonicalGitlabHost(location.host);
+    const decoded = forgeHost(host);
+    if (decoded === undefined || this.#otherForgeClaims(host)) return undefined;
+    let prefix = "";
+    if (location.transport === "https" && host !== GITLAB_COM) {
+      const login = await this.#login.loginOn(host, location.path, signal);
+      if (login.status !== "signed-in") return undefined;
+      const origin = instanceOrigin(login.instanceUrl);
+      if (origin === undefined || origin.host !== host) return undefined;
+      prefix = origin.prefix;
+    }
+    const path = gitlabInstanceRepositoryPath(location, prefix);
+    return path === undefined || !isForgeRepositoryPath(path) ? undefined : { host: decoded, path };
   }
 
   /** The sign-in for one adapter call on `host`, for the repository at `path`. */

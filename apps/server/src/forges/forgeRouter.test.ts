@@ -9,6 +9,7 @@ import type { ForgeAdapterEntry } from "@octant/plugin-host/forges";
 import type { CodeThreadId } from "@octant/contracts";
 import type { GhCommandPort } from "../code/ghPullRequestPort";
 import { createGithubForgeBridge, type GithubForgeBridgePorts } from "./githubForgeBridge";
+import type { ForgeRequestCredential } from "./forgeHostPort";
 import { createForgeRouter } from "./forgeRouter";
 
 const signal = new AbortController().signal;
@@ -67,6 +68,34 @@ function plugin(adapter: ForgeAdapter, facts = ready): ForgeAdapterEntry {
 }
 
 const githubClaims = (host: string) => host === "github.com";
+
+/** An open change request on `url`, as an adapter lists it. */
+function listedAt(number: number, url: string) {
+  return {
+    number,
+    url,
+    title: `Change ${number}`,
+    state: "open",
+    draft: false,
+    author: "ada",
+    baseBranch: "main",
+    headBranch: `change-${number}`,
+    updatedAt: "2026-12-15T10:00:00Z",
+  } as const;
+}
+
+/** A host-held sign-in whose requests go to `origin` and `prefix`. */
+function signedInAt(origin: string, prefix: string) {
+  const credential: ForgeRequestCredential = {
+    origin,
+    prefix,
+    apiPaths: ["/api/v4/"],
+    authorization: () => "Bearer test",
+    renew: async () => false,
+    release: () => undefined,
+  };
+  return async () => ({ status: "signed-in" as const, credential });
+}
 
 describe("forge router", () => {
   it("routes every pull-request call on a GitHub host to the gh adapter with the same arguments and answer", async () => {
@@ -432,6 +461,97 @@ describe("forge router", () => {
         },
       ],
     });
+  });
+
+  it("a host the forge's wiring names as an alias is routed, signed in and checked as its canonical host", async () => {
+    const seen: Array<{ readonly repositoryHost: string; readonly portHost: string }> = [];
+    const listChangeRequests = vi.fn<ForgeAdapter["listChangeRequests"]>(async (request, port) => {
+      seen.push({ repositoryHost: String(request.repository.host), portHost: String(port.host) });
+      return {
+        status: "listed",
+        changeRequests: [listedAt(12, "https://gitlab.example/group/app/-/merge_requests/12")],
+      };
+    });
+    const signIn = vi.fn(
+      async (_pluginId: string, _host: string, _path: string, _signal: AbortSignal) => undefined,
+    );
+    const router = createForgeRouter({
+      github: { claims: githubClaims },
+      adapters: () => [plugin(pluginAdapter({ listChangeRequests }))],
+      canonicalHost: (host) => (host === "alias.gitlab.example" ? "gitlab.example" : host),
+      signIn,
+    });
+    const result = await router.pullRequests.listActive(
+      { ...gitlab, host: "alias.gitlab.example", limit: 5 },
+      signal,
+    );
+    expect(result).toMatchObject({ status: "ok", rows: [{ number: 12 }] });
+    expect(signIn.mock.calls.map(([, host]) => String(host))).toEqual(["gitlab.example"]);
+    expect(seen).toEqual([{ repositoryHost: "gitlab.example", portHost: "gitlab.example" }]);
+  });
+
+  it("a GitHub host reaches gh unchanged when a forge's wiring names aliases", async () => {
+    const { calls, ports } = recordingPorts();
+    const canonicalHost = vi.fn((host: string) =>
+      host === "alias.gitlab.example" ? "gitlab.example" : host,
+    );
+    const router = createForgeRouter({
+      github: { claims: githubClaims, ports },
+      adapters: () => [plugin(pluginAdapter())],
+      canonicalHost,
+    });
+    const request = { ...github, limit: 5 };
+    await router.pullRequests.listActive(request, signal);
+    expect(calls).toEqual([{ method: "pullRequests.listActive", args: [request, signal] }]);
+  });
+
+  it("lists merge requests whose links sit under the sign-in's subfolder and drops those outside it", async () => {
+    const listChangeRequests = vi.fn<ForgeAdapter["listChangeRequests"]>(async () => ({
+      status: "listed",
+      changeRequests: [
+        listedAt(12, "https://gitlab.example/gitlab/group/app/-/merge_requests/12"),
+        listedAt(13, "https://gitlab.example/group/app/-/merge_requests/13"),
+        listedAt(14, "https://gitlab.example/other/group/app/-/merge_requests/14"),
+        // URL paths are case-sensitive: another spelling of the subfolder is not the instance.
+        listedAt(15, "https://gitlab.example/GITLAB/group/app/-/merge_requests/15"),
+        // The repository path is compared ignoring ASCII case, as forges store it.
+        listedAt(16, "https://gitlab.example/gitlab/Group/App/-/merge_requests/16"),
+      ],
+    }));
+    const router = createForgeRouter({
+      github: { claims: githubClaims },
+      adapters: () => [plugin(pluginAdapter({ listChangeRequests }))],
+      signIn: signedInAt("https://gitlab.example", "/gitlab"),
+    });
+    const result = await router.pullRequests.listActive({ ...gitlab, limit: 5 }, signal);
+    expect(result).toMatchObject({ status: "ok", rows: [{ number: 12 }, { number: 16 }] });
+    expect(result.status === "ok" ? result.rows.map((row) => row.number) : []).toEqual([12, 16]);
+  });
+
+  it("keeps the merge requests of an instance served over plain http that glab's login names", async () => {
+    const listChangeRequests = vi.fn<ForgeAdapter["listChangeRequests"]>(async () => ({
+      status: "listed",
+      changeRequests: [
+        listedAt(12, "http://gitlab.example/group/app/-/merge_requests/12"),
+        listedAt(13, "http://gitlab.example:8080/group/app/-/merge_requests/13"),
+      ],
+    }));
+    const signedIn = createForgeRouter({
+      github: { claims: githubClaims },
+      adapters: () => [plugin(pluginAdapter({ listChangeRequests }))],
+      signIn: signedInAt("http://gitlab.example", ""),
+    });
+    await expect(
+      signedIn.pullRequests.listActive({ ...gitlab, limit: 5 }, signal),
+    ).resolves.toMatchObject({ status: "ok", rows: [{ number: 12 }] });
+    // Without a host-held sign-in only the forge host's HTTPS links are trusted.
+    const unsigned = createForgeRouter({
+      github: { claims: githubClaims },
+      adapters: () => [plugin(pluginAdapter({ listChangeRequests }))],
+    });
+    await expect(
+      unsigned.pullRequests.listActive({ ...gitlab, limit: 5 }, signal),
+    ).resolves.toEqual({ status: "ok", rows: [] });
   });
 
   it("resolves a thread-scoped call's delivery target once, and never hands gh a target on another forge", async () => {
