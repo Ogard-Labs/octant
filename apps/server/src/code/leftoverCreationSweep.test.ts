@@ -269,6 +269,56 @@ describe("leftover creation checkouts at host start", () => {
     expect((await made.receipts.load(receipt.receiptId))?.state).toBe("ready");
   });
 
+  it("keeps every member of a worktree set when someone has committed in one of them", async () => {
+    const made = await fixture();
+    const second = join(directory, "second");
+    const secondBranch = `${branch}-second`;
+    git(made.repositoryRoot, [
+      "worktree",
+      "add",
+      "-b",
+      secondBranch,
+      second,
+      made.receiptInput.expectedHead,
+    ]);
+    const setId = made.setReceipts.allocateId();
+    const firstId = made.setReceipts.allocateId();
+    const secondId = made.setReceipts.allocateId();
+    await made.setReceipts.createSet({
+      setId,
+      threadId: String(threadId),
+      projectId,
+      projectMainRoot: made.repositoryRoot,
+      layoutRoot: directory,
+      memberReceiptIds: [firstId, secondId],
+    });
+    await made.setReceipts.createMember({
+      ...made.receiptInput,
+      setId,
+      receiptId: firstId,
+      relativePath: "worktree",
+      label: "first",
+    });
+    await made.setReceipts.createMember({
+      ...made.receiptInput,
+      setId,
+      receiptId: secondId,
+      relativePath: "second",
+      label: "second",
+      canonicalWorktreePath: second,
+      branchIntent: secondBranch,
+      refIntent: `refs/heads/${secondBranch}`,
+    });
+    // Rollback goes last member first, so the untouched one would go before this one.
+    git(made.worktree, ["commit", "--allow-empty", "-m", "later work"]);
+
+    await made.sweep();
+
+    expect(existsSync(made.worktree)).toBe(true);
+    expect(existsSync(second)).toBe(true);
+    expect((await made.setReceipts.loadSet(setId))?.state).toBe("creating");
+  });
+
   it.each([
     ["a changed file", "a.txt"],
     ["an untracked file", "notes.txt"],

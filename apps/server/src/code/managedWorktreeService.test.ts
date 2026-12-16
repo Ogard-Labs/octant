@@ -235,6 +235,11 @@ function harness(
       };
     }),
     hasUnrecoverableFiles: vi.fn(async () => ({ status: "observed" as const, found: false })),
+    findCleanupHazard: vi.fn(async () => ({ status: "observed" as const })),
+    listInitializedSubmodules: vi.fn(async () => ({
+      status: "observed" as const,
+      submodules: [],
+    })),
     removeCheckpointRefs: vi.fn(async () => {
       events.push("git:release-checkpoints");
     }),
@@ -1376,6 +1381,24 @@ describe("ManagedWorktreeService.rollbackCreation", () => {
       ).resolves.toEqual({ status });
       expect(git.removeWorktree).not.toHaveBeenCalled();
       expect(receipts.records.get(receipt.receiptId)?.state).toBe("cleanup-pending");
+    },
+  );
+
+  it.each(["hasUnrecoverableFiles", "findCleanupHazard", "listInitializedSubmodules"] as const)(
+    "never removes a leftover through a port without %s",
+    async (method) => {
+      const { service, git, receipts } = harness({
+        observations: [repositoryObservation({ target: "ready" })],
+      });
+      delete git[method];
+      const receipt = await receipts.create(receiptInput);
+
+      await expect(
+        service.rollbackCreation(receipt.receiptId, new AbortController().signal, {
+          onlyUntouched: true,
+        }),
+      ).resolves.toEqual({ status: "refused" });
+      expect(git.removeWorktree).not.toHaveBeenCalled();
     },
   );
 

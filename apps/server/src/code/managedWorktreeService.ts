@@ -1793,14 +1793,9 @@ export async function touchedSinceCreation(
     const files = await git.hasUnrecoverableFiles?.(path, signal);
     if (files?.status !== "observed" || files.found) return true;
     const hazard = await git.findCleanupHazard?.(path, signal);
-    if (hazard !== undefined && (hazard.status !== "observed" || hazard.hazard !== undefined)) {
-      return true;
-    }
+    if (hazard?.status !== "observed" || hazard.hazard !== undefined) return true;
     const submodules = await git.listInitializedSubmodules?.(path, signal);
-    return (
-      submodules !== undefined &&
-      (submodules.status !== "observed" || submodules.submodules.length > 0)
-    );
+    return submodules?.status !== "observed" || submodules.submodules.length > 0;
   } catch {
     return true;
   }
