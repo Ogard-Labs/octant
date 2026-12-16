@@ -114,6 +114,19 @@ export function resolveGhExecutableFromPath(
   pathValue: string | undefined,
   options: { readonly trustedOnly?: boolean } = {},
 ): string | undefined {
+  return resolveCliExecutableFromPath("gh", pathValue, options);
+}
+
+/**
+ * The first executable called `name` on PATH, as a canonical absolute path.
+ * A packaged app looks only in the system's and Homebrew's own folders, so a
+ * folder an app or a checkout prepended to PATH cannot stand in for the CLI.
+ */
+export function resolveCliExecutableFromPath(
+  name: "gh" | "glab",
+  pathValue: string | undefined,
+  options: { readonly trustedOnly?: boolean } = {},
+): string | undefined {
   if (pathValue === undefined) return undefined;
   for (const directory of pathValue.split(delimiter)) {
     if (!isAbsolute(directory)) continue;
@@ -125,12 +138,12 @@ export function resolveGhExecutableFromPath(
     )
       continue;
     try {
-      const executable = realpathSync(join(directory, "gh"));
+      const executable = realpathSync(join(directory, name));
       if (!isAbsolute(executable) || !statSync(executable).isFile()) continue;
       accessSync(executable, constants.X_OK);
       return executable;
     } catch {
-      // A host can legitimately have no supported GitHub CLI installed.
+      // A host can legitimately have no supported CLI installed.
     }
   }
   return undefined;
