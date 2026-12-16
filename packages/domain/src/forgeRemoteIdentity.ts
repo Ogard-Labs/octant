@@ -126,22 +126,24 @@ export function exactHostForgeRule(
 }
 
 /**
- * Splits a git remote into its raw host and repository path: HTTPS,
- * scp-style and `ssh://`. Credentials, a query or fragment, and any other
- * protocol leave it unsplit. An HTTPS non-default port belongs to the host
+ * Splits a git remote into its raw host, repository path and transport:
+ * HTTPS, scp-style and `ssh://`. Credentials, a query or fragment, and any
+ * other protocol leave it unsplit. An HTTPS non-default port belongs to the host
  * (`URL` drops `:443`); an `ssh://` port is the SSH port and is dropped. One
  * trailing `.git` is stripped; a trailing slash stays in the path, so the
  * remote stays unconnected.
  */
 export function splitForgeRemote(
   remote: string,
-): { readonly host: string; readonly path: string } | undefined {
+):
+  | { readonly host: string; readonly path: string; readonly transport: "https" | "ssh" }
+  | undefined {
   const trimmed = remote.trim();
   if (trimmed.length === 0 || trimmed.includes("\0")) return undefined;
 
   const scp = SCP_REMOTE.exec(trimmed);
   if (scp?.[1] !== undefined && scp[2] !== undefined) {
-    return { host: scp[1].toLowerCase(), path: scp[2] };
+    return { host: scp[1].toLowerCase(), path: scp[2], transport: "ssh" };
   }
 
   try {
@@ -154,7 +156,11 @@ export function splitForgeRemote(
     if (url.protocol === "https:" && url.username !== "") return undefined;
     if (url.protocol === "ssh:" && url.username !== "" && url.username !== "git") return undefined;
     const host = url.protocol === "https:" ? url.host : url.hostname;
-    return { host, path: url.pathname.replace(/^\//, "").replace(/\.git$/, "") };
+    return {
+      host,
+      path: url.pathname.replace(/^\//, "").replace(/\.git$/, ""),
+      transport: url.protocol === "https:" ? "https" : "ssh",
+    };
   } catch {
     return undefined;
   }

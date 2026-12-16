@@ -1,5 +1,7 @@
 import type { MobileThreadArrangement } from "../inbox/threadArrangement";
 import type { ExpoSecureStringStorage } from "@octant/client-runtime";
+import { PHONE_LIMIT, shippedMobilePlaces, type Destination } from "../navigation/places";
+import { SIDEBAR_MAX, SIDEBAR_MIN } from "../navigation/columns";
 import {
   clampEffect,
   DEFAULT_EFFECT,
@@ -25,7 +27,36 @@ export const activitySections = [
   "pullRequests",
 ] as const;
 export type ActivitySection = (typeof activitySections)[number];
+export interface NavigationPreferences {
+  readonly phone?: ReadonlyArray<Destination>;
+  readonly rail?: ReadonlyArray<Destination>;
+  readonly sidebarWidth?: number;
+}
+
+function parseNavigation(value: unknown): NavigationPreferences | undefined {
+  if (value === null || typeof value !== "object") return undefined;
+  const record = value as Record<string, unknown>;
+  const places = shippedMobilePlaces();
+  const read = (ids: unknown) =>
+    Array.isArray(ids)
+      ? [...new Set<unknown>(ids)].flatMap((id) =>
+          places.filter((place) => place.id === id).map((place) => place.id),
+        )
+      : [];
+  const phone = read(record.phone).slice(0, PHONE_LIMIT);
+  const rail = read(record.rail);
+  const width = record.sidebarWidth;
+  return {
+    ...(phone.length > 0 ? { phone } : {}),
+    ...(rail.length > 0 ? { rail } : {}),
+    ...(typeof width === "number" && Number.isFinite(width)
+      ? { sidebarWidth: Math.min(SIDEBAR_MAX, Math.max(SIDEBAR_MIN, Math.round(width))) }
+      : {}),
+  };
+}
+
 export interface AppearancePreferences {
+  readonly navigation?: NavigationPreferences;
   readonly hiddenActivity?: ReadonlyArray<ActivitySection>;
   readonly threadArrangement: MobileThreadArrangement;
   readonly threadDensity: ThreadDensity;
@@ -127,7 +158,9 @@ export function parseAppearancePreferences(raw: string | null): AppearancePrefer
     const hiddenActivity = Array.isArray(hidden)
       ? activitySections.filter((key) => hidden.includes(key))
       : [];
+    const navigation = parseNavigation(record.navigation);
     const base = {
+      ...(navigation ? { navigation } : {}),
       ...(hiddenActivity.length ? { hiddenActivity } : {}),
       threadArrangement,
       threadDensity,
@@ -150,6 +183,7 @@ export function parseAppearancePreferences(raw: string | null): AppearancePrefer
 }
 
 export interface AppearanceStore {
+  readonly setNavigation: (navigation: NavigationPreferences) => Promise<AppearancePreferences>;
   readonly setThreadArrangement: (
     arrangement: MobileThreadArrangement,
   ) => Promise<AppearancePreferences>;
@@ -219,6 +253,7 @@ export function createAppearanceStore(
 
   const writeMeta = async (prefs: AppearancePreferences): Promise<void> => {
     const meta: Record<string, unknown> = {
+      navigation: prefs.navigation,
       threadArrangement: prefs.threadArrangement,
       threadDensity: prefs.threadDensity,
       hiddenActivity: prefs.hiddenActivity,
@@ -283,6 +318,7 @@ export function createAppearanceStore(
   return {
     load,
     save,
+    setNavigation: (navigation) => update((current) => ({ ...current, navigation })),
     saveCustomImage: (dataUri) =>
       update((current) => ({ ...current, picture: "custom", customImageUri: dataUri })),
     clearCustomImage: () =>

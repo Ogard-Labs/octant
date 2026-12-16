@@ -326,7 +326,7 @@ publication and records the outcome as `stale` or `refused`, and when no writer
 plugin is active guide runs are refused (`not-effective`) before billing
 anything.
 
-**Forge adapters** (seam built; GitHub routed through it). A forge plugin
+**Forge adapters** (seam built; GitHub routed through it; GitLab bundled). A forge plugin
 answers for change requests (pull requests, merge requests) on one forge
 through `@octant/plugin-api/forge`: four reads every adapter has (repository,
 viewer, list, read), and optional methods tied to a closed list of
@@ -364,11 +364,20 @@ into. The interface changes additively only, and a capability value a host
 does not know is ignored, so an adapter built for a newer Octant still works
 with what this host knows. Stored third-party adapters stay host-prohibited
 until an out-of-process worker class exists; only bundled plugins register
-adapters. Not built yet, since no plugin registers a forge adapter so far: the
-single-call sign-in reference; hiding an action by `viewer-permissions`, whose
-policy exists but which nothing reads; and dropping a result that names
-another host or repository from any method but listing, the only adapter
-result the host reads today.
+adapters. The bundled **GitLab** plugin (`builtin:gitlab`, switchable, in
+`apps/server/src/plugins/gitlab/`) is the first registered adapter. It declares
+no capability, so the router refuses every write before any call, and it reads
+the repository, the viewer and the merge-request list through its call's
+`fetch` alone. The host, not the plugin, runs `glab` and holds the login, and
+the plugin sees only an opaque single-call reference
+([Pull requests](pull-requests.md#local-actions) has the sign-in, the scoped
+`fetch` and the switch-off rules). Each call has a 60-second deadline, after
+which it answers `unavailable` and the port is revoked even if the adapter
+ignores its abort. Not built yet: hiding an action by `viewer-permissions`, whose policy
+exists but which nothing reads; and dropping a result that names another host
+or repository from any method but listing, the only adapter result the host
+reads today. The first layer that translates a forge action owns the
+capability checks for it.
 
 Preserve the sequence: establish a provider-neutral port and renderer seam
 before moving a feature behind them, and keep that work separate from unrelated

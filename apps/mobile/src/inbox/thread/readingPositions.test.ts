@@ -94,9 +94,11 @@ describe("resuming after the phone restarts", () => {
     first.note(other, null);
     await first.flush();
     expect(await sealed.load()).toBeNull();
+    expect(first.recent()).toEqual([]);
     first.noteUntraced(host.hostId, { status: "read", threads: new Set(["chat:thread"]) });
     await first.flush();
     expect(await sealed.load()).not.toContain("private");
+    expect(first.recent()).toEqual([thread]);
 
     const next = createReadingPositions(50, sealed);
     next.setPairings([host]);
@@ -104,11 +106,13 @@ describe("resuming after the phone restarts", () => {
     expect(next.read(thread)).toEqual(anchor);
     expect(next.latest(thread)).toEqual(latest);
     expect(next.latest(other)).toBeUndefined();
+    expect(next.recent()).toEqual([thread]);
     next.setPairings(undefined);
     expect(next.read(thread)).toEqual(anchor);
     next.setPairings([]);
     await next.flush();
     expect(next.read(thread)).toBeUndefined();
+    expect(next.recent()).toEqual([]);
     expect(await sealed.load()).toBeNull();
   });
 

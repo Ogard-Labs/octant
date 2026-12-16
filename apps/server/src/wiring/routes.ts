@@ -56,7 +56,11 @@ export type RoutesDependencies = {
   Pick<AgentRunsWiring, "agentRunRouteDependencies" | "agentRunSettingsRoutes"> &
   Pick<
     IntegrationsWiring,
-    "githubRoutes" | "integrationRoutes" | "safeNetworkRoutes" | "terminalSessionRoutes"
+    | "githubRoutes"
+    | "gitlabRoutes"
+    | "integrationRoutes"
+    | "safeNetworkRoutes"
+    | "terminalSessionRoutes"
   > &
   Pick<
     UsageWiring,
@@ -258,6 +262,7 @@ export function wireRoutes(deps: RoutesDependencies) {
     followUpSuggestionRoutes,
     githubCloneRoutes,
     githubRoutes,
+    gitlabRoutes,
     goalLoopRoutes,
     goalRoutes,
     imageRoutes,
@@ -413,6 +418,7 @@ export function wireRoutes(deps: RoutesDependencies) {
     { segments: ["side-tasks"], handle: sideTaskRoutes },
     { segments: ["finished-receipts"], handle: finishedReceiptRoutes },
     { segments: ["github"], handle: githubRoutes },
+    { segments: ["gitlab"], handle: gitlabRoutes },
     { segments: ["integrations"], handle: integrationRoutes },
     { segments: ["credential-requests"], handle: credentialRequestRoutes },
     { segments: ["secret-stores"], handle: commandCredentialRoutes },

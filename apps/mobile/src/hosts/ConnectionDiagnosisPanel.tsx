@@ -8,7 +8,7 @@ import {
 } from "@octant/client-runtime";
 import { MOBILE_COPY } from "../copy";
 import { useTheme } from "../../design-system";
-import { ListRow, ListSection } from "../ui/NativeChrome";
+import { ListNote, ListRow, ListSection } from "../ui/NativeChrome";
 
 /**
  * Under a computer that could not be reached: the stage that stopped the
@@ -38,7 +38,7 @@ export function ConnectionDiagnosisPanel(props: {
       {...(props.testID === undefined ? {} : { testID: props.testID })}
     >
       {props.diagnosis.nextSteps.map((step) => (
-        <ListRow accessory="none" icon="information-circle-outline" key={step} label={step} />
+        <ListNote icon="information-circle-outline" key={step} text={step} />
       ))}
       <ListRow
         accessory="none"

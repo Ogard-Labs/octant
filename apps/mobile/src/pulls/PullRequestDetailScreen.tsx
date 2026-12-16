@@ -9,6 +9,7 @@ import {
   ScrollView,
   StyleSheet,
   View,
+  useWindowDimensions,
 } from "react-native";
 import * as Clipboard from "expo-clipboard";
 import { Text, TextInput } from "../ui/Text";
@@ -68,6 +69,8 @@ import {
   type DiffLineCommentTarget,
   type DraftDiffLineComment,
 } from "../ui/UnifiedDiff";
+import { nextLineId, reviewScope, type ReviewDraft, type ReviewScope } from "./reviewDrafts";
+import { useReviewDraft } from "./useReviewDraft";
 import { ChangedFilePager } from "./ChangedFilePager";
 import { PullRequestGuideSection } from "./PullRequestGuideSection";
 import { PullRequestChecksDonut } from "./PullRequestChecksDonut";
@@ -171,11 +174,6 @@ const DETAIL_TABS: ReadonlyArray<{ readonly id: PullRequestDetailTab; readonly l
   { id: "guide", label: MOBILE_COPY.pullRequestTabGuide },
 ];
 
-interface PullRequestDraftLineComment extends DraftDiffLineComment {
-  readonly headSha: string;
-  readonly text: string;
-}
-
 const REVIEW_ACTIONS = {
   "review-comment": {
     label: MOBILE_COPY.pullRequestSubmitCommentReview,
@@ -186,11 +184,6 @@ const REVIEW_ACTIONS = {
 } as const;
 
 type ReviewKind = keyof typeof REVIEW_ACTIONS;
-
-interface EditingLineCommentTarget extends DiffLineCommentTarget {
-  readonly id?: string;
-  readonly headSha: string;
-}
 
 interface PullRequestEditSnapshot {
   readonly baseTitle: string;
@@ -236,16 +229,30 @@ function stateFromDetail(detail: CodeProjectPullRequestDetailObserved): {
  * commits, conversation timeline, and the person's review/comment/close/label
  * actions.
  */
-export function PullRequestDetailScreen(props: {
+interface PullRequestDetailProps {
   readonly pullRequest: MobilePullRequestRouteParams;
   readonly onOpenThread: (row: MobileInboxRow) => void;
   readonly onOpenPullRequest?: ((params: MobilePullRequestRouteParams) => void) | undefined;
   /** When at the root of the iPad/tablet workbench stage, draws the quiet stage header bar. */
   readonly stageBar?: StageBarControls | undefined;
-}) {
+}
+
+export function PullRequestDetailScreen(props: PullRequestDetailProps) {
+  const { hosts } = useMobileSession();
+  const host = hosts.find((entry) => entry.hostId === props.pullRequest.hostId);
+  const scope = useMemo(
+    () => host && reviewScope(host, props.pullRequest),
+    [host, props.pullRequest],
+  );
+  if (!scope) return <ScreenHeader title="Computer unavailable" />;
+  return <PullRequestDetail key={JSON.stringify(scope)} {...props} scope={scope} />;
+}
+
+function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: ReviewScope }) {
   const { colors } = useTheme();
+  const { width, fontScale } = useWindowDimensions();
   const { health, transportForHost } = useMobileSession();
-  const { rows: threadRows, refresh: refreshThreads, keptPages } = useMobileThreads();
+  const { rows: threadRows, refresh: refreshThreads, keptPages, reviewDrafts } = useMobileThreads();
   const { startCodeThreadFromPullRequest } = useNewThread();
   const { hostId, target: switchTarget } = props.pullRequest;
   const transport = transportForHost(hostId);
@@ -254,7 +261,6 @@ export function PullRequestDetailScreen(props: {
   const [snapshotStale, setSnapshotStale] = useState(props.pullRequest.hostStale === true);
   const snapshotStaleRef = useRef(snapshotStale);
   snapshotStaleRef.current = snapshotStale;
-  const lastIdentity = useRef(prIdentity);
 
   const [row, setRow] = useState<CodeProjectPullRequestRow | undefined>(props.pullRequest.row);
   const [siblingRows, setSiblingRows] = useState<ReadonlyArray<CodeProjectPullRequestRow>>(
@@ -270,38 +276,55 @@ export function PullRequestDetailScreen(props: {
   const [detailError, setDetailError] = useState<string | undefined>();
   const [refreshing, setRefreshing] = useState(false);
   const [pendingNewHeadSha, setPendingNewHeadSha] = useState<string | undefined>();
-  const [tab, setTab] = useState<PullRequestDetailTab>(props.pullRequest.initialTab ?? "overview");
-  const [openedDiffPath, setOpenedDiffPath] = useState<string | undefined>();
+  const [actionContext, setActionContext] = useState<
+    MobilePullRequestActionContextRead | undefined
+  >();
+  const hostStale = healthStale || snapshotStale;
+  const observed = detailView?.detail.state === "observed" ? detailView.detail : undefined;
+  const actionContextCurrent =
+    !hostStale &&
+    !detailLoading &&
+    !refreshing &&
+    actionContext?.status === "read" &&
+    observed?.freshness === "fresh";
+  const {
+    ready: draftsReady,
+    draft,
+    change,
+    pageScroll,
+    tab,
+    setTab,
+    openedDiffPath,
+    setOpenedDiffPath,
+    setReply,
+    reviewed,
+    visibleFiles,
+    toggleReviewed,
+    read: readDraft,
+  } = useReviewDraft(
+    reviewDrafts,
+    props.scope,
+    observed,
+    props.pullRequest.initialTab,
+    actionContextCurrent,
+  );
+  const { comment: commentDraft, lines: draftLineComments, editor: editingLineTarget } = draft;
+  const lineCommentDraft = editingLineTarget?.body ?? "";
+  const reviewNote = draft.note?.body ?? "";
 
   const [guideView, setGuideView] = useState<PullRequestGuideView | undefined>();
   const [guideLoading, setGuideLoading] = useState(false);
   const [guideError, setGuideError] = useState<string | undefined>();
 
-  const [actionContext, setActionContext] = useState<
-    MobilePullRequestActionContextRead | undefined
-  >();
   const [actionBusy, setActionBusy] = useState(false);
   const [actionNotice, setActionNotice] = useState<
     { readonly tone: "done" | "refused"; readonly text: string } | undefined
   >();
-  const [commentDraft, setCommentDraft] = useState("");
-  const [reviewNote, setReviewNote] = useState("");
   const [reviewPreview, setReviewPreview] = useState<{
     readonly kind: ReviewKind;
     readonly headSha: string;
   }>();
-  const [replyThreadId, setReplyThreadId] = useState<string | undefined>();
-  const [replyDraft, setReplyDraft] = useState("");
   const [labelsExpanded, setLabelsExpanded] = useState(false);
-
-  const [draftLineComments, setDraftLineComments] = useState<
-    ReadonlyArray<PullRequestDraftLineComment>
-  >([]);
-  const [editingLineTarget, setEditingLineTarget] = useState<
-    EditingLineCommentTarget | undefined
-  >();
-  const [lineCommentDraft, setLineCommentDraft] = useState("");
-  const nextLineCommentId = useRef(1);
 
   const [reviewersExpanded, setReviewersExpanded] = useState(false);
   const [reviewerInput, setReviewerInput] = useState("");
@@ -327,32 +350,6 @@ export function PullRequestDetailScreen(props: {
   const [mergeWhenReadyRead, setMergeWhenReadyRead] = useState(false);
   const loadGeneration = useRef(0);
   const loadedHeadShaRef = useRef("");
-
-  useEffect(() => {
-    if (lastIdentity.current !== prIdentity) {
-      lastIdentity.current = prIdentity;
-      const nextInitialStale = props.pullRequest.hostStale === true;
-      snapshotStaleRef.current = nextInitialStale;
-      setSnapshotStale(nextInitialStale);
-      setPendingNewHeadSha(undefined);
-      setSavedAt(undefined);
-      setDraftLineComments([]);
-      setReviewPreview(undefined);
-      setReviewNote("");
-      setOpenedDiffPath(undefined);
-      setActionContext(undefined);
-      setEditingLineTarget(undefined);
-      setLineCommentDraft("");
-      setEditSnapshot(undefined);
-      setGuideView(undefined);
-      setGuideError(undefined);
-      setWorkThreadNotice(undefined);
-      setChecksSheetOpen(false);
-      setRebaseNotice(undefined);
-      loadedHeadShaRef.current = "";
-    }
-  }, [prIdentity, props.pullRequest.hostStale]);
-  const hostStale = healthStale || snapshotStale;
 
   const loadGuide = useCallback(
     async (baseRepository: string, number: number, headSha: string | undefined, run: number) => {
@@ -439,7 +436,10 @@ export function PullRequestDetailScreen(props: {
           // The saved page stands in only for a computer out of reach; one that
           // answered and refused leaves no page of this pull request behind.
           if (detailRead.status === "unavailable") void showSavedPage();
-          else void keptPages?.forgetPullRequestPage(hostId, pullRequestRef(switchTarget));
+          else {
+            reviewDrafts.forget(props.scope);
+            void keptPages?.forgetPullRequestPage(hostId, pullRequestRef(switchTarget));
+          }
         }
 
         const listRead = await listMobilePullRequests(transport, { refresh });
@@ -507,6 +507,8 @@ export function PullRequestDetailScreen(props: {
       loadGuide,
       prIdentity,
       props.pullRequest.row,
+      props.scope,
+      reviewDrafts,
       showSavedPage,
       switchTarget,
       transport,
@@ -560,7 +562,6 @@ export function PullRequestDetailScreen(props: {
     };
   }, [checkForNewCommits, hostStale, transport]);
 
-  const observed = detailView?.detail.state === "observed" ? detailView.detail : undefined;
   const guideRunning = guideView?.running === true;
   useEffect(() => {
     if (!guideRunning || tab !== "guide" || observed === undefined || transport === undefined) {
@@ -895,6 +896,7 @@ export function PullRequestDetailScreen(props: {
       if (outcome.status === "done") {
         setActionNotice({ tone: "done", text: doneCopy });
         after?.();
+        if (command.kind === "reply" || command.kind === "comment") void reviewDrafts.flush();
         await loadAll(true);
       } else {
         setActionNotice({ tone: "refused", text: pullRequestActionRefusalCopy(outcome) });
@@ -912,15 +914,9 @@ export function PullRequestDetailScreen(props: {
   };
 
   const reviewedHead = observed?.headSha ?? "";
-  const canReview =
-    !hostStale &&
-    !refreshing &&
-    !detailLoading &&
-    open &&
-    reviewedHead.length > 0 &&
-    actionContext?.status === "read" &&
-    observed?.freshness === "fresh";
-  const isDraftStale = (draft: PullRequestDraftLineComment): boolean =>
+  const canDiscuss = draftsReady && actionContextCurrent;
+  const canReview = canDiscuss && open && reviewedHead.length > 0;
+  const isDraftStale = (draft: ReviewDraft["lines"][number]): boolean =>
     reviewedHead.length > 0 && draft.headSha !== reviewedHead;
   const hasStaleDraftLineComments = draftLineComments.some(isDraftStale);
   const currentHeadDraftLineComments = draftLineComments.filter((draft) => !isDraftStale(draft));
@@ -930,20 +926,11 @@ export function PullRequestDetailScreen(props: {
       ? editingLineTarget.headSha
       : undefined;
   const openLineComposer = (target: DiffLineCommentTarget) =>
-    setEditingLineTarget({ headSha: reviewedHead, ...editingLineTarget, ...target });
+    change({ editor: { headSha: reviewedHead, body: "", ...editingLineTarget, ...target } });
 
   const openDraftLineEditor = (draft: DraftDiffLineComment) => {
     const existing = draftLineComments.find((entry) => entry.id === draft.id);
-    if (!existing) return;
-    setEditingLineTarget({
-      id: draft.id,
-      path: draft.path,
-      side: draft.side,
-      line: draft.line,
-      text: existing.text,
-      headSha: existing.headSha,
-    });
-    setLineCommentDraft(draft.body);
+    if (existing) change({ editor: existing });
   };
 
   const selectedLine = useMemo(
@@ -965,49 +952,27 @@ export function PullRequestDetailScreen(props: {
       return;
     const trimmed = lineCommentDraft.trim();
     if (trimmed.length === 0) return;
-    if (editingLineTarget.id !== undefined) {
-      const targetId = editingLineTarget.id;
-      setDraftLineComments((current) =>
-        current.map((entry) =>
-          entry.id === targetId
-            ? {
-                ...entry,
-                path: editingLineTarget.path,
-                side: editingLineTarget.side,
-                line: editingLineTarget.line,
-                text: selectedLine,
-                body: trimmed,
-                headSha: reviewedHead,
-              }
-            : entry,
-        ),
-      );
-    } else {
-      const id = `draft-${nextLineCommentId.current}`;
-      nextLineCommentId.current += 1;
-      setDraftLineComments((current) => [
-        ...current,
-        {
-          id,
-          path: editingLineTarget.path,
-          side: editingLineTarget.side,
-          line: editingLineTarget.line,
-          text: selectedLine,
-          body: trimmed,
-          headSha: reviewedHead,
-        },
-      ]);
-    }
-    setEditingLineTarget(undefined);
-    setLineCommentDraft("");
+    const comment = {
+      ...editingLineTarget,
+      id: editingLineTarget.id ?? nextLineId(draftLineComments),
+      headSha: reviewedHead,
+      body: trimmed,
+      text: selectedLine,
+    };
+    change({
+      lines:
+        editingLineTarget.id === undefined
+          ? [...draftLineComments, comment]
+          : draftLineComments.map((entry) => (entry.id === comment.id ? comment : entry)),
+      editor: undefined,
+    });
   };
 
   const removeDraftLineComment = (id: string) => {
-    setDraftLineComments((current) => current.filter((entry) => entry.id !== id));
-    if (editingLineTarget?.id === id) {
-      setEditingLineTarget(undefined);
-      setLineCommentDraft("");
-    }
+    change({
+      lines: draftLineComments.filter((entry) => entry.id !== id),
+      ...(editingLineTarget?.id === id ? { editor: undefined } : {}),
+    });
   };
 
   const toggleReaction = (
@@ -1322,6 +1287,10 @@ export function PullRequestDetailScreen(props: {
     />
   );
 
+  const fileCount = observed?.files.length ?? 0;
+  const progress = `${reviewed.size} of ${fileCount} ${fileCount === 1 ? "file" : "files"} reviewed`;
+  const shownFiles = canReview ? visibleFiles : (observed?.files ?? []);
+  const canMark = canReview && !actionBusy && pendingNewHeadSha === undefined;
   // Full-height native UnifiedDiff view when inspecting a single changed file.
   if (openedDiffPath !== undefined) {
     const summaryFile = observed?.files.find((entry) => entry.path === openedDiffPath);
@@ -1371,7 +1340,7 @@ export function PullRequestDetailScreen(props: {
           backLabel={MOBILE_COPY.pullRequestBackToFiles}
           backTestID="mobile-pr-file-diff-back"
           editing={editing}
-          files={observed?.files ?? []}
+          files={shownFiles}
           onBack={() => setOpenedDiffPath(undefined)}
           onOpen={setOpenedDiffPath}
           path={openedDiffPath}
@@ -1380,7 +1349,26 @@ export function PullRequestDetailScreen(props: {
         >
           {!editing ? (
             <View style={styles.reviewHeader}>
-              {canReview ? <Text style={styles.meta}>Tap a line to draft a comment.</Text> : null}
+              {canMark && summaryFile ? (
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => toggleReviewed(openedDiffPath)}
+                  style={styles.button}
+                  testID="mobile-pr-mark-reviewed"
+                >
+                  <Text style={styles.buttonText}>
+                    {reviewed.has(openedDiffPath) ? "Mark unreviewed" : "Mark reviewed"}
+                  </Text>
+                </Pressable>
+              ) : null}
+              {canReview ? (
+                <View>
+                  <Text style={styles.meta} accessibilityLiveRegion="polite">
+                    {progress}
+                  </Text>
+                  <Text style={styles.meta}>Tap a line to draft a comment.</Text>
+                </View>
+              ) : null}
               {failedChecksButton}
             </View>
           ) : null}
@@ -1456,7 +1444,7 @@ export function PullRequestDetailScreen(props: {
               <TextInput
                 accessibilityLabel={MOBILE_COPY.pullRequestLineCommentPlaceholder}
                 multiline
-                onChangeText={setLineCommentDraft}
+                onChangeText={(body) => change({ editor: { ...editingLineTarget, body } })}
                 placeholder={MOBILE_COPY.pullRequestLineCommentPlaceholder}
                 placeholderTextColor={colors.textTertiary}
                 style={styles.textarea}
@@ -1499,10 +1487,7 @@ export function PullRequestDetailScreen(props: {
                 ) : null}
                 <Pressable
                   accessibilityRole="button"
-                  onPress={() => {
-                    setEditingLineTarget(undefined);
-                    setLineCommentDraft("");
-                  }}
+                  onPress={() => change({ editor: undefined })}
                   style={styles.button}
                   testID="mobile-pr-line-comment-cancel"
                 >
@@ -1514,7 +1499,8 @@ export function PullRequestDetailScreen(props: {
           <UnifiedDiff
             draftLineComments={currentHeadDraftLineComments}
             file={parsedFile}
-            key={openedDiffPath}
+            key={JSON.stringify([reviewedHead, openedDiffPath, width, fontScale])}
+            position={reviewDrafts.fileScroll(props.scope, reviewedHead, openedDiffPath)}
             onPressDraftComment={
               canReview && !editing && !actionBusy ? openDraftLineEditor : undefined
             }
@@ -1544,7 +1530,14 @@ export function PullRequestDetailScreen(props: {
   const candidateReviewers = (readContext?.candidateReviewers ?? []).filter(
     (login) => !requestedReviewerKeys.has(login.toLowerCase()),
   );
-  const openReviewThreads = (readContext?.reviewThreads ?? []).filter((entry) => !entry.resolved);
+  const openReviewThreads = (readContext?.reviewThreads ?? [])
+    .filter((entry) => !entry.resolved)
+    .map((thread) => ({ ...thread, reply: draft.replies.find((entry) => entry.id === thread.id) }));
+  const orphanReplies = canDiscuss
+    ? draft.replies.filter(
+        (reply) => reply.body.trim() && !openReviewThreads.some((thread) => thread.id === reply.id),
+      )
+    : [];
   const showLabelsSection =
     readContext !== undefined &&
     (readContext.labels.length > 0 || readContext.repositoryLabels.length > 0);
@@ -1561,8 +1554,14 @@ export function PullRequestDetailScreen(props: {
     draftLineComments.length > 0
       ? ["review-comment", "approve", "request-changes"]
       : ["approve", "request-changes"];
+  const staleNote = draft.note !== undefined && draft.note.headSha !== reviewedHead;
   const reviewBlocked =
-    !canReview || actionBusy || hasStaleDraftLineComments || pendingNewHeadSha !== undefined;
+    !canReview ||
+    actionBusy ||
+    staleNote ||
+    editingLineTarget !== undefined ||
+    hasStaleDraftLineComments ||
+    pendingNewHeadSha !== undefined;
   const confirmBlocked = reviewBlocked || reviewPreview?.headSha !== reviewedHead;
   const reviewNoteLabel =
     draftLineComments.length === 0
@@ -1586,14 +1585,30 @@ export function PullRequestDetailScreen(props: {
         : { ...target, kind, ...(comments.length === 0 ? {} : { comments }) },
       REVIEW_ACTIONS[kind].done,
       () => {
-        setReviewNote("");
-        setDraftLineComments([]);
+        const current = readDraft();
+        if (current?.headSha !== headSha) return;
+        change({
+          ...(current.note === draft.note ? { note: undefined } : {}),
+          ...(current.lines === draftLineComments ? { lines: [] } : {}),
+          reviewed: [],
+          hideReviewed: false,
+          scrolls: {},
+        });
+        void reviewDrafts.flush();
       },
     );
   };
   const reviewForm =
     canReview && tab === "conversation" ? (
       <View style={styles.formBox}>
+        {editingLineTarget ? (
+          <ListRow
+            label="Finish line comment"
+            detail={`${editingLineTarget.path}:${editingLineTarget.line}`}
+            onPress={() => setOpenedDiffPath(editingLineTarget.path)}
+            testID="mobile-pr-resume-line"
+          />
+        ) : null}
         {draftLineComments.length > 0 ? (
           <View style={{ gap: space.xs }} testID="mobile-pr-draft-comments">
             <View style={styles.actionBar}>
@@ -1603,7 +1618,7 @@ export function PullRequestDetailScreen(props: {
               <Pressable
                 accessibilityRole="button"
                 disabled={actionBusy}
-                onPress={() => setDraftLineComments([])}
+                onPress={() => change({ lines: [], editor: undefined })}
                 style={styles.button}
                 testID="mobile-pr-draft-comments-discard"
               >
@@ -1677,11 +1692,22 @@ export function PullRequestDetailScreen(props: {
             })}
           </View>
         ) : null}
+        {staleNote && draft.note ? (
+          <ListRow
+            label="Use note on this commit"
+            detail={`Written on ${draft.note.headSha.slice(0, 7)}. Check the changes before posting.`}
+            disabled={actionBusy}
+            onPress={() => change({ note: { headSha: reviewedHead, body: reviewNote } })}
+            testID="mobile-pr-keep-review-note"
+          />
+        ) : null}
         <TextInput
           accessibilityLabel={reviewNoteLabel}
           editable={!actionBusy}
           multiline
-          onChangeText={setReviewNote}
+          onChangeText={(body) =>
+            change({ note: body ? { headSha: reviewedHead, body } : undefined })
+          }
           placeholder={reviewNoteLabel}
           placeholderTextColor={colors.textTertiary}
           style={styles.textarea}
@@ -1748,6 +1774,8 @@ export function PullRequestDetailScreen(props: {
         />
       )}
       <ScrollView
+        key={tab}
+        {...(tab === "changes" || tab === "conversation" ? pageScroll : {})}
         automaticallyAdjustKeyboardInsets
         contentContainerStyle={styles.content}
         contentInsetAdjustmentBehavior="automatic"
@@ -2649,16 +2677,31 @@ export function PullRequestDetailScreen(props: {
               ) : observed === undefined || observed.files.length === 0 ? (
                 <ListNote last text={MOBILE_COPY.pullRequestNoFiles} tone={colors.textSecondary} />
               ) : (
-                observed.files.map((file, index) => (
-                  <ListRow
-                    key={file.path}
-                    label={file.path}
-                    last={index === observed.files.length - 1}
-                    onPress={() => setOpenedDiffPath(file.path)}
-                    testID={`mobile-pr-file-${index}`}
-                    value={diffstatText(file.additions, file.deletions)}
-                  />
-                ))
+                <>
+                  {canReview ? (
+                    <ListRow
+                      label={draft.hideReviewed ? "Show all files" : "Hide reviewed"}
+                      detail={progress}
+                      labelTone={colors.accent}
+                      accessory="none"
+                      onPress={() => change({ hideReviewed: !draft.hideReviewed })}
+                      last={visibleFiles.length === 0}
+                      testID="mobile-pr-hide-reviewed"
+                    />
+                  ) : null}
+                  {shownFiles.map((file, index) => (
+                    <ListRow
+                      key={file.path}
+                      label={file.path}
+                      accessory={reviewed.has(file.path) ? "check" : "chevron"}
+                      accessibilityLabel={`${file.path}, ${reviewed.has(file.path) ? "reviewed, " : ""}${diffstatText(file.additions, file.deletions)}`}
+                      last={index === shownFiles.length - 1}
+                      onPress={() => setOpenedDiffPath(file.path)}
+                      testID={`mobile-pr-file-${index}`}
+                      value={diffstatText(file.additions, file.deletions)}
+                    />
+                  ))}
+                </>
               )}
             </ListSection>
 
@@ -2766,12 +2809,34 @@ export function PullRequestDetailScreen(props: {
               )}
             </ListSection>
 
+            {orphanReplies.length ? (
+              <ListSection title="Unsent replies" testID="mobile-pr-unavailable-replies">
+                <ListNote
+                  text="These threads are no longer open here. You can copy or discard your replies."
+                  tone={colors.textSecondary}
+                />
+                {orphanReplies.map((reply) => (
+                  <View key={reply.id} style={styles.timelineItem}>
+                    <Text selectable style={styles.buttonText}>
+                      {reply.body}
+                    </Text>
+                    <Pressable
+                      accessibilityRole="button"
+                      onPress={() => setReply(reply.id, undefined)}
+                      style={styles.button}
+                    >
+                      <Text style={styles.buttonDangerText}>Discard reply</Text>
+                    </Pressable>
+                  </View>
+                ))}
+              </ListSection>
+            ) : null}
             {!hostStale && openReviewThreads.length > 0 ? (
               <ListSection
                 testID="mobile-pr-review-threads"
                 title={MOBILE_COPY.pullRequestOpenReviewThreads}
               >
-                {openReviewThreads.map((thread, index) => (
+                {openReviewThreads.map(({ reply, ...thread }, index) => (
                   <View key={thread.id} style={styles.timelineItem}>
                     <Text style={styles.meta}>
                       {[
@@ -2787,41 +2852,42 @@ export function PullRequestDetailScreen(props: {
                         {formatScreenshotSafeLabel(thread.excerpt)}
                       </Text>
                     ) : null}
-                    {replyThreadId === thread.id ? (
+                    {reply !== undefined ? (
                       <View style={{ gap: space.xs }}>
                         <TextInput
                           accessibilityLabel={MOBILE_COPY.pullRequestReplyPlaceholder}
                           multiline
-                          onChangeText={setReplyDraft}
+                          editable={canDiscuss && !actionBusy}
+                          onChangeText={(body) => setReply(thread.id, body)}
                           placeholder={MOBILE_COPY.pullRequestReplyPlaceholder}
                           placeholderTextColor={colors.textTertiary}
                           style={styles.textarea}
                           testID={`mobile-pr-reply-input-${index}`}
-                          value={replyDraft}
+                          value={reply.body}
                         />
                         <View style={styles.actionBar}>
                           <Pressable
                             accessibilityRole="button"
-                            disabled={actionBusy || replyDraft.trim().length === 0}
+                            disabled={!canDiscuss || actionBusy || reply.body.trim().length === 0}
                             onPress={() =>
                               void runAction(
                                 {
                                   kind: "reply",
                                   ...targetPayload,
                                   reviewThreadId: thread.id,
-                                  body: replyDraft.trim(),
+                                  body: reply.body.trim(),
                                 },
                                 "Posted your reply.",
                                 () => {
-                                  setReplyDraft("");
-                                  setReplyThreadId(undefined);
+                                  if (readDraft()?.replies.includes(reply))
+                                    setReply(thread.id, undefined);
                                 },
                               )
                             }
                             style={[
                               styles.button,
                               styles.buttonPrimary,
-                              actionBusy || replyDraft.trim().length === 0
+                              !canDiscuss || actionBusy || reply.body.trim().length === 0
                                 ? styles.buttonDisabled
                                 : null,
                             ]}
@@ -2834,10 +2900,7 @@ export function PullRequestDetailScreen(props: {
                           <Pressable
                             accessibilityRole="button"
                             disabled={actionBusy}
-                            onPress={() => {
-                              setReplyThreadId(undefined);
-                              setReplyDraft("");
-                            }}
+                            onPress={() => setReply(thread.id, undefined)}
                             style={styles.button}
                           >
                             <Text style={styles.buttonText}>
@@ -2850,11 +2913,8 @@ export function PullRequestDetailScreen(props: {
                       <View style={styles.actionBar}>
                         <Pressable
                           accessibilityRole="button"
-                          disabled={actionBusy}
-                          onPress={() => {
-                            setReplyThreadId(thread.id);
-                            setReplyDraft("");
-                          }}
+                          disabled={!canDiscuss || actionBusy}
+                          onPress={() => setReply(thread.id, "")}
                           style={styles.button}
                           testID={`mobile-pr-reply-open-${index}`}
                         >
@@ -2943,7 +3003,8 @@ export function PullRequestDetailScreen(props: {
                   <TextInput
                     accessibilityLabel={MOBILE_COPY.pullRequestCommentPlaceholder}
                     multiline
-                    onChangeText={setCommentDraft}
+                    editable={canDiscuss && !actionBusy}
+                    onChangeText={(comment) => change({ comment })}
                     placeholder={MOBILE_COPY.pullRequestCommentPlaceholder}
                     placeholderTextColor={colors.textTertiary}
                     style={styles.textarea}
@@ -2953,18 +3014,20 @@ export function PullRequestDetailScreen(props: {
                   <View style={styles.actionBar}>
                     <Pressable
                       accessibilityRole="button"
-                      disabled={actionBusy || commentDraft.trim().length === 0}
+                      disabled={!canDiscuss || actionBusy || commentDraft.trim().length === 0}
                       onPress={() =>
                         void runAction(
                           { kind: "comment", ...targetPayload, body: commentDraft.trim() },
                           "Posted your comment.",
-                          () => setCommentDraft(""),
+                          () => {
+                            if (readDraft()?.comment === commentDraft) change({ comment: "" });
+                          },
                         )
                       }
                       style={[
                         styles.button,
                         styles.buttonPrimary,
-                        actionBusy || commentDraft.trim().length === 0
+                        !canDiscuss || actionBusy || commentDraft.trim().length === 0
                           ? styles.buttonDisabled
                           : null,
                       ]}

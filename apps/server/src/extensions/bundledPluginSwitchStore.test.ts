@@ -13,6 +13,7 @@ import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
 import { rebuildProjection } from "../persistence/projection";
 import { createPhase1RuntimeRegistries } from "../persistence/runtimeRegistry";
 import { openSqlite } from "../persistence/sqlitePort";
+import { createStatementCounter } from "../scale/statementCounter.test-support";
 import { BundledPluginSwitchStore } from "./bundledPluginSwitchStore";
 import {
   ExtensionActivationService,
@@ -54,9 +55,10 @@ function host(installed: ExtensionSnapshot = emptySnapshot) {
     clock: () => now,
   });
   let counter = 0;
+  const statements = createStatementCounter();
   const switches = new BundledPluginSwitchStore({
     journal,
-    connection,
+    connection: statements.wrap(connection),
     uuid: () => `73000000-0000-4000-8000-${String(++counter).padStart(12, "0")}`,
     clock: () => now,
     actor: { kind: "local-user", actorId } as never,
@@ -82,7 +84,7 @@ function host(installed: ExtensionSnapshot = emptySnapshot) {
   });
   const journalCount = () =>
     (connection.prepare("SELECT count(*) AS n FROM event_journal").get() as { n: number }).n;
-  return { api, connection, journal, journalCount, lifecycleCalls, onStateChanged };
+  return { api, connection, journal, journalCount, lifecycleCalls, onStateChanged, statements };
 }
 
 function row(snapshot: ExtensionSnapshot, extensionId: string) {
@@ -143,6 +145,19 @@ describe("switches of the plugins built into Octant", () => {
     expect((await api.execute(switchGithub(true, 1))).kind).toBe("extension-state-updated");
     expect(isGithubIntegrationEffective(api.snapshot())).toBe(true);
     expect(row(api.snapshot(), githubId)?.stateVersion).toBe(2);
+  });
+
+  // Every list read takes the extension snapshot, so a lookup per bundled
+  // plugin added a statement to each of them whenever a plugin shipped.
+  it("reads every built-in plugin's switch in one statement, however many plugins ship", async () => {
+    const { api, statements } = host();
+    await api.execute(switchGithub(false, 0));
+    const { result, statements: count } = await statements.measure(async () => api.snapshot());
+    expect(count).toBe(1);
+    expect(row(result, githubId)?.activation.pluginDesired).toBe(false);
+    expect(row(result, githubId)?.stateVersion).toBe(1);
+    expect(row(result, zenId)?.activation.pluginDesired).toBe(true);
+    expect(row(result, zenId)?.stateVersion).toBe(0);
   });
 
   it("refuses a switch made against a version the person did not see, and records nothing", async () => {

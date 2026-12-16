@@ -92,7 +92,16 @@ Electron's own Node (`ELECTRON_RUN_AS_NODE=1`, `dist/main.mjs`) with
 `bun:sqlite`. Beside its event loop the host runs one store worker thread
 with a second connection to the same store, which keeps WAL checkpoints off
 the host thread (see [Persistence](journal-and-replay.md#persistence)).
-Windows runs no store worker.
+Windows runs no store worker. Every launcher starts the host with the
+`--use-system-ca` runtime flag: the packaged app starts Electron's Node with
+`--use-system-ca dist/main.mjs`, development runs `bun --use-system-ca
+src/main.ts`, and the `octant` CLI (`octant server run`, the per-user service
+and the Windows logon entry that call it) passes it before the installed
+artifact's `lib/server/main.mjs` or a checkout's `run --cwd apps/server
+src/main.ts`. So a self-managed GitLab behind a private certificate authority
+works when that authority is in the operating system's store. It is a runtime
+flag and not `NODE_USE_SYSTEM_CA`, which the `gh` and `glab` child processes
+would inherit.
 
 **The window's size.** On first launch, or when the saved window state is
 unreadable, Octant opens a resizable window filling the primary display's work
@@ -192,7 +201,9 @@ context-isolated window with no preload and no script, so it needs no renderer
 or host, loads nothing from the network, and refuses every navigation but its
 Quit link. SIGTERM, SIGINT, a logout or shutdown request, the Quit menu item,
 the Quit button and closing the window all end the app once with the cleanup
-already run; a quit requested during the release ends the app without showing
+already run (a person's quit after a failed start goes straight to that
+start's own quit, because the ordinary quit's already-quitting check dropped
+the Quit menu item without a word: packaged app, 2026-12-16); a quit requested during the release ends the app without showing
 the window; a quit requested while the app is still becoming ready creates no
 window, and a quit while it is still loading removes it at once (a graceful close of a
 window whose renderer is still starting held the quit until the close-grace deadline

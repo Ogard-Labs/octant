@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { MobileInboxRow } from "@octant/client-runtime";
 import {
+  activityBriefing,
   activityPullRequests,
   computerActivity,
   startReview,
@@ -33,6 +34,55 @@ const rows = [
   row("studio", "archived", { status: "archived" }),
 ];
 describe("activity across computers", () => {
+  it("compares the visit against current visible identities, even if the finished thread was read", () => {
+    const done = row("studio", "same", {});
+    const ask = row("studio", "same", { mode: "work", live: "needs-input" });
+    const other = row("mini", "same", { latestTurnFailed: true });
+    const { groups } = computerActivity([done, ask, other], hosts, "studio", now);
+    const briefing = activityBriefing(
+      groups,
+      [
+        { kind: "finished", row: { ...done, title: "Old name" } },
+        { kind: "decision", row: ask },
+        { kind: "failed", row: other },
+      ],
+      "visit",
+      now,
+    );
+    expect(briefing).toEqual({ asking: [ask], finished: [done], failed: [] });
+  });
+
+  it("uses local dates and each active thread's latest state for daily and weekly summaries", () => {
+    const clock = new Date(2026, 11, 16, 11);
+    const at = (day: number) => new Date(2026, 11, day).toISOString();
+    const ask = row("studio", "ask", { freshness: at(16), live: "needs-input", unread: true });
+    const failed = row("mini", "fail", { freshness: at(10), latestTurnFailed: true, unread: true });
+    const done = row("studio", "done", { freshness: at(15), unread: true });
+    const { groups } = computerActivity(
+      [
+        ask,
+        failed,
+        done,
+        row("mini", "old", { freshness: at(9), unread: true }),
+        row("mini", "future", { freshness: at(17), unread: true }),
+        row("mini", "unknown", { freshness: "", unread: true }),
+        row("mini", "running", { freshness: at(16), live: "working", unread: true }),
+      ],
+      hosts,
+      undefined,
+      clock,
+    );
+    expect(activityBriefing(groups, [], "today", clock)).toEqual({
+      asking: [ask],
+      finished: [],
+      failed: [],
+    });
+    expect(activityBriefing(groups, [], "week", clock)).toEqual({
+      asking: [ask],
+      finished: [done],
+      failed: [failed],
+    });
+  });
   it("counts each active thread once under its displayed state and keeps saved or sleeping rows out", () => {
     const all = computerActivity(rows, hosts, undefined, now);
     expect(all.counts).toEqual({ asking: 1, failed: 1, working: 1, finished: 1 });

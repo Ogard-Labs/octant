@@ -583,7 +583,10 @@ which capabilities stay in the host and which can move behind a seam in
 dedicated extraction work tracked in Linear.
 Forges plug in through one public forge adapter seam, routed by the
 request's forge host; GitHub is a host-private bridge over `gh` behind the same
-router.
+router. A bundled, switchable GitLab plugin signs in through the person's own
+`glab` login and reads repositories, the viewer and merge-request lists; it
+declares no write capability, so merge requests themselves stay inside the
+[Current Release Boundary](#current-release-boundary).
 
 [Plugin boundaries and remaining extraction](design/plugin-boundaries.md#plugin-boundaries-and-remaining-extraction).
 

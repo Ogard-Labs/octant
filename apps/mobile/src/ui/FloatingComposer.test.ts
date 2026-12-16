@@ -249,3 +249,231 @@ it("opens a changeable thread's model separately from its access level", async (
   expect(change).toHaveBeenCalledOnce();
   expect(access).not.toHaveBeenCalled();
 });
+
+vi.mock("./BottomSheet", () => ({
+  BottomSheet: (props: { readonly visible: boolean; readonly children: unknown }) =>
+    props.visible ? props.children : null,
+}));
+
+const click = async (id: string) =>
+  act(async () => host.querySelector<HTMLElement>(`[data-testid="${id}"]`)?.click());
+
+const inserts = {
+  pairingKey: "a",
+  demo: false,
+  transport: {
+    hostId: "a",
+    authenticatedFetch: async () => Response.json({ kind: "person-memory", untracedThreads: [] }),
+  },
+  rows: [],
+  snippets: ["once more"],
+  changeSnippet: vi.fn(),
+};
+
+it("replaces only the selected words with a snippet, leaves the caret after it and never sends", async () => {
+  const onChangeText = vi.fn();
+  const onSubmit = vi.fn();
+  const props = { inserts, onChangeText, onSubmit };
+  await draw({ ...props, value: "Check this now" });
+  const field = host.querySelector("textarea");
+  if (!field) throw new Error("Missing message field");
+  await act(async () => {
+    field.focus();
+    field.setSelectionRange(6, 10);
+    field.dispatchEvent(new Event("select", { bubbles: true }));
+    document.dispatchEvent(new Event("selectionchange"));
+  });
+  await click("mobile-composer-insert");
+  expect(host.textContent).toContain("once more");
+  await click("mobile-insert-snippet-0");
+  expect(onChangeText).toHaveBeenCalledWith("Check once more now");
+  await draw({ ...props, value: "Check once more now" });
+  expect(host.querySelector("textarea")).toBe(field);
+  expect([field.selectionStart, field.selectionEnd]).toEqual([15, 15]);
+  expect(typedClaimFor("test", field.value)).toEqual({});
+  expect(onSubmit).not.toHaveBeenCalled();
+});
+
+it("drops the open picker when the pairing changes and offers no inserts to a read-only composer", async () => {
+  await draw({ inserts });
+  await click("mobile-composer-insert");
+  expect(host.textContent).toContain("once more");
+  await draw({ inserts: { ...inserts, pairingKey: "new", snippets: [] } });
+  expect(all("mobile-insert-add")).toHaveLength(0);
+  expect(host.textContent).not.toContain("once more");
+  await draw({ inserts, editable: false });
+  expect(all("mobile-composer-insert")).toHaveLength(0);
+});
+
+it("checks Leave no trace again before saving and never offers snippets on a failed read", async () => {
+  const threadId = "68000000-0000-4000-8000-000000000001";
+  const changeSnippet = vi.fn();
+  const authenticatedFetch = vi
+    .fn()
+    .mockResolvedValueOnce(Response.json({ kind: "person-memory", untracedThreads: [] }))
+    .mockResolvedValueOnce(
+      Response.json({
+        kind: "person-memory",
+        untracedThreads: [{ mode: "work", threadId, markedAt: "2026-12-01T00:00:00.000Z" }],
+      }),
+    );
+  const source = {
+    ...inserts,
+    changeSnippet,
+    transport: { hostId: "a", authenticatedFetch },
+    thread: { id: `work:${threadId}`, page: undefined },
+  };
+  await draw({ inserts: source });
+  await click("mobile-composer-insert");
+  await click("mobile-insert-edit-0");
+  await click("mobile-snippet-save");
+  expect(host.textContent).toContain("Leave no trace thread");
+  expect(changeSnippet).not.toHaveBeenCalled();
+  expect(host.textContent).not.toContain("once more");
+  await draw({
+    inserts: {
+      ...source,
+      pairingKey: "b",
+      transport: { hostId: "b", authenticatedFetch: async () => new Response("", { status: 403 }) },
+    },
+  });
+  await click("mobile-composer-insert");
+  expect(host.textContent).toContain("Couldn’t check Leave no trace");
+  expect(host.textContent).not.toContain("once more");
+});
+
+it("edits and removes snippets without changing the open draft or submitting", async () => {
+  const onChangeText = vi.fn();
+  const onSubmit = vi.fn();
+  const changeSnippet = vi.fn();
+  await draw({ value: "Draft", inserts: { ...inserts, changeSnippet }, onChangeText, onSubmit });
+  await click("mobile-composer-insert");
+  await click("mobile-insert-add");
+  const editor = () => {
+    const field = host.querySelector<HTMLTextAreaElement>('[data-testid="mobile-insert-text"]');
+    if (!field) throw new Error("Missing snippet editor");
+    return field;
+  };
+  await act(async () => enterText(editor(), "Check tests"));
+  await click("mobile-snippet-save");
+  expect(changeSnippet).toHaveBeenCalledWith(undefined, "Check tests");
+  await click("mobile-insert-edit-0");
+  await act(async () => enterText(editor(), "Try again"));
+  await click("mobile-snippet-save");
+  expect(changeSnippet).toHaveBeenCalledWith("once more", "Try again");
+  await click("mobile-insert-edit-0");
+  await click("mobile-snippet-remove");
+  expect(changeSnippet).toHaveBeenCalledWith("once more", undefined);
+  expect(onChangeText).not.toHaveBeenCalled();
+  expect(onSubmit).not.toHaveBeenCalled();
+});
+
+it("inserts a picked file as a tracked mention and keeps a hardware Return from sending behind the picker", async () => {
+  const onChangeText = vi.fn();
+  const onChooseFileMention = vi.fn();
+  const onSubmit = vi.fn();
+  const scope = {
+    mode: "work" as const,
+    threadId: "55555555-5555-4555-8555-555555555555",
+    projectId: "66666666-6666-4666-8666-666666666666",
+  };
+  const transport = {
+    hostId: "a",
+    authenticatedFetch: async ({ path }: { readonly path: string }) =>
+      path === "/api/person-memory"
+        ? Response.json({ kind: "person-memory", untracedThreads: [] })
+        : Response.json({
+            status: "listed",
+            listing: {
+              kind: "work-file-listing",
+              threadId: scope.threadId,
+              projectId: scope.projectId,
+              entries: [{ kind: "file", path: "plan.md", byteLength: 20, origin: "untouched" }],
+              truncated: false,
+              observedAt: "2026-11-29T10:00:00.000Z",
+            },
+          }),
+  };
+  await draw({
+    value: "Check",
+    inserts: { ...inserts, transport },
+    fileMentionScope: scope,
+    onChangeText,
+    onChooseFileMention,
+    onSubmit,
+  });
+  await click("mobile-composer-insert");
+  await click("mobile-insert-file");
+  await act(async () => {
+    host
+      .querySelector("textarea")
+      ?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    await new Promise((resolve) => setTimeout(resolve, 220));
+  });
+  await click("mobile-insert-result-0");
+  expect(onChangeText).toHaveBeenCalledWith("Check @plan.md ");
+  expect(onChooseFileMention).toHaveBeenCalledWith("plan.md");
+  expect(onSubmit).not.toHaveBeenCalled();
+});
+
+it("inserts thread links and enterprise pull request URLs into a new draft without submitting", async () => {
+  const onChangeText = vi.fn();
+  const onSubmit = vi.fn();
+  const row = {
+    hostId: "a",
+    mode: "work" as const,
+    threadId: "roadmap",
+    title: "Roadmap",
+    status: "idle",
+    freshness: "",
+  };
+  const project = {
+    projectId: "20000000-0000-4000-8000-000000000002",
+    projectName: "Octant",
+    repositoryOwner: "team",
+    repositoryName: "octant",
+  };
+  const transport = {
+    hostId: "a",
+    authenticatedFetch: async ({ path }: { readonly path: string }) =>
+      path === "/api/person-memory"
+        ? Response.json({ kind: "person-memory", untracedThreads: [] })
+        : Response.json({
+            version: 1,
+            query: { version: 1 },
+            projects: [{ ...project, kind: "connected", host: "forge.example.com" }],
+            rows: [
+              {
+                ...project,
+                number: 12,
+                title: "Fix search",
+                draft: false,
+                state: "open",
+                mergeability: "mergeable",
+                author: "dev",
+                baseBranch: "main",
+                headBranch: "fix/search",
+                updatedAt: "2026-11-20T09:00:00Z",
+                checks: "failing",
+                review: "approved",
+                linkedThreads: [],
+              },
+            ],
+            repositoriesTruncated: false,
+            pullRequestsTruncated: false,
+            freshness: { status: "fresh" },
+            generatedAt: "2026-11-20T09:01:00.000Z",
+          }),
+  };
+  await draw({ inserts: { ...inserts, transport, rows: [row] }, onChangeText, onSubmit });
+  await click("mobile-composer-insert");
+  expect(all("mobile-insert-file")).toHaveLength(0);
+  await click("mobile-insert-thread");
+  await click("mobile-insert-result-0");
+  expect(onChangeText).toHaveBeenCalledWith("octant://hosts/a/threads/work/roadmap");
+  await click("mobile-composer-insert");
+  await click("mobile-insert-pr");
+  await click("mobile-insert-result-0");
+  expect(onChangeText).toHaveBeenLastCalledWith("https://forge.example.com/team/octant/pull/12");
+  expect(onSubmit).not.toHaveBeenCalled();
+});

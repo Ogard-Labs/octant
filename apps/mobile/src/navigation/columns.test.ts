@@ -6,6 +6,7 @@ import {
   columnsChange,
   inspectorColumnWidth,
   listColumnWidth,
+  sidebarLayout,
   showsColumns,
   showsInspectorColumn,
   sidebarOverlaysStage,
@@ -26,6 +27,24 @@ describe("list, thread, and inspector columns", () => {
     expect(listColumnWidth(669)).toBe(300);
     expect(listColumnWidth(951)).toBe(304);
     expect(listColumnWidth(1366)).toBe(380);
+  });
+
+  it("fits a remembered width around the rail, cutout and inspector without taking room from a reply", () => {
+    expect(sidebarLayout(951, 72, 470)).toMatchObject({ width: 470, overlays: false });
+    expect(sidebarLayout(744, 72, 470)).toMatchObject({ width: 312, overlays: false });
+    expect(sidebarLayout(951, 72 + 59, 470).width).toBe(460);
+    expect(sidebarLayout(1180, 72 + inspectorColumnWidth(1180), 470).width).toBe(394);
+    expect(sidebarLayout(951, 72, 0).width).toBe(300);
+    expect(sidebarLayout(951, 72, NaN).width).toBe(304);
+    expect(sidebarLayout(1366, 72, 9999).width).toBe(480);
+  });
+
+  it("leaves a tappable strip to dismiss an overlay on either small Duo layout", () => {
+    for (const width of [640, 669]) {
+      const sidebar = sidebarLayout(width, 72 + 59, 480);
+      expect(sidebar.overlays).toBe(true);
+      expect(width - 72 - 59 - sidebar.width).toBeGreaterThanOrEqual(48);
+    }
   });
 
   it("keeps the list beside the stage wherever a phone's width is left for the stage", () => {

@@ -2218,14 +2218,23 @@ describe("ProjectSidebarSection code project views", () => {
     });
   });
 
-  function sharedViewSection(name: string, save: SharedProjectViews["save"]) {
+  function sharedViewSection(
+    name: string | undefined,
+    save: SharedProjectViews["save"],
+    presentation: "inline" | "dropdown" = "inline",
+  ) {
     const hidden = { projects: [], activity: [] };
-    const view = {
-      id: "7b15e44c-8111-4311-8811-111111111111",
-      name,
-      mode: "code" as const,
-      projectIds: [String(codeProjectA.id)],
-    };
+    const filters =
+      name === undefined
+        ? []
+        : [
+            {
+              id: "7b15e44c-8111-4311-8811-111111111111",
+              name,
+              mode: "code" as const,
+              projectIds: [String(codeProjectA.id)],
+            },
+          ];
     return (
       <ProjectSidebarSection
         archivedProjects={[]}
@@ -2236,9 +2245,9 @@ describe("ProjectSidebarSection code project views", () => {
         onReorder={vi.fn()}
         onRestore={vi.fn()}
         projectViewsEnabled
-        projectViewSwitcherPresentation="inline"
+        projectViewSwitcherPresentation={presentation}
         projects={[codeProjectA]}
-        sharedViews={{ views: { filters: [view], hidden }, save }}
+        sharedViews={{ views: { filters, hidden }, save }}
       />
     );
   }
@@ -2265,9 +2274,69 @@ describe("ProjectSidebarSection code project views", () => {
       expect(screen.getByRole("alert")).toHaveTextContent("Another device");
       expect(remove).toBeDisabled();
       expect(focused === "Delete shared view" ? cancel : close).toHaveFocus();
+      await user.keyboard("{Escape}");
+      await waitFor(() => expect(cancel).not.toBeInTheDocument());
+      expect(screen.getByRole("button", { name: "Changed on phone" })).toHaveFocus();
       expect(save).not.toHaveBeenCalled();
     },
   );
+
+  it("returns to the view selector in time for Tab while the confirmation is closing", async () => {
+    const user = userEvent.setup();
+    window.localStorage.clear();
+    chooseProjectTree();
+    const save = vi.fn(async () => true);
+    render(sharedViewSection("Focus", save, "dropdown"));
+    const selector = screen.getByRole("button", { name: "Project view" });
+    const filters = screen.getByRole("button", { name: "Project view filters" });
+    await user.click(selector);
+    await user.click(await screen.findByRole("menuitemradio", { name: "Focus" }));
+    await waitFor(() => expect(selector).toHaveTextContent("Focus"));
+
+    selector.focus();
+    await user.keyboard("{ArrowUp}");
+    await waitFor(() =>
+      expect(screen.getByRole("menuitem", { name: "Delete view" })).toHaveFocus(),
+    );
+    const menu = screen.getByRole("menu");
+    const menuExit = Promise.withResolvers<void>();
+    Object.defineProperty(menu, "getAnimations", { value: () => [{ finished: menuExit.promise }] });
+    await user.keyboard("{Enter}");
+    const dialog = await screen.findByRole("dialog", { name: "Delete shared view?" });
+    await waitFor(() => expect(screen.getByRole("button", { name: "Cancel" })).toHaveFocus());
+    await act(async () => menuExit.resolve());
+    await waitFor(() => expect(menu).not.toBeInTheDocument());
+
+    const exit = Promise.withResolvers<void>();
+    Object.defineProperty(dialog, "getAnimations", { value: () => [{ finished: exit.promise }] });
+    await user.keyboard("{Escape}");
+    expect(dialog).toHaveAttribute("inert");
+    expect(selector).toHaveFocus();
+    await user.tab();
+    expect(filters).toHaveFocus();
+    await act(async () => exit.resolve());
+    await waitFor(() => expect(dialog).not.toBeInTheDocument());
+    expect(filters).toHaveFocus();
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it("returns to filters on Escape when another device removes the last view", async () => {
+    const user = userEvent.setup();
+    window.localStorage.clear();
+    chooseProjectTree();
+    const save = vi.fn(async () => true);
+    const { rerender } = render(sharedViewSection("Focus", save));
+    fireEvent.contextMenu(screen.getByRole("button", { name: "Focus" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Delete view" }));
+    const cancel = await screen.findByRole("button", { name: "Cancel" });
+    await waitFor(() => expect(cancel).toHaveFocus());
+    rerender(sharedViewSection(undefined, save));
+    expect(screen.getByRole("button", { name: "Delete shared view" })).toBeDisabled();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(cancel).not.toBeInTheDocument());
+    expect(screen.getByRole("button", { name: "Project view filters" })).toHaveFocus();
+    expect(save).not.toHaveBeenCalled();
+  });
 
   it("keeps a refused deletion open for retry and starts confirmation on Cancel", async () => {
     const user = userEvent.setup();

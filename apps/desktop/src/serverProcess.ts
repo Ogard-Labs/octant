@@ -178,7 +178,11 @@ export function serverSpawnSpec(options: ServerSpawnSpecOptions) {
   const packagedPath = resolvePackagedServerPath(options.env.PATH);
   return {
     command: options.execPath,
-    args: [`${options.root}/apps/server/dist/main.mjs`],
+    // Trust the system certificate store, so a GitLab behind a private
+    // certificate authority the person trusts is reachable. A runtime flag,
+    // not NODE_USE_SYSTEM_CA: provider and tool processes inherit the
+    // server's environment but never its flags.
+    args: ["--use-system-ca", `${options.root}/apps/server/dist/main.mjs`],
     env: {
       ...env,
       ...(packagedPath === undefined ? {} : { PATH: packagedPath }),

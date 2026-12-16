@@ -1,7 +1,9 @@
 import type { ReactNode } from "react";
-import type { MobilePlaceId } from "./places";
+import type { Destination, MobilePlaceId } from "./places";
 
 export interface PlaceTabsProps {
+  readonly phone?: ReadonlyArray<Destination> | undefined;
+  readonly onMore?: () => void;
   readonly active: MobilePlaceId;
   /** True while a thread's composer has the corner a drawn New would cover. */
   readonly newHidden: boolean;

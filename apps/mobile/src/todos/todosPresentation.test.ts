@@ -9,6 +9,7 @@ import {
   mobileTodoSections,
   mobileTodoStartDraft,
   mobileTodoViewForRead,
+  projectTodos,
 } from "./todosPresentation";
 
 const AT = "2026-11-14T10:00:00.000Z";
@@ -36,6 +37,33 @@ function todos(...rows: ReadonlyArray<Record<string, unknown>>) {
 }
 
 describe("the phone's to-do list", () => {
+  it("finds open items through a Project or its visible threads across computers without mixing ids", () => {
+    const hostId = "22222222-2222-4222-8222-222222222222";
+    const project = { hostId, projectId: "00000000-0000-4000-8000-0000000000a1", name: "App" };
+    const thread = {
+      hostId,
+      threadId: "00000000-0000-4000-8000-0000000000b1",
+      mode: "work",
+      status: "active",
+      title: "A thread",
+      freshness: "",
+      projectId: project.projectId,
+    } as const;
+    const link = { hostId, threadId: thread.threadId, mode: thread.mode };
+    const items = todos(
+      { title: "Tagged", projects: [project] },
+      { title: "Started", threads: [link] },
+      { title: "Both", projects: [project], threads: [link] },
+      { title: "Elsewhere", projects: [{ ...project, hostId: HOST }] },
+      { title: "Wrong mode", threads: [{ ...link, mode: "code" }] },
+      { title: "Done", state: "done", projects: [project] },
+      { title: "Other computer", threads: [{ ...link, hostId: HOST }] },
+    );
+    const result = projectTodos(items, [project], [thread]);
+    expect(result.map(({ todo }) => todo.title)).toEqual(["Tagged", "Started", "Both"]);
+    expect(result.map(({ row }) => row)).toEqual([undefined, thread, thread]);
+    expect(projectTodos(items, [], [])).toEqual([]);
+  });
   it("keeps an empty local list distinct from a refused read", () => {
     const empty = decodeTodoListView({ kind: "todo-list", hostId: HOST, todos: [] });
     expect(mobileTodoViewForRead({ status: "loaded", view: empty })).toEqual(empty);

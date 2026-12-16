@@ -2,6 +2,7 @@ import type { MobileThreadDetail } from "@octant/contracts";
 import type { MobileInboxRow } from "@octant/client-runtime";
 import { mobileThreadShelf } from "./threadArrangement";
 import { threadRowState } from "./threadRowState";
+import type { RecapItem } from "./useAwayRecap";
 
 export const activityStates = ["asking", "failed", "working", "finished"] as const;
 export type ActivityState = (typeof activityStates)[number];
@@ -74,9 +75,45 @@ export function computerActivity(
   return { counts, groups, byHost };
 }
 
+export type ActivityGroups = ReturnType<typeof computerActivity>["groups"];
+export type BriefingPeriod = "visit" | "today" | "week";
+
+/** The visit uses journal positions. Calendar views know only the latest update
+ * of each active thread, never how many turns it ran during that period. */
+export function activityBriefing(
+  groups: ActivityGroups,
+  recap: ReadonlyArray<RecapItem>,
+  period: BriefingPeriod,
+  now: Date,
+) {
+  const results: Record<"asking" | "finished" | "failed", MobileInboxRow[]> = {
+    asking: [],
+    finished: [],
+    failed: [],
+  };
+  const returned = new Map(recap.map(({ row, kind }) => [reviewKey(row), kind]));
+  const start = new Date(now);
+  start.setHours(0, 0, 0, 0);
+  if (period === "week") start.setDate(start.getDate() - 6);
+  for (const { id, rows } of groups) {
+    for (const row of rows) {
+      const kind = returned.get(reviewKey(row));
+      if (period === "visit") {
+        if (kind) results[kind === "decision" ? "asking" : kind].push(row);
+      } else {
+        const updated = Date.parse(row.freshness);
+        if (!(updated >= start.getTime() && updated <= now.getTime())) continue;
+        if (id === "asking" || id === "failed" || id === "finished") results[id].push(row);
+        else if (kind === "finished") results.finished.push(row);
+      }
+    }
+  }
+  return results;
+}
+
 /** Without full repository identity, link back to the thread rather than guessing by number. */
 export function activityPullRequests(
-  groups: ReturnType<typeof computerActivity>["groups"],
+  groups: ActivityGroups,
   hidden: ReadonlyMap<string, ReadonlyArray<MobileThreadDetail>>,
 ) {
   const seen = new Set<string>();
@@ -102,6 +139,8 @@ export function activityPullRequests(
     }),
   );
 }
+
+export type ActivityPull = ReturnType<typeof activityPullRequests>[number];
 
 export interface DecisionReview {
   readonly items: ReadonlyArray<Pick<MobileInboxRow, "hostId" | "mode" | "threadId">>;

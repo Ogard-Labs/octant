@@ -203,6 +203,7 @@ import {
   type KeyboardEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
+  type RefObject,
 } from "react";
 import { createPortal } from "react-dom";
 
@@ -516,9 +517,15 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
       ? readProjectViewPreferences(props.projectViewsMode ?? "code")
       : undefined,
   );
+  const projectViewFiltersRef = useRef<HTMLButtonElement>(null);
   const [projectViewEditor, setProjectViewEditor] = useState<
     | { readonly mode: "create" }
-    | { readonly mode: "edit" | "delete"; readonly view: CodeProjectView }
+    | { readonly mode: "edit"; readonly view: CodeProjectView }
+    | {
+        readonly mode: "delete";
+        readonly view: CodeProjectView;
+        readonly restoreFocus: RefObject<HTMLButtonElement | null>;
+      }
     | undefined
   >();
   const activityMode = props.activityMode ?? "chat";
@@ -903,6 +910,7 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
   }
   const projectViewFilterMenu = projectViewsAvailable ? (
     <ProjectViewFilterMenu
+      triggerRef={projectViewFiltersRef}
       coordinatorFilter={props.coordinatorFilter}
       environmentOptions={props.projectViewEnvironmentOptions ?? [{ id: "local", name: "Local" }]}
       filters={currentFilters ?? normalizeProjectViewFilters(undefined)}
@@ -1160,13 +1168,24 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
   const listTools = hasCustomProjectViews ? (
     <div className="project-nav__toolbar">
       <CodeProjectViewSwitcher
+        filtersRef={projectViewFiltersRef}
         coordinatorFilter={props.coordinatorFilter}
         onCreate={() => setProjectViewEditor({ mode: "create" })}
-        onDelete={(viewId) => {
+        onDelete={(viewId, trigger) => {
           const view = projectViewState.views.find((v) => v.id === viewId);
-          if (view?.id.startsWith(SHARED_VIEW_PREFIX))
-            setProjectViewEditor({ mode: "delete", view });
-          else persistProjectViewState(deleteCodeProjectView(projectViewState, viewId));
+          if (view?.id.startsWith(SHARED_VIEW_PREFIX)) {
+            setProjectViewEditor({
+              mode: "delete",
+              view,
+              // The menu item goes away as the dialog opens. Another device
+              // can also remove its trigger and move Filters to the heading.
+              restoreFocus: {
+                get current() {
+                  return trigger.current ?? projectViewFiltersRef.current;
+                },
+              },
+            });
+          } else persistProjectViewState(deleteCodeProjectView(projectViewState, viewId));
         }}
         onEdit={(viewId) => {
           const view = projectViewState.views.find((v) => v.id === viewId);
@@ -1263,6 +1282,9 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
                     <Suspense fallback={null}>
                       <CodeProjectViewEditorDialog
                         mode={projectViewEditor.mode}
+                        {...(projectViewEditor.mode === "delete"
+                          ? { restoreFocus: projectViewEditor.restoreFocus }
+                          : {})}
                         scope={props.projectViewsMode ?? "code"}
                         glyph={CodeProjectViewGlyph}
                         sharedViews={props.sharedViews}
@@ -2569,9 +2591,12 @@ const ActivityThreadButton = memo(function ActivityThreadButton(props: {
   );
 });
 
+type DeleteProjectView = (viewId: string, trigger: RefObject<HTMLButtonElement | null>) => void;
+
 function CodeProjectViewSwitcher(props: {
+  readonly filtersRef: RefObject<HTMLButtonElement | null>;
   readonly onCreate: () => void;
-  readonly onDelete: (viewId: string) => void;
+  readonly onDelete: DeleteProjectView;
   readonly onEdit: (viewId: string) => void;
   readonly onSelect: (viewId: string) => void;
   readonly filters: ProjectViewFilters;
@@ -2590,6 +2615,7 @@ function CodeProjectViewSwitcher(props: {
   readonly rangeOpen: boolean;
   readonly onRangeOpenChange: (open: boolean) => void;
 }) {
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const allProjectsView = {
     id: ALL_CODE_PROJECTS_VIEW_ID,
     name: ALL_CODE_PROJECTS_VIEW_NAME,
@@ -2632,7 +2658,7 @@ function CodeProjectViewSwitcher(props: {
   ];
   const onContextValue = (view: Pick<CodeProjectView, "id" | "name">, value: string): void => {
     if (value === "edit") props.onEdit(view.id);
-    if (value === "delete") props.onDelete(view.id);
+    if (value === "delete") props.onDelete(view.id, triggerRef);
   };
   return (
     <div className="code-project-views">
@@ -2675,7 +2701,7 @@ function CodeProjectViewSwitcher(props: {
                       {
                         destructive: true,
                         label: "Delete view",
-                        onSelect: () => props.onDelete(active.id),
+                        onSelect: () => props.onDelete(active.id, triggerRef),
                       },
                     ]),
               ]}
@@ -2697,12 +2723,14 @@ function CodeProjectViewSwitcher(props: {
                 </span>
               }
               triggerLabel="Project view"
+              triggerRef={triggerRef}
               value={props.state.activeViewId}
             />
           </OctantContextMenu>
         </div>
       )}
       <ProjectViewFilterMenu
+        triggerRef={props.filtersRef}
         coordinatorFilter={props.coordinatorFilter}
         environmentOptions={props.environmentOptions}
         filters={props.filters}
@@ -2734,13 +2762,14 @@ function CodeProjectViewSwitcher(props: {
  * there when someone asks.
  */
 function CodeProjectViewChip(props: {
-  readonly onDelete: (viewId: string) => void;
+  readonly onDelete: DeleteProjectView;
   readonly onEdit: (viewId: string) => void;
   readonly onSelect: (viewId: string) => void;
   readonly projectCount: number;
   readonly selected: boolean;
   readonly view: Pick<CodeProjectView, "id" | "name" | "icon" | "color">;
 }) {
+  const triggerRef = useRef<HTMLButtonElement>(null);
   return (
     <OctantContextMenu
       items={[
@@ -2758,10 +2787,11 @@ function CodeProjectViewChip(props: {
       ]}
       onValueChange={(value) => {
         if (value === "edit") props.onEdit(props.view.id);
-        if (value === "delete") props.onDelete(props.view.id);
+        if (value === "delete") props.onDelete(props.view.id, triggerRef);
       }}
     >
       <OctantButton
+        ref={triggerRef}
         aria-label={props.view.name}
         aria-pressed={props.selected}
         className="code-project-views__inline-button"
@@ -2780,6 +2810,7 @@ function CodeProjectViewChip(props: {
 }
 
 function ProjectViewFilterMenu(props: {
+  readonly triggerRef: RefObject<HTMLButtonElement | null>;
   readonly environmentOptions: ReadonlyArray<ProjectViewEnvironment>;
   readonly filters: ProjectViewFilters;
   readonly onChange: (filters: ProjectViewFilters) => void;
@@ -2800,7 +2831,7 @@ function ProjectViewFilterMenu(props: {
   // and a dialog open in local state closed under the person.
   const rangeOpen = props.rangeOpen;
   const setRangeOpen = props.onRangeOpenChange;
-  const triggerRef = useRef<HTMLButtonElement>(null);
+  const triggerRef = props.triggerRef;
   // The items load when the menu first opens and stay drawn after.
   const [wanted, setWanted] = useState(false);
   const options = useMemo(() => {

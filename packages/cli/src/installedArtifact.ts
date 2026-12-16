@@ -49,7 +49,9 @@ export function installedArtifactServerStartCommand(
   const artifactVersion = readInstalledArtifactVersion(artifactRoot);
   return {
     command: runtimeExecutable,
-    args: [join(artifactRoot, "lib", "server", "main.mjs")],
+    // A runtime flag, not NODE_USE_SYSTEM_CA, so `gh`, `glab` and provider
+    // children do not inherit it: the host trusts the system certificate store.
+    args: ["--use-system-ca", join(artifactRoot, "lib", "server", "main.mjs")],
     env: {
       OCTANT_ARTIFACT_ROOT: artifactRoot,
       OCTANT_ARTIFACT_VERSION: artifactVersion ?? "",

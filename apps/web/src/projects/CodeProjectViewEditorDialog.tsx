@@ -63,6 +63,7 @@ export default function CodeProjectViewEditorDialog(props: {
   readonly onClose: () => void;
   readonly onSave: (input?: CodeProjectViewInput) => void;
   readonly projects: ReadonlyArray<ProjectSummary>;
+  readonly restoreFocus?: React.RefObject<HTMLButtonElement | null>;
   readonly view?: CodeProjectView;
 }) {
   const titleId = useId();
@@ -236,6 +237,7 @@ export default function CodeProjectViewEditorDialog(props: {
       }}
       open
       popupId="code-project-view-dialog"
+      {...(props.restoreFocus === undefined ? {} : { restoreFocus: props.restoreFocus })}
     >
       <div className="project-dialog__header">
         <div>

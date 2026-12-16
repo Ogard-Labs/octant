@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { ForgeHost } from "@octant/plugin-api/forge";
-import { createForgeHostPort } from "./forgeHostPort";
+import { INTEGRATION_CREDENTIAL_REF_HEADER } from "@octant/plugin-api/integration";
+import { createForgeHostPort, type ForgeRequestCredential } from "./forgeHostPort";
 
 const host = "gitlab.example" as ForgeHost;
 
@@ -73,5 +74,207 @@ describe("forge host port", () => {
       leaving.port.fetch(new Request("https://gitlab.example/api/v4/x")),
     ).rejects.toThrow(/refused/);
     expect(away).toHaveBeenCalledOnce();
+  });
+
+  it("follows a 307 that repeats a POST with its body on the same origin", async () => {
+    const answers = [redirect("/api/v4/moved", 307), new Response("done")];
+    const bodies: string[] = [];
+    const fetch = vi.fn(async (request: Request) => {
+      bodies.push(await request.text());
+      return answers.shift() ?? new Response("extra");
+    });
+    const { port } = createForgeHostPort({ host, effective: () => true, fetch });
+    const response = await port.fetch(
+      new Request("https://gitlab.example/api/v4/start", { method: "POST", body: '{"a":1}' }),
+    );
+    await expect(response.text()).resolves.toBe("done");
+    expect(fetch.mock.calls.map(([request]) => request.method)).toEqual(["POST", "POST"]);
+    expect(bodies).toEqual(['{"a":1}', '{"a":1}']);
+  });
+});
+
+const TOKEN = `glpat-${"Zq9Xw8Vt".repeat(4)}`;
+const RENEWED = `glpat-${"Rn7Yu6Ts".repeat(4)}`;
+
+function credential(
+  options: { readonly origin?: string; readonly prefix?: string; readonly renewed?: boolean } = {},
+): ForgeRequestCredential & { readonly renewals: () => number; readonly released: () => boolean } {
+  let token = TOKEN;
+  let renewals = 0;
+  let released = false;
+  return {
+    origin: options.origin ?? "https://gitlab.example",
+    prefix: options.prefix ?? "",
+    apiPaths: ["/api/v4/", "/api/graphql"],
+    authorization: () => `Bearer ${token}`,
+    renew: async () => {
+      renewals += 1;
+      if (options.renewed === false) return false;
+      token = RENEWED;
+      return true;
+    },
+    release: () => {
+      released = true;
+    },
+    renewals: () => renewals,
+    released: () => released,
+  };
+}
+
+function signedIn(
+  port: { readonly signIn?: string },
+  url: string,
+  init: RequestInit = {},
+): Request {
+  const headers = new Headers(init.headers);
+  if (port.signIn !== undefined) headers.set(INTEGRATION_CREDENTIAL_REF_HEADER, port.signIn);
+  return new Request(url, { ...init, headers });
+}
+
+describe("forge host port with a host-attached sign-in", () => {
+  it("a GitLab request carries the host's login, which the adapter never sees", async () => {
+    const seen: Request[] = [];
+    const fetch = vi.fn(async (request: Request) => {
+      seen.push(request);
+      return new Response("{}");
+    });
+    const held = credential();
+    const { port, settle } = createForgeHostPort({
+      host,
+      effective: () => true,
+      fetch,
+      credential: held,
+    });
+    expect(port.signIn).toEqual(expect.any(String));
+    expect(JSON.stringify(port)).not.toContain(TOKEN);
+    expect(port.signIn).not.toContain(TOKEN);
+    await port.fetch(signedIn(port, "https://gitlab.example/api/v4/user"));
+    expect(seen[0]?.headers.get("authorization")).toBe(`Bearer ${TOKEN}`);
+    expect(seen[0]?.headers.has(INTEGRATION_CREDENTIAL_REF_HEADER)).toBe(false);
+    // A request without the reference goes out without the login.
+    await port.fetch(new Request("https://gitlab.example/api/v4/version"));
+    expect(seen[1]?.headers.has("authorization")).toBe(false);
+    settle();
+    expect(held.released()).toBe(true);
+  });
+
+  it("the adapter's fetch refuses any host but the request's forge host", async () => {
+    const fetch = vi.fn(async (_request: Request) => new Response("{}"));
+    const { port } = createForgeHostPort({
+      host,
+      effective: () => true,
+      fetch,
+      credential: credential(),
+    });
+    for (const url of [
+      "https://elsewhere.example/api/v4/user",
+      "https://gitlab.example.evil.example/api/v4/user",
+      "https://gitlab.example:8443/api/v4/user",
+      "https://gitlab.example/users/sign_in",
+      "https://gitlab.example/api/v4",
+      "https://gitlab.example/api/graphql/extra",
+    ]) {
+      await expect(port.fetch(signedIn(port, url)), url).rejects.toThrow(/refused/);
+    }
+    for (const header of [
+      "authorization",
+      "private-token",
+      "job-token",
+      "cookie",
+      "host",
+      "forwarded",
+      "x-forwarded-host",
+      "proxy-authorization",
+    ]) {
+      await expect(
+        port.fetch(
+          new Request("https://gitlab.example/api/v4/user", { headers: { [header]: "x" } }),
+        ),
+        header,
+      ).rejects.toThrow(/refused/);
+    }
+    await expect(
+      port.fetch(
+        new Request("https://gitlab.example/api/v4/user", {
+          headers: { [INTEGRATION_CREDENTIAL_REF_HEADER]: "someone-elses" },
+        }),
+      ),
+    ).rejects.toThrow(/refused/);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("maps the request onto the address glab names, a subfolder included", async () => {
+    const fetch = vi.fn(async (_request: Request) => new Response("{}"));
+    const { port } = createForgeHostPort({
+      host,
+      effective: () => true,
+      fetch,
+      credential: credential({ prefix: "/gitlab" }),
+    });
+    await port.fetch(signedIn(port, "https://gitlab.example/api/v4/projects?search=a"));
+    expect(fetch.mock.calls[0]?.[0].url).toBe(
+      "https://gitlab.example/gitlab/api/v4/projects?search=a",
+    );
+    // A same-origin redirect out of the subfolder is refused, even onto another API path.
+    const away = vi.fn(async (_request: Request) => redirect("/public/api/v4/user"));
+    const subfolder = createForgeHostPort({
+      host,
+      effective: () => true,
+      fetch: away,
+      credential: credential({ prefix: "/gitlab" }),
+    });
+    await expect(
+      subfolder.port.fetch(signedIn(subfolder.port, "https://gitlab.example/api/v4/user")),
+    ).rejects.toThrow(/refused/);
+    expect(away).toHaveBeenCalledOnce();
+  });
+
+  it("a redirect to another host is refused without sending the credential", async () => {
+    const away = vi.fn(async (_request: Request) =>
+      redirect("https://elsewhere.example/api/v4/user"),
+    );
+    const { port } = createForgeHostPort({
+      host,
+      effective: () => true,
+      fetch: away,
+      credential: credential(),
+    });
+    await expect(port.fetch(signedIn(port, "https://gitlab.example/api/v4/user"))).rejects.toThrow(
+      /refused/,
+    );
+    expect(away).toHaveBeenCalledOnce();
+    expect(
+      away.mock.calls.every(([request]) => new URL(request.url).host === "gitlab.example"),
+    ).toBe(true);
+
+    const outside = vi.fn(async (_request: Request) => redirect("/users/sign_in"));
+    const leaving = createForgeHostPort({
+      host,
+      effective: () => true,
+      fetch: outside,
+      credential: credential(),
+    });
+    await expect(
+      leaving.port.fetch(signedIn(leaving.port, "https://gitlab.example/api/v4/user")),
+    ).rejects.toThrow(/refused/);
+    expect(outside).toHaveBeenCalledOnce();
+  });
+
+  it("reads the login again once on a 401 and retries that call once", async () => {
+    const answers = [new Response(null, { status: 401 }), new Response("{}")];
+    const seen: string[] = [];
+    const fetch = vi.fn(async (request: Request) => {
+      seen.push(request.headers.get("authorization") ?? "");
+      return answers.shift() ?? new Response(null, { status: 401 });
+    });
+    const held = credential();
+    const { port } = createForgeHostPort({ host, effective: () => true, fetch, credential: held });
+    const first = await port.fetch(signedIn(port, "https://gitlab.example/api/v4/user"));
+    expect(first.status).toBe(200);
+    expect(seen).toEqual([`Bearer ${TOKEN}`, `Bearer ${RENEWED}`]);
+    // A second refusal in the same call is the answer: the login is not read a third time.
+    const second = await port.fetch(signedIn(port, "https://gitlab.example/api/v4/user"));
+    expect(second.status).toBe(401);
+    expect(held.renewals()).toBe(1);
   });
 });

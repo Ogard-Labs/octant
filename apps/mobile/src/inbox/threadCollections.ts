@@ -2,6 +2,7 @@ import { Schema } from "effect";
 import type { MobileThreadViews } from "@octant/contracts";
 import type { MobileInboxRow } from "@octant/client-runtime";
 import type { KeptPairing } from "./keptThreads";
+import type { MobileProjectRecord } from "./MobileThreadsContext";
 import { filterThreads } from "./threadFilters";
 
 export interface CollectionMember {
@@ -57,6 +58,35 @@ export function memberView(
   views: ReadonlyMap<string, MobileThreadViews>,
 ) {
   return views.get(member.hostId)?.filters.find((f) => f.id === member.filterId);
+}
+
+/** Only for the in-app Activity route. Widgets and shared views keep opaque ids. */
+export function projectActivityId(hostId: string, projectId: string) {
+  return JSON.stringify([hostId, projectId]);
+}
+
+/** In-app selections can show partial results. Keep them outside the
+ * colon-delimited widget link format, which requires a complete collection. */
+export function collectionActivityId(id: string) {
+  return encodeURIComponent(id);
+}
+
+/** An empty Project may have a to-do even before it has a thread. A mode
+ * filter such as Coordinators can be verified only for an actual thread. */
+export function projectInCollection(
+  project: MobileProjectRecord,
+  collection: ThreadCollection,
+  views: ReadonlyMap<string, MobileThreadViews>,
+) {
+  return collection.members.some((member) => {
+    if (member.hostId !== project.hostId) return false;
+    const filter = memberView(member, views);
+    return (
+      filter !== undefined &&
+      (filter.mode === "all" || filter.mode === project.mode) &&
+      (!filter.projectIds.length || filter.projectIds.includes(project.projectId))
+    );
+  });
 }
 
 /** Match the opaque IDs published to widgets. A stale collection cannot open a subset. */

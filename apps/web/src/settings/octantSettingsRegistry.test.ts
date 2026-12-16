@@ -251,6 +251,7 @@ describe("octantSettingsRegistry", () => {
       ["web-search-add", undefined],
       ["github-connection", "github"],
       ["github-logout", "github"],
+      ["gitlab-connection", "gitlab"],
       ["linear-connection", "linear"],
       ["linear-projects", "linear"],
       ["linear-disconnect", "linear"],
@@ -266,12 +267,19 @@ describe("octantSettingsRegistry", () => {
     const webSearch = ["web-search-policy", "web-search-provider-search", "web-search-add"];
     expect(rowsWithout("github")).toEqual([
       ...webSearch,
+      "gitlab-connection",
       "linear-connection",
       "linear-projects",
       "linear-disconnect",
     ]);
-    expect(rowsWithout("linear")).toEqual([...webSearch, "github-connection", "github-logout"]);
-    expect(rowsWithout("github", "linear")).toEqual(webSearch);
+    expect(rowsWithout("linear")).toEqual([
+      ...webSearch,
+      "github-connection",
+      "github-logout",
+      "gitlab-connection",
+    ]);
+    expect(rowsWithout("gitlab")).not.toContain("gitlab-connection");
+    expect(rowsWithout("github", "gitlab", "linear")).toEqual(webSearch);
     const found = (query: string, ...off: ReadonlyArray<string>) =>
       searchSettings(
         withoutAbsentContributions(sections, (section) => !off.includes(section)),
