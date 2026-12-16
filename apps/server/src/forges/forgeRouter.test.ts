@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
-import type { ForgeAdapter, ForgeKind, ForgeListResult } from "@octant/plugin-api/forge";
+import type {
+  ForgeAdapter,
+  ForgeHostPort,
+  ForgeKind,
+  ForgeListResult,
+} from "@octant/plugin-api/forge";
 import type { ForgeAdapterEntry } from "@octant/plugin-host/forges";
 import type { CodeThreadId } from "@octant/contracts";
 import type { GhCommandPort } from "../code/ghPullRequestPort";
@@ -454,5 +459,47 @@ describe("forge router", () => {
     ).resolves.toEqual({ status: "unavailable", code: "invalid-target" });
     expect(elsewhere).toHaveBeenCalledOnce();
     expect(run).not.toHaveBeenCalled();
+  });
+
+  it("an adapter that ignores its abort signal ends at the call deadline and its port is refused", async () => {
+    let port: ForgeHostPort | undefined;
+    const hanging = pluginAdapter({
+      listChangeRequests: async (_request, granted) => {
+        port = granted;
+        return new Promise<never>(() => undefined);
+      },
+    });
+    const fetch = vi.fn(async (_request: Request) => new Response("[]"));
+    const router = createForgeRouter({
+      github: { claims: githubClaims },
+      adapters: () => [plugin(hanging)],
+      fetch,
+      callDeadlineMs: 50,
+    });
+    await expect(router.pullRequests.listActive({ ...gitlab, limit: 5 }, signal)).resolves.toEqual({
+      status: "timeout",
+    });
+    await expect(port?.fetch(new Request("https://gitlab.example/api/v4/version"))).rejects.toThrow(
+      /refused/,
+    );
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("a sign-in the host refuses ends the call before the adapter runs", async () => {
+    const listChangeRequests = vi.fn(
+      async (): Promise<ForgeListResult> => ({
+        status: "listed",
+        changeRequests: [],
+      }),
+    );
+    const router = createForgeRouter({
+      github: { claims: githubClaims },
+      adapters: () => [plugin(pluginAdapter({ listChangeRequests }))],
+      signIn: async () => ({ status: "refused", reason: "signed-out" }),
+    });
+    await expect(router.pullRequests.listActive({ ...gitlab, limit: 5 }, signal)).resolves.toEqual({
+      status: "unauthorized",
+    });
+    expect(listChangeRequests).not.toHaveBeenCalled();
   });
 });

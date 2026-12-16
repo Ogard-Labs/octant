@@ -25,6 +25,7 @@ import type {
   ForgeHost,
   ForgeHostPort,
   ForgeListResult,
+  ForgeUnavailable,
 } from "@octant/plugin-api/forge";
 import {
   declaredForgeCapabilities,
@@ -42,7 +43,7 @@ import type {
   ForgePullRequestSwitchPort,
   ForgePullRequestViewedPort,
 } from "../code/forgePullRequestPorts";
-import { createForgeHostPort } from "./forgeHostPort";
+import { createForgeHostPort, type ForgeRequestCredential } from "./forgeHostPort";
 import type {
   DeliveryTargetResolver,
   GithubForgeBridge,
@@ -94,6 +95,21 @@ export interface ForgeRouter {
   threadScoped(resolveTarget: DeliveryTargetResolver): CodeOperationPullRequestPort;
 }
 
+/**
+ * How long one adapter call may run. An adapter that ignores its abort signal
+ * would otherwise hold the service that asked, and its port, forever.
+ */
+export const FORGE_ADAPTER_CALL_DEADLINE_MS = 60_000;
+
+/**
+ * A forge's sign-in for one adapter call, read by the host: a credential the
+ * host attaches itself, or the reason the call is refused before the adapter
+ * runs. A plugin never sees the token.
+ */
+export type ForgeCallSignIn =
+  | { readonly status: "signed-in"; readonly credential: ForgeRequestCredential }
+  | { readonly status: "refused"; readonly reason: ForgeUnavailable["reason"] };
+
 const ACTION_UNAVAILABLE = { status: "unavailable", reason: "unavailable" } as const;
 const UNAVAILABLE = { status: "unavailable" } as const;
 
@@ -110,7 +126,24 @@ export function createForgeRouter(options: {
   readonly adapters?: () => ReadonlyArray<ForgeAdapterEntry>;
   /** Hosts where the host holds a forge's sign-in. */
   readonly signedIn?: (forge: string) => ReadonlySet<ForgeHost>;
+  /**
+   * Reads the forges' sign-ins on a host nobody claims, once, before the
+   * call is refused: a host is a forge's only where that forge's login
+   * reaches it. `path` is the request's repository.
+   */
+  readonly readSignIns?: (host: string, path: string, signal: AbortSignal) => Promise<void>;
+  /**
+   * The host-held sign-in for one call of the plugin `pluginId`; undefined
+   * when the host holds none for that plugin.
+   */
+  readonly signIn?: (
+    pluginId: string,
+    host: ForgeHost,
+    path: string,
+    signal: AbortSignal,
+  ) => Promise<ForgeCallSignIn | undefined>;
   readonly fetch?: (input: Request) => Promise<Response>;
+  readonly callDeadlineMs?: number;
 }): ForgeRouter {
   const bridge = options.github;
   const fetch = options.fetch ?? ((input: Request) => globalThis.fetch(input));
@@ -131,13 +164,21 @@ export function createForgeRouter(options: {
     return found;
   };
 
-  const resolve = async (rawHost: string): Promise<Route | undefined> => {
+  const resolve = async (
+    rawHost: string,
+    probe?: { readonly path: string; readonly signal: AbortSignal },
+  ): Promise<Route | undefined> => {
     const host = normalizeForgeHost(rawHost);
     if (host === undefined) return undefined;
     let found = claimants(host);
     if (found.length === 0 && bridge.hostsSettled !== undefined) {
       // An Enterprise host is claimed once the person's gh profiles were read.
       await bridge.hostsSettled().catch(() => undefined);
+      found = claimants(host);
+    }
+    if (found.length === 0 && probe !== undefined && options.readSignIns !== undefined) {
+      // A self-managed host is a plugin forge's once that forge's login reaches it.
+      await options.readSignIns(host, probe.path, probe.signal).catch(() => undefined);
       found = claimants(host);
     }
     const [only] = found;
@@ -162,30 +203,62 @@ export function createForgeRouter(options: {
     refusal: R,
     github: (ports: GithubForgeBridgePorts) => Promise<R>,
     plugin?: (route: Extract<Route, { kind: "plugin" }>) => Promise<R>,
+    probe?: { readonly path: string; readonly signal: AbortSignal },
   ): Promise<R> {
-    const route = await resolve(host);
+    const route = await resolve(host, probe);
     if (route === undefined) return refusal;
     if (route.kind === "github") return github(route.ports);
     if (capability !== "read" && !route.capabilities.has(capability)) return refusal;
     return plugin === undefined ? refusal : plugin(route);
   }
 
-  /** One adapter call, with a host port that is revoked when the call settles. */
+  /**
+   * One adapter call, with a host port that is revoked when the call settles
+   * or its deadline passes. A sign-in the host refuses ends the call before
+   * the adapter runs.
+   */
   async function callAdapter<R>(
     route: Extract<Route, { kind: "plugin" }>,
-    run: (port: ForgeHostPort) => Promise<R>,
-  ): Promise<R | { readonly status: "unavailable"; readonly reason: "failed" }> {
-    const { port, settle } = createForgeHostPort({
-      host: route.host,
-      effective: () => offered().some((entry) => entry.adapter === route.entry.adapter),
-      fetch,
+    path: string,
+    signal: AbortSignal,
+    run: (port: ForgeHostPort, signal: AbortSignal) => Promise<R>,
+  ): Promise<R | ForgeUnavailable> {
+    const deadline = new AbortController();
+    const callSignal = AbortSignal.any([signal, deadline.signal]);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const expired = new Promise<ForgeUnavailable>((resolveExpired) => {
+      timer = setTimeout(() => {
+        deadline.abort();
+        resolveExpired({ status: "unavailable", reason: "timeout" });
+      }, options.callDeadlineMs ?? FORGE_ADAPTER_CALL_DEADLINE_MS);
     });
+    let settle: (() => void) | undefined;
+    const attempt = async (): Promise<R | ForgeUnavailable> => {
+      const signIn = await options.signIn?.(route.entry.pluginId, route.host, path, callSignal);
+      if (signIn?.status === "refused") return { status: "unavailable", reason: signIn.reason };
+      if (callSignal.aborted) {
+        signIn?.credential.release();
+        return { status: "unavailable", reason: "timeout" };
+      }
+      const created = createForgeHostPort({
+        host: route.host,
+        effective: () => offered().some((entry) => entry.adapter === route.entry.adapter),
+        fetch,
+        signal: callSignal,
+        ...(signIn === undefined ? {} : { credential: signIn.credential }),
+      });
+      settle = created.settle;
+      return await run(created.port, callSignal);
+    };
     try {
-      return await run(port);
-    } catch {
-      return { status: "unavailable", reason: "failed" };
+      return await Promise.race([
+        attempt().catch((): ForgeUnavailable => ({ status: "unavailable", reason: "failed" })),
+        expired,
+      ]);
     } finally {
-      settle();
+      clearTimeout(timer);
+      deadline.abort();
+      settle?.();
     }
   }
 
@@ -199,15 +272,16 @@ export function createForgeRouter(options: {
         async (route) => {
           const repository = repositoryOf(route, `${request.owner}/${request.name}`);
           if (repository === undefined) return { status: "disconnected" };
-          const listed = await callAdapter(route, (port) =>
+          const listed = await callAdapter(route, repository.path, signal, (port, callSignal) =>
             route.entry.adapter.listChangeRequests(
               { repository, state: "open", limit: request.limit },
               port,
-              signal,
+              callSignal,
             ),
           );
           return activeListFrom(listed, route.host, repository.path, request.limit);
         },
+        { path: `${request.owner}/${request.name}`, signal },
       ),
     mergeByIdentity: (request, signal) =>
       call(request.host, "merge", ACTION_UNAVAILABLE, (ports) =>
@@ -455,7 +529,7 @@ function oneOf<T extends string>(value: unknown, allowed: ReadonlyArray<T>): T |
  * unless its link is HTTPS on the request's host and inside its repository.
  */
 function activeListFrom(
-  result: ForgeListResult | { readonly status: "unavailable"; readonly reason: "failed" },
+  result: ForgeListResult | ForgeUnavailable,
   host: ForgeHost,
   path: string,
   limit: number,
