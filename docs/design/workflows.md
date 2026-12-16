@@ -1329,9 +1329,11 @@ its rules.
 offered.`), gives its own refusal instead, and that is accepted: the tool is
   never listed in a host-run turn, so the safety rule holds either way. A host-run
   turn with no other app-managed tool has no set at all, so there is nothing a
-  forced call could reach. A forced call in a Code turn the host runs as itself,
-  and in one from a device paired at Full, is covered at unit level (the offer
-  rule and the host-scope list), not yet end to end. The reason
+  forced call could reach. A forced call in a workflow's own Code step turn is
+  covered end to end: no request lists the tool, and the call starts no run and
+  journals no workflow event. In another Code turn the host runs as itself, and
+  in one from a device paired at Full, it is covered at unit level (the offer
+  rule and the host-scope list). The reason
   is the hard line that authority is checked on the host before side effects:
   with Strict off, another member's agent acts on this host with no card, and a
   start or a signal would spend this host's turns.

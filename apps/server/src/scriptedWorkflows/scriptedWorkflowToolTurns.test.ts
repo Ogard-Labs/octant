@@ -68,10 +68,11 @@ interface Fixture {
   readonly scripts: Map<string, ReadonlyArray<ToolCall>>;
 }
 
-async function booted(): Promise<Fixture> {
+async function booted(setUp?: (host: RealWorkflowHost) => void): Promise<Fixture> {
   const host = await RealWorkflowHost.create();
   hosts.push(host);
   host.realPolicy = true;
+  setUp?.(host);
   await host.start();
   host.policy.on = true;
   pairDevice(host, DEVICE);
@@ -232,6 +233,46 @@ describe("octant_workflows through assembled Work and Code turns", () => {
     expect(runCount(fixture.host)).toBe(runs);
     expect(eventCount(fixture.host)).toBe(events);
   }, 60_000);
+
+  it("a workflow's own Code step turn, which the host runs as itself, never lists it, and a forced direct call there starts no run and journals no workflow event", async () => {
+    const fixture = await booted((host) => {
+      host.codeProject = true;
+    });
+    const { host } = fixture;
+    // The step's Project holds a workflow a forced start could reach.
+    host.otherProjectRoots.set(host.codeProjectId, host.codeRoot);
+    host.toolService.held.add(host.codeProjectId);
+    const service = host.toolService;
+    Object.assign(service.choices, { level: "ask-first" });
+    await service.write("starter", SOURCE, host.codeProjectId);
+    const enabled = await service.enableAs(
+      service.window,
+      "starter",
+      randomUUID(),
+      host.codeProjectId,
+    );
+    expect(enabled.status).toBe("enabled");
+
+    const marker = randomUUID();
+    fixture.scripts.set(marker, [
+      { args: { operation: "start", workflow: "starter", key: "forced" } },
+    ]);
+    const { runId } = await host.startCodeStep(`[fx:${marker}]`);
+    await expect.poll(() => host.names(runId), WAIT).toContain("step-settled");
+
+    const requests = host.provider.requestsMarked(marker);
+    expect(requests.length).toBeGreaterThanOrEqual(2);
+    expect(requests.some((request) => request.tools.includes(TOOL))).toBe(false);
+    // The Octant Harness refuses a name the turn never listed before any tool
+    // set is asked, as it does in a Work turn the host runs as itself.
+    expect(JSON.parse(requests.at(-1)?.toolResults[0] ?? "{}")).toMatchObject({
+      tool: TOOL,
+      error: expect.stringContaining("was offered"),
+    });
+    // The step's own run is the only run, and every workflow event is its own.
+    expect(host.engine.store.projection.runIds()).toEqual([runId]);
+    expect(eventCount(host)).toBe(host.engine.store.projection.runEvents(runId).length);
+  }, 120_000);
 
   it("a device paired below Full is not offered the tool", async () => {
     const fixture = await booted();
