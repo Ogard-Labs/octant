@@ -194,6 +194,71 @@ describe("useWorkflowsController", () => {
     expect(runIds(result.current.runs)).toEqual(["run-1", "run-2", "run-4"]);
   });
 
+  it("still shows a changed first page after a Show more met a page too large to show", async () => {
+    const list = { ids: ["run-1", "run-2"] };
+    const runs = vi.fn(async (input: { cursor?: string }) =>
+      input.cursor === undefined
+        ? page(
+            list.ids.map((runId) => workflowRunSummaryFixture({ runId })),
+            "cursor-1",
+          )
+        : { status: "item-too-large" as const, item: "run-3", bytes: 9_000_000 },
+    );
+    const client = fakeClient({ runs: runs as never });
+    const { result } = renderHook(() => useWorkflowsController({ client, projectId: PROJECT }));
+    await waitFor(() => expect(runIds(result.current.runs)).toEqual(["run-1", "run-2"]));
+    act(() => result.current.loadMoreRuns());
+    await waitFor(() => expect(result.current.loadingMoreRuns).toBe(false));
+    expect(result.current.loadMoreRunsFailure).toBeDefined();
+
+    list.ids = ["run-0", "run-1"];
+    act(() => result.current.refresh());
+    await waitFor(() => expect(runIds(result.current.runs)).toEqual(["run-0", "run-1"]));
+    const state = result.current.runs;
+    expect(state.status === "ready" && state.value.next).toBe("cursor-1");
+  });
+
+  it("keeps every run a Show more loaded when the host cuts its pages at new places", async () => {
+    const list = { ids: ["run-1", "run-2", "run-3", "run-4"], size: 2 };
+    const runs = vi.fn(async (input: { cursor?: string }) => {
+      const from = input.cursor === undefined ? 0 : Number(input.cursor);
+      const items = list.ids
+        .slice(from, from + list.size)
+        .map((runId) => workflowRunSummaryFixture({ runId }));
+      return page(items, from + list.size < list.ids.length ? String(from + list.size) : undefined);
+    });
+    const client = fakeClient({ runs: runs as never });
+    const { result } = renderHook(() => useWorkflowsController({ client, projectId: PROJECT }));
+    await loadFirstAndMore(result, 4);
+
+    list.size = 3;
+    const before = runs.mock.calls.length;
+    act(() => result.current.refresh());
+    await waitFor(() => expect(runs.mock.calls.length).toBeGreaterThan(before));
+    await act(async () => undefined);
+    expect(runIds(result.current.runs)).toEqual(["run-1", "run-2", "run-3", "run-4"]);
+  });
+
+  it("starts over at the first page when the person goes back to a filter they had paged", async () => {
+    const list = { ids: ["run-1", "run-2", "run-3", "run-4"] };
+    const any = pagedRuns(list);
+    const runs = vi.fn(async (input: { status?: string; cursor?: string }) =>
+      input.status === "paused"
+        ? page([workflowRunSummaryFixture({ runId: "paused-1", status: "paused" })])
+        : any(input),
+    );
+    const client = fakeClient({ runs: runs as never });
+    const { result } = renderHook(() => useWorkflowsController({ client, projectId: PROJECT }));
+    await loadFirstAndMore(result, 4);
+
+    act(() => result.current.setRunFilter({ status: "paused" }));
+    await waitFor(() => expect(runIds(result.current.runs)).toEqual(["paused-1"]));
+    act(() => result.current.setRunFilter({}));
+    await waitFor(() => expect(runIds(result.current.runs)).toEqual(["run-1", "run-2"]));
+    await act(async () => undefined);
+    expect(runIds(result.current.runs)).toEqual(["run-1", "run-2"]);
+  });
+
   it("never appends the old filter's runs when the filter changes while Load more is in flight", async () => {
     const late = deferred<ReturnType<typeof page>>();
     const runs = vi.fn(async (input: { status?: string; cursor?: string }) => {
@@ -387,7 +452,10 @@ describe("useWorkflowsController", () => {
     expect(runIds(result.current.runs)?.[0]).toBe("run-0");
   });
 
-  it("reads only the new filter when Load more follows a filter change", async () => {
+  // A guard, not a reproduction: the reader before the single-reader change kept
+  // Load more to the filter on screen too. It holds that a Load more right after a
+  // filter change never follows the cursor the old filter's list carried.
+  it("follows only the new filter's cursor when Show more comes right after a filter change", async () => {
     const runs = vi.fn(async (input: { status?: string; cursor?: string }) => {
       if (input.status !== "paused") {
         return page([workflowRunSummaryFixture({ runId: "any-1" })], "any-cursor");

@@ -36,6 +36,8 @@ export interface WorkflowRunDetailProps {
   readonly onLoadMoreSteps: () => void;
   /** True from a Show more steps until the read it started settles. */
   readonly loadingMoreSteps?: boolean;
+  /** Why the last Show more steps could not read further. */
+  readonly loadMoreStepsFailure?: string | undefined;
   readonly onButton: (button: ScriptedWorkflowRouteButton) => Promise<WorkflowCommandOutcome>;
   readonly onAnswer: (
     question: ScriptedWorkflowRouteQuestion,
@@ -307,6 +309,9 @@ function WorkflowStepList(props: WorkflowRunDetailProps) {
           );
         })}
       </ol>
+      {props.loadMoreStepsFailure === undefined ? null : (
+        <OctantAlert tone="warning">{props.loadMoreStepsFailure}</OctantAlert>
+      )}
       {props.hasMoreSteps ? (
         <OctantButton
           disabled={props.loadingMoreSteps === true}

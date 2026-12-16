@@ -51,6 +51,8 @@ export interface WorkflowsController {
   readonly loadMoreRuns: () => void;
   /** True from a Load more until the read it started settles. */
   readonly loadingMoreRuns: boolean;
+  /** Why the last Load more could not read further, until the next one. */
+  readonly loadMoreRunsFailure: string | undefined;
   readonly selectedRunId: string | undefined;
   readonly selectRun: (runId: string | undefined) => void;
   readonly run: WorkflowsLoad<WorkflowFoundRun> | undefined;
@@ -58,9 +60,11 @@ export interface WorkflowsController {
   readonly expandStep: (seq: number) => void;
   readonly loadMoreSteps: () => void;
   readonly loadingMoreSteps: boolean;
+  readonly loadMoreStepsFailure: string | undefined;
   readonly definitions: WorkflowsLoad<ScriptedWorkflowRouteDefinitionsAnswer>;
   readonly loadMoreDefinitions: () => void;
   readonly loadingMoreDefinitions: boolean;
+  readonly loadMoreDefinitionsFailure: string | undefined;
   readonly readDefinition: (
     name: string,
     choices?: ScriptedWorkflowRouteChoices,
@@ -135,12 +139,26 @@ type FirstListRead<V, T> =
     }
   | { readonly status: "whole"; readonly load: WorkflowsLoad<V> };
 
-/** How one paged list is read from the host. Undefined from `more` means the page was not a page. */
+/** A later page the host would not give: too large to show, or refused. */
+interface ListStop {
+  readonly stopped: string;
+}
+
+/** How one paged list is read from the host. */
 interface ListSource<V, T> {
   readonly first: (signal: AbortSignal) => Promise<FirstListRead<V, T>>;
-  readonly more: (cursor: string, signal: AbortSignal) => Promise<ListPage<T> | undefined>;
+  readonly more: (cursor: string, signal: AbortSignal) => Promise<ListPage<T> | ListStop>;
   readonly itemKey: (item: T) => string;
   readonly pageOf: (value: V) => ListPage<T> | undefined;
+}
+
+/** What one read of a list came to: the load, how many items it holds, and where it stopped. */
+interface ListRead<V> {
+  readonly load: WorkflowsLoad<V>;
+  /** Undefined when the answer was whole, with nothing to page. */
+  readonly reached: number | undefined;
+  /** Why a later page was not read, when one was not. */
+  readonly stopped: string | undefined;
 }
 
 /**
@@ -149,18 +167,20 @@ interface ListSource<V, T> {
  * that left it does not come back, and one pushed past the first page by a new
  * one is read again on a later page. Pages read at different moments can
  * overlap, so an item seen twice counts once; a cursor that comes back round
- * ends the list rather than looping. Undefined when a later page is not a page:
- * the list on screen stays.
+ * ends the list rather than looping. A later page the host will not give ends
+ * the read there: the pages before it are still fresh, so they are shown with
+ * that page's cursor as the next one.
  */
 async function readList<V, T>(
   source: ListSource<V, T>,
   wanted: number,
   signal: AbortSignal,
-): Promise<WorkflowsLoad<V> | undefined> {
+): Promise<ListRead<V>> {
   const first = await source.first(signal);
-  if (first.status === "whole") return first.load;
+  if (first.status === "whole") return { load: first.load, reached: undefined, stopped: undefined };
   let items = first.page.items;
   let next = first.page.next;
+  let stopped: string | undefined;
   const followed = new Set<string>();
   while (next !== undefined && items.length < wanted) {
     if (followed.has(next)) {
@@ -169,12 +189,36 @@ async function readList<V, T>(
     }
     followed.add(next);
     const page = await source.more(next, signal);
-    if (page === undefined) return undefined;
+    if ("stopped" in page) {
+      stopped = page.stopped;
+      break;
+    }
     const seen = new Set(items.map(source.itemKey));
     items = [...items, ...page.items.filter((item) => !seen.has(source.itemKey(item)))];
     next = page.next;
   }
-  return { status: "ready", value: first.value(next === undefined ? { items } : { items, next }) };
+  return {
+    load: { status: "ready", value: first.value(next === undefined ? { items } : { items, next }) },
+    reached: items.length,
+    stopped,
+  };
+}
+
+/** Why a load holds no answer, or undefined when it does. */
+function notReadMessage(load: WorkflowsLoad<unknown>): string | undefined {
+  if (load.status === "failed") return load.message;
+  if (load.status === "refused") return load.message ?? load.reason;
+  return undefined;
+}
+
+const TOO_LARGE_PAGE = "The next page holds an item too large to show here.";
+const PAGE_NOT_READ = "The next page could not be read.";
+
+/** What a later page the host would not give says to the person. */
+function stopOf(answer: ScriptedWorkflowRouteRefusal | { readonly status: string }): ListStop {
+  if (answer.status === "item-too-large") return { stopped: TOO_LARGE_PAGE };
+  if ("reason" in answer) return { stopped: answer.message ?? answer.reason };
+  return { stopped: PAGE_NOT_READ };
 }
 
 interface ListReader<V> {
@@ -183,6 +227,8 @@ interface ListReader<V> {
   /** True while a read of this list is in flight. */
   readonly reading: boolean;
   readonly loadingMore: boolean;
+  /** Why the last Load more could not read further, until the next one or a new key. */
+  readonly moreFailure: string | undefined;
   readonly loadMore: () => void;
   readonly reread: () => void;
 }
@@ -208,39 +254,68 @@ function useListReader<V, T>(input: {
   const [shown, setShown] = useState<
     { readonly key: string; readonly load: WorkflowsLoad<V> } | undefined
   >(undefined);
-  const [wanted, setWanted] = useState<{ readonly key: string; readonly count: number }>();
+  // How many items every read follows to. It lives in a ref, not state, so
+  // settling it after a read does not start another read.
+  const width = useRef<{ readonly key: string | undefined; count: number }>({ key, count: 0 });
   const [moreFor, setMoreFor] = useState<string | undefined>(undefined);
+  const moreForRef = useRef(moreFor);
+  moreForRef.current = moreFor;
+  const [moreFailure, setMoreFailure] = useState<
+    { readonly key: string; readonly message: string } | undefined
+  >(undefined);
   const [reads, setReads] = useState(0);
   const [reading, setReading] = useState(true);
 
   const load: WorkflowsLoad<V> | undefined =
     key === undefined ? undefined : shown?.key === key ? shown.load : LOADING;
-  const wantedCount = wanted !== undefined && wanted.key === key ? wanted.count : 0;
 
   useEffect(() => {
+    if (width.current.key !== key) {
+      width.current = { key, count: 0 };
+      setMoreFor(undefined);
+      setMoreFailure(undefined);
+    }
     if (key === undefined) {
       setReading(false);
       return undefined;
     }
     const abort = new AbortController();
     setReading(true);
-    void readList(sourceRef.current, wantedCount, abort.signal)
-      .catch((error: unknown): WorkflowsLoad<V> | undefined =>
-        isAbort(error) ? undefined : { status: "failed", message: failureMessage(error) },
+    void readList(sourceRef.current, width.current.count, abort.signal)
+      .catch((error: unknown): ListRead<V> | undefined =>
+        isAbort(error)
+          ? undefined
+          : {
+              load: { status: "failed", message: failureMessage(error) },
+              reached: undefined,
+              stopped: undefined,
+            },
       )
-      .then((next) => {
+      .then((read) => {
         if (abort.signal.aborted) return;
-        if (next !== undefined) {
+        // The first read to settle after a Load more is the one that answers it.
+        const answersMore = moreForRef.current === key;
+        if (read !== undefined) {
           setShown((previous) => ({
             key,
-            load: keepOr(previous?.key === key ? previous.load : undefined, next),
+            load: keepOr(previous?.key === key ? previous.load : undefined, read.load),
           }));
+          // A read that stopped short reads no further next time, so polls keep
+          // the pages before the stop fresh; one that answers a Load more keeps
+          // every item it reached, wherever the host cuts its pages later.
+          if (read.reached !== undefined && read.stopped !== undefined) {
+            width.current = { key, count: read.reached };
+          } else if (read.reached !== undefined && answersMore) {
+            width.current = { key, count: Math.max(width.current.count, read.reached) };
+          }
+          const missed = read.stopped ?? notReadMessage(read.load);
+          if (answersMore && missed !== undefined) setMoreFailure({ key, message: missed });
         }
         setMoreFor(undefined);
         setReading(false);
       });
     return () => abort.abort();
-  }, [key, wantedCount, refresh, reads]);
+  }, [key, refresh, reads]);
 
   const loadRef = useRef(load);
   loadRef.current = load;
@@ -253,14 +328,22 @@ function useListReader<V, T>(input: {
     if (key === undefined || loadingMoreRef.current || current?.status !== "ready") return;
     const page = sourceRef.current.pageOf(current.value);
     if (page?.next === undefined) return;
-    setWanted({ key, count: page.items.length + 1 });
+    width.current = { key, count: page.items.length + 1 };
     setMoreFor(key);
+    setMoreFailure(undefined);
     setReads((value) => value + 1);
   }, [key]);
 
   const reread = useCallback(() => setReads((value) => value + 1), []);
 
-  return { load, reading, loadingMore, loadMore, reread };
+  return {
+    load,
+    reading,
+    loadingMore,
+    moreFailure: key !== undefined && moreFailure?.key === key ? moreFailure.message : undefined,
+    loadMore,
+    reread,
+  };
 }
 
 /** After each read settles, the next poll waits `ms`, and only while the page is visible. */
@@ -354,9 +437,9 @@ export function useWorkflowsController(options: WorkflowsControllerOptions): Wor
         return { status: "page", page: answer, value: (read) => read };
       },
       more: async (cursor, signal) => {
-        if (runsFilter === undefined) return undefined;
+        if (runsFilter === undefined) return stopOf(NO_PROJECT);
         const more = await client.runs({ ...runsFilter, cursor }, signal);
-        return more.status === "page" ? more : undefined;
+        return more.status === "page" ? more : stopOf(more);
       },
       itemKey: (item) => item.runId,
       pageOf: (value) => value,
@@ -391,9 +474,9 @@ export function useWorkflowsController(options: WorkflowsControllerOptions): Wor
         };
       },
       more: async (cursor, signal) => {
-        if (selectedRunId === undefined) return undefined;
+        if (selectedRunId === undefined) return stopOf(NO_PROJECT);
         const more = await client.run({ runId: selectedRunId, cursor }, signal);
-        return more.status === "found" ? more.steps : undefined;
+        return more.status === "found" ? more.steps : stopOf(more);
       },
       itemKey: (step) => String(step.seq),
       pageOf: (value) => value.steps,
@@ -459,9 +542,9 @@ export function useWorkflowsController(options: WorkflowsControllerOptions): Wor
         return { status: "page", page: answer, value: (read) => ({ status: "page", ...read }) };
       },
       more: async (cursor, signal) => {
-        if (projectId === undefined) return undefined;
+        if (projectId === undefined) return stopOf(NO_PROJECT);
         const more = await client.definitions({ projectId, cursor }, signal);
-        return more.status === "page" ? more : undefined;
+        return more.status === "page" ? more : stopOf(more);
       },
       itemKey: (definition) => definition.name,
       pageOf: (value) => (value.status === "page" ? value : undefined),
@@ -622,10 +705,13 @@ export function useWorkflowsController(options: WorkflowsControllerOptions): Wor
 
   const loadMoreRuns = runsReader.loadMore;
   const loadingMoreRuns = runsReader.loadingMore;
+  const loadMoreRunsFailure = runsReader.moreFailure;
   const loadMoreSteps = runReader.loadMore;
   const loadingMoreSteps = runReader.loadingMore;
+  const loadMoreStepsFailure = runReader.moreFailure;
   const loadMoreDefinitions = definitionsReader.loadMore;
   const loadingMoreDefinitions = definitionsReader.loadingMore;
+  const loadMoreDefinitionsFailure = definitionsReader.moreFailure;
   return useMemo(
     () => ({
       runs,
@@ -633,6 +719,7 @@ export function useWorkflowsController(options: WorkflowsControllerOptions): Wor
       setRunFilter,
       loadMoreRuns,
       loadingMoreRuns,
+      loadMoreRunsFailure,
       selectedRunId,
       selectRun,
       run,
@@ -640,9 +727,11 @@ export function useWorkflowsController(options: WorkflowsControllerOptions): Wor
       expandStep,
       loadMoreSteps,
       loadingMoreSteps,
+      loadMoreStepsFailure,
       definitions,
       loadMoreDefinitions,
       loadingMoreDefinitions,
+      loadMoreDefinitionsFailure,
       readDefinition,
       readRevision,
       command,
@@ -655,6 +744,7 @@ export function useWorkflowsController(options: WorkflowsControllerOptions): Wor
       setRunFilter,
       loadMoreRuns,
       loadingMoreRuns,
+      loadMoreRunsFailure,
       selectedRunId,
       selectRun,
       run,
@@ -662,9 +752,11 @@ export function useWorkflowsController(options: WorkflowsControllerOptions): Wor
       expandStep,
       loadMoreSteps,
       loadingMoreSteps,
+      loadMoreStepsFailure,
       definitions,
       loadMoreDefinitions,
       loadingMoreDefinitions,
+      loadMoreDefinitionsFailure,
       readDefinition,
       readRevision,
       command,

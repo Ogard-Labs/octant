@@ -1,6 +1,7 @@
 import "../../styles/surface-table.css";
 import "../../styles/workflow-runs.css";
 import type { ScriptedWorkflowRouteRunSummary } from "@octant/contracts/scripted-workflow-routes";
+import { OctantAlert } from "../../ui/base/OctantAlert";
 import { OctantButton } from "../../ui/base/OctantButton";
 import { OctantStatusDot } from "../../ui/base/OctantStatusDot";
 import { formatAutomationInstant } from "../automationCenterModel";
@@ -18,6 +19,8 @@ export interface WorkflowRunListProps {
   readonly onLoadMore: () => void;
   /** True from a Show more until the read it started settles. */
   readonly loadingMore?: boolean;
+  /** Why the last Show more could not read further. */
+  readonly loadMoreFailure?: string | undefined;
 }
 
 const ORIGIN_WORDS: Readonly<Record<string, string>> = {
@@ -95,6 +98,9 @@ export function WorkflowRunList(props: WorkflowRunListProps) {
           );
         })}
       </ul>
+      {props.loadMoreFailure === undefined ? null : (
+        <OctantAlert tone="warning">{props.loadMoreFailure}</OctantAlert>
+      )}
       {props.hasMore ? (
         <OctantButton
           disabled={props.loadingMore === true}

@@ -16,6 +16,8 @@ export interface WorkflowDefinitionsProps {
   readonly onLoadMore: () => void;
   /** True from a Show more until the read it started settles. */
   readonly loadingMore?: boolean;
+  /** Why the last Show more could not read further. */
+  readonly loadMoreFailure?: string | undefined;
   readonly onReview: (name: string) => void;
   readonly onStart: (name: string) => void;
   readonly onDisable: (name: string) => Promise<WorkflowCommandOutcome>;
@@ -139,6 +141,9 @@ export function WorkflowDefinitions(props: WorkflowDefinitionsProps) {
         })}
       </ul>
       {notice === undefined ? null : <OctantAlert tone="warning">{notice}</OctantAlert>}
+      {props.loadMoreFailure === undefined ? null : (
+        <OctantAlert tone="warning">{props.loadMoreFailure}</OctantAlert>
+      )}
       {props.hasMore ? (
         <OctantButton
           disabled={props.loadingMore === true}
