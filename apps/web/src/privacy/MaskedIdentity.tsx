@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
+import { OctantButton } from "../ui/base/OctantButton";
 import { OctantTooltip } from "../ui/base/OctantTooltip";
-import { cn } from "../ui/shadcn/utils";
 import {
   revealIdentityHint,
   revealIdentityLabel,
@@ -19,6 +19,10 @@ export interface MaskedIdentityProps {
    * that can take a control of its own.
    */
   readonly interactive?: boolean;
+}
+
+function identityClassName(...parts: ReadonlyArray<string | undefined>): string {
+  return parts.filter((part): part is string => part !== undefined && part !== "").join(" ");
 }
 
 /**
@@ -51,24 +55,29 @@ export function MaskedIdentity(props: MaskedIdentityProps): ReactNode {
   );
   if (props.interactive === false) {
     return (
-      <span className={cn("masked-identity", props.className)} data-masked="true">
+      <span className={identityClassName("masked-identity", props.className)} data-masked="true">
         {placeholder}
       </span>
     );
   }
   const open = revealed;
   const control = (
-    <button
-      aria-label={open ? undefined : revealIdentityLabel(props.kind)}
-      className={cn("masked-identity window-no-drag", props.className)}
+    <OctantButton
+      className={identityClassName(
+        "masked-identity",
+        "h-auto p-0 inline select-text",
+        props.className,
+      )}
       data-masked={open ? "false" : "true"}
       data-revealed={open ? "true" : "false"}
       onBlur={() => setRevealed(false)}
       onClick={() => setRevealed((shown) => !shown)}
       type="button"
+      variant="bare"
+      {...(open ? {} : { "aria-label": revealIdentityLabel(props.kind) })}
     >
       {open ? props.value : placeholder}
-    </button>
+    </OctantButton>
   );
   // Keep this one button mounted: wrapping it only while masked remounted it
   // on reveal, so it lost focus and blur never hid the value again.
