@@ -7,6 +7,7 @@ import {
 } from "@octant/contracts/secret-stores";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { absoluteTimeFormatter } from "../lib/relativeTime";
+import { MaskedIdentity } from "../privacy/MaskedIdentity";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
@@ -202,13 +203,20 @@ export function GoogleCliAccountSettings({
             settingId="secret-store-google-cli"
             focused={focusedSetting === "secret-store-google-cli"}
             description={
-              saved === undefined
-                ? shown?.problem === undefined
-                  ? "Reading Google Cloud account…"
-                  : "Google Cloud account not reported."
-                : saved.reference === null
-                  ? "No Google Cloud account configured."
-                  : `${saved.reference.serviceAccountEmail} · ${saved.reference.reference}`
+              saved === undefined ? (
+                shown?.problem === undefined ? (
+                  "Reading Google Cloud account…"
+                ) : (
+                  "Google Cloud account not reported."
+                )
+              ) : saved.reference === null ? (
+                "No Google Cloud account configured."
+              ) : (
+                <>
+                  <MaskedIdentity kind="email" value={saved.reference.serviceAccountEmail} />
+                  {` · ${saved.reference.reference}`}
+                </>
+              )
             }
           >
             <OctantButton
@@ -341,7 +349,9 @@ export function GoogleCliAccountSettings({
             onConfirm={() => void configure()}
             details={
               <div className="break-words">
-                <p>{selection.serviceAccountEmail}</p>
+                <p>
+                  <MaskedIdentity kind="email" value={selection.serviceAccountEmail} />
+                </p>
                 <ul>
                   {selection.scopes.map((scope) => (
                     <li key={scope}>{scope}</li>
