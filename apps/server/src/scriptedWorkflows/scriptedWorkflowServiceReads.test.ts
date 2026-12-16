@@ -263,6 +263,33 @@ describe("the workflow service's reads", () => {
     expect(serviceOn(h).step(PERSON, runId, 9)).toEqual({ status: "refused", reason: "not-found" });
   });
 
+  it("a run whose own record fills the answer names the run in one answer, and a step too large by itself is still named with its skip", async () => {
+    const h = newHarness();
+    const [runId] = await startRuns(h, 1);
+    if (runId === undefined) throw new Error("no run");
+    const script = h.script(runId);
+    for (let index = 0; index < 3; index += 1) script.step(`step-${index}`, index, index);
+    await h.settle(runId);
+    const whole = serviceOn(h).run(agentReader(), runId);
+    if (whole.status !== "found") throw new Error(`the read answered ${whole.status}`);
+    const recordBytes = scriptedWorkflowJsonBytes(whole.run) + scriptedWorkflowJsonBytes(whole.log);
+    const stepBytes = scriptedWorkflowJsonBytes(whole.steps.items[0]) + 1;
+    // The smallest bound whose share beside the header holds the record and
+    // the page's brackets, and so no step beside them; any step alone fits it.
+    let answerBytes = recordBytes;
+    while (answerBytes - Math.floor(answerBytes / 4) < recordBytes + 2) answerBytes += 1;
+    expect(2 + stepBytes).toBeLessThan(answerBytes - Math.floor(answerBytes / 4));
+
+    const crowded = serviceOn(h).run(agentReader({ ...AGENT_BOUNDS, answerBytes }), runId);
+
+    expect(crowded).toEqual({ status: "item-too-large", item: runId, bytes: recordBytes });
+
+    // A bound too small for the first step by itself names that step and goes on past it.
+    const tiny = serviceOn(h).run(agentReader({ ...AGENT_BOUNDS, answerBytes: stepBytes }), runId);
+    expect(tiny).toMatchObject({ status: "item-too-large", item: "1" });
+    expect(tiny.status === "item-too-large" && tiny.skip).toBeTruthy();
+  });
+
   it("a person who is not the host's person reads nothing", async () => {
     const h = newHarness();
     await startRuns(h, 1);

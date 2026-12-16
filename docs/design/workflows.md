@@ -1062,7 +1062,9 @@ fullAccess(), strict(), threadExists(), allowed(), confirm? }`. Every answer is
   the last item seen; one that names nothing is `bad-cursor`. A page stops
   before its encoded size would pass the 2 MiB answer bound, and an item that
   cannot fit by itself is named as `item-too-large` with a cursor that goes on
-  after it. The run's own revision answer holds its source, declaration and
+  after it. When a run's own record (summary, log and question) leaves no room
+  for a step that would fit an answer by itself, the run answer is
+  `item-too-large` naming the run, with the record's size and no cursor. The run's own revision answer holds its source, declaration and
   approved snapshot, the current revision beside it and the facts now with the
   `factsDigest` a Reauthorize carries; only the person reads it.
   An agent reader reads the same lists with its own bounds (20 items, a 30 KiB

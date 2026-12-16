@@ -1366,16 +1366,22 @@ export class ScriptedWorkflowService {
     const start = this.#startAfter(steps, (item) => String(item.seq), cursor);
     if (start === "bad-cursor") return { status: "refused", reason: "bad-cursor" };
     const question = reader.kind === "person" ? this.#questionOf(run) : undefined;
-    const budget = Math.max(
-      0,
-      bounds.answerBytes -
-        Math.min(RUN_HEADER_BYTES, Math.floor(bounds.answerBytes / 4)) -
-        scriptedWorkflowJsonBytes(summary) -
-        scriptedWorkflowJsonBytes(log) -
-        (question === undefined ? 0 : scriptedWorkflowJsonBytes(question)),
-    );
+    const stepsBudget =
+      bounds.answerBytes - Math.min(RUN_HEADER_BYTES, Math.floor(bounds.answerBytes / 4));
+    const recordBytes =
+      scriptedWorkflowJsonBytes(summary) +
+      scriptedWorkflowJsonBytes(log) +
+      (question === undefined ? 0 : scriptedWorkflowJsonBytes(question));
+    const budget = Math.max(0, stepsBudget - recordBytes);
     const page = this.#fit(steps, start, bounds.pageItems, budget, (item) => String(item.seq));
-    if (page.status === "item-too-large") return page;
+    if (page.status === "item-too-large") {
+      // A step that would fit an answer by itself is refused only because the
+      // run's own record left no room. Naming the step, with a skip, sent the
+      // client one request per step before it learned the run cannot be shown;
+      // naming the run says so in one answer.
+      const fitsAlone = 2 + page.bytes <= stepsBudget;
+      return fitsAlone ? { status: "item-too-large", item: runId, bytes: recordBytes } : page;
+    }
     const open = openScriptedWorkflowWait(run);
     const waits = open === undefined ? [] : [scriptedWorkflowRouteWait(open)];
     return {

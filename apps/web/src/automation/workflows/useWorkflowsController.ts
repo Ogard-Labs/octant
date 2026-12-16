@@ -553,6 +553,11 @@ export function useWorkflowsController(options: WorkflowsControllerOptions): Wor
           signal,
         );
         if (answer.status === "refused") return { status: "whole", load: refusedLoad(answer) };
+        // The host names the run itself when its own record leaves no room for
+        // a step; a step skip could not help, so the read ends in one request.
+        if (answer.status === "item-too-large" && answer.item === String(selectedRunId)) {
+          return { status: "whole", load: { status: "failed", message: TOO_LARGE_RUN } };
+        }
         if (answer.status === "item-too-large") return { status: "too-large", skip: answer.skip };
         return {
           status: "page",

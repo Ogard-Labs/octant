@@ -300,7 +300,38 @@ describe("useWorkflowsController", () => {
     expect(result.current.stepsLeftOut).toBe("1 step is too large to show here and is left out.");
   });
 
-  it("keeps every loaded run when a refresh's later page is refused once and answered on the retry", async () => {
+  it("shows a run whose own record is too large in one request, and a poll asks once more", async () => {
+    const base = workflowRunFixture("running");
+    const runId = base.run.runId;
+    const run = vi.fn(async () => ({
+      status: "item-too-large" as const,
+      item: String(runId),
+      bytes: 9_000_000,
+    }));
+    const client = fakeClient({ run: run as never });
+    setVisibility("visible");
+    const { result } = renderHook(() =>
+      useWorkflowsController({ client, projectId: PROJECT, pollMs: 300 }),
+    );
+    act(() => result.current.selectRun(runId));
+    await waitFor(() =>
+      expect(result.current.run).toEqual({
+        status: "failed",
+        message: "This run is too large to show here.",
+      }),
+    );
+    expect(run).toHaveBeenCalledTimes(1);
+    // The run itself is too large; no step was left out.
+    expect(result.current.stepsLeftOut).toBeUndefined();
+
+    await waitFor(() => expect(run).toHaveBeenCalledTimes(2));
+    expect(result.current.run?.status).toBe("failed");
+    expect(result.current.stepsLeftOut).toBeUndefined();
+  });
+
+  it("keeps every loaded run when a refresh's or poll's later page is refused once and answered on the retry", async () => {
+    // A poll and a refresh start the same read of the list at the width
+    // already loaded, so a refresh stands for the poll here.
     const list = { ids: ["run-1", "run-2", "run-3", "run-4"] };
     const paged = pagedRuns(list);
     let refusals = 0;
