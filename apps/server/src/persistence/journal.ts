@@ -35,6 +35,7 @@ import {
   type Projection,
   ProjectionApplicationFailed,
   ProjectionRegistry,
+  applyBatchTimed,
   applyTimed,
   recordQuarantine,
 } from "./projection";
@@ -127,6 +128,53 @@ function eventJournalHasActorJson(connection: SqliteConnection): boolean {
   );
 }
 
+/** Delay from the first pending event to its flush; the lag bound is 250 ms. */
+const FLUSH_WINDOW_MS = 100;
+const OVERDUE_FLUSH_MS = 200;
+const RETRY_BACKOFF_MS = [100, 500, 2_000, 10_000, 30_000] as const;
+const HOLD_AFTER_FAILURES = 5;
+const HOLD_AFTER_MS = 60_000;
+/** Past this the queue is dropped and the flush reads the journal instead. */
+const MAX_PENDING_EVENTS = 10_000;
+/**
+ * Events one flush transaction applies before the loop may turn. One loaded
+ * run measured 30–55 ms for about 56 streamed bursts applied one at a time;
+ * 32 keeps a chunk near 8 ms of apply work there, and less once a Code
+ * turn's bursts are written together.
+ */
+const FLUSH_CHUNK_EVENTS = 32;
+/**
+ * Journal rows one gap-replay chunk walks at most. The replay walks the
+ * primary key and skips other aggregate types in SQL, so without a window a
+ * stretch with few search events made one chunk read it all: 11 ms for 200,000
+ * small rows holding none, and more for real ones.
+ */
+const GAP_SCAN_ROWS = 4_096;
+
+/** The view whose own apply failed a flush, and the event it failed at. */
+interface FailingView {
+  view?: Projection;
+  event?: EventEnvelope;
+}
+
+/** Journals with batched-view work waiting, by the connection they write. */
+const pendingJournals = new WeakMap<SqliteConnection, Set<Journal>>();
+
+/**
+ * Applies the batched derived views' waiting events before a read of their
+ * tables, so no read answers from rows older than the journal it has seen.
+ * Throws when a flush fails: the read refuses rather than return stale rows.
+ */
+export function flushDerivedViews(connection: SqliteConnection): void {
+  for (const journal of pendingJournals.get(connection) ?? []) journal.flushDerivedViews();
+}
+
+function appliesTo(projection: Projection, aggregateType: string): boolean {
+  return (
+    projection.aggregateTypes === undefined || projection.aggregateTypes.includes(aggregateType)
+  );
+}
+
 export class Journal {
   readonly #connection: SqliteConnection;
   readonly #registry: EventRegistry;
@@ -141,18 +189,44 @@ export class Journal {
   readonly #batchCheckpointStatements = new Map<string, SqliteStatement>();
   #cachedProjectionList: ReadonlyArray<Projection> | undefined;
   #cachedDerivedNames: ReadonlySet<string> = new Set();
+  #cachedBatched: ReadonlyArray<Projection> = [];
   readonly #projectionsByAggregateType = new Map<
     string,
     {
       readonly authoritative: ReadonlyArray<Projection>;
       readonly derived: ReadonlyArray<Projection>;
+      readonly batched: boolean;
     }
   >();
+  /** Committed events the batched views have not applied yet, oldest first. */
+  #pending: Array<EventEnvelope> = [];
+  /** The queue lost events (its cap, or a rolled-back outer transaction): the flush reads the journal. */
+  #pendingGap = false;
+  /** Batched-view events of the open `transaction` unit, queued only once it commits. */
+  #staged: Array<EventEnvelope> | undefined;
+  #oldestPendingAt: number | undefined;
+  #lastCommittedSequence = 0;
+  #flushTimer: ReturnType<typeof setTimeout> | undefined;
+  #nextChunk: ReturnType<typeof setImmediate> | undefined;
+  /** JSON list of the aggregate types the batched views apply; null when one applies every type. */
+  #batchedAggregateTypes: string | null = null;
+  #flushFailures = 0;
+  /** Callers of `flushDerivedViewsYielding`, released when the chunked flush stops. */
+  #yieldingCallers: Array<{
+    readonly resolve: () => void;
+    readonly reject: (error: unknown) => void;
+  }> = [];
+  #lastFlushAt: string | undefined;
+  readonly #viewFailures = new Map<string, { count: number; readonly since: number }>();
+  #settled = false;
   readonly #hasActorJson: boolean;
   readonly #selectHead: SqliteStatement;
   readonly #insertEvent: SqliteStatement;
   readonly #upsertCheckpoint: SqliteStatement;
   readonly #selectQuarantinedProjections: SqliteStatement;
+  readonly #selectCheckpoint: SqliteStatement;
+  readonly #countQueuedEvents: SqliteStatement;
+  readonly #replayBatchedRows: SqliteStatement;
   readonly #selectEventIdentity: SqliteStatement;
   readonly #selectHeadSequence: SqliteStatement;
   readonly #replayRows: SqliteStatement;
@@ -162,6 +236,7 @@ export class Journal {
   readonly #replayAggregateTypeThreadRows: SqliteStatement;
   readonly #latestAggregateTypeThreadRows: SqliteStatement;
   readonly #aggregateTypeThreadHead: SqliteStatement;
+  readonly #aggregateTypeThreadHeads: SqliteStatement;
   readonly #replayThreadAnchoredRows: SqliteStatement;
   readonly #replayAggregateRows: SqliteStatement;
   readonly #replayAggregateBySequenceRows: SqliteStatement;
@@ -209,6 +284,16 @@ export class Journal {
     this.#selectQuarantinedProjections = options.connection.prepare(`
       SELECT DISTINCT projection_name FROM event_quarantine
     `);
+    this.#selectCheckpoint = options.connection.prepare(`
+      SELECT last_sequence FROM projection_checkpoints WHERE projection_name = ?
+    `);
+    this.#countQueuedEvents = options.connection.prepare(`
+      SELECT count(*) AS present
+      FROM json_each(?) AS queued
+      JOIN event_journal AS journal
+        ON journal.global_sequence = json_extract(queued.value, '$[0]')
+       AND journal.event_id = json_extract(queued.value, '$[1]')
+    `);
     this.#selectEventIdentity = options.connection.prepare(`
       SELECT event_id FROM event_journal WHERE event_id = ?
     `);
@@ -223,6 +308,19 @@ export class Journal {
         actor_id, ${actorJsonSelect}, occurred_at, payload_json
       FROM event_journal
       WHERE global_sequence > ?
+      ORDER BY global_sequence ASC
+      LIMIT ?
+    `);
+    // The range is walked on the primary key; rows of other aggregate types
+    // are skipped in SQL and never decoded.
+    this.#replayBatchedRows = options.connection.prepare(`
+      SELECT
+        global_sequence, event_id, aggregate_type, aggregate_id, aggregate_version,
+        event_name, event_version, host_id, correlation_id, causation_id, actor_kind,
+        actor_id, ${actorJsonSelect}, occurred_at, payload_json
+      FROM event_journal
+      WHERE global_sequence > ? AND global_sequence <= ?
+        AND (? IS NULL OR aggregate_type IN (SELECT value FROM json_each(?)))
       ORDER BY global_sequence ASC
       LIMIT ?
     `);
@@ -398,6 +496,23 @@ export class Journal {
       WHERE aggregate_type = ?
         AND CASE WHEN json_valid(payload_json) THEN json_extract(payload_json, '$.threadId') END = ?
     `);
+    // The same counts for many threads in one statement. A Code list read
+    // asked once per listed thread: 2,800 statements of its 11,234 at 6,000
+    // threads. CROSS JOIN keeps the thread list outside, so each thread is
+    // one probe of the covering thread index; left to the planner, it walked
+    // every row of the aggregate type instead.
+    this.#aggregateTypeThreadHeads = options.connection.prepare(`
+      SELECT
+        thread.value AS thread_id,
+        count(*) AS event_count,
+        max(event.global_sequence) AS last_sequence
+      FROM json_each(?) AS thread
+      CROSS JOIN event_journal AS event
+        ON event.aggregate_type = ?
+        AND CASE WHEN json_valid(event.payload_json)
+          THEN json_extract(event.payload_json, '$.threadId') END = thread.value
+      GROUP BY thread.value
+    `);
     // The same thread slice, narrowed in SQL to the aggregates that recorded
     // an event of one kind, plus rows whose event carries a result of one
     // kind. A reader that folds per-operation history (the Code conversation)
@@ -492,6 +607,7 @@ export class Journal {
     if (ownsRollbackScope) this.#touchedInMemory = touchedInMemory;
 
     let committed: CommittedAppend;
+    let batchedEvents = false;
     try {
       committed = this.#connection.transaction(() => {
         // Canvas versions have their own aggregate, but a pending or released
@@ -661,7 +777,11 @@ export class Journal {
         }
         const projections = this.#projections.all();
         const aggregateType = request.aggregate.aggregateType;
-        const { authoritative, derived } = this.#projectionsFor(projections, aggregateType);
+        const { authoritative, derived, batched } = this.#projectionsFor(
+          projections,
+          aggregateType,
+        );
+        batchedEvents = batched;
         // A derived view with a quarantine row is held: it skips every later
         // event and keeps its checkpoint, so its lag stays visible until
         // db:rebuild replays it whole. Applying it past the gap would report a
@@ -697,8 +817,19 @@ export class Journal {
         // One checkpoint update per append, not per event or per projection:
         // the whole append commits or rolls back together, so intermediate
         // sequences are never observable and a single batched UPDATE avoids
-        // ~47 statement executions on every streamed text delta.
-        this.#advanceCheckpoints(projections, held, lastEvent.globalSequence, this.#clock());
+        // ~47 statement executions on every streamed text delta. The batched
+        // views move with it only while nothing waits for them.
+        const batchWaits =
+          batched ||
+          this.#pending.length > 0 ||
+          this.#pendingGap ||
+          (this.#staged?.length ?? 0) > 0;
+        this.#advanceCheckpoints(
+          projections,
+          batchWaits ? new Set([...held, ...this.#cachedBatched.map(({ name }) => name)]) : held,
+          lastEvent.globalSequence,
+          this.#clock(),
+        );
 
         return {
           events,
@@ -768,8 +899,17 @@ export class Journal {
       if (ownsRollbackScope) this.#touchedInMemory = undefined;
     }
 
-    if (this.#heldAppends === undefined) this.#publish(committed);
-    else this.#heldAppends.push(committed);
+    if (this.#heldAppends === undefined) {
+      if (batchedEvents) this.#enqueue(committed.events);
+      this.#publish(committed);
+      this.#flushIfOverdue();
+    } else {
+      this.#heldAppends.push(committed);
+      if (batchedEvents) {
+        this.#staged?.push(...committed.events);
+        this.#register();
+      }
+    }
     return committed;
   }
 
@@ -779,6 +919,7 @@ export class Journal {
   ): {
     readonly authoritative: ReadonlyArray<Projection>;
     readonly derived: ReadonlyArray<Projection>;
+    readonly batched: boolean;
   } {
     if (
       this.#cachedProjectionList === undefined ||
@@ -791,22 +932,27 @@ export class Journal {
         if (projection.derived === true) derivedNames.add(projection.name);
       }
       this.#cachedDerivedNames = derivedNames;
+      this.#cachedBatched = projections.filter((projection) => projection.batched === true);
+      this.#batchedAggregateTypes = this.#cachedBatched.some(
+        (view) => view.aggregateTypes === undefined,
+      )
+        ? null
+        : JSON.stringify([
+            ...new Set(this.#cachedBatched.flatMap((view) => view.aggregateTypes ?? [])),
+          ]);
     }
     const cached = this.#projectionsByAggregateType.get(aggregateType);
     if (cached !== undefined) return cached;
     const authoritative: Array<Projection> = [];
     const derived: Array<Projection> = [];
+    let batched = false;
     for (const projection of projections) {
-      if (
-        projection.aggregateTypes !== undefined &&
-        !projection.aggregateTypes.includes(aggregateType)
-      ) {
-        continue;
-      }
-      if (projection.derived === true) derived.push(projection);
+      if (!appliesTo(projection, aggregateType)) continue;
+      if (projection.batched === true) batched = true;
+      else if (projection.derived === true) derived.push(projection);
       else authoritative.push(projection);
     }
-    const entry = { authoritative, derived };
+    const entry = { authoritative, derived, batched };
     this.#projectionsByAggregateType.set(aggregateType, entry);
     return entry;
   }
@@ -936,8 +1082,10 @@ export class Journal {
     if (this.#heldAppends !== undefined) return body();
     const held: Array<CommittedAppend> = [];
     const touched = new Set<Projection>();
+    const staged: Array<EventEnvelope> = [];
     this.#heldAppends = held;
     this.#touchedInMemory = touched;
+    this.#staged = staged;
     let result: A;
     try {
       result = this.#connection.transaction(body)();
@@ -947,12 +1095,511 @@ export class Journal {
     } finally {
       this.#heldAppends = undefined;
       this.#touchedInMemory = undefined;
+      this.#staged = undefined;
+    }
+    if (staged.length > 0) this.#enqueue(staged);
+    // Every held append is committed now. A listener that reads a batched
+    // table while the first is published must flush them all: a flush to the
+    // first append's sequence alone moved past the others' queued events.
+    const last = held.at(-1);
+    if (last !== undefined) {
+      this.#lastCommittedSequence = Math.max(this.#lastCommittedSequence, last.lastSequence);
     }
     for (const committed of held) this.#publish(committed);
+    this.#flushIfOverdue();
     return result;
   }
 
+  /**
+   * Applies every committed event the batched views still wait for, one
+   * bounded chunk per transaction, back to back, so a reader never answers
+   * from rows older than the journal it has seen. A view that throws is
+   * quarantined and held, as an inline derived view is, and the others
+   * commit. Any other failure rolls its chunk back, keeps the queue,
+   * schedules a retry and throws, so the reader refuses instead.
+   */
+  flushDerivedViews(): void {
+    if (!this.#derivedViewsWait()) return;
+    if (this.#insideTransaction()) {
+      // Applied as savepoints the outer transaction may still roll back, so
+      // the queue keeps every event until a flush outside it commits.
+      while (!this.#connection.transaction(() => this.#applyChunk({}, "journal"))().done) {
+        // The reader waits for all of it.
+      }
+      return;
+    }
+    if (this.#flushTimer !== undefined) clearTimeout(this.#flushTimer);
+    this.#flushTimer = undefined;
+    while (this.#flushChunk() === "more") {
+      // The reader waits for all of it.
+    }
+  }
+
+  /**
+   * Starts the timer's chunked flush now. A turn end is no reader, so the
+   * backlog it finds (after a long failure, the whole gap) is applied a
+   * bounded chunk per transaction, letting the event loop turn between them.
+   * A failure retries on the backoff; one already waiting keeps its time.
+   */
+  flushDerivedViewsSoon(): void {
+    if (
+      this.#nextChunk !== undefined ||
+      this.#flushFailures > 0 ||
+      !this.#derivedViewsWait() ||
+      this.#insideTransaction()
+    ) {
+      return;
+    }
+    this.#flushOneChunk();
+  }
+
+  /**
+   * Applies every committed event the batched views wait for as the timer
+   * does, a bounded chunk per transaction with a turn of the event loop
+   * between them, and resolves once nothing waits or the store settles. For
+   * a fresh status and a backup, which read no batched table: applied back
+   * to back, the backlog of a store seeded with 6,000 threads held the event
+   * loop for 5.1 s on Node and 9.1 s on Bun before a fresh status, and after
+   * a long failure a backlog can be the whole gap. It is the timer's flush,
+   * joined while it runs and started now when it does not: a loop of its own
+   * beside the timer's applied two chunks a turn. A failure rejects once its
+   * retry is scheduled, as `flushDerivedViews` throws.
+   */
+  async flushDerivedViewsYielding(): Promise<void> {
+    if (!this.#derivedViewsWait()) return;
+    if (this.#insideTransaction()) {
+      this.flushDerivedViews();
+      return;
+    }
+    const finished = new Promise<void>((resolve, reject) => {
+      this.#yieldingCallers.push({ resolve, reject });
+    });
+    if (this.#nextChunk === undefined) this.#flushOneChunk();
+    await finished;
+  }
+
+  /** Flushes once more before the store closes, and schedules nothing after it. */
+  settleDerivedViews(): void {
+    try {
+      this.flushDerivedViews();
+    } catch {
+      // Startup catch-up replays what this flush could not apply.
+    } finally {
+      this.#settled = true;
+      if (this.#flushTimer !== undefined) clearTimeout(this.#flushTimer);
+      this.#flushTimer = undefined;
+      if (this.#nextChunk !== undefined) clearImmediate(this.#nextChunk);
+      this.#nextChunk = undefined;
+      this.#releaseYieldingCallers();
+    }
+  }
+
+  /** How far the batched views lag, for host health while the host runs. */
+  derivedViewLag(): {
+    readonly pendingEvents: number;
+    readonly oldestPendingMs: number;
+    readonly consecutiveFailures: number;
+    readonly lastFlushAt?: string;
+  } {
+    return {
+      // Past the queue's cap the journal holds the events: count them there.
+      pendingEvents:
+        this.#pendingGap && !this.#settled
+          ? Math.max(0, this.#lastCommittedSequence - this.#oldestLiveCheckpoint())
+          : this.#pending.length,
+      oldestPendingMs:
+        this.#oldestPendingAt === undefined ? 0 : Math.max(0, Date.now() - this.#oldestPendingAt),
+      consecutiveFailures: this.#flushFailures,
+      ...(this.#lastFlushAt === undefined ? {} : { lastFlushAt: this.#lastFlushAt }),
+    };
+  }
+
+  #derivedViewsWait(): boolean {
+    return this.#pending.length > 0 || this.#pendingGap || (this.#staged?.length ?? 0) > 0;
+  }
+
+  /** Lets `flushDerivedViews(connection)` find this journal's waiting work. */
+  #register(): void {
+    let journals = pendingJournals.get(this.#connection);
+    if (journals === undefined) pendingJournals.set(this.#connection, (journals = new Set()));
+    journals.add(this);
+  }
+
+  #enqueue(events: ReadonlyArray<EventEnvelope>): void {
+    this.#oldestPendingAt ??= Date.now();
+    if (this.#pendingGap) {
+      // The flush reads the journal until it catches up; nothing to keep.
+    } else if (this.#pending.length + events.length > MAX_PENDING_EVENTS) {
+      this.#pending = [];
+      this.#pendingGap = true;
+    } else if (
+      (events[0]?.globalSequence ?? Number.POSITIVE_INFINITY) <=
+      (this.#pending.at(-1)?.globalSequence ?? 0)
+    ) {
+      // An outer rollback gave back a queued event's sequence, and this event
+      // took it or one below it. Out of journal order, a flush stopped at the
+      // rolled-back event above its target and passed the committed one
+      // behind it, so the journal is read instead.
+      this.#pending = [];
+      this.#pendingGap = true;
+    } else {
+      this.#pending.push(...events);
+    }
+    this.#register();
+    if (
+      this.#flushTimer === undefined &&
+      this.#nextChunk === undefined &&
+      this.#flushFailures === 0
+    ) {
+      this.#schedule(FLUSH_WINDOW_MS);
+    }
+  }
+
+  /**
+   * Whether a transaction is open on the connection, which the port does not
+   * say. BEGIN refuses inside one and takes no lock outside one.
+   */
+  #insideTransaction(): boolean {
+    if (this.#heldAppends !== undefined) return true;
+    try {
+      this.#connection.exec("BEGIN");
+    } catch {
+      return true;
+    }
+    this.#connection.exec("ROLLBACK");
+    return false;
+  }
+
+  /**
+   * A loop busy past the timer still flushes: the commit that finds the
+   * oldest pending event 200 ms old applies a chunk right after itself. An
+   * append inside an outer transaction leaves it to the timer, since that
+   * transaction may still roll the flush back.
+   */
+  #flushIfOverdue(): void {
+    if (
+      this.#oldestPendingAt === undefined ||
+      this.#flushFailures > 0 ||
+      this.#nextChunk !== undefined ||
+      Date.now() - this.#oldestPendingAt < OVERDUE_FLUSH_MS ||
+      this.#insideTransaction()
+    ) {
+      return;
+    }
+    this.#flushOneChunk();
+  }
+
+  #schedule(delayMs: number): void {
+    if (this.#settled) return;
+    if (this.#flushTimer !== undefined) clearTimeout(this.#flushTimer);
+    // A timer never fires inside a transaction: every transaction here is
+    // synchronous, so the event loop cannot turn while one is open.
+    this.#flushTimer = setTimeout(() => {
+      this.#flushTimer = undefined;
+      // A chain already running applies what the timer was armed for. A retry
+      // armed by a reader's failure between its chunks, due before the next
+      // one after a stall, started a second chain beside it.
+      if (this.#nextChunk === undefined) this.#flushOneChunk();
+    }, delayMs);
+    this.#flushTimer.unref?.();
+  }
+
+  /**
+   * The timer and the overdue flush apply one chunk, then let the event loop
+   * turn before the next, so a backlog never holds the loop for more than a
+   * chunk. One chain runs at a time, and it applies everything committed, so
+   * it clears the flush window's timer: a stalled loop leaves that timer
+   * armed past an overdue flush, and on the next turn it started a second
+   * chain beside the first, two chunks a turn.
+   */
+  #flushOneChunk(): void {
+    this.#nextChunk = undefined;
+    if (this.#flushTimer !== undefined) clearTimeout(this.#flushTimer);
+    this.#flushTimer = undefined;
+    if (this.#settled || !this.#derivedViewsWait()) {
+      this.#releaseYieldingCallers();
+      return;
+    }
+    let next: "done" | "more";
+    try {
+      next = this.#flushChunk();
+    } catch (error) {
+      // Counted, and retried on the backoff.
+      this.#releaseYieldingCallers({ error });
+      return;
+    }
+    if (next === "more") {
+      this.#nextChunk = setImmediate(() => this.#flushOneChunk());
+      this.#nextChunk.unref?.();
+      return;
+    }
+    this.#releaseYieldingCallers();
+  }
+
+  /** Resolves every `flushDerivedViewsYielding` caller, or rejects them with the chunk's failure. */
+  #releaseYieldingCallers(failure?: { readonly error: unknown }): void {
+    const callers = this.#yieldingCallers;
+    if (callers.length === 0) return;
+    this.#yieldingCallers = [];
+    for (const caller of callers) {
+      if (failure === undefined) caller.resolve();
+      else caller.reject(failure.error);
+    }
+  }
+
+  #flushChunk(): "done" | "more" {
+    const failing: FailingView = {};
+    let chunk: { readonly end: number; readonly done: boolean };
+    try {
+      chunk = this.#connection.transaction(() => this.#applyChunk(failing, "queue"))();
+    } catch (error) {
+      // A view just held no longer blocks the others: apply the chunk without it.
+      if (this.#flushFailed(error, failing) === "held") return this.#flushChunk();
+      throw error;
+    }
+    this.#flushFailures = 0;
+    this.#viewFailures.clear();
+    this.#lastFlushAt = this.#clock();
+    if (!chunk.done) {
+      const rest = this.#pending.findIndex((event) => event.globalSequence > chunk.end);
+      this.#pending = rest < 0 ? [] : this.#pending.slice(rest);
+      return "more";
+    }
+    // Every committed event in the queue is at or below the target: each
+    // append and each unit raises the committed sequence before any listener
+    // can flush. What is left past it was taken back by an outer rollback;
+    // kept, it held host health's lag up and re-armed the timer every window.
+    this.#pending = [];
+    this.#pendingGap = false;
+    this.#oldestPendingAt = undefined;
+    pendingJournals.get(this.#connection)?.delete(this);
+    return "done";
+  }
+
+  /**
+   * Applies the next chunk of events to every live batched view and moves
+   * their checkpoints to the chunk's end. `source` "journal" reads what the
+   * open transaction sees, its own uncommitted appends included, and leaves
+   * the queue alone.
+   */
+  #applyChunk(
+    failing: FailingView,
+    source: "queue" | "journal",
+  ): { readonly end: number; readonly done: boolean } {
+    const quarantined = this.#quarantinedViews();
+    const live = this.#cachedBatched.filter((view) => !quarantined.has(view.name));
+    const head = this.headSequence();
+    // Never past the journal's head: an append inside an outer transaction
+    // that later rolled back published a sequence that does not exist.
+    const target = source === "journal" ? head : Math.min(this.#lastCommittedSequence, head);
+    if (live.length === 0) return { end: target, done: true };
+    const checkpoints = new Map(live.map((view) => [view.name, this.#checkpointOf(view.name)]));
+    const from = Math.min(...checkpoints.values());
+    const { events, end } =
+      source === "journal" || this.#pendingGap
+        ? this.#journalChunk(from, target)
+        : this.#queueChunk(from, target);
+    const checkpointAt = this.#clock();
+    for (const view of live) {
+      const viewFrom = checkpoints.get(view.name) ?? 0;
+      if (viewFrom >= end) continue;
+      const mine = events.filter(
+        (event) => event.globalSequence > viewFrom && appliesTo(view, event.aggregateType),
+      );
+      if (this.#applyView(view, mine, failing, checkpointAt) === "held") continue;
+      this.#upsertCheckpoint.run(view.name, end, checkpointAt);
+    }
+    return { end, done: end >= target };
+  }
+
+  /**
+   * The queue's next chunk after `from`, once the journal confirms each
+   * event by sequence and id. A transaction that rolled back after its
+   * append was queued gives its sequence back, and a later event may take
+   * it: then the journal is read instead.
+   */
+  #queueChunk(
+    from: number,
+    target: number,
+  ): { readonly events: ReadonlyArray<EventEnvelope>; readonly end: number } {
+    const first = this.#pending.findIndex((event) => event.globalSequence > from);
+    const events: Array<EventEnvelope> = [];
+    let next = first < 0 ? undefined : this.#pending[first];
+    while (next !== undefined && next.globalSequence <= target) {
+      if (events.length === FLUSH_CHUNK_EVENTS) break;
+      events.push(next);
+      next = this.#pending[first + events.length];
+    }
+    if (events.length > 0) {
+      const { present } = this.#countQueuedEvents.get(
+        JSON.stringify(events.map((event) => [event.globalSequence, event.eventId])),
+      ) as { readonly present: number };
+      if (present !== events.length) {
+        this.#pending = [];
+        this.#pendingGap = true;
+        return this.#journalChunk(from, target);
+      }
+    }
+    const last = events.at(-1);
+    const more = next !== undefined && next.globalSequence <= target && last !== undefined;
+    return { events, end: more ? last.globalSequence : target };
+  }
+
+  /** The batched views' next chunk of events after `from`, read from a bounded stretch of the journal. */
+  #journalChunk(
+    from: number,
+    target: number,
+  ): { readonly events: ReadonlyArray<EventEnvelope>; readonly end: number } {
+    const windowEnd = Math.min(target, from + GAP_SCAN_ROWS);
+    const events = (
+      this.#replayBatchedRows.all(
+        from,
+        windowEnd,
+        this.#batchedAggregateTypes,
+        this.#batchedAggregateTypes,
+        FLUSH_CHUNK_EVENTS,
+      ) as Array<JournalRow>
+    ).map((row) => this.#decodeRow(row));
+    const last = events.at(-1);
+    return {
+      events,
+      end:
+        events.length === FLUSH_CHUNK_EVENTS && last !== undefined
+          ? last.globalSequence
+          : windowEnd,
+    };
+  }
+
+  /**
+   * Applies one view's share of a chunk in its own savepoint: through its
+   * batch apply when it has one, else one event at a time. A view that throws
+   * is quarantined at the event that failed and held; a batch does not say
+   * which event that was, so its events are applied one at a time again to
+   * find it. A storage failure fails the whole chunk.
+   */
+  #applyView(
+    view: Projection,
+    events: ReadonlyArray<EventEnvelope>,
+    failing: FailingView,
+    checkpointAt: string,
+  ): "applied" | "held" {
+    if (events.length === 0) return "applied";
+    const first = events[0];
+    if (view.applyBatch !== undefined && events.length > 1) {
+      const batch = this.#inSavepoint(() => applyBatchTimed(view, this.#connection, events));
+      if (batch.status === "applied") return "applied";
+      if (isSqliteStorageFailure(batch.error)) {
+        failing.view = view;
+        if (first !== undefined) failing.event = first;
+        throw batch.error;
+      }
+    }
+    const applying: { event?: EventEnvelope } = {};
+    const single = this.#inSavepoint(() => {
+      for (const event of events) {
+        applying.event = event;
+        applyTimed(view, this.#connection, event);
+      }
+    });
+    if (single.status === "applied") return "applied";
+    if (isSqliteStorageFailure(single.error) || applying.event === undefined) {
+      failing.view = view;
+      if (applying.event !== undefined) failing.event = applying.event;
+      throw single.error;
+    }
+    recordQuarantine(
+      this.#connection,
+      view.name,
+      applying.event,
+      "projection-application-failed",
+      checkpointAt,
+    );
+    return "held";
+  }
+
+  #inSavepoint(
+    body: () => void,
+  ): { readonly status: "applied" } | { readonly status: "failed"; readonly error: unknown } {
+    try {
+      this.#connection.exec("SAVEPOINT octant_batched_view");
+      body();
+      this.#connection.exec("RELEASE octant_batched_view");
+      return { status: "applied" };
+    } catch (error) {
+      try {
+        this.#connection.exec("ROLLBACK TO octant_batched_view");
+        this.#connection.exec("RELEASE octant_batched_view");
+      } catch {
+        // A real SQLITE_FULL may have rolled the whole flush back already.
+      }
+      return { status: "failed", error };
+    }
+  }
+
+  #quarantinedViews(): ReadonlySet<string> {
+    return new Set(
+      (
+        this.#selectQuarantinedProjections.all() as ReadonlyArray<{
+          readonly projection_name: string;
+        }>
+      ).map((row) => row.projection_name),
+    );
+  }
+
+  #checkpointOf(name: string): number {
+    const row = this.#selectCheckpoint.get(name) as { readonly last_sequence: number } | undefined;
+    return row?.last_sequence ?? 0;
+  }
+
+  #oldestLiveCheckpoint(): number {
+    const quarantined = this.#quarantinedViews();
+    const checkpoints = this.#cachedBatched
+      .filter((view) => !quarantined.has(view.name))
+      .map((view) => this.#checkpointOf(view.name));
+    return checkpoints.length === 0 ? this.#lastCommittedSequence : Math.min(...checkpoints);
+  }
+
+  /**
+   * Retries any failed flush on a growing backoff, then every 30 s. A view
+   * whose own apply keeps failing on storage (five attempts over at least a
+   * minute) is held, as a view that throws is, so a damaged index cannot
+   * refuse every search until the host restarts. Lock contention is retried
+   * but never counts toward a hold: a busy store is not a broken view.
+   */
+  #flushFailed(error: unknown, failing: FailingView): "held" | "retrying" {
+    this.#flushFailures += 1;
+    const view = failing.view;
+    const event = failing.event;
+    if (view !== undefined && event !== undefined && classifySqliteFailure(error) === "storage") {
+      const now = Date.now();
+      const record = this.#viewFailures.get(view.name) ?? { count: 0, since: now };
+      record.count += 1;
+      this.#viewFailures.set(view.name, record);
+      if (record.count >= HOLD_AFTER_FAILURES && now - record.since >= HOLD_AFTER_MS) {
+        try {
+          this.#connection.transaction(() =>
+            recordQuarantine(
+              this.#connection,
+              view.name,
+              event,
+              "projection-application-failed",
+              this.#clock(),
+            ),
+          )();
+          this.#viewFailures.delete(view.name);
+          return "held";
+        } catch {
+          // Storage refuses this write too; keep retrying on the backoff.
+        }
+      }
+    }
+    const step = Math.min(this.#flushFailures, RETRY_BACKOFF_MS.length) - 1;
+    this.#schedule(RETRY_BACKOFF_MS[step] ?? FLUSH_WINDOW_MS);
+    return "retrying";
+  }
+
   #publish(committed: CommittedAppend): void {
+    this.#lastCommittedSequence = Math.max(this.#lastCommittedSequence, committed.lastSequence);
     try {
       this.#onCommitted?.(committed);
     } catch {
@@ -1141,6 +1788,38 @@ export class Journal {
       readonly last_sequence: number;
     };
     return { eventCount: row.event_count, lastSequence: row.last_sequence };
+  }
+
+  /**
+   * {@link aggregateTypeThreadHead} for many threads at once, keyed by thread
+   * id. A thread with no rows answers `{ eventCount: 0, lastSequence: 0 }`.
+   */
+  aggregateTypeThreadHeads(slices: {
+    readonly aggregateType: string;
+    readonly threadIds: ReadonlyArray<string>;
+  }): ReadonlyMap<string, { readonly eventCount: number; readonly lastSequence: number }> {
+    if (
+      slices.aggregateType.trim().length === 0 ||
+      slices.threadIds.some((threadId) => threadId.trim().length === 0)
+    ) {
+      throw new JournalInputInvalid({ operation: "replay" });
+    }
+    const heads = new Map<string, { readonly eventCount: number; readonly lastSequence: number }>(
+      slices.threadIds.map((threadId) => [threadId, { eventCount: 0, lastSequence: 0 }]),
+    );
+    if (slices.threadIds.length === 0) return heads;
+    const rows = this.#aggregateTypeThreadHeads.all(
+      JSON.stringify([...new Set(slices.threadIds)]),
+      slices.aggregateType,
+    ) as ReadonlyArray<{
+      readonly thread_id: string;
+      readonly event_count: number;
+      readonly last_sequence: number;
+    }>;
+    for (const row of rows) {
+      heads.set(row.thread_id, { eventCount: row.event_count, lastSequence: row.last_sequence });
+    }
+    return heads;
   }
 
   /**
@@ -1406,19 +2085,63 @@ export class Journal {
     verifiedThrough = 0,
     onProgress?: (decodedThrough: number, journalHead: number) => void,
   ): JournalCompatibility {
-    const limit =
-      Number.isSafeInteger(batchSize) && batchSize >= 1 && batchSize <= 1000 ? batchSize : 100;
+    const limit = compatibilityBatchSize(batchSize);
     const journalHead = this.headSequence();
     let afterSequence =
       Number.isSafeInteger(verifiedThrough) && verifiedThrough > 0 ? verifiedThrough : 0;
 
     while (afterSequence < journalHead) {
-      let events: ReadonlyArray<EventEnvelope>;
-      try {
-        events = this.replay(decodeReplayCursor({ afterSequence, limit }));
-      } catch (error) {
-        if (error instanceof ReplayEventInvalid) {
-          return {
+      const step = this.#inspectCompatibilityBatch(afterSequence, limit, journalHead);
+      if (step.kind === "incompatible") return step.compatibility;
+      if (step.kind === "end") break;
+      afterSequence = step.afterSequence;
+      onProgress?.(afterSequence, journalHead);
+    }
+
+    return { compatible: true };
+  }
+
+  /**
+   * `inspectCompatibility` over the journal as it stands when called, giving
+   * the event loop a turn whenever a run of batches has held it for
+   * `sliceMs`. A fresh status runs it while the host serves clients: in one
+   * pass the decode held the event loop for about 300 ms on a 43,838-row
+   * journal. Events appended meanwhile were decoded when they were appended.
+   */
+  async inspectCompatibilityYielding(sliceMs = 20, batchSize = 100): Promise<JournalCompatibility> {
+    const limit = compatibilityBatchSize(batchSize);
+    const journalHead = this.headSequence();
+    let afterSequence = 0;
+    let sliceStarted = performance.now();
+    while (afterSequence < journalHead) {
+      const step = this.#inspectCompatibilityBatch(afterSequence, limit, journalHead);
+      if (step.kind === "incompatible") return step.compatibility;
+      if (step.kind === "end") break;
+      afterSequence = step.afterSequence;
+      if (performance.now() - sliceStarted >= sliceMs) {
+        await new Promise((resolve) => setImmediate(resolve));
+        sliceStarted = performance.now();
+      }
+    }
+    return { compatible: true };
+  }
+
+  #inspectCompatibilityBatch(
+    afterSequence: number,
+    limit: number,
+    journalHead: number,
+  ):
+    | { readonly kind: "incompatible"; readonly compatibility: JournalCompatibility }
+    | { readonly kind: "next"; readonly afterSequence: number }
+    | { readonly kind: "end" } {
+    let events: ReadonlyArray<EventEnvelope>;
+    try {
+      events = this.replay(decodeReplayCursor({ afterSequence, limit }));
+    } catch (error) {
+      if (error instanceof ReplayEventInvalid) {
+        return {
+          kind: "incompatible",
+          compatibility: {
             compatible: false,
             issue: {
               eventId: error.eventId,
@@ -1427,19 +2150,15 @@ export class Journal {
               eventVersion: error.eventVersion,
               reason: error.reason,
             },
-          };
-        }
-        throw error;
+          },
+        };
       }
-
-      const committed = events.filter((event) => event.globalSequence <= journalHead);
-      const lastEvent = committed.at(-1);
-      if (lastEvent === undefined) break;
-      afterSequence = lastEvent.globalSequence;
-      onProgress?.(afterSequence, journalHead);
+      throw error;
     }
-
-    return { compatible: true };
+    const lastEvent = events.filter((event) => event.globalSequence <= journalHead).at(-1);
+    return lastEvent === undefined
+      ? { kind: "end" }
+      : { kind: "next", afterSequence: lastEvent.globalSequence };
   }
 
   #decodeRow(row: JournalRow): EventEnvelope {
@@ -1563,4 +2282,8 @@ const PAYLOAD_PATH_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*
 /** An optional exclusive sequence bound: absent, or a positive safe integer. */
 function validBound(sequence: number | undefined): boolean {
   return sequence === undefined || (Number.isSafeInteger(sequence) && sequence > 0);
+}
+
+function compatibilityBatchSize(batchSize: number): number {
+  return Number.isSafeInteger(batchSize) && batchSize >= 1 && batchSize <= 1000 ? batchSize : 100;
 }

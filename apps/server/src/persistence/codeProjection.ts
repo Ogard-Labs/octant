@@ -61,6 +61,7 @@ import {
   type ProjectedCodeSettings,
 } from "./codePersistenceSchema";
 import type { SqliteConnection } from "./sqlitePort";
+import { keptRowsOf } from "./keptRows";
 import { decodeUsageResumeRow, readUsageResumeState } from "./usageResumeProjection";
 
 const decodeAggregateId = Schema.decodeUnknownSync(AggregateIdSchema);
@@ -712,7 +713,9 @@ export function readCodeThread(
   const row = connection
     .prepare("SELECT * FROM code_thread_projection WHERE thread_id = ?")
     .get(threadId) as CodeThreadProjectionRow | undefined;
-  return row === undefined ? undefined : hydrateThreadUsageResume(connection, decodeThreadRow(row));
+  return row === undefined
+    ? undefined
+    : hydrateThreadUsageResume(connection, decodeKeptThreadRow(connection, row));
 }
 
 export function readCodeThreads(connection: SqliteConnection): ReadonlyArray<CodeThread> {
@@ -792,7 +795,7 @@ function readCodeThreadRows(
     }
   >;
   return rows.map((row) => {
-    const thread = decodeThreadRow(row);
+    const thread = decodeKeptThreadRow(connection, row);
     const usageResume = decodeUsageResumeRow({
       resume_json: row.ur_resume_json,
       status: row.ur_status,
@@ -1412,6 +1415,23 @@ function hydrateThreadUsageResume(connection: SqliteConnection, thread: CodeThre
   const usageResume = readUsageResumeState(connection, "code-thread", String(thread.id));
   const { usageResume: _embedded, ...rest } = thread;
   return usageResume === undefined ? rest : { ...rest, usageResume };
+}
+
+/** {@link decodeThreadRow}, answered from the store's kept rows while the row is unchanged. */
+function decodeKeptThreadRow(
+  connection: SqliteConnection,
+  row: CodeThreadProjectionRow,
+): CodeThread {
+  return keptRowsOf(connection).codeThreads.decode(
+    row.thread_id,
+    {
+      schemaVersion: row.schema_version,
+      aggregateVersion: row.aggregate_version,
+      columns: [row.project_id, row.checkout_id, row.lifecycle, row.updated_at],
+      text: row.thread_json,
+    },
+    () => decodeThreadRow(row),
+  );
 }
 
 function decodeThreadRow(row: CodeThreadProjectionRow): CodeThread {

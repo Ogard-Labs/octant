@@ -162,7 +162,6 @@ import {
   type CodeThreadId,
   type CoordinatorWorkerChoice,
   type CodeThreadView,
-  type CodeOperationEventFrame,
   type Project,
   type EventEnvelope,
   type EventActor,
@@ -188,7 +187,6 @@ import {
   personalSignInRefusals,
   type ThreadUsageLimitContinuation,
 } from "@octant/contracts";
-import { decodeCodeOperationEventFrame } from "@octant/contracts/code-operation-events";
 import type {
   AgentProfile,
   AgentProfileId,
@@ -220,6 +218,7 @@ import type { InactiveSettleInput, InactiveSettleOutcome } from "../inactiveThre
 import { THREAD_MOVE_REFUSALS, decideThreadMove } from "@octant/domain/thread-project-move-policy";
 import { Schema } from "effect";
 import type { Journal } from "../persistence/journal";
+import { readCodeProviderTurnRecordedState } from "./codeProviderTurnRecordedState";
 import type { FinishedReportSettleOutcome } from "../finishedReceipts/finishedReportSettle";
 import {
   ConcurrencyConflict,
@@ -568,19 +567,6 @@ function profileContextSnapshot(profiled: ProfiledThreadAuthority): {
   if (profiled.profileContext === undefined) return {};
   return { profileContext: profiled.profileContext };
 }
-
-/**
- * A provider turn's last recorded state, as journaled on its operation
- * aggregate. A turn that ran records it as an `operation-state` frame; only a
- * provider-turn result carries the resume `evidence`.
- */
-type CodeProviderTurnRecordedState = Pick<
-  Extract<
-    Extract<CodeOperationEventFrame["event"], { kind: "operation-result" }>["result"],
-    { kind: "provider-turn-state" }
-  >,
-  "state" | "failure" | "evidence"
->;
 
 export interface CodePersistencePort {
   readonly journal: Pick<Journal, "append" | "replay" | "replayAggregate"> &
@@ -1252,6 +1238,10 @@ export interface CodeServiceOptions {
 /** A thread's issue links, on their own journal aggregate. */
 export interface CodeLinkedIssuesPort {
   list(threadId: string): ReadonlyArray<ThreadLinkedIssue>;
+  /** `list` for a whole thread list, keyed by thread id; a thread left out is asked alone. */
+  listForThreads?(
+    threadIds: ReadonlyArray<string>,
+  ): ReadonlyMap<string, ReadonlyArray<ThreadLinkedIssue>>;
   link(
     threadId: string,
     issue: LinkedIssueRef,
@@ -1280,6 +1270,13 @@ export interface CodeLinkedIssuesPort {
 
 export interface CodeNavigationTouchedIssueSource {
   issuesFor(threadId: CodeThreadId, thread?: CodeThread): ReadonlyArray<ThreadTouchedIssue>;
+  /**
+   * `issuesFor` for a whole list, keyed by thread id, so a list read does not
+   * ask per thread. A thread left out is asked alone.
+   */
+  issuesForThreads?(
+    threads: ReadonlyArray<CodeThread>,
+  ): ReadonlyMap<string, ReadonlyArray<ThreadTouchedIssue>>;
   linearConnected(): boolean;
   /**
    * The host the Project's remotes last resolved, or undefined before they
@@ -1292,6 +1289,23 @@ export interface CodeNavigationPullRequestSource {
   snapshot(
     authenticatedWindowId: WindowId,
   ): ThreadBoardPullRequestSnapshot | Promise<ThreadBoardPullRequestSnapshot>;
+}
+
+/**
+ * Answers each Project once for the length of one list read. A list asks about
+ * every thread's Project, and at 6,000 threads that was 2,800 statements for
+ * 16 Projects. Kept only for the one read, so it never outlives a change.
+ */
+function oncePerProject<A>(read: (projectId: ProjectId) => A): (projectId: ProjectId) => A {
+  const answers = new Map<string, { readonly answer: A }>();
+  return (projectId) => {
+    const key = String(projectId);
+    const held = answers.get(key);
+    if (held !== undefined) return held.answer;
+    const answer = read(projectId);
+    answers.set(key, { answer });
+    return answer;
+  };
 }
 
 /**
@@ -1607,6 +1621,12 @@ export class CodeService {
   readonly #suggestingWindows = new Set<string>();
   readonly #worktreeCleanup: CodeServiceOptions["worktreeCleanup"];
   readonly #managedThreadCreation: ManagedCodeThreadCreationPort | undefined;
+  /**
+   * Checkouts journaled by a creation that has not yet bound its thread.
+   * `bootstrap` is not serialised against commands, and without this another
+   * window opening Code would remove the row as an orphan.
+   */
+  readonly #bindingCheckoutIds = new Set<string>();
   readonly #externalLinkedWorktrees: CodeServiceOptions["externalLinkedWorktrees"];
   readonly #discoverExternalLinkedWorktrees: CodeServiceOptions["discoverExternalLinkedWorktrees"];
   readonly #importedWorktrees: ImportedCodeWorktreePort | undefined;
@@ -1879,12 +1899,14 @@ export class CodeService {
   #isExternalLinkedWorktree(
     thread: Pick<CodeThread, "projectId" | "bindingRevisionId" | "repositoryId" | "checkoutId">,
     checkout: CodeCheckoutIdentity | undefined,
+    readProject: (projectId: ProjectId) => Project | undefined = (projectId) =>
+      this.#persistence.readProject?.(projectId),
   ): boolean {
     if (this.#externalLinkedWorktrees === undefined) return false;
     return isExternalLinkedWorktreeCheckout({
       thread,
       checkout,
-      project: this.#persistence.readProject?.(thread.projectId),
+      project: readProject(thread.projectId),
       loadExternalLinkedWorktreeSync: (id) => this.#externalLinkedWorktrees?.loadSync(id),
     });
   }
@@ -1956,10 +1978,11 @@ export class CodeService {
     const checkoutsById = this.#persistence.readCodeCheckoutsById(
       threads.map((thread) => thread.checkoutId),
     );
+    const readProject = oncePerProject((projectId) => this.#persistence.readProject?.(projectId));
     for (const thread of threads) {
       const persisted = checkoutsById.get(String(thread.checkoutId));
       if (persisted === undefined) continue;
-      const externalLinked = this.#isExternalLinkedWorktree(thread, persisted);
+      const externalLinked = this.#isExternalLinkedWorktree(thread, persisted, readProject);
       if (persisted.kind === "managed-worktree" || externalLinked) {
         const checkoutId = String(persisted.id);
         if (attemptedManagedCheckoutIds.has(checkoutId)) continue;
@@ -2144,6 +2167,7 @@ export class CodeService {
       if (checkout.availability !== "available") continue;
       if (checkout.kind !== "managed-worktree") continue;
       if (allThreadCheckoutIds.has(String(checkout.id))) continue;
+      if (this.#bindingCheckoutIds.has(String(checkout.id))) continue;
       // This is a managed-worktree checkout that is available in the projection
       // but has no corresponding thread across ALL persisted threads — it is an
       // orphan from a failed managed thread binding whose compensation append
@@ -2208,9 +2232,12 @@ export class CodeService {
       }),
       request.limit,
     );
+    const canBrowseProject = oncePerProject((projectId) =>
+      this.#access.canBrowseProject(projectId),
+    );
     return {
       threads: page.threads
-        .filter((thread) => this.#access.canBrowseProject(thread.projectId))
+        .filter((thread) => canBrowseProject(thread.projectId))
         .map((thread) => this.#sessionAuthority.effectiveThread(authenticatedWindowId, thread)),
       ...(page.nextCursor === undefined ? {} : { nextCursor: page.nextCursor }),
     };
@@ -2221,10 +2248,13 @@ export class CodeService {
     scope: "listed" | "all",
   ): Promise<CodeThread[]> {
     const threads: CodeThread[] = [];
+    const canBrowseProject = oncePerProject((projectId) =>
+      this.#access.canBrowseProject(projectId),
+    );
     for (const thread of scope === "listed"
       ? this.#persistence.readListedCodeThreads()
       : this.#persistence.readCodeThreads()) {
-      if (this.#access.canBrowseProject(thread.projectId)) {
+      if (canBrowseProject(thread.projectId)) {
         threads.push(this.#sessionAuthority.effectiveThread(authenticatedWindowId, thread));
       }
     }
@@ -2405,7 +2435,7 @@ export class CodeService {
     const waits = this.#threadsWaitingSince?.(threads.map((thread) => String(thread.id)));
     const runningSubagents = this.#runningSubagentCounts?.();
     const liveTerminals = this.#runningTerminalCounts?.();
-    const touchedIssueContext = this.#prepareTouchedIssueContext(pullRequests);
+    const touchedIssueContext = this.#prepareTouchedIssueContext(pullRequests, threads);
     // One read of each table for the whole list: a read per row took 85 ms
     // against 32 ms for the thread rows alone at 6,000 threads.
     const worksByThread = this.#persistence.readCodeRuntimeWorksForThreads(
@@ -2414,6 +2444,7 @@ export class CodeService {
     const checkoutsById = this.#persistence.readCodeCheckoutsById(
       threads.map((thread) => thread.checkoutId),
     );
+    const linkedIssuesByThread = this.#linkedIssuesForThreads(threads);
     return threads.map((thread) => {
       const works = worksByThread.get(String(thread.id)) ?? [];
       const { executing, awaitingKind } = this.#turnActivity(thread.id, works);
@@ -2461,7 +2492,7 @@ export class CodeService {
         ...(checkoutChip === undefined ? {} : { checkoutChip }),
         ...(hasPullRequests ? { pullRequestSummaries, threadPullRequests } : {}),
         ...this.#touchedIssuesFor(thread, touchedIssueContext),
-        ...this.#linkedIssuesFor(thread),
+        ...this.#linkedIssuesFor(thread, linkedIssuesByThread),
         ...this.#limitedFact(thread, works),
         ...latestTurnFailedFact(works),
         // Rides on the row the caller was already allowed to see: `threads`
@@ -2493,7 +2524,7 @@ export class CodeService {
     const key = `${String(latest.id)} ${String(latest.updatedAt)}`;
     let read = this.#limitStops.get(String(thread.id));
     if (read === undefined || read.key !== key) {
-      const stopped = this.#latestProviderTurnState(latest.id);
+      const stopped = readCodeProviderTurnRecordedState(this.#persistence.journal, latest.id);
       read = { key, state: stopped?.state, limit: stopped?.failure?.usageLimit };
       this.#limitStops.set(String(thread.id), read);
     }
@@ -2507,11 +2538,25 @@ export class CodeService {
       : { limited: limitedThreadFact(stop.limit), stoppedTurnId: latest.id };
   }
 
-  #linkedIssuesFor(thread: CodeThread): {
+  #linkedIssuesForThreads(
+    threads: ReadonlyArray<CodeThread>,
+  ): ReadonlyMap<string, ReadonlyArray<ThreadLinkedIssue>> | undefined {
+    try {
+      return this.#linkedIssues?.listForThreads?.(threads.map((thread) => String(thread.id)));
+    } catch {
+      return undefined;
+    }
+  }
+
+  #linkedIssuesFor(
+    thread: CodeThread,
+    listed?: ReadonlyMap<string, ReadonlyArray<ThreadLinkedIssue>>,
+  ): {
     readonly linkedIssues?: ReadonlyArray<ThreadLinkedIssue>;
   } {
     try {
-      const linkedIssues = this.#linkedIssues?.list(String(thread.id)) ?? [];
+      const linkedIssues =
+        listed?.get(String(thread.id)) ?? this.#linkedIssues?.list(String(thread.id)) ?? [];
       return linkedIssues.length === 0 ? {} : { linkedIssues };
     } catch {
       return {};
@@ -2595,9 +2640,13 @@ export class CodeService {
    * pull-request snapshot already reads, and Linear issues while Linear is
    * connected. A failing source leaves the row without them.
    */
-  #prepareTouchedIssueContext(pullRequests: ThreadBoardPullRequestSnapshot | undefined):
+  #prepareTouchedIssueContext(
+    pullRequests: ThreadBoardPullRequestSnapshot | undefined,
+    threads: ReadonlyArray<CodeThread>,
+  ):
     | {
         readonly source: CodeNavigationTouchedIssueSource;
+        readonly issuesByThread: ReadonlyMap<string, ReadonlyArray<ThreadTouchedIssue>> | undefined;
         readonly hostOf: (projectId: CodeThread["projectId"]) => string | undefined;
         readonly pullRequestRepositories: ReadonlyArray<{
           readonly host: string;
@@ -2626,8 +2675,15 @@ export class CodeService {
           ? []
           : [{ host: rowHost, owner: row.repositoryOwner, name: row.repositoryName }];
       });
+      let issuesByThread: ReadonlyMap<string, ReadonlyArray<ThreadTouchedIssue>> | undefined;
+      try {
+        issuesByThread = source.issuesForThreads?.(threads);
+      } catch {
+        issuesByThread = undefined;
+      }
       return {
         source,
+        issuesByThread,
         hostOf,
         pullRequestRepositories,
         githubRevoked: pullRequests?.githubRevoked ?? false,
@@ -2643,6 +2699,9 @@ export class CodeService {
     context:
       | {
           readonly source: CodeNavigationTouchedIssueSource;
+          readonly issuesByThread:
+            | ReadonlyMap<string, ReadonlyArray<ThreadTouchedIssue>>
+            | undefined;
           readonly hostOf: (projectId: CodeThread["projectId"]) => string | undefined;
           readonly pullRequestRepositories: ReadonlyArray<{
             readonly host: string;
@@ -2663,7 +2722,9 @@ export class CodeService {
           ? [{ host, owner: own[0], name: own[1] }]
           : [];
       const touchedIssues = composeThreadTouchedIssues({
-        issues: context.source.issuesFor(thread.id, thread),
+        issues:
+          context.issuesByThread?.get(String(thread.id)) ??
+          context.source.issuesFor(thread.id, thread),
         readableRepositories: [...ownRepository, ...context.pullRequestRepositories],
         githubRevoked: context.githubRevoked,
         linearConnected: context.linearConnected,
@@ -3552,8 +3613,10 @@ export class CodeService {
         // knows recovery is pending. A ready worktree is never orphaned silently.
         const journaledCheckouts: CodeCheckoutIdentity[] = [];
         let compensationFailed = false;
+        const bindingCheckouts = [checkout, ...linkedMemberCheckouts];
+        for (const binding of bindingCheckouts) this.#bindingCheckoutIds.add(String(binding.id));
         try {
-          for (const observedCheckout of [checkout, ...linkedMemberCheckouts]) {
+          for (const observedCheckout of bindingCheckouts) {
             this.#append(
               "code-checkout",
               observedCheckout.id,
@@ -3645,6 +3708,10 @@ export class CodeService {
             "interrupted",
             "Managed Code worktree creation was rolled back after a binding failure.",
           );
+        } finally {
+          for (const binding of bindingCheckouts) {
+            this.#bindingCheckoutIds.delete(String(binding.id));
+          }
         }
         this.#bindCreateIssueContexts(String(thread.id), preparedIssueContexts, command);
         progress?.({ phase: "ready", checkoutMs: Math.round(performance.now() - checkoutStarted) });
@@ -4495,7 +4562,10 @@ export class CodeService {
             "Only the thread's latest stopped provider turn can resume at reset.",
           );
         }
-        const stopped = this.#latestProviderTurnState(command.operationId);
+        const stopped = readCodeProviderTurnRecordedState(
+          this.#persistence.journal,
+          command.operationId,
+        );
         if (
           stopped === undefined ||
           stopped.state !== "waiting" ||
@@ -7723,7 +7793,10 @@ export class CodeService {
       .filter(({ work }) => work.kind === "provider-turn")
       .at(-1);
     if (providerTurn === undefined || providerTurn.work.state !== "waiting") return undefined;
-    const stopped = this.#latestProviderTurnState(providerTurn.work.id);
+    const stopped = readCodeProviderTurnRecordedState(
+      this.#persistence.journal,
+      providerTurn.work.id,
+    );
     return stopped?.state === "waiting" && stopped.failure?.usageLimit !== undefined
       ? String(providerTurn.work.id)
       : undefined;
@@ -7755,7 +7828,9 @@ export class CodeService {
       .filter(({ work }) => work.kind === "provider-turn")
       .at(-1);
     const stopped =
-      providerTurn === undefined ? undefined : this.#latestProviderTurnState(providerTurn.work.id);
+      providerTurn === undefined
+        ? undefined
+        : readCodeProviderTurnRecordedState(this.#persistence.journal, providerTurn.work.id);
     const limitStopId =
       providerTurn !== undefined &&
       stopped !== undefined &&
@@ -7862,7 +7937,9 @@ export class CodeService {
       .filter(({ work }) => work.kind === "provider-turn")
       .at(-1);
     const stopped =
-      providerTurn === undefined ? undefined : this.#latestProviderTurnState(providerTurn.work.id);
+      providerTurn === undefined
+        ? undefined
+        : readCodeProviderTurnRecordedState(this.#persistence.journal, providerTurn.work.id);
     if (
       stopped === undefined ||
       stopped.state !== "waiting" ||
@@ -7875,43 +7952,6 @@ export class CodeService {
       throw this.#failure("invalid", "The provider did not disclose when the limit resets.");
     }
     return resetsAt;
-  }
-
-  /**
-   * The latest provider-turn state the operation aggregate recorded, with that
-   * frame's own failure. A running turn that stops at a usage limit journals
-   * it as an `operation-state` frame, after the `running` result its start
-   * answered with, so reading results alone never sees the stop.
-   */
-  #latestProviderTurnState(operationId: string): CodeProviderTurnRecordedState | undefined {
-    // Provider turns journal an event per streamed frame, so a long turn can
-    // outgrow one page; the recorded stop always sits at the stream's tail.
-    const pageSize = 1_000;
-    let latest: CodeProviderTurnRecordedState | undefined;
-    let afterVersion = 0;
-    for (;;) {
-      const frames = this.#persistence.journal.replayAggregate({
-        aggregateType: "code-operation",
-        aggregateId: operationId,
-        afterVersion,
-        limit: pageSize,
-      });
-      for (const committed of frames) {
-        afterVersion = committed.aggregateVersion;
-        if (committed.eventName !== "code.operation-event-recorded@1") continue;
-        const frame = decodeCodeOperationEventFrame(committed.payload);
-        if (frame.event.kind === "operation-state") {
-          latest = frame.event;
-        } else if (
-          frame.event.kind === "operation-result" &&
-          frame.event.result.kind === "provider-turn-state"
-        ) {
-          latest = frame.event.result;
-        }
-      }
-      if (frames.length < pageSize) break;
-    }
-    return latest;
   }
 
   #publicFrame(

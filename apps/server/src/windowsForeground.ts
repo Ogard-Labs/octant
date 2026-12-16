@@ -69,7 +69,7 @@ export async function runWindowsForeground(
     const instanceId = launchConfig.instanceId ?? randomUUID();
     const version = resolveReportedHostVersion(process.env);
     let diagnostics: (() => HostRuntimeDiagnostics) | undefined;
-    let backup: ((label?: string) => HostRuntimeBackupOutcome) | undefined;
+    let backup: ((label?: string) => Promise<HostRuntimeBackupOutcome>) | undefined;
     let startup: ReturnType<typeof createWindowsHostStartup>;
     phase = "owner";
     const held = await acquireWindowsHostProfileOwner({
@@ -87,7 +87,7 @@ export async function runWindowsForeground(
         if (request.type === "logs")
           return startup === undefined ? undefined : { logs: await startup.logs.read(request) };
         if (request.type === "backup")
-          return backup === undefined ? undefined : { backup: backup(request.label) };
+          return backup === undefined ? undefined : { backup: await backup(request.label) };
         if (request.type === "restore")
           return {
             restore: {
@@ -225,7 +225,7 @@ export async function runWindowsForeground(
           backup =
             serverBackup === undefined
               ? undefined
-              : (label) => ({ outcome: "created", ...serverBackup(label) });
+              : async (label) => ({ outcome: "created", ...(await serverBackup(label)) });
           yield* Effect.promise(() =>
             ownedStartup.writeHostInfo({
               schemaVersion: 1,

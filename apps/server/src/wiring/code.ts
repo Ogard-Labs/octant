@@ -23,7 +23,9 @@ import {
   CODE_PROJECT_PULL_REQUEST_STACK_REBASE_RECORDED,
   decodeThreadWorkingDirectory,
   type CodeThreadUnlinkedPullRequest,
+  type ThreadTouchedIssue,
 } from "@octant/contracts";
+import type { ThreadSummaryRead } from "../code/codeOperationEventStore";
 import { CodeProjectPullRequestStackRebaseService } from "../code/codeProjectPullRequestStackRebase";
 import { StackRebaseGitPort } from "../code/stackRebaseGitPort";
 import { approvedWorkingFolderRoot } from "../approvedWorkingFolders";
@@ -1563,6 +1565,25 @@ export function wireCode(deps: CodeDependencies) {
     ) => {
       archivedWorktreeTurns = codeOperationRuntime;
       projectFolderPull = codeOperationRuntime;
+      // The issues a thread's turns touched, placed in its own repository when
+      // a reference names no host.
+      const touchedIssuesOfThread = (
+        thread: CodeThread | undefined,
+        history: ThreadSummaryRead,
+      ): ReadonlyArray<ThreadTouchedIssue> => {
+        const [owner, name, ...rest] =
+          thread?.deliveryTarget.proposedBaseRepository.split("/") ?? [];
+        return touchedIssuesFromHistory(
+          history,
+          thread === undefined || owner === undefined || name === undefined || rest.length > 0
+            ? undefined
+            : {
+                host: projectPullRequestService.knownRepositoryHost(thread.projectId),
+                owner,
+                name,
+              },
+        );
+      };
       const codeService =
         options.codeService ??
         new CodeService({
@@ -1842,26 +1863,33 @@ export function wireCode(deps: CodeDependencies) {
             snapshot: (windowId) => projectPullRequestService.navigationSnapshot(windowId),
           },
           touchedIssues: {
-            issuesFor: (threadId, givenThread) => {
-              const thread = givenThread ?? persistence.readCodeThread(threadId);
-              const [owner, name, ...rest] =
-                thread?.deliveryTarget.proposedBaseRepository.split("/") ?? [];
-              return touchedIssuesFromHistory(
+            issuesFor: (threadId, givenThread) =>
+              touchedIssuesOfThread(
+                givenThread ?? persistence.readCodeThread(threadId),
                 codeBoardEventStore.summaryForThread(threadId),
-                thread === undefined || owner === undefined || name === undefined || rest.length > 0
-                  ? undefined
-                  : {
-                      host: projectPullRequestService.knownRepositoryHost(thread.projectId),
-                      owner,
-                      name,
-                    },
+              ),
+            issuesForThreads: (threads) => {
+              const histories = codeBoardEventStore.summariesForThreads(
+                threads.map((thread) => thread.id),
               );
+              const issues = new Map<string, ReadonlyArray<ThreadTouchedIssue>>();
+              for (const thread of threads) {
+                const history = histories.get(String(thread.id));
+                if (history === undefined) continue;
+                try {
+                  issues.set(String(thread.id), touchedIssuesOfThread(thread, history));
+                } catch {
+                  // Asked alone, where a failure leaves this thread's row without issues.
+                }
+              }
+              return issues;
             },
             repositoryHost: (projectId) => projectPullRequestService.knownRepositoryHost(projectId),
             linearConnected,
           },
           linkedIssues: {
             list: (threadId) => linkedIssues.store.list(threadId),
+            listForThreads: (threadIds) => linkedIssues.store.listForThreads(threadIds),
             link: (threadId, issue, source, actor) =>
               linkedIssues.store.link(threadId, issue, source, actor),
             // A link is removed as the window lists it, host included, so a

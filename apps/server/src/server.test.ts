@@ -603,7 +603,8 @@ describe("startOctantServer", () => {
             }),
           });
           expect(server.backup).toBeTypeOf("function");
-          const receipt = server.backup!("owner-routed");
+          const backup = server.backup!;
+          const receipt = yield* Effect.promise(() => backup("owner-routed"));
           expect(receipt).toMatchObject({
             path: join(directory, "octant.sqlite3.backup-owner-routed"),
             migrationVersion: MIGRATIONS.at(-1)!.version,

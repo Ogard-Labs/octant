@@ -337,8 +337,11 @@ Work turns are searched in the rebuildable in-memory turn projection, so a turn
 a rewind removed has left its thread's order and is not found. Code text lives
 in the evidence store, one row per streamed burst, so the
 `code-transcript-search` projection keeps each turn's prompt, with the messages
-sent into the turn while it ran, and its reply's message parts joined, in order and up to the parts the conversation shows; a
-match across a burst boundary is found. It is a derived projection rebuilt from
+sent into the turn while it ran, and its reply's message parts up to the parts
+the conversation shows, one row per burst. Every read joins the parts in order,
+so a match across a burst boundary is found. A burst adds its own row and never
+rewrites the reply: when the reply was kept joined in one row, the WAL written
+per burst grew from about 160 KB to about 494 KB by the 256th part. It is a derived projection rebuilt from
 the operation journal and the steered-message records, marks the turns a conversation rewind removed so they
 are not matched, and its rows are swept by a thread purge.
 

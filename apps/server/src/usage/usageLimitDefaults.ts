@@ -178,19 +178,23 @@ export function usageLimitStopOf(event: EventEnvelope): UsageLimitStop | undefin
     }
     case "code.operation-event-recorded@1": {
       const frame = decodeCodeOperationEventFrame(event.payload);
-      if (
-        frame.event.kind !== "operation-result" ||
-        frame.event.result.kind !== "provider-turn-state" ||
-        frame.event.result.state !== "waiting" ||
-        frame.event.result.failure?.usageLimit === undefined
-      ) {
+      // A running turn that stops journals an `operation-state`; a start that
+      // stopped before running answers with a result.
+      const stopped =
+        frame.event.kind === "operation-state"
+          ? frame.event
+          : frame.event.kind === "operation-result" &&
+              frame.event.result.kind === "provider-turn-state"
+            ? frame.event.result
+            : undefined;
+      if (stopped?.state !== "waiting" || stopped.failure?.usageLimit === undefined) {
         return undefined;
       }
       return {
         mode: "code",
         threadId: String(frame.threadId),
         turnId: String(frame.operationId),
-        usageLimit: frame.event.result.failure.usageLimit,
+        usageLimit: stopped.failure.usageLimit,
       };
     }
     default:

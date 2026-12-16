@@ -419,6 +419,30 @@ export class ManagedWorktreeReceiptStore {
     return paths;
   }
 
+  /** Every receipt on this host. One that cannot be read is reported by id and left out. */
+  async list(
+    onUnreadable: (receiptId: string) => void,
+  ): Promise<ReadonlyArray<ManagedWorktreeReceipt>> {
+    let entries: string[];
+    try {
+      entries = await readdir(this.#root);
+    } catch (error) {
+      if (hasErrorCode(error, "ENOENT")) return [];
+      throw error;
+    }
+    const receipts: ManagedWorktreeReceipt[] = [];
+    for (const entry of entries) {
+      if (!/^[0-9a-f-]{36}\.json$/i.test(entry)) continue;
+      try {
+        const receipt = await this.#readReceipt(join(this.#root, entry));
+        if (receipt !== undefined) receipts.push(receipt);
+      } catch {
+        onUnreadable(entry.slice(0, -".json".length));
+      }
+    }
+    return receipts;
+  }
+
   async findActive(
     input: ManagedWorktreeReceiptLookup,
   ): Promise<ManagedWorktreeReceipt | undefined> {

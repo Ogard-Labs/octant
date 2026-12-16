@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { movedThreadBranchIntent } from "../code/leftoverCreationSweep";
 import type { CodeOperationServiceOptions } from "../code/codeOperationService";
 import type { WorktreePreparationService } from "../code/worktreePreparationService";
 import { INCOMING_MOVE, moveHead, threadMoveHeld } from "../persistence/threadMoveOwnership";
@@ -63,7 +64,7 @@ export function managedMoveCommand(
     executionPolicy: checkout.plan ? "plan" : "approval-gated",
     permissionPersistence: "current-session",
     deliveryTarget: {
-      branchIntent: "octant/move-" + destinationThreadId.slice(0, 12),
+      branchIntent: movedThreadBranchIntent(destinationThreadId),
       remoteName: "origin",
       proposedBaseRepository: project.projectId,
       proposedBaseBranch: checkout.branch,
@@ -134,7 +135,7 @@ export async function inspectMovedCodeTurn(
     return;
   const { move, codeStart } = active;
   const { project, checkout: expected } = active.move.code;
-  const branch = "octant/move-" + thread.id.slice(0, 12);
+  const branch = movedThreadBranchIntent(thread.id);
   const current = () => {
     const bound = persistence.readCodeThread(thread.id);
     const local = persistence.readCodeCheckout(checkout.id);
@@ -518,7 +519,7 @@ export function personalCodeMoves(options: {
               !current(move) ||
               local.checkout.repository !== expected.repository ||
               local.checkout.head !== expected.head ||
-              local.checkout.branch !== "octant/move-" + destinationThreadId.slice(0, 12)
+              local.checkout.branch !== movedThreadBranchIntent(destinationThreadId)
             )
               return "changed";
             if (!local.files) return movedFiles ? "clean" : "ready";

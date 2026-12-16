@@ -183,7 +183,7 @@ export async function resolveAgentRunCodeWorkspaceContext(input: {
     repositoryId: input.thread.repositoryId,
     repositoryRoot: input.repositoryRoot,
     parentCheckoutRoot,
-    branchIntent: childBranchIntent(input.thread.checkoutId),
+    branchIntent: agentRunChildBranchIntent(input.thread.checkoutId),
     startPoint: checkout.head.oid,
     sourceBranch,
     sourceMode: "local",
@@ -233,7 +233,7 @@ export function resolveAgentRunChildWorktreeThreadId(input: {
   return undefined;
 }
 
-function childBranchIntent(childThreadId: string): string {
+export function agentRunChildBranchIntent(childThreadId: string): string {
   return `octant/agent-run/${childThreadId.replaceAll("-", "")}`;
 }
 
@@ -253,7 +253,7 @@ export function agentRunChildWorktreeLookup(input: {
   readonly childThreadId: string;
   readonly worktreeRoot?: string;
 }): ManagedWorktreeReceiptLookup {
-  const branchIntent = childBranchIntent(input.childThreadId);
+  const branchIntent = agentRunChildBranchIntent(input.childThreadId);
   return {
     repositoryId: input.repositoryId,
     threadId: input.childThreadId,
@@ -668,8 +668,8 @@ export function createAgentRunChildWorktreePort(input: {
           { repositoryId: request.repositoryId, threadId: childThreadId },
           receipt.checkoutId,
         ) ||
-        receipt.branchIntent !== childBranchIntent(childThreadId) ||
-        receipt.refIntent !== `refs/heads/${childBranchIntent(childThreadId)}` ||
+        receipt.branchIntent !== agentRunChildBranchIntent(childThreadId) ||
+        receipt.refIntent !== `refs/heads/${agentRunChildBranchIntent(childThreadId)}` ||
         !recognizedManagedTargetPath(
           request.repositoryRoot,
           request.repositoryId,

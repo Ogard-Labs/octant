@@ -18,6 +18,7 @@ import type { Journal, JournalCompatibilityIssue } from "./journal";
 import { stallAttribution } from "../stallAttribution";
 import { replayAggregateTypesInOrder } from "./journalHydration";
 import type { SqliteConnection, SqliteStatement } from "./sqlitePort";
+import { forgetKeptRows } from "./keptRows";
 
 export interface Projection {
   readonly name: string;
@@ -47,8 +48,24 @@ export interface Projection {
    * derived one, since a held derived view would go stale under it.
    */
   readonly derived?: true;
+  /**
+   * Set by a derived view whose writes leave the append's transaction: the
+   * journal applies it in batches just after commits (`Journal`'s flush), and
+   * every reader of its tables flushes first. Only the two search views set
+   * it: their full-text index writes put a 4–8 ms tail on about 13% of
+   * streamed appends. It keeps no state in memory, so a crash before a flush
+   * loses nothing that catch-up at the next start does not replay.
+   */
+  readonly batched?: true;
   reset(connection: SqliteConnection): void;
   apply(connection: SqliteConnection, event: EventEnvelope): void;
+  /**
+   * A batched view may apply one flush chunk's events, in journal order, with
+   * fewer statements than `apply` takes one event at a time. It must leave
+   * exactly the rows `apply` leaves for the same events: rebuild and catch-up
+   * still go through `apply`, and their rows must match a flush's.
+   */
+  applyBatch?(connection: SqliteConnection, events: ReadonlyArray<EventEnvelope>): void;
 }
 
 export class DuplicateProjectionRegistration extends Data.TaggedError(
@@ -65,6 +82,11 @@ export class AuthoritativeProjectionDependsOnDerived extends Data.TaggedError(
 )<{
   readonly projectionName: string;
   readonly dependencyName: string;
+}> {}
+
+export class BatchedProjectionInvalid extends Data.TaggedError("BatchedProjectionInvalid")<{
+  readonly projectionName: string;
+  readonly reason: "not-derived" | "holds-state-in-memory" | "depended-on-inline";
 }> {}
 
 export class CheckpointAheadOfJournal extends Data.TaggedError("CheckpointAheadOfJournal")<{
@@ -114,6 +136,18 @@ export class ProjectionRegistry {
     if (this.#projections.has(projection.name)) {
       throw new DuplicateProjectionRegistration({ projectionName: projection.name });
     }
+    if (projection.batched === true && projection.derived !== true) {
+      throw new BatchedProjectionInvalid({
+        projectionName: projection.name,
+        reason: "not-derived",
+      });
+    }
+    if (projection.batched === true && projection.holdsStateInMemory === true) {
+      throw new BatchedProjectionInvalid({
+        projectionName: projection.name,
+        reason: "holds-state-in-memory",
+      });
+    }
     for (const dependency of projection.dependencies) {
       const registered = this.#projections.get(dependency);
       if (registered === undefined) {
@@ -126,6 +160,13 @@ export class ProjectionRegistry {
         throw new AuthoritativeProjectionDependsOnDerived({
           projectionName: projection.name,
           dependencyName: dependency,
+        });
+      }
+      // An inline view applies before the batch it would read from.
+      if (registered.batched === true && projection.batched !== true) {
+        throw new BatchedProjectionInvalid({
+          projectionName: projection.name,
+          reason: "depended-on-inline",
         });
       }
     }
@@ -286,6 +327,8 @@ export function rebuildProjections(
   input: Omit<ReplayInput, "projection"> & { readonly projections: ReadonlyArray<Projection> },
 ): ReadonlyArray<ProjectionCheckpoint> {
   if (input.projections.length === 0) return [];
+  // Rows decoded before the rebuild describe the projection it replaces.
+  forgetKeptRows(input.connection);
   let activeProjection = input.projections[0] as Projection;
   try {
     return input.connection.transaction(() => {
@@ -530,6 +573,24 @@ export function applyTimed(
   const start = performance.now();
   try {
     projection.apply(connection, event);
+  } finally {
+    stallAttribution.recordSpan("projection", start, performance.now(), projection.name);
+  }
+}
+
+/** `applyBatch` when the view has one, else `apply` on each event. */
+export function applyBatchTimed(
+  projection: Projection,
+  connection: SqliteConnection,
+  events: ReadonlyArray<EventEnvelope>,
+): void {
+  const start = performance.now();
+  try {
+    if (projection.applyBatch === undefined) {
+      for (const event of events) projection.apply(connection, event);
+    } else {
+      projection.applyBatch(connection, events);
+    }
   } finally {
     stallAttribution.recordSpan("projection", start, performance.now(), projection.name);
   }

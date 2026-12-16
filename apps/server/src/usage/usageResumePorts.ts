@@ -52,6 +52,7 @@ import { effectiveAgentRunExecutionTarget } from "@octant/domain";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import type { ChatServiceExecutionContext } from "../chat/chatService";
 import type { CodeOperationExecuteOptions } from "../code/codeOperationService";
+import { readCodeProviderTurnRecordedState } from "../code/codeProviderTurnRecordedState";
 import { CodeServiceError } from "../code/codeService";
 import type { Journal } from "../persistence/journal";
 import { readAggregateVersion } from "../persistence/chatProjection";
@@ -529,48 +530,6 @@ function heldCodeTurn(
   return undefined;
 }
 
-const codeStoppedTurnState = (
-  deps: UsageResumePortDependencies,
-  operationId: string,
-):
-  | Extract<
-      Extract<CodeOperationEventFrame["event"], { kind: "operation-result" }>["result"],
-      { kind: "provider-turn-state" }
-    >
-  | undefined => {
-  let latest:
-    | Extract<
-        Extract<CodeOperationEventFrame["event"], { kind: "operation-result" }>["result"],
-        { kind: "provider-turn-state" }
-      >
-    | undefined;
-  // A provider turn journals operation events as it streams, so a long turn
-  // can outgrow one page; the recorded stop always sits at the stream's tail.
-  const pageSize = 1_000;
-  let afterVersion = 0;
-  for (;;) {
-    const page = deps.journal.replayAggregate({
-      aggregateType: "code-operation",
-      aggregateId: operationId,
-      afterVersion,
-      limit: pageSize,
-    });
-    for (const committed of page) {
-      afterVersion = committed.aggregateVersion;
-      if (committed.eventName !== "code.operation-event-recorded@1") continue;
-      const frame = decodeCodeOperationEventFrame(committed.payload);
-      if (
-        frame.event.kind === "operation-result" &&
-        frame.event.result.kind === "provider-turn-state"
-      ) {
-        latest = frame.event.result;
-      }
-    }
-    if (page.length < pageSize) break;
-  }
-  return latest;
-};
-
 /**
  * Sends the Code thread's stopped prompt again as a new provider turn, as the
  * host, keeping the level and Auto the stopped turn was held to.
@@ -609,7 +568,7 @@ export async function resendCodeStoppedTurn(
   const scopeId = ROUTINE_HOST_SCOPE_ID;
   const threadId = decodeCodeThreadId(stop.threadId);
   const thread = deps.code.readThread(threadId);
-  const stopped = codeStoppedTurnState(deps, stop.turnId);
+  const stopped = readCodeProviderTurnRecordedState(deps.journal, stop.turnId);
   const evidence = stopped?.evidence;
   if (
     thread === undefined ||
@@ -708,7 +667,7 @@ function codePort(deps: UsageResumePortDependencies): UsageResumeModePort {
       if (latest === undefined || String(latest.work.id) !== record.turnId) {
         return invalid("The recorded stop is no longer the thread's latest provider turn.");
       }
-      const stopped = codeStoppedTurnState(deps, record.turnId);
+      const stopped = readCodeProviderTurnRecordedState(deps.journal, record.turnId);
       if (
         stopped === undefined ||
         stopped.state !== "waiting" ||

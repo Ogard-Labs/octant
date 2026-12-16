@@ -39,6 +39,7 @@ flowchart LR
   subgraph mac["Host Mac"]
     desktop["apps/desktop<br/>Electron main process<br/>windows · Keychain · credential broker · browser broker"]
     server["apps/server<br/>HTTP server<br/>Bun in dev · bundled Node in app<br/>routes · services · journal · projections · providers"]
+    storeworker["Store worker thread<br/>own SQLite connection<br/>WAL checkpoints"]
     renderer["apps/web<br/>React renderer<br/>(BrowserWindow, Vite in dev)"]
     tools["Sandboxed children<br/>provider CLIs · git · terminals · tests · extension executables"]
     keychain[("macOS Keychain")]
@@ -55,6 +56,8 @@ flowchart LR
   server -- "loopback broker<br/>indirect refs only" --> desktop
   desktop --- keychain
   server --- db
+  server -- "worker thread (not on Windows)" --> storeworker
+  storeworker --- db
   server -- "sandbox-exec" --> tools
   browser -- "HTTPS, device key" --> server
   mobile -- "HTTPS, device key" --> server
@@ -82,6 +85,14 @@ workbench input.
 It starts the prototype host, a second process of its own executable with no
 network route and no resolver, where running Canvas prototypes are drawn
 (see [Canvas documents, designs, and prototypes](canvas.md#canvas-documents-designs-and-prototypes)).
+
+**Host (`apps/server`).** The packaged app runs the bundled host under
+Electron's own Node (`ELECTRON_RUN_AS_NODE=1`, `dist/main.mjs`) with
+`better-sqlite3`; development and the `octant` CLI run it under Bun with
+`bun:sqlite`. Beside its event loop the host runs one store worker thread
+with a second connection to the same store, which keeps WAL checkpoints off
+the host thread (see [Persistence](journal-and-replay.md#persistence)).
+Windows runs no store worker.
 
 **The window's size.** On first launch, or when the saved window state is
 unreadable, Octant opens a resizable window filling the primary display's work
@@ -135,8 +146,21 @@ receipt, so no polling is added. Without a record (an older host, or a
 Windows host) the plain 60 seconds apply. A host that exits first ends the
 wait at once with its last error output. The host migrates (taking a verified
 backup first, only when a migration is pending), checks and catches up its
-journal before it listens, and on a loaded
-machine (load average above 60) a large journal outlasted the former 15
+journal, and only then starts its store worker, before it listens. Nothing
+after that start restores, rebuilds or imports into the open store: those run
+during startup, before the worker, or in maintenance commands, which refuse a
+store a host has open. Stopping the host flushes the batched derived views
+([journal](journal-and-replay.md#code-cache-journal-writes-and-projections)),
+closes the host connection at once, then tells the worker to close and waits up to 2 s for its thread to exit,
+ending it after that. A worker inside a statement then ends only once that
+statement returns (a backup's `VACUUM INTO` took 2.3–3.1 s on a 206 MB
+store); the desktop's 5 s grace before it ends the host bounds the whole stop.
+The host connection closes without waiting so that work a stopping host
+abandoned cannot commit after the stop, and it closes before the worker is
+told to stop because the worker's last step closes its handle on the `-shm`
+file, which drops every lock the process holds on that file. The worker's
+connection, closing last, checkpoints what is left. On a
+loaded machine (load average above 60) a large journal outlasted the former 15
 seconds, so each launch stopped the host mid-start and showed a failure. A
 start-up that cannot proceed writes its reason to stderr and releases the
 launch (bounded by the quit stop bounds) before anything is shown. The failure

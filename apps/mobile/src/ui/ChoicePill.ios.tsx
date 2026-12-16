@@ -1,9 +1,14 @@
-import { Host, HStack, Image, Menu, Section, Text, Toggle } from "@expo/ui/swift-ui";
+import { Host, HStack, Image, Menu, Section, Spacer, Text, Toggle } from "@expo/ui/swift-ui";
 import {
   accessibilityIdentifier,
   accessibilityLabel,
   buttonBorderShape,
   buttonStyle,
+  contentShape,
+  fixedSize,
+  frame,
+  padding,
+  shapes,
   font,
   foregroundStyle,
   lineLimit,
@@ -20,19 +25,47 @@ export function ChoicePill<Id extends string>(props: ChoicePillProps<Id>) {
   const chosen = props.options.find((option) => option.id === props.selected);
   const on = props.neutral !== undefined && props.selected !== props.neutral;
   const look = props.look ?? "pill";
+  const setting = look === "setting";
   const ink = on ? colors.accent : colors.textSecondary;
   return (
-    <Host colorScheme={scheme} ignoreSafeArea="all" matchContents>
+    <Host
+      colorScheme={scheme}
+      ignoreSafeArea="all"
+      matchContents={setting ? { vertical: true } : true}
+    >
       <Menu
         label={
-          <HStack spacing={5}>
+          <HStack
+            spacing={5}
+            modifiers={
+              setting
+                ? [
+                    padding({ horizontal: 10, vertical: 5 }),
+                    frame({ minHeight: 44 }),
+                    contentShape(shapes.rectangle()),
+                  ]
+                : []
+            }
+          >
+            {setting ? (
+              <Text
+                modifiers={[
+                  font({ textStyle: "subheadline" }),
+                  foregroundStyle(colors.textPrimary),
+                  fixedSize({ horizontal: false, vertical: true }),
+                ]}
+              >
+                {props.title}
+              </Text>
+            ) : null}
+            {setting ? <Spacer minLength={0} /> : null}
             <Text
               modifiers={[
                 look === "title"
                   ? font({ textStyle: "title2", weight: "semibold" })
                   : font({ textStyle: "subheadline", weight: "medium" }),
                 foregroundStyle(look === "title" ? colors.textPrimary : ink),
-                lineLimit(1),
+                setting ? fixedSize({ horizontal: false, vertical: true }) : lineLimit(1),
                 ...(look === "title" ? [underline({ isActive: true, pattern: "solid" })] : []),
               ]}
             >

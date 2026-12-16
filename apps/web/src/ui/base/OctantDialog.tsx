@@ -23,6 +23,8 @@ export interface OctantDialogProps {
   readonly labelledBy?: string;
   readonly describedBy?: string;
   readonly onClose: () => void;
+  /** While supplied, this consumes Escape in the topmost dialog instead of dismissing it. */
+  readonly onEscape?: (() => void) | undefined;
   readonly open: boolean;
   readonly popupId?: string;
   /** Mounts the dialog here instead of in `body`; an element outside the page's own tree. */
@@ -67,8 +69,15 @@ export function OctantDialog(props: OctantDialogProps) {
   return (
     <Dialog
       modal
-      onOpenChange={(next) => {
-        if (!next) props.onClose();
+      onOpenChange={(next, details) => {
+        if (next) return;
+        if (details.reason === "escape-key" && props.onEscape) {
+          details.cancel();
+          details.event.preventDefault();
+          props.onEscape();
+          return;
+        }
+        props.onClose();
       }}
       onOpenChangeComplete={(next) => {
         if (next) return;

@@ -4,15 +4,18 @@ import { appToolLevelForThread } from "../providers/providerNativeSetup";
 import {
   DEFAULT_HOST_RESOURCE_POLICY,
   decodeAgentRunParentThreadId,
+  type AgentObservedChild,
   type HostKeepAwakeStatus,
   type NativeHarnessSlotCandidate,
   type ProviderExecutionPolicy,
+  type WorkThread,
 } from "@octant/contracts";
 import { effectiveKeepAwakePolicy } from "@octant/domain/host-resource-policy";
 import { HostResourceBudget } from "../process/hostResourceBudget";
 import { conversationInputSource, supportsConversationInput } from "./conversationInputs";
 import { prepareConversationInputs } from "../attachments/conversationInputs";
 import { observedChildren } from "../agentRun/agentObservedChildren";
+import type { ThreadSummaryRead } from "../code/codeOperationEventStore";
 import { StructuredOutputStore } from "../structuredOutput/structuredOutputService";
 import { randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
@@ -2192,70 +2195,125 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
         ...(live.connection.messageChildAgent === undefined ? [] : (["message"] as const)),
       ];
     };
+  // What a parent thread's own turns observed of its children, from whichever
+  // mode holds the id. An id no mode or more than one mode holds observes none.
+  const observationsOfParent = (
+    parentThreadId: AgentRunParentThreadId,
+    held: { readonly chat: boolean; readonly work: WorkThread | undefined; readonly code: boolean },
+    codeHistory: () => ThreadSummaryRead,
+  ): {
+    readonly observations: ReadonlyArray<AgentObservedChild>;
+    readonly observationsTruncated: boolean;
+  } => {
+    if ([held.chat, held.work !== undefined, held.code].filter(Boolean).length !== 1) {
+      return { observations: [], observationsTruncated: false };
+    }
+    const stoppable = stoppableByLiveTurn(String(parentThreadId));
+    const steering = steeringByLiveTurn(String(parentThreadId));
+    if (held.chat) {
+      const view = persistence.readChatThreadView(decodeChatThreadId(String(parentThreadId)));
+      return observedChildren({
+        parentThreadId,
+        stoppable,
+        steering,
+        mode: "chat",
+        states:
+          view?.turns
+            .slice(-64)
+            .flatMap((turn) =>
+              turn.attempts.flatMap((attempt) =>
+                attempt.childObservations === undefined ? [] : [attempt.childObservations],
+              ),
+            ) ?? [],
+        truncated: (view?.turns.length ?? 0) > 64,
+      });
+    }
+    if (held.work !== undefined) {
+      const turns = workTurnProjection.listForThread(held.work.id);
+      return observedChildren({
+        parentThreadId,
+        stoppable,
+        steering,
+        mode: "work",
+        states: turns
+          .slice(-64)
+          .flatMap((turn) =>
+            turn.childObservations === undefined ? [] : [turn.childObservations],
+          ),
+        truncated: turns.length > 64,
+      });
+    }
+    const history = codeHistory();
+    return observedChildren({
+      parentThreadId,
+      stoppable,
+      steering,
+      mode: "code",
+      truncated: history.status !== "ok",
+      events:
+        history.status !== "ok"
+          ? []
+          : history.frames.flatMap((frame) =>
+              frame.event.kind === "child-activity" && frame.event.observation !== undefined
+                ? [frame.event.observation]
+                : [],
+            ),
+    });
+  };
+  /**
+   * The observations of many parent threads, for a list read: which mode holds
+   * each id and the Code histories' heads are read once for the whole list,
+   * where asking per thread cost four statements for each of 1,400 threads.
+   */
+  const readObservationsForThreads = (
+    parentThreadIds: ReadonlyArray<AgentRunParentThreadId>,
+  ): ReadonlyMap<string, ReadonlyArray<AgentObservedChild>> => {
+    const held = persistence.readChatAndCodeThreadIdsAmong(parentThreadIds.map(String));
+    const works = new Map(
+      parentThreadIds.map((id) => [
+        String(id),
+        workThreadProjection.read(decodeWorkThreadId(String(id))),
+      ]),
+    );
+    const codeOnly = parentThreadIds.filter(
+      (id) =>
+        held.code.has(String(id)) &&
+        !held.chat.has(String(id)) &&
+        works.get(String(id)) === undefined,
+    );
+    const histories = codeBoardEventStore.summariesForThreads(
+      codeOnly.map((id) => decodeCodeThreadId(String(id))),
+    );
+    return new Map(
+      parentThreadIds.map((id) => [
+        String(id),
+        observationsOfParent(
+          id,
+          {
+            chat: held.chat.has(String(id)),
+            work: works.get(String(id)),
+            code: held.code.has(String(id)),
+          },
+          () =>
+            histories.get(String(id)) ??
+            codeBoardEventStore.summaryForThread(decodeCodeThreadId(String(id))),
+        ).observations,
+      ]),
+    );
+  };
   // The routes are built where they are dispatched, with the Canvas snapshot
   // the Canvas area provides.
   const agentRunRouteDependencies: Omit<AgentRunRouteDependencies, "snapshotCanvas"> = {
     liveTurnConnection: (threadId) => liveTurns.connection(threadId),
     readObservations: ({ parentThreadId }) => {
-      const stoppable = stoppableByLiveTurn(String(parentThreadId));
-      const steering = steeringByLiveTurn(String(parentThreadId));
       const chat = persistence.readChatThread(decodeChatThreadId(String(parentThreadId)));
       const work = workThreadProjection.read(decodeWorkThreadId(String(parentThreadId)));
       const code = persistence.readCodeThread(decodeCodeThreadId(String(parentThreadId)));
-      if ([chat, work, code].filter((thread) => thread !== undefined).length !== 1) {
-        return { observations: [], observationsTruncated: false };
-      }
-      if (chat !== undefined) {
-        const view = persistence.readChatThreadView(chat.id);
-        return observedChildren({
-          parentThreadId,
-          stoppable,
-          steering,
-          mode: "chat",
-          states:
-            view?.turns
-              .slice(-64)
-              .flatMap((turn) =>
-                turn.attempts.flatMap((attempt) =>
-                  attempt.childObservations === undefined ? [] : [attempt.childObservations],
-                ),
-              ) ?? [],
-          truncated: (view?.turns.length ?? 0) > 64,
-        });
-      }
-      if (work !== undefined) {
-        const turns = workTurnProjection.listForThread(work.id);
-        return observedChildren({
-          parentThreadId,
-          stoppable,
-          steering,
-          mode: "work",
-          states: turns
-            .slice(-64)
-            .flatMap((turn) =>
-              turn.childObservations === undefined ? [] : [turn.childObservations],
-            ),
-          truncated: turns.length > 64,
-        });
-      }
-      const history = codeBoardEventStore.summaryForThread(
-        decodeCodeThreadId(String(parentThreadId)),
-      );
-      return observedChildren({
+      return observationsOfParent(
         parentThreadId,
-        stoppable,
-        steering,
-        mode: "code",
-        truncated: history.status !== "ok",
-        events:
-          history.status !== "ok"
-            ? []
-            : history.frames.flatMap((frame) =>
-                frame.event.kind === "child-activity" && frame.event.observation !== undefined
-                  ? [frame.event.observation]
-                  : [],
-              ),
-      });
+        { chat: chat !== undefined, work, code: code !== undefined },
+        () => codeBoardEventStore.summaryForThread(decodeCodeThreadId(String(parentThreadId))),
+      );
     },
     // A retried or resumed helper is judged at its own level, never above
     // the parent's live one, as `delegate` judged it.
@@ -2375,6 +2433,7 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
     agentRunOrchestration,
     agentRunProcessSupervisor,
     agentRunRouteDependencies,
+    readObservationsForThreads,
     agentRunSessionStore,
     agentRunSettingsRoutes,
     keepAwakePolicy: () => effectiveKeepAwakePolicy(agentRunSettingsStore.current().resourcePolicy),

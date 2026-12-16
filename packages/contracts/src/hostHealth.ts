@@ -50,6 +50,15 @@ export const HostHealthSample = Schema.Struct({
   stallProjectionMs: Schema.optional(NonNegativeInt),
   stallGcMs: Schema.optional(NonNegativeInt),
   stallUnattributedMs: Schema.optional(NonNegativeInt),
+  /**
+   * How far the batched derived views (search) lag at the sample: committed
+   * events not yet applied, the age of the oldest, failed flushes in a row,
+   * and when the last flush landed. Absent on a sample written before them.
+   */
+  derivedViewPendingEvents: Schema.optional(NonNegativeInt),
+  derivedViewOldestPendingMs: Schema.optional(NonNegativeInt),
+  derivedViewFlushFailures: Schema.optional(NonNegativeInt),
+  derivedViewLastFlushAt: Schema.optional(UtcTimestamp),
   latency: Schema.Array(HostHealthLatency).check(Schema.isMaxLength(16)),
 });
 export type HostHealthSample = typeof HostHealthSample.Type;

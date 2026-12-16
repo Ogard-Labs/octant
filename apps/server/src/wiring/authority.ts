@@ -197,6 +197,7 @@ export function wireAuthority(deps: AuthorityDependencies) {
   // moves, and the navigation reads follow it as they do for any change.
   const liveTurns = new LiveTurnRegistry({
     onChanged: (topic) => machineChangeFeed.publish([topic]),
+    onTurnEnded: () => persistence.journal.flushDerivedViewsSoon(),
   });
   // How far the host's person has read each thread. A flush tells the
   // navigation feeds of the modes it touched, so every open window and paired

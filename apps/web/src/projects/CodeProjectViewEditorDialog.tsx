@@ -5,10 +5,11 @@ import type { MobileThreadViews } from "@octant/contracts/shell";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
-import { OctantCollapsible } from "../ui/base/OctantCollapsible";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import { OctantInput } from "../ui/base/OctantInput";
-import { X } from "../ui/icons";
+import { OctantPopover } from "../ui/base/OctantPopover";
+import { OctantRadioGroup, OctantRadioGroupItem } from "../ui/base/OctantRadioGroup";
+import { ChevronDown, X } from "../ui/icons";
 import {
   ALL_CODE_PROJECTS_VIEW_NAME,
   CODE_PROJECT_VIEW_COLORS,
@@ -66,7 +67,10 @@ export default function CodeProjectViewEditorDialog(props: {
 }) {
   const titleId = useId();
   const descriptionId = useId();
+  const sharingHintId = useId();
   const problemId = useId();
+  const selectionId = useId();
+  const [paletteOpen, setPaletteOpen] = useState(false);
   const nameInputRef = useRef<HTMLInputElement>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
   const submitRef = useRef<HTMLButtonElement>(null);
@@ -81,6 +85,8 @@ export default function CodeProjectViewEditorDialog(props: {
     () => new Set(props.view?.projectIds ?? []),
   );
   const deleting = props.mode === "delete";
+  const action = deleting ? "Delete" : props.mode === "create" ? "Create" : "Save";
+  const object = deleting ? "shared view" : "project view";
   const title = deleting
     ? "Delete shared view?"
     : props.mode === "create"
@@ -120,7 +126,7 @@ export default function CodeProjectViewEditorDialog(props: {
       : duplicate
         ? { field: "name", message: "Choose a different name for this shared view." }
         : share && !selected.size
-          ? { field: "projects", message: "Select a project to share this view." }
+          ? { field: "projects", message: "Select a project." }
           : share && normalized.length > 80
             ? { field: "name", message: "Use up to 80 characters for a shared view." }
             : invalid && normalized
@@ -225,37 +231,124 @@ export default function CodeProjectViewEditorDialog(props: {
           <X aria-hidden="true" size={16} />
         </OctantButton>
       </div>
-      <p id={descriptionId}>
-        {deleting
-          ? `“${name}” will be removed from this computer and its paired devices. Your projects and threads stay in place.`
-          : share
-            ? "The name and projects sync with paired devices. The icon, color and sidebar filters stay here."
-            : "Choose which projects appear together in this sidebar."}
-      </p>
+      {deleting ? (
+        <p id={descriptionId}>
+          “{name}” will be removed from this computer and its paired devices. Your projects and
+          threads stay in place.
+        </p>
+      ) : (
+        <span className="sr-only" id={descriptionId}>
+          Choose which projects appear together in this sidebar.
+        </span>
+      )}
       <form noValidate onSubmit={submit}>
         {deleting ? null : (
           <div className="code-project-views__fields">
             <label htmlFor="code-project-view-name">Project view name</label>
-            <OctantInput
-              aria-describedby={problem?.field === "name" ? problemId : undefined}
-              aria-invalid={problem?.field === "name"}
-              disabled={pending}
-              id="code-project-view-name"
-              onChange={(event) => setName(event.currentTarget.value)}
-              placeholder="Main"
-              ref={nameInputRef}
-              required
-              value={name}
-            />
+            <div className="code-project-views__identity">
+              <span className="sr-only" id={selectionId}>
+                {CODE_PROJECT_VIEW_ICON_LABELS[icon]}, {CODE_PROJECT_VIEW_COLOR_LABELS[color]}
+              </span>
+              <OctantPopover
+                className="code-project-views__palette"
+                open={paletteOpen}
+                onOpenChange={setPaletteOpen}
+                title="Icon and color"
+                trigger={
+                  <>
+                    <CodeProjectViewGlyph color={color} icon={icon} />
+                    <ChevronDown aria-hidden="true" size={12} />
+                  </>
+                }
+                triggerClassName="code-project-views__appearance"
+                triggerDescribedBy={selectionId}
+                triggerDisabled={pending}
+                triggerLabel="Icon and color"
+                triggerVariant="outline"
+              >
+                <div className="code-project-views__palette-label">
+                  Icon <span>{CODE_PROJECT_VIEW_ICON_LABELS[icon]}</span>
+                </div>
+                <OctantRadioGroup<CodeProjectViewIcon>
+                  aria-label="Icon"
+                  className="code-project-views__swatches code-project-views__icons"
+                  disabled={pending}
+                  onValueChange={setIcon}
+                  value={icon}
+                >
+                  {CODE_PROJECT_VIEW_ICONS.map((candidate) => (
+                    <OctantRadioGroupItem
+                      aria-label={CODE_PROJECT_VIEW_ICON_LABELS[candidate]}
+                      className="code-project-views__swatch"
+                      key={candidate}
+                      title={CODE_PROJECT_VIEW_ICON_LABELS[candidate]}
+                      value={candidate}
+                    >
+                      <CodeProjectViewGlyph
+                        color={candidate === icon ? color : DEFAULT_CODE_PROJECT_VIEW_COLOR}
+                        icon={candidate}
+                      />
+                    </OctantRadioGroupItem>
+                  ))}
+                </OctantRadioGroup>
+                <div className="code-project-views__palette-label">
+                  Color <span>{CODE_PROJECT_VIEW_COLOR_LABELS[color]}</span>
+                </div>
+                <OctantRadioGroup<CodeProjectViewColor>
+                  aria-label="Color"
+                  className="code-project-views__swatches"
+                  disabled={pending}
+                  onValueChange={setColor}
+                  value={color}
+                >
+                  {CODE_PROJECT_VIEW_COLORS.map((candidate) => (
+                    <OctantRadioGroupItem
+                      aria-label={CODE_PROJECT_VIEW_COLOR_LABELS[candidate]}
+                      className="code-project-views__swatch"
+                      key={candidate}
+                      title={CODE_PROJECT_VIEW_COLOR_LABELS[candidate]}
+                      value={candidate}
+                    >
+                      <span
+                        aria-hidden="true"
+                        className="code-project-views__color-dot"
+                        data-view-color={candidate}
+                      />
+                    </OctantRadioGroupItem>
+                  ))}
+                </OctantRadioGroup>
+              </OctantPopover>
+              <OctantInput
+                aria-describedby={problem?.field === "name" ? problemId : undefined}
+                aria-invalid={problem?.field === "name"}
+                disabled={pending}
+                id="code-project-view-name"
+                onChange={(event) => setName(event.currentTarget.value)}
+                placeholder="Main"
+                ref={nameInputRef}
+                required
+                value={name}
+              />
+            </div>
             {props.sharedViews ? (
-              <label className="code-project-views__choice">
-                <OctantCheckbox
-                  checked={share}
-                  disabled={pending || !!sharedId}
-                  onChange={() => setShare(!share)}
-                />
-                <span>{sharedId ? "Shared with paired devices" : "Share with paired devices"}</span>
-              </label>
+              <div>
+                <label className="code-project-views__choice">
+                  <OctantCheckbox
+                    aria-describedby={share ? sharingHintId : undefined}
+                    checked={share}
+                    disabled={pending || !!sharedId}
+                    onChange={() => setShare(!share)}
+                  />
+                  <span>
+                    {sharedId ? "Shared with paired devices" : "Share with paired devices"}
+                  </span>
+                </label>
+                {share ? (
+                  <p className="code-project-views__sharing-hint" id={sharingHintId}>
+                    Name and projects only.
+                  </p>
+                ) : null}
+              </div>
             ) : null}
             <fieldset
               aria-describedby={problem?.field === "projects" ? problemId : undefined}
@@ -264,7 +357,15 @@ export default function CodeProjectViewEditorDialog(props: {
             >
               <legend>Projects</legend>
               {props.projects.map((project) => (
-                <label className="code-project-views__choice" key={project.id}>
+                <label
+                  className="code-project-views__choice"
+                  key={project.id}
+                  onFocus={(event) => {
+                    // Tab exposes the checkbox, but its name may wrap below the fold.
+                    if (event.target.matches(":focus-visible"))
+                      event.currentTarget.scrollIntoView?.({ block: "nearest" });
+                  }}
+                >
                   <OctantCheckbox
                     checked={selected.has(String(project.id))}
                     disabled={pending}
@@ -274,63 +375,6 @@ export default function CodeProjectViewEditorDialog(props: {
                 </label>
               ))}
             </fieldset>
-            <OctantCollapsible
-              chevron="end"
-              summaryClassName="code-project-views__appearance"
-              summary={
-                <>
-                  <span>Appearance</span>
-                  <CodeProjectViewGlyph color={color} icon={icon} />
-                </>
-              }
-            >
-              <fieldset className="code-project-views__fieldset">
-                <legend>Icon</legend>
-                <div className="code-project-views__swatches">
-                  {CODE_PROJECT_VIEW_ICONS.map((candidate) => (
-                    <OctantButton
-                      aria-label={CODE_PROJECT_VIEW_ICON_LABELS[candidate]}
-                      aria-pressed={candidate === icon}
-                      className="code-project-views__swatch"
-                      disabled={pending}
-                      key={candidate}
-                      onClick={() => setIcon(candidate)}
-                      size="icon"
-                      title={CODE_PROJECT_VIEW_ICON_LABELS[candidate]}
-                      type="button"
-                      variant="bare"
-                    >
-                      <CodeProjectViewGlyph color={color} icon={candidate} />
-                    </OctantButton>
-                  ))}
-                </div>
-              </fieldset>
-              <fieldset className="code-project-views__fieldset">
-                <legend>Color</legend>
-                <div className="code-project-views__swatches">
-                  {CODE_PROJECT_VIEW_COLORS.map((candidate) => (
-                    <OctantButton
-                      aria-label={CODE_PROJECT_VIEW_COLOR_LABELS[candidate]}
-                      aria-pressed={candidate === color}
-                      className="code-project-views__swatch"
-                      disabled={pending}
-                      key={candidate}
-                      onClick={() => setColor(candidate)}
-                      size="icon"
-                      title={CODE_PROJECT_VIEW_COLOR_LABELS[candidate]}
-                      type="button"
-                      variant="bare"
-                    >
-                      <span
-                        aria-hidden="true"
-                        className="code-project-views__color-dot"
-                        data-view-color={candidate}
-                      />
-                    </OctantButton>
-                  ))}
-                </div>
-              </fieldset>
-            </OctantCollapsible>
           </div>
         )}
         {problem || saveState === "failed" ? (
@@ -354,19 +398,23 @@ export default function CodeProjectViewEditorDialog(props: {
           </OctantButton>
           <OctantButton
             ref={submitRef}
+            aria-label={pending ? undefined : `${action} ${object}`}
             variant={deleting ? "destructive" : "default"}
             disabled={pending || !!problem || (!deleting && invalid)}
             type="submit"
           >
-            {pending
-              ? deleting
-                ? "Deleting…"
-                : "Saving…"
-              : deleting
-                ? "Delete shared view"
-                : props.mode === "create"
-                  ? "Create project view"
-                  : "Save project view"}
+            {pending ? (
+              deleting ? (
+                "Deleting…"
+              ) : (
+                "Saving…"
+              )
+            ) : (
+              <span>
+                {action}
+                <span className="code-project-views__action-detail"> {object}</span>
+              </span>
+            )}
           </OctantButton>
         </div>
       </form>

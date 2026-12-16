@@ -120,7 +120,13 @@ flowchart LR
   `~/Library/Application Support/Octant`), created with owner-only permissions.
   A single narrow SQLite port has two adapters — `better-sqlite3` under the
   packaged desktop's Node and `bun:sqlite` under the CLI and in development —
-  that pass the same conformance suite. Journal, migration, and projection code depend only on
+  that pass the same conformance suite. `better-sqlite3` bundles SQLite 3.54,
+  but `bun:sqlite` on macOS loads the system's: on the macOS 15 CI runner it
+  could not parse `group_concat(… ORDER BY …)` (SQLite 3.44), and the
+  development host failed to start (2026-12-16). The host's SQL therefore
+  avoids syntax newer than the SQLite those macOS releases ship; a Code reply's
+  bursts are joined with a window function, which SQLite 3.43.2 parses.
+  Journal, migration, and projection code depend only on
   the port. Both adapters run the store in WAL mode with `synchronous = NORMAL`,
   a 64 MiB `journal_size_limit` and a 256 MiB `mmap_size`: a Chat reply's and a
   Code turn's streamed deltas batch into one journal commit per short burst (a
@@ -134,10 +140,39 @@ flowchart LR
   2–15 ms per append, dozens of times a second with concurrent turns; the
   local-first store accepts losing the newest seconds on power loss for that.
   The size limit truncates the WAL after a checkpoint instead of leaving it at
-  its largest size. The host also keeps the query planner's statistics current
-  as the store grows: it runs `PRAGMA optimize` with `analysis_limit = 400` at
+  its largest size. A store worker owns WAL checkpoints: a worker thread in
+  the host process (`worker_threads` under Node, Bun's under Bun) with its own
+  connection, opened through the same adapter and pragmas, which runs
+  `wal_checkpoint(PASSIVE)` once the WAL holds 1,000 frames written since it
+  last restarted and any of them still waits to be copied back. It reads both
+  counts from the WAL-index header in the `-shm` file 50 ms after its last
+  look ended, and reads no product data. The WAL restarts only at a write that
+  starts after every frame was copied back, and a checkpoint that overlaps a
+  host commit copies only the frames before it, so the worker tries again at
+  its next poll; waiting for another 1,000 frames instead let a few such
+  overlaps in a row carry the WAL to the host's own threshold. A fixed
+  interval started the next try at once after a checkpoint slower than it, and
+  back-to-back tries held SQLite's checkpoint lock, on which the host's own
+  checkpoint past its threshold fails busy rather than waits; on a CI runner's
+  slow syncs the WAL grew well past that threshold. While it reports ready the
+  host connection's automatic checkpoint threshold is 4,000 frames instead of
+  SQLite's 1,000, so the host thread checkpoints only when the worker falls
+  that far behind (a long check or backup on its connection, or a thread that
+  stopped answering); when the worker exits or is stopped the host goes back
+  to 1,000. Windows starts no worker and keeps its one natively admitted connection and
+  SQLite's automatic checkpoints, because a second admission of the main
+  store in one process is unproven there. The built server ships the worker as
+  `storeWorker.mjs`. Rationale (maintainer decision, 2026-12-14): the
+  automatic checkpoint runs inside the COMMIT that crosses the threshold, on
+  the host thread, and put COMMIT's p99 at 12–16 ms and its worst at
+  65–112 ms under 28 streamed turns. The host keeps a raised threshold rather
+  than none (chosen when the worker was built, 2026-12-15): with automatic
+  checkpoints off and no other checkpointer, commits slowed to 2.8 ms and the
+  WAL reached 214 MB, and a worker that falls behind cannot report it.
+  The host also keeps the query planner's statistics current as the store
+  grows: it runs `PRAGMA optimize` with `analysis_limit = 400` at
   open (`optimize = 0x10002`, which checks every index and needs SQLite 3.46;
-  both adapters bundle 3.54), every six hours while no turn streams, and once
+  an older system SQLite under Bun accepts it and skips that check), every six hours while no turn streams, and once
   after a bulk import, instead of only when a connection closes. Chat
   navigation over 6,000 threads took a median 4.6 s on statistics gathered at
   100 threads and 30 ms on fresh ones, and the read runs on the host's event
@@ -232,7 +267,18 @@ flowchart LR
   an entry's rewrite)
   means a full scan. An incompatible row is quarantined wherever it sits, and a
   diagnostics call with `fresh` always scans everything. Deleting the watermark
-  only makes the next start slower.
+  only makes the next start slower. The support bundle's fresh inspection runs
+  `integrity_check` on the store worker's connection (see
+  [Persistence](#persistence)) while the host awaits it, and decodes the
+  journal on the host thread in slices that give the event loop a turn every
+  20 ms; the rest of the walk stays one pass. A failure the worker finds
+  refuses exactly as one found on the host connection does: the inspection
+  reports `integrity: failed` and the readiness gates follow it. Without a
+  worker (Windows, or one that exited), or when the worker's statement fails,
+  the check runs on the host connection as before. Rationale: on the 206 MB
+  scale store the fresh inspection held every client for 0.8–0.9 s, of which
+  `integrity_check` was about 0.5 s and the decode about 0.3 s; it now holds
+  the event loop for at most about 45 ms.
 - **Startup repair.** The journal is authoritative and projections are
   rebuildable, so a start whose journal decodes and passes SQLite's integrity
   check repairs damage confined to projections by itself: a checkpoint ahead
@@ -285,7 +331,8 @@ flowchart LR
   the journal, because the journal stays authoritative and replay restores the
   positions. The write load is bounded by the 5 s coalescing.
 - **Authoritative projections and derived views.** Every projection applies
-  inside the append's transaction. A projection is authoritative unless it
+  inside the append's transaction, except the batched derived views below. A
+  projection is authoritative unless it
   declares `derived`: a failure in an authoritative projection rolls the
   whole append back (`ProjectionApplicationFailed`), because a command,
   authority check, or invariant reads its rows. A derived view is one nothing
@@ -296,7 +343,10 @@ flowchart LR
   turn's own events. A storage failure still fails the append. Startup
   catch-up holds a failing derived view the same way instead of refusing to
   start, and readiness (`state`) is judged by authoritative projections
-  alone: `db:status` lists a held view under `heldDerivedViews`, `db:verify`
+  alone: `db:status` lists a held view under `heldDerivedViews` (and a
+  batched view a crash left behind, with no quarantine row, under
+  `pendingDerivedViews`, which the next start's catch-up applies without a
+  rebuild), `db:verify`
   still reports the store invalid, and `db:rebuild` replays it (authoritative
   projections first as one unit, then each derived view on its own, reporting
   any that still fail as `held` with exit code 1). An authoritative
@@ -311,6 +361,70 @@ flowchart LR
   journal projections. On the runtime registry (40 projections), a one-event
   append measured p50 0.67–0.71 ms and p95 1.21–1.40 ms before the split and
   p50 0.64–0.74 ms and p95 1.13–1.31 ms after, within run-to-run noise.
+- **Batched derived views** (maintainer decision, 2026-12-15). The two search
+  views, `thread-search` and `code-transcript-search`, declare `batched` and
+  apply just after the append commits instead of inside it. Only a derived
+  view without in-memory state may be batched, and no inline projection may
+  depend on one. The `Journal` keeps the decoded committed events they apply
+  (a rolled-back unit queues nothing) and applies them on the host connection
+  in chunks of at most 32 events, one transaction each: each live view in its
+  own savepoint, then their checkpoints move to the chunk's end. A loaded run
+  measured 30–55 ms for about 56 bursts applied one at a time, so 32 keeps a
+  chunk near 8 ms of apply work. The timer, an overdue flush, a turn end, the
+  support bundle's fresh inspection and a verified backup apply one chunk and
+  let the event loop turn (`setImmediate`) before the next, so even a gap
+  after a long failure never holds the loop for more than a chunk. They share
+  one run of chunks: one that starts while another runs joins it, and a run
+  clears the flush window's timer, which a stalled loop leaves armed past an
+  overdue flush (two runs side by side applied two chunks a turn); a reader,
+  a purge and `status({ fresh: true })`, which runs its whole inspection on
+  the host thread anyway, apply every chunk back to back. Applied
+  back to back before a fresh inspection, the backlog of a store seeded with
+  6,000 threads held the loop for 5.1 s on Node and 9.1 s on Bun. While events wait, an
+  append leaves the batched views' checkpoints where they are. The flush
+  confirms each queued event in the journal by sequence and event id, since a
+  rolled-back transaction gives its sequence back to the next event. When the
+  queue no longer matches the journal (its 10,000-event cap, or events an
+  outer transaction rolled back), the flush reads from the views' checkpoints
+  instead, in the same chunks and only rows of the aggregate types the batched
+  views apply. Each such chunk walks at most 4,096 journal rows, so a stretch
+  with few search events never makes one chunk read it all (one chunk read
+  200,000 rows that held none in 11 ms). A flush inside an open transaction applies what that
+  transaction sees, its own appends included, and keeps the queue until a
+  flush outside it commits, so an outer rollback loses nothing; the timer, an
+  overdue flush and a turn end wait for such a transaction to end. Within one chunk,
+  consecutive Code reply bursts are written with one statement per table
+  instead of one per burst (maintainer decision, 2026-12-16): the Code
+  transcript's part rows and its turn row, and the search index's reply
+  pieces, with the reads they need made once per run. The rows are the ones
+  one-burst-at-a-time writes leave, keyed by each burst's sequence, with the
+  same lead-in and the same cut at 256 pieces; rebuild and catch-up still
+  apply one event at a time. A flush runs 100 ms after the first pending
+  event, right after any commit that finds the oldest pending event 200 ms
+  old, on the tick after a turn ends in any mode, before every read of a
+  batched table (thread and Code search, Code project reports, a hub visitor's
+  Code read), before a purge, a fresh status and a verified backup, and before
+  the store closes. A status, host diagnostics and a backup go ahead when that
+  flush fails: the status shows the lag as `pendingDerivedViews`, and the next
+  start's catch-up applies a backup's. The read fence is what bounds lag at
+  250 ms: no read answers from derived state older than the journal it has
+  seen, and an event-loop stall that delays the timer delays every read with
+  it. A view that throws in a flush is quarantined and held as an inline
+  derived view is, keeping its checkpoint, and the others commit. Any other
+  failure rolls the chunk back, keeps the queue and retries after 100 ms,
+  0.5 s, 2 s, 10 s, then every 30 s; a read whose flush fails refuses instead of
+  returning stale rows. A view whose own apply keeps failing on storage (five
+  attempts over at least 60 s) is held, so the other views carry on and its
+  readers get what it has; lock contention (`SQLITE_BUSY`, `SQLITE_LOCKED`) is
+  retried but never counts toward that hold. A crash before a flush leaves
+  both a view's rows and its checkpoint at the last flush, and startup
+  catch-up applies the rest. Rationale: the full-text index flush put 4–8 ms
+  in `RELEASE` on about 13% of streamed appends (a 5.2–8.5 ms transaction-body
+  p95), and nothing decides from search. Batching all five derived views was
+  rejected: every list read and the diagnostics export's read of its own
+  receipt would then need a flush, for views not measured as slow. Indexing a
+  reply only once its turn settles was rejected because a search must find
+  text right after a burst.
 - **Startup hydration reads a store's own rows.** Every in-memory store and
   projection rebuilds at start from its own aggregate types, read in journal
   order through the (type, sequence) index, so no store reads, decodes, or
@@ -367,14 +481,34 @@ flowchart LR
   read every few seconds, is read through a (type, thread, sequence) index
   and kept decoded between reads: a later read decodes only the rows appended
   since, and a thread whose slice shrank (a purge) is read afresh. The kept
-  histories are shared by every reader of the journal and bounded at 100,000
-  frames across threads, least recently read dropped first. A Chat thread's
-  events stream holds the same rule: its frames journal on several aggregates —
-  the thread's own events, its work-list and follow-up entries, and the context
-  ledger that settles a compaction — all keyed by the thread id, so the stream
-  reads each slice through the (type, aggregate, sequence) index (migration 89)
-  instead of replaying the global journal, and a held stream that wakes on every
-  machine change decodes only its own thread's rows.
+  histories are shared by every reader of the journal and bounded at 20,000
+  frames across threads (whole histories and their summaries each), least
+  recently read dropped first. A Chat thread's events stream holds the same
+  rule: its frames journal on several aggregates — the thread's own events, its
+  work-list and follow-up entries, and the context ledger that settles a
+  compaction — all keyed by the thread id, so the stream reads each slice
+  through the (type, aggregate, sequence) index (migration 89) instead of
+  replaying the global journal, and a held stream that wakes on every machine
+  change decodes only its own thread's rows.
+  A list read asks for the heads of all its threads' slices in one grouped
+  statement on that index and reads rows only for the threads whose head moved;
+  it also answers each Project once, and which mode holds each listed id, the
+  linked-issue versions, and the touched issues once for the whole list. No
+  Code list read runs a statement per listed thread (at 6,000 threads the Code
+  lists ran 11,234 and 9,829 statements; they now run under 60). The Work reads
+  and the phone's thread list still run some per thread; their budgets are in
+  [Renderer startup and read budgets](workspace.md#renderer-startup-and-read-budgets).
+  Decoded thread and Project rows are kept between reads the same way: Code
+  and Chat thread rows and Project rows, per store, keyed by id, and bounded
+  at 4,000,000 characters of row JSON per kind, least recently read dropped
+  first. A kept row answers only while the row read now has the same schema
+  version, aggregate version, checked columns and stored JSON it was decoded
+  from, so a list read decodes only the rows that changed and never returns a
+  row older than the one it just read, even one rewritten at an unchanged
+  version. A committed append drops the kept rows of the aggregates it touched,
+  and a purge or a projection rebuild drops every kept row of the store. Work
+  threads need no such keep: their projection already holds them decoded in
+  memory.
 - **Migrations.** Ordered, forward-only, checksum-verified, applied in
   transactions before the server reports ready. A changed checksum or an
   unknown newer migration fails closed; a store backup is taken before a
@@ -389,7 +523,14 @@ flowchart LR
   `integrity_check`. The host clones only a volume `df -T apfs` lists, because
   `cp -c` quietly byte-copies on one that cannot clone. Such a volume, Linux,
   and Windows keep `VACUUM INTO`; manual backups, imports, and restores keep it and the full
-  check. While a start runs, the host writes a start-progress record beside its
+  check. A backup the running host takes (through the host-control backup route
+  or the owner control socket) runs its `VACUUM INTO` and the check of the written file on the
+  store worker's connection while the host awaits them, and only confines,
+  renames and reports on the host thread; on the 206 MB scale store that took
+  the longest event-loop stall from about 1 s to under 10 ms. The worker
+  starts after migration, so a pre-migration snapshot is still taken on the
+  host connection during startup, and Windows, or a worker that exits
+  mid-backup, takes the whole backup on the host connection. While a start runs, the host writes a start-progress record beside its
   host-info receipt (phase, done of total, at most twice a second; see
   [host lifecycle](host-lifecycle.md#quit-and-host-startup)). Restart
   integration tests prove replay per feature.
@@ -410,11 +551,18 @@ flowchart LR
   [Debugger session rules](debugger.md#debugger-session-rules).
 - **Host health over time.** Once a minute the host samples its own process:
   resident and heap memory, event-loop stalls and slow database statements
-  since the previous sample (count and worst), the milliseconds of stall
+  since the previous sample (count and worst; the store worker's checkpoints
+  and checks over the threshold count here too, and its log lines say "on the
+  store worker"), the milliseconds of stall
   split into database, projection, collection and unattributed time, the journal database's size
   (its main file, not the write-ahead log),
   and each host latency measurement's count, p50, p95 and maximum over the
-  minute, plus the process start, which marks restarts. Samples are numbers
+  minute, plus the process start, which marks restarts, and how far the
+  batched derived views lag: pending events (past the queue's cap, the
+  journal sequences since the oldest live batched checkpoint), the oldest
+  one's age, failed
+  flushes in a row, and the last flush's time (an hour keeps the worst and
+  the newest). Samples are numbers
   only: no route, SQL, thread, or Project. They live in `host-health.sqlite3`
   beside the journal, not in it, because they are host diagnostics rather
   than product state: they are kept 14 days, pruned hourly, never synced,
@@ -532,6 +680,14 @@ or .zip>` write the same files, built by one host command
   provider session cursors, or earlier events. Already settled turns remain settled;
   repeated startup does not append duplicate recovery events. A follow-up resumes
   the retained native identity under the ordinary current-authority checks.
+
+  Settling cut-off turns as interrupted ends only turns that still read as under
+  way. A turn stopped at a usage limit has already ended: it stays `waiting`, so
+  Resume at reset still finds it. A turn that is live, or still preparing to
+  start, is left alone. A turn the host took on but never sent to its provider
+  closes its runtime-work record when it is released, `interrupted` after a Stop
+  and `failed` otherwise, so a restart does not count it as cut off. If its
+  start's result could not be journaled, the transcript gets the same end.
   A clean shutdown, which a reboot performs, leaves a running turn exactly as a
   crash does: its runtime-work record stays running and no outcome is journaled,
   so the next start finds it the same way.

@@ -41,6 +41,8 @@ import { REPLICA_ARTIFACT_EVENT_NAMES } from "../replica/replicaArtifactEvents";
 import { REPLICA_MEMBERSHIP_AGGREGATE_TYPE } from "../replica/replicaMembershipProjection";
 import type { SqliteConnection } from "./sqlitePort";
 import { THREAD_AGGREGATE_TYPE_BY_MODE } from "./threadIdentity";
+import { flushDerivedViews } from "./journal";
+import { forgetKeptRows } from "./keptRows";
 
 export interface AggregateKey {
   readonly aggregateType: string;
@@ -54,6 +56,8 @@ export function erasePurgedThread(input: {
   readonly threadId: ThreadRetentionThreadId;
 }): ReadonlyArray<AggregateKey> {
   const threadId = String(input.threadId);
+  // Pending search text of this thread would come back after the purge.
+  flushDerivedViews(input.connection);
   const aggregates = collectOwnedAggregates(input.connection, input.mode, threadId);
   input.connection.pragma("foreign_keys = OFF");
   try {
@@ -83,6 +87,9 @@ export function erasePurgedThread(input: {
     })();
   } finally {
     input.connection.pragma("foreign_keys = ON");
+    // A purge rewrites more than the thread's own rows (memory provenance,
+    // usage links), so every decoded row kept for this store goes with it.
+    forgetKeptRows(input.connection);
   }
   return aggregates;
 }
@@ -395,6 +402,7 @@ export function erasePurgedProjectData(input: {
   readonly canvasIds: ReadonlyArray<string>;
 }): { readonly memoryErased: boolean; readonly erased: ReadonlyArray<AggregateKey> } {
   const { connection, projectId } = input;
+  flushDerivedViews(connection);
   const memoryAggregate = { aggregateType: "project-memory", aggregateId: projectId };
   const memoryErased =
     connection

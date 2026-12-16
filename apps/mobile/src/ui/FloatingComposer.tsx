@@ -58,7 +58,8 @@ export interface FloatingComposerProps {
   /** The model's provider, whose mark stands for the model where it has one. */
   readonly modelDriverKind?: string | undefined;
   readonly onPressModel?: () => void;
-  /** In an existing Work or Code thread only the access level is a picker. */
+  /** The Work or Code model and permission level are separate controls. */
+  readonly onPressThreadModel?: (() => void) | undefined;
   readonly threadModel?:
     | {
         readonly driverKind?: string;
@@ -189,7 +190,7 @@ export function FloatingComposer(props: FloatingComposerProps) {
           flexShrink: 1,
           gap: 5,
           paddingHorizontal: 5,
-          maxWidth: 152,
+          minHeight: 34,
         },
         identityText: {
           flexShrink: 1,
@@ -268,10 +269,12 @@ export function FloatingComposer(props: FloatingComposerProps) {
   const buttonCount = [props.onPressAttach !== undefined, showVoice, showStop, showSend].filter(
     Boolean,
   ).length;
-  const chipWidth = props.modelLabel === undefined ? 0 : marked ? 48 : 112;
   const thread = props.threadModel;
+  const chipWidth = props.modelLabel === undefined ? 0 : marked ? 48 : thread ? 106 : 112;
   const threadMark = thread?.driverKind !== undefined && hasProviderMark(thread.driverKind);
-  const identityWidth = thread === undefined ? 0 : threadMark ? 30 : 80;
+  // Leave room for the model beside access. On a narrow pane, move the
+  // controls below the draft before collapsing the model to a mark.
+  const identityWidth = thread === undefined ? 0 : 128;
   const remaining = lineWidth - buttonCount * 36 - chipWidth - identityWidth;
   const recording = showVoice && props.voice?.state !== "idle";
   const [choice, setChoice] = useState<{ readonly key: string; readonly index: number | null }>();
@@ -301,10 +304,18 @@ export function FloatingComposer(props: FloatingComposerProps) {
   const tall =
     suggestion !== undefined ||
     (drafted !== "" && (wrapped || drafted.includes("\n"))) ||
-    remaining < 90 * Math.max(1, fontScale) ||
+    remaining < 106 * Math.max(1, fontScale) ||
     recording;
-  const showName =
-    !recording && (tall ? lineWidth - buttonCount * 36 - chipWidth >= 100 : remaining >= 270);
+  // Reserve a usable line for a draft. Put the label on the controls row
+  // whenever the model and the access control cannot share it with the text.
+  const textRoom =
+    lineWidth -
+    buttonCount * 36 -
+    (thread ? chipWidth : 0) -
+    (tall ? 0 : 106 * Math.max(1, fontScale));
+  const showName = !recording && textRoom >= (thread ? 88 : 112);
+  const showThreadMark = threadMark && (!showName || textRoom >= 130);
+  const labelWidth = Math.min(220, Math.max(48, textRoom));
 
   const submitNow = () => {
     if (!canSend) return;
@@ -350,15 +361,27 @@ export function FloatingComposer(props: FloatingComposerProps) {
         variant="ghost"
       />
     ) : null;
+  const ThreadControl = props.onPressThreadModel ? Pressable : View;
   const identity =
     thread === undefined ? null : (
-      <View
+      <ThreadControl
         accessible
         accessibilityLabel={thread.fullLabel}
-        style={styles.identity}
+        {...(props.onPressThreadModel
+          ? {
+              onPress: props.onPressThreadModel,
+              accessibilityRole: "button" as const,
+              hitSlop: { top: 6, bottom: 6 },
+            }
+          : {})}
+        style={[
+          styles.identity,
+          { maxWidth: labelWidth },
+          showName && !showThreadMark ? { paddingHorizontal: 1, gap: 2 } : null,
+        ]}
         testID="mobile-composer-thread-model"
       >
-        {threadMark && thread.driverKind !== undefined ? (
+        {showThreadMark && thread.driverKind !== undefined ? (
           <ProviderMark driverKind={thread.driverKind} size={18} />
         ) : null}
         {!threadMark || showName ? (
@@ -370,7 +393,10 @@ export function FloatingComposer(props: FloatingComposerProps) {
             {thread.modelLabel}
           </Text>
         ) : null}
-      </View>
+        {props.onPressThreadModel ? (
+          <Icon color={colors.textSecondary} name="chevron-down" size={13} />
+        ) : null}
+      </ThreadControl>
     );
   const modelChip =
     props.modelLabel !== undefined && props.onPressModel !== undefined ? (
@@ -381,8 +407,10 @@ export function FloatingComposer(props: FloatingComposerProps) {
         onPress={props.onPressModel}
         style={[
           styles.modelChip,
+          thread ? { paddingHorizontal: 5 } : null,
           marked && !showName ? styles.modelMark : null,
           tall ? styles.modelChipWide : null,
+          marked && showName ? { maxWidth: labelWidth } : null,
         ]}
         testID="mobile-composer-model"
       >

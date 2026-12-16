@@ -44,6 +44,7 @@ import { createExpoSecureStringStorage } from "../hosts/expoSecureStorage";
 import { sealedFile } from "../outbox/sealedFile";
 import { createSealedText } from "../outbox/sealedText";
 import { useMobileSession } from "../session/MobileSessionContext";
+import { useModelPreferences } from "./useModelPreferences";
 import { createKeptDraftsStore } from "./keptDraftsStore";
 import { KeptPagesStore } from "./keptPagesStore";
 import type { KeptPages } from "./keptPages";
@@ -122,6 +123,7 @@ export interface MobileThreads extends MobileThreadActions {
   readonly keptPages: KeptPages | undefined;
   /** What was being written in a thread, sealed on the phone through restarts. */
   readonly drafts: ThreadDrafts;
+  readonly modelPreferences: ReturnType<typeof useModelPreferences>;
   /** Non-scratch Projects the paired computers name, for Project pickers and filters. */
   readonly projects: ReadonlyArray<MobileProjectRecord>;
   /** Settled threads the computers hold back and `loadOlderSettled` has not brought in. */
@@ -1159,6 +1161,7 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
             })),
     [health, hosts, hostsError, hostsLoaded, keeps],
   );
+  const modelPreferences = useModelPreferences(keeps ? pairings : hosts, keeps);
   // Drafts follow the pairings: one taken off the phone, paired again or
   // rejected has its drafts left out of the next write.
   useEffect(() => {
@@ -1423,6 +1426,7 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
       loading,
       reading,
       drafts,
+      modelPreferences,
       keptPages: keeps ? liveKeptPages() : undefined,
       undoable,
       clearUndo,
@@ -1435,6 +1439,7 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
       currentLists,
       dismissRecap,
       drafts,
+      modelPreferences,
       error,
       failures,
       keeps,

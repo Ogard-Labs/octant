@@ -3,7 +3,7 @@ import { ChatClientFailure, type ChatClient } from "@octant/client-runtime/chat-
 import type { CodeClient } from "@octant/client-runtime/code-client";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import {
   backFromLaunchHome,
@@ -65,6 +65,15 @@ describe("thread rest from the sidebar", () => {
   // command palette closes. On loaded CI runners on 2026-12-15 it took longer
   // than Testing Library's default second to appear, in two of these tests.
   const snoozeDialogWait = { timeout: 5_000 };
+
+  // The first test to open the dialog also waits on the cold import of its
+  // chunk. On a Node 26 CI runner on 2026-12-16 that test still failed after
+  // 5 s, while the tests after it found the dialog in about 0.6 s. Loading the
+  // chunk here keeps that cost out of every test's wait; the dialog still
+  // renders through its lazy boundary.
+  beforeAll(async () => {
+    await import("./projects/ThreadSnoozeDialog");
+  });
 
   it("validates a custom local wake time before snoozing the selected thread", async () => {
     const api: CodeClient = {

@@ -104,6 +104,7 @@ import { ManagedWorktreeReclaimService } from "../code/managedWorktreeReclaim";
 import { ManagedWorktreeService } from "../code/managedWorktreeService";
 import { ManagedWorktreeSetService } from "../code/managedWorktreeSetService";
 import { ManagedRootGrantStore } from "../code/managedRootGrantStore";
+import { hasThreadRecord, rollBackLeftoverCreations } from "../code/leftoverCreationSweep";
 import { createManagedCodeThreadCreationPort } from "../code/managedCodeThreadCreation";
 import { threadReachesCheckout } from "@octant/domain";
 import { GitMutationPort } from "../code/gitMutationPort";
@@ -2055,6 +2056,7 @@ export function wireProviders(deps: ProvidersDependencies) {
     // checkout the receipt names are still the host's own; it does not need
     // the thread archived, so it does not read `active`.
     const managedWorktreeAuthority = {
+      threadOnRecord: (threadId: string) => hasThreadRecord(persistence.connection, threadId),
       observeCleanupEligibility: async ({
         repositoryId,
         threadId,
@@ -2134,6 +2136,19 @@ export function wireProviders(deps: ProvidersDependencies) {
       worktreeBaseDirectory,
       now: Date.now,
     });
+    // Before the listener binds, so no creation is in flight. Bounded, so a
+    // folder that will not come off cannot hold the host's start.
+    yield* Effect.promise(() =>
+      rollBackLeftoverCreations({
+        receipts: managedWorktreeReceipts,
+        setReceipts: managedWorktreeSetReceipts,
+        service: managedWorktreeService,
+        setService: managedWorktreeSetService,
+        threadOnRecord: managedWorktreeAuthority.threadOnRecord,
+        signal: AbortSignal.timeout(30_000),
+        log: (message) => console.warn(`[managed-worktrees] ${message}`),
+      }),
+    );
     agentRunChildWorktree.current = createAgentRunChildWorktreePort({
       sourceSnapshot: async (request) => {
         const parent = persistence.readCodeThread(decodeCodeThreadId(request.parentThreadId));

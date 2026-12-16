@@ -1,5 +1,13 @@
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
-import { useContext, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import {
+  useContext,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+} from "react";
 import { absoluteTimeFormatter, relativeTimeLabel } from "../lib/relativeTime";
 import { useMinuteTick } from "../polling/useMinuteTick";
 import { projectNamesWithNoProject } from "../projects/scratchProject";
@@ -59,6 +67,10 @@ export function SavedDraftsDialog(props: {
   const targetProject = projectName(destination);
   const now = useMinuteTick().getTime();
   const query = filter.trim().replace(/\s+/g, " ").toLowerCase();
+  useLayoutEffect(() => {
+    if (list.current) list.current.scrollTop = 0;
+  }, [query]);
+
   const results = props.entries.flatMap((entry) => {
     const project = projectName(entry.source);
     const label = preview(entry, query, project);
@@ -77,14 +89,14 @@ export function SavedDraftsDialog(props: {
     return [{ entry, label, project, reason, action: add ? "Add to draft" : "Restore" }];
   });
 
+  function clearSearch() {
+    setFilter("");
+    input.current?.focus();
+  }
+
   function onDraftKeyDown(event: KeyboardEvent<HTMLElement>) {
     if (event.nativeEvent.isComposing) return;
-    if (event.key === "Escape" && filter) {
-      event.preventDefault();
-      event.stopPropagation();
-      setFilter("");
-      input.current?.focus();
-    } else if (event.key === "Enter" && (event.currentTarget === input.current || event.repeat)) {
+    if (event.key === "Enter" && (event.currentTarget === input.current || event.repeat)) {
       event.preventDefault();
       event.stopPropagation();
       const [only] = results;
@@ -110,6 +122,7 @@ export function SavedDraftsDialog(props: {
       describedBy={hintId}
       initialFocus={input}
       onClose={props.onClose}
+      onEscape={props.entries.length > 0 && filter && !removing ? clearSearch : undefined}
       open
     >
       <div className="saved-drafts__header">

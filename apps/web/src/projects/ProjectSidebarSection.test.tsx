@@ -2156,23 +2156,27 @@ describe("ProjectSidebarSection code project views", () => {
     const share = screen.getByRole("checkbox", { name: "Share with paired devices" });
     expect(share).not.toBeChecked();
     await user.click(share);
+    expect(share).toHaveAccessibleDescription("Name and projects only.");
     const create = screen.getByRole("button", { name: "Create project view" });
     expect(create).toBeDisabled();
     expect(screen.getByRole("group", { name: "Projects" })).toHaveAccessibleDescription(
-      "Select a project to share this view.",
+      "Select a project.",
     );
     const project = screen.getByRole("checkbox", { name: "octant" });
     await user.click(project);
-    await user.click(screen.getByText("Appearance"));
-    await user.click(screen.getByRole("button", { name: "Rocket" }));
-    await user.click(screen.getByRole("button", { name: "Purple" }));
+    const palette = screen.getByRole("button", { name: "Icon and color" });
+    await user.click(palette);
+    await user.click(screen.getByRole("radio", { name: "Rocket" }));
+    await user.click(screen.getByRole("radio", { name: "Purple" }));
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(palette).toHaveFocus());
+    expect(palette).toHaveAccessibleDescription("Rocket, Purple");
     await user.click(create);
     expect(name).toBeDisabled();
     expect(share).toBeDisabled();
     expect(project).toBeDisabled();
     expect(screen.getByRole("checkbox", { name: "auroradocs" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Star" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Blue" })).toBeDisabled();
+    expect(palette).toBeDisabled();
     await user.keyboard("{Escape}");
     expect(create).toBeDisabled();
     expect(save).toHaveBeenCalledWith({
@@ -2192,8 +2196,10 @@ describe("ProjectSidebarSection code project views", () => {
     expect(name).toHaveValue("Releases");
     expect(share).toBeChecked();
     expect(project).toBeChecked();
-    expect(screen.getByRole("button", { name: "Rocket", pressed: true })).toBeEnabled();
-    expect(screen.getByRole("button", { name: "Purple", pressed: true })).toBeEnabled();
+    await user.click(palette);
+    expect(screen.getByRole("radio", { name: "Rocket", checked: true })).toBeEnabled();
+    expect(screen.getByRole("radio", { name: "Purple", checked: true })).toBeEnabled();
+    await user.keyboard("{Escape}");
     expect(window.localStorage.getItem("octant.code.project-views.v1")).toBeNull();
     await user.type(name, " today");
     await user.click(create);
@@ -2283,20 +2289,31 @@ describe("ProjectSidebarSection code project views", () => {
 
     await user.click(screen.getByRole("button", { name: "Project view filters" }));
     await user.click(await screen.findByRole("menuitem", { name: "New view" }));
-    await user.type(await screen.findByLabelText("Project view name"), "Main");
+    const name = await screen.findByLabelText("Project view name");
+    await user.type(name, "Main");
     await user.tab();
     expect(screen.getByRole("checkbox", { name: "octant" })).toHaveFocus();
     await user.keyboard(" ");
-    expect(screen.getByLabelText("Rocket")).not.toBeVisible();
-    await user.click(screen.getByText("Appearance"));
-    await user.click(screen.getByRole("button", { name: "Rocket" }));
-    await user.click(screen.getByRole("button", { name: "Purple" }));
+    expect(screen.queryByRole("radio", { name: "Rocket" })).not.toBeInTheDocument();
+    await user.tab({ shift: true });
+    expect(name).toHaveFocus();
+    await user.tab({ shift: true });
+    expect(screen.getByRole("button", { name: "Icon and color" })).toHaveFocus();
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(screen.getByRole("radio", { name: "Folder" })).toHaveFocus());
+    await user.keyboard("{ArrowRight}");
+    expect(screen.getByRole("radio", { name: "Code" })).toBeChecked();
+    await user.tab();
+    expect(screen.getByRole("radio", { name: "Neutral" })).toHaveFocus();
+    await user.keyboard("{ArrowRight}");
+    expect(screen.getByRole("radio", { name: "Red" })).toBeChecked();
+    await user.keyboard("{Escape}");
     await user.click(screen.getByRole("button", { name: "Create project view" }));
 
     expect(screen.getByRole("button", { name: "Project view" })).toHaveTextContent("Main");
     expect(
       JSON.parse(window.localStorage.getItem("octant.code.project-views.v1") ?? "{}"),
-    ).toMatchObject({ views: [{ name: "Main", icon: "rocket", color: "purple" }] });
+    ).toMatchObject({ views: [{ name: "Main", icon: "code", color: "red" }] });
     expect(screen.getByRole("button", { name: "Collapse octant" })).toBeVisible();
     expect(screen.queryByRole("button", { name: "Collapse auroradocs" })).not.toBeInTheDocument();
     // Nothing about the view is pinned under the rail: the count and the two

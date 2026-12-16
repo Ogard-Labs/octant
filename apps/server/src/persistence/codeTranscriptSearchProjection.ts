@@ -13,6 +13,13 @@ import {
   THREAD_MESSAGE_STEERING_AGGREGATE_TYPE,
   threadMessageSteeredFrom,
 } from "../messageQueue/threadMessageSteeredRecord";
+import {
+  applyInBurstRuns,
+  type CodeReplyBurst,
+  insertRowsInOrder,
+  readBurstTexts,
+} from "./batchedReplyBursts";
+import { flushDerivedViews } from "./journal";
 import type { Projection } from "./projection";
 import type { SqliteConnection, SqliteStatement } from "./sqlitePort";
 import {
@@ -22,11 +29,16 @@ import {
 } from "./transcriptSearchText";
 
 const CODE_OPERATION_EVENT_RECORDED = "code.operation-event-recorded@1";
+/** Frames this view writes rows for besides reply bursts. */
+const WRITES_FOR: ReadonlySet<string> = new Set(["conversation-turn-started", "operation-result"]);
 
 interface Statements {
   readonly evidence: SqliteStatement;
   readonly startTurn: SqliteStatement;
-  readonly appendReply: SqliteStatement;
+  readonly insertReplyPart: SqliteStatement;
+  readonly countReplyPart: SqliteStatement;
+  readonly replyTurns: SqliteStatement;
+  readonly countReplyParts: SqliteStatement;
   readonly appendSteered: SqliteStatement;
   readonly rewind: SqliteStatement;
 }
@@ -37,19 +49,25 @@ interface Statements {
  * prompt row also holds what the person sent into the turn while it ran.
  *
  * The text itself lives in the evidence store, one row per streamed burst, so
- * a word can straddle two rows. The reply row therefore keeps the bursts
- * joined, in arrival order and up to the parts the conversation shows, which
- * is what lets a search match across a burst boundary. Rebuildable from the
- * operation journal: every event names the evidence it carries, and evidence
- * rows outlive a projection reset.
+ * a word can straddle two rows. The reply keeps one row per burst too, in
+ * `code_transcript_reply_part_projection`, up to the parts the conversation
+ * shows; every reader joins them in arrival order (`codeTranscriptText`),
+ * which is what lets a search match across a burst boundary. Keeping the
+ * reply joined in its turn row made each burst rewrite the whole reply, so
+ * the WAL written per burst grew with the reply's length. Rebuildable from
+ * the operation journal: every event names the evidence it carries, and
+ * evidence rows outlive a projection reset.
  *
  * Derived: nothing but message search reads it, so a failing apply holds this
- * view back instead of rolling back the turn that journaled the event.
+ * view back instead of rolling back the turn that journaled the event. It is
+ * applied in batches after the append commits; every reader of its tables
+ * flushes first.
  */
 export class CodeTranscriptSearchProjection implements Projection {
   readonly name = "code-transcript-search";
   readonly dependencies: ReadonlyArray<string> = ["aggregate-heads"];
   readonly derived = true as const;
+  readonly batched = true as const;
   readonly aggregateTypes: ReadonlyArray<string> = [
     "code-operation",
     THREAD_MESSAGE_STEERING_AGGREGATE_TYPE,
@@ -57,7 +75,10 @@ export class CodeTranscriptSearchProjection implements Projection {
   #statements = new WeakMap<SqliteConnection, Statements>();
 
   reset(connection: SqliteConnection): void {
-    connection.exec("DELETE FROM code_transcript_search_projection;");
+    connection.exec(`
+      DELETE FROM code_transcript_reply_part_projection;
+      DELETE FROM code_transcript_search_projection;
+    `);
   }
 
   apply(connection: SqliteConnection, event: EventEnvelope): void {
@@ -105,9 +126,20 @@ export class CodeTranscriptSearchProjection implements Projection {
     if (frame.event.kind === "provider-content" && frame.event.channel === "message") {
       const part = readEvidence(statements, frame.event.content);
       if (part.length === 0) return;
-      statements.appendReply.run(
+      // The part row goes in first, while the turn row still says whether
+      // this event is new and under the cap; the count then records it.
+      statements.insertReplyPart.run(
+        operationId,
+        sequence,
+        threadId,
         part,
         part.toLowerCase(),
+        operationId,
+        threadId,
+        sequence,
+        MAX_CODE_CONVERSATION_ASSISTANT_PARTS,
+      );
+      statements.countReplyPart.run(
         sequence,
         operationId,
         threadId,
@@ -133,6 +165,79 @@ export class CodeTranscriptSearchProjection implements Projection {
     }
   }
 
+  /**
+   * A flush's events, with each run of reply bursts written as one INSERT of
+   * part rows and one UPDATE of the turn rows, whatever its length. The rows
+   * are the ones `apply` writes one burst at a time.
+   */
+  applyBatch(connection: SqliteConnection, events: ReadonlyArray<EventEnvelope>): void {
+    applyInBurstRuns(
+      events,
+      WRITES_FOR,
+      (bursts) => this.#writeReplyBursts(connection, bursts),
+      (event) => this.apply(connection, event),
+    );
+  }
+
+  #writeReplyBursts(connection: SqliteConnection, bursts: ReadonlyArray<CodeReplyBurst>): void {
+    const statements = this.#statementsFor(connection);
+    const textOf = readBurstTexts(connection, bursts);
+    const turns = new Map(
+      (
+        statements.replyTurns.all(
+          JSON.stringify([...new Set(bursts.map((burst) => burst.operationId))]),
+        ) as ReadonlyArray<{
+          readonly operation_id: string;
+          readonly thread_id: string;
+          readonly part_count: number;
+          readonly last_sequence: number;
+        }>
+      ).map((row) => [
+        row.operation_id,
+        {
+          threadId: row.thread_id,
+          parts: row.part_count,
+          lastSequence: row.last_sequence,
+          changed: false,
+        },
+      ]),
+    );
+    const parts: Array<ReadonlyArray<unknown>> = [];
+    for (const burst of bursts) {
+      const part = textOf(burst);
+      const turn = turns.get(burst.operationId);
+      // As `apply`: no text, a turn of another thread, a burst already
+      // counted, or a reply at its cap adds nothing.
+      if (
+        part.length === 0 ||
+        turn === undefined ||
+        turn.threadId !== burst.threadId ||
+        turn.lastSequence >= burst.sequence ||
+        turn.parts >= MAX_CODE_CONVERSATION_ASSISTANT_PARTS
+      ) {
+        continue;
+      }
+      parts.push([burst.operationId, burst.sequence, burst.threadId, part, part.toLowerCase()]);
+      turn.parts += 1;
+      turn.lastSequence = burst.sequence;
+      turn.changed = true;
+    }
+    if (parts.length === 0) return;
+    insertRowsInOrder(
+      connection,
+      "code_transcript_reply_part_projection (operation_id, sequence, thread_id, body_text, search_text)",
+      5,
+      parts,
+    );
+    statements.countReplyParts.run(
+      JSON.stringify(
+        [...turns]
+          .filter(([, turn]) => turn.changed)
+          .map(([operationId, turn]) => [operationId, turn.parts, turn.lastSequence]),
+      ),
+    );
+  }
+
   #statementsFor(connection: SqliteConnection): Statements {
     const cached = this.#statements.get(connection);
     if (cached !== undefined) return cached;
@@ -149,18 +254,44 @@ export class CodeTranscriptSearchProjection implements Projection {
         ) VALUES (?, ?, ?, ?, 0, 0, ?, ?, ?)
         ON CONFLICT (operation_id, content_role) DO NOTHING
       `),
-      // `last_sequence < ?` keeps a replayed event from joining its text twice.
-      appendReply: connection.prepare(`
+      // `last_sequence < ?` keeps a replayed event from adding its text twice.
+      insertReplyPart: connection.prepare(`
+        INSERT INTO code_transcript_reply_part_projection (
+          operation_id, sequence, thread_id, body_text, search_text
+        )
+        SELECT ?, ?, ?, ?, ?
+        WHERE EXISTS (
+          SELECT 1 FROM code_transcript_search_projection
+          WHERE operation_id = ?
+            AND content_role = 'assistant'
+            AND thread_id = ?
+            AND last_sequence < ?
+            AND part_count < ?
+        )
+      `),
+      countReplyPart: connection.prepare(`
         UPDATE code_transcript_search_projection
-        SET body_text = body_text || ?,
-            search_text = search_text || ?,
-            part_count = part_count + 1,
+        SET part_count = part_count + 1,
             last_sequence = ?
         WHERE operation_id = ?
           AND content_role = 'assistant'
           AND thread_id = ?
           AND last_sequence < ?
           AND part_count < ?
+      `),
+      replyTurns: connection.prepare(`
+        SELECT operation_id, thread_id, part_count, last_sequence
+        FROM code_transcript_search_projection
+        WHERE content_role = 'assistant'
+          AND operation_id IN (SELECT value FROM json_each(?))
+      `),
+      countReplyParts: connection.prepare(`
+        UPDATE code_transcript_search_projection
+        SET part_count = json_extract(turn.value, '$[1]'),
+            last_sequence = json_extract(turn.value, '$[2]')
+        FROM json_each(?) AS turn
+        WHERE operation_id = json_extract(turn.value, '$[0]')
+          AND content_role = 'assistant'
       `),
       // What the person sent into the running turn, on a line of its own.
       appendSteered: connection.prepare(`
@@ -187,6 +318,32 @@ export class CodeTranscriptSearchProjection implements Projection {
     this.#statements.set(connection, statements);
     return statements;
   }
+}
+
+/**
+ * SQL for a turn row's whole text: the prompt row's own text, or the reply's
+ * burst rows joined in arrival order. `column` is `body_text` or
+ * `search_text`; `alias` names a `code_transcript_search_projection` row and
+ * may be the null side of an outer join, which yields null.
+ *
+ * The parts are joined by a window over the whole reply, not by
+ * `group_concat(… ORDER BY …)`: that form needs SQLite 3.44, and under Bun on
+ * macOS the host runs on the system's SQLite. On the macOS 15 CI runner the
+ * development host could not start with it, and SQLite 3.43.2 refuses it as a
+ * syntax error.
+ */
+export function codeTranscriptText(alias: string, column: "body_text" | "search_text"): string {
+  return `CASE ${alias}.content_role
+    WHEN 'assistant' THEN coalesce((
+      SELECT group_concat(part.${column}, '') OVER (
+        ORDER BY part.sequence ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING
+      )
+      FROM code_transcript_reply_part_projection AS part
+      WHERE part.operation_id = ${alias}.operation_id
+      LIMIT 1
+    ), '')
+    ELSE ${alias}.${column}
+  END`;
 }
 
 /**
@@ -231,14 +388,16 @@ export function searchCodeTranscript(
     return { matches: [], truncated: false };
   }
   const pattern = escapeLikePattern(normalized);
+  flushDerivedViews(connection);
   const rows = connection
     .prepare(`
-      SELECT search.thread_id, search.operation_id, search.body_text
+      SELECT search.thread_id, search.operation_id,
+        ${codeTranscriptText("search", "body_text")} AS body_text
       FROM code_transcript_search_projection AS search
       INNER JOIN code_thread_projection AS thread
         ON thread.thread_id = search.thread_id
       WHERE search.rewound = 0
-        AND search.search_text LIKE '%' || ? || '%' ESCAPE '\\'
+        AND ${codeTranscriptText("search", "search_text")} LIKE '%' || ? || '%' ESCAPE '\\'
         AND search.thread_id IN (SELECT value FROM json_each(?))
         AND NOT (
           search.content_role = 'assistant'

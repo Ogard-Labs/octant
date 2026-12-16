@@ -2,14 +2,19 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { decodeProjectId, decodeThreadRetentionThreadId } from "@octant/contracts";
 import { CodeEvidenceStore } from "../code/codeEvidenceStore";
+import { projectReportsReader } from "../code/projectReports";
+import { createStatementCounter } from "../scale/statementCounter.test-support";
 import { visitorThreadSource } from "../hub/visitorThreadSources";
 import { searchCodeTranscript } from "./codeTranscriptSearchProjection";
 import { Journal } from "./journal";
 import { applyMigrations, MIGRATIONS } from "./migrations";
 import { rebuildProjection } from "./projection";
 import { createPhase1RuntimeRegistries } from "./runtimeRegistry";
-import { openSqlite } from "./sqlitePort";
+import { openSqlite, type SqliteConnection } from "./sqlitePort";
+import { erasePurgedThread } from "./threadPurge";
+import { searchThreads } from "./threadSearchProjection";
 
 const directories: Array<string> = [];
 const now = "2026-11-14T10:00:00.000Z";
@@ -36,7 +41,7 @@ afterEach(() => {
 });
 
 describe("Code message search", () => {
-  it("finds a word that straddles two streamed reply bursts and names the turn's operation", () => {
+  it("a search matches a word that straddles two bursts", () => {
     const store = openStore();
     try {
       store.thread(ids.thread, "Parser fix", now);
@@ -111,6 +116,42 @@ describe("Code message search", () => {
     }
   });
 
+  it("WAL frames written per burst at part 200 are within 1.5× of part 2", () => {
+    const store = openStore();
+    try {
+      store.thread(ids.thread, "Long reply", now);
+      store.turn(ids.thread, operation(1), "Write a long answer", []);
+      // Automatic checkpoints off: the WAL then holds exactly what was
+      // written since the last explicit checkpoint, so its frame count is the
+      // burst's own write and does not depend on when SQLite chose to
+      // checkpoint.
+      store.connection.pragma("wal_autocheckpoint = 0");
+      const framesWritten = (part: number) => {
+        store.connection.pragma("wal_checkpoint(TRUNCATE)");
+        store.burst(ids.thread, operation(1), part, burstText(part));
+        const [result] = store.connection.pragma("wal_checkpoint(PASSIVE)") as ReadonlyArray<{
+          readonly log: number;
+        }>;
+        if (result === undefined) throw new Error("wal_checkpoint must report the WAL size");
+        return result.log;
+      };
+      const frames = new Map<number, number>();
+      for (let part = 1; part <= 200; part += 1) frames.set(part, framesWritten(part));
+      // A B-tree page split adds a few frames to whichever burst triggers
+      // it, so each point is the median of ten bursts: parts 2–11 and 191–200.
+      const early = medianFrames(frames, 2);
+      const late = medianFrames(frames, 191);
+
+      expect(early).toBeGreaterThan(0);
+      expect(late).toBeLessThanOrEqual(early * 1.5);
+      expect(
+        searchCodeTranscript(store.connection, "burst 199 ends", new Set([ids.thread])).matches,
+      ).toHaveLength(1);
+    } finally {
+      store.connection.close();
+    }
+  });
+
   it("treats LIKE wildcards in the query as text", () => {
     const store = openStore();
     try {
@@ -141,12 +182,18 @@ describe("Code message search", () => {
         { operationId: operation(1), snippet: expect.stringContaining("Skip the Backfill please") },
       ]);
       expect(searchCodeTranscript(store.connection, "appendix", visible).matches).toEqual([]);
-      const rows = () =>
+      const rows = () => [
         store.connection
           .prepare(
             "SELECT * FROM code_transcript_search_projection ORDER BY operation_id, content_role",
           )
-          .all();
+          .all(),
+        store.connection
+          .prepare(
+            "SELECT * FROM code_transcript_reply_part_projection ORDER BY operation_id, sequence",
+          )
+          .all(),
+      ];
       const before = rows();
       const projection = store.registries.projections.get("code-transcript-search");
       if (projection === undefined) throw new Error("Code transcript search must be registered");
@@ -181,12 +228,18 @@ describe("Code message search", () => {
         );
 
       expect(answer()).toEqual([operation(1), operation(5)]);
-      const rows = () =>
+      const rows = () => [
         store.connection
           .prepare(
             "SELECT * FROM code_transcript_search_projection ORDER BY operation_id, content_role",
           )
-          .all();
+          .all(),
+        store.connection
+          .prepare(
+            "SELECT * FROM code_transcript_reply_part_projection ORDER BY operation_id, sequence",
+          )
+          .all(),
+      ];
       const before = rows();
       const projection = store.registries.projections.get("code-transcript-search");
       if (projection === undefined) throw new Error("Code transcript search must be registered");
@@ -202,12 +255,151 @@ describe("Code message search", () => {
       store.connection.close();
     }
   });
+  it("a search issued right after a streamed burst finds its text", () => {
+    const store = openStore();
+    try {
+      store.thread(ids.thread, "Streaming", now);
+      store.turn(ids.thread, operation(1), "Explain the planner", []);
+      store.burst(ids.thread, operation(1), 1, "The quixotic planner reorders joins");
+      // Committed, and the search views have not applied it yet.
+      expect(pendingReplyParts(store)).toBe(0);
+
+      expect(
+        searchCodeTranscript(store.connection, "quixotic", new Set([ids.thread])).matches,
+      ).toHaveLength(1);
+      expect(
+        searchThreads(
+          store.connection,
+          "quixotic",
+          [{ mode: "code", threadId: ids.thread, updatedAt: now }],
+          50,
+        ).matches,
+      ).toHaveLength(1);
+    } finally {
+      store.connection.close();
+    }
+  });
+
+  it("a purge leaves no searchable text from pending work", () => {
+    const store = openStore();
+    try {
+      store.thread(ids.thread, "Secret", now);
+      store.turn(ids.thread, operation(1), "Keep this private", []);
+      store.burst(ids.thread, operation(1), 1, "the zanzibar passphrase");
+      expect(pendingReplyParts(store)).toBe(0);
+
+      erasePurgedThread({
+        connection: store.connection,
+        mode: "code",
+        threadId: decodeThreadRetentionThreadId(ids.thread),
+      });
+
+      expect(
+        searchCodeTranscript(store.connection, "zanzibar", new Set([ids.thread])).matches,
+      ).toEqual([]);
+      expect(
+        searchThreads(
+          store.connection,
+          "zanzibar",
+          [{ mode: "code", threadId: ids.thread, updatedAt: now }],
+          50,
+        ).matches,
+      ).toEqual([]);
+      expect(pendingReplyParts(store)).toBe(0);
+    } finally {
+      store.connection.close();
+    }
+  });
+
+  it("a Code project report and a visitor read show a reply right after its turn ends", () => {
+    const store = openStore();
+    try {
+      store.thread(ids.thread, "Coordinator", now);
+      store.thread(ids.otherThread, "Worker", now, { coordinatorThreadId: ids.thread });
+      store.turn(ids.otherThread, operation(1), "Check the build", []);
+      store.burst(ids.otherThread, operation(1), 1, "The build is green");
+      store.connection
+        .prepare(`
+          INSERT INTO code_runtime_projection (
+            runtime_work_id, thread_id, work_kind, state, schema_version, work_json,
+            aggregate_version, updated_at, last_sequence
+          ) VALUES (?, ?, 'provider-turn', 'completed', 1, '{}', 1, ?, 1)
+        `)
+        .run(operation(1), ids.otherThread, now);
+      expect(pendingReplyParts(store)).toBe(0);
+
+      const reports = projectReportsReader(store.connection);
+      expect(reports.projectReportPage(decodeProjectId(ids.project)).reports).toMatchObject([
+        { operationId: operation(1), summary: "The build is green" },
+      ]);
+      const read = visitorThreadSource(
+        () => store.connection,
+        () => ({}),
+      ).read("code", ids.otherThread);
+      expect(
+        read.status === "found" &&
+          read.messages.filter((message) => message.role === "agent").map(({ text }) => text),
+      ).toEqual(["The build is green"]);
+    } finally {
+      store.connection.close();
+    }
+  });
+  it("a flush writes one turn's consecutive bursts with one statement per table", async () => {
+    const counter = createStatementCounter();
+    const store = openStore(counter.wrap);
+    try {
+      store.thread(ids.thread, "Bursts", now);
+      store.turn(ids.thread, operation(1), "Stream a reply", []);
+      // The turn's own rows are applied first.
+      searchCodeTranscript(store.connection, "stream", new Set([ids.thread]));
+      for (let part = 1; part <= 12; part += 1) {
+        store.burst(ids.thread, operation(1), part, `burst ${part} `);
+      }
+
+      const measured = await counter.measure(async () =>
+        searchCodeTranscript(store.connection, "burst 12", new Set([ids.thread])),
+      );
+      expect(measured.result.matches).toHaveLength(1);
+      const runs = (pattern: RegExp) =>
+        [...measured.runs].reduce((sum, [sql, times]) => sum + (pattern.test(sql) ? times : 0), 0);
+      expect(runs(/INSERT INTO code_transcript_reply_part_projection/)).toBe(1);
+      expect(runs(/UPDATE code_transcript_search_projection/)).toBe(1);
+      expect(runs(/INSERT INTO thread_search_document/)).toBe(1);
+      // The evidence, the turn's row, and the index's own reads, once per view.
+      expect(runs(/FROM code_evidence_content_store/)).toBe(2);
+      expect(runs(/FROM code_transcript_search_projection/)).toBeLessThanOrEqual(2);
+      expect(runs(/FROM thread_search_document/)).toBeLessThanOrEqual(4);
+    } finally {
+      store.connection.close();
+    }
+  });
 });
 
-function openStore() {
+/** Reply burst rows the Code search view holds, read without flushing it. */
+function pendingReplyParts(store: ReturnType<typeof openStore>): number {
+  return (
+    store.connection
+      .prepare("SELECT count(*) AS count FROM code_transcript_reply_part_projection")
+      .get() as { readonly count: number }
+  ).count;
+}
+
+function medianFrames(frames: ReadonlyMap<number, number>, firstPart: number): number {
+  const window = Array.from({ length: 10 }, (_, index) => frames.get(firstPart + index) ?? 0)
+    .filter((count) => count > 0)
+    .toSorted((left, right) => left - right);
+  return window[Math.floor(window.length / 2)] ?? 0;
+}
+
+/** About 600 characters, the size of a streamed Code burst in the write benchmark. */
+function burstText(part: number): string {
+  return `${"streamed reply text ".repeat(29)}burst ${part} ends. `;
+}
+
+function openStore(wrap: (connection: SqliteConnection) => SqliteConnection = (opened) => opened) {
   const directory = mkdtempSync(join(tmpdir(), "octant-code-transcript-search-"));
   directories.push(directory);
-  const connection = openSqlite(join(directory, "octant.sqlite3"));
+  const connection = wrap(openSqlite(join(directory, "octant.sqlite3")));
   applyMigrations(connection, MIGRATIONS, () => now);
   const registries = createPhase1RuntimeRegistries();
   const journal = new Journal({
@@ -252,10 +444,16 @@ function openStore() {
     connection,
     journal,
     registries,
-    thread(threadId: string, title: string, updatedAt: string) {
+    thread(
+      threadId: string,
+      title: string,
+      updatedAt: string,
+      extra: Readonly<Record<string, unknown>> = {},
+    ) {
       append({ aggregateType: "code-thread", aggregateId: threadId }, 0, "code.thread-created@1", {
         kind: "thread-created",
         thread: {
+          ...extra,
           id: threadId,
           projectId: ids.project,
           bindingRevisionId: ids.binding,
@@ -289,13 +487,15 @@ function openStore() {
         sessionId: ids.session,
         prompt: evidence.put(prompt),
       });
-      reply.forEach((part, index) =>
-        frame(threadId, operationId, index + 2, {
-          kind: "provider-content",
-          channel: "message",
-          content: evidence.put(part),
-        }),
-      );
+      reply.forEach((part, index) => this.burst(threadId, operationId, index + 1, part));
+    },
+    /** The reply's `part`-th streamed burst (counted from 1), as one journal append. */
+    burst(threadId: string, operationId: string, part: number, text: string) {
+      frame(threadId, operationId, part + 1, {
+        kind: "provider-content",
+        channel: "message",
+        content: evidence.put(text),
+      });
     },
     steered(mode: "work" | "code", threadId: string, turnKey: string, index: number, body: string) {
       append(

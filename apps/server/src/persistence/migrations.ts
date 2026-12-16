@@ -3305,6 +3305,27 @@ CREATE INDEX validation_evidence_authority_idx
         BEGIN DELETE FROM work_turn_projection_snapshot; END;
     `,
   },
+  {
+    version: 138,
+    name: "keep_code_reply_bursts_as_rows",
+    // A streamed Code reply kept its text joined in one row per turn, so every
+    // burst rewrote the whole reply: WAL written per burst grew from about
+    // 160 KB to 494 KB by the 256th part. Each burst is now a row of its own,
+    // joined on read. The view is replayed from the journal into the new shape
+    // rather than converted here, so rebuild and replay keep the same rows.
+    sql: `
+      CREATE TABLE code_transcript_reply_part_projection (
+        operation_id TEXT NOT NULL CHECK(length(trim(operation_id)) > 0),
+        sequence INTEGER NOT NULL CHECK(sequence > 0),
+        thread_id TEXT NOT NULL CHECK(length(trim(thread_id)) > 0),
+        body_text TEXT NOT NULL,
+        search_text TEXT NOT NULL,
+        PRIMARY KEY (operation_id, sequence)
+      ) STRICT;
+      DELETE FROM code_transcript_search_projection;
+      DELETE FROM projection_checkpoints WHERE projection_name = 'code-transcript-search';
+    `,
+  },
 ];
 
 interface AppliedMigrationRow {

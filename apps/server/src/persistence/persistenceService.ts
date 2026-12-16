@@ -63,7 +63,13 @@ import { hasPendingLocalDataRemoval } from "./dataLifecycle";
 import { bundledBuildIdentity, type BuildIdentity } from "./buildIdentity";
 import { migrateStoreWithBackup } from "./migrationBackup";
 import { refreshPlannerStatistics } from "./plannerStatistics";
-import { backupPathFor, createStoreBackup, type StoreBackupReceipt } from "./storeBackup";
+import {
+  backupPathFor,
+  createStoreBackup,
+  createStoreBackupOnWorker,
+  type BackupWorker,
+  type StoreBackupReceipt,
+} from "./storeBackup";
 import {
   DatabaseVersionTooNew,
   MigrationChecksumMismatch,
@@ -197,6 +203,7 @@ import type { ThreadFolderState } from "@octant/contracts/thread-folders";
 import { withStartupFailureReason } from "../startupFailureReason";
 import { openAdmittedSqlite, openSqlite, type SqliteConnection } from "./sqlitePort";
 import { prepareStore } from "./storePath";
+import { startStoreWorker, type StoreWorker } from "./storeWorker";
 import { loadZenSpace, loadZenSpaceByWindowId, loadZenSpaces } from "./zenProjection";
 import { readThemeSettings, type ProjectedThemeSettings } from "./themeProjection";
 import type { AgentRunProjection } from "../agentRun/agentRunProjection";
@@ -209,7 +216,8 @@ import type { BenchmarkProjection } from "../benchmarks/benchmarkProjection";
 import type { DesktopLeaseProjection } from "../computerUse/desktopLeaseProjection";
 import type { ReplicaMembershipProjection } from "../replica/replicaMembershipProjection";
 import type { ReplicaArtifactProjection } from "../replica/replicaArtifactProjection";
-import { readThreadIdModes } from "./threadIdentity";
+import { readChatAndCodeThreadIdsAmong, readThreadIdModes } from "./threadIdentity";
+import { forgetKeptAggregate } from "./keptRows";
 
 export interface VerifiedStoreBackupReceipt extends StoreBackupReceipt {
   readonly path: string;
@@ -219,12 +227,18 @@ export interface PersistenceService {
   readonly dataDirectory: string;
   readonly connection: SqliteConnection;
   /**
-   * Creates a verified online backup of the live store through the owner's
-   * open connection. The label is a confined identifier, never a path; the
-   * snapshot always lands beside the canonical store inside the data
-   * directory.
+   * The thread that checkpoints the WAL off the host thread, started once the
+   * store is migrated and inspected. Absent on Windows.
    */
-  readonly createVerifiedBackup: (label: string) => VerifiedStoreBackupReceipt;
+  readonly storeWorker: StoreWorker;
+  /**
+   * Creates a verified online backup of the live store. The label is a
+   * confined identifier, never a path; the snapshot always lands beside the
+   * canonical store inside the data directory. `VACUUM INTO` and the check of
+   * the snapshot run on the store worker's connection while the host awaits
+   * them, or on the host connection where no worker runs (Windows).
+   */
+  readonly createVerifiedBackup: (label: string) => Promise<VerifiedStoreBackupReceipt>;
   readonly journal: Journal;
   /**
    * What this start's decoding depends on (build, event registry, schema
@@ -304,6 +318,10 @@ export interface PersistenceService {
   readonly readCodeThread: (threadId: CodeThreadId) => CodeThread | undefined;
   /** The modes whose journaled thread answers to this id; see `readThreadIdModes`. */
   readonly readThreadIdModes: (threadId: string) => ReadonlyArray<OctantMode>;
+  /** Which of these ids have a Chat or a Code thread row; see `readChatAndCodeThreadIdsAmong`. */
+  readonly readChatAndCodeThreadIdsAmong: (
+    threadIds: ReadonlyArray<string>,
+  ) => ReturnType<typeof readChatAndCodeThreadIdsAmong>;
   readonly readCodeThreads: () => ReadonlyArray<CodeThread>;
   /** The threads a list shows: those not archived. */
   readonly readListedCodeThreads: () => ReadonlyArray<CodeThread>;
@@ -367,6 +385,15 @@ export interface PersistenceService {
    * gates read it without inspecting; see `inspectedStatus` below.
    */
   readonly status: (options?: { readonly fresh?: boolean }) => DatabaseStatus;
+  /**
+   * A fresh inspection, as `status({ fresh: true })`, with SQLite's
+   * `integrity_check` run on the store worker's connection while the host
+   * awaits it. The journal decode stays on the host thread, in slices that
+   * give the event loop a turn every 20 ms. Without a worker the integrity
+   * check runs on the host connection as before. The readiness gates then
+   * follow what it found.
+   */
+  readonly inspectStatus: () => Promise<DatabaseStatus>;
   readonly projectionCatchUp: ReadonlyArray<{
     readonly projection: string;
     readonly durationMs: number;
@@ -422,9 +449,28 @@ export function makePersistenceLive(
         try: () => acquirePersistence(options),
         catch: redactStartupFailure,
       }),
-      (service) => Effect.sync(() => service.connection.close()),
+      (service) => Effect.promise(() => releasePersistence(service)),
     ),
   );
+}
+
+/**
+ * Flushes the batched derived views, closes the host connection at once, as
+ * it always has, then stops the store worker and waits for it. Waiting for
+ * the worker first gave work a stopping host had abandoned time to commit
+ * after the stop. The worker is told to
+ * stop only once the host connection is closed because its last step closes
+ * its own handle on the `-shm` file, and closing any handle to a file drops
+ * every lock this process holds on it, the host connection's included
+ * (SQLite's "How To Corrupt An SQLite Database File", 2.2).
+ */
+async function releasePersistence(service: PersistenceService): Promise<void> {
+  try {
+    service.journal.settleDerivedViews();
+    service.connection.close();
+  } finally {
+    await service.storeWorker.stop();
+  }
 }
 
 export const PersistenceLive = makePersistenceLive({ environment: process.env });
@@ -524,6 +570,10 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
     const runtime = createPhase1RuntimeRegistries();
     const projections = runtime.projections;
     const journal = new Journal({ connection, registry: runtime.events, projections, clock });
+    // A committed append rewrote the rows of the aggregates it touched.
+    journal.subscribeCommitted(({ events }) => {
+      for (const event of events) forgetKeptAggregate(connection, event);
+    });
     // Rows an earlier start already found compatible are skipped, but only by
     // the same bundled build on an unmigrated schema. A migrating start, a
     // source run or an unreadable build scans everything. The fingerprint is
@@ -759,21 +809,70 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
     // follow what that inspection found.
     let inspectedStatus = status;
     startProgress?.clear();
+    // Last, after migration, repair and every startup write: nothing above
+    // restores, rebuilds or imports into the store while it runs. Restore,
+    // rebuild and import otherwise run only in maintenance commands, which
+    // refuse a store the host has open.
+    const storeWorker = startStoreWorker({
+      connection,
+      databasePath: store.databasePath,
+      ...(windows === undefined ? {} : { platform: "win32" as const }),
+    });
+    // A status, host diagnostics and a backup report the search views' lag
+    // (`pendingDerivedViews`) rather than refuse over it: the flush retries on
+    // its own, and the next start's catch-up applies what it could not.
+    const flushDerivedViewsForDiagnostics = () => {
+      try {
+        journal.flushDerivedViews();
+      } catch {
+        // The lag shows in the status this flush was for.
+      }
+    };
+    // A fresh inspection and a backup are awaited and read no batched table,
+    // so they let the event loop turn between chunks of a long backlog.
+    const flushDerivedViewsYieldingForDiagnostics = () =>
+      journal.flushDerivedViewsYielding().catch(() => {
+        // The lag shows in the status this flush was for.
+      });
+    const createVerifiedBackupNow = async (label: string) => {
+      if (!/^[a-z0-9][a-z0-9-]{0,31}$/.test(label)) {
+        throw new StoreBackupFailed({ operation: "create" });
+      }
+      const backupPath = backupPathFor(store.databasePath, label);
+      if (storeWorker.state() === "ready") {
+        const onWorker = await createStoreBackupOnWorker({
+          dataDirectory: store.directory,
+          backupPath,
+          worker: backupWorker(storeWorker),
+        });
+        // A worker that exited mid-backup leaves the host to take it.
+        if (onWorker !== "unavailable") return { ...onWorker, path: backupPath };
+      }
+      const receipt = createStoreBackup({
+        connection,
+        dataDirectory: store.directory,
+        backupPath,
+        ...(windows === undefined ? {} : { windowsFiles: windows.files }),
+      });
+      return { ...receipt, path: backupPath };
+    };
+    // One backup at a time, as when they ran on the host thread. Two that
+    // overlapped on the worker wrote and checked the same snapshot path: both
+    // were refused, or one put an empty store in place of the other's.
+    let earlierBackups: Promise<unknown> = Promise.resolve();
     return {
       dataDirectory: store.directory,
       connection,
+      storeWorker,
       createVerifiedBackup: (label) => {
-        if (!/^[a-z0-9][a-z0-9-]{0,31}$/.test(label)) {
-          throw new StoreBackupFailed({ operation: "create" });
-        }
-        const backupPath = backupPathFor(store.databasePath, label);
-        const receipt = createStoreBackup({
-          connection,
-          dataDirectory: store.directory,
-          backupPath,
-          ...(windows === undefined ? {} : { windowsFiles: windows.files }),
+        const backup = earlierBackups.then(async () => {
+          // The copy then holds no derived view behind its own journal; when
+          // the flush fails, the next start's catch-up applies the copy's lag.
+          await flushDerivedViewsYieldingForDiagnostics();
+          return createVerifiedBackupNow(label);
         });
-        return { ...receipt, path: backupPath };
+        earlierBackups = backup.catch(() => undefined);
+        return backup;
       },
       journal,
       ...(fingerprint === undefined ? {} : { journalFingerprint: fingerprint }),
@@ -830,6 +929,8 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
       readThemeSettings: () => readThemeSettings(connection),
       readCodeThread: (threadId) => readCodeThread(connection, threadId),
       readThreadIdModes: (threadId) => readThreadIdModes(connection, threadId),
+      readChatAndCodeThreadIdsAmong: (threadIds) =>
+        readChatAndCodeThreadIdsAmong(connection, threadIds),
       readCodeThreads: () => readCodeThreads(connection),
       readListedCodeThreads: () => readListedCodeThreads(connection),
       readArchivedCodeThreads: (page) => readArchivedCodeThreads(connection, page),
@@ -874,8 +975,28 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
         readProfilesForScope(connection, scopeKind, scopeRef),
       status: (statusOptions) => {
         if (statusOptions?.fresh === true) {
+          flushDerivedViewsForDiagnostics();
           inspectedStatus = databaseStatus({ connection, journal, projections });
         }
+        return inspectedStatus;
+      },
+      inspectStatus: async () => {
+        await flushDerivedViewsYieldingForDiagnostics();
+        const [check, compatibility] = await Promise.all([
+          storeWorker.run({ kind: "integrity-check", check: "full" }),
+          journal.inspectCompatibilityYielding(),
+        ]);
+        inspectedStatus = databaseStatus({
+          connection,
+          journal,
+          projections,
+          compatibility,
+          // Without a worker's answer the check runs here, as it always did,
+          // and a statement that fails throws to the caller as before.
+          ...(check.status === "done" && check.result.kind === "integrity-check"
+            ? { sqliteIntegrity: check.result.integrity }
+            : {}),
+        });
         return inspectedStatus;
       },
       projectionCatchUp,
@@ -885,6 +1006,20 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
     connection.close();
     throw error;
   }
+}
+
+function backupWorker(storeWorker: StoreWorker): BackupWorker {
+  return {
+    vacuumInto: async (path) => {
+      const run = await storeWorker.run({ kind: "vacuum-into", path });
+      return run.status === "done" ? "done" : run.status;
+    },
+    inspectBackup: async (path) => {
+      const run = await storeWorker.run({ kind: "inspect-backup", path });
+      if (run.status !== "done") return run.status;
+      return run.result.kind === "inspect-backup" ? run.result.facts : "failed";
+    },
+  };
 }
 
 function redactStartupFailure(error: unknown): PersistenceStartupFailed {

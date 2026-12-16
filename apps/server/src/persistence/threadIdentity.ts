@@ -56,3 +56,29 @@ export function threadIdHeldByAnotherMode(
 ): boolean {
   return readThreadIdModes(connection, threadId).some((holder) => holder !== mode);
 }
+
+/**
+ * Which of these ids have a Chat or a Code thread projection row, in one
+ * statement for a whole list. A list read that asked per thread spent two
+ * statements on each of 1,400 listed Code threads.
+ */
+export function readChatAndCodeThreadIdsAmong(
+  connection: SqliteConnection,
+  threadIds: ReadonlyArray<string>,
+): { readonly chat: ReadonlySet<string>; readonly code: ReadonlySet<string> } {
+  const chat = new Set<string>();
+  const code = new Set<string>();
+  if (threadIds.length === 0) return { chat, code };
+  const ids = JSON.stringify([...new Set(threadIds)]);
+  const rows = connection
+    .prepare(
+      `SELECT 'chat' AS mode, thread_id FROM chat_thread_projection
+       WHERE thread_id IN (SELECT value FROM json_each(?))
+       UNION ALL
+       SELECT 'code' AS mode, thread_id FROM code_thread_projection
+       WHERE thread_id IN (SELECT value FROM json_each(?))`,
+    )
+    .all(ids, ids) as ReadonlyArray<{ readonly mode: "chat" | "code"; readonly thread_id: string }>;
+  for (const row of rows) (row.mode === "chat" ? chat : code).add(row.thread_id);
+  return { chat, code };
+}

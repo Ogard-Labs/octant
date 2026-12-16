@@ -62,6 +62,7 @@ import {
   type ProjectProjectionRow,
 } from "./projectPersistenceSchema";
 import type { SqliteConnection, SqliteStatement } from "./sqlitePort";
+import { keptRowsOf } from "./keptRows";
 
 export interface ProjectReadFilter {
   readonly type?: ProjectType;
@@ -294,7 +295,7 @@ export function readProject(
       WHERE project_id = ?
     `)
     .get(projectId) as ProjectProjectionRow | undefined;
-  return row === undefined ? undefined : decodeProjectRow(row);
+  return row === undefined ? undefined : decodeKeptProjectRow(connection, row);
 }
 
 export function readProjects(
@@ -315,7 +316,7 @@ export function readProjects(
       filter.lifecycle ?? null,
       filter.lifecycle ?? null,
     ) as ReadonlyArray<ProjectProjectionRow>;
-  return rows.map(decodeProjectRow).sort(compareProjectOrder);
+  return rows.map((row) => decodeKeptProjectRow(connection, row)).sort(compareProjectOrder);
 }
 
 export function searchProjects(
@@ -368,6 +369,20 @@ export function readProjectMemory(
     active: entries.filter((entry) => entry.status === "active"),
     history: entries.filter((entry) => entry.status !== "active"),
   });
+}
+
+/** {@link decodeProjectRow}, answered from the store's kept rows while the row is unchanged. */
+function decodeKeptProjectRow(connection: SqliteConnection, row: ProjectProjectionRow): Project {
+  return keptRowsOf(connection).projects.decode(
+    row.project_id,
+    {
+      schemaVersion: row.schema_version,
+      aggregateVersion: row.aggregate_version,
+      columns: [row.project_type, row.lifecycle, row.pinned],
+      text: row.project_json,
+    },
+    () => decodeProjectRow(row),
+  );
 }
 
 function decodeProjectRow(row: ProjectProjectionRow): Project {

@@ -343,6 +343,7 @@ export function startOctantServer(
     const hostHealth = new HostHealthRecorder({
       path: join(persistence.dataDirectory, "host-health.sqlite3"),
       latencyWindow: () => latencyStats.takeWindow(),
+      derivedViewLag: () => persistence.journal.derivedViewLag(),
       // The main file's size on disk, not page_count * page_size: in WAL mode
       // the page count includes pages that still live in the write-ahead log.
       databaseBytes: () => {
@@ -529,6 +530,7 @@ export function startOctantServer(
       agentRunOrchestration,
       agentRunProcessSupervisor,
       agentRunRouteDependencies,
+      readObservationsForThreads,
       agentRunSessionStore,
       agentRunSettingsRoutes,
       keepAwakePolicy,
@@ -2369,6 +2371,13 @@ export function startOctantServer(
                 windowId: "",
               }).observations ?? []);
         },
+        readObservationsForThreads: (threadIds) =>
+          readObservationsForThreads(
+            threadIds.flatMap((threadId) => {
+              const parent = safeParentThreadId(threadId);
+              return parent === undefined ? [] : [parent];
+            }),
+          ),
         startedSideTasksOf: (parentThreadId) => sideTasks.startedChildrenOf(parentThreadId),
         allStartedSideTasks: () => sideTasks.allStartedChildren(),
         sideTaskStanding: (child) => threadUnfinishedWorkHost.childStanding?.(child) ?? "quiet",
