@@ -416,6 +416,27 @@ describe("derived views applied in batches", () => {
     connection.close();
   });
 
+  it("a read from a committed listener during a unit of several appends drops none of the unit's events", () => {
+    vi.useFakeTimers();
+    const { connection } = openStore();
+    const { journal, append, appendTo } = journalFor(connection, [
+      batchedView("fixture_batched_a"),
+    ]);
+    // A search read on publish, as a committed listener could make.
+    journal.subscribeCommitted(() => flushDerivedViews(connection));
+
+    journal.transaction(() => {
+      append();
+      append();
+    });
+    // An append nothing waits for moves the batched checkpoints with it.
+    appendTo("other");
+    flushDerivedViews(connection);
+    expect(sequences(connection, "fixture_batched_a")).toEqual([1, 2]);
+    expect(checkpointOf(connection, "fixture-batched-a")).toBe(3);
+    connection.close();
+  });
+
   it("a flush that fails outside any view is retried on the backoff", () => {
     vi.useFakeTimers();
     const { connection: store } = openStore();

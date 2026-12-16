@@ -1086,6 +1086,13 @@ export class Journal {
       this.#staged = undefined;
     }
     if (staged.length > 0) this.#enqueue(staged);
+    // Every held append is committed now. A listener that reads a batched
+    // table while the first is published must flush them all: a flush to the
+    // first append's sequence alone moved past the others' queued events.
+    const last = held.at(-1);
+    if (last !== undefined) {
+      this.#lastCommittedSequence = Math.max(this.#lastCommittedSequence, last.lastSequence);
+    }
     for (const committed of held) this.#publish(committed);
     this.#flushIfOverdue();
     return result;
@@ -1267,8 +1274,13 @@ export class Journal {
       this.#pending = rest < 0 ? [] : this.#pending.slice(rest);
       return "more";
     }
-    this.#pending = [];
+    // Events past the target were committed after it was read; they still wait.
+    this.#pending = this.#pending.filter((event) => event.globalSequence > chunk.end);
     this.#pendingGap = false;
+    if (this.#pending.length > 0) {
+      this.#schedule(FLUSH_WINDOW_MS);
+      return "done";
+    }
     this.#oldestPendingAt = undefined;
     pendingJournals.get(this.#connection)?.delete(this);
     return "done";
