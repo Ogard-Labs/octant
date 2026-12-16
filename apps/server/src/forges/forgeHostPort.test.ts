@@ -1,7 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
 import type { ForgeHost } from "@octant/plugin-api/forge";
 import { INTEGRATION_CREDENTIAL_REF_HEADER } from "@octant/plugin-api/integration";
+import {
+  decodeForgeHost,
+  decodeForgeKind,
+  decodeForgeRepositoryPath,
+} from "@octant/contracts/forge-identity";
+import { gitlabForgeAdapter } from "../plugins/gitlab/gitlabForgeAdapter";
 import { createForgeHostPort, type ForgeRequestCredential } from "./forgeHostPort";
+import { GITLAB_GRAPHQL_READS } from "./gitlabSignIn";
 
 const host = "gitlab.example" as ForgeHost;
 
@@ -106,6 +113,7 @@ function credential(
     origin: options.origin ?? "https://gitlab.example",
     prefix: options.prefix ?? "",
     apiPaths: ["/api/v4/", "/api/graphql"],
+    graphqlReads: GITLAB_GRAPHQL_READS,
     authorization: () => `Bearer ${token}`,
     renew: async () => {
       renewals += 1;
@@ -358,31 +366,129 @@ describe("forge read call's port", () => {
     expect(away).toHaveBeenCalledOnce();
   });
 
-  it("a read call's port admits a GraphQL query about its own project and nothing else", async () => {
+  it("a read call's port admits the GitLab adapter's own list and detail queries", async () => {
+    const graphqlBodies: string[] = [];
+    const fetch = vi.fn(async (request: Request) => {
+      const url = new URL(request.url);
+      if (request.method === "POST") {
+        graphqlBodies.push(await request.text());
+        return Response.json({ data: { project: {} } });
+      }
+      if (url.pathname.endsWith("/merge_requests")) {
+        return Response.json([
+          {
+            iid: 12,
+            web_url: `https://gitlab.example/${project}/-/merge_requests/12`,
+            title: "Search",
+            state: "opened",
+            author: { username: "ada" },
+            target_branch: "main",
+            source_branch: "search",
+            updated_at: "2026-12-16T10:00:00.000Z",
+          },
+        ]);
+      }
+      if (url.pathname.endsWith("/merge_requests/12")) {
+        return Response.json({
+          iid: 12,
+          web_url: `https://gitlab.example/${project}/-/merge_requests/12`,
+          title: "Search",
+          state: "opened",
+          author: { username: "ada" },
+          target_branch: "main",
+          source_branch: "search",
+          updated_at: "2026-12-16T10:00:00.000Z",
+          target_project_id: 7,
+          head_pipeline: { id: 1, project_id: 7, status: "success" },
+        });
+      }
+      return Response.json([]);
+    });
+    const repository = {
+      forge: decodeForgeKind("gitlab"),
+      host: decodeForgeHost("gitlab.example"),
+      path: decodeForgeRepositoryPath(project),
+    };
+    const adapter = gitlabForgeAdapter();
+    const callSignal = new AbortController().signal;
+    await adapter.listChangeRequests(
+      { repository, state: "open", limit: 5 },
+      readPort(fetch).port,
+      callSignal,
+    );
+    await adapter.readChangeRequest(
+      { repository, changeRequest: { number: 12 }, sections: ["checks"], maxDiffBytes: 0 },
+      readPort(fetch).port,
+      callSignal,
+    );
+    // The list enrichment, and the detail query with the pipeline's jobs.
+    expect(graphqlBodies).toHaveLength(2);
+    expect(graphqlBodies[1]).toContain("jobs");
+  });
+
+  it("a read call's port refuses any GraphQL that leaves the project or the allowlist, before it sends the login", async () => {
     const fetch = vi.fn(async (_request: Request) => new Response("{}"));
     const { port } = readPort(fetch);
     await port.fetch(graphql(port, { query, variables: { fullPath: project, iids: ["1", "12"] } }));
     expect(fetch).toHaveBeenCalledOnce();
-    for (const [label, body] of [
+    const head = "query($fullPath: ID!)";
+    const rooted = (selection: string) =>
+      `${head} { project(fullPath: $fullPath) { ${selection} } }`;
+    const refusedQueries: ReadonlyArray<readonly [string, string]> = [
+      ["projects at the root", "{ projects(membership: true) { nodes { fullPath } } }"],
+      [
+        "a second root field",
+        `${head} { project(fullPath: $fullPath) { mergeRequests { nodes { iid } } } currentUser { username } }`,
+      ],
+      ["the current user", "{ currentUser { username } }"],
+      ["a merge request by id at the root", "{ mergeRequest(id: 1) { iid } }"],
+      ["a group below the project", rooted("group { projects { nodes { fullPath } } }")],
+      ["the fork the project came from", rooted("forkedFrom { fullPath }")],
+      [
+        "a fragment spread",
+        `${rooted("...Fields")} fragment Fields on Project { mergeRequests { nodes { iid } } }`,
+      ],
+      ["an inline fragment", rooted("... on Project { mergeRequests { nodes { iid } } }")],
+      ["a directive", rooted("mergeRequests @include(if: true) { nodes { iid } }")],
+      ["an alias to a field off the allowlist", rooted("mergeRequests: group { fullPath }")],
+      [
+        "an alias at the root",
+        `${head} { other: project(fullPath: $fullPath) { mergeRequests { nodes { iid } } } }`,
+      ],
+      ["introspection", "{ __schema { types { name } } }"],
+      ["a type name", rooted("__typename")],
+      [
+        "an operation name",
+        `query Named($fullPath: ID!) { project(fullPath: $fullPath) { mergeRequests { nodes { iid } } } }`,
+      ],
       [
         "a mutation",
-        {
-          query:
-            "mutation($fullPath: ID!) { mergeRequestAccept(input: {projectPath: $fullPath}) { errors } }",
-          variables: { fullPath: project },
-        },
+        "mutation($fullPath: ID!) { mergeRequestAccept(input: {projectPath: $fullPath}) { errors } }",
       ],
-      [
-        "a subscription",
-        { query: "subscription { mergeRequestMergeStatusUpdated { iid } }", variables: {} },
-      ],
+      ["a subscription", "subscription { mergeRequestMergeStatusUpdated { iid } }"],
       [
         "a string literal",
-        {
-          query: 'query { project(fullPath: "acme/other") { mergeRequests { nodes { iid } } } }',
-          variables: {},
-        },
+        'query { project(fullPath: "acme/other") { mergeRequests { nodes { iid } } } }',
       ],
+      [
+        "a default value",
+        `query($fullPath: ID! = $fullPath) { project(fullPath: $fullPath) { mergeRequests { nodes { iid } } } }`,
+      ],
+      [
+        "an argument off the allowlist",
+        rooted("mergeRequests(authorUsername: $fullPath) { nodes { iid } }"),
+      ],
+      ["a selection under a leaf", rooted("mergeRequests { nodes { iid { id } } }")],
+    ];
+    for (const [label, refusedQuery] of refusedQueries) {
+      await expect(
+        port.fetch(
+          graphql(port, { query: refusedQuery, variables: { fullPath: project, iid: project } }),
+        ),
+        label,
+      ).rejects.toThrow(/refused/);
+    }
+    for (const [label, body] of [
       ["a foreign variable", { query, variables: { fullPath: "acme/other", iids: ["1"] } }],
       [
         "a foreign variable in a list",
@@ -390,6 +496,7 @@ describe("forge read call's port", () => {
       ],
       ["another field", { query, variables: { fullPath: project }, operationName: "Other" }],
       ["no query", { variables: { fullPath: project } }],
+      ["no variables", { query }],
       ["not JSON", "query { currentUser { username } }"],
     ] as const) {
       await expect(port.fetch(graphql(port, body)), label).rejects.toThrow(/refused/);
@@ -400,6 +507,54 @@ describe("forge read call's port", () => {
       ),
     ).rejects.toThrow(/refused/);
     expect(fetch).toHaveBeenCalledOnce();
+  });
+
+  it("a read call's port refuses a GraphQL body GitLab would not read as JSON", async () => {
+    const fetch = vi.fn(async (_request: Request) => new Response("{}"));
+    const { port } = readPort(fetch);
+    const body = JSON.stringify({ query, variables: { fullPath: project, iids: ["1"] } });
+    for (const contentType of [
+      "application/x-www-form-urlencoded",
+      "text/plain;charset=UTF-8",
+      "multipart/form-data; boundary=x",
+      "application/json, application/x-www-form-urlencoded",
+    ]) {
+      await expect(
+        port.fetch(
+          signedIn(port, "https://gitlab.example/api/graphql", {
+            method: "POST",
+            headers: { "content-type": contentType },
+            body,
+          }),
+        ),
+        contentType,
+      ).rejects.toThrow(/refused/);
+    }
+    // A body with no Content-Type of its own is sent as text/plain.
+    await expect(
+      port.fetch(signedIn(port, "https://gitlab.example/api/graphql", { method: "POST", body })),
+    ).rejects.toThrow(/refused/);
+    expect(fetch).not.toHaveBeenCalled();
+    for (const contentType of ["Application/JSON", "application/json; charset=utf-8"]) {
+      await port.fetch(
+        signedIn(port, "https://gitlab.example/api/graphql", {
+          method: "POST",
+          headers: { "content-type": contentType },
+          body,
+        }),
+      );
+    }
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("a read call's port sends no GraphQL with a sign-in that holds no GraphQL allowlist", async () => {
+    const fetch = vi.fn(async (_request: Request) => new Response("{}"));
+    const { graphqlReads: _dropped, ...withoutAllowlist } = credential();
+    const { port } = readPort(fetch, withoutAllowlist);
+    await expect(
+      port.fetch(graphql(port, { query, variables: { fullPath: project, iids: ["1"] } })),
+    ).rejects.toThrow(/refused/);
+    expect(fetch).not.toHaveBeenCalled();
   });
 
   it("an allowed GraphQL request carries only the opaque sign-in reference to the host", async () => {

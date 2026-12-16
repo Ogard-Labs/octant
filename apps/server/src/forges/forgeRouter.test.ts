@@ -15,6 +15,7 @@ import type { GhCommandPort } from "../code/ghPullRequestPort";
 import { createGithubForgeBridge, type GithubForgeBridgePorts } from "./githubForgeBridge";
 import type { ForgeRequestCredential } from "./forgeHostPort";
 import { createForgeRouter } from "./forgeRouter";
+import { GITLAB_GRAPHQL_READS } from "./gitlabSignIn";
 import { gitlabForgeAdapter } from "../plugins/gitlab/gitlabForgeAdapter";
 
 const signal = new AbortController().signal;
@@ -763,10 +764,20 @@ describe("forge router, merge request reads", () => {
       }
       return new Response(null, { status: 404 });
     });
-    // The real GitLab adapter, claiming the test's host as a glab login would.
+    // The real GitLab adapter, claiming the test's host as a glab login would,
+    // with the sign-in (and its GraphQL allowlist) the GitLab host holds.
+    const credential: ForgeRequestCredential = {
+      origin: "https://gitlab.example",
+      prefix: "",
+      apiPaths: ["/api/v4/", "/api/graphql"],
+      graphqlReads: GITLAB_GRAPHQL_READS,
+      authorization: () => "Bearer test",
+      renew: async () => false,
+      release: () => undefined,
+    };
     const exampleRouter = routerOver(
       { ...gitlabForgeAdapter(), hosts: { claims: () => true, segments: { min: 2, max: 22 } } },
-      { fetch },
+      { fetch, signIn: async () => ({ status: "signed-in", credential }) },
     );
     await expect(
       exampleRouter.pullRequests.listActive({ ...gitlab, limit: 5 }, signal),

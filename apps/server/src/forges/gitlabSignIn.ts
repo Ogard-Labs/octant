@@ -24,7 +24,11 @@ import {
 } from "@octant/domain/gitlab-remote-identity";
 import type { ForgeHost } from "@octant/plugin-api/forge";
 import type { ForgeCallSignIn } from "./forgeRouter";
-import type { ForgeRequestCredential } from "./forgeHostPort";
+import type {
+  ForgeRequestCredential,
+  GraphqlReadAllowlist,
+  GraphqlReadField,
+} from "./forgeHostPort";
 import { GLAB_MIN_VERSION_TEXT, type GlabCredentialRead, type GlabLogin } from "./glabLogin";
 
 /**
@@ -51,6 +55,51 @@ const VERSION_RETRY_MS = 5 * 60_000;
 const LOGIN_NAME_CACHE_MS = 30_000;
 const API_DEADLINE_MS = 10_000;
 const API_PATHS: ReadonlyArray<string> = ["/api/v4/", "/api/graphql"];
+
+/** What a read may select of one merge request: its pipeline, approvals and reviewers. */
+const MERGE_REQUEST_READ: Readonly<Record<string, GraphqlReadField>> = {
+  iid: {},
+  headPipeline: {
+    fields: {
+      status: {},
+      jobs: {
+        arguments: ["retried", "first"],
+        fields: {
+          pageInfo: { fields: { hasNextPage: {} } },
+          nodes: { fields: { name: {}, status: {}, allowFailure: {}, webPath: {} } },
+        },
+      },
+    },
+  },
+  approvedBy: { arguments: ["first"], fields: { nodes: { fields: { username: {} } } } },
+  reviewers: {
+    fields: {
+      nodes: {
+        fields: { username: {}, mergeRequestInteraction: { fields: { reviewState: {} } } },
+      },
+    },
+  },
+};
+
+/**
+ * The GraphQL a GitLab read call may send with the person's login: exactly
+ * the fields, arguments and types the GitLab adapter's list enrichment and
+ * merge-request detail queries use, below the Project's own
+ * `project(fullPath:)`. None of them leaves that project: no group,
+ * namespace, fork, source or target project, and no user's merge requests or
+ * memberships. A query that needs another field is refused until it is added
+ * here.
+ */
+export const GITLAB_GRAPHQL_READS: GraphqlReadAllowlist = {
+  project: {
+    mergeRequests: {
+      arguments: ["iids", "first"],
+      fields: { nodes: { fields: MERGE_REQUEST_READ } },
+    },
+    mergeRequest: { arguments: ["iid"], fields: MERGE_REQUEST_READ },
+  },
+  variableTypes: ["ID", "String"],
+};
 const MAX_ERROR_BODY_BYTES = 16 * 1024;
 /** GitLab's error codes for a token that lacks the scope or permission a call needs. */
 const SCOPE_ERRORS: ReadonlySet<string> = new Set([
@@ -460,6 +509,7 @@ export class GitlabSignIn {
       origin: prepared.origin,
       prefix: prepared.prefix,
       apiPaths: API_PATHS,
+      graphqlReads: GITLAB_GRAPHQL_READS,
       authorization: () => `Bearer ${current.token}`,
       renew: async () => {
         const again = await this.#login.readCredential(prepared.host, path, signal);

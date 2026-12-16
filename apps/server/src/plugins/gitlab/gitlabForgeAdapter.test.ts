@@ -7,6 +7,7 @@ import {
 import type { ForgeChangeRequestResult, ForgeListResult } from "@octant/plugin-api/forge";
 import { INTEGRATION_CREDENTIAL_REF_HEADER } from "@octant/plugin-api/integration";
 import { createForgeHostPort, type ForgeRequestCredential } from "../../forges/forgeHostPort";
+import { GITLAB_GRAPHQL_READS } from "../../forges/gitlabSignIn";
 import { gitlabForgeAdapter } from "./gitlabForgeAdapter";
 
 const signal = new AbortController().signal;
@@ -24,6 +25,7 @@ const credential: ForgeRequestCredential = {
   origin: "https://code.acme.io",
   prefix: "",
   apiPaths: ["/api/v4/", "/api/graphql"],
+  graphqlReads: GITLAB_GRAPHQL_READS,
   authorization: () => `Bearer ${TOKEN}`,
   renew: async () => false,
   release: () => undefined,

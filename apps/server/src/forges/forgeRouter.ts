@@ -268,8 +268,10 @@ export function createForgeRouter(options: {
    * One adapter call, with a host port that is revoked when the call settles
    * or its deadline passes. A sign-in the host refuses ends the call before
    * the adapter runs. Every adapter call the router makes is a read, so the
-   * port admits only reads of the call's own repository: an adapter cannot
-   * use the person's login on another project, or to write.
+   * port admits only GET and HEAD on the call's own repository's REST paths
+   * and GraphQL rooted at that repository whose fields are on the sign-in's
+   * allowlist: an adapter cannot write with the person's login, or name
+   * another project in a path or a variable.
    */
   async function callAdapter<R>(
     route: Extract<Route, { kind: "plugin" }>,
