@@ -95,11 +95,45 @@ export class ThreadLinkedIssueStore {
 
   /** The thread's linked issues, oldest link first. */
   list(threadId: string): ReadonlyArray<ThreadLinkedIssue> {
-    const version = readAggregateVersion(
-      this.#connection,
-      THREAD_LINKED_ISSUES_AGGREGATE,
+    return this.#linkedAt(
       threadId,
+      readAggregateVersion(this.#connection, THREAD_LINKED_ISSUES_AGGREGATE, threadId),
     );
+  }
+
+  /**
+   * {@link list} for a whole thread list, keyed by thread id. The versions are
+   * read in one statement: a list read that asked per thread spent 1,400
+   * statements at 6,000 threads, almost all on threads with no linked issue.
+   */
+  listForThreads(
+    threadIds: ReadonlyArray<string>,
+  ): ReadonlyMap<string, ReadonlyArray<ThreadLinkedIssue>> {
+    const versions = new Map<string, number>();
+    if (threadIds.length > 0) {
+      const rows = this.#connection
+        .prepare(
+          `SELECT aggregate_id, aggregate_version FROM aggregate_heads
+           WHERE aggregate_type = ? AND aggregate_id IN (SELECT value FROM json_each(?))`,
+        )
+        .all(
+          THREAD_LINKED_ISSUES_AGGREGATE,
+          JSON.stringify([...new Set(threadIds)]),
+        ) as ReadonlyArray<{
+        readonly aggregate_id: string;
+        readonly aggregate_version: number;
+      }>;
+      for (const row of rows) versions.set(row.aggregate_id, row.aggregate_version);
+    }
+    return new Map(
+      threadIds.map((threadId) => [
+        threadId,
+        this.#linkedAt(threadId, versions.get(threadId) ?? 0),
+      ]),
+    );
+  }
+
+  #linkedAt(threadId: string, version: number): ReadonlyArray<ThreadLinkedIssue> {
     if (version === 0) {
       this.#linkedCache.delete(threadId);
       return [];

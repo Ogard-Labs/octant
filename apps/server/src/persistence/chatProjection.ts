@@ -88,6 +88,7 @@ import { purgeThreadToolCallRecords } from "./threadToolCallRecordStore";
 import { purgeThreadConnectorApps } from "./threadConnectorAppStore";
 import { purgeContextSubjectContent } from "./contextProjection";
 import type { SqliteConnection, SqliteStatement } from "./sqlitePort";
+import { keptRowsOf } from "./keptRows";
 import { decodeUsageResumeRow, readUsageResumeState } from "./usageResumeProjection";
 import {
   clipTranscriptSearchSnippet,
@@ -961,7 +962,7 @@ export function readChatThreadIdsWithRunningAttempts(
 export function readChatThreads(connection: SqliteConnection): ReadonlyArray<ChatThread> {
   const rows = connection
     .prepare(`
-      SELECT t.schema_version, t.thread_json,
+      SELECT t.thread_id, t.aggregate_version, t.schema_version, t.thread_json,
              r.resume_json AS ur_resume_json, r.status AS ur_status, r.detail AS ur_detail
       FROM chat_thread_projection AS t
       LEFT JOIN usage_resume_projection AS r
@@ -970,6 +971,8 @@ export function readChatThreads(connection: SqliteConnection): ReadonlyArray<Cha
       ORDER BY t.updated_at DESC, t.thread_id ASC
     `)
     .all() as ReadonlyArray<{
+    readonly thread_id: string;
+    readonly aggregate_version: number;
     readonly schema_version: number;
     readonly thread_json: string;
     readonly ur_resume_json: string | null;
@@ -977,8 +980,7 @@ export function readChatThreads(connection: SqliteConnection): ReadonlyArray<Cha
     readonly ur_detail: string | null;
   }>;
   return rows.map((row) => {
-    assertChatProjectionSchema(row.schema_version);
-    const thread = decodeChatThread(JSON.parse(row.thread_json));
+    const thread = decodeKeptChatThreadRow(connection, row);
     const usageResume = decodeUsageResumeRow({
       resume_json: row.ur_resume_json,
       status: row.ur_status,
@@ -1048,7 +1050,7 @@ export function readChatNavigation(
   }
   const rows = connection
     .prepare(`
-      SELECT thread.schema_version, thread.thread_json,
+      SELECT thread.thread_id, thread.aggregate_version, thread.schema_version, thread.thread_json,
              (SELECT max(last_sequence) FROM (
                SELECT thread.last_sequence AS last_sequence
                UNION ALL SELECT last_sequence FROM chat_turn_projection
@@ -1154,6 +1156,8 @@ export function readChatNavigation(
       ...where.flatMap((condition) => condition.values),
       ...(options.limit === undefined ? [] : [options.limit]),
     ) as ReadonlyArray<{
+    readonly thread_id: string;
+    readonly aggregate_version: number;
     readonly schema_version: number;
     readonly thread_json: string;
     readonly last_sequence: number;
@@ -1163,8 +1167,7 @@ export function readChatNavigation(
     readonly latest_failed_attempt: string | null;
   }>;
   return rows.map((row) => {
-    assertChatProjectionSchema(row.schema_version);
-    const thread = decodeChatThread(JSON.parse(row.thread_json));
+    const thread = decodeKeptChatThreadRow(connection, row);
     // Only a thread whose stop may still be current reads its turn order: a
     // retried or passed stop leaves its waiting attempt in history for good.
     const limited = row.limit_waiting === 1 ? readChatLimitedFact(connection, thread) : undefined;
@@ -1957,14 +1960,37 @@ export function readPendingChatPurges(
 function readRawThread(connection: SqliteConnection, threadId: string): ChatThread | undefined {
   const row = connection
     .prepare(`
-      SELECT schema_version, thread_json
+      SELECT thread_id, aggregate_version, schema_version, thread_json
       FROM chat_thread_projection
       WHERE thread_id = ?
     `)
-    .get(threadId) as { readonly schema_version: number; readonly thread_json: string } | undefined;
+    .get(threadId) as ChatThreadJsonRow | undefined;
   if (row === undefined) return undefined;
-  assertChatProjectionSchema(row.schema_version);
-  return hydrateThreadUsageResume(connection, decodeChatThread(JSON.parse(row.thread_json)));
+  return hydrateThreadUsageResume(connection, decodeKeptChatThreadRow(connection, row));
+}
+
+interface ChatThreadJsonRow {
+  readonly thread_id: string;
+  readonly aggregate_version: number;
+  readonly schema_version: number;
+  readonly thread_json: string;
+}
+
+/** A Chat thread row decoded, or answered from the store's kept rows while it is unchanged. */
+function decodeKeptChatThreadRow(connection: SqliteConnection, row: ChatThreadJsonRow): ChatThread {
+  return keptRowsOf(connection).chatThreads.decode(
+    row.thread_id,
+    {
+      schemaVersion: row.schema_version,
+      aggregateVersion: row.aggregate_version,
+      columns: [],
+      text: row.thread_json,
+    },
+    () => {
+      assertChatProjectionSchema(row.schema_version);
+      return decodeChatThread(JSON.parse(row.thread_json));
+    },
+  );
 }
 
 /**

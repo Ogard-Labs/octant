@@ -529,6 +529,7 @@ export function startOctantServer(
       agentRunOrchestration,
       agentRunProcessSupervisor,
       agentRunRouteDependencies,
+      readObservationsForThreads,
       agentRunSessionStore,
       agentRunSettingsRoutes,
       keepAwakePolicy,
@@ -2369,6 +2370,13 @@ export function startOctantServer(
                 windowId: "",
               }).observations ?? []);
         },
+        readObservationsForThreads: (threadIds) =>
+          readObservationsForThreads(
+            threadIds.flatMap((threadId) => {
+              const parent = safeParentThreadId(threadId);
+              return parent === undefined ? [] : [parent];
+            }),
+          ),
         startedSideTasksOf: (parentThreadId) => sideTasks.startedChildrenOf(parentThreadId),
         allStartedSideTasks: () => sideTasks.allStartedChildren(),
         sideTaskStanding: (child) => threadUnfinishedWorkHost.childStanding?.(child) ?? "quiet",

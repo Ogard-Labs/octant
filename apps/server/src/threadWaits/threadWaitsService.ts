@@ -67,6 +67,13 @@ export interface ThreadWaitsSubagentPort {
   >;
   readonly workingManagedSinceByParent: (mode: ThreadWakeupMode) => ReadonlyMap<string, string>;
   readonly readObservations: (threadId: string) => ReadonlyArray<AgentObservedChild>;
+  /**
+   * {@link readObservations} for a whole list, keyed by thread id. A list read
+   * asks for every listed thread, so a per-thread lookup grows with the list.
+   */
+  readonly readObservationsForThreads?: (
+    threadIds: ReadonlyArray<string>,
+  ) => ReadonlyMap<string, ReadonlyArray<AgentObservedChild>>;
   readonly startedSideTasksOf: (parentThreadId: string) => ReadonlyArray<{
     readonly childThreadId: string;
     readonly offer: SideTaskOffer;
@@ -211,8 +218,9 @@ export class ThreadWaitsService {
       }
     }
     if (threadIds !== undefined) {
+      const observed = this.#deps.subagents.readObservationsForThreads?.(threadIds);
       for (const threadId of threadIds) {
-        for (const child of this.#workingProviderObservations(threadId)) {
+        for (const child of this.#workingProviderObservations(threadId, observed?.get(threadId))) {
           note(threadId, child.firstObservedAt);
         }
       }
@@ -339,8 +347,11 @@ export class ThreadWaitsService {
     return this.#deps.pullRequests?.threadWaits(decoded) ?? [];
   }
 
-  #workingProviderObservations(threadId: string): ReadonlyArray<AgentObservedChild> {
-    return this.#deps.subagents.readObservations(threadId).filter((child) => {
+  #workingProviderObservations(
+    threadId: string,
+    observed: ReadonlyArray<AgentObservedChild> = this.#deps.subagents.readObservations(threadId),
+  ): ReadonlyArray<AgentObservedChild> {
+    return observed.filter((child) => {
       if (!WORKING_SUBAGENT_STATUSES.has(child.lifecycleStatus)) return false;
       const observedMs = Date.parse(child.updatedAt);
       return Number.isFinite(observedMs) && observedMs >= this.#hostStartedMs;
