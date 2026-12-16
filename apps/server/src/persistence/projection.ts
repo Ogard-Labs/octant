@@ -565,6 +565,19 @@ export function recordQuarantine(
  * be traced to the projection that held the loop. Records on failure too: a
  * projection that throws after a long synchronous run still held it.
  */
+export function applyTimed(
+  projection: Projection,
+  connection: SqliteConnection,
+  event: EventEnvelope,
+): void {
+  const start = performance.now();
+  try {
+    projection.apply(connection, event);
+  } finally {
+    stallAttribution.recordSpan("projection", start, performance.now(), projection.name);
+  }
+}
+
 /** `applyBatch` when the view has one, else `apply` on each event. */
 export function applyBatchTimed(
   projection: Projection,
@@ -578,19 +591,6 @@ export function applyBatchTimed(
     } else {
       projection.applyBatch(connection, events);
     }
-  } finally {
-    stallAttribution.recordSpan("projection", start, performance.now(), projection.name);
-  }
-}
-
-export function applyTimed(
-  projection: Projection,
-  connection: SqliteConnection,
-  event: EventEnvelope,
-): void {
-  const start = performance.now();
-  try {
-    projection.apply(connection, event);
   } finally {
     stallAttribution.recordSpan("projection", start, performance.now(), projection.name);
   }
