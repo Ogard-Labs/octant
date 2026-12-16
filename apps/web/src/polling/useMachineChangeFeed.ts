@@ -45,11 +45,12 @@ const INITIAL_REVISIONS: MachineChangeRevisions = {
 
 /**
  * How long a burst of notices is merged into one revision bump after the
- * first one has gone through. A streamed Chat reply appends one journal
- * event per text delta, and each one reaches this feed as a `chat-navigation`
- * notice, so without a window every delta re-read the navigation list and
- * re-rendered the shell: 775 times for one reply. The first notice of a
- * burst still lands at once, so a single change is not delayed.
+ * first one has gone through. Each bump re-reads lists and re-renders the
+ * shell, so a run of journal events must not bump once each: when every
+ * streamed Chat text delta still raised a `chat-navigation` notice, one reply
+ * did that 775 times. The server publishes no notice for a delta now, but
+ * other bursts still arrive. The first notice of a burst lands at once, so a
+ * single change is not delayed.
  */
 export const MACHINE_CHANGE_COALESCE_MS = 200;
 
