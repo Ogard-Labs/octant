@@ -1,9 +1,6 @@
 import { isThreadPendingRequest } from "@octant/contracts";
 import type { PendingRequestClient } from "@octant/client-runtime/pending-request-client";
-import type {
-  ThreadPendingRequest,
-  WorkflowQuestionPendingRequest,
-} from "@octant/contracts/pending-requests";
+import type { ThreadPendingRequest } from "@octant/contracts/pending-requests";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { NeedsYouWorkflowQuestions } from "./needsYouCommands";
 
@@ -47,21 +44,13 @@ export function usePendingRequests(client: PendingRequestClient | undefined): {
     client
       .list(controller.signal)
       .then(async (list) => {
-        const questions = list.requests.filter(
-          (request): request is WorkflowQuestionPendingRequest =>
-            request.kind === "workflow-question",
-        );
-        const loaded =
-          questions.length === 0
-            ? undefined
-            : await import("./workflowQuestionCommands").then(
-                ({ workflowQuestionCommands }) => ({
-                  questions,
-                  commands: workflowQuestionCommands,
-                }),
-                // Thread rows still show when the workflow commands cannot load.
-                () => undefined,
-              );
+        const loaded = list.requests.some((request) => request.kind === "workflow-question")
+          ? await import("./workflowQuestionCommands").then(
+              (loaded) => loaded.needsYouWorkflowQuestions(list.requests),
+              // Thread rows still show when the workflow commands cannot load.
+              () => undefined,
+            )
+          : undefined;
         if (controller.signal.aborted) return;
         setRequests(list.requests.filter(isThreadPendingRequest));
         setWorkflowQuestions(loaded);

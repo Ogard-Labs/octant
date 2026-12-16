@@ -2945,22 +2945,8 @@ function LaunchedShell(
             onOpenSubagentRequest: (request: Parameters<typeof openSubagentRequest>[0]) =>
               needsYouHandlersRef.current.onOpenSubagentRequest(request),
             workflowQuestions: pendingRequests.workflowQuestions,
-            onOpenWorkflowRun: workflowRunsAccess.openRun,
-            onAnswerWorkflowQuestion: (
-              question: Parameters<typeof workflowRunsAccess.answerQuestion>[0],
-              choice: string,
-            ) => {
-              void workflowRunsAccess
-                .answerQuestion(question, { choice, commandId: crypto.randomUUID() })
-                .then((result) => {
-                  if (result.status === "refused") {
-                    setWindowNotice(couldNotDo(result.message ?? result.reason));
-                  } else if (result.status === "not-delivered") {
-                    setWindowNotice(couldNotDo("The answer did not reach this computer."));
-                  }
-                  pendingRequests.refresh();
-                });
-            },
+            workflowRuns: workflowRunsAccess,
+            onNotice: setWindowNotice,
           },
     [
       pendingRequestClient,

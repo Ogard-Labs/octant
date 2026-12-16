@@ -1545,7 +1545,7 @@ export class ScriptedWorkflowService {
         readonly projectId: string;
       }
     | { readonly status: "not-owned" }
-    | ReadRefusal {
+    | ScriptedWorkflowReadRefusal {
     const { projection } = this.#options.store;
     const owner = scriptedWorkflowTurnOwner(
       projection,

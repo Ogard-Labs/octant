@@ -8,7 +8,8 @@ import {
 import { usePendingRequestRows } from "../../../pendingRequests/usePendingRequestRows";
 import { OFFER_RESTART_NOTICE, WaitingAskRow } from "../../../pendingRequests/WaitingAskRow";
 import { WorkflowQuestionRow } from "../../../pendingRequests/WorkflowQuestionRow";
-import { workflowQuestionHeadline } from "../../../pendingRequests/workflowQuestionChoices";
+import { workflowQuestionsForModes } from "../../../pendingRequests/workflowQuestionsForModes";
+import { workflowQuestionHeadline } from "../../../palette/workflowQuestionCommands";
 import { useMinuteNow } from "../../../polling/useMinuteTick";
 import { OctantButton } from "../../../ui/base/OctantButton";
 import { LOADING, readyReading, type HomeBoardRow, type HomeWidgetReading } from "../reading";
@@ -27,8 +28,16 @@ export function useWaitingRequestsReading(
 ): HomeWidgetReading {
   const source = sources.needsYou;
   const now = useMinuteNow(sources.now);
-  const { rows, answer, defer, asks, workflowQuestions, answerAsk, offerLostInRestart, refresh } =
-    usePendingRequestRows(source);
+  const {
+    rows,
+    answer,
+    defer,
+    asks,
+    workflowQuestionRead,
+    answerAsk,
+    offerLostInRestart,
+    refresh,
+  } = usePendingRequestRows(source);
   // A Refresh asks the host again; the rows drawn stay until it answers.
   const refreshRef = useRef(refresh);
   refreshRef.current = refresh;
@@ -71,7 +80,7 @@ export function useWaitingRequestsReading(
       ),
     }),
   );
-  const workflowRows = workflowQuestions.map(
+  const workflowRows = workflowQuestionsForModes(workflowQuestionRead, source?.modes).map(
     (question): HomeBoardRow => ({
       id: `workflow-question:${String(question.runId)}:${question.requestId}:${String(question.attempt)}`,
       glyph: "ask",

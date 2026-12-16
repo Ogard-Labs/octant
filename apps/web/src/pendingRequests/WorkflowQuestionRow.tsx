@@ -6,7 +6,10 @@ import { modeIcons } from "../shell/ModeSwitcher";
 import { OctantButton } from "../ui/base/OctantButton";
 import { CirclePause } from "../ui/icons";
 import { PendingRequestSlot, SLOT_CHOICE_LENGTH, type SlotAnswer } from "./PendingRequestSlot";
-import { workflowQuestionChoices, workflowQuestionHeadline } from "./workflowQuestionChoices";
+import {
+  workflowQuestionChoices,
+  workflowQuestionHeadline,
+} from "../palette/workflowQuestionCommands";
 import "./pendingRequestRow.css";
 
 export interface WorkflowQuestionRowProps {

@@ -3,7 +3,8 @@ import type {
   ThreadPendingRequest,
   WorkflowQuestionPendingRequest,
 } from "@octant/contracts/pending-requests";
-import type { WorkflowRunTarget } from "../automation/workflows/workflowRunsAccess";
+import type { WindowNotice } from "../shell/windowNotice";
+import type { WorkflowRunsAccess } from "../automation/workflows/workflowRunsAccess";
 import type { workflowQuestionCommands } from "./workflowQuestionCommands";
 import type { CommandThread } from "./buildOctantCommands";
 import {
@@ -41,12 +42,14 @@ export interface NeedsYouSources {
    * that cannot answer them passes none, and the group shows only threads.
    */
   readonly workflowQuestions?: NeedsYouWorkflowQuestions | undefined;
-  /** Opens the run the question belongs to. */
-  readonly onOpenWorkflowRun?: ((target: WorkflowRunTarget) => void) | undefined;
-  /** Answers one choice that needs no reason, through the run's own route. */
-  readonly onAnswerWorkflowQuestion?:
-    | ((question: WorkflowQuestionPendingRequest, choice: string) => void)
-    | undefined;
+  /**
+   * Opens a workflow run and answers a question through the run's own route.
+   * A refused answer reaches `onNotice`, and `refresh` reads
+   * the list again once one settles.
+   */
+  readonly workflowRuns?: Pick<WorkflowRunsAccess, "openRun" | "answerQuestion"> | undefined;
+  readonly onNotice?: ((notice: WindowNotice) => void) | undefined;
+  readonly refresh?: (() => void) | undefined;
 }
 
 /**

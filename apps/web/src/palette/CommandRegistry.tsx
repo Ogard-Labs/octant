@@ -129,8 +129,8 @@ export interface NeedsYouSource {
   readonly onAnswerDecision: (request: DecisionPendingRequest, option: string) => void;
   readonly onOpenSubagentRequest: (request: ChildPendingRequest) => void;
   readonly workflowQuestions?: NeedsYouSources["workflowQuestions"];
-  readonly onOpenWorkflowRun?: NeedsYouSources["onOpenWorkflowRun"];
-  readonly onAnswerWorkflowQuestion?: NeedsYouSources["onAnswerWorkflowQuestion"];
+  readonly workflowRuns?: NeedsYouSources["workflowRuns"];
+  readonly onNotice?: NeedsYouSources["onNotice"];
 }
 
 const NeedsYouContext = createContext<NeedsYouSource | undefined>(undefined);

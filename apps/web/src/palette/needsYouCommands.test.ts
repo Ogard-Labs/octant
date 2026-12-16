@@ -54,16 +54,17 @@ describe("the Needs you commands", () => {
     expect(commands.every((command) => command.group === "Needs you")).toBe(true);
   });
 
-  it("lists a workflow question as '<workflow> asks: <title>' with its choices and Open run", () => {
-    const onOpenWorkflowRun = vi.fn();
-    const onAnswerWorkflowQuestion = vi.fn();
+  it("lists a workflow question as '<workflow> asks: <title>' with its choices and Open run", async () => {
+    const openRun = vi.fn();
+    const answerQuestion = vi.fn(async () => ({ status: "answered" as const }));
+    const refresh = vi.fn();
     const question = workflowQuestionFixture();
     const commands = buildNeedsYouCommands(
       sources({
         workflowQuestions: { questions: [question], commands: workflowQuestionCommands },
         nowMs: Date.parse("2026-12-14T12:00:00.000Z"),
-        onOpenWorkflowRun,
-        onAnswerWorkflowQuestion,
+        workflowRuns: { openRun, answerQuestion },
+        refresh,
       }),
     );
 
@@ -74,12 +75,16 @@ describe("the Needs you commands", () => {
     ]);
     expect(commands[0]?.detail).toBe("Work · 30m");
     run(commands[0]);
-    expect(onOpenWorkflowRun).toHaveBeenCalledExactlyOnceWith({
+    expect(openRun).toHaveBeenCalledExactlyOnceWith({
       runId: String(question.runId),
       projectId: String(question.projectId),
     });
     run(commands[1]);
-    expect(onAnswerWorkflowQuestion).toHaveBeenCalledExactlyOnceWith(question, "send");
+    expect(answerQuestion).toHaveBeenCalledExactlyOnceWith(
+      question,
+      expect.objectContaining({ choice: "send" }),
+    );
+    await vi.waitFor(() => expect(refresh).toHaveBeenCalledOnce());
   });
 
   it("opens the waiting thread with its own Project", () => {

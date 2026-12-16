@@ -11,6 +11,7 @@ import type { ThreadAttentionSignal } from "../notifications/threadAttention";
 import { PendingRequestRow } from "../pendingRequests/PendingRequestRow";
 import { OFFER_RESTART_NOTICE, WaitingAskRow } from "../pendingRequests/WaitingAskRow";
 import { WorkflowQuestionRow } from "../pendingRequests/WorkflowQuestionRow";
+import { workflowQuestionsForModes } from "../pendingRequests/workflowQuestionsForModes";
 import {
   canAnswerWaitingAsk,
   isFindOnlyPendingRequest,
@@ -185,7 +186,7 @@ export function InboxView(props: InboxViewProps) {
     answer,
     defer,
     asks,
-    workflowQuestions,
+    workflowQuestionRead,
     answerAsk,
     offerLostInRestart,
     refresh,
@@ -218,7 +219,7 @@ export function InboxView(props: InboxViewProps) {
   const waiting = [
     // Built here rather than in the shared Inbox model, so the workflow rows'
     // code loads with this view and not at start-up.
-    ...(decisions === undefined ? [] : workflowQuestions).map(
+    ...workflowQuestionsForModes(workflowQuestionRead, decisions?.modes).map(
       (question): InboxWaitingItem => ({
         kind: "workflow",
         question,
