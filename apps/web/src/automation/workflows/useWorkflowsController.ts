@@ -118,26 +118,37 @@ function refusedLoad(refusal: ScriptedWorkflowRouteRefusal): WorkflowsLoad<never
 }
 
 /**
- * A first page read again keeps the older pages the person already loaded, so
- * a poll does not throw away what "Load more" fetched, and drops what the
- * refreshed first page no longer holds.
+ * A refresh is authoritative for everything the person has loaded: it reads the
+ * first page, follows cursors until it has read at least as many items as were
+ * loaded before (or the list ends), and the result replaces the list. Nothing
+ * old is merged in, so an item that left the list does not come back, and an
+ * item pushed past the first page by a new one is read again on a later page.
+ * Pages read at different moments can overlap, so an item seen twice counts once.
+ * A cursor that comes back round ends the read rather than looping. Returns
+ * undefined when a later page is not a page: the list on screen stays.
  */
-function mergeFirstPage<T>(
-  previous: { readonly items: ReadonlyArray<T>; readonly next?: string | undefined } | undefined,
-  fresh: { readonly items: ReadonlyArray<T>; readonly next?: string | undefined },
+async function readLoadedPages<T>(
+  first: { readonly items: ReadonlyArray<T>; readonly next?: string | undefined },
+  loaded: number,
   key: (item: T) => string,
-): { readonly items: ReadonlyArray<T>; readonly next?: string | undefined } {
-  // A page with no cursor is the whole list, so whatever it lacks has left it.
-  if (fresh.next === undefined) return fresh;
-  if (previous === undefined || previous.items.length <= fresh.items.length) return fresh;
-  // Only what follows the first page was loaded with "Load more"; an entry
-  // missing from the first page itself no longer belongs to the list.
-  const seen = new Set(fresh.items.map(key));
-  const tail = previous.items.slice(fresh.items.length).filter((item) => !seen.has(key(item)));
-  return {
-    items: [...fresh.items, ...tail],
-    ...(previous.next === undefined ? {} : { next: previous.next }),
-  };
+  more: (
+    cursor: string,
+  ) => Promise<
+    { readonly items: ReadonlyArray<T>; readonly next?: string | undefined } | undefined
+  >,
+): Promise<{ readonly items: ReadonlyArray<T>; readonly next?: string | undefined } | undefined> {
+  let items = first.items;
+  let next = first.next;
+  const followed = new Set<string>();
+  while (next !== undefined && items.length < loaded && !followed.has(next)) {
+    followed.add(next);
+    const page = await more(next);
+    if (page === undefined) return undefined;
+    const seen = new Set(items.map(key));
+    items = [...items, ...page.items.filter((item) => !seen.has(key(item)))];
+    next = page.next;
+  }
+  return next === undefined ? { items } : { items, next };
 }
 
 function stableKey(value: unknown): string {
@@ -180,7 +191,13 @@ export function useWorkflowsController(options: WorkflowsControllerOptions): Wor
   const runKey = useRef<string | undefined>(undefined);
   const definitionsKey = useRef<string | undefined>(undefined);
   const stepAborts = useRef(new Set<AbortController>());
-  const moreAbort = useRef<AbortController | undefined>(undefined);
+  const moreRunsAbort = useRef<AbortController | undefined>(undefined);
+  const moreStepsAbort = useRef<AbortController | undefined>(undefined);
+  // Counts the Load more pages that landed; a refresh that began before one did
+  // not read it, so its answer would drop that page and is left for the next poll.
+  const moreRunsEpoch = useRef(0);
+  const moreStepsEpoch = useRef(0);
+  const moreDefinitionsEpoch = useRef(0);
   const definitionAbort = useRef<AbortController | undefined>(undefined);
   const lostCommands = useRef(new Map<string, LostCommand>());
   const signalIds = useRef(new Map<string, string>());
@@ -199,46 +216,47 @@ export function useWorkflowsController(options: WorkflowsControllerOptions): Wor
       return undefined;
     }
     const key = stableKey([projectId, filterWorkflow, filterStatus]);
-    if (runsKey.current !== key) {
+    const startedOver = runsKey.current !== key;
+    if (startedOver) {
       runsKey.current = key;
+      // A Load more for the filter left behind must not land in this one.
+      moreRunsAbort.current?.abort();
       setRuns({ status: "loading" });
     }
+    const previous = runsRef.current;
+    const loaded = !startedOver && previous.status === "ready" ? previous.value.items.length : 0;
+    const epoch = moreRunsEpoch.current;
     const abort = new AbortController();
+    const filter = {
+      projectId,
+      limit: RUN_PAGE_LIMIT,
+      ...(filterWorkflow === undefined ? {} : { workflow: filterWorkflow }),
+      ...(filterStatus === undefined ? {} : { status: filterStatus }),
+    };
     void client
-      .runs(
-        {
-          projectId,
-          limit: RUN_PAGE_LIMIT,
-          ...(filterWorkflow === undefined ? {} : { workflow: filterWorkflow }),
-          ...(filterStatus === undefined ? {} : { status: filterStatus }),
-        },
-        abort.signal,
-      )
-      .then((answer): WorkflowsLoad<WorkflowsRunPage> => {
+      .runs(filter, abort.signal)
+      .then(async (answer): Promise<WorkflowsLoad<WorkflowsRunPage> | undefined> => {
         if (answer.status === "refused") return refusedLoad(answer);
         if (answer.status === "item-too-large") {
           return { status: "failed", message: TOO_LARGE_RUN };
         }
-        const previous = runsRef.current;
-        const fresh: WorkflowsRunPage = {
-          items: answer.items,
-          ...(answer.next === undefined ? {} : { next: answer.next }),
-        };
-        return {
-          status: "ready",
-          value: mergeFirstPage(
-            previous.status === "ready" ? previous.value : undefined,
-            fresh,
-            (item) => item.runId,
-          ),
-        };
+        const read = await readLoadedPages(
+          answer,
+          loaded,
+          (item) => item.runId,
+          async (cursor) => {
+            const more = await client.runs({ ...filter, cursor }, abort.signal);
+            return more.status === "page" ? more : undefined;
+          },
+        );
+        return read === undefined ? undefined : { status: "ready", value: read };
       })
       .catch((error: unknown): WorkflowsLoad<WorkflowsRunPage> | undefined =>
         isAbort(error) ? undefined : { status: "failed", message: failureMessage(error) },
       )
       .then((next) => {
-        if (next !== undefined && !abort.signal.aborted) {
-          setRuns((previous) => keepOr(previous, next));
+        if (next !== undefined && !abort.signal.aborted && epoch === moreRunsEpoch.current) {
+          setRuns((current) => keepOr(current, next));
         }
       });
     return () => abort.abort();
@@ -249,10 +267,11 @@ export function useWorkflowsController(options: WorkflowsControllerOptions): Wor
     if (projectId === undefined || current.status !== "ready" || current.value.next === undefined) {
       return;
     }
-    moreAbort.current?.abort();
+    moreRunsAbort.current?.abort();
     const abort = new AbortController();
-    moreAbort.current = abort;
+    moreRunsAbort.current = abort;
     const cursor = current.value.next;
+    const asked = runsKey.current;
     void client
       .runs(
         {
@@ -265,7 +284,8 @@ export function useWorkflowsController(options: WorkflowsControllerOptions): Wor
         abort.signal,
       )
       .then((answer) => {
-        if (abort.signal.aborted || answer.status !== "page") return;
+        if (abort.signal.aborted || runsKey.current !== asked || answer.status !== "page") return;
+        moreRunsEpoch.current += 1;
         setRuns((previous) => {
           if (previous.status !== "ready") return previous;
           const seen = new Set(previous.value.items.map((item) => item.runId));
@@ -286,39 +306,48 @@ export function useWorkflowsController(options: WorkflowsControllerOptions): Wor
     if (selectedRunId === undefined) {
       runKey.current = undefined;
       for (const stepAbort of stepAborts.current) stepAbort.abort();
+      moreStepsAbort.current?.abort();
       setRun(undefined);
       return undefined;
     }
-    if (runKey.current !== selectedRunId) {
+    const startedOver = runKey.current !== selectedRunId;
+    if (startedOver) {
       runKey.current = selectedRunId;
       // A step read of the run left behind must not land in this run's steps.
       for (const stepAbort of stepAborts.current) stepAbort.abort();
+      moreStepsAbort.current?.abort();
       setRun({ status: "loading" });
       setSteps(new Map());
     }
+    const previous = runRef.current;
+    const loaded =
+      !startedOver && previous?.status === "ready" ? previous.value.steps.items.length : 0;
+    const epoch = moreStepsEpoch.current;
     const abort = new AbortController();
     void client
       .run({ runId: selectedRunId }, abort.signal)
-      .then((answer): WorkflowsLoad<WorkflowFoundRun> => {
+      .then(async (answer): Promise<WorkflowsLoad<WorkflowFoundRun> | undefined> => {
         if (answer.status === "refused") return refusedLoad(answer);
         if (answer.status === "item-too-large") {
           return { status: "failed", message: TOO_LARGE_RUN };
         }
-        const previous = runRef.current;
-        if (previous?.status !== "ready" || previous.value.run.runId !== answer.run.runId) {
-          return { status: "ready", value: answer };
-        }
-        const merged = mergeFirstPage(previous.value.steps, answer.steps, (step) =>
-          String(step.seq),
+        const steps = await readLoadedPages(
+          answer.steps,
+          loaded,
+          (step) => String(step.seq),
+          async (cursor) => {
+            const more = await client.run({ runId: selectedRunId, cursor }, abort.signal);
+            return more.status === "found" ? more.steps : undefined;
+          },
         );
-        return { status: "ready", value: { ...answer, steps: merged } };
+        return steps === undefined ? undefined : { status: "ready", value: { ...answer, steps } };
       })
       .catch((error: unknown): WorkflowsLoad<WorkflowFoundRun> | undefined =>
         isAbort(error) ? undefined : { status: "failed", message: failureMessage(error) },
       )
       .then((next) => {
-        if (next !== undefined && !abort.signal.aborted) {
-          setRun((previous) => keepOr(previous, next));
+        if (next !== undefined && !abort.signal.aborted && epoch === moreStepsEpoch.current) {
+          setRun((current) => keepOr(current, next));
         }
       });
     return () => abort.abort();
@@ -337,13 +366,20 @@ export function useWorkflowsController(options: WorkflowsControllerOptions): Wor
     const current = runRef.current;
     if (current?.status !== "ready" || current.value.steps.next === undefined) return;
     const runId = current.value.run.runId;
-    moreAbort.current?.abort();
+    moreStepsAbort.current?.abort();
     const abort = new AbortController();
-    moreAbort.current = abort;
+    moreStepsAbort.current = abort;
     void client
       .run({ runId, cursor: current.value.steps.next }, abort.signal)
       .then((answer) => {
-        if (abort.signal.aborted || answer.status !== "found") return;
+        if (
+          abort.signal.aborted ||
+          String(runKey.current) !== String(runId) ||
+          answer.status !== "found"
+        ) {
+          return;
+        }
+        moreStepsEpoch.current += 1;
         setRun((previous) => {
           if (previous?.status !== "ready" || previous.value.run.runId !== runId) return previous;
           const seen = new Set(previous.value.steps.items.map((step) => step.seq));
@@ -399,31 +435,45 @@ export function useWorkflowsController(options: WorkflowsControllerOptions): Wor
       setDefinitions(NO_PROJECT);
       return undefined;
     }
-    if (definitionsKey.current !== projectId) {
+    const startedOver = definitionsKey.current !== projectId;
+    if (startedOver) {
       definitionsKey.current = projectId;
       setDefinitions({ status: "loading" });
     }
+    const previous = definitionsRef.current;
+    const loaded =
+      !startedOver && previous.status === "ready" && previous.value.status === "page"
+        ? previous.value.items.length
+        : 0;
+    const epoch = moreDefinitionsEpoch.current;
     const abort = new AbortController();
     void client
       .definitions({ projectId }, abort.signal)
-      .then((answer): WorkflowsLoad<ScriptedWorkflowRouteDefinitionsAnswer> => {
-        if (answer.status === "refused") return refusedLoad(answer);
-        if (answer.status === "page") {
-          const previous = definitionsRef.current;
-          if (previous.status === "ready" && previous.value.status === "page") {
-            return {
-              status: "ready",
-              value: { status: "page", ...mergeFirstPage(previous.value, answer, (d) => d.name) },
-            };
-          }
-        }
-        return { status: "ready", value: answer };
-      })
+      .then(
+        async (
+          answer,
+        ): Promise<WorkflowsLoad<ScriptedWorkflowRouteDefinitionsAnswer> | undefined> => {
+          if (answer.status === "refused") return refusedLoad(answer);
+          if (answer.status !== "page") return { status: "ready", value: answer };
+          const read = await readLoadedPages(
+            answer,
+            loaded,
+            (definition) => definition.name,
+            async (cursor) => {
+              const more = await client.definitions({ projectId, cursor }, abort.signal);
+              return more.status === "page" ? more : undefined;
+            },
+          );
+          return read === undefined
+            ? undefined
+            : { status: "ready", value: { status: "page", ...read } };
+        },
+      )
       .catch((error: unknown): WorkflowsLoad<ScriptedWorkflowRouteDefinitionsAnswer> | undefined =>
         isAbort(error) ? undefined : { status: "failed", message: failureMessage(error) },
       )
       .then((next) => {
-        if (next !== undefined && !abort.signal.aborted) {
+        if (next !== undefined && !abort.signal.aborted && epoch === moreDefinitionsEpoch.current) {
           setDefinitions((previous) => keepOr(previous, next));
         }
       });
@@ -445,6 +495,7 @@ export function useWorkflowsController(options: WorkflowsControllerOptions): Wor
       .definitions({ projectId, cursor })
       .then((answer) => {
         if (answer.status !== "page") return;
+        moreDefinitionsEpoch.current += 1;
         setDefinitions((previous) => {
           if (previous.status !== "ready" || previous.value.status !== "page") return previous;
           const seen = new Set(previous.value.items.map((item) => item.name));
@@ -613,7 +664,8 @@ export function useWorkflowsController(options: WorkflowsControllerOptions): Wor
     const stepControllers = stepAborts.current;
     return () => {
       for (const abort of stepControllers) abort.abort();
-      moreAbort.current?.abort();
+      moreRunsAbort.current?.abort();
+      moreStepsAbort.current?.abort();
       definitionAbort.current?.abort();
     };
   }, []);

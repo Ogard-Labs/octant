@@ -125,7 +125,9 @@ describe("useWorkflowsController", () => {
       .fn()
       .mockResolvedValueOnce(page(first, "cursor-1"))
       .mockResolvedValueOnce(page([later]))
-      .mockResolvedValue(page(first, "cursor-1"));
+      .mockImplementation(async (input: { cursor?: string }) =>
+        input.cursor === undefined ? page(first, "cursor-1") : page([later]),
+      );
     const client = fakeClient({ runs });
     const { result } = renderHook(() => useWorkflowsController({ client, projectId: PROJECT }));
     await waitFor(() => expect(result.current.runs.status).toBe("ready"));
@@ -136,7 +138,7 @@ describe("useWorkflowsController", () => {
     });
 
     act(() => result.current.refresh());
-    await waitFor(() => expect(runs).toHaveBeenCalledTimes(3));
+    await waitFor(() => expect(runs).toHaveBeenCalledTimes(4));
     await act(async () => undefined);
     const state = result.current.runs;
     expect(state.status === "ready" && state.value.items.map((item) => item.runId)).toEqual([
@@ -144,6 +146,115 @@ describe("useWorkflowsController", () => {
       "run-1",
       "run-later",
     ]);
+  });
+
+  /** A runs read that cuts the newest-first list into pages of two, with position cursors like the host's. */
+  function pagedRuns(list: { ids: string[] }) {
+    return vi.fn(async (input: { cursor?: string }) => {
+      const from = input.cursor === undefined ? 0 : Number(input.cursor);
+      const items = list.ids
+        .slice(from, from + 2)
+        .map((runId) => workflowRunSummaryFixture({ runId }));
+      return page(items, from + 2 < list.ids.length ? String(from + 2) : undefined);
+    });
+  }
+
+  function runIds(state: ReturnType<typeof useWorkflowsController>["runs"]) {
+    return state.status === "ready" ? state.value.items.map((item) => item.runId) : state.status;
+  }
+
+  async function loadFirstAndMore(
+    result: { current: ReturnType<typeof useWorkflowsController> },
+    count: number,
+  ) {
+    await waitFor(() => expect(result.current.runs.status).toBe("ready"));
+    act(() => result.current.loadMoreRuns());
+    await waitFor(() => expect(runIds(result.current.runs)).toHaveLength(count));
+  }
+
+  it("hides no run the person had loaded when a new run arrives at the top", async () => {
+    const list = { ids: ["run-1", "run-2", "run-3"] };
+    const client = fakeClient({ runs: pagedRuns(list) as never });
+    const { result } = renderHook(() => useWorkflowsController({ client, projectId: PROJECT }));
+    await loadFirstAndMore(result, 3);
+
+    list.ids = ["run-0", "run-1", "run-2", "run-3"];
+    act(() => result.current.refresh());
+    await waitFor(() => expect(runIds(result.current.runs)).toHaveLength(4));
+    expect(runIds(result.current.runs)).toEqual(["run-0", "run-1", "run-2", "run-3"]);
+  });
+
+  it("drops a run on a later page that left the filter on the next refresh", async () => {
+    const list = { ids: ["run-1", "run-2", "run-3", "run-4"] };
+    const client = fakeClient({ runs: pagedRuns(list) as never });
+    const { result } = renderHook(() => useWorkflowsController({ client, projectId: PROJECT }));
+    await loadFirstAndMore(result, 4);
+
+    list.ids = ["run-1", "run-2", "run-4"];
+    act(() => result.current.refresh());
+    await waitFor(() => expect(runIds(result.current.runs)).toHaveLength(3));
+    expect(runIds(result.current.runs)).toEqual(["run-1", "run-2", "run-4"]);
+  });
+
+  it("never appends the old filter's runs when the filter changes while Load more is in flight", async () => {
+    const late = deferred<ReturnType<typeof page>>();
+    const runs = vi.fn(async (input: { status?: string; cursor?: string }) => {
+      if (input.status === "paused") {
+        return page([workflowRunSummaryFixture({ runId: "paused-1", status: "paused" })]);
+      }
+      if (input.cursor !== undefined) return late.promise;
+      return page([workflowRunSummaryFixture({ runId: "any-1" })], "c1");
+    });
+    const client = fakeClient({ runs: runs as never });
+    const { result } = renderHook(() => useWorkflowsController({ client, projectId: PROJECT }));
+    await waitFor(() => expect(result.current.runs.status).toBe("ready"));
+    act(() => result.current.loadMoreRuns());
+    await waitFor(() => expect(runs).toHaveBeenCalledTimes(2));
+
+    act(() => result.current.setRunFilter({ status: "paused" }));
+    await waitFor(() => expect(runIds(result.current.runs)).toEqual(["paused-1"]));
+    await act(async () => {
+      late.resolve(page([workflowRunSummaryFixture({ runId: "any-2" })]));
+      await Promise.resolve();
+    });
+    expect(runIds(result.current.runs)).toEqual(["paused-1"]);
+  });
+
+  it("keeps a runs Load more going when more steps are loaded", async () => {
+    const lateRuns = deferred<ReturnType<typeof page>>();
+    const runs = vi.fn(async (input: { cursor?: string }) =>
+      input.cursor === undefined
+        ? page([workflowRunSummaryFixture({ runId: "run-1" })], "c1")
+        : lateRuns.promise,
+    );
+    const base = workflowRunFixture("running");
+    const firstStep = base.steps.items[0];
+    const run = vi.fn(async (input: { cursor?: string }) => ({
+      ...base,
+      steps:
+        input.cursor === undefined
+          ? { items: base.steps.items, next: "s1" }
+          : { items: firstStep === undefined ? [] : [{ ...firstStep, seq: 99 }] },
+    }));
+    const client = fakeClient({ runs: runs as never, run: run as never });
+    const { result } = renderHook(() => useWorkflowsController({ client, projectId: PROJECT }));
+    await waitFor(() => expect(result.current.runs.status).toBe("ready"));
+    act(() => result.current.selectRun(base.run.runId));
+    await waitFor(() => expect(result.current.run?.status).toBe("ready"));
+
+    act(() => result.current.loadMoreRuns());
+    await waitFor(() => expect(runs).toHaveBeenCalledTimes(2));
+    act(() => result.current.loadMoreSteps());
+    await waitFor(() =>
+      expect(
+        result.current.run?.status === "ready" && result.current.run.value.steps.next,
+      ).toBeUndefined(),
+    );
+    await act(async () => {
+      lateRuns.resolve(page([workflowRunSummaryFixture({ runId: "run-2" })]));
+      await Promise.resolve();
+    });
+    expect(runIds(result.current.runs)).toEqual(["run-1", "run-2"]);
   });
 
   it("never shows one run's step details under another run", async () => {
