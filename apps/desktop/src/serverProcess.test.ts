@@ -1,4 +1,5 @@
 import { chmod, mkdtemp, realpath, rename, rm, stat, writeFile } from "node:fs/promises";
+import { readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough, Writable } from "node:stream";
@@ -425,6 +426,34 @@ describe("serverSpawnSpec", () => {
     });
   });
 
+  it("starts the server trusting the system certificate store through a flag no child inherits", () => {
+    const options = {
+      browserBrokerToken: "browser-token",
+      browserBrokerUrl: "http://127.0.0.1:42000/",
+      desktopBridgeSecret: "desktop-secret",
+      root: "/repo",
+      port: 13_773,
+      instanceId: "managed-instance",
+      execPath: "/Applications/Octant.app/Contents/MacOS/Octant",
+      env: { PATH: "/usr/bin:/bin" },
+    } as const;
+    const packaged = serverSpawnSpec({ ...options, packaged: true });
+    expect(packaged.args).toEqual(["--use-system-ca", "/repo/apps/server/dist/main.mjs"]);
+    // A flag, not an environment variable: provider and tool processes the
+    // server starts inherit its environment, never its runtime flags.
+    for (const spec of [packaged, serverSpawnSpec({ ...options, packaged: false })]) {
+      expect(spec.env).not.toHaveProperty("NODE_USE_SYSTEM_CA");
+      expect(JSON.stringify(spec.env)).not.toContain("use-system-ca");
+    }
+    // In development the server's own start script passes the flag to Bun.
+    const serverPackage: unknown = JSON.parse(
+      readFileSync(new URL("../../server/package.json", import.meta.url), "utf8"),
+    );
+    expect(serverPackage).toMatchObject({
+      scripts: { start: "bun --use-system-ca src/main.ts" },
+    });
+  });
+
   it("uses the packaged Electron executable in Node mode without Bun", () => {
     const packagedPath =
       process.platform === "darwin"
@@ -448,7 +477,7 @@ describe("serverSpawnSpec", () => {
       }),
     ).toEqual({
       command: "/Applications/Octant.app/Contents/MacOS/Octant",
-      args: ["/repo/apps/server/dist/main.mjs"],
+      args: ["--use-system-ca", "/repo/apps/server/dist/main.mjs"],
       env: {
         PATH: packagedPath,
         ELECTRON_RUN_AS_NODE: "1",

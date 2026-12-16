@@ -139,6 +139,7 @@ import type {
 } from "@octant/client-runtime/host-federation-transports";
 import type { ProviderCloudSessionClient } from "@octant/client-runtime/provider-cloud-session-client";
 import type { GithubClient } from "@octant/client-runtime/github-client";
+import type { GitlabClient } from "@octant/client-runtime/gitlab-client";
 import type { IntegrationClient } from "@octant/client-runtime/integration-client";
 import {
   HostDataSettingsSection,
@@ -415,6 +416,7 @@ export interface SettingsViewProps {
   readonly hostFederationLifecycle?: HostFederationLifecycle;
   readonly hostFederationTransports?: HostFederationTransports;
   readonly githubClient?: GithubClient;
+  readonly gitlabClient?: GitlabClient;
   readonly integrationClient?: IntegrationClient;
   readonly linearProjects?: ReadonlyArray<import("@octant/contracts").ProjectSummary>;
   readonly onProjectLinearTargetChange?: (
@@ -1120,6 +1122,7 @@ function ActiveSectionContent({
               entryPoint={entryPoint}
               focusedSetting={focusedSetting}
               githubClient={props.githubClient}
+              gitlabClient={props.gitlabClient}
               integrationClient={props.integrationClient}
               key={entryPoint}
               linearProjects={props.linearProjects}

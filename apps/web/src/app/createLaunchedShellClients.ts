@@ -144,6 +144,7 @@ import type {
   ReplicaSyncStatusClientOptions,
 } from "@octant/client-runtime/replica-sync-status-client";
 import { createGithubClient } from "@octant/client-runtime/github-client";
+import type { GitlabClientOptions } from "@octant/client-runtime/gitlab-client";
 import type {
   GithubCloneClient,
   GithubCloneClientOptions,
@@ -274,6 +275,8 @@ export interface LaunchedShellClients {
   readonly folderBrowseClient: FolderBrowseClient;
   readonly githubCloneClient: GithubCloneClient;
   readonly githubTransport: ReturnType<typeof createGithubClient>;
+  /** What Settings › GitLab builds its client from, once that page opens. */
+  readonly gitlabPort: GitlabClientOptions;
   readonly goalClient: ReturnType<typeof createGoalClient>;
   readonly projectBrowserClient: ReturnType<typeof createProjectBrowserClient>;
   readonly projectTerminalClient: ReturnType<typeof createProjectTerminalClient>;
@@ -479,6 +482,7 @@ export function createLaunchedShellClients(
     folderBrowseClient: createLazyFolderBrowseClient(port),
     githubCloneClient: createLazyGithubCloneClient(port),
     githubTransport: createGithubClient(port),
+    gitlabPort: port,
     goalClient: createGoalClient(port),
     projectBrowserClient: createProjectBrowserClient(port),
     projectTerminalClient: createProjectTerminalClient(port),

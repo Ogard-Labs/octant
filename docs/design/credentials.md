@@ -4,6 +4,10 @@
 
 ## Provider keys and the credential broker
 
+A forge login never reaches the broker: the GitLab login is read from the
+person's own `glab` for each call and held only in memory, for redaction,
+until the call settles ([Pull requests](pull-requests.md#local-actions)).
+
 - **Provider keys on a host without the desktop app.** The desktop saves an
   endpoint's API key or bearer token over native IPC from its own renderer,
   so a browser client — local or paired — has no way to save one and names

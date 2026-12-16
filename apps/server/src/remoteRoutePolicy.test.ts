@@ -383,6 +383,23 @@ describe("remote route policy", () => {
     expect(fixture.authenticatedProduct).toHaveBeenCalledTimes(2);
   });
 
+  it("keeps Settings › GitLab off the remote product surface", async () => {
+    const fixture = handler();
+    const read = await fixture.route(
+      request("/api/gitlab/connection", { headers: { origin, "sec-fetch-site": "same-origin" } }),
+    );
+    const check = await fixture.route(
+      request("/api/gitlab/connection/check", {
+        method: "POST",
+        headers: { origin, "sec-fetch-site": "same-origin" },
+      }),
+    );
+
+    expect(read.status).toBe(404);
+    expect(check.status).toBe(404);
+    expect(fixture.authenticatedProduct).not.toHaveBeenCalled();
+  });
+
   it("keeps development bootstrap, desktop, and unknown API routes before product dispatch", async () => {
     const fixture = handler();
 

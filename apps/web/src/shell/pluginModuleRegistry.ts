@@ -1,5 +1,6 @@
 import { createElement, type ComponentType, type ReactElement } from "react";
 import type { GithubClient } from "@octant/client-runtime/github-client";
+import type { GitlabClient } from "@octant/client-runtime/gitlab-client";
 import type { IntegrationClient } from "@octant/client-runtime/integration-client";
 import type {
   ProjectId,
@@ -8,6 +9,7 @@ import type {
   SettingsSettingId,
 } from "@octant/contracts";
 import GitHubSettingsSectionModule from "../settings/GitHubSettingsSectionModule";
+import GitLabSettingsSectionModule from "../settings/GitLabSettingsSectionModule";
 import LinearSettingsSectionModule from "../settings/LinearSettingsSectionModule";
 
 /**
@@ -16,6 +18,7 @@ import LinearSettingsSectionModule from "../settings/LinearSettingsSectionModule
  */
 export interface PluginSettingsSectionProps {
   readonly githubClient?: GithubClient | undefined;
+  readonly gitlabClient?: GitlabClient | undefined;
   readonly integrationClient?: IntegrationClient | undefined;
   readonly linearProjects?: ReadonlyArray<ProjectSummary> | undefined;
   readonly onProjectLinearTargetChange?:
@@ -37,6 +40,13 @@ function GitHubSettingsAdapter(props: PluginSettingsSectionProps): ReactElement 
   });
 }
 
+function GitLabSettingsAdapter(props: PluginSettingsSectionProps): ReactElement {
+  return createElement(GitLabSettingsSectionModule, {
+    ...(props.gitlabClient === undefined ? {} : { gitlabClient: props.gitlabClient }),
+    ...(props.focusedSetting === undefined ? {} : { focusedSetting: props.focusedSetting }),
+  });
+}
+
 function LinearSettingsAdapter(props: PluginSettingsSectionProps): ReactElement {
   return createElement(LinearSettingsSectionModule, {
     ...(props.integrationClient === undefined
@@ -52,6 +62,7 @@ function LinearSettingsAdapter(props: PluginSettingsSectionProps): ReactElement 
 
 const builtInSettingsSectionModules = new Map<string, PluginSettingsSectionModule>([
   ["builtin:github/settings", GitHubSettingsAdapter],
+  ["builtin:gitlab/settings", GitLabSettingsAdapter],
   ["builtin:linear/settings", LinearSettingsAdapter],
 ]);
 

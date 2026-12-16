@@ -1621,6 +1621,14 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           keywords: "log out logout sign out disconnect remove credential",
         },
         {
+          id: settingId("gitlab-connection"),
+          label: "GitLab connection",
+          scope: "host",
+          contributedSection: "gitlab",
+          keywords:
+            "gitlab glab cli authentication connection sign in self-managed merge requests version certificate check again",
+        },
+        {
           id: settingId("linear-connection"),
           label: "Linear connection",
           scope: "host",

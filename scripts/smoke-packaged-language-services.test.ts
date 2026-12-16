@@ -118,7 +118,7 @@ describe("packaged language services smoke", () => {
       ),
     ).toMatchObject({
       executable: "/bin/bun",
-      args: ["/tmp/x/octant-0.0.0-dev-linux-x64/lib/server/main.mjs"],
+      args: ["--use-system-ca", "/tmp/x/octant-0.0.0-dev-linux-x64/lib/server/main.mjs"],
       env: { OCTANT_ARTIFACT_ROOT: "/tmp/x/octant-0.0.0-dev-linux-x64" },
       languageServerPackage:
         "/tmp/x/octant-0.0.0-dev-linux-x64/node_modules/@typescript/typescript-linux-x64",

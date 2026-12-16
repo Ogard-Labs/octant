@@ -542,7 +542,9 @@ that is not yet effective for the thread is refused and never reaches the model.
   registration when it declares a capability without its method, and offered
   only while its plugin is installed, trusted and enabled, re-read on every
   lookup. Two adapters that name one forge are both withheld, and a plugin
-  never takes a forge the host answers for itself (`github`)
+  never takes a forge the host answers for itself (`github`); the bundled GitLab
+  plugin is installed, trusted and enabled like any bundled integration and can be
+  switched off without deleting anything
   ([Plugin boundaries](plugin-boundaries.md#plugin-boundaries-and-remaining-extraction)).
   Skills are discovered only from valid `.agents/skills/` and
   `.claude/skills/` packages in the permitted repository ancestry (the closed

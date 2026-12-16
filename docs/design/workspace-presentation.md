@@ -194,7 +194,10 @@ explanation scrolls independently so the title, close button and actions
 stay visible as text size changes. A failed deletion or a change from
 another device brings the warning into view above the explanation. If that
 change disables **Delete** while it has focus, focus returns to **Cancel**.
-Otherwise, focus stays on the current control.
+Otherwise, focus stays on the current control. As the confirmation starts
+to close, focus returns to the view selector or the inline view button so
+an immediate Tab moves on from there. If that button disappeared, focus
+returns to **Project view filters**.
 
 The sidebar keeps Projects as a first-class destination alongside the active mode's
 compact thread list. When Work has no Chat or Work Projects but Code does, the
