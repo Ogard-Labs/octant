@@ -1740,6 +1740,9 @@ let quitCanPrompt = false;
 // Set once a start-up has failed: a signal quit then ends the app instead of
 // being swallowed while the failure is released and shown.
 let quitAfterFailedStartup: (() => void) | undefined;
+// Whether a start-up failed. Its own shutdown (or the recovery screen) then
+// owns the quit, so a person's Quit is handed to it through before-quit.
+let startupFailed = false;
 // Whether the system announced a restart, shutdown or session end. Until the
 // app is ready nothing is watching, and nothing has announced one.
 let systemShuttingDown: () => boolean = () => false;
@@ -5582,6 +5585,37 @@ function markNativeUpdateQuit(): void {
   filesClose.releaseAll();
 }
 
+/**
+ * What a person's quit (the menu, ⌘Q, the tray, a window's request) does. A
+ * failed start holds preparingQuit while it releases and shows the failure, so
+ * the already-quitting check alone dropped the menu's Quit without a word and
+ * only a signal ended the app (packaged app, 2026-12-16). That quit is handed
+ * to the failed start's own shutdown instead.
+ */
+export function decideInteractiveQuit(state: {
+  readonly startupFailed: boolean;
+  readonly preparingQuit: boolean;
+  readonly quitPrepared: boolean;
+  readonly quitAccepted: boolean;
+  readonly quitCanPrompt: boolean;
+  readonly quittingForNativeUpdate: boolean;
+  readonly systemShuttingDown: boolean;
+}): "end-failed-start" | "already-quitting" | "ask" {
+  if (state.startupFailed) return "end-failed-start";
+  // A quit already running or accepted never re-enters the Files question,
+  // and internal exits — updater restart, OS shutdown — never ask it.
+  if (
+    state.preparingQuit ||
+    state.quitPrepared ||
+    state.quitAccepted ||
+    state.quitCanPrompt ||
+    state.quittingForNativeUpdate ||
+    state.systemShuttingDown
+  )
+    return "already-quitting";
+  return "ask";
+}
+
 export function decideBeforeQuit(state: {
   readonly preparingQuit: boolean;
   readonly quitCanPrompt: boolean;
@@ -6606,6 +6640,7 @@ function backgroundHost(): BackgroundHostSettings {
 }
 
 async function handleFatalStartup(error: unknown): Promise<void> {
+  startupFailed = true;
   preparingQuit = true;
   desktopQuitAccepted = true;
   hostLifecycle.acceptQuit();
@@ -6890,17 +6925,21 @@ const quitShortcutGuard = createQuitShortcutGuard({
 
 /** A person's quit: it may close only local windows, and asks before stopping running work. */
 function requestInteractiveQuit(): void {
-  // A quit already running or accepted never re-enters the Files question,
-  // and internal exits — updater restart, OS shutdown — never ask it.
-  if (
-    preparingQuit ||
-    quitPrepared ||
-    quitAccepted ||
-    quitCanPrompt ||
-    quittingForNativeUpdate ||
-    systemShuttingDown()
-  )
+  const decision = decideInteractiveQuit({
+    startupFailed,
+    preparingQuit,
+    quitPrepared,
+    quitAccepted,
+    quitCanPrompt,
+    quittingForNativeUpdate,
+    systemShuttingDown: systemShuttingDown(),
+  });
+  if (decision === "end-failed-start") {
+    // before-quit hands it to the failed start's quit or the recovery screen.
+    app.quit();
     return;
+  }
+  if (decision === "already-quitting") return;
   // One preflight owns the question at a time; a second ask joins nothing —
   // and must not cancel the relaunch the in-flight preflight owns.
   if (filesClose.preflighting() || interactiveQuitWindows !== undefined) return;

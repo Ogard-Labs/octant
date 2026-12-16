@@ -54,6 +54,7 @@ import {
   restartDesktopHostAndRefreshWindowAuthorities,
   resolveBrowserSurfaceBounds,
   decideBeforeQuit,
+  decideInteractiveQuit,
   planHostQuitAfterLastClient,
   resolveDesktopDataDirectory,
   resolveDesktopHostCapabilities,
@@ -207,6 +208,28 @@ describe("native browser surface bounds under renderer zoom", () => {
         windowWithZoom(1, { width: 1202, height: 802 }),
       ),
     ).toThrow("Octant rejected Browser surface bounds outside the owning window.");
+  });
+});
+
+describe("a person's quit after a failed start", () => {
+  const settled = {
+    startupFailed: false,
+    preparingQuit: false,
+    quitPrepared: false,
+    quitAccepted: false,
+    quitCanPrompt: false,
+    quittingForNativeUpdate: false,
+    systemShuttingDown: false,
+  };
+
+  it("a quit chosen from the menu after a failed start is handed to the failed start's quit instead of being dropped as a quit already running", () => {
+    // A failed start leaves preparingQuit set while it waits for before-quit
+    // to reach the failed start's own quit or the recovery screen.
+    expect(decideInteractiveQuit({ ...settled, startupFailed: true, preparingQuit: true })).toBe(
+      "end-failed-start",
+    );
+    expect(decideInteractiveQuit({ ...settled, preparingQuit: true })).toBe("already-quitting");
+    expect(decideInteractiveQuit(settled)).toBe("ask");
   });
 });
 

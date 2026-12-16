@@ -192,7 +192,9 @@ context-isolated window with no preload and no script, so it needs no renderer
 or host, loads nothing from the network, and refuses every navigation but its
 Quit link. SIGTERM, SIGINT, a logout or shutdown request, the Quit menu item,
 the Quit button and closing the window all end the app once with the cleanup
-already run; a quit requested during the release ends the app without showing
+already run (a person's quit after a failed start goes straight to that
+start's own quit, because the ordinary quit's already-quitting check dropped
+the Quit menu item without a word: packaged app, 2026-12-16); a quit requested during the release ends the app without showing
 the window; a quit requested while the app is still becoming ready creates no
 window, and a quit while it is still loading removes it at once (a graceful close of a
 window whose renderer is still starting held the quit until the close-grace deadline
