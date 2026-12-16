@@ -4,6 +4,12 @@
 
 ## Routines and the Automation Center
 
+The Automation Center has a top-level switch, Routines and Workflows, in its
+header. Routines is everything below. Workflows is the page for scripted
+[Workflows](workflows.md#the-workflows-page): the switch is shown only where the
+shell supplies that page, and the "New automation" control belongs to Routines
+alone.
+
 **Routines (Automation Center).** A routine is a host-owned, Project-bound
 definition that starts an ordinary Work or Code thread with a fixed task prompt
 on a trigger: once, every N minutes (1 minute to 30 days; the scheduler

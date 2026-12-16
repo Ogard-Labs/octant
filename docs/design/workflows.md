@@ -19,9 +19,11 @@ review, validate, Enable and Disable, see
 [Authority](#authority)) and the [routes](#routes) over it are built and tested.
 The host constructs the engine at start-up (see
 [Production wiring](#production-wiring)), inert while the switch is off, and the
-switch itself is a field of the shell settings. Not built: the Settings page's
-Workflows section and its Experimental row, the page that lists and starts runs,
-the `octant_workflows` agent tool, and the steps and routes
+switch itself is a field of the shell settings. The person's surfaces are built
+too: [the Workflows page](#the-workflows-page) in the Automation Center, the
+Experimental row in Settings › This computer and a Workflows section in Limits,
+Needs you rows for a run's questions, and Open run on a step's thread. Not
+built: the `octant_workflows` agent tool, and the steps and routes
 marked "not built yet" below. This document owns the engine and grows as those parts land. A rule
 marked "not built yet" is the design for that part.
 
@@ -750,8 +752,10 @@ services (`scriptedWorkflowHost.ts`).
     too.
   - The person's `schedule-work-usage-resume` is refused as `invalid` with "This
     turn belongs to the workflow run "<name>". Continue it from the run." It uses
-    no new category, so an older client still decodes it. The link to the run is
-    not built yet.
+    no new category, so an older client still decodes it. The thread shows Open
+    run in place of Resume now and Resume at reset on an owned usage-limited turn,
+    and in place of the restart continuation on an owned cut-off turn (see
+    [the page](#the-workflows-page)).
   - A Resume now that a person or an older client sends anyway is an ordinary turn,
     and supersedes the workflow's continuation by the predecessor rule.
 - **Outside content** is built only for child runs: a marked parent's child starts
@@ -1156,6 +1160,62 @@ them again.
 - **Remote.** Each GET is catalogued as `project.overview.read` and the POST as
   `automation.manage`; only the host's person is admitted by the route.
 
+## The Workflows page
+
+The Automation Center has a top-level switch, Routines and Workflows (see
+[Routines and the Automation Center](routines.md#routines-and-the-automation-center)).
+The page behind Workflows loads on first use and reads the host only through the
+workflow client over `/api/workflows`.
+
+- **Where it works.** A Project select lists the Work and Code Projects, and the
+  tabs Runs and Definitions share it. A request to open a run (from a Needs you
+  row or a step's thread) selects that run's Project and the run, once. On a
+  narrow window the Runs tab shows one pane at a time, the list or the run.
+- **States.** On Windows the page says "Workflows are not supported on Windows
+  yet." and reads nothing. With the switch off it says Workflows is off and links
+  to the switch; runs stay readable, and a running one reads Suspended. A host
+  that answers `workflows-unavailable` shows "Workflows is not running yet".
+  With no files and no runs the page says there are no workflows yet.
+- **Runs.** The list filters by workflow and by status, and refreshes every five
+  seconds while the page is visible and a run is not ended. A run reads from its
+  status, overlay and pause: Revoked and Suspended come from the overlay, a
+  pause reads as Paused with its reason, and a running run says what it waits
+  on. A `turn` wait reads Waiting for you only when the window's pending
+  requests list a request in that turn's own thread, and Running otherwise.
+- **Run detail.** It shows the pause's words and the log, and the steps with
+  their agent position and thread. Buttons are drawn only from the run's
+  `admits`; the page never decides one. A button that answers a pause sends the
+  pause's `version` as `pausedAt`; Cancel sends none. Run again, and Retry on a
+  cut-off turn, ask first, because what they start may repeat work. Reauthorize
+  opens the sheet below. An open question is answered in place with one of its
+  choices, and a choice that needs a reason asks for it. An open signal wait
+  takes a JSON value; a send whose answer was lost reads the run again and
+  resends under the same `signalId`, and a wait past its deadline reads Expired.
+  A thread step links to its thread. A `limit` pause links to the limit in
+  Settings, and offers Cancel alone at the maximum.
+- **Definitions.** Each file shows its state and the action it allows: Review for
+  a file that needs review or changed since review, Start and Disable for an
+  enabled one. Review opens a sheet with the file, its digest, the declaration,
+  the call sites as counts (places in the file, not a limit on how often each
+  runs), the level and models to choose, and the facts. It re-reads the facts for
+  each change of choice and keeps only the newest read. Enable sends exactly the
+  source, declaration and facts digests the sheet showed, and never reads again
+  first; a `facts-changed` refusal replaces the sheet's facts with the ones it
+  carries, so the next Enable binds what the person then sees. Start asks for
+  the input against the declared schema and sends `start`. Disable asks first
+  and leaves its runs Revoked.
+- **Reauthorize** reads the run's own revision against today's facts and sends the
+  revision id and the facts digest it showed. It carries `pausedAt` only when the
+  run is not Revoked and has a pause, as the host checks.
+- **Needs you.** An open question is a row in the Inbox, Home and the command
+  palette, with its choices and Open run. A choice that needs no reason is
+  answered from the row through the run's own command; one that needs a reason is
+  answered in the run, which Open run shows.
+- **Open run on a thread.** One turn-owner read (`mode` and the turn's id) tells
+  a Work or Code thread whether a run owns its turn. While it is read, the thread
+  offers no resume, so a quick Resume now cannot supersede the run. Code agent
+  steps only add their call site to the same read.
+
 ## Redaction
 
 Every string of every workflow event, keys included, passes both redaction
@@ -1494,6 +1554,12 @@ engine reads them when it decides, never from a copy.
 | `workflowStepsPerRunLimit`      | 200     | 10-1,000 | The run pauses as `limit`; Continue after raising the setting, Cancel only at the maximum. |
 | `workflowAgentTurnsPerRunLimit` | 25      | 1-1,000  | The run pauses as `limit`; the count covers the whole run tree.                            |
 | `workflowScriptSeconds`         | 30      | 1-600    | The worker stops: Invalid while describing, `worker-failed` in a run.                      |
+
+- **Where it shows.** Settings › This computer holds the Workflows switch,
+  labelled Experimental. It is disabled on Windows, where its description says
+  workflows are not supported yet. Settings › Limits holds a Workflows section
+  with the limits above; the runs-at-once row is found through the steps row's
+  search words, because the Limits page is capped at thirty searchable settings.
 
 ### Production wiring
 
