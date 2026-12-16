@@ -1671,7 +1671,8 @@ export function ThreadScreen(props: ThreadScreenProps) {
     if (restoring || props.focusTurnId !== undefined) return;
     void listRef.current?.scrollToEnd({ animated: false });
   }, [livePage, props.focusTurnId, restoring]);
-  const focusedRows = useContext(ThreadViewsContext)?.focus.rows ?? allThreadRows;
+  const focus = useContext(ThreadViewsContext)?.focus;
+  const focusedRows = focus?.rows ?? allThreadRows;
   const nextThread = useMemo(
     () =>
       nextThreadNeedingYou(focusedRows, selected, {
@@ -1824,10 +1825,15 @@ export function ThreadScreen(props: ThreadScreenProps) {
   const [inserting, setInserting] = useState(false);
   const inserts =
     editableSheet && !unreached && !saved.shown && selected
-      ? composerInserts?.(transport, standing, {
-          id: `${selected.mode}:${selected.threadId}`,
-          page: livePage,
-        })
+      ? composerInserts?.(
+          transport,
+          standing,
+          {
+            id: `${selected.mode}:${selected.threadId}`,
+            page: livePage,
+          },
+          focus,
+        )
       : undefined;
   useThreadKeyboardShortcuts(
     {

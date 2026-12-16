@@ -143,6 +143,8 @@ These rules hold for every phase and are not reopened by any slice:
   key. Remove them when the pairing goes away. Check Leave no trace before
   displaying choices and again before saving. Keep the demo in memory.
   References come from the same computer's threads and cached pull requests.
+  When Focus limits the list, offer only visible threads and their exact
+  linked pull requests. Exclude links from Leave no trace threads.
   Bound Work and Code threads can also insert file mentions. New thread has
   no transcript or file scope.
 - **Briefing and Project overview.** Activity compares changes since the

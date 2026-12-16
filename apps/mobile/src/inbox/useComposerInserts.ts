@@ -93,6 +93,7 @@ export function useComposerInserts(
       transport: MobileRemoteTransport | undefined,
       standing: RemoteSessionStanding | undefined,
       thread?: ComposerInserts["thread"],
+      focus?: { readonly rows: ReadonlyArray<MobileInboxRow>; readonly restricted: boolean },
     ): ComposerInserts | undefined => {
       if (
         !transport ||
@@ -107,7 +108,8 @@ export function useComposerInserts(
         transport,
         pairingKey,
         demo: !live,
-        rows: !live || currentLists.has(transport) ? rows : [],
+        rows: !live || currentLists.has(transport) ? (focus?.rows ?? rows) : [],
+        restricted: focus?.restricted ?? false,
         ...(thread ? { thread } : {}),
         snippets: saved && (saved[pairingKey] ?? []),
         changeSnippet: (original, next) => {

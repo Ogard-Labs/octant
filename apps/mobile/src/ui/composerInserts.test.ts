@@ -1,6 +1,11 @@
 import { expect, it } from "vitest";
 import type { MobileCodeConversationTurn } from "@octant/client-runtime";
-import { insertAtSelection, recentPrompts, threadReferences } from "./composerInserts";
+import {
+  insertAtSelection,
+  recentPrompts,
+  threadReferences,
+  focusedPulls,
+} from "./composerInserts";
 
 const secret = "use sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789ABCD";
 
@@ -44,6 +49,38 @@ it("keeps thread links on this computer and excludes Leave no trace and the open
   expect(threadReferences(rows, "a", "work:here", new Set(["work:private"]))).toEqual([
     { label: "Other", text: "octant://hosts/a/threads/work/other" },
   ]);
+});
+
+it("limits pull references to exact links in Focus on the selected computer", () => {
+  const pull = { projectId: "p", repositoryOwner: "a", repositoryName: "tools", number: 3 };
+  const row = {
+    hostId: "mac",
+    mode: "code" as const,
+    threadId: "one",
+    title: "Visible",
+    status: "active",
+    freshness: "",
+    pullRequests: { ...pull, count: 1, state: "open" as const },
+  };
+  const scope = focusedPulls(
+    [
+      row,
+      { ...row, hostId: "other", pullRequests: { ...row.pullRequests, number: 4 } },
+      { ...row, threadId: "hidden", pullRequests: { ...row.pullRequests, number: 5 } },
+    ],
+    "mac",
+    new Set(["code:hidden"]),
+  );
+  expect(
+    [
+      pull,
+      { ...pull, number: 4 },
+      { ...pull, number: 5 },
+      { ...pull, projectId: "other" },
+      { ...pull, repositoryName: "different" },
+    ].filter(scope),
+  ).toEqual([pull]);
+  expect(focusedPulls([], "mac", new Set())(pull)).toBe(false);
 });
 
 it("keeps both sides of a caret, including Unicode, and separates references from surrounding words", () => {

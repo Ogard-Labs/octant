@@ -3,6 +3,7 @@ import {
   listMobileThreadMentionFiles,
   readMobileUntracedThreads,
   type MobileMentionFileScope,
+  type MobilePullRequestList,
   type MobileUntracedThreadsRead,
 } from "@octant/client-runtime";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -11,6 +12,7 @@ import { radii, space, typography, useTheme } from "../../design-system";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { BottomSheet } from "./BottomSheet";
 import {
+  focusedPulls,
   recentPrompts,
   reusableText,
   threadReferences,
@@ -42,7 +44,11 @@ function useReferences(
 ) {
   const { transport, thread, rows } = source;
   const [files, setFiles] = useState<ReadonlyArray<Reference>>();
-  const [pulls, setPulls] = useState<ReadonlyArray<Reference>>();
+  const [pullList, setPullList] = useState<Extract<MobilePullRequestList, { status: "ready" }>>();
+  const { restricted } = source;
+  const noLinks =
+    restricted &&
+    !rows.some((row) => row.hostId === transport.hostId && row.pullRequests !== undefined);
   const [error, setError] = useState<string>();
   useEffect(() => {
     setFiles(undefined);
@@ -71,35 +77,43 @@ function useReferences(
     };
   }, [page, transport, fileScope, query, untraced]);
   useEffect(() => {
-    setPulls(undefined);
-    if (page !== "Pull request" || !untraced) return;
+    setPullList(undefined);
+    if (page !== "Pull request" || !untraced || noLinks) return;
     const controller = new AbortController();
     setError(undefined);
     void listMobilePullRequests(transport, { signal: controller.signal }).then((list) => {
       if (controller.signal.aborted) return;
       if (list.status !== "ready") return setError(list.message);
-      const hosts = new Map(
-        list.projects.flatMap((project) =>
-          project.kind === "connected" && project.host
-            ? [[project.projectId, project.host] as const]
-            : [],
-        ),
-      );
-      const choices = new Map<string, Reference>();
-      for (const row of list.rows) {
-        const repo = `${row.repositoryOwner}/${row.repositoryName}`;
-        const host = hosts.get(row.projectId) ?? "github.com";
-        const text = `https://${host}/${repo}/pull/${row.number}`;
-        const name = host === "github.com" ? repo : `${host}/${repo}`;
-        choices.set(text, {
-          label: `${name}#${row.number} · ${formatScreenshotSafeLabel(row.title)}`,
-          text,
-        });
-      }
-      setPulls([...choices.values()]);
+      setPullList(list);
     });
     return () => controller.abort();
-  }, [page, transport, untraced]);
+  }, [page, transport, untraced, noLinks]);
+  const pulls = useMemo(() => {
+    if (noLinks) return [];
+    if (!pullList || pullList.hostId !== transport.hostId || !untraced) return undefined;
+    const list = pullList;
+    const allowed = restricted ? focusedPulls(rows, transport.hostId, untraced) : undefined;
+    const hosts = new Map(
+      list.projects.flatMap((project) =>
+        project.kind === "connected" && project.host
+          ? [[project.projectId, project.host] as const]
+          : [],
+      ),
+    );
+    const choices = new Map<string, Reference>();
+    for (const row of list.rows) {
+      if (allowed && !allowed(row)) continue;
+      const repo = `${row.repositoryOwner}/${row.repositoryName}`;
+      const host = hosts.get(row.projectId) ?? "github.com";
+      const text = `https://${host}/${repo}/pull/${row.number}`;
+      const name = host === "github.com" ? repo : `${host}/${repo}`;
+      choices.set(text, {
+        label: `${name}#${row.number} · ${formatScreenshotSafeLabel(row.title)}`,
+        text,
+      });
+    }
+    return [...choices.values()];
+  }, [noLinks, pullList, restricted, rows, transport.hostId, untraced]);
   const threads = useMemo(
     () =>
       page === "Thread" && untraced

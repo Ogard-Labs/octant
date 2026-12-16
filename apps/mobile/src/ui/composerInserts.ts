@@ -11,6 +11,7 @@ import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 export interface ComposerInserts {
   readonly pairingKey: string;
   readonly demo: boolean;
+  readonly restricted?: boolean;
   readonly transport: MobileRemoteTransport;
   readonly rows: ReadonlyArray<MobileInboxRow>;
   readonly thread?: { readonly id: string; readonly page: KeptThreadPage | undefined };
@@ -61,6 +62,26 @@ export function recentPrompts(page: KeptThreadPage | undefined): ReadonlyArray<s
     if (recent.size === 5) break;
   }
   return [...recent];
+}
+
+export function focusedPulls(
+  rows: ReadonlyArray<MobileInboxRow>,
+  hostId: string,
+  untraced: ReadonlySet<string>,
+) {
+  type Link = Pick<
+    NonNullable<MobileInboxRow["pullRequests"]>,
+    "projectId" | "repositoryOwner" | "repositoryName" | "number"
+  >;
+  const identity = (pull: Link) =>
+    JSON.stringify([pull.projectId, pull.repositoryOwner, pull.repositoryName, pull.number]);
+  const allowed = new Set<string>();
+  for (const row of rows) {
+    const pull = row.pullRequests;
+    if (row.hostId !== hostId || untraced.has(`${row.mode}:${row.threadId}`)) continue;
+    if (pull?.projectId && pull.repositoryOwner && pull.repositoryName) allowed.add(identity(pull));
+  }
+  return (pull: Link) => allowed.has(identity(pull));
 }
 
 export function threadReferences(

@@ -58,6 +58,7 @@ import { CodeDeliveryTargetSheet } from "./CodeDeliveryTargetSheet";
 import { validateCodeDeliveryTargetFields } from "./codeDeliveryTargetValidation";
 import type { MobileCreateMode } from "./createModePresentation";
 import { useMobileThreads } from "./MobileThreadsContext";
+import { ThreadViewsContext } from "./useThreadViews";
 import type { ComposerInserts } from "../ui/composerInserts";
 import { createRequestGuard } from "./requestGuard";
 import { chosenReasoningLabel, selectableModelSettings } from "./modelSettings";
@@ -297,6 +298,7 @@ export function NewThreadProvider(props: {
   } = props;
   const { environment, transport, hosts, hostsLoaded, placementHostId, setPlacementHostId } =
     useMobileSession();
+  const focus = useContext(ThreadViewsContext)?.focus;
   const { refresh, drafts, modelPreferences, composerInserts } = useMobileThreads();
   const [creating, setCreating] = useState(false);
   const [prompt, setPrompt] = useState("");
@@ -1274,7 +1276,7 @@ export function NewThreadProvider(props: {
   );
 
   const page: NewThreadPage = {
-    inserts: composerInserts?.(placementTransport, standing),
+    inserts: composerInserts?.(placementTransport, standing, undefined, focus),
     typedScope: HOME_TYPED_SCOPE,
     mode: composerMode,
     prompt,
