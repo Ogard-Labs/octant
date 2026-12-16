@@ -569,6 +569,13 @@ The operator steps live in the
   remote version state, and the same JavaScript configuration as the iOS
   release. The workflow passes `--freeze-credentials`, so a missing keystore
   fails the build rather than EAS making a second signing identity.
+- The Android `android-internal` and `production` profiles require a Firebase
+  client for `app.octant.mobile` in the EAS production file variable
+  `GOOGLE_SERVICES_JSON`. The builder validates the file. The local CLI and
+  GitHub runner cannot infer whether a secret file is present. Development and
+  preview builds can still run without push. Registration, a sender authorized
+  for that project and [physical receipt](../mobile-android-internal.md#push-on-android)
+  are separate checks.
 - The workflow's public log names no install link and no build id. Reason:
   anyone holding an internal build's page or APK link can install it, and
   this repository's logs are public; EAS's output stays on the runner and is

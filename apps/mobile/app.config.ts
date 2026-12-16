@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import type { ExpoConfig } from "expo/config";
 
 const configuredMockScenario = process.env.OCTANT_MOBILE_MOCK_SCENARIO?.trim();
@@ -10,6 +11,48 @@ const allowMockScenario =
   (easBuildProfile === undefined ||
     easBuildProfile === "development" ||
     easBuildProfile === "preview");
+
+// EAS resolves this file locally before its builder makes secret file variables available.
+const androidPackage = "app.octant.mobile";
+const googleServicesFile = process.env.GOOGLE_SERVICES_JSON;
+
+function validFirebaseClient(file: string | undefined): boolean {
+  if (!file) return false;
+  try {
+    const { project_info: project, client } = JSON.parse(readFileSync(file, "utf8"));
+    if (!Array.isArray(client)) return false;
+    const entry = client.find(
+      (item) => item?.client_info?.android_client_info?.package_name === androidPackage,
+    );
+    const appId = entry?.client_info?.mobilesdk_app_id;
+    return (
+      typeof project?.project_id === "string" &&
+      project.project_id.trim() !== "" &&
+      typeof project.project_number === "string" &&
+      /^\d+$/.test(project.project_number) &&
+      typeof appId === "string" &&
+      appId.startsWith(`1:${project.project_number}:android:`) &&
+      Array.isArray(entry.api_key) &&
+      entry.api_key.some(
+        (key: { current_key?: unknown } | null) =>
+          typeof key?.current_key === "string" && key.current_key.trim(),
+      )
+    );
+  } catch {
+    // Public build logs must never include the file path or a JSON parser's input excerpt.
+    return false;
+  }
+}
+
+if (
+  process.env.EAS_BUILD_PLATFORM === "android" &&
+  (easBuildProfile === "android-internal" || easBuildProfile === "production") &&
+  !validFirebaseClient(googleServicesFile)
+) {
+  throw new Error(
+    `Set GOOGLE_SERVICES_JSON to the Firebase Android client file for ${androidPackage}.`,
+  );
+}
 
 // Both camera uses are named, because the image picker and the pairing scanner
 // each write this one reason. The app asks for no location access at all.
@@ -91,7 +134,7 @@ const config: ExpoConfig = {
     },
   },
   android: {
-    package: "app.octant.mobile",
+    package: androidPackage,
     // Android 13+ predictive back gesture + edge-to-edge IME resizing.
     predictiveBackGestureEnabled: true,
     softwareKeyboardLayoutMode: "resize",
@@ -99,12 +142,7 @@ const config: ExpoConfig = {
     // key that encrypts secure storage never leaves it, so a restored copy
     // is unreadable at best. Nothing is backed up.
     allowBackup: false,
-    // Push on Android needs the Firebase project's file. It is a build input
-    // (an EAS file variable), never a file in the repository, and a build
-    // made without it reports push unavailable instead of failing.
-    ...(process.env.GOOGLE_SERVICES_JSON
-      ? { googleServicesFile: process.env.GOOGLE_SERVICES_JSON }
-      : {}),
+    ...(googleServicesFile ? { googleServicesFile } : {}),
     // Expo adds the overlay permission by default and no library here needs
     // it. Location is never asked for, and without the media-location
     // permission Android removes a picked photo's location before Octant
