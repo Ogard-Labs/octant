@@ -2256,6 +2256,10 @@ describe("ProjectSidebarSection code project views", () => {
     await user.keyboard("{Escape}");
     await act(async () => first.reject(new Error("offline")));
     expect(await screen.findByRole("alert")).toHaveTextContent("Couldn’t delete");
+    expect(cancel).toHaveFocus();
+    expect(screen.getByRole("dialog", { name: "Delete shared view?" })).toHaveAccessibleDescription(
+      "“Focus” will be removed from this computer and its paired devices. Your projects and threads stay in place.",
+    );
     expect(save).toHaveBeenCalledExactlyOnceWith({ filters: [], hidden });
     await user.click(remove);
     expect(save).toHaveBeenCalledTimes(2);

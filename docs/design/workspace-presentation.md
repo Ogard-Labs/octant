@@ -189,7 +189,10 @@ button shows **Create**, **Save** or **Delete** and keeps its full accessible
 name. Both actions can wrap if needed. While the owning computer confirms a
 save or deletion, the editor accepts no edits, repeat submissions or dismissal.
 If the request fails, the editor keeps every choice for retry. Delete
-confirmation opens with focus on **Cancel**.
+confirmation opens with focus on **Cancel**. When space is tight, the
+explanation scrolls independently so the title, close button and actions
+stay visible as text size changes. A failed deletion or a change from
+another device brings the warning into view above the explanation.
 
 The sidebar keeps Projects as a first-class destination alongside the active mode's
 compact thread list. When Work has no Chat or Work Projects but Code does, the
