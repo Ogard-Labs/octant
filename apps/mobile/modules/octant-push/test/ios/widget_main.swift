@@ -33,6 +33,29 @@ enum WidgetSnapshotTestMain {
     let invalid = try liveRow(active.replacingOccurrences(of: "11:33", with: "12:02").replacingOccurrences(of: "total\":5", with: "total\":1"))
     precondition(invalid.elapsedInterval(staleAt: deadline, now: baseDate) == nil)
     precondition(invalid.turnProgress?.label == nil)
+    let question = try liveRow(active.replacingOccurrences(of: "working", with: "needs-input")
+      .replacingOccurrences(of: "one", with: "question"))
+    let approval = try liveRow(active.replacingOccurrences(of: "working", with: "approval-needed")
+      .replacingOccurrences(of: "one", with: "review"))
+    let activity = LiveStatusProps(
+      hostId: "Home", computerName: "Home",
+      counts: .init(needsYou: 2, failed: 0, working: 6, done: 1),
+      rows: [working, question, approval], sequence: 1,
+      occurredAt: WidgetSnapshotStore.isoString(baseDate), staleAt: deadline
+    )
+    let fresh = activity.presentation(now: baseDate, isStale: false)
+    precondition(fresh.summary == "2 waiting · 6 working")
+    precondition(fresh.rows.map(\.threadId) == ["review", "question", "one"])
+    precondition(fresh.primaryURL?.absoluteString == "octant://hosts/Home/threads/code/review?focus=card")
+    precondition(fresh.url(for: question)?.absoluteString == "octant://hosts/Home/threads/code/question?focus=card")
+    precondition(fresh.url(for: working)?.absoluteString == "octant://hosts/Home/threads/code/one")
+    for stale in [
+      activity.presentation(now: staleDate, isStale: false),
+      activity.presentation(now: baseDate, isStale: true),
+    ] {
+      precondition(stale.summary == "Out of date")
+      precondition(stale.primaryURL?.absoluteString == "octant://hosts/Home/threads/code/review")
+    }
 
     let snapshot = WidgetSnapshotV1(
       version: 1,
@@ -182,7 +205,7 @@ enum WidgetSnapshotTestMain {
       {"version":1,"hosts":[\(try json(firstHost)),\(try json(otherHost))],"arrangement":"activity",
        "updatedAt":"\(firstHost.updatedAt)","staleAt":"\(firstHost.staleAt)","filters":[
          {"id":"all","host":\(try json(filtered))},
-         {"id":"named","name":"Release","host":\(try json(otherHost))}
+         {"id":"other:22222222-2222-4222-8222-222222222222","name":"Release","host":\(try json(otherHost))}
        ],"collections":[\(collection),{"id":"\(namedID)","name":"Launch","hosts":[\(try json(otherHost))]}]}
       """
     let snapshot = try JSONDecoder().decode(WidgetSnapshotV1.self, from: Data(payload.utf8))
@@ -199,6 +222,9 @@ enum WidgetSnapshotTestMain {
     precondition(options.map(\.title) == ["All threads", "Studio Mac · View 1", "Release", "Collection 1", "Launch"])
     precondition(options[2].subtitle == "Work Mac")
     let combined = WidgetActivityView.resolve(collectionID, in: written)
+    precondition(combined.openURL()?.absoluteString ==
+      "octant://threads/view/collection%3A11111111-1111-4111-8111-111111111111")
+    precondition(combined.openURL(firstRow: filtered.rows.first) == combined.openURL())
     precondition(combined.snapshot?.hosts == [filtered, otherMember],
       "An alert must not change collection membership, counts or freshness")
     precondition(combined.snapshot?.updatedAt == otherMember.updatedAt)
@@ -224,8 +250,11 @@ enum WidgetSnapshotTestMain {
       #"{"id":"\#(collectionID)","hosts":[\#(json(filtered)),\#(json(filtered))]}"#, paired: paired
     )
     precondition(orphan.unavailable && ambiguous.unavailable && repeated.unavailable)
+    precondition(orphan.openURL() == nil)
     let all = WidgetActivityView.resolve(WidgetActivityView.allID, in: written)
     precondition(all.snapshot?.orderedRows.first?.row.threadId == "unrelated")
+    precondition(all.openURL()?.absoluteString == "octant://inbox")
+    precondition(all.openURL(firstRow: filtered.rows.first) == filtered.rows.first?.deepLinkURL)
     let saved = WidgetActivityView.resolve(options[1].id, in: written)
     precondition(saved.snapshot?.hosts == [filtered] && saved.snapshot?.arrangement == "activity")
     precondition(saved.snapshot?.staleDeadlines(after: now) == [now.addingTimeInterval(600)])
@@ -234,6 +263,8 @@ enum WidgetSnapshotTestMain {
     precondition(Set(links) == Set(expectedLinks))
     let empty = WidgetActivityView.resolve(options[2].id, in: written)
     precondition(!empty.unavailable && empty.snapshot?.hosts == [otherHost])
+    precondition(empty.openURL()?.absoluteString ==
+      "octant://threads/view/other%3A22222222-2222-4222-8222-222222222222")
     precondition(WidgetActivityView.resolve(saved.id, in: nil).unavailable)
     let noViews = WidgetSnapshotV1(
       hosts: snapshot.hosts, updatedAt: snapshot.updatedAt, staleAt: snapshot.staleAt
@@ -249,13 +280,13 @@ enum WidgetSnapshotTestMain {
 
     precondition(WidgetSnapshotStore.removeHost(firstHost.hostId, inContainer: root, now: now))
     let remaining = WidgetSnapshotStore.load(fromContainer: root)
-    precondition(remaining?.filters?.map(\.id) == ["named"])
+    precondition(remaining?.filters?.map(\.id) == ["other:22222222-2222-4222-8222-222222222222"])
     precondition(WidgetActivityView.resolve(collectionID, in: remaining).unavailable)
     precondition(WidgetActivityView.resolve(namedID, in: remaining).title == "Launch")
     let cache = try String(contentsOf: WidgetSnapshotStore.snapshotURL(inContainer: root), encoding: .utf8)
     precondition(!cache.contains(collectionID), "Removing a member must erase the entire collection")
     let removed = WidgetActivityView.resolve(saved.id, in: remaining)
-    precondition(removed.unavailable && removed.snapshot == nil)
+    precondition(removed.unavailable && removed.snapshot == nil && removed.openURL() == nil)
     precondition(WidgetActivityView.resolve(empty.id, in: remaining).snapshot == empty.snapshot)
 
     precondition(WidgetSnapshotStore.save(snapshot, toContainer: root))

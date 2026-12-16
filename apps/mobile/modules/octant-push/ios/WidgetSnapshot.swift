@@ -182,6 +182,17 @@ struct WidgetActivityView {
 
   var unavailable: Bool { id != Self.allID && snapshot == nil }
 
+  // Only unfiltered, single-target widgets open the leading thread. The
+  // "saved:" namespace belongs to WidgetKit, not the phone's snapshot.
+  func openURL(firstRow: WidgetRowV1? = nil) -> URL? {
+    if id == Self.allID { return firstRow?.deepLinkURL ?? URL(string: "octant://inbox") }
+    guard !unavailable else { return nil }
+    let choice = id.hasPrefix("saved:") ? String(id.dropFirst("saved:".count)) : id
+    let allowed = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.!~*'()")
+    guard let encoded = choice.addingPercentEncoding(withAllowedCharacters: allowed) else { return nil }
+    return URL(string: "octant://threads/view/\(encoded)")
+  }
+
   static func options(in snapshot: WidgetSnapshotV1?) -> [Self] {
     var views = [Self(id: allID, title: "All threads", subtitle: nil, snapshot: snapshot)]
     guard let snapshot else { return views }
@@ -235,7 +246,7 @@ public enum WidgetSnapshotStore {
   public static let staleIntervalSeconds: TimeInterval = 10 * 60
   public static let maxRowsPerHost = 5
 
-  private static let statusPriority: [String: Int] = [
+  static let statusPriority: [String: Int] = [
     "approval-needed": 0,
     "needs-input": 1,
     "failed": 2,

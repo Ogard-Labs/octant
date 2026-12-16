@@ -53,6 +53,24 @@ private fun checkLiveProgress() {
   val invalid = checkNotNull(parser.parseJson(payload.replace(start, stale).replace("\"total\":4", "\"total\":1")))
   check(parser.turnStartMs(invalid, deadline - 1) == null)
   check(parser.formatLines(invalid, deadline - 1) == listOf("Waiting for input"))
+
+  val multi = checkNotNull(parser.parseJson("""
+    {"version":1,"hostId":"Home","computerName":"Home","occurredAt":"$now","staleAt":"$stale",
+     "counts":{"needsYou":2,"failed":0,"working":6,"done":1},"rows":[
+       {"threadId":"build","mode":"code","status":"working","updatedAt":"$now"},
+       {"threadId":"question","mode":"work","status":"needs-input","updatedAt":"$now"},
+       {"threadId":"review","mode":"chat","status":"approval-needed","updatedAt":"$start"}]}
+  """))
+  check(parser.compactSummary(multi, deadline - 1) == "2 waiting · 6 working")
+  check(parser.formatSummaryTitle(multi, deadline - 1, includeComputer = false) == "2 need you · 6 working · 1 done")
+  check(parser.openLink(multi, deadline - 1) == "octant://hosts/Home/threads/chat/review?focus=card")
+  check(parser.formatLines(multi, deadline - 1) == listOf("Waiting for approval", "Waiting for input", "Working"))
+  check(parser.turnStartMs(multi, deadline - 1) == null)
+  check(parser.compactSummary(multi, deadline) == "Out of date")
+  check(parser.openLink(multi, deadline) == "octant://hosts/Home/threads/chat/review")
+  check(parser.openLink(steps, deadline - 1) == "octant://hosts/Home/threads/work/one")
+  check(parser.openLink(status, deadline - 1) == "octant://hosts/Home/threads/work/one?focus=card")
+  check(parser.compactSummary(status, deadline - 1) == null)
 }
 
 private fun checkWidgetSnapshot() {
@@ -106,7 +124,8 @@ private fun checkWidgetSnapshot() {
   // A saved view can contain an unfinished row outside the all-threads limit.
   val outside = host("Laptop", 0, row("Laptop", "outside", "working", 40))
     .replace(stale, "2026-11-28T12:08:00.000Z")
-  val views = """{"id":"first","name":"Builds","host":$outside},{"id":"second","host":${host("Laptop", 0)}}"""
+  val secondId = "Laptop:22222222-2222-4222-8222-222222222222"
+  val views = """{"id":"first","name":"Builds","host":$outside},{"id":"$secondId","host":${host("Laptop", 0)}}"""
   fun withViews(filters: String) = snapshot().dropLast(1) + ""","filters":[$filters]}"""
   val json = withViews(views)
   val filtered = checkNotNull(parser.parseWidgetSnapshot(json))
@@ -115,14 +134,16 @@ private fun checkWidgetSnapshot() {
   check(first.label == "Builds · Laptop")
   check(first.rows.single().deepLink == "octant://hosts/Laptop/threads/code/outside")
   check(first.rows.single().text(deadline - 120_000) == ("Out of date" to "Laptop"))
-  val second = checkNotNull(filtered.view("second"))
+  val second = checkNotNull(filtered.view(secondId))
   check(second.label == "Laptop · View 2" && second.rows.isEmpty())
+  check(second.deepLink == "octant://threads/view/Laptop%3A22222222-2222-4222-8222-222222222222")
   check(filtered.view(null)?.rows == parsed.rows)
+  check(filtered.view(null)?.deepLink == "octant://inbox")
   check(filtered.view("deleted") == null && parsed.view("first") == null)
   check(parser.parseWidgetSnapshot(json, setOf("Laptop")) == removed)
   check(parser.parseWidgetSnapshot(json, removedThrough = mapOf("Laptop" to deadline)) == removed)
-  check(parser.parseWidgetSnapshot(json.replace("outside", "/bad"))?.filters?.single()?.id == "second")
-  check(parser.parseWidgetSnapshot(json.replace("second", "first")) == null)
+  check(parser.parseWidgetSnapshot(json.replace("outside", "/bad"))?.filters?.single()?.id == secondId)
+  check(parser.parseWidgetSnapshot(json.replace(secondId, "first")) == null)
 
   val collectionId = "collection:11111111-1111-4111-8111-111111111111"
   val namedId = "collection:22222222-2222-4222-8222-222222222222"
@@ -136,6 +157,7 @@ private fun checkWidgetSnapshot() {
   val collectionSnapshot = checkNotNull(parser.parseWidgetSnapshot(combined))
   val view = checkNotNull(collectionSnapshot.view(collectionId))
   check(view.label == "Collection 1" && view.updatedAt == earlier)
+  check(view.deepLink == "octant://threads/view/collection%3A11111111-1111-4111-8111-111111111111")
   check(view.rows.map { it.row.threadId } == listOf("question", "failure", "recent", "outside"))
   check(view.rows.last().deepLink == "octant://hosts/Laptop/threads/code/outside")
   check(collectionSnapshot.nextRedrawMs(deadline - 180_000) == deadline - 120_000)

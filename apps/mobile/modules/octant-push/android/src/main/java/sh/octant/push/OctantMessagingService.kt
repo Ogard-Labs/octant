@@ -89,14 +89,15 @@ class OctantMessagingService : FirebaseMessagingService() {
         )
       }
       val nowMs = System.currentTimeMillis()
-      val title = LiveStatusNotificationParser.formatSummaryTitle(status, nowMs)
+      val compact = LiveStatusNotificationParser.compactSummary(status, nowMs)
+      val title = LiveStatusNotificationParser.formatSummaryTitle(status, nowMs, includeComputer = compact == null)
       val lines = LiveStatusNotificationParser.formatLines(status, nowMs)
       val primaryText = lines.firstOrNull() ?: "No active threads"
       val current = LiveStatusNotificationParser.currentRow(status, nowMs)
       val start = LiveStatusNotificationParser.turnStartMs(status, nowMs)
 
       val open =
-        Intent(Intent.ACTION_VIEW, Uri.parse(status.deepLink))
+        Intent(Intent.ACTION_VIEW, Uri.parse(LiveStatusNotificationParser.openLink(status, nowMs)))
           .setPackage(context.packageName)
           .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
       val pendingOpen =
@@ -111,15 +112,18 @@ class OctantMessagingService : FirebaseMessagingService() {
       val builder =
         NotificationCompat.Builder(context, LIVE_STATUS_CHANNEL_ID)
           .setSmallIcon(context.applicationInfo.icon)
-          .setContentTitle(title)
+          .setContentTitle(compact ?: title)
           .setContentText(primaryText)
-          .setStyle(NotificationCompat.BigTextStyle().bigText(lines.joinToString("\n")))
+          .setStyle(
+            NotificationCompat.BigTextStyle().setBigContentTitle(title).bigText(lines.joinToString("\n"))
+          )
           .setShowWhen(start != null)
           .setAllowSystemGeneratedContextualActions(false)
           .setOngoing(true)
           .setOnlyAlertOnce(silent)
           .setSilent(silent)
           .setContentIntent(pendingOpen)
+      if (compact != null) builder.setSubText(status.computerName)
       if (start != null) builder.setWhen(start).setUsesChronometer(true)
       current?.turnProgress?.let { progress ->
         progress.total?.let { total -> builder.setProgress(total, progress.completed, false) }
@@ -137,6 +141,11 @@ class OctantMessagingService : FirebaseMessagingService() {
             val requestPromoted =
               builder.javaClass.getMethod("setRequestPromotedOngoing", Boolean::class.javaPrimitiveType)
             requestPromoted.invoke(builder, true)
+            if (compact != null) {
+              val counts = status.counts
+              val chip = if (counts.needsYou > 0) "${counts.needsYou} wait" else "${counts.working} live"
+              builder.javaClass.getMethod("setShortCriticalText", String::class.java).invoke(builder, chip)
+            }
           }
         } catch (_: Throwable) {
           // Graceful fallback to an ordinary ongoing notification.
