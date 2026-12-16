@@ -807,6 +807,11 @@ import { answerPendingRequest, type ChildPendingRequest } from "./pendingRequest
 import { SidebarPendingRequestsProvider } from "./projects/sidebarPendingRequests";
 import { usePendingRequests } from "./palette/usePendingRequests";
 import { usePendingRequests as usePendingRequestRead } from "./pendingRequests/usePendingRequests";
+import { createWorkflowRunsAccess } from "./automation/workflows/createWorkflowRunsAccess";
+import {
+  WorkflowRunsContext,
+  type WorkflowRunTarget,
+} from "./automation/workflows/workflowRunsAccess";
 import { useCommandExtensions } from "./palette/useCommandSkills";
 import { HostNetworkNameContext, HostPlatformContext } from "./platform";
 import { CodeDebugWindowProvider } from "./debug/CodeDebugWindowProvider";
@@ -1685,10 +1690,15 @@ function LaunchedShell(
   const [workBoardRequested, setWorkBoardOpen] = useState(false);
   const [automationCenterOpen, setAutomationCenterOpen] = useState(false);
   const [automationCenterFocusId, setAutomationCenterFocusId] = useState<string>();
+  const [workflowRunFocus, setWorkflowRunFocus] = useState<WorkflowRunTarget>();
   // The focus is a one-shot request; keeping it past closing would reselect
-  // the routine the next time the center opens from the sidebar.
+  // the routine, or reopen the workflow run, the next time the center opens
+  // from the sidebar.
   useEffect(() => {
-    if (!automationCenterOpen) setAutomationCenterFocusId(undefined);
+    if (!automationCenterOpen) {
+      setAutomationCenterFocusId(undefined);
+      setWorkflowRunFocus(undefined);
+    }
   }, [automationCenterOpen]);
   const [agentsCenterOpen, setAgentsCenterOpen] = useState(false);
   const [archiveOpen, setArchiveOpen] = useState(false);
@@ -2605,6 +2615,7 @@ function LaunchedShell(
     workThreadClient,
     workTurnClient,
     finishedReceiptClient,
+    scriptedWorkflowClient,
     threadReadPositionClient,
   } = launchedClients;
   const machineChanges = useMachineChangeFeed(machineChangeClient);
@@ -2887,18 +2898,47 @@ function LaunchedShell(
       pendingRequests.refresh();
     });
   };
+  // Needs you rows and a step's thread reach a workflow run through this one
+  // access. It holds no state of its own, so a ref keeps it from changing when
+  // the shell re-renders.
+  const openWorkflowRunRef = useRef<(target: WorkflowRunTarget) => void>(() => undefined);
+  const workflowRunsAccess = useMemo(
+    () =>
+      createWorkflowRunsAccess(scriptedWorkflowClient, (target) =>
+        openWorkflowRunRef.current(target),
+      ),
+    [scriptedWorkflowClient],
+  );
+  const answerNeedsYouWorkflowQuestion = (
+    question: Parameters<typeof workflowRunsAccess.answerQuestion>[0],
+    choice: string,
+  ): void => {
+    void workflowRunsAccess
+      .answerQuestion(question, { choice, commandId: crypto.randomUUID() })
+      .then((result) => {
+        if (result.status === "refused") {
+          setWindowNotice(couldNotDo(result.message ?? result.reason));
+        } else if (result.status === "not-delivered") {
+          setWindowNotice(couldNotDo("The answer did not reach this computer's host."));
+        }
+        pendingRequests.refresh();
+      });
+  };
   const needsYouHandlersRef = useRef({
     onOpenThread: openCommandThread,
     onAnswerApproval: answerNeedsYouApproval,
     onAnswerDecision: answerNeedsYouDecision,
     onOpenSubagentRequest: openSubagentRequest,
+    onAnswerWorkflowQuestion: answerNeedsYouWorkflowQuestion,
   });
   needsYouHandlersRef.current = {
     onOpenThread: openCommandThread,
     onAnswerApproval: answerNeedsYouApproval,
     onAnswerDecision: answerNeedsYouDecision,
     onOpenSubagentRequest: openSubagentRequest,
+    onAnswerWorkflowQuestion: answerNeedsYouWorkflowQuestion,
   };
+  openWorkflowRunRef.current = openWorkflowRun;
   const needsYouSource = useMemo(
     () =>
       pendingRequestClient === undefined
@@ -2918,8 +2958,20 @@ function LaunchedShell(
             ) => needsYouHandlersRef.current.onAnswerDecision(request, option),
             onOpenSubagentRequest: (request: Parameters<typeof openSubagentRequest>[0]) =>
               needsYouHandlersRef.current.onOpenSubagentRequest(request),
+            workflowQuestions: pendingRequests.workflowQuestions,
+            onOpenWorkflowRun: (target: WorkflowRunTarget) => workflowRunsAccess.openRun(target),
+            onAnswerWorkflowQuestion: (
+              question: Parameters<typeof answerNeedsYouWorkflowQuestion>[0],
+              choice: string,
+            ) => needsYouHandlersRef.current.onAnswerWorkflowQuestion(question, choice),
           },
-    [pendingRequestClient, pendingRequests.refresh, pendingRequests.requests],
+    [
+      pendingRequestClient,
+      pendingRequests.refresh,
+      pendingRequests.requests,
+      pendingRequests.workflowQuestions,
+      workflowRunsAccess,
+    ],
   );
   const [updateReadyNotice, dismissUpdateReadyNotice] = useAppUpdateReadyNotice(
     props.hostBridge?.subscribeAppUpdateState,
@@ -4047,6 +4099,50 @@ function LaunchedShell(
   });
   threadFoldersRef.current = threadFoldersController;
   const subagentWaitRead = windowPendingRequestRead.read;
+  // Threads with a request waiting for the person, as `mode:threadId` keys, so
+  // the Workflows page can tell a step's own turn waiting for the person.
+  const workflowThreadsAwaitingPerson = useMemo(
+    () =>
+      new Set(
+        subagentWaitRead.status === "ready"
+          ? subagentWaitRead.requests.map(
+              (request) => `${request.mode}:${String(request.threadId)}`,
+            )
+          : [],
+      ),
+    [subagentWaitRead],
+  );
+  const workflowSettings = presentedShellSettings ?? controller.settings;
+  const automationWorkflows = useMemo(
+    () =>
+      workflowSettings === undefined
+        ? undefined
+        : {
+            client: scriptedWorkflowClient,
+            settings: {
+              workflowsEnabled: workflowSettings.workflowsEnabled,
+              workflowAgentTurnsPerRunLimit: workflowSettings.workflowAgentTurnsPerRunLimit,
+            },
+            platform: hostPlatform,
+            threadsAwaitingPerson: workflowThreadsAwaitingPerson,
+            ...(workflowRunFocus === undefined ? {} : { focusRun: workflowRunFocus }),
+            onOpenSettings: (target: "workflows-switch" | "workflow-limits") => {
+              void controller.openSettings(
+                target === "workflows-switch"
+                  ? { section: "host", setting: "workflows" }
+                  : { section: "limits", setting: "workflow-steps-per-run" },
+              );
+            },
+          },
+    [
+      controller.openSettings,
+      hostPlatform,
+      scriptedWorkflowClient,
+      workflowRunFocus,
+      workflowSettings,
+      workflowThreadsAwaitingPerson,
+    ],
+  );
   // A Review request pressed before this window's thread list held the parent
   // waits here for one re-read: it opens once the parent is listed, and says so
   // when the re-read still does not list it.
@@ -10014,6 +10110,12 @@ function LaunchedShell(
     setAutomationCenterOpen(true);
   }
 
+  function openWorkflowRun(target: WorkflowRunTarget) {
+    closeWorkspaceReaders();
+    setWorkflowRunFocus(target);
+    setAutomationCenterOpen(true);
+  }
+
   // What Navigator shows before it is asked, in the popover and in Zen: the
   // work waiting and running on every computer the window reaches. Opening a
   // row or the whole overview leaves the surface that showed it; on Zen's desk
@@ -12373,6 +12475,7 @@ function LaunchedShell(
                           {...(automationCenterFocusId === undefined
                             ? {}
                             : { automationCenterFocusId })}
+                          {...(automationWorkflows === undefined ? {} : { automationWorkflows })}
                           {...(automationCatalogSource === undefined
                             ? {}
                             : { automationCatalogSource })}
@@ -13548,203 +13651,210 @@ function LaunchedShell(
                                           }
                                         />
                                       )}
-                                      <NeedsYouProvider source={needsYouSource}>
-                                        {/* Held here rather than with any Code pane: a thread's controller has to
+                                      <WorkflowRunsContext.Provider value={workflowRunsAccess}>
+                                        <NeedsYouProvider source={needsYouSource}>
+                                          {/* Held here rather than with any Code pane: a thread's controller has to
         outlive the surfaces reading it, so closing a diff tab never tears down
         the turn that thread is running. */}
-                                        <CodeThreadControllerSlots
-                                          client={codeClient}
-                                          navigationBootstrap={codeController.bootstrap}
-                                          readCursorStore={codeReadCursorStore}
-                                          registry={codeThreadControllers}
-                                          threadIds={openCodeThreadIds}
-                                        />
-                                        <TrackerReferenceProvider ports={trackerReferencePorts}>
-                                          <SidebarThreadDragContext.Provider
-                                            value={sidebarThreadDrag}
-                                          >
-                                            <SidebarThreadTabsContext.Provider
-                                              value={sidebarThreadTabs}
+                                          <CodeThreadControllerSlots
+                                            client={codeClient}
+                                            navigationBootstrap={codeController.bootstrap}
+                                            readCursorStore={codeReadCursorStore}
+                                            registry={codeThreadControllers}
+                                            threadIds={openCodeThreadIds}
+                                          />
+                                          <TrackerReferenceProvider ports={trackerReferencePorts}>
+                                            <SidebarThreadDragContext.Provider
+                                              value={sidebarThreadDrag}
                                             >
-                                              <ProjectIconProvider
-                                                serverUrl={props.launch.serverUrl}
-                                                windowCapability={props.projectWindowCapability}
+                                              <SidebarThreadTabsContext.Provider
+                                                value={sidebarThreadTabs}
                                               >
-                                                <ProjectIconPrefetch projectIds={projectIconIds} />
-                                                <StableProjectThreadsProvider
-                                                  value={projectThreadsAccess}
+                                                <ProjectIconProvider
+                                                  serverUrl={props.launch.serverUrl}
+                                                  windowCapability={props.projectWindowCapability}
                                                 >
-                                                  <ThreadReferencesContext.Provider
-                                                    value={threadReferences}
+                                                  <ProjectIconPrefetch
+                                                    projectIds={projectIconIds}
+                                                  />
+                                                  <StableProjectThreadsProvider
+                                                    value={projectThreadsAccess}
                                                   >
-                                                    <NewTaskDraftsContext.Provider
-                                                      value={newTaskDrafts}
+                                                    <ThreadReferencesContext.Provider
+                                                      value={threadReferences}
                                                     >
-                                                      <StreamRepliesContext.Provider
-                                                        value={
-                                                          controller.settings?.streamReplies !==
-                                                          false
-                                                        }
+                                                      <NewTaskDraftsContext.Provider
+                                                        value={newTaskDrafts}
                                                       >
-                                                        <NextMessageSuggestionsContext.Provider
+                                                        <StreamRepliesContext.Provider
                                                           value={
-                                                            controller.settings
-                                                              ?.nextMessageSuggestions
+                                                            controller.settings?.streamReplies !==
+                                                            false
                                                           }
                                                         >
-                                                          <ReplyDetailSourceContext.Provider
-                                                            value={replyDetailSource}
+                                                          <NextMessageSuggestionsContext.Provider
+                                                            value={
+                                                              controller.settings
+                                                                ?.nextMessageSuggestions
+                                                            }
                                                           >
-                                                            <ReplyDetailContext.Provider
-                                                              value={
-                                                                replyDetailSource.reading
-                                                                  .defaultLevel
-                                                              }
+                                                            <ReplyDetailSourceContext.Provider
+                                                              value={replyDetailSource}
                                                             >
-                                                              {/* The floor for every rendered link: panes that can host a
+                                                              <ReplyDetailContext.Provider
+                                                                value={
+                                                                  replyDetailSource.reading
+                                                                    .defaultLevel
+                                                                }
+                                                              >
+                                                                {/* The floor for every rendered link: panes that can host a
                     Browser layer their in-app open over this, and surfaces that
                     never can — dock tools, dialogs, Chat — still get the
                     external open and copy rather than a dead anchor. */}
-                                                              <MarkdownLinkActionsContext.Provider
-                                                                value={rootLinkActions}
-                                                              >
-                                                                <PullRequestActionsContext.Provider
-                                                                  value={pullRequestActions}
+                                                                <MarkdownLinkActionsContext.Provider
+                                                                  value={rootLinkActions}
                                                                 >
-                                                                  <PullRequestCatalogContext.Provider
-                                                                    value={pullRequestCatalog}
+                                                                  <PullRequestActionsContext.Provider
+                                                                    value={pullRequestActions}
                                                                   >
-                                                                    <WorkKindChoiceContext.Provider
-                                                                      value={workKindChoice}
+                                                                    <PullRequestCatalogContext.Provider
+                                                                      value={pullRequestCatalog}
                                                                     >
-                                                                      <ModelToolVerificationContext.Provider
-                                                                        value={
-                                                                          providerController.verifyModelTools
-                                                                        }
+                                                                      <WorkKindChoiceContext.Provider
+                                                                        value={workKindChoice}
                                                                       >
-                                                                        <HostFederationStackContext.Provider
-                                                                          value={federation}
+                                                                        <ModelToolVerificationContext.Provider
+                                                                          value={
+                                                                            providerController.verifyModelTools
+                                                                          }
                                                                         >
-                                                                          <PlanUsageProvider
-                                                                            client={
-                                                                              launchedClients.providerUsageLimitsClient
-                                                                            }
-                                                                            instances={
-                                                                              providerController.instances
-                                                                            }
-                                                                            order={
-                                                                              providerController
-                                                                                .defaults
-                                                                                .providerOrder
-                                                                            }
+                                                                          <HostFederationStackContext.Provider
+                                                                            value={federation}
                                                                           >
-                                                                            <HostPlatformContext.Provider
-                                                                              value={hostPlatform}
+                                                                            <PlanUsageProvider
+                                                                              client={
+                                                                                launchedClients.providerUsageLimitsClient
+                                                                              }
+                                                                              instances={
+                                                                                providerController.instances
+                                                                              }
+                                                                              order={
+                                                                                providerController
+                                                                                  .defaults
+                                                                                  .providerOrder
+                                                                              }
                                                                             >
-                                                                              <HostNetworkNameContext.Provider
-                                                                                value={
-                                                                                  hostNetworkName
-                                                                                }
+                                                                              <HostPlatformContext.Provider
+                                                                                value={hostPlatform}
                                                                               >
-                                                                                <ServerCodeProjectsContext.Provider
+                                                                                <HostNetworkNameContext.Provider
                                                                                   value={
-                                                                                    serverCodeProjects
+                                                                                    hostNetworkName
                                                                                   }
                                                                                 >
-                                                                                  <CodeDebugWindowProvider
-                                                                                    origin={
-                                                                                      new URL(
-                                                                                        props.launch
-                                                                                          .serverUrl,
-                                                                                      ).origin
+                                                                                  <ServerCodeProjectsContext.Provider
+                                                                                    value={
+                                                                                      serverCodeProjects
                                                                                     }
-                                                                                    windowId={String(
-                                                                                      props.launch
-                                                                                        .windowId,
-                                                                                    )}
                                                                                   >
-                                                                                    <QuestionnaireDraftsProvider
-                                                                                      serverUrl={
-                                                                                        props.launch
-                                                                                          .serverUrl
+                                                                                    <CodeDebugWindowProvider
+                                                                                      origin={
+                                                                                        new URL(
+                                                                                          props
+                                                                                            .launch
+                                                                                            .serverUrl,
+                                                                                        ).origin
                                                                                       }
-                                                                                      windowId={
+                                                                                      windowId={String(
                                                                                         props.launch
-                                                                                          .windowId
-                                                                                      }
+                                                                                          .windowId,
+                                                                                      )}
                                                                                     >
-                                                                                      <PaneDockToolsContext.Provider
-                                                                                        value={
-                                                                                          paneDockTools
+                                                                                      <QuestionnaireDraftsProvider
+                                                                                        serverUrl={
+                                                                                          props
+                                                                                            .launch
+                                                                                            .serverUrl
+                                                                                        }
+                                                                                        windowId={
+                                                                                          props
+                                                                                            .launch
+                                                                                            .windowId
                                                                                         }
                                                                                       >
-                                                                                        <BenchmarkAdviceContext.Provider
+                                                                                        <PaneDockToolsContext.Provider
                                                                                           value={
-                                                                                            benchmarkAdviceValue
+                                                                                            paneDockTools
                                                                                           }
                                                                                         >
-                                                                                          <TerminalShellContext.Provider
+                                                                                          <BenchmarkAdviceContext.Provider
                                                                                             value={
-                                                                                              terminalShell
+                                                                                              benchmarkAdviceValue
                                                                                             }
                                                                                           >
-                                                                                            <CodeTurnAttributionRevealContext.Provider
+                                                                                            <TerminalShellContext.Provider
                                                                                               value={
-                                                                                                codeTurnAttributionReveal
+                                                                                                terminalShell
                                                                                               }
                                                                                             >
-                                                                                              <TerminalOpenerInputsContext
+                                                                                              <CodeTurnAttributionRevealContext.Provider
                                                                                                 value={
-                                                                                                  terminalOpeners
+                                                                                                  codeTurnAttributionReveal
                                                                                                 }
                                                                                               >
-                                                                                                <ThreadPlacementContext.Provider
+                                                                                                <TerminalOpenerInputsContext
                                                                                                   value={
-                                                                                                    placement
+                                                                                                    terminalOpeners
                                                                                                   }
                                                                                                 >
-                                                                                                  <PrepareShutdownContext.Provider
+                                                                                                  <ThreadPlacementContext.Provider
                                                                                                     value={
-                                                                                                      prepareShutdown
+                                                                                                      placement
                                                                                                     }
                                                                                                   >
-                                                                                                    {
-                                                                                                      shell
-                                                                                                    }
-                                                                                                  </PrepareShutdownContext.Provider>
-                                                                                                </ThreadPlacementContext.Provider>
-                                                                                              </TerminalOpenerInputsContext>
-                                                                                            </CodeTurnAttributionRevealContext.Provider>
-                                                                                            {
-                                                                                              rootNotices
-                                                                                            }
-                                                                                          </TerminalShellContext.Provider>
-                                                                                        </BenchmarkAdviceContext.Provider>
-                                                                                      </PaneDockToolsContext.Provider>
-                                                                                    </QuestionnaireDraftsProvider>
-                                                                                  </CodeDebugWindowProvider>
-                                                                                </ServerCodeProjectsContext.Provider>
-                                                                              </HostNetworkNameContext.Provider>
-                                                                            </HostPlatformContext.Provider>
-                                                                          </PlanUsageProvider>
-                                                                        </HostFederationStackContext.Provider>
-                                                                      </ModelToolVerificationContext.Provider>
-                                                                    </WorkKindChoiceContext.Provider>
-                                                                  </PullRequestCatalogContext.Provider>
-                                                                </PullRequestActionsContext.Provider>
-                                                              </MarkdownLinkActionsContext.Provider>
-                                                            </ReplyDetailContext.Provider>
-                                                          </ReplyDetailSourceContext.Provider>
-                                                        </NextMessageSuggestionsContext.Provider>
-                                                      </StreamRepliesContext.Provider>
-                                                    </NewTaskDraftsContext.Provider>
-                                                  </ThreadReferencesContext.Provider>
-                                                </StableProjectThreadsProvider>
-                                              </ProjectIconProvider>
-                                            </SidebarThreadTabsContext.Provider>
-                                          </SidebarThreadDragContext.Provider>
-                                        </TrackerReferenceProvider>
-                                      </NeedsYouProvider>
+                                                                                                    <PrepareShutdownContext.Provider
+                                                                                                      value={
+                                                                                                        prepareShutdown
+                                                                                                      }
+                                                                                                    >
+                                                                                                      {
+                                                                                                        shell
+                                                                                                      }
+                                                                                                    </PrepareShutdownContext.Provider>
+                                                                                                  </ThreadPlacementContext.Provider>
+                                                                                                </TerminalOpenerInputsContext>
+                                                                                              </CodeTurnAttributionRevealContext.Provider>
+                                                                                              {
+                                                                                                rootNotices
+                                                                                              }
+                                                                                            </TerminalShellContext.Provider>
+                                                                                          </BenchmarkAdviceContext.Provider>
+                                                                                        </PaneDockToolsContext.Provider>
+                                                                                      </QuestionnaireDraftsProvider>
+                                                                                    </CodeDebugWindowProvider>
+                                                                                  </ServerCodeProjectsContext.Provider>
+                                                                                </HostNetworkNameContext.Provider>
+                                                                              </HostPlatformContext.Provider>
+                                                                            </PlanUsageProvider>
+                                                                          </HostFederationStackContext.Provider>
+                                                                        </ModelToolVerificationContext.Provider>
+                                                                      </WorkKindChoiceContext.Provider>
+                                                                    </PullRequestCatalogContext.Provider>
+                                                                  </PullRequestActionsContext.Provider>
+                                                                </MarkdownLinkActionsContext.Provider>
+                                                              </ReplyDetailContext.Provider>
+                                                            </ReplyDetailSourceContext.Provider>
+                                                          </NextMessageSuggestionsContext.Provider>
+                                                        </StreamRepliesContext.Provider>
+                                                      </NewTaskDraftsContext.Provider>
+                                                    </ThreadReferencesContext.Provider>
+                                                  </StableProjectThreadsProvider>
+                                                </ProjectIconProvider>
+                                              </SidebarThreadTabsContext.Provider>
+                                            </SidebarThreadDragContext.Provider>
+                                          </TrackerReferenceProvider>
+                                        </NeedsYouProvider>
+                                      </WorkflowRunsContext.Provider>
                                     </OctantCommandProvider>
                                   </TodoListHostSettingsContext.Provider>
                                 </SpeechCapabilityProvider>

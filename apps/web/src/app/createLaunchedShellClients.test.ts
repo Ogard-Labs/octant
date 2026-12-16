@@ -78,3 +78,25 @@ describe("the launched window's automation client", () => {
     );
   });
 });
+
+describe("the launched window's workflow client", () => {
+  it("loads the workflow client only on its first call", async () => {
+    const fetch = vi.fn(
+      async (_input: RequestInfo | URL, _init?: RequestInit) =>
+        new Response(JSON.stringify({ status: "page", items: [] }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
+    );
+    const { scriptedWorkflowClient } = launched(fetch);
+    expect(fetch).not.toHaveBeenCalled();
+
+    const answer = await scriptedWorkflowClient.runs({
+      projectId: "1c7a4b63-6e1f-4d9f-8e6f-2a3b4c5d6e7f",
+    });
+    expect(answer).toMatchObject({ status: "page" });
+    const [url, init] = fetch.mock.calls[0]!;
+    expect(new URL(String(url)).pathname).toBe("/api/workflows/runs");
+    expect(new Headers(init?.headers).get("x-octant-window-capability")).toBe("window-capability");
+  });
+});

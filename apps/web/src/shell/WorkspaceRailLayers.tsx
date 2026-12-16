@@ -1,4 +1,5 @@
 import { OctantEmpty } from "../ui/base/OctantEmpty";
+import type { AutomationCenterProps } from "../automation/AutomationCenter";
 import type { AutomationClient } from "@octant/client-runtime";
 import type { IntegrationClient } from "@octant/client-runtime/integration-client";
 import type { AgentRunClient } from "@octant/client-runtime/agent-run-client";
@@ -177,6 +178,7 @@ export interface WorkspaceRailLayersProps {
   readonly notificationClient: AutomationNotificationClient;
   readonly onCloseAutomationCenter: () => void;
   readonly automationCenterFocusId?: string;
+  readonly automationWorkflows?: AutomationCenterProps["workflows"];
   readonly onOpenAutomationThread: (
     target: AutomationThreadTarget & { readonly title: string },
   ) => void;
@@ -478,6 +480,9 @@ export function WorkspaceRailLayers(props: WorkspaceRailLayersProps) {
                 ? {}
                 : { focusAutomationId: props.automationCenterFocusId })}
               onOpenThread={props.onOpenAutomationThread}
+              {...(props.automationWorkflows === undefined
+                ? {}
+                : { workflows: props.automationWorkflows })}
             />
           </LazyRailSurface>
         </div>

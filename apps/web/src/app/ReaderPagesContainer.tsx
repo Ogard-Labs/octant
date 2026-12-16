@@ -1,4 +1,5 @@
 import type { OctantMode } from "@octant/contracts/modes";
+import type { AutomationCenterProps } from "../automation/AutomationCenter";
 import type { ProjectId } from "@octant/contracts/projects";
 import { decodeChatThreadId } from "@octant/contracts/chat";
 import { decodeCodeThreadId, type CodeThread } from "@octant/contracts/code";
@@ -154,6 +155,8 @@ export interface ReaderPagesContainerProps {
   readonly artifactLibraryOpen: boolean;
   readonly automationCenterVisible: boolean;
   readonly automationCenterFocusId?: string;
+  /** The Workflows page's inputs; absent until the settings have loaded. */
+  readonly automationWorkflows?: AutomationCenterProps["workflows"];
   /** Only populated while the Automation center is open. */
   readonly automationCatalogSource?: AutomationCatalogSource;
   readonly availabilityByProject: ProjectController["availabilityByProject"];
@@ -256,6 +259,7 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
     artifactLibraryOpen,
     automationCenterVisible,
     automationCenterFocusId,
+    automationWorkflows,
     automationCatalogSource,
     availabilityByProject,
     boundCodeProjectId,
@@ -1122,6 +1126,7 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
         windowCapability={windowCapability}
         automationCenterVisible={automationCenterVisible}
         {...(automationCenterFocusId === undefined ? {} : { automationCenterFocusId })}
+        {...(automationWorkflows === undefined ? {} : { automationWorkflows })}
         {...(automationEditorCatalog === undefined ? {} : { automationEditorCatalog })}
         automationClient={automationClient}
         environmentNames={environmentNames}
