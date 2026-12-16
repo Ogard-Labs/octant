@@ -9932,7 +9932,8 @@ function LaunchedShell(
     }
     void afterDraftKept(resetNewTaskDraft(mode, undefined, "keep", takeIn), () => {
       closeWorkspaceReaders();
-      setDraftStartFrom(undefined);
+      if (takeIn) aimDraftAtThisComputer();
+      else setDraftStartFrom(undefined);
       setDraftError(undefined);
       setDraftPendingMessage(undefined);
       setDraftProjectSelection(({ [mode]: _previous, ...rest }) => rest);
@@ -9957,6 +9958,20 @@ function LaunchedShell(
         : projectController.allProjects.find(
             (candidate) => String(candidate.id) === projectId && !isScratchProject(candidate),
           );
+    if (project?.lifecycle === "archived") {
+      // Selected context needs its original Project. Refuse before putting
+      // away the open draft, and never strip the selection to move its text.
+      if (entry.draft.context.length > 0) {
+        setWindowNotice({
+          title: "This draft needs its original project",
+          detail: `Restore the archived project “${project.name}” to open this draft with its selections.`,
+          tone: "warning",
+        });
+        return;
+      }
+      openNewThreadIn(mode, undefined, { takeIn: entry });
+      return;
+    }
     openNewThreadIn(mode, project?.id, { takeIn: entry });
   }
 

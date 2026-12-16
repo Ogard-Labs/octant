@@ -989,6 +989,7 @@ html[data-octant-increased-contrast="true"] .code-editor-pane__warning {
 /* Keep errors and both actions in reach even with a long Project list. */
 .project-dialog.code-project-views__editor {
   --octant-dialog-height: 640px;
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   overflow-wrap: anywhere;
@@ -1000,8 +1001,41 @@ html[data-octant-increased-contrast="true"] .code-editor-pane__warning {
   min-height: 0;
 }
 
+.code-project-views__editor .project-dialog__actions {
+  flex-wrap: wrap;
+  flex-shrink: 0;
+}
+
+/* Reserve room for the fields even when a validation message takes several
+   lines. The dialog still names the full action and its object. */
+@container (width < 12rem) {
+  .code-project-views__editor .project-dialog__header span {
+    display: none;
+  }
+
+  .code-project-views__editor .project-dialog__header h1 {
+    font-size: var(--oct-text-sm);
+  }
+}
+
+/* The heading already identifies the view. Keep the verb and Cancel together
+   at large text sizes, without spending a second row of the Project list. */
+@container (width < 15rem) {
+  .code-project-views__action-detail {
+    display: none;
+  }
+}
+
+.code-project-views__editor .project-dialog__actions button {
+  max-width: 100%;
+  min-height: round(2rem, 2px);
+  height: auto;
+  white-space: normal;
+}
+
 .code-project-views__fields {
   display: grid;
+  min-height: 2lh;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--oct-space-2);
   overflow: auto;

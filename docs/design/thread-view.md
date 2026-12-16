@@ -1624,8 +1624,8 @@ the first available draft. Up and Down move between available drafts, skipping
 Remove, and Up from the first returns to search. Tab reaches Remove. Escape
 cancels an open removal confirmation first. Anywhere in Saved drafts, including
 on Remove, Escape clears a query and focuses search. Changing or clearing
-the query shows the top of the resulting list. With no query, Escape closes
-the dialog. A new task waits to move an oversized
+the query shows the top of the resulting list. With no query or no saved
+drafts left, Escape closes the dialog. A new task waits to move an oversized
 attachment until it fits the composer.
 
 On New thread the stash's save is **Save draft**, a button beside Send as well

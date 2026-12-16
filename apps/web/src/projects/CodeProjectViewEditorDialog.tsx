@@ -85,6 +85,8 @@ export default function CodeProjectViewEditorDialog(props: {
     () => new Set(props.view?.projectIds ?? []),
   );
   const deleting = props.mode === "delete";
+  const action = deleting ? "Delete" : props.mode === "create" ? "Create" : "Save";
+  const object = deleting ? "shared view" : "project view";
   const title = deleting
     ? "Delete shared view?"
     : props.mode === "create"
@@ -355,7 +357,15 @@ export default function CodeProjectViewEditorDialog(props: {
             >
               <legend>Projects</legend>
               {props.projects.map((project) => (
-                <label className="code-project-views__choice" key={project.id}>
+                <label
+                  className="code-project-views__choice"
+                  key={project.id}
+                  onFocus={(event) => {
+                    // Tab exposes the checkbox, but its name may wrap below the fold.
+                    if (event.target.matches(":focus-visible"))
+                      event.currentTarget.scrollIntoView?.({ block: "nearest" });
+                  }}
+                >
                   <OctantCheckbox
                     checked={selected.has(String(project.id))}
                     disabled={pending}
@@ -388,19 +398,23 @@ export default function CodeProjectViewEditorDialog(props: {
           </OctantButton>
           <OctantButton
             ref={submitRef}
+            aria-label={pending ? undefined : `${action} ${object}`}
             variant={deleting ? "destructive" : "default"}
             disabled={pending || !!problem || (!deleting && invalid)}
             type="submit"
           >
-            {pending
-              ? deleting
-                ? "Deleting…"
-                : "Saving…"
-              : deleting
-                ? "Delete shared view"
-                : props.mode === "create"
-                  ? "Create project view"
-                  : "Save project view"}
+            {pending ? (
+              deleting ? (
+                "Deleting…"
+              ) : (
+                "Saving…"
+              )
+            ) : (
+              <span>
+                {action}
+                <span className="code-project-views__action-detail"> {object}</span>
+              </span>
+            )}
           </OctantButton>
         </div>
       </form>

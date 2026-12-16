@@ -246,7 +246,11 @@ nothing rather than start them.
 the list. The open draft comes first, marked **Editing**, followed by saved
 drafts, newest first. Each row shows the first words, Project when known,
 attachment count when present and age for a saved draft. One click reopens
-the draft in its Project, including immediately after **Save draft**. Restoring
+the draft in its Project, including immediately after **Save draft**. If that
+Project is archived, open a compatible draft on this computer in the same
+mode with no Project selected. If the draft has selections tied to the
+archived Project, explain how to restore the Project and leave both the
+saved draft and any open edits in place. Restoring
 replaces the empty recovery record and removes the saved entry in one move.
 If the composer recovers other edits first, keep them open and leave the
 chosen draft in the list. Sending or discarding a draft clears its recovery

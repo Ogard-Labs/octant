@@ -4,6 +4,7 @@ import { ChatClientFailure } from "@octant/client-runtime/chat-client";
 import { ProjectClientFailure, type ProjectClient } from "@octant/client-runtime/project-client";
 import { applyWorkspaceOperation } from "@octant/domain";
 import {
+  decodeMentionableThreadId,
   decodeWorkThread,
   decodeWorkThreadId,
   type AggregateVersion,
@@ -27,14 +28,18 @@ import {
   chatShellBootstrap,
   chats,
   client,
+  codeDraftShellBootstrap,
+  codeThreadId,
   codes,
   contextClient,
   credentialHostOperations,
   hostClient,
+  otherProjectId,
   projectBootstrap,
   projectId,
   projectWindowCapability,
   projects,
+  projectsWithArchivedCodeProject,
   providers,
   providersWithToolModel,
   windowId,
@@ -770,7 +775,11 @@ describe("New thread's drafts", () => {
       />,
     );
     await act(() => vi.dynamicImportSettled());
-    const composer = await screen.findByRole("textbox", { name: "First message" });
+    const composer = await screen.findByRole(
+      "textbox",
+      { name: "First message" },
+      { timeout: 5000 },
+    );
     await user.type(composer, "Review design notes");
     await user.click(screen.getByRole("button", { name: "Save draft" }));
     await waitFor(() => expect(composer).toHaveValue(""));
@@ -791,6 +800,83 @@ describe("New thread's drafts", () => {
     expect([...disk.recovered.values()].map(({ draft }) => draft.text)).toEqual([
       "Review design notes",
     ]);
+  });
+
+  it("closes Saved drafts on the first Escape after removing the last draft through search", async () => {
+    const { user } = await saveFirstMessage();
+    await user.click(screen.getByRole("button", { name: "Saved drafts" }));
+    const dialog = await screen.findByRole("dialog", { name: "Saved drafts" });
+    await user.type(within(dialog).getByRole("searchbox"), "design");
+    await user.click(within(dialog).getByRole("button", { name: /^Remove saved draft/ }));
+    const confirm = await screen.findByRole("dialog", { name: "Remove this saved draft?" });
+    await user.click(within(confirm).getByRole("button", { name: "Remove" }));
+    expect(await within(dialog).findByText(/Save a message before sending/)).toBeVisible();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(dialog).not.toBeInTheDocument());
+  });
+
+  async function openArchivedDraft(context: ComposerStashDraft["context"] = []) {
+    const user = userEvent.setup();
+    disk.saved.set("proposal", {
+      id: "proposal",
+      source: {
+        host: "local",
+        mode: "code",
+        projectId: otherProjectId,
+        composerId: "code:new-thread",
+        threadId: null,
+      },
+      draft: { text: "Review proposal", caret: 15, files: [], context },
+      savedAt: Date.now(),
+    });
+    render(
+      <App
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projectsWithArchivedCodeProject()}
+        projectWindowCapability={projectWindowCapability}
+        shellClient={client(codeDraftShellBootstrap(projectId))}
+      />,
+    );
+    await act(() => vi.dynamicImportSettled());
+    const composer = await screen.findByRole(
+      "textbox",
+      { name: "First message" },
+      { timeout: 5000 },
+    );
+    await user.type(composer, "Keep my edits");
+    await user.click(await screen.findByRole("button", { name: /^Draft: Review proposal/ }));
+    await act(() => vi.dynamicImportSettled());
+  }
+
+  it("opens an archived Project's message with no Project and keeps the other Project's edits", async () => {
+    await openArchivedDraft();
+    await waitFor(() =>
+      expect(screen.getByRole("textbox", { name: "First message" })).toHaveValue("Review proposal"),
+    );
+    expect([...disk.recovered.values()]).toMatchObject([
+      { location: { projectId: null }, draft: { text: "Review proposal" } },
+    ]);
+    expect([...disk.saved.values()]).toMatchObject([
+      { source: { projectId }, draft: { text: "Keep my edits" } },
+    ]);
+  });
+
+  it("leaves both drafts intact when a selection needs the archived Project", async () => {
+    await openArchivedDraft([
+      {
+        kind: "thread",
+        value: {
+          threadId: decodeMentionableThreadId(codeThreadId),
+          title: "Proposal",
+          mode: "code",
+          placementLabel: "Retired repo",
+        },
+      },
+    ]);
+    expect(await screen.findByText(/restore the archived project/i)).toBeVisible();
+    expect(screen.getByRole("textbox", { name: "First message" })).toHaveValue("Keep my edits");
+    expect([...disk.saved.keys()]).toEqual(["proposal"]);
   });
 
   it("keeps a sidebar draft separate when the empty composer recovers other words", async () => {
