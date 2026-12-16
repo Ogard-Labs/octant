@@ -692,6 +692,40 @@ or .zip>` write the same files, built by one host command
   crash does: its runtime-work record stays running and no outcome is journaled,
   so the next start finds it the same way.
 
+  A turn a workflow run claimed ([Workflows: ownership](workflows.md)) is
+  settled only by that run, by its operation id. The sweep of a thread's
+  cut-off turns leaves out every operation the run's claim owns, whoever
+  sweeps: restart continuation, the harness lift, the person's harness Resume,
+  a later start. An ownership read that fails counts as owned, so a step's
+  turn is never ended under it; a `released` turn is swept as an ordinary one.
+  A thread too long to read whole is swept by its newest turn alone, as before,
+  and that turn too is left out when it is owned. The run settles its turn with
+  `settleCutOffOperation(threadId, operationId)`, which reads and writes that
+  operation's rows alone, so another turn on the thread and its open asks are
+  never touched. It answers:
+
+  - `live`: this process runs the turn or prepares its start. Nothing is written.
+  - `read-failed`: the operation's rows cannot be read. Nothing is written.
+  - `ended`: nothing is left to write. The turn has a terminal record, stopped at
+    a usage limit, ended asking the person (`waiting` with an open question or
+    approval), or an earlier settlement already recorded the cut-off. A stop
+    marker and a usage limit are never removed.
+  - `unlaunched`: no `running` result is on record, so the turn never reached
+    its provider. A failed result with the restart's message and the cause
+    `restart` is journaled as the host; a person's Stop marker before it gets
+    the `interrupted` end a stopped start records instead, so it still reads as
+    theirs.
+  - `settled`: the turn is journaled `interrupted` with the cause `restart`, its
+    open asks are settled, and its runtime-work record closes.
+  - `append-failed`: an append or an ask settlement was refused. The next call
+    finishes the asks an earlier one left open, without a second `interrupted`
+    record.
+
+  Every interruption a restart records carries the cause `restart`, and a
+  spend refusal before the service names the cause `spend-ceiling` and is
+  handed to the caller's recorder before it is thrown, so the caller journals
+  it first.
+
   The host then continues, by itself, each Code turn this restart cut off
   (maintainers decided on 2026-11-12; on by default). A turn qualifies only
   when this start's reconciliation found its provider-turn record still
@@ -743,6 +777,25 @@ or .zip>` write the same files, built by one host command
   client minimum: the first release built with it, after
   0.1.0-preview.20261122.11
   ([Disposable desktops: artifact transfer](disposable-desktops.md#artifact-transfer)).
+  Restart continuation asks who owns each cut-off Code turn before anything
+  else. For a turn a workflow run owns it settles that operation by id, then
+  sweeps the thread's other cut-off turns, and stops there: no hold check, no
+  continuation attempt record, no harness lift, no checkout recovery, no
+  dispatch, no queue release and no report entry. The run continues the turn
+  itself and releases the thread's queue once its own continuation is accepted
+  or its step ends, so a message the person queued still runs after the
+  step's turn. A `released` turn's thread is swept and nothing is continued,
+  as for Work: the cut-off is offered to the person. An ownership read that
+  fails leaves that turn untouched and sweeps the others. A turn nobody owns
+  takes the path above, unchanged. The hold checks and the lift-then-sweep
+  preparation are shared with the run (`codeRestartHold`,
+  `prepareCodeContinuation`), and the attempt record stays restart
+  continuation's own. A harness lift names the operation it is for, and the
+  Code runtime then settles that operation alone; a lift without one sweeps
+  the thread. The person's usage-limit defaults arm nothing for a Code turn a
+  run owns or released, and resume at reset settles a pending record for an
+  owned Code turn as invalidated, as for Work, so a workflow's turn is never
+  continued twice at reset.
   Chat and Work turns are continued by the same
   rule (Chat and Work restart recovery, below), and so are Work goal loops,
   subagent runs (subagent restart recovery, below) and pending coordinator
