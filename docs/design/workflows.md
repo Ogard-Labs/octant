@@ -217,9 +217,8 @@ transaction:
   (`<seed>:operation`, `<seed>:session`). The receipt records the requested
   session, never the one Code later selects.
 
-In this build the policy is injected. The driver mints a Code identity for a
-Code Project's step, but nothing runs a Code step's turn yet, and child starts
-are not run yet either.
+A Code step's turn runs through the Code adapter (see
+[Code agent steps](#code-agent-steps)). Child starts are not run yet.
 
 ### Recovering a new Code thread's creation
 
@@ -816,6 +815,97 @@ services (`scriptedWorkflowHost.ts`).
 - **Outside content** is built only for child runs: a marked parent's child starts
   `inherited`, and a child's result marks its parent as `child-result`. The other
   marks are not built yet: other output is admitted with no outside-content mark.
+
+## Code agent steps
+
+A Code agent step is a Code turn the host starts as itself, in its own scope
+with no window, on a managed Code thread. The adapter is
+`createScriptedWorkflowCodeLaunchPort` (`scriptedWorkflowCodeLaunchPort.ts`), and
+the host builds its Code receiver from Code's services
+(`scriptedWorkflowHost.ts`). One launch port serves both modes: each claim goes to
+the adapter its identity names, so a run never sends a Code claim to Work or the
+reverse. A host without Code refuses a Code claim as `other-refusal` and reads
+its lookup as `read-failed`.
+
+- **The turn's identity is the claim's.** The claim's operation id is the Code
+  operation's id, and its requested session id is the session the turn asks for.
+  Code may take up an existing session instead; the receipt keeps the requested
+  one, and the turn is still the claim's, because the lookup reads the operation
+  by id (`observeOperation`), never by session.
+- **The thread and its creation fence.** A first claim creates a managed Code
+  thread with its derived id, on a checkout Code prepares for the Project, with
+  the approved snapshot's model and the run's level as its access. Code asks the
+  claim's fence (`creation`) before it starts, and again at its creation
+  boundary, the last point before it makes the worktree. A refusal at the
+  boundary stops the creation with nothing made and answers `fenced`. Code's own
+  failure (a worktree that could not be made, a branch that is taken) is never
+  read as a fence refusal: it answers `other-refusal` with Code's message, or
+  `unauthorized` for an authority refusal. A creation that stopped partway is
+  recovered by the driver before the next claim (see
+  [Recovering a new Code thread's creation](#recovering-a-new-code-threads-creation)).
+  A later claim adopts the thread, and a continued thread that is gone refuses.
+- **Outside content.** A run marked as holding outside content records the
+  ingestion before the thread is used. Only `recorded` or `already-recorded` lets
+  the send go on; any other answer, or no recorder, refuses as
+  `ingestion-unrecorded` and starts nothing.
+- **Acceptance is the result append.** Code asks the claim's fence
+  (`admission`) at its admission check and again when it appends the turn's first
+  result. A refusal at either answers `fenced`, as a spend refusal Code recorded
+  does. The turn is accepted once that result is `running`, `waiting` or
+  `completed`, at the time of its launched record. A start that Code stopped
+  before it ran reads as `stopped`, and any other refusal maps as Work's do:
+  `unauthorized`, `spend-refused`, draining, a paused harness, and a compaction
+  or session adoption (`thread-busy`). Before it sends, the adapter answers
+  `thread-busy` itself while another turn runs on the thread.
+- **The lookup.** The lookup reads the operation's records and answers from them
+  alone. It never starts, resends or replays a turn:
+
+  | Records                                                                    | Answer                                                        |
+  | -------------------------------------------------------------------------- | ------------------------------------------------------------- |
+  | None, thread present                                                       | absent, nothing journaled                                     |
+  | None, thread gone                                                          | thread missing (known when linked or on record; purged if so) |
+  | On another thread, or a start whose prompt digest the claim did not send   | conflict                                                      |
+  | Start only, no launched record                                             | absent, nothing journaled                                     |
+  | Stop marker, or an interrupted result not by a restart, no launched record | absent, stopped                                               |
+  | Refused or failed before launch, not by a restart                          | absent, with the mapped refusal                               |
+  | Launched, `completed`, or `waiting` with an open ask and no live turn      | found, completed                                              |
+  | Launched, `waiting` or `failed` with a usage limit                         | found, usage-limited                                          |
+  | Launched, `interrupted` or `failed` with the cause `restart`               | found, cut-off, with the restart hold's detail                |
+  | Launched, `interrupted`, or `failed` after a stop marker                   | found, stopped                                                |
+  | Launched, any other failure                                                | found, failed                                                 |
+  | Launched, not ended, no live turn (a restart cut it off before it settled) | Code settles the cut-off, and the lookup reads once more      |
+  | A read that throws, or a settlement that could not read or append          | read-failed                                                   |
+
+  The reply is the operation's final message, redacted and cut to 16 KiB.
+
+- **Interrupts** ask Code to interrupt the claim's own operation on its thread
+  (`interruptOperation`). They write no stop marker, so a person's Stop and the
+  workflow's interrupt stay apart in the records: only a person's Stop reads as
+  `stopped` before launch.
+- **Wake-ups.** Every commit on a Code operation a run owns wakes that run.
+- **Output.** A Code turn's `octant_submit_output` is bound to its operation id,
+  so the claim that holds the thread's output receives it with no window open
+  (see [Agent tools](agent-tools.md)).
+- **The predecessor rule.** A continuation may follow only the run's own stopped
+  operation. The thread must be active, not marked Done, and still on the
+  approved snapshot's provider and model. Before acceptance no provider turn may
+  follow the stopped operation on the thread; after acceptance the only one that
+  may is the continuation's own. The attempt's withdrawn claims sent nothing and
+  do not count. Another turn on the thread since then, a person's or another
+  run's, supersedes the workflow's continuation.
+- **Continuations.** A continuation is fenced first, so a stale or revoked one
+  lifts nothing. After a cut-off, Code's restart hold is read without the
+  conditions that only gate automatic continuation (the person's Continue is the
+  decision), and Code prepares the continuation as its restart path does: it
+  recovers checkouts, settles the cut-off turns and checks resumability. A
+  `held` answer from either is `cannot-resume` with its detail. The prompt is the
+  restart continuation prompt, or after a usage limit the stopped operation's
+  own prompt from its evidence.
+- **The restart queue stays held.** After a cut-off, Code holds the thread's
+  message queue behind the restart continuation. The workflow releases it once
+  its continuation is accepted (lifting the harness recovery with the stopped
+  operation), or when the step settles another way or the run ends, so a queued
+  message never overtakes the continuation and is never left behind.
 
 ## Pauses, buttons and commands
 
@@ -1530,7 +1620,7 @@ engine reads them when it decides, never from a copy.
 own Project store, provider registry and catalog, device records, Work and the
 settings, when no engine was supplied to the server (a test supplies one). It
 builds the event store over the host's journal and projection, the real policy
-and live-fact reader, the Work launch port and receiver, the activations over the
+and live-fact reader, the Work and Code launch ports and receivers, the activations over the
 real worker launcher, the run driver, one definitions service (so describes are
 serialized host-wide) and the workflow service the routes call. Building starts
 no worker and journals nothing.
@@ -1545,10 +1635,15 @@ no worker and journals nothing.
   switch on admits the queued runs that now fit, since no run starting or ending
   would look at them; a lower one stops nothing and only holds back the next
   admission.
-- **The policy** is the real one over the live-fact reader and Work's own turns
-  for the predecessor rule. It supplies no ingestion receipt, so a claim for a run
-  marked as holding outside content is fenced `ingestion-unrecorded` until that
-  receipt is built.
+- **The policy** is the real one over the live-fact reader and, for the
+  predecessor rule, Work's own turns or Code's operations by the stopped claim's
+  mode. It supplies no ingestion receipt, so a claim for a run marked as holding
+  outside content is fenced `ingestion-unrecorded` until that receipt is built.
+- **Code.** When the host runs Code, the launch port sends a Code Project's
+  claims to the Code adapter over the host's Code receiver, and every commit on
+  an operation a run owns wakes that run. No ingestion recorder is wired, so a
+  Code step of a run marked as holding outside content refuses as
+  `ingestion-unrecorded` and starts nothing.
 - **Timers.** The driver keeps none. It reports where each recovery left a run
   and the host arms one timer per run at the `wakeAt` it asked for (a sleep, a
   deadline, a scheduled continue or a retry), at least 250 ms away, cleared at
