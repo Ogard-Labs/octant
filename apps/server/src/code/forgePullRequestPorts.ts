@@ -183,6 +183,12 @@ export type ForgePullRequestReviewResult =
         body: string;
         reactions?: readonly CodePullRequestReactionGroup[];
       }>[];
+      /**
+       * The forge's own review decision, from a forge whose reviews are not
+       * read one by one (GitLab). Absent from GitHub's reads, whose `reviews`
+       * carry it, and when the forge's answer could not be read.
+       */
+      reviewDecision?: "none" | "pending" | "approved" | "changes-requested";
     }>
   | Readonly<{ status: "none" }>
   | Readonly<{ status: "unavailable" }>;

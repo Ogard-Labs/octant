@@ -15,6 +15,17 @@
  * translated in the layer that first uses them; listing is translated here.
  */
 import {
+  MAX_CODE_PROJECT_PULL_REQUEST_DETAIL_DESCRIPTION_BYTES,
+  MAX_CODE_PROJECT_PULL_REQUEST_DETAIL_DIFF_BYTES,
+  MAX_CODE_PROJECT_PULL_REQUEST_FAILING_CHECKS,
+  MAX_CODE_PROJECT_PULL_REQUEST_REVIEW_REQUESTS,
+  MAX_CODE_PULL_REQUEST_REVIEW_ITEMS,
+  MAX_PULL_REQUEST_CHECK_COUNT,
+  MAX_PULL_REQUEST_CHECK_RUNS,
+  type PullRequestCheckCounts,
+  type PullRequestCheckItem,
+} from "@octant/contracts";
+import {
   decodeForgeHost,
   decodeForgeKind,
   decodeForgeRepositoryPath,
@@ -22,9 +33,13 @@ import {
 import { asciiLowerCase, normalizeForgeHost } from "@octant/domain/forge-remote-identity";
 import type {
   ForgeCapability,
+  ForgeChangeRequestResult,
+  ForgeCheckState,
   ForgeHost,
   ForgeHostPort,
   ForgeListResult,
+  ForgeReadSection,
+  ForgeRepositoryCoordinates,
   ForgeUnavailable,
 } from "@octant/plugin-api/forge";
 import {
@@ -40,6 +55,8 @@ import type {
   ForgePullRequestIdentityRequest,
   ForgePullRequestOwnCommentsResult,
   ForgePullRequestPort,
+  ForgePullRequestReviewResult,
+  ForgePullRequestReviewSection,
   ForgePullRequestSwitchPort,
   ForgePullRequestViewedPort,
 } from "../code/forgePullRequestPorts";
@@ -112,6 +129,25 @@ export type ForgeCallSignIn =
 
 const ACTION_UNAVAILABLE = { status: "unavailable", reason: "unavailable" } as const;
 const UNAVAILABLE = { status: "unavailable" } as const;
+
+/**
+ * Failing rows of one plugin forge listing whose checks are read, two at a
+ * time, so CI failures can name the failed jobs. Each read is one more forge
+ * call, so the count is small.
+ */
+const MAX_FAILING_ROW_CHECK_READS = 5;
+const FAILING_ROW_CHECK_CONCURRENCY = 2;
+
+/** Every section of one change request a review reads. */
+const REVIEW_SECTIONS: ReadonlyArray<ForgeReadSection> = [
+  "description",
+  "commits",
+  "files",
+  "diff",
+  "checks",
+  "reviews",
+  "threads",
+];
 
 /** The thread-scoped port of a host without `gh`, as it always was. */
 const UNAVAILABLE_THREAD_PORT: CodeOperationPullRequestPort = {
@@ -311,7 +347,12 @@ export function createForgeRouter(options: {
                 request.limit,
               ),
           );
-          return listed.status === "unavailable" ? listUnavailable(listed) : listed;
+          if (listed.status === "unavailable") return listUnavailable(listed);
+          if (listed.status !== "ok") return listed;
+          return {
+            status: "ok",
+            rows: await withFailedJobs(route, repository, listed.rows, signal),
+          };
         },
         { path: `${request.owner}/${request.name}`, signal },
       ),
@@ -328,12 +369,82 @@ export function createForgeRouter(options: {
         ports.pullRequests.observeIssueClosure(request, signal),
       ),
     observeReviewByIdentity: (request, signal) =>
-      call(request.host, "read", UNAVAILABLE, (ports) =>
-        ports.pullRequests.observeReviewByIdentity(request, signal),
+      call(
+        request.host,
+        "read",
+        UNAVAILABLE as ForgePullRequestReviewResult,
+        (ports) => ports.pullRequests.observeReviewByIdentity(request, signal),
+        async (route) => {
+          const repository = repositoryOf(route, `${request.owner}/${request.name}`);
+          if (repository === undefined) return UNAVAILABLE;
+          const observed = await callAdapter(
+            route,
+            repository.path,
+            signal,
+            async (port, callSignal, site) =>
+              reviewFrom(
+                await route.entry.adapter.readChangeRequest(
+                  {
+                    repository,
+                    changeRequest: { number: request.number },
+                    sections: REVIEW_SECTIONS,
+                    maxDiffBytes: request.maxDiffBytes,
+                  },
+                  port,
+                  callSignal,
+                ),
+                site,
+                String(repository.path),
+                request,
+              ),
+          );
+          return observed.status === "observed" ? observed : UNAVAILABLE;
+        },
+        { path: `${request.owner}/${request.name}`, signal },
       ),
     observeViewerLogin: (host, signal) =>
       call(host, "read", undefined, (ports) => ports.pullRequests.observeViewerLogin(host, signal)),
   };
+
+  /**
+   * The failed jobs of a listing's first few failing rows, read through the
+   * adapter's change-request read. A read that fails leaves its row as
+   * listed: CI failures then show the row without naming a job.
+   */
+  async function withFailedJobs(
+    route: Extract<Route, { kind: "plugin" }>,
+    repository: ForgeRepositoryCoordinates,
+    rows: ReadonlyArray<ForgeActivePullRequestRow>,
+    signal: AbortSignal,
+  ): Promise<ReadonlyArray<ForgeActivePullRequestRow>> {
+    const failing = rows
+      .filter((row) => row.checks === "failing")
+      .slice(0, MAX_FAILING_ROW_CHECK_READS)
+      .map((row) => row.number);
+    const checksOf = new Map<number, ReadonlyArray<RoutedCheck>>();
+    let next = 0;
+    const worker = async (): Promise<void> => {
+      while (next < failing.length && !signal.aborted) {
+        const number = failing[next];
+        next += 1;
+        if (number === undefined) continue;
+        const read = await callAdapter(route, repository.path, signal, (port, callSignal) =>
+          route.entry.adapter.readChangeRequest(
+            { repository, changeRequest: { number }, sections: ["checks"], maxDiffBytes: 0 },
+            port,
+            callSignal,
+          ),
+        );
+        const checks = checksFrom(read);
+        if (checks !== undefined) checksOf.set(number, checks);
+      }
+    };
+    await Promise.all(Array.from({ length: FAILING_ROW_CHECK_CONCURRENCY }, worker));
+    return rows.map((row) => {
+      const checks = checksOf.get(row.number);
+      return checks === undefined ? row : { ...row, ...listCheckFacts(checks) };
+    });
+  }
 
   const actions: ForgeRouterActions = {
     comment: (request, signal) =>
@@ -616,24 +727,101 @@ function activeListFrom(
   return { status: "ok", rows };
 }
 
+const encoder = new TextEncoder();
+const decoder = new TextDecoder();
+
+/** `value` cut to at most `maxBytes` UTF-8 bytes, never inside a character. */
+function clampBytes(value: string, maxBytes: number): string {
+  const bytes = encoder.encode(value);
+  if (bytes.byteLength <= maxBytes) return value;
+  return decoder.decode(bytes.subarray(0, maxBytes)).replace(/�+$/u, "");
+}
+
+/** `value` trimmed, when it is then 1 to `maxBytes` bytes with no NUL; else undefined. */
+function boundedLine(value: unknown, maxBytes: number): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const trimmed = value.trim();
+  return trimmed.length > 0 &&
+    !trimmed.includes("\0") &&
+    encoder.encode(trimmed).byteLength <= maxBytes
+    ? trimmed
+    : undefined;
+}
+
+/** Text a detail field holds: NUL removed, cut to `maxBytes`. */
+function boundedText(value: string, maxBytes: number): string {
+  return clampBytes(value.replaceAll("\0", ""), maxBytes);
+}
+
+/** A branch name the Pull requests views accept: no whitespace and no `..`. */
+function branchName(value: unknown): string | undefined {
+  const branch = boundedLine(value, 255);
+  return branch !== undefined && branch === value && !/\s/.test(branch) && !branch.includes("..")
+    ? branch
+    : undefined;
+}
+
+const UTC_TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?Z$/;
+const OFFSET_TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?[+-]\d{2}:\d{2}$/;
+
+/**
+ * A forge timestamp as the views store it, in UTC ending in `Z`. A
+ * self-managed GitLab may answer in its own zone (`+01:00`); that is the same
+ * instant, so it is converted. Anything else is not a time.
+ */
+function utcTimestamp(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  if (UTC_TIMESTAMP.test(value)) return value;
+  if (!OFFSET_TIMESTAMP.test(value)) return undefined;
+  const instant = Date.parse(value);
+  return Number.isFinite(instant) ? new Date(instant).toISOString() : undefined;
+}
+
+/** Reviewers as a row holds them: unique ignoring case, each a short line, at most 32. */
+function reviewRequests(value: unknown): ReadonlyArray<string> {
+  if (!Array.isArray(value)) return [];
+  const seen = new Set<string>();
+  const logins: string[] = [];
+  for (const item of value as ReadonlyArray<unknown>) {
+    const login = boundedLine(item, 128);
+    if (login === undefined || seen.has(login.toLowerCase())) continue;
+    seen.add(login.toLowerCase());
+    logins.push(login);
+    if (logins.length === MAX_CODE_PROJECT_PULL_REQUEST_REVIEW_REQUESTS) break;
+  }
+  return logins;
+}
+
+/**
+ * One listed change request as a row the Pull requests views accept. A
+ * plugin's title is cut to the views' 256 bytes, as `gh`'s is; a row whose
+ * author, branches or update time the views would refuse is dropped, so one
+ * odd merge request cannot fail the whole view.
+ */
 function activeRowFrom(
   item: unknown,
   site: ForgeSite,
   path: string,
 ): ForgeActivePullRequestRow | undefined {
   if (!isRecord(item)) return undefined;
-  const { number, url, title, author, baseBranch, headBranch, updatedAt } = item;
+  const { number, url } = item;
   const state = oneOf(item.state, ["open", "merged", "closed"] as const);
+  const title =
+    typeof item.title === "string" ? clampBytes(item.title.replaceAll("\0", ""), 256).trim() : "";
+  const author = boundedLine(item.author, 128);
+  const baseBranch = branchName(item.baseBranch);
+  const headBranch = branchName(item.headBranch);
+  const updatedAt = utcTimestamp(item.updatedAt);
   if (
     typeof number !== "number" ||
     !Number.isSafeInteger(number) ||
     number <= 0 ||
     !text(url) ||
-    !text(title) ||
-    !text(author) ||
-    !text(baseBranch) ||
-    !text(headBranch) ||
-    !text(updatedAt) ||
+    title.length === 0 ||
+    author === undefined ||
+    baseBranch === undefined ||
+    headBranch === undefined ||
+    updatedAt === undefined ||
     typeof item.draft !== "boolean" ||
     state === undefined
   ) {
@@ -656,9 +844,8 @@ function activeRowFrom(
   ) {
     return undefined;
   }
-  const requested = Array.isArray(item.reviewRequestedFrom)
-    ? (item.reviewRequestedFrom as ReadonlyArray<unknown>).filter(text)
-    : [];
+  const headSha = boundedLine(item.headSha, 64);
+  const createdAt = utcTimestamp(item.createdAt);
   return {
     number,
     title,
@@ -668,16 +855,341 @@ function activeRowFrom(
     author,
     baseBranch,
     headBranch,
-    ...(text(item.headSha) ? { headSha: item.headSha } : {}),
+    ...(headSha === undefined ? {} : { headSha }),
     updatedAt,
-    ...(text(item.createdAt) ? { createdAt: item.createdAt } : {}),
+    ...(createdAt === undefined ? {} : { createdAt }),
     url,
     checks: oneOf(item.checks, ["pending", "passing", "failing"] as const) ?? "unknown",
     review:
       oneOf(item.review, ["none", "pending", "approved", "changes-requested"] as const) ??
       "unknown",
-    reviewRequestedFrom: requested,
+    reviewRequestedFrom: reviewRequests(item.reviewRequestedFrom),
+    // Empty is "not read" here: the service leaves an empty list off the row.
     failingChecks: [],
     crossRepository: item.crossRepository === true,
+  };
+}
+
+/** One check a plugin reported, as the host reads it. */
+interface RoutedCheck {
+  readonly name: string;
+  readonly state: ForgeCheckState;
+  readonly required: boolean;
+  readonly url?: string;
+}
+
+const CHECK_STATES: ReadonlyArray<ForgeCheckState> = [
+  "pending",
+  "awaiting-approval",
+  "passed",
+  "failed",
+  "skipped",
+  "cancelled",
+];
+
+/** The checks of a change-request read, or undefined when they were not read. */
+function checksFrom(result: unknown): ReadonlyArray<RoutedCheck> | undefined {
+  if (!isRecord(result) || result.status !== "read" || !Array.isArray(result.checks)) {
+    return undefined;
+  }
+  const checks: RoutedCheck[] = [];
+  for (const item of result.checks as ReadonlyArray<unknown>) {
+    if (!isRecord(item)) continue;
+    const name =
+      typeof item.name === "string" ? clampBytes(item.name.replaceAll("\0", ""), 512).trim() : "";
+    const state = oneOf(item.state, CHECK_STATES);
+    if (name.length === 0 || state === undefined) continue;
+    const url = httpsUrl(item.url);
+    checks.push({
+      name,
+      state,
+      required: item.required !== false,
+      ...(url === undefined ? {} : { url }),
+    });
+  }
+  return checks;
+}
+
+function httpsUrl(value: unknown): string | undefined {
+  if (typeof value !== "string" || value.length > 2_048) return undefined;
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && url.username === "" && url.password === ""
+      ? value
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * A check's state in a review: a failed job that may fail does not hold the
+ * merge request back, so it reads neutral, as a skipped one does; a cancelled
+ * job did not pass, so it reads as a failure; a manual job is still waiting.
+ */
+function reviewCheckState(check: RoutedCheck): PullRequestCheckItem["state"] {
+  switch (check.state) {
+    case "passed":
+      return "success";
+    case "failed":
+      return check.required ? "failure" : "neutral";
+    case "cancelled":
+      return "failure";
+    case "skipped":
+      return "neutral";
+    case "pending":
+    case "awaiting-approval":
+      return "pending";
+  }
+}
+
+const CHECK_PRIORITY: Readonly<Record<PullRequestCheckItem["state"], number>> = {
+  failure: 0,
+  pending: 1,
+  unknown: 2,
+  neutral: 3,
+  success: 4,
+};
+
+/** A check as a list row or a review carries it. */
+interface CheckItem {
+  readonly name: string;
+  readonly state: PullRequestCheckItem["state"];
+  readonly detailsUrl?: string;
+}
+
+function checkItems(checks: ReadonlyArray<RoutedCheck>): ReadonlyArray<CheckItem> {
+  return checks.map((check) => ({
+    name: check.name,
+    state: reviewCheckState(check),
+    ...(check.url === undefined ? {} : { detailsUrl: check.url }),
+  }));
+}
+
+/** Passed out of counted: a neutral check neither passes nor holds a merge back. */
+function countChecks(items: ReadonlyArray<CheckItem>): PullRequestCheckCounts | undefined {
+  let passed = 0;
+  let total = 0;
+  for (const item of items) {
+    if (item.state === "success") passed += 1;
+    else if (item.state !== "failure" && item.state !== "pending") continue;
+    total += 1;
+  }
+  return total === 0
+    ? undefined
+    : {
+        passed: Math.min(passed, MAX_PULL_REQUEST_CHECK_COUNT),
+        total: Math.min(total, MAX_PULL_REQUEST_CHECK_COUNT),
+      };
+}
+
+/** A failing row's checks as the list carries them: failed required jobs, runs and counts. */
+function listCheckFacts(
+  checks: ReadonlyArray<RoutedCheck>,
+): Pick<
+  ForgeActivePullRequestRow,
+  "failingChecks" | "checkRuns" | "checkRunsTruncated" | "checkCounts"
+> {
+  const items = [...checkItems(checks)].sort(
+    (left, right) =>
+      CHECK_PRIORITY[left.state] - CHECK_PRIORITY[right.state] ||
+      left.name.localeCompare(right.name),
+  );
+  const counts = countChecks(items);
+  return {
+    failingChecks: checks
+      .filter((check) => check.state === "failed" && check.required)
+      .slice(0, MAX_CODE_PROJECT_PULL_REQUEST_FAILING_CHECKS)
+      .map((check) => ({ name: check.name })),
+    ...(items.length === 0 ? {} : { checkRuns: items.slice(0, MAX_PULL_REQUEST_CHECK_RUNS) }),
+    ...(items.length > MAX_PULL_REQUEST_CHECK_RUNS ? { checkRunsTruncated: true } : {}),
+    ...(counts === undefined ? {} : { checkCounts: counts }),
+  };
+}
+
+/**
+ * `diff` cut to `maxBytes` at the last whole line. `cut` says whether
+ * anything was left out.
+ */
+function boundedDiff(
+  diff: string,
+  maxBytes: number,
+): { readonly text: string; readonly cut: boolean } {
+  const clean = diff.replaceAll("\0", "");
+  const bounded = clampBytes(clean, maxBytes);
+  if (bounded.length === clean.length) return { text: clean, cut: clean !== diff };
+  const lastLine = bounded.lastIndexOf("\n");
+  return { text: lastLine < 0 ? "" : bounded.slice(0, lastLine + 1), cut: true };
+}
+
+/** Added and deleted lines per file of a unified diff, keyed by the new path. */
+function diffLineCounts(
+  diff: string,
+): ReadonlyMap<string, { readonly additions: number; readonly deletions: number }> {
+  const counts = new Map<string, { additions: number; deletions: number }>();
+  let current: { additions: number; deletions: number } | undefined;
+  let inHunk = false;
+  for (const line of diff.split("\n")) {
+    if (line.startsWith("diff --git ")) {
+      const marker = line.lastIndexOf(" b/");
+      current = { additions: 0, deletions: 0 };
+      if (marker >= 0) counts.set(line.slice(marker + 3), current);
+      inHunk = false;
+    } else if (line.startsWith("@@")) {
+      inHunk = true;
+    } else if (inHunk && current !== undefined) {
+      if (line.startsWith("+")) current.additions += 1;
+      else if (line.startsWith("-")) current.deletions += 1;
+    }
+  }
+  return counts;
+}
+
+/**
+ * A plugin's change-request read as a review. The host does not trust the
+ * adapter: the change request must be the one asked for, its link on the
+ * call's forge origin and inside the repository, and every field fits the
+ * detail view or the answer is unavailable. A link over plain http is
+ * unavailable too: the review keeps only HTTPS links, and a self-managed
+ * GitLab served over http has none. A section the adapter did not read is
+ * named stale, never shown as empty.
+ */
+function reviewFrom(
+  result: ForgeChangeRequestResult | ForgeUnavailable,
+  site: ForgeSite,
+  path: string,
+  request: { readonly number: number; readonly maxDiffBytes: number },
+): ForgePullRequestReviewResult {
+  const answer: unknown = result;
+  if (!isRecord(answer) || answer.status !== "read" || !isRecord(answer.changeRequest)) {
+    return UNAVAILABLE;
+  }
+  const changeRequest = answer.changeRequest;
+  const row = activeRowFrom(changeRequest, site, path);
+  if (
+    row === undefined ||
+    row.number !== request.number ||
+    httpsUrl(row.url) === undefined ||
+    // The review names its repository in at most 512 bytes; a deeper path cannot be shown.
+    encoder.encode(path).byteLength > 512
+  ) {
+    return UNAVAILABLE;
+  }
+  const stale = new Set<ForgePullRequestReviewSection>();
+
+  const body = typeof answer.body === "string" ? answer.body : undefined;
+  if (body === undefined) stale.add("description");
+  const description = boundedText(
+    body ?? "",
+    MAX_CODE_PROJECT_PULL_REQUEST_DETAIL_DESCRIPTION_BYTES,
+  );
+  if (body !== undefined && description !== body) stale.add("description");
+
+  const diffAnswer =
+    isRecord(answer.diff) && typeof answer.diff.text === "string" ? answer.diff : undefined;
+  if (diffAnswer === undefined) stale.add("diff");
+  const diff = boundedDiff(
+    typeof diffAnswer?.text === "string" ? diffAnswer.text : "",
+    Math.max(0, Math.min(request.maxDiffBytes, MAX_CODE_PROJECT_PULL_REQUEST_DETAIL_DIFF_BYTES)),
+  );
+  const diffTruncated = diff.cut || diffAnswer?.truncated === true;
+
+  const lineCounts = diffLineCounts(diff.text);
+  const files: Array<{
+    readonly path: string;
+    readonly additions: number;
+    readonly deletions: number;
+  }> = [];
+  if (Array.isArray(answer.files)) {
+    for (const item of answer.files as ReadonlyArray<unknown>) {
+      const filePath = isRecord(item) ? boundedLine(item.path, 4_096) : undefined;
+      if (filePath === undefined) continue;
+      files.push({
+        path: filePath,
+        ...(lineCounts.get(filePath) ?? { additions: 0, deletions: 0 }),
+      });
+    }
+  }
+  // A file past a cut diff has no counted lines yet: its zeros are not known.
+  if (!Array.isArray(answer.files) || diffTruncated) stale.add("files");
+
+  const commits: Array<{
+    readonly oid: string;
+    readonly messageHeadline: string;
+    readonly author: string;
+  }> = [];
+  if (Array.isArray(answer.commits)) {
+    for (const item of answer.commits as ReadonlyArray<unknown>) {
+      if (!isRecord(item)) continue;
+      const oid = boundedLine(item.sha, 64);
+      if (oid === undefined) continue;
+      const headline = typeof item.title === "string" ? (item.title.split("\n")[0] ?? "") : "";
+      commits.push({ oid, messageHeadline: boundedText(headline, 1_024), author: "" });
+    }
+  } else {
+    stale.add("commits");
+  }
+
+  const routedChecks = checksFrom(answer);
+  if (routedChecks === undefined) stale.add("checks");
+  const checks = checkItems(routedChecks ?? []);
+
+  const reviewDecision = oneOf(answer.reviewDecision, [
+    "none",
+    "pending",
+    "approved",
+    "changes-requested",
+  ] as const);
+  if (reviewDecision === undefined) stale.add("reviews");
+
+  const comments: Array<{ readonly author: string; readonly body: string }> = [];
+  if (Array.isArray(answer.threads)) {
+    for (const item of answer.threads as ReadonlyArray<unknown>) {
+      if (!isRecord(item)) continue;
+      comments.push({
+        author: boundedText(typeof item.author === "string" ? item.author : "", 255),
+        body: boundedText(typeof item.excerpt === "string" ? item.excerpt : "", 16_384),
+      });
+    }
+  } else {
+    stale.add("comments");
+  }
+
+  const title =
+    typeof changeRequest.title === "string" ? boundedText(changeRequest.title, 1_024) : row.title;
+  const checkCounts = countChecks(checks);
+  const capped = <T>(items: ReadonlyArray<T>) => items.slice(0, MAX_CODE_PULL_REQUEST_REVIEW_ITEMS);
+  return {
+    status: "observed",
+    freshness: stale.size === 0 ? "fresh" : "stale",
+    ambiguous: false,
+    staleSections: [...stale],
+    pullRequest: {
+      number: row.number,
+      url: row.url,
+      title,
+      state: row.state === "open" && row.draft ? "draft" : row.state,
+      baseRepository: path,
+      baseBranch: row.baseBranch,
+      // A fork's own path is not read, so no call ever names the fork.
+      headRepository: row.crossRepository ? "" : path,
+      headBranch: row.headBranch,
+      headSha: row.headSha ?? "",
+      author: row.author,
+      mergeability: row.mergeability,
+      updatedAt: row.updatedAt,
+      matchesDeliveryBranch: false,
+      ...(checkCounts === undefined ? {} : { checkCounts }),
+    },
+    description,
+    diff: diff.text,
+    diffTruncated,
+    commits: capped(commits),
+    files: capped(files),
+    checks: capped(checks),
+    ...(checks.length > MAX_CODE_PULL_REQUEST_REVIEW_ITEMS ? { checksTruncated: true } : {}),
+    reviews: [],
+    comments: capped(comments),
+    ...(reviewDecision === undefined ? {} : { reviewDecision }),
   };
 }
