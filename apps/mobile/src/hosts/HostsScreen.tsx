@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { Text } from "../ui/Text";
 import { AppearanceBackgroundPanel } from "../appearance/AppearanceBackgroundPanel";
+import { NavigationSettings } from "../navigation/NavigationSettings";
 import { DeviceRevokePanel } from "../approvals/DeviceRevokePanel";
 import { MOBILE_COPY, MOBILE_SCREEN_TITLES, mobileHostHealthLabel } from "../copy";
 import { useThreadViews } from "../inbox/useThreadViews";
@@ -42,6 +43,7 @@ import { RelayChoicePanel } from "./RelayChoicePanel";
 export type SettingsPage =
   | { readonly kind: "computer"; readonly hostId: string }
   | { readonly kind: "appearance" }
+  | { readonly kind: "navigation" }
   | { readonly kind: "privacy" };
 
 /** What a search of Settings matches besides a row's own name. */
@@ -51,6 +53,7 @@ const SETTINGS_WORDS = {
   usage: "limits plan provider account",
   cloneRepos: "github repository clone",
   appearance: "theme light dark background picture surfaces glass",
+  navigation: "tabs right rail sidebar width activity to-dos inbox pull requests threads",
   privacy: "security screenshots lock face id key storage",
 } as const;
 
@@ -320,6 +323,17 @@ export function HostsScreen(props: {
           : () => props.onOpenPage?.({ kind: "appearance" }),
     },
     {
+      id: "navigation",
+      label: "Navigation",
+      words: SETTINGS_WORDS.navigation,
+      icon: "grid-outline",
+      tone: colors.paletteBlue,
+      onPress:
+        props.onOpenPage === undefined
+          ? undefined
+          : () => props.onOpenPage?.({ kind: "navigation" }),
+    },
+    {
       id: "privacy",
       label: MOBILE_COPY.settingsPrivacy,
       words: SETTINGS_WORDS.privacy,
@@ -360,7 +374,9 @@ export function HostsScreen(props: {
                 ? (pageHost?.label ?? MOBILE_SCREEN_TITLES.settings)
                 : page.kind === "appearance"
                   ? MOBILE_COPY.settingsAppearance
-                  : MOBILE_COPY.settingsPrivacy
+                  : page.kind === "navigation"
+                    ? "Navigation"
+                    : MOBILE_COPY.settingsPrivacy
         }
       />
       <ScrollView contentContainerStyle={styles.body} contentInsetAdjustmentBehavior="automatic">
@@ -433,6 +449,8 @@ export function HostsScreen(props: {
           )
         ) : page?.kind === "appearance" ? (
           <AppearanceBackgroundPanel />
+        ) : page?.kind === "navigation" ? (
+          <NavigationSettings />
         ) : page?.kind === "privacy" ? (
           privacyPanel
         ) : page?.kind === "computer" ? (

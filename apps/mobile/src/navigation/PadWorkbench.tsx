@@ -11,7 +11,8 @@ import { Pressable, StyleSheet, View } from "react-native";
 import { Text, TextInput, type TextInputRef } from "../ui/Text";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { typography, useTheme, withAlpha } from "../../design-system";
-import { MOBILE_COPY, MOBILE_PRODUCT_NAME, MOBILE_SCREEN_TITLES } from "../copy";
+import { MOBILE_COPY, MOBILE_PRODUCT_NAME } from "../copy";
+import { useAppearance } from "../appearance/AppearanceContext";
 import { IconButton } from "../ui/IconButton";
 import { InboxScreen } from "../inbox/InboxScreen";
 import { inboxStatusCounts } from "../inbox/inboxWorkPresentation";
@@ -28,10 +29,10 @@ import { Icon } from "../ui/Icon";
 import { KeyboardRoom } from "../ui/KeyboardRoom";
 import { LiquidGlassSurface } from "../ui/LiquidGlassSurface";
 import type { MoreMenuSection } from "../ui/MoreMenu";
-import { listColumnWidth } from "./columns";
+import { SidebarGrip, type SidebarWidth } from "./SidebarWidth";
 import { PadControls } from "./PadControls";
 import { livePlaceListState, usePlaceList } from "./placeListState";
-import type { MobilePlaceId } from "./places";
+import { hiddenPlaces, type Destination, type MobilePlaceId } from "./places";
 import { PlaceSplitHost } from "./PlaceSplitHost";
 import type { MobilePullRequestRouteParams } from "./routes";
 import type { ScreenHeaderAction } from "./ScreenHeader";
@@ -43,8 +44,9 @@ export interface PadWorkbenchProps {
   readonly width: number;
   readonly activePlace: MobilePlaceId;
   readonly onSelectPlace: (place: MobilePlaceId) => void;
-  /** Settings is on top of the stage. */
-  readonly settingsOpen: boolean;
+  readonly page: string | undefined;
+  readonly conversationOnly: boolean;
+  readonly onConversationOnly: (() => void) | undefined;
   readonly sidebarOpen: boolean;
   readonly arrangement: MobileThreadArrangement;
   readonly onSelectArrangement: (arrangement: MobileThreadArrangement) => void;
@@ -68,8 +70,7 @@ export interface PadWorkbenchProps {
   readonly stage: ReactNode;
   readonly inspector: ReactNode;
   readonly showInspector: boolean;
-  /** The window is too narrow for the sidebar beside the stage; it slides over it. */
-  readonly sidebarOverlays: boolean;
+  readonly sidebar: SidebarWidth;
   readonly onDismissSidebar: () => void;
 }
 
@@ -83,6 +84,7 @@ export interface PadWorkbenchProps {
  */
 export function PadWorkbench(props: PadWorkbenchProps) {
   const { colors } = useTheme();
+  const rail = useAppearance().preferences.navigation?.rail;
   const baseNavigationTheme = useNavigationTheme();
   const insets = useSafeAreaInsets();
   const { environment, hosts, hostsLoaded, health } = useMobileSession();
@@ -183,16 +185,8 @@ export function PadWorkbench(props: PadWorkbenchProps) {
   ]);
 
   // The page's actions first, then how the sidebar's threads are narrowed
-  // and arranged, then To-dos, which every place reaches from here.
-  const {
-    pageActions,
-    mode,
-    arrangement,
-    onSelectMode,
-    onSelectArrangement,
-    onOpenTodos,
-    onQuickOpen,
-  } = props;
+  // and arranged, then the destinations kept off the rail.
+  const { pageActions, mode, arrangement, onSelectMode, onSelectArrangement, onQuickOpen } = props;
   const pageKey = (label: string, testID: string | undefined) => testID ?? label;
   // The page's latest handler, not the one drawn with the menu.
   const pressLatest = (action: ScreenHeaderAction) => () =>
@@ -203,7 +197,21 @@ export function PadWorkbench(props: PadWorkbenchProps) {
   const prominent = pageActions?.read().find((action) => action.prominent === true);
   const prominentAction =
     prominent === undefined ? undefined : { ...prominent, onPress: pressLatest(prominent) };
-  const moreSections = useMemo<ReadonlyArray<MoreMenuSection>>(() => {
+  const select = (id: Destination) => {
+    if (id === "settings") props.onOpenSettings();
+    else if (id === "activity") props.onOpenActivity();
+    else if (id === "todos") props.onOpenTodos();
+    else {
+      props.onSelectPlace(id);
+      return;
+    }
+    if (props.sidebar.overlays) props.onDismissSidebar();
+  };
+  const selected =
+    props.page === "settings" || props.page === "activity" || props.page === "todos"
+      ? props.page
+      : props.activePlace;
+  const moreSections = (): ReadonlyArray<MoreMenuSection> => {
     const page = (pageActions?.read() ?? []).filter((action) => action.prominent !== true);
     return [
       {
@@ -253,25 +261,27 @@ export function PadWorkbench(props: PadWorkbenchProps) {
             icon: "search" as const,
             onPress: () => onQuickOpen(),
           },
-          {
-            id: "todos",
-            label: MOBILE_SCREEN_TITLES.todos,
-            icon: "checkbox-outline" as const,
-            onPress: onOpenTodos,
-          },
+          ...(props.onConversationOnly
+            ? [
+                {
+                  id: "conversation",
+                  label: "Conversation only",
+                  icon: "expand-outline" as const,
+                  onPress: props.onConversationOnly,
+                },
+              ]
+            : []),
+          ...hiddenPlaces(rail).map((place) => ({
+            id: place.id,
+            label: place.label,
+            icon: place.icon,
+            checked: selected === place.id,
+            onPress: () => select(place.id),
+          })),
         ],
       },
     ];
-  }, [
-    arrangement,
-    mode,
-    onOpenTodos,
-    onQuickOpen,
-    onSelectArrangement,
-    onSelectMode,
-    pageActions,
-    sidebarListKind,
-  ]);
+  };
 
   // App.tsx's demo banner already clears the top safe area; live mode does not.
   const topInset = environment.kind === "mock" ? 0 : insets.top;
@@ -287,7 +297,7 @@ export function PadWorkbench(props: PadWorkbenchProps) {
     [baseNavigationTheme, colors.sidebar],
   );
 
-  const sidebarWidth = listColumnWidth(props.width);
+  const sidebarWidth = props.sidebar.width;
   const styles = useMemo(
     () =>
       StyleSheet.create({
@@ -300,11 +310,11 @@ export function PadWorkbench(props: PadWorkbenchProps) {
           paddingLeft: insets.left,
         },
         brandRow: {
-          justifyContent: "space-between",
           flexDirection: "row",
           alignItems: "center",
           minHeight: 48,
-          paddingHorizontal: 18,
+          paddingLeft: 18,
+          paddingRight: 4,
           paddingBottom: 6,
         },
         brandText: {
@@ -396,7 +406,7 @@ export function PadWorkbench(props: PadWorkbenchProps) {
           accessibilityLabel={MOBILE_PRODUCT_NAME}
           accessibilityRole="button"
           hitSlop={6}
-          style={({ pressed }) => ({ flexShrink: 1, opacity: pressed ? 0.7 : 1 })}
+          style={({ pressed }) => ({ flex: 1, opacity: pressed ? 0.7 : 1 })}
           onPress={() => props.onSelectPlace("home")}
           testID="mobile-sidebar-brand"
         >
@@ -409,6 +419,7 @@ export function PadWorkbench(props: PadWorkbenchProps) {
           testID="mobile-sidebar-activity"
           onPress={() => props.onOpenActivity()}
         />
+        <SidebarGrip sidebar={props.sidebar} />
       </View>
 
       <View style={styles.listWrap}>{sidebarList}</View>
@@ -473,7 +484,12 @@ export function PadWorkbench(props: PadWorkbenchProps) {
   );
 
   return (
-    <View style={styles.workbench}>
+    <View
+      style={[
+        styles.workbench,
+        props.conversationOnly ? { paddingLeft: insets.left, paddingRight: insets.right } : null,
+      ]}
+    >
       <View style={styles.splitHost}>
         <PlaceSplitHost
           inspector={props.inspector}
@@ -481,26 +497,28 @@ export function PadWorkbench(props: PadWorkbenchProps) {
           onDismissSidebar={props.onDismissSidebar}
           showInspector={props.showInspector}
           sidebarHidden={!props.sidebarOpen}
-          sidebarOverlays={props.sidebarOverlays}
+          sidebarWidth={sidebarWidth}
+          sidebarOverlays={props.sidebar.overlays}
           thread={props.stage}
           width={props.width}
         />
       </View>
-      <PadControls
-        activePlace={props.activePlace}
-        bottomInset={insets.bottom}
-        inboxCount={counts.needsAttention}
-        moreSections={moreSections}
-        newDisabled={props.newDisabled}
-        onNewThread={props.onNewThread}
-        onOpenSettings={props.onOpenSettings}
-        onSelectPlace={props.onSelectPlace}
-        prominentAction={prominentAction}
-        rightInset={insets.right}
-        settingsNotice={settingsNotice}
-        settingsOpen={props.settingsOpen}
-        topInset={topInset}
-      />
+      {props.conversationOnly ? null : (
+        <PadControls
+          activePlace={selected}
+          bottomInset={insets.bottom}
+          inboxCount={counts.needsAttention}
+          moreSections={moreSections()}
+          newDisabled={props.newDisabled}
+          onNewThread={props.onNewThread}
+          onSelectPlace={select}
+          prominentAction={prominentAction}
+          rightInset={insets.right}
+          settingsNotice={settingsNotice}
+          rail={rail}
+          topInset={topInset}
+        />
+      )}
     </View>
   );
 }

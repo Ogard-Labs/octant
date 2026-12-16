@@ -25,6 +25,7 @@ export interface StagePageActions {
 export interface StageBarControls {
   readonly sidebarOpen: boolean;
   readonly onToggleSidebar: () => void;
+  readonly onExitConversation?: (() => void) | undefined;
   /** Safe-area top inset above the bar (0 when the demo banner already cleared it). */
   readonly topInset?: number | undefined;
   /**
@@ -46,26 +47,38 @@ export const STAGE_BAR_HEIGHT = 64;
 /** The round Liquid Glass sidebar button at the stage's leading top corner. */
 export function StageSidebarToggle(props: { readonly controls: StageBarControls }) {
   const { colors } = useTheme();
-  const { sidebarOpen, onToggleSidebar, onCloseBeside } = props.controls;
+  const { sidebarOpen, onToggleSidebar, onCloseBeside, onExitConversation } = props.controls;
   const closes = onCloseBeside !== undefined;
   return (
     <PointerHover effect="highlight" radius={22}>
       <LiquidGlassSurface interactive radius={22}>
         <Pressable
           accessibilityLabel={
-            closes
-              ? MOBILE_COPY.closeBeside
-              : sidebarOpen
-                ? MOBILE_COPY.toggleSidebarHide
-                : MOBILE_COPY.toggleSidebarShow
+            onExitConversation
+              ? "Exit conversation only"
+              : closes
+                ? MOBILE_COPY.closeBeside
+                : sidebarOpen
+                  ? MOBILE_COPY.toggleSidebarHide
+                  : MOBILE_COPY.toggleSidebarShow
           }
           accessibilityRole="button"
           hitSlop={4}
-          onPress={onCloseBeside ?? onToggleSidebar}
+          onPress={onExitConversation ?? onCloseBeside ?? onToggleSidebar}
           style={({ pressed }) => [styles.toggle, pressed ? styles.pressed : null]}
-          testID={closes ? "mobile-beside-close" : "mobile-sidebar-toggle"}
+          testID={
+            onExitConversation
+              ? "mobile-conversation-exit"
+              : closes
+                ? "mobile-beside-close"
+                : "mobile-sidebar-toggle"
+          }
         >
-          <Icon color={colors.textPrimary} name={closes ? "close" : "browsers-outline"} size={19} />
+          <Icon
+            color={colors.textPrimary}
+            name={onExitConversation ? "contract-outline" : closes ? "close" : "browsers-outline"}
+            size={19}
+          />
         </Pressable>
       </LiquidGlassSurface>
     </PointerHover>

@@ -1,5 +1,5 @@
 import type { NavigationState, PartialState } from "@react-navigation/native";
-import type { MobilePlaceId } from "./places";
+import { DEFAULT_DESTINATIONS, hasMoreTab, type Destination, type MobilePlaceId } from "./places";
 import type { MobilePullRequestRouteParams, MobileStackParams } from "./routes";
 
 /**
@@ -17,6 +17,7 @@ export interface CarriedPage {
 /** What the phone shows in its focused place: the place and the pages above its list. */
 export interface PhoneStack {
   readonly place: string;
+  readonly rootParams?: object | undefined;
   readonly pages: ReadonlyArray<CarriedPage>;
 }
 
@@ -44,7 +45,7 @@ export function phoneStackOnScreen(state: NavigationState | undefined): PhoneSta
   const place = state?.routes[state.index];
   const stack = place?.state;
   if (place === undefined || stack === undefined) return undefined;
-  return { place: place.name, pages: shownPages(stack, 1) };
+  return { place: place.name, rootParams: stack.routes[0]?.params, pages: shownPages(stack, 1) };
 }
 
 /** The pages pushed over the iPad stage's root. */
@@ -62,6 +63,13 @@ function padPlaceFor(place: string): PadLayout["place"] {
  * opened from the Pull requests list takes the stage the same way.
  */
 export function padFromPhone(stack: PhoneStack): PadLayout {
+  // These three places are pages on the workbench. Keep their entire path,
+  // including the selected Activity view and the decision queue above it.
+  if (stack.place === "activity" || stack.place === "todos" || stack.place === "settings") {
+    const params = stack.rootParams ?? (stack.place === "settings" ? {} : undefined);
+    const root = params === undefined ? { name: stack.place } : { name: stack.place, params };
+    return { place: "threads", pages: [root, ...stack.pages] };
+  }
   const threadAt = stack.pages.findLastIndex((page) => page.name === "thread");
   const thread = stack.pages[threadAt];
   if (thread?.params !== undefined) {
@@ -75,11 +83,6 @@ export function padFromPhone(stack: PhoneStack): PadLayout {
       pages: stack.pages.slice(threadAt + 1),
     };
   }
-  // The phone's Settings place is a page on the workbench, under the pages
-  // opened from it.
-  if (stack.place === "settings") {
-    return { place: "threads", pages: [{ name: "settings", params: {} }, ...stack.pages] };
-  }
   const [first, ...rest] = stack.pages;
   if (stack.place === "prs" && first?.name === "pullRequest" && first.params !== undefined) {
     return {
@@ -92,7 +95,10 @@ export function padFromPhone(stack: PhoneStack): PadLayout {
 }
 
 /** The phone place and stack that show what the workbench had open. */
-export function phoneFromPad(layout: PadLayout): {
+export function phoneFromPad(
+  layout: PadLayout,
+  tabs: ReadonlyArray<Destination> = DEFAULT_DESTINATIONS,
+): {
   readonly place: MobilePlaceId;
   readonly routes: ReadonlyArray<CarriedPage>;
 } {
@@ -117,5 +123,16 @@ export function phoneFromPad(layout: PadLayout): {
             },
           ]
         : [];
+  const [first, ...above] = layout.pages;
+  const place = first?.name;
+  // Never trade away a thread or a pull request underneath the page.
+  if (
+    layout.place === "threads" &&
+    stage.length === 0 &&
+    (place === "activity" || place === "todos" || place === "settings") &&
+    (tabs.includes(place) || hasMoreTab(tabs))
+  ) {
+    return { place, routes: [{ name: `${place}Root`, params: first?.params }, ...above] };
+  }
   return { place: layout.place, routes: [{ name: root }, ...stage, ...layout.pages] };
 }

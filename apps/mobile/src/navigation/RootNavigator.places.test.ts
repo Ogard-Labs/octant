@@ -30,6 +30,8 @@ const context = vi.hoisted(() => {
   });
   return {
     session: undefined as unknown,
+    navigation:
+      undefined as import("../appearance/AppearanceStore").AppearancePreferences["navigation"],
     rows: [] as ReadonlyArray<unknown>,
     projects: [] as ReadonlyArray<{ readonly projectId: string; readonly name: string }>,
     shortcut: undefined as NativeKeyboardScopeProps["onShortcut"],
@@ -103,7 +105,15 @@ vi.mock("../../design-system", async () => ({
 }));
 vi.mock("../appearance/AppearanceContext", () => ({
   useAppearance: () => ({
-    preferences: { effect: "none", picture: "plain", threadArrangement: "status" },
+    setNavigation: (next: typeof context.navigation) => {
+      context.navigation = next;
+    },
+    preferences: {
+      effect: "none",
+      picture: "plain",
+      threadArrangement: "status",
+      navigation: context.navigation,
+    },
   }),
 }));
 vi.mock("../session/MobileSessionContext", () => ({
@@ -138,11 +148,27 @@ vi.mock("../notifications/mobilePushRegistrationBook", () => ({
   mobilePushRegistrationBook: () => ({}),
 }));
 vi.mock("../hosts/HostsScreen", () => ({
-  HostsScreen: (props: { readonly notice?: string }) =>
-    createElement("div", { "data-testid": "settings" }, props.notice),
+  HostsScreen: (props: {
+    readonly notice?: string;
+    readonly page?: { readonly kind: string };
+    readonly onOpenPage?: (page: { readonly kind: "navigation" }) => void;
+  }) =>
+    createElement(
+      "div",
+      { "data-testid": "settings" },
+      props.notice,
+      props.page?.kind === "navigation"
+        ? createElement("div", { "data-testid": "navigation-settings" })
+        : createElement("button", {
+            "data-testid": "edit-navigation",
+            onClick: () => props.onOpenPage?.({ kind: "navigation" }),
+          }),
+    ),
 }));
 vi.mock("../hosts/expoOwnerUnlockPorts", () => ({ createExpoPhoneUnlockKey: () => undefined }));
-vi.mock("../todos/TodosScreen", () => ({ TodosScreen: () => null }));
+vi.mock("../todos/TodosScreen", () => ({
+  TodosScreen: () => createElement("div", { "data-testid": "todos" }),
+}));
 vi.mock("../inbox/ThreadRowActionsSheet", () => ({
   ThreadRowActionsSheet: (props: { readonly snoozeOnly?: boolean; readonly row: MobileInboxRow }) =>
     props.snoozeOnly
@@ -353,6 +379,7 @@ async function back(): Promise<void> {
 beforeEach(() => {
   transcriptSearch.mockReset().mockResolvedValue({ status: "ready", hits: [], truncated: false });
   context.session = session;
+  context.navigation = undefined;
   context.projects = [];
   context.shortcut = undefined;
   context.accessReason = undefined;
@@ -549,6 +576,93 @@ describe("the phone's navigation", () => {
     expect(tabs).toEqual(["Threads", "Inbox", "Pull requests", "Settings"]);
     // The thread list is the first thing shown, with To-dos in its bar.
     expect(seen("mobile-threads")).toBeDefined();
+  });
+
+  it("keeps hidden places reachable and carries promoted pages and their selection across a fold", async () => {
+    const original = document.documentElement.clientWidth;
+    context.navigation = {
+      phone: ["todos", "activity", "threads"],
+      rail: ["activity", "todos", "inbox"],
+    };
+    try {
+      await render();
+      const tabs = () =>
+        [...container.querySelectorAll('[role="tab"]')].map((tab) =>
+          tab.getAttribute("aria-label"),
+        );
+      expect(tabs()).toEqual(["To-dos", "Activity", "Threads", "More"]);
+      await press("mobile-tab-more");
+      await press("mobile-more-places-settings");
+      expect(seen("settings")).toBeDefined();
+      await press("mobile-tab-activity");
+      expect(seen("mobile-activity")).toBeDefined();
+      await resize(951);
+      expect(seen("mobile-tab-activity")?.getAttribute("aria-selected")).toBe("true");
+      await press("mobile-tab-todos");
+      expect(seen("todos")).toBeDefined();
+      await resize(390);
+      expect(seen("mobile-tab-todos")?.getAttribute("aria-selected")).toBe("true");
+      expect(seen("todos")).toBeDefined();
+      await resize(669);
+      await press("mobile-stage-more");
+      await press("mobile-stage-more-app-settings");
+      expect(seen("settings")).toBeDefined();
+      await press("edit-navigation");
+      await resize(390);
+      expect(seen("navigation-settings")).toBeDefined();
+      expect(seen("mobile-tab-more")?.getAttribute("aria-selected")).toBe("true");
+    } finally {
+      await resize(original);
+    }
+  });
+
+  it("remembers a completed sidebar drag and restores its width after a narrow window", async () => {
+    const original = document.documentElement.clientWidth;
+    await resize(951);
+    try {
+      await render();
+      const grip = seen("mobile-sidebar-resize");
+      if (!grip) throw new Error("The sidebar has no resize handle");
+      const move = (type: string, clientX: number) =>
+        act(async () => {
+          grip.dispatchEvent(
+            new MouseEvent(type, { bubbles: true, clientX, buttons: type === "mouseup" ? 0 : 1 }),
+          );
+        });
+      await move("mousedown", 280);
+      await move("mousemove", 396);
+      expect(context.navigation).toBeUndefined();
+      await move("mouseup", 396);
+      expect(context.navigation).toEqual({ sidebarWidth: 420 });
+      await resize(744);
+      expect(seen("mobile-sidebar-resize")?.getAttribute("aria-valuenow")).toBe("312");
+      await resize(951);
+      expect(seen("mobile-sidebar-resize")?.getAttribute("aria-valuenow")).toBe("420");
+    } finally {
+      await resize(original);
+    }
+  });
+
+  it("gives a conversation the whole stage and restores its sidebar without remounting it", async () => {
+    const original = document.documentElement.clientWidth;
+    await resize(951);
+    try {
+      await render();
+      await press("mobile-home-thread-row-code-code");
+      const thread = seen("thread");
+      expect(thread).toBeDefined();
+      await press("mobile-stage-more");
+      await press("mobile-stage-more-app-conversation");
+      expect(seen("mobile-pad-controls")).toBeUndefined();
+      expect(seen("mobile-sidebar-resize")).toBeUndefined();
+      expect(seen("thread")).toBe(thread);
+      await press("mobile-conversation-exit");
+      expect(seen("mobile-pad-controls")).toBeDefined();
+      expect(seen("mobile-sidebar-resize")).toBeDefined();
+      expect(seen("thread")).toBe(thread);
+    } finally {
+      await resize(original);
+    }
   });
 
   it("lists Chat, Work and Code threads from every computer in Threads, and narrows to Code", async () => {

@@ -9,7 +9,12 @@ import { HostsScreen } from "./HostsScreen";
 const { context, none, ownerAlertsProps, removeComputer, copied } = vi.hoisted(() => {
   Object.assign(globalThis, { __DEV__: true, IS_REACT_ACT_ENVIRONMENT: true });
   return {
-    context: { session: undefined as unknown },
+    context: {
+      session: undefined as unknown,
+      navigation: undefined as
+        | import("../appearance/AppearanceStore").NavigationPreferences
+        | undefined,
+    },
     none: () => null,
     ownerAlertsProps: { refreshKeys: [] as Array<unknown> },
     removeComputer: vi.fn(async () => ({ localCredentialRemoved: true })),
@@ -29,6 +34,7 @@ vi.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
 vi.mock("../../design-system", async () => ({
   ...(await import("../../design-system/theme")),
   ...(await import("../../design-system/tokens")),
+  ...(await import("../../design-system/tone")),
 }));
 // The bar's search field, as a plain field: the system's own is not drawn here.
 vi.mock("../navigation/ScreenHeader", () => ({
@@ -62,6 +68,14 @@ vi.mock("../share/mobileShareStaging", () => ({ mobileShareStagingFs: {} }));
 vi.mock("../share/shareStagingStore", () => ({ clearAllStagedShares: async () => undefined }));
 vi.mock("../appearance/AppearanceBackgroundPanel", () => ({
   AppearanceBackgroundPanel: () => createElement("section", { "data-testid": "appearance" }),
+}));
+vi.mock("../appearance/AppearanceContext", () => ({
+  useAppearance: () => ({
+    preferences: { navigation: context.navigation },
+    setNavigation: (next: typeof context.navigation) => {
+      context.navigation = next;
+    },
+  }),
 }));
 vi.mock("../approvals/DeviceRevokePanel", () => ({ DeviceRevokePanel: none }));
 vi.mock("../notifications/enablePhoneNotifications", () => ({
@@ -123,6 +137,7 @@ let container: HTMLDivElement;
 let root: Root;
 
 beforeEach(() => {
+  context.navigation = undefined;
   container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);
@@ -246,6 +261,33 @@ it("lists the computers and the topics on its first page, with no computer's pan
   expect(onOpenPage).toHaveBeenCalledWith({ kind: "computer", hostId: laptop.hostId });
   await act(async () => seen("mobile-settings-appearance")?.click());
   expect(onOpenPage).toHaveBeenLastCalledWith({ kind: "appearance" });
+});
+
+it("edits phone tabs independently of the right rail and resets both without losing sidebar width", async () => {
+  context.session = pairedSession();
+  context.navigation = { sidebarWidth: 420 };
+  const onOpenPage = vi.fn();
+  await show("manage", { onOpenPage });
+  await act(async () => seen("mobile-settings-navigation")?.click());
+  expect(onOpenPage).toHaveBeenCalledWith({ kind: "navigation" });
+  const open = () => show("manage", { page: { kind: "navigation" } });
+  await open();
+  for (const id of [
+    "phone-hide-settings",
+    "phone-show-activity",
+    "phone-up-activity",
+    "rail-show-todos",
+  ]) {
+    await act(async () => seen(`mobile-${id}`)?.click());
+    await open();
+  }
+  expect(context.navigation).toEqual({
+    phone: ["threads", "inbox", "activity", "prs"],
+    rail: ["threads", "inbox", "prs", "settings", "todos"],
+    sidebarWidth: 420,
+  });
+  await act(async () => seen("mobile-navigation-reset")?.click());
+  expect(context.navigation).toEqual({ sidebarWidth: 420 });
 });
 
 it("shows one computer's own settings on that computer's page, under its name", async () => {

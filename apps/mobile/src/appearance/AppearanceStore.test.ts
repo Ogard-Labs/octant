@@ -22,6 +22,32 @@ function memoryStorage() {
 }
 
 describe("AppearanceStore", () => {
+  it("keeps separate phone and rail choices and the preferred sidebar width on this device", async () => {
+    const storage = memoryStorage();
+    const store = createAppearanceStore(storage);
+    const navigation = {
+      phone: ["todos", "activity", "inbox"],
+      rail: ["settings", "threads", "activity", "prs", "todos"],
+      sidebarWidth: 470,
+    } as const;
+    await store.setNavigation(navigation);
+    await store.setThreadDensity("compact");
+    expect((await createAppearanceStore(storage).load()).navigation).toEqual(navigation);
+  });
+
+  it("drops unknown and duplicate shortcuts and handles empty or oversized bars", () => {
+    const preferences = parseAppearancePreferences(
+      JSON.stringify({
+        navigation: {
+          phone: ["bots", "inbox", "inbox", "activity", "todos", "settings", "threads"],
+          rail: ["other"],
+          sidebarWidth: "450",
+        },
+      }),
+    );
+    expect(preferences.navigation).toEqual({ phone: ["inbox", "activity", "todos", "settings"] });
+  });
+
   it("remembers only the selected pairing and keeps the local style when disconnected", async () => {
     const storage = memoryStorage();
     const store = createAppearanceStore(storage);

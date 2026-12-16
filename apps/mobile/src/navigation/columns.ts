@@ -42,7 +42,21 @@ export const STAGE_MIN_WIDTH = 360;
  * narrower than a phone.
  */
 export function sidebarOverlaysStage(width: number, taken: number): boolean {
-  return width - listColumnWidth(width) - taken < STAGE_MIN_WIDTH;
+  return sidebarLayout(width, taken).overlays;
+}
+
+export const SIDEBAR_MIN = 300;
+export const SIDEBAR_MAX = 480;
+
+/** Keep the preferred width separate from the space available in this posture. */
+export function sidebarLayout(width: number, taken: number, preferred?: number) {
+  const available = Math.max(0, width - taken);
+  const overlays = available < SIDEBAR_MIN + STAGE_MIN_WIDTH;
+  // Leave a touch target on the scrim when the list slides over the stage.
+  const max = Math.max(0, Math.min(SIDEBAR_MAX, available - (overlays ? 48 : STAGE_MIN_WIDTH)));
+  const requested =
+    preferred !== undefined && Number.isFinite(preferred) ? preferred : listColumnWidth(width);
+  return { overlays, max, width: Math.min(max, Math.max(SIDEBAR_MIN, Math.round(requested))) };
 }
 
 /** Narrowest stage that holds two threads side by side. */
@@ -50,7 +64,7 @@ export const BESIDE_MIN_WIDTH = 760;
 
 /** Keep about a third for the list, with room for both filters even on a narrow screen. */
 export function listColumnWidth(width: number): number {
-  return Math.round(Math.min(380, Math.max(300, width * 0.32)));
+  return Math.round(Math.min(380, Math.max(SIDEBAR_MIN, width * 0.32)));
 }
 
 /** The trailing inspector column's width when shown beside the open thread. */
