@@ -350,6 +350,78 @@ describe("a claimed launch whose thread is being created", () => {
   });
 });
 
+describe("a new thread fenced at its creation", () => {
+  /** Starts a run marked as holding outside content, with no ingestion receipt, held before its creation fence. */
+  async function markedRunAtCreation(h: ScriptedTestHarness) {
+    const definitionId = h.enable();
+    const runId = await h.start(definitionId);
+    h.store.appendRun(h.run(runId), [
+      { name: "outside-content", payload: { source: "agent-output" } },
+    ]);
+    h.policy.ingestion = false;
+    const gate = new Gate();
+    h.receiver.plan({ thread: gate, creationFence: true });
+    h.script(runId).agent("triage");
+    await gate.reached;
+    const claim = { runId, seq: 1, attempt: 1, slot: "first", claim: 1 };
+    return { runId, definitionId, gate, claim };
+  }
+
+  it("the creation phase refuses a marked run's claim for no missing receipt, and still refuses it as revoked, cancelled or suspended", async () => {
+    const h = newHarness();
+    const { runId, gate, claim } = await markedRunAtCreation(h);
+    // The receipt needs the thread, which does not exist yet: creation leaves it to admission.
+    expect(h.host.ownership.admissionCurrent(claim, "creation")).toEqual({ status: "current" });
+    expect(h.host.ownership.fenceCause(claim, "admission")).toBe("ingestion");
+    gate.open();
+    await h.settle(runId);
+    expect(h.receiver.fenceAnswers.slice(0, 2)).toEqual([
+      { phase: "creation", status: "current" },
+      { phase: "admission", status: "refused", cause: "ingestion" },
+    ]);
+
+    const columns = [
+      { column: "disable", cause: "revoked", reason: "revoked" },
+      { column: "cancel", cause: "cancelled", reason: "cancelled" },
+      { column: "switch-off", cause: "suspended", reason: "suspended" },
+    ] as const;
+    for (const { column, cause, reason } of columns) {
+      const other = newHarness();
+      const held = await markedRunAtCreation(other);
+      commitColumn(other, held.runId, held.definitionId, column);
+      held.gate.open();
+      await other.settle(held.runId);
+      expect(eventsNamed(other, held.runId, "launch-refused")[0]?.payload, column).toMatchObject({
+        cause,
+        phase: "creation",
+        by: "fence",
+      });
+      expect(eventsNamed(other, held.runId, "launch-unsent")[0]?.payload, column).toMatchObject({
+        proof: "answer",
+        reason,
+      });
+      expect(other.receiver.threads.size, column).toBe(0);
+      expect(threadLinked(other, held.runId), column).toBe(false);
+      expect(other.receiver.sends, column).toHaveLength(0);
+    }
+  });
+
+  it("the continuation rule reads the creation phase as before acceptance", async () => {
+    const h = newHarness();
+    const runId = await h.start(h.enable());
+    h.script(runId).agent("triage");
+    await h.settle(runId);
+    const continuation = { runId, seq: 1, attempt: 1, slot: "continuation-1", claim: 1 };
+    const phases = (phase: "creation" | "admission" | "preparation") => {
+      h.host.ownership.fenceCause(continuation, phase);
+      return h.policy.predecessorPhases.at(-1);
+    };
+    expect(phases("creation")).toBe("before-acceptance");
+    expect(phases("admission")).toBe("before-acceptance");
+    expect(phases("preparation")).toBe("after-acceptance");
+  });
+});
+
 describe("a launch whose thread is ready while the service prepares", () => {
   const refusals = [
     { column: "cancel", cause: "cancelled" },

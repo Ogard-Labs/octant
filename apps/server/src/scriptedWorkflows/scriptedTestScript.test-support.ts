@@ -8,6 +8,7 @@ import {
   type ScriptedWorkflowCallForm,
   type ScriptedWorkflowHostMessage,
   type ScriptedWorkflowLevel,
+  type ScriptedWorkflowRefusalPhase,
   type ScriptedWorkflowStepKind,
 } from "@octant/contracts/scripted-workflows";
 import {
@@ -101,8 +102,27 @@ export class ScriptedTestPolicy implements ScriptedWorkflowPolicy {
   }
 
   readonly switchedOn = (): boolean => this.#settings?.().switchedOn ?? this.on;
-  readonly liveFacts = (): ScriptedWorkflowLiveFacts => this.facts;
-  readonly predecessorHolds = (): boolean => this.predecessor;
+  /** The phase of each live-facts read, in order; undefined for the claim's own check. */
+  readonly liveFactsPhases: Array<ScriptedWorkflowRefusalPhase | undefined> = [];
+  /** The phase each predecessor check was asked at, in order. */
+  readonly predecessorPhases: Array<"before-acceptance" | "after-acceptance"> = [];
+
+  readonly liveFacts = (
+    _run: ScriptedWorkflowFoldedRun,
+    _claim?: ScriptedWorkflowClaimRef,
+    phase?: ScriptedWorkflowRefusalPhase,
+  ): ScriptedWorkflowLiveFacts => {
+    this.liveFactsPhases.push(phase);
+    return this.facts;
+  };
+  readonly predecessorHolds = (
+    _run: ScriptedWorkflowFoldedRun,
+    _claim: ScriptedWorkflowClaimRef,
+    phase: "before-acceptance" | "after-acceptance",
+  ): boolean => {
+    this.predecessorPhases.push(phase);
+    return this.predecessor;
+  };
   readonly ingestionRecorded = (): boolean => this.ingestion;
   readonly refusesUnattended = (): boolean => this.unattendedRefused;
   readonly limits = () =>
@@ -163,6 +183,8 @@ export interface FakeSendPlan {
   readonly thread?: Gate;
   /** Refuse while creating or adopting the thread. */
   readonly threadRefusal?: ScriptedWorkflowReceiverAnswer;
+  /** Call the fence at creation, after the thread gate, as a receiver that creates a new thread does. */
+  readonly creationFence?: true;
   /** Stop after the thread is ready, before the receiver calls the fence at admission. */
   readonly admission?: Gate;
   /** Refuse with this answer instead of accepting (after the fence passes). */
@@ -215,6 +237,8 @@ export class FakeReceiver implements ScriptedWorkflowAgentLaunchPort {
     readonly status: string;
     readonly cause?: string;
   }> = [];
+  /** The abort signal each thread preparation was given, in order. */
+  readonly creationSignals: AbortSignal[] = [];
   readonly #plans: FakeSendPlan[] = [];
   readonly #threadOfClaim = new Map<string, string>();
   readFails = false;
@@ -258,10 +282,21 @@ export class FakeReceiver implements ScriptedWorkflowAgentLaunchPort {
   readonly prepareThread: ScriptedWorkflowAgentLaunchPort["prepareThread"] = async ({
     claim,
     threadId,
+    fence,
+    signal,
   }) => {
     const plan = this.#plans[0] ?? {};
+    this.creationSignals.push(signal);
     this.#threadOfClaim.set(keyOf(claim), threadId);
     if (plan.thread !== undefined) await plan.thread.arrive();
+    if (plan.creationFence === true) {
+      const creation = fence("creation");
+      this.fenceAnswers.push({ phase: "creation", ...creation });
+      if (creation.status !== "current") {
+        this.#plans.shift();
+        return { status: "fenced", recorded: creation.status === "refused" };
+      }
+    }
     if (plan.threadRefusal !== undefined) {
       this.#plans.shift();
       return { status: "refused", answer: plan.threadRefusal };

@@ -252,6 +252,66 @@ describe("the live authority facts", () => {
     });
   });
 
+  describe("a step's thread at admission", () => {
+    it("a missing step thread is refused at admission as thread-changed", async () => {
+      const host = await realHost();
+      const work = host.engine.host.work;
+      const readThread = work.readThread;
+      const claimTimeFacts: string[] = [];
+      changeBeforeAdmission(host, () => {
+        const run = runOf(host, runId);
+        const threadId = host.engine.store.projection.link(
+          scriptedWorkflowThreadLinkId(runId, 1, 1),
+        )?.workflowLinkedThreadId;
+        if (threadId === undefined) throw new Error("the step has no thread");
+        // The linked thread is gone by the time Work asks the fence.
+        vi.spyOn(work, "readThread").mockImplementation((id) =>
+          String(id) === threadId ? undefined : readThread(id),
+        );
+        const claim = { runId, seq: 1, attempt: 1, slot: "first", claim: 1 };
+        claimTimeFacts.push(host.engine.policy.liveFacts(run, claim));
+      });
+      const runId = await startAgent(host);
+
+      await vi.waitFor(
+        () => expect(runOf(host, runId).pause?.payload.reason).toBe("thread-changed"),
+        WAIT,
+      );
+      expect(eventsNamed(host, runId, "launch-refused")[0]?.payload).toMatchObject({
+        cause: "thread-changed",
+        phase: "admission",
+        by: "fence",
+      });
+      expect(host.provider.requests).toHaveLength(0);
+      // The claim's own check has no phase: a step's thread may not exist yet, so it still holds.
+      expect(claimTimeFacts).toEqual(["hold"]);
+    });
+
+    it("a Code thread at another level reads as thread-changed", async () => {
+      const host = await realHost();
+      const runId = await startAgent(host);
+      await vi.waitFor(() => expect(host.names(runId)).toContain("step-settled"), WAIT);
+      const threadId = host.engine.store.projection.link(
+        scriptedWorkflowThreadLinkId(runId, 1, 1),
+      )?.workflowLinkedThreadId;
+      if (threadId === undefined) throw new Error("the step has no thread");
+      const claim = { runId, seq: 1, attempt: 1, slot: "first", claim: 1 };
+      const codeThreadAt = (access: string) =>
+        createScriptedWorkflowLiveFacts({
+          ...host.factSources,
+          store: host.engine.store,
+          readThread: () => undefined,
+          readCodeThread: (id) =>
+            id === threadId
+              ? { access, providerInstanceId: host.providerInstanceId, modelId: FIXTURE_MODEL }
+              : undefined,
+        })(runOf(host, runId), claim, "admission");
+
+      expect(codeThreadAt("auto")).toBe("hold");
+      expect(codeThreadAt("full-access")).toBe("thread-changed");
+    });
+  });
+
   describe("fails closed", () => {
     async function facts(override: Partial<ScriptedWorkflowAuthorityFactSources>) {
       const host = await realHost();

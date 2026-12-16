@@ -704,6 +704,53 @@ describe("scripted workflow run driver", () => {
     expect(h.receiver.sends).toHaveLength(1);
   });
 
+  it("a refusal at the creation boundary reads as unsent with its cause after a restart", async () => {
+    const h = newHarness();
+    const definitionId = h.enable();
+    const runId = await h.start(definitionId);
+    const thread = new Gate();
+    h.receiver.plan({ thread, creationFence: true });
+    h.script(runId).agent("triage", { brief: "Triage it." });
+    await thread.reached;
+    h.disable(definitionId);
+    thread.open();
+    await h.settle(runId);
+
+    const before = journaled(h, runId).map(({ event }) => event.name);
+    await restartAndRecover(h);
+
+    const events = journaled(h, runId);
+    expect(events.map(({ event }) => event.name)).toEqual(before);
+    expect(eventsNamed(events, "launch-refused").map(({ event }) => event.payload)).toEqual([
+      expect.objectContaining({ cause: "revoked", phase: "creation", by: "fence" }),
+    ]);
+    expect(eventsNamed(events, "launch-unsent").map(({ event }) => event.payload)).toEqual([
+      expect.objectContaining({ proof: "answer", reason: "revoked" }),
+    ]);
+    expect(h.receiver.threads.size).toBe(0);
+    expect(h.receiver.sends).toHaveLength(0);
+    expect(h.driver.overlay(h.run(runId))).toBe("revoked");
+  });
+
+  it("a cancel aborts a creation in flight", async () => {
+    const h = newHarness();
+    const runId = await h.start(h.enable());
+    const thread = new Gate();
+    h.receiver.plan({ thread });
+    h.script(runId).agent("triage", { brief: "Triage it." });
+    await thread.reached;
+    const signal = h.receiver.creationSignals[0];
+    expect(signal?.aborted).toBe(false);
+
+    requireDone(
+      h.driver.command({ kind: "cancel", runId, commandId: "cancel-1", principal: PERSON }),
+    );
+    await vi.waitFor(() => expect(signal?.aborted).toBe(true));
+    thread.open();
+    await h.settle(runId);
+    expect(h.run(runId).ended?.payload.outcome).toBe("cancelled");
+  });
+
   it("impossible histories (an acceptance after a journaled refusal, two acceptances for one claim) read as uncertain", async () => {
     const histories = {
       "an acceptance after a journaled refusal": (turnId: string, acceptedAt: UtcTimestamp) =>

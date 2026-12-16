@@ -137,7 +137,9 @@ export type ScriptedWorkflowPrepareThreadAnswer =
       readonly status: "refused";
       readonly answer: ScriptedWorkflowReceiverAnswer;
       readonly message?: string;
-    };
+    }
+  /** The fence refused the creation; `recorded` says whether `launch-refused` was journaled. */
+  | { readonly status: "fenced"; readonly recorded: boolean };
 
 export type ScriptedWorkflowSendAnswer =
   | { readonly status: "accepted"; readonly acceptedAt: UtcTimestamp }
@@ -181,6 +183,10 @@ export interface ScriptedWorkflowAgentLaunchPort {
     readonly projectId: string;
     readonly request: ScriptedWorkflowAgentRequest;
     readonly run: ScriptedWorkflowFoldedRun;
+    /** The synchronous fence, called by a receiver that creates a new thread, before and at its creation. */
+    readonly fence: (phase: "creation") => ScriptedWorkflowFenceAnswer;
+    /** Aborted once the run's cancel is being finished, and when the host stops. */
+    readonly signal: AbortSignal;
   }) => Promise<ScriptedWorkflowPrepareThreadAnswer>;
   /** Holds the thread's output expectation for this claim; `busy` when another writer holds it. */
   readonly hold: (claim: ScriptedWorkflowLaunchClaim) => "held" | "busy";
@@ -572,6 +578,8 @@ export class ScriptedWorkflowRunDriver {
   readonly #childFile: ScriptedWorkflowRunDriverOptions["childFile"];
   readonly #queues = new Map<string, Promise<unknown>>();
   readonly #inFlight = new Map<string, Promise<void>>();
+  /** The abort of each claim's thread preparation while it is in flight, by claim key. */
+  readonly #creationAborts = new Map<string, AbortController>();
   /** When each turn was last asked to stop; a restart forgets it, so the request goes out again. */
   readonly #interruptedAt = new Map<string, number>();
   readonly #background = new Set<Promise<unknown>>();
@@ -607,6 +615,7 @@ export class ScriptedWorkflowRunDriver {
    */
   close(): void {
     this.#closed = true;
+    for (const controller of this.#creationAborts.values()) controller.abort();
   }
 
   /** Resolves once no decision, send or wake-up of this driver is pending. */
@@ -2014,6 +2023,8 @@ export class ScriptedWorkflowRunDriver {
       } else {
         threadId = scriptedWorkflowNewThreadId(claim.runId, claim.seq, claim.attempt);
       }
+      const controller = new AbortController();
+      this.#creationAborts.set(key, controller);
       const prepared = await this.#launch.prepareThread({
         claim,
         threadId,
@@ -2021,7 +2032,13 @@ export class ScriptedWorkflowRunDriver {
         projectId: String(run.started.projectId),
         request,
         run,
+        fence: (phase) => this.#ownership.admissionCurrent(claim, phase),
+        signal: controller.signal,
       });
+      if (prepared.status === "fenced") {
+        this.#recordFenced(claim, prepared.recorded);
+        return;
+      }
       if (prepared.status === "refused") {
         this.#recordUnsent(
           claim,
@@ -2076,28 +2093,37 @@ export class ScriptedWorkflowRunDriver {
             answer.message,
           );
           return;
-        case "fenced": {
-          const current = this.#store.readRun(claim.runId);
-          const refused = current === undefined ? undefined : findClaim(current, claim)?.refused;
-          // A refusal the fence could not record leaves nothing journaled: the claim is decided again.
-          const reason =
-            answer.recorded && refused !== undefined
-              ? scriptedWorkflowRefusalReason({ from: "fence", cause: refused.cause })
-              : "unknown";
-          if (refused?.phase === "preparation") return;
-          this.#recordUnsent(claim, "answer", reason);
+        case "fenced":
+          this.#recordFenced(claim, answer.recorded);
           return;
-        }
       }
     })()
       .catch(() => {
         // A send that threw has no answer; its evidence is looked up once nothing is in flight.
       })
       .finally(() => {
+        this.#creationAborts.delete(key);
         this.#inFlight.delete(key);
         this.#wake(claim.runId);
       });
     this.#inFlight.set(key, send);
+  }
+
+  /**
+   * A refusal by the fence, at creation or at admission: the claim is unsent
+   * with the fence's journaled cause. A refusal in preparation has an accepted
+   * turn, so nothing more is recorded here.
+   */
+  #recordFenced(claim: ScriptedWorkflowLaunchClaim, recorded: boolean): void {
+    const current = this.#store.readRun(claim.runId);
+    const refused = current === undefined ? undefined : findClaim(current, claim)?.refused;
+    // A refusal the fence could not record leaves nothing journaled: the claim is decided again.
+    const reason =
+      recorded && refused !== undefined
+        ? scriptedWorkflowRefusalReason({ from: "fence", cause: refused.cause })
+        : "unknown";
+    if (refused?.phase === "preparation") return;
+    this.#recordUnsent(claim, "answer", reason);
   }
 
   #recordLink(claim: ScriptedWorkflowClaimRef, threadId: string, projectId: string): void {
@@ -2663,6 +2689,10 @@ export class ScriptedWorkflowRunDriver {
     run: ScriptedWorkflowFoldedRun,
   ): Promise<"again" | Array<{ readonly wait: string; readonly wakeAt?: string }>> {
     this.#stopActivation(run.runId);
+    // A thread creation still in flight stops making what the cancel would only remove.
+    for (const [key, controller] of this.#creationAborts) {
+      if (key.startsWith(`${run.runId}:`)) controller.abort();
+    }
     const waits: Array<{ readonly wait: string; readonly wakeAt?: string }> = [];
     for (const claim of allClaims(run)) {
       const evidence = classifyScriptedWorkflowClaim(claim);

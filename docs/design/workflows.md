@@ -220,6 +220,17 @@ and again while it prepares an accepted turn, before its provider request
 (`preparation`). The check reads the run's records from the journal synchronously
 and answers `current` only if every condition holds. A read error refuses.
 
+A step that creates a new Code thread also calls it at `creation`: once before
+the call to Code, and again at Code's creation boundary, just before Code
+commits the thread. At creation the thread does not exist yet, so the fence
+leaves out the three conditions that read it: `ingestion` (the receipt needs
+the thread, and the store can answer `ignored` for one it does not know),
+`plan-mode` and `thread-changed`. Admission checks all three on the created
+thread before the turn is accepted. Every other condition holds at creation as
+at admission, so a cancel, revocation, switch-off or erasure that commits
+before the boundary makes no thread. The predecessor rule reads `creation` as
+before acceptance, like `admission`; only `preparation` is after it.
+
 The conditions, and the cause named for the first one that fails, in this order:
 
 | Cause                     | Holds when                                                                              |
@@ -241,14 +252,18 @@ refuses a claim, it appends `launch-refused { cause, phase, by }` to the run,
 synchronously, and only then answers `refused`. At most one refusal is recorded
 per claim; a second answers the first.
 
-- At `admission`, the receiver records nothing for the turn. At `preparation`, it
-  fails the accepted turn as withdrawn before any provider request. Either way
-  nothing is dispatched.
+- At `creation`, the receiver makes no thread. At `admission`, the receiver
+  records nothing for the turn. At `preparation`, it fails the accepted turn as
+  withdrawn before any provider request. Either way nothing is dispatched. A
+  refusal at `creation` or `admission` is recorded as `launch-unsent` with the
+  fence's journaled cause, and a run fold that finds an acceptance or output
+  after one reads the claim as uncertain.
 - A crash after the append reads as that refusal, with its exact cause and phase.
 - If the append fails, the fence answers `refused-unrecorded`. The receiver
   refuses just the same and never dispatches. The engine, finding no record,
-  decides the claim again (at `admission`), or reads the withdrawn turn's end as
-  `refused` with reason `unknown`, whose row claims again (at `preparation`).
+  decides the claim again (at `creation` or `admission`), or reads the withdrawn
+  turn's end as `refused` with reason `unknown`, whose row claims again (at
+  `preparation`).
 - The spend ceiling uses the same path. Before the receiver answers a typed spend
   refusal for a claimed send, it calls the engine's synchronous
   `recordRefusal(claim, "spend-ceiling")`, which appends
@@ -306,8 +321,15 @@ For a step on a continued thread, the same reader also answers the two thread
 causes of the table above. A thread in Plan is `plan-mode`. A thread whose level
 differs from the run's, or whose provider instance or model is not one the
 snapshot approved, is `thread-changed`. The posture follows from the level, so
-one comparison covers both. A step's own new thread does not exist before its
-creation and has nothing to compare.
+one comparison covers both. The thread is read as a Work thread, or failing
+that through the host's Code thread reader, which answers the same level,
+provider instance and model for a Code thread.
+
+A step's own new thread does not exist before its creation, so the claim's own
+check (which names no phase) and the fence at `creation` do not read it. From
+`admission` on, the step has a thread: one whose id does not resolve, or that
+reads as missing, is `thread-changed`, because the turn would otherwise run on
+a thread that is no longer the one the step made or continued.
 
 Unreadable and changed facts pause the run as `authority-changed`, whose
 Reauthorize approves the facts as they are now.
@@ -329,8 +351,8 @@ answer or journal.
 | Class     | Meaning                                                                                                                                                                                                                                                  |
 | --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Accepted  | The receiver holds the claim's request id with the claim's turn id, or the claim's output was accepted (only the claim's own turn can submit). A `launch-refused { preparation }` still reads accepted: it is the normal withdrawal of an accepted turn. |
-| Unsent    | The send answered a refusal or `draining`; or the run holds `launch-refused { admission }` and a complete read finds no turn; or, with no send in flight, a complete read finds no turn for the request id.                                              |
-| Uncertain | The receiver holds the request id with another turn id or prompt, or with the claim's turn id after a `launch-refused { admission }`.                                                                                                                    |
+| Unsent    | The send answered a refusal or `draining`; or the run holds `launch-refused { creation }` or `{ admission }` and a complete read finds no turn; or, with no send in flight, a complete read finds no turn for the request id.                            |
+| Uncertain | The receiver holds the request id with another turn id or prompt, or with the claim's turn id after a `launch-refused { creation }` or `{ admission }`.                                                                                                  |
 
 - **Unavailable evidence is not uncertainty.** A lookup that answers
   `read-failed` is repeated every 30 seconds, with no limit: past the step's
@@ -389,7 +411,7 @@ and `ingestion` to `ingestion-unrecorded`.
 | Fence `expired`                                       | `expired`                 | Settle `timed-out`.                                                                                                                                                  |
 | Fence `revoked`                                       | `revoked`                 | Nothing; the run is Revoked. After Reauthorize the slot is claimed again.                                                                                            |
 | Fence `suspended`                                     | `suspended`               | Claim again at switch-on.                                                                                                                                            |
-| Fence `ingestion`                                     | `ingestion-unrecorded`    | Claim again after 30 seconds. Recording the missing receipt first is not built yet.                                                                                  |
+| Fence `ingestion`; `ingestion-unrecorded`             | `ingestion-unrecorded`    | Claim again after 30 seconds. Recording the missing receipt first is not built yet.                                                                                  |
 | Fence `plan-mode`; `plan-mode`                        | `plan-mode`               | Pause as `plan-mode`.                                                                                                                                                |
 | Fence `thread-changed`; `thread-done`                 | `thread-changed`          | Pause as `thread-changed`.                                                                                                                                           |
 | Fence `authority`; `unauthorized`                     | `authority`               | Pause as `authority-changed`.                                                                                                                                        |
@@ -399,6 +421,7 @@ and `ingestion` to `ingestion-unrecorded`.
 | `spend-refused`; `launch-refused { spend-ceiling }`   | `spend-ceiling`           | Pause as `spend-ceiling`.                                                                                                                                            |
 | `harness-paused`                                      | `harness-paused`          | Pause as `harness-paused`.                                                                                                                                           |
 | `unattended-refused`                                  | `unattended-refused`      | The step fails as `unattended-refused`.                                                                                                                              |
+| `stopped`                                             | `stopped`                 | The step fails as `stopped`, and nothing claims it again: the person stopped the turn before it ran, so sending it again would overrule them.                        |
 | `cannot-resume`                                       | `cannot-resume`           | Pause as `cut-off` again, with the new detail.                                                                                                                       |
 | `nothing-journaled`                                   | `unknown`                 | Claim again now; the next send records its cause.                                                                                                                    |
 | `other-refusal`                                       | `turn-refused`            | Pause as `turn-refused`, with the service's message.                                                                                                                 |
@@ -779,7 +802,7 @@ the state lifts.
 | `limit`                   | A step or agent-turn limit                                                             | Continue after raising the setting; Cancel only at the maximum |
 | `harness-paused`          | A harness session for the thread is paused                                             | Continue, Cancel                                               |
 | `turn-refused`            | Any other refusal, with the service's message                                          | Continue, Retry, Cancel                                        |
-| `checkout-pending`        | A crashed Code creation could not be rolled back                                       | Continue, Cancel (Code steps are not built yet)                |
+| `checkout-pending`        | A crashed Code creation could not be rolled back                                       | Continue, Retry, Cancel (Code steps are not built yet)         |
 | `continuation-superseded` | The predecessor rule failed                                                            | Retry, Cancel                                                  |
 | `worker-failed`           | The worker could not start, died, broke protocol or ran past its script time           | Continue, Cancel                                               |
 
@@ -873,7 +896,10 @@ Cancel works in six steps:
 3. Interrupt the run's accepted turns by identity (request and turn id). Other
    turns on the same threads are left alone.
 4. Wait for in-flight sends and creations to answer, record their evidence, and
-   interrupt any turn they report accepted. Repeat until nothing changes.
+   interrupt any turn they report accepted. Repeat until nothing changes. Each
+   thread creation still in flight is given an abort signal as this step
+   begins, and again when the host stops, so it stops making what the cancel
+   would only remove.
 5. Settle open steps `cancelled`: a callback's step, an agent step once its turns
    have ended, a question, a sleep, a wait. A `start` step: the cancel appends
    `cancel-requested` with cause `parent` on each live child, wakes it, and waits
