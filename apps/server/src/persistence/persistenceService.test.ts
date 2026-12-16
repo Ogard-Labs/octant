@@ -23,7 +23,12 @@ import { createPhase1RuntimeRegistries } from "./runtimeRegistry";
 import { OCTANT_LOCAL_ACTOR_ID, ShellService } from "../shellService";
 import { applyMigrations, MIGRATIONS, type Migration } from "./migrations";
 import { openSqlite, type SqliteConnection } from "./sqlitePort";
-import { Persistence, PersistenceStartupFailed, makePersistenceLive } from "./persistenceService";
+import {
+  Persistence,
+  PersistenceStartupFailed,
+  makePersistenceLive,
+  type PersistenceService,
+} from "./persistenceService";
 import { SHELL_SETTINGS_AGGREGATE_ID } from "./shellProjection";
 import { verifyStoreBackup } from "./storeBackup";
 import { decodePersistedShellSettings } from "./shellPersistenceSchema";
@@ -315,6 +320,32 @@ describe("PersistenceLive", () => {
     expect(outcome.backup.journalHead).toBeGreaterThan(0);
   });
 
+  /** Appends one steered message, which the batched thread-search view applies. */
+  const steer = (persistence: PersistenceService, body: string) =>
+    persistence.journal.append({
+      aggregate: { aggregateType: "thread-message-steering", aggregateId: randomUUID() },
+      expectedVersion: 0,
+      events: [
+        {
+          eventId: randomUUID(),
+          eventName: "thread.message-steered@1",
+          eventVersion: 1,
+          correlationId: randomUUID(),
+          actor: { kind: "system", actorId: randomUUID() },
+          occurredAt: now,
+          payload: {
+            kind: "thread-message-steered",
+            mode: "code",
+            threadId: randomUUID(),
+            turnKey: randomUUID(),
+            messageId: randomUUID(),
+            body,
+            steeredAt: now,
+          },
+        },
+      ],
+    });
+
   it("a fresh status and a verified backup apply a long search backlog a chunk at a time, letting the event loop turn between chunks", async () => {
     const directory = temporaryDirectory();
     const outcome = await Effect.runPromise(
@@ -322,31 +353,7 @@ describe("PersistenceLive", () => {
         Effect.gen(function* () {
           const persistence = yield* Persistence;
           const queueBacklog = () => {
-            for (let index = 0; index < 200; index += 1) {
-              persistence.journal.append({
-                aggregate: { aggregateType: "thread-message-steering", aggregateId: randomUUID() },
-                expectedVersion: 0,
-                events: [
-                  {
-                    eventId: randomUUID(),
-                    eventName: "thread.message-steered@1",
-                    eventVersion: 1,
-                    correlationId: randomUUID(),
-                    actor: { kind: "system", actorId: randomUUID() },
-                    occurredAt: now,
-                    payload: {
-                      kind: "thread-message-steered",
-                      mode: "code",
-                      threadId: randomUUID(),
-                      turnKey: randomUUID(),
-                      messageId: randomUUID(),
-                      body: `steered ${index}`,
-                      steeredAt: now,
-                    },
-                  },
-                ],
-              });
-            }
+            for (let index = 0; index < 200; index += 1) steer(persistence, `steered ${index}`);
           };
           // Records, on every turn of the event loop, how many events the
           // search views still wait for while the status or backup runs.
@@ -381,6 +388,54 @@ describe("PersistenceLive", () => {
     expect(outcome.status.after).toBe(0);
     expect(outcome.backup.seen.some((pending) => pending > 0)).toBe(true);
     expect(outcome.backup.after).toBe(0);
+  });
+
+  it("an append while a fresh status applies a backlog starts no second flush beside it", async () => {
+    const directory = temporaryDirectory();
+    const outcome = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const persistence = yield* Persistence;
+          // Plain promises from here, so nothing turns the loop before the status starts.
+          return yield* Effect.promise(async () => {
+            const seen: Array<number> = [];
+            let watching = true;
+            const look = () => {
+              seen.push(persistence.journal.derivedViewLag().pendingEvents);
+              if (seen.length === 1) steer(persistence, "steered while the status applies");
+              if (watching) setImmediate(look);
+            };
+            // Held still while the backlog queues, so no append of it is overdue
+            // on a slow machine and starts the chunks before the status does.
+            const realNow = Date.now.bind(Date);
+            const clock = vi.spyOn(Date, "now").mockReturnValue(realNow());
+            try {
+              for (let index = 0; index < 200; index += 1) steer(persistence, `steered ${index}`);
+              // The first look's append finds the backlog overdue, as an append
+              // during a long apply would, so its commit would start the timer's chunks.
+              clock.mockImplementation(() => realNow() + 1_000);
+              setImmediate(look);
+              await persistence.inspectStatus();
+            } finally {
+              watching = false;
+              clock.mockRestore();
+            }
+            return { seen, after: persistence.journal.derivedViewLag().pendingEvents };
+          });
+        }).pipe(
+          Effect.provide(makePersistenceLive({ dataDirectory: directory, clock: () => now })),
+        ),
+      ),
+    );
+    // Between two turns of the loop the views applied one chunk of at most 32
+    // events (the first look appended one more); two flushes side by side
+    // applied twice that.
+    const applied = outcome.seen
+      .slice(1)
+      .map((pending, turn) => (outcome.seen[turn] ?? 0) + (turn === 0 ? 1 : 0) - pending);
+    expect(applied.length).toBeGreaterThan(1);
+    expect(Math.max(...applied)).toBeLessThanOrEqual(32);
+    expect(outcome.after).toBe(0);
   });
 
   it("migrates and catches up projections before reporting ready", async () => {

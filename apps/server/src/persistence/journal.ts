@@ -211,6 +211,11 @@ export class Journal {
   /** JSON list of the aggregate types the batched views apply; null when one applies every type. */
   #batchedAggregateTypes: string | null = null;
   #flushFailures = 0;
+  /** Callers of `flushDerivedViewsYielding`, released when the chunked flush stops. */
+  #yieldingCallers: Array<{
+    readonly resolve: () => void;
+    readonly reject: (error: unknown) => void;
+  }> = [];
   #lastFlushAt: string | undefined;
   readonly #viewFailures = new Map<string, { count: number; readonly since: number }>();
   #settled = false;
@@ -1145,20 +1150,20 @@ export class Journal {
     ) {
       return;
     }
-    if (this.#flushTimer !== undefined) clearTimeout(this.#flushTimer);
-    this.#flushTimer = undefined;
     this.#flushOneChunk();
   }
 
   /**
    * Applies every committed event the batched views wait for as the timer
    * does, a bounded chunk per transaction with a turn of the event loop
-   * between them, and resolves once nothing waits. For a fresh status and a
-   * backup, which read no batched table: applied back to back, the backlog
-   * of a store seeded with 6,000 threads held the event loop for 5.1 s on
-   * Node and 9.1 s on Bun before a fresh status, and after a long failure a
-   * backlog can be the whole gap. A failure rejects once its retry is
-   * scheduled, as `flushDerivedViews` throws.
+   * between them, and resolves once nothing waits or the store settles. For
+   * a fresh status and a backup, which read no batched table: applied back
+   * to back, the backlog of a store seeded with 6,000 threads held the event
+   * loop for 5.1 s on Node and 9.1 s on Bun before a fresh status, and after
+   * a long failure a backlog can be the whole gap. It is the timer's flush,
+   * joined while it runs and started now when it does not: a loop of its own
+   * beside the timer's applied two chunks a turn. A failure rejects once its
+   * retry is scheduled, as `flushDerivedViews` throws.
    */
   async flushDerivedViewsYielding(): Promise<void> {
     if (!this.#derivedViewsWait()) return;
@@ -1166,16 +1171,11 @@ export class Journal {
       this.flushDerivedViews();
       return;
     }
-    // The timer's chunks would run beside these, two to a turn.
-    if (this.#flushTimer !== undefined) clearTimeout(this.#flushTimer);
-    this.#flushTimer = undefined;
-    if (this.#nextChunk !== undefined) clearImmediate(this.#nextChunk);
-    this.#nextChunk = undefined;
-    while (!this.#settled && this.#flushChunk() === "more") {
-      await new Promise<void>((resolve) => setImmediate(resolve));
-      // A reader may have applied the rest while the loop turned.
-      if (!this.#derivedViewsWait()) return;
-    }
+    const finished = new Promise<void>((resolve, reject) => {
+      this.#yieldingCallers.push({ resolve, reject });
+    });
+    if (this.#nextChunk === undefined) this.#flushOneChunk();
+    await finished;
   }
 
   /** Flushes once more before the store closes, and schedules nothing after it. */
@@ -1190,6 +1190,7 @@ export class Journal {
       this.#flushTimer = undefined;
       if (this.#nextChunk !== undefined) clearImmediate(this.#nextChunk);
       this.#nextChunk = undefined;
+      this.#releaseYieldingCallers();
     }
   }
 
@@ -1295,7 +1296,10 @@ export class Journal {
     // synchronous, so the event loop cannot turn while one is open.
     this.#flushTimer = setTimeout(() => {
       this.#flushTimer = undefined;
-      this.#flushOneChunk();
+      // A chain already running applies what the timer was armed for. A retry
+      // armed by a reader's failure between its chunks, due before the next
+      // one after a stall, started a second chain beside it.
+      if (this.#nextChunk === undefined) this.#flushOneChunk();
     }, delayMs);
     this.#flushTimer.unref?.();
   }
@@ -1303,21 +1307,43 @@ export class Journal {
   /**
    * The timer and the overdue flush apply one chunk, then let the event loop
    * turn before the next, so a backlog never holds the loop for more than a
-   * chunk.
+   * chunk. One chain runs at a time, and it applies everything committed, so
+   * it clears the flush window's timer: a stalled loop leaves that timer
+   * armed past an overdue flush, and on the next turn it started a second
+   * chain beside the first, two chunks a turn.
    */
   #flushOneChunk(): void {
     this.#nextChunk = undefined;
-    if (this.#settled || !this.#derivedViewsWait()) return;
+    if (this.#flushTimer !== undefined) clearTimeout(this.#flushTimer);
+    this.#flushTimer = undefined;
+    if (this.#settled || !this.#derivedViewsWait()) {
+      this.#releaseYieldingCallers();
+      return;
+    }
     let next: "done" | "more";
     try {
       next = this.#flushChunk();
-    } catch {
+    } catch (error) {
       // Counted, and retried on the backoff.
+      this.#releaseYieldingCallers({ error });
       return;
     }
     if (next === "more") {
       this.#nextChunk = setImmediate(() => this.#flushOneChunk());
       this.#nextChunk.unref?.();
+      return;
+    }
+    this.#releaseYieldingCallers();
+  }
+
+  /** Resolves every `flushDerivedViewsYielding` caller, or rejects them with the chunk's failure. */
+  #releaseYieldingCallers(failure?: { readonly error: unknown }): void {
+    const callers = this.#yieldingCallers;
+    if (callers.length === 0) return;
+    this.#yieldingCallers = [];
+    for (const caller of callers) {
+      if (failure === undefined) caller.resolve();
+      else caller.reject(failure.error);
     }
   }
 

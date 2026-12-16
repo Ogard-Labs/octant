@@ -367,7 +367,10 @@ flowchart LR
   chunk near 8 ms of apply work. The timer, an overdue flush, a turn end, the
   support bundle's fresh inspection and a verified backup apply one chunk and
   let the event loop turn (`setImmediate`) before the next, so even a gap
-  after a long failure never holds the loop for more than a chunk; a reader,
+  after a long failure never holds the loop for more than a chunk. They share
+  one run of chunks: one that starts while another runs joins it, and a run
+  clears the flush window's timer, which a stalled loop leaves armed past an
+  overdue flush (two runs side by side applied two chunks a turn); a reader,
   a purge and `status({ fresh: true })`, which runs its whole inspection on
   the host thread anyway, apply every chunk back to back. Applied
   back to back before a fresh inspection, the backlog of a store seeded with

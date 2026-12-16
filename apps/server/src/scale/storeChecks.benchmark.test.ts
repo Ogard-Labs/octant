@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { monitorEventLoopDelay } from "node:perf_hooks";
 import { tmpdir } from "node:os";
@@ -14,7 +15,10 @@ import { seedScaleStore, SCALE_FIXTURE } from "./scaleFixture";
 // Evidence: a fresh status (the support bundle's) and a verified backup over
 // the seeded 6,000-thread store, timed with the longest event-loop stall each
 // caused, first with the store worker running their checks and `VACUUM INTO`,
-// then with it stopped, so they run on the host thread as before. Skipped
+// then with it stopped, so they run on the host thread as before. With the
+// worker running, a fresh status is timed once more over a search backlog past
+// the queue's cap, as a long flush failure leaves one, which it applies a
+// chunk per turn of the event loop before its checks. Skipped
 // unless OCTANT_SCALE_BENCHMARK=1. OCTANT_SCALE_BENCHMARK_OUT names the folder
 // that receives store-checks-benchmark.json.
 const enabled = process.env.OCTANT_SCALE_BENCHMARK === "1";
@@ -44,6 +48,38 @@ async function measure(body: () => Promise<unknown>) {
   };
 }
 
+/** Commits `count` steered messages, which the batched thread-search view applies, in one transaction. */
+function queueSearchBacklog(persistence: PersistenceService, count: number): void {
+  const at = new Date().toISOString();
+  persistence.journal.transaction(() => {
+    for (let index = 0; index < count; index += 1) {
+      persistence.journal.append({
+        aggregate: { aggregateType: "thread-message-steering", aggregateId: randomUUID() },
+        expectedVersion: 0,
+        events: [
+          {
+            eventId: randomUUID(),
+            eventName: "thread.message-steered@1",
+            eventVersion: 1,
+            correlationId: randomUUID(),
+            actor: { kind: "system", actorId: randomUUID() },
+            occurredAt: at,
+            payload: {
+              kind: "thread-message-steered",
+              mode: "code",
+              threadId: randomUUID(),
+              turnKey: randomUUID(),
+              messageId: randomUUID(),
+              body: `steered backlog message ${index}`,
+              steeredAt: at,
+            },
+          },
+        ],
+      });
+    }
+  });
+}
+
 async function run(persistence: PersistenceService, label: string) {
   return {
     freshStatus: await measure(() => persistence.inspectStatus()),
@@ -67,6 +103,10 @@ it.skipIf(!enabled)(
           return yield* Effect.promise(async () => {
             const workerReady = await persistence.storeWorker.ready;
             const onWorker = await run(persistence, "benchmark-worker");
+            queueSearchBacklog(persistence, 12_000);
+            const backlogEvents = persistence.journal.derivedViewLag().pendingEvents;
+            const freshStatusOverBacklog = await measure(() => persistence.inspectStatus());
+            const backlogLeft = persistence.journal.derivedViewLag().pendingEvents;
             await persistence.storeWorker.stop();
             const onHost = await run(persistence, "benchmark-host");
             return {
@@ -76,6 +116,11 @@ it.skipIf(!enabled)(
                   : `bun ${process.versions.bun}`,
               workerReady,
               onWorker,
+              backlog: {
+                events: backlogEvents,
+                freshStatus: freshStatusOverBacklog,
+                left: backlogLeft,
+              },
               onHost,
             };
           });
@@ -89,5 +134,9 @@ it.skipIf(!enabled)(
     expect(report.workerReady).toBe(true);
     expect(report.onWorker.freshStatus.longestStallMs).toBeLessThan(100);
     expect(report.onWorker.verifiedBackup.longestStallMs).toBeLessThan(100);
+    // Past the cap of 10,000 queued events, and every one applied.
+    expect(report.backlog.events).toBeGreaterThan(10_000);
+    expect(report.backlog.left).toBe(0);
+    expect(report.backlog.freshStatus.longestStallMs).toBeLessThan(100);
   },
 );

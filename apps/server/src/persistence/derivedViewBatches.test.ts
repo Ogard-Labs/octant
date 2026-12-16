@@ -321,6 +321,29 @@ describe("derived views applied in batches", () => {
     connection.close();
   });
 
+  it("an overdue flush after a stalled loop runs alone: the flush window's timer starts no second chunked flush beside it", () => {
+    vi.useFakeTimers();
+    const { connection: store } = openStore();
+    const applied: Array<number> = [];
+    const connection = observeCommits(store, () => applied.push(count(store, "fixture_batched_a")));
+    const { journal, appendTo } = journalFor(connection, [batchedView("fixture_batched_a")]);
+
+    appendTo("fixture", 100);
+    // The loop stalls past the flush window, so its timer has not fired, and
+    // the next append finds the backlog overdue.
+    vi.setSystemTime(Date.now() + 250);
+    appendTo("fixture");
+    expect(count(store, "fixture_batched_a")).toBe(32);
+    // Only the next chunk waits; the window's timer, due on the next turn of
+    // a real loop, ran a second chunk beside it on every turn.
+    expect(vi.getTimerCount()).toBe(1);
+    applied.length = 0;
+    vi.runAllTimers();
+    expect(applied).toEqual([64, 96, 101]);
+    expect(journal.derivedViewLag().pendingEvents).toBe(0);
+    connection.close();
+  });
+
   it("a turn end with a backlog applies one bounded chunk per transaction and yields before the next", () => {
     vi.useFakeTimers();
     const { connection: store } = openStore();
