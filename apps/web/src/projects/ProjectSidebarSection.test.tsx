@@ -12,6 +12,7 @@ import userEvent from "@testing-library/user-event";
 import { useRef, useState } from "react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SharedProjectViews } from "../code/codeProjectViewModel";
+import { HostNetworkNameContext } from "../platform";
 import type { ChatThreadNavigationItem } from "../shell/navigationModel";
 import { readSidebarThreadOrder } from "../shell/sidebarThreadOrder";
 import {
@@ -453,7 +454,7 @@ describe("ProjectSidebarSection chat thread nesting", () => {
       />,
     );
 
-    expect(screen.getByRole("button", { name: "Project view" })).toHaveTextContent("Writing");
+    expect(screen.getByRole("button", { name: "Project view, Writing" })).toBeVisible();
     expect(screen.getByRole("button", { name: "Collapse Research" })).toBeVisible();
     expect(screen.queryByRole("button", { name: "Collapse Test" })).not.toBeInTheDocument();
   });
@@ -1655,6 +1656,64 @@ describe("ProjectSidebarSection activity view", () => {
     }
   });
 
+  it.each(["status", "activity"] as const)(
+    "shows Input and Done on %s rows and keeps permission requests distinct",
+    (arrangement) => {
+      window.localStorage.clear();
+      if (arrangement === "activity")
+        window.localStorage.setItem("octant.sidebar.activity-view.v1.chat", "on");
+      try {
+        render(
+          <ProjectSidebarSection
+            archivedProjects={[]}
+            availabilityByProject={new Map()}
+            onArchive={vi.fn()}
+            onMove={vi.fn()}
+            onProjectOpen={vi.fn()}
+            onReorder={vi.fn()}
+            onRestore={vi.fn()}
+            onSelectThread={vi.fn()}
+            projectViewsEnabled
+            projects={[chatProjectA]}
+            threads={[
+              {
+                threadId: "ask",
+                title: "Pick one",
+                updatedAt: "2026-08-14T14:00:00.000Z",
+                activity: "attention",
+                awaitingKind: "user-input",
+              },
+              {
+                threadId: "permit",
+                title: "Approve access",
+                activity: "attention",
+                awaitingKind: "approval",
+              },
+              {
+                threadId: "done",
+                title: "Check work",
+                unread: true,
+                updatedAt: "2026-08-14T14:00:00.000Z",
+              },
+            ]}
+          />,
+        );
+        expect(screen.getByText(arrangement === "status" ? "Status" : "Activity")).toBeVisible();
+        expect(screen.getByRole("button", { name: /Pick one/ })).toHaveTextContent("Input");
+        expect(screen.getByRole("button", { name: /Approve access/ })).toHaveTextContent(
+          "Permission",
+        );
+        expect(screen.getByRole("button", { name: /Check work/ })).toHaveTextContent("Done");
+        for (const name of [/Pick one/, /Check work/]) {
+          const row = screen.getByRole("button", { name });
+          expect(row.querySelector(".sidebar-navigation__thread-state-time")).toBeNull();
+        }
+      } finally {
+        window.localStorage.clear();
+      }
+    },
+  );
+
   it("keeps a counted Working group reachable from the flat Status list by keyboard", () => {
     window.localStorage.clear();
     const threads = [
@@ -2081,7 +2140,7 @@ describe("ProjectSidebarSection code project views", () => {
       />,
     );
 
-    expect(screen.queryByRole("button", { name: "Project view" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Project view,/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "New project view" })).not.toBeInTheDocument();
   });
 
@@ -2287,11 +2346,11 @@ describe("ProjectSidebarSection code project views", () => {
     chooseProjectTree();
     const save = vi.fn(async () => true);
     render(sharedViewSection("Focus", save, "dropdown"));
-    const selector = screen.getByRole("button", { name: "Project view" });
+    const selector = screen.getByRole("button", { name: /^Project view,/ });
     const filters = screen.getByRole("button", { name: "Project view filters" });
     await user.click(selector);
     await user.click(await screen.findByRole("menuitemradio", { name: "Focus" }));
-    await waitFor(() => expect(selector).toHaveTextContent("Focus"));
+    await waitFor(() => expect(selector).toHaveAccessibleName("Project view, Focus"));
 
     selector.focus();
     await user.keyboard("{ArrowUp}");
@@ -2392,7 +2451,7 @@ describe("ProjectSidebarSection code project views", () => {
     expect(screen.getByRole("button", { name: "Collapse auroradocs" })).toBeVisible();
     // With no saved custom views yet, the clunky All Projects dropdown stays
     // hidden and New view lives inside the quiet Projects header's filter menu.
-    expect(screen.queryByRole("button", { name: "Project view" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Project view,/ })).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Project view filters" }));
     await user.click(await screen.findByRole("menuitem", { name: "New view" }));
@@ -2417,7 +2476,7 @@ describe("ProjectSidebarSection code project views", () => {
     await user.keyboard("{Escape}");
     await user.click(screen.getByRole("button", { name: "Create project view" }));
 
-    expect(screen.getByRole("button", { name: "Project view" })).toHaveTextContent("Main");
+    expect(screen.getByRole("button", { name: "Project view, Main" })).toBeVisible();
     expect(
       JSON.parse(window.localStorage.getItem("octant.code.project-views.v1") ?? "{}"),
     ).toMatchObject({ views: [{ name: "Main", icon: "code", color: "red" }] });
@@ -2580,7 +2639,7 @@ describe("ProjectSidebarSection code project views", () => {
       />,
     );
 
-    expect(screen.queryByRole("button", { name: "Project view" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Project view,/ })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Octant task/ })).toBeVisible();
     expect(screen.getByRole("button", { name: /Aurora task/ })).toBeVisible();
 
@@ -2632,15 +2691,21 @@ describe("ProjectSidebarSection code project views", () => {
       <ProjectSidebarSection {...sharedProps} projectViewSwitcherPresentation="inline" />,
     );
 
-    expect(screen.queryByRole("button", { name: "Project view" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Project view,/ })).not.toBeInTheDocument();
     const group = screen.getByRole("group", { name: "Project views" });
     expect(within(group).getByRole("button", { name: "All Projects" })).toHaveAttribute(
       "aria-pressed",
       "true",
     );
     const mainButton = within(group).getByRole("button", { name: "Main" });
-    expect(mainButton).toHaveAttribute("title", "Main");
-    expect(within(group).getByRole("button", { name: "Docs" })).toHaveAttribute("title", "Docs");
+    expect(mainButton.textContent).toBe("");
+    await user.hover(mainButton);
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("Main");
+    await user.unhover(mainButton);
+    mainButton.focus();
+    await user.tab();
+    expect(within(group).getByRole("button", { name: "Docs" })).toHaveFocus();
+    await waitFor(() => expect(screen.getByRole("tooltip")).toHaveTextContent("Docs"));
     expect(within(group).getByRole("button", { name: "New project view" })).toBeVisible();
 
     await user.click(mainButton);
@@ -2650,8 +2715,11 @@ describe("ProjectSidebarSection code project views", () => {
 
     rerender(<ProjectSidebarSection {...sharedProps} projectViewSwitcherPresentation="dropdown" />);
     expect(screen.queryByRole("group", { name: "Project views" })).not.toBeInTheDocument();
-    const dropdown = screen.getByRole("button", { name: "Project view" });
-    expect(dropdown).toHaveTextContent("Main");
+    const dropdown = screen.getByRole("button", { name: /^Project view,/ });
+    expect(dropdown.textContent).toBe("");
+    expect(dropdown).toHaveAccessibleName("Project view, Main");
+    await user.hover(dropdown);
+    await waitFor(() => expect(screen.getByRole("tooltip")).toHaveTextContent("Main"));
     expect(screen.queryByRole("button", { name: "New project view" })).not.toBeInTheDocument();
     await user.click(dropdown);
     expect(await screen.findByRole("menuitem", { name: "New view" })).toBeVisible();
@@ -2674,7 +2742,7 @@ describe("ProjectSidebarSection code project views", () => {
       />,
     );
 
-    expect(screen.queryByRole("button", { name: "Project view" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Project view,/ })).not.toBeInTheDocument();
 
     rerender(
       <ProjectSidebarSection
@@ -2690,7 +2758,7 @@ describe("ProjectSidebarSection code project views", () => {
       />,
     );
 
-    expect(screen.queryByRole("button", { name: "Project view" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Project view,/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "New project view" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Project view filters" })).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Project view filters" }));
@@ -2948,7 +3016,7 @@ describe("ProjectSidebarSection code project views", () => {
 
     expect(screen.getByRole("heading", { name: "Active" })).toBeVisible();
     expect(screen.getByRole("heading", { name: "Archived" })).toBeVisible();
-    await user.click(screen.getByRole("button", { name: "Project view" }));
+    await user.click(screen.getByRole("button", { name: /^Project view,/ }));
     await user.click(await screen.findByRole("menuitemradio", { name: "Writing" }));
     expect(screen.getByRole("heading", { name: "Projects" })).toBeVisible();
     expect(screen.queryByRole("heading", { name: "Archived" })).not.toBeInTheDocument();
@@ -3819,10 +3887,6 @@ describe("ProjectSidebarSection row property visibility", () => {
     );
   }
 
-  function renderSidebar(rowProperties?: SidebarRowProperties) {
-    return render(<ProjectSidebarSection {...sidebarProps(rowProperties)} />);
-  }
-
   async function openRowCustomizer(user: ReturnType<typeof userEvent.setup>) {
     const trigger = screen.getByRole("button", { name: /Project view filters/ });
     trigger.focus();
@@ -3952,21 +4016,36 @@ describe("ProjectSidebarSection row property visibility", () => {
     expect(onArchiveThread).toHaveBeenCalledWith(codeThread.threadId);
   });
 
-  it("starts the Activity feed on the three-line row: the Project and the age, the title, then the pull request and the branch", async () => {
+  it("gives the title its own line between the Project and computer in Status and Activity while keeping Projects compact", async () => {
     const user = userEvent.setup();
-    renderSidebar();
+    render(
+      <HostNetworkNameContext.Provider value="Studio">
+        <ProjectSidebarSection
+          {...sidebarProps()}
+          threads={[{ ...codeThread, runningSubagentCount: 2 }]}
+        />
+      </HostNetworkNameContext.Provider>,
+    );
 
     const treeRow = screen.getByRole("button", { name: /Planning/ });
     expect(within(treeRow).getByText("#12")).toBeVisible();
     expect(within(treeRow).getByText("feature/sidebar")).toBeVisible();
     expect(within(treeRow).getByText("2h")).toBeVisible();
 
-    await chooseArrangement(user, "Activity feed");
-    const feedRow = screen.getByRole("button", { name: /Planning/ });
-    expect(within(feedRow).getByText("octant")).toBeVisible();
-    expect(within(feedRow).getByText("#12")).toBeVisible();
-    expect(within(feedRow).getByText("feature/sidebar")).toBeVisible();
-    expect(within(feedRow).getByText("2h")).toBeVisible();
+    expect(treeRow.querySelector('[data-line="top"]')).toHaveTextContent("Planning");
+    expect(treeRow.querySelector('[data-line="bottom"]')).toBeNull();
+    for (const arrangement of ["Status", "Activity feed"] as const) {
+      await chooseArrangement(user, arrangement);
+      const row = screen.getByRole("button", { name: /Planning/ });
+      expect(row.querySelector('[data-line="top"]')).toHaveTextContent(/octant.*2h/);
+      expect(row.querySelector('[data-line="middle"]')).toHaveTextContent("Planning");
+      expect(row.querySelector('[data-line="bottom"]')).toHaveTextContent(/Studio.*2.*#12/);
+      expect(within(row).getByText("#12").closest("[data-forge-state]")).toHaveAttribute(
+        "data-forge-state",
+        "open",
+      );
+      expect(within(row).queryByText("feature/sidebar")).toBeNull();
+    }
   });
 
   it("edits only the active view's row layout from the sidebar customizer dialog", async () => {
@@ -3992,10 +4071,7 @@ describe("ProjectSidebarSection row property visibility", () => {
     await chooseArrangement(user, "Activity feed");
     const activityCard = screen.getByRole("button", { name: /Planning/ });
     expect(activityCard).toHaveAccessibleName(/This computer/);
-    expect(within(activityCard).getByTitle("This computer")).toHaveAttribute(
-      "data-display",
-      "icon-only",
-    );
+    expect(within(activityCard).getByText("This computer")).toBeVisible();
     expect(screen.getByText("Planning").closest("[data-line]")).toHaveAttribute(
       "data-line",
       "middle",
@@ -4007,7 +4083,7 @@ describe("ProjectSidebarSection row property visibility", () => {
 
     await openRowCustomizer(user);
     await user.click(screen.getByRole("button", { name: "Hide Project name" }));
-    await user.click(screen.getByRole("button", { name: "Hide Branch" }));
+    expect(screen.getByRole("button", { name: "Show Branch" })).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Done" }));
 
     await waitFor(() => {

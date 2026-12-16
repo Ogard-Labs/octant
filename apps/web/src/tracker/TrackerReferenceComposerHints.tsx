@@ -1,8 +1,7 @@
-import type { TrackerReferenceResolution } from "@octant/contracts";
 import { maskTrackerMentions } from "@octant/domain";
 import { useTrackerReferenceResolutions } from "./TrackerReferenceContext";
 import { TrackerReferenceChip } from "./TrackerReferenceText";
-import { trackerReferenceIdentity } from "./trackerReferenceResolve";
+import { trackerReferenceIdentity, type TrackerReferenceDisplay } from "./trackerReferenceResolve";
 
 /**
  * Compact resolve receipts under a composer. The draft text itself stays
@@ -27,11 +26,11 @@ export function TrackerReferenceComposerHints(props: { readonly draft: string })
 }
 
 function uniqueResolved(
-  spans: ReadonlyArray<{ readonly reference: TrackerReferenceResolution["reference"] }>,
-  byIdentity: ReadonlyMap<string, TrackerReferenceResolution>,
-): ReadonlyArray<Extract<TrackerReferenceResolution, { readonly status: "resolved" }>> {
+  spans: ReadonlyArray<{ readonly reference: TrackerReferenceDisplay["reference"] }>,
+  byIdentity: ReadonlyMap<string, TrackerReferenceDisplay>,
+): ReadonlyArray<Extract<TrackerReferenceDisplay, { readonly status: "resolved" }>> {
   const seen = new Set<string>();
-  const resolved: Extract<TrackerReferenceResolution, { readonly status: "resolved" }>[] = [];
+  const resolved: Extract<TrackerReferenceDisplay, { readonly status: "resolved" }>[] = [];
   for (const span of spans) {
     const identity = trackerReferenceIdentity(span.reference);
     if (seen.has(identity)) continue;

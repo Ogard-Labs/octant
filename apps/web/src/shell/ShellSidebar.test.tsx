@@ -14,7 +14,8 @@ import {
   type ThreadSearchContentHit,
   type ThreadSearchThread,
 } from "./threadSearchViewModel";
-import { useTranscriptSearch, type TranscriptSearchAnswer } from "./useTranscriptSearch";
+import { useSidebarSearchListing } from "./SidebarThreadSearch";
+import type { TranscriptSearchAnswer } from "./useTranscriptSearch";
 
 const windowId = decodeWindowId("00000000-0000-4000-8000-000000000901");
 
@@ -437,17 +438,28 @@ describe("ShellSidebar", () => {
         onOpenSettings={vi.fn()}
         onSelectMode={vi.fn()}
         onNewCoordinator={onNewCoordinator}
+        threadSearch={{
+          query: "",
+          onQueryChange: vi.fn(),
+          contentStatus: "idle",
+          onOpen: vi.fn(),
+          onShowAll: vi.fn(),
+        }}
         projectSection={null}
         settings={{ ...defaultShellSettings(), chatEnabled: false, workEnabled: false }}
         workspace={{ ...defaultWindowWorkspace(windowId), activeMode: "code" }}
       />,
     );
     expect(screen.queryByRole("group", { name: "Workspace mode" })).toBeNull();
+    const search = screen.getByRole("button", { name: "Search threads" });
+    expect(search).toHaveTextContent("Search");
+    expect(search.parentElement).toContainElement(bandButton("New thread"));
+    expect(search.parentElement).toContainElement(bandButton("New coordinator"));
     await user.click(bandButton("New thread"));
     expect(newThread).toHaveBeenCalledOnce();
     expect(onNewCoordinator).not.toHaveBeenCalled();
-    await user.click(screen.getByRole("button", { name: "New thread options" }));
-    await user.click(await screen.findByRole("menuitem", { name: "New coordinator" }));
+    expect(screen.queryByRole("button", { name: "New thread options" })).toBeNull();
+    await user.click(bandButton("New coordinator"));
     expect(onNewCoordinator).toHaveBeenCalledOnce();
     expect(newThread).toHaveBeenCalledOnce();
   });
@@ -729,14 +741,67 @@ describe("ShellSidebar", () => {
       render(<SearchingSidebar search={search} />);
       const field = await openSearchField(user);
 
-      await user.type(field, "pl");
+      fireEvent.change(field, { target: { value: "pl" } });
+      const title = await screen.findByRole("option", { name: /Release plan/ });
       await waitFor(() => expect(search).toHaveBeenCalledTimes(1));
-      await user.type(field, "a");
+      expect(screen.getByText("Searching messages…")).toBeVisible();
+      await user.type(field, "x");
+      expect(signals[0]?.aborted).toBe(true);
       await waitFor(() => expect(search).toHaveBeenCalledTimes(2));
 
-      expect(signals[0]?.aborted).toBe(true);
       expect(signals[1]?.aborted).toBe(false);
-      expect(screen.getByText("Searching messages…")).toBeVisible();
+      expect(title).toBeVisible();
+      expect(screen.getByText("Updating matches…")).toBeVisible();
+    });
+
+    it("keeps the previous rows still and inert until the latest answer, and forgets them on a scope change", async () => {
+      const user = userEvent.setup();
+      const onOpen = vi.fn();
+      const onShowAll = vi.fn();
+      const pending = Promise.withResolvers<TranscriptSearchAnswer>();
+      const latest = Promise.withResolvers<TranscriptSearchAnswer>();
+      const search = vi.fn(async (query: string) => {
+        if (query === "plan") return { hits: [BUDGET_HIT], truncated: true };
+        return query === "plans" ? pending.promise : latest.promise;
+      });
+      const { rerender } = render(
+        <SearchingSidebar search={search} onOpen={onOpen} onShowAll={onShowAll} />,
+      );
+      const field = await openSearchField(user);
+      fireEvent.change(field, { target: { value: "plan" } });
+      const hit = await screen.findByRole("option", { name: /Budget review/ });
+      const more = screen.getByRole("option", { name: /More matches/ });
+      const title = screen.getByRole("option", { name: /Release plan/ });
+      await user.keyboard("{End}");
+      fireEvent.change(field, { target: { value: "plans" } });
+      const list = screen.getByRole("listbox");
+      expect(list).toHaveAttribute("aria-busy", "true");
+      expect(list).toHaveAttribute("inert");
+      expect(hit).toBeVisible();
+      expect(title).toBeVisible();
+      expect(more).toBeVisible();
+      expect(screen.getByText("Updating matches…")).toBeVisible();
+      expect(screen.queryByText("2 threads · 2+ matches")).toBeNull();
+      await user.keyboard("{ArrowDown}{Enter}");
+      expect(field).not.toHaveAttribute("aria-activedescendant");
+      fireEvent.click(hit);
+      fireEvent.click(more);
+      expect(onOpen).not.toHaveBeenCalled();
+      expect(onShowAll).not.toHaveBeenCalled();
+      await waitFor(() => expect(search).toHaveBeenCalledTimes(2));
+      fireEvent.change(field, { target: { value: "planning" } });
+      await act(async () => pending.resolve(NO_HITS));
+      expect(hit).toBeVisible();
+      await act(async () => latest.resolve({ hits: [BUDGET_HIT], truncated: false }));
+      await waitFor(() => expect(list).not.toHaveAttribute("inert"));
+      expect(title).not.toBeInTheDocument();
+      await user.keyboard("{Enter}");
+      expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({ title: "Budget review" }));
+      fireEvent.change(field, { target: { value: "plannings" } });
+      expect(hit).toBeVisible();
+      rerender(<SearchingSidebar search={async () => NO_HITS} />);
+      expect(hit).not.toBeInTheDocument();
+      expect(screen.queryByRole("option")).toBeNull();
     });
 
     it("tells the open thread from the row the keyboard is on", async () => {
@@ -778,7 +843,9 @@ describe("ShellSidebar", () => {
       );
       const field = await openSearchField(user);
 
-      await user.type(field, "plan{Enter}");
+      await user.type(field, "plan");
+      await screen.findByText("1 thread · 1 match");
+      await user.keyboard("{Enter}");
       expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({ title: "Release plan" }));
 
       await user.clear(field);
@@ -1660,19 +1727,13 @@ function SearchingSidebar(props: {
   readonly searchShown?: boolean;
 }) {
   const [query, setQuery] = useState("");
-  const content = useTranscriptSearch({
+  const listing = useSidebarSearchListing({
     search: props.search,
     query,
-    enabled: true,
-    delayMs: 20,
-    minLength: 2,
-  });
-  const results = buildSidebarSearchResults({
-    query,
+    onQueryChange: setQuery,
     threads: LISTED,
     projects: [{ id: RELEASE_PROJECT_ID, name: "Release" }],
-    contentHits: content.hits,
-    contentTruncated: content.truncated,
+    delayMs: 20,
   });
   return (
     <ShellSidebar
@@ -1686,10 +1747,7 @@ function SearchingSidebar(props: {
         ? {}
         : {
             threadSearch: {
-              query,
-              onQueryChange: setQuery,
-              results,
-              contentStatus: content.status,
+              ...listing,
               ...(props.openThreadKey === undefined ? {} : { openThreadKey: props.openThreadKey }),
               onOpen: props.onOpen ?? vi.fn(),
               onShowAll: props.onShowAll ?? vi.fn(),

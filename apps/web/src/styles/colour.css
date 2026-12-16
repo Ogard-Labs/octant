@@ -16,6 +16,29 @@
   --oct-provider-setup: var(--octant-palette-orange, currentColor);
 }
 
+/* State belongs to the reference. A failing check beside an open request
+   uses its own mark and cannot change the request's colour. */
+:root [data-forge-state="open"],
+:root [data-diff-kind="addition"] {
+  color: var(--oct-pr-open);
+}
+
+:root [data-forge-state="merged"],
+:root [data-forge-state="completed"] {
+  color: var(--oct-pr-merged);
+}
+
+:root [data-forge-state="closed"],
+:root [data-diff-kind="deletion"] {
+  color: var(--oct-pr-closed);
+}
+
+:root [data-forge-state="draft"],
+:root [data-forge-state="not-planned"],
+:root [data-forge-state="unknown"] {
+  color: var(--oct-pr-draft);
+}
+
 /* Mono keeps a Project's mark grey: the initials in the primary ink on a
    neutral fill, in light and dark. The mark's hue was not tied to the style,
    so it kept its colour under Mono although this sheet says it does not. The

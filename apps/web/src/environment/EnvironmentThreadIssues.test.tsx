@@ -41,6 +41,9 @@ describe("EnvironmentThreadIssues", () => {
 
     expect(screen.getByRole("group", { name: "Issues" })).toBeVisible();
     expect(screen.getAllByRole("listitem")).toHaveLength(3);
+    expect(screen.getByText("ENG-991 · In Progress")).toHaveAttribute("data-forge-state", "open");
+    expect(screen.getByText("ENG-12")).toHaveAttribute("data-forge-state", "unknown");
+    expect(screen.getByText("#3 · closed")).toHaveAttribute("data-forge-state", "closed");
 
     await user.click(
       screen.getByRole("button", { name: "Linear issue ENG-991, Hover card, In Progress" }),

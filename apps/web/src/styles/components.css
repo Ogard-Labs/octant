@@ -35,9 +35,10 @@
   --oct-meta: var(--octant-text-secondary);
   --muted-foreground: var(--octant-text-secondary);
   background: var(--octant-card-surface);
+  background-image: var(--octant-depth-sheen);
   border: 0;
   border-radius: var(--oct-radius-lg);
-  box-shadow: none;
+  box-shadow: var(--octant-depth-shadow);
   outline: 1px solid var(--oct-hairline);
   outline-offset: -1px;
 }
@@ -195,6 +196,7 @@ html[data-octant-increased-contrast="true"] .octant-card {
 .palette,
 .toast {
   background: var(--octant-float-glass);
+  background-image: var(--octant-depth-sheen);
   border: 0;
   /* A float's corner is the large token (a menu's rows sit 8px inside it, so
      the row's 8px corner is concentric); a dialog and a sheet take one more. */

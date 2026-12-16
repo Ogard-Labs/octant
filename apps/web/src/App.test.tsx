@@ -8493,10 +8493,9 @@ describe("App", () => {
     expect(searchToggle).toBeVisible();
     expect(searchToggle).toHaveClass("window-no-drag");
     const start = within(sidebar).getByRole("group", { name: "Start a thread" });
-    expect(start).toHaveClass("sidebar__new-thread-split");
     expect(start).toHaveClass("window-no-drag");
     expect(within(start).getByRole("button", { name: "New thread" })).toBeVisible();
-    expect(within(start).getByRole("button", { name: "New thread options" })).toBeVisible();
+    expect(within(start).getByRole("button", { name: "New coordinator" })).toBeVisible();
     expect(
       within(sidebar).getByRole("button", { name: "Account menu, Set your name" }),
     ).toHaveClass("window-no-drag");

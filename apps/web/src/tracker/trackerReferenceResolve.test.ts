@@ -195,7 +195,7 @@ describe("tracker reference helpers", () => {
       id: "issue-1",
       identifier: "OCT-42",
       title: "Direct chip lookup",
-      state: { name: "In Progress", type: "started" },
+      state: { name: "Shipped", type: "completed" },
       url: "https://linear.app/ogard-labs/issue/OCT-42",
       description: "",
       descriptionTruncated: false,
@@ -222,7 +222,8 @@ describe("tracker reference helpers", () => {
         kind: "issue",
         title: "Direct chip lookup",
         url: "https://linear.app/ogard-labs/issue/OCT-42",
-        state: "open",
+        state: "closed",
+        issueState: "completed",
       },
     ]);
   });
@@ -264,6 +265,7 @@ describe("tracker reference helpers", () => {
         title: "Fallback chip lookup",
         url: "https://linear.app/ogard-labs/issue/ENG-99",
         state: "open",
+        issueState: "open",
       },
     ]);
   });

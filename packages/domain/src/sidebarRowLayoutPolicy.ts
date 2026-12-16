@@ -354,12 +354,8 @@ function deriveViewLayoutFromLegacy(
       extras.push(defaultSidebarRowSlotItem("linked-issues"));
     }
     if (extras.length > 0) {
-      const spacerIndex = middle.findIndex((item) => item.kind === "spacer");
-      if (spacerIndex === -1) {
-        middle = [...middle, ...extras];
-      } else {
-        middle = [...middle.slice(0, spacerIndex), ...extras, ...middle.slice(spacerIndex)];
-      }
+      const spacerIndex = bottom.findIndex((item) => item.kind === "spacer");
+      bottom.splice(spacerIndex === -1 ? bottom.length : spacerIndex, 0, ...extras);
     }
   }
 
@@ -679,6 +675,14 @@ function toggleProviderInLayout(layout: SidebarRowLayout, visible: boolean): Sid
       ],
     },
   };
+}
+
+/** The provider switch is independent of the arrangement of the other fields. */
+export function isDefaultActivityRow(layout: SidebarRowLayout): boolean {
+  return sameSidebarRowLayout(
+    toggleProviderInLayout(layout, true),
+    DEFAULT_SIDEBAR_ROW_LAYOUTS.activity,
+  );
 }
 
 /**

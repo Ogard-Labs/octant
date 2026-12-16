@@ -18,6 +18,8 @@ import {
 import { pullRequestStateMark } from "../code/pullRequestState";
 import { stackPlaceSentence } from "../code/stackPlace";
 import { Bot, Clock, Layers, Network, HostTower, Monitor, Terminal, Ticket } from "../ui/icons";
+import { issueForgeState } from "../ui/forgeState";
+import type { ThreadRowIssueKey } from "./threadRowPullRequests";
 import { CheckoutGlyph } from "./CheckoutGlyph";
 import { ProjectMark } from "./ProjectMark";
 import { CoordinatorMark, WorkerMark } from "./coordinatorMarks";
@@ -278,7 +280,7 @@ function fitThreadStatus(copy: HTMLSpanElement | null) {
 export function SidebarThreadRowContent(props: {
   readonly title: string;
   /** Optional slot-based row layout; absent keeps the built-in three-line shape. */
-  readonly layout?: SidebarRowLayout;
+  readonly layout?: SidebarRowLayout & { readonly activityFeed?: boolean };
   /** Names the outside agent that started the thread, when one did. */
   readonly threadId?: string;
   readonly provider?: ThreadProviderIdentity;
@@ -309,7 +311,7 @@ export function SidebarThreadRowContent(props: {
   /** Where the thread's stacked pull request stands; the row counts the stack's layers. */
   readonly stack?: PullRequestStackPlace;
   /** The issue the thread belongs to, named by its key. */
-  readonly issueKey?: { readonly reference: string; readonly name: string };
+  readonly issueKey?: ThreadRowIssueKey;
   /** How many other issues the thread's tool calls wrote to. */
   readonly issueCount?: number;
   /** Running terminals owned by this thread. */
@@ -351,10 +353,13 @@ export function SidebarThreadRowContent(props: {
   const renderLabelledState = (): ReactNode => {
     if (props.state === undefined) return null;
     const wakes = props.age?.wakes === true;
-    const time = props.age === undefined || wakes ? undefined : props.age.label;
-    // The mark and the word take the state's ink; the time after them is a
-    // time, in the muted ink at the regular weight, as the age is elsewhere.
-    // In one coloured run, "Working 9m" drew the 9m in the in-progress blue.
+    // Keep wake times separate. Requests and completed turns keep their age
+    // in the accessible name without competing with the project for space.
+    const { status } = props.state;
+    const shortLabel =
+      props.layout?.activityFeed && (status === "attention" || status === "unread");
+    const word = shortLabel && status === "unread" ? "Done" : props.state.word;
+    const time = wakes || shortLabel ? undefined : props.age?.label;
     return (
       <>
         <span
@@ -372,7 +377,7 @@ export function SidebarThreadRowContent(props: {
             data-tone={props.state.tone}
           >
             {stateGlyph}
-            <span>{props.state.word}</span>
+            <span>{word}</span>
           </span>
           {time === undefined ? null : (
             <>
@@ -448,6 +453,7 @@ export function SidebarThreadRowContent(props: {
             className="sidebar-navigation__thread-pr sidebar-navigation__thread-pr-mark"
             data-display={display}
             data-glyph={pullRequestMark.glyph}
+            data-forge-state={props.pullRequest.state}
             data-pr-state={pullRequestMark.tone}
             data-state={props.pullRequest.state}
             data-tone={pullRequestMark.statusTone}
@@ -508,6 +514,9 @@ export function SidebarThreadRowContent(props: {
         aria-label={issuesWordsForChip}
         className="sidebar-navigation__thread-count"
         data-count={props.issueKey === undefined ? "issues" : "issue-key"}
+        data-forge-state={
+          props.issueKey === undefined ? undefined : issueForgeState(props.issueKey.state)
+        }
         {...(props.issueKey === undefined ? {} : nameFloor(props.issueKey.reference))}
         role="img"
         title={[
@@ -699,14 +708,7 @@ export function SidebarThreadRowContent(props: {
         case "environment": {
           if (props.environment === undefined) return null;
           const Computer = props.environment.kind === "local" ? Monitor : HostTower;
-          // Keep the local computer identifiable without clipping the issue,
-          // branch or pull request beside it. Remote names distinguish hosts.
-          const display =
-            props.environment.kind === "local" &&
-            item.display === "icon-and-name" &&
-            (issuesNode !== null || pullRequestNode !== null || props.checkout !== undefined)
-              ? "icon-only"
-              : item.display;
+          const display = item.display;
           return (
             <span
               aria-label={display === "icon-only" ? props.environment.label : undefined}

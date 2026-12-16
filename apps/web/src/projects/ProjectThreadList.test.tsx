@@ -1575,7 +1575,8 @@ describe("ProjectThreadRows", () => {
     expect(within(list).getAllByRole("button", { name: /^Open pull request #/ })).toHaveLength(50);
     expect(list).toHaveTextContent("+4 more");
     const merged = within(list).getByRole("button", { name: /^Open pull request #2:/ });
-    expect(merged.querySelector("[data-pr-state]")).toHaveAttribute("data-pr-state", "merged");
+    expect(merged.querySelector("[data-pr-state]")).toHaveAttribute("data-forge-state", "merged");
+    expect(within(merged).getByText("#2")).toHaveAttribute("data-forge-state", "merged");
     expect(merged).toHaveAttribute(
       "title",
       "#2 Sidebar pull request 2\noctant/octant · Merged · Checks passing · Approved\nOpens in side panel. Cmd-click opens in system browser.",
@@ -1720,6 +1721,8 @@ describe("ProjectThreadRows", () => {
     expect(
       within(group).getByRole("img", { name: "GitHub issue #1, Issue 1, octant/octant, closed" }),
     ).toBeVisible();
+    expect(within(group).getByText("#1")).toHaveAttribute("data-forge-state", "closed");
+    expect(within(group).getByText("#2")).toHaveAttribute("data-forge-state", "unknown");
     expect(group).toHaveTextContent("+3 more");
     // The row itself never counts issues.
     expect(screen.getByRole("button", { name: /Controller foundation/ })).not.toHaveTextContent(
@@ -1796,6 +1799,11 @@ describe("ProjectThreadRows", () => {
       "GitHub issue #3, Wide tables, Octant/Octant, closed, Linked",
       "GitHub issue #4, Another issue, Octant/Octant",
     ]);
+    const row = screen.getByRole("button", { name: /Controller foundation/ });
+    expect(within(row).getByText("#3").closest("[data-forge-state]")).toHaveAttribute(
+      "data-forge-state",
+      "closed",
+    );
   });
 
   it("counts linked issues toward the five its details card names", async () => {

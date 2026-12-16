@@ -229,18 +229,20 @@ specified** with its `file:line` at the time this page was written.
 
 Source: [Depth](../../DESIGN.md#depth).
 
-A surface at rest has a flat fill one step from what it sits on and, where it
-needs an edge, one 1px hairline. It has no bevel, inner highlight, gradient,
-inset shadow or drop shadow; pointing at it or pressing it changes its fill.
-Only what floats casts a shadow. A surface consumes the tokens and never writes
-its own colour.
+The window sets `data-octant-depth` to `flat`, `subtle` (default) or `raised`.
+The Appearance sample resolves the same roles in its own colour scheme.
+`--octant-depth-sheet` only paints the outer perimeter. An ordinary card,
+a board card and the selected thread use `--octant-depth-sheen` and
+`--octant-depth-shadow`. Flat, increased contrast and forced colours set
+all three to `none`. Control fills, overlay separation, composer and decision
+card paint are independent of this setting.
 
 | Level      | What it is                                                                          | Tokens                                                                                                   |
 | ---------- | ----------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
 | 0 Ground   | The window's ground: the rail and the sidebar's rows, with nothing drawn round them | `--octant-ground-opaque` from `--octant-workspace-base`, no shadow                                       |
 | 1 Pane     | The stage as one sheet on the ground; its panes are flat and share edges            | `--octant-panel-opaque` from the same base, one 1px line (`--oct-hairline`) all round, `--oct-radius-md` |
-| 2 Card     | An object on a pane: a tool or decision card, a Settings group                      | `--octant-card` and one hairline                                                                         |
-| 3 Control  | A filled button, a chip, the selected row, a segmented thumb                        | `--octant-control`: a flat fill                                                                          |
+| 2 Card     | An ordinary in-page card                                                            | `--octant-card-surface`, hairline, shared depth                                                          |
+| 3 Control  | A filled button, a chip, a segmented thumb                                          | `--octant-control`: a flat fill                                                                          |
 | 3 Well     | A segmented track, a capsule of buttons, a stepper, a search                        | `--octant-well` or the field fill, one hairline at most                                                  |
 | 4 Floating | A menu, popover, hover card, toast, notice card, dialog, sheet                      | `--octant-float-glass` over `--octant-float-blur`, one hairline, `--octant-shadow-pop`                   |
 

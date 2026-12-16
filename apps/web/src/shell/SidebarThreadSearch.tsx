@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { useActionShortcut } from "../keybindings/useActionShortcut";
 import type { SidebarThreadRowState } from "../projects/SidebarThreadRowContent";
 import { isApplePlatform } from "../platform";
@@ -8,10 +8,15 @@ import { Search, X } from "../ui/icons";
 import { IconButton } from "./IconButton";
 import type {
   buildSidebarSearchResults,
+  BuildSidebarSearchResultsInput,
   SidebarSearchResults,
   SidebarSearchRow,
 } from "./threadSearchViewModel";
-import type { TranscriptSearchStatus } from "./useTranscriptSearch";
+import {
+  useTranscriptSearch,
+  type TranscriptSearchOptions,
+  type TranscriptSearchStatus,
+} from "./useTranscriptSearch";
 
 /** The sidebar's thread search: its text, its results, and where a result goes. */
 export interface SidebarThreadSearchModel {
@@ -20,7 +25,7 @@ export interface SidebarThreadSearchModel {
   /** Absent until the code that builds the results has loaded. */
   readonly results?: SidebarSearchResults;
   /** Whether the host's message search is still answering, answered, or could not. */
-  readonly contentStatus: TranscriptSearchStatus;
+  readonly contentStatus: TranscriptSearchStatus | "updating";
   /** `mode:threadId` of the thread the workspace shows, which reads as open. */
   readonly openThreadKey?: string;
   readonly onOpen: (row: SidebarSearchRow) => void;
@@ -60,9 +65,7 @@ export function useSidebarSearchCursor(query: string): SidebarSearchCursor {
  * not with the window, which keeps the window's first load within the budget
  * in scripts/initial-renderer-budget.json. Absent until it has loaded.
  */
-export function useSidebarSearchBuilder(
-  searching: boolean,
-): typeof buildSidebarSearchResults | undefined {
+function useSidebarSearchBuilder(searching: boolean): typeof buildSidebarSearchResults | undefined {
   const [build, setBuild] = useState<typeof buildSidebarSearchResults | undefined>(undefined);
   const loaded = build !== undefined;
   useEffect(() => {
@@ -78,6 +81,58 @@ export function useSidebarSearchBuilder(
     };
   }, [loaded, searching]);
   return build;
+}
+
+/** Keep the entire visible list, including local matches, while the next query runs. */
+export function useSidebarSearchListing(input: {
+  readonly search: TranscriptSearchOptions["search"];
+  readonly query: string;
+  readonly onQueryChange: (query: string) => void;
+  readonly threads: BuildSidebarSearchResultsInput["threads"];
+  readonly projects: BuildSidebarSearchResultsInput["projects"];
+  readonly delayMs?: number;
+}): Pick<SidebarThreadSearchModel, "query" | "onQueryChange" | "results" | "contentStatus"> {
+  const { query, search, threads, projects } = input;
+  const searching = query.trim() !== "";
+  const build = useSidebarSearchBuilder(searching);
+  const content = useTranscriptSearch({
+    search,
+    query,
+    enabled: searching,
+    delayMs: input.delayMs ?? 150,
+    minLength: 2,
+  });
+  const [previous, setPrevious] = useState<{
+    readonly search: TranscriptSearchOptions["search"];
+    readonly results: SidebarSearchResults;
+  }>();
+  // A new search function means the mode or Project scope changed. Never
+  // paint the previous scope, even for the render before effects run.
+  const held =
+    content.status === "loading" && previous?.search === search ? previous.results : undefined;
+  const results = useMemo(() => {
+    if (!searching || held !== undefined) return held;
+    return build?.({
+      query,
+      threads,
+      projects,
+      contentHits: content.hits,
+      contentTruncated: content.truncated,
+    });
+  }, [held, searching, build, query, threads, projects, content.hits, content.truncated]);
+  return {
+    query,
+    onQueryChange: (next) => {
+      setPrevious(
+        next.trim() !== "" && results !== undefined && results.threadCount > 0
+          ? { search, results }
+          : undefined,
+      );
+      input.onQueryChange(next);
+    },
+    ...(results === undefined ? {} : { results }),
+    contentStatus: held === undefined ? content.status : "updating",
+  };
 }
 
 export const RESULTS_ID = "sidebar-search-results";
@@ -134,7 +189,10 @@ export function SidebarSearchField(props: {
   const inputRef = useRef<HTMLInputElement>(null);
   const shortcut = useActionShortcut("thread-search");
   const searching = search.query.trim() !== "";
-  const keys = searching && search.results !== undefined ? optionKeys(search.results) : [];
+  const keys =
+    searching && search.contentStatus !== "updating" && search.results !== undefined
+      ? optionKeys(search.results)
+      : [];
   const activeIndex = cursor.activeKey === undefined ? -1 : keys.indexOf(cursor.activeKey);
   const activeKey = activeIndex < 0 ? undefined : keys[activeIndex];
 
@@ -204,6 +262,7 @@ export function SidebarSearchField(props: {
     if (event.key === "Enter") {
       if (!searching) return;
       event.preventDefault();
+      if (search.contentStatus === "updating") return;
       if (activeKey !== undefined) activate(activeKey);
       else if (keys.length > 0) activate(keys[0]);
       else search.onShowAll(search.query);

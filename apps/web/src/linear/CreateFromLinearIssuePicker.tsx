@@ -1,3 +1,4 @@
+import { issueForgeState } from "../ui/forgeState";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { IntegrationClient } from "@octant/client-runtime/integration-client";
 import type { LinearIssueContextRequest, ProjectLinearTarget } from "@octant/contracts";
@@ -301,6 +302,7 @@ export function CreateFromLinearIssuePicker(props: CreateFromLinearIssuePickerPr
                 (activeAccountRef === undefined ||
                   props.selected.accountRef === undefined ||
                   props.selected.accountRef === activeAccountRef);
+              const forgeState = issueForgeState(row.state.type);
               const State = linearStateGlyph(row.state.type);
               return (
                 <li key={row.id}>
@@ -325,11 +327,18 @@ export function CreateFromLinearIssuePicker(props: CreateFromLinearIssuePickerPr
                     type="button"
                     variant="bare"
                   >
-                    <State aria-hidden="true" className="create-from__state" size={16} />
+                    <State
+                      aria-hidden="true"
+                      className="create-from__state"
+                      data-forge-state={forgeState}
+                      size={16}
+                    />
                     <span className="create-from__copy">
                       <span className="create-from__title">{row.title}</span>
                       <span className="oct-menu-detail create-from__meta">
-                        {row.identifier} · {row.state.name}
+                        <span data-forge-state={forgeState}>
+                          {row.identifier} · {row.state.name}
+                        </span>
                         {row.assignee === undefined ? "" : ` · ${row.assignee}`}
                       </span>
                     </span>

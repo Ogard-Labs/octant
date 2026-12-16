@@ -112,6 +112,9 @@ describe("mentioning a pull request or issue", () => {
     const option = await screen.findByRole("option", { name: /#2901 Fix login/ });
     await waitFor(() => expect(option).toHaveTextContent("Draft"));
     expect(option).toHaveTextContent("Pull request · acme/app");
+    expect(within(option).getByText("#2901")).toHaveAttribute("data-forge-state", "draft");
+    expect(within(option).getByText("Draft")).toHaveAttribute("data-forge-state", "draft");
+    expect(screen.getByText("In Progress")).toHaveAttribute("data-forge-state", "open");
     expect(screen.getByRole("option", { name: /OCT-1042 Mention things/ })).toHaveTextContent(
       "Linear issue · OCT",
     );
@@ -153,9 +156,11 @@ describe("mentioning a pull request or issue", () => {
     });
     expect(chips).toHaveLength(1);
     expect(message).not.toHaveTextContent("github.com");
+    expect(chips[0]?.querySelector("svg")).toHaveAttribute("data-forge-state", "draft");
 
     await user.click(chips[0] as HTMLElement);
     const card = await screen.findByRole("dialog", { name: "Pull request details" });
+    expect(within(card).getByText("Draft")).toHaveAttribute("data-forge-state", "draft");
     for (const fact of ["Pull request #2901", "Fix login", "Draft", "acme/app", "dana"]) {
       expect(card).toHaveTextContent(fact);
     }
@@ -255,6 +260,10 @@ describe("a sent message that mentioned a pull request or issue", () => {
     const { container } = render(<SentMessageText text={text} trackerMentions={recorded} />);
 
     const chip = await screen.findByRole("button", { name: "Pull request #7: Old fix" });
+    expect(chip.querySelector(".inline-reference__glyph")).toHaveAttribute(
+      "data-forge-state",
+      "unknown",
+    );
     expect(container).not.toHaveTextContent("github.com");
     expect(container.querySelector("p")).toHaveTextContent(/^Compare .*#7 Old fix today$/);
     await user.click(chip);
@@ -278,9 +287,36 @@ describe("a sent message that mentioned a pull request or issue", () => {
 
     const chip = await screen.findByRole("button", { name: /^Pull request #88:/ });
     expect(chip.querySelector(".inline-reference__glyph")).toHaveAttribute(
-      "data-pr-state",
+      "data-forge-state",
       "merged",
     );
+    expect(chip.querySelector(".inline-reference__label")).toHaveAttribute(
+      "data-forge-state",
+      "merged",
+    );
+  });
+
+  it.each([
+    ["Done", "completed"],
+    ["Canceled", "not-planned"],
+    ["Review on the train", "unknown"],
+  ])("shows the held workflow name %s on the issue and its card", async (state, color) => {
+    const user = userEvent.setup();
+    rememberTrackerMentionFacts([{ ...linear, state }]);
+    render(
+      <SentMessageText
+        text={`See [${linear.id} ${linear.title}](${linear.url})`}
+        trackerMentions={[linear]}
+      />,
+    );
+    const chip = await screen.findByRole("button", { name: /^Linear issue OCT-1042:/ });
+    expect(chip.querySelector(".inline-reference__glyph")).toHaveAttribute(
+      "data-forge-state",
+      color,
+    );
+    await user.click(chip);
+    const card = await screen.findByRole("dialog", { name: "Linear issue details" });
+    expect(within(card).getByText(state)).toHaveAttribute("data-forge-state", color);
   });
 
   it("stays the text it was when it recorded no mention", () => {

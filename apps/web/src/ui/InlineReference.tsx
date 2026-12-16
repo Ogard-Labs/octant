@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import type { ForgeState } from "./forgeState";
 import "./inline-reference.css";
 
 /** A hyperlink in reading text: a reply, a description, a comment, a document. */
@@ -12,14 +13,14 @@ export const READING_LINK_CLASS = "reading-link";
 export const INLINE_REFERENCE_CLASS = "inline-reference";
 
 /**
- * A reference's glyph and label. A pull request's state colours the glyph
- * through `pullRequestState`; the label stays in the ink.
+ * A forge reference keeps its lifecycle colour across the glyph, identifier
+ * and state word. A thread reference still supplies its own Project mark.
  */
 export function InlineReferenceFace(props: {
   readonly glyph: ReactNode;
   readonly label: ReactNode;
-  readonly pullRequestState?: string;
-  /** Words after the label in the meta ink, such as an issue's state. */
+  readonly forgeState?: ForgeState;
+  /** Words after the label, such as an issue's state. */
   readonly meta?: ReactNode;
 }) {
   return (
@@ -27,13 +28,19 @@ export function InlineReferenceFace(props: {
       <span
         aria-hidden="true"
         className="inline-reference__glyph"
-        data-pr-state={props.pullRequestState}
+        data-forge-state={props.forgeState}
       >
         {props.glyph}
       </span>
-      <span className="inline-reference__label">{props.label}</span>
+      <span className="inline-reference__label" data-forge-state={props.forgeState}>
+        {props.label}
+      </span>
       {props.meta === undefined ? null : (
-        <span aria-hidden="true" className="inline-reference__meta">
+        <span
+          aria-hidden="true"
+          className="inline-reference__meta"
+          data-forge-state={props.forgeState}
+        >
           {props.meta}
         </span>
       )}

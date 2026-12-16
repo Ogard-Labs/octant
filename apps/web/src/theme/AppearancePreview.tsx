@@ -138,6 +138,7 @@ export function AppearancePreview(props: {
         role="group"
         aria-label="Sample workspace"
         data-material={glass ? "glass" : "opaque"}
+        data-octant-depth={increasedContrast ? "flat" : (draft.depth ?? "subtle")}
         style={style}
       >
         <div className="settings-appearance-preview__threads">

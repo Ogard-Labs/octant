@@ -76,8 +76,8 @@ import {
   freshnessCopy,
   isMergeMethod,
   mergeOutcomeCopy,
-  safeGithubUrl,
 } from "./ProjectPullRequestSupport";
+import { safeGithubUrl } from "./safeGithubUrl";
 import { pullRequestLineDraftsKey, usePullRequestLineDrafts } from "./pullRequestLineDrafts";
 import "./project-pull-request-review.css";
 
@@ -649,7 +649,8 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
                 <PullRequestStatePill state={detail.pullRequestState} />
                 {githubUrl === undefined ? (
                   <span className="oct-meta">
-                    {detail.baseRepository} #{detail.number}
+                    {detail.baseRepository}{" "}
+                    <span data-forge-state={detail.pullRequestState}>#{detail.number}</span>
                   </span>
                 ) : (
                   <a
@@ -667,7 +668,8 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
                     rel="noreferrer"
                     target="_blank"
                   >
-                    {detail.baseRepository} #{detail.number}
+                    {detail.baseRepository}{" "}
+                    <span data-forge-state={detail.pullRequestState}>#{detail.number}</span>
                     <ExternalLink aria-hidden="true" size={12} />
                   </a>
                 )}

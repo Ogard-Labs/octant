@@ -250,6 +250,12 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           keywords: "density compact comfortable rows spacing room tight",
         },
         {
+          id: settingId("appearance.depth"),
+          label: "Depth",
+          scope: "app",
+          keywords: "workspace shadows highlights flat subtle raised cards elevation",
+        },
+        {
           id: settingId("appearance.scheme.style"),
           label: "Style",
           scope: "app",

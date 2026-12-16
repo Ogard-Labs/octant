@@ -34,14 +34,16 @@ export function SidebarSearchResultsList(props: {
   readonly cursor: SidebarSearchCursor;
 }) {
   const { search, results, cursor } = props;
-  const keys = optionKeys(results);
+  const updating = search.contentStatus === "updating";
+  const keys = updating ? [] : optionKeys(results);
   const activeKey =
     cursor.activeKey !== undefined && keys.includes(cursor.activeKey)
       ? cursor.activeKey
       : undefined;
   const empty = results.threadCount === 0;
-  const status =
-    search.contentStatus === "loading"
+  const status = updating
+    ? "Updating matches…"
+    : search.contentStatus === "loading"
       ? "Searching messages…"
       : search.contentStatus === "unavailable"
         ? "Message search is unavailable."
@@ -50,8 +52,8 @@ export function SidebarSearchResultsList(props: {
     <SidebarSearchResult
       active={each.key === activeKey}
       key={each.key}
-      onOpen={() => search.onOpen(each)}
-      onPoint={() => cursor.setActiveKey(each.key)}
+      onOpen={updating ? undefined : () => search.onOpen(each)}
+      onPoint={updating ? undefined : () => cursor.setActiveKey(each.key)}
       open={each.key === search.openThreadKey}
       row={each}
       state={search.stateOf?.(each)}
@@ -61,14 +63,11 @@ export function SidebarSearchResultsList(props: {
   return (
     <section aria-label="Search results" className="sidebar-search-results">
       <p aria-atomic="true" aria-live="polite" className="sidebar-search-results__count">
-        {empty ? (status ?? "No threads match") : countLine(results)}
+        {status ?? (empty ? "No threads match" : countLine(results))}
       </p>
-      {status === undefined || empty ? null : (
-        <p className="sidebar-search-results__note" role="note">
-          {status}
-        </p>
-      )}
       <OctantListbox
+        aria-busy={updating || search.contentStatus === "loading"}
+        inert={updating}
         activeDescendantId={activeKey === undefined ? undefined : optionId(activeKey)}
         aria-label="Threads that match"
         className="sidebar-search-results__list"
@@ -89,8 +88,8 @@ export function SidebarSearchResultsList(props: {
             className="sidebar-search-results__show-all"
             data-active={activeKey === SHOW_ALL_KEY}
             id={optionId(SHOW_ALL_KEY)}
-            onClick={() => search.onShowAll(search.query)}
-            onMouseMove={() => cursor.setActiveKey(SHOW_ALL_KEY)}
+            onClick={updating ? undefined : () => search.onShowAll(search.query)}
+            onMouseMove={updating ? undefined : () => cursor.setActiveKey(SHOW_ALL_KEY)}
             selected={activeKey === SHOW_ALL_KEY}
           >
             More matches: show all
@@ -99,7 +98,7 @@ export function SidebarSearchResultsList(props: {
       </OctantListbox>
       {empty ? null : (
         <p aria-hidden="true" className="sidebar-search-results__foot">
-          Enter opens · Esc clears
+          {updating ? "Esc clears" : "Enter opens · Esc clears"}
         </p>
       )}
     </section>
@@ -112,8 +111,8 @@ function SidebarSearchResult(props: {
   readonly open: boolean;
   readonly state: SidebarThreadRowState | undefined;
   readonly now?: number;
-  readonly onOpen: () => void;
-  readonly onPoint: () => void;
+  readonly onOpen: (() => void) | undefined;
+  readonly onPoint: (() => void) | undefined;
 }) {
   const { row, state } = props;
   const age = state === undefined ? threadRowShortAge(row.updatedAt, props.now) : undefined;

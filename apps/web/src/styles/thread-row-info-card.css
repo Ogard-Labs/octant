@@ -212,23 +212,6 @@
   flex: 0 0 auto;
 }
 
-.thread-row-info-card__pr-state[data-pr-state="open"] {
-  color: var(--oct-pr-open);
-}
-
-.thread-row-info-card__pr-state[data-pr-state="merged"] {
-  color: var(--oct-pr-merged);
-}
-
-.thread-row-info-card__pr-state[data-pr-state="closed"] {
-  color: var(--oct-pr-closed);
-}
-
-.thread-row-info-card__pr-state[data-pr-state="draft"],
-.thread-row-info-card__pr-state[data-pr-state="unknown"] {
-  color: var(--oct-pr-draft);
-}
-
 /* Checks as a dot beside the glyph, only while the pull request can still
    merge; the words are in the line's tooltip and accessible name. */
 .thread-row-info-card__pr-checks {
@@ -258,7 +241,7 @@
 
 .thread-row-info-card__pr-number {
   flex: 0 0 auto;
-  color: var(--oct-meta);
+  font-weight: var(--oct-weight-medium);
   font-variant-numeric: tabular-nums;
 }
 

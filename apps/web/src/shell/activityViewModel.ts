@@ -1,3 +1,4 @@
+import { resolveSidebarThreadStatus } from "@octant/domain/sidebar-thread-status-policy";
 import type { ThreadBoardPullRequestSummaries } from "@octant/contracts";
 import {
   threadRowActivity,
@@ -374,16 +375,25 @@ export function buildSidebarStatusView(input: {
  * at the foot of the sidebar, as they do with headings.
  */
 export function flattenSidebarStatusView(view: SidebarActivityView): SidebarActivityView {
+  // A watch is background work until it has a result or needs an answer.
+  const watches = new Set(
+    view.groups
+      .find((group) => group.id === "waiting")
+      ?.threads.filter(
+        (thread) => resolveSidebarThreadStatus(threadRowStatusInput(thread)) === "waiting",
+      ),
+  );
   const waiting = view.groups.find((group) => group.id === "needs-input")?.threads ?? [];
   const pinned = view.groups.find((group) => group.id === "pinned")?.threads ?? [];
   const rest = view.groups
     .filter((group) => group.id !== "needs-input" && group.id !== "pinned")
     .flatMap((group) => group.threads)
+    .filter((thread) => !watches.has(thread))
     .sort(compareActivityThreads);
   const threads = [...waiting, ...pinned, ...rest];
   return {
     groups: threads.length === 0 ? [] : [{ id: "threads", label: "Threads", threads }],
-    working: view.working,
+    working: [...view.working, ...watches],
   };
 }
 

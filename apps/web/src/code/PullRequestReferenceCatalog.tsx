@@ -17,7 +17,7 @@ import { OctantButton } from "../ui/base/OctantButton";
 import { OctantPreviewCard } from "../ui/base/OctantPreviewCard";
 import { INLINE_REFERENCE_CLASS, InlineReferenceFace } from "../ui/InlineReference";
 import { PullRequestContextMenu, usePullRequestActions } from "./PullRequestActionsMenu";
-import { pullRequestStateMark } from "./pullRequestState";
+import { pullRequestRowStateMark, pullRequestStateMark } from "./pullRequestState";
 import { PullRequestStatePill } from "./PullRequestStatePill";
 
 /**
@@ -160,7 +160,6 @@ export function buildPullRequestCatalog(input: {
   }
 
   for (const row of input.rows ?? []) {
-    const state: ThreadBoardPullRequestState = row.draft ? "draft" : row.state;
     record({
       identity: {
         projectId: row.projectId,
@@ -169,7 +168,7 @@ export function buildPullRequestCatalog(input: {
         number: row.number,
       },
       title: row.title,
-      state,
+      state: pullRequestRowStateMark(row).tone,
       checks: row.checks,
       review: row.review,
       updatedAt: row.updatedAt,
@@ -256,23 +255,40 @@ export function PullRequestReferenceChip(props: PullRequestReferenceChipProps) {
     identity.number,
   );
   const linkedToThread = threadScope !== undefined && threadScope.linkedKeys.has(key);
-  const repoAndNumber = `${identity.repositoryOwner}/${identity.repositoryName} #${String(identity.number)}`;
   const checks = checksCopy(fact.state, fact.checks);
   const review = reviewCopy(fact.state, fact.review);
   const age = fact.updatedAt === undefined ? undefined : relativeTimeLabel(fact.updatedAt);
-  const metaParts = [checks, review, age].filter((part): part is string => part !== undefined);
+  const meta = [
+    { text: checks, checks: fact.checks },
+    { text: review, review: fact.review },
+    { text: age },
+  ].filter((part) => part.text !== undefined);
 
   const preview = (
     <div className="pr-preview-card">
       <div className="pr-preview-card__head">
-        <span className="oct-meta pr-preview-card__repo">{repoAndNumber}</span>
+        <span className="oct-meta pr-preview-card__repo">
+          <span>
+            {identity.repositoryOwner}/{identity.repositoryName}
+          </span>{" "}
+          <span data-forge-state={fact.state}>#{identity.number}</span>
+        </span>
         <PullRequestStatePill state={fact.state} />
       </div>
       {fact.title === undefined || fact.title.length === 0 ? null : (
         <p className="pr-preview-card__title">{fact.title}</p>
       )}
-      {metaParts.length === 0 ? null : (
-        <p className="oct-meta pr-preview-card__meta">{metaParts.join(" · ")}</p>
+      {meta.length === 0 ? null : (
+        <p className="oct-meta pr-preview-card__meta">
+          {meta.map((part, index) => (
+            <Fragment key={part.text}>
+              {index === 0 ? null : " · "}
+              <span data-checks={part.checks} data-review={part.review}>
+                {part.text}
+              </span>
+            </Fragment>
+          ))}
+        </p>
       )}
     </div>
   );
@@ -304,7 +320,7 @@ export function PullRequestReferenceChip(props: PullRequestReferenceChipProps) {
         <InlineReferenceFace
           glyph={<mark.Icon size={16} />}
           label={props.label}
-          pullRequestState={mark.tone}
+          forgeState={mark.tone}
         />
       </OctantButton>
     </OctantPreviewCard>

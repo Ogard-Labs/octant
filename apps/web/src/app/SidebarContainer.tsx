@@ -60,11 +60,10 @@ import type { OctantHostBridge } from "../shell/hostBridge";
 import { threadRowActivity, type SidebarNavigationDescriptorId } from "../shell/navigationModel";
 import { threadRowState } from "../projects/threadRowState";
 import {
-  useSidebarSearchBuilder,
+  useSidebarSearchListing,
   type SidebarThreadSearchModel,
 } from "../shell/SidebarThreadSearch";
 import type { ThreadSearchThread } from "../shell/threadSearchViewModel";
-import { useTranscriptSearch } from "../shell/useTranscriptSearch";
 import { openExternalUrl } from "../shell/openExternalUrl";
 import {
   loadPluginSidebarDestinationAction,
@@ -731,9 +730,7 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
 
   // The search at the sidebar's head looks where the list looks: the list's
   // mode (Chat and Work together, or Code) and the Projects its view shows.
-  // Titles among the listed threads match at once; the host's message search
-  // follows after a pause, and an unfinished one is abandoned as the text
-  // changes. A thread the window does not list is never found.
+  // The same scope governs local title matches and the host's message search.
   const [searchScope, setSearchScope] = useState<ReadonlyArray<string> | undefined>(undefined);
   const searchListed = useMemo(() => {
     const chatThreadIds = new Set((workSideChatThreads ?? []).map((thread) => thread.threadId));
@@ -772,14 +769,6 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
       }),
     [searchScope, searchThreads, workSide],
   );
-  const contentSearch = useTranscriptSearch({
-    search: searchInScope,
-    query: sidebarFilterQuery,
-    enabled: true,
-    delayMs: 150,
-    // One letter is in nearly every message; titles still narrow at once.
-    minLength: 2,
-  });
   const searchProjects = useMemo(
     () =>
       allProjects
@@ -787,26 +776,14 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
         .map((project) => ({ id: String(project.id), name: project.name })),
     [allProjects],
   );
-  const buildSearchResults = useSidebarSearchBuilder(sidebarFilterQuery.trim() !== "");
-  const searchResults = useMemo(
-    () =>
-      buildSearchResults?.({
-        query: sidebarFilterQuery,
-        threads: searchListed.map((entry) => entry.listed),
-        projects: searchProjects,
-        contentHits: contentSearch.hits,
-        contentTruncated: contentSearch.truncated,
-        unfiledLabel: "No Project",
-      }),
-    [
-      buildSearchResults,
-      contentSearch.hits,
-      contentSearch.truncated,
-      searchListed,
-      searchProjects,
-      sidebarFilterQuery,
-    ],
-  );
+  const searchTitles = useMemo(() => searchListed.map((entry) => entry.listed), [searchListed]);
+  const listing = useSidebarSearchListing({
+    search: searchInScope,
+    query: sidebarFilterQuery,
+    onQueryChange: setSidebarFilterQuery,
+    threads: searchTitles,
+    projects: searchProjects,
+  });
   const searchStates = useMemo(
     () =>
       new Map<string, (typeof searchListed)[number]["item"]>(
@@ -829,10 +806,7 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
             ? undefined
             : `chat:${String(activeChatThreadId)}`;
   const threadSearch: SidebarThreadSearchModel = {
-    query: sidebarFilterQuery,
-    onQueryChange: setSidebarFilterQuery,
-    ...(searchResults === undefined ? {} : { results: searchResults }),
-    contentStatus: contentSearch.status,
+    ...listing,
     ...(openThreadKey === undefined ? {} : { openThreadKey }),
     onOpen: (row) => actions.openSearchResult(row.opens, row.findText),
     onShowAll: searchEveryThread,

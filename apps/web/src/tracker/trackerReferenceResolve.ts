@@ -3,6 +3,12 @@ import type {
   TrackerReferenceResolution,
   TrackerReferenceUnavailableReason,
 } from "@octant/contracts";
+import type { IssueForgeState } from "../ui/forgeState";
+
+/** Retain a closure reason for colour without changing the two-state reference or its wording. */
+export type TrackerReferenceDisplay = TrackerReferenceResolution & {
+  readonly issueState?: IssueForgeState;
+};
 
 /**
  * Narrow ports the renderer uses to resolve tracker tags. Callers bind these
@@ -31,6 +37,7 @@ export type TrackerReferenceLookup =
       readonly title: string;
       readonly url: string;
       readonly state: "open" | "closed";
+      readonly issueState?: IssueForgeState;
     }
   | {
       readonly kind: "unavailable";
@@ -57,8 +64,8 @@ export function trackerReferenceIdentity(reference: TrackerReference): string {
 export async function resolveTrackerReferences(
   references: ReadonlyArray<TrackerReference>,
   ports: TrackerReferenceResolvePorts,
-): Promise<ReadonlyArray<TrackerReferenceResolution>> {
-  const results: TrackerReferenceResolution[] = [];
+): Promise<ReadonlyArray<TrackerReferenceDisplay>> {
+  const results: TrackerReferenceDisplay[] = [];
   for (const reference of references) {
     results.push(await resolveOne(reference, ports));
   }
@@ -68,7 +75,7 @@ export async function resolveTrackerReferences(
 async function resolveOne(
   reference: TrackerReference,
   ports: TrackerReferenceResolvePorts,
-): Promise<TrackerReferenceResolution> {
+): Promise<TrackerReferenceDisplay> {
   if (reference.patternKind === "github-issue-or-pull") {
     const github = ports.github;
     if (github === undefined || !github.available) {
@@ -103,7 +110,7 @@ async function resolveOne(
 function mapLookup(
   reference: TrackerReference,
   lookup: TrackerReferenceLookup,
-): TrackerReferenceResolution {
+): TrackerReferenceDisplay {
   if (lookup.kind === "resolved") {
     const url = httpOrHttpsUrl(lookup.url);
     if (url === undefined) {
@@ -116,6 +123,7 @@ function mapLookup(
       title: lookup.title,
       url,
       state: lookup.state,
+      ...(lookup.issueState === undefined ? {} : { issueState: lookup.issueState }),
     };
   }
   if (lookup.kind === "not-found") {

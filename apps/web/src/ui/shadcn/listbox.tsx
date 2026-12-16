@@ -277,6 +277,7 @@ function assignRef<T>(ref: Ref<T> | undefined, value: T | null): void {
 }
 
 export interface ListboxProps {
+  readonly inert?: boolean;
   readonly as?: "div" | "ul" | undefined;
   readonly navigation?: "virtual" | "roving" | undefined;
   readonly orientation?: "vertical" | "horizontal" | undefined;

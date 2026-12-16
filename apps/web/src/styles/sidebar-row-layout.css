@@ -119,6 +119,8 @@ html[data-octant-density="compact"] .sidebar-row-layout-preview__row {
 
 .sidebar-row-layout-preview__row[data-active="true"] {
   background: var(--oct-wash-selected);
+  background-image: var(--octant-depth-sheen);
+  box-shadow: var(--octant-depth-shadow);
 }
 
 .sidebar-row-layout-editor {
