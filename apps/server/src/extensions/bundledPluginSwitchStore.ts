@@ -23,7 +23,12 @@ import {
   switchableFirstPartyPlugin,
 } from "@octant/plugin-host/first-party-plugins";
 import { Schema } from "effect";
-import { readBundledPluginSwitch } from "../persistence/bundledPluginSwitchProjection";
+import {
+  readBundledPluginSwitch,
+  readBundledPluginSwitches,
+  UNSWITCHED_BUNDLED_PLUGIN,
+  type BundledPluginSwitch,
+} from "../persistence/bundledPluginSwitchProjection";
 import type { Journal } from "../persistence/journal";
 import { ConcurrencyConflict } from "../persistence/journalErrors";
 import type { SqliteConnection } from "../persistence/sqlitePort";
@@ -77,10 +82,11 @@ export class BundledPluginSwitchStore {
 
   /** One installed, trusted package row per switchable bundled plugin. */
   packageStates(): ReadonlyArray<ExtensionPackageState> {
+    const switches = readBundledPluginSwitches(this.#connection);
     return switchableFirstPartyPlugins().map((manifest) =>
       bundledPackageState(
         manifest,
-        readBundledPluginSwitch(this.#connection, String(manifest.extensionId)),
+        switches.get(String(manifest.extensionId)) ?? UNSWITCHED_BUNDLED_PLUGIN,
       ),
     );
   }
@@ -137,7 +143,7 @@ export class BundledPluginSwitchStore {
 
 function bundledPackageState(
   manifest: ExtensionPackageManifest,
-  switched: { readonly desired: boolean; readonly stateVersion: number },
+  switched: BundledPluginSwitch,
 ): ExtensionPackageState {
   // The code ships with the app and its source is reviewed, so the only fact
   // a person changes is the plugin switch; each component follows it.

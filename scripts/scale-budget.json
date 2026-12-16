@@ -552,15 +552,6 @@
             "SEARCH code_settings_projection USING INDEX sqlite_autoindex_code_settings_projection_1 (projection_key=?)"
           ]
         },
-        "419bbb6be2ae": {
-          "sql": "SELECT desired, aggregate_version FROM bundled_plugin_switch_projection WHERE extension_id = ?",
-          "without": [
-            "SEARCH bundled_plugin_switch_projection USING INDEX sqlite_autoindex_bundled_plugin_switch_projection_1 (extension_id=?)"
-          ],
-          "with": [
-            "SEARCH bundled_plugin_switch_projection USING INDEX sqlite_autoindex_bundled_plugin_switch_projection_1 (extension_id=?)"
-          ]
-        },
         "49aadaa6b83e": {
           "sql": "SELECT aggregate_id, aggregate_version FROM aggregate_heads WHERE aggregate_type = ? AND aggrega",
           "without": [
@@ -716,6 +707,11 @@
             "LIST SUBQUERY 3",
             "SCAN json_each VIRTUAL TABLE INDEX 1:"
           ]
+        },
+        "fd760f9cac37": {
+          "sql": "SELECT extension_id, desired, aggregate_version FROM bundled_plugin_switch_projection",
+          "without": ["SCAN bundled_plugin_switch_projection"],
+          "with": ["SCAN bundled_plugin_switch_projection"]
         }
       }
     },
@@ -825,15 +821,6 @@
           "sql": "SELECT coalesce(max(global_sequence), 0) AS sequence FROM event_journal",
           "without": ["SEARCH event_journal"],
           "with": ["SEARCH event_journal"]
-        },
-        "419bbb6be2ae": {
-          "sql": "SELECT desired, aggregate_version FROM bundled_plugin_switch_projection WHERE extension_id = ?",
-          "without": [
-            "SEARCH bundled_plugin_switch_projection USING INDEX sqlite_autoindex_bundled_plugin_switch_projection_1 (extension_id=?)"
-          ],
-          "with": [
-            "SEARCH bundled_plugin_switch_projection USING INDEX sqlite_autoindex_bundled_plugin_switch_projection_1 (extension_id=?)"
-          ]
         },
         "49aadaa6b83e": {
           "sql": "SELECT aggregate_id, aggregate_version FROM aggregate_heads WHERE aggregate_type = ? AND aggrega",
@@ -973,6 +960,11 @@
             "LIST SUBQUERY 3",
             "SCAN json_each VIRTUAL TABLE INDEX 1:"
           ]
+        },
+        "fd760f9cac37": {
+          "sql": "SELECT extension_id, desired, aggregate_version FROM bundled_plugin_switch_projection",
+          "without": ["SCAN bundled_plugin_switch_projection"],
+          "with": ["SCAN bundled_plugin_switch_projection"]
         }
       }
     },
@@ -1193,15 +1185,6 @@
           ],
           "with": [
             "SEARCH code_settings_projection USING INDEX sqlite_autoindex_code_settings_projection_1 (projection_key=?)"
-          ]
-        },
-        "419bbb6be2ae": {
-          "sql": "SELECT desired, aggregate_version FROM bundled_plugin_switch_projection WHERE extension_id = ?",
-          "without": [
-            "SEARCH bundled_plugin_switch_projection USING INDEX sqlite_autoindex_bundled_plugin_switch_projection_1 (extension_id=?)"
-          ],
-          "with": [
-            "SEARCH bundled_plugin_switch_projection USING INDEX sqlite_autoindex_bundled_plugin_switch_projection_1 (extension_id=?)"
           ]
         },
         "49aadaa6b83e": {
@@ -1541,6 +1524,11 @@
           "with": [
             "SEARCH thread_external_content_taint_projection USING INDEX sqlite_autoindex_thread_external_content_taint_projection_1 (thread_id=?)"
           ]
+        },
+        "fd760f9cac37": {
+          "sql": "SELECT extension_id, desired, aggregate_version FROM bundled_plugin_switch_projection",
+          "without": ["SCAN bundled_plugin_switch_projection"],
+          "with": ["SCAN bundled_plugin_switch_projection"]
         }
       }
     },
