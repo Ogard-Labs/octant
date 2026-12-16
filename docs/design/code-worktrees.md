@@ -323,30 +323,30 @@ Recovery answers one of four ways:
   A kept folder that is not discarded stays as it is; the thread is created
   again only once recovery answers `clear`.
 
-  A folder deleted outside Git is not kept: recovery answers `clear` at once,
-  with no `pending` step. The folder stays registered with Git, and Git keeps
-  its branch. Every new checkout in that repository, for any thread or branch,
-  is refused as `inventory-ambiguous` until the person runs
-  `git worktree prune` (or removes the stale entry with
-  `git worktree remove`). After that, creating the same thread again is
-  refused as `branch-collision`: Git kept the branch, and recovery does not
-  delete it once the receipt is removed. A new thread is created as usual and
-  keeps that branch. Deleting the branch (`git branch -D <branch>`) lets the
-  same thread be created again, and discards any commit only that branch
-  holds. Recovery and a creation's rollback never forget Git's record of a
-  folder that is only absent, because Git lists a folder on a disk that is not
-  mounted the same way as a deleted one. So a rollback of Octant's own that
-  was cut short after Git deleted the folder, before Git dropped its entry,
-  leaves the same state. (A thread's own cleanup does drop its one
-  registration; see
-  [Rebinding and managing worktrees](#rebinding-and-managing-worktrees).)
-
 - `read-failed`, with the file when one is known: the thread record, the index
   or a receipt could not be read. Nothing is changed, and no mutation is
   retried after a failed read.
 
 A creation of that thread still under way in the same process answers
 `read-failed`, so the caller waits instead of racing its own rollback.
+
+A folder deleted outside Git is not kept: recovery answers `clear` at once,
+with no `pending` step. The folder stays registered with Git, and Git keeps
+its branch. Every new checkout in that repository, for any thread or branch,
+is refused as `inventory-ambiguous` until the person runs
+`git worktree prune` (or removes the stale entry with
+`git worktree remove`). After that, creating the same thread again is
+refused as `branch-collision`: Git kept the branch, and recovery does not
+delete it once the receipt is removed. A new thread is created as usual and
+keeps that branch. Deleting the branch (`git branch -D <branch>`) lets the
+same thread be created again, and discards any commit only that branch
+holds. Recovery and a creation's rollback never forget Git's record of a
+folder that is only absent, because Git lists a folder on a disk that is not
+mounted the same way as a deleted one. So a rollback of Octant's own that
+was cut short after Git deleted the folder, before Git dropped its entry,
+leaves the same state. (A thread's own cleanup does drop its one
+registration; see
+[Rebinding and managing worktrees](#rebinding-and-managing-worktrees).)
 
 ## Turn changes and checkout records
 
