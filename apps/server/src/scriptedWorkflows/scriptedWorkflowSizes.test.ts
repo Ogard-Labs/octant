@@ -745,4 +745,81 @@ describe("the largest route answers", () => {
       expect(answer.bytes).toBeLessThan(SCRIPTED_WORKFLOW_ROUTE_ANSWER_BYTES);
     }
   });
+
+  it("the largest run answer with an open question and step positions stays under 2 MiB", async () => {
+    const h = new ScriptedTestHarness();
+    harnesses.push(h);
+    const facts = {
+      hostId: () => "host-1",
+      readProject: () => undefined,
+      readProviderInstance: () => undefined,
+      offeredModelIds: () => undefined,
+      readThread: () => undefined,
+    };
+    const service = new ScriptedWorkflowService({
+      store: h.store,
+      driver: h.driver,
+      definitions: {
+        discover: async () => ({ status: "discovered", workflows: [] }),
+        review: async () => ({ status: "no-folder" }),
+        validate: async () => ({ status: "refused", reason: "no-folder" }),
+        enable: async () => ({ status: "refused", reason: "no-folder" }),
+        disable: async () => ({ status: "refused", reason: "not-found" }),
+        currentDigest: async () => ({ status: "file-missing" }),
+      },
+      facts,
+      windowHoldsProject: () => true,
+      switchedOn: () => true,
+      logLines: () => Array.from({ length: 20_000 }, () => text(1_024)),
+    });
+    const windows = new WindowAuthorityStore();
+    windows.register({ windowId, capability, now: 0 });
+    const route = createScriptedWorkflowRouteHandler({
+      windowAuthorityStore: windows,
+      service: () => service,
+      now: () => 1,
+    });
+
+    // The longest legal question, open on a run whose page of steps is full of the longest names.
+    const runId = await h.start(h.enable("asking"), "start-asking");
+    const script = h.script(runId);
+    for (let seq = 1; seq < 50; seq += 1) {
+      script.step(`${String(seq).padStart(3, "0")}${"s".repeat(125)}`, seq, null);
+    }
+    const asked = script.ask("q".repeat(128), {
+      title: text(MAX_SCRIPTED_WORKFLOW_TITLE_BYTES),
+      detail: text(8 * KIB),
+      choices: Array.from({ length: 8 }, (_, index) => ({
+        value: `${index}${text(MAX_SCRIPTED_WORKFLOW_CHOICE_BYTES - 1)}`,
+        label: text(MAX_SCRIPTED_WORKFLOW_CHOICE_BYTES),
+        description: text(KIB),
+        requireReason: true,
+      })),
+      links: Array.from({ length: 5 }, () => ({
+        label: text(MAX_SCRIPTED_WORKFLOW_CHOICE_BYTES),
+        url: `https://${text(MAX_SCRIPTED_WORKFLOW_URL_BYTES - 8)}`,
+      })),
+      timeout: "30 days",
+    });
+    expect(asked.type).not.toBe("stop");
+    await h.settle(runId);
+
+    const response = await route(
+      new Request(`http://127.0.0.1/api/workflows/run?runId=${runId}`, {
+        headers: { "x-octant-window-capability": capability },
+      }),
+    );
+    const raw = (await response?.text()) ?? "";
+
+    expect(response?.status).toBe(200);
+    expect(new TextEncoder().encode(raw).byteLength).toBeLessThanOrEqual(
+      SCRIPTED_WORKFLOW_ROUTE_ANSWER_BYTES,
+    );
+    const answer = decodeScriptedWorkflowRouteAnswer.run(JSON.parse(raw));
+    expect(answer).toMatchObject({
+      status: "found",
+      run: { waiting: { on: "question" } },
+      question: { attempt: 1 },
+    });
+  });
 });

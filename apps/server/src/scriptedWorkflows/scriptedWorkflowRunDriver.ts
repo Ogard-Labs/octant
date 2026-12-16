@@ -66,6 +66,7 @@ import {
   scriptedWorkflowTurnEndOutcome,
   readScriptedWorkflowThreadRef,
   settleScriptedWorkflowAgentStep,
+  type ScriptedWorkflowButton,
   type ScriptedWorkflowFoldedAttempt,
   type ScriptedWorkflowFoldedClaim,
   type ScriptedWorkflowFoldedRun,
@@ -628,6 +629,14 @@ export class ScriptedWorkflowRunDriver {
   overlay(run: ScriptedWorkflowFoldedRun): ScriptedWorkflowOverlay {
     if (this.#ownership.revoked(run)) return "revoked";
     return this.#policy.switchedOn() ? "none" : "suspended";
+  }
+
+  /**
+   * The buttons the run admits now, by the rule the command path enforces, so
+   * a page never decides what a button does.
+   */
+  admits(run: ScriptedWorkflowFoldedRun): ReadonlyArray<ScriptedWorkflowButton> {
+    return scriptedWorkflowCommandsAdmitted(run, this.overlay(run), this.#commandContext(run));
   }
 
   /** A read: it changes nothing and has no recovery effect. */

@@ -2102,7 +2102,7 @@ const DEFAULT_AUTHENTICATED_ROUTE_MATCHES = [
     maxBodyBytes: 64 * 1_024,
   },
   // Workflows: a Project's workflow files and runs, one run's steps and
-  // revision, and the commands that enable, start and steer them, read and
+  // revision, the run that owns a turn, and the commands that enable, start and steer them, read and
   // sent by a device the host's own person paired at Full; the service
   // refuses every other session. Each route is its own exact entry, because a
   // prefix entry drops the response cap, and answers at most 2 MiB.
@@ -2114,6 +2114,7 @@ const DEFAULT_AUTHENTICATED_ROUTE_MATCHES = [
       "/api/workflows/run",
       "/api/workflows/step",
       "/api/workflows/revision",
+      "/api/workflows/turn-owner",
     ] as const
   ).map((path) => ({
     kind: "exact" as const,

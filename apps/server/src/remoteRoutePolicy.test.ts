@@ -1780,6 +1780,7 @@ describe("remote route policy", () => {
       "/api/workflows/run?runId=r",
       "/api/workflows/step?runId=r&seq=1",
       "/api/workflows/revision?runId=r",
+      "/api/workflows/turn-owner?mode=work&threadId=t&turnId=u",
     ]) {
       expect(routePolicy.inspect(request(path, { headers })), path).toMatchObject({
         kind: "allow",

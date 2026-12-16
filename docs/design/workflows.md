@@ -1048,8 +1048,9 @@ fullAccess(), strict(), threadExists(), allowed(), confirm? }`. Every answer is
   whether it is enabled and its current revision, so a definition whose file is
   gone stays listed and can be disabled; runs are newest first,
   `limit` at most 100, filtered by workflow and status; one run answers with a
-  page of 50 step summaries, its open waits (none yet) and the log lines
-  within a 256 KiB share; one step answers whole. Cursors are opaque and name
+  page of 50 step summaries, its open waits, the open question for a person
+  reader (never for an agent) and the log lines within a 256 KiB share; one step
+  answers whole. Cursors are opaque and name
   the last item seen; one that names nothing is `bad-cursor`. A page stops
   before its encoded size would pass the 2 MiB answer bound, and an item that
   cannot fit by itself is named as `item-too-large` with a cursor that goes on
@@ -1088,6 +1089,43 @@ them again.
 - `GET runs?projectId&workflow&status&cursor&limit` (limit at most 100),
   `GET run?runId&cursor`, `GET step?runId&seq` and `GET revision?runId` answer
   as the [reads](#authority) do, whole or as `item-too-large`.
+- **What a run answer tells a page.** Each run summary carries, besides its
+  status, the `admits` list of buttons, the pause's details, what a running run
+  waits on, and its agent steps' positions. A page draws a button only from
+  `admits` and never decides one.
+  - `admits` is the driver's own `scriptedWorkflowCommandsAdmitted`, called with
+    the same overlay and context the command path checks, so a button shown is a
+    command the host accepts. It is the buttons for a person; a reader that
+    starts from this summary for an agent strips it, with the pause message,
+    which may carry text a script set.
+  - `pause` adds the pause's `seq`, `message`, `occurredAt`, the `resetAt` of a
+    usage-limited turn and the `scheduledAt` of a scheduled continue; a `limit`
+    pause also says which limit it reached (`steps` or `agent-turns`). The run's
+    `projectId` and `agentTurns` count are listed beside it.
+  - `waiting` is set only for a running run with no pause and no overlay, from
+    its open step: `time` (a sleep, with `until`), `signal` or `thread` (a wait),
+    `child` (a started run), `question`, `turn` (an agent step whose turn was
+    accepted and has not ended, with its `since` and thread) or `evidence` (an
+    agent step whose claim has no record yet, `since` the claim). That a turn
+    waits for the person in its own thread is read by the page from the
+    window's pending requests, not decided here.
+  - A step summary adds `requestedAt` and `settledAt`, and an agent step's
+    `agent` position (`created`, `sent`, `running` or `ended`, with the time it
+    began) and its `thread`. The thread is named only once it exists: its id is
+    derived before creation, so the host reads the thread before naming it, and
+    names none for a Code Project until Code agent steps have a reader.
+  - `question` is the open question with its `requestId` and `attempt`, listed
+    for a person reader only.
+  - Every one of these fields is optional in the answer schema, so a newer
+    client reads an older host: a missing `admits` means no buttons.
+- `GET turn-owner?mode=work&threadId&turnId` (or `mode=code&threadId&operationId`)
+  answers `owned` with the run, its workflow and Project, or `not-owned`, which
+  is also how a released turn reads. A reader that does not hold the owning
+  run's Project is refused as for a run read. It is listed for a paired device
+  as an exact entry with the same cap, so a paired browser shows Open run.
+- The definition answer's `refusesUnattended` lists the provider instances whose
+  sign-in refuses unattended turns, so the sheet warns before Enable, which
+  still refuses `provider-refuses-unattended` on its own.
 - `POST commands` with `kind`: `enable`, `disable`, `validate`, `start`,
   `continue`, `continue-at-reset`, `retry`, `run-again`, `reauthorize`,
   `cancel`, `answer` and `withdraw`. Every one but `validate` carries a

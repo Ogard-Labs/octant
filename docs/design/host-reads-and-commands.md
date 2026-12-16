@@ -164,7 +164,11 @@ opaque cursor that names the last item seen. An item that cannot fit by itself
 is named as `item-too-large` with a cursor that goes on after it, never cut. A
 command carries a `commandId` the host keeps as a receipt, so a lost answer is
 repeated safely, and a command on a paused run carries `pausedAt`, so the host
-refuses one that answers a pause that has moved on. See
+refuses one that answers a pause that has moved on. A run answer lists the
+buttons the host admits now and the question the run holds open (for a person,
+never an agent), and `GET /api/workflows/turn-owner` names the run that owns a
+Work or Code turn, so a thread shows Open run in place of its own continue
+buttons; a paired device may read it. See
 [Workflows: Routes](workflows.md#routes).
 
 ## Stopping a Code turn
