@@ -334,6 +334,24 @@ describe("the Workflows page", () => {
     expect(await screen.findByText("Workflows is not running yet.")).toBeTruthy();
   });
 
+  it("notes a workflow file too large to list instead of saying there are no workflows", async () => {
+    const user = userEvent.setup();
+    const client = fakeClient({
+      runs: vi.fn(async () => runsPage([])),
+      definitions: vi.fn(async () => ({
+        status: "item-too-large" as const,
+        item: "huge.ts",
+        bytes: 9_000_000,
+      })),
+    });
+    renderView(client);
+    await user.click(await screen.findByRole("button", { name: "Definitions" }));
+    expect(
+      await screen.findByText("1 workflow file is too large to show here and is left out."),
+    ).toBeTruthy();
+    expect(screen.queryByText("No workflows yet")).toBeNull();
+  });
+
   it("on Windows the page says workflows are not supported yet", () => {
     const client = fakeClient();
     renderView(client, { platform: "win32" });

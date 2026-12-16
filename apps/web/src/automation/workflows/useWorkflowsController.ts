@@ -172,7 +172,8 @@ const PAGE_NOT_READ = "The next page could not be read.";
  * ends the list rather than looping. An item too large to show is left out and
  * the read goes on from its `skip` cursor, on the first page as on a later
  * one, since asking for it again cannot succeed. A later page the host will
- * not give ends the read there, with that page's cursor as the next one.
+ * not give ends the read there, with that page's cursor as the next one; a skip
+ * page it will not give ends the read with that answer, so readList retries.
  */
 async function readListOnce<V, T>(
   source: ListSource<V, T>,
@@ -189,10 +190,17 @@ async function readListOnce<V, T>(
       return { load: source.empty, reached: 0, stopped: undefined, leftOut };
     }
     followed.add(skip);
-    first = await source.read(skip, signal);
+    try {
+      first = await source.read(skip, signal);
+    } catch (error) {
+      if (isAbort(error)) throw error;
+      first = { status: "whole", load: { status: "failed", message: failureMessage(error) } };
+    }
   }
   if (first.status === "whole") {
-    return { load: first.load, reached: undefined, stopped: undefined, leftOut };
+    // A skip page the host will not give stops the read like a later page.
+    const stopped = followed.size > 0 ? notReadMessage(first.load) : undefined;
+    return { load: first.load, reached: undefined, stopped, leftOut };
   }
   let items = first.page.items;
   let next = first.page.next;
@@ -404,7 +412,10 @@ function useListReader<V, T>(input: {
     if (key === undefined || loadingMoreRef.current || current?.status !== "ready") return;
     const page = sourceRef.current.pageOf(current.value);
     if (page?.next === undefined) return;
-    width.current = { key, count: page.items.length + 1 };
+    // Never narrower than the width already loaded: a refresh that stopped
+    // short keeps that width so the next read brings the rows back.
+    const loaded = width.current.key === key ? width.current.count : 0;
+    width.current = { key, count: Math.max(loaded, page.items.length + 1) };
     setMoreFor(key);
     setMoreFailure(undefined);
     setReads((value) => value + 1);

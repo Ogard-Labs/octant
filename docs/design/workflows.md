@@ -1201,13 +1201,14 @@ workflow client over `/api/workflows`.
   a later one, is left out and the read goes on from the `skip` cursor past it
   (without one the list ends there); while the list on screen leaves items out,
   a note under it says how many ("1 run is too large to show here and is left
-  out."). A later page the host refuses or fails to give (`bad-cursor` means the
-  item its cursor names left the list between two requests) makes the read
-  start over from the first page once. If that read stops too, the pages it
+  out."). A later page, or the page past a skipped item, that the host refuses
+  or fails to give (`bad-cursor` means the item its cursor names left the list
+  between two requests) makes the read start over from the first page once. If that read stops too, the pages it
   read are shown with Show more at the page that failed. After a Show more, the
   person sees why under the list and later reads stop at what it reached, until
   a later read gets past that point or the list has no next page. After a poll
-  or refresh there is no message, and the next poll reads the full width again.
+  or refresh there is no message, and the next poll or Show more reads the full
+  width again.
   A first page that fails keeps the last good list. The next poll waits until
   the current read has finished. A run reads from its
   status, overlay and pause: Revoked and Suspended come from the overlay, a

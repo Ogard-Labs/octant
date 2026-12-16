@@ -300,7 +300,7 @@ describe("useWorkflowsController", () => {
     expect(result.current.stepsLeftOut).toBe("1 step is too large to show here and is left out.");
   });
 
-  it("keeps every loaded run when a poll's later page is refused once and answered on the retry", async () => {
+  it("keeps every loaded run when a refresh's later page is refused once and answered on the retry", async () => {
     const list = { ids: ["run-1", "run-2", "run-3", "run-4"] };
     const paged = pagedRuns(list);
     let refusals = 0;
@@ -312,18 +312,79 @@ describe("useWorkflowsController", () => {
       return paged(input);
     });
     const client = fakeClient({ runs: runs as never });
-    setVisibility("visible");
-    const { result } = renderHook(() =>
-      useWorkflowsController({ client, projectId: PROJECT, pollMs: 20 }),
-    );
+    const shown: Array<ReturnType<typeof runIds>> = [];
+    const { result } = renderHook(() => {
+      const controller = useWorkflowsController({ client, projectId: PROJECT });
+      shown.push(runIds(controller.runs));
+      return controller;
+    });
     await loadFirstAndMore(result, 4);
 
+    shown.length = 0;
     refusals = 1;
-    await waitFor(() => expect(refusals).toBe(0));
     const before = runs.mock.calls.length;
-    await waitFor(() => expect(runs.mock.calls.length).toBeGreaterThan(before + 2));
+    act(() => result.current.refresh());
+    await waitFor(() => expect(runs.mock.calls.length).toBeGreaterThanOrEqual(before + 2));
+    await act(async () => {
+      await new Promise((done) => setTimeout(done, 20));
+    });
+    expect(shown.every((ids) => ids.length === 4)).toBe(true);
     expect(runIds(result.current.runs)).toEqual(["run-1", "run-2", "run-3", "run-4"]);
     expect(result.current.loadMoreRunsFailure).toBeUndefined();
+  });
+
+  it("keeps the width a person loaded when they press Show more after a refresh stopped short", async () => {
+    const list = { ids: ["run-1", "run-2", "run-3", "run-4", "run-5", "run-6"] };
+    const paged = pagedRuns(list);
+    let refusing = false;
+    const runs = vi.fn(async (input: { cursor?: string }) =>
+      input.cursor !== undefined && refusing
+        ? { status: "refused" as const, reason: "bad-cursor" }
+        : paged(input),
+    );
+    const client = fakeClient({ runs: runs as never });
+    const { result } = renderHook(() => useWorkflowsController({ client, projectId: PROJECT }));
+    await loadFirstAndMore(result, 4);
+    act(() => result.current.loadMoreRuns());
+    await waitFor(() => expect(runIds(result.current.runs)).toHaveLength(6));
+
+    refusing = true;
+    act(() => result.current.refresh());
+    await waitFor(() => expect(runIds(result.current.runs)).toEqual(["run-1", "run-2"]));
+
+    refusing = false;
+    act(() => result.current.loadMoreRuns());
+    await waitFor(() => expect(result.current.loadingMoreRuns).toBe(false));
+    expect(runIds(result.current.runs)).toHaveLength(6);
+    const before = runs.mock.calls.length;
+    act(() => result.current.refresh());
+    await waitFor(() => expect(runs.mock.calls.length).toBeGreaterThanOrEqual(before + 3));
+    await act(async () => undefined);
+    expect(runIds(result.current.runs)).toHaveLength(6);
+  });
+
+  it("lists the runs after a first run too large to show when that run leaves the list before its skip page is read", async () => {
+    let gone = false;
+    const rest = ["run-2", "run-3"].map((runId) => workflowRunSummaryFixture({ runId }));
+    const runs = vi.fn(async (input: { cursor?: string }) => {
+      if (input.cursor === undefined) {
+        return gone
+          ? page(rest)
+          : {
+              status: "item-too-large" as const,
+              item: "run-1",
+              bytes: 9_000_000,
+              skip: "cursor-1",
+            };
+      }
+      gone = true;
+      return { status: "refused" as const, reason: "bad-cursor" };
+    });
+    const client = fakeClient({ runs: runs as never });
+    const { result } = renderHook(() => useWorkflowsController({ client, projectId: PROJECT }));
+    await waitFor(() => expect(result.current.runs.status).not.toBe("loading"));
+    await waitFor(() => expect(runIds(result.current.runs)).toEqual(["run-2", "run-3"]));
+    expect(result.current.runsLeftOut).toBeUndefined();
   });
 
   it("shows a poll's fresh first page when its later page is refused twice, and the loaded runs come back on the next answered poll", async () => {

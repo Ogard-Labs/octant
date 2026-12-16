@@ -251,11 +251,15 @@ function WorkflowsPage(props: WorkflowsViewProps) {
     (controller.definitions.status === "refused" &&
       controller.definitions.reason === "workflows-unavailable");
   const noProjects = props.projects.length === 0;
-  const runsEmpty = controller.runs.status === "ready" && controller.runs.value.items.length === 0;
+  const runsEmpty =
+    controller.runs.status === "ready" &&
+    controller.runs.value.items.length === 0 &&
+    controller.runsLeftOut === undefined;
   const filtered =
     controller.runFilter.workflow !== undefined || controller.runFilter.status !== undefined;
   const filesEmpty =
     controller.definitions.status === "ready" &&
+    controller.definitionsLeftOut === undefined &&
     (controller.definitions.value.status !== "page" ||
       controller.definitions.value.items.length === 0);
   const nothingYet = runsEmpty && !filtered && filesEmpty;
