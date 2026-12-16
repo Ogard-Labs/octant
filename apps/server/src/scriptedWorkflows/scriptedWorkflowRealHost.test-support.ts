@@ -66,6 +66,7 @@ import {
   type ScriptedWorkflowEnableOutcome,
 } from "./scriptedWorkflowDefinitions";
 import { createRemoteDevicePrincipal, type ClientPrincipal } from "../clientPrincipal";
+import { bindPrincipalRouteContext } from "../principalRouteContext";
 import {
   FakeActivations,
   ScriptedTestPolicy,
@@ -305,9 +306,25 @@ export class RealWorkflowHost {
    * switch and limits still apply, as the person's settings would.
    */
   realPolicy = false;
+  /** Folders of the Projects a test adds beside the first, by Project id, for the workflow service's file reads. */
+  readonly otherProjectRoots = new Map<string, string>();
   /** Owner devices the host honors as its person, as the hub and a spoke's owner lists would. */
   readonly ownerDevices = new Set<string>();
   #sources: ScriptedWorkflowAuthorityFactSources | undefined;
+  #toolService: RealWorkflowService | undefined;
+  /** Fires when the host closes, as a paired device's connection would. */
+  readonly #deviceSessions = new AbortController();
+  #dispatch: ((request: Request) => Promise<Response | undefined>) | undefined;
+  #windowRequest:
+    | ((
+        path: string,
+        init: {
+          readonly method: "POST" | "PUT";
+          readonly headers?: Record<string, string>;
+          readonly body: string;
+        },
+      ) => Promise<unknown>)
+    | undefined;
   #boot: RealWorkflowBoot | undefined;
   #setUp = false;
   #uuidCounter = 0;
@@ -467,7 +484,17 @@ export class RealWorkflowHost {
       });
       this.startupLog.push("workflow-attached");
       const quiescing = driver;
+      // The service needs the definitions service, which is built only once the
+      // host is running, so the server's tool source reads it on its first call.
+      const toolService = () => this.toolService.service;
       return {
+        tools: {
+          get service() {
+            return toolService();
+          },
+          switchedOn: () => base.on,
+          platformSupported: () => true,
+        },
         stop: unsubscribe,
         quiesce: (scope: ScriptedWorkflowErasureScope) => quiescing.quiesce(scope),
         recover: async () => {
@@ -506,13 +533,19 @@ export class RealWorkflowHost {
       throw error;
     });
     await ready;
-    const request = (path: string, method: "GET" | "POST", body?: unknown) => {
+    const request = (
+      path: string,
+      method: "GET" | "POST" | "PUT",
+      body?: unknown,
+      raw?: { readonly headers?: Record<string, string>; readonly body: string },
+    ) => {
       if (dispatch === undefined) throw new Error("The test host has not started.");
       return dispatch(
         new Request(`${HOST_URL}${path}`, {
           method,
           headers: {
             "content-type": "application/json",
+            ...raw?.headers,
             ...(path.startsWith("/api/desktop/")
               ? { "x-octant-desktop-secret": desktopSecret }
               : {
@@ -520,9 +553,23 @@ export class RealWorkflowHost {
                   "x-octant-renderer-identity": rendererIdentity,
                 }),
           },
-          ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+          ...(raw !== undefined
+            ? { body: raw.body }
+            : body === undefined
+              ? {}
+              : { body: JSON.stringify(body) }),
         }),
       );
+    };
+    this.#dispatch = (request) => {
+      if (dispatch === undefined) throw new Error("The test host has not started.");
+      return Promise.resolve(dispatch(request));
+    };
+    this.#windowRequest = async (path, init) => {
+      const response = await request(path, init.method, undefined, init);
+      const result: unknown = await response.json();
+      if (!response.ok) throw new Error(`${path}: ${response.status} ${JSON.stringify(result)}`);
+      return result;
     };
     const json = async (path: string, method: "GET" | "POST", body?: unknown) => {
       const response = await request(path, method, body);
@@ -548,6 +595,9 @@ export class RealWorkflowHost {
         stopSignal();
         await done;
         this.#boot = undefined;
+        this.#toolService = undefined;
+        this.#dispatch = undefined;
+        this.#windowRequest = undefined;
       },
     };
     this.#boot = boot;
@@ -575,6 +625,7 @@ export class RealWorkflowHost {
   }
 
   async close(): Promise<void> {
+    this.#deviceSessions.abort();
     try {
       if (this.#boot !== undefined) await this.#boot.stop();
     } finally {
@@ -738,6 +789,149 @@ export class RealWorkflowHost {
     return new RealWorkflowService(this, options);
   }
 
+  /**
+   * The service the host's own `octant_workflows` calls run on, and the one a
+   * test enables definitions through so both see the same records. Built on
+   * first use, over the running boot; a restart builds a new one.
+   */
+  get toolService(): RealWorkflowService {
+    this.#toolService ??= new RealWorkflowService(this, {});
+    return this.#toolService;
+  }
+
+  /** A request in the test window's own name, with its capability headers; answers the decoded body. */
+  windowRequest(
+    path: string,
+    init: {
+      readonly method: "POST" | "PUT";
+      readonly headers?: Record<string, string>;
+      readonly body: string;
+    },
+  ): Promise<unknown> {
+    if (this.#windowRequest === undefined) throw new Error("The host is not running.");
+    return this.#windowRequest(path, init);
+  }
+
+  /** Fires when the host closes, as a paired device's connection would. */
+  get deviceSessionSignal(): AbortSignal {
+    return this.#deviceSessions.signal;
+  }
+
+  /** Sends a request whose principal the caller bound, through the host's own dispatch. */
+  async dispatchBound(request: Request): Promise<Response> {
+    if (this.#dispatch === undefined) throw new Error("The host is not running.");
+    const response = await this.#dispatch(request);
+    if (response === undefined) throw new Error("The host did not answer the request.");
+    return response;
+  }
+
+  /**
+   * A Work thread the person creates in a window on the fixture provider, at
+   * the access and Strict setting given; returns its id.
+   */
+  async createWorkThread(
+    options: { readonly access?: "ask-first" | "auto-accept-edits" | "plan" | "full-access" } = {},
+  ): Promise<string> {
+    const bindingRevisionId = this.engine.host.work.bindingRevisionOf(this.projectId);
+    if (bindingRevisionId === undefined) throw new Error("The Project has no binding revision.");
+    const threadId = randomUUID();
+    const created = await this.boot.json("/api/work/threads/commands", "POST", {
+      kind: "create-work-thread",
+      threadId,
+      projectId: this.projectId,
+      title: "Tool turn",
+      providerInstanceId: this.providerInstanceId,
+      modelId: FIXTURE_MODEL,
+      hostId: LOCAL_HOST_ID,
+      bindingRevisionId,
+      workingDirectory: ".",
+      access: options.access ?? "ask-first",
+      strict: false,
+    });
+    if (
+      typeof created !== "object" ||
+      created === null ||
+      !("kind" in created) ||
+      created.kind !== "thread-created"
+    ) {
+      throw new Error(`The Work thread was not created: ${JSON.stringify(created)}`);
+    }
+    return threadId;
+  }
+
+  /**
+   * Starts a Work turn on `threadId` under the scope given and returns its
+   * request id. A window and a device go through the host's own routes, as a
+   * person's composer and a paired phone do; the host's scope goes through the
+   * Work service, which runs under the routine host scope.
+   */
+  async startWorkTurnAs(
+    scope: "window" | "host" | { readonly device: string },
+    threadId: string,
+    prompt: string,
+  ): Promise<string> {
+    const work = this.engine.host.work;
+    const thread = work.readThread(threadId);
+    const bindingRevisionId = work.bindingRevisionOf(this.projectId);
+    if (thread === undefined || bindingRevisionId === undefined)
+      throw new Error("The thread is gone.");
+    const requestId = randomUUID();
+    const command = {
+      kind: "start-work-thread-turn",
+      requestId,
+      threadId,
+      turnId: randomUUID(),
+      prompt,
+      authority: {
+        hostId: LOCAL_HOST_ID,
+        projectId: this.projectId,
+        bindingRevisionId,
+        workingDirectory: ".",
+        confinementPosture: "project-root-confined",
+        providerInstanceId: String(thread.providerInstanceId),
+        modelId: String(thread.modelId),
+      },
+    };
+    if (scope === "host") {
+      const admission = await work.startTurn(command as never, {});
+      if (admission.kind !== "accepted") throw new Error(`The host turn was ${admission.kind}.`);
+      return requestId;
+    }
+    if (scope === "window") {
+      const admission = await this.boot.json("/api/work/turns", "POST", command);
+      if (
+        typeof admission !== "object" ||
+        admission === null ||
+        !("kind" in admission) ||
+        admission.kind !== "accepted"
+      ) {
+        throw new Error(`The window turn was refused: ${JSON.stringify(admission)}`);
+      }
+      return requestId;
+    }
+    const request = new Request(`${HOST_URL}/api/work/turns`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(command),
+    });
+    bindPrincipalRouteContext(request, {
+      principal: devicePrincipal(scope.device),
+      scopeId: scope.device as never,
+      // A device's turn stays admitted while its session's signal has not fired.
+      abortSignal: this.#deviceSessions.signal,
+    });
+    const admission: unknown = await (await this.dispatchBound(request)).json();
+    if (
+      typeof admission !== "object" ||
+      admission === null ||
+      !("kind" in admission) ||
+      admission.kind !== "accepted"
+    ) {
+      throw new Error(`The device turn was refused: ${JSON.stringify(admission)}`);
+    }
+    return requestId;
+  }
+
   /** Starts and admits a run from the page; returns its id. */
   async startRun(definitionId: string, commandId = randomUUID()): Promise<string> {
     const started = this.engine.driver.startRun({
@@ -834,7 +1028,10 @@ export class RealWorkflowService {
     this.definitions = new ScriptedWorkflowDefinitions({
       store: engine.store,
       ownership: engine.ownership,
-      projectRoot: () => join(host.directory, "project"),
+      projectRoot: (projectId) =>
+        projectId === host.projectId
+          ? join(host.directory, "project")
+          : host.otherProjectRoots.get(projectId),
       describe: async (source) => {
         this.describeCalls.push(source);
         this.duringDescribe?.();
@@ -867,8 +1064,13 @@ export class RealWorkflowService {
     return { kind: "local-window", windowId: this.#host.windowId, capabilityGeneration: 0 };
   }
 
-  async write(name: string, text: string): Promise<void> {
-    const folder = join(this.#host.directory, "project", ".octant", "workflows");
+  async write(name: string, text: string, projectId: string = this.#host.projectId): Promise<void> {
+    const root =
+      projectId === this.#host.projectId
+        ? join(this.#host.directory, "project")
+        : this.#host.otherProjectRoots.get(projectId);
+    if (root === undefined) throw new Error(`The host holds no folder for Project ${projectId}.`);
+    const folder = join(root, ".octant", "workflows");
     await mkdir(folder, { recursive: true });
     await writeFile(join(folder, `${name}.ts`), text);
   }
@@ -878,6 +1080,7 @@ export class RealWorkflowService {
     principal: ClientPrincipal,
     name = "triage",
     commandId: string = randomUUID(),
+    projectId: string = this.#host.projectId,
   ): Promise<
     ScriptedWorkflowEnableOutcome | { readonly status: "refused"; readonly reason: string }
   > {
@@ -885,7 +1088,7 @@ export class RealWorkflowService {
       principal.kind === "local-window"
         ? ({ kind: "local-user" } as const)
         : ({ kind: "remote-device", deviceId: String(principal.deviceId) } as const);
-    const review = await this.definitions.review(this.#host.projectId, name, {
+    const review = await this.definitions.review(projectId, name, {
       principal: scripted,
       choices: this.choices,
     });
@@ -897,7 +1100,7 @@ export class RealWorkflowService {
       throw new Error("the sheet shows nothing to enable");
     }
     return this.service.enable(principal, {
-      projectId: this.#host.projectId,
+      projectId,
       name,
       sourceDigest: review.file.digest,
       declarationDigest: review.declaration.digest,
