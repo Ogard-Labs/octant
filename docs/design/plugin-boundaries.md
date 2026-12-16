@@ -368,15 +368,12 @@ adapters. The bundled **GitLab** plugin (`builtin:gitlab`, switchable, in
 `apps/server/src/plugins/gitlab/`) is the first registered adapter. It declares
 no capability, so the router refuses every write before any call, and it reads
 the repository, the viewer and the merge-request list through its call's
-`fetch` alone. The host, not the plugin, runs `glab` and holds the login: the
-router attaches the sign-in only to calls of the bundled plugin, the plugin sees
-an opaque single-call reference, and its scoped `fetch` addresses the
-Project's host and is mapped to the instance's origin and subfolder, API paths
-only ([Pull requests](pull-requests.md#local-actions)). Each call has a
-60-second deadline, after which it answers `unavailable` and the port is
-revoked even if the adapter ignores its abort. Switching the plugin off runs
-no `glab`, sends no request, lets GitLab routes fall through and deletes
-nothing. Not built yet: hiding an action by `viewer-permissions`, whose policy
+`fetch` alone. The host, not the plugin, runs `glab` and holds the login, and
+the plugin sees only an opaque single-call reference
+([Pull requests](pull-requests.md#local-actions) has the sign-in, the scoped
+`fetch` and the switch-off rules). Each call has a 60-second deadline, after
+which it answers `unavailable` and the port is revoked even if the adapter
+ignores its abort. Not built yet: hiding an action by `viewer-permissions`, whose policy
 exists but which nothing reads; and dropping a result that names another host
 or repository from any method but listing, the only adapter result the host
 reads today. The first layer that translates a forge action owns the

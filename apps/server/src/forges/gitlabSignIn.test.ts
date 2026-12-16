@@ -20,20 +20,28 @@ afterEach(() => {
 
 /**
  * A fake glab. `credential` is the shell body that answers
- * `auth credential-helper`; `config get` prints `settings[key]` when set.
+ * `auth credential-helper`; `config path` names a config.yml whose
+ * gitlab.acme.example entry holds `hostConfig`, as glab writes it.
  */
-function fakeGlab(credential: string, settings: Readonly<Record<string, string>> = {}): GlabLogin {
+function fakeGlab(credential: string, hostConfig = ""): GlabLogin {
   const path = join(folder, "glab");
-  const config = Object.entries(settings)
-    .map(([key, value]) => `if [ "$3" = "${key}" ]; then echo '${value}'; exit 0; fi`)
-    .join("\n");
+  writeFileSync(
+    join(folder, "config.yml"),
+    [
+      "hosts:",
+      "  gitlab.acme.example:",
+      "    api_protocol: https",
+      "    api_host: gitlab.acme.example",
+      hostConfig,
+    ].join("\n"),
+  );
   writeFileSync(
     path,
     [
       "#!/bin/sh",
       `echo "$@" >> "${folder}/runs"`,
       'if [ "$1" = "--version" ]; then echo "glab 1.140.0 (4f7fcdcd0)"; exit 0; fi',
-      `if [ "$1" = "config" ]; then ${config === "" ? ":" : config}; exit 0; fi`,
+      `if [ "$1" = "config" ]; then echo "${join(folder, "config.yml")}"; exit 0; fi`,
       credential,
     ].join("\n"),
   );
@@ -105,7 +113,7 @@ describe("GitLab sign-in", () => {
       state: "signed-out",
       host: "gitlab.acme.example",
       reason: "no-login",
-      line: "Not signed in to gitlab.acme.example. Run glab auth login --hostname gitlab.acme.example.",
+      line: "Not signed in to gitlab.acme.example.",
       signInCommand: "glab auth login --hostname gitlab.acme.example",
     });
     await expect(
@@ -151,8 +159,19 @@ describe("GitLab sign-in", () => {
       state: "signed-out",
       host: "gitlab.com",
       reason: "insufficient-scope",
-      line: "The glab login on gitlab.com cannot read the GitLab API; it needs a token with read_api, or a fine-grained token with User, Metadata and Project read. Run glab auth login --hostname gitlab.com.",
+      line: "The glab login on gitlab.com cannot read the GitLab API; it needs a token with read_api, or a fine-grained token with User, Metadata and Project read.",
       signInCommand: "glab auth login --hostname gitlab.com",
+    });
+    // A token that may read the version but not the user is refused the same way.
+    const userRefused = vi.fn(async (request: Request) =>
+      new URL(request.url).pathname.endsWith("/api/v4/user")
+        ? new Response(null, { status: 403 })
+        : Response.json({ version: "19.6.1-ee" }),
+    );
+    const partial = signIn(fakeGlab(success("https://gitlab.com")), userRefused);
+    await expect(partial.connection("gitlab.com", "acme/tools", signal)).resolves.toMatchObject({
+      state: "signed-out",
+      reason: "insufficient-scope",
     });
   });
 
@@ -192,21 +211,21 @@ describe("GitLab sign-in", () => {
   });
 
   it("leaves a host unconnected when glab's login cannot act for the person here", async () => {
-    const cases: ReadonlyArray<readonly [string, Readonly<Record<string, string>>, string]> = [
-      [success("https://api.gitlab.acme.example"), {}, "different-api-host"],
+    const cases: ReadonlyArray<readonly [string, string, string]> = [
+      [success("https://api.gitlab.acme.example"), "", "different-api-host"],
       [
         `echo '{"type":"success","instance_url":"https://gitlab.acme.example","token":{"type":"job-token","token":"x"}}'`,
-        {},
+        "",
         "job-token",
       ],
       [
         success("https://gitlab.acme.example"),
-        { custom_headers: "- name: X-Proxy" },
+        "    custom_headers:\n      - name: X-Proxy\n        valueFromEnv: PROXY_SECRET",
         "custom-headers",
       ],
       [
         success("https://gitlab.acme.example"),
-        { client_cert: "/etc/client.pem" },
+        "    client_cert: /etc/client.pem",
         "client-certificate",
       ],
     ];

@@ -297,8 +297,12 @@ hold for every action in it:
   adapter claims: `gitlab.com` (an `altssh.gitlab.com` remote counts as
   `gitlab.com`), a host with a DNS label exactly `gitlab` whose last label is a
   top-level domain, or a host where `glab` held a login within 30 seconds. A
-  host GitHub's rule recognises is never GitLab's, and `gitlab.com.evil.com` or
-  an SSH alias is never offered a sign-in line. For a host nobody claims the
+  host GitHub claims is never GitLab's: one GitHub's name rule recognises, and
+  one `gh` signs in to, such as a GitHub Enterprise host named
+  `code.gitlab.acme.com`. The router sets GitLab's claim aside on such a host
+  and reads `gh`'s hosts before it routes a GitLab claim, so no GitHub call
+  changes. `gitlab.com.evil.com` or an SSH alias is never offered a sign-in
+  line. For a host nobody claims the
   router asks `glab` once for that host and path and checks the claim again.
   Every call names the Project's resolved host and repository, so the same path
   on two hosts is two repositories.
@@ -315,9 +319,11 @@ hold for every action in it:
   folder, as its own process group; it is killed at a 5-second deadline, its
   output is capped at 64 KiB and never logged, at most four run at once, one
   per host at a time, and a host that timed out is not asked again for 10
-  seconds. Exit codes are not trusted: the JSON answer is parsed, and
-  `not_authenticated`, `refresh_failed`, `keyring_unavailable` and
-  `unsupported_auth_source` all read as signed out. A CI job token is
+  seconds; reads already queued for that host start no run. The JSON answer is
+  parsed, and `not_authenticated`, `refresh_failed`, `keyring_unavailable`,
+  `unsupported_auth_source` and `unknown` all read as signed out. Both a
+  success and an error answer exit 0; any other exit is a broken run, which
+  reads as signed out on a recognised host and unconnected elsewhere. A CI job token is
   unconnected. `glab` creates or rewrites `config.yml`, `aliases.yml` and
   `config.lock` in its own config folder even for this command. `glab` older
   than 1.130.0 counts as missing. Octant stores, journals, logs and returns no
@@ -327,14 +333,17 @@ hold for every action in it:
   `Authorization: Bearer` (for both personal access tokens and OAuth logins)
   only to the Project's own origin and `/api/v4/*` or `/api/graphql` beneath
   the instance's subfolder; it refuses another origin, a caller-set
-  `Authorization`, `PRIVATE-TOKEN`, `JOB-TOKEN` or `Cookie` header and any
+  `Authorization`, `PRIVATE-TOKEN`, `JOB-TOKEN`, `Cookie`, `Host`,
+  `Forwarded`, `X-Forwarded-Host` or `Proxy-Authorization` header and any
   other reference, follows at most three same-origin redirects and sends the
   credential to none other. On a 401 the login is read again once and the
   request repeated once (safe for writes, as a 401 means GitLab did nothing); a
   second 401, or `refresh_failed`, shows the host signed out. The login is
   attached only to calls of the bundled plugin, never to another plugin that
   names the forge. A host with `custom_headers` or `client_cert` set in `glab`
-  is unconnected, as Octant sends neither. `glab`'s `ca_cert`, `client_key` and
+  is unconnected, as Octant sends neither. Both are read from the file
+  `glab config path` names, because `glab config get` prints nothing for the
+  `custom_headers` list; only whether each is set leaves the host's read. `glab`'s `ca_cert`, `client_key` and
   `skip_tls_verify` are not followed: the host trusts the operating system's
   certificate store ([Desktop and host lifecycle](host-lifecycle.md#development-loop)).
   Only in-memory caches exist: the login state per host and the login name for
@@ -349,12 +358,13 @@ hold for every action in it:
   **Signed out** covers a recognised host with no login, `refresh_failed`, a
   locked or unavailable keychain, a missing or too old `glab`, and a login the
   host refused, and shows `glab auth login --hostname HOST` (or "Install glab
-  1.130 or later"). **Unconnected** covers a host nobody claims, a CI job
+  1.130 or later"); the line gives the reason and the command is shown beside
+  it, not repeated in it. **Unconnected** covers a host nobody claims, a CI job
   token, `glab` settings Octant cannot follow, a login whose API host differs
   from the Project's and an untrusted certificate, which names the TLS error
   code and the fix: add the certificate authority to the system store. **Too
   old** reads "HOST runs GitLab 18.11. Octant needs 19.4 or later." A 403 on
-  the version check, such as a fine-grained token's
+  the version or user read, such as a fine-grained token's
   `insufficient_granular_scope`, shows the host signed out with one reason:
   the `glab` login on HOST cannot read the GitLab API; it needs a token with
   `read_api`, or a fine-grained token with User, Metadata and Project read

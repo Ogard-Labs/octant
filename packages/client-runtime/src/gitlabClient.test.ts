@@ -10,7 +10,7 @@ const snapshot = {
       state: "signed-out",
       host: "gitlab.acme.example",
       reason: "no-login",
-      line: "Not signed in to gitlab.acme.example. Run glab auth login --hostname gitlab.acme.example.",
+      line: "Not signed in to gitlab.acme.example.",
       signInCommand: "glab auth login --hostname gitlab.acme.example",
     },
   ],

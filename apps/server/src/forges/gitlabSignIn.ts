@@ -142,6 +142,9 @@ export class GitlabSignIn {
         this.#login.markRefused(prepared.host);
         return this.#signedOut(prepared.host, "refused");
       }
+      if (name.status === "insufficient-scope") {
+        return this.#signedOut(prepared.host, "insufficient-scope");
+      }
       if (name.status === "failed" || decoded === undefined) {
         return this.#unconnected(prepared.host, "unreachable").connection;
       }
@@ -349,6 +352,7 @@ export class GitlabSignIn {
   ): Promise<
     | { readonly status: "read"; readonly login: string }
     | { readonly status: "refused" }
+    | { readonly status: "insufficient-scope" }
     | { readonly status: "failed" }
   > {
     const cached = this.#names.get(prepared.host);
@@ -364,6 +368,7 @@ export class GitlabSignIn {
         }),
       );
       if (response.status === 401) return { status: "refused" };
+      if (response.status === 403) return { status: "insufficient-scope" };
       if (!response.ok) return { status: "failed" };
       const body: unknown = await response.json();
       const login = isRecord(body) ? body.username : undefined;
@@ -473,23 +478,24 @@ const GLAB_MIN_VERSION_SHORT = GLAB_MIN_VERSION_TEXT.replace(/\.0$/, "");
 const UNKNOWN_HOST_LINE =
   "No GitLab sign-in reaches this Project's remote. If it is on a self-managed GitLab, run glab auth login --hostname with its address.";
 
+/** A signed-out row's reason; the copyable sign-in command is shown beside it, not repeated here. */
 function signedOutLine(
   host: string,
   reason: Exclude<Extract<GitlabHostConnection, { state: "signed-out" }>["reason"], "glab-missing">,
 ): string {
   switch (reason) {
     case "no-login":
-      return `Not signed in to ${host}. Run ${gitlabSignInCommand(host)}.`;
+      return `Not signed in to ${host}.`;
     case "refresh-failed":
-      return `glab could not renew its login on ${host}. Run ${gitlabSignInCommand(host)}.`;
+      return `glab could not renew its login on ${host}.`;
     case "keychain":
-      return `glab could not read its login on ${host} from the keychain. Unlock it, or run ${gitlabSignInCommand(host)}.`;
+      return `glab could not read its login on ${host} from the keychain. Unlock it, or sign in again.`;
     case "timeout":
-      return `glab did not answer for ${host} in time. Run ${gitlabSignInCommand(host)} if this goes on.`;
+      return `glab did not answer for ${host} in time. Sign in again if this goes on.`;
     case "refused":
-      return `GitLab refused the glab login on ${host}. Run ${gitlabSignInCommand(host)}.`;
+      return `GitLab refused the glab login on ${host}.`;
     case "insufficient-scope":
-      return `The glab login on ${host} cannot read the GitLab API; it needs a token with read_api, or a fine-grained token with User, Metadata and Project read. Run ${gitlabSignInCommand(host)}.`;
+      return `The glab login on ${host} cannot read the GitLab API; it needs a token with read_api, or a fine-grained token with User, Metadata and Project read.`;
   }
 }
 
@@ -501,7 +507,7 @@ function unconnectedLine(
   if (host === undefined) return UNKNOWN_HOST_LINE;
   switch (reason) {
     case "two-forges":
-      return `${host} is claimed by more than one forge, so Octant connects to neither.`;
+      return `${host} is a GitHub host, so Octant leaves it to GitHub.`;
     case "different-api-host":
       return detail === undefined
         ? `glab sends ${host}'s API calls to another address. Octant connects only a login on the Project's own host.`

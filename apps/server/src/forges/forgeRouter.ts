@@ -127,6 +127,12 @@ export function createForgeRouter(options: {
   /** Hosts where the host holds a forge's sign-in. */
   readonly signedIn?: (forge: string) => ReadonlySet<ForgeHost>;
   /**
+   * Whether the host sets aside a plugin forge's claim on a host. GitLab
+   * leaves every host GitHub claims to GitHub, so a GitHub Enterprise host
+   * named like `code.gitlab.acme.com` keeps reaching `gh`.
+   */
+  readonly withholdsClaim?: (forge: string, host: string) => boolean;
+  /**
    * Reads the forges' sign-ins on a host nobody claims, once, before the
    * call is refused: a host is a forge's only where that forge's login
    * reaches it. `path` is the request's repository.
@@ -154,6 +160,7 @@ export function createForgeRouter(options: {
     const forgeHost = decodedHost(host);
     if (forgeHost === undefined) return found;
     for (const entry of offered()) {
+      if (options.withholdsClaim?.(String(entry.adapter.forge), host) === true) continue;
       const signedIn = options.signedIn?.(String(entry.adapter.forge)) ?? new Set<ForgeHost>();
       try {
         if (entry.adapter.hosts.claims(forgeHost, signedIn) === true) found.push(entry);
@@ -171,8 +178,9 @@ export function createForgeRouter(options: {
     const host = normalizeForgeHost(rawHost);
     if (host === undefined) return undefined;
     let found = claimants(host);
-    if (found.length === 0 && bridge.hostsSettled !== undefined) {
-      // An Enterprise host is claimed once the person's gh profiles were read.
+    if (!found.includes("github") && bridge.hostsSettled !== undefined) {
+      // An Enterprise host is claimed once the person's gh profiles were read,
+      // and a plugin's claim may be set aside for it: settle before routing.
       await bridge.hostsSettled().catch(() => undefined);
       found = claimants(host);
     }

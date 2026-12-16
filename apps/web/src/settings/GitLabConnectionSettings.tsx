@@ -167,7 +167,7 @@ export function GitLabConnectionSettings({
     <section aria-label="GitLab" className="gitlab-settings" id="settings-gitlab">
       <SettingsSection
         description="Octant reads the GitLab login that glab holds on this computer. The login stays with glab."
-        title="GitLab"
+        title="GitLab connection"
       >
         <SettingsFactList
           facts={[

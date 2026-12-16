@@ -1,10 +1,4 @@
-import {
-  normalizeForgeHost,
-  resolveForgeRepository,
-  splitForgeRemote,
-  type ForgeRemoteParseResult,
-  type ForgeRemoteRule,
-} from "./forgeRemoteIdentity";
+import { normalizeForgeHost, splitForgeRemote } from "./forgeRemoteIdentity";
 import { isRecognisedGithubHost } from "./githubRemoteIdentity";
 
 /** gitlab.com's host for SSH over port 443; it holds the same repositories. */
@@ -24,6 +18,7 @@ const TOP_LEVEL_LABEL = /^(?:[a-z]{2,63}|xn--[a-z0-9-]{1,59})$/;
  * (`gitlab.com-work`, an SSH alias) are never recognised, so nobody is told to
  * sign in to them. A name GitHub's rule recognises (`github.gitlab.example`)
  * is left to GitHub: two forges claiming one host would leave both refused.
+ * (The host also leaves GitLab out of any host `gh` signs in to.)
  */
 export function isRecognisedGitlabHost(host: string): boolean {
   const name = host.split(":")[0] ?? "";
@@ -43,18 +38,6 @@ export function canonicalGitlabHost(host: string): string {
 }
 
 /**
- * The GitLab remote rule. `signedIn` are hosts where `glab` holds a login and
- * no GitHub sign-in claims the host; the caller leaves GitHub's hosts out.
- */
-export function gitlabForgeRule(signedIn: ReadonlySet<string>): ForgeRemoteRule {
-  return {
-    forge: "gitlab",
-    claimsHost: (host) => isRecognisedGitlabHost(host) || signedIn.has(host),
-    segments: { min: 2, max: 22 },
-  };
-}
-
-/**
  * A remote's GitLab host and repository path, with `altssh.gitlab.com`
  * mapped to gitlab.com, or undefined when it is no well-formed remote.
  */
@@ -65,15 +48,4 @@ export function gitlabRemoteLocation(
   if (split === undefined) return undefined;
   const host = normalizeForgeHost(split.host);
   return host === undefined ? undefined : { host: canonicalGitlabHost(host), path: split.path };
-}
-
-/** Resolves a remote to one GitLab repository, or fails closed. */
-export function parseGitlabRemote(
-  remote: string,
-  signedIn: ReadonlySet<string>,
-): ForgeRemoteParseResult {
-  const location = gitlabRemoteLocation(remote);
-  return location === undefined
-    ? { status: "unconnected" }
-    : resolveForgeRepository(location.host, location.path, [gitlabForgeRule(signedIn)]);
 }

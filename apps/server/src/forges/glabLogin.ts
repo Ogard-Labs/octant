@@ -17,6 +17,9 @@
  * for this command.
  */
 import { spawn } from "node:child_process";
+import { open } from "node:fs/promises";
+import { isAbsolute } from "node:path";
+import { parse as parseYaml } from "yaml";
 import { holdSecretValue } from "../process/secretRedaction";
 
 /** The first glab that picks up an OAuth token another glab just renewed. */
@@ -30,6 +33,7 @@ const TIMEOUT_BACKOFF_MS = 10_000;
 const LOGIN_CACHE_MS = 30_000;
 const VERSION_CACHE_MS = 5 * 60_000;
 const MAX_OUTPUT_BYTES = 64 * 1024;
+const MAX_CONFIG_BYTES = 1024 * 1024;
 
 const PASSED_THROUGH: ReadonlyArray<string> = [
   "PATH",
@@ -197,14 +201,23 @@ export class GlabLogin {
   ): Promise<GlabCredentialRead> {
     const version = await this.version();
     if (version.status !== "ok") return version;
-    if ((this.#backoffUntil.get(host) ?? 0) > this.#now()) return { status: "timeout" };
-    const read = await this.#oneAtATime(host, () =>
-      this.#run(["auth", "credential-helper", "--repo", `https://${host}/${path}`], signal),
-    );
-    if (read.status === "timeout") {
-      this.#backoffUntil.set(host, this.#now() + TIMEOUT_BACKOFF_MS);
-      return { status: "timeout" };
-    }
+    const backingOff = () => (this.#backoffUntil.get(host) ?? 0) > this.#now();
+    if (backingOff()) return { status: "timeout" };
+    // Checked again in the queue, and the backoff set before the next queued
+    // read starts: reads that queued behind a run that timed out must not each
+    // start glab and wait out another deadline.
+    const read = await this.#oneAtATime(host, async (): Promise<RunResult> => {
+      if (backingOff()) return { status: "timeout" };
+      const result = await this.#run(
+        ["auth", "credential-helper", "--repo", `https://${host}/${path}`],
+        signal,
+      );
+      if (result.status === "timeout") {
+        this.#backoffUntil.set(host, this.#now() + TIMEOUT_BACKOFF_MS);
+      }
+      return result;
+    });
+    if (read.status === "timeout") return { status: "timeout" };
     if (read.status === "failed") return { status: "failed" };
     const answer = credentialAnswer(read.stdout);
     this.#logins.set(host, { atMs: this.#now(), state: loginStateOf(answer) });
@@ -248,22 +261,19 @@ export class GlabLogin {
    * Whether glab sends custom headers or a client certificate to a host.
    * Octant sends neither, so such a host stays unconnected rather than
    * reaching GitLab without what its own glab sends. Read at most every 30
-   * seconds; a key glab does not know reads as unset.
+   * seconds from the file `glab config path` names: `glab config get` prints
+   * nothing for `custom_headers`, a list, even when it is set (measured with
+   * glab 1.140.0). An unreadable file reads as neither set.
    */
   hostSettings(host: string): Promise<GlabHostSettings> {
     const cached = this.#settings.get(host);
     if (cached !== undefined && this.#now() - cached.atMs < LOGIN_CACHE_MS) return cached.value;
     const value = (async (): Promise<GlabHostSettings> => {
-      const isSet = async (key: string) => {
-        const read = await this.#oneAtATime(host, () =>
-          this.#run(["config", "get", key, "--host", host], AbortSignal.timeout(this.#deadlineMs)),
-        );
-        return read.status === "exited" && read.code === 0 && read.stdout.trim() !== "";
-      };
-      return {
-        customHeaders: await isSet("custom_headers"),
-        clientCertificate: await isSet("client_cert"),
-      };
+      const located = await this.#oneAtATime(host, () =>
+        this.#run(["config", "path"], AbortSignal.timeout(this.#deadlineMs)),
+      );
+      const path = located.status === "exited" && located.code === 0 ? located.stdout.trim() : "";
+      return glabHostSettings(isAbsolute(path) ? await readConfig(path) : undefined, host);
     })();
     this.#settings.set(host, { atMs: this.#now(), value });
     return value;
@@ -410,6 +420,47 @@ function atLeast(
     if (left !== right) return left > right;
   }
   return true;
+}
+
+/**
+ * One host's `custom_headers` and `client_cert` in glab's `config.yml`. The
+ * file may hold the login's token; only these two answers leave this function.
+ */
+export function glabHostSettings(config: string | undefined, host: string): GlabHostSettings {
+  const unset = { customHeaders: false, clientCertificate: false };
+  if (config === undefined) return unset;
+  let parsed: unknown;
+  try {
+    parsed = parseYaml(config, { maxAliasCount: 0 });
+  } catch {
+    return unset;
+  }
+  const hosts = isRecord(parsed) ? parsed.hosts : undefined;
+  const entry = isRecord(hosts) ? hosts[host] : undefined;
+  if (!isRecord(entry)) return unset;
+  const headers = entry.custom_headers;
+  const certificate = entry.client_cert;
+  return {
+    customHeaders:
+      (Array.isArray(headers) && headers.length > 0) ||
+      (isRecord(headers) && Object.keys(headers).length > 0),
+    clientCertificate: typeof certificate === "string" && certificate.trim() !== "",
+  };
+}
+
+/** glab's config file, or undefined when it is missing, unreadable or too large. */
+async function readConfig(path: string): Promise<string | undefined> {
+  try {
+    const file = await open(path, "r");
+    try {
+      if ((await file.stat()).size > MAX_CONFIG_BYTES) return undefined;
+      return await file.readFile("utf8");
+    } finally {
+      await file.close();
+    }
+  } catch {
+    return undefined;
+  }
 }
 
 function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {

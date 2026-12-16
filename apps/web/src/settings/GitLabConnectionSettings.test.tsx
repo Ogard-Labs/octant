@@ -24,7 +24,7 @@ const SIGNED_OUT: GitlabHostConnection = {
   state: "signed-out",
   host: decodeForgeHost("gitlab.example.org"),
   reason: "no-login",
-  line: "Not signed in to gitlab.example.org. Run glab auth login --hostname gitlab.example.org.",
+  line: "Not signed in to gitlab.example.org.",
   signInCommand: "glab auth login --hostname gitlab.example.org",
 };
 
@@ -74,7 +74,7 @@ describe("GitLabConnectionSettings", () => {
 
   it("a glab login that cannot read the GitLab API shows signed out and names the token it needs", async () => {
     const line =
-      "The glab login on gitlab.com cannot read the GitLab API; it needs a token with read_api, or a fine-grained token with User, Metadata and Project read. Run glab auth login --hostname gitlab.com.";
+      "The glab login on gitlab.com cannot read the GitLab API; it needs a token with read_api, or a fine-grained token with User, Metadata and Project read.";
     render(
       <GitLabConnectionSettings
         client={makeClient(
@@ -200,10 +200,13 @@ describe("GitLabConnectionSettings", () => {
 });
 
 describe("GitLabSettingsSectionModule", () => {
-  it("points to the owning computer when this window has no GitLab client", () => {
+  it("a paired device, which gets no GitLab client, sees a note pointing to the computer that runs Octant", () => {
     render(<GitLabSettingsSectionModule />);
     expect(
-      screen.getByText(/GitLab is read on the computer that owns the login/),
+      screen.getByText(/GitLab sign-in is read on the computer that runs Octant/),
     ).toBeInTheDocument();
+    // A note, not a failure: nothing to retry from here.
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
 });

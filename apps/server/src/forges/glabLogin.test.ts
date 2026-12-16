@@ -2,7 +2,7 @@ import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { GlabLogin, glabEnvironment } from "./glabLogin";
+import { glabHostSettings, GlabLogin, glabEnvironment } from "./glabLogin";
 
 const TOKEN = `glpat-${"Zq9Xw8Vt".repeat(4)}`;
 
@@ -190,6 +190,57 @@ describe("glab login", () => {
       await reader.readCredential("gitlab.com", "acme/tools", AbortSignal.timeout(5_000)),
     ).toEqual({ status: "timeout" });
     expect(runs()).toBe(before);
+  });
+
+  it("reads already queued behind a hung run start no glab once that run times out", async () => {
+    const glab = fakeGlab(`exec sleep 600`);
+    const reader = login(glab, { deadlineMs: 400 });
+    await reader.version();
+    const before = runs();
+    const started = Date.now();
+    const reads = await Promise.all(
+      Array.from({ length: 3 }, () =>
+        reader.readCredential("gitlab.com", "acme/tools", AbortSignal.timeout(5_000)),
+      ),
+    );
+    expect(reads).toEqual(Array.from({ length: 3 }, () => ({ status: "timeout" })));
+    expect(runs() - before).toBe(1);
+    expect(Date.now() - started).toBeLessThan(1_200);
+  });
+
+  it("reads custom headers and a client certificate from glab's config file, as glab writes them", () => {
+    // glab 1.140.0 prints nothing for `glab config get custom_headers --host`
+    // even when the list is set, so Octant reads the file `glab config path` names.
+    const config = [
+      "hosts:",
+      "  gitlab.example.com:",
+      "    api_protocol: https",
+      "    api_host: gitlab.example.com",
+      "    custom_headers:",
+      "      - name: X-Dummy-One",
+      "        value: fake-value-one",
+      "      - name: X-Dummy-Two",
+      "        valueFromEnv: FAKE_ENV_NAME",
+      "    client_cert: /nonexistent/dummy-client.pem",
+      "  plain.example.com:",
+      "    api_protocol: https",
+      "    api_host: plain.example.com",
+      "    custom_headers: []",
+    ].join("\n");
+    expect(glabHostSettings(config, "gitlab.example.com")).toEqual({
+      customHeaders: true,
+      clientCertificate: true,
+    });
+    for (const host of ["plain.example.com", "absent.example.com"]) {
+      expect(glabHostSettings(config, host), host).toEqual({
+        customHeaders: false,
+        clientCertificate: false,
+      });
+    }
+    expect(glabHostSettings("hosts: [", "gitlab.example.com")).toEqual({
+      customHeaders: false,
+      clientCertificate: false,
+    });
   });
 
   it("treats a missing or old glab as not installed", async () => {

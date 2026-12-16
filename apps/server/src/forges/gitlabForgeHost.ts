@@ -8,10 +8,7 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import type { GitlabConnectionSnapshot } from "@octant/contracts/gitlab-connection";
-import {
-  gitlabRemoteLocation,
-  isRecognisedGitlabHost,
-} from "@octant/domain/gitlab-remote-identity";
+import { gitlabRemoteLocation } from "@octant/domain/gitlab-remote-identity";
 import type { ForgeHost } from "@octant/plugin-api/forge";
 import type { IntegrationSourceRegistration } from "@octant/plugin-api/integration";
 import { createIntegrationHostPort } from "../integration/integrationHostPort";
@@ -29,6 +26,7 @@ export interface GitlabForgeHost {
   /** What the forge router asks the host about GitLab. */
   readonly router: {
     readonly signedIn: (forge: string) => ReadonlySet<ForgeHost>;
+    readonly withholdsClaim: (forge: string, host: string) => boolean;
     readonly readSignIns: (host: string, path: string, signal: AbortSignal) => Promise<void>;
     readonly signIn: (
       pluginId: string,
@@ -103,12 +101,9 @@ export function createGitlabForgeHost(options: {
     const remotes: Array<{ readonly host: string; readonly path: string }> = [];
     for (const remote of await options.projectRemotes(signal)) {
       const location = gitlabRemoteLocation(remote);
-      // GitHub's hosts are GitHub's rows; a recognised GitLab name stays, so
-      // a host two forges claim is shown with its reason.
-      if (location === undefined) continue;
-      if (options.otherForgeClaims(location.host) && !isRecognisedGitlabHost(location.host)) {
-        continue;
-      }
+      // GitHub's hosts are GitHub's rows, a GitLab-like name included: GitLab
+      // never claims a host gh signs in to.
+      if (location === undefined || options.otherForgeClaims(location.host)) continue;
       remotes.push(location);
     }
     return signIn.snapshot(remotes, signal);
@@ -118,6 +113,7 @@ export function createGitlabForgeHost(options: {
     router: {
       signedIn: (forge) =>
         forge === "gitlab" && options.isEffective() ? signIn.signedInHosts() : new Set(),
+      withholdsClaim: (forge, host) => forge === "gitlab" && options.otherForgeClaims(host),
       readSignIns: async (host, path, signal) => {
         if (options.isEffective()) await signIn.readSignIn(host, path, signal);
       },

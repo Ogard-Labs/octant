@@ -1,12 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { githubForgeRule } from "./githubRemoteIdentity";
-import { resolveForgeRepository } from "./forgeRemoteIdentity";
-import {
-  gitlabForgeRule,
-  gitlabRemoteLocation,
-  isRecognisedGitlabHost,
-  parseGitlabRemote,
-} from "./gitlabRemoteIdentity";
+import { gitlabRemoteLocation, isRecognisedGitlabHost } from "./gitlabRemoteIdentity";
 
 describe("GitLab remote identity", () => {
   it("recognises gitlab.com and hosts with a gitlab label by name", () => {
@@ -30,9 +23,6 @@ describe("GitLab remote identity", () => {
       "gitlab",
     ]) {
       expect(isRecognisedGitlabHost(host), host).toBe(false);
-      expect(parseGitlabRemote(`https://${host}/acme/tools`, new Set()).status, host).toBe(
-        "unconnected",
-      );
     }
   });
 
@@ -45,11 +35,6 @@ describe("GitLab remote identity", () => {
     ]) {
       expect(isRecognisedGitlabHost(host), host).toBe(false);
     }
-    const rules = [githubForgeRule(), gitlabForgeRule(new Set())];
-    expect(resolveForgeRepository("github.gitlab.example", "acme/tools", rules)).toMatchObject({
-      status: "resolved",
-      repository: { forge: "github" },
-    });
   });
 
   it("an altssh.gitlab.com remote resolves to gitlab.com", () => {
@@ -59,20 +44,5 @@ describe("GitLab remote identity", () => {
         path: "acme/platform/tools",
       },
     );
-    expect(
-      parseGitlabRemote("ssh://git@altssh.gitlab.com:443/acme/platform/tools.git", new Set()),
-    ).toEqual({
-      status: "resolved",
-      repository: { forge: "gitlab", host: "gitlab.com", path: "acme/platform/tools" },
-    });
-  });
-
-  it("connects another host only where glab holds a login on it", () => {
-    const remote = "git@code.example.org:acme/platform/tools.git";
-    expect(parseGitlabRemote(remote, new Set()).status).toBe("unconnected");
-    expect(parseGitlabRemote(remote, new Set(["code.example.org"]))).toEqual({
-      status: "resolved",
-      repository: { forge: "gitlab", host: "code.example.org", path: "acme/platform/tools" },
-    });
   });
 });
