@@ -60,6 +60,9 @@ it.skipIf(!enabled)(
         Effect.gen(function* () {
           const persistence = yield* Persistence;
           seedScaleStore(persistence, SCALE_FIXTURE);
+          // As a host start's catch-up would, so the status times its own
+          // checks rather than the search views catching up on the seed.
+          persistence.journal.flushDerivedViews();
           persistence.connection.pragma("wal_checkpoint(TRUNCATE)");
           return yield* Effect.promise(async () => {
             const workerReady = await persistence.storeWorker.ready;

@@ -106,6 +106,11 @@ export async function withScaleHost<A>(input: {
       Effect.gen(function* () {
         const persistence = yield* Persistence;
         const summary = seedScaleStore(persistence, SCALE_FIXTURE);
+        // A host start applies the search views' backlog in catch-up before it
+        // serves. Seeding in place skips that start, so the backlog is applied
+        // here; left to the timer, its chunks ran between the reads being timed
+        // and added about one chunk to each.
+        persistence.journal.flushDerivedViews();
         const certificate = createSelfMadeListenerCertificateStore({
           dataDirectory: directory,
         }).ensure(address);
