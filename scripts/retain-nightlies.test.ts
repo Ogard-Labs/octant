@@ -279,6 +279,26 @@ describe("Nightly retention", () => {
     expect(f.deletes).toEqual(["releases/" + f.old.id]);
   });
 
+  it("protects live releases that predate the first scheduled verification in a dry run", () => {
+    const f = fixture();
+    f.evidence.delete(f.current.id);
+    expect(f.run()).toMatchObject({ current: f.current.tag_name, remove: undefined });
+    expect(f.deletes).toEqual([]);
+  });
+
+  it("skips cleanup when a rollback queues before either inventory", () => {
+    for (const beforeFirst of [true, false]) {
+      const f = fixture();
+      const queue = () => {
+        f.oldRun.status = "queued";
+        f.oldRun.event = "workflow_dispatch";
+      };
+      if (beforeFirst) queue();
+      expect(f.run(true, queue).remove).toBeUndefined();
+      expect(f.deletes).toEqual([]);
+    }
+  });
+
   it("waits a full 30 days after a verified successor even when an old build was live for weeks", () => {
     const f = fixture(29);
     expect(f.run(true).remove).toBeUndefined();
@@ -375,10 +395,6 @@ describe("Nightly retention", () => {
     },
     "stale publication": (f) => {
       f.activeRun.created_at = timestamp(now - 2 * day);
-    },
-    "pending rollback": (f) => {
-      f.oldRun.status = "queued";
-      f.oldRun.event = "workflow_dispatch";
     },
     rerun: (f) => {
       f.env.GITHUB_RUN_ATTEMPT = "2";

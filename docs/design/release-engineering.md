@@ -258,7 +258,9 @@ Pin any longer-lived external download by naming its tag in release notes
 before sharing it. External links cannot be enumerated from GitHub.
 
 `bun scripts/retain-nightlies.ts` with authenticated `gh` reports the plan
-without writing. Only the scheduled job passes `--apply`. It checks again
+without writing. A live build without the opt-in job stays protected. A
+pending Nightly or rollback skips deletion, even if it queues after the
+first inventory. Only the scheduled job passes `--apply`. It checks again
 for a pending rollback, repeats the inventory and decision, and rereads the
 selected release by ID before removing at most the oldest eligible release
 and its assets. Tags and feeds are never modified. GitHub has no atomic

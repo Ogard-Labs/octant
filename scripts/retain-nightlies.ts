@@ -316,11 +316,8 @@ function plan(input: Input) {
     row(JSON.parse(api("actions/workflows/release-nightly.yml/runs?per_page=100").toString()))
       .workflow_runs,
   );
-  check(
-    !runs.some(
-      (run) => run.status !== "completed" && (!apply || String(run.id) !== env.GITHUB_RUN_ID),
-    ),
-    "Another Nightly or rollback is pending.",
+  const pending = runs.some(
+    (run) => run.status !== "completed" && (!apply || String(run.id) !== env.GITHUB_RUN_ID),
   );
   const rollbacks: string[] = [];
   let superseded = false;
@@ -329,7 +326,17 @@ function plan(input: Input) {
   const ordered = [...releases]
     .filter(([tag, release]) => tagPattern.test(tag) && Number.isFinite(time(release.published_at)))
     .sort(([, a], [, b]) => time(b.published_at) - time(a.published_at));
+  // A manual rollback or a pre-policy build can be live during a dry run.
+  // Only a verified live publication can start a chain of successors.
+  const unverified = () => ({
+    current,
+    rollbacks,
+    feeds,
+    remove: undefined,
+    skip: "The live Nightly has no retention evidence.",
+  });
   for (const [tag, release] of ordered) {
+    if (!apply && !healthy && tag !== current) return unverified();
     const number = tagPattern.exec(tag)?.[2];
     const sha = release.target_commitish;
     const version = tag.slice(1);
@@ -366,6 +373,16 @@ function plan(input: Input) {
     check(row(ref.object).type === "commit" && row(ref.object).sha === sha, "Nightly tag moved.");
     if (tag === current) {
       healthy = true;
+      // The publication itself verified successfully. Give a queued rollback
+      // priority over cleanup, including if it arrived during the recheck.
+      if (pending)
+        return {
+          current,
+          rollbacks,
+          feeds,
+          remove: undefined,
+          skip: "Another Nightly or rollback is pending.",
+        };
       continue;
     }
     check(healthy, "Live Nightly is older than another verified publication.");
@@ -384,15 +401,18 @@ function plan(input: Input) {
     }
     if (now - end >= 30 * day) superseded = true;
   }
+  if (!apply && !healthy) return unverified();
   check(healthy, "The live Nightly lacks verified publication evidence.");
-  return { current, rollbacks, feeds, remove };
+  return { current, rollbacks, feeds, remove, skip: undefined };
 }
 
 export function retainNightlies(input: Input) {
   if (input.apply) scheduledRun(input);
   const result = plan(input);
   if (input.apply && result.remove) {
-    check(JSON.stringify(plan(input)) === JSON.stringify(result), "Retention evidence changed.");
+    const checked = plan(input);
+    if (checked.skip) return checked;
+    check(JSON.stringify(checked) === JSON.stringify(result), "Retention evidence changed.");
     const path = "releases/" + result.remove.id;
     const last = row(JSON.parse(input.api(path).toString()));
     check(identity(last) === result.remove.identity, "Release changed.");
@@ -430,13 +450,13 @@ if (import.meta.main) {
       );
     },
   });
-  const { current, feeds, rollbacks, remove } = result;
+  const { current, feeds, rollbacks, remove, skip } = result;
   console.log(
     `Live ${current}, verified ${feeds.length} feeds, rollback releases ${rollbacks.join(", ") || "none yet"}.`,
   );
   console.log(
     remove
       ? `${apply ? "Removed" : "Would remove"} ${remove.tag} (release ${remove.id}).`
-      : "No eligible release.",
+      : (skip ?? "No eligible release."),
   );
 }
