@@ -3,6 +3,9 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { TurnHeader, TurnLiveLine, TurnTime, turnTimeTitle } from "./TurnHeader";
+import { TurnActivityRows } from "./TurnActivityRows";
+import { ReplyDetailContext } from "./replyDetail";
+import { runningCommand, type TurnActivity } from "./turnActivity";
 
 describe("TurnHeader", () => {
   it("keeps successful reply status without a Completed word and leaves the actions to the reply's end", () => {
@@ -47,6 +50,60 @@ describe("TurnHeader", () => {
       vi.useFakeTimers();
       vi.setSystemTime(Date.parse(startedAt) + offsetSeconds * 1000);
     }
+
+    it("shows elapsed turn time on the active command, falling back to the live line when steps are hidden", () => {
+      runningAt(14);
+      const activity: TurnActivity = {
+        reasoning: "",
+        rows: [
+          {
+            kind: "tool",
+            id: "check",
+            toolName: "Bash",
+            state: "running",
+            argument: "bun run test",
+          },
+        ],
+      };
+      const command = runningCommand(activity, startedAt);
+      const turn = (
+        <>
+          <TurnActivityRows activity={activity} running liveCommand={command} />
+          <TurnLiveLine outcome="running" startedAt={startedAt} step="Bash" liveCommand={command} />
+        </>
+      );
+      const view = render(turn);
+      const row = screen.getByRole("button", { name: "Bash, running" });
+      expect(row).toHaveTextContent("14s");
+      expect(screen.queryByText("Working")).toBeNull();
+      const live = screen.getByRole("status");
+      expect(live).toHaveTextContent("Bash");
+      act(() => void vi.advanceTimersByTime(1000));
+      expect(screen.getByText("15s")).toBeVisible();
+      expect(screen.getByRole("status")).not.toHaveTextContent("15s");
+      const finished: TurnActivity = {
+        reasoning: "",
+        rows: [
+          { kind: "tool", id: "check", toolName: "Bash", state: "completed", summary: "Passed" },
+        ],
+      };
+      expect(runningCommand(finished, startedAt)).toBeUndefined();
+      view.rerender(
+        <>
+          <TurnActivityRows activity={finished} running />
+          <TurnLiveLine outcome="running" startedAt={startedAt} />
+        </>,
+      );
+      expect(screen.getByRole("status")).toBe(live);
+      expect(live).toBeEmptyDOMElement();
+      expect(screen.getByRole("button", { name: "Bash, done" })).not.toHaveTextContent("15s");
+      view.rerender(
+        <ReplyDetailContext.Provider value="answers">{turn}</ReplyDetailContext.Provider>,
+      );
+      expect(screen.getByText("Working")).toBeVisible();
+      expect(screen.getByText("15s")).toBeVisible();
+      expect(screen.queryByRole("button", { name: "Bash, running" })).toBeNull();
+    });
 
     it("counts from the turn's own start, once a second, and stops when it unmounts", () => {
       runningAt(12);

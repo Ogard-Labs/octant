@@ -218,7 +218,8 @@ decision, 2026-12-05): a search field, then the mode's active Projects, each
 with its computer and folder ("Local · ~/Dev/Repos/octant"). The current
 Project comes first and is marked. Cmd+1 to Cmd+9 pick the first nine.
 **No project** is available in Chat, Work and Code where Git is optional.
-Enter picks the highlighted row. Escape opens the draft directly, as does
+Each row shows only its direct shortcut. The footer shows Enter once to
+select the highlighted row and Escape to leave the list. Escape opens the draft directly, as does
 New thread when there are no Projects. The draft’s Project control can add
 a folder. New thread returns to an ordinary draft that holds words.
 [New coordinator](workspace.md#coordinators) has a separate action in Code,
@@ -237,8 +238,10 @@ picker. Switching between the two keeps unsent content in Drafts.
    were made in. The window moves to the Project picked, as it does for a
    thread opened there, and its panes are drawn again, so the draft keeps all
    of this with the window rather than the pane.
-2. **The composer**, with the host, Project and checkout in its top context
-   row, and the model and mode below the prompt
+2. **The composer** gives the prompt initial focus in the active pane.
+   The top context row groups the Project and Environment before the
+   checkout, with optional setup such as Create from at the other end.
+   Tab follows the visible controls. The model and mode sit below the prompt
    ([DESIGN.md: Composer row](../../DESIGN.md#composer-row)).
 3. **The mode's suggestions**, one row of plain chips centred under the box:
    Code's four prompts appear once a Project is selected and a usable model is

@@ -8,7 +8,7 @@ import type {
   ThreadToolStep,
 } from "@octant/contracts";
 import { completedCallDurationMs } from "@octant/domain/turn-activity-timing";
-import { toolDisplayName } from "./toolKinds";
+import { toolDisplayName, toolKind } from "./toolKinds";
 
 /**
  * What a running turn is doing, beyond the message it is writing.
@@ -277,20 +277,37 @@ export function settledTurnFoldsActivity(activity: TurnActivity): boolean {
   return activity.rows.some(canFold);
 }
 
-/**
- * The title of the newest tool still running, for the live turn line. Absent
- * when no tool is running.
- */
-export function runningStepTitle(activity: TurnActivity | undefined): string | undefined {
+function runningTool(activity: TurnActivity | undefined) {
   if (activity === undefined) return undefined;
   for (let index = activity.rows.length - 1; index >= 0; index -= 1) {
     const row = activity.rows[index];
     if (row?.kind === "tool" && (row.state === "started" || row.state === "running")) {
-      const title = toolDisplayName(row.toolName).trim();
-      return title.length === 0 ? undefined : title;
+      return row;
     }
   }
   return undefined;
+}
+
+export function runningStepTitle(activity: TurnActivity | undefined): string | undefined {
+  const row = runningTool(activity);
+  return row === undefined ? undefined : toolDisplayName(row.toolName).trim() || undefined;
+}
+
+export interface RunningCommand {
+  readonly id: string;
+  readonly turnStartedAt: string;
+}
+
+/** Only the newest running tool may take over the turn's clock. */
+export function runningCommand(
+  activity: TurnActivity | undefined,
+  turnStartedAt: string | undefined,
+): RunningCommand | undefined {
+  if (turnStartedAt === undefined) return undefined;
+  const row = runningTool(activity);
+  return row !== undefined && toolKind(row.toolName) === "command"
+    ? { id: row.id, turnStartedAt }
+    : undefined;
 }
 
 export type ExploreKind = "read" | "search" | "list";

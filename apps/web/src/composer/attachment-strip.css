@@ -29,7 +29,7 @@
 }
 
 .attachment-chip {
-  max-width: 240px;
+  max-width: min(240px, 100%);
   min-width: 0;
 }
 
@@ -88,4 +88,22 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.attachment-chip__name--split {
+  display: flex;
+}
+
+.attachment-chip__stem {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.attachment-chip__suffix {
+  flex: none;
+  display: flex;
+  justify-content: flex-end;
+  max-width: 100%;
+  overflow: hidden;
 }

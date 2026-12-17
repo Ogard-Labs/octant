@@ -878,7 +878,7 @@ describe("CodeComposerAdapter", () => {
     );
   });
 
-  it("puts Project, branch, and Environment in the integrated top context strip inside the composer card", () => {
+  it("keeps Project and Environment together before the branch in the composer context strip", () => {
     const { container } = render(<CodeComposerAdapter {...defaultProps} hosts={twoHosts} />);
     const frame = container.querySelector(".composer");
     const surface = container.querySelector(".thread-composer__surface");
@@ -914,8 +914,8 @@ describe("CodeComposerAdapter", () => {
     expect(dock?.querySelector(".host-selector--environment")).not.toBeNull();
     expect(dock?.textContent).toContain("development");
     const text = dock?.textContent ?? "";
-    expect(text.indexOf("My Repo")).toBeLessThan(text.indexOf("development"));
-    expect(text.indexOf("development")).toBeLessThan(text.indexOf("This computer"));
+    expect(text.indexOf("My Repo")).toBeLessThan(text.indexOf("This computer"));
+    expect(text.indexOf("This computer")).toBeLessThan(text.indexOf("development"));
   });
 
   it("derives the delivery target from the tray instead of asking for it again", async () => {

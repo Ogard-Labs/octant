@@ -61,6 +61,7 @@ import { PublishedPageCard } from "./PublishedPageCard";
 import { RoutineReceiptCard } from "./RoutineReceiptCard";
 import { PublishedSnapshot } from "./PublishedSnapshot";
 import { ToolStepSettingsContext } from "./toolStepSettings";
+import { TurnElapsed } from "./TurnHeader";
 import type { DesignRunRuntime } from "../canvas/blocks/designRunningFrame";
 import type { ConnectorAppTurn } from "./ConnectorAppView";
 import {
@@ -68,6 +69,7 @@ import {
   groupActivityRows,
   settledTurnActivitySummary,
   type ActivityItem,
+  type RunningCommand,
   type TurnActivity,
   type TurnActivityRow,
 } from "./turnActivity";
@@ -75,6 +77,7 @@ import {
 export interface TurnActivityRowsProps {
   readonly activity: TurnActivity;
   readonly running: boolean;
+  readonly liveCommand?: RunningCommand | undefined;
   /**
    * When true, runs of completed actions can fold. Pending work and diffs
    * remain visible.
@@ -527,6 +530,11 @@ export const TurnActivityRows = memo(function TurnActivityRows(props: TurnActivi
               })}
           findOpen={findOpen}
           row={row}
+          turnStartedAt={
+            running && row.kind === "tool" && row.id === props.liveCommand?.id
+              ? props.liveCommand.turnStartedAt
+              : undefined
+          }
           settled={settled && !running}
           onReveal={() => setRevealedSummaryIds((current) => setHas(current, id, true))}
           {...(props.canvasPreview === undefined ? {} : { canvasPreview: props.canvasPreview })}
@@ -925,6 +933,7 @@ function ShieldReviewLine(props: { readonly row: ReviewRow }) {
 
 function ActivityDisclosure(props: {
   readonly row: DisclosureRow;
+  readonly turnStartedAt?: string | undefined;
   readonly settled: boolean;
   readonly open: boolean;
   readonly revealed: boolean;
@@ -979,7 +988,9 @@ function ActivityDisclosure(props: {
         {row.kind === "tool" && row.outsideContent !== undefined ? (
           <OutsideContentTag mark={row.outsideContent} />
         ) : null}
-        {row.kind === "tool" && row.durationMs !== undefined ? (
+        {props.turnStartedAt !== undefined ? (
+          <TurnElapsed startedAt={props.turnStartedAt} />
+        ) : row.kind === "tool" && row.durationMs !== undefined ? (
           <span className="turn-activity__duration">
             {callTimingLabel(row.durationMs, row.waitedMs)}
           </span>

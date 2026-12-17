@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import {
@@ -442,12 +442,17 @@ describe("message queue controls", () => {
     render(<Harness />);
     const list = await screen.findByRole("list");
     const reason = screen.getByRole("status");
-    expect(reason).toHaveTextContent(/Interrupted.*2 messages.*Thread settings changed.*Send now/i);
+    expect(reason).toHaveTextContent(
+      /^2 messages held.*Interrupted.*Thread settings changed.*requeue/i,
+    );
     expect(reason.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     const resume = screen.getByRole("button", { name: "Resume queue" });
     expect(resume.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Send queued message/ })).toBeNull();
     expect(screen.getByRole("button", { name: "Move queued message 2 up" })).toBeEnabled();
+    const second = within(screen.getByRole("listitem", { name: "Queued message 2" }));
+    expect(second.getByRole("button", { name: "Edit queued message 2" })).toBeEnabled();
+    expect(second.getByRole("button", { name: "Remove queued message 2" })).toBeEnabled();
   });
 
   it("keeps removal available before resuming a hold for unreadable content", async () => {
