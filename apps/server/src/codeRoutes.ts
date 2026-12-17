@@ -242,6 +242,11 @@ import {
 } from "@octant/contracts/code-debug";
 import { Schema } from "effect";
 import type { GitlabSwitchTarget } from "./code/codeProjectPullRequestSwitchService";
+import {
+  FORGE_ACCOUNTS_PATH,
+  readForgeAccounts,
+  type ForgeAccountSources,
+} from "./forges/forgeAccounts";
 import type { CodeDebugService } from "./code/codeDebugService";
 import type { CodeLanguageService } from "./code/codeLanguageService";
 import type { CodeService, CodeServiceExecutionContext } from "./code/codeService";
@@ -751,6 +756,7 @@ export interface CodeRouteDependencies {
     signal: AbortSignal,
   ) => Promise<string | undefined>;
   readonly service: CodeRouteService;
+  readonly forgeAccounts?: ForgeAccountSources;
   /** Makes the smaller pictures of image attachments; absent, the route answers unavailable. */
   readonly attachmentPictures?: AttachmentPictures;
   /**
@@ -2304,6 +2310,21 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
             origin,
           );
         }
+        case "forge-accounts": {
+          requireMethodAndEmptyQuery(request, url, "GET");
+          if (!directlyPaired || !personPairedDeviceBinding || !admissionCurrent()) {
+            return failureResponse(
+              { category: "unauthorized", message: "Forge accounts require a Full pairing." },
+              403,
+              origin,
+            );
+          }
+          if (!dependencies.forgeAccounts)
+            throw new CodeRouteRejected("Forge accounts are unavailable.", 503);
+          const accounts = await readForgeAccounts(dependencies.forgeAccounts, request.signal);
+          if (!admissionCurrent()) throw new CodeRouteRejected("The pairing ended.", 401);
+          return jsonResponse(accounts, 200, origin, { "cache-control": "no-store" });
+        }
         case "project-pull-requests": {
           requireMethodAndEmptyQuery(request, url, "POST");
           requireJsonContentType(request);
@@ -3465,6 +3486,7 @@ type MatchedRoute =
         | "board"
         | "planner-commands"
         | "planner-proposal-commands"
+        | "forge-accounts"
         | "project-pull-requests"
         | "project-pull-requests-refresh"
         | "project-pull-requests-detail"
@@ -3657,6 +3679,7 @@ function matchRoute(pathname: string): MatchedRoute | undefined {
   }
   const planner = /^\/api\/code\/planner\/([^/]+)$/.exec(pathname);
   if (planner !== null) return { kind: "planner", projectId: planner[1]! };
+  if (pathname === FORGE_ACCOUNTS_PATH) return { kind: "forge-accounts" };
   if (pathname === "/api/code/project-pull-requests") return { kind: "project-pull-requests" };
   if (pathname === "/api/code/project-pull-requests/refresh") {
     return { kind: "project-pull-requests-refresh" };

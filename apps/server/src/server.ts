@@ -641,6 +641,7 @@ export function startOctantServer(
       agentMessageService,
       cacheStats,
       consumeCreateFromIssueFramed,
+      forgeAccounts,
       gistConnection,
       githubAuthenticationPort,
       githubCapabilityService,
@@ -1773,6 +1774,7 @@ export function startOctantServer(
       remoteServerGrantLocalRoutes,
       remoteServerGrants,
     } = yield* wireCodeTooling({
+      forgeAccounts,
       threadReadPositionService,
       answeredElsewhere: turnsAnsweredElsewhere.mark,
       proposeFindingLesson: async (windowId, finding, note, current, signal) => {

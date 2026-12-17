@@ -1,5 +1,6 @@
 import { Schema } from "effect";
-import { GithubRepositoryHost } from "./githubOnboarding";
+import { GITHUB_SECRET, GITLAB_SECRET, GitlabLogin } from "./forgeAccountText";
+import { GithubProfileLogin, GithubRepositoryHost } from "./githubOnboarding";
 import { PositiveInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 
 const encoder = new TextEncoder();
@@ -19,6 +20,30 @@ export type ForgeKind = typeof ForgeKind.Type;
  */
 export const ForgeHost = GithubRepositoryHost.pipe(Schema.brand("ForgeHost"));
 export type ForgeHost = typeof ForgeHost.Type;
+
+/** Only the host and username needed to match the person's review requests. */
+export const ForgeAccount = Schema.Union([
+  Schema.Struct({
+    forge: Schema.Literal("github"),
+    host: GithubRepositoryHost,
+    login: GithubProfileLogin,
+  }),
+  Schema.Struct({
+    forge: Schema.Literal("gitlab"),
+    host: GithubRepositoryHost,
+    login: GitlabLogin,
+  }),
+]).check(
+  Schema.makeFilter(
+    ({ host, login }) =>
+      !GITLAB_SECRET.test(host) && !GITLAB_SECRET.test(login) && !GITHUB_SECRET.test(login),
+  ),
+);
+export type ForgeAccount = typeof ForgeAccount.Type;
+
+/** Up to 32 GitHub profiles and 64 GitLab hosts. */
+export const ForgeAccounts = Schema.Array(ForgeAccount).check(Schema.isMaxLength(96));
+export type ForgeAccounts = typeof ForgeAccounts.Type;
 
 export const MIN_FORGE_REPOSITORY_PATH_SEGMENTS = 2;
 export const MAX_FORGE_REPOSITORY_PATH_SEGMENTS = 22;

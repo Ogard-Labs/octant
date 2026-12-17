@@ -1,3 +1,5 @@
+import { Schema } from "effect";
+import { DeviceId, RemoteSessionId, decodeStableHostId } from "@octant/contracts/remote-access";
 import { AGENT_ACCESS_ORIGIN } from "./clientPrincipal";
 import { codeLanguageReferencesFixture } from "./code/codeLanguageReferencesTestFixtures";
 import {
@@ -97,6 +99,40 @@ describe("Code routes", () => {
     const bodyRead = vi.spyOn(command, "arrayBuffer");
     expect((await route(command))?.status).toBe(401);
     expect(bodyRead).not.toHaveBeenCalled();
+  });
+
+  it("keeps the paired forge account read closed to local windows, agents and other device sessions", async () => {
+    const path = "/api/code/forge-accounts";
+    const route = routeFixture();
+    expect((await route(new Request("http://127.0.0.1" + path)))?.status).toBe(401);
+    expect((await route(request(path)))?.status).toBe(403);
+    const deviceId = "00000000-0000-4000-8000-000000000915";
+    for (const access of [
+      { admittedBy: "host-person", origin: AGENT_ACCESS_ORIGIN },
+      { admittedBy: "host-person", accessLevel: "read-only" },
+      { admittedBy: "host-person", accessLevel: "approve-and-steer" },
+      { admittedBy: "hub-roster" },
+      {},
+    ] as const) {
+      const remote = request(path);
+      bindPrincipalRouteContext(remote, {
+        principal: createRemoteDevicePrincipal({
+          hostId: decodeStableHostId("00000000-0000-4000-8000-000000000914"),
+          deviceId: Schema.decodeUnknownSync(DeviceId)(deviceId),
+          credentialGeneration: 1,
+          origin: "https://octant.invalid",
+          protocolVersion: 1,
+          capabilityDigest: digest,
+          sessionId: Schema.decodeUnknownSync(RemoteSessionId)(
+            "00000000-0000-4000-8000-000000000916",
+          ),
+          ...access,
+        }),
+        scopeId: decodeWindowId(deviceId),
+        abortSignal: new AbortController().signal,
+      });
+      expect((await route(remote))?.status).toBe(403);
+    }
   });
 
   it("admits windows and directly paired readers to line attribution and refuses hub and agent sessions", async () => {

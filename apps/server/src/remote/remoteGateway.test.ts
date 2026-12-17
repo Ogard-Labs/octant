@@ -62,6 +62,8 @@ import {
   isPairedDeviceSessionCurrent,
 } from "../remoteRequestProofService";
 import { createAuthenticatedProductDispatch } from "../authenticatedProductRoutes";
+import { createCodeRouteHandler, type CodeRouteService } from "../codeRoutes";
+import { decodeForgeHost } from "@octant/contracts/forge-identity";
 import { AGENT_ACCESS_LOCAL_ACTOR, AgentAccessService } from "../agentAccess/agentAccessService";
 import {
   createAgentGrantRouteHandler,
@@ -418,6 +420,24 @@ function seedPairedRequests(connection: ReturnType<typeof openSqlite>) {
   return { deviceId, sessionId, fingerprint: keyFacts.fingerprint, signedRequest };
 }
 
+function codeService(overrides: Partial<CodeRouteService> = {}): CodeRouteService {
+  return {
+    bootstrap: vi.fn(),
+    navigation: vi.fn(),
+    settings: vi.fn(),
+    read: vi.fn(),
+    execute: vi.fn(),
+    executeOperation: vi.fn(),
+    subscribeOperation: vi.fn(),
+    subscribe: vi.fn(),
+    readContent: vi.fn(),
+    readOperationContent: vi.fn(),
+    saveFile: vi.fn(),
+    openFile: vi.fn(),
+    ...overrides,
+  };
+}
+
 function countActiveSessions(connection: ReturnType<typeof openSqlite>): number {
   return (
     connection
@@ -433,6 +453,107 @@ function countInvalidatedSessions(connection: ReturnType<typeof openSqlite>): nu
       .get() as { readonly n: number }
   ).n;
 }
+
+describe("Forge access from a paired device", () => {
+  it("shows only enabled forge logins to a signed Full pairing without exposing settings or tokens", async () => {
+    const profile = {
+      host: "github.com",
+      login: "alice",
+      active: true,
+      gitProtocol: "https",
+      state: "ready",
+      scopes: ["repo"],
+      token: "private value",
+    } as const;
+    const connected = {
+      host: decodeForgeHost("code.example:8443"),
+      login: "alice.dev",
+      state: "connected",
+      gitlabVersion: "19.4",
+      tokenKind: "oauth2",
+      encrypted: true,
+      line: "Private settings text",
+      token: "private value",
+    } as const;
+    const profiles = vi.fn(
+      async () =>
+        ({
+          status: "ready",
+          profiles: [profile, { ...profile, state: "error" }, { ...profile, active: false }],
+        }) as const,
+    );
+    const snapshot = vi.fn(
+      async () =>
+        ({
+          glab: { status: "installed", version: "1.140.0" },
+          minimumGlabVersion: "1.130.0",
+          gitlabVersionFloor: "19.4",
+          hosts: [
+            connected,
+            { ...connected, state: "unconnected", reason: "untrusted-certificate" },
+            { ...connected, state: "signed-out", reason: "no-login" },
+            { ...connected, login: "glpat-abcdefghijklmnopqrst" },
+          ],
+        }) as const,
+    );
+    let github = true;
+    let gitlab = true;
+    const route = createCodeRouteHandler({
+      windowAuthorityStore: new WindowAuthorityStore(),
+      service: codeService(),
+      forgeAccounts: {
+        github: { isEffective: () => github, profiles },
+        gitlab: { isEffective: () => gitlab, snapshot },
+      },
+    });
+    const capturing = createCapturingServe();
+    const { gateway, connection } = setup({
+      serve: capturing.serve,
+      productDispatch: createAuthenticatedProductDispatch({ dispatch: route }),
+    });
+    try {
+      const { deviceId, signedRequest } = seedPairedRequests(connection);
+      await gateway.start();
+      const fetch = capturing.getFetch();
+      const admin = gateway.localDeviceAdministration();
+      if (!fetch || !admin) throw new Error("Expected a started gateway.");
+      const path = "/api/code/forge-accounts";
+      const read = () => fetch(signedRequest(path, nowMs, { method: "GET" }), lanFacts);
+      const wrongOrigin = signedRequest(path, nowMs, { method: "GET" });
+      wrongOrigin.headers.set("origin", "https://elsewhere.example");
+      expect((await fetch(wrongOrigin, lanFacts)).status).toBe(403);
+      const unsigned = signedRequest(path, nowMs, { method: "GET" });
+      unsigned.headers.delete("x-octant-device-proof");
+      expect((await fetch(unsigned, lanFacts)).ok).toBe(false);
+      expect(profiles).not.toHaveBeenCalled();
+      expect(snapshot).not.toHaveBeenCalled();
+      const githubAccount = { forge: "github", host: profile.host, login: profile.login };
+      const gitlabAccount = { forge: "gitlab", host: connected.host, login: connected.login };
+      const response = await read();
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual([githubAccount, gitlabAccount]);
+      github = false;
+      expect(await (await read()).json()).toEqual([gitlabAccount]);
+      gitlab = false;
+      expect(await (await read()).json()).toEqual([]);
+      github = true;
+      gitlab = true;
+      for (const accessLevel of ["read-only", "approve-and-steer"] as const) {
+        admin.setDeviceAccessLevel({
+          deviceId,
+          accessLevel,
+          actor: decodeEventActor({ kind: "local-user", actorId: randomUUID() }),
+        });
+        expect((await read()).status).toBe(403);
+      }
+      expect(profiles).toHaveBeenCalledOnce();
+      expect(snapshot).toHaveBeenCalledTimes(2);
+    } finally {
+      await gateway.stop();
+      connection.close();
+    }
+  });
+});
 
 describe("RemoteGateway — disabled by default and composition", () => {
   it("is disabled by default with admission open and no listener", () => {
