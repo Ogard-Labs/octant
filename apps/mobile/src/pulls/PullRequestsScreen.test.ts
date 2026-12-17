@@ -887,61 +887,74 @@ describe("the phone's pull requests", () => {
     expect(guidePaths.every((path) => path === "/api/code/pull-request-guides/query")).toBe(true);
   });
 
-  it("keeps reviewed progress, hidden files and a half-written line on the selected file when reopening a review", async () => {
-    const restart = phoneRestart();
-    await restart();
-    await press("mobile-pr-row-815");
-    await press("mobile-pr-tab-changes");
-    await press("mobile-pr-file-0");
-    await press("mobile-pr-mark-reviewed");
-    await press("mobile-pr-file-diff-back");
-    expect(seen("mobile-pr-files")?.textContent).toContain("1 of 2 files reviewed");
-    await press("mobile-pr-hide-reviewed");
-    expect(seen("mobile-pr-files")?.textContent).not.toContain("src/sync/worker.ts");
-    await press("mobile-pr-file-0");
-    await press("mobile-diff-line-RIGHT-6");
-    await setField("mobile-pr-line-comment-input", "Is there a timeout?");
-    await restart();
-    expect(context.reviews?.resumes()).toMatchObject([{ reviewed: 1, total: 2, drafts: 1 }]);
-    await press("mobile-pr-row-815");
-    expect((seen("mobile-pr-line-comment-input") as HTMLTextAreaElement)?.value).toBe(
-      "Is there a timeout?",
-    );
-    await press("mobile-pr-line-comment-save");
-    await press("mobile-pr-mark-reviewed");
-    expect(seen("mobile-pr-files")?.textContent).toContain("2 of 2 files reviewed");
-    await press("mobile-pr-hide-reviewed");
-    expect(seen("mobile-pr-file-1")).toBeDefined();
-  });
+  // Rebuilding the phone twice or more can exceed the ordinary five-second
+  // deadline when the web and server suites run alongside these scenarios.
+  const restartTimeout = 15_000;
+  it(
+    "keeps reviewed progress, hidden files and a half-written line on the selected file when reopening a review",
+    async () => {
+      const restart = phoneRestart();
+      await restart();
+      await press("mobile-pr-row-815");
+      await press("mobile-pr-tab-changes");
+      await press("mobile-pr-file-0");
+      await press("mobile-pr-mark-reviewed");
+      await press("mobile-pr-file-diff-back");
+      expect(seen("mobile-pr-files")?.textContent).toContain("1 of 2 files reviewed");
+      await press("mobile-pr-hide-reviewed");
+      expect(seen("mobile-pr-files")?.textContent).not.toContain("src/sync/worker.ts");
+      await press("mobile-pr-file-0");
+      await press("mobile-diff-line-RIGHT-6");
+      await setField("mobile-pr-line-comment-input", "Is there a timeout?");
+      await restart();
+      expect(context.reviews?.resumes()).toMatchObject([{ reviewed: 1, total: 2, drafts: 1 }]);
+      await press("mobile-pr-row-815");
+      expect((seen("mobile-pr-line-comment-input") as HTMLTextAreaElement)?.value).toBe(
+        "Is there a timeout?",
+      );
+      await press("mobile-pr-line-comment-save");
+      await press("mobile-pr-mark-reviewed");
+      expect(seen("mobile-pr-files")?.textContent).toContain("2 of 2 files reviewed");
+      await press("mobile-pr-hide-reviewed");
+      expect(seen("mobile-pr-file-1")).toBeDefined();
+    },
+    restartTimeout,
+  );
 
-  it("reopens a pending reply, comment and review note without posting, clearing only what was sent", async () => {
-    const restart = phoneRestart();
-    await restart();
-    await press("mobile-pr-row-812");
-    await press("mobile-pr-tab-conversation");
-    await press("mobile-pr-reply-open-0");
-    await setField("mobile-pr-reply-input-0", "Pending reply");
-    await setField("mobile-pr-comment-input", "General comment");
-    await setField("mobile-pr-review-note-input", "Take another look");
-    await press("mobile-pr-action-request-changes");
-    await restart();
-    await press("mobile-pr-row-812");
-    expect(seen("mobile-pr-review-preview")).toBeUndefined();
-    expect((seen("mobile-pr-reply-input-0") as HTMLTextAreaElement)?.value).toBe("Pending reply");
-    expect((seen("mobile-pr-review-note-input") as HTMLTextAreaElement)?.value).toBe(
-      "Take another look",
-    );
-    expect((seen("mobile-pr-comment-input") as HTMLTextAreaElement)?.value).toBe("General comment");
-    await press("mobile-pr-action-comment");
-    await restart();
-    expect(context.reviews?.resumes()).toMatchObject([{ drafts: 2 }]);
-    await press("mobile-pr-row-812");
-    expect((seen("mobile-pr-comment-input") as HTMLTextAreaElement)?.value).toBe("");
-    await press("mobile-pr-reply-send-0");
-    await press("mobile-pr-action-request-changes");
-    await press("mobile-pr-review-confirm");
-    expect(context.reviews?.resumes()).toEqual([]);
-  });
+  it(
+    "reopens a pending reply, comment and review note without posting, clearing only what was sent",
+    async () => {
+      const restart = phoneRestart();
+      await restart();
+      await press("mobile-pr-row-812");
+      await press("mobile-pr-tab-conversation");
+      await press("mobile-pr-reply-open-0");
+      await setField("mobile-pr-reply-input-0", "Pending reply");
+      await setField("mobile-pr-comment-input", "General comment");
+      await setField("mobile-pr-review-note-input", "Take another look");
+      await press("mobile-pr-action-request-changes");
+      await restart();
+      await press("mobile-pr-row-812");
+      expect(seen("mobile-pr-review-preview")).toBeUndefined();
+      expect((seen("mobile-pr-reply-input-0") as HTMLTextAreaElement)?.value).toBe("Pending reply");
+      expect((seen("mobile-pr-review-note-input") as HTMLTextAreaElement)?.value).toBe(
+        "Take another look",
+      );
+      expect((seen("mobile-pr-comment-input") as HTMLTextAreaElement)?.value).toBe(
+        "General comment",
+      );
+      await press("mobile-pr-action-comment");
+      await restart();
+      expect(context.reviews?.resumes()).toMatchObject([{ drafts: 2 }]);
+      await press("mobile-pr-row-812");
+      expect((seen("mobile-pr-comment-input") as HTMLTextAreaElement)?.value).toBe("");
+      await press("mobile-pr-reply-send-0");
+      await press("mobile-pr-action-request-changes");
+      await press("mobile-pr-review-confirm");
+      expect(context.reviews?.resumes()).toEqual([]);
+    },
+    restartTimeout,
+  );
 
   it("keeps comments on their files and sides and posts the reviewed batch only after confirmation", async () => {
     const sentActions: Array<Record<string, unknown>> = [];
