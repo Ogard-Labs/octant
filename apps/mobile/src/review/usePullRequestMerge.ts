@@ -115,6 +115,7 @@ export function usePullRequestMerge(input: {
             : undefined;
         if (
           !detail ||
+          detail.url !== reviewedDetail.url ||
           detail.headSha !== reviewedDetail.headSha ||
           detail.baseBranch !== reviewedDetail.baseBranch ||
           !gitlabMergeAvailable(detail, mode) ||
@@ -190,7 +191,9 @@ export function usePullRequestMerge(input: {
       }
       if (
         gitlab &&
-        (reviewed.layers[0]?.headSha !== reviewedDetail?.headSha ||
+        (views[0]?.detail.state !== "observed" ||
+          views[0].detail.url !== reviewedDetail?.url ||
+          reviewed.layers[0]?.headSha !== reviewedDetail?.headSha ||
           reviewed.destination !== reviewedDetail?.baseBranch)
       ) {
         setStep(undefined);

@@ -380,6 +380,26 @@ describe("GitLab on the phone", () => {
     ]);
   });
 
+  it("keeps the GitHub list on older hosts that reject the forge selection and never retries an access refusal", async () => {
+    for (const refresh of [true, false]) {
+      let older = true;
+      const { transport, sent } = host(() => {
+        if (!older) return Response.json(view);
+        older = false;
+        return new Response(null, { status: 400 });
+      });
+      expect(
+        await listMobilePullRequests(transport, { refresh, forges: ["gitlab"] }),
+      ).toMatchObject({ status: "ready", rows: [{ number: 812 }] });
+      expect(sent[1]?.body).toEqual(refresh ? { kind: "refresh-all" } : { version: 1 });
+    }
+    const denied = host(() => new Response(null, { status: 403 }));
+    expect(await listMobilePullRequests(denied.transport, { forges: ["gitlab"] })).toMatchObject({
+      status: "refused",
+    });
+    expect(denied.sent).toHaveLength(1);
+  });
+
   it("reads the signed-in accounts and falls back to GitHub profiles only on an older host", async () => {
     const accounts = [{ forge: "gitlab", host: "gitlab.example.org", login: "rory" }];
     const paths: string[] = [];
@@ -400,6 +420,14 @@ describe("GitLab on the phone", () => {
                 scopes: [],
                 state: "ready",
               },
+              {
+                host: "github.example.org",
+                login: "other",
+                active: false,
+                gitProtocol: "ssh",
+                scopes: [],
+                state: "ready",
+              },
             ],
           });
         },
@@ -412,6 +440,19 @@ describe("GitLab on the phone", () => {
       { forge: "github", host: "github.example.org", login: "sam" },
     ]);
     expect(paths.at(-1)).toBe("/api/github/profiles");
+    const requested: string[] = [];
+    expect(
+      await readMobileForgeAccounts({
+        hostId,
+        authenticatedFetch: async ({ path }) => {
+          requested.push(path);
+          return path === "/api/code/forge-accounts"
+            ? new Response(null, { status: 404 })
+            : Response.json({ status: "ready", profiles: [] });
+        },
+      }),
+    ).toEqual([]);
+    expect(requested).toEqual(["/api/code/forge-accounts", "/api/github/profiles"]);
   });
 
   it("keeps detail, discussion and repair targets on GitLab and rejects a different forge's snapshot", async () => {

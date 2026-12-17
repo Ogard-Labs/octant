@@ -404,19 +404,46 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
     [switchTarget.projectId, transport],
   );
 
+  // A Project can move to a different GitLab installation with the same path,
+  // number and even head SHA. Never carry this review to the new address.
+  const acceptsDetail = useCallback(
+    (view: CodeProjectPullRequestDetailView) => {
+      if (!gitlab || view.detail.state !== "observed") return true;
+      const previous = detailViewNow.current?.detail;
+      if (
+        new URL(view.detail.url).host.toLowerCase() === props.scope.forgeHost &&
+        (previous?.state !== "observed" || previous.url === view.detail.url)
+      )
+        return true;
+      snapshotStaleRef.current = true;
+      setSnapshotStale(true);
+      detailViewNow.current = undefined;
+      setDetailView(undefined);
+      setActionContext(undefined);
+      setDetailError(
+        "The GitLab address changed. Return to Pull requests and open the merge request again.",
+      );
+      return false;
+    },
+    [gitlab, props.scope.forgeHost],
+  );
+
   // The page saved on this phone stands in for a detail the computer cannot give.
   const showSavedPage = useCallback(async () => {
     if (keptPages === undefined) return;
     const kept = await keptPages.pullRequestPage(hostId, pullRequestRef(switchTarget));
     if (kept === undefined) return;
     if (detailViewNow.current !== undefined) return;
+    // After an offline restart the saved list has no Project addresses.
+    // The sealed page can still be read. Live reads must match the route.
+    if (props.scope.forgeHost && !acceptsDetail(kept.page.view)) return;
     detailViewNow.current = kept.page.view;
     snapshotStaleRef.current = true;
     setDetailView(kept.page.view);
     setSnapshotStale(true);
     setSavedAt(kept.savedAt);
     setDetailError(undefined);
-  }, [hostId, keptPages, switchTarget]);
+  }, [acceptsDetail, hostId, keptPages, props.scope.forgeHost, switchTarget]);
 
   useEffect(() => {
     if (transport === undefined) void showSavedPage();
@@ -445,6 +472,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
         }
         if (loadGeneration.current !== run) return;
         if (detailRead.status === "ready") {
+          if (!acceptsDetail(detailRead.view)) return;
           detailViewNow.current = detailRead.view;
           setDetailView(detailRead.view);
           setSavedAt(undefined);
@@ -531,6 +559,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
       }
     },
     [
+      acceptsDetail,
       gitlab,
       mayAct,
       healthStale,
@@ -567,13 +596,14 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
     if (loadGeneration.current !== run) return;
     if (
       probe.status === "ready" &&
+      acceptsDetail(probe.view) &&
       probe.view.detail.state === "observed" &&
       probe.view.detail.headSha.length > 0 &&
       probe.view.detail.headSha !== currentHead
     ) {
       setPendingNewHeadSha(probe.view.detail.headSha);
     }
-  }, [healthStale, switchTarget, transport]);
+  }, [acceptsDetail, healthStale, switchTarget, transport]);
 
   useEffect(() => {
     if (transport === undefined || hostStale) return;
@@ -677,8 +707,12 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
     : MERGE_METHODS;
   const canMerge = !gitlab || (!mergeWhenReadyOn && gitlabMergeAvailable(observed, "merge"));
   const canEnable = !gitlab || (!mergeWhenReadyOn && gitlabMergeAvailable(observed, "when-ready"));
+  const needsMergeRefresh = gitlab && observed !== undefined && !observed.mergeOptions;
   const canCancel =
-    mergeWhenReadyOn && (!gitlab || observed?.mergeOptions?.viewerMayCancelAutoMerge === true);
+    mergeWhenReadyOn &&
+    (!gitlab ||
+      (observed?.mergeOptions !== undefined &&
+        observed.mergeOptions.viewerMayCancelAutoMerge !== false));
   const canMergeStack =
     mergeTarget !== undefined && canMerge && (!gitlab || !observed?.mergeOptions?.rebaseNeeded);
 
@@ -990,6 +1024,26 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
     setActionBusy(true);
     setActionNotice(undefined);
     try {
+      if (gitlab) {
+        const run = loadGeneration.current;
+        const current = await loadMobilePullRequestDetail(transport, switchTarget, {
+          refresh: true,
+        });
+        if (loadGeneration.current !== run) return;
+        if (
+          current.status !== "ready" ||
+          current.view.detail.state !== "observed" ||
+          current.view.freshness.status !== "fresh" ||
+          current.view.detail.freshness !== "fresh"
+        ) {
+          setActionNotice({
+            tone: "refused",
+            text: "Could not verify the merge request. Refresh before trying again.",
+          });
+          return;
+        }
+        if (!acceptsDetail(current.view)) return;
+      }
       const outcome = await actOnMobilePullRequest(transport, command);
       if (outcome.status === "done") {
         setActionNotice({ tone: "done", text: doneCopy });
@@ -2690,12 +2744,27 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
             ) : null}
             {mergeTarget === undefined ||
             transport === undefined ||
-            (!canMerge && !canEnable && !canCancel && !merge.notice) ? null : (
+            (!canMerge &&
+              !canEnable &&
+              !canCancel &&
+              !needsMergeRefresh &&
+              !merge.notice) ? null : (
               <ListSection
                 footer={MOBILE_COPY.pullRequestMergeHelp}
                 testID="mobile-pr-merge"
                 title={MOBILE_COPY.pullRequestSectionMerge}
               >
+                {needsMergeRefresh ? (
+                  <ListRow
+                    accessory="none"
+                    icon="refresh-outline"
+                    label="Refresh merge options"
+                    labelTone={colors.accent}
+                    last={!merge.notice}
+                    onPress={refreshing ? undefined : () => void loadAll(true)}
+                    testID="mobile-pr-merge-refresh"
+                  />
+                ) : null}
                 {(canMerge || canEnable) && (!gitlab || merge.step === undefined) ? (
                   <View style={styles.methodWrap}>
                     <ChoicePill

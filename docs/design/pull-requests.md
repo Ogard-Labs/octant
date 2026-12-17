@@ -786,13 +786,10 @@ hold for every action in it:
     - **The person's devices.** A local window and a device the host's
       own person paired at Full can post comments and replies, approve,
       request changes, close, reopen, merge a reviewed head or stack and
-      switch Merge when ready, Auto-fix and Babysit. Inline drafts stay
-      with the local window, including when attached to an approval or
-      change request. Only the desktop shows the drafts to be published,
-      so the host requires that review to keep a paired device within
-      [what the person authorized](../architecture.md#hard-lines).
-      The existing
-      link, owner, approval and [paired-device authority](remote-client-authority.md)
+      switch Merge when ready, Auto-fix and Babysit. The phone previews line
+      comments and submits them with an approval or change request on
+      the reviewed commit. Standalone line reviews stay on desktop.
+      The existing link, owner, approval and [paired-device authority](remote-client-authority.md)
       checks apply. A different device session cannot act for the person.
       The phone keeps the forge, host, full repository path and number
       together for navigation, stored reviews, confirmations and actions.

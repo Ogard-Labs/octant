@@ -102,6 +102,11 @@ export async function listMobilePullRequests(
       message: "This computer could not be reached.",
     };
   }
+  // Hosts with the earlier strict list schema reject the forge selection.
+  if (response.status === 400 && options.forges !== undefined && !options.signal?.aborted) {
+    const { forges: _forges, ...legacy } = options;
+    return listMobilePullRequests(transport, legacy);
+  }
   if (response.status === 401 || response.status === 403) {
     return {
       status: "refused",
@@ -182,14 +187,15 @@ export async function readMobileGithubLogins(
     if (response.ok) {
       const list = decodeHostAnswer(GithubProfileList)(await response.json());
       for (const profile of list.profiles) {
-        if (profile.state === "ready" && profile.login.length > 0) {
+        if (profile.active && profile.state === "ready" && profile.login.length > 0) {
           logins.set(profile.host.trim().toLowerCase(), profile.login);
         }
       }
-      if (logins.size > 0) return logins;
+      return logins;
     }
+    if (response.status !== 404 && response.status !== 405) return logins;
   } catch {
-    // Fall back to the single-host authentication route below.
+    return logins;
   }
   const fallback = await readMobileGithubLogin(transport, signal);
   if (fallback !== undefined && fallback.length > 0) {

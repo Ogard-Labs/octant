@@ -521,13 +521,27 @@ describe("GitLab merge request actions", () => {
     expect(JSON.stringify(records)).not.toContain("Add a test");
   });
 
-  it("keeps line reviews, edits, reviewer changes and quick actions out of a paired phone's GitLab writes", async () => {
+  it("submits a paired phone’s inline drafts only with a verdict for the reviewed commit", async () => {
+    const { actions, router } = fixture();
+    const comments = [{ path: "src/a.ts", side: "RIGHT", line: 3, body: "Why?" }];
+    for (const kind of ["approve", "request-changes"]) {
+      await expect(
+        actions.act(windowId, command({ kind, headSha, comments }), signal, "local-window", device),
+      ).resolves.toEqual({ status: "done" });
+    }
+    expect(router.sent()).toMatchObject(
+      ["approve", "request-changes"].map((event) => ({
+        method: "review",
+        request: { event, headSha, comments },
+      })),
+    );
+  });
+
+  it("keeps standalone line reviews, edits, reviewer changes and quick actions out of a paired phone's GitLab writes", async () => {
     const { actions, router } = fixture();
     const comments = [{ path: "src/a.ts", side: "RIGHT", line: 3, body: "Why?" }];
     for (const fields of [
       { kind: "review-comment", headSha, comments },
-      { kind: "approve", headSha, comments },
-      { kind: "request-changes", headSha, comments },
       { kind: "edit", body: "Change", expectedBodySha256: "2".repeat(64) },
       { kind: "request-reviewers", add: ["alice"], remove: [] },
       { kind: "comment", body: "Thanks\n/merge" },

@@ -448,7 +448,7 @@ export function createMockPullRequests(
     return rows.find((row) => row.number === wanted && row.forge === forge);
   };
 
-  const detailResponse = (row: MockRow, query: unknown) => ({
+  const detailResponse = (row: MockRow, query: unknown, refresh: boolean) => ({
     version: 1,
     query,
     detail: {
@@ -459,13 +459,15 @@ export function createMockPullRequests(
       number: row.number,
       ...(row.forge === "gitlab"
         ? {
-            mergeOptions: {
-              methods: ["merge"],
-              viewerMayMerge: true,
-              viewerMayCancelAutoMerge: true,
-              autoMerge: row.autoMerge ?? false,
-              train: false,
-            },
+            mergeOptions: refresh
+              ? {
+                  methods: ["merge"],
+                  viewerMayMerge: true,
+                  viewerMayCancelAutoMerge: true,
+                  autoMerge: row.autoMerge ?? false,
+                  train: false,
+                }
+              : undefined,
             reviewDecision: row.review,
           }
         : {}),
@@ -568,7 +570,7 @@ export function createMockPullRequests(
       case "/api/code/project-pull-requests/detail/refresh": {
         const row = named(body);
         if (row === undefined) return new Response("", { status: 404 });
-        return json(detailResponse(row, body));
+        return json(detailResponse(row, body, request.path.endsWith("/refresh")));
       }
       case "/api/code/pull-request-guides/query": {
         const target =

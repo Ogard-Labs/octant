@@ -208,6 +208,13 @@ export function reviewMobileStack(
       };
     }
     const below = observed[observed.length - 1];
+    if (
+      query.forge === "gitlab" &&
+      below &&
+      view.detail.url.split("/-/merge_requests/")[0] !== below.url.split("/-/merge_requests/")[0]
+    ) {
+      return { status: "blocked", reason: "The stack spans different GitLab repositories." };
+    }
     if (below !== undefined && view.detail.baseBranch !== below.headBranch) {
       return {
         status: "blocked",

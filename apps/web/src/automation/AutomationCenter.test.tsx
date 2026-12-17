@@ -438,7 +438,7 @@ describe("AutomationCenter detail disclosure", () => {
           baselineReady: true,
           seen: [],
           pending: [],
-          observedAt: AUTOMATION_UI_TEST_NOW,
+          observedAt: routine.updatedAt,
           phase: "needs-rearm" as const,
           reason: "source-changed" as const,
           coverageGap: false,
