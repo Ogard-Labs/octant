@@ -94,6 +94,30 @@ describe("the workflow runs access", () => {
     );
   });
 
+  it("identifies the Inbox answer to a command confirmation", async () => {
+    const command = vi
+      .fn<Client["command"]>()
+      .mockResolvedValue({ status: "refused", reason: "request-closed" });
+    const question = workflowQuestionFixture({
+      requestId: "scripted-workflow-command:2:1",
+      title: "Run command tests?",
+      choices: [{ value: "Run" }, { value: "Skip" }],
+      detail: "bun run test",
+    });
+    await access({ command }).answerQuestion(question, {
+      choice: "Skip",
+      commandId: "c-1",
+      commandConfirmation: true,
+    });
+    expect(command).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        commandConfirmation: true,
+        choice: "Skip",
+        requestId: question.requestId,
+      }),
+    );
+  });
+
   it("passes openRun through", () => {
     const openRun = vi.fn();
     access({}, openRun).openRun({ runId: "run-1", projectId: "project-1" });

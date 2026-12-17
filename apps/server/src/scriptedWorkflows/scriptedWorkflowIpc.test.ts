@@ -7,6 +7,10 @@ import {
   describeScriptedWorkflow,
   type ScriptedWorkflowTimers,
 } from "./scriptedWorkflowActivations";
+import type {
+  ScriptedWorkflowCommandInput,
+  ScriptedWorkflowCommandPort,
+} from "./scriptedWorkflowCommandTypes";
 import {
   ManualTimers,
   WORKER_PLATFORM,
@@ -93,11 +97,13 @@ withWorker("the workflow worker protocol, with a real worker", () => {
       readonly tap?: FrameTap;
       readonly timers?: ScriptedWorkflowTimers;
       readonly scriptSeconds?: () => number;
+      readonly commands?: ScriptedWorkflowCommandPort;
     } = {},
   ): ScriptedTestHarness {
     if (electron === undefined) throw new Error("expected the Electron binary");
     const ids: string[] = [];
     const made = new ScriptedTestHarness({
+      ...(options.commands === undefined ? {} : { commands: options.commands }),
       workers: (store) => {
         const workers = makeTestWorkers({
           electron,
@@ -291,6 +297,114 @@ workflow({ async run() {} });`,
     expect(h.names(runId)).not.toContain("step-requested");
     expect(h.receiver.sends).toHaveLength(0);
   }, 60_000);
+
+  it("replays command results into both script forms and passes a Code thread by reference", async () => {
+    const launches: ScriptedWorkflowCommandInput[] = [];
+    const result = {
+      termination: "exited",
+      exitCode: 2,
+      output: "two failed",
+      truncated: false,
+      durationMs: 20,
+      cleanupUncertain: false,
+    } as const;
+    const h = harness({
+      commands: {
+        prepare: async () => ({
+          status: "ready",
+          cwd: "/project",
+          policyDigest: "test",
+          destinations: [],
+        }),
+        execute: async (input, _prepared, lifecycle) => {
+          if (!lifecycle.beforeSpawn()) return { status: "unsent", message: "Access changed." };
+          lifecycle.onStarted();
+          launches.push(input);
+          return { status: "ended", result, outsideContent: false };
+        },
+      },
+    });
+    h.receiver.codeProjects.add(PROJECT_ID);
+    h.receiver.plan({ endsWith: { kind: "completed" }, reply: "Done." });
+    const commands = {
+      tests: { run: "bun run test" },
+      recheck: { run: "bun run test", env: ["FILTER"], where: "agent-checkout" },
+    };
+    const definitionId = h.enable("check", "auto", {
+      declaration: { commands },
+      commandsReviewed: true,
+      source: `workflow({
+        commands: ${JSON.stringify(commands)},
+        async run(input, w) {
+          const first = await w.command("before", "tests");
+          const fix = await w.agent("fix", { brief: "Fix the tests." });
+          const second = await w.command.try("after", "recheck", {
+            env: { FILTER: input.filter }, thread: fix.thread,
+          });
+          return { first, second };
+        },
+      });`,
+    });
+    const runId = await h.start(definitionId, "start", { filter: "$HOME; echo ok" });
+    await runToEnd(h, runId);
+    expect(h.run(runId).ended?.payload).toMatchObject({
+      outcome: "completed",
+      value: { first: result, second: { ok: true, value: result } },
+    });
+    expect(launches).toMatchObject([
+      { command: "bun run test", environment: {} },
+      {
+        command: "bun run test",
+        threadId: expect.any(String),
+        environment: { FILTER: "$HOME; echo ok" },
+      },
+    ]);
+    expect(h.receiver.sends).toHaveLength(1);
+  }, 60_000);
+
+  it.each([
+    { form: "call", expression: 'w.command("check", "tests")', args: { key: "tests" } },
+    {
+      form: "try",
+      expression: 'w.command.try("check", "tests", { env: { CI: input.ci } })',
+      args: { key: "tests", env: { CI: "$HOME; echo ok" } },
+    },
+  ])(
+    "a command $form sends only the key and values and fails for an undeclared key",
+    async ({ form, expression, args }) => {
+      const recorder = frameRecorder();
+      const h = harness({ tap: recorder });
+      const runId = await startRun(h, `return await ${expression};`, {
+        input: { ci: "$HOME; echo ok" },
+      });
+      await runToEnd(h, runId);
+      expect(recorder.frames).toContainEqual({
+        type: "call",
+        call: { seq: 1, kind: "command", form, name: "check", argsDigest: digestOfArgs(args) },
+      });
+      expect(recorder.frames).toContainEqual({ type: "args", seq: 1, args });
+      expect(h.run(runId).cancel?.payload.failure?.kind).toBe("invalid-arguments");
+    },
+    60_000,
+  );
+
+  it.each([
+    'w.command("check", "tests", { key: "different" })',
+    'w.command.try("check", "tests", { run: "other" })',
+    'w.command("check", "tests", null)',
+    'w.command.try("check", "tests", [])',
+  ])(
+    "refuses malformed command options before requesting a step for %s",
+    async (expression) => {
+      const recorder = frameRecorder();
+      const h = harness({ tap: recorder });
+      const runId = await startRun(h, `return await ${expression};`);
+      await runToEnd(h, runId);
+      expect(h.run(runId).cancel?.payload.failure?.kind).toBe("invalid-arguments");
+      expect(recorder.frames.some((frame) => frame.type === "call")).toBe(false);
+    },
+    60_000,
+  );
 
   it("a second pending call fails the run as parallel-step", async () => {
     const h = harness();

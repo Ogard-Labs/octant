@@ -31,9 +31,10 @@ const electron = WORKER_PLATFORM ? resolveTestElectron() : undefined;
 const withWorker = electron === undefined ? describe.skip : describe;
 
 const EXPECTED_CALL_SITES: Readonly<Record<string, ScriptedWorkflowCallSites>> = {
-  "reviewed-fix": { agent: 2, ask: 1, wait: 0, start: 0 },
-  "wait-for-signal": { agent: 1, ask: 0, wait: 1, start: 0 },
-  "two-children": { agent: 0, ask: 0, wait: 0, start: 2 },
+  "reviewed-fix": { agent: 2, command: 0, ask: 1, wait: 0, start: 0 },
+  "wait-for-signal": { agent: 1, command: 0, ask: 0, wait: 1, start: 0 },
+  "two-children": { agent: 0, command: 0, ask: 0, wait: 0, start: 2 },
+  "check-tests": { agent: 0, command: 1, ask: 0, wait: 0, start: 0 },
 };
 
 withWorker("the writing-workflows skill's recipes", () => {
@@ -49,11 +50,12 @@ withWorker("the writing-workflows skill's recipes", () => {
     rmSync(directory, { recursive: true, force: true });
   });
 
-  it("ships exactly the three recipes", () => {
+  it("ships the complete set of recipes", () => {
     expect(recipesOf(writingWorkflowsSkillContent()).map((recipe) => recipe.name)).toEqual([
       "reviewed-fix",
       "wait-for-signal",
       "two-children",
+      "check-tests",
     ]);
   });
 
@@ -72,6 +74,11 @@ withWorker("the writing-workflows skill's recipes", () => {
         MAX_SCRIPTED_WORKFLOW_SOURCE_BYTES,
       );
       if (described.status === "described") {
+        if (recipe.name === "check-tests") {
+          expect(described.declaration).toMatchObject({
+            commands: { tests: { run: "bun run test", env: ["CI"] } },
+          });
+        }
         expect(scriptedWorkflowJsonBytes(described.declaration)).toBeLessThanOrEqual(
           MAX_SCRIPTED_WORKFLOW_DECLARATION_BYTES,
         );

@@ -3326,6 +3326,13 @@ CREATE INDEX validation_evidence_authority_idx
       DELETE FROM projection_checkpoints WHERE projection_name = 'code-transcript-search';
     `,
   },
+  {
+    version: 139,
+    name: "accept_scripted_workflow_commands",
+    // A previous host cannot distinguish a command awaiting approval from
+    // one that already ran. Refuse an older reader before journal replay.
+    sql: "SELECT 1;",
+  },
 ];
 
 interface AppliedMigrationRow {

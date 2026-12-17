@@ -587,6 +587,9 @@ export class ScriptedTestHarness {
   readonly clock = new ScriptedTestClock();
   readonly policy: ScriptedTestPolicy;
   readonly receiver: FakeReceiver;
+  readonly #commands:
+    | import("./scriptedWorkflowCommandTypes").ScriptedWorkflowCommandPort
+    | undefined;
   readonly #directory: string;
   readonly #path: string;
   /** What a child's file reads as, by workflow name; unset, it is the enabled revision's own digest. */
@@ -599,6 +602,7 @@ export class ScriptedTestHarness {
 
   constructor(
     options: {
+      readonly commands?: import("./scriptedWorkflowCommandTypes").ScriptedWorkflowCommandPort;
       /** Real worker processes for each host this harness opens. */
       readonly workers?: (store: ScriptedWorkflowEventStore) => ScriptedWorkflowActivations;
       /** The switch and limits are read from the person's settings, as the engine reads them. */
@@ -606,6 +610,7 @@ export class ScriptedTestHarness {
     } = {},
   ) {
     this.policy = new ScriptedTestPolicy(options.settings);
+    this.#commands = options.commands;
     this.#workers = options.workers;
     this.#directory = mkdtempSync(join(tmpdir(), "octant-scripted-workflows-"));
     this.#path = join(this.#directory, "octant.sqlite3");
@@ -648,6 +653,7 @@ export class ScriptedTestHarness {
     const activations = new FakeActivations();
     const workers = this.#workers?.(store);
     const driver = new ScriptedWorkflowRunDriver({
+      ...(this.#commands === undefined ? {} : { commands: this.#commands }),
       store,
       ownership,
       policy: this.policy,
@@ -785,7 +791,11 @@ export class ScriptedTestHarness {
   enable(
     name = "triage",
     level: ScriptedWorkflowLevel = "auto",
-    revision?: { readonly source: string; readonly declaration?: unknown },
+    revision?: {
+      readonly source: string;
+      readonly declaration?: unknown;
+      readonly commandsReviewed?: boolean;
+    },
   ): string {
     const definitionId =
       this.store.projection.definitionIdByName(PROJECT_ID, name) ??
@@ -805,6 +815,7 @@ export class ScriptedTestHarness {
             revisionId: deterministicUuid(`revision:${name}:${prior?.version ?? 0}`),
             sourceDigest: revision === undefined ? DIGEST : scriptedWorkflowDigest(revision.source),
             source: revision?.source ?? "export default workflow({ run: async () => null })",
+            ...(revision?.commandsReviewed ? { commandsReviewed: true } : {}),
             declaration: revision?.declaration ?? { concurrency: 1 },
             declarationDigest:
               revision === undefined ? DIGEST : digestOfArgs(revision.declaration ?? {}),

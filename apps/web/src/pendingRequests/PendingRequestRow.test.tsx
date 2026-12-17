@@ -875,6 +875,41 @@ describe("a workflow question row", () => {
   const question = workflowQuestionFixture();
   const NOW_WORKFLOW = Date.parse("2026-12-14T12:00:00.000Z");
 
+  it("shows a command confirmation in full in the Inbox and opens the run from a compact slot", async () => {
+    const user = userEvent.setup();
+    const confirm = workflowQuestionFixture({
+      requestId: "scripted-workflow-command:2:1",
+      title: "Run command tests in /work?",
+      detail: "cd /work\nbun run test",
+      choices: [{ value: "Run" }, { value: "Skip" }],
+    });
+    const answerQuestion = vi.fn<WorkflowRunsAccess["answerQuestion"]>(async () => ({
+      status: "answered",
+    }));
+    const openRun = vi.fn();
+    const row = (presentation: "slot" | "inbox") => (
+      <WorkflowRunsContext.Provider value={{ readTurnOwner: vi.fn(), answerQuestion, openRun }}>
+        <WorkflowQuestionRow now={NOW_WORKFLOW} presentation={presentation} question={confirm} />
+      </WorkflowRunsContext.Provider>
+    );
+    const { rerender } = render(row("slot"));
+    expect(screen.getByRole("group", { name: /Octant command confirmation/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Run" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Answer…" }));
+    expect(openRun).toHaveBeenCalledOnce();
+    expect(answerQuestion).not.toHaveBeenCalled();
+    rerender(row("inbox"));
+    expect(screen.getByText(/Octant command confirmation/)).toBeInTheDocument();
+    expect(screen.getByText(/bun run test/).textContent).toEqual(confirm.detail);
+    await user.click(screen.getByRole("button", { name: "Skip" }));
+    expect(answerQuestion).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Reply" }));
+    expect(answerQuestion).toHaveBeenCalledExactlyOnceWith(
+      confirm,
+      expect.objectContaining({ choice: "Skip", commandConfirmation: true }),
+    );
+  });
+
   function renderRow(access: Partial<WorkflowRunsAccess>, extra: { presentation?: "slot" } = {}) {
     const full: WorkflowRunsAccess = {
       readTurnOwner: vi.fn(async () => ({ status: "not-owned" as const })),

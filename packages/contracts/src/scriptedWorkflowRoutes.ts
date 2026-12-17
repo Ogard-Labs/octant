@@ -48,6 +48,7 @@ export const SCRIPTED_WORKFLOW_ROUTE_WAITING_ON = [
   "signal",
   "thread",
   "child",
+  "command",
   "question",
   "turn",
   "evidence",
@@ -98,6 +99,7 @@ export const ScriptedWorkflowRouteCommand = Schema.Union([
     /** The file, the declaration and the facts the person reviewed. */
     sourceDigest: ScriptedWorkflowDigest,
     declarationDigest: ScriptedWorkflowDigest,
+    commandsReviewed: Schema.optional(Schema.Literal(true)),
     factsDigest: ScriptedWorkflowDigest,
     choices: ScriptedWorkflowRouteChoices,
   }),
@@ -146,6 +148,7 @@ export const ScriptedWorkflowRouteCommand = Schema.Union([
     requestId: ScriptedWorkflowIdText,
     attempt: PositiveInt,
     choice: ScriptedWorkflowAnswer.fields.choice,
+    commandConfirmation: Schema.optional(Schema.Literal(true)),
     reason: Schema.optional(ScriptedWorkflowAnswer.fields.reason),
     commandId: ScriptedWorkflowKey,
   }),
@@ -461,6 +464,7 @@ export const ScriptedWorkflowRouteWait = Schema.Struct({
 export type ScriptedWorkflowRouteWait = typeof ScriptedWorkflowRouteWait.Type;
 
 export const ScriptedWorkflowRouteStepSummary = Schema.Struct({
+  cleanupUncertain: Schema.optional(Schema.Literal(true)),
   seq: Schema.Int,
   kind: Schema.String,
   form: Schema.String,

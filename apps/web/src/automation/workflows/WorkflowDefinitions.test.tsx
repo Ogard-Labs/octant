@@ -65,6 +65,13 @@ describe("the workflow definitions list", () => {
     expect(props.onReview).toHaveBeenCalledWith("release-notes");
     await user.click(
       within(screen.getByRole("listitem", { name: "triage" })).getByRole("button", {
+        name: "Review",
+      }),
+    );
+    expect(props.onReview).toHaveBeenCalledWith("triage");
+    expect(props.onDisable).not.toHaveBeenCalled();
+    await user.click(
+      within(screen.getByRole("listitem", { name: "triage" })).getByRole("button", {
         name: "Start",
       }),
     );

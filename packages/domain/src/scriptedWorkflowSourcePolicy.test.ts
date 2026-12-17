@@ -185,7 +185,16 @@ describe("the static call-site counts", () => {
       '// w.ask("not a call")',
       'const c = "w.start(1)"; const d = w.start(child);',
       "const e = { agent: 1 };",
+      'await w.command("build", "bundle"); // w.command("fake", "ignored")',
+      'await w.command.try("check", "tests");',
+      'const f = "command()";',
     ].join("\n");
-    expect(countScriptedWorkflowCallSites(text)).toEqual({ agent: 1, ask: 0, wait: 1, start: 1 });
+    expect(countScriptedWorkflowCallSites(text)).toEqual({
+      agent: 1,
+      command: 2,
+      ask: 0,
+      wait: 1,
+      start: 1,
+    });
   });
 });

@@ -1,4 +1,4 @@
-import { sandboxToolPolicy } from "../process/sandboxRuntimePolicy";
+import { harnessShellNetwork, sandboxToolPolicy } from "../process/sandboxRuntimePolicy";
 import { redactHostSecrets } from "../process/secretRedaction";
 import type { SandboxPolicySelection } from "@octant/contracts/sandbox-policy";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -126,13 +126,8 @@ export function createNativeHarnessShell(
   return {
     run: async (input): Promise<NativeHarnessShellRun> => {
       const policy = options.sandboxPolicy?.() ?? sandboxToolPolicy();
-      if (
-        egress === undefined ||
-        (policy?.policy.network === "deny" &&
-          (policy?.policy.approvedDestinations?.length ?? 0) === 0 &&
-          (policy?.policy.localServices?.length ?? 0) === 0) ||
-        (policy?.policy.network === "unrestricted" && policy?.policy.hostServices !== "blocked")
-      )
+      const network = harnessShellNetwork(policy);
+      if (egress === undefined || network === "none" || network === "unrestricted")
         return runScript(options, input, undefined);
       const started = await egress.startLaunch(
         {

@@ -319,27 +319,34 @@ function tokenHolding(tokens: ReadonlyArray<SourceToken>, at: number): SourceTok
 
 export interface ScriptedWorkflowCallSites {
   readonly agent: number;
+  readonly command: number;
   readonly ask: number;
   readonly wait: number;
   readonly start: number;
 }
 
-const CALL_SITE = /\b(agent|ask|wait|start)(?:\s*\.\s*try)?\s*\(/g;
+const CALL_SITE = /\b(agent|command|ask|wait|start)(?:\s*\.\s*try)?\s*\(/g;
 
 /**
- * The `agent`, `ask`, `wait` and `start` call sites in the code of a
+ * The `agent`, `command`, `ask`, `wait` and `start` call sites in the code of a
  * workflow's source, for the review sheet. They are counted from the lexer's
  * code runs, so a call named inside a comment, string or template text is not
  * a call site. The source digest already pins the count, so replay never
  * compares it.
  */
 export function countScriptedWorkflowCallSites(text: string): ScriptedWorkflowCallSites {
-  const counts = { agent: 0, ask: 0, wait: 0, start: 0 };
+  const counts = { agent: 0, command: 0, ask: 0, wait: 0, start: 0 };
   for (const token of lexScriptedWorkflowSource(text)) {
     if (token.kind !== "code") continue;
     for (const match of text.slice(token.start, token.end).matchAll(CALL_SITE)) {
       const name = match[1];
-      if (name === "agent" || name === "ask" || name === "wait" || name === "start") {
+      if (
+        name === "agent" ||
+        name === "command" ||
+        name === "ask" ||
+        name === "wait" ||
+        name === "start"
+      ) {
         counts[name] += 1;
       }
     }

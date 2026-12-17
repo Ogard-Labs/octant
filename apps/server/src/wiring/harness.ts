@@ -19,7 +19,11 @@ import { realpath, stat as statFromDisk } from "node:fs/promises";
 import { join } from "node:path";
 import { queueSteeringWhereDelivered, withSteerable } from "../harness/nativeHarnessSteerability";
 import { createHostShield, shieldRoutesApprovals } from "../shield/hostShield";
-import { chosenAutoReviewer, hostSandboxRefusal } from "@octant/domain/guardrail-policy";
+import {
+  chosenAutoReviewer,
+  hostSandboxRefusal,
+  defaultFullAccessSandboxFor,
+} from "@octant/domain/guardrail-policy";
 import { codeProjectAgentsMayMerge } from "@octant/domain/project-policy";
 import { readsSecretsThenEgress } from "@octant/domain/shield-judge-policy";
 import { createAutomaticModelAccountCheck } from "../automaticModels/automaticModelAccount";
@@ -43,6 +47,7 @@ import {
   AggregateId,
   type CodeThread,
   decodeCodeThreadId,
+  decodeProjectId,
   decodeNativeHarnessTurnId,
   decodeWorkThreadId,
   LOCAL_HOST_ID,
@@ -79,10 +84,20 @@ import { createNativeHarnessAuthority } from "../harness/nativeHarnessAuthority"
 import {
   createNativeHarnessComposition,
   type HarnessEgressScope,
+  type NativeHarnessCompositionOptions,
 } from "../harness/nativeHarnessComposition";
 import { createNativeHarnessSecondOpinionPort } from "../harness/nativeHarnessSecondOpinion";
 import { createBenchmarkCheckCommands } from "../benchmarks/benchmarkCheckCommand";
-import { createNativeHarnessShell } from "../harness/nativeHarnessShell";
+import {
+  createNativeHarnessShell,
+  type NativeHarnessShellOptions,
+} from "../harness/nativeHarnessShell";
+import {
+  resolveCodeCheckoutRoot,
+  resolveCodeCheckoutRootPathSync,
+} from "../code/codeCheckoutRootResolver";
+import { managedThreadFolder } from "../code/managedCodeThreadCreation";
+import { createScriptedWorkflowCommandPort } from "../scriptedWorkflows/scriptedWorkflowCommandPort";
 import {
   createWindowsFullAccessShellPort,
   windowsScriptFileName,
@@ -202,6 +217,8 @@ export type HarnessDependencies = Pick<ServerStart, "options" | "persistence"> &
   Pick<
     AgentRunsWiring,
     | "hostResourceBudget"
+    | "managedWorktreeReceipts"
+    | "managedWorktreeSetReceipts"
     | "nativeHarnessRouter"
     | "nativeHarnessRoutingStore"
     | "contributeChildTools"
@@ -245,8 +262,10 @@ export type HarnessDependencies = Pick<ServerStart, "options" | "persistence"> &
   Pick<
     FoundationsWiring,
     | "externalLinkedWorktrees"
+    | "codeRepository"
     | "hostDrain"
     | "resolveThreadStrict"
+    | "resolveProjectStrict"
     | "codeBoardEventStore"
     | "codeEvidence"
     | "isProjectPolicyTargetAllowed"
@@ -266,6 +285,7 @@ export function wireHarness(deps: HarnessDependencies) {
     threadSecrets,
     hubActScopeSlot,
     resolveThreadStrict,
+    resolveProjectStrict,
     safeNetworkStore,
     agentRunInteractions,
     cloudMachineServers,
@@ -703,33 +723,55 @@ export function wireHarness(deps: HarnessDependencies) {
     },
     () => safeNetworkStore.limitsOn(),
   );
+  // Both model tools and reviewed workflow commands take their credentials,
+  // server relays and process confinement from the same launch configuration.
+  const shellOptions = {
+    scriptDirectory: harnessScriptDirectory,
+    sshAgentSocket,
+    cloudCliEnvironment,
+    googleCliCredentials: googleCliCommands.prepare,
+  };
+  const fullAccessOptions = (projectId?: string): NativeHarnessShellOptions => ({
+    ...shellOptions,
+    process: harnessFullAccessProcessPort,
+    fullAccessServerAccess: async (cwd) => {
+      const id = projectId ?? resolveRuntimeProject(persistence, cwd, externalLinkedWorktrees);
+      const opened = await openRuntimeServerAccess(() => shieldServerStore.serversFor(id), {
+        mode: "full-access",
+        personAgentSocket: sshAgentSocket,
+        keys: serverSshKeys,
+      });
+      if (!opened) return undefined;
+      return {
+        binDirectory: opened.binDirectory,
+        relayPorts: [],
+        agentSocket: opened.agentSocket,
+        preservePersonAuthSock: true,
+        close: opened.close,
+      };
+    },
+  });
+  const proxiedOptions = (projectId: string): NativeHarnessShellOptions => ({
+    ...shellOptions,
+    process: harnessProcessPort,
+    // The confined shell reaches a registered server only through the
+    // host's relays and agent socket, never through a private key file.
+    serverAccess: (command, folder) =>
+      openServerSshAccessFor(command, folder, shieldServerStore.serversFor(projectId), {
+        personAgentSocket: sshAgentSocket,
+        keys: serverSshKeys,
+        ...(harnessEgressEndpoint?.kind === "unix-socket"
+          ? { relays: "unix-socket" as const }
+          : {}),
+      }),
+  });
   const harnessProxiedShell =
     harnessEgressEndpoint === undefined
       ? undefined
       : (scope: HarnessEgressScope) =>
           createNativeHarnessShell({
+            ...proxiedOptions(scope.projectId),
             sandboxPolicy: () => activeSandboxPolicy(scope.threadId),
-            process: harnessProcessPort,
-            scriptDirectory: harnessScriptDirectory,
-            sshAgentSocket,
-            cloudCliEnvironment,
-            googleCliCredentials: googleCliCommands.prepare,
-            // Below Full access a command reaches a registered server only
-            // through the host's relays and agent socket: ports Seatbelt
-            // opens on macOS, sockets the capsule's forwarder dials on Linux.
-            serverAccess: (command: string, folder: string) =>
-              openServerSshAccessFor(
-                command,
-                folder,
-                shieldServerStore.serversFor(scope.projectId),
-                {
-                  personAgentSocket: sshAgentSocket,
-                  keys: serverSshKeys,
-                  ...(harnessEgressEndpoint.kind === "unix-socket"
-                    ? { relays: "unix-socket" as const }
-                    : {}),
-                },
-              ),
             egress: {
               scope: {
                 threadId: decodeEgressAggregateId(scope.threadId),
@@ -1550,18 +1592,41 @@ export function wireHarness(deps: HarnessDependencies) {
     const instance = persistence.readProviderInstance(providerInstanceId);
     return instance !== undefined && isNativeHarnessDriverKind(instance.driverKind);
   };
-  const nativeHarnessComposition = createNativeHarnessComposition({
+  const commandAudit = (
+    projectId?: string,
+  ): Pick<
+    NativeHarnessCompositionOptions,
+    "forgeChanges" | "recordRemoteCommand" | "tagSecretEgress"
+  > => ({
     forgeChanges: {
-      projectForge,
-      branches: (threadId) => codeThreadBranches(persistence, threadId),
+      projectForge:
+        projectId === undefined
+          ? projectForge
+          : () => deps.projectForge(decodeProjectId(projectId)),
+      branches: (threadId) => {
+        if (
+          projectId === undefined ||
+          persistence.readCodeThread(decodeCodeThreadId(threadId)) !== undefined
+        )
+          return codeThreadBranches(persistence, threadId);
+        const project = persistence.readProject(decodeProjectId(projectId));
+        return {
+          agentsMayMerge: project?.type === "work" || codeProjectAgentsMayMerge(project),
+          otherThreadBranches: persistence
+            .readCodeThreads()
+            .filter(
+              (other) => String(other.projectId) === projectId && other.lifecycle === "active",
+            )
+            .map((other) => other.deliveryTarget.branchIntent),
+        };
+      },
       record: (input) => shieldServerStore.recordForgeChange({ ...input, via: "octant-harness" }),
     },
     recordRemoteCommand: (input) =>
       shieldServerStore.recordRemoteCommand({
         ...input,
-        projectId: threadProjectId(input.threadId),
+        projectId: projectId ?? threadProjectId(input.threadId),
       }),
-    protectedSecretPath: (path) => isProtectedSecretPath(path),
     tagSecretEgress: ({ threadId, readerThreadIds, command, workingDirectory }) =>
       readsSecretsThenEgress({
         command,
@@ -1573,6 +1638,91 @@ export function wireHarness(deps: HarnessDependencies) {
       })
         ? shieldServerStore.recordTag({ threadId, tag: "reads-secrets-then-egress", command })
         : "not-tagged",
+  });
+  const workflowCommands = createScriptedWorkflowCommandPort({
+    audit: commandAudit,
+    location: (input) => {
+      const project = persistence.readProject(decodeProjectId(input.projectId));
+      if (
+        !project ||
+        project.type === "chat" ||
+        project.lifecycle !== "active" ||
+        serverProjectStore.project(input.projectId) !== undefined
+      )
+        return;
+      const common = {
+        mode: project.type,
+        extraRoots: (project.extraFolders ?? []).map((folder) => folder.canonicalRoot),
+        servers: shieldServerStore.serversFor(input.projectId),
+      };
+      if (input.threadId === undefined) {
+        return {
+          ...common,
+          root: project.binding.canonicalRoot,
+          strict: resolveProjectStrict(input.projectId),
+          keepSandbox: defaultFullAccessSandboxFor({
+            project,
+            settings:
+              project.type === "code"
+                ? persistence.readCodeSettings()?.settings
+                : workThreadProjection.settings(),
+          }),
+        };
+      }
+      const thread = persistence.readCodeThread(decodeCodeThreadId(input.threadId));
+      if (
+        project.type !== "code" ||
+        !thread ||
+        thread.lifecycle !== "active" ||
+        String(thread.projectId) !== input.projectId
+      )
+        return;
+      const checkout = persistence.readCodeCheckout(thread.checkoutId);
+      if (checkout?.availability !== "available") return;
+      const root = resolveCodeCheckoutRootPathSync({
+        project,
+        thread,
+        checkout,
+        resolveManagedWorktreePathSync: managedThreadFolder,
+        loadExternalLinkedWorktreeSync: (id) => externalLinkedWorktrees.loadSync(id),
+      });
+      if (root === undefined) return;
+      return {
+        ...common,
+        root,
+        checkoutId: String(thread.checkoutId),
+        verifyCheckout: async (signal) => {
+          const verified = await resolveCodeCheckoutRoot({
+            thread,
+            checkout,
+            project,
+            loadManagedReceipt: (id) => deps.managedWorktreeReceipts.load(id),
+            loadManagedSetForThread: (id) => deps.managedWorktreeSetReceipts.loadSetForThread(id),
+            loadExternalLinkedWorktree: (id) => externalLinkedWorktrees.load(id),
+            observeRepository: (path, signal) => deps.codeRepository.observe(path, signal),
+            ...(signal === undefined ? {} : { signal }),
+          });
+          return verified?.rootPath === root;
+        },
+        strict: resolveThreadStrict(input.threadId),
+        keepSandbox: threadKeepsSandbox(input.threadId),
+      };
+    },
+    shell: (projectId, network) =>
+      network === "allow" ? fullAccessOptions(projectId) : proxiedOptions(projectId),
+    egress:
+      harnessEgressEndpoint === undefined
+        ? undefined
+        : {
+            rules: toolEgressRules,
+            places: (projectId) => safeNetworkStore.placesFor(projectId),
+            limitsOn: () => safeNetworkStore.limitsOn(),
+            endpoint: harnessEgressEndpoint,
+          },
+  });
+  const nativeHarnessComposition = createNativeHarnessComposition({
+    ...commandAudit(),
+    protectedSecretPath: (path) => isProtectedSecretPath(path),
     goals: goalService,
     skills: deps.effectiveSkills,
     questions: nativeHarnessQuestions,
@@ -1670,34 +1820,7 @@ export function wireHarness(deps: HarnessDependencies) {
               strict: resolveThreadStrict(threadId),
             }),
         }),
-    fullAccessShell:
-      windowsHarnessCommandShell ??
-      createNativeHarnessShell({
-        process: harnessFullAccessProcessPort,
-        scriptDirectory: harnessScriptDirectory,
-        sshAgentSocket,
-        cloudCliEnvironment,
-        googleCliCredentials: googleCliCommands.prepare,
-        fullAccessServerAccess: async (cwd) => {
-          const projectId = resolveRuntimeProject(persistence, cwd, externalLinkedWorktrees);
-          const opened = await openRuntimeServerAccess(
-            () => shieldServerStore.serversFor(projectId),
-            {
-              mode: "full-access",
-              personAgentSocket: sshAgentSocket,
-              keys: serverSshKeys,
-            },
-          );
-          if (opened === undefined) return undefined;
-          return {
-            binDirectory: opened.binDirectory,
-            relayPorts: [],
-            agentSocket: opened.agentSocket,
-            preservePersonAuthSock: true,
-            close: opened.close,
-          };
-        },
-      }),
+    fullAccessShell: windowsHarnessCommandShell ?? createNativeHarnessShell(fullAccessOptions()),
     ...(harnessProxiedShell === undefined
       ? {}
       : {
@@ -1779,6 +1902,7 @@ export function wireHarness(deps: HarnessDependencies) {
     uuid: randomUUID,
   });
   return {
+    workflowCommands,
     readHarnessProcessReceipts: async () =>
       (
         await readOwnedProcessReceipts({

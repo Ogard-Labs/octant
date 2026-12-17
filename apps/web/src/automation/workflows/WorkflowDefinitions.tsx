@@ -102,7 +102,14 @@ export function WorkflowDefinitions(props: WorkflowDefinitionsProps) {
                 <span>{status.words}</span>
               </span>
               <span className="workflow-definitions__actions">
-                {item.state === "needs-review" || item.state === "changed-since-review" ? (
+                {item.state === "enabled" ? (
+                  <OctantButton onClick={() => props.onStart(item.name)} size="sm" type="button">
+                    Start
+                  </OctantButton>
+                ) : null}
+                {item.state === "needs-review" ||
+                item.state === "changed-since-review" ||
+                item.state === "enabled" ? (
                   <OctantButton
                     onClick={() => props.onReview(item.name)}
                     size="sm"
@@ -110,11 +117,6 @@ export function WorkflowDefinitions(props: WorkflowDefinitionsProps) {
                     variant="outline"
                   >
                     Review
-                  </OctantButton>
-                ) : null}
-                {item.state === "enabled" ? (
-                  <OctantButton onClick={() => props.onStart(item.name)} size="sm" type="button">
-                    Start
                   </OctantButton>
                 ) : null}
                 {item.enabled?.active === true ? (

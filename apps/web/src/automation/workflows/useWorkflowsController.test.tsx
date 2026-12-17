@@ -804,6 +804,23 @@ describe("useWorkflowsController", () => {
     expect(after.some((input) => input.cursor === "any-cursor")).toBe(false);
   });
 
+  it("a late read of a running command cannot replace its final result", async () => {
+    const earlier = deferred<{ status: "found"; step: object }>();
+    const step = vi
+      .fn<ScriptedWorkflowClient["step"]>()
+      .mockReturnValueOnce(earlier.promise)
+      .mockResolvedValueOnce({ status: "found", step: { outcome: "done" } });
+    const client = fakeClient({ step });
+    const { result } = renderHook(() => useWorkflowsController({ client, projectId: PROJECT }));
+    act(() => result.current.selectRun(workflowRunFixture("running").run.runId));
+    await waitFor(() => expect(result.current.run?.status).toBe("ready"));
+    act(() => result.current.expandStep(1));
+    act(() => result.current.expandStep(1));
+    await waitFor(() => expect(result.current.steps.get(1)?.status).toBe("found"));
+    await act(async () => earlier.resolve({ status: "found", step: {} }));
+    expect(result.current.steps.get(1)).toEqual({ status: "found", step: { outcome: "done" } });
+  });
+
   it("never shows one run's step details under another run", async () => {
     const stepA = deferred<unknown>();
     const step = vi.fn((input: { runId: string; seq: number }) =>

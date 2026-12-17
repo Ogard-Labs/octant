@@ -241,6 +241,26 @@ mechanisms are:
     non-Codex CLIs below Full access is dropped (maintainer decision,
     2026-12-11; [Windows confinement](windows-confinement.md#windows-below-full-access)).
 
+  - **Reviewed workflow commands.** The person chooses Auto or Full access
+    for each workflow when enabling it. This sets the ceiling for the
+    [reviewed commands](workflows.md#reviewing-commands) independently of
+    interactive defaults. Auto can run unattended until the run takes in
+    outside content. From then on, even with Strict off, each command waits
+    for the host's person to choose **Run** or **Skip** in Needs you. This
+    protects the [hard line](../architecture.md#hard-lines) against outside
+    content directing shell execution. An automated reviewer, an agent and
+    a script's own question cannot supply the answer. Full access adds no
+    command prompt. Scripted questions still wait for their own answers.
+
+    The host journals the answer without an expiry. Run authorizes only the
+    displayed launch, bound to the reviewed entry, operation, canonical
+    folder and checkout, environment, timeout, effective policy and permitted
+    destinations. The launch claim spends that approval once. A change before
+    spawn invalidates it. Skip declines the step. Cancellation before spawn
+    prevents the launch, and cancellation afterward stops its process group.
+    A restart without proof of refusal or a recorded end requires the person
+    to choose **Run again** before another attempt can begin.
+
   - **Unattended work.** At every level a wait is the safe state, so an ask
     never turns into a refusal by timing out: an unanswered approval or
     question waits in Needs you until a person answers it. A time, count, or
