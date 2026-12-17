@@ -43,7 +43,7 @@
   display: flex;
   min-width: 0;
   flex-direction: column;
-  padding-block: 9px;
+  padding-block: var(--oct-space-2);
   padding-inline: var(--oct-nav-inset);
   border-radius: var(--oct-radius-sm);
   color: var(--oct-muted);
@@ -145,8 +145,8 @@ html[data-octant-density="compact"] :is(.sidebar-search-result, .sidebar-search-
   display: flex;
   min-width: 0;
   align-items: center;
-  gap: 6px;
-  margin-bottom: 3px;
+  gap: var(--oct-space-1);
+  margin-bottom: var(--oct-space-1);
   color: var(--oct-meta);
   line-height: var(--oct-line-meta);
 }
