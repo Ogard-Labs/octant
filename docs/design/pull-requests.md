@@ -1733,9 +1733,13 @@ CI or reviewers should be woken, not left polling; maintainer request,
 - **GitLab CI logs and job retries.** These operations use the same thread
   tool and permissions as GitHub CI. No new person-facing CI route is exposed.
   `ci-logs` returns redacted tails of failed jobs on the current head, within
-  the requested line count and 32 KiB total. The host redacts before exposing
-  trace bytes to the adapter and again before returning them. Reading logs
-  marks the thread as having read outside content.
+  the requested line count and 32 KiB total. Octant requests the last bytes
+  using the job's reported trace size. If GitLab sends the whole trace, the
+  host streams it once and retains only the tail. A missing size or a response
+  larger than the reported size makes that log unavailable. The host drops a
+  potentially incomplete first line and redacts before exposing trace bytes to
+  the adapter and again before returning them. Reading logs marks the thread
+  as having read outside content.
   `ci-rerun` plans only failed jobs by ID, optionally by exact name. Under
   Strict below Full access the confirmation names the request, head and jobs.
   The host rechecks the Project and link after confirmation and verifies

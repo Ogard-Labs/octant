@@ -12,7 +12,6 @@ import type {
   ForgePullRequestSwitchPort,
 } from "../code/forgePullRequestPorts";
 import { MAX_PULL_REQUEST_CI_RERUNS } from "../code/pullRequestCiPort";
-import { readBoundedResponseBody } from "../extensions/boundedResponseBody";
 import { redactHostSecrets } from "../process/secretRedaction";
 
 export type CiPlan = Extract<ForgeCiRerunPlan, { status: "planned" }>;
@@ -21,6 +20,7 @@ export type CiPlanInput = Parameters<ForgePullRequestSwitchPort["planCiRerun"]>[
 
 export const MAX_TRACE_BYTES = 32 * 1024;
 const MAX_TRACES = 5;
+const JOB_READ = /^\/jobs\/([1-9]\d*)(?:\/trace\?byte_offset=(\d+)&byte_limit=([1-9]\d*))?$/u;
 const unavailable = { status: "unavailable" } as const;
 
 function object(value: unknown): value is Readonly<Record<string, unknown>> {
@@ -36,6 +36,35 @@ function safeName(name: string): string {
     0,
     512,
   );
+}
+
+/** Some GitLab hosts ignore the requested range and send the full artifact. */
+async function readTraceTail(response: Response, size: number, limit: number): Promise<Uint8Array> {
+  const reader = response.body?.getReader();
+  if (!reader) return new Uint8Array();
+  const tail = new Uint8Array(limit);
+  let total = 0;
+  let next = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.length;
+      if (total > size) {
+        await reader.cancel().catch(() => undefined);
+        return new Uint8Array();
+      }
+      const chunk = value.subarray(-limit);
+      const split = limit - next;
+      tail.set(chunk.subarray(0, split), next);
+      tail.set(chunk.subarray(split));
+      next = (next + chunk.length) % limit;
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  if (total <= limit) return tail.subarray(0, total);
+  return Buffer.concat([tail.subarray(next), tail.subarray(0, next)]);
 }
 
 interface Job {
@@ -154,9 +183,7 @@ export class GitlabCiGate {
     )
       return true;
     if (!this.#traceLimit) return false;
-    const match = /^\/jobs\/([1-9]\d*)(?:\/trace\?byte_offset=(\d+)&byte_limit=([1-9]\d*))?$/u.exec(
-      path,
-    );
+    const match = JOB_READ.exec(path);
     if (
       !match ||
       !this.#current.complete ||
@@ -175,19 +202,19 @@ export class GitlabCiGate {
   }
 
   async read(path: string, response: Response): Promise<Response> {
-    if (path.includes("/trace?")) {
-      const bytes = await readBoundedResponseBody(
-        response,
-        this.#traceLimit,
-        "GitLab trace exceeded its limit",
-      );
+    const job = JOB_READ.exec(path);
+    if (job?.[2] !== undefined) {
+      const size = this.#sizes.get(Number(job[1]));
+      if (response.status !== 200 || size === undefined) {
+        await response.body?.cancel().catch(() => undefined);
+        return new Response(null, { status: response.status });
+      }
+      const bytes = await readTraceTail(response, size, Math.min(size, this.#traceLimit));
       // A nonzero offset may split a credential. Drop the partial line before
       // the plugin can read the tail, even when it is the only line returned.
-      const start = path.includes("?byte_offset=0&") ? 0 : bytes.indexOf(10) + 1 || bytes.length;
+      const start = Number(job[2]) === 0 ? 0 : bytes.indexOf(10) + 1 || bytes.length;
       const text = stripVTControlCharacters(new TextDecoder().decode(bytes.subarray(start)));
-      return new Response(response.status === 200 ? redactHostSecrets(text) : null, {
-        status: response.status,
-      });
+      return new Response(redactHostSecrets(text));
     }
     const body: unknown =
       response.status === 200

@@ -42,7 +42,7 @@ function gitlab(overrides: Partial<ForgeAdapter> = {}) {
     pipeline,
     jobs: [build, lint],
     previous: [] as Array<typeof build>,
-    trace: "failure",
+    trace: "failure" as string | Response,
     size: 7 as number | undefined,
     failure: 0,
     page: 100,
@@ -99,7 +99,7 @@ function gitlab(overrides: Partial<ForgeAdapter> = {}) {
         return Response.json({ ...item, artifacts: [{ file_type: "trace", size: state.size }] });
       if (path === `/jobs/${item.id}/trace`) {
         traces.push(path + url.search);
-        return new Response(state.trace);
+        return state.trace instanceof Response ? state.trace : new Response(state.trace);
       }
     }
     return new Response(null, { status: 404 });
@@ -242,7 +242,70 @@ describe("GitLab CI through the private forge router", () => {
     expect(traces).toEqual([]);
   });
 
-  it("withholds an oversized response even when the forge ignores its byte limit", async () => {
+  it("keeps the redacted failure tail when GitLab sends the entire trace in chunks", async () => {
+    const { ci, state, traces } = gitlab();
+    const chunks = [
+      "old output\n" + "x".repeat(50000),
+      "y".repeat(26000) + "\nfailed " + token.slice(0, 8),
+      token.slice(8) + "\nexit 1\n",
+    ];
+    state.size = Buffer.byteLength(chunks.join(""));
+    state.trace = new Response(
+      new ReadableStream({
+        start(controller) {
+          for (const chunk of chunks) controller.enqueue(Buffer.from(chunk));
+          controller.close();
+        },
+      }),
+      { headers: { "content-length": String(state.size) } },
+    );
+    const result = await ci.readCiLogs?.(target, { ...logs, check: "lint", tailLines: 10 }, signal);
+    expect(result).toMatchObject({
+      status: "read",
+      logs: [
+        {
+          status: "log",
+          check: "lint",
+          log: expect.stringMatching(/^failed .+\nexit 1$/u),
+          truncated: true,
+        },
+      ],
+    });
+    expect(JSON.stringify(result)).not.toContain(token);
+    expect(traces).toEqual([
+      `/jobs/33/trace?byte_offset=${state.size - logs.maxBytes}&byte_limit=32768`,
+    ]);
+  });
+
+  it.each([64, 40000])(
+    "cancels a trace exceeding the job's reported %i bytes without exposing partial output",
+    async (size) => {
+      const { ci, state } = gitlab();
+      state.size = size;
+      const cancel = vi.fn();
+      state.trace = new Response(
+        new ReadableStream(
+          {
+            start(controller) {
+              controller.enqueue(Buffer.from("x".repeat(size) + "\npartial failure"));
+            },
+            pull(controller) {
+              controller.close();
+            },
+            cancel,
+          },
+          { highWaterMark: 0 },
+        ),
+      );
+      expect(await ci.readCiLogs?.(target, { ...logs, check: "lint" }, signal)).toMatchObject({
+        status: "read",
+        logs: [{ status: "no-log", reason: "unavailable" }],
+      });
+      expect(cancel).toHaveBeenCalledOnce();
+    },
+  );
+
+  it("withholds a partial first line even when it fills the entire returned tail", async () => {
     const { ci, state, traces } = gitlab();
     state.size = 90000;
     state.trace = "x".repeat(state.size);
