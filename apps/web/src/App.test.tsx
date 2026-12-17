@@ -260,12 +260,15 @@ vi.mock("./automation/automationCenterGate", () => ({
 // first Settings query. Loading the chunk once here keeps that cost out of
 // every test's assertions; the lazy boundary still renders through Suspense.
 // Search threads is a lazy chunk too, so its first click needs the same head start.
+// So is a Work thread's workspace: run on its own, the test that opens a created
+// Work thread failed waiting 1 s for its prompt while the chunk loaded.
 beforeAll(async () => {
   await Promise.all([
     import("./app/ReaderPagesContainer"),
     import("./app/SettingsContainer"),
     import("./shell/SettingsView"),
     import("./shell/ThreadSearchOverlay"),
+    import("./work/WorkThreadWorkspace"),
   ]);
 });
 
