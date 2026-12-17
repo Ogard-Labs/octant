@@ -644,7 +644,7 @@ export class CodeProjectPullRequestSwitchService
     // A paired phone or web client may turn the forge's auto-merge on, but only
     // with the person's confirmation of the head they saw; the forge itself
     // still waits for the required checks and reviews. Turning it off needs
-    // no confirmation. Auto-fix stays with the local window.
+    // no confirmation.
     if (caller === "remote-device" && command.kind === "enable" && command.confirmed !== true) {
       return { status: "refused", reason: "not-authorized" };
     }

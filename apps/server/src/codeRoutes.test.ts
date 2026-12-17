@@ -4685,6 +4685,82 @@ describe("Code project pull-request detail routes", () => {
       return sent;
     };
 
+    it("checks a hub client's unlock against the GitLab request without giving it the host person's authority", async () => {
+      const mergeProjectPullRequest = vi.fn(
+        () => ({ status: "refused", reason: "not-authorized" }) as const,
+      );
+      const pairedMergeUnlock = unlockPort(true, missing);
+      const route = routeFixture({ mergeProjectPullRequest, pairedMergeUnlock });
+      const path = "/api/code/project-pull-requests/merge";
+      const body = { ...mergeBody, forge: "gitlab", repositoryOwner: "group/sub" };
+      const ask = () => remoteDeviceRequest(path, body, { admittedBy: "hub-roster" });
+      expect(await (await route(ask()))?.json()).toEqual(missing);
+      expect(mergeProjectPullRequest).not.toHaveBeenCalled();
+      pairedMergeUnlock.verify.mockReturnValue({
+        status: "unlocked",
+        ownerMemberId: missing.hostMemberId,
+      });
+      const unlocked = ask();
+      unlocked.headers.set("x-octant-owner-unlock", "cHJvb2Y");
+      expect(await (await route(unlocked))?.json()).toEqual({
+        status: "refused",
+        reason: "not-authorized",
+      });
+      expect(pairedMergeUnlock.verify).toHaveBeenLastCalledWith({
+        path,
+        body: JSON.stringify(body),
+        proof: "cHJvb2Y",
+      });
+      expect(mergeProjectPullRequest).toHaveBeenCalledWith(
+        expect.any(String),
+        body,
+        expect.any(AbortSignal),
+        "remote-device",
+        expect.objectContaining({ kind: "remote-device" }),
+      );
+    });
+
+    it("refuses a grant's GitLab merge and switches even if it carries a host pairing claim", async () => {
+      const mergeProjectPullRequest = vi.fn();
+      const mergeProjectPullRequestStack = vi.fn();
+      const setProjectPullRequestMergeWhenReady = vi.fn();
+      const setProjectPullRequestAutoFix = vi.fn();
+      const route = routeFixture({
+        mergeProjectPullRequest,
+        mergeProjectPullRequestStack,
+        setProjectPullRequestMergeWhenReady,
+        setProjectPullRequestAutoFix,
+      });
+      const target = { ...detailQuery, forge: "gitlab", repositoryOwner: "group/sub" };
+      const { number, ...repository } = target;
+      for (const [path, body] of [
+        ["merge", { ...mergeBody, ...target }],
+        [
+          "merge-stack",
+          {
+            ...repository,
+            method: "squash",
+            confirmed: true,
+            items: [{ number, headSha: mergeHeadSha }],
+          },
+        ],
+        ["merge-when-ready", { kind: "enable", target, headSha: mergeHeadSha, confirmed: true }],
+        ["auto-fix", { kind: "disable", target }],
+      ] as const) {
+        const response = await route(
+          remoteDeviceRequest("/api/code/project-pull-requests/" + path, body, {
+            admittedBy: "host-person",
+            origin: AGENT_ACCESS_ORIGIN,
+          }),
+        );
+        expect(response?.status, path).toBe(403);
+      }
+      expect(mergeProjectPullRequest).not.toHaveBeenCalled();
+      expect(mergeProjectPullRequestStack).not.toHaveBeenCalled();
+      expect(setProjectPullRequestMergeWhenReady).not.toHaveBeenCalled();
+      expect(setProjectPullRequestAutoFix).not.toHaveBeenCalled();
+    });
+
     it("refuses a paired client's merge without an unlock when the host asks for one, and merges nothing", async () => {
       const mergeProjectPullRequest = vi.fn();
       const pairedMergeUnlock = unlockPort(true, missing);

@@ -951,6 +951,25 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
       );
     }
 
+    // A grant cannot supply the person's confirmation or vouch for waking a
+    // linked thread, even if a pairing claim accompanies it.
+    if (
+      agentGrantSession &&
+      (route.kind === "project-pull-requests-merge" ||
+        route.kind === "project-pull-requests-merge-stack" ||
+        route.kind === "project-pull-requests-merge-when-ready" ||
+        route.kind === "project-pull-requests-auto-fix")
+    ) {
+      return failureResponse(
+        {
+          category: "unauthorized",
+          message: "An agent grant cannot merge or change pull-request switches.",
+        },
+        403,
+        origin,
+      );
+    }
+
     const pullRequestSession = personPairedDeviceBinding && {
       ...personPairedDeviceBinding,
       ...(sessionNow && { sessionNow }),
@@ -2766,11 +2785,9 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
         case "project-pull-requests-auto-fix": {
           requireMethodAndEmptyQuery(request, url, "POST");
           requireJsonContentType(request);
-          // The click in a local window is the approval for both switches, as
-          // for a merge. A paired device may turn Merge when ready on, with its
-          // confirmation of the head (the service enforces it), but Auto-fix
-          // wakes a thread and stays with the local window; it is refused
-          // before anything decodes.
+          // Auto-fix can wake a thread. Only the person at a local window or
+          // on their Full pairing may enable it. Merge when ready goes through
+          // the merge checks for its caller and forge.
           if (
             operationInitiator !== "user" &&
             route.kind !== "project-pull-requests-merge-when-ready"
