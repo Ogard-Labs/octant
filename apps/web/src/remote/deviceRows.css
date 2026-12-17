@@ -83,12 +83,15 @@ html[data-octant-increased-contrast="true"] .device-rows {
   gap: var(--oct-space-2);
 }
 
-/* Keep the whole permission visible, including at a larger interface size. */
+/* Give permission names a consistent line even when neighbouring rows have
+   shorter labels. Actions directly below stay aligned across devices. */
+.device-row__controls:has(.device-row__level) {
+  width: min(100%, 21rem);
+}
+
 .device-row__controls .device-row__level {
   flex: none;
-  width: max-content;
-  min-width: min(14em, 100%);
-  max-width: 100%;
+  width: 100%;
   height: auto;
   min-height: round(2rem, 2px);
 }
@@ -106,8 +109,7 @@ html[data-octant-increased-contrast="true"] .device-rows {
 }
 
 @container (max-width: 32rem) {
-  .device-row__controls:has(.device-row__level),
-  .device-row__controls .device-row__level {
+  .device-row__controls:has(.device-row__level) {
     width: 100%;
   }
 }

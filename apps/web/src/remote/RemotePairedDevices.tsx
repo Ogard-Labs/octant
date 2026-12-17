@@ -317,7 +317,7 @@ export function RemotePairedDevices(props: RemotePairedDevicesProps) {
             onClick={() => setConfirmingRevokeAll(true)}
             size="sm"
             type="button"
-            variant="ghost"
+            variant="destructive"
           >
             Revoke all devices
           </OctantButton>

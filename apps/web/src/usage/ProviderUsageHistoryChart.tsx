@@ -42,7 +42,7 @@ export function ProviderUsageHistoryChart(props: {
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
-  const plotEnd = Math.max(PLOT_START + 1, width - 12);
+  const plotEnd = Math.max(PLOT_START + 1, width - 36);
   const rows = props.data?.days ?? [];
   const days = props.data === undefined ? [] : calendarDays(props.data);
   const reported = new Set(rows.map((row) => row.day));
@@ -222,7 +222,7 @@ export function ProviderUsageHistoryChart(props: {
               ))}
             </g>
             {days.length === 0 ? null : (
-              <text x={x(0)} y={232} textAnchor={band > 64 ? "middle" : "start"}>
+              <text x={x(0)} y={232} textAnchor="middle">
                 {formatDay(days[0] ?? "")}
               </text>
             )}
@@ -232,7 +232,7 @@ export function ProviderUsageHistoryChart(props: {
               </text>
             )}
             {days.length < 2 ? null : (
-              <text x={x(days.length - 1)} y={232} textAnchor={band > 64 ? "middle" : "end"}>
+              <text x={x(days.length - 1)} y={232} textAnchor="middle">
                 {formatDay(days[days.length - 1] ?? "")}
               </text>
             )}

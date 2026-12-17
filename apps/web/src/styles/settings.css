@@ -2036,7 +2036,7 @@ textarea.settings-view__text-input {
   color: var(--oct-accent-fg);
 }
 
-@container (max-width: 680px) {
+@container (width <= max(680px, 48em)) {
   .settings-appearance-preview__body {
     grid-template-columns: minmax(0, 1fr) minmax(184px, 35%);
   }
@@ -2052,7 +2052,7 @@ textarea.settings-view__text-input {
   }
 }
 
-@container (max-width: 460px) {
+@container (width <= max(460px, 33em)) {
   .settings-appearance-preview__body {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -2073,7 +2073,7 @@ textarea.settings-view__text-input {
 
 /* Stack the full sample only on request. The saved scheme stays within reach
    on a short window even when the Settings rail is still open. */
-@container (max-width: 680px) {
+@container (width <= max(680px, 48em)) {
   .settings-appearance-preview__expand {
     display: inline-flex;
   }

@@ -32,7 +32,7 @@ export function PairingRequestRow(props: {
   return (
     <DeviceRow
       name={request.deviceLabel}
-      detail={`Host · ${request.origin}`}
+      detail={request.origin}
       identifier={
         <>
           Comparison code
