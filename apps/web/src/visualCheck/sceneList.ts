@@ -94,6 +94,14 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   // scene opens its picker itself, so neither names a control to click.
   { id: "thread-model-picker-three" },
   { id: "thread-model-picker-seven" },
+  // The picker over three Claude accounts' plan readings and Codex, which
+  // reports none: a ring of each standing round a logo, the account's bar
+  // under it, and the tooltip of the account near its limit.
+  {
+    id: "thread-model-picker-usage",
+    waitFor: ".rail-usage-ring[data-fit='logo']",
+    hover: ".composer-model-picker__rail-item[aria-label^='Claude Team']",
+  },
   // New thread's list of Projects over the window, and a draft with its one
   // tool, Environment, open.
   { id: "new-thread-projects" },

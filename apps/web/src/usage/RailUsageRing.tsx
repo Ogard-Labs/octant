@@ -16,9 +16,14 @@ const RING_LENGTH = 2 * Math.PI * RING_RADIUS;
  * not one per window or per account: five round things at the foot read as a
  * row of states, and the account menu and the card name every window. The arc
  * takes the provider's hue, so the ring says whose plan it is as well as how
- * much is left (maintainer request, 2026-12-09).
+ * much is left (maintainer request, 2026-12-09). The model menu's rail draws
+ * the same ring round each account's logo (`fit="logo"`), so what each account
+ * has left shows before a model is chosen from it.
  */
-export function RailUsageRing(props: { readonly line: AccountUsageLine }) {
+export function RailUsageRing(props: {
+  readonly line: AccountUsageLine;
+  readonly fit?: "logo" | undefined;
+}) {
   const { lowest } = props.line;
   const driverKind = props.line.instance.driverKind;
   // A provider with no hue of its own sets nothing, so its arc keeps the
@@ -28,7 +33,12 @@ export function RailUsageRing(props: { readonly line: AccountUsageLine }) {
     : undefined;
   return (
     <span aria-hidden="true" className="rail-usage-ring__frame" style={hue}>
-      <svg className="rail-usage-ring" data-level={lowest.level} viewBox="0 0 32 32">
+      <svg
+        className="rail-usage-ring"
+        data-fit={props.fit}
+        data-level={lowest.level}
+        viewBox="0 0 32 32"
+      >
         <circle className="rail-usage-ring__track" cx="16" cy="16" r={RING_RADIUS} />
         {/* A provider can call a window exhausted with a few percent unused,
             and that sliver would read as plan still left. */}
