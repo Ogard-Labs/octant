@@ -3,6 +3,7 @@
 
 .pr-preview-card {
   display: grid;
+  width: min(280px, calc(100vw - 52px));
   grid-template-columns: minmax(0, 1fr);
   gap: var(--oct-space-2);
   overflow-wrap: anywhere;
@@ -41,5 +42,13 @@
 }
 
 .pr-preview-card__meta {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--oct-space-1) var(--oct-space-3);
   margin: 0;
+}
+
+.pr-preview-card__meta dd {
+  margin: 0;
+  font-weight: var(--oct-weight-medium);
 }

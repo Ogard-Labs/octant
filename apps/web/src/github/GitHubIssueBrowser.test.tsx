@@ -301,11 +301,19 @@ describe("GitHubIssueBrowser", () => {
     render(<GitHubIssueBrowser client={client} />);
     fireEvent.click(await screen.findByText("Issue 1"));
     const article = await screen.findByRole("article");
+    const age = screen.getByText(/^Updated /, { selector: "time" });
     offline = true;
     fireEvent.click(screen.getByRole("button", { name: "Refresh issues" }));
+    expect(age).toBeVisible();
+    expect(screen.getByRole("img", { name: "Refreshing issues" })).toBeVisible();
+    expect(article).toBeVisible();
     expect(await screen.findByText(/Offline/)).toBeVisible();
     expect(screen.getByText("Login timeout")).toBeVisible();
     expect(article).toHaveTextContent("Results may be stale");
+    offline = false;
+    fireEvent.click(within(article).getByRole("button", { name: "Retry" }));
+    await waitFor(() => expect(article).not.toHaveTextContent("Results may be stale"));
+    expect(article).toHaveTextContent("Body of issue 1.");
   });
 
   it("opens on every recent repository, attributes each row, and sorts across them", async () => {
@@ -676,7 +684,7 @@ describe("GitHubIssueBrowser", () => {
     const issuesCalls = () =>
       readCatalogue.mock.calls.filter(([request]) => request.kind === "issues").length;
     expect(issuesCalls()).toBe(1);
-    await user.click(screen.getByRole("button", { name: "Refresh issues" }));
+    await user.click(screen.getByRole("button", { name: "Retry" }));
     await waitFor(() => expect(issuesCalls()).toBe(2));
   });
 

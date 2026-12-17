@@ -57,6 +57,7 @@ import { OctantBadge } from "../ui/base/OctantBadge";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { OctantInput } from "../ui/base/OctantInput";
+import { OctantSpinner } from "../ui/base/OctantSpinner";
 import { OctantPopover } from "../ui/base/OctantPopover";
 import { describeGithubRemediation } from "./githubRemediation";
 import {
@@ -841,11 +842,12 @@ function IssueReader(props: GitHubIssueBrowserProps) {
         {listReady ? (
           <>
             {staleReason === undefined ? null : (
-              <div className="github-issue-browser__stale" role="status">
-                <span className="github-issue-browser__note">
-                  Results may be stale — {staleReason}
-                </span>
-              </div>
+              <UnavailableNotice
+                message={`Results may be stale — ${staleReason}`}
+                onRetry={reload}
+                busy={busy || detailBusy}
+                role="status"
+              />
             )}
             {scope === "all" && across.kind === "ready" ? (
               <AcrossNotes result={across.result} onRetry={reload} />
@@ -930,7 +932,7 @@ function IssueReader(props: GitHubIssueBrowserProps) {
           <h1 className="pr-page__list-title oct-page-title">Issues</h1>
           {chooser}
           <span className="oct-meta github-issue-browser__freshness" role="status">
-            {busy ? "Checking…" : updatedAt !== undefined ? <IssueAge at={updatedAt} /> : null}
+            {updatedAt !== undefined ? <IssueAge at={updatedAt} /> : busy ? "Checking…" : null}
           </span>
           {browsing ? (
             <OctantTooltip label="Refresh issues">
@@ -942,7 +944,11 @@ function IssueReader(props: GitHubIssueBrowserProps) {
                 type="button"
                 variant="ghost"
               >
-                <RefreshCw aria-hidden="true" size={16} />
+                {busy || detailBusy ? (
+                  <OctantSpinner label="Refreshing issues" />
+                ) : (
+                  <RefreshCw aria-hidden="true" size={16} />
+                )}
               </OctantButton>
             </OctantTooltip>
           ) : null}
@@ -999,6 +1005,7 @@ function IssueReader(props: GitHubIssueBrowserProps) {
         <div className="pr-page__detail">
           <IssueDetailPane
             readingPane={readingPane}
+            busy={detailBusy}
             detail={detail}
             onRetry={() => setDetailEpoch((epoch) => epoch + 1)}
             {...(props.onStartThread === undefined ? {} : { onStartThread: props.onStartThread })}
@@ -1116,6 +1123,7 @@ function issueCountCopy(count: number): string {
 }
 
 function IssueDetailPane(props: {
+  readonly busy: boolean;
   readonly readingPane: React.RefObject<HTMLDivElement | null>;
   readonly detail: IssueDetailState;
   readonly selected?: SelectedIssue;
@@ -1152,22 +1160,20 @@ function IssueDetailPane(props: {
       data-layout="issues"
     >
       {freshness.status === "stale" ? (
-        <p className="github-issue-browser__note pr-detail__notice" role="status">
-          Results may be stale —{" "}
-          {STALE_REASON_LABELS[freshness.staleReason ?? ""] ??
-            "the catalogue could not be refreshed."}
-        </p>
+        <UnavailableNotice
+          message={`Results may be stale — ${STALE_REASON_LABELS[freshness.staleReason ?? ""] ?? "the catalogue could not be refreshed."}`}
+          onRetry={props.onRetry}
+          busy={props.busy}
+          role="status"
+        />
       ) : null}
       <div className="pr-detail__body" data-tab="summary" ref={props.readingPane}>
         <header className="pr-detail__head">
           <div className="pr-detail__kicker">
-            <OctantBadge
-              data-forge-state={forgeState}
-              variant={tone === "open" ? "success" : "secondary"}
-            >
-              <Icon aria-hidden="true" data-forge-state={forgeState} size={16} />
+            <span className="pr-state-pill" data-forge-state={forgeState}>
+              <Icon aria-hidden="true" size={16} />
               {label}
-            </OctantBadge>
+            </span>
             <span className="oct-meta">
               {`${selected.owner}/${selected.name} · `}
               <span data-forge-state={forgeState}>#{issue.number}</span>
@@ -1275,6 +1281,7 @@ function IssueDetailPane(props: {
 }
 
 function UnavailableNotice(props: {
+  readonly busy?: boolean;
   readonly message: string;
   readonly onRetry: () => void;
   readonly role: "alert" | "status";
@@ -1282,7 +1289,13 @@ function UnavailableNotice(props: {
   return (
     <OctantAlert
       action={
-        <OctantButton onClick={props.onRetry} size="sm" type="button" variant="secondary">
+        <OctantButton
+          disabled={props.busy}
+          onClick={props.onRetry}
+          size="sm"
+          type="button"
+          variant="secondary"
+        >
           Retry
         </OctantButton>
       }

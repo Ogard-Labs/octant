@@ -117,6 +117,7 @@ type DiffVirtualRow =
       readonly hunkIndex: number;
       readonly lineIndex: number;
       readonly line: DiffHunk["lines"][number];
+      readonly pairedText: string | undefined;
       readonly estimate: number;
     }
   | {
@@ -440,6 +441,70 @@ export function UnifiedDiffList(props: UnifiedDiffListProps) {
   );
 }
 
+// Git groups removals before additions. Pair only within that run, before
+// virtualization can cut a replacement across the visible range.
+function replacementLines(lines: DiffHunk["lines"]) {
+  const pairs = new Map<number, string>();
+  let index = 0;
+  while (index < lines.length) {
+    if (lines[index]?.kind !== "removed") {
+      index++;
+      continue;
+    }
+    let old = index;
+    while (lines[index]?.kind === "removed") index++;
+    const firstAdded = index;
+    while (old < firstAdded && lines[index]?.kind === "added") {
+      const before = lines[old];
+      const after = lines[index];
+      if (before && after) {
+        pairs.set(old, after.text);
+        pairs.set(index, before.text);
+      }
+      old++;
+      index++;
+    }
+  }
+  return pairs;
+}
+
+// Compare whole identifiers, keeping punctuation and whitespace verbatim.
+// Only tokenize painted pairs. No edit matrix for long generated lines.
+function highlightReplacement(text: string, pairedText: string | undefined): ReactNode {
+  if (pairedText === undefined || pairedText === text) return text;
+  const tokens = /[\p{ID_Continue}$]+|\s+|./gu;
+  const here = text.match(tokens) ?? [];
+  const there = pairedText.match(tokens) ?? [];
+  if (here.length === there.length) {
+    const parts: ReactNode[] = [];
+    let cursor = 0;
+    while (cursor < here.length) {
+      const start = cursor;
+      const same = here[start] === there[start];
+      while (cursor < here.length && (here[cursor] === there[cursor]) === same) cursor++;
+      const part = here.slice(start, cursor).join("");
+      parts.push(same || part === text ? part : <mark key={start}>{part}</mark>);
+    }
+    return parts;
+  }
+  let start = 0;
+  while (start < here.length && here[start] === there[start]) start++;
+  let end = here.length;
+  let otherEnd = there.length;
+  while (end > start && otherEnd > start && here[end - 1] === there[otherEnd - 1]) {
+    end--;
+    otherEnd--;
+  }
+  if (start === end || (start === 0 && end === here.length)) return text;
+  return (
+    <>
+      {here.slice(0, start).join("")}
+      <mark>{here.slice(start, end).join("")}</mark>
+      {here.slice(end).join("")}
+    </>
+  );
+}
+
 function buildDiffVirtualModel(files: ReadonlyArray<ParsedDiffFile>): DiffVirtualModel {
   const rows: DiffVirtualRow[] = [];
   const ranges: DiffFileRange[] = [];
@@ -499,6 +564,7 @@ function buildDiffVirtualModel(files: ReadonlyArray<ParsedDiffFile>): DiffVirtua
           estimate: GAP_ROW_ESTIMATE_PX,
         });
       }
+      const pairs = replacementLines(hunk.lines);
       hunk.lines.forEach((line, lineIndex) => {
         const lineRowIndex = rows.length;
         if (firstBodyIndex === undefined) firstBodyIndex = lineRowIndex;
@@ -509,6 +575,7 @@ function buildDiffVirtualModel(files: ReadonlyArray<ParsedDiffFile>): DiffVirtua
           hunkIndex,
           lineIndex,
           line,
+          pairedText: pairs.get(lineIndex),
           estimate: DIFF_LINE_ESTIMATE_PX,
         });
         if (line.noNewlineAtEndOfFile === true) {
@@ -831,7 +898,7 @@ function renderBodyRow(input: {
         )}
       </td>
       <td className="unified-diff__marker">{MARKERS[line.kind]}</td>
-      <td className="unified-diff__code">{line.text}</td>
+      <td className="unified-diff__code">{highlightReplacement(line.text, row.pairedText)}</td>
     </tr>
   );
 }

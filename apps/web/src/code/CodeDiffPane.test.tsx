@@ -7,7 +7,7 @@ import {
   decodeCodeThreadId,
   decodeCodeOperationId,
 } from "@octant/contracts";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -635,6 +635,10 @@ describe("CodeDiffPane", () => {
       "Aadded: README.md+1",
     ]);
     expect(entries[0]).toHaveAttribute("aria-current", "true");
+    const first = within(files).getByRole("button", { name: /index\.ts/ });
+    fireEvent.keyDown(window, { key: "Tab" });
+    first.focus();
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("src/index.ts");
   });
 
   it("switches the comparison to the file the user selects", async () => {

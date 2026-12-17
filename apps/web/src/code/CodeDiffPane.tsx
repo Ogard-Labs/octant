@@ -34,6 +34,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { Ellipsis, Info, ListChecks, RefreshCw, Smartphone } from "../ui/icons";
+import { OctantTooltip } from "../ui/base/OctantTooltip";
 import { OctantIconButton } from "../ui/base/OctantButton";
 import {
   OctantMenuPopup,
@@ -1071,38 +1072,42 @@ function ChangedFiles(props: {
         {props.files.map((file) => {
           return (
             <li key={file.id}>
-              <OctantButton
-                aria-current={file.id === props.currentId}
-                className="code-diff-pane__file"
-                onClick={() => props.onChoose(file.path)}
-                title={file.path}
-                type="button"
-                variant="bare"
+              <OctantTooltip
+                label={<bdi className="code-diff-pane__full-path">{file.path}</bdi>}
+                side="top"
               >
-                <span
-                  aria-hidden="true"
-                  className="code-diff-pane__file-status"
-                  data-change={file.change}
+                <OctantButton
+                  aria-current={file.id === props.currentId}
+                  className="code-diff-pane__file"
+                  onClick={() => props.onChoose(file.path)}
+                  type="button"
+                  variant="bare"
                 >
-                  {CHANGE_LETTERS[file.change]}
-                </span>
-                <span className="sr-only">{CHANGE_LABELS[file.change]}: </span>
-                <DiffPath path={file.path} />
-                {file.binary ? null : (
-                  <span className="code-diff-pane__file-counts">
-                    {file.additions === 0 ? null : (
-                      <span className="code-diff-pane__file-additions">
-                        +{file.additions.toLocaleString("en")}
-                      </span>
-                    )}
-                    {file.deletions === 0 ? null : (
-                      <span className="code-diff-pane__file-deletions">
-                        −{file.deletions.toLocaleString("en")}
-                      </span>
-                    )}
+                  <span
+                    aria-hidden="true"
+                    className="code-diff-pane__file-status"
+                    data-change={file.change}
+                  >
+                    {CHANGE_LETTERS[file.change]}
                   </span>
-                )}
-              </OctantButton>
+                  <span className="sr-only">{CHANGE_LABELS[file.change]}: </span>
+                  <DiffPath path={file.path} />
+                  {file.binary ? null : (
+                    <span className="code-diff-pane__file-counts">
+                      {file.additions === 0 ? null : (
+                        <span className="code-diff-pane__file-additions">
+                          +{file.additions.toLocaleString("en")}
+                        </span>
+                      )}
+                      {file.deletions === 0 ? null : (
+                        <span className="code-diff-pane__file-deletions">
+                          −{file.deletions.toLocaleString("en")}
+                        </span>
+                      )}
+                    </span>
+                  )}
+                </OctantButton>
+              </OctantTooltip>
             </li>
           );
         })}
