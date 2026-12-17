@@ -636,6 +636,41 @@ describe("scripted workflow policy", () => {
     expect(refusedAfterAcceptance.conflict).toBeDefined();
   });
 
+  it("the fold records the version of the first outside-content mark and keeps it, and each claim keeps the time it was claimed", () => {
+    const claimed = ["launch-claimed", { ...claimFields, identity: workIdentity }, at(5)] as const;
+    const prefix = [started, ["run-admitted", {}], agentStep(1, "triage"), claimed] as const;
+    const unmarked = fold(history(...prefix));
+    expect(unmarked.outsideContentVersion).toBeUndefined();
+    expect(onlyClaim(unmarked).claimedAt).toBe(at(5));
+
+    // An unmarked output does not mark; the first mark's version stays through later marks.
+    const marked = fold(
+      history(
+        ...prefix,
+        ["output-accepted", { ...claimFields, value: { ok: true }, outsideContent: false }],
+        ["outside-content", { source: "agent-settlement" }],
+        ["outside-content", { source: "signal" }],
+      ),
+    );
+    expect(marked.outsideContent).toBe(true);
+    expect(marked.outsideContentVersion).toBe(6);
+
+    const byOutput = fold(
+      history(
+        ...prefix,
+        ["output-accepted", { ...claimFields, value: { ok: true }, outsideContent: true }],
+        ["outside-content", { source: "agent-settlement" }],
+      ),
+    );
+    expect(byOutput.outsideContentVersion).toBe(5);
+
+    const [name, payload] = started;
+    const startedMarked = fold(
+      history([name, { ...payload, outsideContent: "start-input" }], ["run-admitted", {}]),
+    );
+    expect(startedMarked.outsideContentVersion).toBe(startedMarked.startedVersion);
+  });
+
   it("an uncertain record after an unsent one, or a refused turn end after output, keeps the claim's turn", () => {
     const claimed = ["launch-claimed", { ...claimFields, identity: workIdentity }] as const;
     const prefix = [started, ["run-admitted", {}], agentStep(1, "triage"), claimed] as const;

@@ -168,6 +168,8 @@ export interface ScriptedWorkflowFoldedClaim {
   readonly claim: number;
   readonly identity: ScriptedWorkflowLaunchIdentity;
   readonly claimedVersion: number;
+  /** When the claim was journaled; it comes before any send the claim makes. */
+  readonly claimedAt: string;
   readonly refused?: {
     readonly cause: ScriptedWorkflowRefusedCause;
     readonly phase: ScriptedWorkflowRefusalPhase;
@@ -266,6 +268,12 @@ export interface ScriptedWorkflowFoldedRun {
   readonly cancel?: { readonly payload: ScriptedWorkflowCancelRequested; readonly version: number };
   readonly ended?: { readonly payload: ScriptedWorkflowRunEnded; readonly version: number };
   readonly outsideContent: boolean;
+  /**
+   * The version of the run's first outside-content mark. A brief is framed by
+   * the marks committed before the claim that sent it, so a mark recorded after
+   * a send never changes the prompt the host recomputes for that send.
+   */
+  readonly outsideContentVersion?: number;
   readonly label: Omit<ScriptedWorkflowLabelled, "runId">;
   /** Agent turns this run holds of the tree's count: claims, less those proven never to run. */
   readonly agentTurnsReserved: number;
@@ -325,6 +333,7 @@ export function foldScriptedWorkflowRun(
     steps: [],
     lastResumeVersion: 0,
     outsideContent: first.payload.outsideContent !== undefined,
+    ...(first.payload.outsideContent === undefined ? {} : { outsideContentVersion: first.version }),
     label: {},
     agentTurnsReserved: 0,
   };
@@ -342,6 +351,10 @@ export function foldScriptedWorkflowRun(
   };
   const conflict = (claim: Mutable<ScriptedWorkflowFoldedClaim>, why: string) => {
     claim.conflict ??= why;
+  };
+  const markOutsideContent = (version: number) => {
+    run.outsideContent = true;
+    run.outsideContentVersion ??= version;
   };
   const answerPause = (pausedAt: number | undefined, version: number) => {
     if (run.pause !== undefined && pausedAt === run.pause.version) delete run.pause;
@@ -434,6 +447,7 @@ export function foldScriptedWorkflowRun(
           claim: p.claim,
           identity: p.identity,
           claimedVersion: event.version,
+          claimedAt: event.occurredAt,
         };
         claims.set(key, claim);
         attempt.claims = [...attempt.claims, claim];
@@ -507,7 +521,7 @@ export function foldScriptedWorkflowRun(
           version: event.version,
           occurredAt: event.occurredAt,
         };
-        if (event.payload.outsideContent) run.outsideContent = true;
+        if (event.payload.outsideContent) markOutsideContent(event.version);
         break;
       }
       case "turn-ended": {
@@ -537,7 +551,7 @@ export function foldScriptedWorkflowRun(
         break;
       }
       case "outside-content":
-        run.outsideContent = true;
+        markOutsideContent(event.version);
         break;
       case "labelled": {
         const { runId: _runId, ...label } = event.payload;
@@ -908,7 +922,6 @@ export type ScriptedWorkflowRefusalAction =
        */
       readonly when: "now" | "after-delay" | "thread-idle" | "authorized" | "switched-on";
       readonly delayMs?: number;
-      /** Record the thread's ingestion receipt before the claim. */
       /** An idle thread whose expectation another writer still holds fails the step `output-busy`. */
       readonly failsIfHeldElsewhere?: true;
     };
