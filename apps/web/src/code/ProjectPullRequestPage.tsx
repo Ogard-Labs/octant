@@ -360,8 +360,8 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
 
   const mergeTarget = (
     <span className="pr-detail__merge-target">
-      <bdi>{detail.headBranch || "Unknown head"}</bdi> →{" "}
-      <bdi>{detail.baseBranch || "Unknown target"}</bdi>
+      <bdi>{detail.headBranch || "Unknown head branch"}</bdi> →{" "}
+      <bdi>{detail.baseBranch || "Unknown base branch"}</bdi>
     </span>
   );
   const mergeAction =
