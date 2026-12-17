@@ -4712,6 +4712,8 @@ interface ActiveTurn {
   asked?: boolean;
   /** Includes completed and automatic asks that leave nothing to settle. */
   hostAsked?: boolean;
+  /** A person's Stop preceded shutdown, even if its best-effort journal marker failed. */
+  stopRequestedByPerson?: true;
   /** Set when the host's shutdown stopped the turn; it journals no outcome of its own. */
   shutDown?: boolean;
   /**
@@ -8724,6 +8726,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     requestedAs: CodeOperationEventAuthor | undefined,
   ): void {
     if (requestedBy !== "person") return;
+    active.stopRequestedByPerson = true;
     try {
       const frame = this.#appendTurnEvent(active, {
         event: { kind: "conversation-turn-stop-requested" },
@@ -10073,7 +10076,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
         // A turn the shutdown stopped journals nothing more here; the outcome
         // still settles its record when the provider's ending came first.
         if (active.shutDown === true) {
-          this.#persistOutcome(active, "interrupted");
+          this.#settleJournaledOutcome(active);
           return;
         }
         if (active.state !== "running" && active.lastPersistedState !== undefined) return;
@@ -11077,23 +11080,25 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     return active.changedFilesRecording;
   }
 
+  /** A provider's journaled ending wins over any later answer to shutdown. */
+  #settleJournaledOutcome(active: ActiveTurn): boolean {
+    const state = active.lastPersistedState;
+    if (state !== "completed" && state !== "failed" && state !== "interrupted") return false;
+    this.#persistRuntimeWork(active, state);
+    return true;
+  }
+
   #persistOutcome(
     active: ActiveTurn,
     outcome: CodeTurnOutcome,
     failure?: CodeOperationFailure,
   ): void {
-    // A turn the host's shutdown stopped is journaled as a crash leaves it:
-    // the runner's own `interrupted` would read as a person's Stop, and the
-    // next start would not continue it. A terminal state the journal already
-    // holds was not left out as the shutdown's answer: the provider reported
-    // it before the shutdown began, so it is how the turn ended, and its
-    // runtime work record settles too. Left running, the next start listed
-    // the failed turn as cut off and sent it again.
     if (active.shutDown === true) {
-      const journaled = active.lastPersistedState;
-      if (journaled === "completed" || journaled === "failed" || journaled === "interrupted")
-        this.#persistRuntimeWork(active, journaled);
-      return;
+      if (this.#settleJournaledOutcome(active)) return;
+      // The runner can confirm a person's Stop without a provider event, then
+      // wait for changed files while the host quits. Keep that answer. An
+      // interruption caused by shutdown alone must remain restartable.
+      if (active.stopRequestedByPerson !== true || outcome !== "interrupted") return;
     }
     if (outcome === "completed" && active.deltaFlushFailure !== undefined) {
       outcome = "failed";
