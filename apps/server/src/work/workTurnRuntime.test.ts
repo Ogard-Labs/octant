@@ -2731,8 +2731,19 @@ describe("WorkTurnRuntime", () => {
 
       const threadId = String(command().threadId);
       expect(observed).toEqual([
-        { threadId, command: "gh pr merge 3", toolName: "Command", fullAccess: true },
-        { threadId, toolName: "mcp__github__merge_pull_request", fullAccess: true },
+        {
+          threadId,
+          command: "gh pr merge 3",
+          toolName: "Command",
+          toolCallId: "t1",
+          fullAccess: true,
+        },
+        {
+          threadId,
+          toolName: "mcp__github__merge_pull_request",
+          toolCallId: "t2",
+          fullAccess: true,
+        },
       ]);
     });
 

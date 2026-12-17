@@ -818,6 +818,7 @@ export class CodeTurnRunner {
                     threadId: String(input.thread.id),
                     ...(event.argument === undefined ? {} : { command: event.argument }),
                     ...(event.kind === "tool-start" ? { toolName: event.toolName } : {}),
+                    toolCallId: event.toolCallId,
                     fullAccess: input.thread.executionPolicy === "full-access",
                   });
                 }

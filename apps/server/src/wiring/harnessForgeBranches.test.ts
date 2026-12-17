@@ -61,6 +61,13 @@ describe("what a thread's shell may push and merge", () => {
     });
   });
 
+  it("names a Code thread as one, so its shell merge is credited to Agents may merge and a Work thread's to Full access", () => {
+    expect(codeThreadBranches(persistence({ type: "code" }), threadId).codeThread).toBe(true);
+    expect(codeThreadBranches(persistence({ type: "code" }, []), threadId)).not.toHaveProperty(
+      "codeThread",
+    );
+  });
+
   it("names the branches the Project's other active threads work on", () => {
     const threads = [
       codeThread(threadId, "feature/mine"),

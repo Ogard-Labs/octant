@@ -869,6 +869,7 @@ export class WorkTurnRuntime implements WorkTurnRuntimePort {
                     threadId: String(input.command.threadId),
                     ...(event.argument === undefined ? {} : { command: event.argument }),
                     ...(event.kind === "tool-start" ? { toolName: event.toolName } : {}),
+                    toolCallId: event.toolCallId,
                     fullAccess:
                       workThreadAccessOf(input.access ?? DEFAULT_WORK_ACCESS).executionPolicy ===
                       "full-access",

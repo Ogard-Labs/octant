@@ -23,6 +23,7 @@ import { decideHarnessProviderSearch, type ProviderOwnSearchOrigin } from "@octa
 import { hasKnownContextWindow } from "@octant/domain/context-policy";
 import {
   type ForgeShellChange,
+  type ForgeShellChangeAllowedBy,
   type ForgeShellHardLine,
 } from "@octant/domain/forge-shell-change-policy";
 import { admitNativeHarnessForgeCommand } from "./nativeHarnessForgeCommand";
@@ -170,12 +171,16 @@ export interface NativeHarnessCompositionOptions {
       readonly ownBranch?: string | undefined;
       readonly otherThreadBranches: ReadonlyArray<string>;
       readonly agentsMayMerge?: boolean | undefined;
+      /** Whether it is a Code thread, whose Project has the Agents may merge switch. */
+      readonly codeThread?: boolean | undefined;
     };
     readonly record: (input: {
       readonly threadId: string;
       readonly changes: ReadonlyArray<ForgeShellChange>;
       readonly outcome: "refused" | "ran";
       readonly hardLine?: ForgeShellHardLine | undefined;
+      /** Who let a change that ran through: absent on a refusal. */
+      readonly allowedBy?: ForgeShellChangeAllowedBy | undefined;
       readonly command: string;
       readonly exitCode?: number | undefined;
     }) => "recorded" | "no-change" | "unavailable";
