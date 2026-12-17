@@ -27,9 +27,6 @@ the Workflows switch in Settings › This computer and a Workflows section in
 Limits, Needs you rows for a run's questions, and Open run on a step's thread.
 [Outside content](#outside-content) is built: a run that takes in outside
 content is marked, and each later agent thread gets a receipt before its send.
-Not built: the parts marked "not built yet" below. This document owns the
-engine and grows as those parts land. A rule marked "not built yet" is the
-design for that part.
 
 ## Principles
 
@@ -1981,11 +1978,13 @@ and so does the host, so an idle report names how many answers the worker read.
   keeps the last 200 lines per run, for the 128 runs that logged last, in memory
   and not in the journal, so a restart loses them. Labels and log lines are
   redacted before they are kept (see [Redaction](#redaction)).
-- **Orphans.** The process port records each worker's owned-process receipt
-  when it has a receipt folder, like other owned processes. Stopping, at host
-  start, the workers a crashed host left is not built yet. Until then, a worker
-  waiting for the host exits when its stdin closes, and one stuck in a loop runs
-  until it is stopped.
+- **Orphans.** Each activation and describe has its own process receipt, even
+  when several run the same worker build. The host records it before sending
+  the script. On macOS and Linux, before it attaches the engine or recovers
+  runs, the next host stops surviving workers even when Workflows is off.
+  The process port checks the recorded process identity before signalling,
+  so a reused PID does not authorize a stop. A failed cleanup keeps the
+  receipt for the next start and leaves Workflows unavailable on this host.
 
 ## Replay
 

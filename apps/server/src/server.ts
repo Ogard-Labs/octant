@@ -239,6 +239,7 @@ import {
   createScriptedWorkflowEngine,
   type ScriptedWorkflowEngine,
 } from "./scriptedWorkflows/scriptedWorkflowEngine";
+import { openScriptedWorkflowWorkerPort } from "./scriptedWorkflows/scriptedWorkflowWorkerLauncher";
 import {
   createScriptedWorkflowCodeReceiver,
   createScriptedWorkflowWorkReceiver,
@@ -2623,17 +2624,22 @@ export function startOctantServer(
     // off. A failure to build it leaves Workflows unavailable and nothing else.
     let scriptedWorkflowEngine: ScriptedWorkflowEngine | undefined;
     if (options.scriptedWorkflows === undefined) {
-      try {
-        scriptedWorkflowEngine = createScriptedWorkflowEngine(scriptedWorkflowHost, {
-          persistence,
-          personDevices,
-          windowHoldsProject,
-          readSettings: () => persistence.readShellSettings()?.settings ?? defaultShellSettings(),
-          recordExternalContentIngestion: (entry) => externalContentIngestionStore.record(entry),
-        });
-      } catch (error) {
-        console.error("[scripted-workflows] Workflows could not start on this host.", error);
-      }
+      scriptedWorkflowEngine = yield* Effect.promise(async () => {
+        try {
+          const processPort = await openScriptedWorkflowWorkerPort(persistence.dataDirectory);
+          return createScriptedWorkflowEngine(scriptedWorkflowHost, {
+            processPort,
+            persistence,
+            personDevices,
+            windowHoldsProject,
+            readSettings: () => persistence.readShellSettings()?.settings ?? defaultShellSettings(),
+            recordExternalContentIngestion: (entry) => externalContentIngestionStore.record(entry),
+          });
+        } catch (error) {
+          console.error("[scripted-workflows] Workflows could not start on this host.", error);
+          return undefined;
+        }
+      });
     }
     const scriptedWorkflowAttachment =
       options.scriptedWorkflows?.(scriptedWorkflowHost) ?? scriptedWorkflowEngine?.attachment;
