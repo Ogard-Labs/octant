@@ -1,3 +1,9 @@
+import {
+  CodeDraftComputerContext,
+  AddRepositoryToComputerContext,
+  type OpenRepositoryBootstrap,
+} from "../projects/addRepositoryToComputerContext";
+import { decodeProjectId } from "@octant/contracts/projects";
 import { render, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { decodeHostId, LOCAL_HOST_ID, type HostIdentity } from "@octant/contracts/host";
@@ -77,6 +83,42 @@ describe("a paired computer's Code start screen", () => {
     expect(latest?.connected).toBe(true);
   });
 
+  it("keeps a desktop draft aimed at the paired computer when cloning from its start form", async () => {
+    surfaces.length = 0;
+    const bridge = await readyPairedBridge([], { actsAsHostPerson: true });
+    const select = vi.fn();
+    const open = vi.fn<OpenRepositoryBootstrap>();
+    const pairing = {
+      pairWithPairingCode: vi.fn(),
+      listPairedComputers: vi.fn(),
+      forgetPairedComputer: vi.fn(),
+      settlePairedComputer: vi.fn(),
+      requestPairedComputer: vi.fn(),
+    };
+    render(
+      <CodeDraftComputerContext.Provider value={{ pairing, select }}>
+        <AddRepositoryToComputerContext.Provider value={open}>
+          <PairedComputerCodeSurface
+            bridge={bridge}
+            hosts={hosts}
+            selectedHostId={LAPTOP}
+            onSelectHost={vi.fn()}
+            selectProjectRequest={{ fromDraft: true, sequence: 1 }}
+          />
+        </AddRepositoryToComputerContext.Provider>
+      </CodeDraftComputerContext.Provider>,
+    );
+    await waitFor(() => expect(surfaces.at(-1)?.onCloneFromThisComputer).toBeDefined());
+    surfaces.at(-1)?.onCloneFromThisComputer?.();
+    const target = open.mock.calls[0]?.[0];
+    if (typeof target !== "object" || !target.onAdded) throw Error("Missing clone choice");
+    expect(target.destinationHostId).toBe(LAPTOP);
+    expect(target.projectId).toBeUndefined();
+    expect(select).not.toHaveBeenCalled();
+    const id = decodeProjectId("80000000-0000-4000-8000-000000000003");
+    target.onAdded(id);
+    expect(select).toHaveBeenCalledWith(LAPTOP, id);
+  });
   it("shows the threads without a start form to a device that computer restricts", async () => {
     await surfaceFor(false);
     await waitFor(() => expect(surfaces.length).toBeGreaterThan(0));

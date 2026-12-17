@@ -1382,15 +1382,17 @@ as Markdown. An input method's composition is never redrawn and adds no
 marker. Off, lists do not continue, nothing is styled and the five keys do
 nothing.
 
-A start-screen composer in a window that reaches more than one computer shows
-a computer picker. The thread is made on the computer it names, in one of that
+The [desktop Code draft](start-screen.md#new-thread) offers its computer
+picker even before a second computer is paired. Other start-screen composers
+show it when the window reaches several computers. The thread is made on
+the computer it names, in one of that
 computer's Projects, with its providers, models and defaults, and never on
 this one in its place (maintainer decision, 2026-11-19). Built for a
 computer the window paired directly: the pane shows that computer's own Code
 start screen and threads, with the picker kept on top. Until the window can
 route a create for any other computer, one aimed there is refused with a
-sentence;
-[Hub and spokes: the hub coordinates](hub-and-spokes.md#the-hub-coordinates-each-member-runs-its-own-work)).
+sentence (see
+[Hub and spokes](hub-and-spokes.md#the-hub-coordinates-each-member-runs-its-own-work)).
 
 A message carries at most twenty attachments in Chat, Work and Code
 (maintainer decision, 2026-11-30; eight in Work and Code and sixteen in Chat

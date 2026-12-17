@@ -42,6 +42,7 @@ import {
   DEFAULT_CODE_NEW_THREAD_WORKSPACE,
   type CodeNewThreadWorkspace,
   type ProjectId,
+  type ProjectSummary,
 } from "@octant/contracts/projects";
 import type {
   PermissionMode,
@@ -116,6 +117,7 @@ import { ThreadComposer } from "../../composer/ThreadComposer";
 import { WelcomeHeading } from "../../composer/WelcomeHeading";
 import { ComposerVoiceButton } from "../../voice/ComposerVoiceButton";
 import { appendTranscript } from "../../voice/appendTranscript";
+import { CodeDraftComputerContext } from "../../projects/addRepositoryToComputerContext";
 import { HostSelector } from "../../shell/HostSelector";
 import { OctantButton } from "../../ui/base/OctantButton";
 import { StartSuggestionChip } from "../../composer/StartSuggestionChip";
@@ -161,6 +163,7 @@ export interface CodeComposerAdapterProps {
   readonly stashSource?: ComposerStashSource;
   readonly stashTodo?: ComposerStashTodoSource;
   readonly projectId?: ProjectId;
+  readonly draftProject?: Extract<ProjectSummary, { readonly type: "code" }> | null;
   /** False when the server says the selected Code Project is unavailable. */
   readonly projectAvailable?: boolean;
   readonly projectName?: string;
@@ -362,6 +365,7 @@ export interface CodeComposerSubmitInput {
  * have.
  */
 const LAST_RESORT_BASE_BRANCH = "development";
+const CodeDraftComputer = lazy(() => import("../../host/CodeDraftComputer"));
 const WorktreeLaunchProgress = lazy(() =>
   import("../WorktreeLaunchProgress").then(({ WorktreeLaunchProgress }) => ({
     default: WorktreeLaunchProgress,
@@ -1537,6 +1541,7 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
             launch.target === undefined &&
             (props.creating === true ? launch.blocked !== true : launch.blocked === true),
         );
+  const computers = useContext(CodeDraftComputerContext);
   const environmentControl = (
     <HostSelector
       presentation="environment"
@@ -1720,7 +1725,25 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
               <ComposerStartTray
                 project={projectControl}
                 branch={branchControl}
-                environment={environmentControl}
+                environment={
+                  computers && props.draftProject !== undefined ? (
+                    <Suspense fallback={environmentControl}>
+                      <CodeDraftComputer
+                        computers={computers}
+                        project={props.draftProject}
+                        hosts={props.hosts ?? []}
+                        selectedHostId={props.selectedHostId}
+                        onSelectHost={props.onSelectHost}
+                        busy={props.creating === true || submitting || atMenu.resolving}
+                        hasLocalContext={
+                          stash.draft.files.length > 0 || stash.draft.context.length > 0
+                        }
+                      />
+                    </Suspense>
+                  ) : (
+                    environmentControl
+                  )
+                }
                 createFrom={props.createFromControl}
               />
             }

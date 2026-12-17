@@ -1,3 +1,4 @@
+import type { PairedProjectRequest } from "../projects/addRepositoryToComputerContext";
 import { takenBranchNames } from "@octant/client-runtime/taken-branch-names";
 import type { CodeClient } from "@octant/client-runtime/code-client";
 import type { FolderBrowseClient } from "@octant/client-runtime/folder-browse-client";
@@ -27,12 +28,19 @@ import {
   threadAccessOf,
   type PickerGroup,
 } from "@octant/domain";
-import { Fragment, lazy, Suspense, useEffect, useRef, useState } from "react";
+import { Fragment, lazy, Suspense, useContext, useEffect, useRef, useState } from "react";
 import { planCodeThreadCreate } from "../code/codeThreadCreate";
 import type { useCodeController } from "../code/useCodeController";
 import { ComposerStashControls } from "../composer/ComposerStashControls";
 import type { ComposerStashSubmission } from "../composer/useComposerStash";
 import { useNewTaskComposerStash } from "../composer/useNewTaskComposerStash";
+import {
+  NewTaskDraftsContext,
+  discardNewThreadDraft,
+  newThreadDraftScope,
+  useNewTaskPrompt,
+} from "../composer/useNewTaskPrompt";
+import { OctantTextarea } from "../ui/base/OctantTextarea";
 import { FolderPicker } from "../projects/FolderPicker";
 import { ProjectCreateDialog } from "../shell/deferredSurfaces";
 import { providerGroupsForProject } from "../projects/providerGroupsForProject";
@@ -159,7 +167,9 @@ function useStartableProjects(
     selection?.sequence === requested?.sequence ? selection?.projectId : requested?.projectId;
   const chosen =
     chosenId === undefined
-      ? projects[0]
+      ? requested?.fromDraft
+        ? undefined
+        : projects[0]
       : projects.find((project) => String(project.id) === chosenId);
   const choose = (projectId: string) => setSelection({ projectId, sequence: requested?.sequence });
   return { projects, chosen, choose, controller };
@@ -176,6 +186,7 @@ function ProjectChoice(props: {
   return (
     <OctantSelectField
       aria-label="Project for the new thread"
+      placeholder="Choose a Project"
       disabled={props.disabled}
       onValueChange={props.onChoose}
       options={props.projects.map((project) => ({ id: String(project.id), label: project.name }))}
@@ -339,11 +350,8 @@ export interface RemoteCodeThreadStartProps {
   readonly actsAsHostPerson?: boolean;
   /** Opens the modal to clone a local Code Project onto this paired computer. */
   readonly onCloneFromThisComputer?: () => void;
-  /** Refreshes Projects and selects the newly cloned Project on this computer. */
-  readonly selectProjectRequest?: Readonly<{
-    readonly projectId: string;
-    readonly sequence: number;
-  }>;
+  /** A desktop choice refreshes Projects and selects the requested Project on this computer. */
+  readonly selectProjectRequest?: PairedProjectRequest;
   /**
    * Claude Code and Codex sessions in the Project's folder on the host, for a
    * browser the host's own person paired. Absent, no session handoff is offered.
@@ -368,7 +376,13 @@ export function RemoteCodeThreadStart(props: RemoteCodeThreadStartProps) {
     choose,
     controller: projectActions,
   } = useStartableProjects(props.projectClient, "code", props.selectProjectRequest);
-  const [prompt, setPrompt] = useState("");
+  // The paired start has its own stash and checkout. Share only the words
+  // when the person explicitly moved this window's unsent Code draft.
+  const drafts = useContext(NewTaskDraftsContext);
+  const draftScope = props.selectProjectRequest?.fromDraft
+    ? newThreadDraftScope("code")
+    : undefined;
+  const [prompt, setPrompt] = useNewTaskPrompt(draftScope);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string>();
   const [pickingFolder, setPickingFolder] = useState(false);
@@ -377,7 +391,8 @@ export function RemoteCodeThreadStart(props: RemoteCodeThreadStartProps) {
   const [sessionPickerOpen, setSessionPickerOpen] = useState(false);
   const [selectedSession, setSelectedSession] = useState<SelectedTerminalSession>();
   const form = useRef<HTMLFormElement>(null);
-  const firstMessage = useRef<HTMLInputElement>(null);
+  const MessageField = draftScope === undefined ? OctantInput : OctantTextarea;
+  const firstMessage = useRef<HTMLInputElement | HTMLTextAreaElement>(null);
   const submission = useRef<ComposerStashSubmission>(undefined);
   // Sessions are scoped to one Project's folder; changing the Project drops any pick.
   useEffect(() => {
@@ -399,7 +414,13 @@ export function RemoteCodeThreadStart(props: RemoteCodeThreadStartProps) {
     void projectActions.refreshAvailability();
   }, [selectProjectRequest?.sequence]);
   const canCloneHere = props.actsAsHostPerson !== false && onCloneFromThisComputer !== undefined;
-  if (projects.length === 0 && folderBrowse === undefined && github === undefined && !canCloneHere)
+  if (
+    projects.length === 0 &&
+    folderBrowse === undefined &&
+    github === undefined &&
+    !canCloneHere &&
+    !draftScope
+  )
     return null;
 
   // A folder on that computer becomes a Code Project there: the receipt is
@@ -522,7 +543,7 @@ export function RemoteCodeThreadStart(props: RemoteCodeThreadStartProps) {
       ) : null}
     </Fragment>
   );
-  if (projects.length === 0) {
+  if (projects.length === 0 && !draftScope) {
     return (
       <>
         <div className="flex flex-col gap-1" key="start">
@@ -538,6 +559,7 @@ export function RemoteCodeThreadStart(props: RemoteCodeThreadStartProps) {
     const text = prompt.trim();
     const settings = controller.bootstrap?.settings;
     if (chosen?.type !== "code" || text.length === 0) return undefined;
+    const generation = draftScope === undefined ? undefined : drafts?.generation(draftScope);
     const retireStashRecovery = submission.current?.();
     if (settings === undefined) return "Code is still loading on this computer.";
     const prepared = await controller.execute({
@@ -597,6 +619,15 @@ export function RemoteCodeThreadStart(props: RemoteCodeThreadStartProps) {
     );
     if (currentProject?.type !== "code" || currentProject.lifecycle !== "active") {
       return `${chosen.name} is no longer an active Code Project on this computer.`;
+    }
+    if (
+      draftScope &&
+      (currentProject.bindingRevisionId !== chosen.bindingRevisionId ||
+        !currentProjects.availability.some(
+          (item) => item.projectId === chosen.id && item.status === "available",
+        ))
+    ) {
+      return "The selected Project changed or became unavailable. Choose it again before starting.";
     }
     const currentSettings = current.settings;
     const defaultMode = defaultPermissionModeFor({
@@ -753,12 +784,15 @@ export function RemoteCodeThreadStart(props: RemoteCodeThreadStartProps) {
     retireStashRecovery?.();
     setSelectedSession(undefined);
     props.onCreated(created.thread);
-    setPrompt("");
+    if (draftScope === undefined) setPrompt("");
     const started = await controller.startThreadTurn({
       threadId: created.thread.id,
       checkoutId: created.thread.checkoutId,
       prompt: text,
     });
+    if (started && draftScope && drafts && drafts.generation(draftScope) === generation) {
+      discardNewThreadDraft(drafts, "code");
+    }
     return started ? undefined : "The first message could not be sent. Retry from the open thread.";
   };
 
@@ -786,8 +820,14 @@ export function RemoteCodeThreadStart(props: RemoteCodeThreadStartProps) {
           void submit();
         }}
       >
-        <ProjectChoice chosen={chosen} disabled={busy} onChoose={choose} projects={projects} />
-        {chosen === undefined ? (
+        {projects.length === 0 ? null : draftScope && chosen && projects.length === 1 ? (
+          <strong>{chosen.name}</strong>
+        ) : (
+          <ProjectChoice chosen={chosen} disabled={busy} onChoose={choose} projects={projects} />
+        )}
+        {chosen === undefined &&
+        props.selectProjectRequest?.projectId !== undefined &&
+        projectActions.status !== "loading" ? (
           <OctantAlert tone="warning">
             The selected Project is unavailable. Choose another to start this thread.
           </OctantAlert>
@@ -812,13 +852,19 @@ export function RemoteCodeThreadStart(props: RemoteCodeThreadStartProps) {
           />
         )}
         <ComposerStashControls binding={{ ...stash, submission }} surface={form} />
-        <OctantInput
+        <MessageField
           aria-label="First message"
           data-composer-draft-input=""
           disabled={busy}
-          onChange={(event) => setPrompt(event.target.value)}
+          onChange={(event) => {
+            const text = event.target.value;
+            if (draftScope && text === "") drafts?.discardRecovery(draftScope);
+            setPrompt(text);
+          }}
           placeholder="Describe the task"
-          ref={firstMessage}
+          ref={(node: HTMLInputElement | HTMLTextAreaElement | null) => {
+            firstMessage.current = node;
+          }}
           value={prompt}
         />
         <OctantButton

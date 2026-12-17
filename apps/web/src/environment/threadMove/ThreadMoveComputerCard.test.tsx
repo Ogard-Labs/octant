@@ -1,3 +1,4 @@
+import { decodeProjectId } from "@octant/contracts/projects";
 import {
   AddRepositoryToComputerContext,
   type OpenRepositoryBootstrap,
@@ -611,7 +612,7 @@ it("offers setup only on a direct pairing and asks for a fresh preview after add
     expect(run).not.toHaveBeenCalled();
     const target = open.mock.calls[0]?.[0];
     if (typeof target !== "object" || !target.onAdded) throw Error("Missing setup");
-    target.onAdded();
+    target.onAdded(decodeProjectId(projectId));
     expect(run.mock.calls).toEqual([[{ kind: "preview", destination }]]);
   } finally {
     remote.ready = false;
