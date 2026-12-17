@@ -1237,18 +1237,31 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
                 ]),
         ];
   const settingRows = [...configurationRows, ...optionRows];
-  // Use the whole catalog, never the current search results, for a stable target.
-  const singleModel =
-    props.groups.length === 1 &&
-    props.groups[0]?.sections.length === 1 &&
-    props.groups[0].sections[0]?.models.length === 1 &&
-    settingRows.length === 0;
-  const hasRuntimeNote = harnessGroups.length > 0 || props.groups[0]?.unavailableNote !== undefined;
+  // Size for the longest unfiltered provider list. Switching tabs or typing
+  // must not move the search field. Group headings and notes need extra room.
+  const longestList = Math.max(
+    ...props.groups.map((group) =>
+      group.sections.reduce((count, section) => count + section.models.length, 0),
+    ),
+  );
+  const hasRuntimeNote =
+    harnessGroups.length > 0 || props.groups.some((group) => group.unavailableNote !== undefined);
   let menuClass = "composer-model-picker__menu";
-  if (singleModel) {
+  if (props.groups.length === 1 && longestList === 1 && settingRows.length === 0) {
     menuClass += hasRuntimeNote
       ? " composer-model-picker__menu--single-with-note"
       : " composer-model-picker__menu--single";
+  } else if (
+    longestList > 0 &&
+    longestList <= FIRST_ROWS &&
+    !hasRuntimeNote &&
+    props.groups.every((group) => pickerCatalogs(group).length <= 1)
+  ) {
+    // Two rows leave room for the rail. Each setting after the first
+    // takes another row, up to the full frame.
+    const rows = Math.max(2, longestList) + Math.max(0, settingRows.length - 1);
+    if (rows <= 6)
+      menuClass += ` composer-model-picker__menu--short composer-model-picker__menu--rows-${rows}`;
   }
 
   return (

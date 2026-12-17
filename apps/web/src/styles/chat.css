@@ -1074,7 +1074,7 @@ html[data-octant-increased-contrast="true"] .thread-work-shelf form button {
 .tracker-reference-chip__tooltip {
   display: grid;
   gap: var(--oct-space-1);
-  max-width: 280px;
+  width: min(280px, calc(100vw - 52px));
   overflow-wrap: anywhere;
   line-height: var(--oct-leading-detail);
 }

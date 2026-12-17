@@ -15,6 +15,7 @@ import { SCRIPTED_WORKFLOW_RETRY_DELAY_MS } from "@octant/domain/scripted-workfl
 import { createNodeExtensionProcessPort } from "../extensions/nodeExtensionProcessPort";
 import { isDeviceRegistrationCurrent } from "../extensions/pairedDeviceApprovalAuthority";
 import type { ExtensionProcessPort } from "../extensions/extensionSupervisor";
+import type { ExternalContentIngestionStore } from "../context/externalContentIngestionStore";
 import type { Journal } from "../persistence/journal";
 import type { PersistenceService } from "../persistence/persistenceService";
 import {
@@ -54,6 +55,11 @@ import {
   type ScriptedWorkflowAttachment,
   type ScriptedWorkflowHost,
 } from "./scriptedWorkflowHost";
+import {
+  createScriptedWorkflowOutsideContent,
+  scriptedWorkflowReceiptRecorded,
+  scriptedWorkflowReceiptRecorder,
+} from "./scriptedWorkflowOutsideContent";
 import { ScriptedWorkflowOwnership } from "./scriptedWorkflowOwnership";
 import { createScriptedWorkflowPolicy } from "./scriptedWorkflowPolicy";
 import {
@@ -117,6 +123,8 @@ export interface ScriptedWorkflowEngineDependencies {
   ) => boolean;
   /** The settings as stored, or the defaults. */
   readonly readSettings: () => ShellSettings;
+  /** The host's own outside-content store, which records a marked run's receipt on a step thread. */
+  readonly recordExternalContentIngestion: ExternalContentIngestionStore["record"];
   readonly platform?: NodeJS.Platform;
   /** Tests supply a process port and a runtime; a host takes its own. */
   readonly processPort?: ExtensionProcessPort;
@@ -370,6 +378,11 @@ export function createScriptedWorkflowEngine(
       persistence.readProviderInstance(decodeProviderInstanceId(providerInstanceId)),
     )?.refusesUnattendedRuns !== undefined;
 
+  const outsideContent = createScriptedWorkflowOutsideContent({
+    connection,
+    journal: host.journal,
+    record: deps.recordExternalContentIngestion,
+  });
   const policy = createScriptedWorkflowPolicy({
     settings,
     facts: createScriptedWorkflowLiveFacts({ ...sources, store }),
@@ -381,8 +394,10 @@ export function createScriptedWorkflowEngine(
       stoppedClaim(run, claim)?.identity.mode === "code"
         ? (codePredecessorHolds?.(run, claim, phase) ?? false)
         : workPredecessorHolds(run, claim, phase),
+    ingestionRecorded: scriptedWorkflowReceiptRecorded(store, outsideContent),
   });
   const ownership = new ScriptedWorkflowOwnership({ store, policy });
+  const recordIngestion = scriptedWorkflowReceiptRecorder(ownership, outsideContent);
 
   const workerEntryPoint = deps.workerEntryPoint ?? scriptedWorkflowWorkerEntryPoint();
   const launcher = new ScriptedWorkflowWorkerLauncher({
@@ -415,8 +430,7 @@ export function createScriptedWorkflowEngine(
   const admitOutput = (
     claim: Parameters<ScriptedWorkflowRunDriver["admitOutput"]>[0],
     value: unknown,
-    outsideContent: boolean,
-  ) => (driver === undefined ? "not-recorded" : driver.admitOutput(claim, value, outsideContent));
+  ) => (driver === undefined ? "not-recorded" : driver.admitOutput(claim, value));
   const launch = createScriptedWorkflowLaunchPort({
     work: createScriptedWorkflowWorkLaunchPort({
       store,
@@ -424,9 +438,8 @@ export function createScriptedWorkflowEngine(
       outputs: host.structuredOutputs,
       work: host.work,
       admitOutput,
+      recordIngestion,
     }),
-    // No ingestion receipt is recorded for a marked run yet, so its Code step
-    // is refused as `ingestion-unrecorded` until that receipt is built.
     ...(host.code === undefined
       ? {}
       : {
@@ -436,6 +449,7 @@ export function createScriptedWorkflowEngine(
             outputs: host.structuredOutputs,
             code: host.code,
             admitOutput,
+            recordIngestion,
           }),
         }),
     modeOf: projectMode,
@@ -480,6 +494,7 @@ export function createScriptedWorkflowEngine(
     launch,
     activations,
     uuid: randomUUID,
+    outsideContent,
     approval: createScriptedWorkflowApproval({
       sources,
       store,

@@ -1,7 +1,10 @@
+import { randomUUID } from "node:crypto";
 import {
+  decodeEventActor,
   GithubRepositoryName,
   GithubRepositoryOwner,
   MAX_PROVIDER_TOOL_RESULT_BYTES,
+  type CodeMergeStandingSource,
   type CodeProjectPullRequestDetailView,
   type CodeProjectPullRequestMergeCommand,
   type CodeProjectPullRequestMergeOutcome,
@@ -13,6 +16,7 @@ import {
   type CodeProjectPullRequestView,
   type CodeThread,
   type CodeThreadId,
+  type EventActor,
   type PullRequestReviewTarget,
   type WindowId,
 } from "@octant/contracts";
@@ -74,21 +78,32 @@ export interface PullRequestExtendedServiceDeps {
     },
     signal: AbortSignal,
   ) => Promise<CodeProjectPullRequestDetailView>;
+  // `actor` is the thread's agent that asked, so the journal does not record
+  // an agent's merge as the person's own window.
   readonly mergePullRequest: (
     windowId: WindowId,
     command: CodeProjectPullRequestMergeCommand,
     signal: AbortSignal,
+    actor: EventActor,
   ) => Promise<CodeProjectPullRequestMergeOutcome>;
   readonly mergeStack: (
     windowId: WindowId,
     command: CodeProjectPullRequestStackMergeCommand,
     signal: AbortSignal,
+    actor: EventActor,
   ) => Promise<CodeProjectPullRequestStackMergeOutcome>;
   readonly setMergeWhenReady: (
     windowId: WindowId,
     command: CodeProjectPullRequestMergeWhenReadyCommand,
     signal: AbortSignal,
+    actor: EventActor,
   ) => Promise<CodeProjectPullRequestSwitchOutcome>;
+  /**
+   * The stored choices that allow this thread's agent to merge without asking,
+   * read from the host's own state at the moment of the merge. Absent, no
+   * stored choice allows it.
+   */
+  readonly standingMergeAllowance?: (thread: CodeThread) => ReadonlyArray<CodeMergeStandingSource>;
   readonly actions: ForgePullRequestActionPort | undefined;
   /**
    * The GitLab Project's own authority. Review, comment and update on a
@@ -830,6 +845,25 @@ export function createPullRequestExtendedPort(
       }
       const thread = deps.readThread(input.threadId);
       if (thread === undefined) return fail("thread-not-found");
+      // A merge cannot be taken back, and nobody was asked for this one: the
+      // tool relied on a stored choice when the agent called. The person may
+      // have switched it off since, so the host reads it again here, as the
+      // thread's own merge operation does, before anything reaches the forge.
+      if (
+        input.standing !== undefined &&
+        deps.standingMergeAllowance?.(thread).includes(input.standing) !== true
+      ) {
+        return fail(
+          "pull-request-merge-unauthorized",
+          "No stored choice allows this merge any longer. Nothing reached the forge.",
+        );
+      }
+      const agent = decodeEventActor({
+        kind: "agent",
+        actorId: randomUUID(),
+        providerInstanceId: String(thread.providerInstanceId),
+        threadId: String(thread.id),
+      });
       const target = await resolveTarget(thread, input.number);
       if ("error" in target) return fail(target.error, target.message);
       const activeSignal = signal ?? new AbortController().signal;
@@ -852,6 +886,7 @@ export function createPullRequestExtendedPort(
             confirmed: true,
           },
           activeSignal,
+          agent,
         );
         if (outcome.status !== "applied") {
           return fail(`pull-request-auto-merge-${outcome.reason}`);
@@ -937,6 +972,7 @@ export function createPullRequestExtendedPort(
             items,
           },
           activeSignal,
+          agent,
         );
         if (stackOutcome.status === "refused") {
           return fail(`pull-request-stack-merge-${stackOutcome.reason}`);
@@ -958,6 +994,7 @@ export function createPullRequestExtendedPort(
           confirmed: true,
         },
         activeSignal,
+        agent,
       );
       if (merged.status === "queued") return fail("pull-request-merge-queued");
       if (merged.status !== "merged") {

@@ -1,4 +1,4 @@
-import type { CodeThreadId, WindowId } from "@octant/contracts";
+import type { CodeMergeStandingSource, CodeThreadId, WindowId } from "@octant/contracts";
 import type { GitlabCommentClaim, GitlabMergeClaim } from "./gitlabMergeRequestActions";
 
 export type PullRequestIncludeSection = "body" | "checks" | "threads" | "comments" | "diff";
@@ -160,10 +160,12 @@ export interface CodePullRequestExtendedPort {
       readonly auto?: boolean;
       readonly stack?: boolean;
       /**
-       * Why the merge may go ahead, as the tool decided it. GitLab's own
-       * authority holds a stored choice to the host's reading again; GitHub's
-       * extended merge does not read it.
+       * GitHub's stored choice the agent's call relied on instead of asking. The
+       * host reads that choice again before anything reaches the forge.
+       * Absent means the person approved this act.
        */
+      readonly standing?: CodeMergeStandingSource;
+      /** GitLab's authority checks the approval or stored choice again on the host. */
       readonly claim?: GitlabMergeClaim;
     },
     signal?: AbortSignal,

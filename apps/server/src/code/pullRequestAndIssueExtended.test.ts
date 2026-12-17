@@ -312,6 +312,138 @@ describe("extended pull-request forge actions", () => {
     expect(unwatchPullRequest).toHaveBeenLastCalledWith(expect.objectContaining({ target }));
   });
 
+  function standingMergeService(allowance: ReadonlyArray<"project" | "routine">) {
+    const thread = makeThread();
+    const deps = {
+      refreshBoard: vi.fn(async () => ({
+        rows: [
+          {
+            number: 42,
+            state: "open",
+            repositoryOwner: "octant",
+            repositoryName: "core",
+            headBranch: "feat/demo",
+            baseBranch: "main",
+          },
+        ],
+      })),
+      mergePullRequest: vi.fn(async () => ({
+        status: "merged" as const,
+        number: 42,
+        method: "squash" as const,
+        mergedAt: "2026-11-01T10:00:00.000Z",
+      })),
+      mergeStack: vi.fn(async () => ({ status: "merged" as const, merged: [42] })),
+      setMergeWhenReady: vi.fn(async () => ({ status: "applied" })),
+    };
+    const service = createPullRequestExtendedPort({
+      readThread: () => thread,
+      resolveRepository: async () => ({ host: "github.com", owner: "octant", name: "core" }),
+      refreshBoard: deps.refreshBoard as never,
+      refreshDetail: vi.fn(),
+      mergePullRequest: deps.mergePullRequest as never,
+      mergeStack: deps.mergeStack as never,
+      setMergeWhenReady: deps.setMergeWhenReady as never,
+      actions: {
+        summary: vi.fn(async () => ({ status: "read", headSha: "a".repeat(40) })),
+      } as never,
+      links: { listForThread: () => [], recordLink: vi.fn() } as never,
+      unlinkFromThread: vi.fn(),
+      guides: () => undefined,
+      standingMergeAllowance: () => allowance,
+    });
+    const merge = (extra: { readonly auto?: boolean; readonly stack?: boolean }) =>
+      service.mergeExtended({
+        windowId,
+        threadId: thread.id,
+        number: 42,
+        method: "squash",
+        headSha: "a".repeat(40),
+        standing: allowance[0] ?? "project",
+        ...extra,
+      });
+    return { thread, deps, service, merge };
+  }
+
+  it("a standing merge claim on the extended path is refused by the host when the Project's choice is off", async () => {
+    const { deps, merge } = standingMergeService([]);
+    for (const extra of [{}, { auto: true }, { stack: true }]) {
+      expect(await merge(extra)).toMatchObject({
+        isError: true,
+        result: { error: "pull-request-merge-unauthorized" },
+      });
+    }
+    expect(deps.mergePullRequest).not.toHaveBeenCalled();
+    expect(deps.setMergeWhenReady).not.toHaveBeenCalled();
+    expect(deps.mergeStack).not.toHaveBeenCalled();
+    expect(deps.refreshBoard).not.toHaveBeenCalled();
+  });
+
+  it("an agent's stack merge is refused by the host once the routine no longer allows merging", async () => {
+    const thread = makeThread();
+    const mergeStack = vi.fn();
+    let routineAllows = true;
+    const service = createPullRequestExtendedPort({
+      readThread: () => thread,
+      resolveRepository: async () => ({ host: "github.com", owner: "octant", name: "core" }),
+      refreshBoard: vi.fn(async () => ({ rows: [] })) as never,
+      refreshDetail: vi.fn(),
+      mergePullRequest: vi.fn(),
+      mergeStack,
+      setMergeWhenReady: vi.fn(),
+      actions: undefined,
+      links: { listForThread: () => [], recordLink: vi.fn() } as never,
+      unlinkFromThread: vi.fn(),
+      guides: () => undefined,
+      standingMergeAllowance: () => (routineAllows ? ["routine"] : []),
+    });
+    // The tool read the routine's choice when the agent called; the person
+    // turned it off before the host acted on it.
+    routineAllows = false;
+    expect(
+      await service.mergeExtended({
+        windowId,
+        threadId: thread.id,
+        number: 42,
+        method: "squash",
+        headSha: "a".repeat(40),
+        stack: true,
+        standing: "routine",
+      }),
+    ).toMatchObject({ isError: true, result: { error: "pull-request-merge-unauthorized" } });
+    expect(mergeStack).not.toHaveBeenCalled();
+  });
+
+  it("journals an agent's extended merge, auto-merge and stack merge as that thread's agent", async () => {
+    const { thread, deps, merge } = standingMergeService(["project"]);
+    const agent = expect.objectContaining({
+      kind: "agent",
+      threadId: String(thread.id),
+      providerInstanceId: String(thread.providerInstanceId),
+    });
+    expect(await merge({})).toMatchObject({ isError: false, result: { status: "merged" } });
+    expect(deps.mergePullRequest).toHaveBeenCalledWith(
+      windowId,
+      expect.objectContaining({ number: 42 }),
+      expect.anything(),
+      agent,
+    );
+    expect(await merge({ auto: true })).toMatchObject({ isError: false });
+    expect(deps.setMergeWhenReady).toHaveBeenCalledWith(
+      windowId,
+      expect.objectContaining({ kind: "enable" }),
+      expect.anything(),
+      agent,
+    );
+    expect(await merge({ stack: true })).toMatchObject({ isError: false });
+    expect(deps.mergeStack).toHaveBeenCalledWith(
+      windowId,
+      expect.objectContaining({ items: [{ number: 42, headSha: "a".repeat(40) }] }),
+      expect.anything(),
+      agent,
+    );
+  });
+
   it("an extended pull-request port refuses a repository path with more than two segments", () => {
     expect(githubOwnerAndName("octant/core")).toEqual({ owner: "octant", name: "core" });
     expect(githubOwnerAndName("group/sub/app")).toBeUndefined();
@@ -1181,6 +1313,7 @@ describe("extended octant_pull_request tool operations", () => {
     executionPolicy: CodeThread["executionPolicy"] = "full-access",
     turnWindowId: WindowId = windowId,
     strict?: boolean,
+    standingMerge?: () => "project" | "routine" | undefined,
   ) {
     const t = makeThread({ executionPolicy });
     const extended: CodePullRequestExtendedPort = {
@@ -1237,6 +1370,7 @@ describe("extended octant_pull_request tool operations", () => {
       pullRequestExtended: extended,
       pullRequestExtendedApproval: { request: askExtended },
       ...(strict === undefined ? {} : { strict: () => strict }),
+      ...(standingMerge === undefined ? {} : { standingMerge }),
     });
     const run = (input: Record<string, unknown>) =>
       tools.execute({ name: CODE_PULL_REQUEST_TOOL_NAME, inputJson: JSON.stringify(input) });
@@ -1287,6 +1421,33 @@ describe("extended octant_pull_request tool operations", () => {
         base: "main",
         prompt: "Continue the assessment.",
       }),
+      undefined,
+    );
+  });
+
+  it("hands the host the stored choice an agent's extended merge claims, and sends nothing the person declined", async () => {
+    const sha = "c".repeat(40);
+    const standing = setup("full-access", windowId, undefined, () => "routine");
+    expect(
+      await standing.run({ operation: "merge", method: "squash", headSha: sha, stack: true }),
+    ).toMatchObject({ isError: false });
+    expect(standing.askExtended).not.toHaveBeenCalled();
+    expect(standing.extended.mergeExtended).toHaveBeenCalledWith(
+      expect.objectContaining({ stack: true, standing: "routine" }),
+      undefined,
+    );
+
+    const asked = setup("full-access", windowId, undefined, () => undefined);
+    asked.askExtended.mockResolvedValueOnce("denied");
+    expect(
+      await asked.run({ operation: "merge", method: "squash", headSha: sha, auto: true }),
+    ).toMatchObject({ isError: true });
+    expect(asked.extended.mergeExtended).not.toHaveBeenCalled();
+    expect(
+      await asked.run({ operation: "merge", method: "squash", headSha: sha, auto: true }),
+    ).toMatchObject({ isError: false });
+    expect(asked.extended.mergeExtended).toHaveBeenCalledWith(
+      expect.not.objectContaining({ standing: expect.anything() }),
       undefined,
     );
   });

@@ -26,8 +26,8 @@ import {
 import {
   createScriptedWorkflowCodeLaunchPort,
   scriptedWorkflowCodePredecessorHolds,
-  type ScriptedWorkflowIngestionRecord,
 } from "./scriptedWorkflowCodeLaunchPort";
+import type { ScriptedWorkflowIngestionRecord } from "./scriptedWorkflowOutsideContent";
 import type {
   ScriptedWorkflowCodeReceiver,
   ScriptedWorkflowCodeThreadCreation,
@@ -324,9 +324,9 @@ describe("the Code launch port's thread creation", () => {
 });
 
 describe("the Code launch port's send of a marked run", () => {
-  it("records the run's ingestion on an existing thread before each send, and refuses the send when it is not recorded", async () => {
+  it("records the run's ingestion on an existing thread after the busy check and again before each send, and refuses the send when it is not recorded", async () => {
     const { h, runId } = await codeRun();
-    const answers: ScriptedWorkflowIngestionRecord[] = ["recorded", "refused"];
+    const answers: ScriptedWorkflowIngestionRecord[] = ["recorded", "already-recorded", "refused"];
     const asked: string[] = [];
     const s = setup(h, runId, () => {
       asked.push("record");
@@ -340,11 +340,11 @@ describe("the Code launch port's send of a marked run", () => {
       s.port.send({ claim, threadId: thread, request: REQUEST, run: marked, fence: () => CURRENT });
 
     expect(await send()).toMatchObject({ status: "accepted" });
-    expect(asked).toEqual(["record"]);
+    expect(asked).toEqual(["record", "record"]);
     expect(s.code.starts).toHaveLength(1);
     // The person cleared the mark and the record is refused: nothing starts.
     expect(await send()).toMatchObject({ status: "refused", answer: "ingestion-unrecorded" });
-    expect(asked).toEqual(["record", "record"]);
+    expect(asked).toEqual(["record", "record", "record"]);
     expect(s.code.starts).toHaveLength(1);
   });
 });

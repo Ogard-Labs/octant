@@ -2342,24 +2342,24 @@ async function startDesktopOwnedHost(): Promise<LocalHostDescriptor> {
       new ServicePolicyStore({ path: desktopPosixHostPaths().servicePolicyPath }),
   );
   const root = repositoryRoot();
-  // Prepare runtime paths, reserve a collision-free loopback port, and clear
-  // the browser download hold folder concurrently before broker startup.
-  const [, portReservation, browserDownloadRoot] = await Promise.all([
+  const [, browserDownloadRoot] = await Promise.all([
     desktopWindowsHost === undefined
       ? prepareHostRuntimePaths(desktopPosixHostPaths())
       : Promise.resolve(),
-    reserveLoopbackPort(resolveConfiguredServerPort(process.env, desktopHostStartup.serverPort)),
     prepareBrowserDownloadHoldRoot("desktop", desktopDataDirectory).catch(() => undefined),
   ]);
+  // Reserve only after path preparation succeeds, so a failed start cannot
+  // leave a listener behind. The managed host must bind this same port.
+  const portReservation = await reserveLoopbackPort(
+    resolveConfiguredServerPort(process.env, desktopHostStartup.serverPort),
+  );
+  const { port } = portReservation;
+  await portReservation.close();
   const serverUrl = resolveManagedServerUrl({
     needsServerStart: true,
     activeServerUrl: undefined,
-    reservedPort: portReservation.port,
+    reservedPort: port,
   });
-  const port = Number(new URL(serverUrl).port);
-  // The reservation only selects a collision-free port. Release the listener
-  // before spawning the managed server, which must bind that same port.
-  await portReservation.close();
   const serverStderr = createStderrTail();
   serverStderrTail = serverStderr;
   const instanceId = randomUUID();

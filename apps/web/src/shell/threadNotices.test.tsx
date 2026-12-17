@@ -1,7 +1,12 @@
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ThreadNoticeProvider, useThreadNoticeStore, useThreadNotices } from "./threadNotices";
+import {
+  browserFallbackNotice,
+  ThreadNoticeProvider,
+  useThreadNoticeStore,
+  useThreadNotices,
+} from "./threadNotices";
 
 function Harness(props: {
   readonly say: { current: ReturnType<typeof useThreadNoticeStore>["say"] | undefined };
@@ -33,6 +38,24 @@ function Thread(props: { readonly id: string }) {
 afterEach(() => vi.useRealTimers());
 
 describe("thread notices", () => {
+  it("keeps the browser fallback and its recovery action beside the affected composer", async () => {
+    const user = userEvent.setup();
+    const say: { current: ReturnType<typeof useThreadNoticeStore>["say"] | undefined } = {
+      current: undefined,
+    };
+    const open = vi.fn();
+    render(<Harness say={say} />);
+    act(() => say.current?.("a", browserFallbackNotice(open)));
+    expect(screen.getByRole("region", { name: "Thread a" })).toHaveTextContent(
+      "Octant sent the link to your browser because it couldn’t open it here.",
+    );
+    expect(screen.getByRole("region", { name: "Thread b" })).toBeEmptyDOMElement();
+    await user.click(screen.getByRole("button", { name: "Open in browser" }));
+    expect(open).toHaveBeenCalledOnce();
+    await user.click(screen.getByRole("button", { name: "Dismiss" }));
+    expect(screen.queryByRole("button", { name: "Open in browser" })).toBeNull();
+  });
+
   it("draws a notice only in the thread it is about, and keeps it until it is dismissed", async () => {
     const user = userEvent.setup();
     const say: { current: ReturnType<typeof useThreadNoticeStore>["say"] | undefined } = {

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, Suspense, useContext, useEffect, useState } from "react";
 import { LazyPartBoundary } from "../shell/windowNotice";
 import { useTimestampFormat } from "../theme/ThemeSettingsProvider";
 import {
@@ -11,6 +11,9 @@ import { Ban, Circle, CircleAlert, CircleX, Clock, Copy, GitFork, RotateCcw } fr
 import { OctantIconButton } from "../ui/base/OctantButton";
 import { OctantSpinner } from "../ui/base/OctantSpinner";
 import { copyText } from "./TurnActionMenu";
+import { ReplyDetailContext } from "./replyDetail";
+import { RevealHiddenStepsContext } from "./revealHiddenSteps";
+import type { RunningCommand } from "./turnActivity";
 
 const CopyPromptLinkButton = lazy(() =>
   import("./CopyPromptLinkButton").then(({ CopyPromptLinkButton }) => ({
@@ -167,32 +170,47 @@ export function turnShowsLiveLine(
  * announced when it fills it. Draws nothing once the turn is not live.
  */
 export function TurnLiveLine(
-  props: Pick<TurnHeaderProps, "outcome" | "startedAt" | "label" | "step">,
+  props: Pick<TurnHeaderProps, "outcome" | "startedAt" | "label" | "step"> & {
+    readonly liveCommand?: RunningCommand | undefined;
+  },
 ) {
+  const answersOnly = useContext(ReplyDetailContext) === "answers";
+  const findOpen = useContext(RevealHiddenStepsContext);
   if (!turnShowsLiveLine(props) || props.startedAt === undefined) return null;
-  return <LiveTurnStatus startedAt={props.startedAt} step={props.step} />;
-}
-
-function LiveTurnStatus(props: { readonly startedAt: string; readonly step: string | undefined }) {
-  const seconds = useElapsedSeconds(props.startedAt);
+  const onCommand = props.liveCommand !== undefined && (!answersOnly || findOpen);
   const step = props.step === undefined || props.step.length === 0 ? undefined : props.step;
   return (
-    <div className="turn-header" data-outcome="running">
+    <div className={onCommand ? "sr-only" : "turn-header"} data-outcome="running">
       <span className="turn-header__status turn-header__status--live">
-        <OctantSpinner size={16} />
-        <span>Working</span>
-        {seconds === undefined ? null : (
+        {onCommand ? null : (
           <>
-            <span aria-hidden="true">·</span>
-            <span className="turn-header__elapsed">{formatDuration(seconds)}</span>
+            <OctantSpinner size={16} />
+            <span>Working</span>
+            <TurnElapsed startedAt={props.startedAt} inline />
+            {step === undefined ? null : <span aria-hidden="true">·</span>}
           </>
         )}
-        {step === undefined ? null : <span aria-hidden="true">·</span>}
         <span aria-live="polite" className="turn-header__step" role="status">
           {step}
         </span>
       </span>
     </div>
+  );
+}
+
+/** The same turn clock moves between the live line and a command's row. */
+export function TurnElapsed(props: { readonly startedAt: string; readonly inline?: boolean }) {
+  const seconds = useElapsedSeconds(props.startedAt);
+  if (seconds === undefined) return null;
+  return props.inline ? (
+    <>
+      <span aria-hidden="true">·</span>
+      <span className="turn-header__elapsed">{formatDuration(seconds)}</span>
+    </>
+  ) : (
+    <span className="turn-activity__duration" title="Time since the turn started">
+      {formatDuration(seconds)}
+    </span>
   );
 }
 

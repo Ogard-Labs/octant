@@ -93,19 +93,6 @@ export function ReviewOutsideContentDialog(
         <h2 className="octant-confirmation__title" id={titleId}>
           Outside content in this thread
         </h2>
-        <p className="outside-content-dialog__desc" id={descriptionId}>
-          {/* Each claim is the host's rule: below Full access the taint gate
-              (`resolveThreadElevation`) asks before Octant's own irreversible
-              tools run, and only under Strict is the provider's own reviewer
-              withdrawn on a marked thread (`harnessAutoReviewEffective`), so
-              its requests reach the person. A provider's tools that it runs
-              without asking are never gated, so the dialog does not say they
-              all ask. */}
-          Content Octant didn&apos;t write can try to steer the agent, for example into running a
-          command, pushing code or sending data somewhere. Below Full access, Octant&apos;s own
-          tools ask before an action that can&apos;t be undone. Turn on Strict to have the
-          provider&apos;s own requests come to you instead of its reviewer.
-        </p>
       </div>
       <div className="outside-content-review">
         <div className="outside-content-dialog__section">
@@ -146,6 +133,19 @@ export function ReviewOutsideContentDialog(
         <p className="outside-content-dialog__note">
           Clearing the mark confirms you&apos;ve reviewed this content. It doesn&apos;t undo what
           the model read, and new outside content will mark the thread again.
+        </p>
+        <p className="outside-content-dialog__desc" id={descriptionId}>
+          {/* Each claim is the host's rule: below Full access the taint gate
+              (`resolveThreadElevation`) asks before Octant's own irreversible
+              tools run, and only under Strict is the provider's own reviewer
+              withdrawn on a marked thread (`harnessAutoReviewEffective`), so
+              its requests reach the person. A provider's tools that it runs
+              without asking are never gated, so the dialog does not say they
+              all ask. */}
+          Content Octant didn&apos;t write can try to steer the agent, for example into running a
+          command, pushing code or sending data somewhere. Below Full access, Octant&apos;s own
+          tools ask before an action that can&apos;t be undone. Turn on Strict to have the
+          provider&apos;s own requests come to you instead of its reviewer.
         </p>
         {props.busy ? (
           <p className="outside-content-review__reason" role="status">

@@ -2499,11 +2499,24 @@ html[data-octant-reduced-motion="true"] .octant-status-dot[data-live="true"] {
   display: grid;
   gap: var(--oct-space-2);
   z-index: var(--oct-z-toast);
-  width: min(420px, calc(100vw - 32px));
+  /* Leave the rail clear and stop above the centred quit hint. Padding
+     keeps the scroller from cutting off the notices' shadows. */
+  width: min(calc(420px + 2 * var(--oct-space-3)), calc(100vw - 2 * var(--oct-rail-w)));
+  max-height: max(6rem, calc(50dvh - var(--oct-titlebar-h) - 2.5rem));
+  padding: var(--oct-space-3);
+  margin-top: calc(-1 * var(--oct-space-3));
+  overflow-y: auto;
+  overscroll-behavior: contain;
   /* The stack is a column floating at the window's top centre: only a notice takes a
      press, so the gap between two and any margin around them stay the
      window's. */
   pointer-events: none;
+}
+/* During guarded shutdown the window is inert. Its confirmation is the
+   only control that can answer, including when notices are still stacked. */
+[data-octant-window-ask] {
+  position: relative;
+  z-index: var(--oct-z-popup);
 }
 /* The passing ⌘Q hint is the one message drawn at the window's true centre: it
    asks nothing and has no button, so it takes no press. */
@@ -2516,6 +2529,7 @@ html[data-octant-reduced-motion="true"] .octant-status-dot[data-live="true"] {
   pointer-events: none;
 }
 .quit-hint .toast {
+  max-width: calc(100vw - 2 * var(--oct-rail-w));
   pointer-events: none;
 }
 .toast {

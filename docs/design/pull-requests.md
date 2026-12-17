@@ -892,7 +892,17 @@ hold for every action in it:
   longer backs the claim, so switching the choice off stops the next merge
   even in a thread that relied on it. The head and required-checks rules hold
   unchanged, and the command, journaled with the thread's other delivery
-  work, carries which choice allowed it. Rationale: the Project switch covers
+  work, carries which choice allowed it. The extended `merge` (with `number`,
+  `auto` or `stack`) holds the same rule: the tool hands the host the stored
+  choice it relied on, and the host reads that choice again before anything
+  reaches the forge and refuses `pull-request-merge-unauthorized` when it no
+  longer allows the merge, so the hard line that authority is checked on the
+  host holds there too; an extended merge the person declined sends nothing.
+  Its merge, stack and Merge when ready records name the thread's agent as the
+  actor, not the person's window. GitHub's merge record
+  (`code.project-pull-request-merge-recorded@1`) has no field for which stored
+  choice allowed an agent's merge, so on the extended path that is not yet
+  recorded. Rationale: the Project switch covers
   every thread in that Project; a routine's choice covers only the thread one
   of its runs created (a new-thread Code run of the same Project), and only
   while the live routine is enabled and still allows it, because the narrower
@@ -1028,7 +1038,25 @@ Which path reaches the forge depends on the thread's
   start names, so a change on a later line goes unseen; Octant journals it `seen-after-start` and, at Full access,
   names the line it crossed; it cannot stop it. A target behind an
   expansion (`git push origin "$BRANCH"`) is journaled `unreadable` and not
-  refused, since a word check cannot tell where it goes. _Rationale:_ a
+  refused, since a word check cannot tell where it goes. A merge is the
+  exception: a `gh` command whose first word is not one of gh's own commands
+  or their built-in aliases (the closed list in `GH_COMMANDS`, read from gh's
+  source at a pinned commit), or whose word after `pr` is not one of `gh pr`'s
+  own, reads as an unreadable merge. Such a word is an alias
+  (`gh alias set m "pr merge"`, set earlier or in the same command), an
+  installed extension, or one of gh's stubs that installs an extension, and
+  each can run `pr merge` under another name; `gh extension exec` runs an
+  extension and reads the same way. So it is journaled as a merge and, where
+  the Project's Agents may merge switch is off or cannot be read, refused
+  before it runs (the `merge-not-asked` line, which keeps a merge the person's
+  to allow). `gh alias set` itself changes nothing on GitHub and stays
+  unread; running the alias is what is caught. The exception is `co`, the
+  one alias gh ships in its default config (`co: pr checkout`): `gh co` reads
+  as `gh pr checkout`, so a `gh alias set` that names `co` (or names an
+  expansion) and a `gh alias import --clobber` read as an unreadable merge,
+  since either can point `co` at `pr merge`. An edit to gh's config file
+  outside a `gh` command is not read here. An alias under another of gh's
+  command groups (`gh repo m`) is not yet read. _Rationale:_ a
   refusal is not a prompt, so Full access still asks nothing; the agent is
   sent to the tool whose approval the rules above already require at every
   level. A push to the default branch through the shell is recorded, not

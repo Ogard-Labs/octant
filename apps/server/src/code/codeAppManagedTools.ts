@@ -2277,6 +2277,7 @@ async function pullRequestExtendedMergeTool(
       headSha: input.headSha,
       ...(input.auto === undefined ? {} : { auto: input.auto }),
       ...(input.stack === undefined ? {} : { stack: input.stack }),
+      ...(standing === undefined ? {} : { standing }),
     },
     signal,
   );

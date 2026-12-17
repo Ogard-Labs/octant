@@ -547,7 +547,9 @@ export function resolveManagedServerUrl(options: {
 export async function reserveLoopbackPort(
   preferredPort?: number,
 ): Promise<LoopbackPortReservation> {
-  const listener = createServer();
+  // A health probe can arrive before the host binds. Waiting for that client
+  // to disconnect would block close(), and the host could never start.
+  const listener = createServer((socket) => socket.destroy());
   await new Promise<void>((resolve, reject) => {
     const onError = (error: Error) => {
       listener.off("listening", onListening);

@@ -1078,7 +1078,11 @@ export class ScriptedWorkflowService {
       const stale = this.#agentSignalRefusal(caller, request.runId, false);
       if (stale !== undefined) return stale;
     }
-    return this.#options.driver.signal({ ...request, principal: { kind: "agent" } });
+    return this.#options.driver.signal({
+      ...request,
+      principal: { kind: "agent" },
+      callerThreadId: caller.threadId,
+    });
   }
 
   /**

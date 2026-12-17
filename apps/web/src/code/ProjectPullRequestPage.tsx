@@ -118,14 +118,11 @@ export interface ProjectPullRequestPageProps extends ProjectPullRequestReviewPan
 
 type Tab = "summary" | "changes" | "timeline" | "guide";
 
-const MERGE_METHODS: ReadonlyArray<{
-  readonly value: CodeProjectPullRequestMergeMethod;
-  readonly label: string;
-}> = [
-  { value: "squash", label: "Squash and merge" },
-  { value: "merge", label: "Merge commit" },
-  { value: "rebase", label: "Rebase and merge" },
-];
+const MERGE_METHODS: Readonly<Record<CodeProjectPullRequestMergeMethod, string>> = {
+  squash: "Squash and merge",
+  merge: "Merge commit",
+  rebase: "Rebase and merge",
+};
 
 const REVIEW_WORDS: Record<
   CodeProjectPullRequestDetailObserved["reviews"][number]["state"],
@@ -236,6 +233,21 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
   const shownChecks = allChecks ? checks : checks.slice(0, CHECKS_SHOWN);
   // The latest word of each reviewer is what the pull request stands on.
   const reviewers = [...new Map(detail.reviews.map((review) => [review.author, review])).values()];
+  const passing =
+    tab === "summary" &&
+    status.tone === "good" &&
+    props.freshness.status === "fresh" &&
+    !waiting &&
+    !props.loadingDetails &&
+    !props.mergeInProgress &&
+    !merge.pending &&
+    !stale("checks") &&
+    !stale("reviews") &&
+    !detail.checksTruncated &&
+    (detail.checkCounts?.total ?? 0) <= checks.length &&
+    summary.state === "success" &&
+    reviewers.length > 0 &&
+    reviewers.every((review) => review.state === "approved");
   const closed = detail.pullRequestState === "closed";
   const merged = detail.pullRequestState === "merged";
   const act = props.onAct;
@@ -333,7 +345,12 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
             truncated={detail.checksTruncated}
             trigger={
               <>
-                <PullRequestChecksDonut checks={checks} size={16} />
+                {summary.state === "pending" &&
+                checks.some((check) => check.state !== "pending") ? (
+                  <PullRequestChecksDonut checks={checks} size={16} />
+                ) : (
+                  <CheckIcon state={summary.state} />
+                )}
                 <span>{summary.text}</span>
               </>
             }
@@ -345,6 +362,12 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
       </div>
     );
 
+  const mergeTarget = (
+    <span className="pr-detail__merge-target">
+      <bdi>{detail.headBranch || "Unknown head branch"}</bdi> →{" "}
+      <bdi>{detail.baseBranch || "Unknown base branch"}</bdi>
+    </span>
+  );
   const mergeAction = !merge.offered ? null : (
     <div className="pr-detail__split">
       <OctantButton
@@ -362,7 +385,7 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
         type="button"
         variant="default"
       >
-        {merge.pending ? "Merging…" : "Merge"}
+        {merge.pending ? "Merging…" : MERGE_METHODS[merge.method]}
       </OctantButton>
       <OctantMenuRoot>
         <OctantMenuTrigger
@@ -374,7 +397,8 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
         </OctantMenuTrigger>
         <OctantMenuPortal>
           <OctantMenuPositioner align="end">
-            <OctantMenuPopup aria-label="Merge method" className="min-w-[13rem]">
+            <OctantMenuPopup aria-label="Merge method" className="pr-detail__method-menu">
+              {mergeTarget}
               <OctantMenuRadioGroup
                 onValueChange={(value) => {
                   if (typeof value === "string" && isMergeMethod(value)) {
@@ -383,18 +407,16 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
                 }}
                 value={merge.method}
               >
-                {MERGE_METHODS.filter((method) => merge.methods.includes(method.value)).map(
-                  (method) => (
-                    <OctantMenuRadioItem
-                      closeOnClick
-                      key={method.value}
-                      label={method.label}
-                      value={method.value}
-                    >
-                      {method.label}
-                    </OctantMenuRadioItem>
-                  ),
-                )}
+                {merge.methods.map((method) => (
+                  <OctantMenuRadioItem
+                    closeOnClick
+                    key={method}
+                    label={MERGE_METHODS[method]}
+                    value={method}
+                  >
+                    {MERGE_METHODS[method]}
+                  </OctantMenuRadioItem>
+                ))}
               </OctantMenuRadioGroup>
             </OctantMenuPopup>
           </OctantMenuPositioner>
@@ -603,10 +625,9 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
               }}
             >
               <strong>
-                {gitlab
-                  ? `Merge merge request ${reference}?`
-                  : `Merge pull request #${String(detail.number)}?`}
+                {MERGE_METHODS[merge.method]} · {reference}
               </strong>
+              {mergeTarget}
               {merge.available ? (
                 <p>
                   This merges the head you reviewed ({detail.headSha.slice(0, 7)}). Octant refuses
@@ -669,6 +690,7 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
           <div
             className="pr-detail__body"
             data-has-ask={showAskBar ? "true" : undefined}
+            data-passing={passing || undefined}
             data-tab={tab}
           >
             <header className="pr-detail__head">

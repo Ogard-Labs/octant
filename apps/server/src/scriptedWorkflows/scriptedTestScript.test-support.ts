@@ -654,6 +654,8 @@ export class ScriptedTestHarness {
       launch: this.receiver,
       activations: workers ?? activations,
       uuid: () => deterministicUuid(`test-uuid:${(this.#uuidCounter += 1)}`),
+      // No thread here holds outside content; tests mark a run by its own records.
+      outsideContent: { threadMarked: () => false, clearedSince: () => false },
       approval: (run) => ({
         status: "approved",
         snapshot: snapshotFor(run.started.runLevel),

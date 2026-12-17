@@ -172,7 +172,11 @@ mechanisms are:
        2026-12-07). A GitHub or GitLab connector merge follows that switch
        too. Octant's own tool transport refuses the call when the switch
        is off. A provider runtime's own connector call is journaled and
-       flagged as its shell merge is. A provider's own commands are not on the
+       flagged as its shell merge is. A `gh` alias or extension counts as a
+       merge too, since it can run `pr merge` under another name
+       ([Pull requests](pull-requests.md#local-actions)). An agent's merge,
+       auto-merge or stack merge on a stored choice is refused when the host,
+       reading that choice again, finds it no longer allows it. A provider's own commands are not on the
        list outside Strict ([Octant adds no restrictions of its own unless Strict is on](#approval-policies);
        built for Octant Shield's forge hard lines).
     3. Computer use under Strict: outside Strict, Full access needs no

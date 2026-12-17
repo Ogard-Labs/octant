@@ -186,9 +186,45 @@ describe("refreshing checks", () => {
     if (detail.state !== "observed") throw new Error("The sample detail is observed.");
     pane({ detail: { ...detail, checks: [{ name: "lint", state: "success" }] } });
     const checks = screen.getByRole("region", { name: "Checks" });
+    expect(
+      screen.getByRole("region", { name: "Merge status" }).closest("[data-tab]"),
+    ).toHaveAttribute("data-passing", "true");
     expect(within(checks).queryByText("lint")).toBeNull();
     await user.click(within(checks).getByRole("button", { name: "Checks: All checks passed" }));
     expect(within(await screen.findByRole("dialog")).getByText("lint")).toBeVisible();
+  });
+
+  it.each([
+    "review missing",
+    "review pending",
+    "stale checks",
+    "in queue",
+    "incomplete rollup",
+    "more checks reported than visible",
+  ] as const)("keeps the full merge status for passing checks with %s", (state) => {
+    const { detail } = detailView();
+    if (detail.state !== "observed") throw new Error("The sample detail is observed.");
+    pane({
+      mergeInProgress: state === "in queue",
+      detail: {
+        ...detail,
+        checks: [{ name: "lint", state: "success" }],
+        reviews:
+          state === "review missing"
+            ? []
+            : state === "review pending"
+              ? [{ author: "reviewer", state: "pending", body: "" }]
+              : detail.reviews,
+        staleSections: state === "stale checks" ? ["checks"] : [],
+        checksTruncated: state === "incomplete rollup",
+        ...(state === "more checks reported than visible"
+          ? { checkCounts: { passed: 1, total: 2 } }
+          : {}),
+      },
+    });
+    expect(
+      screen.getByRole("region", { name: "Merge status" }).closest("[data-tab]"),
+    ).not.toHaveAttribute("data-passing");
   });
 
   it("says the checks could not be refreshed beside the summary when they are stale", () => {
@@ -238,7 +274,7 @@ describe("the pull-request reading pane", () => {
       }),
     });
 
-    const merge = await screen.findByRole("button", { name: "Merge" });
+    const merge = await screen.findByRole("button", { name: "Squash and merge" });
     const method = screen.getByRole("button", { name: "Merge method" });
     expect(merge.parentElement).toBe(method.parentElement);
     expect(merge.parentElement).toHaveClass("pr-detail__split");
@@ -247,9 +283,9 @@ describe("the pull-request reading pane", () => {
     expect(status).toHaveTextContent("Merge into development");
     await user.click(screen.getByRole("tab", { name: "Changes" }));
     const toolBar = screen.getByRole("group", { name: "Pull request actions" });
-    await user.click(within(toolBar).getByRole("button", { name: "Merge" }));
+    await user.click(within(toolBar).getByRole("button", { name: "Squash and merge" }));
     await user.click(screen.getByRole("button", { name: "Cancel" }));
-    expect(within(toolBar).getByRole("button", { name: "Merge" })).toHaveFocus();
+    expect(within(toolBar).getByRole("button", { name: "Squash and merge" })).toHaveFocus();
   });
 
   it("lists the failing check first in the status column", async () => {
@@ -435,11 +471,17 @@ describe("the pull-request reading pane", () => {
     }));
     renderPage({ onMerge });
 
-    await user.click(await screen.findByRole("button", { name: "Merge" }));
+    await user.click(await screen.findByRole("button", { name: "Merge method" }));
+    const menu = await screen.findByRole("menu", { name: "Merge method" });
+    expect(menu).toHaveTextContent("feature/manual-refresh → development");
+    await user.click(within(menu).getByRole("menuitemradio", { name: "Rebase and merge" }));
+    await user.click(await screen.findByRole("button", { name: "Rebase and merge" }));
     expect(onMerge).not.toHaveBeenCalled();
-    expect(screen.getByRole("region", { name: "Confirm pull-request merge" })).toBeVisible();
+    const confirmation = screen.getByRole("region", { name: "Confirm pull-request merge" });
+    expect(confirmation).toHaveTextContent("feature/manual-refresh → development");
+    expect(confirmation).toHaveTextContent("Rebase and merge");
     await user.click(screen.getByRole("button", { name: "Confirm merge" }));
-    expect(onMerge).toHaveBeenCalledWith("squash", "9".repeat(40));
+    expect(onMerge).toHaveBeenCalledWith("rebase", "9".repeat(40));
   });
 
   it("puts closing the pull request in the overflow menu", async () => {
@@ -1409,7 +1451,9 @@ describe("a pull request that is a layer of a stack", () => {
       const user = userEvent.setup();
       renderLayer(12, { layout });
       await screen.findByRole("region", { name: "Stack" });
-      await user.click(screen.getByRole("button", { name: "Merge" }));
+      await user.click(
+        screen.getByRole("button", { name: layout === "page" ? "Squash and merge" : "Merge" }),
+      );
       expect(screen.getByRole("region", { name: "Confirm pull-request merge" })).toHaveTextContent(
         "This merges into a, the branch of #11, not into main.",
       );
@@ -1645,9 +1689,9 @@ describe("merging a GitLab merge request", () => {
       "Merge commit",
     ]);
     await user.keyboard("{Escape}");
-    await user.click(screen.getByRole("button", { name: "Merge" }));
+    await user.click(screen.getByRole("button", { name: "Merge commit" }));
     const confirmation = screen.getByRole("region", { name: "Confirm merge request merge" });
-    expect(confirmation).toHaveTextContent("Merge merge request !12?");
+    expect(confirmation).toHaveTextContent("Merge commit · !12");
     await user.click(within(confirmation).getByRole("button", { name: "Confirm merge" }));
     expect(onMerge).toHaveBeenCalledWith("merge", head);
   });
@@ -1665,7 +1709,9 @@ describe("merging a GitLab merge request", () => {
     );
     expect(await screen.findByText("Reads merge requests.")).toBeVisible();
     await waitFor(() => expect(loadSwitches).toHaveBeenCalledWith(gitlabQuery));
-    expect(screen.queryByRole("button", { name: "Merge" })).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: /^(Merge commit|Squash and merge|Rebase and merge)$/ }),
+    ).toBeNull();
     expect(screen.queryByRole("button", { name: "Merge method" })).toBeNull();
     expect(screen.queryByRole("switch", { name: "Merge when ready" })).toBeNull();
     expect(screen.queryByRole("switch", { name: "Auto-fix" })).toBeNull();
@@ -1699,7 +1745,9 @@ describe("merging a GitLab merge request", () => {
     expect(screen.getByText("On. GitLab merges it once its pipeline passes.")).toBeVisible();
     await user.click(merging);
     expect(setMergeWhenReady).toHaveBeenCalledWith({ kind: "disable", target: gitlabQuery });
-    expect(screen.queryByRole("button", { name: "Merge" })).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: /^(Merge commit|Squash and merge|Rebase and merge)$/ }),
+    ).toBeNull();
   });
 
   it("turns Merge when ready on for the head and method the person saw, and says when GitLab turned it off", async () => {
@@ -1740,7 +1788,7 @@ describe("merging a GitLab merge request", () => {
       { methods: ["merge"], viewerMayMerge: true, train: true },
       { onMerge: async () => ({ status: "queued", number: 12 }) as const },
     );
-    await user.click(await screen.findByRole("button", { name: "Merge" }));
+    await user.click(await screen.findByRole("button", { name: "Merge commit" }));
     await user.click(screen.getByRole("button", { name: "Confirm merge" }));
     expect(
       await screen.findByText(
@@ -1755,7 +1803,7 @@ describe("merging a GitLab merge request", () => {
       { methods: ["rebase"], viewerMayMerge: true, train: false },
       { onMerge: async () => ({ status: "refused", reason: "stale" }) as const },
     );
-    await user.click(await screen.findByRole("button", { name: "Merge" }));
+    await user.click(await screen.findByRole("button", { name: "Rebase and merge" }));
     await user.click(screen.getByRole("button", { name: "Confirm merge" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Nothing merged: !12 has a new head, pushed since this review or rebased by Octant. Review the new head, then merge again.",
@@ -1765,7 +1813,9 @@ describe("merging a GitLab merge request", () => {
   it("a GitLab merge request whose merge options were not read offers no merge", async () => {
     renderGitlab(undefined, { onMerge: vi.fn() });
     expect(await screen.findByText("Reads merge requests.")).toBeVisible();
-    expect(screen.queryByRole("button", { name: "Merge" })).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: /^(Merge commit|Squash and merge|Rebase and merge)$/ }),
+    ).toBeNull();
   });
 
   it("a GitLab stack held by a train names the merge request with !", async () => {

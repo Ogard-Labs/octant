@@ -454,6 +454,10 @@ governed by external stacks.
   reported under the `search` kind with a path-like input, or with no `query`, leaves the thread
   unmarked. Which calls each runtime exposes is listed in `docs/architecture.md`, Persistence,
   Provider runtimes' own web tools.
+  A workflow run marked as holding outside content records `external-content-ingested` (label
+  `workflow-outside-input`, one reference per run) on each later agent thread before its send, and
+  the run's fence refuses the send until that receipt is on the thread
+  (`docs/design/workflows.md`, Outside content).
 - **A person may clear the mark.** The mark keeps its thread lifetime, and a person at a local
   window or on a device they paired may clear it after reviewing what the thread read (maintainer decision 2026-10-12). The clear
   is journaled with who and when (`thread.external-content-cleared@1`: the thread, the window or device, the

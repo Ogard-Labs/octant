@@ -73,7 +73,7 @@ import { SentMessageText } from "../transcript/SentMessageText";
 import { TurnActions } from "../transcript/TurnActions";
 import { TurnActivityRows } from "../transcript/TurnActivityRows";
 import { TurnHeader, TurnLiveLine, TurnTime } from "../transcript/TurnHeader";
-import type { TurnActivity } from "../transcript/turnActivity";
+import { runningCommand, runningStepTitle, type TurnActivity } from "../transcript/turnActivity";
 import { PlanUsageProvider } from "../usage/PlanUsageContext";
 import { MarkdownFileActionsContext } from "../markdown/markdownLinkActions";
 import {
@@ -248,6 +248,8 @@ function UserTurn(props: { readonly text: string; readonly at: string }) {
  * `CodeThreadWorkspace` draws a turn with, minus the controller behind them.
  */
 function CodeTranscriptScene() {
+  const startedAt = beforeNow(14);
+  const liveCommand = runningCommand(RUNNING_ACTIVITY, startedAt);
   return (
     <section aria-label="Code thread" className="code-thread-workspace">
       <div className="code-thread-workspace__conversation transcript-scroll">
@@ -276,9 +278,14 @@ function CodeTranscriptScene() {
             aria-label="Assistant message"
             className="code-thread-workspace__message turn-agent"
           >
-            <TurnHeader outcome="running" provider="Octant Code" startedAt={beforeNow(14)} />
-            <TurnActivityRows activity={RUNNING_ACTIVITY} running />
-            <TurnLiveLine outcome="running" startedAt={beforeNow(14)} step="bun run test" />
+            <TurnHeader outcome="running" provider="Octant Code" startedAt={startedAt} />
+            <TurnActivityRows activity={RUNNING_ACTIVITY} running liveCommand={liveCommand} />
+            <TurnLiveLine
+              outcome="running"
+              startedAt={startedAt}
+              step={runningStepTitle(RUNNING_ACTIVITY)}
+              liveCommand={liveCommand}
+            />
           </article>
         </div>
       </div>

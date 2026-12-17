@@ -915,6 +915,21 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
         ? undefined
         : codeTranscriptEntries(turns, view, (part) => codeEvidence.read(part), newestTurns);
     };
+    // The stored choices that let a thread's agent merge without asking. Both
+    // the thread's own merge operation and the extended octant_pull_request
+    // merge read them again here at the moment of the merge.
+    const standingMergeAllowance = (thread: CodeThread) => {
+      const run = persistence.automationProjection.runForThread(String(thread.id));
+      return standingMergeAllowanceFor({
+        thread,
+        project: persistence.readProject(thread.projectId),
+        run,
+        routine:
+          run === undefined
+            ? undefined
+            : persistence.automationProjection.getDefinition(run.automationId),
+      });
+    };
     // A Work turn pages the Code threads it may read whole through this.
     const codeThreadReads = createCodeThreadReadPort({
       readThread: (threadId) => persistence.readCodeThread(threadId),
@@ -3389,18 +3404,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
             head: `${owner}:${thread.deliveryTarget.branchIntent}`,
           };
         },
-        standingMergeAllowance: (thread) => {
-          const run = persistence.automationProjection.runForThread(String(thread.id));
-          return standingMergeAllowanceFor({
-            thread,
-            project: persistence.readProject(thread.projectId),
-            run,
-            routine:
-              run === undefined
-                ? undefined
-                : persistence.automationProjection.getDefinition(run.automationId),
-          });
-        },
+        standingMergeAllowance,
         projectForgeChoices: (thread) =>
           projectForgeChoicesFor(persistence.readProject(thread.projectId)),
         // The switch service wakes threads through this runtime, so it is
@@ -4886,12 +4890,27 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
         projectPullRequestService.refresh(windowId, { kind: "refresh-project", projectId }, signal),
       refreshDetail: (windowId, target, signal) =>
         projectPullRequestService.refreshDetail(windowId, target, signal),
-      mergePullRequest: (windowId, command, signal) =>
-        projectPullRequestService.merge(windowId, command, signal, "local-window"),
-      mergeStack: (windowId, command, signal) =>
-        projectPullRequestActionService.mergeStack(windowId, command, signal, "local-window"),
-      setMergeWhenReady: (windowId, command, signal) =>
-        pullRequestSwitchService.setMergeWhenReady(windowId, command, "local-window", signal),
+      // The window is the thread's own; the actor is its agent, so the journal
+      // tells this merge apart from one the person made in that window.
+      mergePullRequest: (windowId, command, signal, actor) =>
+        projectPullRequestService.merge(windowId, command, signal, "local-window", actor),
+      mergeStack: (windowId, command, signal, actor) =>
+        projectPullRequestActionService.mergeStack(
+          windowId,
+          command,
+          signal,
+          "local-window",
+          actor,
+        ),
+      setMergeWhenReady: (windowId, command, signal, actor) =>
+        pullRequestSwitchService.setMergeWhenReady(
+          windowId,
+          command,
+          "local-window",
+          signal,
+          actor,
+        ),
+      standingMergeAllowance,
       actions: ghPullRequestActions,
       gitlab: {
         forge: (projectId) => projectPullRequestService.projectForge(projectId),

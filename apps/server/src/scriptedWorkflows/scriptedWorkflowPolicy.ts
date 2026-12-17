@@ -15,8 +15,8 @@ export interface ScriptedWorkflowPolicyDependencies {
   readonly providerRefusesUnattended: (providerInstanceId: string) => boolean;
   readonly predecessorHolds?: ScriptedWorkflowPolicy["predecessorHolds"];
   /**
-   * The thread's ingestion receipt for a run that holds outside content. Absent
-   * until a receipt is recorded anywhere, so the fence refuses such a claim.
+   * This run's ingestion receipt is on the claim's thread, for a run that holds
+   * outside content. Absent, the fence refuses every claim of such a run.
    */
   readonly ingestionRecorded?: ScriptedWorkflowPolicy["ingestionRecorded"];
 }
