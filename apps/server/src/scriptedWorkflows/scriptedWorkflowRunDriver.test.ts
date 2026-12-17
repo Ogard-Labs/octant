@@ -492,6 +492,7 @@ describe("scripted workflow run driver", () => {
       launch: h.receiver,
       activations: h.host.activations,
       uuid: () => deterministicUuid("unused"),
+      outsideContent: { threadMarked: () => false, clearedSince: () => false },
       authorizes: () => false,
     });
     expect(withoutAuthority.command(command)).toEqual({

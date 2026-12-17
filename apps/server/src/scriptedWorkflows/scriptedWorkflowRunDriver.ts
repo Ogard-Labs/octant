@@ -97,6 +97,7 @@ import type {
   ScriptedWorkflowOwnership,
   ScriptedWorkflowPolicy,
 } from "./scriptedWorkflowOwnership";
+import type { ScriptedWorkflowOutsideContent } from "./scriptedWorkflowOutsideContent";
 import {
   planScriptedWorkflowChild,
   readScriptedWorkflowStartRequest,
@@ -278,6 +279,12 @@ export interface ScriptedWorkflowRunDriverOptions {
   readonly launch: ScriptedWorkflowAgentLaunchPort;
   readonly activations: ScriptedWorkflowActivationPort;
   readonly uuid: () => string;
+  /**
+   * The step threads' outside-content marks, read where a value enters the run:
+   * at output acceptance, at an agent step's settlement, at a signal and at an
+   * agent's start. Required, so a host cannot leave marks unread by omission.
+   */
+  readonly outsideContent: Pick<ScriptedWorkflowOutsideContent, "threadMarked" | "clearedSince">;
   /** The person's authority over a run's Project, checked again on every repeat. */
   readonly authorizes?: (principal: ScriptedWorkflowPrincipal, projectId: string) => boolean;
   /**
@@ -460,6 +467,12 @@ export interface ScriptedWorkflowSignalCommand {
   readonly signalId: string;
   readonly value: unknown;
   readonly principal: ScriptedWorkflowPrincipal | ScriptedWorkflowBy;
+  /**
+   * The agent thread that signals, which the service checked owns the run.
+   * Host-only: the principal never names a thread. Its outside-content mark
+   * marks the run with the signal.
+   */
+  readonly callerThreadId?: string;
 }
 
 export type ScriptedWorkflowSignalOutcome =
@@ -615,6 +628,7 @@ export class ScriptedWorkflowRunDriver {
   readonly #launch: ScriptedWorkflowAgentLaunchPort;
   readonly #activations: ScriptedWorkflowActivationPort;
   readonly #uuid: () => string;
+  readonly #outsideContent: ScriptedWorkflowRunDriverOptions["outsideContent"];
   readonly #authorizes: (principal: ScriptedWorkflowPrincipal, projectId: string) => boolean;
   readonly #approval: ScriptedWorkflowRunDriverOptions["approval"];
   readonly #childApproval: ScriptedWorkflowRunDriverOptions["childApproval"];
@@ -651,6 +665,7 @@ export class ScriptedWorkflowRunDriver {
     this.#launch = options.launch;
     this.#activations = options.activations;
     this.#uuid = options.uuid;
+    this.#outsideContent = options.outsideContent;
     this.#authorizes = options.authorizes ?? (() => true);
     this.#approval = options.approval;
     this.#childApproval = options.childApproval;
@@ -818,6 +833,13 @@ export class ScriptedWorkflowRunDriver {
                 ancestors: [enabled.definitionId],
                 origin: input.origin,
                 ...(input.origin === "agent" ? { by: { kind: "agent" as const }, key: id } : {}),
+                // An agent's input comes from its thread; a field, not a record, so
+                // the person's start receipt still names version 1.
+                ...(input.origin === "agent" &&
+                input.ownerThreadId !== undefined &&
+                this.#outsideContent.threadMarked(input.ownerThreadId)
+                  ? { outsideContent: "start-input" as const }
+                  : {}),
                 input: redactedInput.value,
                 requestDigest,
               },
@@ -2471,9 +2493,47 @@ export class ScriptedWorkflowRunDriver {
       const open = openScriptedWorkflowStep(run);
       if (open === undefined || open.step.seq !== seq || open.attempt.attempt !== attempt)
         return undefined;
-      return settleDrafts(open.step, attempt, settled);
+      // Read in the builder, so every retry of the append reads the marks again.
+      return [
+        ...(open.step.kind === "agent" && settled.outcome === "done"
+          ? this.#agentSettlementMarks(run, open.step, open.attempt)
+          : []),
+        ...settleDrafts(open.step, attempt, settled),
+      ];
     });
     if (appended !== undefined) this.#releaseSettled(runId, seq, attempt);
+  }
+
+  /**
+   * The mark an agent step's reply brings into the run, before the script
+   * sees it. The step's thread may hold outside content now; or a person may
+   * have cleared its mark at or after the attempt's first claim, which can
+   * remove a mark the reply was written under, since a clear is refused only
+   * while a turn runs. The first claim, not the acceptance, bounds it: output
+   * can be recorded before the acceptance is, and Code's acceptance time
+   * falls back to the clock when its record cannot be read. A reply that could
+   * not be read never reaches the script, and a mark that cannot be read
+   * answers marked.
+   *
+   * Agent settlements that carry no reply or value (failed, timed out,
+   * cancelled, unknown, and those recorded outside `#settle`) bring no agent
+   * text into the run and so mark nothing; one that starts carrying a value
+   * needs this mark too.
+   */
+  #agentSettlementMarks(
+    run: ScriptedWorkflowFoldedRun,
+    step: ScriptedWorkflowFoldedStep,
+    attempt: ScriptedWorkflowFoldedAttempt,
+  ): ReadonlyArray<ScriptedWorkflowRunEventDraft> {
+    if (run.outsideContent) return [];
+    const threadId = this.#threadOf(run, step, attempt);
+    const firstClaimedAt = attempt.claims[0]?.claimedAt;
+    const marked =
+      threadId === undefined ||
+      firstClaimedAt === undefined ||
+      this.#outsideContent.threadMarked(threadId) ||
+      this.#outsideContent.clearedSince(threadId, firstClaimedAt);
+    return marked ? [{ name: "outside-content", payload: { source: "agent-settlement" } }] : [];
   }
 
   /**
@@ -3029,10 +3089,15 @@ export class ScriptedWorkflowRunDriver {
    * attempt's deadline has not passed. Validation and redaction happen in the
    * output port before this call.
    */
+  /**
+   * Accepts a step's output and, in the same record, whether the step's
+   * thread holds outside content now: a person's clear or a purge before the
+   * step settles cannot take that mark back. A claim with no thread to read
+   * is marked.
+   */
   admitOutput(
     claim: ScriptedWorkflowClaimRef,
     value: unknown,
-    outsideContent: boolean,
   ): "accepted" | "expired" | "already-accepted" | "stale-output" | "not-recorded" {
     try {
       return this.#store.transaction(() => {
@@ -3060,6 +3125,14 @@ export class ScriptedWorkflowRunDriver {
         }
         if (hasScriptedWorkflowDeadlinePassed(this.#store.now(), open.attempt.deadline))
           return "expired";
+        const threadId = scriptedWorkflowAttemptThreadId(
+          this.#store.projection,
+          claim.runId,
+          claim.seq,
+          claim.attempt,
+        );
+        const outsideContent =
+          threadId === undefined || this.#outsideContent.threadMarked(threadId);
         this.#store.appendRun(run, [
           { name: "output-accepted", payload: { ...claimFields(claim), value, outsideContent } },
         ]);
@@ -3245,10 +3318,19 @@ export class ScriptedWorkflowRunDriver {
           ? SCRIPTED_WORKFLOW_SYSTEM_ACTOR
           : principalActor(command.principal);
       try {
+        // An agent's signal value comes from its thread; a person's names none.
+        const marks: ReadonlyArray<ScriptedWorkflowRunEventDraft> =
+          command.principal.kind === "agent" &&
+          command.callerThreadId !== undefined &&
+          !run.outsideContent &&
+          this.#outsideContent.threadMarked(command.callerThreadId)
+            ? [{ name: "outside-content", payload: { source: "signal" } }]
+            : [];
         this.#store.transaction(() => {
           outcomeVersion = this.#store.appendRun(
             run,
             [
+              ...marks,
               {
                 name: "step-settled",
                 payload: {

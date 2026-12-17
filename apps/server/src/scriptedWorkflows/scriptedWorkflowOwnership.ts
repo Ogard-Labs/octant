@@ -299,10 +299,16 @@ export class ScriptedWorkflowOwnership {
     return this.#record(claim, cause, "admission", "receiver");
   }
 
-  /** The first fence condition that fails for this claim now; undefined when it is current. */
+  /**
+   * The first fence condition that fails for this claim now; undefined when it
+   * is current. `receiptAssumed` leaves out the ingestion receipt, so the
+   * receipt's recorder can ask whether every other condition holds before it
+   * writes to the thread.
+   */
   fenceCause(
     claim: ScriptedWorkflowClaimRef,
     phase: ScriptedWorkflowRefusalPhase,
+    options: { readonly receiptAssumed?: boolean } = {},
   ): ScriptedWorkflowFenceCause | undefined {
     const run = this.#store.readRun(claim.runId);
     if (run === undefined) return "cancelled";
@@ -336,7 +342,7 @@ export class ScriptedWorkflowOwnership {
       switchedOn: this.#policy.switchedOn(),
       erasing: this.erasingRun(run) || this.attemptThreadErasing(run, claim.seq, claim.attempt),
       // The receipt needs the thread, which does not exist before creation.
-      ...(run.outsideContent && phase !== "creation"
+      ...(run.outsideContent && phase !== "creation" && options.receiptAssumed !== true
         ? { ingestionRecorded: this.#policy.ingestionRecorded?.(run, claim) ?? false }
         : {}),
       planMode: facts === "plan-mode",
