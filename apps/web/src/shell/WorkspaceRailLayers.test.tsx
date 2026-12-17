@@ -150,6 +150,7 @@ describe("WorkspaceRailLayers", () => {
 
   it("opens the host-scoped GitHub issue browser from the gated Issues row", async () => {
     const user = userEvent.setup();
+    let issueReads = 0;
     vi.stubGlobal(
       "fetch",
       vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -193,6 +194,7 @@ describe("WorkspaceRailLayers", () => {
             });
           }
           if (body.kind === "issues") {
+            issueReads += 1;
             return jsonResponse({
               kind: "issues",
               page: {
@@ -239,7 +241,16 @@ describe("WorkspaceRailLayers", () => {
     await user.click(
       await screen.findByRole("button", { name: "Repository: Choose a repository" }),
     );
-    expect(await screen.findByRole("option", { name: /octant\/octant/ })).toBeVisible();
+    await user.click(await screen.findByRole("option", { name: /octant\/octant/ }));
+    await screen.findByText("Catalogue search");
+    await user.click(screen.getByRole("button", { name: "Closed" }));
+    await waitFor(() => expect(issueReads).toBe(2));
+    await user.click(screen.getByRole("button", { name: "Back to workspace" }));
+    expect(screen.queryByRole("region", { name: "GitHub issues" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Issues" }));
+    expect(await screen.findByText("Catalogue search")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Closed", pressed: true })).toBeVisible();
+    expect(issueReads).toBe(2);
   });
 
   it("opens the complete Automation Center from the sidebar once the release gate flips", async () => {

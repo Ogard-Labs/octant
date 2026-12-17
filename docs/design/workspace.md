@@ -2354,8 +2354,8 @@ default and an empty choice) or any number of repositories. The trigger names
 the choice ("All repositories", the repository, or "2 repositories") and never
 changes size, and it is there whenever the list spans two or more repositories
 whatever a chip or filter has narrowed the list to. The choice is remembered in
-this window's local storage. Issues share the control's place and look. Grouping
-is a **Group by repository** check item in the Sort menu: each group head is the
+this window's local storage. Issues have a single repository chooser in the
+page header. Grouping is a **Group by repository** check item in the Sort menu: each group head is the
 repository's name at 12px in the meta ink with its count at the right edge.
 
 Searching is unchanged and covers the title, author, branches, repository,
@@ -2394,14 +2394,13 @@ flat list with the search and count, and none of the page's menus.
 The Issues place draws the same row, so one component serves both lists: the
 title, the 12px meta line (state glyph, repository name when the list spans
 repositories, author, age, number at the trailing edge), the quiet hover and
-the same slim group head. Its list column keeps the 720px measure beside the
-detail pane. Its header carries the count and the Sort icon menu (Recently
-updated, Least recently updated, Highest number, and Repository and **Group by
+the same slim group head. Its list column sits beside the
+[issue reader](workspace-presentation.md#pull-requests-and-issues). Its header carries
+the count and the Sort icon menu (Recently updated, Least recently updated, Highest number, and Repository and **Group by
 repository** only across repositories, since one repository has nothing to group
 by); grouping is remembered in the window's local storage. An issue's list read
-carries no labels, so the row shows none; they stay in the detail pane. A row's
-click, the state toggle, the repository chooser, search and the detail pane's
-Start a Code thread are unchanged.
+carries no labels, so the row shows none. The reader places them beside the author
+and update age.
 
 **Answering from a Board card.** A Work or Code card whose thread waits on the
 person shows what it asks and the answers, so a column of waiting cards is

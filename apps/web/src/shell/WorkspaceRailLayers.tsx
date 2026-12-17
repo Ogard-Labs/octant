@@ -3,7 +3,6 @@ import type { AutomationClient } from "@octant/client-runtime";
 import type { IntegrationClient } from "@octant/client-runtime/integration-client";
 import type { AgentRunClient } from "@octant/client-runtime/agent-run-client";
 import type { AgentMessageClient } from "@octant/client-runtime/agent-message-client";
-import type { GithubClient } from "@octant/client-runtime/github-client";
 import type {
   CodeProjectPullRequestRow,
   ProjectId,
@@ -69,14 +68,8 @@ const CodeProjectPullRequests = lazy(() =>
     default: module.CodeProjectPullRequests,
   })),
 );
-import type { RepositoryIssueRow } from "../github/readIssuesAcrossRepositories";
 import { ArrowLeft } from "../ui/icons";
 
-const GitHubIssueBrowser = lazy(() =>
-  import("../github/GitHubIssueBrowser").then((module) => ({
-    default: module.GitHubIssueBrowser,
-  })),
-);
 const InboxView = lazy(() =>
   import("../inbox/InboxView").then((module) => ({ default: module.InboxView })),
 );
@@ -107,8 +100,6 @@ export interface WorkspaceRailLayersProps {
   /** Off when the Board plugin is switched off: neither board layer renders. */
   readonly threadBoardAvailable: boolean;
   readonly codePullRequestsOpen: boolean;
-  readonly githubIssuesOpen: boolean;
-  readonly githubClient: GithubClient;
   readonly linearIssuesOpen: boolean;
   readonly linearClient: IntegrationClient;
   readonly onCloseLinearIssues: () => void;
@@ -120,9 +111,6 @@ export interface WorkspaceRailLayersProps {
   readonly workBoardProjects: ReadonlyArray<ThreadBoardProjectRef>;
   readonly onCloseCodeBoard: () => void;
   readonly onCloseCodePullRequests: () => void;
-  readonly onCloseGithubIssues: () => void;
-  /** Leaves the Issues surface with the issue attached to a new Code thread. */
-  readonly onStartThreadFromIssue?: (issue: RepositoryIssueRow) => void;
   readonly onCloseWorkBoard: () => void;
   readonly onOpenCodeBoardThread: (target: CodeThreadOpenTarget) => void;
   readonly onOpenWorkBoardThread: (target: WorkThreadOpenTarget) => void;
@@ -207,8 +195,6 @@ export interface WorkspaceRailLayersProps {
   readonly loadAssignedLinearIssues?: () => Promise<AssignedLinearIssuesList>;
   readonly onOpenLinearIssues?: () => void;
   readonly onStartThread?: () => void;
-  /** The current Project's one GitHub remote, which the Issues page opens on. */
-  readonly projectRepository?: { readonly owner: string; readonly name: string };
   /** The current Project's bound Linear team/project, which Linear browser opens on. */
   readonly projectLinearTarget?: import("@octant/contracts").ProjectLinearTarget;
   /** Connected Linear accounts on this host, for the Linear browser workspace picker. */
@@ -284,22 +270,6 @@ export function WorkspaceRailLayers(props: WorkspaceRailLayersProps) {
           </LazyRailSurface>
         </div>
       )}
-      {props.githubIssuesOpen && props.activeMode === "code" ? (
-        <div className="code-board-layer">
-          <LazyRailSurface label="GitHub issues">
-            <GitHubIssueBrowser
-              client={props.githubClient}
-              onClose={props.onCloseGithubIssues}
-              {...(props.projectRepository === undefined
-                ? {}
-                : { projectRepository: props.projectRepository })}
-              {...(props.onStartThreadFromIssue === undefined
-                ? {}
-                : { onStartThread: props.onStartThreadFromIssue })}
-            />
-          </LazyRailSurface>
-        </div>
-      ) : null}
       {props.linearIssuesOpen && props.activeMode === "code" ? (
         <div className="code-board-layer">
           <LazyRailSurface label="Linear">

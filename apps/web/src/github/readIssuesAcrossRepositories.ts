@@ -62,6 +62,13 @@ export async function readIssuesAcrossRepositories(
     readonly search?: string;
     readonly pageSize: number;
     readonly concurrency?: number;
+    readonly signal?: AbortSignal;
+    readonly previous?: IssuesAcrossRepositories;
+    readonly onUnavailable?: (
+      response: GithubCatalogueUnavailable,
+      repository: Pick<GithubRepositoryRow, "owner" | "name">,
+    ) => void;
+    readonly onProgress?: (partial: IssuesAcrossRepositories, completed: number) => void;
     /** Narrows every repository read to issues nobody has been assigned. */
     readonly assignee?: "none";
     /** Narrows every repository read to one closed reason; only with `state: "closed"`. */
@@ -73,12 +80,24 @@ export async function readIssuesAcrossRepositories(
   const truncated: string[] = [];
   let stale = false;
   let next = 0;
+  let completed = 0;
+  const pending = new Set(repositories.map(({ owner, name }) => `${owner}/${name}`));
 
   const worker = async (): Promise<void> => {
-    while (next < repositories.length) {
+    while (!options.signal?.aborted && next < repositories.length) {
       const repository = repositories[next++];
       if (repository === undefined) return;
       const label = `${repository.owner}/${repository.name}`;
+      const keepStaleRows = () => {
+        if (options.previous === undefined) return;
+        const last = options.previous.rows.filter(
+          (row) => row.owner === repository.owner && row.name === repository.name,
+        );
+        if (last.length === 0) return;
+        stale = true;
+        rows.push(...last);
+        if (options.previous.truncated.includes(label)) truncated.push(label);
+      };
       try {
         const response = await client.readCatalogue({
           kind: "issues",
@@ -92,7 +111,11 @@ export async function readIssuesAcrossRepositories(
           ...(options.assignee === undefined ? {} : { assignee: options.assignee }),
           ...(options.closedReason === undefined ? {} : { closedReason: options.closedReason }),
         });
+        if (options.signal?.aborted) return;
         if (response.kind === "unavailable") {
+          options.onUnavailable?.(response, repository);
+          if (response.reason === "rate-limited" || response.reason === "unavailable")
+            keepStaleRows();
           refused.push({ ...repository, message: refusalMessage(response) });
           continue;
         }
@@ -106,10 +129,32 @@ export async function readIssuesAcrossRepositories(
         if (response.page.hasNextPage) truncated.push(label);
         if (response.page.freshness.status === "stale") stale = true;
       } catch (error) {
+        keepStaleRows();
         refused.push({
           ...repository,
           message: error instanceof Error ? error.message : "GitHub issues are unavailable.",
         });
+      } finally {
+        completed += 1;
+        pending.delete(label);
+        if (
+          !options.signal?.aborted &&
+          completed < repositories.length &&
+          options.onProgress !== undefined
+        ) {
+          // Until a repository answers, keep its previous rows in the merged list.
+          const waiting =
+            options.previous?.rows.filter((row) => pending.has(`${row.owner}/${row.name}`)) ?? [];
+          options.onProgress(
+            {
+              rows: [...rows, ...waiting],
+              refused: [...refused],
+              truncated: [...truncated],
+              stale,
+            },
+            completed,
+          );
+        }
       }
     }
   };

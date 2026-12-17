@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type {
@@ -141,6 +141,171 @@ describe("GitHubIssueBrowser", () => {
     expect(back.closest(".pr-page__list-head")).not.toBeNull();
     expect(back.closest(".pr-page__list-actions")).toBeNull();
     expect(back.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("retries an empty scope on return and updates recent repositories on refresh", async () => {
+    let count = 0;
+    const client = makeClient(async (request) => {
+      if (request.kind === "recent-repositories") {
+        if (count === 0) throw new Error("Offline");
+        return {
+          kind: "recent-repositories",
+          rows: [repositoryRow(1), repositoryRow(2)].slice(0, count),
+        };
+      }
+      return request.kind === "issues" && request.name === "repo-1" ? issuesPageOne : issuesPageTwo;
+    });
+    const { rerender } = render(<GitHubIssueBrowser client={client} />);
+    expect(await screen.findByRole("button", { name: "Choose a repository" })).toBeVisible();
+    rerender(<GitHubIssueBrowser client={client} open={false} />);
+    count = 1;
+    rerender(<GitHubIssueBrowser client={client} />);
+    expect(await screen.findByText("Login timeout")).toBeVisible();
+    count = 2;
+    fireEvent.click(screen.getByRole("button", { name: "Refresh issues" }));
+    expect(await screen.findByText("Third page row")).toBeVisible();
+  });
+
+  it("keeps other repositories readable after an issue detail loses access", async () => {
+    const slow = Promise.withResolvers<GithubCatalogueReadResponse>();
+    const client = makeClient(async (request) => {
+      if (request.kind === "recent-repositories")
+        return { kind: "recent-repositories", rows: [repositoryRow(1), repositoryRow(2)] };
+      if (request.kind === "issue")
+        return { kind: "unavailable", capability: "issues-read", reason: "scope-limited" };
+      return request.kind === "issues" && request.name === "repo-1" ? issuesPageOne : slow.promise;
+    });
+    render(<GitHubIssueBrowser client={client} />);
+    fireEvent.click(await screen.findByText("Login timeout"));
+    await waitFor(() => expect(screen.queryByText("Login timeout")).toBeNull());
+    await act(async () => slow.resolve(issuesPageTwo));
+    expect(screen.getByText("Third page row")).toBeVisible();
+    expect(screen.queryByText("Login timeout")).toBeNull();
+  });
+
+  it("shows the first repository immediately and ignores late progress from an old filter", async () => {
+    const slow = Promise.withResolvers<GithubCatalogueReadResponse>();
+    const client = makeClient(async (request) => {
+      if (request.kind === "recent-repositories") {
+        return { kind: "recent-repositories", rows: [repositoryRow(1), repositoryRow(2)] };
+      }
+      if (request.kind === "issues" && request.state === "closed") {
+        return request.name === "repo-1"
+          ? issuesPageTwo
+          : {
+              kind: "issues",
+              page: { ...issuesPageTwo.page, rows: [] },
+            };
+      }
+      return request.kind === "issues" && request.name === "repo-1" ? issuesPageOne : slow.promise;
+    });
+    render(<GitHubIssueBrowser client={client} />);
+    expect(await screen.findByText("Login timeout")).toBeVisible();
+    expect(screen.getByText(/1 of 2 repositories/)).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Closed" }));
+    expect(await screen.findByText("Third page row")).toBeVisible();
+    await act(async () => slow.resolve(issuesPageOne));
+    expect(screen.queryByText("Login timeout")).toBeNull();
+    expect(screen.getByText("Third page row")).toBeVisible();
+  });
+
+  it("keeps the list and reader in place while rechecking old data and drops revoked content", async () => {
+    const refresh = Promise.withResolvers<GithubCatalogueReadResponse>();
+    let refreshing = false;
+    const readCatalogue = vi.fn(
+      async (request: GithubCatalogueReadRequest): Promise<GithubCatalogueReadResponse> => {
+        if (request.kind === "recent-repositories") {
+          return { kind: "recent-repositories", rows: [repositoryRow(1)] };
+        }
+        if (refreshing) return refresh.promise;
+        if (request.kind === "issues") return issuesPageOne;
+        return { kind: "issue", issue: issueDetail(1), freshness: { status: "fresh" } };
+      },
+    );
+    const client = makeClient(readCatalogue);
+    const view = (open: boolean) => (
+      <GitHubIssueBrowser open={open} client={client} projectRepository={repositoryRow(1)} />
+    );
+    const { rerender } = render(view(true));
+    fireEvent.click(await screen.findByRole("button", { name: /Issue 1/ }));
+    const article = await screen.findByRole("article");
+    const body = article.querySelector(".pr-detail__body");
+    const list = screen.getByRole("list", { name: "GitHub issues" }).closest(".pr-page__list");
+    if (body === null || list === null) throw new Error("Missing issue scroller");
+    fireEvent.scroll(body, { target: { scrollTop: 142 } });
+    fireEvent.scroll(list, { target: { scrollTop: 75 } });
+    rerender(view(false));
+    expect(screen.queryByRole("article")).toBeNull();
+    rerender(view(true));
+    expect(screen.getByRole("article").querySelector(".pr-detail__body")?.scrollTop).toBe(142);
+    expect(
+      screen.getByRole("list", { name: "GitHub issues" }).closest(".pr-page__list")?.scrollTop,
+    ).toBe(75);
+    expect(readCatalogue).toHaveBeenCalledTimes(3);
+    rerender(view(false));
+    const now = Date.now();
+    const clock = vi.spyOn(Date, "now").mockReturnValue(now + 31_000);
+    try {
+      refreshing = true;
+      rerender(view(true));
+      expect(screen.getByRole("article")).toHaveTextContent("Body of issue 1");
+      expect(screen.getByText("Login timeout")).toBeVisible();
+      expect(readCatalogue).toHaveBeenCalledTimes(5);
+      await act(async () =>
+        refresh.resolve({ kind: "unavailable", capability: "issues-read", reason: "unauthorized" }),
+      );
+      expect(screen.queryByText("Login timeout")).toBeNull();
+      expect(screen.queryByRole("article")).toBeNull();
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  it("drops the previous reader when the connection or Project changes, even with a read still pending", async () => {
+    const late = Promise.withResolvers<GithubCatalogueReadResponse>();
+    const client = makeClient(async (request) => {
+      if (request.kind === "recent-repositories")
+        return { kind: "recent-repositories", rows: [repositoryRow(1), repositoryRow(2)] };
+      if (request.kind === "issue") return late.promise;
+      return request.kind === "issues" && request.name === "repo-1" ? issuesPageOne : issuesPageTwo;
+    });
+    const { rerender } = render(
+      <GitHubIssueBrowser client={client} projectRepository={repositoryRow(1)} />,
+    );
+    fireEvent.click(await screen.findByText("Login timeout"));
+    rerender(<GitHubIssueBrowser client={client} projectRepository={repositoryRow(2)} />);
+    expect(await screen.findByText("Third page row")).toBeVisible();
+    await act(async () =>
+      late.resolve({ kind: "issue", issue: issueDetail(2), freshness: { status: "fresh" } }),
+    );
+    expect(screen.queryByRole("article")).toBeNull();
+    rerender(
+      <GitHubIssueBrowser
+        client={makeClient(async () => recents)}
+        projectRepository={repositoryRow(2)}
+      />,
+    );
+    expect(screen.queryByText("Third page row")).toBeNull();
+    expect(await screen.findByRole("button", { name: "Choose a repository" })).toBeVisible();
+  });
+
+  it("refreshes in place and keeps the last readable rows through a temporary outage", async () => {
+    let offline = false;
+    const client = makeClient(async (request) => {
+      if (request.kind === "recent-repositories")
+        return { kind: "recent-repositories", rows: [repositoryRow(1)] };
+      if (offline) throw new Error("Offline");
+      if (request.kind === "issues") return issuesPageOne;
+      return { kind: "issue", issue: issueDetail(1), freshness: { status: "fresh" } };
+    });
+    render(<GitHubIssueBrowser client={client} />);
+    fireEvent.click(await screen.findByText("Issue 1"));
+    const article = await screen.findByRole("article");
+    offline = true;
+    fireEvent.click(screen.getByRole("button", { name: "Refresh issues" }));
+    expect(await screen.findByText(/Offline/)).toBeVisible();
+    expect(screen.getByText("Login timeout")).toBeVisible();
+    expect(article).toHaveTextContent("Results may be stale");
   });
 
   it("opens on every recent repository, attributes each row, and sorts across them", async () => {
@@ -472,6 +637,10 @@ describe("GitHubIssueBrowser", () => {
     expect(await screen.findByRole("button", { name: /Other repo/ })).toBeInTheDocument();
     expect(screen.queryByRole("article", { name: "Issue #1" })).not.toBeInTheDocument();
     expect(screen.getByText("Select an issue to read it")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Repository: octant/repo-2" }));
+    await user.click(await screen.findByRole("button", { name: /^All repositories/ }));
+    expect(await screen.findByText("Login timeout")).toBeVisible();
+    expect(await screen.findByText("Other repo")).toBeVisible();
     expect(
       readCatalogue.mock.calls.some(
         ([request]) =>
@@ -647,19 +816,24 @@ describe("GitHubIssueBrowser", () => {
       render(<GitHubIssueBrowser client={client} />);
       await selectFirstRepository();
 
-      for (const [title, words] of [
-        ["Shipped", "Closed as completed"],
-        ["Declined", "Closed as not planned"],
-        ["Seen before", "Closed as duplicate"],
-        ["No reason given", "Closed"],
+      for (const [title, words, state] of [
+        ["Shipped", "Closed as completed", "completed"],
+        ["Declined", "Closed as not planned", "not-planned"],
+        ["Seen before", "Closed as duplicate", "closed"],
+        ["No reason given", "Closed", "closed"],
       ] as const) {
         const row = await screen.findByRole("button", { name: new RegExp(title) });
-        expect(within(row).getByRole("img", { name: words })).toBeInTheDocument();
+        expect(within(row).getByRole("img", { name: words })).toHaveAttribute(
+          "data-forge-state",
+          state,
+        );
+        expect(within(row).getByText(/^#\d+$/)).toHaveAttribute("data-forge-state", state);
         fireEvent.click(row);
         const article = await screen.findByRole("article", {
           name: `Issue #${closedRows.find((issue) => issue.title === title)?.number}`,
         });
         expect(within(article).getByText(words, { exact: true })).toBeVisible();
+        expect(within(article).getByText(/^#\d+$/)).toHaveAttribute("data-forge-state", state);
       }
 
       const glyph = (title: string) =>
