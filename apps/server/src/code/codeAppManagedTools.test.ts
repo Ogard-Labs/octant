@@ -6279,7 +6279,7 @@ describe("GitLab merge requests as an agent tool", () => {
       // A host without `gh` has no GitHub action port.
       actions: options.gh === true ? ({ review: githubReview } as never) : undefined,
       gitlab: {
-        forge: async () => (options.github === true ? "github" : "gitlab"),
+        forge: async () => (options.github === true ? undefined : "gitlab"),
         actions: authority,
       },
       links: { listForThread: () => [], recordObservation: vi.fn() } as never,
