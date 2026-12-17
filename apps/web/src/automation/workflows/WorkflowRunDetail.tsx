@@ -317,6 +317,7 @@ function WorkflowStepList(props: WorkflowRunDetailProps) {
       )}
       {props.hasMoreSteps ? (
         <OctantButton
+          className="workflow-list__more"
           disabled={props.loadingMoreSteps === true}
           onClick={props.onLoadMoreSteps}
           type="button"

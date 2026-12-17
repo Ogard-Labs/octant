@@ -149,6 +149,7 @@ export function WorkflowDefinitions(props: WorkflowDefinitionsProps) {
       )}
       {props.hasMore ? (
         <OctantButton
+          className="workflow-list__more"
           disabled={props.loadingMore === true}
           onClick={props.onLoadMore}
           type="button"

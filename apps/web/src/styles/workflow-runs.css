@@ -21,6 +21,12 @@
   margin-block-start: var(--oct-space-3);
 }
 
+/* Show more keeps its own width at the start, as Load more does in the issue
+   browser; the list's column would otherwise stretch it edge to edge. */
+.workflow-list__more {
+  align-self: flex-start;
+}
+
 /* The status column holds the longest invalid-file words on one line, so every
    row is the same height. */
 .workflow-definitions {
