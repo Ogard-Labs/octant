@@ -1720,6 +1720,12 @@ describe("forge router, GitLab merges", () => {
       refused: { status: "unavailable" },
     },
     {
+      what: "an activity observation",
+      capability: "watch",
+      call: async (router) => router.forgeWrites.observeActivity?.(target, signal),
+      refused: { status: "unavailable", reason: "failed" },
+    },
+    {
       what: "a viewer-permission read",
       capability: "viewer-permissions",
       call: (router) => router.forgeWrites.viewerPermissions(target, signal),
@@ -1836,6 +1842,79 @@ describe("forge router, GitLab merges", () => {
         ["checks"],
       ]);
     }
+  });
+
+  it("requests activity only for a watch and retains the scoped merge request identity and failures", async () => {
+    const observe = vi.fn<NonNullable<ForgeAdapter["observe"]>>();
+    const router = routerOver(pluginAdapter({ capabilities: ["watch"], observe }));
+    const row = {
+      ...listedAt(12, mergeRequestUrl),
+      headSha,
+      forgeId: "9012",
+      baseBranch: "release",
+    };
+    const observed = {
+      status: "observed",
+      changeRequest: row,
+      reviewDecision: "none",
+      checks: [],
+      unresolvedThreads: [],
+      autoMerge: false,
+    } as const;
+    observe.mockResolvedValueOnce(observed).mockResolvedValueOnce(observed);
+    await router.forgeWrites.observe(target, signal);
+    await expect(router.forgeWrites.observeActivity?.(target, signal)).resolves.toEqual(observed);
+    expect(observe.mock.calls.map(([request]) => request.activity)).toEqual([undefined, true]);
+    const active = {
+      ...observed,
+      changeRequest: { ...row, review: "none", labels: ["ready"] },
+      activity: {
+        complete: true,
+        checksComplete: true,
+        reviewComplete: true,
+        discussionsComplete: true,
+        comments: [],
+        queueRemovals: [],
+        behind: false,
+        workflowApproval: false,
+        mergeBlockers: [],
+      },
+    } as const;
+    observe.mockResolvedValueOnce(active).mockResolvedValueOnce({
+      ...active,
+      activity: { ...active.activity, checksComplete: false },
+    });
+    await expect(router.forgeWrites.observeActivity?.(target, signal)).resolves.toEqual(active);
+    await expect(router.forgeWrites.observeActivity?.(target, signal)).resolves.toEqual({
+      status: "unavailable",
+      reason: "malformed",
+    });
+    for (const change of [
+      { url: "https://gitlab.example/group/app/other/-/merge_requests/12" },
+      { url: "https://other.example/group/app/-/merge_requests/12" },
+      { number: 13 },
+      { forgeId: "gid://gitlab/MergeRequest/9012" },
+    ]) {
+      observe.mockResolvedValueOnce({ ...observed, changeRequest: { ...row, ...change } });
+      await expect(router.forgeWrites.observeActivity?.(target, signal)).resolves.toEqual({
+        status: "unavailable",
+        reason: "malformed",
+      });
+    }
+    const limited = {
+      status: "unavailable",
+      reason: "rate-limited",
+      retryAfterSeconds: 67,
+    } as const;
+    observe.mockResolvedValueOnce(limited);
+    await expect(router.forgeWrites.observeActivity?.(target, signal)).resolves.toEqual(limited);
+    const disconnected = routerOver(pluginAdapter({ capabilities: ["watch"], observe }), {
+      signIn: async () => ({ status: "refused", reason: "signed-out" }),
+    });
+    await expect(disconnected.forgeWrites.observeActivity?.(target, signal)).resolves.toEqual({
+      status: "unavailable",
+      reason: "signed-out",
+    });
   });
 
   it("an observation and the viewer's permissions read what GitLab says of the merge request", async () => {

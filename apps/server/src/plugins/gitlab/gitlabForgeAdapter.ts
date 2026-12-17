@@ -36,6 +36,7 @@ import {
   type ForgeMergeRequest,
   type ForgeMergeResult,
   type ForgeObservation,
+  type ForgeObserveRequest,
   type ForgeReadRequest,
   type ForgeRepositoryRequest,
   type ForgeResolveThreadRequest,
@@ -54,6 +55,7 @@ import {
   type IntegrationHostPort,
   type IntegrationSourceRegistration,
 } from "@octant/plugin-api/integration";
+import { mergeBlockers, positiveId, readFeedback, stopsObservation } from "./gitlabActivity";
 
 const MAX_PAGE = 100;
 /**
@@ -154,7 +156,7 @@ async function graphql(
   query: string,
   variables: Readonly<Record<string, unknown>>,
   signal: AbortSignal,
-): Promise<Readonly<Record<string, unknown>> | undefined> {
+): Promise<Read<Readonly<Record<string, unknown>>>> {
   const request = headers(port);
   request.set("content-type", "application/json");
   const answer = await send(
@@ -167,10 +169,14 @@ async function graphql(
     }),
     signal,
   );
-  if (answer.status !== "ok" || !isRecord(answer.body)) return undefined;
-  if (answer.body.errors !== undefined) return undefined;
+  if (answer.status !== "ok") return answer;
+  if (!isRecord(answer.body) || answer.body.errors !== undefined) {
+    return { status: "unavailable", reason: "failed" };
+  }
   const project = isRecord(answer.body.data) ? answer.body.data.project : undefined;
-  return isRecord(project) ? project : undefined;
+  return isRecord(project)
+    ? { status: "read", value: project }
+    : { status: "unavailable", reason: "malformed" };
 }
 
 const projectPath = (request: ForgeRepositoryRequest) =>
@@ -316,6 +322,7 @@ function changeRequestFrom(value: unknown): ForgeChangeRequest | undefined {
     return undefined;
   }
   const reviewers = reviewersOf(value.reviewers);
+  const labels = value.labels;
   return {
     number: iid,
     ...(typeof id === "number" ? { forgeId: String(id) } : {}),
@@ -333,6 +340,9 @@ function changeRequestFrom(value: unknown): ForgeChangeRequest | undefined {
     ...(typeof value.created_at === "string" ? { createdAt: value.created_at } : {}),
     updatedAt: updated_at,
     mergeability: mergeabilityOf(value),
+    ...(Array.isArray(labels) && labels.every((label): label is string => typeof label === "string")
+      ? { labels }
+      : {}),
     ...(reviewers.length > 0 ? { reviewRequestedFrom: reviewers } : {}),
   };
 }
@@ -373,7 +383,7 @@ async function enrich(
       { fullPath: String(request.repository.path), iids },
       signal,
     );
-    const nodes = project === undefined ? [] : nodesOf(project.mergeRequests);
+    const nodes = project.status === "read" ? nodesOf(project.value.mergeRequests) : [];
     for (const node of nodes) {
       if (typeof node.iid !== "string" || !iids.includes(node.iid)) continue;
       const pipeline = isRecord(node.headPipeline) ? node.headPipeline.status : undefined;
@@ -508,6 +518,7 @@ function detailQuery(withJobs: boolean): string {
   return `query($fullPath: ID!, $iid: String!) {
   project(fullPath: $fullPath) {
     mergeRequest(iid: $iid) {
+      iid
       approvedBy(first: 1) { nodes { username } }
       reviewers { nodes { username mergeRequestInteraction { reviewState } } }
       ${jobs}
@@ -606,17 +617,18 @@ function latestAttempts(
  * unread: a part shown as the whole pipeline could hide a failing job.
  */
 async function readPipelineJobs(
-  request: ForgeReadRequest,
+  request: ForgeObserveRequest,
   pipelineId: number,
   webUrl: string,
   port: ForgeHostPort,
   signal: AbortSignal,
-): Promise<ReadonlyArray<ForgeCheck> | undefined> {
+): Promise<Read<ReadonlyArray<ForgeCheck>>> {
   const pipeline = `${projectPath(request)}/pipelines/${pipelineId}`;
+  const malformed = { status: "unavailable", reason: "malformed" } as const;
   let pagesLeft = MAX_JOB_PAGES;
   const listing = async (
     kind: "jobs" | "trigger_jobs",
-  ): Promise<ReadonlyArray<Readonly<Record<string, unknown>>> | undefined> => {
+  ): Promise<Read<ReadonlyArray<Readonly<Record<string, unknown>>>>> => {
     const listed: Array<Readonly<Record<string, unknown>>> = [];
     for (let page = 1; pagesLeft > 0; page += 1) {
       pagesLeft -= 1;
@@ -625,26 +637,34 @@ async function readPipelineJobs(
         `${pipeline}/${kind}?per_page=${MAX_PAGE}&page=${page}`,
         signal,
       );
-      if (answer.status !== "ok" || !Array.isArray(answer.body)) return undefined;
+      if (answer.status !== "ok") return answer;
+      if (!Array.isArray(answer.body)) return malformed;
       const items = records(answer.body);
-      if (items.length !== answer.body.length) return undefined;
+      if (items.length !== answer.body.length || (answer.nextPage && items.length === 0))
+        return malformed;
       if (kind === "trigger_jobs" && items.some((job) => !Number.isSafeInteger(job.id))) {
-        return undefined;
+        return malformed;
       }
       listed.push(...items);
-      if (!answer.nextPage) return listed;
+      if (!answer.nextPage) return { status: "read", value: listed };
     }
-    return undefined;
+    return { status: "unavailable", reason: "failed" };
   };
   const jobs = await listing("jobs");
-  if (jobs === undefined) return undefined;
+  if (jobs.status !== "read") return jobs;
   const triggerJobs = await listing("trigger_jobs");
-  if (triggerJobs === undefined) return undefined;
-  const checks = [...jobs, ...latestAttempts(triggerJobs)].map((job) => restJobCheck(job, webUrl));
+  if (triggerJobs.status !== "read") return triggerJobs;
+  const checks = [...jobs.value, ...latestAttempts(triggerJobs.value)].map((job) => {
+    const check = restJobCheck(job, webUrl);
+    if (request.activity !== true || check === undefined) return check;
+    if (!positiveId(job.id) || (isRecord(job.pipeline) && job.pipeline.id !== pipelineId))
+      return undefined;
+    return { ...check, jobId: String(job.id), runId: String(pipelineId) };
+  });
   return checks.length <= MAX_CODE_PULL_REQUEST_REVIEW_ITEMS &&
     checks.every((check) => check !== undefined)
-    ? checks
-    : undefined;
+    ? { status: "read", value: checks }
+    : malformed;
 }
 
 /**
@@ -721,7 +741,9 @@ async function checksAndReview(
     signal,
   );
   const node =
-    project !== undefined && isRecord(project.mergeRequest) ? project.mergeRequest : undefined;
+    project.status === "read" && isRecord(project.value.mergeRequest)
+      ? project.value.mergeRequest
+      : undefined;
   const reviewDecision = node === undefined ? undefined : reviewDecisionOf(node);
   let checks: ReadonlyArray<ForgeCheck> | undefined;
   if (head.status === "older") {
@@ -743,7 +765,8 @@ async function checksAndReview(
     const jobs = node.headPipeline.jobs;
     if (isRecord(jobs) && isRecord(jobs.pageInfo) && Array.isArray(jobs.nodes)) {
       if (jobs.pageInfo.hasNextPage === true) {
-        checks = await readPipelineJobs(request, pipeline.id, webUrl, port, signal);
+        const jobsRead = await readPipelineJobs(request, pipeline.id, webUrl, port, signal);
+        if (jobsRead.status === "read") checks = jobsRead.value;
       } else if (jobs.pageInfo.hasNextPage === false && jobs.nodes.length <= MAX_PAGE) {
         const page = records(jobs.nodes).map((job) => jobCheck(job, webUrl));
         if (page.length === jobs.nodes.length && page.every((check) => check !== undefined)) {
@@ -762,7 +785,10 @@ async function readDiscussions(
   base: string,
   port: ForgeHostPort,
   signal: AbortSignal,
-): Promise<ReadonlyArray<Readonly<Record<string, unknown>>> | undefined> {
+): Promise<{
+  readonly items?: ReadonlyArray<Readonly<Record<string, unknown>>>;
+  readonly failure?: ForgeUnavailable;
+}> {
   const discussions: Array<Readonly<Record<string, unknown>>> = [];
   for (let page = 1; page <= MAX_DISCUSSION_PAGES; page += 1) {
     const answer = await read(
@@ -770,13 +796,22 @@ async function readDiscussions(
       `${base}/discussions?per_page=${MAX_PAGE}&page=${page}`,
       signal,
     );
-    if (answer.status !== "ok" || !Array.isArray(answer.body)) {
-      return page === 1 ? undefined : discussions;
+    if (
+      answer.status !== "ok" ||
+      !Array.isArray(answer.body) ||
+      !answer.body.every(isRecord) ||
+      (answer.nextPage && answer.body.length === 0)
+    ) {
+      return {
+        ...(page === 1 ? {} : { items: discussions }),
+        failure:
+          answer.status === "unavailable" ? answer : { status: "unavailable", reason: "malformed" },
+      };
     }
-    discussions.push(...records(answer.body));
-    if (!answer.nextPage) break;
+    discussions.push(...answer.body);
+    if (!answer.nextPage) return { items: discussions };
   }
-  return discussions;
+  return { items: discussions, failure: { status: "unavailable", reason: "failed" } };
 }
 
 // Writes. Every write goes through the call's host port, which admits only
@@ -1974,7 +2009,7 @@ async function readDetail(
       ? await read(port, `${base}/diffs?unidiff=true&per_page=${MAX_PAGE}`, signal)
       : undefined;
   const discussions = sections.has("threads")
-    ? await readDiscussions(base, port, signal)
+    ? (await readDiscussions(base, port, signal)).items
     : undefined;
   const review =
     sections.has("checks") || sections.has("reviews")
@@ -2039,16 +2074,247 @@ async function readDetail(
 }
 
 /**
+ * The GraphQL call asks for just one approver, since the decision needs only
+ * evidence of any approval. Reviewers, however, can veto it. Compare their
+ * connection with the REST roster so a cut page cannot hide a veto.
+ */
+function activityReview(
+  mr: Readonly<Record<string, unknown>>,
+  node: unknown,
+): ForgeReviewDecision | undefined {
+  if (
+    !isRecord(node) ||
+    node.iid !== String(mr.iid) ||
+    !Array.isArray(mr.reviewers) ||
+    !isRecord(node.reviewers) ||
+    !Array.isArray(node.reviewers.nodes) ||
+    !isRecord(node.approvedBy) ||
+    !Array.isArray(node.approvedBy.nodes)
+  ) {
+    return undefined;
+  }
+  const roster = new Set(reviewersOf(mr.reviewers));
+  if (
+    roster.size !== mr.reviewers.length ||
+    node.reviewers.nodes.length !== roster.size ||
+    !node.approvedBy.nodes.every(
+      (user: unknown) =>
+        isRecord(user) && typeof user.username === "string" && user.username.length > 0,
+    )
+  )
+    return undefined;
+  for (const reviewer of node.reviewers.nodes as ReadonlyArray<unknown>) {
+    if (
+      !isRecord(reviewer) ||
+      typeof reviewer.username !== "string" ||
+      !roster.delete(reviewer.username) ||
+      !isRecord(reviewer.mergeRequestInteraction)
+    )
+      return undefined;
+    const state = reviewer.mergeRequestInteraction.reviewState;
+    if (
+      typeof state !== "string" ||
+      ![
+        "APPROVED",
+        "REQUESTED_CHANGES",
+        "REVIEWED",
+        "REVIEW_STARTED",
+        "UNAPPROVED",
+        "UNREVIEWED",
+      ].includes(state)
+    )
+      return undefined;
+  }
+  return reviewDecisionOf(node);
+}
+
+/** A push, retarget, pipeline replacement or gate change invalidates this pass. */
+function sameActivityTarget(
+  before: Readonly<Record<string, unknown>>,
+  after: Readonly<Record<string, unknown>>,
+): boolean {
+  const pipeline = (mr: Readonly<Record<string, unknown>>) =>
+    isRecord(mr.head_pipeline)
+      ? [
+          mr.head_pipeline.id,
+          mr.head_pipeline.project_id,
+          mr.head_pipeline.sha,
+          mr.head_pipeline.status,
+        ]
+      : mr.head_pipeline;
+  return (
+    [
+      "id",
+      "iid",
+      "target_project_id",
+      "source_project_id",
+      "sha",
+      "state",
+      "target_branch",
+      "source_branch",
+      "merge_when_pipeline_succeeds",
+      "detailed_merge_status",
+      "has_conflicts",
+      "draft",
+      "work_in_progress",
+      "updated_at",
+      "merge_commit_sha",
+      "squash_commit_sha",
+    ].every((key) => before[key] === after[key]) &&
+    JSON.stringify(pipeline(before)) === JSON.stringify(pipeline(after)) &&
+    JSON.stringify(before.labels) === JSON.stringify(after.labels) &&
+    JSON.stringify(before.reviewers) === JSON.stringify(after.reviewers)
+  );
+}
+
+async function observeActivity(
+  request: ForgeObserveRequest,
+  port: ForgeHostPort,
+  signal: AbortSignal,
+): Promise<ForgeObservation> {
+  const initial = await readMergeRequest(request, port, signal);
+  if (initial.status !== "read") return initial;
+  const mr = initial.value;
+  const listed = changeRequestFrom(mr);
+  const malformed = { status: "unavailable", reason: "malformed" } as const;
+  if (
+    listed === undefined ||
+    listed.number !== request.changeRequest.number ||
+    !positiveId(mr.id) ||
+    (request.changeRequest.forgeId !== undefined &&
+      String(request.changeRequest.forgeId) !== listed.forgeId) ||
+    !positiveId(mr.target_project_id) ||
+    typeof mr.merge_when_pipeline_succeeds !== "boolean"
+  )
+    return malformed;
+  const project = await readProject(request, port, signal);
+  if (project.status !== "read") return project;
+  if (
+    project.value.id !== mr.target_project_id ||
+    (typeof project.value.path_with_namespace === "string" &&
+      asciiLowerCase(project.value.path_with_namespace) !==
+        asciiLowerCase(String(request.repository.path)))
+  )
+    return malformed;
+  const queue = queueOf(project.value, mr);
+  const base = mergeRequestBase(request);
+  const head = headPipelineOf(mr);
+  let checks: ReadonlyArray<ForgeCheck> | undefined;
+  let summary: ForgeChangeRequest["checks"];
+  if (head.status === "none" && project.value.only_allow_merge_if_pipeline_succeeds === false) {
+    checks = [];
+  } else if (head.status === "older") {
+    summary = "pending";
+  } else if (head.status === "head") {
+    const pipeline = head.pipeline;
+    summary = pipelineSummary(pipeline.status);
+    if (positiveId(pipeline.id) && pipeline.project_id === mr.target_project_id) {
+      const jobs = await readPipelineJobs(request, pipeline.id, listed.url, port, signal);
+      if (jobs.status === "unavailable") {
+        if (stopsObservation(jobs)) return jobs;
+      } else if (
+        jobs.value.length > 0 &&
+        new Set(jobs.value.map((job) => job.jobId)).size === jobs.value.length
+      ) {
+        checks = jobs.value.map((job) =>
+          !job.required && job.state === "awaiting-approval" ? { ...job, state: "skipped" } : job,
+        );
+      }
+    }
+  }
+  const checksComplete = checks !== undefined && (head.status === "none" || summary !== undefined);
+  const review = await graphql(
+    port,
+    detailQuery(false),
+    {
+      fullPath: String(request.repository.path),
+      iid: String(listed.number),
+    },
+    signal,
+  );
+  if (review.status === "unavailable" && stopsObservation(review)) return review;
+  const decision =
+    review.status === "read" ? activityReview(mr, review.value.mergeRequest) : undefined;
+
+  const discussions = await readDiscussions(base, port, signal);
+  if (discussions.failure !== undefined && stopsObservation(discussions.failure))
+    return discussions.failure;
+  const notes = await read(
+    port,
+    `${base}/notes?sort=desc&order_by=created_at&per_page=${MAX_PAGE}`,
+    signal,
+  );
+  if (notes.status === "unavailable" && stopsObservation(notes)) return notes;
+  const recent: ReadonlyArray<unknown> | undefined =
+    notes.status === "ok" && Array.isArray(notes.body) ? notes.body : undefined;
+  const feedback = await readFeedback(
+    mr,
+    recent?.slice(0, MAX_PAGE) ?? [],
+    discussions.items ?? [],
+    (discussion) => threadsFrom([discussion], listed.headSha)[0],
+    (id) => read(port, `${projectPath(request)}/members/all/${id}`, signal),
+  );
+  if (feedback.status !== "read") return feedback;
+  const latest = await readMergeRequest(request, port, signal);
+  if (latest.status !== "read") return latest;
+  if (!sameActivityTarget(mr, latest.value)) return { status: "unavailable", reason: "failed" };
+
+  const discussionsComplete = discussions.failure === undefined && feedback.discussionsComplete;
+  const complete =
+    checksComplete &&
+    decision !== undefined &&
+    discussionsComplete &&
+    recent !== undefined &&
+    recent.length <= MAX_PAGE &&
+    feedback.notesComplete &&
+    typeof mr.draft === "boolean" &&
+    typeof mr.has_conflicts === "boolean" &&
+    typeof listed.headSha === "string" &&
+    /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i.test(listed.headSha) &&
+    (!isRecord(mr.diff_refs) || mr.diff_refs.head_sha === listed.headSha);
+  const blockers = mergeBlockers(mr, complete);
+  const mergeCommit = mergeCommitOf(mr);
+  return {
+    status: "observed",
+    changeRequest: {
+      ...listed,
+      ...(summary === undefined ? {} : { checks: summary }),
+      ...(decision === undefined ? {} : { review: decision }),
+      ...(queue === undefined ? {} : { queue }),
+    },
+    checks: checks ?? [CURRENT_HEAD_PENDING],
+    reviewDecision: decision ?? "pending",
+    unresolvedThreads: feedback.unresolvedThreads,
+    autoMerge: mr.merge_when_pipeline_succeeds,
+    activity: {
+      complete,
+      checksComplete,
+      reviewComplete: decision !== undefined,
+      discussionsComplete,
+      workflowApproval:
+        checks?.some((job) => job.required && job.state === "awaiting-approval") ?? false,
+      comments: feedback.comments,
+      queueEnqueues: feedback.queueEnqueues,
+      queueRemovals: feedback.queueRemovals,
+      behind: mr.detailed_merge_status === "need_rebase",
+      ...(mergeCommit === undefined ? {} : { mergeCommit }),
+      ...(blockers === undefined ? {} : { mergeBlockers: blockers }),
+    },
+  };
+}
+
+/**
  * The merge request as it is now, for the host's watch and its "turned off by
  * GitLab" check. Checks GitLab did not let the call read stand as one pending
  * check, and a review decision it withheld as pending, so neither reads as
  * passing.
  */
 async function observeMergeRequest(
-  request: ForgeChangeRequestRequest,
+  request: ForgeObserveRequest,
   port: ForgeHostPort,
   signal: AbortSignal,
 ): Promise<ForgeObservation> {
+  if (request.activity === true) return observeActivity(request, port, signal);
   const detail = await readDetail(
     { ...request, sections: ["checks", "reviews", "threads"], maxDiffBytes: 0 },
     port,

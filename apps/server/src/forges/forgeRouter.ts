@@ -45,6 +45,7 @@ import type {
   ForgeListResult,
   ForgeMergeMethod,
   ForgeMergeQueueState,
+  ForgeObservation,
   ForgeReadSection,
   ForgeRepositoryCoordinates,
   ForgeUnavailable,
@@ -332,6 +333,7 @@ export interface ForgeRouterWrites {
     signal: AbortSignal,
   ): Promise<RequiredChecksState>;
   observe(target: ForgeWriteTarget, signal: AbortSignal): Promise<ForgeObserveAnswer>;
+  observeActivity?(target: ForgeWriteTarget, signal: AbortSignal): Promise<ForgeObservation>;
   viewerPermissions(
     target: ForgeWriteTarget,
     signal: AbortSignal,
@@ -1431,6 +1433,32 @@ export function createForgeRouter(options: {
         },
         signal,
       ),
+    observeActivity: (target, signal) =>
+      pluginCall<ForgeObservation>(
+        target.host,
+        target.path,
+        ["watch"],
+        { status: "unavailable", reason: "failed" },
+        async (route, repository) => {
+          const observe = route.entry.adapter.observe;
+          if (observe === undefined || !Number.isSafeInteger(target.number) || target.number <= 0) {
+            return { status: "unavailable", reason: "failed" };
+          }
+          return callAdapter(route, repository.path, signal, async (port, callSignal, site) =>
+            activityFrom(
+              await observe(
+                { ...changeRequestOf(repository, target), activity: true },
+                port,
+                callSignal,
+              ),
+              site,
+              repository,
+              target.number,
+            ),
+          );
+        },
+        signal,
+      ),
     viewerPermissions: (target, signal) =>
       pluginCall(
         target.host,
@@ -1889,6 +1917,95 @@ function observationFrom(
     autoMerge: result.autoMerge,
     queued: queueFrom(changeRequest.queue) !== undefined,
   };
+}
+
+/** Keep the evidence for the switch service, including unknowns, without
+ * accepting a different repository, change request or incomplete identity. */
+function activityFrom(
+  observed: ForgeObservation,
+  site: ForgeSite,
+  repository: ForgeRepositoryCoordinates,
+  number: number,
+): ForgeObservation {
+  const malformed = { status: "unavailable", reason: "malformed" } as const;
+  if (observed.status === "unavailable") return observed;
+  const { changeRequest, activity, checks, unresolvedThreads } = observed;
+  const row = activeRowFrom(changeRequest, site, repository.path);
+  if (
+    observed.status !== "observed" ||
+    row === undefined ||
+    row.number !== number ||
+    typeof observed.autoMerge !== "boolean" ||
+    !["none", "pending", "approved", "changes-requested"].includes(observed.reviewDecision) ||
+    (changeRequest.labels !== undefined &&
+      (!Array.isArray(changeRequest.labels) ||
+        !changeRequest.labels.every((label) => typeof label === "string"))) ||
+    (changeRequest.queue !== undefined && queueFrom(changeRequest.queue) === undefined)
+  )
+    return malformed;
+  if (String(repository.forge) === "gitlab") {
+    const { forgeId } = changeRequest;
+    if (
+      typeof forgeId !== "string" ||
+      !/^[1-9]\d*$/.test(forgeId) ||
+      !Number.isSafeInteger(Number(forgeId)) ||
+      asciiLowerCase(new URL(row.url).pathname.slice(site.prefix.length)) !==
+        asciiLowerCase(`/${repository.path}/-/merge_requests/${number}`)
+    )
+      return malformed;
+  }
+  if (
+    !Array.isArray(checks) ||
+    checks.length > MAX_CODE_PULL_REQUEST_REVIEW_ITEMS ||
+    !checks.every(
+      (check) =>
+        text(check?.name) &&
+        CHECK_STATES.includes(check.state) &&
+        typeof check.required === "boolean",
+    ) ||
+    !Array.isArray(unresolvedThreads) ||
+    !unresolvedThreads.every(
+      (thread) =>
+        text(thread?.id) &&
+        thread.resolved === false &&
+        typeof thread.outdated === "boolean" &&
+        typeof thread.author === "string" &&
+        typeof thread.excerpt === "string",
+    )
+  )
+    return malformed;
+  if (activity === undefined) return observed;
+  const event = (item: { readonly id: string; readonly at: string }) =>
+    text(item?.id) && utcTimestamp(item.at) !== undefined;
+  if (
+    !Array.isArray(activity.comments) ||
+    activity.comments.length > 100 ||
+    !activity.comments.every(
+      (comment) =>
+        event(comment) &&
+        typeof comment.body === "string" &&
+        typeof comment.author === "string" &&
+        ["outside", "bot", "member"].includes(comment.authorRole),
+    ) ||
+    !Array.isArray(activity.queueRemovals) ||
+    !activity.queueRemovals.every(
+      (item) => event(item) && (item.reason === undefined || typeof item.reason === "string"),
+    ) ||
+    (activity.queueEnqueues !== undefined &&
+      (!Array.isArray(activity.queueEnqueues) || !activity.queueEnqueues.every(event))) ||
+    (activity.mergeBlockers !== undefined && !Array.isArray(activity.mergeBlockers)) ||
+    typeof activity.complete !== "boolean" ||
+    typeof activity.behind !== "boolean" ||
+    typeof activity.workflowApproval !== "boolean" ||
+    (activity.complete &&
+      (activity.checksComplete !== true ||
+        activity.reviewComplete !== true ||
+        activity.discussionsComplete !== true ||
+        row.headSha === undefined ||
+        changeRequest.review !== observed.reviewDecision))
+  )
+    return malformed;
+  return observed;
 }
 
 /** A change request's read as the summary a write checks first, or unavailable. */
