@@ -4,6 +4,103 @@ import { describe, expect, it } from "vitest";
 import { forgeReferencesFromToolCall } from "./forgeReferences";
 
 describe("forgeReferencesFromToolCall", () => {
+  it("names the merge request an agent created from glab's own address, even under a subgroup", () => {
+    for (const command of [
+      'glab mr create --title "New view" --fill',
+      "cd app && glab -R Acme/team/app mr new --fill",
+      "glab mr --repo=https://gitlab.example.org:8443/acme/team/app create",
+      "GITLAB_REPO=acme/team/app /usr/bin/glab mr create --auto-merge",
+    ]) {
+      expect(
+        forgeReferencesFromToolCall({
+          toolName: "Bash",
+          command,
+          output:
+            "Creating merge request for search into main in Acme/team/app\n\nhttps://GitLab.Example.org.:8443/Acme/team/app/-/merge_requests/12\n",
+        }),
+      ).toEqual([
+        {
+          forge: "gitlab",
+          kind: "merge-request",
+          action: "created",
+          host: "gitlab.example.org:8443",
+          path: "Acme/team/app",
+          number: 12,
+        },
+      ]);
+    }
+  });
+
+  it("keeps distinct glab creates with the same number on different hosts and paths", () => {
+    const references = forgeReferencesFromToolCall({
+      toolName: "Bash",
+      command: "glab mr create && glab mr create && glab mr new",
+      output: [
+        "https://gitlab.com/acme/app/-/merge_requests/9",
+        "https://gitlab.example.org/acme/app/-/merge_requests/9",
+        "https://gitlab.example.org/acme/api/-/merge_requests/9",
+      ].join("\n"),
+    });
+    expect(references).toHaveLength(3);
+  });
+
+  it("skips an address named in the command without shifting the next create to another repository", () => {
+    expect(
+      forgeReferencesFromToolCall({
+        toolName: "Bash",
+        command:
+          "glab mr create -R acme/api --title 'See !5' && glab mr new -R https://gitlab.com:443/acme/app",
+        output:
+          "https://gitlab.com/acme/api/-/merge_requests/5\nhttps://gitlab.com:443/acme/app/-/merge_requests/6\n",
+      }),
+    ).toEqual([
+      {
+        forge: "gitlab",
+        kind: "merge-request",
+        action: "created",
+        host: "gitlab.com",
+        path: "acme/app",
+        number: 6,
+      },
+    ]);
+  });
+
+  it("credits no create to a failed, ambiguous or unrelated glab call", () => {
+    const url = "https://gitlab.com/acme/app/-/merge_requests/12";
+    const created = (command: string, output = url, exitCode = 0) =>
+      forgeReferencesFromToolCall({ toolName: "Bash", command, output, exitCode });
+    for (const command of [
+      "echo glab mr create",
+      "glab mr merge",
+      "glab mr approve",
+      "glab mr create --web",
+      "glab mr create --web=true",
+      "glab mr create --title 'See !12'",
+      "glab mr create || glab mr list",
+      "glab mr -R acme/app ls && glab mr create",
+      "glab mr create; glab -R acme/app api projects/:id/merge_requests",
+      "glab mr create -R acme/other",
+      "glab -R https://gitlab.com.evil.com/acme/app mr create",
+      "GITLAB_REPO=other/app glab mr new",
+      "glab mr create --repo=$PROJECT",
+    ]) {
+      expect(created(command), command).toBeUndefined();
+    }
+    expect(created("glab mr create", url, 1)).toBeUndefined();
+    for (const output of [
+      "!12",
+      "see " + url,
+      url + "#note_1",
+      url.replace("https:", "http:"),
+      url.replace("gitlab.com", "user@gitlab.com"),
+      url.replace("gitlab.com", "gitlab.com:8443:443"),
+      url.replace("acme/app", "acme/../app"),
+      url + "\nhttps://gitlab.com/acme/app/-/merge_requests/13",
+    ]) {
+      expect(created("glab mr create", output), output).toBeUndefined();
+    }
+  });
+
   it("records a pull request a shell command created, from the address gh printed", () => {
     expect(
       forgeReferencesFromToolCall({
