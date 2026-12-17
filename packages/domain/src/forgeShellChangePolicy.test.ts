@@ -162,11 +162,13 @@ describe("forge changes a shell command makes", () => {
       "gh --version",
       "gh",
       "gh pr co 12",
+      "gh co 12",
       "gh pr ls",
       "gh pr checks 12 --required",
       "gh pr -R o/r view 12",
       "gh pr help merge",
       'gh alias set m "pr merge"',
+      "gh alias import aliases.yml",
     ]) {
       expect(forgeShellChanges(command), command).toEqual([]);
     }
@@ -182,6 +184,17 @@ describe("forge changes a shell command makes", () => {
       "gh extension exec stack merge",
       "gh ext exec stack merge",
       "gh -R o/r shipit",
+    ]) {
+      expect(forgeShellChanges(command), command).toEqual([{ kind: "merge", unreadable: true }]);
+    }
+    // gh ships `co` as its one default alias, so `gh co` reads as `pr checkout`
+    // only while nothing redefines it; redefining it is read as the merge it
+    // could become.
+    for (const command of [
+      'gh alias set --clobber co "pr merge"',
+      'gh alias set co "pr merge"',
+      "gh alias import --clobber aliases.yml",
+      'gh alias set --clobber co "pr merge" && gh co 12',
     ]) {
       expect(forgeShellChanges(command), command).toEqual([{ kind: "merge", unreadable: true }]);
     }
@@ -222,6 +235,8 @@ describe("hard lines on a shell command nothing else reviews", () => {
     expect(lineOf("gh m 12")).toBe("merge-not-asked");
     expect(lineOf('gh alias set m "pr merge"; gh m 12')).toBe("merge-not-asked");
     expect(lineOf('gh alias set m "pr merge"')).toBeUndefined();
+    expect(lineOf("gh co 12")).toBeUndefined();
+    expect(lineOf('gh alias set --clobber co "pr merge"; gh co 12')).toBe("merge-not-asked");
     expect(
       forgeShellHardLine(forgeShellChanges("gh m 12"), { ...threads, agentsMayMerge: true }),
     ).toBeUndefined();

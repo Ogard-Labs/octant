@@ -140,6 +140,9 @@ const GH_COMMANDS = new Set([
   "variable",
   "version",
   "workflow",
+  // gh's one default alias (`co: pr checkout`, internal/config/config.go);
+  // redefining it is read in `readGhAlias`.
+  "co",
   // Help topics.
   "environment",
   "exit-codes",
@@ -402,10 +405,27 @@ function afterGhOptions(words: ReadonlyArray<string>, start: number): number {
   return index;
 }
 
+/**
+ * `gh co` reads as `pr checkout` because gh ships that alias, so an alias
+ * command that could point `co` elsewhere (`gh alias set --clobber co "pr
+ * merge"`, or `gh alias import --clobber`) reads as the merge it could become.
+ * Any other `gh alias set` changes nothing on GitHub: running a new alias is
+ * what is caught.
+ */
+function readGhAlias(args: ReadonlyArray<string>): ForgeShellChange[] {
+  const [action, ...rest] = args;
+  const name = rest.find((word) => !word.startsWith("-"));
+  const redefinesCo =
+    (action === "set" && (name === "co" || (name !== undefined && /[$`*?[\\]/.test(name)))) ||
+    (action === "import" && rest.includes("--clobber"));
+  return redefinesCo ? [{ kind: "merge", unreadable: true }] : [];
+}
+
 function readGh(args: ReadonlyArray<string>, text: string, expands: boolean): ForgeShellChange[] {
   const [group] = args;
   if (group === undefined) return [];
   if (!GH_COMMANDS.has(group)) return [{ kind: "merge", unreadable: true }];
+  if (group === "alias") return readGhAlias(args.slice(1));
   if (GH_EXTENSION_COMMANDS.has(group) && args[1] === "exec") {
     return [{ kind: "merge", unreadable: true }];
   }

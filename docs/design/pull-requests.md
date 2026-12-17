@@ -941,7 +941,12 @@ Which path reaches the forge depends on the thread's
   the Project's Agents may merge switch is off or cannot be read, refused
   before it runs (the `merge-not-asked` line, which keeps a merge the person's
   to allow). `gh alias set` itself changes nothing on GitHub and stays
-  unread; running the alias is what is caught. An alias under another of gh's
+  unread; running the alias is what is caught. The exception is `co`, the
+  one alias gh ships in its default config (`co: pr checkout`): `gh co` reads
+  as `gh pr checkout`, so a `gh alias set` that names `co` (or names an
+  expansion) and a `gh alias import --clobber` read as an unreadable merge,
+  since either can point `co` at `pr merge`. An edit to gh's config file
+  outside a `gh` command is not read here. An alias under another of gh's
   command groups (`gh repo m`) is not yet read. _Rationale:_ a
   refusal is not a prompt, so Full access still asks nothing; the agent is
   sent to the tool whose approval the rules above already require at every
