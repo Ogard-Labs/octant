@@ -1680,7 +1680,7 @@ describe("the public-block visual language", () => {
       /\.settings-navigation__group \+ \.settings-navigation__group\s*\{[^}]*border-top/,
     );
     expect(hint).toMatch(/font-size:\s*var\(--oct-type-meta\)/);
-    expect(hint).toMatch(/color:\s*var\(--oct-meta\)/);
+    expect(hint).toMatch(/color:\s*var\(--oct-fg-2\)/);
   });
 
   it("gives every single-line Settings control one height", () => {

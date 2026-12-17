@@ -209,6 +209,10 @@ export function AppBackgroundSettings(props: AppBackgroundSettingsProps) {
   // while the ground keeps the last good set.
   const [typed, setTyped] = useState(savedCharacters);
   const [typedRefused, setTypedRefused] = useState(false);
+  const characterSample = cleanCharacterSet(typed);
+  const sample = Array.from(
+    characterSample.status === "ok" ? characterSample.characterSet : savedCharacters,
+  );
   const charactersBox = useRef<HTMLInputElement>(null);
   // The ground the character controls are previewing and have not saved yet.
   const unsaved = useRef<AppBackground | undefined>(undefined);
@@ -773,6 +777,16 @@ export function AppBackgroundSettings(props: AppBackgroundSettingsProps) {
                 settingId="app-background-characters"
               >
                 <span className="settings-app-background__characters">
+                  <span
+                    className="settings-app-background__sample"
+                    role="img"
+                    aria-label="Character preview"
+                  >
+                    <span aria-hidden="true">
+                      {Array.from({ length: 64 }, (_, i) => sample[i % sample.length]).join("")}
+                    </span>
+                    Aa
+                  </span>
                   <OctantInput
                     aria-label="Characters"
                     autoComplete="off"

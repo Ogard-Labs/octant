@@ -31,6 +31,7 @@ describe("SidebarRowLayoutDialog", () => {
     // The default row names a remote computer on its third line; hidden, the
     // preview drops it.
     const preview = screen.getByRole("region", { name: "Row preview" });
+    expect(preview.querySelector("[data-activity-feed] .sidebar-navigation__thread")).toBeVisible();
     expect(within(preview).getAllByText("Studio Mac").length).toBeGreaterThan(0);
     await user.click(screen.getByRole("button", { name: "Hide Environment" }));
     expect(within(preview).queryByText("Studio Mac")).toBeNull();

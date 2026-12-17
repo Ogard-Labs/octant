@@ -234,7 +234,8 @@ describe("FirstRunProviderStep", () => {
     expect(screen.getByText("How providers work")).toBeVisible();
     const more = screen.getByRole("button", { name: "4 more providers" });
     expect(
-      more.compareDocumentPosition(screen.getByRole("list")) & Node.DOCUMENT_POSITION_FOLLOWING,
+      more.compareDocumentPosition(screen.getByRole("button", { name: "Check again" })) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     expect(more).toHaveAttribute("aria-expanded", "false");
     await user.click(more);
@@ -490,7 +491,10 @@ function withSetup(state: "ready" | "unauthenticated", enabled = true) {
 it("starts account sign-in here and leaves the provider enabled", async () => {
   const { setup, view, account } = withSetup("unauthenticated");
   expect(setup.onBeginProviderAuthentication).not.toHaveBeenCalled();
-  await userEvent.click(screen.getByRole("button", { name: "Sign in Personal" }));
+  const signIn = screen.getByRole("button", { name: "Sign in Personal" });
+  const manage = screen.getByRole("button", { name: "Manage Personal" });
+  expect(signIn.compareDocumentPosition(manage) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  await userEvent.click(signIn);
   expect(setup.onBeginProviderAuthentication).toHaveBeenCalledWith(account.id);
   expect(view.onOpenProviderSettings).not.toHaveBeenCalled();
   expect(view.onSetProviderEnabled).not.toHaveBeenCalled();
@@ -532,7 +536,7 @@ it("protects an unfinished browser sign-in from competing checks and updates", a
   const user = userEvent.setup();
   const manage = screen.getByRole("button", { name: "Manage Personal" });
   await user.click(manage);
-  await user.tab();
+  await user.tab({ shift: true });
   expect(screen.getByRole("button", { name: "Sign in Personal" })).toHaveFocus();
   await user.keyboard("{Enter}");
   expect(await screen.findByRole("button", { name: "Cancel" })).toBeVisible();

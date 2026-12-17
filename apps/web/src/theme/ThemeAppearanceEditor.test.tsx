@@ -112,6 +112,11 @@ describe("ThemeAppearanceEditor", () => {
     render(<ThemeAppearanceEditor part="look" controller={{ ...theme, draft }} />);
     const preview = within(screen.getByRole("group", { name: "Appearance preview" }));
     const sample = preview.getByRole("group", { name: "Sample workspace" });
+    expect(preview.getByText("Preview only")).toBeVisible();
+    const expand = preview.getByRole("button", { name: "Full preview" });
+    expect(expand).toHaveAttribute("aria-expanded", "false");
+    await user.click(expand);
+    expect(expand).toHaveAttribute("aria-expanded", "true");
     expect(sample.style.getPropertyValue("--octant-workspace-base")).toBe("#f7f7f6");
     for (const text of ["Environment", "Files", "Ask first", "Run device tests?", "Context 32%"]) {
       expect(preview.getByText(text)).toBeVisible();
@@ -127,6 +132,9 @@ describe("ThemeAppearanceEditor", () => {
     expect(preview.getByText("54%")).toBeVisible();
     await user.click(preview.getByRole("button", { name: "Opaque" }));
     expect(sample).toHaveAttribute("data-material", "opaque");
+    await user.click(preview.getByRole("button", { name: "Compact preview" }));
+    expect(expand).toHaveAttribute("aria-expanded", "false");
+    expect(sample.style.getPropertyValue("--octant-workspace-base")).toBe("#232322");
     expect(document.documentElement.style.cssText).toBe(rootPaint);
     expect(theme.applyPatch).not.toHaveBeenCalled();
   });

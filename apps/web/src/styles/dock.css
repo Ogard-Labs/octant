@@ -1904,7 +1904,7 @@ html[data-octant-increased-contrast="true"] .floating-environment {
   width: 100%;
   height: 100vh;
   min-height: 0;
-  grid-template-columns: 232px minmax(0, 1fr);
+  grid-template-columns: max(232px, 11em) minmax(0, 1fr);
 }
 
 .settings-loading[data-presentation="narrow"] {

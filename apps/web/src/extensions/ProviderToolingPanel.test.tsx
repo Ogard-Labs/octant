@@ -248,7 +248,7 @@ describe("ProviderToolingPanel", () => {
     });
     expect(await screen.findByText("node a - Connected")).toBeTruthy();
     expect(screen.getByText(/has no command for plugins/)).toBeTruthy();
-    expect(screen.getByText("odd answer")).toBeTruthy();
+    expect(screen.getByText("odd answer").closest('[role="status"]')).toBeNull();
     expect(screen.getByText(/Run Claude Code as itself is on for Claude work/)).toBeTruthy();
   });
 

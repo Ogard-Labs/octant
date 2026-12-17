@@ -102,11 +102,62 @@ describe("paired devices in a browser the host's own person paired", () => {
 
     expect(await screen.findByText("Tablet")).toBeInTheDocument();
     expect(screen.getByText("123-456")).toBeInTheDocument();
+    const requests = screen.getByRole("list", { name: "Pairing requests" });
+    expect(requests).toHaveTextContent(request.origin);
+    await user.click(within(requests).getByText("Device key fingerprint"));
+    expect(within(requests).getByText(request.deviceKeyFingerprint)).toBeVisible();
+    await user.click(within(requests).getByRole("combobox", { name: "Access for Tablet" }));
+    await user.click(await screen.findByRole("option", { name: "Approve and steer" }));
     await user.click(screen.getByRole("button", { name: "Approve Tablet" }));
+    expect(host.approvePairingRequest).toHaveBeenCalledWith(request.ticketId, "approve-and-steer");
     expect(await screen.findByText(refusal)).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Deny Tablet" }));
     expect(host.denyPairingRequest).toHaveBeenCalledWith(request.ticketId);
+  });
+
+  it("counts only other active devices and confirms that this browser stays paired", async () => {
+    const user = userEvent.setup();
+    const host = client({
+      listDevices: vi.fn(async () => ({
+        status: "ok" as const,
+        value: [
+          device,
+          { ...device, deviceId: "second", deviceLabel: "Laptop" },
+          { ...device, deviceId: "third", deviceLabel: "Tablet", state: "revoked" as const },
+          { ...device, deviceId: "fourth", deviceLabel: "Old phone", state: "expired" as const },
+        ],
+      })),
+    });
+    render(
+      <RemotePairedDevices
+        client={host}
+        origin={device.origin}
+        currentDeviceId={device.deviceId}
+      />,
+    );
+    const current = (await screen.findByText("Phone")).closest("li");
+    expect(current).toHaveTextContent("This browser");
+    await user.click(screen.getByRole("button", { name: "Sign out all other devices" }));
+    expect(host.signOutOtherDevices).not.toHaveBeenCalled();
+    const dialog = await screen.findByRole("dialog", { name: "Sign out all other devices?" });
+    expect(dialog).toHaveTextContent("1 other device");
+    expect(dialog).toHaveTextContent("This browser stays paired");
+    await user.click(within(dialog).getByRole("button", { name: "Sign out other devices" }));
+    expect(host.signOutOtherDevices).toHaveBeenCalledOnce();
+    expect(host.revokeAllDevices).not.toHaveBeenCalled();
+  });
+
+  it("leaves the count out when this browser is absent from the active inventory", async () => {
+    const user = userEvent.setup();
+    const host = client();
+    render(<RemotePairedDevices client={host} origin={device.origin} currentDeviceId="unknown" />);
+    await screen.findByText("Phone");
+    await user.click(screen.getByRole("button", { name: "Sign out all other devices" }));
+    const dialog = await screen.findByRole("dialog", { name: "Sign out all other devices?" });
+    expect(dialog).toHaveTextContent("This browser stays paired. All other devices");
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(host.signOutOtherDevices).not.toHaveBeenCalled();
   });
 
   it("starts a pairing and shows the link the new device opens", async () => {

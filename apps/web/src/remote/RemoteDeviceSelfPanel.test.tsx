@@ -99,10 +99,11 @@ describe("RemoteDeviceSelfPanel access level", () => {
     expect(screen.getByText(/can read this computer but not change it/i)).toBeInTheDocument();
   });
 
-  it("says nothing more for a browser at Full", async () => {
+  it("makes clear that the current browser's actions leave other devices paired at Full", async () => {
     const { bridge } = await readyBridge({ actsAsHostPerson: true, accessLevel: "full" });
     renderPanel(bridge, { actsAsHostPerson: true, accessLevel: "full" });
     expect(await screen.findByText("Full")).toBeInTheDocument();
+    expect(screen.getByText(/Other devices stay paired/)).toBeVisible();
     expect(screen.queryByText(/not change it|approve and steer/i)).not.toBeInTheDocument();
   });
 

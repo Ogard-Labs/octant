@@ -1460,8 +1460,9 @@ this computer, first run enables a detected Claude Code or Codex, and other
 detected CLIs stay off until the person turns them on. A summary then names
 what works ("Claude Code is ready", or "2 providers are ready: Claude Code and
 Codex"; "can answer" when one of them is degraded), or says no provider is ready
-yet. The setup and rescan buttons sit above the list so they remain easy to
-find when many accounts are installed. **Check again** names the computer in
+yet. The count of additional providers sits beside setup, followed by rescan.
+Keep the group visible as accounts scroll when the pane has room. A narrow
+dialog shortens the labels while keeping full accessible names. **Check again** names the computer in
 its description. **How providers work** keeps a route to Provider settings when
 account setup opens in place. The rows sit directly on the dialog surface, separated by a single
 inset hairline. A short list uses the spare height for more space around
@@ -1487,9 +1488,10 @@ name includes the Enable action, the provider and its state.
 With the host's provider registry available, **Set up a provider** opens the
 account wizard in place. Closing it returns to the same step. An enabled
 Codex account or Claude Code subscription that needs authentication offers
-**Sign in** in the row and when connecting a new account. When the list has
-room, the button sits immediately before the switch, aligned to its centre,
-even with **Manage** open. Narrow rows put it under the status. The browser
+**Sign in** first, before the quieter **Manage** in both reading and
+keyboard order. The same sign-in is available when connecting a new account.
+When the list has room, these actions sit before the switch, aligned to its
+centre. Narrow rows put them under the status. The browser
 instructions and optional code field use the available width below the
 account, wrapping controls before they reach the edge. The provider's own
 sign-in flow opens in the browser. After authentication Octant checks that

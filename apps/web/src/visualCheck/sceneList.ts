@@ -71,7 +71,7 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   {
     id: "qa-remote-access-paused",
     narrow: true,
-    scrollTo: '[aria-label="Pause remote access"]',
+    scrollTo: '[aria-label="Resume remote access"]',
   },
   { id: "qa-paired-devices", narrow: true },
   {
@@ -111,7 +111,7 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   {
     id: "settings-disabled-switches",
     narrow: true,
-    hover: '[data-setting-id="next-message-suggestions-work"] .octant-switch__disabled-reason',
+    waitFor: '[data-setting-id="next-message-suggestions-work"] .setrow-hint',
   },
   { id: "settings-sheet-sidebar", waitFor: ".sidebar-row-layout-page" },
   {

@@ -35,12 +35,13 @@ export function axisValue(value: number, metric: HistoryMetric): string {
         maximumFractionDigits: 12,
       }).format(value);
 }
+const dayFormat = new Intl.DateTimeFormat(undefined, {
+  month: "short",
+  day: "numeric",
+  timeZone: "UTC",
+});
 export function formatDay(day: string): string {
-  return new Intl.DateTimeFormat(undefined, {
-    month: "short",
-    day: "numeric",
-    timeZone: "UTC",
-  }).format(new Date(`${day}T12:00:00Z`));
+  return dayFormat.format(new Date(`${day}T12:00:00Z`));
 }
 
 export function historyProviderDriverKind(key: string): string {

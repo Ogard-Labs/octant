@@ -270,7 +270,7 @@ export function SidebarRowPreviewList(props: {
     <>
       {rows.map((sample) => (
         <div
-          className="sidebar-row-layout-preview__row"
+          className="sidebar-navigation__thread sidebar-row-layout-preview__row"
           data-active={sample.active === true ? "true" : undefined}
           key={sample.id}
         >
@@ -316,139 +316,6 @@ export function SidebarRowPreviewList(props: {
         </div>
       ))}
     </>
-  );
-}
-
-function HeightWireframe(props: { readonly mode: SidebarRowHeightMode }) {
-  return (
-    <span aria-hidden="true" className="sidebar-row-layout-height__wireframe">
-      <svg fill="none" height="54" viewBox="0 0 56 54" width="56">
-        {props.mode === "fit" ? (
-          <>
-            <rect
-              height="18"
-              rx="3"
-              stroke="currentColor"
-              strokeOpacity="0.32"
-              width="52"
-              x="2"
-              y="2"
-            />
-            <rect
-              fill="currentColor"
-              height="2.5"
-              opacity="0.85"
-              rx="1.25"
-              width="32"
-              x="7"
-              y="6"
-            />
-            <rect fill="currentColor" height="2" opacity="0.4" rx="1" width="22" x="7" y="10.5" />
-            <rect fill="currentColor" height="2" opacity="0.28" rx="1" width="28" x="7" y="14.5" />
-
-            <rect
-              height="11"
-              rx="3"
-              stroke="currentColor"
-              strokeOpacity="0.32"
-              width="52"
-              x="2"
-              y="23"
-            />
-            <rect
-              fill="currentColor"
-              height="2.5"
-              opacity="0.85"
-              rx="1.25"
-              width="36"
-              x="7"
-              y="27.25"
-            />
-
-            <rect
-              height="15"
-              rx="3"
-              stroke="currentColor"
-              strokeOpacity="0.32"
-              width="52"
-              x="2"
-              y="37"
-            />
-            <rect
-              fill="currentColor"
-              height="2.5"
-              opacity="0.85"
-              rx="1.25"
-              width="28"
-              x="7"
-              y="41"
-            />
-            <rect fill="currentColor" height="2" opacity="0.4" rx="1" width="20" x="7" y="45.5" />
-          </>
-        ) : (
-          <>
-            <rect
-              height="15"
-              rx="3"
-              stroke="currentColor"
-              strokeOpacity="0.32"
-              width="52"
-              x="2"
-              y="2"
-            />
-            <rect
-              fill="currentColor"
-              height="2.5"
-              opacity="0.85"
-              rx="1.25"
-              width="32"
-              x="7"
-              y="6"
-            />
-            <rect fill="currentColor" height="2" opacity="0.4" rx="1" width="22" x="7" y="10.5" />
-
-            <rect
-              height="15"
-              rx="3"
-              stroke="currentColor"
-              strokeOpacity="0.32"
-              width="52"
-              x="2"
-              y="19.5"
-            />
-            <rect
-              fill="currentColor"
-              height="2.5"
-              opacity="0.85"
-              rx="1.25"
-              width="36"
-              x="7"
-              y="25.75"
-            />
-
-            <rect
-              height="15"
-              rx="3"
-              stroke="currentColor"
-              strokeOpacity="0.32"
-              width="52"
-              x="2"
-              y="37"
-            />
-            <rect
-              fill="currentColor"
-              height="2.5"
-              opacity="0.85"
-              rx="1.25"
-              width="28"
-              x="7"
-              y="41"
-            />
-            <rect fill="currentColor" height="2" opacity="0.4" rx="1" width="20" x="7" y="45.5" />
-          </>
-        )}
-      </svg>
-    </span>
   );
 }
 
@@ -1058,7 +925,12 @@ export function SidebarRowLayoutEditor(props: SidebarRowLayoutEditorProps) {
         </div>
       ) : null}
       <div className="sidebar-row-layout-preview__viewport">
-        <div className="sidebar-row-layout-preview__column">
+        <div
+          className="project-nav sidebar-row-layout-preview__column"
+          data-activity-feed={
+            (view === "activity" && isDefaultActivityRow(activeLayout)) || undefined
+          }
+        >
           <SidebarRowPreviewList layout={activeLayout} threads={activePreviewThreads} view={view} />
         </div>
       </div>
@@ -1290,7 +1162,6 @@ export function SidebarRowLayoutEditor(props: SidebarRowLayoutEditorProps) {
           value="fit"
           variant="bare"
         >
-          <HeightWireframe mode="fit" />
           <span className="sidebar-row-layout-height__dot" />
           <span className="sidebar-row-layout-height__copy">
             <span className="sidebar-row-layout-height__label">Fit each thread</span>
@@ -1302,7 +1173,6 @@ export function SidebarRowLayoutEditor(props: SidebarRowLayoutEditorProps) {
           value="uniform"
           variant="bare"
         >
-          <HeightWireframe mode="uniform" />
           <span className="sidebar-row-layout-height__dot" />
           <span className="sidebar-row-layout-height__copy">
             <span className="sidebar-row-layout-height__label">Same height</span>
