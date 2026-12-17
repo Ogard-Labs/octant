@@ -10,7 +10,15 @@ import {
 // A failed launch has no renderer or host to show anything, so the failure is a
 // plain window of its own: sandboxed, no script, no preload, and it loads only
 // the document built in startupFailureWindow.
-function createStartupFailureWindow(title: string): StartupFailureWindow {
+//
+// `front` is for a failure that ends the app. The launch window stays on
+// screen saying only "Octant could not start", and a packaged launch opened the
+// window that says why behind it (2026-12-17), so that window is owned by the
+// visible launch window, which keeps it above it, and takes focus when shown.
+function createStartupFailureWindow(title: string, front = false): StartupFailureWindow {
+  const owner = front
+    ? BrowserWindow.getAllWindows().find((other) => !other.isDestroyed() && other.isVisible())
+    : undefined;
   const window = new BrowserWindow({
     width: 520,
     height: 260,
@@ -21,6 +29,7 @@ function createStartupFailureWindow(title: string): StartupFailureWindow {
     maximizable: false,
     fullscreenable: false,
     show: false,
+    ...(owner === undefined ? {} : { parent: owner }),
     webPreferences: {
       sandbox: true,
       contextIsolation: true,
@@ -31,7 +40,13 @@ function createStartupFailureWindow(title: string): StartupFailureWindow {
   window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   return {
     load: (url) => window.loadURL(url),
-    show: () => window.show(),
+    show: () => {
+      window.show();
+      if (!front) return;
+      window.moveTop();
+      window.focus();
+      if (process.platform === "darwin") app.focus({ steal: true });
+    },
     onNavigate: (listener) => {
       window.webContents.on("will-navigate", (event, url) =>
         listener(url, () => event.preventDefault()),
@@ -60,7 +75,7 @@ export async function showStartupFailure(options: {
 }): Promise<void> {
   await showStartupFailureWindow({
     ready: () => app.whenReady(),
-    createWindow: createStartupFailureWindow,
+    createWindow: (title) => createStartupFailureWindow(title, true),
     onCreated: (window) => failureWindows.add(window),
     ...options,
   });

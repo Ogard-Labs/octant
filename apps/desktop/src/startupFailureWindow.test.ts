@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { quitAfterStartupFailure } from "./quitShutdown";
+import { showStartupFailure } from "./startupFailureElectron";
 import {
   NOTICE_CLOSE_URL,
   STARTUP_FAILURE_ALTERNATIVE_URL,
@@ -9,6 +10,35 @@ import {
   startupFailureDocument,
   type StartupFailureWindow,
 } from "./startupFailureWindow";
+
+const electron = vi.hoisted(() => {
+  const calls: string[] = [];
+  const windows: Array<{ readonly isDestroyed: () => boolean; readonly isVisible: () => boolean }> =
+    [];
+  class FakeBrowserWindow {
+    static getAllWindows = () => windows;
+    readonly options: { readonly parent?: unknown };
+    readonly visible = false;
+    readonly webContents = { setWindowOpenHandler: () => undefined, on: () => undefined };
+    constructor(options: { readonly parent?: unknown }) {
+      this.options = options;
+      calls.push(options.parent === undefined ? "create" : "create owned by the launch window");
+    }
+    isDestroyed = () => false;
+    isVisible = () => this.visible;
+    loadURL = async () => undefined;
+    show = () => void calls.push("show");
+    moveTop = () => void calls.push("move to the top");
+    focus = () => void calls.push("focus");
+    on = () => undefined;
+  }
+  return { calls, windows, FakeBrowserWindow };
+});
+vi.mock("electron", () => ({
+  app: { whenReady: async () => undefined, focus: () => undefined, once: () => undefined },
+  BrowserWindow: electron.FakeBrowserWindow,
+  dialog: { showMessageBox: async () => undefined },
+}));
 
 function fakeWindow() {
   const calls: string[] = [];
@@ -401,5 +431,25 @@ describe("a quit that arrives while the failure window is still loading", () => 
         quit: vi.fn(),
       }),
     ).rejects.toThrow("ERR_FAILED");
+  });
+});
+
+describe("the failure window in the desktop app", () => {
+  it("stands over the launch window and takes focus, so the reason is what a person sees", async () => {
+    electron.windows.push({ isDestroyed: () => false, isVisible: () => true });
+
+    await showStartupFailure({
+      title: "Octant could not start",
+      message: "The data folder belongs to another install.",
+      quit: vi.fn(),
+      quitRequested: () => false,
+    });
+
+    expect(electron.calls).toEqual([
+      "create owned by the launch window",
+      "show",
+      "move to the top",
+      "focus",
+    ]);
   });
 });
