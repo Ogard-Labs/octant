@@ -131,12 +131,35 @@ export default function CoordinatorPlaybooksPanel(props: CoordinatorPlaybooksPan
         <>
           <section aria-label="Runs" className="coordinator-playbooks__section">
             <h3 className="coordinator-playbooks__heading">Runs</h3>
+            {liveRuns.map((run) =>
+              run.stepStates.map((state) => {
+                const step = run.steps[state.step - 1];
+                if (state.status !== "waiting-for-person" || step?.question === undefined)
+                  return null;
+                const questionId = `${titleId}-${run.playbookRunId}-${state.step}`;
+                return (
+                  <OctantButton
+                    aria-controls={questionId}
+                    className="coordinator-playbooks__review"
+                    key={questionId}
+                    onClick={(event) =>
+                      event.currentTarget.ownerDocument.getElementById(questionId)?.focus()
+                    }
+                    variant="link"
+                    type="button"
+                  >
+                    {liveRuns.length > 1 ? `${run.name} · ` : ""}Review “{step.title}”
+                  </OctantButton>
+                );
+              }),
+            )}
             {liveRuns.length === 0 ? (
               <p className="coordinator-playbooks__empty">No playbook is running.</p>
             ) : (
               liveRuns.map((run) => (
                 <RunCard
                   busy={busy}
+                  idPrefix={titleId}
                   key={run.playbookRunId}
                   onAct={(command) => void act(command)}
                   run={run}
@@ -177,6 +200,7 @@ export default function CoordinatorPlaybooksPanel(props: CoordinatorPlaybooksPan
 }
 
 function RunCard(props: {
+  readonly idPrefix: string;
   readonly run: PlaybookRun;
   readonly busy: boolean;
   readonly onAct: (command: PlaybookPersonCommand) => void;
@@ -197,7 +221,7 @@ function RunCard(props: {
           }
           size="sm"
           type="button"
-          variant="outline"
+          variant="ghost"
         >
           Stop run
         </OctantButton>
@@ -227,13 +251,14 @@ function RunCard(props: {
                   }
                   size="sm"
                   type="button"
-                  variant="outline"
+                  variant="ghost"
                 >
                   Retry step
                 </OctantButton>
               ) : null}
               {status === "waiting-for-person" && step.question !== undefined ? (
                 <WaitingQuestion
+                  id={`${props.idPrefix}-${run.playbookRunId}-${index + 1}`}
                   busy={props.busy}
                   choices={step.question.choices}
                   deadline={state?.deadline}
@@ -283,6 +308,7 @@ function stepStateText(state: PlaybookRunStepState | undefined): string {
 }
 
 function WaitingQuestion(props: {
+  readonly id: string;
   readonly instructions: string;
   readonly choices: ReadonlyArray<string>;
   readonly reasonAllowed: boolean;
@@ -295,7 +321,9 @@ function WaitingQuestion(props: {
   const reasonId = useId();
   return (
     <div className="coordinator-playbooks__question">
-      <p className="coordinator-playbooks__question-text">{props.instructions}</p>
+      <p className="coordinator-playbooks__question-text" id={props.id} tabIndex={-1}>
+        {props.instructions}
+      </p>
       {props.deadline === undefined ? null : (
         <p className="coordinator-playbooks__deadline">
           Recorded unanswered at {new Date(props.deadline).toLocaleString()}

@@ -19,7 +19,7 @@ import {
 
 const workDraft = automationWorkDraftFixture();
 const definition = automationDefinitionFixture();
-const workSummary = automationSummaryFixture();
+const workSummary = automationSummaryFixture({ recentRuns: [] });
 const codeSummary = automationSummaryFixture({
   id: AUTOMATION_UI_TEST_IDS.otherAutomation,
   displayName: "Nightly build check",
@@ -143,6 +143,11 @@ describe("AutomationCenter default surface", () => {
     expect(within(workRow).queryByText(/Local/)).toBeNull();
 
     const codeRow = within(rows).getByRole("listitem", { name: "Nightly build check" });
+    expect(screen.getByText("State")).toBeVisible();
+    expect(within(codeRow).getByText("Unavailable")).toBeVisible();
+    expect(
+      within(codeRow).getByRole("button", { name: "Nightly build check" }),
+    ).toHaveAccessibleDescription(/Run history unavailable.*No scheduled time.*Paused/);
     expect(within(codeRow).getByText("Paused")).toBeVisible();
     expect(within(codeRow).getByRole("switch", { name: "Nightly build check on" })).toHaveAttribute(
       "aria-checked",
@@ -499,11 +504,21 @@ describe("AutomationCenter detail disclosure", () => {
     } as never);
     renderCenter({ client });
     const detail = await openDetail();
-    const deliveries = await within(detail).findByRole("list", { name: "Recent deliveries" });
+    const history = await within(detail).findByRole("region", { name: "Delivery history" });
+    await within(history).findByRole("list", { name: "Recent deliveries" });
+    await userEvent.click(within(history).getByRole("button", { name: "Refresh event status" }));
+    await waitFor(() => expect(webhookDeliveries).toHaveBeenCalledTimes(2));
+    const deliveries = await screen.findByRole("list", { name: "Recent deliveries" });
     expect(within(deliveries).getByText(/Refused: bad signature/)).toBeVisible();
     await userEvent.click(within(deliveries).getByRole("button", { name: /Open delivery/ }));
     const dialog = await screen.findByRole("dialog", { name: "Webhook delivery" });
     expect(webhookDeliveries).toHaveBeenLastCalledWith(webhookRoutine.id, "d-7", expect.anything());
+    expect(within(dialog).getByRole("region", { name: "Request body" })).toHaveTextContent(
+      '{"action":"opened","number":7}',
+    );
+    expect(
+      within(dialog).getByRole("region", { name: "Prompt the run received" }),
+    ).toHaveTextContent("Review the pull request.");
     expect(within(dialog).getByText('{"action":"opened","number":7}')).toBeVisible();
     expect(within(dialog).getByText(/x-github-event: pull_request/)).toBeVisible();
     expect(within(dialog).getByText(/GitHub pull_request delivery/)).toBeVisible();

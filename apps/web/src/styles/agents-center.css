@@ -115,6 +115,22 @@
   --surface-table-columns: minmax(0, 1fr) 7.5rem 5.5rem 5rem 6rem 12rem;
 }
 
+.agents-table__usage,
+.agents-table__agent {
+  display: flex;
+  align-items: center;
+  gap: var(--oct-space-1);
+  min-width: 0;
+}
+
+.agents-table__agent > span {
+  margin-inline-start: var(--oct-space-1);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: var(--oct-weight-regular);
+}
+
 /* The open button spans every column but the actions, so a click anywhere on
    the row's facts opens the run while "Open thread" and "Acknowledge" stay
    their own controls. */

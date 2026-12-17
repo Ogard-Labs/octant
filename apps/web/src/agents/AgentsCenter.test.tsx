@@ -358,6 +358,41 @@ describe("AgentsCenter", () => {
     );
     await screen.findByRole("button", { name: summary.task });
     expect(container.querySelector("[id$='-usage']")).toHaveTextContent("—No usage reported");
+    const explanation = screen.getByRole("button", { name: /A dash means.*usage/i });
+    await userEvent.click(explanation);
+    expect(await screen.findByText(/A dash means.*usage/i)).toBeVisible();
+  });
+
+  it("groups shared context for visible runs and keeps measured zero distinct from missing usage", async () => {
+    const measured = decodeAgentRunCenterSummary({
+      ...summary,
+      runId: "55555555-5555-4555-8555-555555555555",
+      task: "Check the design",
+      usage: { inputTokens: 0, outputTokens: 0 },
+    });
+    const other = decodeAgentRunCenterSummary({
+      ...summary,
+      runId: "66666666-6666-4666-8666-666666666666",
+      task: "Review the plan",
+      parentThreadTitle: "Planning",
+      parentThreadId: "88888888-8888-4888-8888-888888888888",
+      projectId: "77777777-7777-4777-8777-777777777777",
+    });
+    render(
+      <AgentsCenter
+        client={createClient({
+          center: vi.fn(async () => ({ items: [summary, measured, other] })),
+        })}
+      />,
+    );
+    const row = await screen.findByRole("button", { name: measured.task });
+    expect(row).toHaveTextContent("No Project");
+    expect(row).toHaveTextContent("0 in · 0 out");
+    await userEvent.type(screen.getByRole("searchbox"), "design");
+    expect(await screen.findByText("Chat · No Project")).toBeVisible();
+    expect(row).not.toHaveTextContent("No Project");
+    expect(row).toHaveTextContent("Design chat · gpt-4o");
+    expect(row).toHaveAccessibleDescription(/Chat · No Project/);
   });
 
   it("keeps the rows on screen while a changed filter is in flight", async () => {

@@ -1087,7 +1087,9 @@ hover and press. A subagent
 belongs to the turn that was running when it started, because the host links
 a subagent to its thread and not to a turn: a turn owns the span from its start
 to the next turn's. The transcript rows and Environment's Session group read one
-shared summary for the pane (maintainer request, 2026-11-17).
+shared summary for the pane (maintainer request, 2026-11-17). In both places
+an active task can wrap to two lines. Elapsed time stays at the trailing
+edge and switches to days and whole hours at 24 hours.
 
 A result the host delivers into the parent thread is a turn the person did
 not write, so it never renders as their right-aligned bubble. It is a

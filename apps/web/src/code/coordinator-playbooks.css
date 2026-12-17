@@ -31,6 +31,17 @@
   border-radius: var(--oct-radius-md);
 }
 
+.coordinator-playbooks__review {
+  align-self: flex-start;
+  height: auto;
+  padding: 0;
+  color: var(--octant-warning-text);
+  font-size: var(--oct-type-row-label);
+  text-align: start;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .coordinator-playbooks__run-head,
 .coordinator-playbooks__saved {
   display: flex;
@@ -49,7 +60,7 @@
 .coordinator-playbooks__list {
   display: flex;
   flex-direction: column;
-  gap: var(--oct-space-2);
+  gap: var(--oct-space-1);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -57,9 +68,22 @@
 
 .coordinator-playbooks__step {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) fit-content(55%);
   gap: var(--oct-space-1) var(--oct-space-2);
-  font-size: var(--oct-text-sm);
+  font-size: var(--oct-type-row-label);
+  overflow-wrap: anywhere;
+}
+
+.coordinator-playbooks__step[data-status="waiting-for-person"] {
+  margin-block: var(--oct-space-2);
+}
+
+.coordinator-playbooks__step[data-status="waiting-for-person"] .coordinator-playbooks__step-title {
+  font-weight: var(--oct-weight-strong);
+}
+
+.coordinator-playbooks__step[data-status="waiting-for-person"] .coordinator-playbooks__step-state {
+  color: var(--octant-warning-text);
 }
 
 .coordinator-playbooks__step-state,
@@ -68,11 +92,12 @@
 .coordinator-playbooks__empty {
   margin: 0;
   color: var(--oct-meta);
-  font-size: var(--oct-text-sm);
+  font-size: var(--oct-type-meta);
 }
 
 .coordinator-playbooks__question {
   grid-column: 1 / -1;
+  min-width: 0;
 }
 
 .coordinator-playbooks__question-text,

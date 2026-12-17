@@ -40,6 +40,23 @@ export function AutomationEventSourceStatus(props: {
   const { automation, source } = props;
   if (automation.trigger.kind !== "integration-event") return null;
   const stale = review !== undefined && review.version !== automation.version;
+  const deliveries =
+    automation.trigger.integrationId === AUTOMATION_WEBHOOK_INTEGRATION_ID
+      ? props.webhookDeliveries
+      : undefined;
+  const refresh = (
+    <OctantButton
+      className="automation-event-refresh"
+      type="button"
+      variant="secondary"
+      onClick={() => {
+        setUnconfirmed(false);
+        props.refresh();
+      }}
+    >
+      Refresh event status
+    </OctantButton>
+  );
   async function rearm() {
     if (review === undefined || busy || stale || unconfirmed) return;
     const definition: AutomationDefinitionDraft = {
@@ -97,10 +114,6 @@ export function AutomationEventSourceStatus(props: {
       {props.notRun === undefined || props.notRun === 0 ? null : (
         <p>{notRunSentence(props.notRun, automation.trigger.integrationId)}</p>
       )}
-      {props.webhookDeliveries === undefined ||
-      automation.trigger.integrationId !== AUTOMATION_WEBHOOK_INTEGRATION_ID ? null : (
-        <AutomationWebhookDeliveries automationId={automation.id} load={props.webhookDeliveries} />
-      )}
       {source?.reason === undefined ? null : (
         <p role="status">
           {source.reason === "busy-input"
@@ -133,16 +146,7 @@ export function AutomationEventSourceStatus(props: {
           ))}
         </ul>
       ) : null}
-      <OctantButton
-        type="button"
-        variant="secondary"
-        onClick={() => {
-          setUnconfirmed(false);
-          props.refresh();
-        }}
-      >
-        Refresh event status
-      </OctantButton>
+      {deliveries === undefined ? refresh : null}
       {automation.lifecycle === "enabled" &&
       (source?.phase === "held" || source?.phase === "needs-rearm") ? (
         <OctantButton
@@ -156,6 +160,15 @@ export function AutomationEventSourceStatus(props: {
           Review and re-arm
         </OctantButton>
       ) : null}
+      {deliveries === undefined ? null : (
+        <section aria-label="Delivery history" className="automation-webhook-history">
+          <header>
+            <h4 className="oct-section-label">Recent deliveries</h4>
+            {refresh}
+          </header>
+          <AutomationWebhookDeliveries automationId={automation.id} load={deliveries} />
+        </section>
+      )}
       <OctantDialogPresence>
         {review !== undefined ? (
           <OctantDialog

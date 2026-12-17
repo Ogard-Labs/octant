@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import { relativeTimeLabel } from "../lib/relativeTime";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import { X } from "../ui/icons";
@@ -18,6 +18,7 @@ import type { CoordinatorWorkersSource } from "./CoordinatorWorkersPanel";
 
 function WorkerRow(props: {
   readonly row: CoordinatorWorkerRow;
+  readonly headingId: string;
   readonly now: number;
   readonly onOpen: (threadId: string) => void;
   readonly onSelectPullRequest?: ((row: CoordinatorWorkerRow) => void) | undefined;
@@ -27,6 +28,7 @@ function WorkerRow(props: {
   return (
     <li className="coordinator-workers-panel__row" data-state={row.state}>
       <OctantButton
+        aria-describedby={row.state === "idle" ? undefined : props.headingId}
         className="coordinator-workers-panel__open"
         onClick={() => props.onOpen(row.threadId)}
         type="button"
@@ -36,9 +38,7 @@ function WorkerRow(props: {
           {row.title}
         </span>
         <span className="coordinator-workers-panel__facts">
-          <span className="coordinator-workers-panel__state">
-            {COORDINATOR_WORKER_STATE_WORDS[row.state]}
-          </span>
+          {row.state === "idle" ? <span>{COORDINATOR_WORKER_STATE_WORDS.idle}</span> : null}
           <span className="coordinator-workers-panel__model" title={row.modelLabel}>
             {row.modelLabel}
           </span>
@@ -62,53 +62,23 @@ function WorkerRow(props: {
 
 function Section(props: {
   readonly label: string;
+  readonly folded?: boolean;
   readonly rows: ReadonlyArray<CoordinatorWorkerRow>;
   readonly now: number;
   readonly onOpen: (threadId: string) => void;
   readonly onSelectPullRequest?: ((row: CoordinatorWorkerRow) => void) | undefined;
 }) {
+  const headingId = useId();
+  const [shown, setShown] = useState(!props.folded);
   if (props.rows.length === 0) return null;
   return (
     <section aria-label={props.label} className="coordinator-workers-panel__section">
-      <h3>{`${props.label} · ${String(props.rows.length)}`}</h3>
-      <ul>
-        {props.rows.map((row) => (
-          <WorkerRow
-            key={row.threadId}
-            now={props.now}
-            onOpen={props.onOpen}
-            onSelectPullRequest={props.onSelectPullRequest}
-            row={row}
-          />
-        ))}
-      </ul>
-    </section>
-  );
-}
-
-/**
- * A coordinator's workers beside its transcript: Needs you, Working, In
- * review, and Done folded. It reads the window's Code thread list, the same
- * rows the Agents tool's Workers section reads, so a worker this window cannot
- * see is never listed. A row opens the worker.
- */
-/** A finished group, folded to its count until the person asks for the rows. */
-function FoldedSection(props: {
-  readonly label: string;
-  readonly rows: ReadonlyArray<CoordinatorWorkerRow>;
-  readonly now: number;
-  readonly onOpen: Parameters<typeof WorkerRow>[0]["onOpen"];
-  readonly onSelectPullRequest: Parameters<typeof WorkerRow>[0]["onSelectPullRequest"];
-}) {
-  const [shown, setShown] = useState(false);
-  if (props.rows.length === 0) return null;
-  return (
-    <section aria-label={props.label} className="coordinator-workers-panel__section">
-      <h3>{`${props.label} · ${String(props.rows.length)}`}</h3>
+      <h3 id={headingId}>{`${props.label} · ${String(props.rows.length)}`}</h3>
       {shown ? (
         <ul>
           {props.rows.map((row) => (
             <WorkerRow
+              headingId={headingId}
               key={row.threadId}
               now={props.now}
               onOpen={props.onOpen}
@@ -118,15 +88,17 @@ function FoldedSection(props: {
           ))}
         </ul>
       ) : null}
-      <OctantButton
-        aria-expanded={shown}
-        onClick={() => setShown((current) => !current)}
-        size="sm"
-        type="button"
-        variant="ghost"
-      >
-        {shown ? "Show less" : "Show more"}
-      </OctantButton>
+      {props.folded ? (
+        <OctantButton
+          aria-expanded={shown}
+          onClick={() => setShown((current) => !current)}
+          size="sm"
+          type="button"
+          variant="ghost"
+        >
+          {shown ? "Show less" : "Show more"}
+        </OctantButton>
+      ) : null}
     </section>
   );
 }
@@ -178,14 +150,16 @@ export default function CoordinatorWorkersPanel(props: {
         onSelectPullRequest={props.onSelectPullRequest}
         rows={sections.inReview}
       />
-      <FoldedSection
+      <Section
+        folded
         label="Done"
         now={now}
         onOpen={props.source.onOpenWorker}
         onSelectPullRequest={props.onSelectPullRequest}
         rows={sections.done}
       />
-      <FoldedSection
+      <Section
+        folded
         label="Settled"
         now={now}
         onOpen={props.source.onOpenWorker}

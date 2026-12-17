@@ -201,7 +201,7 @@ export function TurnSubagentRows(props: {
             <span aria-hidden="true" className="turn-subagents__latest" title={latest}>
               {latest}
             </span>
-            <span aria-hidden="true" className="turn-subagents__model">
+            <span aria-hidden="true" className="turn-subagents__model" title={model}>
               {model}
             </span>
             <span aria-hidden="true" className="turn-subagents__time">
@@ -215,6 +215,7 @@ export function TurnSubagentRows(props: {
         return (
           <li
             className="turn-subagents__row"
+            data-active={isActiveAgentHierarchyStatus(row.lifecycleStatus)}
             data-status={row.lifecycleStatus}
             key={row.id}
             {...(onOpen === undefined ? { "aria-label": label } : {})}

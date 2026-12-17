@@ -19,8 +19,8 @@ import { Bot, Ellipsis, Search } from "../ui/icons";
 import { useCallback, useId, useMemo, useState } from "react";
 import { SubagentProviderMark, useSubagentProviders } from "./subagentProviders";
 import { AgentMessagingFactsRow } from "./AgentMessagingFactsRow";
+import { InfoTip } from "../shell/PaneBar";
 import { Surface, SurfaceHeader } from "../surface/SurfaceHeader";
-import { OctantBadge } from "../ui/base/OctantBadge";
 import { OctantButton, octantButtonClassName } from "../ui/base/OctantButton";
 import { FilterMenu, FilterMenuGroup } from "../surface/FilterMenu";
 import {
@@ -406,9 +406,9 @@ function AgentsCenterListBody(props: {
   readonly onSelect: (runId: string) => void;
 }) {
   const { controller } = props;
+  const contextId = useId();
   // One clock per answer from the host, so a table of rows does not each read
   // its own and drift apart by a few milliseconds.
-  // oxlint-disable-next-line react-hooks/exhaustive-deps
   const now = useMemo(() => new Date().toISOString(), [controller.visibleItems]);
   if (controller.list.status === "loading") {
     return <OctantEmpty eyebrow="Agents" state="loading" title="Loading agents" />;
@@ -474,16 +474,42 @@ function AgentsCenterListBody(props: {
       />
     );
   }
+  const contextLabel = (item: AgentRunCenterSummary) => {
+    const project =
+      item.projectId === undefined
+        ? "No Project"
+        : (props.projectNames.get(String(item.projectId)) ?? "Project");
+    return `${agentRunModeLabel(item.mode)} · ${project}`;
+  };
+  // While a filter refreshes, the rows can still belong to the previous query.
+  const [first] = controller.visibleItems;
+  const sharedContext =
+    first !== undefined &&
+    controller.visibleItems.length > 1 &&
+    controller.visibleItems.every(
+      (item) => item.mode === first.mode && item.projectId === first.projectId,
+    )
+      ? contextLabel(first)
+      : undefined;
+  const contextDescription = sharedContext === undefined ? "" : ` ${contextId}`;
   return (
     <div className="agents-table">
-      {/* The column names, drawn once. Each row says the same things in its
-          own accessible name and description, so this line is for the eye. */}
-      <div aria-hidden="true" className="surface-table__head agents-table__head">
-        <span>Agent</span>
+      <div className="surface-table__head agents-table__head">
+        <span className="agents-table__agent">
+          Agent
+          {sharedContext === undefined ? null : (
+            <span id={contextId} title={sharedContext}>
+              {sharedContext}
+            </span>
+          )}
+        </span>
         <span>Status</span>
         <span>Started</span>
         <span>Run time</span>
-        <span>Usage</span>
+        <span className="agents-table__usage">
+          Usage
+          <InfoTip text="A dash means usage is unavailable. Zero means the provider reported zero tokens." />
+        </span>
         <span />
       </div>
       <ul
@@ -510,7 +536,7 @@ function AgentsCenterListBody(props: {
                 // figures are the description, so a screen reader hears the
                 // name first and the rest after.
                 aria-current={selected ? "true" : undefined}
-                aria-describedby={`${rowId}-where ${rowId}-state ${rowId}-started ${rowId}-time ${rowId}-usage`}
+                aria-describedby={`${rowId}-where${contextDescription} ${rowId}-state ${rowId}-started ${rowId}-time ${rowId}-usage`}
                 aria-label={summary.task}
                 className="surface-table__open surface-table__open--cells surface-table__open--top agents-center-row__open"
                 data-agent-run-row={String(summary.runId)}
@@ -521,11 +547,8 @@ function AgentsCenterListBody(props: {
                 <span className="agents-center-row__agent">
                   <span className="oct-row-label surface-table__label">{summary.task}</span>
                   <span className="oct-meta surface-table__meta" id={`${rowId}-where`}>
-                    {`${summary.parentThreadTitle} · ${agentRunModeLabel(summary.mode)} · ${
-                      summary.projectId === undefined
-                        ? "No Project"
-                        : (props.projectNames.get(String(summary.projectId)) ?? "Project")
-                    } · `}
+                    {`${summary.parentThreadTitle} · `}
+                    {sharedContext === undefined ? `${contextLabel(summary)} · ` : null}
                     <span className="agents-center-row__provider">
                       <RanOn providerLabels={props.providerLabels} route={summary.route} />
                     </span>

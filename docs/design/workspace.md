@@ -776,7 +776,9 @@ where a coordinator and its workers appear. Built; rendered against mocked threa
   step, where its result came from; a waiting ask step's question, choices,
   reason field where its author allows one, and when it is recorded
   unanswered, with **Withdraw**; **Stop run**) and the Project's saved
-  playbooks with **Delete**, which asks once more. The dialog, its client and
+  playbooks with **Delete**, which asks once more. Before the run controls,
+  **Review** links take focus directly to each outstanding question without
+  answering it or changing step order. The dialog, its client and
   its schemas load on first press
   ([Coordinator threads: Playbooks](coordinator-threads.md#playbooks)). If
   the panel or the dialog cannot load, its slot says so in one line with
@@ -784,7 +786,9 @@ where a coordinator and its workers appear. Built; rendered against mocked threa
   Sections, in order: **Needs you**, **Working**, **In review** (delivered
   with a pull request still open), **Done** (marked Done, or its pull request
   merged or closed; folded as "Done · N" with **Show more**), and **Settled**
-  (settled without either, folded the same way; settling is not Done). Each row has the title, the state in words, the model
+  (settled without either, folded the same way; settling is not Done). The
+  heading gives the group's state and count once. Idle workers in Working
+  keep their own **Idle** label. Each row has the title, the model
   (with the same fallback or chosen note as the Agents dock's worker row), the
   pull request link when there is one, and when it last changed; a row opens
   the worker. A worker waiting on a person is always under Needs you, whatever
@@ -2066,36 +2070,45 @@ caller's visible Automations, so the page shows a run strip per row and a header
 summary without a request per Automation (maintainer request, 2026-11-17).
 
 The Automations list is one table under a quiet head of column names
-(Automation, Recent runs, Next run, On). A row leads with a mark for what
+(Automation, Recent runs, Next run, State). A row leads with a mark for what
 starts the routine (a clock for a schedule, a hook for an event, a folder for
 new files), then its name and one plain line of what it runs on and its
 Project, up to its last seven runs as small blocks (green completed, red failed
 or interrupted, grey running or skipped, oldest on the left; only runs there
 were, and "No runs yet" in the meta ink for a routine that has not run: seven
 outlined blocks on every new row read as a loading skeleton, maintainer
-request, 2026-11-29), the next run as a day and time with "in 21h 55m" under it
-("On event", "On new files", "Paused" or "Done" where there is no time, with
-when it last ran; Paused is the meta ink beside a neutral dot, never the
-warning hue), its on switch, which pauses and resumes it, and a "…" menu (Open
+request, 2026-11-29). Omitted history reads "Unavailable". Next run holds only
+a scheduled day and time with "in 21h 55m" under it, or a dash when there is
+no scheduled time. State gives "Enabled", "On event", "On new files",
+"Paused", "Not scheduled" or the applicable wait or completion state, with
+the last run age when available for an untimed routine. Paused uses the
+meta ink beside a neutral dot. The row ends with its on switch, which pauses
+and resumes it, and a "…" menu (Open
 details, Run now, Archive). A paused routine's name, mark and runs step back
 while its switch stays at full strength. The toolbar shows the 30-day totals
 ("25 of 100 enabled · 299 runs in 30 days · 49.8% succeeded") and New
 automation is the page's primary button. In a narrow list the runs column gives
-way first; the trailing columns have fixed widths, so nothing moves when a run
+way first. The scheduled time or, when absent, the state then shares one
+column and moves under the name in the smallest panes. The trailing columns
+have fixed widths, so nothing moves when a run
 arrives or the switch flips (maintainer request, 2026-11-17).
 
 The Agents List view and the Artifacts list view are tables of the same kind:
 one quiet head of column names over the rows, each row one press that opens the
 item and is named for it, and the row's other cells read as its description.
 Agents shows Agent (the task, with its thread, mode, Project, and provider and
-model on a quiet second line), Status, Started, Run time and Usage. Started is
+model on a quiet second line), Status, Started, Run time and Usage. When
+multiple visible runs share a mode and Project, including no Project, their
+common context appears once in the Agent heading. It stays in each row's
+accessible description. Started is
 the app's short age ("18h ago", "2d ago"), and a running run's dot is the
 accent and breathes, apart from a cancelled run's grey. Run time counts only
 while a run is live: a run summary has no end time, and its last update moves
 when its result is acknowledged or delivered. A cell with nothing to report (a
 stopped run's time, usage the provider did not report) is a dash in the meta
 ink, never zero, and says "No run time" or "No usage reported" to a screen
-reader; an estimate says Estimated. Blank, two of the five columns were empty
+reader; an estimate says Estimated. The Usage heading explains the dash.
+Only a reported zero appears as zero. Blank, two of the five columns were empty
 on most rows (maintainer request, 2026-11-29). Artifacts shows Name (with
 Project and kind under it), Tags, Shared and Edited, with sync state, Export and Versions in a trailing cell. Controls
 that act on a row (Open thread, Acknowledge, tag editing, sync choices) sit

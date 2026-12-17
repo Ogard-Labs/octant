@@ -237,7 +237,7 @@ function AgentRow(props: {
   ];
 
   return (
-    <li className="environment-subagent-item">
+    <li className="environment-subagent-item" data-active={isActiveSubagentRow(row)}>
       {props.onOpen === undefined ? (
         <span aria-label={name} className="environment-subagent" role="group" title={title}>
           {content}

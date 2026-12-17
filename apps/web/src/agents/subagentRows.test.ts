@@ -150,6 +150,8 @@ describe("subagentRunTime", () => {
     expect(subagentRunTime(working!, at("2026-09-26T10:00:17.000Z"))).toBe("17s");
     expect(subagentRunTime(working!, at("2026-09-26T10:03:09.000Z"))).toBe("3m 09s");
     expect(subagentRunTime(working!, at("2026-09-26T11:04:00.000Z"))).toBe("1h 4m");
+    expect(subagentRunTime(working!, at("2026-09-27T10:00:00.000Z"))).toBe("1d 0h");
+    expect(subagentRunTime(working!, at("2026-09-29T13:04:00.000Z"))).toBe("3d 3h");
   });
 
   it("stops a finished subagent's time at its last update", () => {
