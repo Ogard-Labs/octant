@@ -227,7 +227,7 @@ describe("pull-request switch contracts", () => {
   });
 });
 
-describe("GitLab's Merge when ready in the switch contracts", () => {
+describe("GitLab merge request switch contracts", () => {
   const gitlabTarget = {
     ...target,
     forge: "gitlab",
@@ -235,6 +235,47 @@ describe("GitLab's Merge when ready in the switch contracts", () => {
     repositoryName: "app.web",
   } as const;
   const generatedAt = "2026-12-17T08:00:00.000Z";
+
+  it("keeps GitLab on Auto-fix and Babysit commands without widening GitHub records", () => {
+    const enable = { kind: "enable", target: gitlabTarget, threadId, babysit: { checks: "all" } };
+    const disable = { kind: "disable", target: gitlabTarget, threadId };
+    expect(decodeCodeProjectPullRequestAutoFixCommand(enable)).toEqual(enable);
+    expect(decodeCodeProjectPullRequestAutoFixCommand(disable)).toEqual(disable);
+    expect(() =>
+      decodeCodeProjectPullRequestAutoFixCommand({
+        ...enable,
+        target: { ...target, repositoryOwner: gitlabTarget.repositoryOwner },
+      }),
+    ).toThrow();
+    const record = {
+      target: { ...target, forge: "gitlab" },
+      threadId,
+      change: { kind: "disabled" },
+    };
+    expect(() => decodeCodeProjectPullRequestAutoFixRecorded(record)).toThrow();
+    expect(() => decodeCodeProjectPullRequestWatchRecorded(record)).toThrow();
+  });
+
+  it("lists and stops a disconnected GitLab wait without shortening its repository path", () => {
+    const longTarget = { ...gitlabTarget, repositoryOwner: "group/" + "a".repeat(255) };
+    const wait = {
+      kind: "babysit",
+      target: longTarget,
+      since: generatedAt,
+      paused: true,
+      pausedBy: "gitlab-disconnected",
+    };
+    const list = { threadId, waits: [wait] };
+    expect(decodeCodeThreadPullRequestWaits(list)).toEqual(list);
+    const stop = {
+      kind: "stop-code-thread-pull-request-wait",
+      threadId,
+      wait: "auto-fix",
+      target: longTarget,
+      since: generatedAt,
+    };
+    expect(decodeStopCodeThreadPullRequestWait(stop)).toEqual(stop);
+  });
 
   it("turns Merge when ready on and off for a GitLab merge request named by its nested path", () => {
     const enable = {
