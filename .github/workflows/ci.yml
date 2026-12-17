@@ -23,70 +23,38 @@ permissions:
   contents: read
 
 jobs:
-  # Decide which heavy jobs a pull request actually needs before fanning out.
-  # Merge queue and manual runs exercise everything. Pure documentation changes
-  # still run `static` (formatter, decisions, path and wiring checks) while
-  # skipping the test, sandbox, Docker and native desktop suites.
+  # A pull request checks the merge tree against its first parent. The queue
+  # and manual runs always exercise every suite.
   scope:
     name: Determine affected CI scope
     if: github.event.pull_request.draft != true
     runs-on: ubuntu-24.04
-    timeout-minutes: 3
-    permissions:
-      pull-requests: read
+    timeout-minutes: 5
     outputs:
-      code: ${{ steps.scope.outputs.code }}
-      share: ${{ steps.scope.outputs.share }}
-      download_manifest: ${{ steps.scope.outputs.download_manifest }}
-      desktop_linux: ${{ steps.scope.outputs.desktop_linux }}
+      jobs: ${{ steps.scope.outputs.jobs }}
+      filters: ${{ steps.scope.outputs.filters }}
+      macos: ${{ steps.scope.outputs.macos }}
     steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
       - name: Inspect changed paths
         id: scope
         env:
-          GH_TOKEN: ${{ github.token }}
-          PULL: ${{ github.event.pull_request.number }}
-        run: |
-          set -euo pipefail
-          code=true
-          share=true
-          download_manifest=true
-          desktop_linux=true
-          if [ "${{ github.event_name }}" = "pull_request" ]; then
-            files="$(gh api --paginate "repos/${{ github.repository }}/pulls/${PULL}/files" --jq '.[].filename')"
-            # Keep `docs/design/**` out of the docs-only skip: server tests read
-            # `docs/design/agent-tools.md`. Root `DESIGN.md` is checked by
-            # `static` (`decisions:check`) and independently by `visual-check.yml`.
-            if [ -n "$files" ] && ! grep -qvE '^(docs/|[^/]+\.md$|\.coderabbit\.yaml$)' <<< "$files" && ! grep -qE '^docs/design/' <<< "$files"; then
-              code=false
-              share=false
-              download_manifest=false
-              desktop_linux=false
-            else
-              if ! grep -qE '^(apps/share/|packages/|\.dockerignore$|bun\.lock$|package\.json$|\.github/workflows/(ci|share-image)\.yml$)' <<< "$files"; then
-                share=false
-              fi
-              if ! grep -qE '^(apps/web/|apps/server/|packages/|scripts/smoke-browser-download-manifest-ui\.ts$|bun\.lock$|package\.json$|\.github/workflows/ci\.yml$)' <<< "$files"; then
-                download_manifest=false
-              fi
-              if ! grep -qE '^(apps/desktop/|apps/server/|packages/cli/|packages/client-runtime/|packages/host-runtime/|packages/plugin-host/|packages/domain/|packages/contracts/|scripts/|bun\.lock$|package\.json$|\.github/workflows/ci\.yml$)' <<< "$files"; then
-                desktop_linux=false
-              fi
-            fi
-          fi
-          {
-            echo "code=${code}"
-            echo "share=${share}"
-            echo "download_manifest=${download_manifest}"
-            echo "desktop_linux=${desktop_linux}"
-          } >> "$GITHUB_OUTPUT"
-          echo "Scope: code=${code} share=${share} download_manifest=${download_manifest} desktop_linux=${desktop_linux}"
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: node scripts/ci-scope.ts
 
   # The required matrix owns the native policy launches on both desktop
   # runner images, with the same Node and Bun pins as the desktop jobs.
   sandbox-native:
     name: Sandbox native contract (${{ matrix.os }})
     needs: scope
-    if: github.event.pull_request.draft != true && needs.scope.outputs.code == 'true'
+    if: github.event.pull_request.draft != true && contains(fromJSON(needs.scope.outputs.jobs), 'sandbox-native')
     strategy:
       fail-fast: false
       matrix:
@@ -163,8 +131,8 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun run fmt:check
       - run: bun run lint
-      - name: Exercise the Linux verification queue
-        run: bun run --cwd scripts test run-verification.test.ts
+      - name: Check test selection and the Linux verification queue
+        run: bun run --cwd scripts test ci-scope.test.ts run-verification.test.ts
       # A case-only path collision is invisible on this runner's
       # case-sensitive filesystem; the gate reads git, not the checkout.
       - run: bun run paths:check
@@ -210,7 +178,7 @@ jobs:
   electron-windows:
     name: Windows Electron installer cleanup and recovery
     needs: scope
-    if: github.event.pull_request.draft != true && needs.scope.outputs.code == 'true' && (github.event_name != 'pull_request' || github.base_ref == 'main')
+    if: github.event.pull_request.draft != true && contains(fromJSON(needs.scope.outputs.jobs), 'electron-windows') && (github.event_name != 'pull_request' || github.base_ref == 'main')
     runs-on: windows-2025
     timeout-minutes: 10
     steps:
@@ -256,7 +224,7 @@ jobs:
   packages:
     name: Package tests
     needs: scope
-    if: github.event.pull_request.draft != true && needs.scope.outputs.code == 'true'
+    if: github.event.pull_request.draft != true && contains(fromJSON(needs.scope.outputs.jobs), 'packages')
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -271,7 +239,12 @@ jobs:
       # scripts tests build the Swift helpers and package the app; they run on the macOS job.
       # The web and server suites have their own sharded jobs below.
       # Cap Turbo concurrency so Vitest pools do not oversubscribe the 4-vCPU runner.
-      - run: bun run test --concurrency=2 --filter=!@octant/desktop --filter=!@octant/scripts --filter=!@octant/server --filter=!@octant/web
+      - env:
+          FILTERS: ${{ needs.scope.outputs.filters }}
+        run: |
+          read -ra filters <<< "$FILTERS"
+          test "${#filters[@]}" -gt 0
+          bun run test --concurrency=2 "${filters[@]}"
 
   # The pure policy and schema suites on Windows, so a POSIX path assumption in
   # them shows up before a Windows host relies on it. Not a required check (not
@@ -279,7 +252,7 @@ jobs:
   packages-windows:
     name: Package tests on Windows (domain, contracts)
     needs: scope
-    if: github.event.pull_request.draft != true && needs.scope.outputs.code == 'true' && (github.event_name != 'pull_request' || github.base_ref == 'main')
+    if: github.event.pull_request.draft != true && contains(fromJSON(needs.scope.outputs.jobs), 'packages-windows') && (github.event_name != 'pull_request' || github.base_ref == 'main')
     runs-on: windows-2025
     timeout-minutes: 20
     steps:
@@ -308,7 +281,7 @@ jobs:
   server-windows:
     name: Server Full access tests on Windows
     needs: scope
-    if: github.event.pull_request.draft != true && needs.scope.outputs.code == 'true' && (github.event_name != 'pull_request' || github.base_ref == 'main')
+    if: github.event.pull_request.draft != true && contains(fromJSON(needs.scope.outputs.jobs), 'server-windows') && (github.event_name != 'pull_request' || github.base_ref == 'main')
     runs-on: windows-2025
     timeout-minutes: 20
     steps:
@@ -360,7 +333,7 @@ jobs:
   share-image:
     name: Build the share-service image
     needs: scope
-    if: github.event.pull_request.draft != true && needs.scope.outputs.share == 'true'
+    if: github.event.pull_request.draft != true && contains(fromJSON(needs.scope.outputs.jobs), 'share-image')
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -379,7 +352,7 @@ jobs:
   web:
     name: Web tests (${{ matrix.shard }}/5)
     needs: scope
-    if: github.event.pull_request.draft != true && needs.scope.outputs.code == 'true'
+    if: github.event.pull_request.draft != true && contains(fromJSON(needs.scope.outputs.jobs), 'web')
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
@@ -401,7 +374,7 @@ jobs:
   server:
     name: Server unit tests (${{ matrix.shard }}/4)
     needs: scope
-    if: github.event.pull_request.draft != true && needs.scope.outputs.code == 'true'
+    if: github.event.pull_request.draft != true && contains(fromJSON(needs.scope.outputs.jobs), 'server')
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
@@ -429,7 +402,7 @@ jobs:
   node-compatibility:
     name: Web and server unit tests (Node 26, ${{ matrix.shard }}/4)
     needs: scope
-    if: github.event.pull_request.draft != true && needs.scope.outputs.code == 'true'
+    if: github.event.pull_request.draft != true && contains(fromJSON(needs.scope.outputs.jobs), 'node-compatibility')
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     strategy:
@@ -446,8 +419,10 @@ jobs:
           bun-version: 1.4.4
       - run: bun install --frozen-lockfile
       - name: Web tests
+        if: contains(fromJSON(needs.scope.outputs.jobs), 'web')
         run: bun run --cwd apps/web test -- --shard=${{ matrix.shard }}/4
       - name: Server unit tests
+        if: contains(fromJSON(needs.scope.outputs.jobs), 'server')
         env:
           OCTANT_DATA_DIR: ${{ runner.temp }}/octant-ci-data
           OCTANT_REQUIRE_KOTLINC: "1"
@@ -458,7 +433,7 @@ jobs:
   server-process:
     name: Server process tests (${{ matrix.shard }}/2)
     needs: scope
-    if: github.event.pull_request.draft != true && needs.scope.outputs.code == 'true'
+    if: github.event.pull_request.draft != true && contains(fromJSON(needs.scope.outputs.jobs), 'server-process')
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     strategy:
@@ -481,10 +456,8 @@ jobs:
         run: bun run --cwd apps/server test:process -- --exclude=src/providers/acpProcess.test.ts --exclude=src/remote/remoteExitEvidenceA.smoke.test.ts --shard=${{ matrix.shard }}/2
 
   checks:
-    # The branch rules require a check with exactly this name. It passes only
-    # when every job it needs passed, so a shard count can change without
-    # touching the rules. `always()` matters: a skipped required check counts
-    # as passed, so this job must run, and fail, when a needed job did not pass.
+    # Branch rules require this exact name. A skipped check counts as passed,
+    # so evaluate the plan even when a required dependency failed or skipped.
     name: Format, lint, typecheck, test, build
     # Skipped on a draft along with the jobs it needs. A draft cannot merge, and
     # marking it ready runs this again before the merge queue runs it once more.
@@ -495,26 +468,23 @@ jobs:
     timeout-minutes: 5
     steps:
       - env:
-          SCOPE_RESULT: ${{ needs.scope.result }}
-          STATIC_RESULT: ${{ needs.static.result }}
-          CODE_SCOPE: ${{ needs.scope.outputs.code }}
-          CODE_RESULTS: ${{ needs.packages.result }} ${{ needs.web.result }} ${{ needs.server.result }} ${{ needs.server-process.result }} ${{ needs.sandbox-native.result }} ${{ needs.node-compatibility.result }}
+          NEEDS: ${{ toJSON(needs) }}
         run: |
-          echo "scope=$SCOPE_RESULT static=$STATIC_RESULT code=$CODE_SCOPE jobs=($CODE_RESULTS)"
-          [ "$SCOPE_RESULT" = "success" ] || exit 1
-          [ "$STATIC_RESULT" = "success" ] || exit 1
-          for result in $CODE_RESULTS; do
-            if [ "$CODE_SCOPE" = "false" ]; then
-              [ "$result" = "skipped" ] || [ "$result" = "success" ] || exit 1
-            else
-              [ "$result" = "success" ] || exit 1
-            fi
-          done
+          # Every required job must match the plan. An absent plan, failure,
+          # cancellation or unexpected skip must never turn this check green.
+          jq -e '
+            (.scope.outputs.jobs | fromjson) as $jobs |
+            ($jobs | type == "array") and
+            all(to_entries[];
+              .key as $job |
+              .value.result == (if $job == "scope" or $job == "static" or ($jobs | index($job))
+                then "success" else "skipped" end))
+          ' <<< "$NEEDS"
 
   download-manifest-ui:
     name: Browser download manifest rendered review
     needs: scope
-    if: github.event.pull_request.draft != true && needs.scope.outputs.download_manifest == 'true'
+    if: github.event.pull_request.draft != true && contains(fromJSON(needs.scope.outputs.jobs), 'download-manifest-ui')
     runs-on: ubuntu-24.04
     # A cold runner may need several minutes to download Chromium's system dependencies.
     timeout-minutes: 15
@@ -546,7 +516,7 @@ jobs:
   desktop:
     name: Desktop and scripts (macOS)
     needs: scope
-    if: github.event.pull_request.draft != true && needs.scope.outputs.code == 'true' && (github.event_name != 'pull_request' || github.base_ref == 'main')
+    if: github.event.pull_request.draft != true && contains(fromJSON(needs.scope.outputs.jobs), 'desktop') && (github.event_name != 'pull_request' || github.base_ref == 'main')
     runs-on: macos-15
     timeout-minutes: 30
     steps:
@@ -563,7 +533,8 @@ jobs:
           key: bun-cache-${{ runner.os }}-${{ hashFiles('bun.lock') }}
           restore-keys: bun-cache-${{ runner.os }}-
       - run: bun install --frozen-lockfile
-      - run: bun run --cwd apps/server browser:uploads:smoke
+      - if: fromJSON(needs.scope.outputs.macos).server
+        run: bun run --cwd apps/server browser:uploads:smoke
       - name: Read the pinned Electron version
         id: electron
         run: echo "version=$(bun -e 'console.log(require("./apps/desktop/package.json").devDependencies.electron)')" >> "$GITHUB_OUTPUT"
@@ -580,20 +551,25 @@ jobs:
           electron_config_cache: ${{ runner.temp }}/octant-electron-cache
         run: bun scripts/ensure-ci-electron.ts
       - name: Native download redirect source receipt
+        if: fromJSON(needs.scope.outputs.macos).desktop
         timeout-minutes: 2
         run: bun run smoke:browser-download-source
       - name: Native page-started local-navigation guard
+        if: fromJSON(needs.scope.outputs.macos).desktop
         timeout-minutes: 3
         run: bun run smoke:browser-local-navigation
       - name: Native find on page and page zoom
+        if: fromJSON(needs.scope.outputs.macos).desktop
         timeout-minutes: 3
         run: bun run smoke:browser-find-zoom
       # Prove the protocol workers' native boundary before the broader suites.
       - name: Bun export worker isolation
+        if: fromJSON(needs.scope.outputs.macos).server
         id: export_worker_bun
         timeout-minutes: 2
         run: bun run --cwd apps/server canvas:export:plugin:smoke
       - name: Installed example through native export approval
+        if: fromJSON(needs.scope.outputs.macos).server
         timeout-minutes: 3
         run: |
           set -euo pipefail
@@ -606,7 +582,7 @@ jobs:
           OCTANT_QA_EXPORT_EXAMPLE_ROOT="$export_example_directory/packages/plugin-api/examples/docs-md-export" bun run --cwd apps/server canvas:export:installed:smoke
           test -z "$(git status --porcelain -- packages/plugin-api)"
       - name: Electron Node export worker isolation
-        if: ${{ !cancelled() && steps.pinned_electron.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.pinned_electron.outcome == 'success' && fromJSON(needs.scope.outputs.macos).server }}
         timeout-minutes: 2
         run: |
           export_smoke_directory=$(mktemp -d "$RUNNER_TEMP/octant-export-smoke.XXXXXX")
@@ -614,11 +590,14 @@ jobs:
           bun build apps/server/src/canvas/canvasExportWorker.smoke.ts --target=node --format=esm --outfile "$export_smoke_directory/canvasExportWorker.smoke.mjs"
           cp apps/server/src/canvas/canvasExportWorker.mjs "$export_smoke_directory/canvasExportWorker.mjs"
           ELECTRON_RUN_AS_NODE=1 node_modules/electron/dist/Electron.app/Contents/MacOS/Electron "$export_smoke_directory/canvasExportWorker.smoke.mjs"
-      - run: bun run --cwd apps/desktop typecheck
-      - run: bun run --cwd apps/desktop test
+      - if: fromJSON(needs.scope.outputs.macos).desktop
+        run: bun run --cwd apps/desktop typecheck
+      - if: fromJSON(needs.scope.outputs.macos).desktop
+        run: bun run --cwd apps/desktop test
       # Exercise the role-selecting entry in sandboxed Electron, including
       # direct-network refusal, the filtered proxy, and forwarded input.
       - name: Canvas prototype containment
+        if: fromJSON(needs.scope.outputs.macos).desktop || fromJSON(needs.scope.outputs.macos).server
         timeout-minutes: 8
         run: bun run smoke:canvas-prototype-containment
       # The scripts suite covers the signing pipeline: what would be run, in
@@ -662,6 +641,7 @@ jobs:
       #     secretGuard, providerRuntimeNetwork.hostile,
       #     confinedCommandCredentialProcess.
       - name: macOS server, language-service and Seatbelt escape probes
+        if: fromJSON(needs.scope.outputs.macos).server
         timeout-minutes: 12
         run: >-
           bun run --cwd apps/server test --
@@ -686,7 +666,7 @@ jobs:
   desktop-linux:
     name: Desktop Linux client trust
     needs: scope
-    if: github.event.pull_request.draft != true && needs.scope.outputs.desktop_linux == 'true'
+    if: github.event.pull_request.draft != true && contains(fromJSON(needs.scope.outputs.jobs), 'desktop-linux')
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:

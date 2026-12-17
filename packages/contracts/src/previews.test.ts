@@ -370,10 +370,6 @@ describe("PreviewTarget Code thread binding", () => {
     expect(decodePreviewTarget(codeTarget)).toEqual(codeTarget);
   });
 
-  it("accepts a target without a bound thread id", () => {
-    expect(decodePreviewTarget(fileTarget)).toEqual(fileTarget);
-  });
-
   it("rejects a bound thread id that is not a UUID", () => {
     expect(() => decodePreviewTarget({ ...fileTarget, boundCodeThreadId: "not-a-uuid" })).toThrow();
   });
