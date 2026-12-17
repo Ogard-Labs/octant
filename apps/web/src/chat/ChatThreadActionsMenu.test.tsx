@@ -37,7 +37,7 @@ it.each(["browser", "desktop"])(
         />,
       );
       await user.click(screen.getByRole("button", { name: "Thread actions" }));
-      await user.click(await screen.findByRole("menuitemradio", { name: "Export…" }));
+      await user.click(await screen.findByRole("menuitem", { name: "Export…" }));
       const dialog = await screen.findByRole("dialog", { name: "Export thread" });
       expect(
         within(dialog).getByText(/3 KB archive includes the transcript and 1 video clip/i),
@@ -75,7 +75,7 @@ describe("handing off a Chat thread from its actions menu", () => {
       />,
     );
     await user.click(screen.getByRole("button", { name: "Thread actions" }));
-    await user.click(await screen.findByRole("menuitemradio", { name: "Hand off…" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Hand off…" }));
     expect(
       await screen.findByText("Wait for the running turn to finish before handing off."),
     ).toBeVisible();
@@ -104,7 +104,7 @@ describe("handing off a Chat thread from its actions menu", () => {
       />,
     );
     await user.click(screen.getByRole("button", { name: "Thread actions" }));
-    await user.click(await screen.findByRole("menuitemradio", { name: "Hand off…" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Hand off…" }));
     expect(await screen.findByText("Hand-off: Launch plan is open in the dock.")).toBeVisible();
     expect(onHandedOff).toHaveBeenCalledWith(outcome);
   });
@@ -113,8 +113,16 @@ describe("handing off a Chat thread from its actions menu", () => {
     const user = userEvent.setup();
     render(<ChatThreadActionsMenu view={view} />);
     await user.click(screen.getByRole("button", { name: "Thread actions" }));
-    expect(await screen.findByRole("menuitemradio", { name: "Copy conversation" })).toBeVisible();
-    expect(screen.queryByRole("menuitemradio", { name: "Hand off…" })).toBeNull();
+    expect(await screen.findByRole("menuitem", { name: "Copy conversation" })).toBeVisible();
+    expect(screen.queryByRole("menuitem", { name: "Hand off…" })).toBeNull();
+  });
+
+  it("announces every thread action as a menu item, never as a radio choice", async () => {
+    const user = userEvent.setup();
+    render(<ChatThreadActionsMenu view={view} />);
+    await user.click(screen.getByRole("button", { name: "Thread actions" }));
+    expect(await screen.findByRole("menuitem", { name: "Copy conversation" })).toBeVisible();
+    expect(screen.queryAllByRole("menuitemradio")).toEqual([]);
   });
 });
 
@@ -127,7 +135,7 @@ describe("moving a No-project Chat thread into a Project from its actions menu",
     const onMove = vi.fn(async () => true);
     render(<ChatThreadActionsMenu moveToProject={{ projects, onMove }} view={view} />);
     await user.click(screen.getByRole("button", { name: "Thread actions" }));
-    await user.click(await screen.findByRole("menuitemradio", { name: "Move to Project…" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Move to Project…" }));
     expect(await screen.findByText(/gets no folder access/)).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Trip planning" }));
     expect(onMove).toHaveBeenCalledWith(projectId);
@@ -144,7 +152,7 @@ describe("moving a No-project Chat thread into a Project from its actions menu",
       />,
     );
     await user.click(screen.getByRole("button", { name: "Thread actions" }));
-    await user.click(await screen.findByRole("menuitemradio", { name: "Move to Project…" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Move to Project…" }));
     await user.type(await screen.findByLabelText("New Project name"), "Garden");
     await user.click(screen.getByRole("button", { name: "Create and move" }));
     expect(onCreateProject).toHaveBeenCalledWith("Garden");
@@ -157,7 +165,7 @@ describe("moving a No-project Chat thread into a Project from its actions menu",
       <ChatThreadActionsMenu moveToProject={{ projects, onMove: async () => false }} view={view} />,
     );
     await user.click(screen.getByRole("button", { name: "Thread actions" }));
-    await user.click(await screen.findByRole("menuitemradio", { name: "Move to Project…" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Move to Project…" }));
     await user.click(screen.getByRole("button", { name: "Trip planning" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Nothing changed");
   });
@@ -171,8 +179,8 @@ describe("moving a No-project Chat thread into a Project from its actions menu",
       <ChatThreadActionsMenu moveToProject={{ projects, onMove: async () => true }} view={filed} />,
     );
     await user.click(screen.getByRole("button", { name: "Thread actions" }));
-    expect(await screen.findByRole("menuitemradio", { name: "Copy conversation" })).toBeVisible();
-    expect(screen.queryByRole("menuitemradio", { name: "Move to Project…" })).toBeNull();
+    expect(await screen.findByRole("menuitem", { name: "Copy conversation" })).toBeVisible();
+    expect(screen.queryByRole("menuitem", { name: "Move to Project…" })).toBeNull();
   });
 });
 
@@ -190,7 +198,7 @@ describe("moving a Chat thread to another account from its actions menu", () => 
       />,
     );
     await user.click(screen.getByRole("button", { name: "Thread actions" }));
-    await user.click(await screen.findByRole("menuitemradio", { name: "Move to account…" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Move to account…" }));
     const copy = await screen.findByText(/handed over as text/);
     expect(copy).toBeVisible();
     expect(copy).toHaveTextContent("The provider's own session is copied there when it can be");
@@ -207,7 +215,7 @@ describe("moving a Chat thread to another account from its actions menu", () => 
       />,
     );
     await user.click(screen.getByRole("button", { name: "Thread actions" }));
-    await user.click(await screen.findByRole("menuitemradio", { name: "Move to account…" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Move to account…" }));
     const copy = await screen.findByText(/handed over as text/);
     expect(copy).toHaveTextContent(
       "Your next message starts a new session on the account you pick",
@@ -230,7 +238,7 @@ describe("moving a Chat thread to another account from its actions menu", () => 
       />,
     );
     await user.click(screen.getByRole("button", { name: "Thread actions" }));
-    const item = await screen.findByRole("menuitemradio", { name: /Move to account…/ });
+    const item = await screen.findByRole("menuitem", { name: /Move to account…/ });
     expect(item).toHaveAttribute("aria-disabled", "true");
     expect(item).toHaveTextContent("Turn off the model pool first.");
     await user.click(item);
@@ -249,7 +257,7 @@ describe("moving a Chat thread to another account from its actions menu", () => 
       />,
     );
     await user.click(screen.getByRole("button", { name: "Thread actions" }));
-    await user.click(await screen.findByRole("menuitemradio", { name: "Move to account…" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Move to account…" }));
     await user.click(screen.getByRole("button", { name: "Personal" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Wait for the running answer");
   });

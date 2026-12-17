@@ -320,8 +320,9 @@ export function ChatThreadActionsMenu(props: ChatThreadActionsMenuProps) {
         trigger={<Ellipsis aria-hidden="true" className="icon" size={16} />}
         triggerClassName="shell-icon-button"
         triggerLabel="Thread actions"
-        // No item is a persistent choice: an empty value keeps every click a
-        // fresh action instead of a radio selection that would stop firing.
+        // Every item acts; none is a persistent choice, so each is announced
+        // as a menu item, not a radio button.
+        selectionMode="action"
         value=""
       />
       <OctantDialogPresence>
