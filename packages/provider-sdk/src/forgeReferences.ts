@@ -110,12 +110,20 @@ interface GithubIdentity {
 }
 
 function identityKey(identity: {
+  readonly forge?: string;
   readonly kind: string;
+  readonly host?: string | undefined;
+  readonly path?: string;
   readonly owner?: string;
   readonly repository?: string;
   readonly number?: number;
   readonly identifier?: string;
 }): string {
+  // A GitLab merge request is named by its host and whole path: the same path
+  // on another GitLab is another merge request.
+  if (identity.forge === "gitlab") {
+    return `${identity.kind}:${identity.host ?? ""}/${identity.path ?? ""}#${String(identity.number ?? 0)}`.toLowerCase();
+  }
   return (
     identity.identifier ??
     `${identity.kind}:${identity.owner ?? ""}/${identity.repository ?? ""}#${String(identity.number ?? 0)}`.toLowerCase()
@@ -218,8 +226,8 @@ function endsTheShellWell(words: ReadonlyArray<string>): boolean {
 /**
  * Splits a command line into words, honouring quotes, backslash escapes and
  * comments, and into separate commands at `&&`, `||`, `;`, `|`, `&` and line
- * breaks. It is not a shell: it only has to find `gh` invocations and their
- * arguments, and which of them the exit status speaks for.
+ * breaks. It only has to find `gh` and `glab` invocations and their arguments,
+ * and which of them the exit status speaks for.
  */
 type ShellJoin = "&&" | "||" | "|" | "&";
 
@@ -587,12 +595,117 @@ function ghInvocation({
   };
 }
 
+/** A glab list, API call or another MR command can print an existing request's address. */
+function glabInvocation({
+  words,
+}: ShellCommand):
+  | { readonly kind: "create"; readonly repo: string | undefined }
+  | { readonly kind: "ambiguous" }
+  | undefined {
+  const at = words.findIndex((word) => word === "glab" || word.endsWith("/glab"));
+  if (at === -1 || !words.slice(0, at).every(runsTheNextWord)) return undefined;
+  let repo = words
+    .slice(0, at)
+    .findLast((word) => word.startsWith("GITLAB_REPO="))
+    ?.slice("GITLAB_REPO=".length);
+  // The repo override is persistent: it may precede mr, precede create, or follow both.
+  let group: string | undefined;
+  let verb: string | undefined;
+  for (let i = at + 1; i < words.length; i += 1) {
+    const word = words[i] ?? "";
+    if (word === "--repo" || word === "-R") {
+      repo = words[++i] ?? "";
+    } else if (word.startsWith("--repo=") || word.startsWith("-R")) {
+      repo = word.replace(/^(?:--repo=|-R=?)/, "");
+    } else if (/^(?:--web|--help|-[fy]*[wh])(?:=(?:1|true|t))?$/.test(word)) {
+      return { kind: "ambiguous" };
+    } else if (!word.startsWith("-")) {
+      if (group === undefined) group = word;
+      else if (verb === undefined) verb = word;
+    }
+  }
+  if (group === "api") return { kind: "ambiguous" };
+  if (group !== "mr") return undefined;
+  return verb === "create" || verb === "new" ? { kind: "create", repo } : { kind: "ambiguous" };
+}
+
+function gitlabHost(authority: string): string {
+  return authority
+    .toLowerCase()
+    .replace(/\.(?=:|$)/, "")
+    .replace(/:443$/, "");
+}
+
+/** The override can confirm the address, but a path alone never names a host. */
+function glabRepoMatches(repo: string, host: string, path: string): boolean {
+  const target = repo.replace(/\/$/, "").replace(/\.git$/, "");
+  if (target.toLowerCase() === path.toLowerCase()) return true;
+  const qualified = /^(?:https:\/\/)?([A-Za-z0-9.-]+(?::\d{1,5})?)\/(.+)$/.exec(
+    target.replace(/^git@([^:]+):/, "$1/"),
+  );
+  return (
+    qualified?.[1] !== undefined &&
+    gitlabHost(qualified[1]) === host &&
+    qualified[2]?.toLowerCase() === path.toLowerCase()
+  );
+}
+
+function glabCreates(
+  commands: ReadonlyArray<ShellCommand>,
+  command: string,
+  output: string,
+): ReadonlyArray<ThreadForgeReference> {
+  if (!output.includes("/-/merge_requests/")) return [];
+  const repos: Array<string | undefined> = [];
+  for (const shell of commands) {
+    const glab = glabInvocation(shell);
+    if (glab?.kind === "ambiguous") return [];
+    if (glab?.kind === "create") repos.push(glab.repo);
+  }
+  // Count cited addresses too. Only a line of its own confirms a create, but
+  // more addresses than creates leaves us unable to credit any of them.
+  if (
+    repos.length === 0 ||
+    (output.match(/\/-\/merge_requests\/\d+/g)?.length ?? 0) > repos.length
+  ) {
+    return [];
+  }
+  const mentioned = new Set(command.match(/\d+/g));
+  const created: ThreadForgeReference[] = [];
+  const address =
+    /^[ \t]*https:\/\/([A-Za-z0-9.-]+(?::\d{1,5})?)\/(\S+)\/-\/merge_requests\/([1-9]\d{0,8})[ \t]*$/gm;
+  for (const [index, [, authority, path, number]] of [...output.matchAll(address)].entries()) {
+    if (
+      authority === undefined ||
+      path === undefined ||
+      number === undefined ||
+      mentioned.has(number)
+    ) {
+      continue;
+    }
+    const host = gitlabHost(authority);
+    const repo = repos[index];
+    if (repo !== undefined && !glabRepoMatches(repo, host, path)) continue;
+    const reference = {
+      forge: "gitlab",
+      kind: "merge-request",
+      action: "created",
+      host,
+      path,
+      number: Number(number),
+    };
+    if (isThreadForgeReference(reference)) created.push(reference);
+  }
+  return created;
+}
+
 function fromShell(
   command: string,
   output: string | undefined,
   exitCode: number | undefined,
 ): ReadonlyArray<ThreadForgeReference> {
-  const invocations = shellCommands(command)
+  const commands = shellCommands(command);
+  const invocations = commands
     .map(ghInvocation)
     .filter((invocation): invocation is GhInvocation => invocation !== undefined);
   const found = [...githubUrlsIn(output ?? ""), ...githubSuccessLinesIn(output ?? "")];
@@ -716,6 +829,7 @@ function fromShell(
       ...(state === undefined ? {} : { state }),
     });
   }
+  if (!failed && output !== undefined) references.push(...glabCreates(commands, command, output));
   return references;
 }
 
@@ -1041,7 +1155,13 @@ export function forgeReferencesFromToolCall(
     if (reference.action === "viewed" && earlier !== undefined && earlier.action !== "viewed") {
       continue;
     }
-    const described = earlier?.kind === "pull-request-number" ? undefined : earlier;
+    // A GitLab reference carries no title or state to keep.
+    if (reference.forge === "gitlab") {
+      unique.set(key, reference);
+      continue;
+    }
+    const described =
+      earlier?.kind === "pull-request-number" || earlier?.forge === "gitlab" ? undefined : earlier;
     // One call can write to the same thing twice (comment, then close). The
     // last write stands, with the state and title it did not report itself.
     const state = reference.state ?? described?.state;

@@ -8,6 +8,7 @@ import type { BrowserModelBinding } from "../browser/browserAppManagedTools";
 import type {
   BrowserAutomationSnapshot,
   BrowserDownloadSource,
+  CodeMergeStandingSource,
   CodeOperationCommand,
   CodeOperationResult,
   CodeProjectPullRequestSwitchTarget,
@@ -6185,8 +6186,15 @@ describe("GitLab merge requests as an agent tool", () => {
     path: decodeForgeRepositoryPath("group/sub/app"),
   };
 
+  /** How the router answers a merge; absent, every merge read and write is unavailable. */
+  interface GitlabMerging {
+    readonly merge?: Awaited<ReturnType<ForgeRouterWrites["merge"]>>;
+    readonly autoMerge?: Awaited<ReturnType<ForgeRouterWrites["setAutoMerge"]>>;
+    readonly checks?: Awaited<ReturnType<ForgeRouterWrites["requiredChecks"]>>;
+  }
+
   /** The router's GitLab writes, each recorded; reads answer an open merge request on `headSha`. */
-  function gitlabWrites() {
+  function gitlabWrites(merging?: GitlabMerging) {
     const calls: Array<{ readonly method: string; readonly request: unknown }> = [];
     const done = (method: string) =>
       vi.fn(async (request: unknown) => {
@@ -6231,6 +6239,36 @@ describe("GitLab merge requests as an agent tool", () => {
           baseBranch: "development",
         } as const;
       }),
+      mergeOptions: vi.fn(async (request) => {
+        calls.push({ method: "mergeOptions", request });
+        return merging === undefined
+          ? ({ status: "unavailable" } as const)
+          : ({
+              status: "read",
+              state: "open",
+              headSha,
+              baseBranch: "development",
+              methods: ["merge", "squash"],
+              rebaseNeeded: false,
+              train: false,
+              queued: false,
+            } as const);
+      }),
+      requiredChecks: vi.fn(async (request) => {
+        calls.push({ method: "requiredChecks", request });
+        return merging?.checks ?? "unknown";
+      }),
+      observe: vi.fn(async () => ({ status: "unavailable" }) as const),
+      viewerPermissions: vi.fn(async () => ({ status: "unavailable" }) as const),
+      merge: vi.fn(async (request) => {
+        calls.push({ method: "merge", request });
+        return merging?.merge ?? ({ status: "unavailable", reason: "unavailable" } as const);
+      }),
+      setAutoMerge: vi.fn(async (request) => {
+        calls.push({ method: "setAutoMerge", request });
+        return merging?.autoMerge ?? ({ status: "unavailable", reason: "unavailable" } as const);
+      }),
+      retarget: done("retarget"),
     };
     return { writes, calls };
   }
@@ -6250,9 +6288,16 @@ describe("GitLab merge requests as an agent tool", () => {
       readonly gh?: boolean;
       /** The Project keeps its pull requests on GitHub instead. */
       readonly github?: boolean;
+      /** The host can no longer confirm GitLab after the tool chose it. */
+      readonly changedForge?: boolean;
+      readonly merging?: GitlabMerging;
+      /** The stored choice the tool reads as letting the agent merge without asking. */
+      readonly standingMerge?: CodeMergeStandingSource;
+      /** The stored choices the host reads again at the merge; absent, the tool's. */
+      readonly hostMergeAllowance?: ReadonlyArray<CodeMergeStandingSource>;
     } = {},
   ) {
-    const router = gitlabWrites();
+    const router = gitlabWrites(options.merging);
     const posture = options.posture ?? "approval-gated";
     const authority = new GitlabMergeRequestActions({
       writes: router.writes,
@@ -6265,12 +6310,17 @@ describe("GitLab merge requests as an agent tool", () => {
         projectAllowsComments: (options.host ?? options.tool)?.projectAllowsComments ?? true,
         readOutsideContent: false,
       }),
+      standingMergeAllowance: () =>
+        options.hostMergeAllowance ??
+        (options.standingMerge === undefined ? [] : [options.standingMerge]),
     });
     const agentWrite = vi.spyOn(authority, "agentWrite");
+    const agentMerge = vi.spyOn(authority, "agentMerge");
     const githubReview = vi.fn(async () => ({ status: "done" }) as const);
+    const resolveRepository = vi.fn(async () => undefined);
     const extended = createPullRequestExtendedPort({
       readThread: () => thread({ executionPolicy: posture }),
-      resolveRepository: async () => undefined,
+      resolveRepository,
       refreshBoard: vi.fn(),
       refreshDetail: vi.fn(),
       mergePullRequest: vi.fn(),
@@ -6279,7 +6329,8 @@ describe("GitLab merge requests as an agent tool", () => {
       // A host without `gh` has no GitHub action port.
       actions: options.gh === true ? ({ review: githubReview } as never) : undefined,
       gitlab: {
-        forge: async () => (options.github === true ? undefined : "gitlab"),
+        forge: async () =>
+          options.github === true || options.changedForge === true ? undefined : "gitlab",
         actions: authority,
       },
       links: { listForThread: () => [], recordObservation: vi.fn() } as never,
@@ -6323,10 +6374,21 @@ describe("GitLab merge requests as an agent tool", () => {
       strict: () => options.strict === true,
       projectAllowsComments: () => options.tool?.projectAllowsComments ?? true,
       threadReadOutsideContent: () => false,
+      standingMerge: () => options.standingMerge,
     });
     const run = (input: Record<string, unknown>) =>
       tools.execute({ name: CODE_PULL_REQUEST_TOOL_NAME, inputJson: JSON.stringify(input) });
-    return { run, router, agentWrite, askExtended, request, executeOperation, githubReview };
+    return {
+      run,
+      router,
+      agentWrite,
+      agentMerge,
+      askExtended,
+      request,
+      executeOperation,
+      githubReview,
+      resolveRepository,
+    };
   }
 
   const lineComment = { path: "src/app.ts", line: 4, body: "Check this." };
@@ -6577,6 +6639,243 @@ describe("GitLab merge requests as an agent tool", () => {
     expect(
       await run({ operation: "update", number: 12, title: "New", addLabels: ["bug"] }),
     ).toMatchObject({ isError: true, result: { error: "pull-request-labels-unavailable" } });
+    expect(router.calls).toEqual([]);
+  });
+
+  const mergedNow = { merge: { status: "merged" }, checks: "passing" } as const;
+
+  it("Plan refuses every GitLab merge", async () => {
+    const fetches = vi.spyOn(globalThis, "fetch");
+    const { run, router, agentMerge, askExtended, request, executeOperation } = gitlabTools({
+      posture: "plan",
+      merging: mergedNow,
+      standingMerge: "project",
+    });
+    const merge = { operation: "merge", method: "squash", headSha } as const;
+    for (const input of [
+      merge,
+      { ...merge, number: 12 },
+      { ...merge, auto: true },
+      { ...merge, number: 12, auto: true },
+      { ...merge, stack: true },
+      { ...merge, number: 12, stack: true },
+      { ...merge, number: 12, method: "fast-forward" },
+    ]) {
+      expect(await run(input)).toMatchObject({
+        isError: true,
+        result: { error: "plan-mode-read-only" },
+      });
+    }
+    expect(router.calls).toEqual([]);
+    expect(agentMerge).not.toHaveBeenCalled();
+    expect(askExtended).not.toHaveBeenCalled();
+    expect(request).not.toHaveBeenCalled();
+    expect(executeOperation).not.toHaveBeenCalled();
+    expect(fetches).not.toHaveBeenCalled();
+    fetches.mockRestore();
+  });
+
+  it("with Agents may merge off, an agent's merge asks for that one act", async () => {
+    const asked = gitlabTools({ posture: "full-access", merging: mergedNow });
+    expect(
+      await asked.run({ operation: "merge", number: 12, method: "squash", headSha }),
+    ).toMatchObject({
+      isError: false,
+      result: { status: "merged", number: 12, reference: "!12", forge: "gitlab" },
+    });
+    expect(asked.askExtended).toHaveBeenCalledTimes(1);
+    expect(asked.askExtended).toHaveBeenCalledWith(
+      `Merge merge request !12 on GitLab using squash at head ${headSha.slice(0, 12)}?`,
+      undefined,
+    );
+    expect(asked.agentMerge).toHaveBeenCalledWith(
+      windowId,
+      threadId,
+      { kind: "merge", number: 12, method: "squash", headSha, claim: "asked" },
+      expect.anything(),
+      expect.objectContaining({
+        kind: "agent",
+        threadId,
+        providerInstanceId: thread().providerInstanceId,
+      }),
+    );
+    expect(asked.router.calls.filter((call) => call.method === "merge")).toEqual([
+      {
+        method: "merge",
+        request: {
+          host: "gitlab.example",
+          path: "group/sub/app",
+          number: 12,
+          method: "squash",
+          headSha,
+        },
+      },
+    ]);
+
+    const declined = gitlabTools({ posture: "full-access", merging: mergedNow, answer: "denied" });
+    expect(
+      await declined.run({ operation: "merge", number: 12, method: "squash", headSha }),
+    ).toMatchObject({
+      isError: true,
+      result: {
+        error: "pull-request-approval-denied",
+        message: "The person declined this merge request action. Nothing reached GitLab.",
+      },
+    });
+    expect(declined.askExtended).toHaveBeenCalledTimes(1);
+    expect(declined.agentMerge).not.toHaveBeenCalled();
+    expect(declined.router.calls).toEqual([]);
+  });
+
+  it("with Agents may merge on, an agent merges a GitLab merge request with no card", async () => {
+    const { run, router, agentMerge, askExtended, request, executeOperation } = gitlabTools({
+      posture: "approval-gated",
+      merging: mergedNow,
+      standingMerge: "project",
+    });
+    expect(await run({ operation: "merge", method: "merge", headSha })).toMatchObject({
+      isError: false,
+      result: { status: "merged", number: 12, reference: "!12", method: "merge" },
+    });
+    expect(agentMerge).toHaveBeenCalledWith(
+      windowId,
+      threadId,
+      { kind: "merge", method: "merge", headSha, claim: { standing: "project" } },
+      expect.anything(),
+      expect.objectContaining({
+        kind: "agent",
+        threadId,
+        providerInstanceId: thread().providerInstanceId,
+      }),
+    );
+    expect(router.calls.map((call) => call.method)).toEqual([
+      "locateByHead",
+      "mergeOptions",
+      "requiredChecks",
+      "merge",
+    ]);
+    expect(askExtended).not.toHaveBeenCalled();
+    expect(request).not.toHaveBeenCalled();
+    expect(executeOperation).not.toHaveBeenCalled();
+  });
+
+  it("a GitLab merge claim cannot follow a Project to GitHub", async () => {
+    const { run, router, resolveRepository } = gitlabTools({
+      changedForge: true,
+      standingMerge: "project",
+    });
+    expect(await run({ operation: "merge", number: 12, method: "squash", headSha })).toMatchObject({
+      isError: true,
+      result: { error: "pull-request-merge-unauthorized" },
+    });
+    expect(resolveRepository).not.toHaveBeenCalled();
+    expect(router.calls).toEqual([]);
+  });
+
+  it("a standing merge claim is refused by the host when the Project's choice is off", async () => {
+    // The tool read Agents may merge as on; the host reads it as off.
+    const { run, router, askExtended } = gitlabTools({
+      posture: "full-access",
+      merging: mergedNow,
+      standingMerge: "project",
+      hostMergeAllowance: [],
+    });
+    expect(await run({ operation: "merge", number: 12, method: "squash", headSha })).toMatchObject({
+      isError: true,
+      result: { error: "pull-request-merge-not-allowed" },
+    });
+    expect(askExtended).not.toHaveBeenCalled();
+    expect(router.calls).toEqual([]);
+  });
+
+  it("a GitLab merge never shows the GitHub remote refusal after a card", async () => {
+    const { run, askExtended, request, executeOperation, agentMerge } = gitlabTools({
+      posture: "full-access",
+      merging: mergedNow,
+    });
+    const answer = await run({ operation: "merge", method: "squash", headSha });
+    expect(answer).toMatchObject({ isError: false, result: { status: "merged", number: 12 } });
+    expect(JSON.stringify(answer)).not.toContain("GitHub");
+    expect(askExtended).toHaveBeenCalledWith(
+      `Merge this thread's merge request on GitLab using squash at head ${headSha.slice(0, 12)}?`,
+      undefined,
+    );
+    // GitHub's merge operation, and its card, are never reached.
+    expect(request).not.toHaveBeenCalled();
+    expect(executeOperation).not.toHaveBeenCalled();
+    expect(agentMerge).toHaveBeenCalledTimes(1);
+  });
+
+  it("a merge Octant rebased tells the agent to merge again with the new head", async () => {
+    const rebasedHead = "b".repeat(40);
+    const { run } = gitlabTools({
+      posture: "full-access",
+      standingMerge: "project",
+      merging: {
+        merge: { status: "stale", currentHeadSha: rebasedHead, rebased: true },
+        checks: "passing",
+      },
+    });
+    expect(await run({ operation: "merge", number: 12, method: "squash", headSha })).toEqual({
+      isError: true,
+      result: {
+        error: "pull-request-merge-stale",
+        message: `Octant rebased !12. Merge again with head ${rebasedHead}.`,
+        currentHeadSha: rebasedHead,
+        forge: "gitlab",
+        reference: "!12",
+      },
+    });
+  });
+
+  it("a merge a GitLab merge train holds answers queued, and auto-merge is not held to required checks", async () => {
+    const queued = gitlabTools({
+      posture: "full-access",
+      standingMerge: "project",
+      merging: { merge: { status: "queued", queue: { kind: "merge-train" } }, checks: "passing" },
+    });
+    expect(
+      await queued.run({ operation: "merge", number: 12, method: "merge", headSha }),
+    ).toMatchObject({
+      isError: false,
+      result: {
+        status: "queued",
+        number: 12,
+        reference: "!12",
+        message: "GitLab added !12 to its merge train; it lands when the train does.",
+      },
+    });
+
+    const auto = gitlabTools({
+      posture: "full-access",
+      standingMerge: "project",
+      merging: { autoMerge: { status: "enabled" }, checks: "pending" },
+    });
+    expect(
+      await auto.run({ operation: "merge", number: 12, method: "squash", headSha, auto: true }),
+    ).toMatchObject({
+      isError: false,
+      result: { status: "auto-merge-enabled", number: 12, method: "squash", headSha },
+    });
+    expect(auto.router.calls.map((call) => call.method)).toEqual(["mergeOptions", "setAutoMerge"]);
+  });
+
+  it("a fast-forward merge on GitLab is refused before anything is asked or sent", async () => {
+    const { run, router, askExtended } = gitlabTools({
+      posture: "full-access",
+      merging: mergedNow,
+    });
+    expect(
+      await run({ operation: "merge", number: 12, method: "fast-forward", headSha }),
+    ).toMatchObject({
+      isError: true,
+      result: {
+        error: "invalid-pull-request-input",
+        message:
+          "GitLab has no fast-forward method of its own: a project set to fast-forward merges with rebase. Use merge, squash or rebase, as the project allows. Nothing reached GitLab.",
+      },
+    });
+    expect(askExtended).not.toHaveBeenCalled();
     expect(router.calls).toEqual([]);
   });
 });

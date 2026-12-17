@@ -5148,6 +5148,47 @@ describe("Code project pull-request detail routes", () => {
     expect(queryProjectPullRequestSwitches).toHaveBeenCalledWith(deviceId, detailQuery, binding);
   });
 
+  it("reads a GitLab merge request's switches by its whole path, and a GitHub query still refuses a nested owner", async () => {
+    const gitlabTarget = {
+      projectId,
+      forge: "gitlab",
+      repositoryOwner: "group/sub",
+      repositoryName: "app",
+      number: 12,
+    } as const;
+    const view = {
+      version: 1 as const,
+      target: gitlabTarget,
+      mergeWhenReady: { status: "off" as const },
+      autoFix: { status: "off" as const },
+      generatedAt: now,
+    };
+    const queryProjectPullRequestSwitches = vi.fn(async () => view);
+    const route = routeFixture({ queryProjectPullRequestSwitches });
+    const ask = (body: unknown) =>
+      route(
+        request("/api/code/project-pull-requests/switches", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(body),
+        }),
+      );
+
+    const response = await ask(gitlabTarget);
+    expect(response?.status).toBe(200);
+    await expect(response?.json()).resolves.toEqual(view);
+    expect(queryProjectPullRequestSwitches).toHaveBeenCalledWith(expect.anything(), gitlabTarget);
+
+    for (const body of [
+      { ...gitlabTarget, forge: undefined, repositoryOwner: "group/sub" },
+      { ...gitlabTarget, forge: "github" },
+      { ...gitlabTarget, extra: true },
+    ]) {
+      expect((await ask(body))?.status).toBe(400);
+    }
+    expect(queryProjectPullRequestSwitches).toHaveBeenCalledTimes(1);
+  });
+
   it("lets a hub-introduced device turn Merge when ready on but never Auto-fix", async () => {
     const view = {
       version: 1 as const,

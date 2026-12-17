@@ -128,6 +128,8 @@ export type ShieldTagRecordedPayload = typeof ShieldTagRecordedPayload.Type;
 export const SHIELD_FORGE_CHANGES_AGGREGATE = "shield-forge-changes";
 export const SHIELD_FORGE_CHANGE_EVENT_NAMES = {
   observed: "shield-forge-changes.observed@1",
+  /** Written for every record with a merge, auto-merge or force-push, on either forge. */
+  observedV2: "shield-forge-changes.observed@2",
 } as const;
 export const ShieldForgeChangeKind = Schema.Literals([
   "push",
@@ -164,6 +166,53 @@ export const ShieldForgeChangeObservedPayload = Schema.Struct({
   recordedAt: UtcTimestamp,
 });
 export type ShieldForgeChangeObservedPayload = typeof ShieldForgeChangeObservedPayload.Type;
+
+/** `@2` adds `auto-merge`: a command that turns the forge's auto-merge on. */
+export const ShieldForgeChangeKindV2 = Schema.Literals([
+  "push",
+  "force-push",
+  "merge",
+  "auto-merge",
+  "pull-request",
+]);
+export type ShieldForgeChangeKindV2 = typeof ShieldForgeChangeKindV2.Type;
+/**
+ * Who allowed a change that ran: the Project's Agents may merge switch, for
+ * a merge or auto-merge at Full access in a Code thread; Full access, for any
+ * other change there and a Work thread's merge; or the runtime's own ask
+ * below Full access, whose tool call's approval events say who answered it.
+ */
+export const ShieldForgeChangeAllowedBy = Schema.Literals([
+  "agents-may-merge",
+  "full-access",
+  "runtime-ask",
+]);
+export type ShieldForgeChangeAllowedBy = typeof ShieldForgeChangeAllowedBy.Type;
+
+/**
+ * `@2` of {@link ShieldForgeChangeObservedPayload}: which forge, an
+ * auto-merge, and who allowed the change. `allowedBy` is absent when the
+ * command was refused or crossed a line, since nothing allowed it then.
+ */
+export const ShieldForgeChangeObservedPayloadV2 = Schema.Struct({
+  ...ShieldForgeChangeObservedPayload.fields,
+  forge: Schema.Literals(["github", "gitlab"]),
+  changes: Schema.Array(ShieldForgeChangeKindV2).check(
+    Schema.isMinLength(1),
+    Schema.isMaxLength(5),
+  ),
+  allowedBy: Schema.optional(ShieldForgeChangeAllowedBy),
+  /** The runtime's tool call, so its approval events can be found; set with `runtime-ask`. */
+  toolCallId: Schema.optional(Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(255))),
+}).check(
+  Schema.makeFilter(
+    (record) =>
+      (record.allowedBy !== "runtime-ask" || record.toolCallId !== undefined) &&
+      (record.allowedBy === undefined ||
+        (record.outcome !== "refused" && record.hardLine === undefined)),
+  ),
+);
+export type ShieldForgeChangeObservedPayloadV2 = typeof ShieldForgeChangeObservedPayloadV2.Type;
 
 export {
   SHIELD_WATCHER_LABELS,

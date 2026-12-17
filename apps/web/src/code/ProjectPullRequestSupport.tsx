@@ -6,6 +6,7 @@ import {
 import {
   CODE_PROJECT_PULL_REQUEST_AUTO_FIX_MAX_ATTEMPTS,
   type CodeProjectPullRequestDetailObserved,
+  type CodeProjectPullRequestForge,
   type CodeProjectPullRequestFreshness,
   type CodeProjectPullRequestLinkedThread,
   type CodeProjectPullRequestMergeMethod,
@@ -55,6 +56,7 @@ export function PullRequestSwitches(props: {
   /** The page's status column: captions as text in a tooltip, not a paragraph under each. */
   readonly compact?: boolean;
   readonly detail: CodeProjectPullRequestDetailObserved;
+  readonly freshness: CodeProjectPullRequestFreshness;
   readonly linkedThreads: ReadonlyArray<CodeProjectPullRequestLinkedThread>;
   readonly mergeMethod: CodeProjectPullRequestMergeMethod;
   readonly switches: CodeProjectPullRequestSwitchesView;
@@ -69,10 +71,18 @@ export function PullRequestSwitches(props: {
   ) => Promise<CodeProjectPullRequestSwitchOutcome | OwnerUnlockNotGiven>;
   readonly pullRequestReviewClient?: PullRequestReviewClient;
   readonly pullRequestTarget?: PullRequestReviewTarget;
+  /**
+   * Set for a GitLab merge request: only Merge when ready is offered, in
+   * GitLab's words, and only as far as GitLab lets the viewer use it.
+   */
+  readonly forge?: CodeProjectPullRequestForge;
 }) {
   const { detail, switches } = props;
+  const gitlab = props.forge === "gitlab";
   const [pending, setPending] = useState<"merge-when-ready" | "auto-fix">();
   const [confirmingMergeWhenReady, setConfirmingMergeWhenReady] = useState(false);
+  const [cancelledOptions, setCancelledOptions] =
+    useState<CodeProjectPullRequestDetailObserved["mergeOptions"]>();
   const [refusal, setRefusal] = useState<{
     readonly switch: "merge-when-ready" | "auto-fix";
     readonly outcome: Exclude<
@@ -89,16 +99,43 @@ export function PullRequestSwitches(props: {
             String(thread.threadId) === String(switches.autoFix.threadId),
         );
   const open = detail.pullRequestState === "open" || detail.pullRequestState === "draft";
-  const mergeWhenReadyOn = switches.mergeWhenReady.status === "on";
+  // The switch read can discover a drop after the detail was fetched.
+  // A later detail may find that someone turned auto-merge back on in GitLab.
+  const { mergeWhenReady } = switches;
+  const refreshedAfterDrop =
+    mergeWhenReady.status === "turned-off-by-forge" &&
+    props.freshness.status === "fresh" &&
+    (props.freshness.lastSuccessfulRefreshAt ?? "") >= mergeWhenReady.observedAt;
+  const mergeWhenReadyOn =
+    mergeWhenReady.status === "on" ||
+    (gitlab &&
+      (mergeWhenReady.status === "off" || refreshedAfterDrop) &&
+      detail.mergeOptions?.autoMerge === true &&
+      detail.mergeOptions !== cancelledOptions);
+  // GitLab says who may merge: turning it on needs merge rights, and turning
+  // it off is also open to the author, whom only GitLab's own answer names.
+  const mergeWhenReadyShown =
+    !gitlab ||
+    (mergeWhenReadyOn
+      ? detail.mergeOptions?.viewerMayCancelAutoMerge !== false
+      : detail.mergeOptions !== undefined && detail.mergeOptions.viewerMayMerge !== false);
   const autoFixOn = switches.autoFix.status === "on";
+  const rebaseBeforeAutoMerge =
+    gitlab && !mergeWhenReadyOn && detail.mergeOptions?.rebaseNeeded === true
+      ? "Rebase the branch and review the new head before turning on Merge when ready."
+      : undefined;
   const mergeWhenReadyBlocked =
     props.onMergeWhenReady === undefined
       ? "This computer cannot change Merge when ready."
       : !open && !mergeWhenReadyOn
-        ? "Only an open pull request can merge when ready."
+        ? gitlab
+          ? "Only an open merge request can merge when ready."
+          : "Only an open pull request can merge when ready."
         : detail.headSha === "" && !mergeWhenReadyOn
-          ? "Refresh the detail to read the pull request's head first."
-          : undefined;
+          ? gitlab
+            ? "Refresh the detail to read the merge request's head first."
+            : "Refresh the detail to read the pull request's head first."
+          : rebaseBeforeAutoMerge;
   const autoFixBlocked =
     props.onAutoFix === undefined
       ? "This computer cannot change Auto-fix."
@@ -116,13 +153,27 @@ export function PullRequestSwitches(props: {
     setRefusal(undefined);
     try {
       const outcome = await run();
-      if (outcome.status !== "applied") setRefusal({ switch: which, outcome });
+      if (outcome.status !== "applied") {
+        setRefusal({ switch: which, outcome });
+      } else if (gitlab && outcome.view.mergeWhenReady.status === "off") {
+        setCancelledOptions(detail.mergeOptions);
+      }
     } catch {
       setRefusal({ switch: which, outcome: { status: "unavailable", reason: "unavailable" } });
     } finally {
       setPending(undefined);
     }
   }
+
+  if (!mergeWhenReadyShown && gitlab) return null;
+  const mergeWhenReadyText = gitlab
+    ? (rebaseBeforeAutoMerge ??
+      gitlabMergeWhenReadyCopy(
+        mergeWhenReadyOn ? "on" : mergeWhenReady.status,
+        detail.number,
+        detail.mergeOptions?.train === true,
+      ))
+    : mergeWhenReadyCopy(mergeWhenReady);
 
   return (
     <section
@@ -138,13 +189,10 @@ export function PullRequestSwitches(props: {
         )}
       </header>
       <div className="code-pr-review__switch">
-        <div
-          className="code-pr-review__switch-text"
-          title={mergeWhenReadyCopy(switches.mergeWhenReady)}
-        >
+        <div className="code-pr-review__switch-text" title={mergeWhenReadyText}>
           <strong id="code-pr-review-merge-when-ready">Merge when ready</strong>
           <p id="code-pr-review-merge-when-ready-status" role="status">
-            {mergeWhenReadyCopy(switches.mergeWhenReady)}
+            {mergeWhenReadyText}
           </p>
         </div>
         <OctantSwitch
@@ -168,7 +216,7 @@ export function PullRequestSwitches(props: {
           }}
         />
       </div>
-      {confirmingMergeWhenReady ? (
+      {confirmingMergeWhenReady && rebaseBeforeAutoMerge === undefined ? (
         <div
           aria-label="Confirm Merge when ready"
           className="code-pr-review__merge-confirmation octant-card"
@@ -181,12 +229,24 @@ export function PullRequestSwitches(props: {
             }
           }}
         >
-          <strong>Merge pull request #{detail.number} when ready?</strong>
-          <p>
-            GitHub merges the head you reviewed ({detail.headSha.slice(0, 7)}) once its required
-            checks and reviews pass, using {MERGE_METHOD_COPY[props.mergeMethod]}. A new push turns
-            it off.
-          </p>
+          {gitlab ? (
+            <>
+              <strong>Merge merge request !{detail.number} when ready?</strong>
+              <p>
+                GitLab merges the head you reviewed ({detail.headSha.slice(0, 7)}) once its pipeline
+                passes, using {MERGE_METHOD_COPY[props.mergeMethod]}. A new push turns it off.
+              </p>
+            </>
+          ) : (
+            <>
+              <strong>Merge pull request #{detail.number} when ready?</strong>
+              <p>
+                GitHub merges the head you reviewed ({detail.headSha.slice(0, 7)}) once its required
+                checks and reviews pass, using {MERGE_METHOD_COPY[props.mergeMethod]}. A new push
+                turns it off.
+              </p>
+            </>
+          )}
           <div className="code-pr-review__actions">
             <OctantButton
               autoFocus
@@ -215,30 +275,33 @@ export function PullRequestSwitches(props: {
           </div>
         </div>
       ) : null}
-      <div className="code-pr-review__switch">
-        <div
-          className="code-pr-review__switch-text"
-          title={autoFixCopy(switches.autoFix, autoFixThread?.title, switches.autoFixAttempts)}
-        >
-          <strong>Auto-fix</strong>
-          <p id="code-pr-review-auto-fix-status" role="status">
-            {autoFixCopy(switches.autoFix, autoFixThread?.title, switches.autoFixAttempts)}
-          </p>
+      {gitlab ? null : (
+        <div className="code-pr-review__switch">
+          <div
+            className="code-pr-review__switch-text"
+            title={autoFixCopy(switches.autoFix, autoFixThread?.title, switches.autoFixAttempts)}
+          >
+            <strong>Auto-fix</strong>
+            <p id="code-pr-review-auto-fix-status" role="status">
+              {autoFixCopy(switches.autoFix, autoFixThread?.title, switches.autoFixAttempts)}
+            </p>
+          </div>
+          <OctantSwitch
+            checked={autoFixOn}
+            describedBy="code-pr-review-auto-fix-status"
+            disabled={autoFixBlocked !== undefined || pending !== undefined}
+            {...(autoFixBlocked === undefined ? {} : { disabledReason: autoFixBlocked })}
+            label="Auto-fix"
+            onCheckedChange={(checked) => {
+              const run = props.onAutoFix;
+              if (run === undefined || autoFixThread === undefined) return;
+              void change("auto-fix", () => run(checked, autoFixThread.threadId));
+            }}
+          />
         </div>
-        <OctantSwitch
-          checked={autoFixOn}
-          describedBy="code-pr-review-auto-fix-status"
-          disabled={autoFixBlocked !== undefined || pending !== undefined}
-          {...(autoFixBlocked === undefined ? {} : { disabledReason: autoFixBlocked })}
-          label="Auto-fix"
-          onCheckedChange={(checked) => {
-            const run = props.onAutoFix;
-            if (run === undefined || autoFixThread === undefined) return;
-            void change("auto-fix", () => run(checked, autoFixThread.threadId));
-          }}
-        />
-      </div>
-      {props.pullRequestReviewClient === undefined ||
+      )}
+      {gitlab ||
+      props.pullRequestReviewClient === undefined ||
       props.pullRequestTarget === undefined ? null : (
         <PullRequestHandBackSwitch
           client={props.pullRequestReviewClient}
@@ -253,7 +316,9 @@ export function PullRequestSwitches(props: {
           className="code-pr-review__merge-result code-pr-review__merge-result--refused"
           role="alert"
         >
-          {switchRefusalCopy(refusal.switch, refusal.outcome)}
+          {gitlab
+            ? gitlabSwitchRefusalCopy(refusal.outcome)
+            : switchRefusalCopy(refusal.switch, refusal.outcome)}
         </p>
       )}
     </section>
@@ -282,6 +347,51 @@ export function mergeWhenReadyCopy(
   return waits.length === 0
     ? "On. GitHub merges once required checks and reviews pass."
     : `On. Waiting on ${waits.join(" and ")}.`;
+}
+
+/** Merge when ready on a GitLab merge request, which is GitLab's own auto-merge. */
+export function gitlabMergeWhenReadyCopy(
+  status: CodeProjectPullRequestSwitchesView["mergeWhenReady"]["status"],
+  number: number,
+  train: boolean,
+): string {
+  if (status === "off") {
+    return "Off. Turn on to let GitLab merge this merge request once its pipeline passes.";
+  }
+  if (status === "merged") return `GitLab merged !${String(number)}.`;
+  if (status === "turned-off-by-forge") {
+    return `GitLab turned off Merge when ready for !${String(number)}.`;
+  }
+  return train
+    ? "On. It waits in GitLab's merge train and lands when the train reaches it."
+    : "On. GitLab merges it once its pipeline passes.";
+}
+
+/** Why Merge when ready did not change on a GitLab merge request. */
+export function gitlabSwitchRefusalCopy(
+  outcome: Exclude<
+    CodeProjectPullRequestSwitchOutcome | OwnerUnlockNotGiven,
+    { status: "applied" }
+  >,
+): string {
+  if (outcome.status === "owner-unlock-required" || outcome.status === "owner-unlock-not-given") {
+    return `Merge when ready did not change. ${ownerMergeUnlockCopy(outcome).replace(" Nothing merged.", "")}`;
+  }
+  if (outcome.status === "unsupported" || outcome.status === "unavailable") {
+    return "Merge when ready did not change: GitLab could not be reached or did not answer.";
+  }
+  switch (outcome.reason) {
+    case "not-authorized":
+      return "Only a window on this computer can change Merge when ready on GitLab.";
+    case "not-open":
+      return "Merge when ready did not change. The merge request is no longer open.";
+    case "stale":
+      return "The merge request changed since this review. Refresh and try again.";
+    case "method-not-allowed":
+      return "This project does not allow that merge method on GitLab.";
+    default:
+      return "GitLab couldn't update Merge when ready. Refresh to check its status.";
+  }
 }
 
 export function autoFixCopy(
@@ -457,9 +567,15 @@ export function checksSummary(
 
 export function mergeOutcomeCopy(
   outcome: CodeProjectPullRequestMergeOutcome | OwnerUnlockNotGiven,
+  /** Set for a GitLab merge request, which is said as `!12` and in GitLab's words. */
+  gitlab?: { readonly number: number },
 ): string {
+  if (gitlab !== undefined) return gitlabMergeOutcomeCopy(outcome, gitlab.number);
   if (outcome.status === "merged") {
     return `Merged pull request #${outcome.number}. Refreshing its review state.`;
+  }
+  if (outcome.status === "queued") {
+    return `GitLab added !${outcome.number} to its merge train. It lands when the train reaches it.`;
   }
   if (outcome.status === "owner-unlock-required" || outcome.status === "owner-unlock-not-given") {
     return ownerMergeUnlockCopy(outcome);
@@ -491,6 +607,53 @@ export function mergeOutcomeCopy(
                   : outcome.reason === "checks-unknown"
                     ? "the required checks could not be read"
                     : "GitHub rejected the merge";
+  return `Merge refused: ${reason}.`;
+}
+
+/**
+ * A GitLab merge's answer. A new head may be one Octant made: when GitLab
+ * needs the branch rebased first, Octant rebases it and merges nothing, so
+ * the person reviews what the rebase produced before merging it.
+ */
+function gitlabMergeOutcomeCopy(
+  outcome: CodeProjectPullRequestMergeOutcome | OwnerUnlockNotGiven,
+  number: number,
+): string {
+  const reference = `!${String(number)}`;
+  switch (outcome.status) {
+    case "merged":
+      return `Merged merge request ${reference}. Refreshing its review state.`;
+    case "queued":
+      return `GitLab added ${reference} to its merge train. It lands when the train reaches it.`;
+    case "owner-unlock-required":
+    case "owner-unlock-not-given":
+      return ownerMergeUnlockCopy(outcome);
+    case "unavailable":
+      return outcome.reason === "unauthenticated"
+        ? "Merge unavailable: Octant is not signed in to GitLab."
+        : "Merge unavailable: GitLab could not be reached.";
+    case "refused":
+      break;
+  }
+  if (outcome.reason === "stale") {
+    return `Nothing merged: ${reference} has a new head, pushed since this review or rebased by Octant. Review the new head, then merge again.`;
+  }
+  const reason =
+    outcome.reason === "not-authorized"
+      ? "this Project is not authorized for that merge request"
+      : outcome.reason === "not-open"
+        ? "the merge request is no longer open"
+        : outcome.reason === "not-mergeable"
+          ? "GitLab says it cannot be merged now"
+          : outcome.reason === "conflict"
+            ? "GitLab reported a merge conflict"
+            : outcome.reason === "not-confirmed"
+              ? "the merge was not confirmed"
+              : outcome.reason === "checks-not-passing"
+                ? "the required checks have not all passed"
+                : outcome.reason === "checks-unknown"
+                  ? "the required checks could not be read"
+                  : "GitLab did not merge it";
   return `Merge refused: ${reason}.`;
 }
 

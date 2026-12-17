@@ -146,6 +146,7 @@ import type {
   PullRequestReviewVerdict,
   PullRequestWatchUntil,
 } from "./pullRequestExtendedPort";
+import { GITLAB_FAST_FORWARD } from "./pullRequestExtendedGitlab";
 import type { ForgeCiMissingLogReason } from "./forgePullRequestPorts";
 
 const MAX_TOOL_INPUT_BYTES = 16 * 1024;
@@ -1314,6 +1315,14 @@ async function pullRequestTool(
   ) {
     return pullRequestExtendedUpdateTool(options, input, signal);
   }
+  // Every merge on a GitLab Project goes to GitLab's own path before anything
+  // is asked, so no card is shown for GitHub's merge, which cannot reach it.
+  if (
+    input.operation === "merge" &&
+    (await options.projectForge?.().catch(() => undefined)) === "gitlab"
+  ) {
+    return pullRequestGitlabMergeTool(options, input, signal);
+  }
   if (
     input.operation === "merge" &&
     (input.number !== undefined ||
@@ -1636,8 +1645,6 @@ async function pullRequestCreateTool(
       baseBranch: result.baseBranch,
       headBranch: result.headBranch,
       ...(result.draft === undefined ? {} : { draft: result.draft }),
-      // GitLab names a merge request !12, and Octant does not link it to the
-      // thread yet, so it is told here rather than in the shared description.
       ...(result.forge === "gitlab" ? { forge: "gitlab", reference: `!${result.number}` } : {}),
       pushed,
       ...(labelOutcome === undefined ? {} : { labels: labelOutcome }),
@@ -2009,6 +2016,7 @@ async function askExtendedPullRequestApproval(
   options: CodeAppManagedToolsOptions,
   summary: string,
   signal?: AbortSignal,
+  forge: "github" | "gitlab" = "github",
 ): Promise<
   | { readonly approved: true }
   | { readonly approved: false; readonly response: ReturnType<typeof failure> }
@@ -2034,7 +2042,9 @@ async function askExtendedPullRequestApproval(
       response: failure(
         `pull-request-approval-${answer}`,
         answer === "denied"
-          ? "The person declined this pull-request action. Nothing reached GitHub."
+          ? forge === "gitlab"
+            ? "The person declined this merge request action. Nothing reached GitLab."
+            : "The person declined this pull-request action. Nothing reached GitHub."
           : answer === "too-large"
             ? PULL_REQUEST_APPROVAL_TOO_LARGE_MESSAGE
             : undefined,
@@ -2268,6 +2278,50 @@ async function pullRequestExtendedMergeTool(
       ...(input.auto === undefined ? {} : { auto: input.auto }),
       ...(input.stack === undefined ? {} : { stack: input.stack }),
       ...(standing === undefined ? {} : { standing }),
+    },
+    signal,
+  );
+}
+
+/**
+ * An agent's merge on a GitLab Project: by number or by the thread's branch,
+ * auto-merge, or the stack below it. It asks for this one act unless a
+ * stored choice stands in, as on GitHub, and says which to GitLab's authority,
+ * which reads Plan and that choice again before anything reaches GitLab.
+ */
+async function pullRequestGitlabMergeTool(
+  options: CodeAppManagedToolsOptions,
+  input: Extract<PullRequestToolInput, { operation: "merge" }>,
+  signal?: AbortSignal,
+) {
+  const port = options.pullRequestExtended;
+  if (port === undefined) return failure("pull-request-unavailable");
+  if (input.method === "fast-forward") {
+    return failure("invalid-pull-request-input", GITLAB_FAST_FORWARD);
+  }
+  const standing = options.standingMerge?.();
+  if (standing === undefined) {
+    const label =
+      input.number === undefined ? "this thread's merge request" : `merge request !${input.number}`;
+    const mode = input.auto ? "Enable auto-merge for" : input.stack ? "Stack-merge" : "Merge";
+    const gate = await askExtendedPullRequestApproval(
+      options,
+      `${mode} ${label} on GitLab using ${input.method} at head ${input.headSha.slice(0, 12)}?`,
+      signal,
+      "gitlab",
+    );
+    if (!gate.approved) return gate.response;
+  }
+  return port.mergeExtended(
+    {
+      windowId: options.windowId,
+      threadId: options.thread.id,
+      ...(input.number === undefined ? {} : { number: input.number }),
+      method: input.method,
+      headSha: input.headSha,
+      ...(input.auto === undefined ? {} : { auto: input.auto }),
+      ...(input.stack === undefined ? {} : { stack: input.stack }),
+      claim: standing === undefined ? "asked" : { standing },
     },
     signal,
   );

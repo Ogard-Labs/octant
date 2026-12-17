@@ -183,6 +183,7 @@ export function createCoordinatorThreadDoneEvaluator(
           .listForThread(threadId)
           .filter(
             (link) =>
+              link.forge === "github" &&
               link.status === "active" &&
               (thread === undefined || String(link.projectId) === String(thread.projectId)),
           )

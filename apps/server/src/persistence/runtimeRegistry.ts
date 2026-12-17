@@ -420,6 +420,7 @@ import {
   ShieldTagRecordedPayload,
   SHIELD_FORGE_CHANGE_EVENT_NAMES,
   ShieldForgeChangeObservedPayload,
+  ShieldForgeChangeObservedPayloadV2,
 } from "@octant/contracts";
 import { CodeOperationEventFrame } from "@octant/contracts/code-operation-events";
 import {
@@ -1049,6 +1050,7 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
     .register(CLOUD_MACHINES_EVENT_NAMES_V2.destroyed, 1, CloudMachineDestroyedPayloadV2)
     .register(SHIELD_TAG_EVENT_NAMES.recorded, 1, ShieldTagRecordedPayload)
     .register(SHIELD_FORGE_CHANGE_EVENT_NAMES.observed, 1, ShieldForgeChangeObservedPayload)
+    .register(SHIELD_FORGE_CHANGE_EVENT_NAMES.observedV2, 1, ShieldForgeChangeObservedPayloadV2)
     .register(SAFE_NETWORKS_EVENT_NAMES.limitsSet, 1, SafeNetworksLimitsSetPayload)
     .register(SAFE_NETWORKS_EVENT_NAMES.placesSet, 1, SafeNetworksPlacesSetPayload)
     .register(

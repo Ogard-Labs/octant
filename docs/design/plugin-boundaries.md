@@ -331,7 +331,9 @@ answers for change requests (pull requests, merge requests) on one forge
 through `@octant/plugin-api/forge`: four reads every adapter has (repository,
 viewer, list, read; a list may name a `headBranch` and then holds only change
 requests from that branch, which the host asks to find one branch's change
-request in a repository with many open), and optional methods tied to a closed list of
+request in a repository with many open). A single change request read
+can report `mergeMethods`, `rebaseNeeded` and `train`. GitHub leaves these
+fields absent. Optional methods are tied to a closed list of
 capabilities (`change-request.create`, `change-request.edit`,
 `change-request.retarget`, `comment`, `thread.resolve`, `review`,
 `review.request-changes`, `review.line-comments`, `review.unapprove` (an
@@ -373,23 +375,29 @@ adapters. The bundled **GitLab** plugin (`builtin:gitlab`, switchable, in
 the repository, the viewer and merge requests, and declares
 `change-request.create`, `change-request.edit`, `comment`, `thread.resolve`,
 `review`, `review.request-changes`, `review.line-comments`,
-`review.unapprove` and `reviewers`, all through its call's `fetch` alone. Its
-writes never go through the shared pull-request actions, which reach the
-reviewer, hub sharing and the Project ports and stay GitHub-only: a separate
+`review.unapprove`, `reviewers`, `change-request.retarget`, `merge`,
+`merge.auto`, `merge.queue`, `watch` and `viewer-permissions`, all through
+its call's `fetch` alone. The host uses `watch` for `observe` to check
+auto-merge on demand. It runs no GitLab watch. Retarget is available only
+during stack merge. The shared pull-request actions reach the reviewer,
+hub sharing and the Project ports and stay GitHub-only. A separate
 server-private router surface, held only by the host's GitLab authority,
 checks every capability a write needs before the sign-in is read and gives
 the call a port that admits only that one action's method, path and closed
-JSON keys, with values the router fixed. GitLab's write rules sit beside its
+JSON keys, with values the router fixed. For a merge the port also checks
+the project's train setting and, before a rebase, the merge request's head,
+source and target projects and rebase state from its own reads. A call
+that rebases cannot merge. GitLab's write rules sit beside its
 sign-in, as its GraphQL allowlist does, so the port stays forge-neutral
 ([Pull requests: GitLab actions](pull-requests.md#git-and-pull-requests)). The host, not the plugin, runs `glab` and holds the login, and
 the plugin sees only an opaque single-call reference
 ([Pull requests](pull-requests.md#local-actions) has the sign-in, the scoped
 `fetch` and the switch-off rules). Each call has a 60-second deadline, after
 which it answers `unavailable` and the port is revoked even if the adapter
-ignores its abort. Not built yet: hiding an action by `viewer-permissions`, whose policy
-exists but which nothing reads; and dropping a result that names another host
-or repository from any method but listing, the only adapter result the host
-reads today.
+ignores its abort. The GitLab review hides merge actions when
+`viewer-permissions` reports that this viewer cannot merge. The adapter
+reads approval permission separately and reports `pushToHead: false`,
+which no control uses.
 
 Preserve the sequence: establish a provider-neutral port and renderer seam
 before moving a feature behind them, and keep that work separate from unrelated

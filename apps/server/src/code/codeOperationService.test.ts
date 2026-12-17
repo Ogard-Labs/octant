@@ -1,6 +1,7 @@
 import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { decodeForgeHost, decodeForgeRepositoryPath } from "@octant/contracts/forge-identity";
 import { cleanedUpWorktreeSentence } from "@octant/domain/code-worktree-cleanup-policy";
 import {
   AutomationRunReference,
@@ -3874,7 +3875,8 @@ describe("CodeOperationService", () => {
                 number: 12,
                 url: mergeRequestUrl,
                 baseBranch: "main",
-                path: "group/sub/app",
+                host: decodeForgeHost("gitlab.example"),
+                path: decodeForgeRepositoryPath("group/sub/app"),
               } as const)
             : (options.write ?? ({ status: "done" } as const)),
       );
@@ -3884,9 +3886,10 @@ describe("CodeOperationService", () => {
       const fixture = providerTurnFixture({
         git: { observeRemotes } as never,
         pullRequests: { ensure, actions: { comment: vi.fn() } } as never,
-        pullRequestLinks: { record, resolveLink: vi.fn() } as never,
+        pullRequestLinks: { recordGitlabLink: record, recordObservation: vi.fn() },
         projectForge: async () => "gitlab",
         gitlabMergeRequests: { agentLocate, agentWrite },
+        standingMergeAllowance: () => ["project"],
         projectForgeChoices: () => ({ defaultBranchPush: false, comments: true }) as never,
         threadReadOutsideContent: () => false,
         thread: decodeCodeThread({
@@ -3916,7 +3919,7 @@ describe("CodeOperationService", () => {
       authorization: { kind: "standing", allowedBy: "project" },
     } as const;
 
-    it("a GitLab create opens the merge request through GitLab's authority, says it is GitLab's and links nothing", async () => {
+    it("a GitLab create links the thread on the host and path the Project resolved", async () => {
       const fixture = gitlabFixture();
       expect(await fixture.service.execute(ids.window, create)).toEqual({
         kind: "pull-request-state",
@@ -3945,7 +3948,16 @@ describe("CodeOperationService", () => {
       );
       expect(fixture.ensure).not.toHaveBeenCalled();
       expect(fixture.observeRemotes).not.toHaveBeenCalled();
-      expect(fixture.record).not.toHaveBeenCalled();
+      expect(fixture.record).toHaveBeenCalledWith({
+        projectId: thread().projectId,
+        threadId: ids.thread,
+        host: "gitlab.example",
+        path: "group/sub/app",
+        number: 12,
+        url: mergeRequestUrl,
+        baseBranch: "main",
+        headBranch: "feature/exact",
+      });
     });
 
     it("a standing comment claim on a GitLab merge request is held again by GitLab's authority", async () => {
@@ -3987,6 +3999,31 @@ describe("CodeOperationService", () => {
       });
       expect(fixture.agentWrite).not.toHaveBeenCalled();
       expect(fixture.agentLocate).not.toHaveBeenCalled();
+    });
+
+    it("a merge operation on a GitLab checkout names GitLab's merge path, never a missing GitHub remote", async () => {
+      const fixture = gitlabFixture();
+      expect(
+        await fixture.service.execute(ids.window, {
+          kind: "merge-pull-request",
+          operationId: decodeCodeOperationId("74747474-7474-4747-8747-747474747474"),
+          threadId: ids.thread,
+          checkoutId: ids.checkout,
+          method: "squash",
+          headSha: "a".repeat(40),
+          authorization: { kind: "standing", allowedBy: "project" },
+        }),
+      ).toMatchObject({
+        kind: "operation-failed",
+        failure: {
+          category: "unsupported",
+          message:
+            "On GitLab, an agent merges with octant_pull_request's merge, which takes GitLab's own path. Nothing reached GitLab.",
+        },
+      });
+      expect(fixture.observeRemotes).not.toHaveBeenCalled();
+      expect(fixture.agentLocate).not.toHaveBeenCalled();
+      expect(fixture.agentWrite).not.toHaveBeenCalled();
     });
 
     it("a GitLab update with labels is refused before anything is sent", async () => {
@@ -5361,6 +5398,7 @@ function providerTurnFixture(
       | "projectForge"
       | "gitlabMergeRequests"
       | "threadReadOutsideContent"
+      | "standingMergeAllowance"
     >
   > & {
     readonly thread?: CodeThread;

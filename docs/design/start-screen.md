@@ -755,8 +755,8 @@ person's GitLab login on that address, read once per Home visit from Settings
 › Integrations and never on a poll or Refresh. GitLab merge requests appear
 only in windows on the computer running Octant: a remote window, such as a
 paired browser or phone, asks for GitHub's view alone and shows none, and
-nothing is "yours" there until a later layer. Opening one shows the read-only
-merge request ([Pull requests](pull-requests.md#git-and-pull-requests)).
+nothing is "yours" there. Opening a merge request shows the same review and
+merge controls as [Pull requests](pull-requests.md#local-actions).
 The read is one query of the window's authorized snapshot, so a remote window
 sees only the Projects it was granted. It is unavailable, with one sentence,
 when GitHub is off or its read is not allowed and the host included no GitLab Project. A sign-in, storage or access

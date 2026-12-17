@@ -1040,6 +1040,7 @@ describe("extended pull-request forge actions", () => {
     const existingLinks: Array<Record<string, unknown>> = [
       {
         projectId: thread.projectId,
+        forge: "github",
         repositoryOwner: "other-org",
         repositoryName: "other-repo",
         number: 42,

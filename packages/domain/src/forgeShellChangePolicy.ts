@@ -15,9 +15,25 @@
  * those is refused before it runs where Octant runs it; a command whose
  * target hides behind an expansion is recorded as unreadable, since a word
  * check cannot tell where it goes.
+ *
+ * `gh` and `glab` are read by the same words. For `glab`, every `mr`
+ * subcommand outside its read list writes, and what GitLab turns into a merge
+ * with no merge command (a quick-action line in a note or description, an
+ * auto-merge push option on `git push`) counts as one; what may hide a merge
+ * (a user's alias, an unreadable endpoint, a body from a file) counts as a
+ * merge Octant cannot read (maintainer decisions, 2026-12-15 and 2026-12-17).
+ * Push options set in git config before the command cannot be read.
  */
 
+import { hasGitlabQuickActionLine } from "./gitlabQuickActions";
+
 export type ForgePushForce = "none" | "with-lease" | "plain";
+
+/**
+ * Set on a change only GitLab makes: a `glab` command, a GitLab push option,
+ * or a GitLab connector's merge. Left out, the change reads as GitHub's.
+ */
+export type ForgeShellForge = "gitlab";
 
 export type ForgeShellChange =
   | {
@@ -30,9 +46,25 @@ export type ForgeShellChange =
       readonly deletes: boolean;
       /** The target hides behind an expansion, so the branches above may be incomplete. */
       readonly unreadable: boolean;
+      readonly forge?: ForgeShellForge;
     }
-  | { readonly kind: "merge"; readonly unreadable: boolean }
-  | { readonly kind: "pull-request"; readonly unreadable: boolean };
+  | {
+      readonly kind: "merge";
+      readonly unreadable: boolean;
+      readonly forge?: ForgeShellForge;
+      /**
+       * `yes`: the command turns the forge's auto-merge on, which may merge
+       * later. `maybe`: it merges now or turns auto-merge on, and the command
+       * alone does not say which (glab turns auto-merge on by default when a
+       * pipeline runs). Left out, it merges now.
+       */
+      readonly auto?: "yes" | "maybe";
+    }
+  | {
+      readonly kind: "pull-request";
+      readonly unreadable: boolean;
+      readonly forge?: ForgeShellForge;
+    };
 
 export type ForgeShellHardLine = "merge-not-asked" | "force-push-not-asked" | "other-thread-branch";
 
@@ -186,7 +218,15 @@ const PUSH_OPTIONS_WITH_VALUE = new Set([
 
 interface Segment {
   readonly words: ReadonlyArray<string>;
+  /** Per word: it holds an expansion, a glob, or an escape the shell resolves at run time. */
+  readonly wordExpands: ReadonlyArray<boolean>;
   /** A word holds an expansion, a glob, or an escape the shell resolves at run time. */
+  readonly expands: boolean;
+}
+
+/** One word of a command, and whether the shell may still change it. */
+interface Word {
+  readonly text: string;
   readonly expands: boolean;
 }
 
@@ -199,18 +239,25 @@ interface Segment {
 function segmentsOf(text: string): ReadonlyArray<Segment> {
   const segments: Segment[] = [];
   let words: string[] = [];
+  let wordExpands: boolean[] = [];
   let current = "";
   let inWord = false;
   let expands = false;
+  let currentExpands = false;
   const endWord = () => {
-    if (inWord) words.push(current);
+    if (inWord) {
+      words.push(current);
+      wordExpands.push(currentExpands);
+    }
     current = "";
     inWord = false;
+    currentExpands = false;
   };
   const endSegment = () => {
     endWord();
-    if (words.length > 0) segments.push({ words, expands });
+    if (words.length > 0) segments.push({ words, wordExpands, expands });
     words = [];
+    wordExpands = [];
     expands = false;
   };
   // A here-document's body is data for its command, not commands: a commit
@@ -253,7 +300,10 @@ function segmentsOf(text: string): ReadonlyArray<Segment> {
       const end = text.indexOf('"', index + 1);
       const stop = end === -1 ? text.length : end;
       const inner = text.slice(index + 1, stop);
-      if (/[$`\\]/.test(inner)) expands = true;
+      if (/[$`\\]/.test(inner)) {
+        expands = true;
+        currentExpands = true;
+      }
       current += inner;
       inWord = true;
       index = stop;
@@ -281,8 +331,12 @@ function segmentsOf(text: string): ReadonlyArray<Segment> {
         continue;
       }
       expands = true;
+      currentExpands = true;
     }
-    if (/[\\*?[\]{}~]/.test(char)) expands = true;
+    if (/[\\*?[\]{}~]/.test(char)) {
+      expands = true;
+      currentExpands = true;
+    }
     current += char;
     inWord = true;
   }
@@ -290,8 +344,8 @@ function segmentsOf(text: string): ReadonlyArray<Segment> {
   return segments;
 }
 
-/** The words a segment runs, past variable assignments and wrappers such as `sudo` or `env`. */
-function commandWords(words: ReadonlyArray<string>): ReadonlyArray<string> {
+/** Where the words a segment runs start, past variable assignments and wrappers such as `sudo` or `env`. */
+function commandStart(words: ReadonlyArray<string>): number {
   let index = 0;
   while (index < words.length) {
     const word = words[index] ?? "";
@@ -312,7 +366,7 @@ function commandWords(words: ReadonlyArray<string>): ReadonlyArray<string> {
     }
     break;
   }
-  return words.slice(index);
+  return index;
 }
 
 function programName(word: string): string {
@@ -329,19 +383,42 @@ function branchOf(ref: string): string | undefined {
   return ref;
 }
 
-function readPush(args: ReadonlyArray<string>, expands: boolean): ForgeShellChange {
+/**
+ * Reads a `git push`, and the GitLab push options it sends. `pushOptions`
+ * holds those set with `git -c push.pushOption=…` before the `push` word.
+ */
+function readPush(
+  args: ReadonlyArray<Word>,
+  expands: boolean,
+  pushOptions: ReadonlyArray<Word>,
+): ForgeShellChange[] {
   let force: ForgePushForce = "none";
   let deletes = false;
   let allBranches = false;
   const positionals: string[] = [];
+  const options = [...pushOptions];
   for (let index = 0; index < args.length; index += 1) {
-    const arg = args[index] ?? "";
+    const word = args[index];
+    const arg = word?.text ?? "";
     if (arg === "--") {
-      positionals.push(...args.slice(index + 1));
+      positionals.push(...args.slice(index + 1).map((next) => next.text));
       break;
+    }
+    if (arg === "-o" || arg === "--push-option") {
+      const value = args[index + 1];
+      if (value !== undefined) options.push(value);
+      index += 1;
+      continue;
     }
     if (PUSH_OPTIONS_WITH_VALUE.has(arg)) {
       index += 1;
+      continue;
+    }
+    if (arg.startsWith("--push-option=")) {
+      options.push({
+        text: arg.slice("--push-option=".length),
+        expands: word?.expands === true,
+      });
       continue;
     }
     if (arg.startsWith("--")) {
@@ -359,9 +436,21 @@ function readPush(args: ReadonlyArray<string>, expands: boolean): ForgeShellChan
       continue;
     }
     if (arg.startsWith("-") && arg.length > 1) {
-      // A cluster: `-fu` is `-f -u`; `-o` takes the rest as its value.
-      for (const flag of arg.slice(1)) {
-        if (flag === "o") break;
+      // A cluster: `-fu` is `-f -u`; `-o` takes the rest as its value, or
+      // the next word when nothing follows it.
+      const flags = arg.slice(1);
+      for (let at = 0; at < flags.length; at += 1) {
+        const flag = flags.charAt(at);
+        if (flag === "o") {
+          const rest = flags.slice(at + 1);
+          if (rest !== "") options.push({ text: rest, expands: word?.expands === true });
+          else {
+            const value = args[index + 1];
+            if (value !== undefined) options.push(value);
+            index += 1;
+          }
+          break;
+        }
         if (flag === "f") force = "plain";
         if (flag === "d") deletes = true;
       }
@@ -392,7 +481,48 @@ function readPush(args: ReadonlyArray<string>, expands: boolean): ForgeShellChan
     const branch = branchOf(spec.slice(colon + 1));
     if (branch !== undefined) branches.push(branch);
   }
-  return { kind: "push", branches, allBranches, force, deletes, unreadable: expands };
+  return [
+    { kind: "push", branches, allBranches, force, deletes, unreadable: expands },
+    ...gitlabPushOptionChanges(options),
+  ];
+}
+
+/**
+ * What GitLab does with a push's options. GitLab turns `merge_request.` (or
+ * `mr.`) options into a merge request it creates or edits, and
+ * `auto_merge` or `merge_when_pipeline_succeeds` into an auto-merge; a
+ * `description` or `title` line that starts with `/` runs as a quick action
+ * that may merge. An option Octant cannot read may be any of those, so it
+ * counts as a merge it cannot read. Every forge receives the options, and
+ * only GitLab acts on them.
+ */
+function gitlabPushOptionChanges(options: ReadonlyArray<Word>): ForgeShellChange[] {
+  const changes: ForgeShellChange[] = [];
+  let writes = false;
+  for (const option of options) {
+    if (option.expands) {
+      changes.push(UNREADABLE_GITLAB_MERGE);
+      continue;
+    }
+    const matched = /^([^.]+)\.([^=]+)=?([\s\S]*)$/.exec(option.text);
+    const namespace = matched?.[1]?.toLowerCase();
+    if (namespace !== "merge_request" && namespace !== "mr") continue;
+    const key = matched?.[2]?.toLowerCase() ?? "";
+    if (key === "auto_merge" || key === "merge_when_pipeline_succeeds") {
+      changes.push({ kind: "merge", unreadable: false, forge: "gitlab", auto: "yes" });
+      continue;
+    }
+    writes = true;
+    if (
+      (key === "description" || key === "title") &&
+      hasGitlabQuickActionLine(matched?.[3] ?? "")
+    ) {
+      changes.push(quickActionMerge(false));
+    }
+  }
+  return writes
+    ? [{ kind: "pull-request", unreadable: false, forge: "gitlab" }, ...changes]
+    : changes;
 }
 
 /** The index of the first word after `gh`'s repository flags and other options. */
@@ -432,7 +562,12 @@ function readGh(args: ReadonlyArray<string>, text: string, expands: boolean): Fo
   if (group === "pr") {
     const action = args[afterGhOptions(args, 1)];
     if (action === undefined) return [];
-    if (action === "merge") return [{ kind: "merge", unreadable: expands }];
+    if (action === "merge") {
+      // `--auto` turns GitHub's auto-merge on, which merges once the checks pass.
+      return args.some((arg) => /^--auto(?:=(?:true|t|1))?$/i.test(arg))
+        ? [{ kind: "merge", unreadable: expands, auto: "yes" }]
+        : [{ kind: "merge", unreadable: expands }];
+    }
     if (PULL_REQUEST_SUBCOMMANDS.has(action)) {
       return [{ kind: "pull-request", unreadable: expands }];
     }
@@ -467,10 +602,639 @@ function readGh(args: ReadonlyArray<string>, text: string, expands: boolean): Fo
     : [{ kind: "pull-request", unreadable: expands }];
 }
 
+/**
+ * glab's built-in top-level commands and their aliases, from `root.go` and
+ * each command's `Aliases` at glab `main` 0b83364a5c, plus cobra's own
+ * `help`, `completion` and completion helpers. Any other word runs a user's
+ * alias, which may be `mr merge`, so it is read as a merge Octant cannot read.
+ */
+const GLAB_COMMANDS = new Set([
+  "alias",
+  "analytics",
+  "api",
+  "artifact-central",
+  "ac",
+  "artifact-registry",
+  "ar",
+  "attestation",
+  "auth",
+  "autoflow",
+  "changelog",
+  "ci",
+  "pipe",
+  "pipeline",
+  "cluster",
+  "completion",
+  "config",
+  "conf",
+  "container-registry",
+  "cr",
+  "deploy-key",
+  "deploy-token",
+  "dependency-firewall",
+  "df",
+  "duo",
+  "govern",
+  "gpg-key",
+  "help",
+  "incident",
+  "issue",
+  "iteration",
+  "job",
+  "label",
+  "milestone",
+  "minder",
+  "mr",
+  "opentofu",
+  "terraform",
+  "tf",
+  "orbit",
+  "packages",
+  "repo",
+  "project",
+  "release",
+  "runner",
+  "runner-controller",
+  "rc",
+  "schedule",
+  "sched",
+  "skd",
+  "search",
+  "securefile",
+  "security",
+  "service-account",
+  "skills",
+  "snippet",
+  "ssh-key",
+  "stack",
+  "stacks",
+  "timelog",
+  "todo",
+  "token",
+  "check-update",
+  "update",
+  "user",
+  "variable",
+  "var",
+  "version",
+  "v",
+  "whatsnew",
+  "work-items",
+  "__complete",
+  "__completeNoDesc",
+]);
+
+/** `glab mr` subcommands and aliases that only read; every other one writes. */
+const GLAB_MR_READS = new Set([
+  "list",
+  "ls",
+  "view",
+  "show",
+  "diff",
+  "checkout",
+  "issues",
+  "issue",
+  "approvers",
+]);
+
+/** glab's own `:name` placeholders, which it fills from the current repository. */
+const GLAB_BUILT_IN_PLACEHOLDERS = [
+  "group/:namespace/:repo",
+  "namespace/:repo",
+  "fullpath",
+  "id",
+  "user",
+  "username",
+  "group",
+  "namespace",
+  "repo",
+  "branch",
+];
+
+/**
+ * Which flags of one glab command take a value, by long name, and the long
+ * name of each one-letter flag that takes a value or is read; any other
+ * letter is a switch.
+ */
+interface GlabFlags {
+  readonly values: ReadonlySet<string>;
+  readonly shorts: Readonly<Record<string, string>>;
+}
+
+const GLAB_MR_MERGE_FLAGS: GlabFlags = {
+  values: new Set(["repo", "sha", "message", "squash-message"]),
+  shorts: { R: "repo", m: "message" },
+};
+const GLAB_MR_CREATE_FLAGS: GlabFlags = {
+  values: new Set([
+    "repo",
+    "title",
+    "description",
+    "description-file",
+    "template",
+    "label",
+    "assignee",
+    "reviewer",
+    "source-branch",
+    "target-branch",
+    "milestone",
+    "head",
+    "related-issue",
+    "target-project",
+    "merge-after",
+    "attach",
+  ]),
+  shorts: {
+    R: "repo",
+    t: "title",
+    d: "description",
+    l: "label",
+    a: "assignee",
+    s: "source-branch",
+    b: "target-branch",
+    m: "milestone",
+    H: "head",
+    i: "related-issue",
+    f: "fill",
+  },
+};
+const GLAB_MR_UPDATE_FLAGS: GlabFlags = {
+  values: new Set([
+    "repo",
+    "state",
+    "title",
+    "description",
+    "description-file",
+    "label",
+    "unlabel",
+    "assignee",
+    "reviewer",
+    "re-request-review",
+    "milestone",
+    "target-branch",
+    "merge-after",
+    "attach",
+  ]),
+  shorts: {
+    R: "repo",
+    t: "title",
+    d: "description",
+    l: "label",
+    u: "unlabel",
+    a: "assignee",
+    m: "milestone",
+  },
+};
+const GLAB_MR_NOTE_FLAGS: GlabFlags = {
+  values: new Set([
+    "repo",
+    "message",
+    "reply",
+    "file",
+    "line",
+    "old-line",
+    "resolve",
+    "unresolve",
+    "attach",
+  ]),
+  shorts: { R: "repo", m: "message" },
+};
+const GLAB_API_FLAGS: GlabFlags = {
+  values: new Set([
+    "repo",
+    "hostname",
+    "method",
+    "field",
+    "raw-field",
+    "form",
+    "header",
+    "input",
+    "output",
+    "placeholder",
+    "jq",
+  ]),
+  shorts: {
+    R: "repo",
+    X: "method",
+    F: "field",
+    f: "raw-field",
+    H: "header",
+    i: "include",
+    q: "jq",
+  },
+};
+
+interface GlabFlag {
+  readonly name: string;
+  readonly value?: Word;
+}
+
+/** A glab command's flags, by long name, and its positional words, as cobra parses them. */
+function readGlabFlags(
+  words: ReadonlyArray<Word>,
+  spec: GlabFlags,
+): { readonly flags: ReadonlyArray<GlabFlag>; readonly positionals: ReadonlyArray<Word> } {
+  const flags: GlabFlag[] = [];
+  const positionals: Word[] = [];
+  for (let index = 0; index < words.length; index += 1) {
+    const word = words[index];
+    if (word === undefined) continue;
+    const arg = word.text;
+    if (arg === "--") {
+      positionals.push(...words.slice(index + 1));
+      break;
+    }
+    if (arg.startsWith("--")) {
+      const equals = arg.indexOf("=");
+      const name = equals === -1 ? arg.slice(2) : arg.slice(2, equals);
+      if (equals !== -1) {
+        flags.push({ name, value: { text: arg.slice(equals + 1), expands: word.expands } });
+      } else if (spec.values.has(name)) {
+        const value = words[index + 1];
+        flags.push(value === undefined ? { name } : { name, value });
+        index += 1;
+      } else flags.push({ name });
+      continue;
+    }
+    if (arg.startsWith("-") && arg.length > 1) {
+      for (let at = 1; at < arg.length; at += 1) {
+        const letter = arg.charAt(at);
+        const name = spec.shorts[letter] ?? letter;
+        if (!spec.values.has(name)) {
+          flags.push({ name });
+          continue;
+        }
+        // `-mtext` and `-m=text` carry the value in the word; `-m text` in the next.
+        const rest = arg.slice(at + 1);
+        if (rest !== "") {
+          flags.push({
+            name,
+            value: { text: rest.startsWith("=") ? rest.slice(1) : rest, expands: word.expands },
+          });
+        } else {
+          const value = words[index + 1];
+          flags.push(value === undefined ? { name } : { name, value });
+          index += 1;
+        }
+        break;
+      }
+      continue;
+    }
+    positionals.push(word);
+  }
+  return { flags, positionals };
+}
+
+/** The value a flag was last given, which is the one glab keeps. */
+function lastFlag(
+  flags: ReadonlyArray<GlabFlag>,
+  ...names: ReadonlyArray<string>
+): GlabFlag | undefined {
+  return flags.findLast((flag) => names.includes(flag.name));
+}
+
+/** A boolean flag cobra reads as false: `--name=false` and its spellings. */
+function turnedOff(flag: GlabFlag | undefined): boolean {
+  return flag?.value !== undefined && /^(?:false|f|0)$/i.test(flag.value.text);
+}
+
+/** Where the subcommand word sits, past flags; `takesValue` names the flags whose value is the next word. */
+function subcommandAt(words: ReadonlyArray<Word>, takesValue: ReadonlySet<string>): number {
+  for (let index = 0; index < words.length; index += 1) {
+    const arg = words[index]?.text ?? "";
+    if (arg === "--") return index + 1 < words.length ? index + 1 : -1;
+    if (!arg.startsWith("-") || arg === "-") return index;
+    if (takesValue.has(arg)) index += 1;
+  }
+  return -1;
+}
+
+const GLAB_REPO_FLAGS = new Set(["-R", "--repo"]);
+
+/**
+ * What a note's or description's text does: a line GitLab would run as a
+ * quick action may merge, and a text Octant cannot read may hold one.
+ * `required` is set where glab reads the text from stdin or an editor when
+ * no flag gives it.
+ */
+function textChanges(
+  text: Word | undefined,
+  required: boolean,
+  unreadable: boolean,
+): ForgeShellChange[] {
+  if (text === undefined) return required ? [UNREADABLE_GITLAB_MERGE] : [];
+  if (text.expands) return [UNREADABLE_GITLAB_MERGE];
+  return hasGitlabQuickActionLine(text.text) ? [quickActionMerge(unreadable)] : [];
+}
+
+function gitlabWrite(unreadable: boolean): ForgeShellChange {
+  return { kind: "pull-request", unreadable, forge: "gitlab" };
+}
+
+/** A quick action may merge now or through auto-merge or the train, and the text alone does not say which. */
+function quickActionMerge(unreadable: boolean): ForgeShellChange {
+  return { kind: "merge", unreadable, forge: "gitlab", auto: "maybe" };
+}
+
+const UNREADABLE_GITLAB_MERGE: ForgeShellChange = {
+  kind: "merge",
+  unreadable: true,
+  forge: "gitlab",
+};
+
+/** `glab …`, past its root flags: `mr`, `api` and `stack sync` change GitLab; another built-in does not. */
+function readGlab(words: ReadonlyArray<Word>, expands: boolean): ForgeShellChange[] {
+  const at = subcommandAt(words, GLAB_REPO_FLAGS);
+  const command = at === -1 ? undefined : words[at];
+  if (command === undefined) return [];
+  if (command.expands) return [UNREADABLE_GITLAB_MERGE];
+  const rest = words.slice(at + 1);
+  if (command.text === "mr") return readGlabMr(rest, expands);
+  if (command.text === "api") return readGlabApi(rest);
+  if (command.text === "stack" || command.text === "stacks") {
+    const sub = rest[subcommandAt(rest, GLAB_REPO_FLAGS)];
+    // `glab stack sync` force-pushes the stack's branches, which it names
+    // only in its own files, and creates or retargets their merge requests.
+    if (sub?.text !== "sync" && sub?.expands !== true) return [];
+    return [
+      {
+        kind: "push",
+        branches: [],
+        allBranches: false,
+        force: "plain",
+        deletes: false,
+        unreadable: true,
+        forge: "gitlab",
+      },
+      gitlabWrite(expands),
+    ];
+  }
+  return GLAB_COMMANDS.has(command.text) ? [] : [UNREADABLE_GITLAB_MERGE];
+}
+
+const GLAB_NOTE_VALUE_FLAGS = new Set([
+  "-R",
+  "--repo",
+  "-m",
+  "--message",
+  "--reply",
+  "--file",
+  "--line",
+  "--old-line",
+  "--resolve",
+  "--unresolve",
+  "--attach",
+]);
+
+/** `glab mr …`: every subcommand outside the read list writes to a merge request. */
+function readGlabMr(words: ReadonlyArray<Word>, expands: boolean): ForgeShellChange[] {
+  const at = subcommandAt(words, GLAB_REPO_FLAGS);
+  const sub = at === -1 ? undefined : words[at];
+  if (sub === undefined) return [];
+  if (sub.expands) return [UNREADABLE_GITLAB_MERGE];
+  const rest = words.slice(at + 1);
+  if (GLAB_MR_READS.has(sub.text)) return [];
+  switch (sub.text) {
+    case "merge":
+    case "accept": {
+      const { flags } = readGlabFlags(rest, GLAB_MR_MERGE_FLAGS);
+      const plain = turnedOff(lastFlag(flags, "auto-merge", "when-pipeline-succeeds"));
+      return [
+        plain
+          ? { kind: "merge", unreadable: expands, forge: "gitlab" }
+          : { kind: "merge", unreadable: expands, forge: "gitlab", auto: "maybe" },
+      ];
+    }
+    case "create":
+    case "new":
+      return readGlabMrCreate(rest, expands);
+    case "update": {
+      const { flags } = readGlabFlags(rest, GLAB_MR_UPDATE_FLAGS);
+      return [gitlabWrite(expands), ...descriptionChanges(flags, expands)];
+    }
+    case "note":
+    case "comment":
+      return readGlabMrNote(rest, expands);
+    default:
+      return [gitlabWrite(expands)];
+  }
+}
+
+/** A description from `-d`, an editor (`-d -`), a file or a template. */
+function descriptionChanges(flags: ReadonlyArray<GlabFlag>, expands: boolean): ForgeShellChange[] {
+  if (lastFlag(flags, "description-file", "template") !== undefined)
+    return [UNREADABLE_GITLAB_MERGE];
+  const description = lastFlag(flags, "description")?.value;
+  if (description?.text === "-") return [UNREADABLE_GITLAB_MERGE];
+  return textChanges(description, false, expands);
+}
+
+function readGlabMrCreate(words: ReadonlyArray<Word>, expands: boolean): ForgeShellChange[] {
+  const { flags } = readGlabFlags(words, GLAB_MR_CREATE_FLAGS);
+  const changes: ForgeShellChange[] = [gitlabWrite(expands)];
+  const autoMerge = lastFlag(flags, "auto-merge");
+  if (autoMerge !== undefined && !turnedOff(autoMerge)) {
+    changes.push({ kind: "merge", unreadable: expands, forge: "gitlab", auto: "yes" });
+  }
+  changes.push(...descriptionChanges(flags, expands));
+  // `--fill` pushes the branch unless `--push=false`; `--push` pushes it alone.
+  const fill = lastFlag(flags, "fill");
+  const push = lastFlag(flags, "push");
+  const pushes = push !== undefined ? !turnedOff(push) : fill !== undefined && !turnedOff(fill);
+  if (pushes) {
+    const source = lastFlag(flags, "source-branch")?.value;
+    changes.push({
+      kind: "push",
+      branches: source === undefined || source.text === "" ? [] : [source.text],
+      allBranches: false,
+      force: "none",
+      deletes: false,
+      unreadable: source?.expands === true,
+      forge: "gitlab",
+    });
+  }
+  return changes;
+}
+
+function readGlabMrNote(words: ReadonlyArray<Word>, expands: boolean): ForgeShellChange[] {
+  const at = subcommandAt(words, GLAB_NOTE_VALUE_FLAGS);
+  const sub = at === -1 ? undefined : words[at]?.text;
+  const body = (rest: ReadonlyArray<Word>, required: boolean) => {
+    const { flags } = readGlabFlags(rest, GLAB_MR_NOTE_FLAGS);
+    // The deprecated `--resolve` and `--unresolve` on a bare note send no text.
+    const resolves = lastFlag(flags, "resolve", "unresolve") !== undefined;
+    return [
+      gitlabWrite(expands),
+      ...textChanges(lastFlag(flags, "message")?.value, required && !resolves, expands),
+    ];
+  };
+  switch (sub) {
+    case "list":
+      return [];
+    case "create":
+    case "update":
+      return body(words.slice(at + 1), true);
+    case "delete":
+    case "resolve":
+    case "reopen":
+      return [gitlabWrite(expands)];
+    case "draft": {
+      const draft = words.slice(at + 1);
+      const draftAt = subcommandAt(draft, GLAB_NOTE_VALUE_FLAGS);
+      const action = draftAt === -1 ? undefined : draft[draftAt]?.text;
+      const after = draft.slice(draftAt + 1);
+      if (action === "list") return [];
+      if (action === "create" || action === "update") return body(after, true);
+      if (action === "publish") return body(after, false);
+      return [gitlabWrite(expands)];
+    }
+    default:
+      // A bare `glab mr note` reads its text from `-m`, else stdin or an editor.
+      return body(words, true);
+  }
+}
+
+/**
+ * `glab api`: a write under `/merge_requests` or `/merge_trains` changes a
+ * merge request, and its merge endpoints merge. glab fills `:name`
+ * placeholders before it sends the call, so they are filled here first. A
+ * write whose endpoint Octant cannot read, or a GraphQL body it cannot read,
+ * may be a merge, so it counts as one Octant cannot read.
+ */
+function readGlabApi(words: ReadonlyArray<Word>): ForgeShellChange[] {
+  const { flags, positionals } = readGlabFlags(words, GLAB_API_FLAGS);
+  const endpoint = positionals[0];
+  if (endpoint === undefined) return [];
+  const placeholders = new Map<string, string>();
+  let placeholdersReadable = true;
+  for (const flag of flags) {
+    if (flag.name !== "placeholder" || flag.value === undefined) continue;
+    if (flag.value.expands) placeholdersReadable = false;
+    const equals = flag.value.text.indexOf("=");
+    if (equals > 0)
+      placeholders.set(flag.value.text.slice(0, equals), flag.value.text.slice(equals + 1));
+  }
+  const fill = (text: string) => fillGlabPlaceholders(text, placeholders);
+  const bodies = flags.filter((flag) =>
+    ["field", "raw-field", "form", "input"].includes(flag.name),
+  );
+  const method = lastFlag(flags, "method")?.value;
+  const writes =
+    method === undefined
+      ? bodies.length > 0
+      : method.expands || /^(?:POST|PUT|PATCH|DELETE)$/i.test(method.text);
+  if (!writes) return [];
+  const path = readableGlabPath(endpoint, placeholdersReadable, fill);
+  if (path === undefined) return [UNREADABLE_GITLAB_MERGE];
+  // A body field: `name=value`, where `-F` and `--form` read a value that
+  // starts with `@` from a file or stdin, and `--input` sends a whole file.
+  const fields: Array<{ readonly name: string; readonly value: string } | "unreadable"> =
+    bodies.map((flag) => {
+      const value = flag.value;
+      if (flag.name === "input" || value === undefined || value.expands || !placeholdersReadable) {
+        return "unreadable";
+      }
+      const equals = value.text.indexOf("=");
+      const name = equals === -1 ? value.text : value.text.slice(0, equals);
+      const raw = equals === -1 ? "" : value.text.slice(equals + 1);
+      if (flag.name !== "raw-field" && raw.startsWith("@")) return "unreadable";
+      return { name, value: fill(raw) };
+    });
+  if (path === "graphql" || /\/api\/graphql(?:[?#]|$)/.test(path)) return readGlabGraphql(fields);
+  if (/\/merge_requests\/[^/?#]+\/merge(?:[/?#]|$)/.test(path)) {
+    return [{ kind: "merge", unreadable: false, forge: "gitlab" }];
+  }
+  if (/\/merge_trains\/merge_requests\/[^/?#]+/.test(path)) {
+    return [{ kind: "merge", unreadable: false, forge: "gitlab", auto: "maybe" }];
+  }
+  if (!/\/merge_(?:requests|trains)(?:[/?#]|$)/.test(path)) return [];
+  const texts = fields.filter(
+    (field) =>
+      field === "unreadable" || ["body", "note", "description"].includes(field.name.toLowerCase()),
+  );
+  return [
+    gitlabWrite(false),
+    ...(texts.some((field) => field === "unreadable")
+      ? [UNREADABLE_GITLAB_MERGE]
+      : texts.some((field) => field !== "unreadable" && hasGitlabQuickActionLine(field.value))
+        ? [quickActionMerge(false)]
+        : []),
+  ];
+}
+
+/**
+ * The path a `glab api` call reaches, or `undefined` when Octant cannot read
+ * it: it holds an expansion, a placeholder hides behind one, a `:name`
+ * placeholder is left that glab would send as written, or it does not decode.
+ */
+function readableGlabPath(
+  endpoint: Word,
+  placeholdersReadable: boolean,
+  fill: (text: string) => string,
+): string | undefined {
+  if (endpoint.expands || !placeholdersReadable) return undefined;
+  const filled = fill(endpoint.text);
+  const unresolved = filled.replace(glabPlaceholderPattern(GLAB_BUILT_IN_PLACEHOLDERS), "");
+  if (/:[A-Za-z]/.test(unresolved.replace(/^[a-z][a-z0-9+.-]*:\/\//i, ""))) return undefined;
+  try {
+    return decodeURIComponent(filled);
+  } catch {
+    return undefined;
+  }
+}
+
+/** glab's own placeholder pattern: the longest name first, ended by a word boundary. */
+function glabPlaceholderPattern(names: ReadonlyArray<string>): RegExp {
+  const sorted = [...names].sort((a, b) => b.length - a.length);
+  return new RegExp(
+    `:(${sorted.map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})\\b`,
+    "g",
+  );
+}
+
+/** Fills the `--placeholder` names glab fills; its own repository names are left as they are. */
+function fillGlabPlaceholders(text: string, placeholders: ReadonlyMap<string, string>): string {
+  if (placeholders.size === 0) return text;
+  return text.replace(
+    glabPlaceholderPattern([...GLAB_BUILT_IN_PLACEHOLDERS, ...placeholders.keys()]),
+    (match, name: string) => placeholders.get(name) ?? match,
+  );
+}
+
+/**
+ * A `glab api graphql` call: `mergeRequestAccept` merges, other
+ * merge-request and note mutations write, and a note or description string
+ * that starts a line with `/` may run a quick action that merges.
+ */
+function readGlabGraphql(
+  fields: ReadonlyArray<{ readonly name: string; readonly value: string } | "unreadable">,
+): ForgeShellChange[] {
+  if (fields.some((field) => field === "unreadable")) return [UNREADABLE_GITLAB_MERGE];
+  const text = fields.map((field) => (field === "unreadable" ? "" : field.value)).join("\n");
+  if (!/\bmutation\b/.test(text)) return [];
+  if (/\bmergeRequestAccept\b/.test(text))
+    return [{ kind: "merge", unreadable: false, forge: "gitlab" }];
+  if (
+    !/\b(?:mergeRequest[A-Z]\w*|createNote|createDiffNote|createImageDiffNote|updateNote)\b/.test(
+      text,
+    )
+  ) {
+    return [];
+  }
+  return /(?:^|"|\\n)\/[A-Za-z]/m.test(text)
+    ? [gitlabWrite(false), quickActionMerge(false)]
+    : [gitlabWrite(false)];
+}
+
 function changesIn(text: string, depth: number): ForgeShellChange[] {
   const changes: ForgeShellChange[] = [];
   for (const segment of segmentsOf(text)) {
-    const words = commandWords(segment.words);
+    const start = commandStart(segment.words);
+    const words = segment.words.slice(start);
+    const read: ReadonlyArray<Word> = words.map((word, index) => ({
+      text: word,
+      expands: segment.wordExpands[start + index] === true,
+    }));
     const program = programName(words[0] ?? "");
     if (SHELLS.has(program) && depth < MAX_NESTING) {
       // `-c`, or a cluster that holds it (`-lc`, `-ec`): the next word is the script.
@@ -485,10 +1249,33 @@ function changesIn(text: string, depth: number): ForgeShellChange[] {
     }
     if (program === "git") {
       let index = 1;
+      const pushOptions: Word[] = [];
       while (index < words.length && (words[index] ?? "").startsWith("-")) {
-        index += GIT_OPTIONS_WITH_VALUE.has(words[index] ?? "") ? 2 : 1;
+        const option = words[index] ?? "";
+        const value = read[index + 1];
+        // `git -c push.pushOption=…` sends a push option as `-o` does.
+        if (option === "-c" && value !== undefined) {
+          const equals = value.text.indexOf("=");
+          const key = equals === -1 ? value.text : value.text.slice(0, equals);
+          // A key that holds an expansion may name the push option.
+          if (/[$`]/.test(key) && value.expands) pushOptions.push({ text: key, expands: true });
+          else if (key.toLowerCase() === "push.pushoption" && equals !== -1) {
+            pushOptions.push({ text: value.text.slice(equals + 1), expands: value.expands });
+          }
+        }
+        // `--config-env` takes the value from the environment, which no reader sees.
+        if (/^--config-env=push\.pushoption=/i.test(option)) {
+          pushOptions.push({ text: option, expands: true });
+        }
+        index += GIT_OPTIONS_WITH_VALUE.has(option) ? 2 : 1;
       }
-      if (words[index] === "push") changes.push(readPush(words.slice(index + 1), segment.expands));
+      if (words[index] === "push") {
+        changes.push(...readPush(read.slice(index + 1), segment.expands, pushOptions));
+      }
+      continue;
+    }
+    if (program === "glab") {
+      changes.push(...readGlab(read.slice(1), segment.expands));
       continue;
     }
     if (program === "gh") {
@@ -513,6 +1300,13 @@ export function forgeShellChanges(command: string): ReadonlyArray<ForgeShellChan
 const GITHUB_CONNECTOR_MERGE_TOOLS: ReadonlyArray<string> = ["merge_pull_request"];
 
 /**
+ * GitLab MCP tools that merge a merge request. GitLab documents
+ * `accept_merge_request` by name only, so the call is held by its name and
+ * links nothing (maintainer decision, 2026-12-17).
+ */
+const GITLAB_CONNECTOR_MERGE_TOOLS: ReadonlyArray<string> = ["accept_merge_request"];
+
+/**
  * The merge a connector (MCP) tool call makes, read from the tool's name: a
  * merge through a connector tool counts as a merge (maintainer decision,
  * 2026-12-15). `toolName` is the name as a runtime reports it
@@ -527,6 +1321,11 @@ export function forgeConnectorToolChanges(toolName: string): ReadonlyArray<Forge
   for (const tool of GITHUB_CONNECTOR_MERGE_TOOLS) {
     if (connectorServerCalling(name, tool)?.includes("github") === true) {
       return [{ kind: "merge", unreadable: false }];
+    }
+  }
+  for (const tool of GITLAB_CONNECTOR_MERGE_TOOLS) {
+    if (connectorServerCalling(name, tool)?.includes("gitlab") === true) {
+      return [{ kind: "merge", unreadable: false, forge: "gitlab" }];
     }
   }
   return [];
@@ -603,11 +1402,17 @@ export function forgeShellHardLine(
   return undefined;
 }
 
-/** What the agent is told when a command is refused; it names the path that asks the person. */
-export function forgeShellHardLineMessage(line: ForgeShellHardLine): string {
+/**
+ * What the agent is told when a command is refused; it names the path that
+ * asks the person, and says "merge request" for a command GitLab runs.
+ */
+export function forgeShellHardLineMessage(
+  line: ForgeShellHardLine,
+  forge: "github" | "gitlab" = "github",
+): string {
   switch (line) {
     case "merge-not-asked":
-      return "Octant refused this command: this Project's Agents may merge switch is off, so a pull request is merged only with the person's approval for that merge. Use Octant's merge tool, which asks for it, or ask the person to turn the switch on.";
+      return `Octant refused this command: this Project's Agents may merge switch is off, so a ${forge === "gitlab" ? "merge request" : "pull request"} is merged only with the person's approval for that merge. Use Octant's merge tool, which asks for it, or ask the person to turn the switch on.`;
     case "force-push-not-asked":
       return "Octant refused this command: a plain force-push, or a force or delete on a branch that is not this thread's own, happens only with the person's approval for that one act. Ask them, or use Octant's push tool with force-with-lease on this thread's own branch.";
     case "other-thread-branch":
@@ -615,29 +1420,78 @@ export function forgeShellHardLineMessage(line: ForgeShellHardLine): string {
   }
 }
 
-export type ForgeShellChangeKind = "push" | "force-push" | "merge" | "pull-request";
+export type ForgeShellChangeKind = "push" | "force-push" | "merge" | "auto-merge" | "pull-request";
 
-/** What a record names: each kind once, in the order first seen, the branches pushed, and whether a target hid. */
+/**
+ * What a record names: each kind once, in the order first seen, the branches
+ * pushed, whether a target hid, and the forge: GitLab when any change is one
+ * only GitLab makes, else GitHub. A merge glab may turn into an auto-merge
+ * names both, since the command alone does not say which happens.
+ */
 export function forgeShellChangeSummary(changes: ReadonlyArray<ForgeShellChange>): {
   readonly kinds: ReadonlyArray<ForgeShellChangeKind>;
   readonly branches: ReadonlyArray<string>;
   readonly unreadable: boolean;
+  readonly forge: "github" | "gitlab";
 } {
   const kinds: ForgeShellChangeKind[] = [];
   const branches: string[] = [];
   for (const change of changes) {
-    const kind: ForgeShellChangeKind =
+    const named: ReadonlyArray<ForgeShellChangeKind> =
       change.kind === "push"
-        ? change.force !== "none" || change.deletes
-          ? "force-push"
-          : "push"
-        : change.kind;
-    if (!kinds.includes(kind)) kinds.push(kind);
+        ? [change.force !== "none" || change.deletes ? "force-push" : "push"]
+        : change.kind === "merge"
+          ? change.auto === "yes"
+            ? ["auto-merge"]
+            : change.auto === "maybe"
+              ? ["merge", "auto-merge"]
+              : ["merge"]
+          : [change.kind];
+    for (const kind of named) if (!kinds.includes(kind)) kinds.push(kind);
     if (change.kind === "push") {
       for (const branch of change.branches) if (!branches.includes(branch)) branches.push(branch);
     }
   }
-  return { kinds, branches, unreadable: changes.some((change) => change.unreadable) };
+  return {
+    kinds,
+    branches,
+    unreadable: changes.some((change) => change.unreadable),
+    forge: changes.some((change) => change.forge === "gitlab") ? "gitlab" : "github",
+  };
+}
+
+export type ForgeShellChangeAllowedBy = "agents-may-merge" | "full-access" | "runtime-ask";
+
+/**
+ * Who allowed a change that ran, for its record. At Full access a Code
+ * thread's merge or auto-merge ran because the Project's Agents may merge
+ * switch was on; any other change there, and a Work thread's merge (a Work
+ * thread has no such switch), ran on Full access. Below Full access the
+ * runtime asked its own reviewer or the person, and the tool call's approval
+ * events say which, so the call is named. A command refused, or one past a
+ * hard line, was allowed by no one.
+ */
+export function forgeShellChangeAllowedBy(input: {
+  readonly changes: ReadonlyArray<ForgeShellChange>;
+  readonly outcome: "refused" | "ran" | "seen-after-start";
+  readonly fullAccess: boolean;
+  readonly hardLine?: ForgeShellHardLine | undefined;
+  /** Whether the thread is a Code thread, whose Project has the Agents may merge switch. */
+  readonly codeThread?: boolean | undefined;
+  /** The runtime's tool call, below Full access. */
+  readonly toolCallId?: string | undefined;
+}): { readonly allowedBy?: ForgeShellChangeAllowedBy; readonly toolCallId?: string } {
+  if (input.outcome === "refused" || input.hardLine !== undefined) return {};
+  if (!input.fullAccess) {
+    const toolCallId = input.toolCallId?.trim() ?? "";
+    // The record keeps a call id of at most 255 characters; without one the
+    // approval events cannot be found, so no one is named.
+    return toolCallId === "" || toolCallId.length > 255
+      ? {}
+      : { allowedBy: "runtime-ask", toolCallId };
+  }
+  const merges = input.changes.some((change) => change.kind === "merge");
+  return { allowedBy: merges && input.codeThread === true ? "agents-may-merge" : "full-access" };
 }
 
 /** What the agent is told when Octant refuses a connector tool's merge; it names the path that asks the person. */

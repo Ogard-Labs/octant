@@ -363,6 +363,14 @@ export class CodeProjectPullRequestService {
     | undefined;
   readonly #onSnapshotRefreshed: PullRequestSnapshotListener | undefined;
   readonly #gitlab: GitlabProjectMergeRequests | undefined;
+  readonly #gitlabMergeOptions:
+    | ((
+        windowId: WindowId,
+        target: CodeProjectPullRequestDetailQuery,
+        headSha: string,
+        signal: AbortSignal,
+      ) => Promise<CodeProjectPullRequestDetailObserved["mergeOptions"]>)
+    | undefined;
   #cache: CachedSnapshot | undefined;
   readonly #projectFreshness = new Map<string, CodeProjectPullRequestFreshness>();
   readonly #detailCache = new Map<string, CachedDetail>();
@@ -484,6 +492,17 @@ export class CodeProjectPullRequestService {
      * for a client that asks for GitLab, after GitHub's rows are settled.
      */
     readonly gitlab?: GitlabProjectMergeRequests;
+    /**
+     * How the person may merge a GitLab merge request, read with each refresh
+     * of its detail through the Project's own GitLab authority. Absent, the
+     * detail offers no merge.
+     */
+    readonly gitlabMergeOptions?: (
+      windowId: WindowId,
+      target: CodeProjectPullRequestDetailQuery,
+      headSha: string,
+      signal: AbortSignal,
+    ) => Promise<CodeProjectPullRequestDetailObserved["mergeOptions"]>;
   }) {
     this.#projects = options.projects;
     this.#remotes = options.remotes;
@@ -504,6 +523,7 @@ export class CodeProjectPullRequestService {
     this.#pullRequestLinks = options.pullRequestLinks;
     this.#onSnapshotRefreshed = options.onSnapshotRefreshed;
     this.#gitlab = options.gitlab;
+    this.#gitlabMergeOptions = options.gitlabMergeOptions;
     this.#admittedHosts = options.admittedHosts ?? (() => new Set());
     this.#admittedHostsRead = options.admittedHostsRead;
     const restored = this.#snapshotStore?.load();
@@ -677,13 +697,16 @@ export class CodeProjectPullRequestService {
     });
     const gitlab = this.#gitlabFor(query.forges);
     if (gitlab === undefined) return view;
-    const overlay = await gitlab.overlay(await this.#gitlabCandidates(windowId, projects), {
-      // A thread's rows are the pull requests it is linked to; no GitLab
-      // merge request is linked to a thread yet.
-      includeRows: query.threadId === undefined,
-      signal: AbortSignal.timeout(GITLAB_RESOLVE_DEADLINE_MS),
-    });
-    return this.#withGitlab(view, overlay);
+    const overlay = await gitlab.overlay(
+      await this.#gitlabCandidates(windowId, projects),
+      AbortSignal.timeout(GITLAB_RESOLVE_DEADLINE_MS),
+    );
+    return this.#withGitlab(
+      view,
+      query.threadId === undefined
+        ? overlay
+        : { ...overlay, rows: openRowsForThread(overlay.rows, query.threadId) },
+    );
   }
 
   /**
@@ -1575,8 +1598,7 @@ export class CodeProjectPullRequestService {
   }
 
   /**
-   * One GitLab merge request's detail. It never reaches GitHub, links no
-   * thread and journals nothing; a target that does not name the Project's
+   * One GitLab merge request's detail. A target that does not name the Project's
    * own GitLab repository reads as empty, as an unauthorized one always has.
    */
   async #gitlabDetail(
@@ -1604,6 +1626,17 @@ export class CodeProjectPullRequestService {
           )
         : await gitlab.refreshDetail(candidate, target, signal);
     if (read.status === "refused") return empty;
+    // Only a refresh asks GitLab how it may be merged; a cached read offers
+    // no merge until the person refreshes.
+    const mergeOptions =
+      signal === undefined || read.observed === undefined || read.freshness.status !== "fresh"
+        ? undefined
+        : await this.#gitlabMergeOptions?.(
+            windowId,
+            target,
+            read.observed.pullRequest.headSha,
+            signal,
+          );
     return this.#detailView({
       query: target,
       detail:
@@ -1614,9 +1647,10 @@ export class CodeProjectPullRequestService {
               ...(read.observed.reviewDecision === undefined
                 ? {}
                 : { reviewDecision: read.observed.reviewDecision }),
+              ...(mergeOptions === undefined ? {} : { mergeOptions }),
             },
       freshness: read.freshness,
-      linkedThreads: [],
+      linkedThreads: read.linkedThreads,
     });
   }
 
@@ -2565,6 +2599,7 @@ export class CodeProjectPullRequestService {
     for (const project of projects) {
       if (project.kind !== "connected") continue;
       for (const link of this.#pullRequestLinks?.listForProject?.(project.projectId) ?? []) {
+        if (link.forge !== "github") continue;
         if (
           !this.#areSameRepository(
             project.projectId,

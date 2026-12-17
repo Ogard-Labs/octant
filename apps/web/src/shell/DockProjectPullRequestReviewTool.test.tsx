@@ -7,6 +7,7 @@ import {
   type CodeProjectPullRequestActionContext,
   type CodeProjectPullRequestActionOutcome,
   type CodeProjectPullRequestMergeOutcome,
+  type CodeProjectPullRequestMergeWhenReadyCommand,
   type CodeProjectPullRequestSwitchOutcome,
   type CodeProjectPullRequestDetailQuery,
   type CodeProjectPullRequestDetailRefreshCommand,
@@ -786,6 +787,26 @@ describe("a GitLab merge request in the review", () => {
     });
   }
 
+  it("opens the thread linked to a GitLab merge request", async () => {
+    const thread = {
+      threadId: decodeCodeThreadId("20000000-0000-4000-8000-000000000001"),
+      title: "Add search",
+    };
+    const view = { ...gitlabDetail(), linkedThreads: [thread] };
+    const open = vi.fn();
+    render(
+      <DockProjectPullRequestReviewTool
+        layout="page"
+        query={gitlabQuery}
+        load={async () => view}
+        refresh={async () => view}
+        onOpenLinkedThread={open}
+      />,
+    );
+    await userEvent.setup().click(await screen.findByRole("button", { name: "Add search" }));
+    expect(open).toHaveBeenCalledWith(thread);
+  });
+
   it("comments, reviews and closes a nested-group merge request on its own forge and path", async () => {
     const user = userEvent.setup();
     // The Guide and the reviewer would read through this; neither may be asked.
@@ -834,11 +855,7 @@ describe("a GitLab merge request in the review", () => {
     expect(reference).toBeVisible();
     expect(reference.parentElement).toHaveTextContent("acme/platform/app !12");
     expect(screen.getByText("Changes requested")).toBeVisible();
-    expect(
-      screen.getByText(
-        "Merging GitLab merge requests is not available in Octant yet. The reviewer and the Guide do not run on GitLab.",
-      ),
-    ).toBeVisible();
+    expect(screen.getByText("The reviewer and the Guide do not run on GitLab.")).toBeVisible();
     expect(screen.getByRole("link", { name: "Open on GitLab" })).toHaveAttribute(
       "href",
       "https://code.acme.io/acme/platform/app/-/merge_requests/12",
@@ -870,5 +887,72 @@ describe("a GitLab merge request in the review", () => {
       headSha: "9".repeat(40),
     });
     expect(screen.queryByRole("group", { name: "Labels" })).toBeNull();
+  });
+
+  it("merges a nested-group merge request on its own forge and path", async () => {
+    const user = userEvent.setup();
+    const detail = decodeCodeProjectPullRequestDetailView({
+      ...gitlabDetail(),
+      detail: {
+        ...gitlabDetail().detail,
+        mergeOptions: { methods: ["squash"], viewerMayMerge: true, autoMerge: false, train: false },
+      },
+    });
+    const off = decodeCodeProjectPullRequestSwitchesView({
+      version: 1,
+      target: gitlabQuery,
+      mergeWhenReady: { status: "off" },
+      autoFix: { status: "off" },
+      generatedAt: "2026-08-22T08:00:00.000Z",
+    });
+    const loadSwitches = vi.fn(async (_target: unknown) => off);
+    const setMergeWhenReady = vi.fn(
+      async (_command: CodeProjectPullRequestMergeWhenReadyCommand) =>
+        ({ status: "applied", view: off }) as const,
+    );
+    const setAutoFix = vi.fn();
+    const onMerge = vi.fn(
+      async () =>
+        ({
+          status: "merged",
+          number: 12,
+          method: "squash",
+          mergedAt: decodeUtcTimestamp("2026-08-22T08:01:00.000Z"),
+        }) as const,
+    );
+    render(
+      <DockProjectPullRequestReviewTool
+        load={async () => detail}
+        loadSwitches={loadSwitches}
+        onMerge={onMerge}
+        query={gitlabQuery}
+        refresh={async () => detail}
+        setAutoFix={setAutoFix}
+        setMergeWhenReady={setMergeWhenReady}
+      />,
+    );
+
+    await waitFor(() => expect(loadSwitches).toHaveBeenCalledWith(gitlabQuery));
+    expect(screen.queryByRole("switch", { name: "Auto-fix" })).toBeNull();
+    await user.click(await screen.findByRole("switch", { name: "Merge when ready" }));
+    await user.click(screen.getByRole("button", { name: "Confirm Merge when ready" }));
+    expect(setMergeWhenReady).toHaveBeenCalledWith({
+      kind: "enable",
+      target: gitlabQuery,
+      headSha: "9".repeat(40),
+      method: "squash",
+      confirmed: true,
+    });
+
+    await user.click(screen.getByRole("button", { name: "Merge" }));
+    expect(screen.getByRole("region", { name: "Confirm merge request merge" })).toHaveTextContent(
+      "Merge merge request !12?",
+    );
+    await user.click(screen.getByRole("button", { name: "Confirm merge" }));
+    expect(onMerge).toHaveBeenCalledWith("squash", "9".repeat(40));
+    expect(
+      await screen.findByText("Merged merge request !12. Refreshing its review state."),
+    ).toBeVisible();
+    expect(setAutoFix).not.toHaveBeenCalled();
   });
 });

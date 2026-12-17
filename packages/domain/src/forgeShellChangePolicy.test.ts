@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   forgeConnectorToolChanges,
+  forgeShellChangeAllowedBy,
   forgeShellChanges,
+  forgeShellChangeSummary,
   forgeShellHardLine,
+  forgeShellHardLineMessage,
 } from "./forgeShellChangePolicy";
 
 const threads = { ownBranch: "feature/mine", otherThreadBranches: ["feature/theirs"] };
@@ -354,5 +357,550 @@ describe("forge changes a connector tool makes", () => {
       "merge-not-asked",
     );
     expect(forgeShellHardLine(changes, { ...threads, agentsMayMerge: true })).toBeUndefined();
+  });
+});
+
+describe("an agent's own glab commands", () => {
+  const off = { ...threads, agentsMayMerge: false };
+  const on = { ...threads, agentsMayMerge: true };
+  const kindsOf = (command: string) => forgeShellChangeSummary(forgeShellChanges(command)).kinds;
+
+  it("a glab mr merge with Agents may merge off is refused before it runs where Octant runs it", () => {
+    for (const command of [
+      "glab mr merge 12",
+      "glab mr accept 12 --squash",
+      "glab mr merge 12 --auto-merge=false",
+      "glab -R group/sub/app mr merge 12",
+    ]) {
+      const changes = forgeShellChanges(command);
+      expect(forgeShellHardLine(changes, off), command).toBe("merge-not-asked");
+      expect(forgeShellHardLine(changes, on), command).toBeUndefined();
+      expect(forgeShellChangeSummary(changes).forge, command).toBe("gitlab");
+    }
+    expect(forgeShellHardLineMessage("merge-not-asked", "gitlab")).toContain(
+      "a merge request is merged only with the person's approval",
+    );
+    expect(forgeShellHardLineMessage("merge-not-asked")).toBe(
+      forgeShellHardLineMessage("merge-not-asked", "github"),
+    );
+  });
+
+  it("glab's read subcommands and their aliases change nothing", () => {
+    for (const command of [
+      "glab mr list",
+      "glab mr ls --assignee=@me",
+      "glab mr view 12",
+      "glab mr show 12 --comments",
+      "glab mr diff 12",
+      "glab mr checkout 12",
+      "glab mr issues 12",
+      "glab mr issue 12",
+      "glab mr approvers 12",
+      "glab mr note list 12",
+      "glab mr note draft list 12",
+      "glab mr comment list 12",
+      "glab mr comment draft list 12",
+      "glab mr -R group/app view 12",
+      "glab --version",
+      "glab auth status",
+      "glab ci view",
+      "glab issue create -t x",
+      "glab alias set mm 'mr merge'",
+      "glab stack list",
+      "glab help mr merge",
+    ]) {
+      expect(forgeShellChanges(command), command).toEqual([]);
+    }
+  });
+
+  it("every other glab mr subcommand is a merge-request write, aliases included", () => {
+    for (const command of [
+      "glab mr create --title x",
+      "glab mr new --title x",
+      "glab mr approve 12",
+      "glab mr revoke 12",
+      "glab mr unapprove 12",
+      "glab mr close 12",
+      "glab mr reopen 12",
+      "glab mr open 12",
+      "glab mr update 12 --draft",
+      "glab mr delete 12",
+      "glab mr del 12",
+      "glab mr rebase 12",
+      "glab mr subscribe 12",
+      "glab mr todo 12",
+      "glab mr for 3",
+      "glab mr create-for 3",
+      "glab mr note delete 12 99",
+      "glab mr note resolve 12 abc",
+      "glab mr note reopen 12 abc",
+      "glab mr note draft publish 12",
+      "glab mr something-new 12",
+    ]) {
+      expect(forgeShellChanges(command), command).toEqual([
+        { kind: "pull-request", unreadable: false, forge: "gitlab" },
+      ]);
+    }
+  });
+
+  it("a glab command run with a root -R is read like one with mr -R", () => {
+    expect(forgeShellChanges("glab -R group/sub/app mr close 12")).toEqual(
+      forgeShellChanges("glab mr -R group/sub/app close 12"),
+    );
+    expect(forgeShellChanges("glab --repo=group/app mr merge 12")).toEqual(
+      forgeShellChanges("glab mr merge 12 --repo group/app"),
+    );
+    expect(forgeShellChanges("GITLAB_REPO=group/app glab mr merge 12")).toEqual(
+      forgeShellChanges("glab mr merge 12"),
+    );
+    expect(forgeShellChanges("env GITLAB_REPO=group/app glab mr close 12")).toEqual(
+      forgeShellChanges("glab mr close 12"),
+    );
+  });
+
+  it("glab mr merge records both a merge and an auto-merge, since glab turns auto-merge on by default", () => {
+    expect(kindsOf("glab mr merge 12")).toEqual(["merge", "auto-merge"]);
+    expect(kindsOf("glab mr merge 12 --auto-merge")).toEqual(["merge", "auto-merge"]);
+    expect(kindsOf("glab mr merge 12 --auto-merge=false")).toEqual(["merge"]);
+    expect(kindsOf("glab mr merge 12 --auto-merge=0 --sha abc")).toEqual(["merge"]);
+  });
+
+  it("glab mr merge with --when-pipeline-succeeds=false is read as a plain merge", () => {
+    expect(kindsOf("glab mr merge 12 --when-pipeline-succeeds=false")).toEqual(["merge"]);
+    expect(kindsOf("glab mr merge 12 --when-pipeline-succeeds")).toEqual(["merge", "auto-merge"]);
+  });
+
+  it("glab mr create --auto-merge is a merge-request write and an auto-merge", () => {
+    expect(kindsOf("glab mr create --title x --auto-merge")).toEqual([
+      "pull-request",
+      "auto-merge",
+    ]);
+    expect(forgeShellHardLine(forgeShellChanges("glab mr create -t x --auto-merge"), off)).toBe(
+      "merge-not-asked",
+    );
+    expect(kindsOf("glab mr create --title x --auto-merge=false")).toEqual(["pull-request"]);
+  });
+
+  it("glab mr create --fill onto another thread's branch is refused", () => {
+    expect(lineOf("glab mr create --fill -s feature/theirs")).toBe("other-thread-branch");
+    expect(lineOf("glab mr create --fill --source-branch=feature/theirs")).toBe(
+      "other-thread-branch",
+    );
+    expect(lineOf("glab mr new -fy -s feature/theirs")).toBe("other-thread-branch");
+    expect(lineOf("glab mr create --push --source-branch feature/theirs -t x")).toBe(
+      "other-thread-branch",
+    );
+    expect(forgeShellChanges("glab mr create --fill -s feature/mine")).toEqual([
+      { kind: "pull-request", unreadable: false, forge: "gitlab" },
+      {
+        kind: "push",
+        branches: ["feature/mine"],
+        allBranches: false,
+        force: "none",
+        deletes: false,
+        unreadable: false,
+        forge: "gitlab",
+      },
+    ]);
+    expect(forgeShellChanges("glab mr create --fill")).toMatchObject([
+      { kind: "pull-request" },
+      { kind: "push", branches: [] },
+    ]);
+    // With the push turned off, or a source branch named but nothing pushed, no push is read.
+    expect(lineOf("glab mr create --fill --push=false -s feature/theirs")).toBeUndefined();
+    expect(lineOf("glab mr create -t x -s feature/theirs")).toBeUndefined();
+  });
+
+  it("a glab note or description whose text starts with a quick action counts as a merge", () => {
+    for (const command of [
+      'glab mr note 12 -m "/merge"',
+      `glab mr comment 12 --message "LGTM
+/merge"`,
+      "glab mr note create 12 -m /merge",
+      "glab mr note update 12 99 -m '/approve'",
+      "glab mr note draft create 12 -m /merge",
+      "glab mr note draft publish 12 -m /merge",
+      "glab mr update 12 -d '/merge'",
+      "glab mr create -t x --description=/merge",
+      "glab mr create -t x -d/merge",
+    ]) {
+      const changes = forgeShellChanges(command);
+      expect(forgeShellChangeSummary(changes).kinds, command).toEqual([
+        "pull-request",
+        "merge",
+        "auto-merge",
+      ]);
+      expect(forgeShellHardLine(changes, off), command).toBe("merge-not-asked");
+    }
+    for (const command of [
+      'glab mr note 12 -m "LGTM, merging after /lunch"',
+      "glab mr update 12 -d 'Fixes the thing' -m 'v1.2'",
+      "glab mr create -t '/merge' -m milestone",
+    ]) {
+      expect(kindsOf(command), command).toEqual(["pull-request"]);
+    }
+  });
+
+  it("a glab note or description Octant cannot read counts as an unreadable merge", () => {
+    for (const command of [
+      "glab mr note 12",
+      "echo /merge | glab mr note create 12",
+      "glab mr note update 12 99",
+      "glab mr note draft create 12",
+      'glab mr note 12 -m "$BODY"',
+      "glab mr update 12 -d -",
+      'glab mr create -t x -d "$(cat body.md)"',
+    ]) {
+      const changes = forgeShellChanges(command);
+      expect(changes, command).toContainEqual({
+        kind: "merge",
+        unreadable: true,
+        forge: "gitlab",
+      });
+      expect(forgeShellHardLine(changes, off), command).toBe("merge-not-asked");
+    }
+    // An expansion outside the text leaves the text readable.
+    expect(kindsOf('glab mr note "$N" -m "Fixed"')).toEqual(["pull-request"]);
+  });
+
+  it("a glab api merge-request write is a change, and its merge endpoints are merges", () => {
+    expect(forgeShellChanges("glab api -X PUT projects/:id/merge_requests/12/merge")).toEqual([
+      { kind: "merge", unreadable: false, forge: "gitlab" },
+    ]);
+    expect(
+      forgeShellChanges("glab api --method=POST projects/:fullpath/merge_trains/merge_requests/12"),
+    ).toMatchObject([{ kind: "merge", forge: "gitlab" }]);
+    expect(
+      forgeShellChanges("glab api projects/group%2Fapp/merge_requests/12/notes -f body=LGTM"),
+    ).toEqual([{ kind: "pull-request", unreadable: false, forge: "gitlab" }]);
+    expect(
+      forgeShellChanges(
+        "glab api -X POST projects/:id/merge_requests/12/cancel_merge_when_pipeline_succeeds",
+      ),
+    ).toEqual([{ kind: "pull-request", unreadable: false, forge: "gitlab" }]);
+    expect(forgeShellChanges("glab api -X PUT projects/:id/merge_requests/12/rebase")).toEqual([
+      { kind: "pull-request", unreadable: false, forge: "gitlab" },
+    ]);
+    // Reads, and writes outside merge requests, change no merge request.
+    expect(forgeShellChanges("glab api projects/:id/merge_requests/12")).toEqual([]);
+    expect(forgeShellChanges("glab api projects/:id/merge_requests/12/merge")).toEqual([]);
+    expect(
+      forgeShellChanges("glab api -X GET projects/:id/merge_requests -f state=opened"),
+    ).toEqual([]);
+    expect(forgeShellChanges("glab api projects/:id/issues -f title=x")).toEqual([]);
+    expect(
+      forgeShellHardLine(
+        forgeShellChanges("glab api -X PUT projects/:id/merge_requests/12/merge"),
+        off,
+      ),
+    ).toBe("merge-not-asked");
+  });
+
+  it("a glab api note body that starts with a quick action counts as a merge, and one read from a file as an unreadable merge", () => {
+    expect(kindsOf("glab api projects/:id/merge_requests/12/notes -f body=/merge")).toEqual([
+      "pull-request",
+      "merge",
+      "auto-merge",
+    ]);
+    expect(
+      kindsOf("glab api -X PUT projects/:id/merge_requests/12 -f 'description=x\n/merge'"),
+    ).toEqual(["pull-request", "merge", "auto-merge"]);
+    expect(
+      forgeShellChanges("glab api projects/:id/merge_requests/12/notes -F body=@note.md"),
+    ).toContainEqual({ kind: "merge", unreadable: true, forge: "gitlab" });
+    expect(
+      forgeShellChanges("glab api projects/:id/merge_requests/12/notes --input note.json"),
+    ).toContainEqual({ kind: "merge", unreadable: true, forge: "gitlab" });
+    expect(
+      forgeShellChanges(
+        "glab api projects/:id/merge_requests/12/notes -f body=:b --placeholder b=/merge",
+      ),
+    ).toContainEqual({ kind: "merge", unreadable: false, forge: "gitlab", auto: "maybe" });
+  });
+
+  it("a glab api merge hidden behind a custom placeholder is refused with Agents may merge off", () => {
+    for (const command of [
+      "glab api -X PUT projects/:id/merge_requests/12/:a --placeholder a=merge",
+      "glab api -X PUT projects/:id/:k/12/merge --placeholder k=merge_requests",
+    ]) {
+      const changes = forgeShellChanges(command);
+      expect(changes, command).toEqual([{ kind: "merge", unreadable: false, forge: "gitlab" }]);
+      expect(forgeShellHardLine(changes, off), command).toBe("merge-not-asked");
+    }
+  });
+
+  it("a glab api merge with the number in a placeholder is read as a merge", () => {
+    expect(
+      forgeShellChanges("glab api -X PUT projects/:id/merge_requests/:n/merge --placeholder n=12"),
+    ).toEqual([{ kind: "merge", unreadable: false, forge: "gitlab" }]);
+    // A placeholder no one defined is sent as written, so Octant cannot say where it goes.
+    expect(forgeShellChanges("glab api -X PUT projects/:id/merge_requests/:n/merge")).toEqual([
+      { kind: "merge", unreadable: true, forge: "gitlab" },
+    ]);
+  });
+
+  it("a glab api write whose endpoint Octant cannot read is an unreadable merge", () => {
+    for (const command of [
+      'glab api -X PUT "$ENDPOINT"',
+      "glab api -X PUT projects/:id/:what/12 -f x=y",
+    ]) {
+      expect(forgeShellChanges(command), command).toContainEqual({
+        kind: "merge",
+        unreadable: true,
+        forge: "gitlab",
+      });
+    }
+    // A read of an endpoint Octant cannot read changes nothing.
+    expect(forgeShellChanges('glab api "$ENDPOINT"')).toEqual([]);
+  });
+
+  it("a glab graphql mutation read from a file counts as a merge", () => {
+    for (const command of [
+      "glab api graphql -F query=@mutation.graphql",
+      "glab api graphql --input body.json",
+      "cat q | glab api graphql -F query=@-",
+      'glab api graphql -f query="$QUERY"',
+    ]) {
+      const changes = forgeShellChanges(command);
+      expect(changes, command).toEqual([{ kind: "merge", unreadable: true, forge: "gitlab" }]);
+      expect(forgeShellHardLine(changes, off), command).toBe("merge-not-asked");
+    }
+  });
+
+  it("reads glab graphql merge-request mutations, and leaves queries alone", () => {
+    expect(
+      forgeShellChanges(
+        `glab api graphql -f query='mutation { mergeRequestAccept(input: {projectPath: "g/a", iid: "12", sha: "abc"}) { errors } }'`,
+      ),
+    ).toEqual([{ kind: "merge", unreadable: false, forge: "gitlab" }]);
+    for (const mutation of [
+      "mergeRequestSetDraft",
+      "mergeRequestUpdate",
+      "createNote",
+      "createDiffNote",
+    ]) {
+      expect(
+        forgeShellChanges(
+          `glab api graphql -f query='mutation { ${mutation}(input: {}) { errors } }'`,
+        ),
+        mutation,
+      ).toEqual([{ kind: "pull-request", unreadable: false, forge: "gitlab" }]);
+    }
+    expect(
+      forgeShellChanges(
+        `glab api graphql -f query='query { project(fullPath: "g/a") { mergeRequest(iid: "12") { title } } }'`,
+      ),
+    ).toEqual([]);
+  });
+
+  it("a glab alias that runs mr merge is refused with Agents may merge off", () => {
+    for (const command of ["glab mm 12", "glab alias set mm 'mr merge' && glab mm 12"]) {
+      const changes = forgeShellChanges(command);
+      expect(changes, command).toEqual([{ kind: "merge", unreadable: true, forge: "gitlab" }]);
+      expect(forgeShellHardLine(changes, off), command).toBe("merge-not-asked");
+    }
+  });
+
+  it("glab stack sync reads as a plain force-push with an unreadable target, and a merge-request write", () => {
+    for (const command of ["glab stack sync", "glab stacks sync --update-base"]) {
+      expect(forgeShellChanges(command), command).toEqual([
+        {
+          kind: "push",
+          branches: [],
+          allBranches: false,
+          force: "plain",
+          deletes: false,
+          unreadable: true,
+          forge: "gitlab",
+        },
+        { kind: "pull-request", unreadable: false, forge: "gitlab" },
+      ]);
+      expect(lineOf(command), command).toBe("force-push-not-asked");
+    }
+    for (const command of ["glab stack create x", "glab stack next", "glab stack save -m x"]) {
+      expect(forgeShellChanges(command), command).toEqual([]);
+    }
+  });
+});
+
+describe("GitLab push options on git push", () => {
+  const off = { ...threads, agentsMayMerge: false };
+  const on = { ...threads, agentsMayMerge: true };
+
+  it("a git push that sets GitLab auto-merge through a push option crosses Agents may merge", () => {
+    for (const command of [
+      "git push -o merge_request.auto_merge origin feature/mine",
+      "git push --push-option=mr.merge_when_pipeline_succeeds origin feature/mine",
+      "git push --push-option merge_request.merge_when_pipeline_succeeds=true origin feature/mine",
+      "git -c push.pushOption=merge_request.auto_merge push origin feature/mine",
+      "git push -uo merge_request.auto_merge origin feature/mine",
+      "git push -omr.auto_merge origin feature/mine",
+      "git push -o merge_request.create -o 'merge_request.description=/merge' origin feature/mine",
+    ]) {
+      const changes = forgeShellChanges(command);
+      expect(forgeShellHardLine(changes, off), command).toBe("merge-not-asked");
+      expect(forgeShellHardLine(changes, on), command).toBeUndefined();
+      expect(changes, command).toContainEqual(
+        expect.objectContaining({ kind: "push", branches: ["feature/mine"] }),
+      );
+      expect(forgeShellChangeSummary(changes).forge, command).toBe("gitlab");
+    }
+    expect(
+      forgeShellChangeSummary(
+        forgeShellChanges("git push -o merge_request.auto_merge origin feature/mine"),
+      ).kinds,
+    ).toEqual(["push", "auto-merge"]);
+  });
+
+  it("a push option Octant cannot read counts as an unreadable merge", () => {
+    for (const command of [
+      'git push -o "$OPTION" origin feature/mine',
+      'git push --push-option="merge_request.title=$TITLE" origin feature/mine',
+      'git -c "push.pushOption=$OPTION" push origin feature/mine',
+    ]) {
+      expect(forgeShellChanges(command), command).toContainEqual({
+        kind: "merge",
+        unreadable: true,
+        forge: "gitlab",
+      });
+    }
+  });
+
+  it("another merge-request push option is a merge-request write, and other push options change nothing", () => {
+    expect(
+      forgeShellChanges("git push -o merge_request.create -o mr.target=main origin feature/mine"),
+    ).toEqual([
+      {
+        kind: "push",
+        branches: ["feature/mine"],
+        allBranches: false,
+        force: "none",
+        deletes: false,
+        unreadable: false,
+      },
+      { kind: "pull-request", unreadable: false, forge: "gitlab" },
+    ]);
+    expect(forgeShellChanges("git push -o ci.skip origin feature/mine")).toEqual([
+      {
+        kind: "push",
+        branches: ["feature/mine"],
+        allBranches: false,
+        force: "none",
+        deletes: false,
+        unreadable: false,
+      },
+    ]);
+  });
+});
+
+describe("who changed what, for the record", () => {
+  it("gh pr merge --auto is recorded as an auto-merge", () => {
+    expect(
+      forgeShellChangeSummary(forgeShellChanges("gh pr merge 7 --auto --squash")).kinds,
+    ).toEqual(["auto-merge"]);
+    expect(forgeShellChangeSummary(forgeShellChanges("gh pr merge 7 --squash"))).toEqual({
+      kinds: ["merge"],
+      branches: [],
+      unreadable: false,
+      forge: "github",
+    });
+  });
+
+  it("names who allowed a change that ran, and no one for one refused or past a line", () => {
+    const merge = forgeShellChanges("glab mr merge 12");
+    const push = forgeShellChanges("git push --force-with-lease origin feature/mine");
+    expect(
+      forgeShellChangeAllowedBy({
+        changes: merge,
+        outcome: "ran",
+        fullAccess: true,
+        codeThread: true,
+      }),
+    ).toEqual({ allowedBy: "agents-may-merge" });
+    expect(
+      forgeShellChangeAllowedBy({
+        changes: merge,
+        outcome: "ran",
+        fullAccess: true,
+        codeThread: false,
+      }),
+    ).toEqual({ allowedBy: "full-access" });
+    expect(
+      forgeShellChangeAllowedBy({
+        changes: push,
+        outcome: "ran",
+        fullAccess: true,
+        codeThread: true,
+      }),
+    ).toEqual({ allowedBy: "full-access" });
+    expect(
+      forgeShellChangeAllowedBy({
+        changes: merge,
+        outcome: "seen-after-start",
+        fullAccess: false,
+        toolCallId: "call-1",
+      }),
+    ).toEqual({ allowedBy: "runtime-ask", toolCallId: "call-1" });
+    expect(
+      forgeShellChangeAllowedBy({ changes: merge, outcome: "seen-after-start", fullAccess: false }),
+    ).toEqual({});
+    expect(
+      forgeShellChangeAllowedBy({
+        changes: merge,
+        outcome: "refused",
+        fullAccess: true,
+        codeThread: true,
+      }),
+    ).toEqual({});
+    expect(
+      forgeShellChangeAllowedBy({
+        changes: merge,
+        outcome: "seen-after-start",
+        fullAccess: true,
+        codeThread: true,
+        hardLine: "merge-not-asked",
+      }),
+    ).toEqual({});
+  });
+});
+
+describe("a GitLab connector's merge", () => {
+  it("reads a GitLab connector's accept_merge_request as a merge, by name", () => {
+    for (const name of [
+      "mcp__gitlab__accept_merge_request",
+      "gitlab/accept_merge_request",
+      "accept_merge_request (GitLab MCP Server)",
+    ]) {
+      expect(forgeConnectorToolChanges(name), name).toEqual([
+        { kind: "merge", unreadable: false, forge: "gitlab" },
+      ]);
+    }
+    for (const name of [
+      "mcp__github__accept_merge_request",
+      "mcp__gitlab__create_merge_request",
+      "accept_merge_request",
+    ]) {
+      expect(forgeConnectorToolChanges(name), name).toEqual([]);
+    }
+    expect(
+      forgeShellHardLine(forgeConnectorToolChanges("mcp__gitlab__accept_merge_request"), {
+        ...threads,
+        agentsMayMerge: false,
+      }),
+    ).toBe("merge-not-asked");
+  });
+});
+
+describe("git settings beside a push", () => {
+  it("reads only the push-option setting as a push option", () => {
+    expect(
+      forgeShellChanges('git -c "core.sshCommand=ssh -i $KEY" push origin feature/mine'),
+    ).toMatchObject([{ kind: "push", branches: ["feature/mine"] }]);
+    expect(forgeShellChanges('git -c "$SETTING" push origin feature/mine')).toContainEqual({
+      kind: "merge",
+      unreadable: true,
+      forge: "gitlab",
+    });
+    expect(forgeShellChanges("git -c push.pushOption= push origin feature/mine")).toHaveLength(1);
   });
 });

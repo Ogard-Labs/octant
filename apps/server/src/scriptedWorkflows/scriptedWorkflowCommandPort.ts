@@ -9,6 +9,7 @@ import {
   type ToolEgressLaunch,
 } from "@octant/contracts";
 import { scriptedWorkflowJsonBytes } from "@octant/contracts/scripted-workflows";
+import { forgeShellChanges } from "@octant/domain/forge-shell-change-policy";
 import { workThreadAccessOf } from "@octant/domain/guardrail-policy";
 import { remoteHostsNamedBy, registeredServerFor } from "@octant/domain/shield-server-policy";
 import { toolEgressRuleLive } from "@octant/domain/tool-egress-policy";
@@ -38,6 +39,7 @@ import {
   materializeHarnessToolNetwork,
   resolveDefaultThreadEgressPolicy,
 } from "../process/threadEgressPolicy";
+import { attributeProjectPush } from "../shield/runtimeForgeChanges";
 import type { ServerSshAccessServer } from "../shield/serverSshAccess";
 import type {
   ScriptedWorkflowCommandEnd,
@@ -315,6 +317,11 @@ async function execute(
     const shell = host.shell(input.projectId, network);
     const audit = host.audit?.(input.projectId);
     const threadId = String(launch.threadId);
+    const changes = await attributeProjectPush(
+      forgeShellChanges(input.command),
+      threadId,
+      audit?.forgeChanges?.projectForge,
+    );
     const native = createNativeHarnessShell({
       ...shell,
       sandboxPolicy: () => held.turn.selection,
@@ -399,6 +406,7 @@ async function execute(
         if (!location || !matches(prepared, policy(host, input, location, held.turn)?.prepared))
           return false;
         const forge = admitNativeHarnessForgeCommand({
+          changes,
           threadId,
           command: input.command,
           fullAccess: input.level === "full-access",

@@ -7,6 +7,7 @@ import {
   MAX_SHIELD_TAGGED_COMMAND_LENGTH,
   SHIELD_FORGE_CHANGE_EVENT_NAMES,
   SHIELD_FORGE_CHANGES_AGGREGATE,
+  type ShieldForgeChangeAllowedBy,
   type ShieldForgeChangeOutcome,
   type ShieldForgeHardLine,
   SHIELD_TAG_EVENT_NAMES,
@@ -595,8 +596,10 @@ export class ShieldServerStore {
   /**
    * Journals a push or pull-request change a thread's shell command made,
    * with who ran it, what Octant did, and the command redacted and cut.
-   * A command that makes none is not recorded; `unavailable` means the
-   * record could not be kept.
+   * A record with a merge, auto-merge or force-push is written as `@2`, on
+   * either forge, so it also says which forge and who allowed it; any other
+   * keeps `@1`. A command that makes none is not recorded; `unavailable`
+   * means the record could not be kept.
    */
   recordForgeChange(input: {
     readonly threadId: string;
@@ -604,6 +607,10 @@ export class ShieldServerStore {
     readonly changes: ReadonlyArray<ForgeShellChange>;
     readonly outcome: ShieldForgeChangeOutcome;
     readonly hardLine?: ShieldForgeHardLine | undefined;
+    /** Who let a change that ran through; dropped for a refusal or a crossed line. */
+    readonly allowedBy?: ShieldForgeChangeAllowedBy | undefined;
+    /** The runtime's tool call, kept with `runtime-ask` alone. */
+    readonly toolCallId?: string | undefined;
     readonly command: string;
     readonly exitCode?: number | undefined;
   }): "recorded" | "no-change" | "unavailable" {
@@ -635,11 +642,30 @@ export class ShieldServerStore {
       ...(input.exitCode === undefined ? {} : { exitCode: input.exitCode }),
       recordedAt: this.#options.clock(),
     };
+    const secondVersion = summary.kinds.some(
+      (kind) => kind === "merge" || kind === "auto-merge" || kind === "force-push",
+    );
+    const allowed = input.outcome !== "refused" && input.hardLine === undefined;
+    const toolCallId = input.toolCallId?.trim() ?? "";
+    const allowedBy =
+      !allowed ||
+      (input.allowedBy === "runtime-ask" && (toolCallId === "" || toolCallId.length > 255))
+        ? undefined
+        : input.allowedBy;
     return this.#append(
       SHIELD_FORGE_CHANGES_AGGREGATE,
       String(threadId),
-      SHIELD_FORGE_CHANGE_EVENT_NAMES.observed,
-      payload,
+      secondVersion
+        ? SHIELD_FORGE_CHANGE_EVENT_NAMES.observedV2
+        : SHIELD_FORGE_CHANGE_EVENT_NAMES.observed,
+      secondVersion
+        ? {
+            ...payload,
+            forge: summary.forge,
+            ...(allowedBy === undefined ? {} : { allowedBy }),
+            ...(allowedBy === "runtime-ask" ? { toolCallId } : {}),
+          }
+        : payload,
       this.#hostActor,
     )
       ? "recorded"

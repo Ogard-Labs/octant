@@ -1,4 +1,7 @@
+import { Schema } from "effect";
 import { describe, expect, it } from "vitest";
+import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
+import { ThreadForgeReference } from "./threadToolSteps";
 import { decodeThreadToolStep, decodeThreadToolStepList } from "./threadToolStepList";
 
 const step = { toolCallId: "call-1", toolName: "Read", state: "completed" } as const;
@@ -66,5 +69,33 @@ describe("the routine a tool step records", () => {
 
   it("refuses a name longer than the routine's own limit", () => {
     expect(() => decodeThreadToolStep(step("a".repeat(256)))).toThrow();
+  });
+});
+
+describe("a GitLab merge request a tool call names", () => {
+  const decode = Schema.decodeUnknownSync(ThreadForgeReference, STRICT_DECODE_OPTIONS);
+  const reference = {
+    forge: "gitlab",
+    kind: "merge-request",
+    action: "created",
+    host: "code.acme.io:8443",
+    path: "acme/platform/app.web",
+    number: 12,
+  } as const;
+
+  it("names its host and nested path, and carries no title or state", () => {
+    expect(decode(reference)).toEqual(reference);
+    for (const bad of [
+      { host: undefined },
+      { host: "https://code.acme.io" },
+      { path: "app" },
+      { path: "acme/../app" },
+      { number: 0 },
+      { kind: "pull-request" },
+      { title: "Add trains" },
+      { state: "opened" },
+    ]) {
+      expect(() => decode({ ...reference, ...bad }), JSON.stringify(bad)).toThrow();
+    }
   });
 });

@@ -135,13 +135,13 @@ approval, or on a question its turn asked, shows "Needs you" in its place,
 without the spinner. See
 [Workspace](workspace.md).
 
-A GitLab merge request opens in the right dock's review with the person's
-comment, reply, review, close and reopen controls and no Labels group; the
-dock draws no merge, switch, Guide, Viewed, thread line-note, unlink or Open
-chat control, and one quiet line says why
-([Workspace](workspace.md#boards-and-integrations)). It is not on a thread's
-pull-request chip or in the `#` reference catalog until linking arrives, and a
-restored dock tab keeps its namespace.
+A GitLab merge request opens in the right dock's review with comment,
+reply, review, close and reopen controls. Merge lists the permitted
+methods. Merge stack and enabling Merge when ready follow the same permission
+([Workspace](workspace.md#boards-and-integrations)). The dock omits Labels,
+Auto-fix, watch, Rebase stack, Guide, Viewed, thread line notes, unlink
+and Open chat. A restored tab keeps its namespace. Thread chips and the
+`#` reference catalog stay GitHub-only even for linked merge requests.
 
 Main-pane content opens in a closable tab beside its conversation. Files, previews,
 canvases and a Code thread's pull requests (one tab per pull request, opened from
@@ -1922,7 +1922,10 @@ runs a passing summary reads **Checks passed**. The status, branches and
 stack position remain available on hover and to the keyboard. Rows carry no avatar or folder mark and
 the filter has no Labels submenu or Closed and Merged status, because the
 snapshot holds no avatar, label or closed pull request. Grouping by repository gives each group a slim header with a "..." menu holding
-Auto-refresh, Agents may merge, Agents may push to the default branch, Agents may comment on pull requests and Refresh; a GitLab Project's holds Agents may comment on merge requests and Refresh. A Project that is not on GitHub is
+Auto-refresh, Agents may merge, Agents may push to the default branch,
+Agents may comment on pull requests and Refresh on GitHub. A GitLab Project's
+menu holds Agents may merge, Agents may comment on merge requests and
+Refresh. A Project on neither supported forge is
 one notice at the foot, never an empty block. Where agents may merge is on, the
 group shows a quiet chip and the Repository settings button a dot. The Issues
 place uses the same row, group head and Sort menu. The dock packs its search,

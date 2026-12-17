@@ -1428,6 +1428,9 @@ describe("native harness composition", () => {
       readonly branchesUnavailable?: boolean;
       /** Whether the thread's Project lets agents merge; left out, the host cannot tell. */
       readonly agentsMayMerge?: boolean;
+      /** Whether the host reads the thread as a Code thread. */
+      readonly codeThread?: boolean;
+      readonly projectForge?: "gitlab";
       /** A host whose shell runs with no Octant sandbox, refusing what it names. */
       readonly hostCommandRefusal?: (input: {
         readonly threadId: string;
@@ -1476,6 +1479,7 @@ describe("native harness composition", () => {
           ? {}
           : {
               forgeChanges: {
+                projectForge: async () => input.projectForge,
                 branches: () => {
                   if (input.branchesUnavailable) throw new Error("Repository unavailable");
                   return {
@@ -1484,6 +1488,7 @@ describe("native harness composition", () => {
                     ...(input.agentsMayMerge === undefined
                       ? {}
                       : { agentsMayMerge: input.agentsMayMerge }),
+                    ...(input.codeThread === undefined ? {} : { codeThread: input.codeThread }),
                   };
                 },
                 record: forgeRecorded,
@@ -1596,6 +1601,78 @@ describe("native harness composition", () => {
       expect(harness.ran).toHaveLength(1);
     });
 
+    it("attributes a force-push to the GitLab Project even when the Harness refuses it", async () => {
+      const harness = setup({
+        fullAccessTag: "not-tagged",
+        forgeRecord: "recorded",
+        projectForge: "gitlab",
+      });
+      expect(await harness.bash("git push --force")).toMatchObject({
+        result: { error: "forge-force-push-not-asked" },
+      });
+      expect(harness.forgeRecorded).toHaveBeenCalledWith(
+        expect.objectContaining({
+          outcome: "refused",
+          changes: [expect.objectContaining({ kind: "push", forge: "gitlab" })],
+        }),
+      );
+    });
+
+    it("a glab mr merge with Agents may merge off is refused before it runs where Octant runs it", async () => {
+      const harness = setup({
+        fullAccessTag: "not-tagged",
+        forgeRecord: "recorded",
+        agentsMayMerge: false,
+        codeThread: true,
+      });
+      for (const command of [
+        "glab mr merge 12",
+        "glab -R group/sub/app mr accept 12 --squash",
+        "git push -o merge_request.auto_merge origin feature/mine",
+      ]) {
+        const refused = await harness.bash(command);
+        expect(refused, command).toMatchObject({
+          isError: true,
+          result: { error: "forge-merge-not-asked" },
+        });
+      }
+      expect(JSON.stringify(await harness.bash("glab mr merge 12"))).toContain(
+        "a merge request is merged only with the person's approval",
+      );
+      expect(harness.ran).toEqual([]);
+      expect(harness.forgeRecorded).toHaveBeenCalledWith(
+        expect.objectContaining({
+          outcome: "refused",
+          hardLine: "merge-not-asked",
+          command: "glab mr merge 12",
+        }),
+      );
+      expect(harness.forgeRecorded.mock.calls[0]?.[0]).not.toHaveProperty("allowedBy");
+    });
+
+    it("runs and journals a Full access glab merge with who allowed it", async () => {
+      const harness = setup({
+        fullAccessTag: "not-tagged",
+        forgeRecord: "recorded",
+        agentsMayMerge: true,
+        codeThread: true,
+      });
+      expect(await harness.bash("glab mr merge 12")).toMatchObject({ result: { output: "sent" } });
+      expect(harness.forgeRecorded).toHaveBeenCalledWith(
+        expect.objectContaining({ outcome: "ran", allowedBy: "agents-may-merge", exitCode: 0 }),
+      );
+      const work = setup({
+        fullAccessTag: "not-tagged",
+        forgeRecord: "recorded",
+        agentsMayMerge: true,
+        codeThread: false,
+      });
+      await work.bash("glab mr merge 12");
+      expect(work.forgeRecorded).toHaveBeenCalledWith(
+        expect.objectContaining({ outcome: "ran", allowedBy: "full-access" }),
+      );
+    });
+
     it("refuses a Full access merge when the host cannot tell whether the Project lets agents merge", async () => {
       const harness = setup({ fullAccessTag: "not-tagged", forgeRecord: "recorded" });
       expect(await harness.bash("gh pr merge 7 --squash")).toMatchObject({
@@ -1704,6 +1781,20 @@ describe("native harness composition", () => {
       expect(unrecorded.forgeRecorded).toHaveBeenCalledWith(
         expect.objectContaining({ outcome: "ran", command: "git push" }),
       );
+    });
+
+    it.each([
+      "glab mr merge 12",
+      "glab api -X PUT projects/:id/merge_requests/12/merge",
+      "glab api projects/:id/merge_requests/12/notes -f body=Thanks",
+      "glab mr create --fill",
+    ])("a glab merge-request write is refused below Full access, as gh is: %s", async (command) => {
+      const harness = setup({ verdict: "allow", forgeRecord: "recorded" });
+      expect(await harness.bash(command)).toMatchObject({
+        isError: true,
+        result: { error: "forge-tool-required" },
+      });
+      expect(harness.ran).toEqual([]);
     });
 
     it.each([

@@ -8654,9 +8654,8 @@ export class CodeService {
 
   /**
    * Why a command that names a pull request is refused on a GitLab Project.
-   * No GitLab merge request is linked to a thread yet, so an unlink would
-   * record a GitHub identity, and no done-when check reads GitLab; each is
-   * refused with its reason rather than recorded against the wrong forge.
+   * An unlink would record a GitHub identity for a GitLab link, and no
+   * done-when check reads GitLab. Refuse both before recording a GitHub target.
    */
   async #gitlabPullRequestRefusal(
     thread: CodeThread,

@@ -9,7 +9,10 @@ import {
   USAGE_RESUME_SETTLED,
 } from "@octant/contracts";
 import { MachineChangeFeed } from "./machineChangeFeed";
-import { CODE_PROJECT_PULL_REQUEST_SWITCHES_AGGREGATE } from "@octant/contracts/code-project-pull-request-switches";
+import {
+  CODE_PROJECT_GITLAB_MERGE_WHEN_READY_AGGREGATE,
+  CODE_PROJECT_PULL_REQUEST_SWITCHES_AGGREGATE,
+} from "@octant/contracts/code-project-pull-request-switches";
 
 describe("MachineChangeFeed", () => {
   it("coalesces committed domains into cursor-ordered invalidations", async () => {
@@ -672,6 +675,20 @@ describe("MachineChangeFeed", () => {
     feed.publishCommitted({
       events: [{ aggregateType: CODE_PROJECT_PULL_REQUEST_SWITCHES_AGGREGATE }],
     });
+    await expect(stream.next()).resolves.toMatchObject({
+      value: { kind: "changed", topics: ["thread-follow-ups", "code-navigation"] },
+    });
+    controller.abort();
+  });
+
+  it("notifies Code navigation when GitLab turns off a merge request's auto-merge", async () => {
+    const feed = new MachineChangeFeed();
+    const controller = new AbortController();
+    const stream = feed.subscribe({ afterSequence: 0, signal: controller.signal });
+    feed.publishCommitted({
+      events: [{ aggregateType: CODE_PROJECT_GITLAB_MERGE_WHEN_READY_AGGREGATE }],
+    });
+    expect(feed.head()).toBe(1);
     await expect(stream.next()).resolves.toMatchObject({
       value: { kind: "changed", topics: ["thread-follow-ups", "code-navigation"] },
     });

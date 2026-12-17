@@ -71,6 +71,30 @@ describe("Octant Shield's rule stages", () => {
     });
   });
 
+  it("asks the person before a glab merge, a hidden glab merge or a glab stack sync, in merge-request words", () => {
+    for (const command of [
+      "glab mr merge 12",
+      "glab api -X PUT projects/:id/merge_requests/12/:a --placeholder a=merge",
+      "git push -o merge_request.auto_merge origin feature/x",
+    ]) {
+      expect(rules(bash(command)), command).toMatchObject({
+        kind: "decided",
+        verdict: "ask",
+        stage: "hard-line",
+        rule: "merges-pull-request",
+        reason: "A merge request is merged only when the person asks.",
+      });
+    }
+    expect(rules(bash("glab stack sync"))).toMatchObject({
+      verdict: "ask",
+      stage: "hard-line",
+      rule: "rewrites-shared-history",
+    });
+    expect(rules(bash("gh pr merge 7"))).toMatchObject({
+      reason: "A pull request is merged only when the person asks.",
+    });
+  });
+
   it("outside Strict leaves a provider runtime's merge and force-push to its own permission mode, and keeps the forge hard lines under Strict", () => {
     for (const command of ["gh pr merge 7 --squash", "git push -f origin main"]) {
       expect(rules(bash(command), { forgeHardLines: false })).not.toMatchObject({

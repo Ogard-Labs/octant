@@ -11,6 +11,7 @@ import type {
   CodeProjectPullRequestDetailQuery,
   CodeProjectPullRequestDetailRefreshCommand,
   CodeProjectPullRequestDetailView,
+  CodeProjectPullRequestForgeTarget,
   CodeProjectPullRequestLinkedThread,
   CodeProjectPullRequestAutoFixCommand,
   CodeProjectPullRequestMergeMethod,
@@ -82,7 +83,7 @@ export interface DockProjectPullRequestReviewToolProps {
     command: CodeProjectPullRequestActionCommand,
   ) => Promise<CodeProjectPullRequestActionOutcome>;
   readonly loadSwitches?: (
-    target: CodeProjectPullRequestSwitchTarget,
+    target: CodeProjectPullRequestSwitchTarget | CodeProjectPullRequestForgeTarget,
   ) => Promise<CodeProjectPullRequestSwitchesView>;
   readonly setMergeWhenReady?: (
     command: CodeProjectPullRequestMergeWhenReadyCommand,
@@ -300,9 +301,10 @@ export function DockProjectPullRequestReviewTool(props: DockProjectPullRequestRe
 }
 
 /**
- * On a GitLab merge request the person comments, replies, reviews and closes
- * or reopens it; nothing else is bound, whatever the caller passed: no merge,
- * switch, line note to a thread, unlink, chat, Guide or reviewer, because the
+ * On a GitLab merge request the person comments, replies, reviews, closes or
+ * reopens it, merges it or its stack, and turns Merge when ready on or off.
+ * Nothing else is bound, whatever the caller passed: no Auto-fix, stack
+ * rebase, line note to a thread, unlink, chat, Guide or reviewer, because the
  * host offers none of them for GitLab yet. Its detail and actions name its own
  * Project's forge and path.
  */
@@ -317,6 +319,16 @@ function gitlabWithoutUnsupported(
     ...(props.loadActionContext === undefined
       ? {}
       : { loadActionContext: props.loadActionContext }),
+    ...(props.onOpenLinkedThread === undefined
+      ? {}
+      : { onOpenLinkedThread: props.onOpenLinkedThread }),
+    ...(props.onMerge === undefined ? {} : { onMerge: props.onMerge }),
+    ...(props.loadPullRequests === undefined ? {} : { loadPullRequests: props.loadPullRequests }),
+    ...(props.mergeStack === undefined ? {} : { mergeStack: props.mergeStack }),
+    ...(props.loadSwitches === undefined ? {} : { loadSwitches: props.loadSwitches }),
+    ...(props.setMergeWhenReady === undefined
+      ? {}
+      : { setMergeWhenReady: props.setMergeWhenReady }),
     ...(props.layout === undefined ? {} : { layout: props.layout }),
     ...(props.updatedAt === undefined ? {} : { updatedAt: props.updatedAt }),
   };
@@ -389,7 +401,7 @@ function PullRequestReviewTool(props: DockProjectPullRequestReviewToolProps) {
 
   useEffect(() => {
     const load = loadSwitchesRef.current;
-    if (load === undefined) return;
+    if (load === undefined || gitlab) return;
     let active = true;
     const read = () => {
       load({
@@ -411,11 +423,34 @@ function PullRequestReviewTool(props: DockProjectPullRequestReviewToolProps) {
       stopRefresh();
     };
   }, [
+    gitlab,
     props.query.number,
     props.query.projectId,
     props.query.repositoryName,
     props.query.repositoryOwner,
   ]);
+
+  // A GitLab merge request's switches are read with each read of its detail
+  // that says how it may be merged, not on a timer: reading them may ask
+  // GitLab, and Octant reads GitLab only when the person does.
+  const gitlabMergeOptionsRead =
+    gitlab && workspace.status === "ready" && workspace.view.detail.state === "observed"
+      ? workspace.view.detail.mergeOptions
+      : undefined;
+  useEffect(() => {
+    const load = loadSwitchesRef.current;
+    if (load === undefined || forge === undefined || gitlabMergeOptionsRead === undefined) return;
+    let active = true;
+    load({ projectId, forge, repositoryOwner, repositoryName, number }).then(
+      (view) => {
+        if (active) setSwitches(view);
+      },
+      () => undefined,
+    );
+    return () => {
+      active = false;
+    };
+  }, [forge, gitlabMergeOptionsRead, number, projectId, repositoryName, repositoryOwner]);
 
   // Start reading the cached pull-request list in parallel with detail (never
   // waiting on GitHub detail to finish) so stacks and list metadata land fast.
@@ -428,10 +463,12 @@ function PullRequestReviewTool(props: DockProjectPullRequestReviewToolProps) {
     const load = loadPullRequestsRef.current;
     if (load === undefined) return;
     let active = true;
-    load({ version: 1 }).then(
+    load(forge === undefined ? { version: 1 } : { version: 1, forges: [forge] }).then(
       (view) => {
         if (!active) return;
         setSnapshot(view);
+        // Only GitHub has enough information here to build a provisional link.
+        if (forge !== undefined) return;
         const row = matchingSnapshotRow(view.rows, {
           projectId,
           repositoryOwner,
@@ -463,7 +500,7 @@ function PullRequestReviewTool(props: DockProjectPullRequestReviewToolProps) {
     return () => {
       active = false;
     };
-  }, [detailView, number, projectId, repositoryName, repositoryOwner]);
+  }, [detailView, forge, number, projectId, repositoryName, repositoryOwner]);
 
   async function applySwitch(
     run: () => Promise<CodeProjectPullRequestSwitchOutcome | OwnerUnlockNotGiven>,
@@ -641,10 +678,12 @@ function PullRequestReviewTool(props: DockProjectPullRequestReviewToolProps) {
     return <OctantEmpty message={unavailable} state="neutral" title="Review is unavailable" />;
   }
 
-  const layers = stackOf(snapshot?.rows ?? [], props.query, view.detail);
+  // A snapshot that includes GitLab also carries GitHub rows.
+  const rows = snapshot?.rows.filter((row) => row.forge === forge) ?? [];
+  const layers = stackOf(rows, props.query, view.detail);
   const mergeStack = props.mergeStack;
   const rebaseStack = props.rebaseStack;
-  const matchedRow = matchingSnapshotRow(snapshot?.rows, props.query);
+  const matchedRow = matchingSnapshotRow(rows, props.query);
   const updatedAt = props.updatedAt ?? matchedRow?.updatedAt ?? heldFact?.updatedAt;
   const loadingDetails = workspace.status === "refreshing" && detailStateProvisional(workspace);
 
@@ -680,7 +719,7 @@ function PullRequestReviewTool(props: DockProjectPullRequestReviewToolProps) {
           : {
               stack: {
                 layers,
-                outsideChildren: outsideChildrenOf(snapshot?.rows ?? [], layers),
+                outsideChildren: outsideChildrenOf(rows, layers),
                 partial: snapshot?.pullRequestsTruncated === true,
                 readLayer: (layer: CodeProjectPullRequestRow) =>
                   props.refresh({
@@ -688,6 +727,7 @@ function PullRequestReviewTool(props: DockProjectPullRequestReviewToolProps) {
                     repositoryOwner: layer.repositoryOwner,
                     repositoryName: layer.repositoryName,
                     number: layer.number,
+                    ...forgeField,
                   }),
                 ...(mergeStack === undefined
                   ? {}
@@ -707,6 +747,7 @@ function PullRequestReviewTool(props: DockProjectPullRequestReviewToolProps) {
                       ) =>
                         mergeStack({
                           projectId,
+                          ...forgeField,
                           repositoryOwner,
                           repositoryName,
                           method,
@@ -768,11 +809,13 @@ function PullRequestReviewTool(props: DockProjectPullRequestReviewToolProps) {
                 if (set === undefined) {
                   return Promise.resolve({ status: "unavailable", reason: "unavailable" } as const);
                 }
+                // A GitLab merge request's switch names its forge and whole path.
+                const switchTarget = { ...target, ...forgeField };
                 return applySwitch(() =>
                   set(
                     enabled
-                      ? { kind: "enable", target, headSha, method, confirmed: true }
-                      : { kind: "disable", target },
+                      ? { kind: "enable", target: switchTarget, headSha, method, confirmed: true }
+                      : { kind: "disable", target: switchTarget },
                   ),
                 );
               },

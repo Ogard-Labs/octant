@@ -6119,7 +6119,7 @@ export class CodeOperationService {
           personActor,
         });
       case "merge-pull-request":
-        return this.#mergePullRequest(command, thread, root.checkoutRoot, git);
+        return this.#mergePullRequest(command, thread, root.checkoutRoot, git, checkout);
       case "observe-pull-request":
         await this.#settlementsInFlight.get(String(thread.id));
         await this.#settleLostPullRequestSteps(thread);
@@ -8007,6 +8007,7 @@ export class CodeOperationService {
     thread: CodeThread,
     checkoutRoot: string,
     git: CodeOperationGitPort | undefined,
+    checkout: CodeCheckoutIdentity,
   ): Promise<CodeOperationResult> {
     // A merge cannot be taken back. It happens on the person's say: an approval
     // for this act, which names the head they saw and the method, or a stored
@@ -8032,6 +8033,13 @@ export class CodeOperationService {
         );
       }
     }
+    // A GitLab merge goes through the tool's own GitLab path, which asks and
+    // journals it there; this result cannot name a merged GitLab merge request.
+    if (
+      checkout.kind !== "remote-root" &&
+      (await this.#options.projectForge?.(thread.projectId).catch(() => undefined)) === "gitlab"
+    )
+      return this.#failed(command.operationId, "unsupported", GITLAB_MERGE_THROUGH_TOOL);
     if ((await this.#hasGitHubRemote(checkoutRoot, git)) === false)
       return this.#pullRequestUnavailable(command.operationId, "no-remote");
     const actions = this.#options.pullRequests.actions;
@@ -8376,8 +8384,7 @@ export class CodeOperationService {
    * Create, update or comment on a Project whose merge requests live on
    * GitLab, through the Project's own GitLab authority; undefined on any
    * other Project, which keeps GitHub's path. The authority reads the
-   * thread's posture and the comment claim again. It writes no link: a merge
-   * request opened here is not tied to its thread yet. A server Project's
+   * thread's posture and the comment claim again. A server Project's
    * pull requests run `gh` on its server and are not asked about GitLab.
    */
   async #gitlabPullRequest(
@@ -8418,6 +8425,16 @@ export class CodeOperationService {
       );
       if (!("number" in created))
         return this.#gitlabRefusal(operationId, gitlabRefusalOf(created) ?? UNOBSERVED);
+      this.#options.pullRequestLinks?.recordGitlabLink?.({
+        projectId: thread.projectId,
+        threadId: thread.id,
+        host: created.host,
+        path: created.path,
+        number: created.number,
+        url: created.url,
+        headBranch,
+        baseBranch: created.baseBranch ?? baseBranch,
+      });
       return gitlabPullRequestState(operationId, created.status, {
         number: created.number,
         url: created.url,
@@ -10287,6 +10304,8 @@ const GITLAB_ON_SERVER =
   "GitLab merge requests in a Project on a server are not available in Octant yet. Nothing reached GitLab.";
 const GITLAB_LINKED_CHECKOUT =
   "On GitLab, Octant acts only on the merge request of the thread's own checkout. Nothing reached GitLab.";
+const GITLAB_MERGE_THROUGH_TOOL =
+  "On GitLab, an agent merges with octant_pull_request's merge, which takes GitLab's own path. Nothing reached GitLab.";
 const GITLAB_QUICK_ACTION =
   "A line that starts with / would run a GitLab quick action. Octant does not send it: indent the line or put it in a code block. Nothing reached GitLab.";
 const UNOBSERVED = { status: "unobserved" } as const;

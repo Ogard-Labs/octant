@@ -621,6 +621,44 @@ describe("mapCodexMessage", () => {
     ]);
   });
 
+  it("names the merge request a glab create printed through a login shell", () => {
+    const ctx = context();
+    const item = { ...commandItem, command: "/bin/zsh -lc 'glab mr create --fill'" };
+    const turn = { threadId: "thread-1", turnId: "turn-1" };
+    map(ctx, notification("item/started", { ...turn, item, startedAtMs: 10 }));
+    const settled = map(
+      ctx,
+      notification("item/completed", {
+        ...turn,
+        item: {
+          ...item,
+          status: "completed",
+          exitCode: 0,
+          aggregatedOutput: "https://gitlab.com/acme/team/app/-/merge_requests/12\n",
+        },
+        completedAtMs: 20,
+      }),
+    );
+    expect(settled).toMatchObject([
+      {
+        kind: "event",
+        event: {
+          kind: "tool-success",
+          forgeReferences: [
+            {
+              forge: "gitlab",
+              kind: "merge-request",
+              action: "created",
+              host: "gitlab.com",
+              path: "acme/team/app",
+              number: 12,
+            },
+          ],
+        },
+      },
+    ]);
+  });
+
   it("names the pull request a command created, and credits nothing to a command that failed", () => {
     const completed = (command: string, exitCode: number) => {
       const ctx = context();

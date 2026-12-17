@@ -15,6 +15,7 @@ import {
   CodeThreadMetadataService,
   MAX_CODE_THREAD_KNOWN_PULL_REQUESTS,
   pullRequestIdentitiesFromHistory,
+  gitlabCreatesFromHistory,
   runningProviderChild,
   touchedIssuesFromHistory,
   type CodeGitWorktreeObservation,
@@ -228,6 +229,23 @@ describe("Pull requests and issues a thread's tool calls wrote to", () => {
     ),
   ];
   const ownEnterprise = { host: "ghe.example.com", owner: "acme", name: "site" };
+
+  it("only a glab create can seed a GitLab link, and it never seeds a GitHub observation", () => {
+    const created = {
+      forge: "gitlab",
+      kind: "merge-request",
+      action: "created",
+      host: "gitlab.com",
+      path: "acme/sub/app",
+      number: 9,
+    };
+    const history = {
+      status: "ok" as const,
+      frames: enterpriseFrames([created, { ...created, action: "merged", number: 10 }]),
+    };
+    expect(gitlabCreatesFromHistory(history)).toEqual([created]);
+    expect(pullRequestIdentitiesFromHistory(history)).toEqual([]);
+  });
 
   it("links a thread to the Enterprise pull request its agent created", () => {
     const created = { forge: "github", kind: "pull-request", action: "created", number: 9 };

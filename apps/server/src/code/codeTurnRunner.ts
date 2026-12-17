@@ -814,12 +814,14 @@ export class CodeTurnRunner {
                   event.kind === "tool-start" ||
                   (event.kind === "tool-progress" && event.argument !== undefined)
                 ) {
-                  input.forgeChanges?.observe({
+                  const observation = input.forgeChanges?.observe({
                     threadId: String(input.thread.id),
                     ...(event.argument === undefined ? {} : { command: event.argument }),
                     ...(event.kind === "tool-start" ? { toolName: event.toolName } : {}),
+                    toolCallId: event.toolCallId,
                     fullAccess: input.thread.executionPolicy === "full-access",
                   });
+                  if (observation instanceof Promise) yield* Effect.promise(() => observation);
                 }
                 // The event budget is one of Octant's own limits, so it
                 // stops a turn only under Strict; outside it a long turn

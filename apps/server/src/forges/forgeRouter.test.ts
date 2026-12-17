@@ -3,6 +3,7 @@ import { decodeForgeHost, decodeForgeRepositoryPath } from "@octant/contracts/fo
 import type {
   ForgeAdapter,
   ForgeChangeRequestResult,
+  ForgeCheck,
   ForgeHost,
   ForgeHostPort,
   ForgeKind,
@@ -829,7 +830,8 @@ describe("forge router, merge request reads", () => {
       reviewers: [],
       source_project_id: 7,
       target_project_id: 7,
-      head_pipeline: { id: 501, status: "failed", project_id: 7 },
+      sha: "a".repeat(40),
+      head_pipeline: { id: 501, sha: "a".repeat(40), status: "failed", project_id: 7 },
     };
     const fetch = vi.fn(async (request: Request) => {
       const url = new URL(request.url);
@@ -1639,6 +1641,483 @@ describe("forge router, GitLab writes", () => {
         signal,
       ),
     ).resolves.toEqual({ status: "unavailable", reason: "unavailable" });
+    expect(calls).toEqual([]);
+  });
+});
+
+describe("forge router, GitLab merges", () => {
+  const target = { host: "gitlab.example", path: "group/app", number: 12 } as const;
+  const headSha = "a".repeat(40);
+  const rebasedSha = "e".repeat(40);
+  const mergeRequestUrl = `https://gitlab.example/group/app/-/merge_requests/12`;
+  const MERGE_CAPABILITIES = [
+    "merge",
+    "merge.auto",
+    "merge.queue",
+    "change-request.retarget",
+    "watch",
+    "viewer-permissions",
+  ] as const;
+
+  function routerOver(
+    adapter: ForgeAdapter,
+    extra: Partial<Parameters<typeof createForgeRouter>[0]> = {},
+  ) {
+    const entry = plugin(adapter);
+    return createForgeRouter({
+      github: { claims: githubClaims },
+      adapters: () => [entry],
+      signIn: signedInAt("https://gitlab.example", ""),
+      ...extra,
+    });
+  }
+
+  /** One change request as an adapter reads it, with how it may be merged. */
+  const readAnswer = (
+    overrides: Partial<Extract<ForgeChangeRequestResult, { readonly status: "read" }>> = {},
+  ): ForgeChangeRequestResult => ({
+    status: "read",
+    changeRequest: { ...listedAt(12, mergeRequestUrl), headSha },
+    mergeMethods: ["merge", "squash"],
+    rebaseNeeded: false,
+    train: false,
+    ...overrides,
+  });
+
+  type Router = ReturnType<typeof createForgeRouter>;
+  const undeclared: ReadonlyArray<{
+    readonly what: string;
+    readonly capability: (typeof MERGE_CAPABILITIES)[number];
+    readonly call: (router: Router) => Promise<unknown>;
+    readonly refused: unknown;
+  }> = [
+    {
+      what: "a merge",
+      capability: "merge",
+      call: (router) => router.forgeWrites.merge({ ...target, method: "merge", headSha }, signal),
+      refused: { status: "unavailable", reason: "unavailable" },
+    },
+    {
+      what: "an auto-merge",
+      capability: "merge.auto",
+      call: (router) =>
+        router.forgeWrites.setAutoMerge(
+          { ...target, enabled: true, method: "merge", headSha },
+          signal,
+        ),
+      refused: { status: "unavailable", reason: "unavailable" },
+    },
+    {
+      what: "a retarget",
+      capability: "change-request.retarget",
+      call: (router) => router.forgeWrites.retarget({ ...target, baseBranch: "main" }, signal),
+      refused: { status: "unavailable", reason: "unavailable" },
+    },
+    {
+      what: "an observation",
+      capability: "watch",
+      call: (router) => router.forgeWrites.observe(target, signal),
+      refused: { status: "unavailable" },
+    },
+    {
+      what: "a viewer-permission read",
+      capability: "viewer-permissions",
+      call: (router) => router.forgeWrites.viewerPermissions(target, signal),
+      refused: { status: "unavailable" },
+    },
+    {
+      what: "a merge-option read",
+      capability: "merge",
+      call: (router) => router.forgeWrites.mergeOptions(target, signal),
+      refused: { status: "unavailable" },
+    },
+    {
+      what: "a required-checks read",
+      capability: "merge",
+      call: (router) => router.forgeWrites.requiredChecks({ ...target, headSha }, signal),
+      refused: "unknown",
+    },
+  ];
+
+  for (const { what, capability, call, refused } of undeclared) {
+    it(`refuses ${what} the adapter does not declare, before reading the sign-in`, async () => {
+      const fetch = vi.fn(async () => new Response("{}"));
+      const signIn = vi.fn(signedInAt("https://gitlab.example", ""));
+      const methods = {
+        readChangeRequest: vi.fn(async () => readAnswer()),
+        merge: vi.fn(unused),
+        setAutoMerge: vi.fn(unused),
+        observe: vi.fn(unused),
+        viewerPermissions: vi.fn(unused),
+        updateChangeRequest: vi.fn(unused),
+      };
+      const router = routerOver(
+        pluginAdapter({
+          capabilities: MERGE_CAPABILITIES.filter((declared) => declared !== capability),
+          ...methods,
+        }),
+        { fetch, signIn },
+      );
+      await expect(call(router)).resolves.toEqual(refused);
+      for (const method of Object.values(methods)) expect(method).not.toHaveBeenCalled();
+      expect(signIn).not.toHaveBeenCalled();
+      expect(fetch).not.toHaveBeenCalled();
+    });
+  }
+
+  it("a merged or queued adapter answer reaches the merge caller as merged or queued", async () => {
+    const merge = vi
+      .fn<NonNullable<ForgeAdapter["merge"]>>()
+      .mockResolvedValueOnce({ status: "merged", mergeCommit: "f".repeat(40) })
+      .mockResolvedValueOnce({ status: "queued", queue: { kind: "merge-train" } });
+    const router = routerOver(
+      pluginAdapter({
+        capabilities: ["merge"],
+        readChangeRequest: async () => readAnswer(),
+        merge,
+      }),
+    );
+    await expect(
+      router.forgeWrites.merge({ ...target, method: "squash", headSha }, signal),
+    ).resolves.toEqual({ status: "merged", mergeCommit: "f".repeat(40) });
+    await expect(
+      router.forgeWrites.merge({ ...target, method: "merge", headSha }, signal),
+    ).resolves.toEqual({ status: "queued", queue: { kind: "merge-train" } });
+    expect(merge.mock.calls.map(([request]) => [request.method, request.expectedHeadSha])).toEqual([
+      ["squash", headSha],
+      ["merge", headSha],
+    ]);
+  });
+
+  it("an adapter's merge answer the host does not know reads as unavailable", async () => {
+    const router = routerOver(
+      pluginAdapter({
+        capabilities: ["merge"],
+        readChangeRequest: async () => readAnswer(),
+        merge: async () => ({ status: "done" }),
+      }),
+    );
+    await expect(
+      router.forgeWrites.merge({ ...target, method: "merge", headSha }, signal),
+    ).resolves.toEqual({ status: "unavailable", reason: "unavailable" });
+  });
+
+  it("required checks fold the head's own jobs, and a read for another head is unknown", async () => {
+    const job = (name: string, state: ForgeCheck["state"], required = true): ForgeCheck => ({
+      name,
+      kind: "job",
+      state,
+      required,
+    });
+    const answers: ReadonlyArray<readonly [ForgeChangeRequestResult, string]> = [
+      [readAnswer(), "unknown"],
+      [readAnswer({ checks: [] }), "none"],
+      [readAnswer({ checks: [job("test", "passed"), job("lint", "skipped")] }), "passing"],
+      [readAnswer({ checks: [job("test", "pending"), job("lint", "failed", false)] }), "pending"],
+      [readAnswer({ checks: [job("test", "pending"), job("lint", "failed")] }), "failing"],
+      [
+        readAnswer({
+          changeRequest: { ...listedAt(12, mergeRequestUrl), headSha: "d".repeat(40) },
+          checks: [job("test", "passed")],
+        }),
+        "unknown",
+      ],
+      [readAnswer({ checks: [{ name: "test", state: "green" }] as never }), "unknown"],
+    ];
+    for (const [answer, folded] of answers) {
+      const readChangeRequest = vi.fn<ForgeAdapter["readChangeRequest"]>(async () => answer);
+      const router = routerOver(
+        pluginAdapter({ capabilities: ["merge"], readChangeRequest, merge: vi.fn(unused) }),
+      );
+      await expect(
+        router.forgeWrites.requiredChecks({ ...target, headSha }, signal),
+      ).resolves.toEqual(folded);
+      expect(readChangeRequest.mock.calls.map(([request]) => request.sections)).toEqual([
+        ["checks"],
+      ]);
+    }
+  });
+
+  it("an observation and the viewer's permissions read what GitLab says of the merge request", async () => {
+    const router = routerOver(
+      pluginAdapter({
+        capabilities: ["watch", "viewer-permissions"],
+        observe: async () => ({
+          status: "observed",
+          changeRequest: {
+            ...listedAt(12, mergeRequestUrl),
+            headSha,
+            queue: { kind: "merge-train" },
+          },
+          checks: [],
+          reviewDecision: "none",
+          unresolvedThreads: [],
+          autoMerge: true,
+        }),
+        viewerPermissions: async () => ({
+          status: "read",
+          permissions: { merge: false, approve: true, pushToHead: false },
+        }),
+      }),
+    );
+    await expect(router.forgeWrites.observe(target, signal)).resolves.toEqual({
+      status: "observed",
+      state: "open",
+      headSha,
+      autoMerge: true,
+      queued: true,
+    });
+    await expect(router.forgeWrites.viewerPermissions(target, signal)).resolves.toEqual({
+      status: "read",
+      merge: false,
+      approve: true,
+    });
+  });
+
+  /** The real GitLab adapter over a fake GitLab, signed in with GitLab's write rules. */
+  function gitlabRouter(fetch: (request: Request) => Promise<Response>) {
+    const credential: ForgeRequestCredential = {
+      origin: "https://gitlab.example",
+      prefix: "",
+      apiPaths: ["/api/v4/", "/api/graphql"],
+      graphqlReads: GITLAB_GRAPHQL_READS,
+      writes: GITLAB_WRITES,
+      authorization: () => "Bearer test",
+      renew: async () => false,
+      release: () => undefined,
+    };
+    return routerOver(
+      { ...gitlabForgeAdapter(), hosts: { claims: () => true, segments: { min: 2, max: 22 } } },
+      { fetch, signIn: async () => ({ status: "signed-in", credential }) },
+    );
+  }
+
+  const gitlabMergeRequest = (overrides: Record<string, unknown> = {}) => ({
+    id: 9012,
+    iid: 12,
+    web_url: mergeRequestUrl,
+    title: "Change 12",
+    state: "opened",
+    draft: false,
+    author: { username: "ada" },
+    target_branch: "main",
+    source_branch: "search",
+    source_project_id: 5,
+    target_project_id: 5,
+    updated_at: "2026-12-16T10:00:00.000Z",
+    sha: headSha,
+    detailed_merge_status: "mergeable",
+    merge_when_pipeline_succeeds: false,
+    ...overrides,
+  });
+
+  const gitlabProject = (overrides: Record<string, unknown> = {}) => ({
+    id: 5,
+    path_with_namespace: "group/app",
+    merge_method: "merge",
+    squash_option: "default_off",
+    automatic_rebase_enabled: false,
+    only_allow_merge_if_pipeline_succeeds: false,
+    ...overrides,
+  });
+
+  /** A fake GitLab whose merge request reads `reads` in turn, recording every write. */
+  function fakeGitlab(options: {
+    readonly project: Record<string, unknown>;
+    readonly reads: ReadonlyArray<Record<string, unknown>>;
+    readonly merged?: Record<string, unknown>;
+  }) {
+    const writes: Array<{
+      readonly method: string;
+      readonly path: string;
+      readonly body: unknown;
+    }> = [];
+    let read = 0;
+    const base = "/api/v4/projects/group%2Fapp";
+    const fetch = vi.fn(async (request: Request) => {
+      const url = new URL(request.url);
+      if (request.method === "GET" && url.pathname === base) {
+        return Response.json(options.project);
+      }
+      if (request.method === "GET" && url.pathname === `${base}/merge_requests/12`) {
+        const answer = options.reads[Math.min(read, options.reads.length - 1)];
+        read += 1;
+        return Response.json(answer);
+      }
+      if (request.method === "GET") return new Response(null, { status: 404 });
+      const text = await request.text();
+      writes.push({
+        method: request.method,
+        path: url.pathname,
+        body: text === "" ? undefined : JSON.parse(text),
+      });
+      if (url.pathname.endsWith("/rebase")) {
+        return Response.json({ rebase_in_progress: true }, { status: 202 });
+      }
+      return Response.json(options.merged ?? {});
+    });
+    return { fetch, writes };
+  }
+
+  it("a merge reach asks for auto-merge only when the project's merge trains are on", async () => {
+    const train = fakeGitlab({
+      project: gitlabProject({ merge_trains_enabled: true }),
+      reads: [gitlabMergeRequest()],
+      merged: gitlabMergeRequest({ merge_when_pipeline_succeeds: true }),
+    });
+    await expect(
+      gitlabRouter(train.fetch).forgeWrites.merge({ ...target, method: "merge", headSha }, signal),
+    ).resolves.toEqual({ status: "queued", queue: { kind: "merge-train" } });
+    expect(train.writes).toEqual([
+      {
+        method: "PUT",
+        path: "/api/v4/projects/group%2Fapp/merge_requests/12/merge",
+        body: { sha: headSha, auto_merge: true },
+      },
+    ]);
+
+    const plain = fakeGitlab({
+      project: gitlabProject(),
+      reads: [gitlabMergeRequest()],
+      merged: gitlabMergeRequest({ state: "merged", merge_commit_sha: "f".repeat(40) }),
+    });
+    await expect(
+      gitlabRouter(plain.fetch).forgeWrites.merge({ ...target, method: "squash", headSha }, signal),
+    ).resolves.toEqual({ status: "merged", mergeCommit: "f".repeat(40) });
+    expect(plain.writes).toEqual([
+      {
+        method: "PUT",
+        path: "/api/v4/projects/group%2Fapp/merge_requests/12/merge",
+        body: { sha: headSha, squash: true },
+      },
+    ]);
+  });
+
+  it("offers a GitLab rebase only for a branch confirmed to belong to the target project", async () => {
+    for (const source of [5, 6, null, undefined]) {
+      const gitlab = fakeGitlab({
+        project: gitlabProject({ merge_method: "ff" }),
+        reads: [
+          gitlabMergeRequest({ source_project_id: source, detailed_merge_status: "need_rebase" }),
+        ],
+      });
+      await expect(
+        gitlabRouter(gitlab.fetch).forgeWrites.mergeOptions(target, signal),
+      ).resolves.toMatchObject({
+        status: "read",
+        rebaseNeeded: source === 5,
+      });
+    }
+  });
+
+  it("a merge GitLab needed rebased answers the rebased head as stale and says Octant rebased it", async () => {
+    const needsRebase = gitlabMergeRequest({
+      detailed_merge_status: "need_rebase",
+      rebase_in_progress: false,
+    });
+    const gitlab = fakeGitlab({
+      project: gitlabProject({ merge_method: "ff" }),
+      reads: [
+        needsRebase,
+        needsRebase,
+        needsRebase,
+        gitlabMergeRequest({ sha: rebasedSha, rebase_in_progress: false }),
+      ],
+    });
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    try {
+      let settled = false;
+      const pending = gitlabRouter(gitlab.fetch)
+        .forgeWrites.merge({ ...target, method: "rebase", headSha }, signal)
+        .finally(() => {
+          settled = true;
+        });
+      for (let step = 0; step < 60 && !settled; step += 1) {
+        await new Promise((resolve) => setImmediate(resolve));
+        await vi.advanceTimersByTimeAsync(1_000);
+      }
+      await expect(pending).resolves.toEqual({
+        status: "stale",
+        currentHeadSha: rebasedSha,
+        rebased: true,
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(gitlab.writes).toEqual([
+      {
+        method: "PUT",
+        path: "/api/v4/projects/group%2Fapp/merge_requests/12/rebase",
+        body: undefined,
+      },
+    ]);
+
+    const moved = fakeGitlab({
+      project: gitlabProject(),
+      reads: [gitlabMergeRequest({ sha: "d".repeat(40) })],
+    });
+    await expect(
+      gitlabRouter(moved.fetch).forgeWrites.merge({ ...target, method: "merge", headSha }, signal),
+    ).resolves.toEqual({ status: "stale", currentHeadSha: "d".repeat(40), rebased: false });
+    expect(moved.writes).toEqual([]);
+  });
+
+  it("a stack layer is retargeted only to the base the router fixed", async () => {
+    const gitlab = fakeGitlab({
+      project: gitlabProject(),
+      reads: [gitlabMergeRequest({ target_branch: "search-base" })],
+      merged: gitlabMergeRequest({ target_branch: "main" }),
+    });
+    await expect(
+      gitlabRouter(gitlab.fetch).forgeWrites.retarget({ ...target, baseBranch: "main" }, signal),
+    ).resolves.toEqual({ status: "done" });
+    expect(gitlab.writes).toEqual([
+      {
+        method: "PUT",
+        path: "/api/v4/projects/group%2Fapp/merge_requests/12",
+        body: { target_branch: "main" },
+      },
+    ]);
+  });
+
+  it("the shared pull-request merge and switches still refuse a plugin forge that declares every capability", async () => {
+    const fetch = vi.fn(async () => new Response("{}"));
+    const signIn = vi.fn(signedInAt("https://gitlab.example", ""));
+    const methods = {
+      readChangeRequest: vi.fn(async () => readAnswer()),
+      merge: vi.fn(unused),
+      setAutoMerge: vi.fn(unused),
+      observe: vi.fn(unused),
+      viewerPermissions: vi.fn(unused),
+      updateChangeRequest: vi.fn(unused),
+    };
+    const { calls, ports } = recordingPorts();
+    const entry = plugin(pluginAdapter({ capabilities: [...MERGE_CAPABILITIES], ...methods }));
+    const router = createForgeRouter({
+      github: { claims: githubClaims, ports },
+      adapters: () => [entry],
+      fetch,
+      signIn,
+    });
+    const change = { ...gitlab, number: 12 };
+    const refused = { status: "unavailable", reason: "unavailable" };
+    await expect(
+      router.pullRequests.mergeByIdentity({ ...change, method: "merge", headSha }, signal),
+    ).resolves.toEqual(refused);
+    await expect(
+      router.actions.retarget({ ...change, baseBranch: "main" }, signal),
+    ).resolves.toEqual(refused);
+    await expect(router.actions.requiredChecks(change, signal)).resolves.toEqual("unknown");
+    await expect(
+      router.switches.enableAutoMerge({ ...change, method: "merge", headSha }, signal),
+    ).resolves.toEqual(refused);
+    await expect(router.switches.disableAutoMerge(change, signal)).resolves.toEqual(refused);
+    await expect(router.switches.observe(change, signal)).resolves.toEqual({
+      status: "unavailable",
+    });
+    for (const method of Object.values(methods)) expect(method).not.toHaveBeenCalled();
+    expect(signIn).not.toHaveBeenCalled();
+    expect(fetch).not.toHaveBeenCalled();
     expect(calls).toEqual([]);
   });
 });

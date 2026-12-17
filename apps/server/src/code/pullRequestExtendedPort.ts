@@ -1,5 +1,5 @@
 import type { CodeMergeStandingSource, CodeThreadId, WindowId } from "@octant/contracts";
-import type { GitlabCommentClaim } from "./gitlabMergeRequestActions";
+import type { GitlabCommentClaim, GitlabMergeClaim } from "./gitlabMergeRequestActions";
 
 export type PullRequestIncludeSection = "body" | "checks" | "threads" | "comments" | "diff";
 
@@ -160,11 +160,13 @@ export interface CodePullRequestExtendedPort {
       readonly auto?: boolean;
       readonly stack?: boolean;
       /**
-       * The stored choice the agent's call relied on instead of asking. The
+       * GitHub's stored choice the agent's call relied on instead of asking. The
        * host reads that choice again before anything reaches the forge.
        * Absent means the person approved this act.
        */
       readonly standing?: CodeMergeStandingSource;
+      /** GitLab's authority checks the approval or stored choice again on the host. */
+      readonly claim?: GitlabMergeClaim;
     },
     signal?: AbortSignal,
   ) => Promise<PullRequestExtendedOutcome>;

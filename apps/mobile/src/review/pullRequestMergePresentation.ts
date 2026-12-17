@@ -32,6 +32,9 @@ export function mergeOutcomeCopy(
   outcome: CodeProjectPullRequestMergeOutcome | OwnerUnlockNotGiven,
 ): string {
   if (outcome.status === "merged") return `Merged #${outcome.number}.`;
+  if (outcome.status === "queued") {
+    return `GitLab added !${outcome.number} to its merge train. It lands when the train reaches it.`;
+  }
   if (outcome.status === "owner-unlock-required" || outcome.status === "owner-unlock-not-given") {
     return ownerMergeUnlockCopy(outcome);
   }

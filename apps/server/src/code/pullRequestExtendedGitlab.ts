@@ -1,5 +1,5 @@
 /**
- * `octant_pull_request`'s review, comment and update on a GitLab Project.
+ * `octant_pull_request`'s review, comment, update and merge on a GitLab Project.
  *
  * They go to the Project's own GitLab authority, never to `gh`, so they work
  * on a host without it. The tool decided whether to ask exactly as it does on
@@ -8,9 +8,11 @@
  * agent here, in GitLab results only, so the description every agent reads
  * stays the same.
  */
-import type { CodeThreadId, ProjectId, WindowId } from "@octant/contracts";
+import type { CodeThreadId, EventActor, ProjectId, WindowId } from "@octant/contracts";
 import {
   gitlabRefusalOf,
+  type GitlabAgentMerge,
+  type GitlabAgentMergeOutcome,
   type GitlabAgentOutcome,
   type GitlabAgentRefusal,
   type GitlabAgentWrite,
@@ -25,12 +27,11 @@ import type {
 export interface PullRequestExtendedGitlab {
   /** Whether the Project's merge requests live on GitLab, read without waiting on glab. */
   readonly forge: (projectId: ProjectId) => Promise<"gitlab" | undefined>;
-  readonly actions: Pick<GitlabMergeRequestActions, "agentLocate" | "agentWrite">;
+  readonly actions: Pick<GitlabMergeRequestActions, "agentLocate" | "agentWrite" | "agentMerge">;
 }
 
-type Input<Name extends "review" | "respondThread" | "updateExtended"> = Parameters<
-  CodePullRequestExtendedPort[Name]
->[0];
+type Input<Name extends "review" | "respondThread" | "updateExtended" | "mergeExtended"> =
+  Parameters<CodePullRequestExtendedPort[Name]>[0];
 
 const QUICK_ACTION =
   "A line that starts with / would run a GitLab quick action. Octant does not send it: indent the line or put it in a code block. Nothing reached GitLab.";
@@ -331,4 +332,198 @@ export async function gitlabUpdate(
 /** A create answer never comes back from these writes; `done` was handled by the caller. */
 function narrow(outcome: GitlabAgentOutcome): GitlabAgentRefusal {
   return gitlabRefusalOf(outcome) ?? { status: "unavailable", reason: "unavailable" };
+}
+
+/**
+ * An agent's merge, auto-merge or stack merge. The tool asked the person
+ * unless a stored choice stood in, and says which; GitLab's authority reads
+ * Plan and that choice again. The GitLab rules an agent meets here (the
+ * project's methods, a merge train, Octant's rebase) are told in these
+ * answers only.
+ */
+export async function gitlabMerge(
+  gitlab: PullRequestExtendedGitlab,
+  input: Input<"mergeExtended">,
+  signal: AbortSignal,
+  actor: EventActor,
+): Promise<PullRequestExtendedOutcome> {
+  const claim = input.claim;
+  if (claim === undefined) {
+    return fail(
+      "pull-request-approval-required",
+      "A merge on GitLab needs the person's approval or a stored choice that allows it. Nothing reached GitLab.",
+    );
+  }
+  if (input.method === "fast-forward") {
+    return fail("invalid-pull-request-input", GITLAB_FAST_FORWARD);
+  }
+  const named = input.number === undefined ? {} : { number: input.number };
+  const request = { ...named, method: input.method, headSha: input.headSha, claim };
+  const merge: GitlabAgentMerge =
+    input.stack === true
+      ? { kind: "stack-up-to", ...request }
+      : { kind: input.auto === true ? "auto-merge" : "merge", ...request };
+  const outcome = await gitlab.actions.agentMerge(
+    input.windowId,
+    input.threadId,
+    merge,
+    signal,
+    actor,
+  );
+  return mergeAnswer(
+    outcome,
+    merge.kind === "stack-up-to",
+    input.number,
+    input.method,
+    input.headSha,
+  );
+}
+
+/** Told before anything is asked: GitLab's own fast-forward is a project setting. */
+export const GITLAB_FAST_FORWARD =
+  "GitLab has no fast-forward method of its own: a project set to fast-forward merges with rebase. Use merge, squash or rebase, as the project allows. Nothing reached GitLab.";
+
+function mergeAnswer(
+  outcome: GitlabAgentMergeOutcome,
+  stack: boolean,
+  number: number | undefined,
+  method: string,
+  headSha: string,
+): PullRequestExtendedOutcome {
+  const named = number === undefined ? "the merge request" : `!${number}`;
+  switch (outcome.status) {
+    case "merged":
+      if ("merged" in outcome) {
+        return {
+          result: { status: "merged", method, layers: outcome.merged, forge: "gitlab" },
+          isError: false,
+        };
+      }
+      return ok(outcome.number, { status: "merged", method, mergedAt: outcome.mergedAt });
+    case "queued":
+      return ok(outcome.number, {
+        status: "queued",
+        message: `GitLab added !${outcome.number} to its merge train; it lands when the train does.`,
+      });
+    case "auto-merge-enabled":
+      return ok(outcome.number, {
+        status: "auto-merge-enabled",
+        method,
+        headSha,
+        ...(outcome.queued
+          ? {
+              queued: true,
+              message: `GitLab added !${outcome.number} to its merge train; it lands when the train does.`,
+            }
+          : {}),
+      });
+    case "stopped":
+      return ok(outcome.stoppedAt, {
+        status: "stopped",
+        method,
+        merged: outcome.merged,
+        outcome: outcome.outcome,
+        message: stackStopped(outcome),
+      });
+    case "unavailable":
+      return fail(
+        "pull-request-unavailable",
+        outcome.reason === "unauthenticated"
+          ? "GitLab is signed out on this computer. Sign in with glab, then try again."
+          : `GitLab could not be reached, or did not answer. Read ${named} again before trying again.`,
+      );
+    case "refused":
+      return mergeRefusal(outcome, stack, number, named);
+    default:
+      return fail(
+        "pull-request-unavailable",
+        `GitLab could not be reached, or did not answer. Read ${named} again before trying again.`,
+      );
+  }
+}
+
+function stackStopped(
+  outcome: Extract<GitlabAgentMergeOutcome, { readonly status: "stopped" }>,
+): string {
+  const at = `!${outcome.stoppedAt}`;
+  if (outcome.outcome.status === "not-landed") {
+    return `GitLab accepted ${at} but has not landed it yet, as with a merge train. Merge the rest of the stack once it has.`;
+  }
+  if (outcome.outcome.status === "refused" && outcome.outcome.reason === "stale") {
+    return `The head of ${at} moved, or Octant rebased it. Read the stack again, then merge it again.`;
+  }
+  return `The stack stopped at ${at}; nothing above it was merged.`;
+}
+
+function mergeRefusal(
+  outcome: Extract<GitlabAgentMergeOutcome, { readonly status: "refused" }>,
+  stack: boolean,
+  number: number | undefined,
+  named: string,
+): PullRequestExtendedOutcome {
+  const reference = number === undefined ? {} : { forge: "gitlab", reference: `!${number}` };
+  switch (outcome.reason) {
+    case "plan":
+      return fail("plan-mode-read-only", "Plan changes nothing on GitLab.");
+    case "server-project":
+      return fail("pull-request-unavailable", SERVER_PROJECT);
+    case "not-authorized":
+      return fail(
+        "pull-request-repository-unavailable",
+        "This Project has no GitLab project Octant could resolve. Nothing reached GitLab.",
+      );
+    case "number-required":
+      return fail(
+        "pull-request-not-found",
+        "This thread's branch has no single open merge request. Name the merge request's number.",
+      );
+    case "merge-not-allowed":
+      return fail(
+        "pull-request-merge-not-allowed",
+        "No stored choice allows this merge any longer, so it needs the person's approval. Nothing reached GitLab.",
+      );
+    case "stale":
+      if (
+        "rebased" in outcome &&
+        outcome.rebased === true &&
+        outcome.currentHeadSha !== undefined
+      ) {
+        return {
+          result: {
+            error: "pull-request-merge-stale",
+            message: `Octant rebased ${named}. Merge again with head ${outcome.currentHeadSha}.`,
+            currentHeadSha: outcome.currentHeadSha,
+            ...reference,
+          },
+          isError: true,
+        };
+      }
+      return fail(
+        stack ? "pull-request-stack-merge-stale" : "pull-request-merge-stale",
+        `The head of ${named}, or a layer below it, moved, or its target branch changed. Read it again before merging.`,
+      );
+    case "not-mergeable":
+      return fail(
+        "pull-request-merge-not-mergeable",
+        `GitLab will not merge ${named} that way now: the project may not allow that method, or it is a draft, has conflicts or needs a rebase Octant may not run. Read it again.`,
+      );
+    case "checks-not-passing":
+    case "checks-unknown":
+      return fail(
+        `pull-request-merge-${outcome.reason}`,
+        `The required jobs of the pipeline for ${named}'s current head have not all passed. Merge once they have, or turn on auto-merge.`,
+      );
+    case "not-open":
+      return fail("pull-request-merge-not-open", `${named} is not open.`);
+    default:
+      return stack
+        ? fail(
+            `pull-request-stack-merge-${outcome.reason}`,
+            "Octant could not read the stack as one chain of open merge requests, so nothing was merged. Read the merge requests again.",
+          )
+        : fail(
+            `pull-request-merge-${outcome.reason}`,
+            `GitLab did not merge ${named}; your role on the project may not allow it. Read it again to see where it stands.`,
+          );
+  }
 }

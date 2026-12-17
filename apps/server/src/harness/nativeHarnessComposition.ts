@@ -23,8 +23,11 @@ import { decideHarnessProviderSearch, type ProviderOwnSearchOrigin } from "@octa
 import { hasKnownContextWindow } from "@octant/domain/context-policy";
 import {
   type ForgeShellChange,
+  forgeShellChanges,
+  type ForgeShellChangeAllowedBy,
   type ForgeShellHardLine,
 } from "@octant/domain/forge-shell-change-policy";
+import { attributeProjectPush, type ThreadProjectForge } from "../shield/runtimeForgeChanges";
 import { admitNativeHarnessForgeCommand } from "./nativeHarnessForgeCommand";
 import { admitNativeHarnessTool } from "./nativeHarnessToolAdmission";
 import { shieldCallFromHarness } from "@octant/domain/shield-judge-policy";
@@ -161,6 +164,7 @@ export interface NativeHarnessCompositionOptions {
    * answering `unavailable` withholds the output, as an unmarked result is.
    */
   readonly forgeChanges?: {
+    readonly projectForge?: ThreadProjectForge;
     /**
      * The thread's own delivery branch, the branches other threads of its
      * repository work on, and whether its Project lets agents merge (absent
@@ -170,12 +174,16 @@ export interface NativeHarnessCompositionOptions {
       readonly ownBranch?: string | undefined;
       readonly otherThreadBranches: ReadonlyArray<string>;
       readonly agentsMayMerge?: boolean | undefined;
+      /** Whether it is a Code thread, whose Project has the Agents may merge switch. */
+      readonly codeThread?: boolean | undefined;
     };
     readonly record: (input: {
       readonly threadId: string;
       readonly changes: ReadonlyArray<ForgeShellChange>;
       readonly outcome: "refused" | "ran";
       readonly hardLine?: ForgeShellHardLine | undefined;
+      /** Who let a change that ran through: absent on a refusal. */
+      readonly allowedBy?: ForgeShellChangeAllowedBy | undefined;
       readonly command: string;
       readonly exitCode?: number | undefined;
     }) => "recorded" | "no-change" | "unavailable";
@@ -1031,7 +1039,13 @@ export function createNativeHarnessComposition(
     const withheld = { status: "unavailable", output: "", truncated: false } as const;
     return {
       run: async (input) => {
+        const changes = await attributeProjectPush(
+          forgeShellChanges(input.command),
+          threadId,
+          forge?.projectForge,
+        );
         const admission = admitNativeHarnessForgeCommand({
+          changes,
           threadId,
           command: input.command,
           fullAccess: atFullAccess(),
@@ -1255,8 +1269,14 @@ export function createNativeHarnessComposition(
           : { message: admission.outcome.result.message }),
       };
     const callId = String(admission.request.actionId);
+    const changes = await attributeProjectPush(
+      forgeShellChanges(command),
+      threadId,
+      options.forgeChanges?.projectForge,
+    );
     const admitForge = () =>
       admitNativeHarnessForgeCommand({
+        changes,
         threadId,
         command,
         fullAccess: readPosture() === "full-access",
@@ -1527,8 +1547,14 @@ export function createNativeHarnessComposition(
         };
       }
       const callId = String(admission.request.actionId);
+      const changes = await attributeProjectPush(
+        forgeShellChanges(command),
+        child.parentThreadId,
+        options.forgeChanges?.projectForge,
+      );
       const admitForge = () =>
         admitNativeHarnessForgeCommand({
+          changes,
           threadId: child.parentThreadId,
           command,
           fullAccess: authority.executionPolicy === "full-access",

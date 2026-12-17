@@ -4,10 +4,17 @@ import { createServer, type Server } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { Schema } from "effect";
 import {
+  AggregateId,
+  AggregateVersion,
+  CorrelationId,
   decodeWindowId,
+  EventId,
+  EventName,
   SHIELD_FORGE_CHANGES_AGGREGATE,
   SHIELD_TAGS_AGGREGATE,
+  UtcTimestamp,
 } from "@octant/contracts";
 import { forgeShellChanges } from "@octant/domain/forge-shell-change-policy";
 import {
@@ -23,6 +30,13 @@ import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
 import { WindowAuthorityStore } from "../windowAuthorityStore";
 import { createShieldServerRouteHandler } from "./shieldServerRoutes";
 import { personSshAgentSocket, readRunbookFile, ShieldServerStore } from "./shieldServerStore";
+
+const decodeAggregateId = Schema.decodeUnknownSync(AggregateId);
+const decodeAggregateVersion = Schema.decodeUnknownSync(AggregateVersion);
+const decodeCorrelationId = Schema.decodeUnknownSync(CorrelationId);
+const decodeEventId = Schema.decodeUnknownSync(EventId);
+const decodeEventName = Schema.decodeUnknownSync(EventName);
+const decodeTimestamp = Schema.decodeUnknownSync(UtcTimestamp);
 
 const directories: string[] = [];
 const listeners: Server[] = [];
@@ -245,8 +259,177 @@ describe("Shield server registry", () => {
         hardLine: "force-push-not-asked",
         command: "git push --force origin feature/x # [redacted]",
         recordedAt: "2026-10-31T12:00:00.000Z",
+        forge: "github",
       },
       expect.objectContaining({ via: "provider-runtime", changes: ["merge"] }),
+    ]);
+  });
+
+  it("a shell merge is journaled with who allowed it", () => {
+    const journal = openJournal(scratch());
+    const store = storeOn(journal);
+    const record = (input: Omit<Parameters<typeof store.recordForgeChange>[0], "threadId">) =>
+      store.recordForgeChange({ threadId, ...input });
+    expect(
+      record({
+        via: "octant-harness",
+        changes: forgeShellChanges("glab mr merge 12"),
+        outcome: "ran",
+        allowedBy: "agents-may-merge",
+        command: "glab mr merge 12",
+        exitCode: 0,
+      }),
+    ).toBe("recorded");
+    expect(
+      record({
+        via: "provider-runtime",
+        changes: forgeShellChanges("gh pr merge 3 --auto"),
+        outcome: "seen-after-start",
+        allowedBy: "runtime-ask",
+        toolCallId: "call-7",
+        command: "gh pr merge 3 --auto",
+      }),
+    ).toBe("recorded");
+    // A refused command, or one past a line, names no one, whatever the caller said.
+    expect(
+      record({
+        via: "octant-harness",
+        changes: forgeShellChanges("glab mr merge 12"),
+        outcome: "refused",
+        hardLine: "merge-not-asked",
+        allowedBy: "agents-may-merge",
+        command: "glab mr merge 12",
+      }),
+    ).toBe("recorded");
+    // A runtime ask with no call to find its answer by names no one either.
+    expect(
+      record({
+        via: "provider-runtime",
+        changes: forgeShellChanges("git push --force-with-lease origin feature/x"),
+        outcome: "seen-after-start",
+        allowedBy: "runtime-ask",
+        command: "git push --force-with-lease origin feature/x",
+      }),
+    ).toBe("recorded");
+    // A record with no merge, auto-merge or force-push keeps the first version.
+    expect(
+      record({
+        via: "octant-harness",
+        changes: forgeShellChanges("glab mr note 12 -m 'Looks good'"),
+        outcome: "ran",
+        allowedBy: "full-access",
+        command: "glab mr note 12 -m 'Looks good'",
+        exitCode: 0,
+      }),
+    ).toBe("recorded");
+    const envelopes = journal.replayAggregateType({
+      aggregateType: SHIELD_FORGE_CHANGES_AGGREGATE,
+      afterSequence: 0,
+      limit: 10,
+    });
+    expect(envelopes.map((envelope) => [envelope.eventName, envelope.payload])).toEqual([
+      [
+        "shield-forge-changes.observed@2",
+        {
+          threadId,
+          via: "octant-harness",
+          changes: ["merge", "auto-merge"],
+          unreadable: false,
+          outcome: "ran",
+          command: "glab mr merge 12",
+          exitCode: 0,
+          recordedAt: "2026-10-31T12:00:00.000Z",
+          forge: "gitlab",
+          allowedBy: "agents-may-merge",
+        },
+      ],
+      [
+        "shield-forge-changes.observed@2",
+        expect.objectContaining({
+          changes: ["auto-merge"],
+          forge: "github",
+          allowedBy: "runtime-ask",
+          toolCallId: "call-7",
+        }),
+      ],
+      [
+        "shield-forge-changes.observed@2",
+        expect.not.objectContaining({ allowedBy: expect.anything() }),
+      ],
+      [
+        "shield-forge-changes.observed@2",
+        expect.not.objectContaining({ allowedBy: expect.anything() }),
+      ],
+      [
+        "shield-forge-changes.observed@1",
+        {
+          threadId,
+          via: "octant-harness",
+          changes: ["pull-request"],
+          unreadable: false,
+          outcome: "ran",
+          command: "glab mr note 12 -m 'Looks good'",
+          exitCode: 0,
+          recordedAt: "2026-10-31T12:00:00.000Z",
+        },
+      ],
+    ]);
+  });
+
+  it("forge-change records written before this change replay unchanged", () => {
+    const directory = scratch();
+    const journal = openJournal(directory);
+    const before = {
+      threadId,
+      via: "provider-runtime",
+      changes: ["merge"],
+      unreadable: false,
+      outcome: "seen-after-start",
+      hardLine: "merge-not-asked",
+      command: "gh pr merge 3",
+      recordedAt: "2026-10-30T12:00:00.000Z",
+    };
+    journal.append({
+      aggregate: {
+        aggregateType: SHIELD_FORGE_CHANGES_AGGREGATE,
+        aggregateId: decodeAggregateId(threadId),
+      },
+      expectedVersion: decodeAggregateVersion(0),
+      events: [
+        {
+          eventId: decodeEventId(randomUUID()),
+          eventName: decodeEventName("shield-forge-changes.observed@1"),
+          eventVersion: 1,
+          correlationId: decodeCorrelationId(randomUUID()),
+          actor: { kind: "system", actorId: OCTANT_LOCAL_ACTOR_ID },
+          occurredAt: decodeTimestamp("2026-10-30T12:00:00.000Z"),
+          payload: before,
+        },
+      ],
+    });
+    const reopened = storeOn(openJournal(directory));
+    expect(
+      reopened.recordForgeChange({
+        threadId,
+        via: "provider-runtime",
+        changes: forgeShellChanges("gh pr merge 3"),
+        outcome: "seen-after-start",
+        allowedBy: "runtime-ask",
+        toolCallId: "call-1",
+        command: "gh pr merge 3",
+      }),
+    ).toBe("recorded");
+    const envelopes = openJournal(directory).replayAggregateType({
+      aggregateType: SHIELD_FORGE_CHANGES_AGGREGATE,
+      afterSequence: 0,
+      limit: 10,
+    });
+    expect(envelopes.map((envelope) => [envelope.eventName, envelope.payload])).toEqual([
+      ["shield-forge-changes.observed@1", before],
+      [
+        "shield-forge-changes.observed@2",
+        expect.objectContaining({ forge: "github", allowedBy: "runtime-ask" }),
+      ],
     ]);
   });
 

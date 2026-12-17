@@ -90,6 +90,7 @@ import {
   decodeCodeProjectPullRequestSwitchOutcome,
   decodeCodeProjectPullRequestSwitchTarget,
   decodeCodeProjectPullRequestSwitchesView,
+  CodeProjectPullRequestForgeTarget,
   decodeCodeThreadComposerActivity,
   decodeCodeCommand,
   decodeCodeEvidenceReference,
@@ -240,6 +241,7 @@ import {
   decodeCodeDebugStartResult,
 } from "@octant/contracts/code-debug";
 import { Schema } from "effect";
+import type { GitlabSwitchTarget } from "./code/codeProjectPullRequestSwitchService";
 import type { CodeDebugService } from "./code/codeDebugService";
 import type { CodeLanguageService } from "./code/codeLanguageService";
 import type { CodeService, CodeServiceExecutionContext } from "./code/codeService";
@@ -527,7 +529,7 @@ export interface CodeRouteService {
   /** A pull request's Merge when ready and Auto-fix switches. */
   readonly queryProjectPullRequestSwitches?: (
     authenticatedWindowId: WindowId,
-    target: CodeProjectPullRequestSwitchTarget,
+    target: CodeProjectPullRequestSwitchTarget | GitlabSwitchTarget,
     device?: PullRequestPairedSession,
   ) => Promise<CodeProjectPullRequestSwitchesView>;
   readonly setProjectPullRequestMergeWhenReady?: (
@@ -2716,9 +2718,14 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           }
           const value = parseJson(await readBoundedBytes(request, jsonLimit));
           refuseRendererAuthoredIdentity(value);
-          let target: CodeProjectPullRequestSwitchTarget;
+          let target: CodeProjectPullRequestSwitchTarget | GitlabSwitchTarget;
           try {
-            target = decodeCodeProjectPullRequestSwitchTarget(value);
+            // A GitLab merge request names its forge and whole path; without
+            // a forge the query is held to GitHub's owner and name as before.
+            target =
+              isRecord(value) && value.forge !== undefined
+                ? decodeGitlabSwitchTarget(value)
+                : decodeCodeProjectPullRequestSwitchTarget(value);
           } catch {
             throw new CodeRouteRejected("Code project pull-request switch query is invalid.", 400);
           }
@@ -4526,6 +4533,17 @@ function corsHeaders(origin: string | null): Headers {
 
 function publicMessage(error: unknown, fallback: string): string {
   return error instanceof CodeRouteRejected ? error.message : fallback;
+}
+
+const decodeForgeTarget = Schema.decodeUnknownSync(CodeProjectPullRequestForgeTarget, {
+  onExcessProperty: "error",
+});
+
+/** A switches query that names GitLab, checked as the GitLab merge commands are. */
+function decodeGitlabSwitchTarget(value: unknown): GitlabSwitchTarget {
+  const target = decodeForgeTarget(value);
+  if (target.forge !== "gitlab") throw new Error("Not a GitLab switch target.");
+  return { ...target, forge: target.forge };
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

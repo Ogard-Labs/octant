@@ -33,6 +33,7 @@ import {
   decodeForgeKind,
   decodeForgeRepositoryPath,
 } from "@octant/contracts/forge-identity";
+import type { RequiredChecksState } from "@octant/domain/code-pull-request-action-policy";
 import { asciiLowerCase, normalizeForgeHost } from "@octant/domain/forge-remote-identity";
 import type {
   ForgeCapability,
@@ -41,6 +42,8 @@ import type {
   ForgeHost,
   ForgeHostPort,
   ForgeListResult,
+  ForgeMergeMethod,
+  ForgeMergeQueueState,
   ForgeReadSection,
   ForgeRepositoryCoordinates,
   ForgeUnavailable,
@@ -151,6 +154,70 @@ export type ForgeLocateAnswer =
   | { readonly status: "unavailable" };
 
 /**
+ * How a change request may be merged now: the methods the forge allows for
+ * it, whether the forge must rebase its branch first, whether its project
+ * merges through a train, and whether a train holds it already.
+ */
+export type ForgeMergeOptionsAnswer =
+  | {
+      readonly status: "read";
+      readonly state: "open" | "closed" | "merged";
+      readonly headSha: string;
+      readonly baseBranch: string;
+      readonly methods: ReadonlyArray<ForgeMergeMethod>;
+      readonly rebaseNeeded: boolean;
+      readonly train: boolean;
+      readonly queued: boolean;
+    }
+  | { readonly status: "unavailable" };
+
+/** Why a forge did not merge, or turn auto-merge on or off, as the writer reads it. */
+export type ForgeMergeRefusal =
+  /** The forge would not merge it now: a draft, a conflict, a method it refuses. */
+  | "not-mergeable"
+  | "not-open"
+  /** The forge took the request but did not do it. */
+  | "failed"
+  /** The forge does not let this person merge, rebase or cancel it. */
+  | "not-allowed";
+
+/**
+ * A merge's answer. `stale` names the head the forge has now; `rebased` says
+ * this call rebased the branch to get it, which nobody has reviewed, so
+ * nothing was merged.
+ */
+export type ForgeMergeAnswer =
+  | { readonly status: "merged"; readonly mergeCommit?: string }
+  | { readonly status: "queued"; readonly queue: ForgeMergeQueueState }
+  | { readonly status: "stale"; readonly currentHeadSha: string; readonly rebased: boolean }
+  | { readonly status: "refused"; readonly reason: ForgeMergeRefusal }
+  | { readonly status: "unavailable"; readonly reason: "unauthenticated" | "unavailable" };
+
+/** Turning a forge's auto-merge on or off. `merged`: the forge merged at once. */
+export type ForgeAutoMergeAnswer =
+  | { readonly status: "enabled" | "disabled" | "merged" }
+  | { readonly status: "queued"; readonly queue: ForgeMergeQueueState }
+  | { readonly status: "stale"; readonly currentHeadSha: string }
+  | { readonly status: "refused"; readonly reason: ForgeMergeRefusal }
+  | { readonly status: "unavailable"; readonly reason: "unauthenticated" | "unavailable" };
+
+/** A change request as it is now, for the "turned off by the forge" check. */
+export type ForgeObserveAnswer =
+  | {
+      readonly status: "observed";
+      readonly state: "open" | "closed" | "merged";
+      readonly headSha?: string;
+      readonly autoMerge: boolean;
+      readonly queued: boolean;
+    }
+  | { readonly status: "unavailable" };
+
+/** What the forge lets the signed-in person do on one change request. */
+export type ForgeViewerPermissionsAnswer =
+  | { readonly status: "read"; readonly merge: boolean; readonly approve: boolean }
+  | { readonly status: "unavailable" };
+
+/**
  * Writes to a plugin forge's change requests. Server-private, and handed only
  * to the module that holds the Project's own authority for that forge: the
  * shared `actions` reach the reviewer, hub shared pull requests and the
@@ -227,6 +294,43 @@ export interface ForgeRouterWrites {
     request: { readonly host: string; readonly path: string; readonly headBranch: string },
     signal: AbortSignal,
   ): Promise<ForgeLocateAnswer>;
+  /** How the change request may be merged. Gated on `merge`, as the merge it serves. */
+  mergeOptions(target: ForgeWriteTarget, signal: AbortSignal): Promise<ForgeMergeOptionsAnswer>;
+  /**
+   * The change request's required checks at `headSha`, folded as GitHub's
+   * are. A read that names another head is `unknown`. Gated on `merge`.
+   */
+  requiredChecks(
+    request: ForgeWriteTarget & { readonly headSha: string },
+    signal: AbortSignal,
+  ): Promise<RequiredChecksState>;
+  observe(target: ForgeWriteTarget, signal: AbortSignal): Promise<ForgeObserveAnswer>;
+  viewerPermissions(
+    target: ForgeWriteTarget,
+    signal: AbortSignal,
+  ): Promise<ForgeViewerPermissionsAnswer>;
+  /**
+   * One merge at `headSha`. The call's reach is fixed from the router's own
+   * read first: it may ask the forge to join a merge train only where the
+   * project has one, and rebase only where the forge says it must.
+   */
+  merge(
+    request: ForgeWriteTarget & { readonly method: ForgeMergeMethod; readonly headSha: string },
+    signal: AbortSignal,
+  ): Promise<ForgeMergeAnswer>;
+  setAutoMerge(
+    request: ForgeWriteTarget &
+      (
+        | { readonly enabled: true; readonly method: ForgeMergeMethod; readonly headSha: string }
+        | { readonly enabled: false }
+      ),
+    signal: AbortSignal,
+  ): Promise<ForgeAutoMergeAnswer>;
+  /** Points a stack layer at `baseBranch`, the branch the layer below merged into. */
+  retarget(
+    request: ForgeWriteTarget & { readonly baseBranch: string },
+    signal: AbortSignal,
+  ): Promise<ForgePullRequestActionResult>;
 }
 
 export interface ForgeRouter {
@@ -407,7 +511,12 @@ export function createForgeRouter(options: {
     route: Extract<Route, { kind: "plugin" }>,
     path: string,
     signal: AbortSignal,
-    run: (port: ForgeHostPort, signal: AbortSignal, site: ForgeSite) => Promise<R>,
+    run: (
+      port: ForgeHostPort,
+      signal: AbortSignal,
+      site: ForgeSite,
+      sentWrites: (endpoint: string) => number,
+    ) => Promise<R>,
     write?: ForgeWriteReach,
   ): Promise<R | ForgeUnavailable> {
     const deadline = new AbortController();
@@ -441,7 +550,7 @@ export function createForgeRouter(options: {
         signIn === undefined
           ? { origin: new URL(`https://${String(route.host)}`).origin, prefix: "" }
           : { origin: signIn.credential.origin, prefix: signIn.credential.prefix };
-      return await run(created.port, callSignal, site);
+      return await run(created.port, callSignal, site, created.sentWrites);
     };
     try {
       return await Promise.race([
@@ -784,6 +893,32 @@ export function createForgeRouter(options: {
     changeRequest: { number: target.number },
   });
 
+  /**
+   * A change request's merge options, read through `readChangeRequest` with
+   * no sections. Every caller checks `merge` first; the merge itself reads
+   * this to fix its reach, so its own capability check stands alone.
+   */
+  const readMergeOptions = async (
+    route: Extract<Route, { kind: "plugin" }>,
+    repository: ForgeRepositoryCoordinates,
+    target: ForgeWriteTarget,
+    signal: AbortSignal,
+  ): Promise<ForgeMergeOptionsAnswer> => {
+    const read = await callAdapter(route, repository.path, signal, async (port, callSignal, site) =>
+      mergeOptionsFrom(
+        await route.entry.adapter.readChangeRequest(
+          { ...changeRequestOf(repository, target), sections: [], maxDiffBytes: 0 },
+          port,
+          callSignal,
+        ),
+        site,
+        repository.path,
+        target.number,
+      ),
+    );
+    return read.status === "read" ? read : UNAVAILABLE;
+  };
+
   /** The repository's open change requests whose head is `headBranch` in the repository itself. */
   const locateByHead: ForgeRouterWrites["locateByHead"] = (request, signal) =>
     pluginCall(
@@ -1061,6 +1196,179 @@ export function createForgeRouter(options: {
       return created.status === "done" ? { status: "unobserved" } : created;
     },
     locateByHead,
+    mergeOptions: (target, signal) =>
+      pluginCall(
+        target.host,
+        target.path,
+        ["merge"],
+        UNAVAILABLE as ForgeMergeOptionsAnswer,
+        (route, repository) => readMergeOptions(route, repository, target, signal),
+        signal,
+      ),
+    requiredChecks: (request, signal) =>
+      pluginCall(
+        request.host,
+        request.path,
+        ["merge"],
+        "unknown" as RequiredChecksState,
+        async (route, repository) => {
+          const read = await callAdapter(route, repository.path, signal, (port, callSignal) =>
+            route.entry.adapter.readChangeRequest(
+              { ...changeRequestOf(repository, request), sections: ["checks"], maxDiffBytes: 0 },
+              port,
+              callSignal,
+            ),
+          );
+          return requiredChecksFrom(read, request.number, request.headSha);
+        },
+        signal,
+      ),
+    observe: (target, signal) =>
+      pluginCall(
+        target.host,
+        target.path,
+        ["watch"],
+        UNAVAILABLE as ForgeObserveAnswer,
+        async (route, repository) => {
+          const observe = route.entry.adapter.observe;
+          if (observe === undefined) return UNAVAILABLE;
+          const observed = await callAdapter(
+            route,
+            repository.path,
+            signal,
+            async (port, callSignal, site) =>
+              observationFrom(
+                await observe(changeRequestOf(repository, target), port, callSignal),
+                site,
+                repository.path,
+                target.number,
+              ),
+          );
+          return observed.status === "observed" ? observed : UNAVAILABLE;
+        },
+        signal,
+      ),
+    viewerPermissions: (target, signal) =>
+      pluginCall(
+        target.host,
+        target.path,
+        ["viewer-permissions"],
+        UNAVAILABLE as ForgeViewerPermissionsAnswer,
+        async (route, repository) => {
+          const read = route.entry.adapter.viewerPermissions;
+          if (read === undefined) return UNAVAILABLE;
+          const answer: unknown = await callAdapter(
+            route,
+            repository.path,
+            signal,
+            (port, callSignal) => read(changeRequestOf(repository, target), port, callSignal),
+          );
+          if (!isRecord(answer) || answer.status !== "read" || !isRecord(answer.permissions)) {
+            return UNAVAILABLE;
+          }
+          const { merge, approve } = answer.permissions;
+          return typeof merge === "boolean" && typeof approve === "boolean"
+            ? { status: "read", merge, approve }
+            : UNAVAILABLE;
+        },
+        signal,
+      ),
+    merge: (request, signal) =>
+      pluginCall(
+        request.host,
+        request.path,
+        ["merge"],
+        ACTION_UNAVAILABLE as ForgeMergeAnswer,
+        async (route, repository) => {
+          const merge = route.entry.adapter.merge;
+          if (merge === undefined) return ACTION_UNAVAILABLE;
+          // The reach comes from this read, not from the adapter: the call
+          // may ask to join a train only where the project has one, and
+          // rebase only where the forge says it must and no train does it.
+          const options = await readMergeOptions(route, repository, request, signal);
+          if (options.status !== "read") return ACTION_UNAVAILABLE;
+          let rebased = false;
+          const answer = await callAdapter(
+            route,
+            repository.path,
+            signal,
+            async (port, callSignal, _site, sentWrites) => {
+              const merged = await merge(
+                {
+                  ...changeRequestOf(repository, request),
+                  method: request.method,
+                  expectedHeadSha: request.headSha,
+                },
+                port,
+                callSignal,
+              );
+              rebased = sentWrites("rebase") > 0;
+              return merged;
+            },
+            {
+              action: "merge",
+              number: request.number,
+              headSha: request.headSha,
+              squash: request.method === "squash",
+              autoMerge: options.train,
+              rebase: options.rebaseNeeded && !options.train,
+            },
+          );
+          return mergeAnswerFrom(answer, rebased);
+        },
+        signal,
+      ),
+    setAutoMerge: (request, signal) =>
+      pluginCall(
+        request.host,
+        request.path,
+        ["merge.auto"],
+        ACTION_UNAVAILABLE as ForgeAutoMergeAnswer,
+        async (route, repository) => {
+          const setAutoMerge = route.entry.adapter.setAutoMerge;
+          if (setAutoMerge === undefined) return ACTION_UNAVAILABLE;
+          const answer = await callAdapter(
+            route,
+            repository.path,
+            signal,
+            (port, callSignal) =>
+              setAutoMerge(
+                {
+                  ...changeRequestOf(repository, request),
+                  enabled: request.enabled,
+                  // Turning it off names no head or method; the seam's
+                  // request still carries both, and the adapter reads neither.
+                  method: request.enabled ? request.method : "merge",
+                  expectedHeadSha: request.enabled ? request.headSha : "",
+                },
+                port,
+                callSignal,
+              ),
+            request.enabled
+              ? {
+                  action: "auto-merge",
+                  number: request.number,
+                  headSha: request.headSha,
+                  squash: request.method === "squash",
+                }
+              : { action: "auto-merge-off", number: request.number },
+          );
+          return autoMergeAnswerFrom(answer, request.enabled);
+        },
+        signal,
+      ),
+    retarget: (request, signal) =>
+      write(
+        request,
+        ["change-request.retarget"],
+        (adapter) => adapter.updateChangeRequest,
+        (repository) => ({
+          ...changeRequestOf(repository, request),
+          change: { kind: "retarget" as const, baseBranch: request.baseBranch },
+        }),
+        { action: "retarget", number: request.number, base: request.baseBranch },
+        signal,
+      ),
   };
 
   return {
@@ -1218,6 +1526,186 @@ function actionResultFrom(result: unknown, notFound: ActionRefusal): ForgePullRe
     default:
       return ACTION_UNAVAILABLE;
   }
+}
+
+/**
+ * A merge answer as the GitLab module reads it. The host does not trust the
+ * adapter's shape: anything it does not know is unavailable, and a forge
+ * that refuses this person is `not-allowed`, so the caller can say so.
+ */
+function mergeAnswerFrom(result: unknown, rebased: boolean): ForgeMergeAnswer {
+  if (!isRecord(result)) return ACTION_UNAVAILABLE;
+  switch (result.status) {
+    case "merged":
+      return text(result.mergeCommit)
+        ? { status: "merged", mergeCommit: result.mergeCommit }
+        : { status: "merged" };
+    case "queued": {
+      const queue = queueFrom(result.queue);
+      return queue === undefined ? ACTION_UNAVAILABLE : { status: "queued", queue };
+    }
+    case "stale":
+      return text(result.currentHeadSha)
+        ? { status: "stale", currentHeadSha: result.currentHeadSha, rebased }
+        : ACTION_UNAVAILABLE;
+    default:
+      return mergeRefusalFrom(result);
+  }
+}
+
+function autoMergeAnswerFrom(result: unknown, enabled: boolean): ForgeAutoMergeAnswer {
+  if (!isRecord(result)) return ACTION_UNAVAILABLE;
+  switch (result.status) {
+    case "enabled":
+      return enabled ? { status: "enabled" } : ACTION_UNAVAILABLE;
+    case "disabled":
+      return enabled ? ACTION_UNAVAILABLE : { status: "disabled" };
+    // The forge merged at once rather than waiting.
+    case "done":
+      return enabled ? { status: "merged" } : ACTION_UNAVAILABLE;
+    case "queued": {
+      const queue = enabled ? queueFrom(result.queue) : undefined;
+      return queue === undefined ? ACTION_UNAVAILABLE : { status: "queued", queue };
+    }
+    case "stale":
+      return text(result.currentHeadSha)
+        ? { status: "stale", currentHeadSha: result.currentHeadSha }
+        : ACTION_UNAVAILABLE;
+    default:
+      return mergeRefusalFrom(result);
+  }
+}
+
+function mergeRefusalFrom(
+  result: Readonly<Record<string, unknown>>,
+):
+  | { readonly status: "refused"; readonly reason: ForgeMergeRefusal }
+  | { readonly status: "unavailable"; readonly reason: "unauthenticated" | "unavailable" } {
+  if (result.status === "refused") {
+    switch (result.reason) {
+      case "invalid":
+        return { status: "refused", reason: "not-mergeable" };
+      case "not-open":
+      case "merged":
+        return { status: "refused", reason: "not-open" };
+      case "failed":
+        return { status: "refused", reason: "failed" };
+      case "not-allowed":
+        return { status: "refused", reason: "not-allowed" };
+      default:
+        return ACTION_UNAVAILABLE;
+    }
+  }
+  if (result.status === "unavailable") {
+    return result.reason === "signed-out"
+      ? { status: "unavailable", reason: "unauthenticated" }
+      : result.reason === "forbidden"
+        ? { status: "refused", reason: "not-allowed" }
+        : ACTION_UNAVAILABLE;
+  }
+  return ACTION_UNAVAILABLE;
+}
+
+function queueFrom(value: unknown): ForgeMergeQueueState | undefined {
+  if (!isRecord(value)) return undefined;
+  const kind = oneOf(value.kind, ["merge-queue", "merge-train"] as const);
+  if (kind === undefined) return undefined;
+  const position = value.position;
+  return typeof position === "number" && Number.isSafeInteger(position) && position > 0
+    ? { kind, position }
+    : { kind };
+}
+
+/** The read that fixes a merge's reach, or unavailable when any part is missing. */
+function mergeOptionsFrom(
+  result: ForgeChangeRequestResult | ForgeUnavailable,
+  site: ForgeSite,
+  path: string,
+  number: number,
+): ForgeMergeOptionsAnswer {
+  const answer: unknown = result;
+  if (!isRecord(answer) || answer.status !== "read") return UNAVAILABLE;
+  const row = activeRowFrom(answer.changeRequest, site, path);
+  const methods = Array.isArray(answer.mergeMethods)
+    ? (answer.mergeMethods as ReadonlyArray<unknown>).flatMap((method) => {
+        const known = oneOf(method, ["merge", "squash", "rebase"] as const);
+        return known === undefined ? [] : [known];
+      })
+    : [];
+  if (
+    row === undefined ||
+    row.number !== number ||
+    row.headSha === undefined ||
+    methods.length === 0 ||
+    typeof answer.rebaseNeeded !== "boolean" ||
+    typeof answer.train !== "boolean"
+  ) {
+    return UNAVAILABLE;
+  }
+  const changeRequest = isRecord(answer.changeRequest) ? answer.changeRequest : {};
+  return {
+    status: "read",
+    state: row.state,
+    headSha: row.headSha,
+    baseBranch: row.baseBranch,
+    methods: [...new Set(methods)],
+    // A missing source project is not evidence that the branch belongs to us.
+    rebaseNeeded: answer.rebaseNeeded && changeRequest.crossRepository === false,
+    train: answer.train,
+    queued: queueFrom(changeRequest.queue) !== undefined,
+  };
+}
+
+/**
+ * Required checks folded as GitHub's are: none read is `unknown`, an empty
+ * list `none`, then failing over pending over passing. A check the host
+ * cannot read, or a read of another head, is `unknown`, never passing.
+ */
+function requiredChecksFrom(result: unknown, number: number, headSha: string): RequiredChecksState {
+  if (!isRecord(result) || result.status !== "read" || !isRecord(result.changeRequest)) {
+    return "unknown";
+  }
+  if (result.changeRequest.number !== number || result.changeRequest.headSha !== headSha) {
+    return "unknown";
+  }
+  if (!Array.isArray(result.checks)) return "unknown";
+  let state: RequiredChecksState = result.checks.length === 0 ? "none" : "passing";
+  for (const check of result.checks as ReadonlyArray<unknown>) {
+    const checkState = isRecord(check) ? oneOf(check.state, CHECK_STATES) : undefined;
+    if (!isRecord(check) || checkState === undefined || typeof check.required !== "boolean") {
+      return "unknown";
+    }
+    if (!check.required) continue;
+    if (checkState === "failed" || checkState === "cancelled") state = "failing";
+    else if (
+      (checkState === "pending" || checkState === "awaiting-approval") &&
+      state !== "failing"
+    ) {
+      state = "pending";
+    }
+  }
+  return state;
+}
+
+function observationFrom(
+  result: unknown,
+  site: ForgeSite,
+  path: string,
+  number: number,
+): ForgeObserveAnswer {
+  if (!isRecord(result) || result.status !== "observed" || typeof result.autoMerge !== "boolean") {
+    return UNAVAILABLE;
+  }
+  const row = activeRowFrom(result.changeRequest, site, path);
+  if (row === undefined || row.number !== number) return UNAVAILABLE;
+  const changeRequest = isRecord(result.changeRequest) ? result.changeRequest : {};
+  return {
+    status: "observed",
+    state: row.state,
+    ...(row.headSha === undefined ? {} : { headSha: row.headSha }),
+    autoMerge: result.autoMerge,
+    queued: queueFrom(changeRequest.queue) !== undefined,
+  };
 }
 
 /** A change request's read as the summary a write checks first, or unavailable. */

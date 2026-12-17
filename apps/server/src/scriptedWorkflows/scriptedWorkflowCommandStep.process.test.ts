@@ -62,7 +62,15 @@ function fixture(spawnRefused = false) {
     timeoutMs: 4000,
   };
   const credentialEnvironment = vi.fn(async (): Promise<Readonly<Record<string, string>>> => ({}));
+  const record = vi.fn(() => "recorded" as const);
   const port = createScriptedWorkflowCommandPort({
+    audit: () => ({
+      forgeChanges: {
+        projectForge: async () => "gitlab",
+        branches: () => ({ agentsMayMerge: false, otherThreadBranches: [] }),
+        record,
+      },
+    }),
     location: () => ({
       mode: "work",
       root: project,
@@ -87,6 +95,7 @@ function fixture(spawnRefused = false) {
     input,
     project,
     port,
+    record,
     execute,
     beforeSpawn,
     onStarted,
@@ -96,6 +105,16 @@ function fixture(spawnRefused = false) {
 }
 
 describe.skipIf(process.platform === "win32")("A workflow command in its own process group", () => {
+  it("refuses a GitLab merge before launch when the Project disallows agent merges", async () => {
+    const { execute, input, beforeSpawn, record } = fixture(true);
+    const result = await execute({ ...input, command: "glab mr merge 12" });
+    expect(result).toMatchObject({ status: "unsent" });
+    expect(beforeSpawn).not.toHaveBeenCalled();
+    expect(record).toHaveBeenCalledWith(
+      expect.objectContaining({ outcome: "refused", hardLine: "merge-not-asked" }),
+    );
+  });
+
   it("records a proven OS spawn refusal after admission as unsent", async () => {
     const { execute, beforeSpawn, onStarted } = fixture(true);
     expect(await execute()).toMatchObject({ status: "unsent" });

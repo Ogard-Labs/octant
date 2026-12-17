@@ -1116,6 +1116,7 @@ export function startOctantServer(
       observeEveryTurnEnd,
       threadWork,
     } = wireHarness({
+      projectForge: (projectId) => projectPullRequestService.projectForge(projectId),
       managedWorktreeReceipts,
       managedWorktreeSetReceipts,
       codeRepository,

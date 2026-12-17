@@ -1,10 +1,40 @@
-import type { ShieldForgeHardLine } from "@octant/contracts";
+import type { ShieldForgeChangeAllowedBy, ShieldForgeHardLine } from "@octant/contracts";
 import {
   type ForgeShellChange,
   forgeConnectorToolChanges,
+  forgeShellChangeAllowedBy,
   forgeShellChanges,
   forgeShellHardLine,
 } from "@octant/domain/forge-shell-change-policy";
+
+export type ThreadProjectForge = (threadId: string) => Promise<"gitlab" | undefined>;
+
+/** Plain git pushes have no forge in their syntax. Only a force-push or
+ * deletion needs a forge on its journal record. Explicit CLI changes keep
+ * their own forge even when run in a Project on another one. */
+export function attributeProjectPush(
+  changes: ReadonlyArray<ForgeShellChange>,
+  threadId: string,
+  projectForge: ThreadProjectForge | undefined,
+) {
+  if (
+    projectForge === undefined ||
+    !changes.some(
+      (change) =>
+        change.kind === "push" &&
+        change.forge === undefined &&
+        (change.force !== "none" || change.deletes),
+    )
+  )
+    return changes;
+  return projectForge(threadId).then(
+    (forge) =>
+      forge === undefined
+        ? changes
+        : changes.map((change) => (change.kind === "push" ? { ...change, forge } : change)),
+    () => changes,
+  );
+}
 
 /**
  * The pushes and pull-request changes a provider runtime's own shell makes,
@@ -22,16 +52,21 @@ export interface RuntimeForgeChangeObserver {
     readonly command?: string | undefined;
     /** The tool's name as the runtime's tool start named it, which says a connector merge. */
     readonly toolName?: string | undefined;
+    /** The runtime's id for the call, whose approval events say who answered its ask. */
+    readonly toolCallId?: string | undefined;
     readonly fullAccess: boolean;
-  }) => void;
+  }) => void | Promise<void>;
 }
 
 export function createRuntimeForgeChangeObserver(input: {
+  readonly projectForge?: ThreadProjectForge;
   readonly branches: (threadId: string) => {
     readonly ownBranch?: string | undefined;
     readonly otherThreadBranches: ReadonlyArray<string>;
     /** Whether the thread's Project lets agents merge; absent reads as off. */
     readonly agentsMayMerge?: boolean | undefined;
+    /** Whether it is a Code thread, whose Project has the Agents may merge switch. */
+    readonly codeThread?: boolean | undefined;
   };
   readonly record: (input: {
     readonly threadId: string;
@@ -39,28 +74,40 @@ export function createRuntimeForgeChangeObserver(input: {
     readonly changes: ReadonlyArray<ForgeShellChange>;
     readonly outcome: "seen-after-start";
     readonly hardLine?: ShieldForgeHardLine | undefined;
+    readonly allowedBy?: ShieldForgeChangeAllowedBy | undefined;
+    readonly toolCallId?: string | undefined;
     readonly command: string;
   }) => unknown;
 }): RuntimeForgeChangeObserver {
   return {
-    observe: ({ threadId, command, toolName, fullAccess }) => {
+    observe: async ({ threadId, command, toolName, toolCallId, fullAccess }) => {
       try {
-        const changes = [
+        const parsed = [
           ...(command === undefined ? [] : forgeShellChanges(command)),
           ...(toolName === undefined ? [] : forgeConnectorToolChanges(toolName)),
         ];
-        if (changes.length === 0) return;
+        if (parsed.length === 0) return;
+        const attributed = attributeProjectPush(parsed, threadId, input.projectForge);
+        const changes = attributed instanceof Promise ? await attributed : attributed;
         // Below Full access the runtime may have asked its own reviewer.
         // This observation is never evidence of the person's consent.
-        const hardLine = fullAccess
-          ? forgeShellHardLine(changes, input.branches(threadId))
-          : undefined;
+        const branches = fullAccess ? input.branches(threadId) : undefined;
+        const hardLine = branches === undefined ? undefined : forgeShellHardLine(changes, branches);
+        const allowed = forgeShellChangeAllowedBy({
+          changes,
+          outcome: "seen-after-start",
+          fullAccess,
+          hardLine,
+          codeThread: branches?.codeThread,
+          toolCallId,
+        });
         input.record({
           threadId,
           via: "provider-runtime",
           changes,
           outcome: "seen-after-start",
           ...(hardLine === undefined ? {} : { hardLine }),
+          ...allowed,
           // A connector call has no command; its tool's name says what ran.
           command: command ?? toolName ?? "",
         });

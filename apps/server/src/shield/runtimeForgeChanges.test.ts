@@ -26,6 +26,26 @@ describe("pushes and pull-request changes a provider runtime starts", () => {
     expect(record.mock.calls[1]?.[0]).not.toHaveProperty("hardLine");
   });
 
+  it("attributes plain force-pushes to the Code Project's forge even below Full access", async () => {
+    const record = vi.fn();
+    const projectForge = vi.fn(async () => "gitlab" as const);
+    const observer = createRuntimeForgeChangeObserver({ branches, record, projectForge });
+    await observer.observe({
+      threadId: "t",
+      command: "git push --force-with-lease origin feature/mine",
+      fullAccess: false,
+    });
+    expect(projectForge).toHaveBeenCalledWith("t");
+    expect(record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        changes: [expect.objectContaining({ kind: "push", forge: "gitlab" })],
+      }),
+    );
+    await observer.observe({ threadId: "t", command: "gh pr merge 3", fullAccess: false });
+    expect(projectForge).toHaveBeenCalledOnce();
+    expect(record.mock.calls[1]?.[0].changes[0]).not.toHaveProperty("forge");
+  });
+
   it("flags a Full access merge only where the Project does not let agents merge", () => {
     const record = vi.fn();
     const observe = (agentsMayMerge: boolean) =>
@@ -77,6 +97,51 @@ describe("pushes and pull-request changes a provider runtime starts", () => {
       fullAccess: true,
     });
     expect(record).not.toHaveBeenCalled();
+  });
+
+  it("a shell merge is journaled with who allowed it", () => {
+    const record = vi.fn();
+    const observer = createRuntimeForgeChangeObserver({
+      branches: () => ({ ...branches(), agentsMayMerge: true, codeThread: true }),
+      record,
+    });
+    observer.observe({
+      threadId: "t",
+      command: "glab mr merge 12",
+      toolCallId: "call-1",
+      fullAccess: true,
+    });
+    observer.observe({
+      threadId: "t",
+      command: "glab mr merge 12",
+      toolCallId: "call-2",
+      fullAccess: false,
+    });
+    observer.observe({
+      threadId: "t",
+      command: "git push --force origin feature/mine",
+      toolCallId: "call-3",
+      fullAccess: true,
+    });
+    expect(record.mock.calls.map(([input]) => input)).toEqual([
+      expect.objectContaining({ allowedBy: "agents-may-merge" }),
+      expect.objectContaining({ allowedBy: "runtime-ask", toolCallId: "call-2" }),
+      expect.objectContaining({ hardLine: "force-push-not-asked" }),
+    ]);
+    expect(record.mock.calls[0]?.[0]).not.toHaveProperty("toolCallId");
+    expect(record.mock.calls[2]?.[0]).not.toHaveProperty("allowedBy");
+  });
+
+  it("a Work thread's shell merge is journaled as allowed by Full access", () => {
+    const record = vi.fn();
+    createRuntimeForgeChangeObserver({
+      // A Work thread has no Agents may merge switch, so its merge is not refused.
+      branches: () => ({ otherThreadBranches: [], agentsMayMerge: true, codeThread: false }),
+      record,
+    }).observe({ threadId: "t", command: "gh pr merge 3", toolCallId: "call-1", fullAccess: true });
+    expect(record).toHaveBeenCalledWith(
+      expect.objectContaining({ allowedBy: "full-access", outcome: "seen-after-start" }),
+    );
   });
 
   it("leaves the turn alone when the record cannot be kept", () => {

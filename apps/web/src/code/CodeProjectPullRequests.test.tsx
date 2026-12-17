@@ -2483,6 +2483,7 @@ describe("GitLab merge requests on the Pull requests page", () => {
         typeof CodeProjectPullRequests
       >[0]["agentForgeChoices"];
       readonly storage?: Pick<Storage, "getItem" | "setItem">;
+      readonly agentMerge?: Parameters<typeof CodeProjectPullRequests>[0]["agentMerge"];
     } = {},
   ) {
     const cached = options.cached ?? withGitlab();
@@ -2509,6 +2510,7 @@ describe("GitLab merge requests on the Pull requests page", () => {
           ? {}
           : { readGitlabConnection: options.readGitlabConnection })}
         {...(options.onSelectRow === undefined ? {} : { onSelectRow: options.onSelectRow })}
+        {...(options.agentMerge === undefined ? {} : { agentMerge: options.agentMerge })}
       />,
     );
     return { load, refresh };
@@ -2632,6 +2634,24 @@ describe("GitLab merge requests on the Pull requests page", () => {
     ).toBeNull();
     await user.click(comments);
     expect(setComments).toHaveBeenCalledWith(projectB, false);
+  });
+
+  it("a GitLab Project offers Agents may merge", async () => {
+    const user = userEvent.setup();
+    const setMerge = vi.fn(async (_projectId: unknown, _enabled: boolean) => true);
+    renderGitlab({
+      agentMerge: { enabledFor: () => false, setEnabled: setMerge },
+      storage: memoryStorage({ "octant.code.pull-requests.group-by-repository": "true" }),
+    });
+    await screen.findByText("Read merge requests");
+    await user.click(screen.getByRole("button", { name: "acme/platform/app settings" }));
+    const merge = await screen.findByRole("menuitemcheckbox", {
+      name: "Let agents merge Platform app merge requests",
+    });
+    expect(merge).toHaveAttribute("aria-checked", "false");
+    expect(merge).toHaveTextContent("Agents may merge");
+    await user.click(merge);
+    expect(setMerge).toHaveBeenCalledWith(projectB, true);
   });
 
   it("a nested-group project's merge request opens on its own host", async () => {

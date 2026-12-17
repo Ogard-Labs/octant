@@ -1582,8 +1582,8 @@ function ProjectSettingsItems(props: {
 }) {
   const { project } = props;
   // Auto-refresh and most agent permissions act on GitHub; a GitLab Project is
-  // refreshed by hand. Agents may comment holds on GitLab too, and it is on
-  // until the person turns it off, so it is offered there.
+  // refreshed by hand. Agents may merge and Agents may comment hold on GitLab
+  // too, so both are offered there.
   const github = project.forge === undefined;
   const noun = github ? "pull requests" : "merge requests";
   return (
@@ -1602,9 +1602,9 @@ function ProjectSettingsItems(props: {
           Auto-refresh
         </OctantMenuCheckboxItem>
       )}
-      {props.agentMerge === undefined || !github ? null : (
+      {props.agentMerge === undefined ? null : (
         <OctantMenuCheckboxItem
-          aria-label={`Let agents merge ${project.projectName} pull requests`}
+          aria-label={`Let agents merge ${project.projectName} ${noun}`}
           checked={props.agentMerge.enabledFor(project.projectId)}
           // One activation, one change: a menu left open under the pointer let a
           // second Enter flip the permission straight back. Auto-refresh stays open

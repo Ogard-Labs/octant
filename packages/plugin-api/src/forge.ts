@@ -310,6 +310,23 @@ export type ForgeChangeRequestResult =
       readonly checks?: ReadonlyArray<ForgeCheck>;
       readonly reviewDecision?: ForgeReviewDecision;
       readonly threads?: ReadonlyArray<ForgeThread>;
+      /**
+       * The methods this change request may be merged with now, where the
+       * forge decides per change request (a GitLab project's merge method and
+       * squash option, and the merge request's own squash setting). Absent
+       * when the forge does not say; the host then offers its usual methods.
+       */
+      readonly mergeMethods?: ReadonlyArray<ForgeMergeMethod>;
+      /**
+       * The forge must rebase the head branch onto its base before it can
+       * merge it. Absent when the forge does not say.
+       */
+      readonly rebaseNeeded?: boolean;
+      /**
+       * Merges of this change request join a merge train, which rebases on
+       * its own. Absent when the forge does not say.
+       */
+      readonly train?: boolean;
     }
   | ForgeUnavailable;
 

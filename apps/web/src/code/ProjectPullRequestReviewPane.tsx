@@ -124,13 +124,29 @@ export interface ProjectPullRequestReviewPaneProps {
 function mergesIntoLayerNote(
   stack: ProjectPullRequestReviewPaneProps["stack"],
   detail: CodeProjectPullRequestDetailObserved,
+  forge: CodeProjectPullRequestForge | undefined,
 ): string | undefined {
   const index = stack?.layers.findIndex((layer) => layer.number === detail.number) ?? -1;
   const below = stack?.layers[index - 1];
   const destination = stack?.layers[0]?.baseBranch;
   if (below === undefined || destination === undefined) return undefined;
-  return `This merges into ${detail.baseBranch}, the branch of #${String(below.number)}, not into ${destination}.`;
+  return `This merges into ${detail.baseBranch}, the branch of ${pullRequestReference({ forge, number: below.number })}, not into ${destination}.`;
 }
+
+const ALL_MERGE_METHODS: ReadonlyArray<CodeProjectPullRequestMergeMethod> = [
+  "squash",
+  "merge",
+  "rebase",
+];
+
+const DOCK_MERGE_METHODS: ReadonlyArray<{
+  readonly id: CodeProjectPullRequestMergeMethod;
+  readonly label: string;
+}> = [
+  { id: "merge", label: "Merge commit" },
+  { id: "squash", label: "Squash and merge" },
+  { id: "rebase", label: "Rebase and merge" },
+];
 
 export function ProjectPullRequestReviewPane(props: ProjectPullRequestReviewPaneProps) {
   const { detail } = props;
@@ -150,13 +166,42 @@ export function ProjectPullRequestReviewPane(props: ProjectPullRequestReviewPane
   const stale = (section: CodeProjectPullRequestDetailSection) =>
     detail.staleSections.includes(section);
   const waiting = detail.ambiguous || detail.freshness === "stale";
-  const mergeAvailable =
+  const gitlab = props.forge === "gitlab";
+  // A GitLab merge request offers only the methods its project allows, and
+  // nothing to merge with until a refresh read them or when GitLab will not
+  // let this viewer merge it.
+  const mergeMethods: ReadonlyArray<CodeProjectPullRequestMergeMethod> = gitlab
+    ? (detail.mergeOptions?.methods ?? [])
+    : ALL_MERGE_METHODS;
+  const method = mergeMethods.includes(mergeMethod)
+    ? mergeMethod
+    : (mergeMethods[0] ?? mergeMethod);
+  const mergeOffered =
     props.onMerge !== undefined &&
+    (!gitlab || (mergeMethods.length > 0 && detail.mergeOptions?.viewerMayMerge !== false));
+  const gitlabNumber = gitlab ? { number: detail.number } : undefined;
+  // Both need_rebase and checking map to unknown. The host distinguishes
+  // the former only after checking the reviewed head.
+  const rebaseNeeded = gitlab && detail.mergeOptions?.rebaseNeeded === true;
+  const mergeAvailable =
+    mergeOffered &&
     detail.headSha !== "" &&
     detail.pullRequestState === "open" &&
-    detail.mergeability === "mergeable" &&
+    (rebaseNeeded
+      ? detail.mergeability === "unknown" &&
+        detail.mergeOptions?.train === false &&
+        detail.headRepository !== "" &&
+        detail.headRepository === detail.baseRepository
+      : detail.mergeability === "mergeable") &&
     props.freshness.status === "fresh" &&
     !waiting;
+  const noun = gitlab ? "merge request" : "pull request";
+  const reviewedHead = detail.headSha.slice(0, 7);
+  const confirmationText = !mergeAvailable
+    ? `This ${noun} changed or is no longer mergeable. Refresh the detail before merging.`
+    : rebaseNeeded
+      ? `Confirm the merge of the head you reviewed (${reviewedHead}). If GitLab still requires a rebase, Octant rebases the branch and stops for review.`
+      : `This merges the head you reviewed (${reviewedHead}). Octant refuses if the ${noun} changed since then.`;
   const mergeBlockedReason =
     detail.pullRequestState !== "open"
       ? `Cannot merge because this pull request is ${detail.pullRequestState}.`
@@ -197,11 +242,11 @@ export function ProjectPullRequestReviewPane(props: ProjectPullRequestReviewPane
     setMergePending(true);
     setMergeOutcome(undefined);
     try {
-      const outcome = await props.onMerge(mergeMethod, detail.headSha);
+      const outcome = await props.onMerge(method, detail.headSha);
       focusResultAfterAttempt.current = true;
       setMergeOutcome(outcome);
       setMergeConfirmationOpen(false);
-      if (outcome.status === "merged") props.onRefresh?.();
+      if (outcome.status === "merged" || outcome.status === "queued") props.onRefresh?.();
     } catch {
       setMergeOutcome({ status: "unavailable", reason: "unavailable" });
     } finally {
@@ -209,15 +254,24 @@ export function ProjectPullRequestReviewPane(props: ProjectPullRequestReviewPane
     }
   }
 
-  const mergeNote = mergesIntoLayerNote(props.stack, detail);
+  const mergeNote = mergesIntoLayerNote(props.stack, detail, props.forge);
   const stackSection: ReactNode = (
     <>
       {props.stack === undefined ? null : (
         <ProjectPullRequestStack
           {...props.stack}
+          {...(gitlab
+            ? {
+                forge: "gitlab" as const,
+                // GitLab merges no stack for a viewer it will not let merge,
+                // and Octant does not rebase a GitLab stack.
+                onMergeStack: mergeOffered ? props.stack.onMergeStack : undefined,
+                onRebaseStack: undefined,
+              }
+            : {})}
           // A layer that lands changes the stack under an open confirmation.
           key={props.stack.layers.map((layer) => layer.number).join("-")}
-          method={mergeMethod}
+          method={method}
           number={detail.number}
           onSettled={(result) => {
             setStackResult(result);
@@ -246,12 +300,15 @@ export function ProjectPullRequestReviewPane(props: ProjectPullRequestReviewPane
         mergeNote={mergeNote}
         stackSection={stackSection}
         merge={{
+          offered: mergeOffered,
+          methods: mergeMethods,
           available: mergeAvailable,
           cancel: cancelConfirmation,
           cancelRef: cancelMerge,
           confirm: () => void confirmMerge(),
           confirmationOpen: mergeConfirmationOpen,
-          method: mergeMethod,
+          confirmationText,
+          method,
           open: () => {
             setMergeOutcome(undefined);
             setMergeConfirmationOpen(true);
@@ -320,7 +377,7 @@ export function ProjectPullRequestReviewPane(props: ProjectPullRequestReviewPane
               Open chat
             </OctantButton>
           )}
-          {props.onMerge === undefined ? null : (
+          {!mergeOffered ? null : (
             <div className="code-pr-review__merge-actions">
               <OctantSelectField
                 aria-label="Merge method"
@@ -331,12 +388,8 @@ export function ProjectPullRequestReviewPane(props: ProjectPullRequestReviewPane
                     setMergeMethod(value);
                   }
                 }}
-                options={[
-                  { id: "merge", label: "Merge commit" },
-                  { id: "squash", label: "Squash and merge" },
-                  { id: "rebase", label: "Rebase and merge" },
-                ]}
-                value={mergeMethod}
+                options={DOCK_MERGE_METHODS.filter((option) => mergeMethods.includes(option.id))}
+                value={method}
               />
               <OctantButton
                 disabled={!mergeAvailable || mergePending}
@@ -384,7 +437,7 @@ export function ProjectPullRequestReviewPane(props: ProjectPullRequestReviewPane
 
       {mergeConfirmationOpen ? (
         <div
-          aria-label="Confirm pull-request merge"
+          aria-label={gitlab ? "Confirm merge request merge" : "Confirm pull-request merge"}
           className="code-pr-review__merge-confirmation octant-card"
           role="region"
           onKeyDown={(event) => {
@@ -395,18 +448,12 @@ export function ProjectPullRequestReviewPane(props: ProjectPullRequestReviewPane
             }
           }}
         >
-          <strong>Merge pull request #{detail.number}?</strong>
-          {mergeAvailable ? (
-            <p>
-              This merges the head you reviewed ({detail.headSha.slice(0, 7)}). Octant refuses if
-              the pull request changed since then.
-            </p>
-          ) : (
-            <p>
-              This pull request changed or is no longer mergeable. Refresh the detail before
-              merging.
-            </p>
-          )}
+          <strong>
+            {gitlab
+              ? `Merge merge request !${String(detail.number)}?`
+              : `Merge pull request #${String(detail.number)}?`}
+          </strong>
+          <p>{confirmationText}</p>
           {mergeNote === undefined ? null : <p>{mergeNote}</p>}
           <div className="code-pr-review__actions">
             <OctantButton
@@ -436,10 +483,14 @@ export function ProjectPullRequestReviewPane(props: ProjectPullRequestReviewPane
         <p
           ref={mergeResult}
           tabIndex={-1}
-          className={`code-pr-review__merge-result code-pr-review__merge-result--${mergeOutcome.status}`}
-          role={mergeOutcome.status === "merged" ? "status" : "alert"}
+          className={`code-pr-review__merge-result code-pr-review__merge-result--${mergeOutcome.status === "queued" ? "merged" : mergeOutcome.status}`}
+          role={
+            mergeOutcome.status === "merged" || mergeOutcome.status === "queued"
+              ? "status"
+              : "alert"
+          }
         >
-          {mergeOutcomeCopy(mergeOutcome)}
+          {mergeOutcomeCopy(mergeOutcome, gitlabNumber)}
         </p>
       )}
 
@@ -448,8 +499,10 @@ export function ProjectPullRequestReviewPane(props: ProjectPullRequestReviewPane
       {props.switches === undefined ? null : (
         <PullRequestSwitches
           detail={detail}
+          freshness={props.freshness}
+          {...(gitlab ? { forge: "gitlab" as const } : {})}
           linkedThreads={props.linkedThreads}
-          mergeMethod={mergeMethod}
+          mergeMethod={method}
           switches={props.switches}
           {...(props.onMergeWhenReady === undefined
             ? {}

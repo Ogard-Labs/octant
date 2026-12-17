@@ -1,11 +1,14 @@
 import {
   decodeCodeProjectPullRequestDetailView,
+  decodeCodeProjectPullRequestSwitchesView,
   decodeCodeProjectPullRequestView,
   decodeCodeThreadId,
   decodeUtcTimestamp,
   type CodeProjectPullRequestActionCommand,
+  type CodeProjectPullRequestDetailObserved,
   type CodeProjectPullRequestDetailQuery,
   type CodeProjectPullRequestLinkedThread,
+  type CodeProjectPullRequestSwitchesView,
   type CodeProjectPullRequestStackMergeCommand,
   type CodeProjectPullRequestStackRebaseCommand,
   type CodeProjectPullRequestStackRebaseOutcome,
@@ -1624,5 +1627,438 @@ describe("line comments on a GitLab merge request", () => {
     await user.click(within(notes).getByRole("button", { name: "Comment on GitLab" }));
     expect(globalThis.sessionStorage.getItem(githubKey)).toBe(githubDrafts);
     globalThis.sessionStorage.removeItem(githubKey);
+  });
+});
+
+describe("merging a GitLab merge request", () => {
+  const gitlabQuery: CodeProjectPullRequestDetailQuery = {
+    projectId: query.projectId,
+    forge: "gitlab",
+    repositoryOwner: "acme/platform",
+    repositoryName: "app",
+    number: 12,
+  };
+  const head = "9".repeat(40);
+  type MergeOptions = NonNullable<CodeProjectPullRequestDetailObserved["mergeOptions"]>;
+  const gitlabView = (
+    mergeOptions?: MergeOptions,
+    overrides: Partial<CodeProjectPullRequestDetailObserved> = {},
+  ) =>
+    decodeCodeProjectPullRequestDetailView({
+      ...detailView("Reads merge requests."),
+      query: gitlabQuery,
+      detail: {
+        ...detailView("Reads merge requests.").detail,
+        url: "https://code.acme.io/acme/platform/app/-/merge_requests/12",
+        baseRepository: "acme/platform/app",
+        headRepository: "acme/platform/app",
+        ...(mergeOptions === undefined ? {} : { mergeOptions }),
+        ...overrides,
+      },
+    });
+  const switchesView = (
+    mergeWhenReady: CodeProjectPullRequestSwitchesView["mergeWhenReady"] = { status: "off" },
+  ) =>
+    decodeCodeProjectPullRequestSwitchesView({
+      version: 1,
+      target: gitlabQuery,
+      mergeWhenReady,
+      autoFix: { status: "off" },
+      generatedAt: "2026-08-22T08:00:00.000Z",
+    });
+
+  function renderGitlab(
+    mergeOptions: MergeOptions | undefined,
+    extra: Partial<Parameters<typeof DockProjectPullRequestReviewTool>[0]> = {},
+    overrides?: Partial<CodeProjectPullRequestDetailObserved>,
+  ) {
+    const view = gitlabView(mergeOptions, overrides);
+    return render(
+      <DockProjectPullRequestReviewTool
+        layout="page"
+        load={async () => view}
+        query={gitlabQuery}
+        refresh={async () => view}
+        {...extra}
+      />,
+    );
+  }
+
+  it.each(["page", "dock"] as const)(
+    "a required GitLab rebase stops for review on the %s even when the person chose squash",
+    async (layout) => {
+      const user = userEvent.setup();
+      const onMerge = vi.fn(async () => ({ status: "refused", reason: "stale" }) as const);
+      renderGitlab(
+        { methods: ["merge", "squash"], viewerMayMerge: true, train: false, rebaseNeeded: true },
+        { layout, onMerge, loadSwitches: async () => switchesView(), setMergeWhenReady: vi.fn() },
+        { mergeability: "unknown" },
+      );
+
+      const merge = await screen.findByRole("button", {
+        name: layout === "page" ? "Squash and merge" : "Merge",
+      });
+      expect(merge).toBeEnabled();
+      if (layout === "page") expect(screen.getByText("GitLab requires a rebase")).toBeVisible();
+      expect(await screen.findByRole("switch", { name: "Merge when ready" })).toHaveAttribute(
+        "aria-disabled",
+        "true",
+      );
+      await user.click(merge);
+      const confirmation = screen.getByRole("region", { name: "Confirm merge request merge" });
+      expect(confirmation).toHaveTextContent("9999999");
+      expect(confirmation).toHaveTextContent(
+        "If GitLab still requires a rebase, Octant rebases the branch and stops for review.",
+      );
+      await user.click(within(confirmation).getByRole("button", { name: "Confirm merge" }));
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "Review the new head, then merge again.",
+      );
+      expect(onMerge).toHaveBeenCalledTimes(1);
+      expect(onMerge).toHaveBeenCalledWith("squash", head);
+    },
+  );
+
+  it.each([
+    ["while GitLab is still checking", {}, {}],
+    ["when a fork needs a rebase", { rebaseNeeded: true }, { headRepository: "" }],
+    ["when a train reports a required rebase", { rebaseNeeded: true, train: true }, {}],
+    ["when a required rebase is stale", { rebaseNeeded: true }, { freshness: "stale" }],
+    ["when a required rebase is ambiguous", { rebaseNeeded: true }, { ambiguous: true }],
+    ["when GitLab reports conflicts", { rebaseNeeded: true }, { mergeability: "conflicting" }],
+  ] as const)("leaves Merge disabled %s", async (_, options, detail) => {
+    renderGitlab(
+      { methods: ["merge"], viewerMayMerge: true, train: false, ...options },
+      { onMerge: vi.fn() },
+      { mergeability: "unknown", ...detail },
+    );
+    expect(await screen.findByRole("button", { name: "Merge commit" })).toBeDisabled();
+  });
+
+  it("a GitLab merge request offers only the methods its project allows", async () => {
+    const user = userEvent.setup();
+    const onMerge = vi.fn(async () => ({ status: "unavailable", reason: "unavailable" }) as const);
+    renderGitlab({ methods: ["merge"], viewerMayMerge: true, train: false }, { onMerge });
+
+    await user.click(await screen.findByRole("button", { name: "Merge method" }));
+    expect((await screen.findAllByRole("menuitemradio")).map((item) => item.textContent)).toEqual([
+      "Merge commit",
+    ]);
+    await user.keyboard("{Escape}");
+    await user.click(screen.getByRole("button", { name: "Merge commit" }));
+    const confirmation = screen.getByRole("region", { name: "Confirm merge request merge" });
+    expect(confirmation).toHaveTextContent("Merge commit · !12");
+    await user.click(within(confirmation).getByRole("button", { name: "Confirm merge" }));
+    expect(onMerge).toHaveBeenCalledWith("merge", head);
+  });
+
+  it("an action the viewer may not take is hidden, while the adapter still declares it", async () => {
+    const loadSwitches = vi.fn(async () => switchesView());
+    renderGitlab(
+      { methods: ["merge", "squash"], viewerMayMerge: false, autoMerge: false, train: false },
+      {
+        onMerge: vi.fn(),
+        loadSwitches,
+        setMergeWhenReady: vi.fn(),
+        mergeStack: vi.fn(),
+      },
+    );
+    expect(await screen.findByText("Reads merge requests.")).toBeVisible();
+    await waitFor(() => expect(loadSwitches).toHaveBeenCalledWith(gitlabQuery));
+    expect(
+      screen.queryByRole("button", { name: /^(Merge commit|Squash and merge|Rebase and merge)$/ }),
+    ).toBeNull();
+    expect(screen.queryByRole("button", { name: "Merge method" })).toBeNull();
+    expect(screen.queryByRole("switch", { name: "Merge when ready" })).toBeNull();
+    expect(screen.queryByRole("switch", { name: "Auto-fix" })).toBeNull();
+    expect(screen.getByRole("note")).toHaveTextContent(
+      "The reviewer and the Guide do not run on GitLab.",
+    );
+  });
+
+  it("the author may turn off Merge when ready without merge rights", async () => {
+    const user = userEvent.setup();
+    const setMergeWhenReady = vi.fn(async () => ({
+      status: "applied" as const,
+      view: switchesView(),
+    }));
+    renderGitlab(
+      {
+        methods: ["merge"],
+        viewerMayMerge: false,
+        autoMerge: true,
+        train: false,
+        rebaseNeeded: true,
+      },
+      {
+        onMerge: vi.fn(),
+        loadSwitches: async () =>
+          switchesView({
+            status: "on",
+            method: "merge",
+            enabledAt: decodeUtcTimestamp("2026-08-22T07:00:00.000Z"),
+            waitingOn: [],
+          }),
+        setMergeWhenReady,
+      },
+      { mergeability: "unknown" },
+    );
+    const merging = await screen.findByRole("switch", { name: "Merge when ready" });
+    expect(merging).toBeChecked();
+    expect(screen.getByText("On. GitLab merges it once its pipeline passes.")).toBeVisible();
+    await user.click(merging);
+    expect(setMergeWhenReady).toHaveBeenCalledWith({ kind: "disable", target: gitlabQuery });
+    // Without merge rights the author can cancel, but cannot turn it back on.
+    await waitFor(() =>
+      expect(screen.queryByRole("switch", { name: "Merge when ready" })).toBeNull(),
+    );
+    expect(
+      screen.queryByRole("button", { name: /^(Merge commit|Squash and merge|Rebase and merge)$/ }),
+    ).toBeNull();
+  });
+
+  it("keeps Merge when ready on and offers a next step if GitLab refuses cancellation", async () => {
+    const user = userEvent.setup();
+    renderGitlab(
+      { methods: ["merge"], viewerMayMerge: false, autoMerge: true },
+      {
+        loadSwitches: async () => switchesView(),
+        setMergeWhenReady: async () => ({ status: "refused", reason: "failed" }),
+      },
+    );
+    const merging = await screen.findByRole("switch", { name: "Merge when ready" });
+    await user.click(merging);
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "GitLab couldn't update Merge when ready. Refresh to check its status.",
+    );
+    expect(merging).toBeChecked();
+  });
+
+  it("allows cancellation when a newer detail finds auto-merge back on after GitLab turned it off", async () => {
+    const user = userEvent.setup();
+    const options: MergeOptions = { methods: ["merge"], viewerMayMerge: true, autoMerge: true };
+    const earlier = gitlabView(options);
+    const later = decodeCodeProjectPullRequestDetailView({
+      ...earlier,
+      freshness: { status: "fresh", lastSuccessfulRefreshAt: "2026-08-22T10:00:00.000Z" },
+      generatedAt: "2026-08-22T10:00:00.000Z",
+    });
+    const setMergeWhenReady = vi.fn(async () => ({
+      status: "applied" as const,
+      view: switchesView(),
+    }));
+    renderGitlab(options, {
+      refresh: vi.fn(async () => later).mockResolvedValueOnce(earlier),
+      loadSwitches: async () =>
+        switchesView({
+          status: "turned-off-by-forge",
+          observedAt: decodeUtcTimestamp("2026-08-22T09:00:00.000Z"),
+        }),
+      setMergeWhenReady,
+    });
+    const merging = await screen.findByRole("switch", { name: "Merge when ready" });
+    expect(merging).not.toBeChecked();
+    expect(screen.getByText("GitLab turned off Merge when ready for !12.")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Refresh detail" }));
+    await waitFor(() => expect(merging).toBeChecked());
+    expect(screen.getByText("On. GitLab merges it once its pipeline passes.")).toBeVisible();
+    await user.click(merging);
+    expect(setMergeWhenReady).toHaveBeenCalledWith({ kind: "disable", target: gitlabQuery });
+    await waitFor(() => expect(merging).not.toBeChecked());
+  });
+
+  it("shows a confirmed cancellation until a fresh read finds auto-merge back on in GitLab", async () => {
+    const user = userEvent.setup();
+    const options: MergeOptions = {
+      methods: ["merge"],
+      viewerMayMerge: true,
+      autoMerge: true,
+      train: false,
+    };
+    renderGitlab(options, {
+      refresh: async () => gitlabView(options),
+      loadSwitches: async () => switchesView(),
+      setMergeWhenReady: async () => ({ status: "applied", view: switchesView() }),
+    });
+    const merging = await screen.findByRole("switch", { name: "Merge when ready" });
+    expect(merging).toBeChecked();
+    await user.click(merging);
+    await waitFor(() => expect(merging).not.toBeChecked());
+    await user.click(screen.getByRole("button", { name: "Refresh detail" }));
+    await waitFor(() => expect(merging).toBeChecked());
+  });
+
+  it("turns Merge when ready on for the head and method the person saw, and says when GitLab turned it off", async () => {
+    const user = userEvent.setup();
+    const setMergeWhenReady = vi.fn(async () => ({
+      status: "applied" as const,
+      view: switchesView({
+        status: "turned-off-by-forge",
+        observedAt: decodeUtcTimestamp("2026-08-22T09:00:00.000Z"),
+      }),
+    }));
+    renderGitlab(
+      { methods: ["merge", "squash"], viewerMayMerge: true, autoMerge: false, train: false },
+      { onMerge: vi.fn(), loadSwitches: async () => switchesView(), setMergeWhenReady },
+    );
+    await user.click(await screen.findByRole("switch", { name: "Merge when ready" }));
+    const confirmation = screen.getByRole("region", { name: "Confirm Merge when ready" });
+    expect(confirmation).toHaveTextContent("Merge merge request !12 when ready?");
+    expect(confirmation).toHaveTextContent(
+      "GitLab merges the head you reviewed (9999999) once its pipeline passes, using squash and merge. A new push turns it off.",
+    );
+    await user.click(
+      within(confirmation).getByRole("button", { name: "Confirm Merge when ready" }),
+    );
+    expect(setMergeWhenReady).toHaveBeenCalledWith({
+      kind: "enable",
+      target: gitlabQuery,
+      headSha: head,
+      method: "squash",
+      confirmed: true,
+    });
+    expect(await screen.findByText("GitLab turned off Merge when ready for !12.")).toBeVisible();
+  });
+
+  it("a queued merge says the train holds it", async () => {
+    const user = userEvent.setup();
+    renderGitlab(
+      { methods: ["merge"], viewerMayMerge: true, train: true },
+      { onMerge: async () => ({ status: "queued", number: 12 }) as const },
+    );
+    await user.click(await screen.findByRole("button", { name: "Merge commit" }));
+    await user.click(screen.getByRole("button", { name: "Confirm merge" }));
+    expect(
+      await screen.findByText(
+        "GitLab added !12 to its merge train. It lands when the train reaches it.",
+      ),
+    ).toHaveAttribute("role", "status");
+  });
+
+  it("a rebased merge asks the person to review the new head", async () => {
+    const user = userEvent.setup();
+    renderGitlab(
+      { methods: ["rebase"], viewerMayMerge: true, train: false },
+      { onMerge: async () => ({ status: "refused", reason: "stale" }) as const },
+    );
+    await user.click(await screen.findByRole("button", { name: "Rebase and merge" }));
+    await user.click(screen.getByRole("button", { name: "Confirm merge" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Nothing merged: !12 has a new head, pushed since this review or rebased by Octant. Review the new head, then merge again.",
+    );
+  });
+
+  it("a GitLab merge request whose merge options were not read offers no merge", async () => {
+    renderGitlab(undefined, { onMerge: vi.fn() });
+    expect(await screen.findByText("Reads merge requests.")).toBeVisible();
+    expect(
+      screen.queryByRole("button", { name: /^(Merge commit|Squash and merge|Rebase and merge)$/ }),
+    ).toBeNull();
+  });
+
+  it("a GitLab stack held by a train names the merge request with !", async () => {
+    const user = userEvent.setup();
+    const layerRow = (number: number, headBranch: string, baseBranch: string) => ({
+      projectId: query.projectId,
+      projectName: "App",
+      forge: "gitlab",
+      repositoryOwner: "acme/platform",
+      repositoryName: "app",
+      number,
+      title: `Layer ${String(number)}`,
+      draft: false,
+      state: "open",
+      mergeability: "mergeable",
+      author: "grace",
+      headBranch,
+      baseBranch,
+      updatedAt: "2026-08-22T07:00:00.000Z",
+      checks: "passing",
+      review: "approved",
+      linkedThreads: [],
+    });
+    const layerView = (number: number, headBranch: string, baseBranch: string) => {
+      const view = gitlabView({ methods: ["merge"], viewerMayMerge: true, train: true });
+      return decodeCodeProjectPullRequestDetailView({
+        ...view,
+        query: { ...gitlabQuery, number },
+        detail: {
+          ...view.detail,
+          number,
+          url: `https://code.acme.io/acme/platform/app/-/merge_requests/${String(number)}`,
+          headBranch,
+          baseBranch,
+          headSha: String(number).repeat(20),
+        },
+      });
+    };
+    const branches: Readonly<Record<number, readonly [string, string]>> = {
+      11: ["a", "main"],
+      12: ["b", "a"],
+    };
+    const refresh = vi.fn(async (command: { readonly number: number }) => {
+      const [headBranch, baseBranch] = branches[command.number] ?? ["x", "main"];
+      return layerView(command.number, headBranch, baseBranch);
+    });
+    const mergeStack = vi.fn(
+      async (_command: CodeProjectPullRequestStackMergeCommand) =>
+        ({
+          status: "stopped",
+          merged: [],
+          stoppedAt: 11,
+          outcome: { status: "not-landed" },
+        }) as const,
+    );
+    render(
+      <DockProjectPullRequestReviewTool
+        layout="page"
+        load={async () => layerView(11, "a", "main")}
+        loadPullRequests={async (request) =>
+          decodeCodeProjectPullRequestView({
+            version: 1,
+            query: request,
+            projects: [],
+            rows: request.forges?.includes("gitlab")
+              ? [layerRow(12, "b", "a"), layerRow(11, "a", "main")]
+              : [],
+            repositoriesTruncated: false,
+            pullRequestsTruncated: false,
+            freshness: { status: "fresh", lastSuccessfulRefreshAt: "2026-08-22T08:00:00.000Z" },
+            generatedAt: "2026-08-22T08:00:00.000Z",
+          })
+        }
+        mergeStack={mergeStack}
+        onMerge={vi.fn()}
+        query={{ ...gitlabQuery, number: 11 }}
+        rebaseStack={vi.fn()}
+        refresh={refresh}
+      />,
+    );
+    const stack = await screen.findByRole("region", { name: "Stack" });
+    expect(
+      within(stack)
+        .getAllByRole("listitem")
+        .map((item) => item.textContent),
+    ).toEqual(["!11Layer 11", "!12Layer 12"]);
+    expect(within(stack).queryByRole("button", { name: "Rebase stack" })).toBeNull();
+    await user.click(within(stack).getByRole("button", { name: "Merge stack" }));
+    const confirmation = await screen.findByRole("region", { name: "Confirm stack merge" });
+    expect(confirmation).toHaveTextContent("Merge 2 merge requests into main?");
+    expect(confirmation).toHaveTextContent("!12 1212121");
+    expect(refresh).toHaveBeenCalledWith({ ...gitlabQuery, number: 12 });
+    await user.click(within(confirmation).getByRole("button", { name: "Confirm stack merge" }));
+    expect(mergeStack).toHaveBeenCalledWith({
+      projectId: query.projectId,
+      forge: "gitlab",
+      repositoryOwner: "acme/platform",
+      repositoryName: "app",
+      method: "merge",
+      confirmed: true,
+      baseBranch: "main",
+      items: [11, 12].map((number) => ({ number, headSha: String(number).repeat(20) })),
+    });
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "GitLab accepted !11 but has not landed it yet, as with a merge train. Merge the rest of the stack once it has.",
+    );
   });
 });

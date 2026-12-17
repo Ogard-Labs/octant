@@ -3,7 +3,9 @@ import { NonNegativeInt, PositiveInt, STRICT_DECODE_OPTIONS } from "./schemaPrim
 import { CodeThreadId } from "./code";
 import {
   CodeOwnerMergeUnlockRefusal,
+  CodeProjectPullRequestForgeTarget,
   CodeProjectPullRequestLabel,
+  CodeProjectPullRequestMergeAllowedBy,
   CodeProjectPullRequestMergeMethod,
 } from "./codeProjectPullRequests";
 import { UtcTimestamp } from "./events";
@@ -69,12 +71,13 @@ export type CodeProjectPullRequestSwitchTargetV2 = typeof CodeProjectPullRequest
  * Turns the forge's own auto-merge on or off. Turning it on names the head
  * the person saw, so the forge refuses if the branch moved in between; the
  * method is optional and, when absent, the host picks the first one the
- * repository allows (squash, merge, rebase).
+ * repository allows (squash, merge, rebase). The target may be a GitLab merge
+ * request; without `forge` it is GitHub's, as before.
  */
 export const CodeProjectPullRequestMergeWhenReadyCommand = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("enable"),
-    target: CodeProjectPullRequestSwitchTarget,
+    target: CodeProjectPullRequestForgeTarget,
     headSha: boundedNonEmptyText(64),
     method: Schema.optional(CodeProjectPullRequestMergeMethod),
     /**
@@ -85,7 +88,7 @@ export const CodeProjectPullRequestMergeWhenReadyCommand = Schema.Union([
   }),
   Schema.Struct({
     kind: Schema.Literal("disable"),
-    target: CodeProjectPullRequestSwitchTarget,
+    target: CodeProjectPullRequestForgeTarget,
   }),
 ]);
 export type CodeProjectPullRequestMergeWhenReadyCommand =
@@ -218,7 +221,8 @@ export type CodeProjectPullRequestAutoFixState = typeof CodeProjectPullRequestAu
 
 export const CodeProjectPullRequestSwitchesView = Schema.Struct({
   version: Schema.Literal(1),
-  target: CodeProjectPullRequestSwitchTarget,
+  /** A GitLab merge request's view names its forge; Auto-fix stays off there. */
+  target: CodeProjectPullRequestForgeTarget,
   mergeWhenReady: CodeProjectPullRequestMergeWhenReadyState,
   autoFix: CodeProjectPullRequestAutoFixState,
   /**
@@ -358,8 +362,15 @@ export const CODE_PROJECT_PULL_REQUEST_AUTO_FIX_RECORDED_V2 =
   "code.project-pull-request-auto-fix-recorded@2";
 export const CODE_PROJECT_PULL_REQUEST_WATCH_RECORDED_V2 =
   "code.project-pull-request-watch-recorded@2";
-/** Every switch and watch event shares this aggregate type. */
+/**
+ * Every GitHub switch and watch event shares this aggregate type. GitLab's
+ * Merge when ready `@2` lives on its own aggregate below, so the GitHub fold
+ * never reads a GitLab path as an owner and name.
+ */
 export const CODE_PROJECT_PULL_REQUEST_SWITCHES_AGGREGATE = "code-project-pull-request-switches";
+/** The aggregate type of every GitLab Merge when ready record. */
+export const CODE_PROJECT_GITLAB_MERGE_WHEN_READY_AGGREGATE =
+  "code-project-gitlab-pull-request-switches";
 
 /**
  * One change to a pull request's Merge when ready switch. `enabled` and
@@ -514,10 +525,25 @@ export const CodeProjectPullRequestWatchRecorded = Schema.Struct({
 });
 export type CodeProjectPullRequestWatchRecorded = typeof CodeProjectPullRequestWatchRecorded.Type;
 
-/** `@2` of {@link CodeProjectPullRequestMergeWhenReadyRecorded}. */
+/**
+ * `@2` of {@link CodeProjectPullRequestMergeWhenReadyRecorded}. Only `@2`
+ * says who turned it on, since an agent may turn GitLab's on; `@1`'s decoder
+ * keeps refusing that field.
+ */
 export const CodeProjectPullRequestMergeWhenReadyRecordedV2 = Schema.Struct({
-  ...CodeProjectPullRequestMergeWhenReadyRecorded.mapFields(Struct.omit(["target"])).fields,
   target: CodeProjectPullRequestSwitchTargetV2,
+  change: Schema.Union([
+    Schema.Struct({
+      kind: Schema.Literal("enabled"),
+      method: CodeProjectPullRequestMergeMethod,
+      headSha: boundedNonEmptyText(64),
+      caller: Schema.optional(Schema.Literal("remote-device")),
+      allowedBy: Schema.optional(CodeProjectPullRequestMergeAllowedBy),
+    }),
+    Schema.Struct({ kind: Schema.Literal("disabled") }),
+    Schema.Struct({ kind: Schema.Literal("merged") }),
+    Schema.Struct({ kind: Schema.Literal("turned-off-by-forge") }),
+  ]),
 });
 export type CodeProjectPullRequestMergeWhenReadyRecordedV2 =
   typeof CodeProjectPullRequestMergeWhenReadyRecordedV2.Type;

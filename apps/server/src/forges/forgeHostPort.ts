@@ -87,7 +87,53 @@ export type ForgeWriteReach =
       readonly generalDraft: boolean;
     }
   | { readonly action: "unapprove"; readonly number: number }
-  | { readonly action: "reviewers"; readonly number: number };
+  | { readonly action: "reviewers"; readonly number: number }
+  | {
+      /**
+       * One merge at the head the caller saw. `squash` is the method's, and
+       * the merge must send it exactly then. `autoMerge` lets the merge ask
+       * the forge to join a merge train, and `rebase` lets the call rebase the
+       * branch first when the forge needs it; the router sets each only from
+       * its own read of the merge request.
+       */
+      readonly action: "merge";
+      readonly number: number;
+      readonly headSha: string;
+      readonly squash: boolean;
+      readonly autoMerge: boolean;
+      readonly rebase: boolean;
+    }
+  | {
+      /** Turns the forge's auto-merge on at the head the caller saw. */
+      readonly action: "auto-merge";
+      readonly number: number;
+      readonly headSha: string;
+      readonly squash: boolean;
+    }
+  | { readonly action: "auto-merge-off"; readonly number: number }
+  | {
+      /** Points a stack layer at the branch the layer below merged into. */
+      readonly action: "retarget";
+      readonly number: number;
+      readonly base: string;
+    };
+
+/**
+ * What a merge call's port read from the forge's own answers, so the write
+ * rules can hold a rebase or an auto-merge to what the call has seen rather
+ * than to anything the adapter says. Only a 200 answer to a GET of exactly
+ * the change request's own path, or of exactly the project's, counts; a later
+ * one replaces an earlier one, and one that does not parse counts as unseen.
+ */
+export interface ForgeMergeReads {
+  readonly changeRequest?: {
+    readonly headSha?: string;
+    readonly rebaseInProgress?: boolean;
+    readonly sourceProjectId?: number;
+    readonly targetProjectId?: number;
+  };
+  readonly project?: { readonly mergeTrainsEnabled?: boolean };
+}
 
 /** One write request, as the port hands it to the sign-in's write rules. */
 export interface ForgeWriteAttempt {
@@ -100,6 +146,10 @@ export interface ForgeWriteAttempt {
   readonly body: Readonly<Record<string, unknown>> | undefined;
   /** Ids the forge answered this call's own creations with. */
   readonly created: ReadonlySet<string>;
+  /** How many of each admitted write this call has sent, by endpoint. */
+  readonly sent: ReadonlyMap<string, number>;
+  /** What a merge call read; empty in any other call. */
+  readonly reads: ForgeMergeReads;
 }
 
 /** What one admitted write is, so the port can count it and handle its answer. */
@@ -462,6 +512,20 @@ export interface ForgeRequestCredential {
  * that request once, which is safe for writes because a 401 means the forge
  * did nothing.
  */
+/** A JSON object's own fields, or undefined when the answer is not one. */
+async function answerFields(
+  response: Response,
+): Promise<Readonly<Record<string, unknown>> | undefined> {
+  try {
+    const answer: unknown = await response.clone().json();
+    return typeof answer === "object" && answer !== null && !Array.isArray(answer)
+      ? (answer as Readonly<Record<string, unknown>>)
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export function createForgeHostPort(options: {
   readonly host: ForgeHost;
   readonly effective: () => boolean;
@@ -476,7 +540,12 @@ export function createForgeHostPort(options: {
    * action's writes, as the sign-in's write rules admit them.
    */
   readonly write?: ForgeWriteReach;
-}): { readonly port: ForgeHostPort; readonly settle: () => void } {
+}): {
+  readonly port: ForgeHostPort;
+  readonly settle: () => void;
+  /** How many of one admitted write the call sent, so the router can tell it rebased. */
+  readonly sentWrites: (endpoint: string) => number;
+} {
   if (options.write !== undefined && options.readScope === undefined) {
     throw new TypeError("A forge write call needs the repository it writes to");
   }
@@ -486,6 +555,7 @@ export function createForgeHostPort(options: {
   const write = options.write;
   const writeCounts = new Map<string, number>();
   const created = new Set<string>();
+  let mergeReads: ForgeMergeReads = {};
   const reference = credential === undefined ? undefined : randomUUID();
   const portOrigin = `https://${String(options.host)}`;
   const targetOrigin = credential?.origin ?? portOrigin;
@@ -570,6 +640,8 @@ export function createForgeHostPort(options: {
       path: url.pathname.slice(prefix.length),
       body: parsed,
       created,
+      sent: writeCounts,
+      reads: mergeReads,
     });
     if (admission.status === "refused") throw refused(admission.reason);
     return admission;
@@ -612,6 +684,50 @@ export function createForgeHostPort(options: {
     } catch {
       // An answer without a readable id leaves nothing this call may delete.
     }
+  };
+
+  /**
+   * Inside a merge call, keeps what a 200 answer to a GET of exactly the
+   * merge request or exactly the project says, compared as reads are, so
+   * `/commits` or `/approvals` below the merge request never count.
+   */
+  const observe = async (url: URL, method: string, response: Response): Promise<void> => {
+    if (write?.action !== "merge" || method !== "GET" || projectApi === undefined) return;
+    if (prefix !== "" && !url.pathname.startsWith(`${prefix}/`)) return;
+    const rest = asciiLowerCase(url.pathname.slice(prefix.length));
+    const ownMergeRequest = `${projectApi}/merge_requests/${write.number}`;
+    if (rest !== projectApi && rest !== ownMergeRequest) return;
+    const fields = response.status === 200 ? await answerFields(response) : undefined;
+    if (rest === projectApi) {
+      const trains = fields?.merge_trains_enabled;
+      mergeReads = {
+        ...(mergeReads.changeRequest === undefined
+          ? {}
+          : { changeRequest: mergeReads.changeRequest }),
+        ...(fields === undefined
+          ? {}
+          : { project: typeof trains === "boolean" ? { mergeTrainsEnabled: trains } : {} }),
+      };
+      return;
+    }
+    const id = (value: unknown): value is number =>
+      typeof value === "number" && Number.isSafeInteger(value);
+    const { sha, rebase_in_progress, source_project_id, target_project_id } = fields ?? {};
+    mergeReads = {
+      ...(mergeReads.project === undefined ? {} : { project: mergeReads.project }),
+      ...(fields === undefined
+        ? {}
+        : {
+            changeRequest: {
+              ...(typeof sha === "string" ? { headSha: sha } : {}),
+              ...(typeof rebase_in_progress === "boolean"
+                ? { rebaseInProgress: rebase_in_progress }
+                : {}),
+              ...(id(source_project_id) ? { sourceProjectId: source_project_id } : {}),
+              ...(id(target_project_id) ? { targetProjectId: target_project_id } : {}),
+            },
+          }),
+    };
   };
 
   const send = async (input: Request): Promise<Response> => {
@@ -664,6 +780,7 @@ export function createForgeHostPort(options: {
         signed.refusedAgain?.();
       }
       if (admission?.learnsCreatedId === true) await learn(response);
+      await observe(url, method, response);
       const location = response.headers.get("location");
       if (response.status < 300 || response.status >= 400 || location === null) return response;
       // The forge did something it now points elsewhere for; following it
@@ -688,5 +805,6 @@ export function createForgeHostPort(options: {
       settled = true;
       credential?.release();
     },
+    sentWrites: (endpoint) => writeCounts.get(endpoint) ?? 0,
   };
 }

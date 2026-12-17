@@ -640,9 +640,10 @@ workers itself.
   refused.
 - **Not on GitLab yet.** A pull-request item on a Project hosted on GitLab is
   refused with "A done-when condition cannot wait on a GitLab merge request
-  yet." and journals nothing. This is a later layer: GitLab merge requests are
-  read-only and unlinked, so a check could only read another forge's state,
-  and a capability Octant cannot provide fails closed
+  yet." and journals nothing. A thread can link a GitLab merge request,
+  but the coordinator reads merge and check evidence only from GitHub.
+  To avoid treating a same-numbered pull request there as evidence, the
+  host fails closed on the unsupported capability
   ([hard lines](../architecture.md#hard-lines)). The refusal applies to a
   Project known as GitLab ([Pull requests](pull-requests.md#git-and-pull-requests)).
   A `thread-done` item is unaffected.

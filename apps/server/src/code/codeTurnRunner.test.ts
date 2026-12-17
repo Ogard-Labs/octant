@@ -959,7 +959,11 @@ describe("CodeTurnRunner", () => {
           input({
             thread: thread({ executionPolicy: "full-access" }),
             provider: { acquire: () => Effect.succeed(connection) },
-            forgeChanges: { observe: (next) => observed.push(next) },
+            forgeChanges: {
+              observe: (next) => {
+                observed.push(next);
+              },
+            },
           }),
         ),
       ),
@@ -967,8 +971,19 @@ describe("CodeTurnRunner", () => {
 
     const threadId = String(thread().id);
     expect(observed).toEqual([
-      { threadId, command: "gh pr merge 3", toolName: "Bash", fullAccess: true },
-      { threadId, toolName: "mcp__github__merge_pull_request", fullAccess: true },
+      {
+        threadId,
+        command: "gh pr merge 3",
+        toolName: "Bash",
+        toolCallId: "call-1",
+        fullAccess: true,
+      },
+      {
+        threadId,
+        toolName: "mcp__github__merge_pull_request",
+        toolCallId: "call-2",
+        fullAccess: true,
+      },
     ]);
   });
 

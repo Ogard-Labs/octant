@@ -802,6 +802,47 @@ describe("mapClaudeMessage", () => {
     ]);
   });
 
+  it("names the merge request a glab create printed on success", () => {
+    const ctx = context();
+    mapped(ctx, {
+      kind: "assistant",
+      sessionId: claudeSessionId,
+      messageId: "message-1",
+      content: [
+        {
+          kind: "tool-use",
+          toolUseId: "create",
+          toolName: "Bash",
+          input: { command: "glab mr create --fill" },
+        },
+      ],
+      usage,
+    });
+    const result = eventValues(
+      mapped(ctx, {
+        kind: "tool-results",
+        sessionId: claudeSessionId,
+        results: [
+          {
+            toolUseId: "create",
+            isError: false,
+            text: "https://gitlab.com/acme/team/app/-/merge_requests/12\n",
+          },
+        ],
+      }),
+    ).find((next) => next.kind === "tool-success");
+    expect(result?.forgeReferences).toEqual([
+      {
+        forge: "gitlab",
+        kind: "merge-request",
+        action: "created",
+        host: "gitlab.com",
+        path: "acme/team/app",
+        number: 12,
+      },
+    ]);
+  });
+
   it("names the pull request a shell command merged on its success, and the one another viewed", () => {
     const ctx = context();
     mapped(ctx, {

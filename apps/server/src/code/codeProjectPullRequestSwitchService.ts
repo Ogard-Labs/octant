@@ -26,6 +26,7 @@ import {
   GithubRepositoryOwner,
   MAX_CODE_THREAD_PULL_REQUEST_WAITS,
   type CodeProjectPullRequestAutoFixCommand,
+  type CodeProjectPullRequestForgeTarget,
   type CodeProjectPullRequestWatchRecorded,
   type CodeProjectPullRequestWatchSignal,
   type CodeProjectPullRequestWatchStopReason,
@@ -271,6 +272,35 @@ export function pullRequestAutoFixRoutes(
   };
 }
 
+/** A GitLab merge request as the switches query names it. */
+export type GitlabSwitchTarget = CodeProjectPullRequestForgeTarget & { readonly forge: "gitlab" };
+
+/**
+ * How long a GitLab merge request's switches read may wait on GitLab, which
+ * it asks only when Octant believes Merge when ready is on.
+ */
+const GITLAB_SWITCHES_DEADLINE_MS = 15_000;
+
+/** GitLab's own Merge when ready, which holds the Project's GitLab authority. */
+export interface PullRequestSwitchGitlab {
+  setMergeWhenReady(
+    windowId: WindowId,
+    command: CodeProjectPullRequestMergeWhenReadyCommand,
+    caller: "local-window" | "remote-device",
+    signal: AbortSignal,
+    actor?: EventActor,
+  ): Promise<CodeProjectPullRequestSwitchOutcome>;
+  /**
+   * Merge when ready as Octant recorded it, checked against GitLab when
+   * Octant believes it on. Absent, a GitLab merge request's switches read off.
+   */
+  mergeWhenReady?(
+    windowId: WindowId,
+    target: GitlabSwitchTarget,
+    signal: AbortSignal,
+  ): Promise<CodeProjectPullRequestSwitchOutcome>;
+}
+
 /**
  * Merge when ready, Auto-fix, and a thread's watch on its own pull request.
  *
@@ -289,6 +319,7 @@ export class CodeProjectPullRequestSwitchService
 {
   readonly #authority: PullRequestSwitchAuthority;
   readonly #forge: PullRequestSwitchForge;
+  readonly #gitlab: PullRequestSwitchGitlab | undefined;
   readonly #threads: PullRequestAutoFixThreads;
   readonly #journal: Pick<Journal, "append"> & Partial<Pick<Journal, "transaction">>;
   readonly #pullRequestLinks: PullRequestLinkOwner | undefined;
@@ -373,6 +404,11 @@ export class CodeProjectPullRequestSwitchService
     readonly limits?: () => PullRequestSwitchLimits;
     /** A window's vouch resumed a wait, which journals nothing a reader would hear. */
     readonly onWaitResumed?: () => void;
+    /**
+     * GitLab's own Merge when ready. Absent where GitLab merges are not
+     * wired: a GitLab merge request's switch is then refused.
+     */
+    readonly gitlab?: PullRequestSwitchGitlab;
   }) {
     this.#limits =
       options.limits ??
@@ -384,6 +420,7 @@ export class CodeProjectPullRequestSwitchService
     this.#authority = options.authority;
     this.#localWindows = options.localWindows;
     this.#onWaitResumed = options.onWaitResumed;
+    this.#gitlab = options.gitlab;
     this.#forge = options.forge;
     this.#threads = options.threads;
     this.#journal = options.journal;
@@ -444,9 +481,27 @@ export class CodeProjectPullRequestSwitchService
 
   async query(
     windowId: WindowId,
-    target: CodeProjectPullRequestSwitchTarget,
+    target: CodeProjectPullRequestSwitchTarget | GitlabSwitchTarget,
     deviceCurrent?: () => boolean,
   ): Promise<CodeProjectPullRequestSwitchesView> {
+    // A GitLab merge request leaves before GitHub's authorization and fold,
+    // which would read its path as an owner and name. Auto-fix is off there.
+    if ("forge" in target) {
+      const read = await this.#gitlab?.mergeWhenReady?.(
+        windowId,
+        target,
+        AbortSignal.timeout(GITLAB_SWITCHES_DEADLINE_MS),
+      );
+      return read?.status === "applied"
+        ? read.view
+        : {
+            version: 1,
+            target,
+            mergeWhenReady: { status: "off" },
+            autoFix: { status: "off" },
+            generatedAt: decodeUtcTimestamp(this.#clock()),
+          };
+    }
     const authority = await this.#authority.authorizePullRequest(windowId, target);
     if (authority.status !== "authorized") {
       return this.#view(emptyPullRequestSwitchFold(target));
@@ -479,6 +534,13 @@ export class CodeProjectPullRequestSwitchService
     // paired device's switch is journaled as that device.
     actor: EventActor = localActor("local-user"),
   ): Promise<CodeProjectPullRequestSwitchOutcome> {
+    // A GitLab merge request leaves before GitHub's authorization and fold,
+    // which would read its path as an owner and name.
+    if (command.target.forge === "gitlab") {
+      return this.#gitlab === undefined
+        ? { status: "refused", reason: "not-authorized" }
+        : this.#gitlab.setMergeWhenReady(windowId, command, caller, signal, actor);
+    }
     // A paired phone or web client may turn the forge's auto-merge on, but only
     // with the person's confirmation of the head they saw; the forge itself
     // still waits for the required checks and reviews. Turning it off needs

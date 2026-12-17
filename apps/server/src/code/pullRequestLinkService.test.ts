@@ -6,6 +6,8 @@ import {
   CODE_PROJECT_PULL_REQUEST_AUTO_FIX_RECORDED,
   CODE_PULL_REQUEST_LINK_AGGREGATE,
   CODE_PULL_REQUEST_LINK_CREATED,
+  CODE_PULL_REQUEST_LINK_CREATED_V2,
+  CODE_PULL_REQUEST_LINK_THREAD_ATTACHED,
   CODE_PULL_REQUEST_LINK_DISPLAY_UPDATED,
   CODE_PULL_REQUEST_LINK_FORGE_IDS_BACKFILLED,
   CODE_PULL_REQUEST_LINK_MERGED_INTO,
@@ -445,6 +447,54 @@ describe("pull request link identity and backfill", () => {
       baseRepositoryNodeId: "R_kgDOLegacyRepo",
       threadIds: [threadA],
     });
+  });
+
+  it("replays one GitLab link per host and attaches each creating thread only once", () => {
+    const journal = openJournal();
+    const links = new PullRequestLinkService({ journal, uuid: randomUUID });
+    const input = {
+      projectId,
+      threadId: threadA,
+      host: "gitlab.com",
+      path: "acme/app",
+      number: 12,
+      baseBranch: "main",
+      headBranch: "search",
+      url: "https://gitlab.com/acme/app/-/merge_requests/12",
+    };
+    links.recordGitlabLink(input);
+    links.recordGitlabLink({ ...input, threadId: threadB });
+    links.recordGitlabLink(input);
+    links.recordGitlabLink({
+      ...input,
+      host: "gitlab.acme.org",
+      url: "https://gitlab.acme.org/acme/app/-/merge_requests/12",
+    });
+    expect(linkEventsOf(journal).map((event) => event.eventName)).toEqual([
+      CODE_PULL_REQUEST_LINK_CREATED_V2,
+      CODE_PULL_REQUEST_LINK_THREAD_ATTACHED,
+      CODE_PULL_REQUEST_LINK_CREATED_V2,
+    ]);
+    const replayed = new PullRequestLinkService({ journal, uuid: randomUUID });
+    expect(replayed.listForThread(threadB)).toMatchObject([
+      {
+        forge: "gitlab",
+        host: "gitlab.com",
+        repositoryPath: "acme/app",
+        number: 12,
+        threadIds: [threadA, threadB],
+      },
+    ]);
+    expect(
+      replayed.resolveLink({
+        projectId,
+        host: "gitlab.com",
+        repositoryOwner: "acme",
+        repositoryName: "app",
+        number: 12,
+      }),
+    ).toBeUndefined();
+    expect(replayed.findByDisplay(projectId, "acme", "app", 12)).toBeUndefined();
   });
 
   it("a GitLab create frame gives no link seed, no own or known pull request and no GitHub observation", () => {

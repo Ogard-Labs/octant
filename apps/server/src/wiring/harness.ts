@@ -199,6 +199,7 @@ import type { ToolEffectLedger } from "../toolEffects/toolEffectLedger";
 
 export type HarnessDependencies = Pick<ServerStart, "options" | "persistence"> & {
   readonly threadSecrets: Pick<ThreadSecretService, "ownsFile">;
+  readonly projectForge: (projectId: CodeThread["projectId"]) => Promise<"gitlab" | undefined>;
   readonly turnsAnsweredElsewhere: Pick<TurnsAnsweredElsewhere, "mark">;
 } & Pick<
     AuthorityWiring,
@@ -1576,7 +1577,12 @@ export function wireHarness(deps: HarnessDependencies) {
           scriptFileName: () => windowsScriptFileName(windowsHarnessShell()),
           scriptText: (command) => windowsScriptText(windowsHarnessShell(), command),
         });
+  const projectForge = async (threadId: string) => {
+    const thread = persistence.readCodeThread(decodeCodeThreadId(threadId));
+    return thread === undefined ? undefined : deps.projectForge(thread.projectId);
+  };
   const runtimeForgeChanges = createRuntimeForgeChangeObserver({
+    projectForge,
     branches: (threadId) => codeThreadBranches(persistence, threadId),
     record: (input) => shieldServerStore.recordForgeChange(input),
   });
@@ -1593,6 +1599,10 @@ export function wireHarness(deps: HarnessDependencies) {
     "forgeChanges" | "recordRemoteCommand" | "tagSecretEgress"
   > => ({
     forgeChanges: {
+      projectForge:
+        projectId === undefined
+          ? projectForge
+          : () => deps.projectForge(decodeProjectId(projectId)),
       branches: (threadId) => {
         if (
           projectId === undefined ||
@@ -1972,6 +1982,11 @@ export function codeThreadBranches(
   readonly ownBranch?: string;
   readonly otherThreadBranches: ReadonlyArray<string>;
   readonly agentsMayMerge: boolean;
+  /**
+   * Set for a Code thread alone: a Work thread's merge is let through by Full
+   * access, not by a switch it does not have.
+   */
+  readonly codeThread?: true;
 } {
   let thread: CodeThread | undefined;
   try {
@@ -1982,6 +1997,7 @@ export function codeThreadBranches(
   if (thread === undefined) return { otherThreadBranches: [], agentsMayMerge: true };
   const own = thread;
   return {
+    codeThread: true,
     ownBranch: own.deliveryTarget.branchIntent,
     // A Code thread whose Project cannot be read is refused its merge.
     agentsMayMerge: codeProjectAgentsMayMerge(persistence.readProject(own.projectId)),

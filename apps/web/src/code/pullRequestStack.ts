@@ -1,5 +1,6 @@
 import type {
   CodeProjectPullRequestDetailObserved,
+  CodeProjectPullRequestForge,
   CodeProjectPullRequestDetailView,
   CodeProjectPullRequestStackMergeOutcome,
   CodeProjectPullRequestStackRebaseOutcome,
@@ -7,9 +8,14 @@ import type {
 import { ownerMergeUnlockCopy, type OwnerUnlockNotGiven } from "@octant/client-runtime";
 import { mergeOutcomeCopy } from "./ProjectPullRequestSupport";
 
+/** How a layer is written: `!12` on GitLab, `#12` otherwise. */
+function mark(number: number, forge: CodeProjectPullRequestForge | undefined): string {
+  return `${forge === "gitlab" ? "!" : "#"}${String(number)}`;
+}
+
 /** "#1", "#1 and #2", "#1, #2 and #3". */
-function numberWords(numbers: ReadonlyArray<number>): string {
-  const words = numbers.map((number) => `#${String(number)}`);
+function numberWords(numbers: ReadonlyArray<number>, forge?: CodeProjectPullRequestForge): string {
+  const words = numbers.map((number) => mark(number, forge));
   const last = words.pop();
   if (last === undefined) return "nothing";
   return words.length === 0 ? last : `${words.join(", ")} and ${last}`;
@@ -37,11 +43,12 @@ export type ReviewedStack =
 function layerBlock(
   view: CodeProjectPullRequestDetailView,
   purpose: "merge" | "rebase",
+  forge: CodeProjectPullRequestForge | undefined,
 ): string | undefined {
   const { detail } = view;
   if (detail.state !== "observed") return "could not be read";
   if (view.freshness.status !== "fresh" || detail.freshness !== "fresh" || detail.ambiguous) {
-    return "has no fresh GitHub observation";
+    return forge === "gitlab" ? "has no fresh GitLab read" : "has no fresh GitHub observation";
   }
   if (purpose === "rebase") {
     if (detail.pullRequestState !== "open" && detail.pullRequestState !== "draft")
@@ -64,21 +71,22 @@ function layerBlock(
 export function reviewStack(
   views: ReadonlyArray<CodeProjectPullRequestDetailView>,
   purpose: "merge" | "rebase" = "merge",
+  forge?: CodeProjectPullRequestForge,
 ): ReviewedStack {
   const observed: CodeProjectPullRequestDetailObserved[] = [];
   for (const view of views) {
-    const block = layerBlock(view, purpose);
+    const block = layerBlock(view, purpose, forge);
     if (block !== undefined || view.detail.state !== "observed") {
       return {
         status: "blocked",
-        reason: `#${String(view.query.number)} ${block ?? "could not be read"}.`,
+        reason: `${mark(view.query.number, forge)} ${block ?? "could not be read"}.`,
       };
     }
     const below = observed[observed.length - 1];
     if (below !== undefined && view.detail.baseBranch !== below.headBranch) {
       return {
         status: "blocked",
-        reason: `#${String(view.query.number)} is no longer based on #${String(below.number)}.`,
+        reason: `${mark(view.query.number, forge)} is no longer based on ${mark(below.number, forge)}.`,
       };
     }
     observed.push(view.detail);
@@ -112,22 +120,30 @@ const STACK_REFUSAL: Readonly<
 /** What landed, and why it stopped where it did. */
 export function stackMergeOutcomeCopy(
   outcome: CodeProjectPullRequestStackMergeOutcome | OwnerUnlockNotGiven,
+  forge?: CodeProjectPullRequestForge,
 ): string {
   switch (outcome.status) {
     case "merged":
-      return `Merged ${numberWords(outcome.merged)}. Refreshing the review state.`;
+      return `Merged ${numberWords(outcome.merged, forge)}. Refreshing the review state.`;
     case "refused":
       return `Nothing merged: ${STACK_REFUSAL[outcome.reason]}.`;
     case "stopped": {
-      const at = `#${String(outcome.stoppedAt)}`;
-      const landed = outcome.merged.length === 0 ? "" : `Merged ${numberWords(outcome.merged)}. `;
+      const at = mark(outcome.stoppedAt, forge);
+      const landed =
+        outcome.merged.length === 0 ? "" : `Merged ${numberWords(outcome.merged, forge)}. `;
       // Its base is part of what happened: it was changed for this merge and stays.
       const base =
         outcome.retargetedTo === undefined ? "" : ` ${at} is now based on ${outcome.retargetedTo}.`;
       if (outcome.outcome.status === "not-landed") {
-        return `${landed}GitHub accepted ${at} but has not landed it yet, as with a merge queue. Merge the rest of the stack once it has.${base}`;
+        return forge === "gitlab"
+          ? `${landed}GitLab accepted ${at} but has not landed it yet, as with a merge train. Merge the rest of the stack once it has.${base}`
+          : `${landed}GitHub accepted ${at} but has not landed it yet, as with a merge queue. Merge the rest of the stack once it has.${base}`;
       }
-      return `${landed === "" ? "Nothing merged. " : landed}Stopped at ${at}. ${mergeOutcomeCopy(outcome.outcome)}${base}`;
+      const stopped = mergeOutcomeCopy(
+        outcome.outcome,
+        forge === "gitlab" ? { number: outcome.stoppedAt } : undefined,
+      );
+      return `${landed === "" ? "Nothing merged. " : landed}Stopped at ${at}. ${stopped}${base}`;
     }
     case "owner-unlock-required":
     case "owner-unlock-not-given":

@@ -358,7 +358,7 @@ const detailRoute = `GET /api/v4/projects/${encoded}/merge_requests/12`;
 const single = (overrides: Record<string, unknown> = {}) => ({
   ...listed(12),
   description: "Adds search.",
-  head_pipeline: { id: 501, status: "failed", project_id: 7 },
+  head_pipeline: { id: 501, sha: "a".repeat(40), status: "failed", project_id: 7 },
   diff_refs: { base_sha: "b".repeat(40), head_sha: "a".repeat(40), start_sha: "b".repeat(40) },
   ...overrides,
 });
@@ -543,6 +543,7 @@ describe("GitLab adapter, one merge request", () => {
                   ],
                 },
                 headPipeline: {
+                  id: "gid://gitlab/Ci::Pipeline/501",
                   status: "FAILED",
                   jobs: {
                     pageInfo: { hasNextPage: false },
@@ -658,6 +659,7 @@ describe("GitLab adapter, one merge request", () => {
       expect(url.host).toBe("code.acme.io");
       expect(
         url.pathname === "/api/graphql" ||
+          url.pathname === `/api/v4/projects/${encoded}` ||
           url.pathname.startsWith(`/api/v4/projects/${encoded}/merge_requests/12`),
         url.pathname,
       ).toBe(true);
@@ -706,7 +708,7 @@ describe("GitLab adapter, one merge request", () => {
         Response.json(
           single({
             source_project_id: 99,
-            head_pipeline: { id: 777, status: "running", project_id: 99 },
+            head_pipeline: { id: 777, sha: "a".repeat(40), status: "running", project_id: 99 },
           }),
         ),
       "POST /api/graphql": (_request, body) => {
@@ -753,6 +755,7 @@ describe("GitLab adapter, one merge request", () => {
                   approvedBy: { nodes: [] },
                   reviewers: { nodes: [] },
                   headPipeline: {
+                    id: "gid://gitlab/Ci::Pipeline/501",
                     status: "SUCCESS",
                     jobs: { pageInfo: { hasNextPage: false }, nodes: [] },
                   },
@@ -872,6 +875,39 @@ describe("GitLab adapter, one merge request", () => {
     expect(restCalls).toEqual([]);
   });
 
+  it("a single page of jobs must be complete and belong to the pipeline read on the head", async () => {
+    const id = "gid://gitlab/Ci::Pipeline/501";
+    const pageInfo = { hasNextPage: false };
+    const passed = { name: "lint", status: "SUCCESS", allowFailure: false };
+    const jobs = { pageInfo, nodes: [passed] };
+    for (const headPipeline of [
+      { id: "gid://gitlab/Ci::Pipeline/502", jobs },
+      { id, jobs: null },
+      { id, jobs: { nodes: [passed] } },
+      { id, jobs: { pageInfo, nodes: [passed, null] } },
+      { id, jobs: { pageInfo, nodes: [passed, { status: "FAILED", allowFailure: false }] } },
+    ]) {
+      const { port } = gitlab({
+        [detailRoute]: () => Response.json(single()),
+        "POST /api/graphql": () =>
+          Response.json({
+            data: { project: { mergeRequest: graphqlNode(12, { headPipeline }) } },
+          }),
+      });
+      const result = await read(port());
+      if (result.status !== "read") throw new Error("not read");
+      expect(result.checks).toBeUndefined();
+      expect(result.reviewDecision).toBe("none");
+    }
+  });
+
+  it("a malformed trigger job leaves the whole pipeline unread", async () => {
+    const bridges = [{ id: 7001, status: "failed", allow_failure: false }];
+    const result = await read(pagedPipeline(150, { bridges }, 0).port());
+    if (result.status !== "read") throw new Error("not read");
+    expect(result.checks).toBeUndefined();
+  });
+
   it("a pipeline with more jobs and trigger jobs than a review carries, or a job page that fails, leaves the checks unread", async () => {
     const tooMany = await read(pagedPipeline(600).port());
     if (tooMany.status !== "read") throw new Error("not read");
@@ -882,6 +918,7 @@ describe("GitLab adapter, one merge request", () => {
       id: 8000 + index,
       name: `trigger-${index}`,
       status: "success",
+      allow_failure: false,
     }));
     const withTriggers = await read(pagedPipeline(450, { bridges }).port());
     if (withTriggers.status !== "read") throw new Error("not read");
@@ -1527,6 +1564,12 @@ describe("GitLab adapter, merge request writes", () => {
         "review.line-comments",
         "review.unapprove",
         "reviewers",
+        "change-request.retarget",
+        "merge",
+        "merge.auto",
+        "merge.queue",
+        "watch",
+        "viewer-permissions",
       ].sort(),
     );
     expect(forgeAdapterDeclarationProblems(adapter)).toEqual([]);
@@ -1690,8 +1733,15 @@ describe("GitLab adapter, merge request writes", () => {
     }
   });
 
-  it("retargeting a merge request is refused", async () => {
-    const gitlab = gitlabWrites({ action: "edit", number: 12 }, {});
+  it("a stack layer is retargeted to the base it was fixed to, and only once", async () => {
+    const gitlab = gitlabWrites(
+      { action: "retarget", number: 12, base: "release" },
+      {
+        [`GET ${mergeRequestPath}`]: () => Response.json(mergeRequest()),
+        [`PUT ${mergeRequestPath}`]: () =>
+          Response.json(mergeRequest({ target_branch: "release" })),
+      },
+    );
     const result = await adapter.updateChangeRequest?.(
       {
         repository,
@@ -1701,8 +1751,27 @@ describe("GitLab adapter, merge request writes", () => {
       gitlab.port,
       signal,
     );
-    expect(result).toEqual({ status: "refused", reason: "invalid" });
-    expect(gitlab.fetch).not.toHaveBeenCalled();
+    expect(result).toEqual({ status: "done" });
+    expect(gitlab.writes()).toEqual([
+      { method: "PUT", path: mergeRequestPath, body: { target_branch: "release" } },
+    ]);
+
+    const merged = gitlabWrites(
+      { action: "retarget", number: 12, base: "release" },
+      { [`GET ${mergeRequestPath}`]: () => Response.json(mergeRequest({ state: "merged" })) },
+    );
+    await expect(
+      adapter.updateChangeRequest?.(
+        {
+          repository,
+          changeRequest: { number: 12 },
+          change: { kind: "retarget", baseBranch: "release" },
+        },
+        merged.port,
+        signal,
+      ),
+    ).resolves.toEqual({ status: "refused", reason: "merged" });
+    expect(merged.writes()).toEqual([]);
   });
 
   it("a comment, a reply and a resolve each send their one request", async () => {
@@ -1870,5 +1939,678 @@ describe("GitLab adapter, merge request writes", () => {
     );
     expect(result).toEqual({ status: "unavailable", reason: "failed" });
     expect(gitlab.writes()).toEqual([]);
+  });
+});
+
+const projectRoute = `GET /api/v4/projects/${encoded}`;
+const REBASED = "e".repeat(40);
+const OLDER = "9".repeat(40);
+
+/** The project's merge settings as GitLab's project read answers them. */
+const gitlabProject = (overrides: Record<string, unknown> = {}) => ({
+  id: 7,
+  path_with_namespace: path,
+  merge_method: "merge",
+  squash_option: "default_off",
+  automatic_rebase_enabled: false,
+  only_allow_merge_if_pipeline_succeeds: false,
+  ...overrides,
+});
+
+/** Answers each read with the next of `answers`; the last repeats. */
+function inTurn(answers: ReadonlyArray<Record<string, unknown>>): Route {
+  let index = 0;
+  return () => {
+    const answer = answers[Math.min(index, answers.length - 1)];
+    index += 1;
+    return Response.json(answer);
+  };
+}
+
+type MergeReach = Extract<ForgeWriteReach, { readonly action: "merge" }>;
+
+const mergeReach = (overrides: Partial<Omit<MergeReach, "action">> = {}): MergeReach => ({
+  action: "merge",
+  number: 12,
+  headSha: HEAD,
+  squash: false,
+  autoMerge: false,
+  rebase: false,
+  ...overrides,
+});
+
+const needsRebase = (overrides: Record<string, unknown> = {}) =>
+  mergeRequest({ detailed_merge_status: "need_rebase", rebase_in_progress: false, ...overrides });
+
+/**
+ * Runs a call that waits on GitLab between reads, moving a fake clock a
+ * second at a time until it settles, so a rebase wait takes no real time.
+ */
+async function onClock<T>(run: () => Promise<T>): Promise<T> {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+  try {
+    let settled = false;
+    const pending = run().finally(() => {
+      settled = true;
+    });
+    for (let step = 0; step < 120 && !settled; step += 1) {
+      await new Promise((resolve) => setImmediate(resolve));
+      await vi.advanceTimersByTimeAsync(1_000);
+    }
+    return await pending;
+  } finally {
+    vi.useRealTimers();
+  }
+}
+
+describe("GitLab adapter, merges", () => {
+  const adapter = gitlabForgeAdapter();
+  const merge = (
+    port: ReturnType<typeof gitlabWrites>["port"],
+    method: "merge" | "squash" | "rebase" = "merge",
+  ) =>
+    adapter.merge?.(
+      { repository, changeRequest: { number: 12 }, method, expectedHeadSha: HEAD },
+      port,
+      signal,
+    );
+  const autoMerge = (port: ReturnType<typeof gitlabWrites>["port"], enabled: boolean) =>
+    adapter.setAutoMerge?.(
+      {
+        repository,
+        changeRequest: { number: 12 },
+        enabled,
+        method: "merge",
+        expectedHeadSha: HEAD,
+      },
+      port,
+      signal,
+    );
+
+  it("a merge refuses when the head moved", async () => {
+    const before = gitlabWrites(mergeReach(), {
+      [`GET ${mergeRequestPath}`]: () => Response.json(mergeRequest({ sha: MOVED })),
+      [projectRoute]: () => Response.json(gitlabProject()),
+    });
+    await expect(merge(before.port)).resolves.toEqual({ status: "stale", currentHeadSha: MOVED });
+    expect(before.writes()).toEqual([]);
+
+    // GitLab checks `sha` itself and answers 409 when a push landed after the read.
+    const during = gitlabWrites(mergeReach(), {
+      [`GET ${mergeRequestPath}`]: inTurn([mergeRequest(), mergeRequest({ sha: MOVED })]),
+      [projectRoute]: () => Response.json(gitlabProject()),
+      [`PUT ${mergeRequestPath}/merge`]: () =>
+        Response.json(
+          { message: `SHA does not match HEAD of source branch: ${MOVED}` },
+          {
+            status: 409,
+          },
+        ),
+    });
+    await expect(merge(during.port)).resolves.toEqual({ status: "stale", currentHeadSha: MOVED });
+    expect(during.writes()).toEqual([
+      { method: "PUT", path: `${mergeRequestPath}/merge`, body: { sha: HEAD } },
+    ]);
+  });
+
+  it("a merge sends the head it was read at and answers merged with GitLab's commit", async () => {
+    const plain = gitlabWrites(mergeReach(), {
+      [`GET ${mergeRequestPath}`]: () => Response.json(mergeRequest()),
+      [projectRoute]: () => Response.json(gitlabProject()),
+      [`PUT ${mergeRequestPath}/merge`]: () =>
+        Response.json(mergeRequest({ state: "merged", merge_commit_sha: "f".repeat(40) })),
+    });
+    await expect(merge(plain.port)).resolves.toEqual({
+      status: "merged",
+      mergeCommit: "f".repeat(40),
+    });
+    expect(plain.writes()).toEqual([
+      { method: "PUT", path: `${mergeRequestPath}/merge`, body: { sha: HEAD } },
+    ]);
+
+    const squashed = gitlabWrites(mergeReach({ squash: true }), {
+      [`GET ${mergeRequestPath}`]: () => Response.json(mergeRequest()),
+      [projectRoute]: () => Response.json(gitlabProject()),
+      [`PUT ${mergeRequestPath}/merge`]: () =>
+        Response.json(
+          mergeRequest({ state: "merged", merge_commit_sha: null, squash_commit_sha: START }),
+        ),
+    });
+    await expect(merge(squashed.port, "squash")).resolves.toEqual({
+      status: "merged",
+      mergeCommit: START,
+    });
+    expect(squashed.writes()).toEqual([
+      { method: "PUT", path: `${mergeRequestPath}/merge`, body: { sha: HEAD, squash: true } },
+    ]);
+  });
+
+  it("a merge GitLab refuses answers why, and a 401 is a refusal rather than a sign-out", async () => {
+    for (const [status, answer] of [
+      [405, { status: "refused", reason: "invalid" }],
+      [422, { status: "refused", reason: "failed" }],
+      [401, { status: "refused", reason: "not-allowed" }],
+      [403, { status: "refused", reason: "not-allowed" }],
+    ] as const) {
+      const gitlab = gitlabWrites(mergeReach(), {
+        [`GET ${mergeRequestPath}`]: () => Response.json(mergeRequest()),
+        [projectRoute]: () => Response.json(gitlabProject()),
+        [`PUT ${mergeRequestPath}/merge`]: () => Response.json({}, { status }),
+      });
+      await expect(merge(gitlab.port)).resolves.toEqual(answer);
+    }
+  });
+
+  it("a merge of a merge request that is merged, closed or a draft is refused before anything is sent", async () => {
+    for (const [overrides, reason] of [
+      [{ state: "merged" }, "merged"],
+      [{ state: "closed" }, "not-open"],
+      [{ draft: true }, "invalid"],
+    ] as const) {
+      const gitlab = gitlabWrites(mergeReach(), {
+        [`GET ${mergeRequestPath}`]: () => Response.json(mergeRequest(overrides)),
+        [projectRoute]: () => Response.json(gitlabProject()),
+      });
+      await expect(merge(gitlab.port)).resolves.toEqual({ status: "refused", reason });
+      expect(gitlab.writes()).toEqual([]);
+    }
+  });
+
+  it("the merge methods follow the project's merge method and squash option", async () => {
+    const methods = async (project: Record<string, unknown>, own: Record<string, unknown> = {}) => {
+      const { port } = gitlab({
+        [detailRoute]: () => Response.json(single(own)),
+        [projectRoute]: () => Response.json(gitlabProject(project)),
+      });
+      const result = await gitlabForgeAdapter().readChangeRequest(
+        { repository, changeRequest: { number: 12 }, sections: [], maxDiffBytes: 0 },
+        port(),
+        signal,
+      );
+      if (result.status !== "read") throw new Error("not read");
+      return result.mergeMethods;
+    };
+    // `rebase_merge` makes a merge commit after rebasing; only `ff` makes none.
+    await expect(methods({ merge_method: "merge" })).resolves.toEqual(["merge", "squash"]);
+    await expect(methods({ merge_method: "rebase_merge" })).resolves.toEqual(["merge", "squash"]);
+    await expect(methods({ merge_method: "ff" })).resolves.toEqual(["rebase", "squash"]);
+    await expect(methods({ squash_option: "always" })).resolves.toEqual(["squash"]);
+    await expect(methods({ merge_method: "ff", squash_option: "never" })).resolves.toEqual([
+      "rebase",
+    ]);
+    await expect(methods({ merge_method: "fast_forward_later" })).resolves.toBeUndefined();
+  });
+
+  it("a merge request set to squash offers only squash", async () => {
+    for (const squashOption of ["default_on", "default_off"]) {
+      const { port } = gitlab({
+        [detailRoute]: () => Response.json(single({ squash: true })),
+        [projectRoute]: () => Response.json(gitlabProject({ squash_option: squashOption })),
+      });
+      const result = await gitlabForgeAdapter().readChangeRequest(
+        { repository, changeRequest: { number: 12 }, sections: [], maxDiffBytes: 0 },
+        port(),
+        signal,
+      );
+      expect(result.status === "read" ? result.mergeMethods : undefined).toEqual(["squash"]);
+    }
+  });
+
+  it("a read says whether GitLab needs a rebase and whether merges join a train", async () => {
+    const options = async (project: Record<string, unknown>, own: Record<string, unknown>) => {
+      const { port } = gitlab({
+        [detailRoute]: () => Response.json(single(own)),
+        [projectRoute]: () => Response.json(gitlabProject(project)),
+      });
+      const result = await gitlabForgeAdapter().readChangeRequest(
+        { repository, changeRequest: { number: 12 }, sections: [], maxDiffBytes: 0 },
+        port(),
+        signal,
+      );
+      if (result.status !== "read") throw new Error("not read");
+      return {
+        rebaseNeeded: result.rebaseNeeded,
+        train: result.train,
+        queue: result.changeRequest.queue,
+      };
+    };
+    const behind = { detailed_merge_status: "need_rebase" };
+    await expect(options({ merge_method: "ff" }, behind)).resolves.toEqual({
+      rebaseNeeded: true,
+      train: false,
+      queue: undefined,
+    });
+    await expect(
+      options({ merge_method: "ff", automatic_rebase_enabled: true }, behind),
+    ).resolves.toEqual({ rebaseNeeded: false, train: false, queue: undefined });
+    // A train rebases on its own, and holds a merge request it accepted.
+    await expect(
+      options(
+        { merge_method: "ff", merge_trains_enabled: true },
+        { ...behind, merge_when_pipeline_succeeds: true },
+      ),
+    ).resolves.toEqual({ rebaseNeeded: false, train: true, queue: { kind: "merge-train" } });
+  });
+
+  it("a squash merge GitLab would refuse is refused before squash is stored", async () => {
+    const gitlab = gitlabWrites(mergeReach({ squash: true }), {
+      [`GET ${mergeRequestPath}`]: () => Response.json(mergeRequest()),
+      [projectRoute]: () => Response.json(gitlabProject({ squash_option: "never" })),
+    });
+    await expect(merge(gitlab.port, "squash")).resolves.toEqual({
+      status: "refused",
+      reason: "invalid",
+    });
+    expect(gitlab.writes()).toEqual([]);
+  });
+
+  it("a merge that needs a rebase refuses a moved head before rebasing, then answers the rebased head as stale", async () => {
+    const moved = gitlabWrites(mergeReach({ rebase: true }), {
+      [`GET ${mergeRequestPath}`]: () => Response.json(needsRebase({ sha: MOVED })),
+      [projectRoute]: () => Response.json(gitlabProject({ merge_method: "ff" })),
+    });
+    await expect(merge(moved.port, "rebase")).resolves.toEqual({
+      status: "stale",
+      currentHeadSha: MOVED,
+    });
+    expect(moved.writes()).toEqual([]);
+
+    const rebased = gitlabWrites(mergeReach({ rebase: true }), {
+      [`GET ${mergeRequestPath}`]: inTurn([
+        needsRebase(),
+        needsRebase({ rebase_in_progress: true }),
+        mergeRequest({ sha: REBASED, rebase_in_progress: false }),
+      ]),
+      [projectRoute]: () => Response.json(gitlabProject({ merge_method: "ff" })),
+      [`PUT ${mergeRequestPath}/rebase`]: () =>
+        Response.json({ rebase_in_progress: true }, { status: 202 }),
+    });
+    await expect(onClock(async () => merge(rebased.port, "rebase"))).resolves.toEqual({
+      status: "stale",
+      currentHeadSha: REBASED,
+    });
+    expect(rebased.writes()).toEqual([
+      { method: "PUT", path: `${mergeRequestPath}/rebase`, body: undefined },
+    ]);
+    // Every read asks GitLab whether its rebase is still running.
+    expect(
+      rebased.sent
+        .filter((item) => item.method === "GET" && item.path.startsWith(mergeRequestPath))
+        .every((item) => item.path === `${mergeRequestPath}?include_rebase_in_progress=true`),
+    ).toBe(true);
+  });
+
+  it("a rebase merge waits until GitLab reports the rebased head", async () => {
+    // GitLab can read the rebase as finished before its job starts, and keeps
+    // an earlier rebase's error until a new one replaces it.
+    const earlier = { merge_error: "Rebase failed: earlier conflict" };
+    const gitlab = gitlabWrites(mergeReach({ rebase: true }), {
+      [`GET ${mergeRequestPath}`]: inTurn([
+        needsRebase(earlier),
+        needsRebase(earlier),
+        needsRebase(earlier),
+        mergeRequest({ ...earlier, sha: REBASED, rebase_in_progress: false }),
+      ]),
+      [projectRoute]: () => Response.json(gitlabProject({ merge_method: "rebase_merge" })),
+      [`PUT ${mergeRequestPath}/rebase`]: () =>
+        Response.json({ rebase_in_progress: true }, { status: 202 }),
+    });
+    await expect(onClock(async () => merge(gitlab.port))).resolves.toEqual({
+      status: "stale",
+      currentHeadSha: REBASED,
+    });
+    expect(gitlab.writes().map((item) => item.path)).toEqual([`${mergeRequestPath}/rebase`]);
+  });
+
+  it("a rebase GitLab reports as failed merges nothing", async () => {
+    const failed = gitlabWrites(mergeReach({ rebase: true }), {
+      [`GET ${mergeRequestPath}`]: inTurn([
+        needsRebase(),
+        needsRebase({ rebase_in_progress: true }),
+        needsRebase({ merge_error: "Rebase failed: conflict in src/search.ts" }),
+      ]),
+      [projectRoute]: () => Response.json(gitlabProject({ merge_method: "ff" })),
+      [`PUT ${mergeRequestPath}/rebase`]: () =>
+        Response.json({ rebase_in_progress: true }, { status: 202 }),
+    });
+    await expect(onClock(async () => merge(failed.port, "rebase"))).resolves.toEqual({
+      status: "refused",
+      reason: "failed",
+    });
+    expect(failed.writes().map((item) => item.path)).toEqual([`${mergeRequestPath}/rebase`]);
+
+    const endless = gitlabWrites(mergeReach({ rebase: true }), {
+      [`GET ${mergeRequestPath}`]: inTurn([
+        needsRebase(),
+        needsRebase({ rebase_in_progress: true }),
+      ]),
+      [projectRoute]: () => Response.json(gitlabProject({ merge_method: "ff" })),
+      [`PUT ${mergeRequestPath}/rebase`]: () =>
+        Response.json({ rebase_in_progress: true }, { status: 202 }),
+    });
+    await expect(onClock(async () => merge(endless.port, "rebase"))).resolves.toEqual({
+      status: "refused",
+      reason: "failed",
+    });
+    expect(endless.writes().map((item) => item.path)).toEqual([`${mergeRequestPath}/rebase`]);
+
+    for (const [status, reason] of [
+      [403, "not-allowed"],
+      [409, "failed"],
+    ] as const) {
+      const refused = gitlabWrites(mergeReach({ rebase: true }), {
+        [`GET ${mergeRequestPath}`]: () => Response.json(needsRebase()),
+        [projectRoute]: () => Response.json(gitlabProject({ merge_method: "ff" })),
+        [`PUT ${mergeRequestPath}/rebase`]: () => Response.json({}, { status }),
+      });
+      await expect(merge(refused.port, "rebase")).resolves.toEqual({ status: "refused", reason });
+      expect(refused.writes().map((item) => item.path)).toEqual([`${mergeRequestPath}/rebase`]);
+    }
+  });
+
+  it("a squash merge on a fast-forward project rebases first", async () => {
+    const gitlab = gitlabWrites(mergeReach({ squash: true, rebase: true }), {
+      [`GET ${mergeRequestPath}`]: inTurn([
+        needsRebase(),
+        mergeRequest({ sha: REBASED, rebase_in_progress: false }),
+      ]),
+      [projectRoute]: () => Response.json(gitlabProject({ merge_method: "ff" })),
+      [`PUT ${mergeRequestPath}/rebase`]: () =>
+        Response.json({ rebase_in_progress: true }, { status: 202 }),
+    });
+    await expect(onClock(async () => merge(gitlab.port, "squash"))).resolves.toEqual({
+      status: "stale",
+      currentHeadSha: REBASED,
+    });
+    expect(gitlab.writes().map((item) => item.path)).toEqual([`${mergeRequestPath}/rebase`]);
+  });
+
+  it("a merge on a merge train project never rebases the branch, and joins the train as queued", async () => {
+    const gitlab = gitlabWrites(mergeReach({ autoMerge: true, rebase: true }), {
+      [`GET ${mergeRequestPath}`]: () => Response.json(needsRebase()),
+      [projectRoute]: () =>
+        Response.json(gitlabProject({ merge_method: "ff", merge_trains_enabled: true })),
+      [`PUT ${mergeRequestPath}/merge`]: () =>
+        Response.json(mergeRequest({ merge_when_pipeline_succeeds: true })),
+    });
+    await expect(merge(gitlab.port, "rebase")).resolves.toEqual({
+      status: "queued",
+      queue: { kind: "merge-train" },
+    });
+    expect(gitlab.writes()).toEqual([
+      { method: "PUT", path: `${mergeRequestPath}/merge`, body: { sha: HEAD, auto_merge: true } },
+    ]);
+  });
+
+  it("a merge request from a fork is never rebased", async () => {
+    const gitlab = gitlabWrites(mergeReach({ rebase: true }), {
+      [`GET ${mergeRequestPath}`]: () => Response.json(needsRebase({ source_project_id: 99 })),
+      [projectRoute]: () => Response.json(gitlabProject({ merge_method: "ff" })),
+    });
+    await expect(merge(gitlab.port, "rebase")).resolves.toEqual({
+      status: "refused",
+      reason: "not-allowed",
+    });
+    expect(gitlab.writes()).toEqual([]);
+  });
+
+  it("a merge on a project without merge trains is never turned into auto-merge", async () => {
+    const gitlab = gitlabWrites(mergeReach({ autoMerge: true }), {
+      [`GET ${mergeRequestPath}`]: () => Response.json(mergeRequest()),
+      [projectRoute]: () => Response.json(gitlabProject()),
+      [`PUT ${mergeRequestPath}/merge`]: () =>
+        Response.json(mergeRequest({ merge_when_pipeline_succeeds: true })),
+    });
+    await expect(merge(gitlab.port)).resolves.toEqual({ status: "refused", reason: "failed" });
+    expect(gitlab.writes()).toEqual([
+      { method: "PUT", path: `${mergeRequestPath}/merge`, body: { sha: HEAD } },
+    ]);
+  });
+
+  it("turning auto-merge on answers queued on a merge train project and enabled otherwise", async () => {
+    const reach: ForgeWriteReach = {
+      action: "auto-merge",
+      number: 12,
+      headSha: HEAD,
+      squash: false,
+    };
+    for (const [project, answer, result] of [
+      [gitlabProject(), { merge_when_pipeline_succeeds: true }, { status: "enabled" }],
+      [
+        gitlabProject({ merge_trains_enabled: true }),
+        { merge_when_pipeline_succeeds: true },
+        { status: "queued", queue: { kind: "merge-train" } },
+      ],
+      // GitLab merges at once when the pipeline already allows it.
+      [gitlabProject(), { state: "merged" }, { status: "done" }],
+    ] as const) {
+      const gitlab = gitlabWrites(reach, {
+        [`GET ${mergeRequestPath}`]: () => Response.json(mergeRequest()),
+        [projectRoute]: () => Response.json(project),
+        [`PUT ${mergeRequestPath}/merge`]: () => Response.json(mergeRequest(answer)),
+      });
+      await expect(autoMerge(gitlab.port, true)).resolves.toEqual(result);
+      expect(gitlab.writes()).toEqual([
+        { method: "PUT", path: `${mergeRequestPath}/merge`, body: { sha: HEAD, auto_merge: true } },
+      ]);
+    }
+  });
+
+  it("a 200 that left auto-merge off answers refused", async () => {
+    const gitlab = gitlabWrites(
+      { action: "auto-merge", number: 12, headSha: HEAD, squash: false },
+      {
+        [`GET ${mergeRequestPath}`]: () => Response.json(mergeRequest()),
+        [projectRoute]: () => Response.json(gitlabProject()),
+        [`PUT ${mergeRequestPath}/merge`]: () =>
+          Response.json(mergeRequest({ merge_when_pipeline_succeeds: false })),
+      },
+    );
+    await expect(autoMerge(gitlab.port, true)).resolves.toEqual({
+      status: "refused",
+      reason: "failed",
+    });
+  });
+
+  it("turning auto-merge on refuses while GitLab needs a rebase", async () => {
+    const gitlab = gitlabWrites(
+      { action: "auto-merge", number: 12, headSha: HEAD, squash: false },
+      {
+        [`GET ${mergeRequestPath}`]: () => Response.json(needsRebase()),
+        [projectRoute]: () => Response.json(gitlabProject({ merge_method: "rebase_merge" })),
+      },
+    );
+    await expect(autoMerge(gitlab.port, true)).resolves.toEqual({
+      status: "refused",
+      reason: "invalid",
+    });
+    expect(gitlab.writes()).toEqual([]);
+  });
+
+  it("turning auto-merge off re-reads the merge request rather than trusting the answer", async () => {
+    const cancel = `${mergeRequestPath}/cancel_merge_when_pipeline_succeeds`;
+    const reach: ForgeWriteReach = { action: "auto-merge-off", number: 12 };
+    const on = mergeRequest({ merge_when_pipeline_succeeds: true });
+    const off = mergeRequest({ merge_when_pipeline_succeeds: false });
+
+    const dropped = gitlabWrites(reach, {
+      [`GET ${mergeRequestPath}`]: inTurn([on, off]),
+      [`POST ${cancel}`]: () => Response.json({ status: "success" }, { status: 201 }),
+    });
+    await expect(autoMerge(dropped.port, false)).resolves.toEqual({ status: "disabled" });
+    expect(dropped.writes()).toEqual([{ method: "POST", path: cancel, body: undefined }]);
+
+    // GitLab 19.4 answers 201 even when it kept auto-merge on.
+    const kept = gitlabWrites(reach, {
+      [`GET ${mergeRequestPath}`]: () => Response.json(on),
+      [`POST ${cancel}`]: () =>
+        Response.json(
+          { status: "error", message: "Can't cancel the automatic merge", http_status: 406 },
+          { status: 201 },
+        ),
+    });
+    await expect(autoMerge(kept.port, false)).resolves.toEqual({
+      status: "refused",
+      reason: "failed",
+    });
+
+    const already = gitlabWrites(reach, {
+      [`GET ${mergeRequestPath}`]: () => Response.json(off),
+    });
+    await expect(autoMerge(already.port, false)).resolves.toEqual({ status: "disabled" });
+    expect(already.writes()).toEqual([]);
+
+    const notAllowed = gitlabWrites(reach, {
+      [`GET ${mergeRequestPath}`]: () => Response.json(on),
+      [`POST ${cancel}`]: () => Response.json({}, { status: 401 }),
+    });
+    await expect(autoMerge(notAllowed.port, false)).resolves.toEqual({
+      status: "refused",
+      reason: "not-allowed",
+    });
+  });
+
+  it("the viewer's merge permission comes from GitLab's can_merge", async () => {
+    for (const [canMerge, canApprove] of [
+      [true, false],
+      [false, true],
+    ] as const) {
+      const { port } = gitlab({
+        [detailRoute]: () => Response.json(single({ user: { can_merge: canMerge } })),
+        [`GET ${mergeRequestPath}/approvals`]: () =>
+          Response.json({ user_can_approve: canApprove, user_has_approved: false }),
+      });
+      await expect(
+        gitlabForgeAdapter().viewerPermissions?.(
+          { repository, changeRequest: { number: 12 } },
+          port(),
+          signal,
+        ),
+      ).resolves.toEqual({
+        status: "read",
+        permissions: { merge: canMerge, approve: canApprove, pushToHead: false },
+      });
+    }
+  });
+
+  it("an older commit's pipeline reads as pending for the current head", async () => {
+    const graphqlQueries: string[] = [];
+    const { port } = gitlab({
+      [detailRoute]: () =>
+        Response.json(
+          single({ head_pipeline: { id: 400, sha: OLDER, status: "success", project_id: 7 } }),
+        ),
+      [projectRoute]: () => Response.json(gitlabProject()),
+      "POST /api/graphql": (_request, body) => {
+        graphqlQueries.push((JSON.parse(body) as { query: string }).query);
+        return Response.json({
+          data: {
+            project: { mergeRequest: { approvedBy: { nodes: [] }, reviewers: { nodes: [] } } },
+          },
+        });
+      },
+    });
+    const result = await read(port());
+    if (result.status !== "read") throw new Error("not read");
+    expect(result.checks).toEqual([
+      { name: "Pipeline for the current head", kind: "run", state: "pending", required: true },
+    ]);
+    expect(result.changeRequest.checks).toBe("pending");
+    expect(graphqlQueries.every((query) => !query.includes("jobs"))).toBe(true);
+  });
+
+  it("a merge request with no pipeline has no checks only where GitLab merges without one", async () => {
+    const checks = async (project: Record<string, unknown> | undefined, withheld = false) => {
+      const { port } = gitlab({
+        [detailRoute]: () => Response.json(single({ head_pipeline: withheld ? undefined : null })),
+        ...(project === undefined ? {} : { [projectRoute]: () => Response.json(project) }),
+        "POST /api/graphql": () =>
+          Response.json({
+            data: {
+              project: {
+                mergeRequest: {
+                  approvedBy: { nodes: [] },
+                  reviewers: { nodes: [] },
+                  headPipeline: null,
+                },
+              },
+            },
+          }),
+      });
+      const result = await read(port());
+      if (result.status !== "read") throw new Error("not read");
+      return result.checks;
+    };
+    await expect(checks(gitlabProject())).resolves.toEqual([]);
+    await expect(checks(gitlabProject(), true)).resolves.toBeUndefined();
+    await expect(
+      checks(gitlabProject({ only_allow_merge_if_pipeline_succeeds: true })),
+    ).resolves.toBeUndefined();
+    await expect(checks(undefined)).resolves.toBeUndefined();
+  });
+
+  it("an observation reads GitLab's auto-merge and train from the merge request as it is now", async () => {
+    const observe = async (own: Record<string, unknown>, project: Record<string, unknown>) => {
+      const { port } = gitlab({
+        [detailRoute]: () => Response.json(single(own)),
+        [projectRoute]: () => Response.json(gitlabProject(project)),
+        [`GET ${mergeRequestPath}/discussions`]: () =>
+          Response.json([
+            {
+              id: "d1",
+              notes: [
+                {
+                  body: "Why?",
+                  system: false,
+                  resolvable: true,
+                  resolved: false,
+                  author: { username: "grace" },
+                },
+              ],
+            },
+          ]),
+        "POST /api/graphql": () =>
+          Response.json({
+            data: {
+              project: {
+                mergeRequest: {
+                  approvedBy: { nodes: [{ username: "grace" }] },
+                  reviewers: { nodes: [] },
+                  headPipeline: {
+                    id: "gid://gitlab/Ci::Pipeline/501",
+                    status: "FAILED",
+                    jobs: {
+                      pageInfo: { hasNextPage: false },
+                      nodes: [{ name: "test", status: "FAILED", allowFailure: false }],
+                    },
+                  },
+                },
+              },
+            },
+          }),
+      });
+      return gitlabForgeAdapter().observe?.(
+        { repository, changeRequest: { number: 12 } },
+        port(),
+        signal,
+      );
+    };
+    const dropped = await observe({ merge_when_pipeline_succeeds: false }, {});
+    if (dropped?.status !== "observed") throw new Error("not observed");
+    expect(dropped.autoMerge).toBe(false);
+    expect(dropped.changeRequest.queue).toBeUndefined();
+    expect(dropped.reviewDecision).toBe("approved");
+    expect(dropped.unresolvedThreads.map((thread) => thread.id)).toEqual(["d1"]);
+    expect(dropped.checks.map(({ name, state, required }) => ({ name, state, required }))).toEqual([
+      { name: "test", state: "failed", required: true },
+    ]);
+
+    const held = await observe(
+      { merge_when_pipeline_succeeds: true },
+      { merge_trains_enabled: true },
+    );
+    if (held?.status !== "observed") throw new Error("not observed");
+    expect(held.autoMerge).toBe(true);
+    expect(held.changeRequest.queue).toEqual({ kind: "merge-train" });
   });
 });

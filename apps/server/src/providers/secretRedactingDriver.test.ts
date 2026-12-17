@@ -58,6 +58,31 @@ async function collect(driver: ProviderDriver): Promise<ReadonlyArray<ProviderRu
 }
 
 describe("secret redaction at the driver boundary", () => {
+  it("keeps a glab create's host and project path and drops an address containing a secret", async () => {
+    const reference = {
+      forge: "gitlab",
+      kind: "merge-request",
+      action: "created",
+      host: "gitlab.example.org:8443",
+      path: "acme/team/app",
+      number: 12,
+    };
+    const [result] = await collect(
+      redactProviderRuntimeSecrets(
+        fixture([
+          event({
+            kind: "tool-success",
+            toolCallId: "create",
+            summary: "Done.",
+            forgeReferences: [reference, { ...reference, path: `acme/${fakeGithubToken}` }],
+          }),
+        ]),
+      ),
+    );
+    expect(result).toMatchObject({ forgeReferences: [reference] });
+    expect(decodeProviderRuntimeEvent(result)).toEqual(result);
+  });
+
   it("redacts a tool call's input and output before any record can keep them", async () => {
     noteIssuedSecret(fakeIssued);
     const events = await collect(
