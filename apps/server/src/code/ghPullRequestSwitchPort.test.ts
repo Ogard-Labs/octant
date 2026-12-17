@@ -16,6 +16,8 @@ function port(answer: (arguments_: readonly string[]) => GhCommandResult) {
 describe("forge switch port", () => {
   it.each([
     ["To get started with GitHub CLI, please run: gh auth login", "unauthenticated"],
+    ["GraphQL: Resource not accessible by integration", "unauthenticated"],
+    ["GraphQL: Could not resolve to a Repository with the name 'org/missing'.", "no-pull-request"],
     ["GraphQL: Could not resolve to a PullRequest with the number of 12.", "no-pull-request"],
   ])("tells a workflow why its first forge read was refused", async (stderr, reason) => {
     const { port: forge } = port(() => ({ exitCode: 1, stdout: "", stderr }));
@@ -24,6 +26,17 @@ describe("forge switch port", () => {
     ).resolves.toEqual({ status: "unavailable", waitRefusal: reason });
     await expect(
       forge.observe(request, signal, { failures: false, activity: true }),
+    ).resolves.toEqual({ status: "unavailable" });
+  });
+
+  it("keeps a rate-limited observation pending instead of refusing the wait", async () => {
+    const { port: forge } = port(() => ({
+      exitCode: 1,
+      stdout: "",
+      stderr: "HTTP 403: API rate limit exceeded",
+    }));
+    await expect(
+      forge.observe(request, signal, { failures: false, activity: true, waitEvidence: true }),
     ).resolves.toEqual({ status: "unavailable" });
   });
 
@@ -302,6 +315,21 @@ describe("forge switch port", () => {
     pending = true;
     expect(await observe()).toMatchObject({ babysitReady: false });
     expect(await observe("required")).toMatchObject({ babysitReady: true });
+    reads = 0;
+    const combined = await forge.observe(request, signal, {
+      activity: false,
+      failures: true,
+      babysit: { checks: "required", requiredLabel: "qa" },
+      additionalBabysit: [{ checks: "all" }, { checks: "required", requiredLabel: "different" }],
+    });
+    expect(combined).toMatchObject({
+      babysitReady: true,
+      additionalBabysit: [
+        { babysitReady: false, babysitBlocker: "checks" },
+        { babysitReady: false, babysitBlocker: "label" },
+      ],
+    });
+    expect(reads).toBe(2);
     pending = false;
     draft = true;
     expect(await observe()).toMatchObject({ babysitReady: false });
@@ -738,7 +766,8 @@ describe("forge switch port", () => {
       evidence: {
         reviews: { ids: ["PRR_draft"], totalCount: 1 },
         queueRemovals: { ids: ["RFMQE_queue", "RFMQE_mine", "RFMQE_gone"], totalCount: 3 },
-        workflowApprovals: "complete",
+        // An ACTION_REQUIRED suite in this window has no workflow name.
+        workflowApprovals: "partial",
       },
       activity: { reviews: [], queueRemovals: [{ id: "RFMQE_queue" }, { id: "RFMQE_gone" }] },
     });
@@ -785,6 +814,10 @@ describe("forge switch port", () => {
   it("keeps check waits pending if any rollup row is unreadable", async () => {
     for (const statusCheckRollup of [
       [null],
+      [{ __typename: "StatusContext", context: "deploy" }],
+      [{ status: "COMPLETED", conclusion: null }],
+      [{ status: "COMPLETED" }],
+      [{ status: "COMPLETED", conclusion: "UNRECOGNIZED" }],
       [{ name: "tests", status: "COMPLETED", conclusion: "SUCCESS" }, null],
     ]) {
       const { port: forge } = port((args) => ({

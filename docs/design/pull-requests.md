@@ -1427,8 +1427,13 @@ CI or reviewers should be woken, not left polling; maintainer request,
 - **Workflow waits.** An open [Workflow pull-request wait](workflows.md#pull-request-waits)
   requests read-only observation through this same tick. The host checks the
   Workflow's authority independently from the switches and observes a canonical
-  target once per tick with the fields those authorized readers need. A wait
-  alone needs no failure logs and grants no switch or merge authority. Ending the
+  target once per tick with the fields those authorized readers need. Each
+  Project keeps its own grant, thread, check scope and required label. A single
+  observation can require several forge calls to read those fields and confirm
+  the head. Each waiting run queues receipt and its own authorization check
+  before deadline recovery, using the time the observation arrived. A slow
+  delivery check does not hold up another run. A wait alone needs no failure
+  logs and grants no switch or merge authority. Ending the
   last demand for a demand-only read aborts that read. GitHub
   and GitHub Enterprise use the existing forge port. Other forges can take part
   once their link and observation capabilities are available.

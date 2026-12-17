@@ -196,6 +196,8 @@ export interface PullRequestObservationDemand {
   /** Revalidate repository and read authority before the read and before delivery. */
   readonly authorize: (phase: "read" | "deliver") => Promise<boolean>;
   readonly current?: () => boolean;
+  /** Receipt enters the run's queue before asynchronous authorization can race the deadline. */
+  readonly queueDelivery?: (deliver: () => Promise<void>) => Promise<void>;
   readonly onObservation: (
     observation: ForgePullRequestSwitchObservation,
     observedAt: string,
@@ -1362,11 +1364,10 @@ export class CodeProjectPullRequestSwitchService
 
   async #authorizedDemands(
     demands: ReadonlyArray<PullRequestObservationDemand>,
-    phase: "read" | "deliver",
   ): Promise<ReadonlyArray<PullRequestObservationDemand>> {
     const results = await Promise.allSettled(
       demands.map(async (demand) => {
-        if (this.#demandIsCurrent(demand) && (await demand.authorize(phase))) return demand;
+        if (this.#demandIsCurrent(demand) && (await demand.authorize("read"))) return demand;
         if (this.#demands.get(demand.key) === demand) this.release(demand.key);
         return undefined;
       }),
@@ -1387,17 +1388,23 @@ export class CodeProjectPullRequestSwitchService
   ): Promise<void> {
     if (signal.aborted || demands.length === 0) return;
     const observedAt = this.#clock();
+    const snapshot =
+      observation.status === "unavailable"
+        ? (observation.waitSnapshot ?? observation)
+        : observation;
     await Promise.allSettled(
-      (await this.#authorizedDemands(demands, "deliver")).map(async (demand) =>
-        !signal.aborted && this.#demandIsCurrent(demand)
-          ? demand.onObservation(
-              observation.status === "unavailable"
-                ? (observation.waitSnapshot ?? observation)
-                : observation,
-              observedAt,
-            )
-          : undefined,
-      ),
+      demands.map(async (demand) => {
+        const deliver = async () => {
+          if (signal.aborted || !this.#demandIsCurrent(demand)) return;
+          if (!(await demand.authorize("deliver"))) {
+            if (this.#demands.get(demand.key) === demand) this.release(demand.key);
+            return;
+          }
+          if (!signal.aborted && this.#demandIsCurrent(demand))
+            await demand.onObservation(snapshot, observedAt);
+        };
+        return demand.queueDelivery === undefined ? deliver() : demand.queueDelivery(deliver);
+      }),
     );
   }
 
@@ -1409,6 +1416,7 @@ export class CodeProjectPullRequestSwitchService
   async tick(signal: AbortSignal): Promise<void> {
     if (this.#ticking) return;
     this.#ticking = true;
+    const deliveries: Promise<void>[] = [];
     try {
       this.#forgetOldTyping();
       const demands = new Map<string, PullRequestObservationDemand[]>();
@@ -1430,6 +1438,18 @@ export class CodeProjectPullRequestSwitchService
         await this.#repositoryHost(projectId).catch(() => undefined);
       }
       this.#canonicalizeFolds();
+      const switches = new Map<
+        string,
+        {
+          readonly request: ForgePullRequestSwitchRequest;
+          readonly plans: Array<{
+            readonly failures: boolean;
+            readonly activity: boolean;
+            readonly babysit: ForgePullRequestSwitchReads["babysit"];
+            readonly deliver: (observation: ForgePullRequestSwitchObservation) => Promise<void>;
+          }>;
+        }
+      >();
       for (const fold of Array.from(this.#folds.values())) {
         if (signal.aborted) return;
         const resolved = this.#resolveIdentity(fold.target);
@@ -1469,62 +1489,104 @@ export class CodeProjectPullRequestSwitchService
           continue;
         }
         const key = observationKey(tickRequest);
+        let group = switches.get(key);
+        if (group === undefined) {
+          group = { request: tickRequest, plans: [] };
+          switches.set(key, group);
+        }
+        const babysit =
+          mayAct.autoFix && current.autoFix.status === "on" ? current.autoFix.babysit : undefined;
+        group.plans.push({
+          failures,
+          activity: mayAct.watch,
+          babysit,
+          deliver: async (observation) => {
+            if (signal.aborted) return;
+            if (observation.status !== "observed") {
+              if (
+                current.autoFix.status === "on" &&
+                current.autoFix.babysit &&
+                this.#fold(resolved.target).autoFix === current.autoFix
+              )
+                this.#babysitProgress.set(resolved.key, { status: "connection" });
+              // The one read serves both switches, so its failure holds both.
+              this.#markUnreachable("autoFix", resolved.key);
+              this.#markUnreachable("watch", resolved.key);
+              return;
+            }
+            if (!autoFixHeldQuiet) this.#unreachable.autoFix.delete(resolved.key);
+            if (!watchHeldQuiet) this.#unreachable.watch.delete(resolved.key);
+            if (
+              expectedPullRequestNodeId !== undefined &&
+              observation.pullRequestNodeId !== undefined &&
+              observation.pullRequestNodeId !== expectedPullRequestNodeId
+            ) {
+              // Observation belongs to a different pull request node ID (for
+              // example an old repository name reused by a new repo): never update
+              // Merge when ready or wake Auto-fix / watch against another PR's row.
+              return;
+            }
+            await this.#recordSwitchObservation(queryTarget, observation, [], signal);
+            const effectiveTarget = this.#resolveIdentity(queryTarget).target;
+            if (
+              current.mergeWhenReady.status === "on" &&
+              this.#fold(effectiveTarget).mergeWhenReady === current.mergeWhenReady
+            )
+              this.#observeMergeWhenReady(effectiveTarget, observation);
+            // A stop or new choice during a forge read invalidates that pass.
+            if (mayAct.autoFix && this.#fold(effectiveTarget).autoFix === current.autoFix) {
+              await this.#observeAutoFix(effectiveTarget, observation, priorStall);
+            }
+            // After Auto-fix: a turn it just started holds the watch's wake.
+            if (mayAct.watch && this.#fold(effectiveTarget).watch === current.watch)
+              await this.#observeWatch(effectiveTarget, observation);
+          },
+        });
+      }
+
+      for (const [key, { request, plans }] of switches) {
+        if (signal.aborted) return;
         const group = demands.get(key);
-        const authorized = group === undefined ? [] : await this.#authorizedDemands(group, "read");
+        const authorized = group === undefined ? [] : await this.#authorizedDemands(group);
         demands.delete(key);
         if (signal.aborted) return;
-        const observation = await this.#forge.observe(tickRequest, signal, {
-          failures,
-          activity: mayAct.watch || authorized.length > 0,
+        const watch = plans.some((plan) => plan.activity);
+        // Ordinary Auto-fix reads required checks and all review threads. A
+        // babysitter can use another scope and excludes untrusted feedback.
+        const plain = plans.some((plan) => plan.failures && !plan.babysit);
+        const rules: NonNullable<ForgePullRequestSwitchReads["babysit"]>[] = [];
+        const indices = plans.map(({ babysit }) => {
+          if (!babysit) return -1;
+          const index = rules.findIndex(
+            (rule) =>
+              rule.checks === babysit.checks && rule.requiredLabel === babysit.requiredLabel,
+          );
+          return index < 0 ? rules.push(babysit) - 1 : index;
+        });
+        const babysit = plain ? undefined : rules.shift();
+        const observation = await this.#forge.observe(request, signal, {
+          failures: plans.some((plan) => plan.failures),
+          activity: watch || authorized.length > 0,
           ...(authorized.length === 0
             ? {}
-            : {
-                waitEvidence: true,
-                ...(mayAct.watch ? { switchActivity: true } : {}),
-              }),
-          ...(mayAct.autoFix && current.autoFix.status === "on" && current.autoFix.babysit
-            ? { babysit: current.autoFix.babysit }
-            : {}),
+            : { waitEvidence: true, ...(watch ? { switchActivity: true } : {}) }),
+          ...(babysit === undefined ? {} : { babysit }),
+          ...(rules.length === 0 ? {} : { additionalBabysit: rules }),
         });
-        await this.#deliverDemandObservation(authorized, observation, signal);
-        if (observation.status !== "observed") {
-          if (
-            current.autoFix.status === "on" &&
-            current.autoFix.babysit &&
-            this.#fold(resolved.target).autoFix === current.autoFix
-          )
-            this.#babysitProgress.set(resolved.key, { status: "connection" });
-          // The one read serves both switches, so its failure holds both.
-          this.#markUnreachable("autoFix", resolved.key);
-          this.#markUnreachable("watch", resolved.key);
-          continue;
+        deliveries.push(this.#deliverDemandObservation(authorized, observation, signal));
+        for (const [i, plan] of plans.entries()) {
+          const extraIndex = (indices[i] ?? -1) - (plain ? 0 : 1);
+          const result =
+            extraIndex < 0 || observation.status !== "observed" || observation.state !== "open"
+              ? observation
+              : (observation.additionalBabysit?.[extraIndex] ?? { status: "unavailable" as const });
+          await plan.deliver(result);
         }
-        if (!autoFixHeldQuiet) this.#unreachable.autoFix.delete(resolved.key);
-        if (!watchHeldQuiet) this.#unreachable.watch.delete(resolved.key);
-        if (
-          expectedPullRequestNodeId !== undefined &&
-          observation.pullRequestNodeId !== undefined &&
-          observation.pullRequestNodeId !== expectedPullRequestNodeId
-        ) {
-          // Observation belongs to a different pull request node ID (for
-          // example an old repository name reused by a new repo): never update
-          // Merge when ready or wake Auto-fix / watch against another PR's row.
-          continue;
-        }
-        await this.#recordSwitchObservation(queryTarget, observation, [], signal);
-        const effectiveTarget = this.#resolveIdentity(queryTarget).target;
-        this.#observeMergeWhenReady(effectiveTarget, observation);
-        // A stop or new choice during a forge read invalidates that pass.
-        if (mayAct.autoFix && this.#fold(effectiveTarget).autoFix === current.autoFix) {
-          await this.#observeAutoFix(effectiveTarget, observation, priorStall);
-        }
-        // After Auto-fix: a turn it just started holds the watch's wake.
-        if (mayAct.watch) await this.#observeWatch(effectiveTarget, observation);
       }
       // A switch with no authority to read or act leaves independent waits in this map.
       for (const group of demands.values()) {
         if (signal.aborted) return;
-        const authorized = await this.#authorizedDemands(group, "read");
+        const authorized = await this.#authorizedDemands(group);
         const first = authorized[0];
         if (signal.aborted || first === undefined) continue;
         const abort = new AbortController();
@@ -1540,9 +1602,12 @@ export class CodeProjectPullRequestSwitchService
         } finally {
           this.#demandRead = undefined;
         }
-        await this.#deliverDemandObservation(authorized, observation, readSignal);
+        deliveries.push(this.#deliverDemandObservation(authorized, observation, readSignal));
       }
     } finally {
+      // Start each delivery as soon as the forge answers. A slow authorization
+      // must not postpone observing another pull request until after its deadline.
+      await Promise.allSettled(deliveries);
       this.#ticking = false;
     }
   }

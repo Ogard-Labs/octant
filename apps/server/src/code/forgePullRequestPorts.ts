@@ -465,6 +465,8 @@ export interface ForgePullRequestSwitchReads {
   readonly failures: boolean;
   readonly activity: boolean;
   readonly babysit?: PullRequestBabysitRules;
+  /** Other Projects may have chosen different check scopes or required labels on the same PR. */
+  readonly additionalBabysit?: ReadonlyArray<PullRequestBabysitRules>;
   /** Keep the timestamps and coverage needed for a Workflow wait. */
   readonly waitEvidence?: true;
   /** An authorized switch also needs activity when a workflow asks for evidence. */
@@ -490,6 +492,8 @@ type ForgePullRequestSwitchSnapshot = Readonly<{
   /** Forge time of the current terminal state, when known. */
   stateAt?: string;
   headSha: string;
+  /** Extra policies use the same head and discussion, in the order they were requested. */
+  additionalBabysit?: ReadonlyArray<ForgePullRequestSwitchSnapshot>;
   babysitReady?: boolean;
   babysitBlocker?: PullRequestBabysitStatus;
   babysitBlockerDetail?: string;

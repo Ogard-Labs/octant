@@ -251,10 +251,13 @@ export class GhPullRequestSwitchPort implements ForgePullRequestSwitchPort {
       return { status: "unavailable" };
     }
     const waitEvidence = reads.waitEvidence === true;
+    const policies = [reads.babysit, ...(reads.additionalBabysit ?? [])];
+    const babysitting = policies.some((rule) => rule !== undefined);
+    const labels = policies.some((rule) => rule?.requiredLabel !== undefined);
     let fields = reads.activity ? ACTIVITY_VIEW_FIELDS : VIEW_FIELDS;
     if (waitEvidence) fields += ",closedAt,mergedAt";
-    if (reads.babysit) fields += reads.activity ? ",isDraft" : ",isDraft,mergeStateStatus";
-    if (reads.babysit?.requiredLabel !== undefined) fields += ",labels";
+    if (babysitting) fields += reads.activity ? ",isDraft" : ",isDraft,mergeStateStatus";
+    if (labels) fields += ",labels";
     const viewArguments = [
       "pr",
       "view",
@@ -270,12 +273,16 @@ export class GhPullRequestSwitchPort implements ForgePullRequestSwitchPort {
         const failure = classifyFailure(view);
         if (
           (failure.status === "unavailable" && failure.reason === "unauthenticated") ||
-          /gh auth login|set the GH_(ENTERPRISE_)?TOKEN environment variable/i.test(
+          /gh auth login|set the GH_(ENTERPRISE_)?TOKEN environment variable|Resource not accessible by (?:integration|personal access token)|permission denied for (?:this )?repository/i.test(
             view.stderr ?? "",
           )
         )
           return { status: "unavailable", waitRefusal: "unauthenticated" };
-        if (/Could not resolve to a PullRequest with the number of/i.test(view.stderr ?? ""))
+        if (
+          /Could not resolve to a (?:PullRequest with the number of|Repository with the name)/i.test(
+            view.stderr ?? "",
+          )
+        )
           return { status: "unavailable", waitRefusal: "no-pull-request" };
       }
       return { status: "unavailable" };
@@ -292,15 +299,15 @@ export class GhPullRequestSwitchPort implements ForgePullRequestSwitchPort {
     let activity: ForgePullRequestActivity | undefined;
     let evidence: ForgePullRequestObservationEvidence | undefined;
     let switchActivityUnavailable = false;
-    if (reads.activity || (reads.babysit && state === "open")) {
+    if (reads.activity || (babysitting && state === "open")) {
       const discussion = await this.#recentDiscussion(request, signal, waitEvidence);
       const discussionUnavailable =
         discussion === undefined ||
-        (reads.babysit !== undefined &&
+        (babysitting &&
           (!Array.isArray(discussion.reviews) || !Array.isArray(discussion.comments)));
       if (discussionUnavailable && !waitEvidence) return { status: "unavailable" };
       switchActivityUnavailable =
-        discussionUnavailable && (reads.switchActivity === true || reads.babysit !== undefined);
+        discussionUnavailable && (reads.switchActivity === true || babysitting);
       activity = pullRequestActivity(pullRequest, discussion ?? {}, conflicting, waitEvidence);
       if (reads.activity) {
         const standing =
@@ -369,102 +376,158 @@ export class GhPullRequestSwitchPort implements ForgePullRequestSwitchPort {
     if (switchActivityUnavailable) return unavailable();
     if (state !== "open" || !reads.failures) return snapshot;
 
-    const checks = await this.#checks(request, signal, reads.babysit?.checks);
-    if (checks === undefined) return unavailable();
-    const threads = await this.#unresolvedReviewThreads(
+    // A policy selects a view of the same head. Read each scope once, and
+    // keep the ordinary discussion separate from trusted babysitter feedback.
+    const allChecks = policies.some((rule) => rule?.checks === "all")
+      ? await this.#checks(request, signal, "all")
+      : undefined;
+    const needRequired =
+      policies.some((rule) => rule?.checks !== "all") ||
+      (base.autoMergeEnabled &&
+        allChecks !== undefined &&
+        (allChecks.pending || allChecks.failed.length > 0));
+    const requiredChecks = needRequired
+      ? await this.#checks(
+          request,
+          signal,
+          policies.some((rule) => rule?.checks === "required") ? "required" : undefined,
+        )
+      : undefined;
+    if (
+      (needRequired && !requiredChecks) ||
+      (policies.some((rule) => rule?.checks === "all") && !allChecks)
+    )
+      return unavailable();
+    const reviewThreads = await this.#unresolvedReviewThreads(
       request,
       signal,
-      reads.babysit !== undefined,
+      babysitting,
+      reads.babysit === undefined,
     );
-    if (threads === undefined) return unavailable();
+    if (reviewThreads === undefined) return unavailable();
 
-    const failures: ForgeAutoFixFailureDetail[] = [];
-    let logged = 0;
-    for (const check of checks.failed) {
-      const log =
-        logged < MAX_LOGGED_CHECKS && check.jobId !== undefined
-          ? await this.#failedJobLog(host, repository, check.jobId, signal)
-          : undefined;
-      if (log !== undefined) logged += 1;
-      failures.push({
-        failure: { kind: "check", key: check.name },
-        detail: log === undefined ? "No log excerpt was available." : log,
-      });
-    }
-    failures.push(...threads.filter((thread) => !thread.outsideReviewer));
-    if (conflicting) {
-      failures.push({
-        failure: { kind: "conflict", key: "base" },
-        detail: `The branch ${base.headBranch} conflicts with ${base.baseBranch}.`,
-      });
-    }
-    if (reads.babysit && pullRequest.mergeStateStatus === "BEHIND" && !conflicting) {
-      failures.push({
-        failure: { kind: "behind", key: "base" },
-        detail: "GitHub requires the branch to be brought up to date with its base.",
-      });
-    }
-    let babysitReady = false;
-    let babysitBlockerDetail: string | undefined;
-    let babysitBlocker: PullRequestBabysitStatus | undefined;
-    if (reads.babysit !== undefined) {
-      const label = reads.babysit.requiredLabel;
-      const hasLabel =
-        label === undefined ||
-        (Array.isArray(pullRequest.labels) &&
-          pullRequest.labels.some(
-            (entry) =>
-              isRecord(entry) &&
-              typeof entry.name === "string" &&
-              entry.name.toLowerCase() === label.toLowerCase(),
-          ));
-      if (pullRequest.isDraft === true) babysitBlocker = "draft";
-      else if (!hasLabel) babysitBlocker = "label";
-      else if (pullRequest.reviewDecision === "REVIEW_REQUIRED") babysitBlocker = "approval";
-      else if (checks.pending) babysitBlocker = "checks";
-      else if (reviewsPending && failures.length === 0) babysitBlocker = "approval";
-      else if (threads.some((entry) => entry.outsideReviewer)) babysitBlocker = "outside-review";
-      else babysitBlocker = "repository";
-      if (babysitBlocker === "approval") {
-        babysitBlockerDetail =
-          pullRequest.reviewDecision === "CHANGES_REQUESTED"
-            ? "Changes requested in review"
-            : activity?.requestedApproval;
+    const logs = new Map<string, string | undefined>();
+    let deployment: Promise<string | undefined> | undefined;
+    let unstable: Promise<"green" | "pending" | "failing" | "unavailable"> | undefined;
+    const assess = async (babysit: PullRequestBabysitRules | undefined) => {
+      const checks = babysit?.checks === "all" ? allChecks : requiredChecks;
+      if (checks === undefined) return;
+      const threads = babysit === undefined ? reviewThreads.ordinary : reviewThreads.babysit;
+      const failures: ForgeAutoFixFailureDetail[] = [];
+      let logged = 0;
+      for (const check of checks.failed) {
+        let log: string | undefined;
+        if (logged < MAX_LOGGED_CHECKS && check.jobId !== undefined) {
+          if (!logs.has(check.jobId))
+            logs.set(check.jobId, await this.#failedJobLog(host, repository, check.jobId, signal));
+          log = logs.get(check.jobId);
+        }
+        if (log !== undefined) logged += 1;
+        failures.push({
+          failure: { kind: "check", key: check.name },
+          detail: log === undefined ? "No log excerpt was available." : log,
+        });
       }
-      if (
-        babysitBlocker === "repository" &&
-        pullRequest.mergeStateStatus === "BLOCKED" &&
-        failures.length === 0
-      ) {
-        babysitBlockerDetail = await this.#requiredDeploymentBlocker(
-          request,
-          base.baseBranch,
-          headSha,
-          signal,
-        );
+      failures.push(...threads.filter((thread) => !thread.outsideReviewer));
+      if (conflicting) {
+        failures.push({
+          failure: { kind: "conflict", key: "base" },
+          detail: `The branch ${base.headBranch} conflicts with ${base.baseBranch}.`,
+        });
       }
-      const candidate =
-        failures.length === 0 &&
-        threads.length === 0 &&
-        !checks.pending &&
-        !reviewsPending &&
-        pullRequest.isDraft === false &&
-        pullRequest.mergeable === "MERGEABLE" &&
-        hasLabel;
-      // UNSTABLE can mean only an optional job failed. In that case check the
-      // base's requirements, including any required check that has yet to report.
-      babysitReady =
-        candidate &&
-        (pullRequest.mergeStateStatus === "CLEAN" ||
-          (pullRequest.mergeStateStatus === "UNSTABLE" &&
-            reads.babysit.checks === "required" &&
-            (await this.#requiredChecksForCondition(
-              request,
-              repository,
-              base.baseBranch,
-              "UNSTABLE",
-              signal,
-            )) === "green"));
+      if (babysit && pullRequest.mergeStateStatus === "BEHIND" && !conflicting) {
+        failures.push({
+          failure: { kind: "behind", key: "base" },
+          detail: "GitHub requires the branch to be brought up to date with its base.",
+        });
+      }
+      let babysitReady = false;
+      let babysitBlockerDetail: string | undefined;
+      let babysitBlocker: PullRequestBabysitStatus | undefined;
+      if (babysit !== undefined) {
+        const label = babysit.requiredLabel;
+        const hasLabel =
+          label === undefined ||
+          (Array.isArray(pullRequest.labels) &&
+            pullRequest.labels.some(
+              (entry) =>
+                isRecord(entry) &&
+                typeof entry.name === "string" &&
+                entry.name.toLowerCase() === label.toLowerCase(),
+            ));
+        if (pullRequest.isDraft === true) babysitBlocker = "draft";
+        else if (!hasLabel) babysitBlocker = "label";
+        else if (pullRequest.reviewDecision === "REVIEW_REQUIRED") babysitBlocker = "approval";
+        else if (checks.pending) babysitBlocker = "checks";
+        else if (reviewsPending && failures.length === 0) babysitBlocker = "approval";
+        else if (threads.some((entry) => entry.outsideReviewer)) babysitBlocker = "outside-review";
+        else babysitBlocker = "repository";
+        if (babysitBlocker === "approval") {
+          babysitBlockerDetail =
+            pullRequest.reviewDecision === "CHANGES_REQUESTED"
+              ? "Changes requested in review"
+              : activity?.requestedApproval;
+        }
+        if (
+          babysitBlocker === "repository" &&
+          pullRequest.mergeStateStatus === "BLOCKED" &&
+          failures.length === 0
+        ) {
+          deployment ??= this.#requiredDeploymentBlocker(request, base.baseBranch, headSha, signal);
+          babysitBlockerDetail = await deployment;
+        }
+        const candidate =
+          failures.length === 0 &&
+          threads.length === 0 &&
+          !checks.pending &&
+          !reviewsPending &&
+          pullRequest.isDraft === false &&
+          pullRequest.mergeable === "MERGEABLE" &&
+          hasLabel;
+        // UNSTABLE can mean only an optional job failed. In that case check the
+        // base's requirements, including any required check that has yet to report.
+        babysitReady =
+          candidate &&
+          (pullRequest.mergeStateStatus === "CLEAN" ||
+            (pullRequest.mergeStateStatus === "UNSTABLE" &&
+              babysit.checks === "required" &&
+              (await (unstable ??= this.#requiredChecksForCondition(
+                request,
+                repository,
+                base.baseBranch,
+                "UNSTABLE",
+                signal,
+              ))) === "green"));
+      }
+      const waitingOn: CodeProjectPullRequestMergeWait[] = [];
+      const mergeChecks =
+        babysit?.checks === "all" &&
+        base.autoMergeEnabled &&
+        (checks.pending || checks.failed.length > 0)
+          ? requiredChecks
+          : checks;
+      if (mergeChecks === undefined) return;
+      if (mergeChecks.pending || mergeChecks.failed.length > 0) waitingOn.push("checks");
+      if (reviewsPending || threads.length > 0) waitingOn.push("reviews");
+      if (conflicting) waitingOn.push("conflicts");
+      return {
+        ...base,
+        waitingOn,
+        failures: failures.slice(0, MAX_CODE_PROJECT_PULL_REQUEST_AUTO_FIX_FAILURES),
+        ...(babysitBlockerDetail && !babysitReady ? { babysitBlockerDetail } : {}),
+        ...(babysitBlocker && !babysitReady ? { babysitBlocker } : {}),
+        ...(babysit === undefined ? {} : { babysitReady }),
+      };
+    };
+    const first = await assess(reads.babysit);
+    if (first === undefined) return unavailable();
+    const additionalBabysit = [];
+    for (const rule of reads.additionalBabysit ?? []) {
+      const extra = await assess(rule);
+      if (extra === undefined) return unavailable();
+      additionalBabysit.push(extra);
+    }
+    if (babysitting) {
       // Checks and discussions were read separately. A push during that work
       // invalidates both a repair prompt and a ready notification.
       const latest = await this.#run(viewArguments, signal);
@@ -478,31 +541,12 @@ export class GhPullRequestSwitchPort implements ForgePullRequestSwitchPort {
         finalView.mergeable !== pullRequest.mergeable ||
         finalView.isDraft !== pullRequest.isDraft ||
         finalView.reviewDecision !== pullRequest.reviewDecision ||
-        (label !== undefined &&
-          JSON.stringify(finalView.labels) !== JSON.stringify(pullRequest.labels))
+        (labels && JSON.stringify(finalView.labels) !== JSON.stringify(pullRequest.labels))
       ) {
         return unavailable(false);
       }
     }
-    const waitingOn: CodeProjectPullRequestMergeWait[] = [];
-    const mergeChecks =
-      reads.babysit?.checks === "all" &&
-      base.autoMergeEnabled &&
-      (checks.pending || checks.failed.length > 0)
-        ? await this.#checks(request, signal)
-        : checks;
-    if (mergeChecks === undefined) return unavailable();
-    if (mergeChecks.pending || mergeChecks.failed.length > 0) waitingOn.push("checks");
-    if (reviewsPending || threads.length > 0) waitingOn.push("reviews");
-    if (conflicting) waitingOn.push("conflicts");
-    return {
-      ...base,
-      waitingOn,
-      failures: failures.slice(0, MAX_CODE_PROJECT_PULL_REQUEST_AUTO_FIX_FAILURES),
-      ...(babysitBlockerDetail && !babysitReady ? { babysitBlockerDetail } : {}),
-      ...(babysitBlocker && !babysitReady ? { babysitBlocker } : {}),
-      ...(reads.babysit === undefined ? {} : { babysitReady }),
-    };
+    return additionalBabysit.length === 0 ? first : { ...first, additionalBabysit };
   }
 
   /** Only forge identity and merge facts cross into a scheduled continuation. */
@@ -1092,9 +1136,11 @@ export class GhPullRequestSwitchPort implements ForgePullRequestSwitchPort {
     request: ForgePullRequestSwitchRequest,
     signal: AbortSignal,
     verifyComplete: boolean,
-  ): Promise<ReadonlyArray<ForgeAutoFixFailureDetail> | undefined> {
+    includeOrdinary: boolean,
+  ) {
     const { host } = request;
     const threads: ForgeAutoFixFailureDetail[] = [];
+    const ordinary: ForgeAutoFixFailureDetail[] = [];
     let outsideThread: ForgeAutoFixFailureDetail | undefined;
     let after: string | undefined;
     // Resolved and outdated threads count against a page, so an unresolved one
@@ -1136,6 +1182,14 @@ export class GhPullRequestSwitchPort implements ForgePullRequestSwitchPort {
             typeof node.isOutdated !== "boolean")
         )
           return undefined;
+        if (
+          includeOrdinary &&
+          verifyComplete &&
+          ordinary.length < MAX_CODE_PROJECT_PULL_REQUEST_AUTO_FIX_FAILURES
+        ) {
+          const plain = reviewThreadFailure(node, false);
+          if (plain) ordinary.push(plain);
+        }
         const thread = reviewThreadFailure(node, verifyComplete);
         if (thread?.outsideReviewer) outsideThread ??= thread;
         else if (thread) threads.push(thread);
@@ -1158,7 +1212,7 @@ export class GhPullRequestSwitchPort implements ForgePullRequestSwitchPort {
     }
     // One outside thread is enough to explain the human gate. Keep repair slots for eligible findings.
     if (outsideThread) threads.push(outsideThread);
-    return threads;
+    return { ordinary: verifyComplete ? ordinary : threads, babysit: threads };
   }
 
   /**
@@ -1246,6 +1300,7 @@ export class GhPullRequestSwitchPort implements ForgePullRequestSwitchPort {
     const checkSuites = isRecord(head) && head.oid === headSha ? head.checkSuites : undefined;
     const suites = readPath(checkSuites, ["nodes"]);
     const awaitingApproval = new Set<string>();
+    let unknownWorkflow = false;
     for (const suite of Array.isArray(suites) ? suites.filter(isRecord) : []) {
       const name = readPath(suite, ["workflowRun", "workflow", "name"]);
       const pendingDeployments = readPath(suite, [
@@ -1254,12 +1309,12 @@ export class GhPullRequestSwitchPort implements ForgePullRequestSwitchPort {
         "totalCount",
       ]);
       if (
-        typeof name === "string" &&
-        (suite.conclusion === "ACTION_REQUIRED" ||
-          (typeof pendingDeployments === "number" && pendingDeployments > 0))
+        suite.conclusion === "ACTION_REQUIRED" ||
+        (typeof pendingDeployments === "number" && pendingDeployments > 0)
       ) {
-        const workflow = checkName(name);
+        const workflow = typeof name === "string" ? checkName(name) : "";
         if (workflow !== "") awaitingApproval.add(workflow);
+        else unknownWorkflow = true;
       }
     }
     const named = [...awaitingApproval].toSorted();
@@ -1272,7 +1327,9 @@ export class GhPullRequestSwitchPort implements ForgePullRequestSwitchPort {
     if (!waitEvidence) return { activity };
     const workflowApprovals =
       Array.isArray(suites) && suites.every(isRecord)
-        ? unnamed <= 0 && readPath(checkSuites, ["totalCount"]) === suites.length
+        ? !unknownWorkflow &&
+          unnamed <= 0 &&
+          readPath(checkSuites, ["totalCount"]) === suites.length
           ? "complete"
           : "partial"
         : undefined;
@@ -1951,11 +2008,23 @@ function pullRequestActivity(
           ? entry.context
           : "a check";
     if (entry.__typename === "StatusContext" || typeof entry.context === "string") {
-      if (entry.state === "PENDING" || entry.state === "EXPECTED") pending = true;
+      if (
+        entry.state === "PENDING" ||
+        entry.state === "EXPECTED" ||
+        (waitEvidence &&
+          entry.state !== "SUCCESS" &&
+          entry.state !== "FAILURE" &&
+          entry.state !== "ERROR")
+      )
+        pending = true;
       else if (entry.state !== "SUCCESS") failedChecks.push(name.slice(0, 512));
       continue;
     }
-    if (entry.status !== "COMPLETED") pending = true;
+    if (
+      entry.status !== "COMPLETED" ||
+      (waitEvidence && classifyCheckRun(entry.status, entry.conclusion) === undefined)
+    )
+      pending = true;
     else if (
       typeof entry.conclusion !== "string" ||
       !PASSING_CHECK_CONCLUSIONS.has(entry.conclusion)

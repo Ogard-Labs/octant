@@ -1941,6 +1941,7 @@ export class ScriptedWorkflowRunDriver {
           this.#wake(runId);
           return false;
         },
+        queueDelivery: (deliver) => this.#enqueue(runId, deliver),
         onObservation: (observation, observedAt) => {
           this.#recordPullRequestObservation(
             runId,
