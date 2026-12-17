@@ -114,6 +114,10 @@ export function PullRequestSwitches(props: {
       ? detail.mergeOptions?.viewerMayCancelAutoMerge !== false
       : detail.mergeOptions !== undefined && detail.mergeOptions.viewerMayMerge !== false);
   const autoFixOn = switches.autoFix.status === "on";
+  const rebaseBeforeAutoMerge =
+    gitlab && !mergeWhenReadyOn && detail.mergeOptions?.rebaseNeeded === true
+      ? "Rebase the branch and review the new head before turning on Merge when ready."
+      : undefined;
   const mergeWhenReadyBlocked =
     props.onMergeWhenReady === undefined
       ? "This computer cannot change Merge when ready."
@@ -125,7 +129,7 @@ export function PullRequestSwitches(props: {
           ? gitlab
             ? "Refresh the detail to read the merge request's head first."
             : "Refresh the detail to read the pull request's head first."
-          : undefined;
+          : rebaseBeforeAutoMerge;
   const autoFixBlocked =
     props.onAutoFix === undefined
       ? "This computer cannot change Auto-fix."
@@ -157,11 +161,12 @@ export function PullRequestSwitches(props: {
 
   if (!mergeWhenReadyShown && gitlab) return null;
   const mergeWhenReadyText = gitlab
-    ? gitlabMergeWhenReadyCopy(
+    ? (rebaseBeforeAutoMerge ??
+      gitlabMergeWhenReadyCopy(
         mergeWhenReadyOn ? "on" : switches.mergeWhenReady.status,
         detail.number,
         detail.mergeOptions?.train === true,
-      )
+      ))
     : mergeWhenReadyCopy(switches.mergeWhenReady);
 
   return (
@@ -205,7 +210,7 @@ export function PullRequestSwitches(props: {
           }}
         />
       </div>
-      {confirmingMergeWhenReady ? (
+      {confirmingMergeWhenReady && rebaseBeforeAutoMerge === undefined ? (
         <div
           aria-label="Confirm Merge when ready"
           className="code-pr-review__merge-confirmation octant-card"

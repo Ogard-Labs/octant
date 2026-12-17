@@ -180,13 +180,28 @@ export function ProjectPullRequestReviewPane(props: ProjectPullRequestReviewPane
     props.onMerge !== undefined &&
     (!gitlab || (mergeMethods.length > 0 && detail.mergeOptions?.viewerMayMerge !== false));
   const gitlabNumber = gitlab ? { number: detail.number } : undefined;
+  // Both need_rebase and checking map to unknown. The host distinguishes
+  // the former only after checking the reviewed head.
+  const rebaseNeeded = gitlab && detail.mergeOptions?.rebaseNeeded === true;
   const mergeAvailable =
     mergeOffered &&
     detail.headSha !== "" &&
     detail.pullRequestState === "open" &&
-    detail.mergeability === "mergeable" &&
+    (rebaseNeeded
+      ? detail.mergeability === "unknown" &&
+        detail.mergeOptions?.train === false &&
+        detail.headRepository !== "" &&
+        detail.headRepository === detail.baseRepository
+      : detail.mergeability === "mergeable") &&
     props.freshness.status === "fresh" &&
     !waiting;
+  const noun = gitlab ? "merge request" : "pull request";
+  const reviewedHead = detail.headSha.slice(0, 7);
+  const confirmationText = !mergeAvailable
+    ? `This ${noun} changed or is no longer mergeable. Refresh the detail before merging.`
+    : rebaseNeeded
+      ? `Confirm the merge of the head you reviewed (${reviewedHead}). If GitLab still requires a rebase, Octant rebases the branch and stops for review.`
+      : `This merges the head you reviewed (${reviewedHead}). Octant refuses if the ${noun} changed since then.`;
   const mergeBlockedReason =
     detail.pullRequestState !== "open"
       ? `Cannot merge because this pull request is ${detail.pullRequestState}.`
@@ -292,6 +307,7 @@ export function ProjectPullRequestReviewPane(props: ProjectPullRequestReviewPane
           cancelRef: cancelMerge,
           confirm: () => void confirmMerge(),
           confirmationOpen: mergeConfirmationOpen,
+          confirmationText,
           method,
           open: () => {
             setMergeOutcome(undefined);
@@ -437,17 +453,7 @@ export function ProjectPullRequestReviewPane(props: ProjectPullRequestReviewPane
               ? `Merge merge request !${String(detail.number)}?`
               : `Merge pull request #${String(detail.number)}?`}
           </strong>
-          {mergeAvailable ? (
-            <p>
-              This merges the head you reviewed ({detail.headSha.slice(0, 7)}). Octant refuses if
-              the {gitlab ? "merge request" : "pull request"} changed since then.
-            </p>
-          ) : (
-            <p>
-              This {gitlab ? "merge request" : "pull request"} changed or is no longer mergeable.
-              Refresh the detail before merging.
-            </p>
-          )}
+          <p>{confirmationText}</p>
           {mergeNote === undefined ? null : <p>{mergeNote}</p>}
           <div className="code-pr-review__actions">
             <OctantButton

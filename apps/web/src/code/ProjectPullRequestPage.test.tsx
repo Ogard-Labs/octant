@@ -1640,7 +1640,10 @@ describe("merging a GitLab merge request", () => {
   };
   const head = "9".repeat(40);
   type MergeOptions = NonNullable<CodeProjectPullRequestDetailObserved["mergeOptions"]>;
-  const gitlabView = (mergeOptions?: MergeOptions) =>
+  const gitlabView = (
+    mergeOptions?: MergeOptions,
+    overrides: Partial<CodeProjectPullRequestDetailObserved> = {},
+  ) =>
     decodeCodeProjectPullRequestDetailView({
       ...detailView("Reads merge requests."),
       query: gitlabQuery,
@@ -1650,6 +1653,7 @@ describe("merging a GitLab merge request", () => {
         baseRepository: "acme/platform/app",
         headRepository: "acme/platform/app",
         ...(mergeOptions === undefined ? {} : { mergeOptions }),
+        ...overrides,
       },
     });
   const switchesView = (
@@ -1666,8 +1670,9 @@ describe("merging a GitLab merge request", () => {
   function renderGitlab(
     mergeOptions: MergeOptions | undefined,
     extra: Partial<Parameters<typeof DockProjectPullRequestReviewTool>[0]> = {},
+    overrides?: Partial<CodeProjectPullRequestDetailObserved>,
   ) {
-    const view = gitlabView(mergeOptions);
+    const view = gitlabView(mergeOptions, overrides);
     return render(
       <DockProjectPullRequestReviewTool
         layout="page"
@@ -1678,6 +1683,57 @@ describe("merging a GitLab merge request", () => {
       />,
     );
   }
+
+  it.each(["page", "dock"] as const)(
+    "a required GitLab rebase stops for review on the %s even when the person chose squash",
+    async (layout) => {
+      const user = userEvent.setup();
+      const onMerge = vi.fn(async () => ({ status: "refused", reason: "stale" }) as const);
+      renderGitlab(
+        { methods: ["merge", "squash"], viewerMayMerge: true, train: false, rebaseNeeded: true },
+        { layout, onMerge, loadSwitches: async () => switchesView(), setMergeWhenReady: vi.fn() },
+        { mergeability: "unknown" },
+      );
+
+      const merge = await screen.findByRole("button", {
+        name: layout === "page" ? "Squash and merge" : "Merge",
+      });
+      expect(merge).toBeEnabled();
+      if (layout === "page") expect(screen.getByText("GitLab requires a rebase")).toBeVisible();
+      expect(await screen.findByRole("switch", { name: "Merge when ready" })).toHaveAttribute(
+        "aria-disabled",
+        "true",
+      );
+      await user.click(merge);
+      const confirmation = screen.getByRole("region", { name: "Confirm merge request merge" });
+      expect(confirmation).toHaveTextContent("9999999");
+      expect(confirmation).toHaveTextContent(
+        "If GitLab still requires a rebase, Octant rebases the branch and stops for review.",
+      );
+      await user.click(within(confirmation).getByRole("button", { name: "Confirm merge" }));
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "Review the new head, then merge again.",
+      );
+      expect(onMerge).toHaveBeenCalledTimes(1);
+      expect(onMerge).toHaveBeenCalledWith("squash", head);
+    },
+  );
+
+  it.each([
+    ["while GitLab is still checking", {}, {}],
+    ["when a fork needs a rebase", { rebaseNeeded: true }, { headRepository: "" }],
+    ["when a train reports a required rebase", { rebaseNeeded: true, train: true }, {}],
+    ["when a required rebase is stale", { rebaseNeeded: true }, { freshness: "stale" }],
+    ["when a required rebase is ambiguous", { rebaseNeeded: true }, { ambiguous: true }],
+    ["when GitLab reports conflicts", { rebaseNeeded: true }, { mergeability: "conflicting" }],
+  ] as const)("leaves Merge disabled %s", async (_, options, detail) => {
+    renderGitlab(
+      { methods: ["merge"], viewerMayMerge: true, train: false, ...options },
+      { onMerge: vi.fn() },
+      { mergeability: "unknown", ...detail },
+    );
+    expect(await screen.findByRole("button", { name: "Merge commit" })).toBeDisabled();
+  });
 
   it("a GitLab merge request offers only the methods its project allows", async () => {
     const user = userEvent.setup();
@@ -1727,7 +1783,13 @@ describe("merging a GitLab merge request", () => {
       view: switchesView(),
     }));
     renderGitlab(
-      { methods: ["merge"], viewerMayMerge: false, autoMerge: true, train: false },
+      {
+        methods: ["merge"],
+        viewerMayMerge: false,
+        autoMerge: true,
+        train: false,
+        rebaseNeeded: true,
+      },
       {
         onMerge: vi.fn(),
         loadSwitches: async () =>
@@ -1739,6 +1801,7 @@ describe("merging a GitLab merge request", () => {
           }),
         setMergeWhenReady,
       },
+      { mergeability: "unknown" },
     );
     const merging = await screen.findByRole("switch", { name: "Merge when ready" });
     expect(merging).toBeChecked();

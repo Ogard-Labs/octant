@@ -99,6 +99,7 @@ export interface ProjectPullRequestMergeFlow {
   readonly method: CodeProjectPullRequestMergeMethod;
   readonly setMethod: (method: CodeProjectPullRequestMergeMethod) => void;
   readonly confirmationOpen: boolean;
+  readonly confirmationText: string;
   readonly open: () => void;
   readonly cancel: () => void;
   readonly confirm: () => void;
@@ -148,7 +149,10 @@ const CHECK_ORDER: Record<CheckState, number> = {
 
 const CHECKS_SHOWN = 6;
 
-function mergeStatusLine(detail: CodeProjectPullRequestDetailObserved): {
+function mergeStatusLine(
+  detail: CodeProjectPullRequestDetailObserved,
+  gitlab: boolean,
+): {
   readonly text: string;
   readonly tone: "good" | "bad" | "quiet";
 } {
@@ -163,6 +167,9 @@ function mergeStatusLine(detail: CodeProjectPullRequestDetailObserved): {
   }
   if (detail.mergeability === "mergeable") {
     return { text: "Can merge without conflicts", tone: "good" };
+  }
+  if (gitlab && detail.mergeOptions?.rebaseNeeded === true) {
+    return { text: "GitLab requires a rebase", tone: "quiet" };
   }
   return { text: "Mergeability is not known yet", tone: "quiet" };
 }
@@ -221,7 +228,7 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
     detail.title.length === 0
       ? `${gitlab ? "Merge request" : "Pull request"} ${reference}`
       : detail.title;
-  const status = mergeStatusLine(detail);
+  const status = mergeStatusLine(detail, gitlab);
   const checks = [...detail.checks].sort((a, b) => CHECK_ORDER[a.state] - CHECK_ORDER[b.state]);
   const summary = checksSummary(checks, {
     checkCounts: detail.checkCounts,
@@ -628,16 +635,7 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
                 {MERGE_METHODS[merge.method]} · {reference}
               </strong>
               {mergeTarget}
-              {merge.available ? (
-                <p>
-                  This merges the head you reviewed ({detail.headSha.slice(0, 7)}). Octant refuses
-                  if the {noun} changed since then.
-                </p>
-              ) : (
-                <p>
-                  This {noun} changed or is no longer mergeable. Refresh the detail before merging.
-                </p>
-              )}
+              <p>{merge.confirmationText}</p>
               {props.mergeNote === undefined ? null : <p>{props.mergeNote}</p>}
               <div className="code-pr-review__actions">
                 <OctantButton
