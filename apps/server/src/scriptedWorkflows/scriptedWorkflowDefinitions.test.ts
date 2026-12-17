@@ -1108,7 +1108,7 @@ it("refuses a stale Enable that would restore a removed trigger and a stale save
   const original = await service.enable(requestFor(await reviewed(service), { triggers }));
   if (original.status !== "enabled") throw new Error(JSON.stringify(original));
   const stale = requestFor(await reviewed(service), { expectedGeneration: 1, triggers });
-  const remove = { ...stale, triggers: [] };
+  const remove = { ...stale, expectedGeneration: 1, triggers: [] };
   expect(service.changeTriggers(remove)).toEqual({ status: "changed" });
   expect(service.changeTriggers(remove)).toEqual({ status: "refused", reason: "stale-generation" });
   expect(await service.enable(stale)).toMatchObject({
