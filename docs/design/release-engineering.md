@@ -225,6 +225,47 @@ Nightly builds and the `feed-*` mailbox releases stay prereleases, so the
 link never resolves to them. Whether an unauthenticated download of that URL
 works is verified only after a real release, not by the workflow's tests.
 
+## Nightly retention
+
+Only a successful scheduled Nightly publication from `main` can expire a
+release. The last job of [Release (nightly)](../../.github/workflows/release-nightly.yml)
+runs inside the same `release-preview` concurrency group as publication and
+rollback. It uses the scheduled commit and the job token, with no signing
+environment. Skipped builds, dispatches, reruns and partial or stale
+publications cannot clean up. No separate schedule publishes or removes builds.
+
+The job verifies the signed documents in **every** `feed-*` mailbox, including
+legacy, bridge and headless files, against the ring's trusted keys, the exact
+repository download URLs and the uploaded assets' SHA-256 digests. All three
+Nightly platform feeds must offer this run's release. Missing, staged,
+unreadable or inconsistent feed data stops cleanup. Every feed target stays.
+
+Only a published, mutable Nightly prerelease with exactly its three expected
+archives can qualify. Its version, tag commit, publisher, asset uploaders and
+timestamps must agree with a successful scheduled run on `main` **and** that
+version's successful retention job. This positive evidence excludes earlier
+Nightlies, legacy Octant previews, manual rollbacks, candidates, stable
+releases, public downloads and builds changed after publication. Only the
+latest 100 Nightly runs supply evidence. Missing or expired evidence keeps
+the release.
+
+Keep the live build, the three most recent earlier verified publications for
+[rollback](nightly-app.md#nightlys-own-updates), and tags referenced in
+release notes, including rollback sources. A release must be at least 30 full
+days old **and** a verified successor must have completed at least 30 days
+ago. This gives outstanding offers time to expire even after a publishing gap.
+Pin any longer-lived external download by naming its tag in release notes
+before sharing it. External links cannot be enumerated from GitHub.
+
+`bun scripts/retain-nightlies.ts` with authenticated `gh` reports the plan
+without writing. Only the scheduled job passes `--apply`. It checks again
+for a pending rollback, repeats the inventory and decision, and rereads the
+selected release by ID before removing at most the oldest eligible release
+and its assets. Tags and feeds are never modified. GitHub has no atomic
+cross-release check and delete, so keep manual release and feed edits out
+of this window. The separate stable and bridge publishers can only offer
+stable or candidate builds.
+
 ## Updates
 
 **Updates** (`apps/desktop/src/appUpdateService.ts`, `appUpdateFeed.ts`,
