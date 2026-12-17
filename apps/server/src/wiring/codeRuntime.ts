@@ -4880,8 +4880,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
         projectPullRequestService.resolveRepository(projectId, { freshRemotes: true }),
       projectForge: (projectId) => projectPullRequestService.projectForge(projectId),
       connectionRevoked: (host) => projectPullRequestService.connectionRevoked(host),
-      threadInProject: (threadId, projectId) =>
-        String(persistence.readCodeThread(threadId)?.projectId) === String(projectId),
+      readThread: persistence.readCodeThread,
     });
     pullRequestWatchService = pullRequestSwitchService;
     pullRequestCiService = {

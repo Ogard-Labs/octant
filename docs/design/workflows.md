@@ -677,6 +677,10 @@ The approved GitHub opened-pull-request source can supply one from its
 journaled event. Webhook payloads, event bodies and workflow input confer
 no trigger authority. The pin includes closed and merged pull requests. An
 ambiguous target is refused, and a later relink leaves the attempt on its pin.
+A wait using a Code step still needs that step's thread in the Project when
+the host observes and settles it. Archiving, moving or deleting the thread
+fails the wait with Retry available. Erasing it gives `thread-purged`, with
+only Cancel available for a plain wait. The same outcomes reach `w.wait.try`.
 
 The host checks the run's current approval, Project repository binding and
 forge access before arming, restoring and observing. It rechecks before

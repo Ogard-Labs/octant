@@ -1,4 +1,4 @@
-import type { CodeThreadId, ProjectId } from "@octant/contracts";
+import type { CodeThread, CodeThreadId, ProjectId } from "@octant/contracts";
 import {
   decodeScriptedWorkflowPullRequestPin,
   type ScriptedWorkflowPullRequestPin,
@@ -19,6 +19,7 @@ type Target =
 type Refused = { readonly status: "refused"; readonly reason: string };
 
 export interface ScriptedWorkflowPullRequestPort {
+  readonly threadInProject: (threadId: CodeThreadId, projectId: ProjectId) => boolean;
   readonly pin: (
     projectId: ProjectId,
     target: Target,
@@ -51,7 +52,9 @@ export function createWorkflowPullRequestObservation(options: {
   readonly githubAvailable: () => boolean;
   readonly supportsPullRequestWait: (host: string) => Promise<boolean>;
   readonly connectionRevoked: (host: string) => boolean;
-  readonly threadInProject: (threadId: CodeThreadId, projectId: ProjectId) => boolean;
+  readonly readThread: (
+    threadId: CodeThreadId,
+  ) => Pick<CodeThread, "projectId" | "lifecycle"> | undefined;
   readonly links: Pick<
     PullRequestLinkReader,
     "resolveLink" | "listForThread" | "canonicalRepository"
@@ -90,18 +93,28 @@ export function createWorkflowPullRequestObservation(options: {
     );
   }
 
+  function threadInProject(threadId: CodeThreadId, projectId: ProjectId): boolean {
+    const thread = options.readThread(threadId);
+    return (
+      thread !== undefined &&
+      thread.lifecycle !== "archived" &&
+      String(thread.projectId) === String(projectId)
+    );
+  }
+
   const noPullRequest = () =>
     refused("no-pull-request: The Code thread has no pull request in this Project.");
   return {
+    threadInProject,
     pin: async (projectId, target) => {
-      if ("threadId" in target && !options.threadInProject(target.threadId, projectId))
+      if ("threadId" in target && !threadInProject(target.threadId, projectId))
         return noPullRequest();
       const binding = await repository(projectId);
       if ("status" in binding) return binding;
       let number: number;
       let nodeId: string | undefined;
       if ("threadId" in target) {
-        if (!options.threadInProject(target.threadId, projectId)) return noPullRequest();
+        if (!threadInProject(target.threadId, projectId)) return noPullRequest();
         const candidates = new Map<string, { readonly number: number; readonly nodeId?: string }>();
         for (const link of options.links.listForThread(target.threadId)) {
           if (
@@ -173,8 +186,7 @@ export function createWorkflowPullRequestObservation(options: {
         return refused(
           "pull-request-outside-project: The pinned repository is no longer connected to the Project.",
         );
-      if (threadId !== undefined && !options.threadInProject(threadId, projectId))
-        return noPullRequest();
+      if (threadId !== undefined && !threadInProject(threadId, projectId)) return noPullRequest();
       return { status: "authorized" };
     },
     demand: (demand) => options.poller.demand(demand),

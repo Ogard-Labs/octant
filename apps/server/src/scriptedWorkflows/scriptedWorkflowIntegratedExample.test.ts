@@ -310,6 +310,7 @@ withWorker("the weekday workflow recipe", () => {
         pullRequests().pin(...args),
       );
       host.pullRequests = {
+        threadInProject: (...args) => pullRequests().threadInProject(...args),
         pin,
         authorize: (...args) => pullRequests().authorize(...args),
         demand: (demand: PullRequestObservationDemand) => pullRequests().demand(demand),
@@ -368,8 +369,7 @@ withWorker("the weekday workflow recipe", () => {
         githubAvailable: () => true,
         supportsPullRequestWait: async () => true,
         connectionRevoked: () => false,
-        threadInProject: (id, project) =>
-          String(host.boot.persistence.readCodeThread(id)?.projectId) === String(project),
+        readThread: host.boot.persistence.readCodeThread,
         links,
         poller: switches,
       });

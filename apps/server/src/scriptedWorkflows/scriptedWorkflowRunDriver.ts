@@ -1801,9 +1801,32 @@ export class ScriptedWorkflowRunDriver {
     if (typeof request.pullRequest !== "object") return undefined;
     const ref = readScriptedWorkflowThreadRef(request.pullRequest);
     const attempt = run.steps[ref.seq - 1]?.attempts[ref.attempt - 1];
-    if (!attempt?.claims.some(({ identity }) => identity.mode === "code")) return undefined;
+    if (
+      !isScriptedWorkflowRefIssued(run, request.pullRequest) ||
+      !attempt?.claims.some(({ identity }) => identity.mode === "code")
+    ) {
+      return {
+        outcome: "failed",
+        reason: "no-pull-request: The wait needs a Code step owned by this run.",
+      } as const;
+    }
+    // A completed Code step keeps its ref after a purge erases its link.
     const id = this.#watchedThread(run, request.pullRequest);
-    return id === undefined ? undefined : decodeCodeThreadId(id);
+    if (id === undefined) {
+      return {
+        outcome: "failed",
+        failure: "thread-purged",
+        reason: "The Code thread was erased.",
+      } as const;
+    }
+    const threadId = decodeCodeThreadId(id);
+    if (!this.#pullRequests?.threadInProject(threadId, run.started.projectId)) {
+      return {
+        outcome: "failed",
+        reason: "The Code thread was archived, moved or deleted.",
+      } as const;
+    }
+    return threadId;
   }
 
   async #drivePullRequestWait(
@@ -1845,11 +1868,7 @@ export class ScriptedWorkflowRunDriver {
     const projectId = run.started.projectId;
     const threadId = this.#codeThreadForPullRequest(run, request);
     const target = request.pullRequest;
-    if (typeof target === "object" && threadId === undefined)
-      return settle({
-        outcome: "failed",
-        reason: "no-pull-request: The wait needs a Code step owned by this run.",
-      });
+    if (typeof threadId === "object") return settle(threadId);
 
     if (pin === undefined) {
       const url = target === "trigger" ? run.started.triggerPullRequest : target;
@@ -1865,7 +1884,11 @@ export class ScriptedWorkflowRunDriver {
       if (current === undefined || current.wait.attempt.pullRequestPin !== undefined) return true;
       if (hasScriptedWorkflowDeadlinePassed(this.#store.now(), deadline))
         return settle({ outcome: "timed-out" });
-      if (this.#policy.liveFacts(current.run) !== "hold") return true;
+      if (
+        this.#policy.liveFacts(current.run) !== "hold" ||
+        this.#codeThreadForPullRequest(current.run, current.request) !== threadId
+      )
+        return true;
       if (resolved?.status !== "pinned")
         return settle({
           outcome: "failed",
@@ -1894,7 +1917,12 @@ export class ScriptedWorkflowRunDriver {
     if (this.#pullRequestWaits.get(runId) !== key) {
       const permission = await port.authorize(projectId, pin, threadId);
       const current = this.#currentPullRequestWait(runId, key);
-      if (current === undefined || this.#policy.liveFacts(current.run) !== "hold") return true;
+      if (
+        current === undefined ||
+        this.#policy.liveFacts(current.run) !== "hold" ||
+        this.#codeThreadForPullRequest(current.run, current.request) !== threadId
+      )
+        return true;
       if (hasScriptedWorkflowDeadlinePassed(this.#store.now(), deadline))
         return settle({ outcome: "timed-out" });
       if (permission.status === "refused")
@@ -1981,6 +2009,12 @@ export class ScriptedWorkflowRunDriver {
         (attempt.pullRequestObservedAt !== undefined && observedAt < attempt.pullRequestObservedAt)
       )
         return;
+      // A purge or archive can finish between delivery authorization and this append.
+      const thread = this.#codeThreadForPullRequest(current.run, current.request);
+      if (typeof thread === "object") {
+        terminal = true;
+        return settleDrafts(step, attempt.attempt, thread);
+      }
       let reason = refusal;
       if (observation?.status === "unavailable") {
         switch (observation.waitRefusal) {

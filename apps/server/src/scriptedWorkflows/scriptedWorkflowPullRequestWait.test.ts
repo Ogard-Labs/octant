@@ -7,6 +7,7 @@ import {
   createWorkflowPullRequestObservation,
   type ScriptedWorkflowPullRequestPort,
 } from "../code/workflowPullRequestObservation";
+import { scriptedWorkflowThreadLinkId } from "./scriptedWorkflowEventStore";
 import { PROJECT_ID, ScriptedTestHarness } from "./scriptedTestScript.test-support";
 import {
   MAX_SCRIPTED_WORKFLOW_EVENT_BYTES,
@@ -311,6 +312,7 @@ describe("a workflow waiting on a pull request", () => {
     const demands = new Map<string, PullRequestObservationDemand>();
     const h = new ScriptedTestHarness({
       pullRequests: {
+        threadInProject: () => true,
         pin: async () => ({ status: "pinned", pin }),
         authorize: async () => ({ status: "authorized" }),
         demand: (demand) => demands.set(demand.key, demand),
@@ -456,15 +458,9 @@ describe("a workflow waiting on a pull request", () => {
     expect(h.names(run)).not.toContain("pull-request-wait-observed");
   });
 
-  it("holds a Code step's original pin across relinking and rejects a reused forge identity", async () => {
-    let linked = { ...pin, nodeId: "PR_original" };
-    const resolve = vi.fn<ScriptedWorkflowPullRequestPort["pin"]>(async () => ({
-      status: "pinned",
-      pin: linked,
-    }));
-    const { h, demands, observe } = host({ pin: resolve });
+  async function publishedStep(h: ScriptedTestHarness) {
     h.receiver.codeProjects.add(PROJECT_ID);
-    const run = await h.start(h.enable("relink"), "relink");
+    const run = await h.start(h.enable("published"), "published");
     const agent = h.script(run);
     const brief = { brief: "Open a draft pull request." };
     h.receiver.plan({ endsWith: { kind: "completed" }, reply: "Opened." });
@@ -480,6 +476,97 @@ describe("a workflow waiting on a pull request", () => {
     )
       throw new Error("The Code step did not return a thread ref.");
     const options = { pullRequest: answer.result.thread, until: "merged" };
+    return { run, brief, replay, options };
+  }
+
+  it.each(["call", "try"] as const)(
+    "stops a %s wait when its Code link is erased before delivery",
+    async (form) => {
+      const { h, demands } = host();
+      const { run, brief, replay, options } = await publishedStep(h);
+      replay.wait("merge", options, form);
+      await h.settle(run);
+      const [demand] = demands.values();
+      if (demand === undefined) throw new Error("The wait was not armed.");
+      expect(await demand.authorize("deliver")).toBe(true);
+      h.store.projection.forget({ linkIds: [scriptedWorkflowThreadLinkId(run, 1, 1)] });
+      await demand.onObservation(observed(undefined, { state: "merged" }), h.clock.now());
+      await h.driver.idle();
+      expect(demands.size).toBe(0);
+      expect(h.names(run)).not.toContain("pull-request-wait-observed");
+      if (form === "try") {
+        const completed = h.script(run);
+        completed.agent("publish", brief);
+        expect(completed.wait("merge", options, form)).toMatchObject({
+          type: "recorded",
+          result: { ok: false, outcome: "thread-purged" },
+        });
+      } else {
+        const pause = h.run(run).pause;
+        expect(pause?.payload.reason).toBe("step-failed");
+        expect(
+          h.driver.command({
+            kind: "retry",
+            runId: run,
+            commandId: "retry-purged",
+            principal: { kind: "local-user" },
+            pausedAt: pause?.version ?? 0,
+          }),
+        ).toEqual({ status: "refused", reason: "not-admitted" });
+      }
+    },
+  );
+
+  it("offers Retry after a Code thread is archived during a pull request read", async () => {
+    let archived = false;
+    const { h, demands, observe } = host({ threadInProject: () => !archived });
+    const { run, replay, options } = await publishedStep(h);
+    replay.wait("merge", options);
+    await h.settle(run);
+    expect(demands.size).toBe(1);
+    archived = true;
+    await observe(observed(undefined, { state: "merged" }));
+    expect(demands.size).toBe(0);
+    const pause = h.run(run).pause;
+    expect(pause?.payload.reason).toBe("step-failed");
+    expect(h.names(run)).not.toContain("pull-request-wait-observed");
+    archived = false;
+    expect(
+      h.driver.command({
+        kind: "retry",
+        runId: run,
+        commandId: "retry-restored",
+        principal: { kind: "local-user" },
+        pausedAt: pause?.version ?? 0,
+      }),
+    ).toMatchObject({ status: "done" });
+    await h.settle(run);
+    expect(demands.size).toBe(1);
+  });
+
+  it("does not arm a wait if the Code link disappears while the forge resolves it", async () => {
+    const resolve = vi.fn<ScriptedWorkflowPullRequestPort["pin"]>();
+    const { h, demands } = host({ pin: resolve });
+    const { run, replay, options } = await publishedStep(h);
+    resolve.mockImplementation(async () => {
+      h.store.projection.forget({ linkIds: [scriptedWorkflowThreadLinkId(run, 1, 1)] });
+      return { status: "pinned", pin };
+    });
+    replay.wait("merge", options);
+    await h.settle(run);
+    expect(h.names(run)).not.toContain("pull-request-wait-armed");
+    expect(h.run(run).steps[1]?.attempts[0]?.settled?.payload.failure).toBe("thread-purged");
+    expect(demands.size).toBe(0);
+  });
+
+  it("holds a Code step's original pin across relinking and rejects a reused forge identity", async () => {
+    let linked = { ...pin, nodeId: "PR_original" };
+    const resolve = vi.fn<ScriptedWorkflowPullRequestPort["pin"]>(async () => ({
+      status: "pinned",
+      pin: linked,
+    }));
+    const { h, demands, observe } = host({ pin: resolve });
+    const { run, brief, replay, options } = await publishedStep(h);
     replay.wait("merge", options, "try");
     await h.settle(run);
     expect(resolve).toHaveBeenCalledOnce();
@@ -606,6 +693,7 @@ describe("a workflow waiting on a pull request", () => {
     const thread = decodeCodeThreadId(randomUUID());
     const repository = { host: "git.example.org", owner: "octant", name: "octant" };
     const links = new PullRequestLinkService({ journal: h.host.journal, uuid: randomUUID });
+    let archived = false;
     let revoked = false;
     let cli = true;
     let canObserve = true;
@@ -616,7 +704,8 @@ describe("a workflow waiting on a pull request", () => {
       githubAvailable: () => cli,
       supportsPullRequestWait: async () => canObserve,
       connectionRevoked: () => revoked,
-      threadInProject: (id, project) => id === thread && project === projectId,
+      readThread: (id) =>
+        id === thread ? { projectId, lifecycle: archived ? "archived" : "active" } : undefined,
       links,
       poller: { demand: vi.fn(), release: vi.fn() },
     });
@@ -659,6 +748,11 @@ describe("a workflow waiting on a pull request", () => {
       status: "pinned",
       pin: { ...target, nodeId: "PR_42" },
     });
+    const checking = port.authorize(projectId, target, thread);
+    archived = true;
+    expect(await checking).toMatchObject({ status: "refused" });
+    expect(await port.pin(projectId, { threadId: thread })).toMatchObject({ status: "refused" });
+    archived = false;
     await link(43);
     expect(await port.pin(projectId, { threadId: thread })).toMatchObject({
       status: "refused",

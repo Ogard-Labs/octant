@@ -1928,6 +1928,7 @@ describe("workflow observation demand", () => {
       let received = false;
       const h = new ScriptedTestHarness({
         pullRequests: {
+          threadInProject: () => false,
           pin: async () => ({ status: "pinned", pin: request }),
           authorize: async () => {
             if (received) {
