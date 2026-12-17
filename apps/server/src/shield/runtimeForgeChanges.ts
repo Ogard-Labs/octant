@@ -7,6 +7,35 @@ import {
   forgeShellHardLine,
 } from "@octant/domain/forge-shell-change-policy";
 
+export type ThreadProjectForge = (threadId: string) => Promise<"gitlab" | undefined>;
+
+/** Plain git pushes have no forge in their syntax. Only a force-push or
+ * deletion needs a forge on its journal record. Explicit CLI changes keep
+ * their own forge even when run in a Project on another one. */
+export function attributeProjectPush(
+  changes: ReadonlyArray<ForgeShellChange>,
+  threadId: string,
+  projectForge: ThreadProjectForge | undefined,
+) {
+  if (
+    projectForge === undefined ||
+    !changes.some(
+      (change) =>
+        change.kind === "push" &&
+        change.forge === undefined &&
+        (change.force !== "none" || change.deletes),
+    )
+  )
+    return changes;
+  return projectForge(threadId).then(
+    (forge) =>
+      forge === undefined
+        ? changes
+        : changes.map((change) => (change.kind === "push" ? { ...change, forge } : change)),
+    () => changes,
+  );
+}
+
 /**
  * The pushes and pull-request changes a provider runtime's own shell makes,
  * and the merges its own GitHub connector tools make, as Octant sees them:
@@ -26,10 +55,11 @@ export interface RuntimeForgeChangeObserver {
     /** The runtime's id for the call, whose approval events say who answered its ask. */
     readonly toolCallId?: string | undefined;
     readonly fullAccess: boolean;
-  }) => void;
+  }) => void | Promise<void>;
 }
 
 export function createRuntimeForgeChangeObserver(input: {
+  readonly projectForge?: ThreadProjectForge;
   readonly branches: (threadId: string) => {
     readonly ownBranch?: string | undefined;
     readonly otherThreadBranches: ReadonlyArray<string>;
@@ -50,13 +80,15 @@ export function createRuntimeForgeChangeObserver(input: {
   }) => unknown;
 }): RuntimeForgeChangeObserver {
   return {
-    observe: ({ threadId, command, toolName, toolCallId, fullAccess }) => {
+    observe: async ({ threadId, command, toolName, toolCallId, fullAccess }) => {
       try {
-        const changes = [
+        const parsed = [
           ...(command === undefined ? [] : forgeShellChanges(command)),
           ...(toolName === undefined ? [] : forgeConnectorToolChanges(toolName)),
         ];
-        if (changes.length === 0) return;
+        if (parsed.length === 0) return;
+        const attributed = attributeProjectPush(parsed, threadId, input.projectForge);
+        const changes = attributed instanceof Promise ? await attributed : attributed;
         // Below Full access the runtime may have asked its own reviewer.
         // This observation is never evidence of the person's consent.
         const branches = fullAccess ? input.branches(threadId) : undefined;

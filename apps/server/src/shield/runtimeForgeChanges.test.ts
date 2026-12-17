@@ -26,6 +26,26 @@ describe("pushes and pull-request changes a provider runtime starts", () => {
     expect(record.mock.calls[1]?.[0]).not.toHaveProperty("hardLine");
   });
 
+  it("attributes plain force-pushes to the Code Project's forge even below Full access", async () => {
+    const record = vi.fn();
+    const projectForge = vi.fn(async () => "gitlab" as const);
+    const observer = createRuntimeForgeChangeObserver({ branches, record, projectForge });
+    await observer.observe({
+      threadId: "t",
+      command: "git push --force-with-lease origin feature/mine",
+      fullAccess: false,
+    });
+    expect(projectForge).toHaveBeenCalledWith("t");
+    expect(record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        changes: [expect.objectContaining({ kind: "push", forge: "gitlab" })],
+      }),
+    );
+    await observer.observe({ threadId: "t", command: "gh pr merge 3", fullAccess: false });
+    expect(projectForge).toHaveBeenCalledOnce();
+    expect(record.mock.calls[1]?.[0].changes[0]).not.toHaveProperty("forge");
+  });
+
   it("flags a Full access merge only where the Project does not let agents merge", () => {
     const record = vi.fn();
     const observe = (agentsMayMerge: boolean) =>

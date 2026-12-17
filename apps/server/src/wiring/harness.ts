@@ -184,6 +184,7 @@ import type { ToolEffectLedger } from "../toolEffects/toolEffectLedger";
 
 export type HarnessDependencies = Pick<ServerStart, "options" | "persistence"> & {
   readonly threadSecrets: Pick<ThreadSecretService, "ownsFile">;
+  readonly projectForge: (projectId: CodeThread["projectId"]) => Promise<"gitlab" | undefined>;
   readonly turnsAnsweredElsewhere: Pick<TurnsAnsweredElsewhere, "mark">;
 } & Pick<
     AuthorityWiring,
@@ -1534,7 +1535,12 @@ export function wireHarness(deps: HarnessDependencies) {
           scriptFileName: () => windowsScriptFileName(windowsHarnessShell()),
           scriptText: (command) => windowsScriptText(windowsHarnessShell(), command),
         });
+  const projectForge = async (threadId: string) => {
+    const thread = persistence.readCodeThread(decodeCodeThreadId(threadId));
+    return thread === undefined ? undefined : deps.projectForge(thread.projectId);
+  };
   const runtimeForgeChanges = createRuntimeForgeChangeObserver({
+    projectForge,
     branches: (threadId) => codeThreadBranches(persistence, threadId),
     record: (input) => shieldServerStore.recordForgeChange(input),
   });
@@ -1546,6 +1552,7 @@ export function wireHarness(deps: HarnessDependencies) {
   };
   const nativeHarnessComposition = createNativeHarnessComposition({
     forgeChanges: {
+      projectForge,
       branches: (threadId) => codeThreadBranches(persistence, threadId),
       record: (input) => shieldServerStore.recordForgeChange({ ...input, via: "octant-harness" }),
     },

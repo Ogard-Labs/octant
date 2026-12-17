@@ -1430,6 +1430,7 @@ describe("native harness composition", () => {
       readonly agentsMayMerge?: boolean;
       /** Whether the host reads the thread as a Code thread. */
       readonly codeThread?: boolean;
+      readonly projectForge?: "gitlab";
       /** A host whose shell runs with no Octant sandbox, refusing what it names. */
       readonly hostCommandRefusal?: (input: {
         readonly threadId: string;
@@ -1478,6 +1479,7 @@ describe("native harness composition", () => {
           ? {}
           : {
               forgeChanges: {
+                projectForge: async () => input.projectForge,
                 branches: () => {
                   if (input.branchesUnavailable) throw new Error("Repository unavailable");
                   return {
@@ -1597,6 +1599,23 @@ describe("native harness composition", () => {
         result: { error: "forge-force-push-not-asked" },
       });
       expect(harness.ran).toHaveLength(1);
+    });
+
+    it("attributes a force-push to the GitLab Project even when the Harness refuses it", async () => {
+      const harness = setup({
+        fullAccessTag: "not-tagged",
+        forgeRecord: "recorded",
+        projectForge: "gitlab",
+      });
+      expect(await harness.bash("git push --force")).toMatchObject({
+        result: { error: "forge-force-push-not-asked" },
+      });
+      expect(harness.forgeRecorded).toHaveBeenCalledWith(
+        expect.objectContaining({
+          outcome: "refused",
+          changes: [expect.objectContaining({ kind: "push", forge: "gitlab" })],
+        }),
+      );
     });
 
     it("a glab mr merge with Agents may merge off is refused before it runs where Octant runs it", async () => {

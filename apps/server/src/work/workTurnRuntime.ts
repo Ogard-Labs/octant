@@ -865,7 +865,7 @@ export class WorkTurnRuntime implements WorkTurnRuntimePort {
                   event.kind === "tool-start" ||
                   (event.kind === "tool-progress" && event.argument !== undefined)
                 ) {
-                  input.forgeChanges?.observe({
+                  const observation = input.forgeChanges?.observe({
                     threadId: String(input.command.threadId),
                     ...(event.argument === undefined ? {} : { command: event.argument }),
                     ...(event.kind === "tool-start" ? { toolName: event.toolName } : {}),
@@ -874,6 +874,7 @@ export class WorkTurnRuntime implements WorkTurnRuntimePort {
                       workThreadAccessOf(input.access ?? DEFAULT_WORK_ACCESS).executionPolicy ===
                       "full-access",
                   });
+                  if (observation instanceof Promise) yield* Effect.promise(() => observation);
                 }
                 if (handledEvents > maxEvents) return;
                 input.toolCallRecords?.observe(event);

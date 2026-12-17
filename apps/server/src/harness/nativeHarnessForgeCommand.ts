@@ -1,7 +1,7 @@
 import {
   type ForgeShellHardLine,
   forgeShellChangeAllowedBy,
-  forgeShellChanges,
+  type ForgeShellChange,
   forgeShellChangeSummary,
   FORGE_SHELL_TOOL_REQUIRED_MESSAGE,
   forgeShellHardLine,
@@ -13,11 +13,11 @@ import type { NativeHarnessCompositionOptions } from "./nativeHarnessComposition
 export function admitNativeHarnessForgeCommand(input: {
   readonly threadId: string;
   readonly command: string;
+  readonly changes: ReadonlyArray<ForgeShellChange>;
   readonly fullAccess: boolean;
   readonly forge: NativeHarnessCompositionOptions["forgeChanges"];
 }) {
-  const { threadId, command, forge } = input;
-  const changes = forgeShellChanges(command);
+  const { threadId, command, forge, changes } = input;
   if (changes.length === 0)
     return { status: "admitted", recordRan: () => "no-change" as const } as const;
   const fullAccess = input.fullAccess;
