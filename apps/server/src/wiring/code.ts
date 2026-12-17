@@ -2159,8 +2159,8 @@ export function wireCode(deps: CodeDependencies) {
       }),
       // GitLab's merge controls are read through the Project's own GitLab
       // authority, composed just below; a detail refresh runs only after it.
-      gitlabMergeOptions: (windowId, target, signal) =>
-        gitlabMergeRequestActions.detailMergeOptions(windowId, target, signal),
+      gitlabMergeOptions: (windowId, target, headSha, signal) =>
+        gitlabMergeRequestActions.detailMergeOptions(windowId, target, headSha, signal),
     });
     projectRepositoryHost = (projectId) => projectPullRequestService.knownRepositoryHost(projectId);
     // The Code runtime reads an agent thread's posture and the Project's

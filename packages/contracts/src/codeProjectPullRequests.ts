@@ -1399,6 +1399,8 @@ export const CodeProjectPullRequestDetailObserved = Schema.Struct({
       viewerMayCancelAutoMerge: Schema.optional(Schema.Boolean),
       autoMerge: Schema.optional(Schema.Boolean),
       train: Schema.optional(Schema.Boolean),
+      /** A confirmed rebase on this head stops for review before any merge. */
+      rebaseNeeded: Schema.optional(Schema.Boolean),
     }),
   ),
 });

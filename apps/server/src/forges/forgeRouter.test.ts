@@ -1993,6 +1993,23 @@ describe("forge router, GitLab merges", () => {
     ]);
   });
 
+  it("offers a GitLab rebase only for a branch confirmed to belong to the target project", async () => {
+    for (const source of [5, 6, null, undefined]) {
+      const gitlab = fakeGitlab({
+        project: gitlabProject({ merge_method: "ff" }),
+        reads: [
+          gitlabMergeRequest({ source_project_id: source, detailed_merge_status: "need_rebase" }),
+        ],
+      });
+      await expect(
+        gitlabRouter(gitlab.fetch).forgeWrites.mergeOptions(target, signal),
+      ).resolves.toMatchObject({
+        status: "read",
+        rebaseNeeded: source === 5,
+      });
+    }
+  });
+
   it("a merge GitLab needed rebased answers the rebased head as stale and says Octant rebased it", async () => {
     const needsRebase = gitlabMergeRequest({
       detailed_merge_status: "need_rebase",

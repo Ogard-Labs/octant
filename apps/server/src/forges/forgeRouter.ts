@@ -1649,7 +1649,8 @@ function mergeOptionsFrom(
     headSha: row.headSha,
     baseBranch: row.baseBranch,
     methods: [...new Set(methods)],
-    rebaseNeeded: answer.rebaseNeeded,
+    // A missing source project is not evidence that the branch belongs to us.
+    rebaseNeeded: answer.rebaseNeeded && changeRequest.crossRepository === false,
     train: answer.train,
     queued: queueFrom(changeRequest.queue) !== undefined,
   };

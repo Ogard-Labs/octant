@@ -675,7 +675,7 @@ describe("GitLab merge requests on the Pull requests views", () => {
       state: "observed",
       mergeOptions: { methods: ["squash"], viewerMayMerge: false, train: true },
     });
-    expect(mergeOptions).toHaveBeenCalledWith(windowId, gitlabTarget, signal);
+    expect(mergeOptions).toHaveBeenCalledWith(windowId, gitlabTarget, "a".repeat(40), signal);
 
     const cached = await service.queryDetail(windowId, gitlabTarget);
     expect(cached.detail).toMatchObject({ state: "observed" });

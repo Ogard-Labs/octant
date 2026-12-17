@@ -303,8 +303,9 @@ hold for every action in it:
   `routine`). An agent's merge carries `caller: "agent"`. When Octant rebases,
   `rebasedHeadSha` records the new head GitLab showed, under the same
   authority. Merge when ready records `allowedBy` on `enabled` and replays
-  on a GitLab-only aggregate. This keeps a GitLab path that also fits GitHub's
-  owner and name out of GitHub's switch history.
+  on the GitLab-only `code-project-gitlab-pull-request-switches` aggregate.
+  This keeps a GitLab path that also fits GitHub's owner and name out of
+  GitHub's switch history.
 
 - **Forge router.** Every forge call goes through one router, which answers
   it with the single forge that claims the call's host, by the same rule as
@@ -843,7 +844,13 @@ hold for every action in it:
       stores that choice and sending false cannot clear it.
     - **Rebase, then stop.** On `ff` and `rebase_merge` projects without
       automatic rebase or trains, `need_rebase` means Merge rebases first,
-      even for squash. A fork needs a rebase on GitLab because its branch
+      even for squash. The detail keeps mergeability unknown and carries
+      `mergeOptions.rebaseNeeded` only for the reviewed head on a confirmed
+      same-project branch. A fresh, open review can then offer the selected
+      merge method and explain the stop before confirmation. Other unknown
+      states, including `checking`, keep Merge disabled. Merge when ready
+      cannot start while a rebase is required.
+      A fork needs a rebase on GitLab because its branch
       lies outside the Project's [write authority](../architecture.md#hard-lines).
       GitLab's rebase accepts no head. A push between the last read and
       the job can therefore be rebased too. Octant waits up to 40 seconds

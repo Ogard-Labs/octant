@@ -961,6 +961,7 @@ export class GitlabMergeRequestActions {
   async detailMergeOptions(
     windowId: WindowId,
     target: CodeProjectPullRequestForgeTarget,
+    headSha: string,
     signal: AbortSignal,
   ): Promise<CodeProjectPullRequestDetailMergeOptions | undefined> {
     const repository = await this.#repository(windowId, target.projectId, "remembered", signal);
@@ -972,9 +973,23 @@ export class GitlabMergeRequestActions {
       this.#writes.observe(writeTarget, signal),
     ]);
     const [first, ...rest] = options.status === "read" ? options.methods : [];
-    if (options.status !== "read" || first === undefined) return undefined;
+    // The detail and controls use separate reads. A push between them must
+    // never offer a rebase of the new head alongside the previously read diff.
+    if (
+      options.status !== "read" ||
+      first === undefined ||
+      !headSha ||
+      options.headSha !== headSha ||
+      (observed.status === "observed" &&
+        observed.headSha !== undefined &&
+        observed.headSha !== headSha)
+    )
+      return undefined;
     return {
       methods: [first, ...rest],
+      ...(options.rebaseNeeded && !options.train && options.state === "open"
+        ? { rebaseNeeded: true }
+        : {}),
       ...(viewer.status === "read"
         ? {
             viewerMayMerge: viewer.merge,

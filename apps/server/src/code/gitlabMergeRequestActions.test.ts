@@ -1532,6 +1532,17 @@ describe("GitLab merges through the Project's authority", () => {
     expect(never.calls).toEqual([]);
   });
 
+  it("only offers a required GitLab rebase on the open head the person reviewed", async () => {
+    const detail = (overrides: Partial<MergeOptions>) =>
+      mergeFixture({
+        options: () => mergeOptions({ rebaseNeeded: true, ...overrides }),
+      }).actions.detailMergeOptions(windowId, switchTarget, headSha, signal);
+    await expect(detail({})).resolves.toMatchObject({ rebaseNeeded: true, train: false });
+    await expect(detail({ headSha: movedSha })).resolves.toBeUndefined();
+    await expect(detail({ train: true })).resolves.not.toHaveProperty("rebaseNeeded");
+    await expect(detail({ state: "closed" })).resolves.not.toHaveProperty("rebaseNeeded");
+  });
+
   it("the detail says which methods a GitLab project allows, whether the viewer may merge, and whether auto-merge is on", async () => {
     const mayMerge = mergeFixture({
       options: () => mergeOptions({ methods: ["squash"], train: true, queued: true }),
@@ -1539,7 +1550,7 @@ describe("GitLab merges through the Project's authority", () => {
       observe: { status: "observed", state: "open", headSha, autoMerge: true, queued: true },
     });
     await expect(
-      mayMerge.actions.detailMergeOptions(windowId, switchTarget, signal),
+      mayMerge.actions.detailMergeOptions(windowId, switchTarget, headSha, signal),
     ).resolves.toEqual({
       methods: ["squash"],
       viewerMayMerge: true,
@@ -1559,19 +1570,20 @@ describe("GitLab merges through the Project's authority", () => {
       viewer: { status: "read", merge: false, approve: true },
     });
     await expect(
-      mayNot.actions.detailMergeOptions(windowId, switchTarget, signal),
+      mayNot.actions.detailMergeOptions(windowId, switchTarget, headSha, signal),
     ).resolves.toEqual({ methods: ["merge", "squash"], viewerMayMerge: false, train: false });
 
     // Without the methods nothing is offered; another repository reads nothing.
     const unread = mergeFixture({ options: () => ({ status: "unavailable" }) });
     await expect(
-      unread.actions.detailMergeOptions(windowId, switchTarget, signal),
+      unread.actions.detailMergeOptions(windowId, switchTarget, headSha, signal),
     ).resolves.toBeUndefined();
     const elsewhere = mergeFixture();
     await expect(
       elsewhere.actions.detailMergeOptions(
         windowId,
         { ...switchTarget, repositoryOwner: "Other" },
+        headSha,
         signal,
       ),
     ).resolves.toBeUndefined();
@@ -1620,7 +1632,7 @@ describe("GitLab merges through the Project's authority", () => {
       uuid: () => `00000000-0000-4000-8000-${String((id += 1)).padStart(12, "0")}`,
     });
     expect(appended.map((envelope) => envelope.aggregateType)).toEqual([
-      "code-project-gitlab-merge-when-ready",
+      "code-project-gitlab-pull-request-switches",
     ]);
     expect(replayGitlabMergeWhenReady(journal as never)).toEqual([enabledEntry]);
   });

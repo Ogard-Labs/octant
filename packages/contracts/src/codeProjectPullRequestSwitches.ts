@@ -370,7 +370,7 @@ export const CODE_PROJECT_PULL_REQUEST_WATCH_RECORDED_V2 =
 export const CODE_PROJECT_PULL_REQUEST_SWITCHES_AGGREGATE = "code-project-pull-request-switches";
 /** The aggregate type of every GitLab Merge when ready record. */
 export const CODE_PROJECT_GITLAB_MERGE_WHEN_READY_AGGREGATE =
-  "code-project-gitlab-merge-when-ready";
+  "code-project-gitlab-pull-request-switches";
 
 /**
  * One change to a pull request's Merge when ready switch. `enabled` and

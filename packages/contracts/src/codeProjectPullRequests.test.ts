@@ -1127,7 +1127,15 @@ describe("GitLab merges in the pull-request contracts", () => {
     expect(decodeCodeProjectPullRequestDetailView(view).detail).toMatchObject({
       mergeOptions: { methods: ["squash", "merge"], viewerMayMerge: false, train: true },
     });
+    const rebase = { methods: ["squash"], train: false, rebaseNeeded: true };
+    expect(
+      decodeCodeProjectPullRequestDetailView({
+        ...view,
+        detail: { ...view.detail, mergeability: "unknown", mergeOptions: rebase },
+      }).detail,
+    ).toMatchObject({ mergeability: "unknown", mergeOptions: rebase });
     for (const mergeOptions of [
+      { methods: ["merge"], rebaseNeeded: "true" },
       { methods: [] },
       { methods: ["squash", "squash"] },
       { methods: ["fast-forward"] },

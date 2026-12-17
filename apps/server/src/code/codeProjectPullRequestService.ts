@@ -367,6 +367,7 @@ export class CodeProjectPullRequestService {
     | ((
         windowId: WindowId,
         target: CodeProjectPullRequestDetailQuery,
+        headSha: string,
         signal: AbortSignal,
       ) => Promise<CodeProjectPullRequestDetailObserved["mergeOptions"]>)
     | undefined;
@@ -499,6 +500,7 @@ export class CodeProjectPullRequestService {
     readonly gitlabMergeOptions?: (
       windowId: WindowId,
       target: CodeProjectPullRequestDetailQuery,
+      headSha: string,
       signal: AbortSignal,
     ) => Promise<CodeProjectPullRequestDetailObserved["mergeOptions"]>;
   }) {
@@ -1627,9 +1629,14 @@ export class CodeProjectPullRequestService {
     // Only a refresh asks GitLab how it may be merged; a cached read offers
     // no merge until the person refreshes.
     const mergeOptions =
-      signal === undefined || read.observed === undefined
+      signal === undefined || read.observed === undefined || read.freshness.status !== "fresh"
         ? undefined
-        : await this.#gitlabMergeOptions?.(windowId, target, signal);
+        : await this.#gitlabMergeOptions?.(
+            windowId,
+            target,
+            read.observed.pullRequest.headSha,
+            signal,
+          );
     return this.#detailView({
       query: target,
       detail:
