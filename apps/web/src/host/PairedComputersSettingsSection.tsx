@@ -180,6 +180,7 @@ export function PairedComputersSettingsSection({
   pairingTargetName,
   onOpenComputer,
   onPaired,
+  onCancel,
 }: {
   readonly bridge: PairedComputersBridge;
   /** Replaces the transport-backed pairing client; only tests do. */
@@ -189,6 +190,7 @@ export function PairedComputersSettingsSection({
   readonly onOpenComputer?: (hostId: string) => void;
   /** In a destination picker show just the pairing flow, then return to its computer list. */
   readonly onPaired?: (name: string) => void;
+  readonly onCancel?: () => void;
 }) {
   const federation = useHostFederationStack();
   const codeId = useId();
@@ -439,7 +441,7 @@ export function PairedComputersSettingsSection({
   };
 
   const entry = (
-    <div className="settings-panel__stack">
+    <div className={onCancel ? "grid gap-3" : "settings-panel__stack"}>
       <OctantField>
         <OctantFieldLabel htmlFor={codeId}>Pairing code</OctantFieldLabel>
         <OctantTextarea
@@ -452,7 +454,12 @@ export function PairedComputersSettingsSection({
           value={code}
         />
       </OctantField>
-      <div className="host-settings__controls">
+      <div className={onCancel ? "flex justify-end gap-2" : "host-settings__controls"}>
+        {onCancel ? (
+          <OctantButton type="button" size="sm" variant="outline" onClick={onCancel}>
+            Cancel
+          </OctantButton>
+        ) : null}
         <OctantButton
           disabled={
             busy || claiming !== undefined || federation === undefined || code.trim().length === 0
@@ -460,7 +467,7 @@ export function PairedComputersSettingsSection({
           onClick={() => void pair()}
           size="sm"
           type="button"
-          variant="secondary"
+          variant={onCancel ? "default" : "secondary"}
         >
           Pair
         </OctantButton>
@@ -479,12 +486,12 @@ export function PairedComputersSettingsSection({
     );
   if (onPaired) {
     return (
-      <div className="settings-panel__stack">
+      <div className={onCancel ? "grid gap-3" : "settings-panel__stack"}>
         {claim ?? (
           <>
-            <p>
+            <p className={onCancel ? "octant-confirmation__description" : undefined}>
               Paste the pairing code from Settings → Remote access or <code>octant pair</code> on
-              your other computer. You’ll review move access separately.
+              your other computer.{onCancel ? null : " You’ll review move access separately."}
             </p>
             {entry}
           </>

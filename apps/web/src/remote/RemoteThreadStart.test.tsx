@@ -15,6 +15,11 @@ import { cleanup, render, screen, waitFor, within } from "@testing-library/react
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { RemoteCodeThreadStart, RemoteWorkThreadStart } from "./RemoteThreadStart";
+import {
+  createNewTaskDrafts,
+  NewTaskDraftsContext,
+  newThreadDraftScope,
+} from "../composer/useNewTaskPrompt";
 
 // Each group stands for one provider with one selectable model.
 vi.mock("../providers/firstSelectableProviderSelection", () => ({
@@ -70,6 +75,8 @@ async function startIn(
     readonly checkout?: Record<string, unknown>;
     readonly branchNames?: ReadonlyArray<string>;
     readonly unavailableProject?: string;
+    readonly draft?: ReturnType<typeof createNewTaskDrafts>;
+    readonly pickProject?: boolean;
   } = {},
 ): Promise<ReadonlyArray<CodeCommand>> {
   const sent: Array<CodeCommand> = [];
@@ -119,23 +126,47 @@ async function startIn(
   } as unknown as ProjectClient;
   const user = userEvent.setup();
   render(
-    <RemoteCodeThreadStart
-      codeClient={
-        { bootstrap: async () => ({ settings }) } as unknown as Pick<CodeClient, "bootstrap">
-      }
-      connected
-      controller={controller}
-      onCreated={() => undefined}
-      projectClient={projectClient}
-      providerGroups={groups}
-      {...(host.unavailableProject === undefined
-        ? {}
-        : {
-            selectProjectRequest: { projectId: host.unavailableProject, sequence: 1 },
-          })}
-    />,
+    <NewTaskDraftsContext.Provider value={host.draft}>
+      <RemoteCodeThreadStart
+        codeClient={
+          { bootstrap: async () => ({ settings }) } as unknown as Pick<CodeClient, "bootstrap">
+        }
+        connected
+        controller={controller}
+        onCreated={() => undefined}
+        projectClient={projectClient}
+        providerGroups={groups}
+        {...(host.draft
+          ? {
+              selectProjectRequest: {
+                ...(host.pickProject ? {} : { projectId: summary.id }),
+                sequence: 1,
+                fromDraft: true,
+              },
+            }
+          : host.unavailableProject === undefined
+            ? {}
+            : {
+                selectProjectRequest: { projectId: host.unavailableProject, sequence: 1 },
+              })}
+      />
+    </NewTaskDraftsContext.Provider>,
   );
-  await user.type(await screen.findByRole("textbox", { name: "First message" }), "Fix the bug");
+  const field = await screen.findByRole("textbox", { name: "First message" });
+  if (host.pickProject) {
+    await screen.findByRole("combobox", { name: "Project for the new thread" });
+    expect(screen.getByRole("button", { name: "Start thread" })).toBeDisabled();
+    expect(field).toHaveValue("Review the patch");
+    await user.clear(field);
+    expect(execute).not.toHaveBeenCalled();
+    return sent;
+  }
+  if (host.draft) {
+    expect(field).toHaveValue("Fix the bug\nKeep the API");
+    expect(execute).not.toHaveBeenCalled();
+    await user.type(field, ".");
+    expect(host.draft.read(newThreadDraftScope("code"))).toBe("Fix the bug\nKeep the API.");
+  } else await user.type(field, "Fix the bug");
   if (host.unavailableProject !== undefined) {
     expect(screen.getByRole("button", { name: "Start thread" })).toBeDisabled();
     expect(execute).not.toHaveBeenCalled();
@@ -147,6 +178,50 @@ async function startIn(
 }
 
 describe("starting a Code thread from a browser the host's own person paired", () => {
+  it("keeps the desktop draft's words and line breaks until the person starts the thread", async () => {
+    const draft = createNewTaskDrafts();
+    const scope = newThreadDraftScope("code");
+    draft.write(scope, "Fix the bug\nKeep the API");
+    const startThreadTurn = vi.fn(async () => true);
+    await startIn(project, providerGroups, { draft, startThreadTurn });
+    await waitFor(() =>
+      expect(startThreadTurn).toHaveBeenCalledWith(
+        expect.objectContaining({ prompt: "Fix the bug\nKeep the API." }),
+      ),
+    );
+    expect(draft.read(scope)).toBe("");
+  });
+  it("keeps the prompt visible without selecting a different computer's first Project", async () => {
+    const draft = createNewTaskDrafts();
+    const scope = newThreadDraftScope("code");
+    draft.write(scope, "Review the patch");
+    const discard = vi.spyOn(draft, "discardRecovery");
+    await startIn(project, providerGroups, { draft, pickProject: true });
+    expect(draft.read(scope)).toBe("");
+    expect(discard).toHaveBeenCalledWith(scope);
+  });
+  it("keeps the desktop message if starting its first turn fails", async () => {
+    const draft = createNewTaskDrafts();
+    const scope = newThreadDraftScope("code");
+    draft.write(scope, "Fix the bug\nKeep the API");
+    const startThreadTurn = vi.fn(async () => false);
+    await startIn(project, providerGroups, { draft, startThreadTurn });
+    await screen.findByText(/first message could not be sent/i);
+    expect(draft.read(scope)).toBe("Fix the bug\nKeep the API.");
+  });
+  it("does not discard a newer desktop draft when an earlier message starts", async () => {
+    const draft = createNewTaskDrafts();
+    const scope = newThreadDraftScope("code");
+    draft.write(scope, "Fix the bug\nKeep the API");
+    await startIn(project, providerGroups, {
+      draft,
+      startThreadTurn: async () => {
+        draft.write(scope, "New task");
+        return true;
+      },
+    });
+    await waitFor(() => expect(draft.read(scope)).toBe("New task"));
+  });
   it("keeps the draft unsent when a requested Project disappears and only a different one is available", async () => {
     expect(
       await startIn(project, providerGroups, {
