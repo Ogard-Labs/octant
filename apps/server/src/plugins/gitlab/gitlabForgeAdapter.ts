@@ -7,20 +7,32 @@
  */
 import { MAX_CODE_PULL_REQUEST_REVIEW_ITEMS } from "@octant/contracts/code-operations";
 import { decodeForgeKind } from "@octant/contracts/forge-identity";
+import { asciiLowerCase } from "@octant/domain/forge-remote-identity";
+import { hasGitlabQuickActionLine } from "@octant/domain/gitlab-quick-actions";
 import { isRecognisedGitlabHost } from "@octant/domain/gitlab-remote-identity";
 import {
   FORGE_ADAPTER_CONTRIBUTION_KIND,
   type ForgeAdapter,
   type ForgeChangeRequest,
+  type ForgeChangeRequestRequest,
   type ForgeCheck,
   type ForgeCheckState,
+  type ForgeCommentRequest,
+  type ForgeCreateRequest,
   type ForgeHostPort,
+  type ForgeLineComment,
   type ForgeListRequest,
   type ForgeReadRequest,
   type ForgeRepositoryRequest,
+  type ForgeResolveThreadRequest,
   type ForgeReviewDecision,
+  type ForgeReviewersRequest,
+  type ForgeReviewRequest,
   type ForgeThread,
   type ForgeUnavailable,
+  type ForgeUpdateRequest,
+  type ForgeWriteRefusal,
+  type ForgeWriteResult,
 } from "@octant/plugin-api/forge";
 import {
   INTEGRATION_CREDENTIAL_REF_HEADER,
@@ -685,14 +697,712 @@ async function readDiscussions(
   return discussions;
 }
 
+// Writes. Every write goes through the call's host port, which admits only
+// the one action the router fixed for the call; the checks below answer a
+// request the port would refuse with a reason before anything is sent.
+
+/** GitLab's longest merge request title, in characters. */
+const MAX_TITLE_CHARACTERS = 255;
+/**
+ * How long a review may spend before it publishes. The router aborts a call
+ * after 60 s; stopping drafting at 40 s leaves time to delete the drafts this
+ * call made, which a call aborted mid-request cannot.
+ */
+const REVIEW_BUDGET_MS = 40_000;
+/** Pages of file diffs read to place line comments, at 100 files a page. */
+const MAX_DIFF_PAGES = 50;
+/**
+ * A discussion id that can only name a discussion, as the host's write rules
+ * require: letters and digits, so no separator reaches another endpoint.
+ */
+const DISCUSSION_ID = /^[0-9A-Za-z]{1,64}$/;
+/**
+ * GitLab's draft title prefix at v19.4: `Gitlab::Regex.merge_request_draft`
+ * (`[draft]`, `(draft)` or `draft:`, any case) one or more times, then
+ * whitespace, as `MergeRequest::DRAFT_REGEX` matches it. Ruby's `\s` is ASCII
+ * whitespace only, so it is spelled out.
+ */
+const DRAFT_PREFIX = /^(?:\[draft\]|\(draft\)|draft:)+[ \t\r\n\f\v]*/i;
+/** GitLab stops stripping stacked prefixes after this many (`MAX_DRAFT_PREFIX_STRIPS`). */
+const MAX_DRAFT_PREFIX_STRIPS = 20;
+
+function isDraftTitle(title: string): boolean {
+  return DRAFT_PREFIX.test(title);
+}
+
+/** The title without its draft prefixes, removed as GitLab's `draftless_title` removes them. */
+function draftlessTitle(title: string): string {
+  let current = title;
+  for (let strip = 0; strip < MAX_DRAFT_PREFIX_STRIPS; strip += 1) {
+    const next = current.replace(DRAFT_PREFIX, "");
+    if (next === current) break;
+    current = next;
+  }
+  return current;
+}
+
+/**
+ * The title GitLab should hold for this draft state. GitLab reads a draft
+ * from the title alone, so a prefix the text carries would otherwise make a
+ * merge request a draft, or keep it one, against the request.
+ */
+function titleFor(title: string, draft: boolean): string | undefined {
+  const plain = draftlessTitle(title);
+  const result = draft ? `Draft: ${plain}` : plain;
+  return plain.trim() === "" || [...result].length > MAX_TITLE_CHARACTERS ? undefined : result;
+}
+
+type WriteFailure = Exclude<ForgeWriteResult, { readonly status: "done" | "stale" }>;
+
+type Written =
+  | { readonly status: "written"; readonly body: unknown }
+  /** GitLab's 409: a head that moved, or a merge request that already exists. */
+  | { readonly status: "conflict" }
+  | WriteFailure;
+
+function refusedWith(reason: ForgeWriteRefusal): WriteFailure {
+  return { status: "refused", reason };
+}
+
+/** A written answer as a result, where a 409 means the request no longer fits. */
+function settled(answer: Written): ForgeWriteResult {
+  if (answer.status === "written") return { status: "done" };
+  return answer.status === "conflict" ? refusedWith("invalid") : answer;
+}
+
+/**
+ * One GitLab REST write through the call's host port. GitLab answers 401 to
+ * a person it will not let approve or unapprove, so for those `approval`
+ * reads it as not allowed rather than as a signed-out login.
+ */
+async function write(
+  port: ForgeHostPort,
+  method: "POST" | "PUT" | "DELETE",
+  path: string,
+  body: Readonly<Record<string, unknown>> | undefined,
+  signal: AbortSignal,
+  approval = false,
+): Promise<Written> {
+  const requestHeaders = headers(port);
+  if (body !== undefined) requestHeaders.set("content-type", "application/json");
+  let response: Response;
+  try {
+    response = await port.fetch(
+      new Request(`https://${String(port.host)}/api/v4/${path}`, {
+        method,
+        headers: requestHeaders,
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+        signal,
+      }),
+    );
+  } catch (error) {
+    if (error instanceof TypeError && error.message.includes("quick action")) {
+      return refusedWith("invalid");
+    }
+    return { status: "unavailable", reason: signal.aborted ? "timeout" : "failed" };
+  }
+  switch (response.status) {
+    case 200:
+    case 201:
+    case 204: {
+      const text = await response.text().catch(() => "");
+      if (text === "") return { status: "written", body: undefined };
+      try {
+        return { status: "written", body: JSON.parse(text) };
+      } catch {
+        return { status: "written", body: undefined };
+      }
+    }
+    case 400:
+    case 422:
+      return refusedWith("invalid");
+    case 401:
+      return approval
+        ? refusedWith("not-allowed")
+        : { status: "unavailable", reason: "signed-out" };
+    case 403:
+      return refusedWith("not-allowed");
+    case 404:
+      return refusedWith("not-found");
+    case 409:
+      return { status: "conflict" };
+    case 429: {
+      const retry = Number(response.headers.get("retry-after"));
+      return Number.isSafeInteger(retry) && retry > 0
+        ? { status: "unavailable", reason: "rate-limited", retryAfterSeconds: retry }
+        : { status: "unavailable", reason: "rate-limited" };
+    }
+    default:
+      return { status: "unavailable", reason: "failed" };
+  }
+}
+
+const mergeRequestBase = (request: ForgeChangeRequestRequest) =>
+  `${projectPath(request)}/merge_requests/${request.changeRequest.number}`;
+
+type Read<T> = { readonly status: "read"; readonly value: T } | ForgeUnavailable;
+
+async function readMergeRequest(
+  request: ForgeChangeRequestRequest,
+  port: ForgeHostPort,
+  signal: AbortSignal,
+): Promise<Read<Readonly<Record<string, unknown>>>> {
+  const answer = await read(port, mergeRequestBase(request), signal);
+  if (answer.status !== "ok") return answer;
+  return isRecord(answer.body) && typeof answer.body.title === "string"
+    ? { status: "read", value: answer.body }
+    : { status: "unavailable", reason: "malformed" };
+}
+
+async function readList(
+  port: ForgeHostPort,
+  path: string,
+  signal: AbortSignal,
+): Promise<Read<ReadonlyArray<Readonly<Record<string, unknown>>>>> {
+  const answer = await read(port, path, signal);
+  if (answer.status !== "ok") return answer;
+  return Array.isArray(answer.body)
+    ? { status: "read", value: records(answer.body) }
+    : { status: "unavailable", reason: "malformed" };
+}
+
+async function createMergeRequest(
+  request: ForgeCreateRequest,
+  port: ForgeHostPort,
+  signal: AbortSignal,
+): Promise<ForgeWriteResult> {
+  const title = titleFor(request.title, request.draft);
+  if (title === undefined || hasGitlabQuickActionLine(request.body)) return refusedWith("invalid");
+  // A 409 names a merge request that already exists for the branch; the
+  // router reads the list again to report it.
+  return settled(
+    await write(
+      port,
+      "POST",
+      `${projectPath(request)}/merge_requests`,
+      {
+        source_branch: request.headBranch,
+        target_branch: request.baseBranch,
+        title,
+        ...(request.body === "" ? {} : { description: request.body }),
+      },
+      signal,
+    ),
+  );
+}
+
+async function updateMergeRequest(
+  request: ForgeUpdateRequest,
+  port: ForgeHostPort,
+  signal: AbortSignal,
+): Promise<ForgeWriteResult> {
+  const change = request.change;
+  // Retargeting is not offered on GitLab: one PUT that moves the target
+  // branch belongs to stacked merges, which are not built for GitLab.
+  if (change.kind === "retarget") return refusedWith("invalid");
+  if (change.kind === "edit") {
+    if (change.title === undefined && change.body === undefined) return refusedWith("invalid");
+    if (change.body !== undefined && hasGitlabQuickActionLine(change.body)) {
+      return refusedWith("invalid");
+    }
+  }
+  const current = await readMergeRequest(request, port, signal);
+  if (current.status !== "read") return current;
+  const { title, state } = current.value;
+  if (typeof title !== "string") return { status: "unavailable", reason: "malformed" };
+  const base = mergeRequestBase(request);
+  switch (change.kind) {
+    case "edit": {
+      // An edit keeps the merge request's draft state: GitLab reads it from
+      // the title.
+      const edited =
+        change.title === undefined ? undefined : titleFor(change.title, isDraftTitle(title));
+      if (change.title !== undefined && edited === undefined) return refusedWith("invalid");
+      return settled(
+        await write(
+          port,
+          "PUT",
+          base,
+          {
+            ...(edited === undefined ? {} : { title: edited }),
+            ...(change.body === undefined ? {} : { description: change.body }),
+          },
+          signal,
+        ),
+      );
+    }
+    case "draft": {
+      if (isDraftTitle(title) === change.draft) return { status: "done" };
+      const next = titleFor(title, change.draft);
+      if (next === undefined) return refusedWith("invalid");
+      return settled(await write(port, "PUT", base, { title: next }, signal));
+    }
+    case "state": {
+      if (state === "merged") return refusedWith("merged");
+      if (change.state === "closed" && state !== "opened") return refusedWith("not-open");
+      if (change.state === "open" && state !== "closed") return refusedWith("not-closed");
+      return settled(
+        await write(
+          port,
+          "PUT",
+          base,
+          { state_event: change.state === "closed" ? "close" : "reopen" },
+          signal,
+        ),
+      );
+    }
+  }
+}
+
+async function commentOnMergeRequest(
+  request: ForgeCommentRequest,
+  port: ForgeHostPort,
+  signal: AbortSignal,
+): Promise<ForgeWriteResult> {
+  if (request.threadId !== undefined && !DISCUSSION_ID.test(request.threadId)) {
+    return refusedWith("invalid");
+  }
+  if (request.body.trim() === "" || hasGitlabQuickActionLine(request.body)) {
+    return refusedWith("invalid");
+  }
+  const base = mergeRequestBase(request);
+  const path =
+    request.threadId === undefined
+      ? `${base}/notes`
+      : `${base}/discussions/${request.threadId}/notes`;
+  return settled(await write(port, "POST", path, { body: request.body }, signal));
+}
+
+async function resolveDiscussion(
+  request: ForgeResolveThreadRequest,
+  port: ForgeHostPort,
+  signal: AbortSignal,
+): Promise<ForgeWriteResult> {
+  if (!DISCUSSION_ID.test(request.threadId)) return refusedWith("invalid");
+  return settled(
+    await write(
+      port,
+      "PUT",
+      `${mergeRequestBase(request)}/discussions/${request.threadId}`,
+      { resolved: request.resolved },
+      signal,
+    ),
+  );
+}
+
+async function unapproveMergeRequest(
+  request: ForgeChangeRequestRequest,
+  port: ForgeHostPort,
+  signal: AbortSignal,
+): Promise<ForgeWriteResult> {
+  const answer = await write(
+    port,
+    "POST",
+    `${mergeRequestBase(request)}/unapprove`,
+    undefined,
+    signal,
+    true,
+  );
+  // GitLab answers 404 when the person has no approval to withdraw.
+  return answer.status === "refused" && answer.reason === "not-found"
+    ? refusedWith("invalid")
+    : settled(answer);
+}
+
+/**
+ * Sets the requested reviewers to the current ones with `add` and without
+ * `remove`. GitLab replaces the whole set on one PUT and takes user ids, so
+ * each new login is looked up among the project's users, matched exactly
+ * apart from ASCII case: GitLab's search also matches names and parts.
+ */
+async function setReviewers(
+  request: ForgeReviewersRequest,
+  port: ForgeHostPort,
+  signal: AbortSignal,
+): Promise<ForgeWriteResult> {
+  const base = mergeRequestBase(request);
+  const current = await readList(port, `${base}/reviewers`, signal);
+  if (current.status !== "read") return current;
+  const reviewers = current.value.flatMap((entry) =>
+    isRecord(entry.user) &&
+    typeof entry.user.id === "number" &&
+    typeof entry.user.username === "string"
+      ? [{ id: entry.user.id, login: asciiLowerCase(entry.user.username) }]
+      : [],
+  );
+  const removed = new Set(request.remove.map(asciiLowerCase));
+  const ids = reviewers.filter((reviewer) => !removed.has(reviewer.login)).map(({ id }) => id);
+  for (const login of request.add) {
+    const wanted = asciiLowerCase(login);
+    if (removed.has(wanted) || reviewers.some((reviewer) => reviewer.login === wanted)) continue;
+    const query = new URLSearchParams({ search: login, per_page: String(MAX_PAGE) });
+    const users = await readList(port, `${projectPath(request)}/users?${query}`, signal);
+    if (users.status !== "read") return users;
+    const user = users.value.find(
+      (candidate) =>
+        typeof candidate.username === "string" &&
+        asciiLowerCase(candidate.username) === wanted &&
+        typeof candidate.id === "number",
+    );
+    if (user === undefined || typeof user.id !== "number") return refusedWith("not-found");
+    if (!ids.includes(user.id)) ids.push(user.id);
+  }
+  const unchanged =
+    ids.length === reviewers.length && reviewers.every((reviewer) => ids.includes(reviewer.id));
+  if (unchanged) return { status: "done" };
+  return settled(await write(port, "PUT", base, { reviewer_ids: ids }, signal));
+}
+
+interface DiffLine {
+  readonly kind: "context" | "added" | "removed";
+  /** GitLab's running line counters, which its line codes are made of. */
+  readonly oldPosition: number;
+  readonly newPosition: number;
+}
+
+const HUNK_HEADER = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/;
+
+/** A file's diff lines with GitLab's positions, counted as its diff parser counts them. */
+function diffLines(diff: string): ReadonlyArray<DiffLine> {
+  const lines: DiffLine[] = [];
+  let oldPosition = 1;
+  let newPosition = 1;
+  let inHunk = false;
+  const text = diff.endsWith("\n") ? diff.slice(0, -1) : diff;
+  for (const line of text.split("\n")) {
+    const hunk = HUNK_HEADER.exec(line);
+    if (hunk !== null) {
+      inHunk = true;
+      oldPosition = Number(hunk[1]);
+      newPosition = Number(hunk[2]);
+      continue;
+    }
+    if (!inHunk || line.startsWith("\\")) continue;
+    if (line.startsWith("+")) {
+      lines.push({ kind: "added", oldPosition, newPosition });
+      newPosition += 1;
+    } else if (line.startsWith("-")) {
+      lines.push({ kind: "removed", oldPosition, newPosition });
+      oldPosition += 1;
+    } else {
+      lines.push({ kind: "context", oldPosition, newPosition });
+      oldPosition += 1;
+      newPosition += 1;
+    }
+  }
+  return lines;
+}
+
+function lineOn(
+  lines: ReadonlyArray<DiffLine>,
+  side: ForgeLineComment["side"],
+  line: number,
+): number {
+  return lines.findIndex((candidate) =>
+    side === "right"
+      ? candidate.kind !== "removed" && candidate.newPosition === line
+      : candidate.kind !== "added" && candidate.oldPosition === line,
+  );
+}
+
+async function sha1Hex(text: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-1", new TextEncoder().encode(text));
+  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+/** One end of a line range, as GitLab's own diff view sends it. */
+function rangeEnd(fileHash: string, line: DiffLine): Readonly<Record<string, unknown>> {
+  return {
+    line_code: `${fileHash}_${line.oldPosition}_${line.newPosition}`,
+    ...(line.kind === "added" ? { type: "new" } : line.kind === "removed" ? { type: "old" } : {}),
+    ...(line.kind === "added" ? {} : { old_line: line.oldPosition }),
+    ...(line.kind === "removed" ? {} : { new_line: line.newPosition }),
+  };
+}
+
+interface DiffRefs {
+  readonly base_sha: string;
+  readonly start_sha: string;
+  readonly head_sha: string;
+}
+
+/**
+ * A line comment's draft-note position on the diff the person read, or
+ * undefined when the diff does not show that line or range. GitLab accepts
+ * any position as a draft and drops a note it cannot place only when it
+ * publishes, so every line is checked against the diff here.
+ */
+async function positionFor(
+  comment: ForgeLineComment,
+  file: Readonly<Record<string, unknown>>,
+  refs: DiffRefs,
+): Promise<Readonly<Record<string, unknown>> | undefined> {
+  const { old_path: oldPath, new_path: newPath, diff } = file;
+  if (typeof oldPath !== "string" || typeof newPath !== "string" || typeof diff !== "string") {
+    return undefined;
+  }
+  const lines = diffLines(diff);
+  const endIndex = lineOn(lines, comment.side, comment.line);
+  const startIndex =
+    comment.startLine === undefined || comment.startLine === comment.line
+      ? endIndex
+      : comment.startLine < comment.line
+        ? lineOn(lines, comment.side, comment.startLine)
+        : -1;
+  const end = lines[endIndex];
+  const start = lines[startIndex];
+  if (end === undefined || start === undefined) return undefined;
+  const fileHash = await sha1Hex(newPath === "" ? oldPath : newPath);
+  return {
+    position_type: "text",
+    base_sha: refs.base_sha,
+    start_sha: refs.start_sha,
+    head_sha: refs.head_sha,
+    old_path: oldPath,
+    new_path: newPath,
+    ...(end.kind === "added" ? {} : { old_line: end.oldPosition }),
+    ...(end.kind === "removed" ? {} : { new_line: end.newPosition }),
+    line_range: { start: rangeEnd(fileHash, start), end: rangeEnd(fileHash, end) },
+  };
+}
+
+/**
+ * The diffs of the files `paths` name, paged until each is found or GitLab
+ * has no more pages. A file GitLab collapsed or found too large has no lines
+ * to place a comment on, so it answers as missing.
+ */
+async function filesNamed(
+  base: string,
+  paths: ReadonlySet<string>,
+  port: ForgeHostPort,
+  signal: AbortSignal,
+): Promise<Read<ReadonlyMap<string, Readonly<Record<string, unknown>>>>> {
+  const found = new Map<string, Readonly<Record<string, unknown>>>();
+  for (let page = 1; page <= MAX_DIFF_PAGES && found.size < paths.size; page += 1) {
+    const answer = await read(port, `${base}/diffs?per_page=${MAX_PAGE}&page=${page}`, signal);
+    if (answer.status !== "ok") return answer;
+    if (!Array.isArray(answer.body)) return { status: "unavailable", reason: "malformed" };
+    for (const file of records(answer.body)) {
+      if (file.collapsed === true || file.too_large === true) continue;
+      for (const name of [file.new_path, file.old_path]) {
+        if (typeof name === "string" && paths.has(name) && !found.has(name)) found.set(name, file);
+      }
+    }
+    if (!answer.nextPage || answer.body.length === 0) break;
+  }
+  return { status: "read", value: found };
+}
+
+function diffRefsOf(mergeRequest: Readonly<Record<string, unknown>>): DiffRefs | undefined {
+  const refs = mergeRequest.diff_refs;
+  return isRecord(refs) &&
+    typeof refs.base_sha === "string" &&
+    typeof refs.start_sha === "string" &&
+    typeof refs.head_sha === "string"
+    ? { base_sha: refs.base_sha, start_sha: refs.start_sha, head_sha: refs.head_sha }
+    : undefined;
+}
+
+/** Each reviewer's state by user id, as GitLab lists the merge request's reviewers. */
+function reviewerStates(
+  entries: ReadonlyArray<Readonly<Record<string, unknown>>>,
+): ReadonlyMap<number, unknown> {
+  return new Map(
+    entries.flatMap((entry) =>
+      isRecord(entry.user) && typeof entry.user.id === "number"
+        ? [[entry.user.id, entry.state] as const]
+        : [],
+    ),
+  );
+}
+
+/**
+ * Whether a request for changes took: some reviewer moved into
+ * `requested_changes` across the publish. A read call reaches only the
+ * project, not the person's own user, so the reviewer whose state moved is
+ * taken as the person. GitLab answers success even when it records only
+ * `reviewed` (a role or plan that may not request changes, from 19.6) or
+ * nothing (a person who may not update the merge request, before 19.6).
+ */
+function recordedChangeRequest(
+  before: ReadonlyMap<number, unknown>,
+  after: ReadonlyMap<number, unknown>,
+): boolean {
+  return [...after].some(
+    ([id, state]) => state === "requested_changes" && before.get(id) !== "requested_changes",
+  );
+}
+
+/**
+ * A review as one GitLab review anchored to the head the person read. Line
+ * comments become draft notes placed on the diff read at that head, and one
+ * call publishes them: `bulk_publish`, or for an approval `approve` with the
+ * head, which GitLab checks before it publishes anything. GitLab before 19.7
+ * publishes every draft the person has, so a review refuses while the person
+ * has drafts of their own, and reads the drafts and the head again just
+ * before publishing. Any failure before publishing deletes the drafts this
+ * call made.
+ */
+async function reviewMergeRequest(
+  request: ForgeReviewRequest,
+  port: ForgeHostPort,
+  signal: AbortSignal,
+): Promise<ForgeWriteResult> {
+  const deadline = Date.now() + REVIEW_BUDGET_MS;
+  const comments = request.comments ?? [];
+  const body = request.body ?? "";
+  const hasBody = body.trim() !== "";
+  if (hasGitlabQuickActionLine(body) || comments.some((c) => hasGitlabQuickActionLine(c.body))) {
+    return refusedWith("invalid");
+  }
+  if (request.event === "comment" && !hasBody && comments.length === 0) {
+    return refusedWith("invalid");
+  }
+  const base = mergeRequestBase(request);
+
+  const first = await readMergeRequest(request, port, signal);
+  if (first.status !== "read") return first;
+  const { state, sha } = first.value;
+  if (state === "merged") return refusedWith("merged");
+  if (state !== "opened") return refusedWith("not-open");
+  if (typeof sha !== "string") return { status: "unavailable", reason: "malformed" };
+  if (sha !== request.headSha) return { status: "stale", currentHeadSha: sha };
+
+  const pending = await readList(port, `${base}/draft_notes`, signal);
+  if (pending.status !== "read") return pending;
+  if (pending.value.length > 0) return refusedWith("invalid");
+
+  if (request.event === "approve") {
+    const approvals = await read(port, `${base}/approvals`, signal);
+    if (approvals.status !== "ok") return approvals;
+    if (!isRecord(approvals.body)) return { status: "unavailable", reason: "malformed" };
+    if (approvals.body.user_has_approved === true) return refusedWith("invalid");
+    if (approvals.body.user_can_approve !== true) return refusedWith("not-allowed");
+  }
+
+  const drafts: Array<Readonly<Record<string, unknown>>> = [];
+  if (comments.length > 0) {
+    // Right after a push GitLab may not have computed the new diff yet.
+    const refs = diffRefsOf(first.value);
+    if (refs === undefined || refs.head_sha !== request.headSha) {
+      return { status: "unavailable", reason: "failed" };
+    }
+    const files = await filesNamed(base, new Set(comments.map((c) => c.path)), port, signal);
+    if (files.status !== "read") return files;
+    for (const comment of comments) {
+      const file = files.value.get(comment.path);
+      const position = file === undefined ? undefined : await positionFor(comment, file, refs);
+      if (position === undefined) return refusedWith("invalid");
+      drafts.push({ note: comment.body, position });
+    }
+  }
+  // An approval carries its body as one more draft, which the approval
+  // publishes with the line comments.
+  if (request.event === "approve" && hasBody) drafts.push({ note: body });
+
+  const created: number[] = [];
+  const discard = async (): Promise<void> => {
+    for (const id of created) {
+      await write(port, "DELETE", `${base}/draft_notes/${id}`, undefined, signal);
+    }
+  };
+  const failed = async (result: ForgeWriteResult): Promise<ForgeWriteResult> => {
+    await discard();
+    return result;
+  };
+  const outOfTime = () => Date.now() > deadline || signal.aborted;
+
+  for (const draft of drafts) {
+    if (outOfTime()) return failed({ status: "unavailable", reason: "timeout" });
+    const answer = await write(port, "POST", `${base}/draft_notes`, draft, signal);
+    if (answer.status !== "written") return failed(settled(answer));
+    const id = isRecord(answer.body) ? answer.body.id : undefined;
+    if (typeof id !== "number" || !Number.isSafeInteger(id)) {
+      return failed({ status: "unavailable", reason: "malformed" });
+    }
+    created.push(id);
+  }
+
+  if (outOfTime()) return failed({ status: "unavailable", reason: "timeout" });
+  const again = await readMergeRequest(request, port, signal);
+  if (again.status !== "read") return failed(again);
+  if (again.value.sha !== request.headSha) {
+    return typeof again.value.sha === "string"
+      ? failed({ status: "stale", currentHeadSha: again.value.sha })
+      : failed({ status: "unavailable", reason: "malformed" });
+  }
+  const listed = await readList(port, `${base}/draft_notes`, signal);
+  if (listed.status !== "read") return failed(listed);
+  if (listed.value.some((draft) => typeof draft.id !== "number" || !created.includes(draft.id))) {
+    return failed(refusedWith("invalid"));
+  }
+
+  if (request.event === "approve") {
+    const answer = await write(
+      port,
+      "POST",
+      `${base}/approve`,
+      { sha: request.headSha, ...(created.length > 0 ? { publish_review: true } : {}) },
+      signal,
+      true,
+    );
+    if (answer.status === "written") return { status: "done" };
+    if (answer.status !== "conflict") return failed(answer);
+    // GitLab checks the head before it publishes, so the drafts are still
+    // there to delete.
+    await discard();
+    const moved = await readMergeRequest(request, port, signal);
+    if (moved.status !== "read") return moved;
+    return typeof moved.value.sha === "string"
+      ? { status: "stale", currentHeadSha: moved.value.sha }
+      : { status: "unavailable", reason: "malformed" };
+  }
+
+  let before: ReadonlyMap<number, unknown> = new Map();
+  if (request.event === "request-changes") {
+    const reviewers = await readList(port, `${base}/reviewers`, signal);
+    if (reviewers.status !== "read") return failed(reviewers);
+    before = reviewerStates(reviewers.value);
+  }
+  // A comment never sends `reviewer_state`: GitLab's `reviewed` would lift
+  // the person's own earlier request for changes.
+  const published = await write(
+    port,
+    "POST",
+    `${base}/draft_notes/bulk_publish`,
+    {
+      ...(hasBody ? { note: body } : {}),
+      ...(request.event === "request-changes" ? { reviewer_state: "requested_changes" } : {}),
+    },
+    signal,
+  );
+  if (published.status !== "written") return failed(settled(published));
+  if (request.event === "comment") return { status: "done" };
+  const after = await readList(port, `${base}/reviewers`, signal);
+  if (after.status !== "read") return refusedWith("failed");
+  return recordedChangeRequest(before, reviewerStates(after.value))
+    ? { status: "done" }
+    : refusedWith("not-allowed");
+}
+
 export function gitlabForgeAdapter(): ForgeAdapter {
   return {
     kind: FORGE_ADAPTER_CONTRIBUTION_KIND,
     forge: decodeForgeKind("gitlab"),
     displayName: "GitLab",
-    // Actions arrive with the layers that build them; until then the host
-    // refuses every write on GitLab before any call.
-    capabilities: [],
+    // Merging, watches and CI are not built for GitLab yet; the host refuses
+    // what an adapter does not declare before any call.
+    capabilities: [
+      "change-request.create",
+      "change-request.edit",
+      "comment",
+      "thread.resolve",
+      "review",
+      "review.request-changes",
+      "review.line-comments",
+      "review.unapprove",
+      "reviewers",
+    ],
     hosts: {
       claims: (host, signedIn) => isRecognisedGitlabHost(String(host)) || signedIn.has(host),
       segments: { min: 2, max: 22 },
@@ -823,6 +1533,13 @@ export function gitlabForgeAdapter(): ForgeAdapter {
         ...(discussions === undefined ? {} : { threads: threadsFrom(discussions, headSha) }),
       };
     },
+    createChangeRequest: createMergeRequest,
+    updateChangeRequest: updateMergeRequest,
+    comment: commentOnMergeRequest,
+    resolveThread: resolveDiscussion,
+    review: reviewMergeRequest,
+    unapprove: unapproveMergeRequest,
+    requestReviewers: setReviewers,
   };
 }
 
