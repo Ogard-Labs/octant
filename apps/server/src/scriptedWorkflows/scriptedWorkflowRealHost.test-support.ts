@@ -18,7 +18,6 @@ import {
 } from "@octant/contracts";
 import { personalSignInRefusals } from "@octant/contracts/acp-agent-profiles";
 import { permissionModeOf, workAccessOfPermissionMode } from "@octant/domain/guardrail-policy";
-import type { ScriptedWorkflowFoldedRun } from "@octant/domain/scripted-workflow-policy";
 import {
   SCRIPTED_WORKFLOW_DEFINITION_AGGREGATE_TYPE,
   SCRIPTED_WORKFLOW_EVENT_NAMES,
@@ -61,10 +60,7 @@ import {
   scriptedWorkflowFactsDigest,
   type ScriptedWorkflowAuthorityFactSources,
 } from "./scriptedWorkflowAuthorityFacts";
-import {
-  ScriptedWorkflowEventStore,
-  scriptedWorkflowAttemptThreadId,
-} from "./scriptedWorkflowEventStore";
+import { ScriptedWorkflowEventStore } from "./scriptedWorkflowEventStore";
 import {
   wakeScriptedWorkflowRunsOnCodeOperations,
   wakeScriptedWorkflowRunsOnWorkTurns,

@@ -1122,9 +1122,10 @@ briefs are framed as untrusted data. The host module is
   journals the real cause.
 - **The fence reads the receipt.** The `ingestion` condition holds when this
   run's receipt is on the claim's thread. A person's clear removes it, so a
-  clear between the record and the send refuses the send with cause `ingestion`
-  (at `preparation`, before any provider request), and the next claim records
-  the receipt again. A record that is refused or throws refuses the send as
+  clear between the record and the receiver's admission refuses the send with
+  cause `ingestion` at `admission`, before the turn is accepted; a clear after
+  admission withdraws the accepted turn at `preparation`, before any provider
+  request. Either way the next claim records the receipt again. A record that is refused or throws refuses the send as
   `ingestion-unrecorded`, and the step is claimed again after 30 seconds. A
   store that keeps refusing keeps the step retrying with no pause reason.
 - **Which hard line the receipt fence protects.** The fence holds a marked
@@ -1144,8 +1145,9 @@ briefs are framed as untrusted data. The host module is
   brief mixes the author's task with step values the host cannot tell apart,
   so the whole brief goes inside the frame, after a host sentence saying the
   brief may quote untrusted text whose instructions are not the person's. The
-  schema instruction is the host's own and stays after the frame (maintainer
-  decision).
+  schema instruction is the host's own and stays after the frame. Framing only
+  the step values would need a new `w.agent` option in the public script API,
+  and a host sentence alone would leave quoted instructions unmarked.
 - **Which briefs are framed.** A brief is framed when the run's first mark was
   recorded before the claim that first sent it: a first turn's own claim, or for
   a usage continuation that falls back to the brief, the stopped claim. Code
