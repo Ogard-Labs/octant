@@ -356,7 +356,7 @@ export function WorkflowReviewSheet(props: WorkflowReviewSheetProps) {
       if (outcome.status === "lost")
         setAnswer({
           read: props.read,
-          message: "The host did not answer. Refresh the trigger settings before trying again.",
+          message: "Octant did not respond. Refresh the trigger settings before trying again.",
         });
     } finally {
       setBusy(false);

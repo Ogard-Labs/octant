@@ -158,9 +158,9 @@ export function WorkflowTriggerFields(props: {
     try {
       const outcome = await operation();
       if (outcome.status === "lost")
-        setNotice("The host did not answer. Refresh the trigger before retrying.");
+        setNotice("Octant did not respond. Refresh the trigger before retrying.");
       if (outcome.status === "refused")
-        setNotice(outcome.message ?? `The host refused this change (${outcome.reason}).`);
+        setNotice(outcome.message ?? `Octant refused this change (${outcome.reason}).`);
     } finally {
       setBusy(false);
     }
@@ -170,9 +170,11 @@ export function WorkflowTriggerFields(props: {
     <section className="workflow-sheet__section" aria-label="Workflow triggers">
       <h3>Triggers</h3>
       {props.view?.timeZone === undefined ? (
-        <p className="workflow-sheet__note">Schedules use the time zone of the workflow’s host.</p>
+        <p className="workflow-sheet__note">
+          Schedules use the time zone of the computer running this workflow.
+        </p>
       ) : (
-        <p className="workflow-sheet__note">Host time zone {props.view.timeZone}</p>
+        <p className="workflow-sheet__note">Schedule time zone {props.view.timeZone}</p>
       )}
       {notice === undefined ? null : <OctantAlert tone="warning">{notice}</OctantAlert>}
       {props.view?.incomplete === true ? (

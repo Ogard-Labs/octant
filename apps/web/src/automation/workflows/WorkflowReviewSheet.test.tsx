@@ -401,7 +401,7 @@ it("confirms a proposed schedule and its fixed input in the review sheet", async
     onChangeTriggers: vi.fn(async (): Promise<WorkflowCommandOutcome> => ({ status: "done" })),
   });
   expect(
-    screen.getByText("Schedules use the time zone of the workflow’s host."),
+    screen.getByText("Schedules use the time zone of the computer running this workflow."),
   ).toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "Use proposed schedule" }));
   await user.click(screen.getByRole("button", { name: "Fixed input" }));
