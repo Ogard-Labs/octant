@@ -305,7 +305,10 @@ afterEach(() => {
   void context.reviews?.flush();
 });
 
-describe("the phone's pull requests", () => {
+// Each test drives the whole app through many screens. On a busy CI runner the
+// longest took 4.0 to 5.4 s against the 5 s default, and a test that runs past
+// its limit keeps running and breaks every test after it in this file.
+describe("the phone's pull requests", { timeout: 30_000 }, () => {
   it("sorts pull requests from both computers by what they wait on, naming each computer", () => {
     expect(rowsIn("needs-you")).toEqual(["mobile-pr-row-815", "mobile-pr-row-47"]);
     expect(rowsIn("ready")).toEqual(["mobile-pr-row-812"]);
