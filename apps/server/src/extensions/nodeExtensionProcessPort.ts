@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { constants, realpathSync } from "node:fs";
 import { spawn as nodeSpawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import {
@@ -10,6 +10,7 @@ import {
   readdir,
   readFile,
   realpath,
+  rename,
   stat,
   unlink,
   writeFile,
@@ -1378,8 +1379,16 @@ async function writeReceipt(
   if (Buffer.byteLength(serialized) > MAX_RECEIPT_BYTES) {
     throw new Error("Extension ownership receipt exceeded its bound.");
   }
-  await writeFile(path, serialized, { mode: 0o600 });
-  await chmod(path, 0o600);
+  // A host crash during a write must not leave a partial JSON receipt that
+  // prevents the next host from reading the other workers' receipts.
+  const temporary = `${path}.tmp-${randomUUID()}`;
+  try {
+    await writeFile(temporary, serialized, { mode: 0o600, flag: "wx" });
+    await rename(temporary, path);
+  } catch (error) {
+    await unlink(temporary).catch(() => undefined);
+    throw error;
+  }
 }
 
 function parseReceipt(value: unknown): DurableReceipt {
@@ -1410,8 +1419,10 @@ function receiptName(input: ExtensionProcessStartInput): string {
     input.componentId,
     input.version,
     input.digest,
-  ].join("\0");
-  return `receipt-${createHash("sha256").update(identity).digest("hex")}.json`;
+  ];
+  // Concurrent activations and describes share the same worker binary.
+  if (input.sandbox?.kind === "scripted-workflow-worker") identity.push(input.sandbox.instanceId);
+  return `receipt-${createHash("sha256").update(identity.join("\0")).digest("hex")}.json`;
 }
 
 async function waitForSpawn(child: ChildProcessWithoutNullStreams): Promise<void> {

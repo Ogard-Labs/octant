@@ -11,6 +11,7 @@ import {
   type ExtensionProcessHandle,
   type ExtensionProcessPort,
 } from "../extensions/extensionSupervisor";
+import { createNodeExtensionProcessPort } from "../extensions/nodeExtensionProcessPort";
 import {
   resolveOutsideDriverRuntime,
   type OutsideDriverRuntimeHost,
@@ -122,6 +123,34 @@ const WORKER_IDENTITY = {
 } as const;
 
 const STDERR_BYTES = 64 * 1024;
+
+/** Finish the previous host's cleanup before any new worker can write a receipt. */
+export async function openScriptedWorkflowWorkerPort(
+  dataDirectory: string,
+): Promise<ExtensionProcessPort> {
+  if (process.platform !== "linux" && process.platform !== "darwin") {
+    return createNodeExtensionProcessPort();
+  }
+  const port = createNodeExtensionProcessPort({
+    receiptDirectory: join(dataDirectory, "workflows", "worker-receipts"),
+  });
+  const receipts = await port.receipts();
+  await Promise.all(
+    receipts.map(async (receipt) => {
+      if (
+        receipt.extensionId !== WORKER_IDENTITY.extensionId ||
+        receipt.packageId !== WORKER_IDENTITY.packageId ||
+        receipt.componentId !== WORKER_IDENTITY.componentId
+      ) {
+        return;
+      }
+      if (receipt.stop === undefined) throw new Error("Cannot stop a previous workflow worker.");
+      await receipt.stop();
+      await receipt.remove?.();
+    }),
+  );
+  return port;
+}
 
 /**
  * Removes an activation's folder after its process has exited. A script may

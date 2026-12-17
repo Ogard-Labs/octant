@@ -156,13 +156,14 @@ export interface TestWorkers {
 export function makeTestWorkers(options: {
   readonly electron: string;
   readonly workerEntryPoint: string;
+  readonly processPort?: ExtensionProcessPort;
   readonly temporaryRoot?: string;
   readonly protectedRoots?: ReadonlyArray<string>;
   readonly scriptSeconds?: () => number;
   readonly timers?: ScriptedWorkflowTimers;
   readonly tap?: FrameTap;
 }): TestWorkers {
-  const port = createNodeExtensionProcessPort({ shutdownTimeoutMs: 1_000 });
+  const port = options.processPort ?? createNodeExtensionProcessPort({ shutdownTimeoutMs: 1_000 });
   const launcher = new ScriptedWorkflowWorkerLauncher({
     processPort: options.tap === undefined ? port : tappedProcessPort(port, options.tap),
     platform: process.platform,

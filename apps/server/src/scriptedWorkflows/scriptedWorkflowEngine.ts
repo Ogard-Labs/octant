@@ -12,7 +12,6 @@ import {
 import { personalSignInRefusals } from "@octant/contracts/acp-agent-profiles";
 import { permissionModeOf, workAccessOfPermissionMode } from "@octant/domain/guardrail-policy";
 import { SCRIPTED_WORKFLOW_RETRY_DELAY_MS } from "@octant/domain/scripted-workflow-policy";
-import { createNodeExtensionProcessPort } from "../extensions/nodeExtensionProcessPort";
 import { isDeviceRegistrationCurrent } from "../extensions/pairedDeviceApprovalAuthority";
 import type { ExtensionProcessPort } from "../extensions/extensionSupervisor";
 import type { ExternalContentIngestionStore } from "../context/externalContentIngestionStore";
@@ -128,8 +127,8 @@ export interface ScriptedWorkflowEngineDependencies {
   /** The host's own outside-content store, which records a marked run's receipt on a step thread. */
   readonly recordExternalContentIngestion: ExternalContentIngestionStore["record"];
   readonly platform?: NodeJS.Platform;
-  /** Tests supply a process port and a runtime; a host takes its own. */
-  readonly processPort?: ExtensionProcessPort;
+  /** The host has finished reconciling workers from the previous process. */
+  readonly processPort: ExtensionProcessPort;
   readonly runtime?: ScriptedWorkflowRuntimeResolution;
   readonly workerEntryPoint?: string;
   readonly timers?: ScriptedWorkflowTimers;
@@ -406,7 +405,7 @@ export function createScriptedWorkflowEngine(
 
   const workerEntryPoint = deps.workerEntryPoint ?? scriptedWorkflowWorkerEntryPoint();
   const launcher = new ScriptedWorkflowWorkerLauncher({
-    processPort: deps.processPort ?? createNodeExtensionProcessPort({ shutdownTimeoutMs: 2_000 }),
+    processPort: deps.processPort,
     platform,
     runtime: runtimeFor(deps, platform, workerEntryPoint),
     workerEntryPoint,

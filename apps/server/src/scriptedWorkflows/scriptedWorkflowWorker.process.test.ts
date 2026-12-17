@@ -1,5 +1,6 @@
 import type { ScriptedWorkflowHostMessage } from "@octant/contracts/scripted-workflows";
 import { spawnSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import {
   mkdirSync,
   mkdtempSync,
@@ -21,9 +22,10 @@ import {
   makeTestWorkers,
   resolveTestElectron,
 } from "./scriptedWorkflowWorker.test-support";
-import type {
-  ScriptedWorkflowWorkerChannel,
-  ScriptedWorkflowWorkerLauncher,
+import {
+  openScriptedWorkflowWorkerPort,
+  type ScriptedWorkflowWorkerChannel,
+  type ScriptedWorkflowWorkerLauncher,
 } from "./scriptedWorkflowWorkerLauncher";
 
 /**
@@ -58,7 +60,7 @@ async function runProbe(
   readonly lines: ReadonlyArray<string>;
   readonly channel: ScriptedWorkflowWorkerChannel;
 }> {
-  const launched = await launcher.launch("probe");
+  const launched = await launcher.launch(randomUUID());
   if (launched.status !== "started") throw new Error(`The worker was refused: ${launched.reason}`);
   const channel = launched.worker;
   const lines: string[] = [];
@@ -515,6 +517,30 @@ workflow({
     expect(h.run(runId).ended?.payload).toMatchObject({ outcome: "completed", value: 0o500 });
     await h.host.workers?.stopAll();
     await vi.waitFor(() => expect(readdirSync(temporaryRoot)).toEqual([]), { timeout: 10_000 });
+  });
+
+  it("a fresh host stops both stuck workers of the same build from their receipts", async () => {
+    if (electron === undefined) throw new Error("expected the Electron binary");
+    const data = mkdtempSync(join(directory, "host-"));
+    const processPort = await openScriptedWorkflowWorkerPort(data);
+    const { launcher } = makeTestWorkers({ electron, workerEntryPoint, processPort });
+    // Keep both workers alive even on Linux, where killing the parent can
+    // make Bubblewrap stop them before restart recovery gets to do so.
+    const source = `workflow({ async run() {
+      console.log("blocked");
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 60_000);
+    } });`;
+    for (let worker = 0; worker < 2; worker += 1) {
+      const { channel } = await runProbe(launcher, source, (lines) => lines.includes("blocked"));
+      channels.push(channel);
+    }
+    expect(await processPort.receipts()).toHaveLength(2);
+
+    const restarted = await openScriptedWorkflowWorkerPort(data);
+    expect(await restarted.receipts()).toHaveLength(0);
+    for (const worker of channels) {
+      expect(() => process.kill(worker.pid, 0)).toThrow(expect.objectContaining({ code: "ESRCH" }));
+    }
   });
 
   it("a script past its time is stopped", async () => {
