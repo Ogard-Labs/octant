@@ -161,6 +161,10 @@ import { PromptLinkScopeContext } from "./composer/promptLinkProjects";
 import { SidebarContainer } from "./app/SidebarContainer";
 import { threadRestRowActions } from "./app/threadRestRowActions";
 import { TerminalShellContext, type TerminalShellFacts } from "./shell/terminalSlot";
+import type {
+  DesktopContinuation,
+  ContinuationMessage,
+} from "@octant/contracts/continue-on-desktop";
 import { PhoneContinuationProvider } from "./continuity/PhoneContinuation";
 import { ThreadPaneContainer } from "./app/ThreadPaneContainer";
 import { useStableActions } from "./app/useStableActions";
@@ -1789,9 +1793,13 @@ function LaunchedShell(
   const openSearchHit = (
     hit: Omit<ThreadSearchHit, "folderLabel" | "archived">,
     findText?: string,
+    message?: ContinuationMessage,
   ): void => {
     const hitProjectId = hit.projectId === undefined ? undefined : decodeProjectId(hit.projectId);
-    const find = findText === undefined ? {} : { findText };
+    const find = {
+      ...(findText === undefined ? {} : { findText }),
+      ...(message ? { message } : {}),
+    };
     // A Canvas hit opens the Canvas, in its thread's mode and Project (none
     // for a Chat Canvas owned by a thread outside a Project), through the same
     // open every Canvas card uses.
@@ -6371,6 +6379,24 @@ function LaunchedShell(
     setRequestedCitedFile({ threadKey: key, request: { file } });
     setDockVisible(true);
     setDockStatesByThread((current) => openThreadUtilityTab(current, key, "files"));
+  }
+  function continueFromPhone({ target, title, projectId, view }: DesktopContinuation) {
+    if (zen.active) zen.exitZen();
+    closeWorkspaceReaders();
+    openSearchHit(
+      {
+        mode: target.mode,
+        threadId: target.threadId,
+        title,
+        ...(projectId === undefined ? {} : { projectId }),
+        ...(target.turnId === undefined ? {} : { turnId: target.turnId }),
+      },
+      undefined,
+      target.message,
+    );
+    if (target.diff !== undefined || view === "review")
+      openReviewForThread(target.threadId, target.diff);
+    else if (view === "conversation") setDockVisible(false);
   }
   function openReviewForThread(threadId: string, request?: CodeReviewFileRequest) {
     setRequestedAgentReview(undefined);
@@ -13243,19 +13269,7 @@ function LaunchedShell(
               onContinueFromPhone={
                 props.hostBridge?.subscribeCodeDeepLinks === undefined
                   ? undefined
-                  : ({ target, title, projectId }) => {
-                      if (zen.active) zen.exitZen();
-                      closeWorkspaceReaders();
-                      openSearchHit({
-                        mode: target.mode,
-                        threadId: target.threadId,
-                        title,
-                        ...(projectId === undefined ? {} : { projectId }),
-                        ...(target.turnId === undefined ? {} : { turnId: target.turnId }),
-                      });
-                      if (target.diff !== undefined)
-                        openReviewForThread(target.threadId, target.diff);
-                    }
+                  : continueFromPhone
               }
               host={launchedClients.hostControlClient}
               onOpenHost={() => void controller.openSettings({ section: "host" })}
@@ -13791,6 +13805,20 @@ function LaunchedShell(
   );
   return (
     <PhoneContinuationProvider
+      message={revealTurn?.message}
+      onResume={continueFromPhone}
+      active={
+        dockThreadId === undefined
+          ? undefined
+          : {
+              mode: activeMode,
+              threadId: String(dockThreadId),
+              view:
+                activeMode === "code" && dockVisible && dockSurface === "review"
+                  ? "review"
+                  : "conversation",
+            }
+      }
       port={
         props.hostBridge?.subscribeCodeDeepLinks !== undefined &&
         dockThreadHostId === String(LOCAL_HOST_ID) &&

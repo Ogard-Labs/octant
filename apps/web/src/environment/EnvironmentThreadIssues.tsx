@@ -1,3 +1,4 @@
+import { issueForgeState } from "../ui/forgeState";
 import "../styles/environment-details.css";
 import { useId, useState } from "react";
 import type { ThreadTouchedIssue, ThreadTouchedIssues } from "@octant/contracts";
@@ -70,6 +71,7 @@ function IssueRow(props: {
   readonly onOpen: EnvironmentThreadIssuesProps["onOpen"];
 }) {
   const issue = props.issue;
+  const state = issueForgeState(issue.state);
   const finished = touchedIssueIsFinished(issue);
   const Icon = finished ? CircleCheck : CircleDot;
   const url = touchedIssueUrl(issue);
@@ -79,7 +81,7 @@ function IssueRow(props: {
       <span
         aria-hidden="true"
         className="environment-tile environment-thread-pr__state"
-        data-pr-state={finished ? "merged" : "open"}
+        data-forge-state={state}
       >
         <Icon size={16} />
       </span>
@@ -89,7 +91,7 @@ function IssueRow(props: {
         </span>
         <span className="environment-thread-pr__meta">
           <span className="environment-thread-pr__repository">{touchedIssuePlace(issue)}</span>{" "}
-          <span className="environment-thread-pr__words">
+          <span className="environment-thread-pr__words" data-forge-state={state}>
             {[touchedIssueReference(issue), issue.state].filter(Boolean).join(" · ")}
           </span>
         </span>

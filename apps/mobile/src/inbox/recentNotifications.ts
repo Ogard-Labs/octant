@@ -5,6 +5,7 @@ import {
   type MobileRemoteTransport,
 } from "@octant/client-runtime";
 import type { RemotePushDeliveryItemV1, RemotePushNotificationKind } from "@octant/contracts";
+import { TASK_UPDATE_TITLE } from "@octant/domain/push-notification-policy";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 
 export interface RecentNotificationHostNotice {
@@ -106,7 +107,9 @@ export function buildRecentNotificationsSnapshot(input: {
         hostLabel: host.hostLabel,
         threadId: delivery.threadId,
         kind: delivery.kind,
-        kindLabel: recentNotificationKindLabel(delivery.kind),
+        kindLabel: delivery.taskUpdate
+          ? TASK_UPDATE_TITLE[delivery.taskUpdate]
+          : recentNotificationKindLabel(delivery.kind),
         title:
           matched === undefined
             ? RECENT_NOTIFICATION_UNAVAILABLE_TITLE

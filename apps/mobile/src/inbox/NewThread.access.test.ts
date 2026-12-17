@@ -237,9 +237,11 @@ it("keeps existing threads openable while the placement host refuses new threads
     session.placementHostId = hostA;
     await render();
     await act(async () => element("new")?.click());
+    expect(element("mobile-composer-insert")).not.toBeNull();
     session.placementHostId = hostB;
     await render();
     expect(page()?.textContent).toContain("Watching only");
+    expect(element("mobile-composer-insert")).toBeNull();
     const input = () => page()?.querySelector('[data-testid="mobile-composer-input"]');
     expect(input()?.hasAttribute("readonly")).toBe(true);
     expect(createChat).not.toHaveBeenCalled();
@@ -253,6 +255,7 @@ it("keeps existing threads openable while the placement host refuses new threads
     );
     await act(async () => refresh?.click());
     expect(input()?.hasAttribute("readonly")).toBe(false);
+    expect(element("mobile-composer-insert")).toBeNull();
   } finally {
     act(() => root.unmount());
     session.placementHostId = hostA;

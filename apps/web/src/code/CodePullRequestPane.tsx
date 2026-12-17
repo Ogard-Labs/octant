@@ -1,3 +1,5 @@
+import { CodeBlock } from "../transcript/CodeBlock";
+import { DiffStat } from "../ui/DiffStat";
 import {
   BrowserAutomationClientFailure,
   type BrowserAutomationClient,
@@ -177,7 +179,9 @@ function ReviewWindow(
     <section aria-label="Pull request review" className="code-delivery-pane code-pr-review">
       <header className="code-delivery-pane__toolbar">
         <div>
-          <span>Pull request #{review.number}</span>
+          <span>
+            Pull request <span data-forge-state={review.pullRequestState}>#{review.number}</span>
+          </span>
           <h1>{review.title.length === 0 ? `Pull request #${review.number}` : review.title}</h1>
           <p className="code-pr-review__meta">
             <PullRequestStatePill state={review.pullRequestState} />
@@ -295,7 +299,7 @@ function ReviewWindow(
               <li key={file.path}>
                 <span>{file.path}</span>
                 <span className="code-pr-review__muted">
-                  +{file.additions} −{file.deletions}
+                  <DiffStat additions={file.additions} deletions={file.deletions} />
                 </span>
               </li>
             ))}
@@ -370,7 +374,9 @@ function EvidenceBlock(props: {
     );
   if (props.state.text.trim().length === 0) return <p role="status">{props.empty}</p>;
   return props.pre === true ? (
-    <pre className="code-pr-review__diff">{props.state.text}</pre>
+    <div className="code-pr-review__diff">
+      <CodeBlock code={props.state.text} language="diff" />
+    </div>
   ) : (
     <p className="code-pr-review__description">{props.state.text}</p>
   );

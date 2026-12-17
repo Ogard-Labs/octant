@@ -220,7 +220,10 @@ export function DockThreadOverview(props: DockThreadOverviewProps) {
           {props.pullRequest === undefined ? null : (
             <div className="dock-card__row" data-row="pull-request">
               <span className="dock-card__label" title={props.pullRequest.title}>
-                {`#${String(props.pullRequest.identity.number)} ${props.pullRequest.title}`}
+                <span data-forge-state={props.pullRequest.state}>
+                  #{props.pullRequest.identity.number}
+                </span>{" "}
+                {props.pullRequest.title}
               </span>
               <span className="dock-card__meta" data-checks={props.pullRequest.checks}>
                 {props.pullRequest.checks === "passing" ? (

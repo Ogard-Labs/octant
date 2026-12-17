@@ -1,3 +1,4 @@
+import { issueForgeState } from "../ui/forgeState";
 import "../styles/linear-issues.css";
 import type { ProjectLinearTarget } from "@octant/contracts";
 import type { IntegrationAccountEntry } from "@octant/contracts/integration";
@@ -394,14 +395,29 @@ export function LinearIssueBrowser(props: LinearIssueBrowserProps) {
                           type="button"
                           variant="bare"
                         >
-                          <Ticket aria-hidden="true" className="linear-issues__icon" size={16} />
+                          <Ticket
+                            aria-hidden="true"
+                            className="linear-issues__icon"
+                            data-forge-state={issueForgeState(row.state.type)}
+                            size={16}
+                          />
                           <div className="linear-issues__row-content">
                             <div className="linear-issues__title-line">
-                              <span className="linear-issues__identifier">{row.identifier}</span>
+                              <span
+                                className="linear-issues__identifier"
+                                data-forge-state={issueForgeState(row.state.type)}
+                              >
+                                {row.identifier}
+                              </span>
                               <span className="linear-issues__title">{row.title}</span>
                             </div>
                             <div className="linear-issues__meta">
-                              <OctantStatusChip tone="neutral">{row.state.name}</OctantStatusChip>
+                              <OctantStatusChip
+                                tone="neutral"
+                                data-forge-state={issueForgeState(row.state.type)}
+                              >
+                                {row.state.name}
+                              </OctantStatusChip>
                               <span>{row.assignee ?? "Unassigned"}</span>
                             </div>
                           </div>
@@ -470,10 +486,20 @@ function IssueDetail(props: { readonly detail: LinearIssueDetail }) {
   return (
     <article aria-label={props.detail.identifier} className="linear-issues__detail">
       <header className="linear-issues__detail-header">
-        <p className="linear-issues__identifier">{props.detail.identifier}</p>
+        <p
+          className="linear-issues__identifier"
+          data-forge-state={issueForgeState(props.detail.state.type)}
+        >
+          {props.detail.identifier}
+        </p>
         <h2 className="linear-issues__detail-title">{props.detail.title}</h2>
         <div className="linear-issues__meta">
-          <OctantStatusChip tone="neutral">{props.detail.state.name}</OctantStatusChip>
+          <OctantStatusChip
+            tone="neutral"
+            data-forge-state={issueForgeState(props.detail.state.type)}
+          >
+            {props.detail.state.name}
+          </OctantStatusChip>
           <span>{props.detail.assignee ?? "Unassigned"}</span>
         </div>
         <a href={props.detail.url} rel="noreferrer" target="_blank">

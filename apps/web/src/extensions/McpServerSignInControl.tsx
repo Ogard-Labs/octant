@@ -2,6 +2,7 @@ import type { ExtensionClient } from "@octant/client-runtime/extension-client";
 import type { McpServerSignInView } from "@octant/contracts/extension-rpc";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { McpClientSetupControl } from "./McpClientSetupControl";
+import { MaskedIdentity } from "../privacy/MaskedIdentity";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
 import "./mcp-sign-in.css";
@@ -484,8 +485,22 @@ export function McpServerSignInControl(props: McpServerSignInControlProps) {
         {view.account !== undefined ||
         (props.registration !== undefined && view.googleAccess === undefined) ? (
           <span className="mcp-sign-in__account mcp-sign-in__state">
-            <span>Reported workspace ID: {view.account?.workspaceId ?? "Not reported"}</span>
-            <span>Reported user ID: {view.account?.userId ?? "Not reported"}</span>
+            <span>
+              Reported workspace ID:{" "}
+              {view.account?.workspaceId === undefined ? (
+                "Not reported"
+              ) : (
+                <MaskedIdentity kind="account" value={view.account.workspaceId} />
+              )}
+            </span>
+            <span>
+              Reported user ID:{" "}
+              {view.account?.userId === undefined ? (
+                "Not reported"
+              ) : (
+                <MaskedIdentity kind="account" value={view.account.userId} />
+              )}
+            </span>
             <span>
               Last reported permissions: {view.account?.grantedScopes?.join(", ") ?? "Not reported"}
             </span>

@@ -20,6 +20,7 @@ import { RESTART_CONTINUATION_PROMPT } from "../harness/restartContinuation";
 import { makePersistenceLive, Persistence } from "../persistence/persistenceService";
 import type { PersistenceService } from "../persistence/persistenceService";
 import { readAggregateVersion } from "../persistence/chatProjection";
+import { JournalWriteFailed } from "../persistence/journalErrors";
 import {
   createScriptedWorkflowWorkLaunchPort,
   scriptedWorkflowWorkPredecessorHolds,
@@ -132,9 +133,18 @@ function stepOf(host: RealWorkflowHost, runId: string, slot = "first"): Step {
   return { runId, ...claim.identity, threadId };
 }
 
-/** A crash and a boot: nothing the stopped host waited on is answered, and recovery has run. */
+/** Shutdown can settle the harness before SQLite closes. A crash leaves the turn open for replay. */
+async function stopAtCrash(host: RealWorkflowHost): Promise<void> {
+  host.provider.abandonOpen();
+  vi.spyOn(host.boot.persistence.journal, "append").mockImplementation(() => {
+    throw new JournalWriteFailed({ operation: "append" });
+  });
+  await host.boot.stop();
+}
+
 async function crash(host: RealWorkflowHost): Promise<void> {
-  await host.restart();
+  await stopAtCrash(host);
+  await host.start();
   await host.boot.recovered;
 }
 
@@ -201,20 +211,6 @@ function usageResumeRows(host: RealWorkflowHost, threadId: string) {
   return rows(host, "SELECT * FROM usage_resume_projection WHERE aggregate_id = ?", threadId);
 }
 
-/**
- * Whether the harness session a restart parked still refuses a person's turn on the
- * thread. The refusal is Work's own, before any turn is accepted, so asking changes nothing.
- */
-async function threadStaysParked(host: RealWorkflowHost, threadId: string): Promise<boolean> {
-  try {
-    await ordinaryTurn(host, "[fx:probe] Is this thread open?", threadId);
-    return false;
-  } catch (error) {
-    if (error instanceof Error && error.message.includes("This thread is paused")) return true;
-    throw error;
-  }
-}
-
 async function settled(host: RealWorkflowHost, runId: string): Promise<void> {
   await vi.waitFor(() => expect(host.names(runId)).toContain("step-settled"), {
     timeout: 15_000,
@@ -247,8 +243,7 @@ async function whileStopped(
   host: RealWorkflowHost,
   write: (persistence: PersistenceService) => void,
 ): Promise<void> {
-  host.provider.abandonOpen();
-  await host.boot.stop();
+  await stopAtCrash(host);
   await Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
@@ -486,9 +481,10 @@ describe.each([
 
       // The restart paths ran before recovery and left the stopped turn alone,
       // and the harness session the restart parked is still waiting for its lift.
-      await new Promise((resolve) => setTimeout(resolve, 300));
+      expect(pauseOf(host, step.runId)?.payload.reason).toBe("cut-off");
       expect(continuationAttempts(host, step.threadId)).toEqual([]);
-      expect(await threadStaysParked(host, step.threadId)).toBe(true);
+      const probe = () => ordinaryTurn(host, "[fx:probe] Is this thread open?", step.threadId);
+      await expect(probe()).rejects.toThrow("This thread is paused");
       expect(turnsOn(host, step.threadId)).toHaveLength(1);
       expect(host.provider.requests).toHaveLength(1);
       expect(host.names(step.runId).filter((name) => name === "launch-claimed")).toHaveLength(1);
@@ -501,7 +497,10 @@ describe.each([
         step.requestId,
         own.requestId,
       ]);
-      expect(await threadStaysParked(host, step.threadId)).toBe(false);
+      const accepted = await probe();
+      await expect
+        .poll(() => host.turn(accepted.requestId)?.status, { timeout: 15_000 })
+        .toBe("completed");
       expect(continuationAttempts(host, step.threadId)).toEqual([]);
     }, 60_000);
 

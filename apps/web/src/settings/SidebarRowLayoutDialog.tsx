@@ -19,6 +19,7 @@ import {
   copySidebarRowLayout,
   defaultSidebarRowSlotItem,
   hiddenSidebarRowFields,
+  isDefaultActivityRow,
   matchingSidebarRowLayoutPreset,
   moveSidebarRowItem,
   removeSidebarRowSpacer,
@@ -173,8 +174,6 @@ export const SAMPLE_SIDEBAR_PREVIEW_THREADS: ReadonlyArray<SidebarRowPreviewThre
     id: "working",
     title: "Add customizable sidebar thread row layout",
     projectName: "octant",
-    // The one sample on another computer, so the Environment field shows: a
-    // row on this computer names none.
     environment: { label: "Studio Mac", kind: "remote" },
     checkout: { checkoutKind: "managed-worktree", label: "feat/row-layout" },
     pullRequest: samplePullRequest(18642, "open", "passing"),
@@ -264,6 +263,7 @@ export function SidebarRowPreviewList(props: {
     props.threads !== undefined && props.threads.length > 0
       ? props.threads
       : SAMPLE_SIDEBAR_PREVIEW_THREADS;
+  const activityFeed = props.view === "activity" && isDefaultActivityRow(props.layout);
   const showsTimeAndStatus = sidebarRowLayoutHasField(props.layout, "time-and-status");
   const rows = props.count === undefined ? source : source.slice(0, props.count);
   return (
@@ -275,7 +275,7 @@ export function SidebarRowPreviewList(props: {
           key={sample.id}
         >
           <SidebarThreadRowContent
-            layout={props.layout}
+            layout={{ ...props.layout, activityFeed }}
             title={sample.title}
             {...(props.view === "activity" && sample.projectName !== undefined
               ? {
@@ -283,8 +283,9 @@ export function SidebarRowPreviewList(props: {
                   ...(sample.projectId === undefined ? {} : { projectId: sample.projectId }),
                 }
               : {})}
-            // As a real row: the computer is named only when it is not this one.
-            {...(sample.environment.kind === "remote" ? { environment: sample.environment } : {})}
+            {...(activityFeed || sample.environment.kind === "remote"
+              ? { environment: sample.environment }
+              : {})}
             {...(sample.checkout === undefined ? {} : { checkout: sample.checkout })}
             {...(sample.pullRequest === undefined ? {} : { pullRequest: sample.pullRequest })}
             {...(sample.morePullRequests === undefined
@@ -301,7 +302,14 @@ export function SidebarRowPreviewList(props: {
               : { runningSubagentCount: sample.runningSubagentCount })}
             {...(sample.provider === undefined ? {} : { provider: sample.provider })}
             {...(showsTimeAndStatus && sample.age !== undefined ? { age: sample.age } : {})}
-            {...(sample.state === undefined ? {} : { state: sample.state })}
+            {...(sample.state === undefined
+              ? {}
+              : {
+                  state:
+                    activityFeed && sample.state.status === "attention"
+                      ? { ...sample.state, word: sample.state.text }
+                      : sample.state,
+                })}
             {...(sample.activity === undefined ? {} : { activity: sample.activity })}
             {...(sample.host === undefined ? {} : { host: sample.host })}
           />

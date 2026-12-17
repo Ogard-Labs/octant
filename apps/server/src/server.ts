@@ -9,6 +9,7 @@ import {
   decideProfileToolConstraint,
   defaultShellSettings,
   importCanvasHtmlPage,
+  parseUnifiedDiff,
   isToolAllowedByAllowlist,
 } from "@octant/domain";
 import { resolveWorktreeSettingsForProject } from "@octant/domain/code-worktree-cleanup-policy";
@@ -39,6 +40,7 @@ import {
   decodeImageGenerationScopeId,
   decodeWindowId,
   decodeChatThreadId,
+  decodeChatTurnId,
   decodeThreadRetentionThreadId,
   decodeWorkTurnRequestId,
   decodeCodeThreadId,
@@ -100,7 +102,7 @@ import { makePublishedSnapshotSource } from "./publishedSnapshotSource";
 import { makeConnectorAppSource } from "./connectorAppSource";
 import type { ConnectorAppReadsSlot } from "./extensions/connectorAppToolCalls";
 import { readThreadConnectorApp } from "./persistence/threadConnectorAppStore";
-import { readActiveChatTurnIds, readChatAttempt } from "./persistence/chatProjection";
+import { readChatThreadWindow, readChatAttempt } from "./persistence/chatProjection";
 import { startPlannerStatisticsRefresh } from "./persistence/plannerStatistics";
 import { makeClaudeLibraryPublishes } from "./claudeLibraryPublishes";
 import { assertReadableChatThread } from "./chat/chatService";
@@ -2871,6 +2873,9 @@ export function startOctantServer(
         workCoordinatorProjection,
         workThreadProjection,
       });
+    onPullRequestSnapshotRefreshed((_, freshRows) =>
+      threadNotifications.observePullRequests(freshRows),
+    );
     waitingAskAnnouncement.notify = notifyWaitingAsk;
     const {
       designSystemRoutes,
@@ -3760,18 +3765,34 @@ export function startOctantServer(
       },
     });
     const continueOnDesktopRoutes = createContinueOnDesktopRoutes({
+      leavesNoTrace: (target) => personMemory.leavesNoTrace(target),
       phones: () => readFullDirectDevices(persistence.connection),
       windowAuthorityStore,
       changed: () => machineChangeFeed.publish(["change-notices"]),
-      resolve: async (scope, target, destination) => {
-        const { mode, threadId, turnId, diff } = target;
+      resolve: async (scope, target) => {
+        const { mode, threadId, turnId, diff, message } = target;
         if (mode === "chat") {
           const thread = assertReadableChatThread(persistence, decodeChatThreadId(threadId));
-          if (
-            turnId !== undefined &&
-            !readActiveChatTurnIds(persistence.connection, threadId).includes(turnId)
-          )
-            return undefined;
+          if (turnId !== undefined) {
+            const page = readChatThreadWindow(persistence.connection, thread.id, {
+              limit: 1,
+              anchor: { kind: "through", turnId: decodeChatTurnId(turnId) },
+            });
+            const turn = page.kind === "window" ? page.window.view.turns[0] : undefined;
+            if (!turn || String(turn.id) !== turnId) return undefined;
+            if (
+              message &&
+              (message.role === "user"
+                ? String(turn.userMessageRef.contentId) !== message.contentId
+                : !turn.attempts.some(
+                    (attempt) =>
+                      attempt.responseRefs.some(
+                        (ref) => String(ref.contentId) === message.contentId,
+                      ) || String(attempt.researchRef?.contentId) === message.contentId,
+                  ))
+            )
+              return undefined;
+          }
           return {
             title: thread.title,
             ...(thread.projectId === undefined ? {} : { projectId: thread.projectId }),
@@ -3784,14 +3805,18 @@ export function startOctantServer(
             (turnId !== undefined &&
               !workTurnProjection
                 .listForThread(thread.id)
-                .some((turn) => String(turn.turnId) === turnId))
+                .some(
+                  (turn) =>
+                    String(turn.turnId) === turnId &&
+                    (message?.role !== "assistant" || !!turn.response),
+                ))
           )
             return undefined;
           return { title: thread.title, projectId: thread.projectId };
         }
         const { thread } = await routeCodeService.read(scope, decodeCodeThreadId(threadId));
         if (diff && String(thread.checkoutId) !== String(diff.checkoutId)) return undefined;
-        if (destination === "phone" && diff) {
+        if (diff) {
           const checkout = persistence.readCodeCheckout(thread.checkoutId);
           if (checkout?.availability !== "available" || checkout.kind === "remote-root")
             return undefined;
@@ -3804,13 +3829,38 @@ export function startOctantServer(
             root.current?.() === false
           )
             return undefined;
+          const line = diff.line;
+          if (line) {
+            if (observed.stateToken !== line.stateToken) return undefined;
+            const file = parseUnifiedDiff(observed.diff.text).find(
+              (file) => file.path === diff.path && !file.nonUtf8Path,
+            );
+            if (
+              !file?.hunks.some((hunk) =>
+                hunk.lines.some((row) =>
+                  line.side === "original"
+                    ? row.kind === "removed" && row.oldNumber === line.number
+                    : row.kind === "added" && row.newNumber === line.number,
+                ),
+              )
+            )
+              return undefined;
+          }
         }
         if (turnId !== undefined) {
           const read = await routeCodeService.conversationWindow?.(scope, thread.id, {
             through: decodeCodeOperationId(turnId),
             limit: 1,
           });
-          if (read?.status !== "ok") return undefined;
+          if (
+            read?.status !== "ok" ||
+            !read.window.turns.some(
+              (turn) =>
+                String(turn.operationId) === turnId &&
+                (message?.role !== "assistant" || turn.assistant.length > 0),
+            )
+          )
+            return undefined;
         }
         return { title: thread.title, projectId: thread.projectId };
       },

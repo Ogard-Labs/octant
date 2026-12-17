@@ -10,10 +10,10 @@ import {
   usePullRequestActions,
 } from "../code/PullRequestActionsMenu";
 import { pullRequestStateMark } from "../code/pullRequestState";
+import { issueForgeState } from "../ui/forgeState";
 import { StatusGlyph } from "../ui/StatusGlyph";
 import { stackJoin, stackPlaceWords } from "../code/stackPlace";
 import {
-  touchedIssueIsFinished,
   touchedIssueKey,
   touchedIssuePlace,
   touchedIssueReference,
@@ -24,7 +24,16 @@ import { threadRowActivity, type ChatThreadNavigationItem } from "../shell/navig
 import { describePullRequestSummary } from "../threadBoard/ThreadBoardPullRequestSummaries";
 import { pullRequestIdentityIsAddressable } from "../threadBoard/githubPullRequestUrl";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
-import { CircleCheck, CircleDot, Clock, Cpu, ExternalLink, GitFork } from "../ui/icons";
+import {
+  CircleCheck,
+  CircleDot,
+  CircleSlash,
+  CircleDashed,
+  Clock,
+  Cpu,
+  ExternalLink,
+  GitFork,
+} from "../ui/icons";
 import { CheckoutGlyph } from "./CheckoutGlyph";
 import { useContext, type ReactNode } from "react";
 import { ProjectMark } from "./ProjectMark";
@@ -246,7 +255,11 @@ function ThreadRowPullRequests(props: {
           const checks = checksMark(summary);
           const reference = (
             <>
-              <span className="thread-row-info-card__pr-state" data-pr-state={mark.tone}>
+              <span
+                className="thread-row-info-card__pr-state"
+                data-forge-state={summary.state}
+                data-pr-state={mark.tone}
+              >
                 <mark.Icon aria-hidden="true" size={16} />
               </span>
               {/* The dot's slot is kept on every line so numbers align down
@@ -256,7 +269,9 @@ function ThreadRowPullRequests(props: {
                 className="thread-row-info-card__pr-checks"
                 data-checks={checks ?? "none"}
               />
-              <span className="thread-row-info-card__pr-number">#{number}</span>
+              <span className="thread-row-info-card__pr-number" data-forge-state={summary.state}>
+                #{number}
+              </span>
               <span className="thread-row-info-card__pr-title">{summary.title}</span>
               {summary.stack === undefined ? null : (
                 <span className="thread-row-info-card__pr-stack">
@@ -380,6 +395,14 @@ function ThreadRowPullRequests(props: {
 /** At most this many issues are named in the card; the rest are counted. */
 const CARD_ISSUES = 5;
 
+const ISSUE_MARK = {
+  open: CircleDot,
+  closed: CircleCheck,
+  completed: CircleCheck,
+  "not-planned": CircleSlash,
+  unknown: CircleDashed,
+};
+
 /**
  * The issues the thread is linked to and those its tool calls wrote to, after
  * its pull requests, in the same one-line recipe: open or finished mark,
@@ -399,13 +422,8 @@ function ThreadRowIssueList(props: {
     <span aria-label="Issues" className="thread-row-info-card__prs" role="group">
       <span className="thread-row-info-card__pr-list">
         {shown.map((line) => {
-          const state =
-            line.kind === "linked"
-              ? "unknown"
-              : touchedIssueIsFinished(line.issue)
-                ? "merged"
-                : "open";
-          const Icon = state === "merged" ? CircleCheck : CircleDot;
+          const state = issueForgeState(line.kind === "linked" ? undefined : line.issue.state);
+          const Icon = ISSUE_MARK[state];
           const reference =
             line.kind === "linked"
               ? linkedIssueReference(line.link)
@@ -421,10 +439,12 @@ function ThreadRowIssueList(props: {
                 role="img"
                 title={line.name}
               >
-                <span className="thread-row-info-card__pr-state" data-pr-state={state}>
+                <span className="thread-row-info-card__pr-state" data-forge-state={state}>
                   <Icon aria-hidden="true" size={16} />
                 </span>
-                <span className="thread-row-info-card__pr-number">{reference}</span>
+                <span className="thread-row-info-card__pr-number" data-forge-state={state}>
+                  {reference}
+                </span>
                 {line.kind === "linked" ? null : (
                   <span className="thread-row-info-card__pr-title">
                     {line.issue.title ?? touchedIssuePlace(line.issue)}

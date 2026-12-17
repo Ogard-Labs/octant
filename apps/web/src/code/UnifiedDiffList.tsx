@@ -1,3 +1,4 @@
+import type { ContinuationLine } from "@octant/contracts/continue-on-desktop";
 import "../styles/unified-diff.css";
 import { useVirtualizer, type VirtualItem, type Virtualizer } from "@tanstack/react-virtual";
 import {
@@ -34,7 +35,7 @@ export interface UnifiedDiffListProps {
     /** The selected line's own text, for a line note's quoted excerpt. */
     text: string;
   }) => void;
-  readonly requestedFile?: { readonly path: string };
+  readonly requestedFile?: { readonly path: string; readonly line?: ContinuationLine };
 }
 
 /** The change in words: a file header once read "new mode 100644 added", git's own text. */
@@ -240,8 +241,29 @@ export function UnifiedDiffList(props: UnifiedDiffListProps) {
     };
   }, [props.files.length, virtualized]);
 
+  const requestedIndex = useMemo(() => {
+    const request = props.requestedFile;
+    const line = request?.line;
+    if (!request || !line) return undefined;
+    return model.rows.find(
+      (row) =>
+        row.kind === "line" &&
+        props.files[row.fileIndex]?.path === request.path &&
+        (line.side === "original"
+          ? row.line.kind === "removed" && row.line.oldNumber === line.number
+          : row.line.kind === "added" && row.line.newNumber === line.number),
+    )?.index;
+  }, [props.requestedFile, model, props.files]);
   useEffect(() => {
     if (props.requestedFile === undefined) return;
+    if (requestedIndex !== undefined) {
+      if (virtualized) virtualizer.scrollToIndex(requestedIndex, { align: "center" });
+      else
+        container.current
+          ?.querySelector("tr[aria-current=location]")
+          ?.scrollIntoView?.({ block: "center" });
+      return;
+    }
     if (virtualized) {
       const headerIndex = model.headerIndexByPath.get(props.requestedFile.path);
       if (headerIndex !== undefined) {
@@ -253,7 +275,7 @@ export function UnifiedDiffList(props: UnifiedDiffListProps) {
       container.current?.querySelectorAll<HTMLElement>("[data-diff-path]") ?? [],
     ).find((item) => item.dataset.diffPath === props.requestedFile?.path);
     target?.scrollIntoView?.({ block: "nearest" });
-  }, [model.headerIndexByPath, props.requestedFile, virtualized, virtualizer]);
+  }, [model.headerIndexByPath, props.requestedFile, virtualized, virtualizer, requestedIndex]);
 
   if (!virtualized) {
     return (
@@ -281,6 +303,7 @@ export function UnifiedDiffList(props: UnifiedDiffListProps) {
             marks:
               props.lineAttribution?.fileId === file.id ? props.lineAttribution.marks : undefined,
             onSelectLine: props.onSelectLine,
+            requestedIndex,
             measureRef: undefined,
           });
         })}
@@ -350,6 +373,7 @@ export function UnifiedDiffList(props: UnifiedDiffListProps) {
                     ? props.lineAttribution.marks
                     : undefined,
                 onSelectLine: props.onSelectLine,
+                requestedIndex,
                 measureRef: virtualizer.measureElement,
               })}
             </Fragment>
@@ -403,6 +427,7 @@ export function UnifiedDiffList(props: UnifiedDiffListProps) {
               marks:
                 props.lineAttribution?.fileId === file.id ? props.lineAttribution.marks : undefined,
               onSelectLine: props.onSelectLine,
+              requestedIndex,
               measureRef: virtualizer.measureElement,
             })}
           </Fragment>
@@ -568,6 +593,7 @@ function renderFileSection(input: {
   readonly attributionLegend: ReactNode;
   readonly marks: ReadonlyMap<number, CodeReviewLineMark> | undefined;
   readonly onSelectLine: UnifiedDiffListProps["onSelectLine"];
+  readonly requestedIndex: number | undefined;
   readonly measureRef: ((element: Element | null) => void) | undefined;
 }): ReactNode {
   const { file } = input;
@@ -679,6 +705,7 @@ function renderFileSection(input: {
                 virtualIndex,
                 path: file.path,
                 onSelectLine: input.onSelectLine,
+                requestedIndex: input.requestedIndex,
                 marks: input.marks,
                 measureRef: input.measureRef,
               }),
@@ -704,6 +731,7 @@ function renderBodyRow(input: {
   readonly virtualIndex: number | undefined;
   readonly path: string;
   readonly onSelectLine: UnifiedDiffListProps["onSelectLine"];
+  readonly requestedIndex: number | undefined;
   readonly marks: ReadonlyMap<number, CodeReviewLineMark> | undefined;
   readonly measureRef: ((element: Element | null) => void) | undefined;
 }): ReactNode {
@@ -749,6 +777,7 @@ function renderBodyRow(input: {
   return (
     <tr
       className="unified-diff__line"
+      aria-current={input.requestedIndex === row.index ? "location" : undefined}
       data-index={virtualIndex}
       data-kind={line.kind}
       key={`${String(row.hunkIndex)}-${String(row.lineIndex)}`}

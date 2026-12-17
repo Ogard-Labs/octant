@@ -22,7 +22,19 @@ public class OctantPushModule: Module {
   public func definition() -> ModuleDefinition {
     Name("OctantPush")
 
-    Events("onLiveStatusPushToken")
+    Events("onLiveStatusPushToken", "onShortcut")
+
+    OnStartObserving("onShortcut") { [weak self] in
+      Task { @MainActor [weak self] in
+        ShortcutEntry.onChange = { [weak self] in self?.sendEvent("onShortcut") }
+      }
+    }
+    OnStopObserving("onShortcut") {
+      Task { @MainActor in ShortcutEntry.onChange = nil }
+    }
+    AsyncFunction("takeShortcut") { () async -> String? in
+      await ShortcutEntry.take()
+    }
 
     Function("isSupported") { () -> Bool in
       #if targetEnvironment(simulator)
@@ -133,21 +145,13 @@ public class OctantPushModule: Module {
         let snapshot = try? JSONDecoder().decode(WidgetSnapshotV1.self, from: data)
       else { return false }
       let saved = WidgetSnapshotStore.save(snapshot)
-      if saved {
-        #if canImport(WidgetKit)
-          WidgetCenter.shared.reloadAllTimelines()
-        #endif
-      }
+      if saved { Self.reloadStatus() }
       return saved
     }
 
     AsyncFunction("removeWidgetHost") { (hostId: String) async -> Bool in
       let removed = WidgetSnapshotStore.removeHost(hostId)
-      if removed {
-        #if canImport(WidgetKit)
-          WidgetCenter.shared.reloadAllTimelines()
-        #endif
-      }
+      if removed { Self.reloadStatus() }
       return removed
     }
 
@@ -194,11 +198,18 @@ public class OctantPushModule: Module {
       center.removeDeliveredNotifications(withIdentifiers: identifiers)
       await self.endLiveActivities(for: hostId)
       _ = WidgetSnapshotStore.removeHost(hostId)
-      #if canImport(WidgetKit)
-        WidgetCenter.shared.reloadAllTimelines()
-      #endif
+      Self.reloadStatus()
       return ForgottenHostStore.forget(hostId: hostId)
     }
+  }
+
+  private static func reloadStatus() {
+    #if canImport(WidgetKit)
+      WidgetCenter.shared.reloadAllTimelines()
+      if #available(iOS 18.0, *) {
+        ControlCenter.shared.reloadControls(ofKind: ShortcutEntry.controlKind)
+      }
+    #endif
   }
 
   #if canImport(ActivityKit)
@@ -337,8 +348,8 @@ public class OctantPushAppDelegateSubscriber: ExpoAppDelegateSubscriber, UNUserN
     case "octant.quick-action.inbox": link = "octant://inbox"
     default: link = nil
     }
-    guard let link, let url = URL(string: link) else { return false }
-    DispatchQueue.main.async { UIApplication.shared.open(url) }
+    guard let link else { return false }
+    Task { @MainActor in ShortcutEntry.open(link) }
     return true
   }
 

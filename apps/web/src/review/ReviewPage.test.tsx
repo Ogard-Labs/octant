@@ -233,6 +233,8 @@ describe("ReviewPage", () => {
       "Tidy the settings copy",
     ]);
     await waitFor(() => expect(rows[0]).toHaveTextContent("Octant · 2 files · +3 −2"));
+    expect(rows[0]?.querySelector('[data-diff-kind="addition"]')).toHaveTextContent("+3");
+    expect(rows[0]?.querySelector('[data-diff-kind="deletion"]')).toHaveTextContent("−2");
     expect(rows[0]).toHaveTextContent("passed");
     expect(rows[0]).toHaveTextContent("4h ago");
     expect(rows[0]).toHaveAttribute("aria-current", "true");

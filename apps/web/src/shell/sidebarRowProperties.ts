@@ -79,7 +79,7 @@ export function useSidebarRowProperties(): SidebarRowPropertyVisibility {
  * standalone outside the sidebar, in which case rows fall back to the default
  * 3-line arrangement.
  */
-type PresentedRowLayout = SidebarRowLayout & { readonly showLocalEnvironment?: boolean };
+type PresentedRowLayout = SidebarRowLayout & { readonly activityFeed?: boolean };
 
 export const SidebarRowLayoutContext = createContext<PresentedRowLayout | undefined>(undefined);
 

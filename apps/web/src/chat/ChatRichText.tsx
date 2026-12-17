@@ -1,4 +1,4 @@
-import { memo, useCallback, type ReactNode } from "react";
+import { Fragment, memo, useCallback, type ReactNode } from "react";
 import {
   renderTextWithPullRequestReferences,
   usePullRequestCatalog,
@@ -29,9 +29,35 @@ export const ChatRichText = memo(function ChatRichText(props: ChatRichTextProps)
   const transformText = useCallback(
     (text: string): ReactNode =>
       renderTextWithPullRequestReferences(text, prCatalog, prThreadScope, (slice) =>
-        splitPlainTextWithTrackerReferences(slice, byIdentity),
+        splitPlainTextWithTrackerReferences(slice, byIdentity, renderDiffCounts),
       ),
     [byIdentity, prCatalog, prThreadScope],
   );
   return <Markdown body={props.body} className="chat-rich-text" transformText={transformText} />;
 });
+
+// A pair of whole counts in prose, such as "+112/−23" or "+4,088 -174".
+// Require both signs and word separation from paths, units and decimal fractions.
+const DIFF_COUNTS =
+  /(?<=^|[\s([{])(\+\d+(?:,\d{3})*)([ \t]*\/[ \t]*|[ \t]+)([−-]\d+(?:,\d{3})*)(?=[.,;:!?]?(?:$|[\s)\]}]))/gu;
+
+function renderDiffCounts(text: string): ReactNode {
+  if (!text.includes("+")) return text;
+  const parts: ReactNode[] = [];
+  let cursor = 0;
+  for (const match of text.matchAll(DIFF_COUNTS)) {
+    const [pair, added, separator, removed] = match;
+    parts.push(
+      <Fragment key={match.index}>
+        {text.slice(cursor, match.index)}
+        <span data-diff-kind="addition">{added}</span>
+        {separator}
+        <span data-diff-kind="deletion">{removed}</span>
+      </Fragment>,
+    );
+    cursor = match.index + pair.length;
+  }
+  if (cursor === 0) return text;
+  parts.push(text.slice(cursor));
+  return parts;
+}

@@ -236,14 +236,19 @@ const components: Components = {
       {alt === undefined || alt === "" ? "Image" : alt}
     </span>
   ),
-  a: ({ href, children }) =>
-    href === undefined || href === "" ? (
-      <>{children}</>
-    ) : isHttpUrl(href) ? (
-      <MarkdownLink href={href}>{children}</MarkdownLink>
-    ) : (
-      <MarkdownFileLink href={href}>{children}</MarkdownFileLink>
-    ),
+  // Emphasis inside a link still belongs to its label. Transforming its text
+  // as prose could colour a path or put a second interactive reference inside.
+  a: ({ href, children }) => (
+    <TextTransform value={undefined}>
+      {href === undefined || href === "" ? (
+        children
+      ) : isHttpUrl(href) ? (
+        <MarkdownLink href={href}>{children}</MarkdownLink>
+      ) : (
+        <MarkdownFileLink href={href}>{children}</MarkdownFileLink>
+      )}
+    </TextTransform>
+  ),
   p: ({ children }) => (
     <p>
       <Prose>{children}</Prose>

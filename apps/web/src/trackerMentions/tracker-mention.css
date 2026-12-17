@@ -10,7 +10,10 @@
 
 .tracker-mention > svg {
   flex: none;
-  color: var(--oct-meta);
+}
+
+.tracker-mention__title {
+  color: var(--oct-fg);
 }
 
 .tracker-mention:hover,
@@ -23,8 +26,8 @@
   width: min(320px, calc(100vw - 24px));
   flex-direction: column;
   gap: var(--oct-space-2);
-  padding: var(--oct-space-3) 12px;
-  line-height: 1.25;
+  padding: var(--oct-space-3);
+  line-height: var(--oct-leading-meta);
 }
 
 .tracker-mention-card__kind {
@@ -38,7 +41,10 @@
 
 .tracker-mention-card__title {
   margin: 0;
-  font-weight: var(--oct-weight-regular);
+  color: var(--oct-fg);
+  font-size: var(--oct-text-sm);
+  font-weight: var(--oct-weight-medium);
+  line-height: var(--oct-leading-detail);
   overflow-wrap: anywhere;
 }
 

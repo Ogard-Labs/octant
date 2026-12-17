@@ -1,3 +1,4 @@
+import type { ContinuationMessage, ContinuationLine } from "@octant/contracts/continue-on-desktop";
 import type { DecisionReview } from "../inbox/computerActivity";
 import type { MobileInboxRow, MobilePullRequestSwitchTarget } from "@octant/client-runtime";
 import type { CodeProjectPullRequestRow } from "@octant/contracts";
@@ -24,6 +25,7 @@ export interface MobilePullRequestRouteParams {
 }
 
 export interface MobileDiffFocus {
+  readonly line?: ContinuationLine | undefined;
   readonly checkoutId: string;
   readonly path: string;
   readonly requestId: string;
@@ -38,6 +40,8 @@ export type MobileStackParams = {
   };
   readonly inboxRoot: undefined;
   readonly prsRoot: undefined;
+  readonly activityRoot: { readonly viewId: string | undefined } | undefined;
+  readonly todosRoot: undefined;
   readonly activity: { readonly viewId: string | undefined } | undefined;
   readonly archived: undefined;
   readonly counted: { readonly view: CountedThreads };
@@ -47,6 +51,7 @@ export type MobileStackParams = {
     readonly row: MobileInboxRow;
     readonly focusNonce?: number | undefined;
     readonly focusTurnId?: string | undefined;
+    readonly focusMessage?: ContinuationMessage | undefined;
     readonly focusDiff?: MobileDiffFocus | undefined;
   };
   readonly settings: {
@@ -55,6 +60,7 @@ export type MobileStackParams = {
     /** One page of Settings (a computer's, or a topic's); absent is its first page. */
     readonly page?: SettingsPage | undefined;
   };
+  readonly settingsTopic: MobileStackParams["settings"];
   readonly pair: { readonly entryMode: "add" | "scan" };
   /** The New thread page; its draft lives above the pages, so the route carries nothing. */
   readonly newThread: undefined;

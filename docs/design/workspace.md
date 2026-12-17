@@ -184,8 +184,15 @@ never the navigation grammar.
 stack when the person chooses [Continue on desktop](remote-client-authority.md#remote-client-authority)
 on a paired phone. The window keeps its focus and drafts. Dismissing the notice
 leaves it where it was. **Open thread** uses the thread’s own mode and Project.
-**Open message** also jumps to the containing turn as a search result would.
-**Open diff** opens Review on the file in that thread’s current working tree.
+**Open message** jumps to the chosen message within its turn.
+**Open diff** opens Review on the file in that thread’s current working tree,
+including the selected added or removed line when the comparison still matches.
+**Include draft** offers a copy of unsent text. Only **Open with draft** can
+fill an empty composer. Nothing is sent automatically. **Remember Project
+and view** under **Continue on phone** shows the other participating screen
+and offers its recent conversation or Review when both sides opt in. These
+choices and locations last only until the host restarts. See the
+[phone handoff rules](remote-client-authority.md#remote-client-authority).
 If the file has left the comparison, Review says so and never substitutes a
 finished run’s diff. An expired or inaccessible location leaves the workspace
 alone and the window says it could not open it.
@@ -696,8 +703,9 @@ where a coordinator and its workers appear. Built; rendered against mocked threa
   workers. A person's pick of a coordinator that stops being offered stops
   filtering.
 - **New coordinator.** In Code, **New thread** always starts or resumes an
-  ordinary draft. Its chevron offers **New coordinator**, also available
-  from the palette or `Mod+Alt+C`. Choose or add a Code Project. Escape
+  ordinary draft. **New coordinator** has its own button beside it in the open
+  sidebar. With the sidebar hidden, use the window control’s chevron.
+  The palette and `Mod+Alt+C` also open the picker. Choose or add a Code Project. Escape
   cancels the coordinator picker. A Project’s own **New coordinator** menu
   item skips the picker. Each route opens the Code draft under a "New coordinator" heading and makes the
   thread a coordinator once its creation is confirmed, before the first

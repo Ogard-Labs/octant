@@ -55,7 +55,7 @@ export function EndpointState(props: { readonly status: EndpointStatus }) {
 export interface ModelEndpointRowProps {
   readonly instance: ModelEndpointInstance;
   readonly status: EndpointStatus;
-  readonly subLine: string;
+  readonly subLine: ReactNode;
   /** Model count, or "kept, not offered" for an endpoint that is off. */
   readonly meta?: string;
   /** The consent line a sign-in fix carries while the terms are unacknowledged. */

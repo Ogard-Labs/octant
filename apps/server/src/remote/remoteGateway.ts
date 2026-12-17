@@ -82,6 +82,7 @@ import {
   type RemoteClientPrincipalHandoff,
   type RemoteCredentialSelfServicePort,
   type RemoteHttpAuthentication,
+  type RemoteHttpAuthenticationOptions,
   type RemoteRequestRegistryPort,
   type RemoteServerProxyGrantPort,
 } from "./remoteHttpAuthentication";
@@ -233,6 +234,7 @@ export interface RemoteGatewayServices {
    * answers unavailable rather than keeping a token it would lose.
    */
   readonly pushTokenStore?: PushNotificationTokenStore;
+  readonly pushThreadMode?: RemoteHttpAuthenticationOptions["pushThreadMode"];
   /** Answers whether this host can deliver push notifications (`GET /api/remote/auth/push-token`). */
   readonly pushStatus?: () => Promise<import("@octant/contracts").RemotePushStatusV1>;
   readonly sendPushTest?: (input: {
@@ -1090,6 +1092,7 @@ function assembleServices(
     credentialSelfService,
     ...(pushTokenStore === undefined ? {} : { pushTokenStore }),
     ...(options.pushStatus === undefined ? {} : { pushStatus: options.pushStatus }),
+    ...(options.pushThreadMode ? { pushThreadMode: options.pushThreadMode } : {}),
     ...(options.sendPushTest === undefined ? {} : { sendPushTest: options.sendPushTest }),
     readPushViewIds: () =>
       new Set(

@@ -1,3 +1,4 @@
+import { DiffStat } from "../ui/DiffStat";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { lazy, memo, Suspense, useEffect, useMemo, useState, useRef } from "react";
 import type { GitHistoryClient } from "@octant/client-runtime/git-history-client";
@@ -241,9 +242,11 @@ const CommitFileDiff = memo(function CommitFileDiff(props: {
         <>
           {props.file.path}{" "}
           <span>
-            {props.file.binary
-              ? "No textual diff"
-              : `+${props.file.additions} −${props.file.deletions}`}
+            {props.file.binary ? (
+              "No textual diff"
+            ) : (
+              <DiffStat additions={props.file.additions} deletions={props.file.deletions} />
+            )}
           </span>
         </>
       }

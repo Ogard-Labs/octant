@@ -6,7 +6,7 @@ import {
   decodePhoneContinuationAnswer,
   DESKTOP_CONTINUATION_WINDOW_PATH,
   decodeDesktopContinuationCommand,
-  decodeDesktopContinuationTarget,
+  decodeDesktopOffer,
   type DesktopContinuation,
   type DesktopContinuationTarget,
 } from "@octant/contracts/continue-on-desktop";
@@ -14,9 +14,12 @@ import { principalActsAsHostPerson, principalIsDirectlyPaired } from "./clientPr
 import { authenticateRoutePrincipal, retainRouteAdmissionCurrent } from "./principalRouteContext";
 import { isAllowedRendererOrigin, isLoopbackHostname, loopbackCorsHeaders } from "./shellRoutes";
 import type { DeviceRegistrationProjectionRow } from "./persistence/remoteAccessProjection";
+import { createWorkspaceContinuity } from "./workspaceContinuity";
 import type { WindowAuthorityStore } from "./windowAuthorityStore";
 
 interface Pending {
+  readonly phone: Phone;
+  readonly draftText?: string;
   readonly target: DesktopContinuationTarget;
   readonly current: () => boolean;
   readonly finish: (offered: boolean) => void;
@@ -28,6 +31,7 @@ type Phone = Pick<
 >;
 
 interface WaitingOnPhone {
+  readonly draftText?: string;
   readonly phone: Phone;
   readonly target: DesktopContinuationTarget;
   readonly requestId: string;
@@ -48,12 +52,21 @@ export function createContinueOnDesktopRoutes(options: {
   readonly windowAuthorityStore: WindowAuthorityStore;
   readonly changed: () => void;
   readonly phones: () => ReadonlyArray<Phone>;
+  readonly leavesNoTrace: (target: DesktopContinuationTarget) => boolean;
   readonly resolve: (
     scope: WindowId,
     target: DesktopContinuationTarget,
     destination: "phone" | "desktop",
-  ) => Promise<Omit<DesktopContinuation, "target"> | undefined>;
+  ) => Promise<Pick<DesktopContinuation, "title" | "projectId"> | undefined>;
 }) {
+  const workspace = createWorkspaceContinuity(options.leavesNoTrace);
+  const deviceKey = (phone: Phone) =>
+    [phone.host_id, phone.device_id, phone.credential_generation].join(":");
+  const devices = () =>
+    new Map([
+      ["desktop", "Desktop"] as const,
+      ...options.phones().map((phone) => [deviceKey(phone), phone.device_label] as const),
+    ]);
   const waitingOnPhone = new Map<string, WaitingOnPhone>();
   // Pairing has no form-factor field. A phone identifies itself by reading its
   // inbox after unlock. Knowing that it can receive offers confers no access.
@@ -66,6 +79,8 @@ export function createContinueOnDesktopRoutes(options: {
     | {
         readonly requestId: string;
         readonly windowId: WindowId;
+        readonly phone: Phone;
+        readonly draftText?: string;
         readonly target: DesktopContinuationTarget;
         readonly expires: number;
       }
@@ -127,48 +142,66 @@ export function createContinueOnDesktopRoutes(options: {
         return undefined;
       }
     };
-    if (phone) {
-      if (principal.kind !== "remote-device") return empty(403);
-      const id = String(principal.deviceId);
-      if (peek && receivers.get(id) !== principal.credentialGeneration) {
-        const device = options.phones().find((row) => row.device_id === id);
-        if (
-          device?.host_id !== principal.hostId ||
-          device.credential_generation !== principal.credentialGeneration
-        )
-          return empty(403);
-        receivers.set(id, principal.credentialGeneration);
-      }
+    const paired =
+      principal.kind === "remote-device"
+        ? options
+            .phones()
+            .find(
+              (row) =>
+                row.device_id === principal.deviceId &&
+                row.host_id === principal.hostId &&
+                row.credential_generation === principal.credentialGeneration,
+            )
+        : undefined;
+    if (!window && !paired) return empty(403);
+    let command;
+    try {
+      command = window
+        ? decodeDesktopContinuationCommand(body)
+        : phone && !peek
+          ? decodePhoneContinuationAnswer(body)
+          : undefined;
+    } catch {
+      return empty(400);
+    }
+    if (
+      command?.kind === "workspace" ||
+      command?.kind === "workspace-status" ||
+      command?.kind === "resume"
+    ) {
+      const result = await workspace(
+        command,
+        paired ? deviceKey(paired) : "desktop",
+        devices,
+        current,
+        resolve,
+      );
+      return result && current() ? Response.json(result, { headers }) : empty(404);
+    }
+    if (phone && paired) {
+      const id = paired.device_id;
+      if (peek) receivers.set(id, paired.credential_generation);
       const waiting = waitingOnPhone.get(id);
       if (!waiting) return empty(peek ? 204 : 404);
-      if (waiting.expires <= Date.now() || !samePairing(waiting.phone, findPhone(id))) {
+      if (waiting.expires <= Date.now() || !samePairing(waiting.phone, paired)) {
         waitingOnPhone.delete(id);
         return empty(peek ? 204 : 404);
       }
-      if (
-        principal.hostId !== waiting.phone.host_id ||
-        principal.credentialGeneration !== waiting.phone.credential_generation
-      )
-        return empty(403);
       const { requestId, target, title } = waiting;
       if (peek)
         return Response.json(
           {
             requestId,
             title,
+            ...(waiting.draftText === undefined ? {} : { hasDraft: true }),
             destination: target.diff ? "diff" : target.turnId ? "turn" : "thread",
           },
           { headers },
         );
-      let answer;
-      try {
-        answer = decodePhoneContinuationAnswer(body);
-      } catch {
-        return empty(400);
-      }
-      if (answer.requestId !== requestId) return empty(404);
+      if (!command || !("requestId" in command) || command.requestId !== requestId)
+        return empty(404);
       waitingOnPhone.delete(id);
-      if (answer.kind === "dismiss") return empty(204);
+      if (command.kind === "dismiss") return empty(204);
       const thread = await resolve(target, "phone");
       if (
         !thread ||
@@ -177,15 +210,24 @@ export function createContinueOnDesktopRoutes(options: {
         !samePairing(waiting.phone, findPhone(id))
       )
         return empty(404);
-      return Response.json({ target, ...thread }, { headers });
+      return Response.json(
+        {
+          target,
+          ...thread,
+          ...(command.kind === "open-with-draft" ? { draftText: waiting.draftText } : {}),
+        },
+        { headers },
+      );
     }
-    if (!window) {
-      let target;
+    if (!window && paired) {
+      let offer;
       try {
-        target = decodeDesktopContinuationTarget(body);
+        offer = decodeDesktopOffer(body);
       } catch {
         return empty(400);
       }
+      const { target, draftText } =
+        "kind" in offer ? offer : { target: offer, draftText: undefined };
       if (!(await resolve(target))) return empty(404);
       if (!current()) return empty(403);
       if (pending) return empty(409);
@@ -196,18 +238,19 @@ export function createContinueOnDesktopRoutes(options: {
           pending = undefined;
           resolveReceipt(ok);
         };
-        pending = { target, current, finish };
+        pending = {
+          target,
+          phone: paired,
+          ...(draftText === undefined ? {} : { draftText }),
+          current,
+          finish,
+        };
         options.changed();
       });
       return received ? Response.json({ status: "offered" }, { headers }) : empty(503);
     }
 
-    let command;
-    try {
-      command = decodeDesktopContinuationCommand(body);
-    } catch {
-      return empty(400);
-    }
+    if (!command) return empty(400);
     if (command.kind === "phones") {
       return Response.json(
         phones().map((row) => ({ deviceId: row.device_id, name: row.device_label })),
@@ -223,6 +266,7 @@ export function createContinueOnDesktopRoutes(options: {
       const requestId = randomUUID();
       waitingOnPhone.set(deviceId, {
         phone: chosen,
+        ...(command.draftText === undefined ? {} : { draftText: command.draftText }),
         requestId,
         target,
         title: thread.title,
@@ -239,14 +283,32 @@ export function createContinueOnDesktopRoutes(options: {
       const { target } = waiting;
       const thread = await resolve(target);
       // Another window may have won, or the phone may have left during the read.
-      if (!thread || pending !== waiting || !waiting.current() || !current()) return empty(204);
+      if (
+        !thread ||
+        pending !== waiting ||
+        !waiting.current() ||
+        !current() ||
+        !devices().has(deviceKey(waiting.phone))
+      )
+        return empty(204);
       const requestId = randomUUID();
-      offered = { windowId: scopeId, requestId, target, expires: Date.now() + 60_000 };
+      offered = {
+        windowId: scopeId,
+        requestId,
+        phone: waiting.phone,
+        target,
+        ...(waiting.draftText === undefined ? {} : { draftText: waiting.draftText }),
+        expires: Date.now() + 60_000,
+      };
+      setTimeout(() => {
+        if (offered?.requestId === requestId) offered = undefined;
+      }, 60_000).unref();
       waiting.finish(true);
       return Response.json(
         {
           requestId,
           title: thread.title,
+          ...(waiting.draftText === undefined ? {} : { hasDraft: true }),
           destination: target.diff ? "diff" : target.turnId ? "turn" : "thread",
         },
         { headers },
@@ -259,10 +321,15 @@ export function createContinueOnDesktopRoutes(options: {
       offered.expires <= Date.now()
     )
       return empty(404);
-    const { target } = offered;
+    const { target, phone: sender, draftText, expires } = offered;
     offered = undefined;
+    if (command.kind === "dismiss") return empty(204);
     const thread = await resolve(target);
-    if (!thread || !current()) return empty(404);
-    return Response.json({ target, ...thread }, { headers });
+    if (!thread || !current() || Date.now() >= expires || !devices().has(deviceKey(sender)))
+      return empty(404);
+    return Response.json(
+      { target, ...thread, ...(command.kind === "open-with-draft" ? { draftText } : {}) },
+      { headers },
+    );
   };
 }

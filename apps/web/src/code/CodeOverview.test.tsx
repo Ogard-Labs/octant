@@ -573,11 +573,15 @@ describe("CodeOverview", () => {
     expect(screen.queryByText("+12 −3 · stale")).not.toBeInTheDocument();
     fireEvent.click(screen.getByText("Details"));
     expect(screen.getByText("feature/controller")).toBeVisible();
-    expect(
-      screen.getByText("3 changed files · +12 −3 · 1 staged · 2 committed ahead · stale"),
-    ).toBeVisible();
+    const changes = screen.getByText("Changes").nextElementSibling;
+    expect(changes).toBeVisible();
+    expect(changes).toHaveTextContent(
+      "3 changed files · +12 −3 · 1 staged · 2 committed ahead · stale",
+    );
+    expect(screen.getByText("+12")).toHaveAttribute("data-diff-kind", "addition");
+    expect(screen.getByText("−3")).toHaveAttribute("data-diff-kind", "deletion");
     expect(screen.getByText("Passing")).toBeVisible();
-    expect(screen.getByText("#806 · open")).toBeVisible();
+    expect(screen.getByText("#806 · open")).toHaveAttribute("data-forge-state", "open");
     expect(screen.getByText("1 active · 2 completed")).toBeVisible();
     expect(
       screen.getByRole("button", { name: "Controller foundation" }).closest("article"),

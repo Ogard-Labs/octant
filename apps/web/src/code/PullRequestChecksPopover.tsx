@@ -10,7 +10,7 @@ import { OctantButton } from "../ui/base/OctantButton";
 import { OctantPopover } from "../ui/base/OctantPopover";
 import { OctantSpinner } from "../ui/base/OctantSpinner";
 import { Circle, CircleCheck, CircleDot, CircleSlash, CircleX } from "../ui/icons";
-import { safeGithubUrl } from "./ProjectPullRequestSupport";
+import { safeGithubUrl } from "./safeGithubUrl";
 
 const CHECK_PRIORITY: Readonly<Record<PullRequestCheckState, number>> = {
   failure: 0,

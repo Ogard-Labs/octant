@@ -85,7 +85,8 @@ describe("the thread dock overview", () => {
 
     const changes = within(screen.getByRole("region", { name: "Changes" }));
     expect(changes.getByText("3 files")).toBeVisible();
-    expect(changes.getByText("#1524 Add an MCP server by hand")).toBeVisible();
+    expect(changes.getByText("#1524")).toHaveAttribute("data-forge-state", "open");
+    expect(changes.getByText("Add an MCP server by hand")).toBeVisible();
     expect(changes.getByText("Checks pass")).toBeVisible();
     await user.click(changes.getByRole("button", { name: "Open review" }));
     expect(onOpenReview).toHaveBeenCalledOnce();

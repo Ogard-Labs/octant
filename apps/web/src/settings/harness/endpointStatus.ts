@@ -538,6 +538,21 @@ export function lastCheckFoundSignInGone(observed: ProviderObservedState | undef
  * it sends a key. `observed` is the host's last check, which an organization
  * sign-in's status cannot overrule.
  */
+/** Who a row names as signed in, when that line is "Signed in as …". */
+export function endpointSignedInAccount(
+  instance: ModelEndpointInstance,
+  signIn: EndpointSignIn | undefined,
+  offer: { readonly accountLabel: string } | undefined,
+  observed?: ProviderObservedState,
+): string | undefined {
+  if (signIn?.kind !== "signed-in") return undefined;
+  if (offer !== undefined) return signIn.accountLabel;
+  if (isDirectorySignInEndpoint(instance) || instance.driverKind === "amazon-bedrock") {
+    return lastCheckFoundSignInGone(observed) ? undefined : signIn.accountLabel;
+  }
+  return undefined;
+}
+
 export function endpointSubLine(
   instance: ModelEndpointInstance,
   signIn: EndpointSignIn | undefined,

@@ -135,7 +135,10 @@ import {
   pushDestinationStands,
 } from "../remote/pushNotificationTokenStore";
 import { createHubPushDeliveryTransport, createHubPushHandoffSlot } from "../hub/hubPushTransport";
-import { privateListenerDisplayName } from "../remote/privateListenerHostIdentity";
+import {
+  privateListenerDisplayName,
+  privateListenerHostId,
+} from "../remote/privateListenerHostIdentity";
 import { createDirectPushDeliveryTransport } from "../push/directPushDeliveryTransport";
 import { createDirectPushSender } from "../push/directPushSenders";
 import { RemotePushRateWindows } from "../push/remotePushRateWindows";
@@ -780,10 +783,22 @@ export function wireAutomation(deps: AutomationDependencies) {
     return readRemoteFinishWaitTarget(remote, input);
   };
 
+  // Definitions and projection keys stay local. Paired principals carry the
+  // stable id of the listener that authenticated them, resolved on demand.
+  const automationHost = {
+    hostId: String(LOCAL_HOST_ID),
+    remoteHostId: () =>
+      deps.options.remoteListener?.services.hostId ??
+      privateListenerHostId({
+        connection: persistence.connection,
+        dataDirectory: persistence.dataDirectory,
+        identityFiles: deps.options.serverIdentityFiles,
+      }),
+  };
   const automationCommandService = new AutomationCommandService({
     store: automationEventStore,
     projection: persistence.automationProjection,
-    hostId: String(LOCAL_HOST_ID),
+    ...automationHost,
     clock: () => new Date().toISOString(),
     readChildren: (threadId) =>
       agentRunOrchestration.parentSummary(decodeAgentRunParentThreadId(threadId)),
@@ -2018,7 +2033,7 @@ export function wireAutomation(deps: AutomationDependencies) {
       serverProjectStore
         .projects()
         .map((project) => ({ id: String(project.id), mode: project.mode ?? "code" })),
-    hostId: String(LOCAL_HOST_ID),
+    ...automationHost,
     historyAvailable: () => automationHistoryAvailable,
     readRoutineThread,
     recheckRoutineThreadFolder: recheckThreadFolder,

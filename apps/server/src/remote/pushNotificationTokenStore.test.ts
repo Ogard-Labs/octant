@@ -212,7 +212,8 @@ describe("push registrations on the host", () => {
     const { dataDirectory, open } = host();
     mkdirSync(join(dataDirectory, "remote"), { mode: 0o700 });
     const elsewhere = join(dataDirectory, "elsewhere.json");
-    writeFileSync(elsewhere, "", { mode: 0o644 });
+    writeFileSync(elsewhere, "");
+    chmodSync(elsewhere, 0o644); // The process umask may otherwise make both files owner-only.
     const file = join(dataDirectory, PUSH_REGISTRATIONS_FILE);
     symlinkSync(elsewhere, `${file}.${process.pid}.tmp`);
 

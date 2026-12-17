@@ -1,3 +1,4 @@
+import type { ContinuationLine } from "@octant/contracts/continue-on-desktop";
 import type { CodeCheckoutId, CodeOperationId, CodeTurnReviewCapture } from "@octant/contracts";
 
 /** Person-requested navigation only. The host still authorizes every comparison and note. */
@@ -14,6 +15,7 @@ export type CodeReviewFileRequest =
   | {
       readonly checkoutId: CodeCheckoutId;
       readonly path: string;
+      readonly line?: ContinuationLine | undefined;
       readonly receiptOperationId?: never;
       readonly turnCapture?: never;
     };

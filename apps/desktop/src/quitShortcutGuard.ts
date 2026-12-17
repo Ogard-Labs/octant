@@ -15,10 +15,11 @@ export interface QuitShortcutGuardOptions {
 /**
  * Only the ⌘Q keyboard accelerator needs a second press. A menu accelerator
  * cannot tell a held key from a tap, so a short double-press window stands in
- * for hold-to-quit. Choosing Quit with the pointer is deliberate and quits at
- * once. With no window to carry the notice, the first press quits directly: a
- * hint nobody can see would only make the app seem to ignore the key. A person
- * who turned the second press off gets the same guarded shutdown on the first.
+ * for hold-to-quit. Choosing Quit any other way (the pointer, an accessibility
+ * press, keyboard navigation of the menu) is deliberate and quits at once. With
+ * no window to carry the notice, the first press quits directly: a hint nobody
+ * can see would only make the app seem to ignore the key. A person who turned
+ * the second press off gets the same guarded shutdown on the first.
  */
 export function createQuitShortcutGuard(options: QuitShortcutGuardOptions): {
   readonly request: (request: { readonly viaShortcut: boolean }) => void;

@@ -269,6 +269,11 @@ export interface CodeProjectLinkedThreadSource {
   list(): Promise<ReadonlyArray<CodeProjectLinkedThreadFact>>;
 }
 
+export type PullRequestSnapshotListener = (
+  rows: ReadonlyArray<CodeProjectPullRequestRow>,
+  freshRows: ReadonlyArray<CodeProjectPullRequestRow>,
+) => void;
+
 interface CachedSnapshot {
   readonly rows: ReadonlyArray<CodeProjectPullRequestRow>;
   readonly lastSuccessfulRefreshAt: UtcTimestamp;
@@ -355,9 +360,7 @@ export class CodeProjectPullRequestService {
   readonly #pullRequestLinks:
     | (PullRequestLinkRecorder & Partial<PullRequestLinkReader>)
     | undefined;
-  readonly #onSnapshotRefreshed:
-    | ((rows: ReadonlyArray<CodeProjectPullRequestRow>) => void)
-    | undefined;
+  readonly #onSnapshotRefreshed: PullRequestSnapshotListener | undefined;
   readonly #gitlab: GitlabProjectMergeRequests | undefined;
   #cache: CachedSnapshot | undefined;
   readonly #projectFreshness = new Map<string, CodeProjectPullRequestFreshness>();
@@ -474,7 +477,7 @@ export class CodeProjectPullRequestService {
      * linked pull request's checks turning red) into thread obligations
      * without the observer ever reaching GitHub itself.
      */
-    readonly onSnapshotRefreshed?: (rows: ReadonlyArray<CodeProjectPullRequestRow>) => void;
+    readonly onSnapshotRefreshed?: PullRequestSnapshotListener;
     /**
      * GitLab's merge requests, read on their own path. They join a view only
      * for a client that asks for GitLab, after GitHub's rows are settled.
@@ -2057,7 +2060,16 @@ export class CodeProjectPullRequestService {
     // Fires for every path that replaces the snapshot — explicit refresh and
     // cadence observation alike — so downstream observers (for example the
     // failing-checks follow-ups) see cadence-driven facts too.
-    this.#onSnapshotRefreshed?.(rows);
+    // A single-Project refresh carries other Projects' cached rows forward.
+    // Only this observation's fresh Projects can satisfy a phone follow.
+    this.#onSnapshotRefreshed?.(
+      rows,
+      collected.filter(
+        (row) =>
+          !knownIdentityRefreshFailed.has(String(row.projectId)) &&
+          !signedOutProjects.has(String(row.projectId)),
+      ),
+    );
     const view = this.#view({
       query: { version: 1 },
       projects: updatedProjects,

@@ -64,6 +64,31 @@ describe("Review beside the active thread", () => {
     });
   });
 
+  it("carries the selected removed line and the observed checkout revision to a phone", async () => {
+    const offer = vi.fn();
+    const user = userEvent.setup();
+    render(
+      <PhoneContinuationContext value={offer}>
+        <DockReviewTool {...bound()} loadRuntime={runtime().loadRuntime} />
+      </PhoneContinuationContext>,
+    );
+    await user.click(
+      await screen.findByRole("button", { name: "Comment on src/index.ts original line 12" }),
+    );
+    await user.click(
+      screen.getByRole("button", { name: "Continue on phone — src/index.ts · original line 12" }),
+    );
+    expect(offer).toHaveBeenCalledWith({
+      mode: "code",
+      threadId: ids.thread,
+      diff: {
+        checkoutId: ids.checkout,
+        path: "src/index.ts",
+        line: { side: "original", number: 12, stateToken: "b".repeat(64) },
+      },
+    });
+  });
+
   it("shows changed files, line counts, and the selected-file comparison", async () => {
     const fixture = runtime();
     render(<DockReviewTool {...bound()} loadRuntime={fixture.loadRuntime} />);

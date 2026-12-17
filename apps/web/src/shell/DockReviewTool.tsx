@@ -299,6 +299,7 @@ function BoundReview(props: {
         </p>
       )}
       <CodeDiffPane
+        selectedReviewLine={line}
         onSelectReviewLine={(selection, text) => {
           setLine(selection);
           // Line notes answer a turn, so they appear only in Review opened from one.

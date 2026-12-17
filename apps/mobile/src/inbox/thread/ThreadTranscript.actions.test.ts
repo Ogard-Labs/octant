@@ -109,7 +109,7 @@ describe("message actions in a long thread", () => {
     const button = host.querySelector<HTMLElement>('[aria-label="Continue on desktop"]');
     expect(button).not.toBeNull();
     await act(async () => button?.click());
-    expect(request).toHaveBeenCalledWith("op2");
+    expect(request).toHaveBeenCalledWith("op2", { role: "assistant" });
   });
   it("shows one action row, under the newest reply, for a thread of ten turns", () => {
     const host = render(Array.from({ length: 10 }, (_, index) => turn(index)));

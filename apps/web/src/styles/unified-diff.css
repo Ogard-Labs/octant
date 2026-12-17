@@ -225,3 +225,8 @@
   min-height: 28px;
   background: var(--octant-sidebar-fill);
 }
+
+.unified-diff__line[aria-current="location"] {
+  outline: 1px solid var(--octant-accent);
+  outline-offset: -1px;
+}

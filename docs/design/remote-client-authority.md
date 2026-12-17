@@ -93,10 +93,10 @@
     person can offer a location to [one desktop window](workspace.md#navigation-and-projects)
     on this computer. Only `POST /api/threads/continue-on-desktop` is forwarded.
     It takes the mode and thread id, optionally a turn id (a Code operation id)
-    or a Code checkout id and relative diff path. It accepts no URL, prompt,
-    draft, window, host or permission. The host checks the sender’s Open access,
-    thread and turn membership or current checkout, and signals a change notice
-    without putting the location on the Machine feed. One local window takes
+    or a Code checkout id and relative diff path. The location accepts no URL,
+    prompt, window, host or permission. The host checks the sender’s Open
+    access, thread and turn membership or current checkout, and signals a
+    change notice without putting the location on the Machine feed. One local window takes
     the offer through the loopback-only `/window` subroute. The host repeats
     the checks for that window, supplies the title, and acknowledges receipt to
     the phone. If no window takes it in five seconds, it expires unanswered.
@@ -115,13 +115,40 @@
     offer per phone lives in memory for one minute, including time locked.
     After unlock, the foreground app checks each connected computer with
     `GET /api/threads/continue-on-phone`. It shows only the computer, host-supplied
-    thread title and kind of location. Only Open or Dismiss posts the one-use
-    request id back to that computer. Dismiss leaves the screen alone. Open
-    rechecks the pairing and location before navigating. At both offer and
+    thread title, kind of location and whether a draft is available. Only an
+    explicit choice posts the one-use request id back to that computer.
+    Dismiss leaves the screen alone. Open rechecks the pairing and location
+    before navigating. At both offer and
     Open, verify thread access, turn membership and, for a file, a current
     change on that thread’s own checkout. The phone displays only the matching
-    file from its normal Review read. There is no draft, message or patch in
-    the handoff, no push or offline queue, and no automatic thread action.
+    file from its normal Review read.
+  - **Exact locations in either direction.** A message names the user or
+    assistant in its turn, plus the content id in Chat to distinguish replies.
+    Check that it belongs to the requested turn. A selected changed line names
+    the original or modified side, positive line number and checkout state
+    token. Recheck the token and the removed or added line in the current
+    diff on offer and Open. No message body or patch travels with a location.
+  - **Optional draft.** Choosing Include draft adds only text to that one
+    offer, within the existing 16 KiB request limit. Keep the source draft.
+    Hold the text in host memory only until the offer expires, is dismissed,
+    superseded or consumed. The notice carries only a flag. Only Open with
+    draft releases the text to the chosen receiver, once, after rechecking
+    access and the original pairing generation. Ordinary Open discards the
+    copy. Fill an empty composer only. An existing draft wins and the normal
+    local draft policy applies to accepted text. Never send it, log it or put
+    it in a link, feed, journal, notification, push or offline queue.
+  - **Remember Project and view.** The desktop under Continue on phone and
+    each direct Full phone in Thread details opt in separately. Before a
+    background visit, ask only whether this device opted in. On this host,
+    keep the most recent conversation or Code Review view per participating
+    device and thread in memory. Exclude Leave no trace threads. Turning off
+    forgets that device’s visits. Restarting the host clears all visits and
+    choices. Bind phones to the active pairing generation. The desktop can
+    see participating phones, each phone only this desktop. Show the last
+    other participating device to open the thread and offer to resume the
+    latest view from the other screen. Use host registration labels. Resolve the thread,
+    current Project and title on the host and recheck access and both
+    choices on Resume. Never record a draft or change a view automatically.
   - **What a Full device holds today.** Each journaled as the device, its
     pairing re-read on the host where a window's capability would be: shell
     settings; Browser session, upload and download permissions for every

@@ -182,6 +182,13 @@ with matching Projects and edits preserve the other sidebar's membership.
 All-Projects and coordinator filters stay on mobile. Renaming a shared view
 preserves its identity. Confirm deletion across devices and refuse stale edits.
 
+Saved Project views keep the chosen **Buttons** or **Dropdown** presentation.
+With **Buttons**, each view has its own icon beside **New project view**.
+With **Dropdown**, the active icon sits beside a chevron and the open menu lists names.
+In both, the view’s full name appears on hover and keyboard focus and is part
+of the control’s accessible name. The selected inline button reports its
+pressed state.
+
 In both sidebars the Project view editor puts **Icon and color** beside the
 name. The button previews the chosen icon in its color. It opens both groups
 in one popover above the scrolling fields. Each group names its current
@@ -306,19 +313,20 @@ The window remembers the preference across reloads and mode changes. The
 filter leaves the open page, Home, the board, search, Needs you, Inbox and
 all creation actions alone. See [Coordinators](workspace.md#coordinators).
 
-**The default row** depends on the arrangement. Activity gives a thread three
-lines so a long title can use the full width, even while the thread needs
-attention.
+**The default row** in Status and Activity gives a thread three lines,
+including in Working, Snoozed and Settled.
 
-1. The 16px Project mark and name start the first line. The state and age end it.
-2. The title occupies its own line.
-3. A monitor identifies a local thread. Its **This computer** label yields to
-   a linked issue, pull request or branch and stays in the tooltip and
-   accessible name. A remote computer keeps its name. Terminal and agent
-   counts sit beside the computer. The provider mark ends the line when enabled.
+1. The 16px Project mark and name start the first line. The state or age ends it.
+2. The title has the full width of the middle line.
+3. The computer starts the last line. Show its reported name beside a monitor,
+   falling back to **This computer** when unavailable. A server Project uses
+   the server’s alias. Let the name shorten before dropping a reference.
+   Show the running agent count, pull request, issue and provider mark at
+   the trailing edge when present and enabled. A branch explicitly enabled
+   in older preferences stays beside the computer.
 
-Working, Snoozed and Settled use the same layout in Activity. Status keeps the
-title, state and age above the 12px Project mark, name and details when they fit.
+In Projects the compact row shows title, state and age under its Project
+heading, omits the repeated Project name and names only remote computers.
 When that line runs out of room, the state word and mark move together to the
 start of the existing metadata line. The age stays at the title's trailing edge.
 The row keeps its height. For snoozed threads, measure the separate wake
@@ -326,13 +334,12 @@ label and any provider mark folded up beside it. On a crowded compact row
 with no other metadata and room to grow, pair the state and wake label at
 opposite ends of a second line. Return the folded mark to that line beside
 the state if it fits clear of the wake label. Reserve the action space on
-the title line even before hover or focus. Leave
-Activity's three lines and explicitly positioned fields in place.
+the title line even before hover or focus. Keep the three lines in
+Status and Activity and any explicitly positioned fields in place.
 Long single-line titles lose text in the middle so
 that similar titles retain their different endings. The accessible name keeps
-the entire title. Projects keeps the same compact layout under each Project heading and omits
-the repeated Project name. Both name only remote computers. Activity and
-Status share a saved layout. Custom arrangements keep their fields and lines.
+the entire title. Activity and Status share a saved layout. Custom arrangements
+keep their fields and lines.
 Changing Projects or hiding provider icons leaves the default feed intact.
 
 **Compact** and **Detailed** stay presets of their own, and the live step
@@ -354,21 +361,22 @@ never move when the pointer arrives. The Project tree and the Activity feed draw
 the same row, up to three lines (see [the sidebar in
 DESIGN.md](../../DESIGN.md#lists-and-rows)). The title is the strongest text in
 the row. Each row says its state once with a mark and a label (Working,
-Needs you, Limited, Failed, Ready, Waiting or Snooze ended). Needs you matches the
-thread and group heading. Its glyph, tooltip and accessible name distinguish
-Permission from Input. The short age stays in
-the meta ink (how long a turn has run, "9m"; how long it has waited on the
-person, "5m"; the time until a usage limit resets, "2h"), or, with no state to
-report, how long ago it moved. The row draws no second mark for the state
+Input, Permission, Limited, Failed, Done, Waiting or Snooze ended).
+Status and Activity distinguish Input from Permission when the host identifies
+the request. Needs you covers either when its kind is unavailable. Done describes
+an unread finished turn, whose accessible name says Ready for review. It does
+not change the thread's completion state. Projects retains its compact labels. The default feed keeps ages for requests and unread results in
+the accessible name. It shows time beside Working, Waiting and Limited.
+Idle rows show only their age. The row draws no second mark for the state
 (maintainer decision, 2026-12-07: a word on one line and a mark on another read
 as two states). The tooltip carries the longer words ("Working 9m", "Limited
 2h"), and the row's accessible name says the state with its age in words
 ("Working, 9 minutes", "Needs attention, Permission, 5 minutes", "Limited,
 resets in 2 hours", "Ready for review"). The quiet lines in the meta ink name
 where the thread lives and what it carries, in the default row's order above:
-the Project's mark and name on the first Activity line, and the computer, the
-counted marks, the pull request, the branch in the mono face and the provider's
-mark on the last. Who started the thread and a worker's coordinator are said on
+the Project's mark and name on the first line of Activity and Status, with
+the computer, counted marks and provider on the last. When shown, a branch uses
+the mono face. Who started the thread and a worker's coordinator are said on
 a line of their own. A layout that carries the live step has
 every Working row, while the view shows Status, say on it what the turn is
 doing, in plain words made from the live step
@@ -384,9 +392,7 @@ name. The Project tree's second line has no
 Project, because the Project is its heading. A row with nothing for its second
 line keeps the provider's mark at the end of the title line. The row is one
 button whose accessible name reads title, Project, branch, the counted marks,
-then state or time; a state is never colour alone. Before 2026-11-28 the place
-stood on a small top line above the title and the state was a word, which read
-as a web list rather than a Mac sidebar.
+then state or time. A state is never colour alone.
 
 The counted marks let a person scan the list for how much each thread carries
 (maintainer decision, 2026-11-26). Each is a 16px glyph and a number, and each
@@ -409,8 +415,10 @@ provider's mark keep their own 12px.
   linked to exactly one, or, linked to none, when its tool calls wrote to
   exactly one.
 
-The marks come from the navigation entry the host already sends; drawing a row
-asks no forge or tracker anything. The row's **Pull request** property shows or
+The row and its details card use the reported state for both the glyph and
+the number or key of a pull request or issue. An unknown state stays neutral.
+Checks keep their own colour. Drawing either surface uses the navigation
+entry alone and asks no forge or tracker for more. The row's **Pull request** property shows or
 hides all three, and the details card below keeps the full lists. In a narrow
 sidebar the issue key truncates first, so its "+N" and the counts after it stay
 whole; its tooltip and name keep the whole key.
@@ -425,7 +433,7 @@ mentioned thread's chip opens the same card
 ([Mentioning a thread in a prompt](thread-view.md#mentioning-a-thread-in-a-prompt)). Below a rule come the pull requests the
 thread worked on, up to 50, in flight first (open and draft), then merged, then
 closed, each group newest first, with any past 50 counted as "+N more". Each is
-one line: the state glyph in the state colour, a checks dot while it can still
+one line with the state glyph, a checks dot while it can still
 merge, the number and the title, and the repository only when the thread's pull
 requests span more than one. A stack (below) keeps its layers together, bottom
 first, where its newest layer would stand. Checks, review, conflicts and freshness are in the
@@ -527,13 +535,13 @@ Alt+ArrowUp / Alt+ArrowDown to reorder folders, Delete to delete a folder
 non-destructively, and **Move to folder…** in the thread row menu.
 
 The sidebar starts under the window row, which holds the window's own controls
-and none of the list's. Its head
-pairs the mode switch on the left with compact icon actions on the right
-(Search threads toggle, Home where no rail stands beside it, and New thread —
-New chat in Chat, New thread in Work and Code). Clicking Search threads or
-pressing `thread-search` expands the inline search field directly underneath
-the mode row; leaving or pressing Escape on an empty field collapses it back
-into the header icon so the sidebar stays compact at rest. The scope row holds
+and none of the list's. Its head pairs the mode switch with Search threads
+and, when there is no rail, Home. In Code, Search and the two direct actions **New coordinator** and
+**New thread** share one toolbar. The creation icons show their labels and
+shortcuts on hover or focus. Chat and Work keep the named action below the switch.
+Clicking Search threads or pressing `thread-search` opens the
+field below those actions. Leaving an empty field or pressing Escape in it
+collapses it back into the header icon. The scope row holds
 the list's own controls (the Project scope and the view-and-filter control),
 and takes no room while the list hands it nothing. The list ends with
 its own rows: no strip stands under it. The strip that stood there until
@@ -562,7 +570,10 @@ through it.
 
 **The list's order.** The upper part of Status, the default arrangement, is a
 flat list. The rows that wait on the person come first, then the pinned ones,
-then the rest by activity, newest first. Working, Snoozed and Settled stay
+then the rest by activity, newest first. In flat Status, threads passively
+waiting on a pull request follow running turns in Working. A result or request
+takes precedence over that wait. With headings enabled, Waiting keeps its own group.
+Working, Snoozed and Settled stay
 pinned at the foot, each with a count and a fold whenever populated. In Status
 and Activity the up and down arrows move focus between rows and folds across
 both parts of the list. Home and End reach the first and last visible controls
@@ -598,8 +609,8 @@ or, where no rail shows, above the sidebar's profile row, aligned to the
 row’s leading edge.
 
 **Thread search in the sidebar.** Search threads stays tucked behind its
-header toggle icon at rest beside New thread, and expands inline below the
-mode row on click, on `thread-search` (Mod+Shift+K by default), or while it
+header toggle icon beside the mode switch and expands below the creation
+actions on click, on `thread-search` (Mod+Shift+K by default), or while it
 holds text; leaving or pressing Escape on an empty field collapses it back
 into the header icon while the Project scope and view control keep their own
 row throughout. While the sidebar is hidden, in
@@ -617,7 +628,8 @@ them when the field is cleared.
 The search looks where the list looks: the list's mode (Chat and Work
 together, or Code) and the Projects its view shows. Under All Projects it
 searches every Project and the threads filed in none. Titles and Project names
-among the listed threads match at once. After a 150ms pause, and from two
+among the listed threads match immediately when no earlier matches are
+on screen. After a 150ms pause, and from two
 characters, the host's search across modes (`GET /api/search`) adds the
 threads that matched inside, narrowed to the view's Projects with the
 repeatable `project` key before the host's cap
@@ -629,10 +641,15 @@ words marked and their source named (`Tool output`, `Canvas`, `Imported`),
 and "+N more matches" for the rest of the host's answer. A line above the rows
 counts them ("4 threads · 7 matches", "50+ matches" when the host cut its answer
 off). Archived threads follow under their own heading, and a cut-off answer
-ends with More matches, which opens the full search with the text. While the
-host answers the line says "Searching messages…". A failed search says
-"Message search is unavailable." rather than showing nothing as if nothing
-matched.
+ends with More matches, which opens the full search with the text. The count,
+“Searching messages…”, “Updating matches…” and “Message search is unavailable.”
+share one line so the rows stay in place. When the query changes within
+the same scope, keep the previous matches visible and mark the list busy.
+Until the latest answer arrives, the old rows and More matches accept
+neither pointer nor keyboard input, including Enter. A failed search replaces
+them with current local matches and the unavailable message. Clearing the
+field, changing mode or changing Project scope discards old matches immediately.
+A single character searches local titles and Project names only.
 
 The open thread keeps the open row's fill and the row the keyboard is on gets
 an inset edge, so the two never read as one; the keyboard row is held by its
@@ -806,9 +823,9 @@ To-dos is a checked box. Its open total stays in the tooltip and accessible
 name. The rail reserves destination dots for unread or waiting items ([To-dos](todos.md#the-to-dos-destination)).
 
 **Sidebar head width.** The head keeps its rows at every sidebar width. The
-mode switch keeps its own width at the start of its row. The search field takes
-its row up to New thread. In the last the Project scope takes the room the view
-control leaves, its name truncating inside its chip. The head keeps its height however
+mode switch keeps its own width at the start of its row. The search field has
+a row of its own. Inline Project view icons scroll horizontally in the space
+left by the filter control. The head keeps its height however
 long the thread list is, so the list always starts under it. The mode tray never
 shrinks: it keeps its width in the head, and among the window's controls while
 the sidebar is hidden.
@@ -1948,6 +1965,15 @@ in the side panel, and the shared right-click menu (maintainer decision,
 2026-12-06). Recognition reads only already-held local data, makes zero network
 requests, and never links or attaches a pull request to the thread's journal.
 
+In prose and tables the glyph, identifier and state word share the item's
+lifecycle colour, including in the hover card. Open is green, merged or
+completed purple, closed red, and draft, unknown, cancelled, duplicate or
+not planned neutral. A resolved issue keeps its existing label and uses the
+closure reason or workflow type when the tracker already returned it. The
+card gives a wrapping title its own line with detail leading. Checks and
+reviews keep their own colours below it. An open request with failing checks
+keeps its green number and shows the failure in red.
+
 **First-frame open and description prose.** Opening a pull request from any list
 or chip paints its held facts (state, title, number, branches, author, status)
 on the first frame while reading the cached detail and refreshing from GitHub in
@@ -2564,7 +2590,18 @@ browser's own command).
   window stops Quit. If a window is already asking about unsaved edits,
   Quit brings it forward and stops there; the person answers it and quits
   again. A file already saved stays saved. System shutdown, updater
-  restarts and forced exits do not wait for these decisions.
+  restarts and forced exits do not wait for these decisions. On macOS and
+  Linux, SIGTERM, SIGINT and SIGHUP are forced exits: Octant takes them itself
+  once it is ready, because Electron turns them into the same quit as the
+  Dock's Quit, which on macOS with a window open would wait on this check and
+  the session confirmation with nobody to answer. A signal that arrives while a
+  quit is already under way leaves it to its own course, so a quit that is
+  asking the person, about unsaved edits or running work, still waits for the
+  answer. A second signal ends the
+  process at once, as Electron's own handling does. A window whose page stops
+  responding while it asks about unsaved edits is asked about natively
+  instead, as the session confirmation is, because the person's answer has no
+  deadline.
 - The macOS status menu always offers **Fully quit Octant**. Ordinary Quit and
   Fully quit share one guarded shutdown: refresh current host activity, ask for
   confirmation when provider sessions remain open or the desktop cannot confirm
@@ -2597,6 +2634,11 @@ browser's own command).
   small, not modal, no buttons, outside the notice stack, and gone after the
   same 1.5 seconds; the second enters the guarded shutdown above
   unchanged, including its session confirmation. With no window open, the first
-  press quits directly. Choosing Quit with the pointer skips the second-press
-  guard, not the unsaved-edits check. A menu accelerator cannot tell a held key from a tap, so a
-  double press stands in for hold-to-quit.
+  press quits directly. Choosing Quit any other way (the pointer, VoiceOver or
+  another accessibility press, keyboard navigation of the menu) skips the
+  second-press guard, not the unsaved-edits check. Octant tells the ⌘Q key press
+  apart by the Command key on the event that chose Quit, because Electron
+  reports every choice that is not a mouse click as an accelerator; an
+  accessibility press on Quit was held as a first ⌘Q, and the app seemed to
+  ignore it (packaged app, 2026-12-16). A menu accelerator cannot tell a held
+  key from a tap, so a double press stands in for hold-to-quit.

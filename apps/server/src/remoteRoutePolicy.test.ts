@@ -1189,6 +1189,13 @@ describe("remote route policy", () => {
       surface: "authenticated-product",
       maxBodyBytes: 4_096,
     });
+    const withHistory = "/api/extensions/tool-approvals?include=connector-history";
+    expect(inspect(withHistory, "POST")).toMatchObject({
+      kind: "allow",
+      surface: "authenticated-product",
+      maxBodyBytes: 4_096,
+    });
+    expect(inspect(withHistory, "GET")).toMatchObject({ kind: "reject" });
     expect(inspect("/api/extensions/tool-approvals", "GET")).toMatchObject({ kind: "reject" });
     // Remembered approvals, and installing, trusting, and enabling a package,
     // are forwarded for the product dispatch to judge: it admits a device the

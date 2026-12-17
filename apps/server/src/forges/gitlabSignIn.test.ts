@@ -67,7 +67,8 @@ function fakeGlab(credential: string, clientCert = ""): GlabLogin {
       GLAB_CONFIG_DIR: configFolder,
     },
     platform: "darwin",
-    deadlineMs: 400,
+    // The first launch of a fresh script can take over 400 ms on macOS.
+    deadlineMs: 1_000,
   });
 }
 

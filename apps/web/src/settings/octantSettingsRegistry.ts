@@ -21,7 +21,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
     {
       ...octantSettingsNavigation.general,
       keywords:
-        "general enabled modes startup default chat work updates version release threads completed settle settled put away archive snooze profile name email avatar gravatar initials colour color picture identity notifications notify alerts push phone waiting approval failure completion automation routines",
+        "general enabled modes startup default chat work updates version release threads completed settle settled put away archive snooze profile name email avatar gravatar initials colour color picture identity hide account emails usernames privacy screen share recording demo notifications notify alerts push phone waiting approval failure completion automation routines",
       settings: [
         {
           id: settingId("enable-chat"),
@@ -158,6 +158,13 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           keywords: "profile name email avatar gravatar initials colour color picture",
         },
         {
+          id: settingId("hide-account-identities"),
+          label: "Hide account emails and usernames",
+          scope: "app",
+          keywords:
+            "hide account email emails username usernames signed in name identity privacy screen share recording demo stream present",
+        },
+        {
           id: settingId("your-instructions"),
           label: "Your instructions",
           scope: "host",
@@ -248,6 +255,12 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           label: "Density",
           scope: "app",
           keywords: "density compact comfortable rows spacing room tight",
+        },
+        {
+          id: settingId("appearance.depth"),
+          label: "Depth",
+          scope: "app",
+          keywords: "workspace shadows highlights flat subtle raised cards elevation",
         },
         {
           id: settingId("appearance.scheme.style"),

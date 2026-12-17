@@ -218,6 +218,7 @@ describe("octantSettingsRegistry", () => {
       "appearance.scheme.contrast",
       "appearance.custom",
       "appearance.density",
+      "appearance.depth",
       "appearance.scheme.style",
       "appearance.accessibility.increased-contrast",
       "appearance.theme-import-export",
@@ -326,8 +327,9 @@ describe("octantSettingsRegistry", () => {
     ]);
     expect(section("host")?.keywords).toMatch(/lifecycle/);
     expect(section("host")?.keywords).toMatch(/diagnostics/);
-    expect(ids("general")?.slice(-6)).toEqual([
+    expect(ids("general")?.slice(-7)).toEqual([
       "user-profile",
+      "hide-account-identities",
       "your-instructions",
       "orchestration-instructions",
       "desktop-notifications",
@@ -796,6 +798,7 @@ describe("octantSettingsRegistry", () => {
         .map((result) => result.sectionId),
     ).toContain("skills");
     expect(first("sign out github")).toBe("integrations/github-logout");
+    expect(first("hide account emails")).toBe("general/hide-account-identities");
     expect(first("to-do")).toBe("data/todo-list-host");
     expect(first("notif")).toBeDefined();
     expect(first("display name")).toBe("providers/provider-display-name");

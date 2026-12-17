@@ -33,7 +33,7 @@
 }
 
 /* A reference stands in the sentence: no border, fill or ring at rest, the
-   label in the ink at weight 500 on the text's baseline, the glyph at the
+   label at weight 500 on the text's baseline, the glyph at the
    text's size. Approached, it takes the hover wash. */
 .inline-reference {
   display: inline-flex;
@@ -74,6 +74,9 @@
   display: inline-flex;
   flex: none;
   align-self: center;
+}
+
+.inline-reference__glyph:not([data-forge-state]) {
   color: var(--oct-meta);
 }
 
@@ -88,24 +91,6 @@
   scale: 0.75;
 }
 
-/* A state colours the glyph and nothing else: the label stays in the ink. */
-.inline-reference__glyph[data-pr-state="open"] {
-  color: var(--oct-pr-open);
-}
-
-.inline-reference__glyph[data-pr-state="merged"] {
-  color: var(--oct-pr-merged);
-}
-
-.inline-reference__glyph[data-pr-state="closed"] {
-  color: var(--oct-pr-closed);
-}
-
-.inline-reference__glyph[data-pr-state="draft"],
-.inline-reference__glyph[data-pr-state="unknown"] {
-  color: var(--oct-pr-draft);
-}
-
 .inline-reference__label {
   min-width: 0;
   overflow: hidden;
@@ -114,6 +99,5 @@
 }
 
 .inline-reference__meta {
-  color: var(--oct-meta);
   font-size: var(--oct-text-xs);
 }

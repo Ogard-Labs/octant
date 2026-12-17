@@ -1,3 +1,6 @@
+import { Alert } from "react-native";
+import { mobileDraftsReady } from "../inbox/MobileThreadsContext";
+import { acceptContinuationDraft, liveThreadDrafts } from "../inbox/threadDrafts";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Pressable, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -19,11 +22,13 @@ const names = { thread: "Thread", turn: "Message", diff: "Diff" };
 export function PhoneContinuationNotice({
   transport,
   computer,
+  hostKeyFingerprint,
   onOpen,
   onUnavailable,
 }: {
   readonly transport: MobileRemoteTransport;
   readonly computer: string;
+  readonly hostKeyFingerprint: string;
   readonly onOpen: (params: MobileStackParams["thread"]) => void;
   readonly onUnavailable: () => void;
 }) {
@@ -46,14 +51,24 @@ export function PhoneContinuationNotice({
       ? pending.value.offer
       : undefined;
   if (!offer || offer.requestId === answered) return null;
-  const { requestId } = offer;
-  async function answer(kind: "open" | "dismiss") {
+  const { requestId, hasDraft } = offer;
+  async function answer(kind: "open" | "open-with-draft" | "dismiss") {
     if (active.current !== transport || !nativeAppActivity.isActive()) return;
+    const acceptDraft = kind === "open-with-draft" && hasDraft;
+    if (acceptDraft && !mobileDraftsReady()) {
+      Alert.alert("Still restoring drafts", "Try again once your drafts are available.");
+      return;
+    }
     setAnswered(requestId);
     const location = await answerPhoneContinuation(transport, transport.hostId, kind, requestId);
     if (kind === "dismiss" || active.current !== transport || !nativeAppActivity.isActive()) return;
     if (!location) return onUnavailable();
     const { target, title, projectId } = location;
+    if (acceptDraft && location.draftText) {
+      const key = [hostKeyFingerprint, transport.hostId, target.mode, target.threadId].join(":");
+      if (!acceptContinuationDraft(liveThreadDrafts, key, location.draftText))
+        Alert.alert("Your existing draft was kept", "The other draft stays on your computer.");
+    }
     onOpen({
       row: {
         hostId: transport.hostId,
@@ -65,6 +80,7 @@ export function PhoneContinuationNotice({
         freshness: new Date(0).toISOString(),
       },
       focusTurnId: target.turnId,
+      focusMessage: target.message,
       focusDiff: target.diff && { ...target.diff, requestId },
     });
   }
@@ -78,7 +94,9 @@ export function PhoneContinuationNotice({
           paddingVertical: space.sm,
           flexDirection: "row",
           alignItems: "center",
-          gap: space.sm,
+          columnGap: space.sm,
+          rowGap: space.xs,
+          justifyContent: "flex-end",
           flexWrap: "wrap",
         }}
       >
@@ -100,19 +118,41 @@ export function PhoneContinuationNotice({
             {names[offer.destination]} · {formatScreenshotSafeLabel(offer.title)}
           </Text>
         </View>
-        {(["dismiss", "open"] as const).map((kind) => (
-          <Pressable
-            key={kind}
-            accessibilityRole="button"
-            testID={"mobile-phone-continuation-" + kind}
-            onPress={() => void answer(kind)}
-            style={{ minHeight: 44, minWidth: 44, alignItems: "center", justifyContent: "center" }}
-          >
-            <Text style={{ color: kind === "open" ? colors.accent : colors.textSecondary }}>
-              {kind === "open" ? "Open" : "Dismiss"}
-            </Text>
-          </Pressable>
-        ))}
+        <View
+          style={{
+            flexDirection: "row",
+            flexWrap: "wrap",
+            maxWidth: "100%",
+            justifyContent: "flex-end",
+            columnGap: space.md,
+          }}
+        >
+          {(["dismiss", "open", "open-with-draft"] as const).map((kind) =>
+            kind === "open-with-draft" && !hasDraft ? null : (
+              <Pressable
+                key={kind}
+                accessibilityRole="button"
+                testID={"mobile-phone-continuation-" + kind}
+                onPress={() => void answer(kind)}
+                style={{
+                  maxWidth: "100%",
+                  minHeight: 44,
+                  minWidth: 44,
+                  alignItems: "center",
+                  justifyContent: "center",
+                }}
+              >
+                <Text style={{ color: kind === "dismiss" ? colors.textSecondary : colors.accent }}>
+                  {kind === "open-with-draft"
+                    ? "Open with draft"
+                    : kind === "open"
+                      ? "Open"
+                      : "Dismiss"}
+                </Text>
+              </Pressable>
+            ),
+          )}
+        </View>
       </View>
     </SafeAreaView>
   );

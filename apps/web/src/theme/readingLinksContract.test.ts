@@ -88,16 +88,14 @@ describe("links and references in reading text", () => {
     expect(accented).toEqual([]);
   });
 
-  it("draws every reference in a sentence unboxed, with its state on the glyph alone", () => {
+  it("keeps references unboxed and leaves lifecycle colours to the shared palette", () => {
     const reference = rule("ui/inline-reference.css", ".inline-reference");
     expect(reference).toMatch(/border:\s*0;/);
     expect(reference).toMatch(/background:\s*none;/);
     expect(reference).toMatch(/box-shadow:\s*none;/);
     expect(reference).toMatch(/vertical-align:\s*baseline;/);
     expect(rule("ui/inline-reference.css", ".inline-reference__label")).not.toMatch(/color:/);
-    expect(
-      rule("ui/inline-reference.css", '.inline-reference__glyph[data-pr-state="open"]'),
-    ).toMatch(/color:\s*var\(--oct-pr-open\);/);
+    expect(rule("ui/inline-reference.css", ".inline-reference__glyph")).not.toMatch(/color:/);
 
     // The boxed copies each kind once carried are gone, so the kinds cannot drift.
     const copies = RULES.filter((each) =>

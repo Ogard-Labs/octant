@@ -68,8 +68,8 @@
      links blue, each as an ink for a mark, a state word or a count. They were
      the theme's success and danger inks first, and those are tuned to sit
      quietly in a sentence: a state and a +/− count read weak in them beside
-     the same request on the host (maintainer request, 2026-11-16). Mono
-     (below) greys all but closed. */
+     the same request on the host (maintainer request, 2026-11-16).
+     These remain semantic colours under Mono. */
   --oct-pr-open: light-dark(#1a7f37, #3fb950);
   --oct-pr-merged: light-dark(#8250df, #a371f7);
   --oct-pr-closed: light-dark(#cf222e, #f85149);
@@ -935,11 +935,7 @@ html {
   font-size: var(--oct-text-sm);
   color: var(--oct-muted);
 }
-/* Mono keeps the glyphs but not the hues: only a closed request, a failure,
-   keeps its role. */
 :root[data-octant-style="mono"] {
-  --oct-pr-open: var(--oct-fg-2);
-  --oct-pr-merged: var(--oct-fg-2);
   --oct-in-progress: var(--oct-fg-2);
   --oct-link: var(--oct-fg);
 }

@@ -107,6 +107,7 @@ export interface CodeDiffPaneProps {
   readonly createOperationId?: () => CodeOperationId;
   readonly diff: CodeDiffProjection;
   readonly offerOnPhone?: boolean;
+  readonly selectedReviewLine?: CodeReviewLineSelection | undefined;
   /**
    * The thread's posture. Discarding is offered only when the thread may
    * mutate the checkout at all, and only through the same approval the host
@@ -446,15 +447,23 @@ function AvailableDiff(
         : files,
     [files, props.diff.state, props.ignoreWhitespace?.value],
   );
+  const requestedLine =
+    props.requestedCodeReviewFile?.receiptOperationId === undefined
+      ? props.requestedCodeReviewFile?.line
+      : undefined;
+  const staleLine =
+    requestedLine !== undefined && (requestedLine.stateToken !== stateToken || !!props.staleNotice);
   useEffect(() => {
     const requested = props.requestedCodeReviewFile;
     if (requested === undefined) return;
     const file = files.find((item) => item.path === requested.path);
     if (file !== undefined && navigatedRequest.current !== requested) {
+      setJump(undefined);
+      if (requestedLine && !staleLine) setLayout("unified");
       choosePath(file.path);
       navigatedRequest.current = requested;
     }
-  }, [files, props.requestedCodeReviewFile]);
+  }, [files, props.requestedCodeReviewFile, requestedLine, staleLine]);
 
   const selectionMissing =
     props.diff.state === "turn" &&
@@ -476,6 +485,21 @@ function AvailableDiff(
   });
   const offer = useContext(PhoneContinuationContext);
   function fileControls(file: ParsedDiffFile) {
+    const selected = props.selectedReviewLine;
+    const line =
+      stateToken &&
+      selected &&
+      selected.path === file.path &&
+      selected.reviewOperationId === operationId &&
+      file.hunks.some((hunk) =>
+        hunk.lines.some((row) =>
+          selected.side === "original"
+            ? row.kind === "removed" && row.oldNumber === selected.line
+            : row.kind === "added" && row.newNumber === selected.line,
+        ),
+      )
+        ? { side: selected.side, number: selected.line, stateToken }
+        : undefined;
     return (
       <>
         {props.offerOnPhone &&
@@ -485,12 +509,20 @@ function AvailableDiff(
           !file.nonUtf8Path &&
           offer && (
             <OctantIconButton
-              label={"Continue on phone — " + file.path}
+              label={
+                "Continue on phone — " +
+                file.path +
+                (line ? " · " + line.side + " line " + line.number : "")
+              }
               onClick={() =>
                 offer({
                   mode: "code",
                   threadId: String(props.diff.threadId),
-                  diff: { checkoutId: String(props.diff.checkoutId), path: file.path },
+                  diff: {
+                    checkoutId: String(props.diff.checkoutId),
+                    path: file.path,
+                    ...(line ? { line } : {}),
+                  },
                 })
               }
             >
@@ -777,6 +809,11 @@ function AvailableDiff(
             : "The receipt’s file is not in this current comparison. Its original per-turn diff was not retained here; no line has been moved to match."}
         </OctantAlert>
       ) : null}
+      {staleLine && (
+        <OctantAlert layout="row" tone="warning">
+          The checkout changed. The selected line is no longer available.
+        </OctantAlert>
+      )}
       {content.kind === "ready" && files.length === 0 ? (
         <p role="status">This checkout has no textual changes.</p>
       ) : null}
@@ -879,7 +916,7 @@ function AvailableDiff(
                 : {})}
               {...(jump !== undefined
                 ? { requestedFile: jump }
-                : props.requestedCodeReviewFile === undefined
+                : props.requestedCodeReviewFile === undefined || staleLine
                   ? {}
                   : { requestedFile: props.requestedCodeReviewFile })}
               {...(props.onSelectReviewLine === undefined

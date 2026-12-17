@@ -1,5 +1,4 @@
 import { Fragment, type ReactNode } from "react";
-import type { TrackerReferenceResolution } from "@octant/contracts";
 import { recognizeTrackerReferences, type TrackerReferenceSpan } from "@octant/domain";
 import {
   renderTextWithPullRequestReferences,
@@ -7,11 +6,11 @@ import {
   usePullRequestThreadScope,
 } from "../code/PullRequestReferenceCatalog";
 import { pullRequestStateMark } from "../code/pullRequestState";
-import { TrackerMentionIcon } from "../trackerMentions/trackerMentionPresentation";
+import { Ticket } from "../ui/icons";
 import { OctantTooltip } from "../ui/base/OctantTooltip";
 import { INLINE_REFERENCE_CLASS, InlineReferenceFace } from "../ui/InlineReference";
 import { useTrackerReferenceResolutions } from "./TrackerReferenceContext";
-import { trackerReferenceIdentity } from "./trackerReferenceResolve";
+import { trackerReferenceIdentity, type TrackerReferenceDisplay } from "./trackerReferenceResolve";
 
 export interface TrackerReferenceTextProps {
   readonly text: string;
@@ -45,7 +44,7 @@ export function TrackerReferenceText(props: TrackerReferenceTextProps) {
 export function renderWithTrackerReferences(
   text: string,
   spans: ReadonlyArray<TrackerReferenceSpan>,
-  byIdentity: ReadonlyMap<string, TrackerReferenceResolution>,
+  byIdentity: ReadonlyMap<string, TrackerReferenceDisplay>,
   renderPlainText?: (slice: string) => ReactNode,
 ): ReactNode {
   const plain = (slice: string): ReactNode =>
@@ -77,18 +76,24 @@ export function renderWithTrackerReferences(
  * not invent a different identity than the journal text.
  */
 export function TrackerReferenceChip(props: {
-  readonly resolution: Extract<TrackerReferenceResolution, { readonly status: "resolved" }>;
+  readonly resolution: Extract<TrackerReferenceDisplay, { readonly status: "resolved" }>;
 }) {
   const { resolution } = props;
-  const stateLabel = chipStateLabel(resolution);
+  const { Icon, label: stateLabel } =
+    resolution.kind === "pull-request"
+      ? pullRequestStateMark(resolution.state)
+      : { Icon: Ticket, label: resolution.state === "closed" ? "Closed" : "Open" };
+  const forgeState = resolution.issueState ?? resolution.state;
   const label = (
     <span className="tracker-reference-chip__tooltip">
       <span className="tracker-reference-chip__title">{resolution.title}</span>
-      <span className="tracker-reference-chip__state">{stateLabel}</span>
+      <span className="tracker-reference-chip__state" data-forge-state={forgeState}>
+        {stateLabel}
+      </span>
     </span>
   );
   return (
-    <OctantTooltip label={label} side="top">
+    <OctantTooltip label={label} side="top" surface="card">
       <a
         aria-label={`${resolution.reference.raw}: ${resolution.title} (${stateLabel})`}
         className={INLINE_REFERENCE_CLASS}
@@ -97,47 +102,20 @@ export function TrackerReferenceChip(props: {
         target="_blank"
       >
         <InlineReferenceFace
-          glyph={chipGlyph(resolution)}
+          glyph={<Icon aria-hidden="true" size={16} />}
           label={resolution.reference.raw}
           meta={stateLabel}
-          {...(resolution.kind === "pull-request" ? { pullRequestState: resolution.state } : {})}
+          forgeState={forgeState}
         />
       </a>
     </OctantTooltip>
   );
 }
 
-/** A pull request's state glyph; an issue's tracker glyph, its state in the word beside it. */
-function chipGlyph(
-  resolution: Extract<TrackerReferenceResolution, { readonly status: "resolved" }>,
-): ReactNode {
-  if (resolution.kind === "pull-request") {
-    const { Icon } = pullRequestStateMark(resolution.state);
-    return <Icon size={16} />;
-  }
-  return (
-    <TrackerMentionIcon
-      kind={resolution.reference.patternKind === "tracker-key" ? "linear-issue" : "github-issue"}
-    />
-  );
-}
-
-function chipStateLabel(
-  resolution: Extract<TrackerReferenceResolution, { readonly status: "resolved" }>,
-): string {
-  if (resolution.kind === "pull-request") {
-    if (resolution.state === "draft") return "Draft";
-    if (resolution.state === "merged") return "Merged";
-    if (resolution.state === "closed") return "Closed";
-    return "Open";
-  }
-  return resolution.state === "closed" ? "Closed" : "Open";
-}
-
 /** Split used by ChatRichText plain tokens. */
 export function splitPlainTextWithTrackerReferences(
   text: string,
-  byIdentity: ReadonlyMap<string, TrackerReferenceResolution>,
+  byIdentity: ReadonlyMap<string, TrackerReferenceDisplay>,
   renderPlainText?: (slice: string) => ReactNode,
 ): ReactNode {
   if (text.length === 0) return text;

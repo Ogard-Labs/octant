@@ -9,8 +9,10 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { ChatRichText } from "../chat/ChatRichText";
 import { PullRequestActionsContext, type PullRequestActions } from "./PullRequestActionsMenu";
+import { PullRequestChip } from "./PullRequestChip";
 import {
   PullRequestCatalogContext,
+  PullRequestReferenceChip,
   PullRequestThreadScopeContext,
   type PullRequestCatalog,
 } from "./PullRequestReferenceCatalog";
@@ -104,6 +106,8 @@ describe("pull request references in thread text", () => {
     expect(preview).toHaveTextContent("Open");
     expect(preview).toHaveTextContent("Checks passing");
     expect(preview).toHaveTextContent("Approved");
+    expect(preview.querySelector('[data-checks="passing"]')).toHaveTextContent("Checks passing");
+    expect(preview.querySelector('[data-review="approved"]')).toHaveTextContent("Approved");
 
     // Click opens in side panel.
     await user.click(chips[0] as HTMLElement);
@@ -131,6 +135,36 @@ describe("pull request references in thread text", () => {
       "Copy link",
       "Unlink from thread",
     ]);
+  });
+
+  it("keeps an open request's state separate from its failing checks on chips and previews", async () => {
+    const user = userEvent.setup();
+    render(
+      <>
+        <PullRequestChip number={3101} state="open" checks="failing" showState />
+        <PullRequestReferenceChip
+          fact={{
+            identity: identity3101,
+            state: "open",
+            checks: "failing",
+            review: "changes-requested",
+          }}
+          label="#3101"
+        />
+      </>,
+    );
+    const chip = screen.getByTitle("Pull request #3101 · Open");
+    expect(chip).toHaveAttribute("data-forge-state", "open");
+    expect(chip).toHaveAttribute("data-checks", "failing");
+    const reference = screen.getByRole("button", { name: /Pull request #3101/ });
+    await user.hover(reference);
+    const preview = await screen.findByRole("group", { name: "Pull request #3101" });
+    expect(preview.querySelector(".pr-state-pill")).toHaveAttribute("data-forge-state", "open");
+    expect(preview.querySelector(".pr-preview-card__head [data-forge-state]")).toHaveTextContent(
+      "#3101",
+    );
+    expect(preview.querySelector('[data-checks="failing"]')).toHaveTextContent("Checks failing");
+    expect(preview).toHaveTextContent("Checks failing · Changes requested");
   });
 
   it("omits Unlink from thread on a mentioned pull request that is not linked to the thread in view", async () => {

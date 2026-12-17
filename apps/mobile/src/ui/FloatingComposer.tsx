@@ -23,6 +23,8 @@ import { classifyComposerKeyPress } from "./composerKeyInput";
 import { LiquidGlassGroup } from "./LiquidGlassSurface";
 import { ComposerSurface } from "./ComposerSurface";
 import { ComposerVoiceButton } from "./ComposerVoiceButton";
+import { ComposerInsertSheet } from "./ComposerInsertSheet";
+import { insertAtSelection, type ComposerInserts, type DraftSelection } from "./composerInserts";
 import { MOBILE_COPY } from "../copy";
 import { FileMentionSuggestions } from "./FileMentionSuggestions";
 import { TrackerMentionSuggestions, type TrackerMentionScope } from "./TrackerMentionSuggestions";
@@ -52,6 +54,8 @@ export interface FloatingComposerProps {
   readonly onSubmit?: () => void;
   readonly onFocusChange?: (focused: boolean) => void;
   readonly onKeyboardChange?: (open: boolean) => void;
+  readonly inserts?: ComposerInserts | undefined;
+  readonly onInsertsChange?: (open: boolean) => void;
   /** When set with busy, show Stop instead of Send (interrupt in-flight turn). */
   readonly onStop?: () => void;
   readonly modelLabel?: string;
@@ -236,7 +240,18 @@ export function FloatingComposer(props: FloatingComposerProps) {
   useEffect(() => {
     if (props.focusRequest !== undefined && props.focusRequest > 0) inputRef.current?.focus();
   }, [props.focusRequest]);
-  const [selectionEnd, setSelectionEnd] = useState<number | undefined>();
+  const [selection, setSelection] = useState<DraftSelection>();
+  const [placed, setPlaced] = useState<{
+    readonly value: string;
+    readonly selection: DraftSelection;
+  }>();
+  const resumeTyping = useRef(false);
+  const [picker, setPicker] = useState<{
+    readonly scope: string;
+    readonly transport: MobileRemoteTransport;
+    readonly draft: string;
+    readonly selection: DraftSelection | undefined;
+  }>();
   // One line while the message fits one, beside its controls. Once it wraps
   // the controls move under it, and they stay there until the draft is empty:
   // moved back as soon as the wider line held the words again, the message
@@ -256,7 +271,31 @@ export function FloatingComposer(props: FloatingComposerProps) {
   const multiline = props.value !== undefined;
   const queues = props.busy === true && props.queues === true;
   const editable = props.editable !== false && (props.busy !== true || queues);
+  const inserts =
+    editable && multiline && props.onChangeText && !props.sending ? props.inserts : undefined;
+  const insertScope = JSON.stringify([
+    inserts?.demo,
+    inserts?.pairingKey,
+    inserts?.thread?.id,
+    props.fileMentionScope,
+    props.typedScope,
+  ]);
+  const picking =
+    picker !== undefined &&
+    picker.scope === insertScope &&
+    picker.transport === inserts?.transport &&
+    picker.draft === drafted;
+  useEffect(() => {
+    if (!picking) setPicker(undefined);
+  }, [picking]);
+  const { onInsertsChange } = props;
+  useEffect(() => {
+    if (!picking) return;
+    onInsertsChange?.(true);
+    return () => onInsertsChange?.(false);
+  }, [picking, onInsertsChange]);
   const canSend =
+    !picking &&
     props.sending !== true &&
     editable &&
     (props.value ?? "").trim().length > 0 &&
@@ -267,9 +306,13 @@ export function FloatingComposer(props: FloatingComposerProps) {
   const showSend = props.onSubmit !== undefined && (!showStop || (queues && canSend));
   // Measure the pane, not the whole tablet. Keep space for a useful line
   // before the access label or an extra Queue button can squeeze it out.
-  const buttonCount = [props.onPressAttach !== undefined, showVoice, showStop, showSend].filter(
-    Boolean,
-  ).length;
+  const buttonCount = [
+    props.onPressAttach !== undefined,
+    inserts,
+    showVoice,
+    showStop,
+    showSend,
+  ].filter(Boolean).length;
   const thread = props.threadModel;
   const chipWidth = props.modelLabel === undefined ? 0 : marked ? 48 : thread ? 106 : 112;
   const threadMark = thread?.driverKind !== undefined && hasProviderMark(thread.driverKind);
@@ -351,17 +394,39 @@ export function FloatingComposer(props: FloatingComposerProps) {
     }
   };
 
-  const attachButton =
-    props.onPressAttach !== undefined ? (
-      <IconButton
-        accessibilityLabel="Add attachment"
-        name="add"
-        onPress={props.onPressAttach}
-        size={34}
-        testID="mobile-composer-attach"
-        variant="ghost"
-      />
-    ) : null;
+  const addButtons = (
+    <>
+      {props.onPressAttach !== undefined ? (
+        <IconButton
+          accessibilityLabel="Add attachment"
+          name="add"
+          onPress={props.onPressAttach}
+          size={34}
+          testID="mobile-composer-attach"
+          variant="ghost"
+        />
+      ) : null}
+      {inserts && (
+        <IconButton
+          accessibilityLabel="Insert prompt, snippet or reference"
+          name="bookmark-outline"
+          onPress={() => {
+            resumeTyping.current = focused;
+            setPicker({
+              scope: insertScope,
+              transport: inserts.transport,
+              draft: drafted,
+              selection,
+            });
+            inputRef.current?.blur();
+          }}
+          size={34}
+          variant="ghost"
+          testID="mobile-composer-insert"
+        />
+      )}
+    </>
+  );
   const [explainingModel, setExplainingModel] = useState(false);
   const reason = props.onPressThreadModel ? undefined : props.modelUnavailable;
   useEffect(() => {
@@ -542,10 +607,10 @@ export function FloatingComposer(props: FloatingComposerProps) {
               noteTypedComposerText(props.typedScope, nextDraft);
               props.onChooseFileMention?.(chosenPath);
               props.onChangeText?.(nextDraft);
-              setSelectionEnd(undefined);
+              setSelection(undefined);
             }}
             scope={props.fileMentionScope}
-            selectionEnd={selectionEnd}
+            selectionEnd={selection?.end}
             transport={props.fileMentionTransport}
           />
           <TrackerMentionSuggestions
@@ -554,10 +619,10 @@ export function FloatingComposer(props: FloatingComposerProps) {
             onChoose={(nextDraft) => {
               noteTypedComposerText(props.typedScope, nextDraft);
               props.onChangeText?.(nextDraft);
-              setSelectionEnd(undefined);
+              setSelection(undefined);
             }}
             scope={props.trackerMentionScope}
-            selectionEnd={selectionEnd}
+            selectionEnd={selection?.end}
             transport={props.fileMentionTransport}
           />
         </>
@@ -570,7 +635,7 @@ export function FloatingComposer(props: FloatingComposerProps) {
           style={styles.line}
           testID={tall ? "mobile-composer-tall" : undefined}
         >
-          {tall ? null : attachButton}
+          {tall ? null : addButtons}
           {multiline ? (
             <NativeKeyboardScope
               key="message"
@@ -604,6 +669,7 @@ export function FloatingComposer(props: FloatingComposerProps) {
                 editable={editable}
                 multiline
                 onChangeText={(value) => {
+                  setPlaced(undefined);
                   if (suggestion && value === " ") {
                     acceptSuggestion();
                     return;
@@ -624,7 +690,12 @@ export function FloatingComposer(props: FloatingComposerProps) {
                   if (drafted !== "" && event.nativeEvent.contentSize.height > lineBox * 1.5)
                     setWrapped(true);
                 }}
-                onSelectionChange={(event) => setSelectionEnd(event.nativeEvent.selection.end)}
+                onSelectionChange={(event) => {
+                  if (picking) return;
+                  setSelection(event.nativeEvent.selection);
+                  setPlaced(undefined);
+                }}
+                {...(placed && placed.value === drafted ? { selection: placed.selection } : {})}
                 placeholder={suggestion ? "" : props.placeholder}
                 placeholderTextColor={colors.textTertiary}
                 {...(Platform.OS === "android"
@@ -706,7 +777,7 @@ export function FloatingComposer(props: FloatingComposerProps) {
         ) : null}
         {tall ? (
           <View style={styles.controls}>
-            {attachButton}
+            {addButtons}
             {identity}
             {modelChip}
             <View style={styles.spring} />
@@ -727,6 +798,35 @@ export function FloatingComposer(props: FloatingComposerProps) {
       {props.footerHint !== undefined ? (
         <Text style={styles.footerHint}>{props.footerHint}</Text>
       ) : null}
+      {inserts && (
+        <ComposerInsertSheet
+          key={insertScope}
+          visible={picking}
+          source={inserts}
+          fileScope={props.fileMentionScope}
+          onClose={() => {
+            if (picking && picker.selection)
+              setPlaced({ value: drafted, selection: picker.selection });
+            setPicker(undefined);
+          }}
+          onGone={() => {
+            if (resumeTyping.current) inputRef.current?.focus();
+            resumeTyping.current = false;
+          }}
+          onChoose={(text, path) => {
+            if (!picking) return;
+            const next = insertAtSelection(drafted, picker.selection, text, path !== undefined);
+            setPicker(undefined);
+            const caret = { start: next.caret, end: next.caret };
+            resumeTyping.current = true;
+            setPlaced({ value: next.value, selection: caret });
+            setSelection(caret);
+            composerTextReplaced(props.typedScope, next.value);
+            if (path) props.onChooseFileMention?.(path);
+            props.onChangeText?.(next.value);
+          }}
+        />
+      )}
     </LiquidGlassGroup>
   );
 }

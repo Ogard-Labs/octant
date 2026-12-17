@@ -36,6 +36,7 @@ export function threadRowStack(
 export interface ThreadRowIssueKey {
   readonly reference: string;
   readonly name: string;
+  readonly state?: string;
 }
 
 /** What a row says of a thread's issues: the one it belongs to, and how many others it wrote to. */
@@ -146,6 +147,7 @@ export function threadRowIssues(input: {
       key: {
         reference,
         name: described === undefined ? unwrittenLinkName(soleLink) : touchedIssueName(described),
+        ...(described?.state === undefined ? {} : { state: described.state }),
       },
       count: touched.length - (described === undefined ? 0 : 1) + hidden,
     };
@@ -154,7 +156,11 @@ export function threadRowIssues(input: {
     linked.length === 0 && hidden === 0 && touched.length === 1 ? touched[0] : undefined;
   if (soleTouched !== undefined) {
     return {
-      key: { reference: touchedIssueReference(soleTouched), name: touchedIssueName(soleTouched) },
+      key: {
+        reference: touchedIssueReference(soleTouched),
+        name: touchedIssueName(soleTouched),
+        ...(soleTouched.state === undefined ? {} : { state: soleTouched.state }),
+      },
       count: 0,
     };
   }

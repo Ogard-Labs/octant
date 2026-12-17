@@ -1,3 +1,9 @@
+import type {
+  ContinuationMessage,
+  ContinuationLine,
+  DesktopContinuation,
+  WorkspaceCommand,
+} from "@octant/contracts/continue-on-desktop";
 import type { AccessActivityPort } from "@octant/client-runtime/access-activity-client";
 import type { OctantMode } from "@octant/contracts/modes";
 import { createContext, lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from "react";
@@ -8,8 +14,15 @@ export interface PhoneLocation {
   readonly mode: OctantMode;
   readonly threadId: string;
   readonly turnId?: string;
-  readonly diff?: { readonly checkoutId: string; readonly path: string };
+  readonly message?: ContinuationMessage;
+  readonly diff?: {
+    readonly checkoutId: string;
+    readonly path: string;
+    readonly line?: ContinuationLine;
+  };
 }
+
+export const ContinuedMessageContext = createContext<ContinuationMessage | undefined>(undefined);
 
 export const PhoneContinuationContext = createContext<
   ((location: PhoneLocation) => void) | undefined
@@ -18,6 +31,9 @@ export const PhoneContinuationContext = createContext<
 export function PhoneContinuationProvider(props: {
   readonly port: AccessActivityPort | undefined;
   readonly children: ReactNode;
+  readonly message?: ContinuationMessage | undefined;
+  readonly active?: Pick<WorkspaceCommand, "mode" | "threadId" | "view"> | undefined;
+  readonly onResume?: ((location: DesktopContinuation) => void) | undefined;
 }) {
   const port = useMemo(
     () =>
@@ -35,14 +51,43 @@ export function PhoneContinuationProvider(props: {
     [port],
   );
   useEffect(() => setRequest(undefined), [port]);
+  const { mode, threadId, view } = props.active ?? {};
+  useEffect(() => {
+    if (!port || !mode || !threadId || !view) return;
+    let active = true;
+    void import("@octant/client-runtime/continue-on-desktop").then(
+      ({ createDesktopContinuationClient }) => {
+        if (active)
+          void createDesktopContinuationClient(port).workspace({
+            kind: "workspace",
+            action: "visit",
+            mode,
+            threadId,
+            view,
+          });
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [port, mode, threadId, view]);
   return (
     <PhoneContinuationContext value={choose}>
-      {props.children}
+      <ContinuedMessageContext value={props.message}>{props.children}</ContinuedMessageContext>
       {request && request.port === port && (
         <Suspense fallback={null}>
           <ChoosePhone
             location={request.location}
             port={request.port}
+            onResume={props.onResume}
+            view={
+              request.location.diff
+                ? "review"
+                : props.active?.threadId === request.location.threadId &&
+                    props.active.mode === request.location.mode
+                  ? props.active.view
+                  : "conversation"
+            }
             onClose={() => setRequest(undefined)}
           />
         </Suspense>

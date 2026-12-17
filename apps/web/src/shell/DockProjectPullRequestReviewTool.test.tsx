@@ -591,55 +591,63 @@ describe("DockProjectPullRequestReviewTool", () => {
     });
   });
 
-  it("shows a pull request's title and state on the first frame when the list already holds it", async () => {
-    const catalog: PullRequestCatalog = {
-      connectedRepositories: new Map([["octant/octant", projectId]]),
-      entriesByKey: new Map([
-        [
-          "octant/octant#12",
-          {
-            identity: query,
-            title: "List active pull requests",
-            state: "open",
-            checks: "passing",
-            review: "approved",
-            updatedAt: "2026-08-22T08:00:00.000Z",
-          },
-        ],
-      ]),
-      entriesByProjectNumber: new Map(),
-    };
-    const emptyLoad = vi.fn(async () =>
-      decodeCodeProjectPullRequestDetailView({
-        version: 1,
-        query,
-        detail: { state: "empty" },
-        freshness: { status: "empty" },
-        linkedThreads: [],
-        generatedAt: "2026-08-22T08:00:00.000Z",
-      }),
-    );
-    const pendingRefresh = vi.fn(() => new Promise<ReturnType<typeof detailView>>(() => undefined));
+  it.each(["open", "unknown"] as const)(
+    "shows a held %s pull request without inventing its state while loading",
+    async (state) => {
+      const catalog: PullRequestCatalog = {
+        connectedRepositories: new Map([["octant/octant", projectId]]),
+        entriesByKey: new Map([
+          [
+            "octant/octant#12",
+            {
+              identity: query,
+              title: "List active pull requests",
+              state,
+              checks: "passing",
+              review: "approved",
+              updatedAt: "2026-08-22T08:00:00.000Z",
+            },
+          ],
+        ]),
+        entriesByProjectNumber: new Map(),
+      };
+      const emptyLoad = vi.fn(async () =>
+        decodeCodeProjectPullRequestDetailView({
+          version: 1,
+          query,
+          detail: { state: "empty" },
+          freshness: { status: "empty" },
+          linkedThreads: [],
+          generatedAt: "2026-08-22T08:00:00.000Z",
+        }),
+      );
+      const pendingRefresh = vi.fn(
+        () => new Promise<ReturnType<typeof detailView>>(() => undefined),
+      );
 
-    render(
-      <PullRequestCatalogContext value={catalog}>
-        <DockProjectPullRequestReviewTool
-          layout="side-panel"
-          load={emptyLoad}
-          query={query}
-          repositoryHost="github.com"
-          refresh={pendingRefresh}
-        />
-      </PullRequestCatalogContext>,
-    );
+      render(
+        <PullRequestCatalogContext value={catalog}>
+          <DockProjectPullRequestReviewTool
+            layout="side-panel"
+            load={emptyLoad}
+            query={query}
+            repositoryHost="github.com"
+            refresh={pendingRefresh}
+          />
+        </PullRequestCatalogContext>,
+      );
 
-    // First frame already shows title and state from held catalog, never "Loading pull request".
-    expect(screen.getByRole("heading", { name: "List active pull requests" })).toBeVisible();
-    expect(screen.getByText("Open")).toBeVisible();
-    expect(screen.queryByText("Loading pull request")).toBeNull();
-    expect(emptyLoad).toHaveBeenCalledWith(query);
-    expect(pendingRefresh).toHaveBeenCalledWith(query);
-  });
+      if (state === "open") {
+        expect(screen.getByRole("heading", { name: "List active pull requests" })).toBeVisible();
+        expect(screen.getByText("Open")).toBeVisible();
+        expect(screen.queryByText("Loading pull request")).toBeNull();
+      } else {
+        expect(screen.queryByText("Open")).toBeNull();
+      }
+      expect(emptyLoad).toHaveBeenCalledWith(query);
+      expect(pendingRefresh).toHaveBeenCalledWith(query);
+    },
+  );
 
   it("shows the unavailable state instead of empty provisional fields when initial refresh fails", async () => {
     const catalog: PullRequestCatalog = {

@@ -4,7 +4,6 @@ import type {
   ThreadBoardPullRequestIdentity,
   ThreadBoardPullRequestState,
 } from "@octant/contracts";
-import { GitPullRequest } from "../ui/icons";
 import { pullRequestStateMark } from "./pullRequestState";
 import { OctantButton } from "../ui/base/OctantButton";
 import { PullRequestContextMenu, usePullRequestActions } from "./PullRequestActionsMenu";
@@ -48,16 +47,17 @@ function checksNote(
 
 export function PullRequestChip(props: PullRequestChipProps) {
   const pullRequestActions = usePullRequestActions();
-  const { label } = pullRequestStateMark(props.state);
+  const { Icon, label } = pullRequestStateMark(props.state);
   const note = props.showState === true ? checksNote(props.state, props.checks) : undefined;
   const chip = (
     <span
       className={`pull-request-chip${props.className === undefined ? "" : ` ${props.className}`}`}
       data-checks={props.state === "open" ? props.checks : undefined}
+      data-forge-state={props.state}
       data-pr-state={props.state}
       title={`Pull request #${props.number} · ${label}`}
     >
-      <GitPullRequest aria-hidden="true" size={16} />#{props.number}
+      <Icon aria-hidden="true" size={16} />#{props.number}
       {props.showState === true ? ` ${label}` : null}
       {note === undefined ? null : <span className="pull-request-chip__checks">{note}</span>}
     </span>

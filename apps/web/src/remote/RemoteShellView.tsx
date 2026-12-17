@@ -1,7 +1,7 @@
 import "../styles/remote-shell.css";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { ConnectionDiagnosisNote } from "../host/ConnectionDiagnosisNote";
-import { ContinuityScreenContext } from "../continuity/ContinueElsewhere";
+import { ContinuityScreenContext } from "../continuity/continuityScreen";
 import { readContinuationLink } from "../continuity/continuationLink";
 import type { OctantMode } from "@octant/contracts/modes";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";

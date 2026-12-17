@@ -3,9 +3,9 @@
 
 .pr-preview-card {
   display: grid;
-  gap: var(--oct-space-1);
-  max-width: 300px;
-  padding: var(--oct-space-2) var(--oct-space-3);
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--oct-space-2);
+  overflow-wrap: anywhere;
 }
 
 .pr-preview-card__head {
@@ -16,20 +16,44 @@
 }
 
 .pr-preview-card__repo {
+  display: flex;
+  gap: var(--oct-space-1);
   min-width: 0;
+  white-space: nowrap;
+}
+
+.pr-preview-card__repo > :first-child {
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
+}
+
+.pr-preview-card__repo > :last-child {
+  flex: none;
+  font-weight: var(--oct-weight-medium);
 }
 
 .pr-preview-card__title {
   margin: 0;
   color: var(--oct-fg);
-  font-size: var(--oct-text-detail);
+  font-size: var(--oct-text-sm);
   font-weight: var(--oct-weight-medium);
-  line-height: var(--oct-leading-tight);
+  line-height: var(--oct-leading-detail);
 }
 
 .pr-preview-card__meta {
   margin: 0;
+}
+
+.pr-preview-card__meta [data-checks="passing"],
+.pr-preview-card__meta [data-review="approved"] {
+  color: var(--oct-pr-open);
+}
+
+.pr-preview-card__meta [data-checks="failing"],
+.pr-preview-card__meta [data-review="changes-requested"] {
+  color: var(--oct-pr-closed);
+}
+
+.pr-preview-card__meta [data-checks="pending"] {
+  color: var(--oct-in-progress);
 }
