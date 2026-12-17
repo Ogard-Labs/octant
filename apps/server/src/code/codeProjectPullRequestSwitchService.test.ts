@@ -683,6 +683,7 @@ describe("Babysit from a Code thread", () => {
     expect(f.threads.startTurn).toHaveBeenCalledExactlyOnceWith(
       threadId,
       expect.stringContaining("Review the cache key."),
+      expect.any(Function),
     );
     expect(f.threads.notifyPerson).not.toHaveBeenCalled();
     const restored = f.restart();
