@@ -422,7 +422,7 @@ function pagedPipeline(
         { headers: { "x-next-page": page < pages ? String(page + 1) : "" } },
       );
     },
-    [`GET /api/v4/projects/${encoded}/pipelines/501/bridges`]: (request) => {
+    [`GET /api/v4/projects/${encoded}/pipelines/501/trigger_jobs`]: (request) => {
       logged(request);
       return bridgesFail
         ? new Response(null, { status: 500 })
@@ -768,7 +768,7 @@ describe("GitLab adapter, one merge request", () => {
     expect(restCalls).toEqual([
       `/api/v4/projects/${encoded}/pipelines/501/jobs?per_page=100&page=1`,
       `/api/v4/projects/${encoded}/pipelines/501/jobs?per_page=100&page=2`,
-      `/api/v4/projects/${encoded}/pipelines/501/bridges?per_page=100&page=1`,
+      `/api/v4/projects/${encoded}/pipelines/501/trigger_jobs?per_page=100&page=1`,
     ]);
   });
 

@@ -498,10 +498,11 @@ hold for every action in it:
     jobs included, and the read port admits no cursor, so a pipeline with more
     is read again through REST, 100 a page, for at most six pages in all:
     `pipelines/<id>/jobs` (latest attempts only, as GraphQL's
-    `retried: false`), then `pipelines/<id>/bridges`, because the jobs list
-    leaves trigger jobs out and a failed downstream trigger would otherwise
-    vanish. The trigger-jobs list keeps retried attempts, so each name counts
-    once, as its highest-id attempt. The REST read runs only when GraphQL's
+    `retried: false`), then `pipelines/<id>/trigger_jobs` (GitLab 19.2
+    renamed it from `bridges`), because the jobs list leaves trigger jobs out
+    and a failed downstream trigger would otherwise vanish. The trigger-jobs
+    list takes no `include_retried` and GitLab does not say it drops retried
+    attempts, so each name counts once, as its highest-id attempt. The REST read runs only when GraphQL's
     head pipeline is the merge request's own `head_pipeline` (the same id);
     after a push between the two reads it would name an older pipeline. A
     different pipeline, a failed or malformed page, pages left past the cap,
@@ -521,7 +522,7 @@ hold for every action in it:
     resolved as GitLab whose path equals the request's, and every call names
     the resolved address and path, never the caller's spelling.
   - **Request cost.** A list costs one read plus one per 20 rows plus at most
-    five check reads; a detail costs about five to ten, and up to five more for
+    five check reads; a detail costs about five to ten, and up to six more for
     a pipeline of over 100 jobs. GitLab answers rate limits per Project.
     Plain-`http` instances read only where `glab`'s login names `http`; a link
     on plain `http` is never opened (the detail answers unavailable).

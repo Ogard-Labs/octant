@@ -844,7 +844,7 @@ describe("forge router, merge request reads", () => {
           { headers: { "x-next-page": page === 1 ? "2" : "" } },
         );
       }
-      if (url.pathname === "/api/v4/projects/group%2Fapp/pipelines/501/bridges") {
+      if (url.pathname === "/api/v4/projects/group%2Fapp/pipelines/501/trigger_jobs") {
         return Response.json(
           [{ id: 7001, name: "deploy-downstream", status: "failed", allow_failure: false }],
           { headers: { "x-next-page": "" } },

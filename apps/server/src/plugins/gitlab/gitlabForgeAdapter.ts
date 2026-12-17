@@ -534,9 +534,9 @@ function restJobCheck(
 
 /**
  * The trigger jobs GitLab lists, one per name: the attempt with the highest
- * id. The trigger-jobs listing takes no `include_retried` and does not drop
- * retried attempts, while GraphQL's `jobs(retried: false)` counts a retried
- * trigger once, as its latest attempt.
+ * id. The trigger-jobs listing takes no `include_retried`, and GitLab does not
+ * say it drops retried attempts, while GraphQL's `jobs(retried: false)` counts
+ * a retried trigger once, as its latest attempt.
  */
 function latestAttempts(
   bridges: ReadonlyArray<Readonly<Record<string, unknown>>>,
@@ -555,7 +555,7 @@ function latestAttempts(
  * Every latest job of a pipeline with more than one GraphQL page of them,
  * read through REST. The host admits no cursor variable in a GraphQL read.
  * GraphQL's `jobs` holds trigger jobs too, but REST lists them apart: `jobs`
- * leaves them out, so `bridges` is read as well, or a failed downstream
+ * leaves them out, so `trigger_jobs` is read as well, or a failed downstream
  * trigger would drop out and the checks could read green. REST `jobs` lists
  * only each job's latest attempt unless `include_retried` is set, as
  * `jobs(retried: false)` does. A failed page, pages left after
@@ -572,7 +572,7 @@ async function readPipelineJobs(
   const pipeline = `${projectPath(request)}/pipelines/${pipelineId}`;
   let pagesLeft = MAX_JOB_PAGES;
   const listing = async (
-    kind: "jobs" | "bridges",
+    kind: "jobs" | "trigger_jobs",
   ): Promise<ReadonlyArray<Readonly<Record<string, unknown>>> | undefined> => {
     const listed: Array<Readonly<Record<string, unknown>>> = [];
     for (let page = 1; pagesLeft > 0; page += 1) {
@@ -590,9 +590,9 @@ async function readPipelineJobs(
   };
   const jobs = await listing("jobs");
   if (jobs === undefined) return undefined;
-  const bridges = await listing("bridges");
-  if (bridges === undefined) return undefined;
-  const checks = [...jobs, ...latestAttempts(bridges)].flatMap(
+  const triggerJobs = await listing("trigger_jobs");
+  if (triggerJobs === undefined) return undefined;
+  const checks = [...jobs, ...latestAttempts(triggerJobs)].flatMap(
     (job) => restJobCheck(job, webUrl) ?? [],
   );
   return checks.length > MAX_CODE_PULL_REQUEST_REVIEW_ITEMS ? undefined : checks;
