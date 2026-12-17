@@ -146,7 +146,8 @@ export function workflowWaitingLabel(
         ? "Checking on its turn"
         : `Checking on its turn since ${formatAutomationInstant(waiting.since)}`;
     case "turn":
-      return waiting.threadId !== undefined && threadsAwaitingPerson.has(`work:${waiting.threadId}`)
+      return waiting.threadId !== undefined &&
+        threadsAwaitingPerson.has(`${waiting.mode ?? "work"}:${waiting.threadId}`)
         ? "Waiting for you in its thread"
         : "Running";
   }

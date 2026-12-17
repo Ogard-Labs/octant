@@ -426,6 +426,8 @@ export const ScriptedWorkflowRouteRunSummary = Schema.Struct({
       since: Schema.optional(Schema.String),
       until: Schema.optional(Schema.String),
       threadId: Schema.optional(Schema.String),
+      /** The mode of `threadId`; an older host sends none and ran only Work steps. */
+      mode: Schema.optional(Schema.Literals(["work", "code"])),
     }),
   ),
   /** The buttons the host's command rule admits now. A missing list means none. */

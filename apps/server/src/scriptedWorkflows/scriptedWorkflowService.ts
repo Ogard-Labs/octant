@@ -502,6 +502,8 @@ export interface ScriptedWorkflowRunSummary {
     readonly since?: string;
     readonly until?: string;
     readonly threadId?: string;
+    /** The mode of `threadId`: the run's Project type. Absent for a wait that names no thread. */
+    readonly mode?: "work" | "code";
   };
   /** The buttons the command rule admits now, computed by the driver. */
   readonly admits: ReadonlyArray<ScriptedWorkflowButton>;
@@ -525,7 +527,7 @@ export interface ScriptedWorkflowStepSummary {
   readonly agent?: {
     readonly position: "created" | "sent" | "running" | "ended";
     readonly since?: string;
-    readonly thread?: { readonly mode: "work"; readonly threadId: string };
+    readonly thread?: { readonly mode: "work" | "code"; readonly threadId: string };
   };
 }
 
@@ -1679,10 +1681,14 @@ export class ScriptedWorkflowService {
             open.step.seq,
             open.attempt.attempt,
           );
+          if (threadId === undefined) return { on: "turn", since: claim.accepted.acceptedAt };
+          const projectType = this.#options.facts.readProject(String(run.started.projectId))?.type;
           return {
             on: "turn",
             since: claim.accepted.acceptedAt,
-            ...(threadId === undefined ? {} : { threadId }),
+            threadId,
+            // The page keys its pending requests by mode, so a Code wait must say it is one.
+            ...(projectType === "work" || projectType === "code" ? { mode: projectType } : {}),
           };
         }
         if (
@@ -1717,13 +1723,15 @@ export class ScriptedWorkflowService {
       step.seq,
       attempt.attempt,
     );
-    // Code agent steps add their own reader; until then only a Work Project names a thread.
+    const projectType = facts.readProject(String(run.started.projectId))?.type;
     const thread =
-      threadId !== undefined &&
-      facts.readProject(String(run.started.projectId))?.type === "work" &&
-      facts.readThread(threadId) !== undefined
-        ? { mode: "work" as const, threadId }
-        : undefined;
+      threadId === undefined
+        ? undefined
+        : projectType === "work" && facts.readThread(threadId) !== undefined
+          ? { mode: "work" as const, threadId }
+          : projectType === "code" && facts.readCodeThread?.(threadId) !== undefined
+            ? { mode: "code" as const, threadId }
+            : undefined;
     let position: "created" | "sent" | "running" | "ended";
     let since: string | undefined;
     if (claim.ended !== undefined) {

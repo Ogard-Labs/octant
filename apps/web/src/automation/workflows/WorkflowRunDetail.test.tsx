@@ -282,6 +282,16 @@ describe("the workflow run list", () => {
     expect(status({ on: "signal" })).toBe("Waiting for a signal");
     expect(status({ on: "child" })).toBe("Waiting for a child workflow");
   });
+
+  it("a Code step waiting on its thread reads as waiting for you only when the pending request is a Code one", () => {
+    const run = workflowRunSummaryFixture({
+      waiting: { on: "turn", threadId: "code-thread-1", mode: "code" },
+    });
+    expect(workflowRunStatusLabel(run, NOW, new Set(["code:code-thread-1"]))).toBe(
+      "Waiting for you in its thread",
+    );
+    expect(workflowRunStatusLabel(run, NOW, new Set(["work:code-thread-1"]))).toBe("Running");
+  });
 });
 
 function baseProps(answer: WorkflowFoundRun): WorkflowRunDetailProps {

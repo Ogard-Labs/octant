@@ -224,7 +224,8 @@ transaction:
   session, never the one Code later selects.
 
 A Code step's turn runs through the Code adapter (see
-[Code agent steps](#code-agent-steps)). Child starts are not run yet.
+[Code agent steps](#code-agent-steps)). A `w.start` step claims a child run's
+id instead and runs as a [child run](#child-runs).
 
 ### Recovering a new Code thread's creation
 
@@ -1327,15 +1328,16 @@ them again.
   - `waiting` is set only for a running run with no pause and no overlay, from
     its open step: `time` (a sleep, with `until`), `signal` or `thread` (a wait),
     `child` (a started run), `question`, `turn` (an agent step whose turn was
-    accepted and has not ended, with its `since` and thread) or `evidence` (an
+    accepted and has not ended, with its `since`, thread and mode) or `evidence` (an
     agent step whose claim has no record yet, `since` the claim). That a turn
     waits for the person in its own thread is read by the page from the
     window's pending requests, not decided here.
   - A step summary adds `requestedAt` and `settledAt`, and an agent step's
     `agent` position (`created`, `sent`, `running` or `ended`, with the time it
-    began) and its `thread`. The thread is named only once it exists: its id is
-    derived before creation, so the host reads the thread before naming it, and
-    names none for a Code Project until Code agent steps have a reader.
+    began) and its `thread`, with its mode: a Work thread in a Work Project, a
+    Code thread in a Code Project. The thread is named only once it exists: its
+    id is derived before creation, so the host reads the thread before naming
+    it.
   - `question` is the open question with its `requestId` and `attempt`, listed
     for a person reader only.
   - Every one of these fields is optional in the answer schema, so a newer

@@ -500,6 +500,48 @@ describe("the buttons and waits a run answer carries", () => {
     expect(foundRun(service, runId).steps.items[0]?.agent).toMatchObject({ position: "ended" });
   });
 
+  it("a Code Project's agent step names its Code thread once it exists and its turn wait carries the Code mode", async () => {
+    const h = newHarness();
+    const runId = await h.start(h.enable("triage"), "start-code-position");
+    h.receiver.plan({ reply: "All good." });
+    h.script(runId).agent("triage", BRIEF);
+    const threadOf = () =>
+      h.store.projection.link(scriptedWorkflowThreadLinkId(runId, 1, 1))?.workflowLinkedThreadId;
+    let threadExists = false;
+    const service = serviceOn(h, {
+      facts: {
+        hostId: () => "host-1",
+        readProject: () => ({ type: "code" }) as never,
+        readProviderInstance: () => undefined,
+        offeredModelIds: () => undefined,
+        readThread: () => undefined,
+        readCodeThread: (id) =>
+          threadExists && id === threadOf()
+            ? { access: "approval", providerInstanceId: "p", modelId: "m" }
+            : undefined,
+      },
+    });
+
+    await h.settle(runId);
+    const turn = h.receiver.runningTurns()[0];
+    if (turn === undefined) throw new Error("no running turn");
+    expect(foundRun(service, runId).steps.items[0]?.agent?.thread).toBeUndefined();
+
+    threadExists = true;
+    expect(foundRun(service, runId).steps.items[0]?.agent?.thread).toEqual({
+      mode: "code",
+      threadId: turn.threadId,
+    });
+    expect(foundRun(service, runId).run.waiting).toMatchObject({
+      on: "turn",
+      threadId: turn.threadId,
+      mode: "code",
+    });
+
+    h.receiver.end(turn.requestId, { kind: "completed" });
+    await h.settle(runId);
+  });
+
   it("a running agent turn reads as waiting on its turn in its thread, and a claim with no evidence as waiting on evidence since the claim", async () => {
     const h = newHarness();
     const { runId, turn } = await runningAgentStep(h);
