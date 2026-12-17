@@ -1,4 +1,5 @@
 import "../styles/sidebar-search-results.css";
+import { useLayoutEffect, useRef } from "react";
 import { ProjectMark } from "../projects/ProjectMark";
 import type { SidebarThreadRowState } from "../projects/SidebarThreadRowContent";
 import { threadRowShortAge } from "../projects/threadRowShortAge";
@@ -23,8 +24,8 @@ function countLine(results: SidebarSearchResults): string {
 }
 
 /**
- * The results stand where the Project list stood, one row a thread: its title
- * and state, its Project, and up to two lines that matched. The open thread
+ * The results stand where the Project list stood, one row a thread: its Project
+ * and state, its title, and up to two lines that matched. The open thread
  * keeps the open row's fill and the row the keyboard is on gets an edge, so
  * the two never read as one.
  */
@@ -40,6 +41,16 @@ export function SidebarSearchResultsList(props: {
     cursor.activeKey !== undefined && keys.includes(cursor.activeKey)
       ? cursor.activeKey
       : undefined;
+  // The combobox scrolls when its active descendant changes. New excerpts or
+  // reordered results can also move the same descendant out of view.
+  const previousResults = useRef(results);
+  useLayoutEffect(() => {
+    if (previousResults.current === results) return;
+    previousResults.current = results;
+    if (activeKey !== undefined) {
+      document.getElementById(optionId(activeKey))?.scrollIntoView?.({ block: "nearest" });
+    }
+  }, [activeKey, results]);
   const empty = results.threadCount === 0;
   const status = updating
     ? "Updating matches…"
@@ -71,6 +82,7 @@ export function SidebarSearchResultsList(props: {
         activeDescendantId={activeKey === undefined ? undefined : optionId(activeKey)}
         aria-label="Threads that match"
         className="sidebar-search-results__list"
+        scrollActiveIntoView={false}
         id={RESULTS_ID}
       >
         {results.live.map(row)}
@@ -128,8 +140,12 @@ function SidebarSearchResult(props: {
       onMouseMove={props.onPoint}
       selected={props.active}
     >
-      <span className="sidebar-search-result__head">
-        <span className="sidebar-search-result__title">{row.title}</span>
+      <span className="sidebar-search-result__place">
+        <ProjectMark
+          name={row.folderLabel}
+          {...(row.projectId === undefined ? {} : { projectId: row.projectId })}
+        />
+        <span className="sidebar-search-result__folder">{row.folderLabel}</span>
         {state === undefined ? (
           age === undefined ? null : (
             <span className="sidebar-search-result__age">{age}</span>
@@ -140,12 +156,8 @@ function SidebarSearchResult(props: {
           </span>
         )}
       </span>
-      <span className="sidebar-search-result__place">
-        <ProjectMark
-          name={row.folderLabel}
-          {...(row.projectId === undefined ? {} : { projectId: row.projectId })}
-        />
-        <span className="sidebar-search-result__folder">{row.folderLabel}</span>
+      <span className="sidebar-search-result__title">
+        {highlightedSnippet(row.title, row.titleMatches, "sidebar-search-result__mark")}
       </span>
       {row.lines.map((line, index) => (
         <span className="sidebar-search-result__line" key={index}>

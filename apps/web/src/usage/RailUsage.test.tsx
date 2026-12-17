@@ -18,6 +18,7 @@ interface Account {
   /** How much of each window is used, 0 to 1. */
   readonly windows: Readonly<Record<string, number>>;
   readonly exhausted?: true;
+  readonly resetsAt?: string;
   /** The provider behind the account; Claude when absent. */
   readonly driver?: "codex" | "ollama";
 }
@@ -61,6 +62,7 @@ function planUsage(accounts: ReadonlyArray<Account>) {
           window,
           status: row.exhausted === true ? "exhausted" : "allowed",
           utilization,
+          ...(row.resetsAt === undefined ? {} : { resetsAt: row.resetsAt }),
           observedAt,
         })),
       },
@@ -181,6 +183,22 @@ describe("the rail's one usage ring", () => {
     const card = await screen.findByRole("group", { name: "Claude Max plan usage" });
     expect(await within(card).findByText("60% left")).toBeVisible();
     expect(card).toHaveTextContent("80% left");
+  });
+
+  it("describes the account, remaining usage and reset when the ring receives keyboard focus", async () => {
+    const resetsAt = new Date(Date.now() + 3_600_000).toISOString();
+    render(
+      <PlanUsageProvider {...planUsage([{ name: "Team", windows: { five_hour: 0.9 }, resetsAt }])}>
+        {railAccount()}
+      </PlanUsageProvider>,
+    );
+    await ring();
+    await userEvent.tab();
+    expect(face()).toHaveFocus();
+    const card = await screen.findByRole("group", { name: "Team plan usage" });
+    expect(await within(card).findByText("Resets in 1h 0m")).toBeVisible();
+    expect(card).toHaveTextContent("10% left");
+    expect(face()).toHaveAccessibleDescription("Plan usage, Team, 5h 10% left, Resets in 1h 0m");
   });
 
   it("closes the usage card when the face's menu opens, and keeps it closed as focus returns to the face", async () => {

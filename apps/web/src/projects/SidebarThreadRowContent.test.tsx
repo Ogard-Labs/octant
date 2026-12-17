@@ -745,13 +745,13 @@ describe("SidebarThreadRowContent custom layouts", () => {
       {
         name: "Permission, for as long as the thread has waited",
         facts: { activity: "attention", awaitingKind: "approval", updatedAt: minutesAgo(3) },
-        shown: "Needs you 3m",
+        shown: "Permission 3m",
         spoken: "Needs attention, Permission, 3 minutes",
       },
       {
         name: "Input, for as long as the thread has waited",
         facts: { activity: "attention", awaitingKind: "user-input", updatedAt: minutesAgo(6) },
-        shown: "Needs you 6m",
+        shown: "Input 6m",
         spoken: "Needs attention, Input, 6 minutes",
       },
       {

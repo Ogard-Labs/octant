@@ -55,7 +55,11 @@ export function tightestUsageLine(
 
 /** One account's standing in words: "Claude Max, 5h 60% left, Week 80% left". */
 export function usageStandingWords(line: AccountUsageLine): string {
-  const windows = line.windows.map((window) => `${window.short} ${window.standing}`).join(", ");
+  const windows = line.windows
+    .map((window) =>
+      [`${window.short} ${window.standing}`, window.reset].filter(Boolean).join(", "),
+    )
+    .join(", ");
   return `${line.instance.displayName}, ${windows}`;
 }
 

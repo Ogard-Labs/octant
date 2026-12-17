@@ -56,6 +56,7 @@ import {
   groupProjectsForView,
   isDefaultActivityRow,
   resolveSidebarRowLayouts,
+  setSidebarRowTitleDisplay,
   sidebarRowLayoutHasField,
   sidebarRowPropertiesFromLayouts,
   sortProjectsForView,
@@ -554,7 +555,12 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
     if (arrangement !== "activity" && arrangement !== "status") return undefined;
     const layout = resolvedRowLayouts.activity;
     if (props.rowLayouts !== undefined && !isDefaultActivityRow(layout)) return undefined;
-    return { ...layout, activityFeed: true };
+    // The focused thread can use a second title line until the person saves
+    // a layout. Even an explicit one-line choice matching Default wins.
+    const feed = { ...layout, activityFeed: true };
+    return props.rowLayouts === undefined
+      ? { ...feed, selectedLayout: setSidebarRowTitleDisplay(feed, "two-lines") }
+      : feed;
   }, [arrangement, resolvedRowLayouts, props.rowLayouts]);
   const handleRowLayoutsChange = (next: SidebarRowLayouts): void => {
     if (props.onRowLayoutsChange !== undefined) {
@@ -1034,10 +1040,11 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
     return map;
   }, [everyListedThread]);
 
+  const activeShelf = { id: "working", label: "Active", threads: activity.working } as const;
   const snoozedShelf = { key: "snoozed", label: "Snoozed", threads: snoozedThreads } as const;
   const settledShelf = { key: "completed", label: "Settled", threads: completedThreads } as const;
   const liveDockLabels = [
-    activity.working.length > 0 && "Working",
+    activity.working.length > 0 && activeShelf.label,
     snoozedThreads.length > 0 && snoozedShelf.label,
     completedThreads.length > 0 && settledShelf.label,
   ].filter(Boolean);
@@ -1641,7 +1648,7 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
                         {...(props.openThreadIds === undefined
                           ? {}
                           : { openThreadIds: props.openThreadIds })}
-                        groups={[{ id: "working", label: "Working", threads: activity.working }]}
+                        groups={[activeShelf]}
                         lineageThreads={everyListedThread ?? EMPTY_LINEAGE_THREADS}
                         mode={activityMode}
                         onSelectThread={onSelectThread}
@@ -2341,7 +2348,8 @@ const ActivityThreadButton = memo(function ActivityThreadButton(props: {
   readonly thread: SidebarActivityThread;
 }) {
   const shows = useSidebarRowProperties();
-  const rowLayout = useSidebarRowLayout();
+  const layout = useSidebarRowLayout();
+  const rowLayout = props.selected ? (layout?.selectedLayout ?? layout) : layout;
   const environment = useThreadRowEnvironment(props.thread.projectId);
   const tabs = useContext(SidebarThreadTabsContext);
   // A Status row drags into the workspace exactly as a Project tree row does.
@@ -2443,12 +2451,6 @@ const ActivityThreadButton = memo(function ActivityThreadButton(props: {
   // What is asked is read aloud with the row's name; it is drawn on the card.
   const spokenLine = ask === undefined ? workingLine : { ...workingLine, activity: ask.text };
   const time = threadRowTime(rowState.state, age, showsTimeAndStatus);
-  const state =
-    rowLayout?.activityFeed &&
-    rowState.state?.status === "attention" &&
-    props.thread.awaitingKind !== undefined
-      ? { ...rowState.state, word: rowState.state.text }
-      : rowState.state;
   const openThread = () => {
     tabs?.openAsPreview(props.thread.threadId);
     props.onSelectThread(props.thread.navigationId);
@@ -2536,7 +2538,7 @@ const ActivityThreadButton = memo(function ActivityThreadButton(props: {
         {...rowCounts}
         {...(rowTerminalCount === undefined ? {} : { runningTerminalCount: rowTerminalCount })}
         {...(rowSubagentCount === undefined ? {} : { runningSubagentCount: rowSubagentCount })}
-        {...(state === undefined ? {} : { state })}
+        {...(rowState.state === undefined ? {} : { state: rowState.state })}
         {...workingLine}
         threadId={props.thread.threadId}
         {...(showsStatus && props.thread.hiddenWorkers !== undefined

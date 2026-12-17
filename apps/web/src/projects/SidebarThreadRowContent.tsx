@@ -118,7 +118,7 @@ export interface SidebarThreadRowState {
   readonly status: SidebarThreadStatus;
   /** The state in words, such as "Working 14m" or "Permission", for the tooltip. */
   readonly text: string;
-  /** The word the row draws, such as "Working", "Needs you" or "Ready". */
+  /** The word the row draws, such as "Working", "Input" or "Ready". */
   readonly word: string;
   /** What the state counts, such as "14m"; absent when there is none to say. */
   readonly age?: string | undefined;

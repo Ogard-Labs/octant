@@ -260,7 +260,7 @@ describe("ProjectThreadRows", () => {
       activity: "attention",
       unread: true,
       woke: false,
-      word: "Needs you",
+      word: "Permission",
       label: "Controller foundation, Needs attention, Permission, Ready for review",
     },
     {

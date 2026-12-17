@@ -726,14 +726,22 @@ describe("CodeOverview", () => {
     expect(screen.queryByText("Agents")).not.toBeInTheDocument();
   });
 
-  it("counts waiting threads in the section label and never repeats the repository per thread", async () => {
+  it("distinguishes questions, approvals and dependency waits in the project list and its counts", async () => {
     const value = controller();
     value.navigation = [
-      navigationThread({ threadId: ids.thread, title: "Controller foundation" }),
-      navigationThread({
-        threadId: "10000000-0000-4000-8000-000000000002",
-        title: "Second thread",
-      }),
+      {
+        ...navigationThread({ threadId: ids.thread, title: "Controller foundation" }),
+        awaitingInput: true,
+        awaitingKind: "user-input",
+      },
+      {
+        ...navigationThread({
+          threadId: "10000000-0000-4000-8000-000000000002",
+          title: "Second thread",
+        }),
+        awaitingInput: true,
+        awaitingKind: "approval",
+      },
     ];
     value.client = {
       queryBoard: vi.fn(async () =>
@@ -742,12 +750,35 @@ describe("CodeOverview", () => {
             threadId: ids.thread as never,
             title: "Controller foundation",
             status: "waiting",
+            statusReason: "awaiting-input",
             executing: false,
           }),
           boardCard({
             threadId: "10000000-0000-4000-8000-000000000002" as never,
             title: "Second thread",
             status: "waiting",
+            statusReason: "awaiting-input",
+            executing: false,
+          }),
+          boardCard({
+            threadId: "10000000-0000-4000-8000-000000000003" as never,
+            title: "Wait for checks",
+            status: "waiting",
+            statusReason: "delivery-waiting",
+            executing: false,
+          }),
+          boardCard({
+            threadId: "10000000-0000-4000-8000-000000000004" as never,
+            title: "Reconnect session",
+            status: "waiting",
+            statusReason: "recovering",
+            executing: false,
+          }),
+          boardCard({
+            threadId: "10000000-0000-4000-8000-000000000005" as never,
+            title: "Restore interrupted run",
+            status: "waiting",
+            statusReason: "interrupted",
             executing: false,
           }),
         ]),
@@ -762,7 +793,16 @@ describe("CodeOverview", () => {
       />,
     );
 
-    expect(await screen.findByText("2 threads · 2 waiting")).toBeVisible();
+    expect(await screen.findByText("5 threads · Needs you 2 · 1 waiting")).toBeVisible();
+    expect(screen.getByText("Controller foundation").closest("article")).toHaveTextContent("Input");
+    expect(screen.getByText("Second thread").closest("article")).toHaveTextContent("Permission");
+    expect(screen.getByText("Wait for checks").closest("article")).toHaveTextContent("Waiting");
+    expect(screen.getByText("Reconnect session").closest("article")).toHaveTextContent(
+      "Recovering",
+    );
+    expect(screen.getByText("Restore interrupted run").closest("article")).toHaveTextContent(
+      "Interrupted",
+    );
     // The repository is the page's, stated once in its header; the list
     // carries no copy of it and no lecture about what the page may grant.
     expect(screen.queryByText("/opaque/repository")).not.toBeInTheDocument();
@@ -781,6 +821,7 @@ describe("CodeOverview", () => {
                 `10000000-0000-4000-8000-0000000001${String(index).padStart(2, "0")}` as never,
               title: `Thread ${index}`,
               status: "waiting",
+              statusReason: "delivery-waiting",
               executing: false,
             }),
           ),

@@ -308,6 +308,41 @@ describe("buildSidebarSearchResults", () => {
     expect(results.live[1]?.findText).toBe("backup");
   });
 
+  it("marks literal title matches locally and keeps separate words from a clipped host match", () => {
+    const local = buildSidebarSearchResults({
+      query: "a+b",
+      threads: [thread({ threadId: "t1", title: "A+B and a+b" })],
+      projects,
+    });
+    expect(local.live[0]?.titleMatches).toEqual([
+      { start: 0, end: 3 },
+      { start: 8, end: 11 },
+    ]);
+
+    const refreshed = buildSidebarSearchResults({
+      query: "plan release",
+      threads: [],
+      projects,
+      contentHits: [
+        {
+          threadId: "t2",
+          title: "New release candidate plan",
+          lifecycle: "active",
+          field: "title",
+          snippet: "release candidate plan",
+          matchRanges: [
+            { start: 0, end: 7 },
+            { start: 18, end: 22 },
+          ],
+        },
+      ],
+    });
+    expect(refreshed.live[0]?.titleMatches).toEqual([
+      { start: 4, end: 11 },
+      { start: 22, end: 26 },
+    ]);
+  });
+
   it("opens a thread matched by title alone without a line or a Find", () => {
     const results = buildSidebarSearchResults({
       query: "octant",

@@ -159,7 +159,7 @@ describe("answering a Needs-you row from the sidebar", () => {
   it("keeps the computer on a Needs you row and puts the request and answers on its hover card", async () => {
     render(<Sidebar source={source([approval])} />);
     await rowSays("Wants to set a repository secret");
-    expect(row()).toHaveTextContent("Needs you");
+    expect(row()).toHaveTextContent("Permission");
     expect(row()).not.toHaveTextContent("Wants to set a repository secret");
     expect(row()).toHaveTextContent("This computer");
     expect(answers()).toBeNull();

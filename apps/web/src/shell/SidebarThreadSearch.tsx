@@ -179,6 +179,7 @@ export function SidebarSearchField(props: {
    * field going away, ends it.
    */
   readonly onOpenChange?: (open: boolean) => void;
+  readonly onDismiss: () => void;
 }) {
   const { search, cursor } = props;
   const onOpenChange = useRef(props.onOpenChange);
@@ -254,7 +255,7 @@ export function SidebarSearchField(props: {
       event.stopPropagation();
       if (search.query !== "") search.onQueryChange("");
       else {
-        event.currentTarget.blur();
+        props.onDismiss();
         props.onOpenChange?.(false);
       }
       return;

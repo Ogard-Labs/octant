@@ -411,25 +411,19 @@ describe("WindowChrome", () => {
     expect(looks[0]).toContain("background-image: var(--octant-depth-sheen);");
     expect(looks[0]).toContain("box-shadow: var(--octant-depth-shadow);");
     for (const look of looks.slice(1)) expect(look).not.toContain("box-shadow");
-    // A foot row (Working, Snoozed, Settled) is a list row: no fill or rim of
+    // A foot row (Active, Snoozed, Settled) is a list row: no fill or rim of
     // its own at rest, which read as selected, and no second selected rule.
     expect(styles).not.toMatch(/\.sidebar-live-dock \.sidebar-navigation__thread[^{,]*\{/);
     // Under Increased contrast the Project row keeps the same look as a
     // thread row; it once dropped the rim for the hover fill.
     expect(styles).not.toMatch(/increased-contrast="true"\] \.project-row\[data-active/);
-    // Navigator's quiet resting fill never outlasts the selected look: the
-    // face's own rule sets no fill, and the resting fill stands aside while
-    // Navigator is the current place.
-    expect(
-      selectedRule(styles, '.sidebar-rail__button[data-rail-item="navigator"] .sidebar-rail__face'),
-    ).not.toContain("--sidebar-rail-fill");
-    const resting = [...styles.matchAll(/([^{}]+)\{([^{}]*)\}/gs)].find(
-      (each) =>
-        (each[1] ?? "").includes('[data-rail-item="navigator"]') &&
-        (each[2] ?? "").includes("--sidebar-rail-fill"),
+    // Navigator shares the tool shape. Only the account keeps a round face.
+    expect(cssRule(".sidebar-rail__face")).toContain("border-radius: var(--oct-radius-sm);");
+    expect(selectedRule(styles, ".rail-account__face")).toContain(
+      "border-radius: var(--oct-radius-pill);",
     );
-    expect(resting?.[1]).toContain('[aria-current="page"]');
-    expect(resting?.[1]).toContain(":not(");
+    expect(styles).not.toMatch(/\[data-rail-item="navigator"\][^{]*\.sidebar-rail__face\s*\{/);
+    expect(cssRule(".sidebar-rail__face > .bot-status-mark")).toContain("top: 4px;");
   });
 
   it("draws every control in the window row as one ghost button, New thread among them", () => {
@@ -793,7 +787,7 @@ describe("WindowChrome", () => {
 
   it("keeps a thread row's trailing slots fixed while its actions show, and bounds the context menu", () => {
     // DESIGN.md principle 7: hovering a row moved the provider mark left and
-    // narrowed the title. The end of the row is [title] [age or actions, 50px]
+    // narrowed the title. The end of the row is [title] [age or actions, at least 50px]
     // [provider mark] at rest and on hover, so no hover rule may add padding.
     const row = ".sidebar-navigation__thread-row:has(.sidebar-navigation__thread-actions)";
     for (const shown of [
@@ -806,7 +800,8 @@ describe("WindowChrome", () => {
     }
     expect(
       cssRule(`${row} :is(.sidebar-navigation__thread-when, .sidebar-navigation__thread-state)`),
-    ).toContain("inline-size: 50px;");
+    ).toContain("inline-size: max(50px, 3.5ch);");
+    expect(cssRule(".sidebar-navigation__thread-age")).toContain("inline-size: max(28px, 3.5ch);");
     expect(cssRule(".sidebar-navigation__thread-actions")).toContain("right: 40px;");
     // At rest the only room kept is for the one always-visible overflow action
     // on a coarse pointer.
@@ -817,6 +812,8 @@ describe("WindowChrome", () => {
       "padding-inline: var(--oct-nav-inset);",
     );
     expect(cssRule(".project-threads")).toContain("padding-left: 0;");
+    expect(cssRule(".thread-row-info-card__title")).toContain("overflow-wrap: anywhere;");
+    expect(cssRule(".thread-row-info-card__title")).not.toContain("white-space: nowrap;");
     expect(cssRule(".thread-row-info-card__header")).toContain("justify-content: space-between;");
     expect(cssRule(".thread-row-context-menu")).toContain("width: max-content;");
     expect(cssRule(".thread-row-context-menu")).toContain(

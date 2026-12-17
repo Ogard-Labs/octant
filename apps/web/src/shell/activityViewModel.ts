@@ -313,7 +313,7 @@ export function buildSidebarActivityView(input: {
  * order they would act on it. Pinned comes first, as in the feed. A thread
  * waiting on an approval or an answer needs you; a finished turn nobody has
  * looked at is ready for review; everything else is idle. A running turn is
- * listed under Working at the foot of the sidebar instead. Each group lists
+ * listed under Active at the foot of the sidebar instead. Each group lists
  * its newest threads first.
  */
 export function buildSidebarStatusView(input: {

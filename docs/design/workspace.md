@@ -399,9 +399,12 @@ then the status as a small dot and a word in
 a column of its own (semantic tokens under Colour: `--oct-success` for ready,
 `--oct-in-progress` for in progress, `--octant-warning-text` for waiting,
 `--octant-danger-text` for interrupted, and hollow meta ring for quiet/done,
-falling back to neutral ink in Mono; the word always says it),
-then the age in its short form (`2m`, `1d`); the date and time are Last
-activity in Details. **Pin** takes the age's place while the pointer is on the
+falling back to neutral ink in Mono). A request reads **Input** for an
+answer or **Permission** for an approval. Group both under **Needs you**
+in the count above the list. A dependency reads **Waiting** and counts
+separately. **Recovering** and **Interrupted** describe the run and count
+in neither group. Then comes the age in its short form (`2m`, `1d`).
+The date and time are Last activity in Details. **Pin** takes the age's place while the pointer is on the
 row or the row holds focus, so the age carries no tooltip, and a screen reader
 still reads it; on a touch screen Pin stands in a slot of its own beside the
 age. At
@@ -501,7 +504,8 @@ above rows already shown, and **Show older** asks only the mode that holds rows
 back. A tab restored on
 an archived Code thread reads that thread by id to name it.
 
-In Status and the Activity feed, **Working** (threads whose turn is running),
+In Status and the Activity feed, **Active** (running turns, followed in flat
+Status by threads waiting on pull requests),
 **Snoozed** and **Settled** sit together at the foot of the sidebar, below the list and
 the Archive. The foot stays in sight while the list above scrolls, takes at
 most 40% of the sidebar's height and scrolls inside itself beyond that, with a
@@ -546,7 +550,7 @@ and **Allow once**, the approval card's own words, with the approving answer
 last. Deny has an edge and Allow once is drawn in the ink, each at least 72px
 wide; in the accent and at the compact size they read as tags (maintainer
 decision, 2026-12-03). Nothing is drawn under the row. A row whose thread waits
-ends its second line in **Permission** or **Input** (a host that does not say
+shows **Permission** or **Input** (a host that does not say
 which is an older one and reads Permission) and keeps its height, so a thread
 that starts or stops waiting moves no other row; the answers stood under the row
 until the maintainer asked for that (2026-12-03). The row's right-click menu and
