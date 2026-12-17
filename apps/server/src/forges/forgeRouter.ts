@@ -14,14 +14,17 @@
  * which holds every capability GitHub has. A plugin adapter's methods are
  * translated in the layer that first uses them; listing is translated here.
  */
+import { createHash } from "node:crypto";
 import {
   MAX_CODE_PROJECT_PULL_REQUEST_DETAIL_DESCRIPTION_BYTES,
   MAX_CODE_PROJECT_PULL_REQUEST_DETAIL_DIFF_BYTES,
   MAX_CODE_PROJECT_PULL_REQUEST_FAILING_CHECKS,
   MAX_CODE_PROJECT_PULL_REQUEST_REVIEW_REQUESTS,
+  MAX_CODE_PROJECT_PULL_REQUEST_REVIEW_THREADS,
   MAX_CODE_PULL_REQUEST_REVIEW_ITEMS,
   MAX_PULL_REQUEST_CHECK_COUNT,
   MAX_PULL_REQUEST_CHECK_RUNS,
+  type CodeProjectPullRequestReviewLineComment,
   type PullRequestCheckCounts,
   type PullRequestCheckItem,
 } from "@octant/contracts";
@@ -41,6 +44,7 @@ import type {
   ForgeReadSection,
   ForgeRepositoryCoordinates,
   ForgeUnavailable,
+  ForgeWriteResult,
 } from "@octant/plugin-api/forge";
 import {
   declaredForgeCapabilities,
@@ -52,16 +56,23 @@ import type { CodeOperationPullRequestPort } from "../code/codeOperationService"
 import type {
   ForgeActivePullRequestListResult,
   ForgeActivePullRequestRow,
+  ForgePullRequestActionContextResult,
   ForgePullRequestActionPort,
+  ForgePullRequestActionResult,
   ForgePullRequestIdentityRequest,
   ForgePullRequestOwnCommentsResult,
   ForgePullRequestPort,
   ForgePullRequestReviewResult,
   ForgePullRequestReviewSection,
+  ForgePullRequestSummaryResult,
   ForgePullRequestSwitchPort,
   ForgePullRequestViewedPort,
 } from "../code/forgePullRequestPorts";
-import { createForgeHostPort, type ForgeRequestCredential } from "./forgeHostPort";
+import {
+  createForgeHostPort,
+  type ForgeRequestCredential,
+  type ForgeWriteReach,
+} from "./forgeHostPort";
 import type {
   DeliveryTargetResolver,
   GithubForgeBridge,
@@ -102,9 +113,123 @@ export type ForgeRouterActions = Required<ForgePullRequestActionPort> & {
   ): Promise<ForgePullRequestOwnCommentsResult>;
 };
 
+/**
+ * One change request on a plugin forge, named by the Project's resolved host
+ * and full repository path: a GitLab path may hold nested groups, which an
+ * owner and a name cannot.
+ */
+export interface ForgeWriteTarget {
+  readonly host: string;
+  readonly path: string;
+  readonly number: number;
+}
+
+/** A create, or the open change request already on the head branch. */
+export type ForgeCreateAnswer =
+  | {
+      readonly status: "created" | "existing";
+      readonly number: number;
+      readonly url: string;
+      readonly forgeId?: string;
+    }
+  /** The forge took the create, but its change request could not be found again. */
+  | { readonly status: "unobserved" }
+  | Exclude<ForgePullRequestActionResult, { readonly status: "done" }>;
+
+/** The open change request whose head is one branch of the repository itself. */
+export type ForgeLocateAnswer =
+  | {
+      readonly status: "found";
+      readonly number: number;
+      readonly url: string;
+      readonly forgeId?: string;
+    }
+  | { readonly status: "none" | "ambiguous" }
+  | { readonly status: "unavailable" };
+
+/**
+ * Writes to a plugin forge's change requests. Server-private, and handed only
+ * to the module that holds the Project's own authority for that forge: the
+ * shared `actions` reach the reviewer, hub shared pull requests and the
+ * thread-scoped port, and stay GitHub-only so none of them can write to
+ * another forge without that module's checks. Each method checks every
+ * capability its request needs before the sign-in is read, and fixes the
+ * call's write reach to its one action. A GitHub host answers unavailable.
+ */
+export interface ForgeRouterWrites {
+  summary(target: ForgeWriteTarget, signal: AbortSignal): Promise<ForgePullRequestSummaryResult>;
+  readContext(
+    target: ForgeWriteTarget,
+    signal: AbortSignal,
+  ): Promise<ForgePullRequestActionContextResult>;
+  comment(
+    request: ForgeWriteTarget & { readonly body: string },
+    signal: AbortSignal,
+  ): Promise<ForgePullRequestActionResult>;
+  reply(
+    request: ForgeWriteTarget & { readonly threadId: string; readonly body: string },
+    signal: AbortSignal,
+  ): Promise<ForgePullRequestActionResult>;
+  resolve(
+    request: ForgeWriteTarget & { readonly threadId: string; readonly resolved: boolean },
+    signal: AbortSignal,
+  ): Promise<ForgePullRequestActionResult>;
+  review(
+    request: ForgeWriteTarget & {
+      readonly event: "comment" | "approve" | "request-changes";
+      readonly headSha: string;
+      readonly body?: string;
+      readonly comments?: ReadonlyArray<CodeProjectPullRequestReviewLineComment>;
+    },
+    signal: AbortSignal,
+  ): Promise<ForgePullRequestActionResult>;
+  unapprove(target: ForgeWriteTarget, signal: AbortSignal): Promise<ForgePullRequestActionResult>;
+  requestReviewers(
+    request: ForgeWriteTarget & {
+      readonly add: ReadonlyArray<string>;
+      readonly remove: ReadonlyArray<string>;
+    },
+    signal: AbortSignal,
+  ): Promise<ForgePullRequestActionResult>;
+  edit(
+    request: ForgeWriteTarget & { readonly title?: string; readonly body?: string },
+    signal: AbortSignal,
+  ): Promise<ForgePullRequestActionResult>;
+  setDraft(
+    request: ForgeWriteTarget & { readonly draft: boolean },
+    signal: AbortSignal,
+  ): Promise<ForgePullRequestActionResult>;
+  setState(
+    request: ForgeWriteTarget & { readonly state: "open" | "closed" },
+    signal: AbortSignal,
+  ): Promise<ForgePullRequestActionResult>;
+  /**
+   * Opens a change request from a branch of the repository itself, or names
+   * the open one already there. A forge's create answers no identity, so the
+   * repository's open change requests are read again to find it.
+   */
+  create(
+    request: {
+      readonly host: string;
+      readonly path: string;
+      readonly baseBranch: string;
+      readonly headBranch: string;
+      readonly title: string;
+      readonly body: string;
+      readonly draft: boolean;
+    },
+    signal: AbortSignal,
+  ): Promise<ForgeCreateAnswer>;
+  locateByHead(
+    request: { readonly host: string; readonly path: string; readonly headBranch: string },
+    signal: AbortSignal,
+  ): Promise<ForgeLocateAnswer>;
+}
+
 export interface ForgeRouter {
   readonly pullRequests: ForgePullRequestPort;
   readonly actions: ForgeRouterActions;
+  readonly forgeWrites: ForgeRouterWrites;
   readonly switches: ForgePullRequestSwitchPort;
   readonly viewed: ForgePullRequestViewedPort;
   /** Whether the GitHub bridge has a validated `gh`; GitHub calls answer unavailable without it. */
@@ -268,17 +393,19 @@ export function createForgeRouter(options: {
   /**
    * One adapter call, with a host port that is revoked when the call settles
    * or its deadline passes. A sign-in the host refuses ends the call before
-   * the adapter runs. Every adapter call the router makes is a read, so the
-   * port admits only GET and HEAD on the call's own repository's REST paths
-   * and GraphQL rooted at that repository whose fields are on the sign-in's
-   * allowlist: an adapter cannot write with the person's login, or name
-   * another project in a path or a variable.
+   * the adapter runs. A read call's port admits only GET and HEAD on the
+   * call's own repository's REST paths and GraphQL rooted at that repository
+   * whose fields are on the sign-in's allowlist: an adapter cannot write with
+   * the person's login, or name another project in a path or a variable. A
+   * write call's port also admits the one action `write` names, as the
+   * sign-in's write rules allow it, and nothing else.
    */
   async function callAdapter<R>(
     route: Extract<Route, { kind: "plugin" }>,
     path: string,
     signal: AbortSignal,
     run: (port: ForgeHostPort, signal: AbortSignal, site: ForgeSite) => Promise<R>,
+    write?: ForgeWriteReach,
   ): Promise<R | ForgeUnavailable> {
     const deadline = new AbortController();
     const callSignal = AbortSignal.any([signal, deadline.signal]);
@@ -303,6 +430,7 @@ export function createForgeRouter(options: {
         fetch,
         signal: callSignal,
         readScope: { repositoryPath: path },
+        ...(write === undefined ? {} : { write }),
         ...(signIn === undefined ? {} : { credential: signIn.credential }),
       });
       settle = created.settle;
@@ -586,9 +714,350 @@ export function createForgeRouter(options: {
       ),
   };
 
+  /**
+   * A plugin forge call that needs every capability in `capabilities`. The
+   * check runs before the adapter, and before the call reads the sign-in, so
+   * an undeclared write never reaches the person's login; a GitHub host is
+   * the shared `actions`' to answer, never this surface's.
+   */
+  async function pluginCall<R>(
+    host: string,
+    path: string,
+    capabilities: ReadonlyArray<RouteCapability>,
+    refusal: R,
+    plugin: (
+      route: Extract<Route, { kind: "plugin" }>,
+      repository: ForgeRepositoryCoordinates,
+    ) => Promise<R>,
+    signal: AbortSignal,
+  ): Promise<R> {
+    const route = await resolve(host, { path, signal });
+    if (route === undefined || route.kind !== "plugin") return refusal;
+    if (
+      capabilities.some(
+        (capability) => capability !== "read" && !route.capabilities.has(capability),
+      )
+    ) {
+      return refusal;
+    }
+    const repository = repositoryOf(route, path);
+    return repository === undefined ? refusal : plugin(route, repository);
+  }
+
+  /** One change-request write through `method`, its port reaching only `reach`. */
+  const write = <Q>(
+    target: { readonly host: string; readonly path: string },
+    capabilities: ReadonlyArray<RouteCapability>,
+    method: (adapter: ForgeAdapterEntry["adapter"]) => WriteCall<Q> | undefined,
+    request: (repository: ForgeRepositoryCoordinates) => Q,
+    reach: ForgeWriteReach,
+    signal: AbortSignal,
+    notFound: ActionRefusal = "failed",
+  ): Promise<ForgePullRequestActionResult> =>
+    pluginCall(
+      target.host,
+      target.path,
+      capabilities,
+      ACTION_UNAVAILABLE as ForgePullRequestActionResult,
+      async (route, repository) => {
+        const call = method(route.entry.adapter);
+        if (call === undefined) return ACTION_UNAVAILABLE;
+        return actionResultFrom(
+          await callAdapter(
+            route,
+            repository.path,
+            signal,
+            (port, callSignal) => call(request(repository), port, callSignal),
+            reach,
+          ),
+          notFound,
+        );
+      },
+      signal,
+    );
+
+  const changeRequestOf = (repository: ForgeRepositoryCoordinates, target: ForgeWriteTarget) => ({
+    repository,
+    changeRequest: { number: target.number },
+  });
+
+  /** The repository's open change requests whose head is `headBranch` in the repository itself. */
+  const locateByHead: ForgeRouterWrites["locateByHead"] = (request, signal) =>
+    pluginCall(
+      request.host,
+      request.path,
+      ["read"],
+      { status: "unavailable" } as ForgeLocateAnswer,
+      async (route, repository) => {
+        const located = await callAdapter(
+          route,
+          repository.path,
+          signal,
+          async (port, callSignal, site) =>
+            locatedFrom(
+              await route.entry.adapter.listChangeRequests(
+                { repository, state: "open", limit: LOCATE_LIMIT },
+                port,
+                callSignal,
+              ),
+              site,
+              repository.path,
+              request.headBranch,
+            ),
+        );
+        return located.status === "unavailable" ? { status: "unavailable" } : located;
+      },
+      signal,
+    );
+
+  const forgeWrites: ForgeRouterWrites = {
+    summary: (target, signal) =>
+      pluginCall(
+        target.host,
+        target.path,
+        ["read"],
+        UNAVAILABLE as ForgePullRequestSummaryResult,
+        async (route, repository) => {
+          const read = await callAdapter(
+            route,
+            repository.path,
+            signal,
+            async (port, callSignal, site) =>
+              summaryFrom(
+                await route.entry.adapter.readChangeRequest(
+                  {
+                    ...changeRequestOf(repository, target),
+                    sections: ["description"],
+                    maxDiffBytes: 0,
+                  },
+                  port,
+                  callSignal,
+                ),
+                site,
+                repository.path,
+                target.number,
+              ),
+          );
+          return read.status === "read" ? read : UNAVAILABLE;
+        },
+        signal,
+      ),
+    readContext: (target, signal) =>
+      pluginCall(
+        target.host,
+        target.path,
+        ["read"],
+        ACTION_UNAVAILABLE as ForgePullRequestActionContextResult,
+        async (route, repository) => {
+          const read = await callAdapter(
+            route,
+            repository.path,
+            signal,
+            async (port, callSignal, site) =>
+              contextFrom(
+                await route.entry.adapter.readChangeRequest(
+                  {
+                    ...changeRequestOf(repository, target),
+                    sections: ["threads"],
+                    maxDiffBytes: 0,
+                  },
+                  port,
+                  callSignal,
+                ),
+                site,
+                repository.path,
+                target.number,
+              ),
+          );
+          return read.status === "read" ? read : ACTION_UNAVAILABLE;
+        },
+        signal,
+      ),
+    comment: (request, signal) =>
+      write(
+        request,
+        ["comment"],
+        (adapter) => adapter.comment,
+        (repository) => ({ ...changeRequestOf(repository, request), body: request.body }),
+        { action: "comment", number: request.number },
+        signal,
+      ),
+    reply: (request, signal) =>
+      write(
+        request,
+        ["comment"],
+        (adapter) => adapter.comment,
+        (repository) => ({
+          ...changeRequestOf(repository, request),
+          body: request.body,
+          threadId: request.threadId,
+        }),
+        { action: "reply", number: request.number, threadId: request.threadId },
+        signal,
+      ),
+    resolve: (request, signal) =>
+      write(
+        request,
+        ["thread.resolve"],
+        (adapter) => adapter.resolveThread,
+        (repository) => ({
+          ...changeRequestOf(repository, request),
+          threadId: request.threadId,
+          resolved: request.resolved,
+        }),
+        {
+          action: "resolve",
+          number: request.number,
+          threadId: request.threadId,
+          resolved: request.resolved,
+        },
+        signal,
+      ),
+    review: (request, signal) => {
+      const comments = request.comments ?? [];
+      return write(
+        request,
+        [
+          "review",
+          ...(request.event === "request-changes" ? (["review.request-changes"] as const) : []),
+          ...(comments.length > 0 ? (["review.line-comments"] as const) : []),
+        ],
+        (adapter) => adapter.review,
+        (repository) => ({
+          ...changeRequestOf(repository, request),
+          event: request.event,
+          headSha: request.headSha,
+          ...(request.body === undefined ? {} : { body: request.body }),
+          ...(comments.length === 0
+            ? {}
+            : {
+                comments: comments.map((comment) => ({
+                  path: comment.path,
+                  side: comment.side === "LEFT" ? ("left" as const) : ("right" as const),
+                  line: comment.line,
+                  ...(comment.startLine === undefined ? {} : { startLine: comment.startLine }),
+                  body: comment.body,
+                })),
+              }),
+        }),
+        {
+          action: "review",
+          number: request.number,
+          event: request.event,
+          headSha: request.headSha,
+          lineComments: comments.length,
+          // An approval's body is posted as one general draft before approving;
+          // every other verdict's body goes with the publish.
+          approveBody: request.event === "approve" && (request.body ?? "").trim() !== "",
+        },
+        signal,
+      );
+    },
+    unapprove: (target, signal) =>
+      write(
+        target,
+        ["review.unapprove"],
+        (adapter) => adapter.unapprove,
+        (repository) => changeRequestOf(repository, target),
+        { action: "unapprove", number: target.number },
+        signal,
+      ),
+    requestReviewers: (request, signal) =>
+      write(
+        request,
+        ["reviewers"],
+        (adapter) => adapter.requestReviewers,
+        (repository) => ({
+          ...changeRequestOf(repository, request),
+          add: request.add,
+          remove: request.remove,
+        }),
+        { action: "reviewers", number: request.number },
+        signal,
+        "reviewer-not-found",
+      ),
+    edit: (request, signal) =>
+      write(
+        request,
+        ["change-request.edit"],
+        (adapter) => adapter.updateChangeRequest,
+        (repository) => ({
+          ...changeRequestOf(repository, request),
+          change: {
+            kind: "edit" as const,
+            ...(request.title === undefined ? {} : { title: request.title }),
+            ...(request.body === undefined ? {} : { body: request.body }),
+          },
+        }),
+        { action: "edit", number: request.number },
+        signal,
+      ),
+    setDraft: (request, signal) =>
+      write(
+        request,
+        ["change-request.edit"],
+        (adapter) => adapter.updateChangeRequest,
+        (repository) => ({
+          ...changeRequestOf(repository, request),
+          change: { kind: "draft" as const, draft: request.draft },
+        }),
+        { action: "draft", number: request.number },
+        signal,
+      ),
+    setState: (request, signal) =>
+      write(
+        request,
+        ["change-request.edit"],
+        (adapter) => adapter.updateChangeRequest,
+        (repository) => ({
+          ...changeRequestOf(repository, request),
+          change: { kind: "state" as const, state: request.state },
+        }),
+        { action: "state", number: request.number, state: request.state },
+        signal,
+      ),
+    create: async (request, signal) => {
+      const head = { host: request.host, path: request.path, headBranch: request.headBranch };
+      const before = await locateByHead(head, signal);
+      if (before.status === "found") return { ...before, status: "existing" };
+      if (before.status !== "none") return ACTION_UNAVAILABLE;
+      const created = await write(
+        request,
+        ["change-request.create"],
+        (adapter) => adapter.createChangeRequest,
+        (repository) => ({
+          repository,
+          baseBranch: request.baseBranch,
+          headBranch: request.headBranch,
+          title: request.title,
+          body: request.body,
+          draft: request.draft,
+        }),
+        { action: "create", head: request.headBranch, base: request.baseBranch },
+        signal,
+      );
+      // GitLab answers a create for a branch that already has an open merge
+      // request with 409, which reaches here as `invalid` among other
+      // refusals; reading the list again tells the two apart.
+      if (
+        created.status !== "done" &&
+        !(created.status === "refused" && created.reason === "invalid")
+      ) {
+        return created;
+      }
+      const after = await locateByHead(head, signal);
+      if (after.status === "found") {
+        return { ...after, status: created.status === "done" ? "created" : "existing" };
+      }
+      return created.status === "done" ? { status: "unobserved" } : created;
+    },
+    locateByHead,
+  };
+
   return {
     pullRequests,
     actions,
+    forgeWrites,
     switches,
     viewed,
     githubAvailable: bridge.ports !== undefined,
@@ -677,6 +1146,167 @@ function oneOf<T extends string>(value: unknown, allowed: ReadonlyArray<T>): T |
 interface ForgeSite {
   readonly origin: string;
   readonly prefix: string;
+}
+
+type WriteCall<Q> = (
+  request: Q,
+  port: ForgeHostPort,
+  signal: AbortSignal,
+) => Promise<ForgeWriteResult>;
+
+type ActionRefusal = Extract<
+  ForgePullRequestActionResult,
+  { readonly status: "refused" }
+>["reason"];
+
+/**
+ * Open change requests read to find one by its head. GitLab lists the most
+ * recently updated first, so one just created or answered as existing is on
+ * the first page.
+ */
+const LOCATE_LIMIT = 100;
+
+/**
+ * An adapter's write answer as the services read it. The host does not trust
+ * the adapter's shape: anything else is unavailable. A forge that refuses the
+ * person's role, or did not record all of a review, answers `failed`: the
+ * effect is not what was asked, and the person refreshes to see what landed.
+ * A missing thing is `notFound`, which names an unknown reviewer on a
+ * reviewer request.
+ */
+function actionResultFrom(result: unknown, notFound: ActionRefusal): ForgePullRequestActionResult {
+  if (!isRecord(result)) return ACTION_UNAVAILABLE;
+  switch (result.status) {
+    case "done":
+      return { status: "done" };
+    case "stale":
+      return { status: "refused", reason: "stale" };
+    case "refused": {
+      switch (result.reason) {
+        case "invalid":
+        case "not-open":
+        case "not-closed":
+        case "merged":
+        case "failed":
+          return { status: "refused", reason: result.reason };
+        case "own-change-request":
+          return { status: "refused", reason: "own-pull-request" };
+        case "not-found":
+          return { status: "refused", reason: notFound };
+        case "not-allowed":
+          return { status: "refused", reason: "failed" };
+        default:
+          return ACTION_UNAVAILABLE;
+      }
+    }
+    case "unavailable":
+      return result.reason === "signed-out"
+        ? { status: "unavailable", reason: "unauthenticated" }
+        : result.reason === "forbidden"
+          ? { status: "refused", reason: "failed" }
+          : ACTION_UNAVAILABLE;
+    default:
+      return ACTION_UNAVAILABLE;
+  }
+}
+
+/** A change request's read as the summary a write checks first, or unavailable. */
+function summaryFrom(
+  result: ForgeChangeRequestResult | ForgeUnavailable,
+  site: ForgeSite,
+  path: string,
+  number: number,
+): ForgePullRequestSummaryResult {
+  const answer: unknown = result;
+  if (!isRecord(answer) || answer.status !== "read") return UNAVAILABLE;
+  const row = activeRowFrom(answer.changeRequest, site, path);
+  if (row === undefined || row.number !== number || row.headSha === undefined) return UNAVAILABLE;
+  return {
+    status: "read",
+    title: row.title,
+    url: row.url,
+    state: row.state,
+    headBranch: row.headBranch,
+    baseBranch: row.baseBranch,
+    headSha: row.headSha,
+    crossRepository: row.crossRepository,
+    // Hashed as GitHub's summary hashes its body, so an edit checks the
+    // description the person read the same way on both forges.
+    ...(typeof answer.body === "string"
+      ? { bodySha256: createHash("sha256").update(answer.body, "utf8").digest("hex") }
+      : {}),
+    updatedAt: row.updatedAt,
+    mergeability: row.mergeability,
+  };
+}
+
+/**
+ * A change request's discussions as the threads a reply or resolve can name.
+ * A forge has no labels here, and no reviewer list a person picks from.
+ */
+function contextFrom(
+  result: ForgeChangeRequestResult | ForgeUnavailable,
+  site: ForgeSite,
+  path: string,
+  number: number,
+): ForgePullRequestActionContextResult {
+  const answer: unknown = result;
+  if (!isRecord(answer) || answer.status !== "read" || !Array.isArray(answer.threads)) {
+    return ACTION_UNAVAILABLE;
+  }
+  const row = activeRowFrom(answer.changeRequest, site, path);
+  if (row === undefined || row.number !== number) return ACTION_UNAVAILABLE;
+  const reviewThreads: Array<
+    Extract<
+      ForgePullRequestActionContextResult,
+      { readonly status: "read" }
+    >["reviewThreads"][number]
+  > = [];
+  for (const item of answer.threads as ReadonlyArray<unknown>) {
+    if (!isRecord(item) || typeof item.id !== "string" || !THREAD_ID.test(item.id)) continue;
+    reviewThreads.push({
+      id: item.id,
+      resolved: item.resolved === true,
+      outdated: item.outdated === true,
+      path: typeof item.path === "string" ? boundedText(item.path, 1_024) : "",
+      author: typeof item.author === "string" ? boundedText(item.author, 255) : "",
+      excerpt: typeof item.excerpt === "string" ? boundedText(item.excerpt, 400) : "",
+    });
+    if (reviewThreads.length === MAX_CODE_PROJECT_PULL_REQUEST_REVIEW_THREADS) break;
+  }
+  return { status: "read", labels: [], repositoryLabels: [], reviewThreads };
+}
+
+/** A discussion id a reply or resolve may put in a path: letters and digits only. */
+const THREAD_ID = /^[0-9A-Za-z]{1,64}$/;
+
+/** The one open change request on `headBranch` in the repository itself, from a listing. */
+function locatedFrom(
+  result: ForgeListResult | ForgeUnavailable,
+  site: ForgeSite,
+  path: string,
+  headBranch: string,
+): ForgeLocateAnswer {
+  const answer: unknown = result;
+  if (!isRecord(answer) || answer.status !== "listed" || !Array.isArray(answer.changeRequests)) {
+    return { status: "unavailable" };
+  }
+  const found: Array<Extract<ForgeLocateAnswer, { readonly status: "found" }>> = [];
+  for (const item of answer.changeRequests as ReadonlyArray<unknown>) {
+    const row = activeRowFrom(item, site, path);
+    if (row === undefined || row.state !== "open" || row.crossRepository) continue;
+    if (row.headBranch !== headBranch) continue;
+    const forgeId = isRecord(item) ? boundedLine(item.forgeId, 128) : undefined;
+    found.push({
+      status: "found",
+      number: row.number,
+      url: row.url,
+      ...(forgeId === undefined ? {} : { forgeId }),
+    });
+  }
+  const [only] = found;
+  if (only === undefined) return { status: "none" };
+  return found.length === 1 ? only : { status: "ambiguous" };
 }
 
 /** A refused or failed listing as the services read it. */
