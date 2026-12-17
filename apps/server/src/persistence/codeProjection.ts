@@ -451,6 +451,29 @@ export function readCodeThreadFollowUp(
   return decodeCodeThreadFollowUp(JSON.parse(row.follow_up_json));
 }
 
+/** Board cards need only the state already projected beside the full follow-up. */
+export function readOpenCodeFollowUpThreadIds(
+  connection: SqliteConnection,
+  threadIds: ReadonlyArray<CodeThreadId>,
+): ReadonlySet<string> {
+  if (threadIds.length === 0) return new Set();
+  const rows = connection
+    .prepare(
+      `SELECT thread_id, schema_version FROM code_thread_follow_up_projection
+       WHERE thread_id IN (SELECT value FROM json_each(?)) AND state = 'open'`,
+    )
+    .all(JSON.stringify(threadIds)) as ReadonlyArray<{
+    readonly thread_id: string;
+    readonly schema_version: number;
+  }>;
+  return new Set(
+    rows.map((row) => {
+      assertCodeProjectionSchema(row.schema_version);
+      return row.thread_id;
+    }),
+  );
+}
+
 export function readCodeFollowUpAggregateVersion(
   connection: SqliteConnection,
   threadId: CodeThreadId,

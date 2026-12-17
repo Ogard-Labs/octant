@@ -91,7 +91,10 @@ export class CodeTurnDecisions {
   }
 
   /** The thread's open decision and the turn that asked it, if one is open. */
-  forThread(thread: CodeThread):
+  forThread(
+    thread: CodeThread,
+    works = this.#sources.runtimeWorks(thread.id),
+  ):
     | {
         readonly decision: TurnDecision;
         readonly operationId: CodeOperationId;
@@ -100,7 +103,7 @@ export class CodeTurnDecisions {
         readonly askedBy: TurnDecisionAskedBy | undefined;
       }
     | undefined {
-    const latest = latestProviderTurn(this.#sources.runtimeWorks(thread.id));
+    const latest = latestProviderTurn(works);
     if (
       latest === undefined ||
       !turnDecisionIsOpen({

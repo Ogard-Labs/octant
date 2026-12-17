@@ -221,6 +221,7 @@ import type { ThreadReadToolPort } from "../siblingThreads/threadLifecyclePort";
 import {
   readShieldWatcherLabels,
   readThreadExternalContentTaint,
+  readThreadsWithExternalContent,
 } from "../context/externalContentTaintProjection";
 import { CodeTurnDecisions, latestProviderTurn } from "../turnDecisions/codeTurnDecisions";
 import { createSideTaskTools } from "../sideTasks/sideTaskTools";
@@ -3614,13 +3615,16 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
     // be observed; GitHub is never called. Cached PR evidence comes from the
     // operation journal, labeled with freshness, and cannot independently
     // satisfy a delivery target when stale.
-    const codeThreadMetadataService = new CodeThreadMetadataService({
-      git: { observe: () => ({ status: "unavailable" }) },
-      history: {
-        read: (threadId) => codeBoardEventStore.summaryForThread(threadId),
-      },
-      pullRequestLinks: pullRequestLinkService,
-    });
+    const metadataFor = (histories?: ReturnType<typeof codeBoardEventStore.summariesForThreads>) =>
+      new CodeThreadMetadataService({
+        git: { observe: () => ({ status: "unavailable" }) },
+        history: {
+          read: (threadId) =>
+            histories?.get(String(threadId)) ?? codeBoardEventStore.summaryForThread(threadId),
+        },
+        pullRequestLinks: pullRequestLinkService,
+      });
+    const codeThreadMetadataService = metadataFor();
     // Puts a Code thread away once its pull request merged, read from the same
     // cached projection the board shows. Only the in-process service can act
     // as the host; an injected route service is a test double and gets none.
@@ -4567,28 +4571,50 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
     onPullRequestSnapshotRefreshed((rows) => {
       void failingChecksFollowUps.observe(rows);
     });
-    const codeBoardOf = (windowId: WindowId, boardThreads: ReadonlyArray<CodeBoardThread>) =>
-      new CodeThreadBoardService({
+    const codeBoardOf = (
+      windowId: WindowId,
+      boardThreads: ReadonlyArray<Omit<CodeBoardThread, "followUp">>,
+    ) => {
+      const listed = boardThreads.filter(
+        ({ thread }) =>
+          thread.coordinator !== true ||
+          projectConversationId(persistence.journal, thread.projectId) !== thread.id,
+      );
+      const threads = new Map(listed.map(({ thread }) => [thread.id, thread]));
+      const ids = [...threads.keys()];
+      const followUps = codeFollowUpService.openForListedThreads(ids);
+      const outsideContent = readThreadsWithExternalContent(persistence.connection, ids);
+      let worksByThread: ReturnType<typeof persistence.readCodeRuntimeWorksForThreads> | undefined;
+      let metadata = codeThreadMetadataService;
+      try {
+        worksByThread = persistence.readCodeRuntimeWorksForThreads(ids);
+        metadata = metadataFor(codeBoardEventStore.summariesForThreads(ids));
+      } catch {
+        // A bad row must only affect its own card. Individual observations
+        // below retain the board's per-thread recovery behavior.
+      }
+      return new CodeThreadBoardService({
         threads: {
           list: () =>
-            boardThreads.filter(
-              ({ thread }) =>
-                thread.coordinator !== true ||
-                projectConversationId(persistence.journal, thread.projectId) !== thread.id,
-            ),
+            listed.map((entry) => ({
+              ...entry,
+              followUp: followUps.has(String(entry.thread.id)),
+            })),
         },
-        metadata: codeThreadMetadataService,
+        metadata,
         runtime: {
           observe: (threadId) => {
-            const thread = persistence.readCodeThread(threadId);
+            const thread = threads.get(threadId);
+            const works =
+              worksByThread?.get(String(threadId)) ?? persistence.readCodeRuntimeWorks(threadId);
             return {
-              ...boardRuntimeActivityFromWorks(persistence.readCodeRuntimeWorks(threadId), {
+              ...boardRuntimeActivityFromWorks(works, {
                 turnParkedOnPerson:
                   codeOperationRuntime?.turnAwaitsPerson?.(String(threadId)) === true ||
                   threadAwaitsHarnessApproval(String(threadId)),
               }),
               decisionPending:
-                thread !== undefined && codeTurnDecisions.forThread(thread) !== undefined,
+                thread !== undefined && codeTurnDecisions.forThread(thread, works) !== undefined,
             };
           },
         },
@@ -4601,12 +4627,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
         },
         outsideContent: {
           read: (threadId) => {
-            if (
-              !readThreadExternalContentTaint(persistence.connection, String(threadId))
-                .externalContentIngested
-            ) {
-              return undefined;
-            }
+            if (!outsideContent.has(String(threadId))) return undefined;
             return readShieldWatcherLabels(persistence.connection, String(threadId)).length > 0
               ? "flagged"
               : "read";
@@ -4614,21 +4635,18 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
         },
         clock: () => new Date().toISOString(),
       });
+    };
     const codeBoardThread = (
       thread: CodeThread,
       projectName: string | undefined,
       checkout: CodeCheckoutIdentity | undefined,
-    ): CodeBoardThread => ({
+    ): Omit<CodeBoardThread, "followUp"> => ({
       thread,
       project: { id: thread.projectId, name: projectName ?? thread.title },
       checkout,
       // A temporarily missing Project projection keeps the thread visible
       // in a recovery state instead of dropping the card.
       projectProjectionPresent: projectName !== undefined,
-      // Follow-up is the durable, journal-rebuildable obligation.
-      // Client unread is overlaid by each renderer and never stored on
-      // the server card.
-      followUp: codeFollowUpService.read(thread.id).followUp?.state === "open",
     });
     // The designated planner reads as a coordinator.
     const readsAsCoordinator = (thread: CodeThread, plannerThreadIds: ReadonlySet<string>) =>

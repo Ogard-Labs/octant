@@ -31,6 +31,7 @@ import {
   hasProcessedCodeFollowUpTrigger,
   readCodeFollowUpAggregateVersion,
   readCodeThreadFollowUp,
+  readOpenCodeFollowUpThreadIds,
 } from "../persistence/codeProjection";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
 
@@ -102,6 +103,11 @@ export class CodeFollowUpService {
       followUpVersion: this.#version(threadId),
       ...(followUp === undefined ? {} : { followUp }),
     };
+  }
+
+  /** The board already holds the listed threads and needs no command versions. */
+  openForListedThreads(threadIds: ReadonlyArray<CodeThreadId>): ReadonlySet<string> {
+    return readOpenCodeFollowUpThreadIds(this.#persistence.connection, threadIds);
   }
 
   async execute(input: unknown): Promise<CodeThreadFollowUpUpdated> {

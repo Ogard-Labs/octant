@@ -294,17 +294,16 @@ export function buildSidebarActivityView(input: {
   if (priority.length > 0) {
     groups.push({ id: "priority", label: "Priority", threads: priority });
   }
-  const buckets = new Map<string, SidebarActivityThread[]>();
+  const today = startOfLocalDay(now);
+  const buckets = new Map<number, SidebarActivityThread[]>();
   for (const thread of remaining) {
-    const bucket = recencyBucket(thread.updatedAt, now);
-    const existing = buckets.get(bucket.id);
-    if (existing === undefined) buckets.set(bucket.id, [thread]);
+    const days = daysSinceUpdate(thread.updatedAt, today);
+    const existing = buckets.get(days);
+    if (existing === undefined) buckets.set(days, [thread]);
     else existing.push(thread);
   }
-  for (const bucket of recencyBucketOrder(now)) {
-    const threads = buckets.get(bucket.id);
-    if (threads === undefined || threads.length === 0) continue;
-    groups.push({ id: bucket.id, label: bucket.label, threads });
+  for (const [days, threads] of [...buckets].sort(([a], [b]) => a - b)) {
+    groups.push({ ...recencyHeading(days, today), threads });
   }
   return { groups, working };
 }
@@ -448,37 +447,23 @@ function compareActivityThreads(left: SidebarActivityThread, right: SidebarActiv
  */
 export const EARLIER_ACTIVITY_GROUP_ID = "earlier";
 
-function recencyBucket(updatedAt: string | undefined, now: Date): { id: string; label: string } {
-  if (updatedAt === undefined || Number.isNaN(Date.parse(updatedAt))) {
-    return { id: EARLIER_ACTIVITY_GROUP_ID, label: "Earlier" };
-  }
-  const updated = startOfLocalDay(new Date(updatedAt));
-  const today = startOfLocalDay(now);
-  const dayMs = 24 * 60 * 60 * 1000;
-  const deltaDays = Math.round((today.getTime() - updated.getTime()) / dayMs);
-  if (deltaDays <= 0) return { id: "today", label: "Today" };
-  if (deltaDays === 1) return { id: "yesterday", label: "Yesterday" };
-  if (deltaDays < 7) {
-    return {
-      id: weekdayId(updated),
-      label: weekdayLabel(updated),
-    };
-  }
-  return { id: EARLIER_ACTIVITY_GROUP_ID, label: "Earlier" };
+function daysSinceUpdate(updatedAt: string | undefined, today: Date): number {
+  if (updatedAt === undefined) return 7;
+  const updated = new Date(updatedAt);
+  if (Number.isNaN(updated.getTime())) return 7;
+  // Local midnights can be 23 or 25 hours apart across a clock change.
+  const days = Math.round((today.getTime() - startOfLocalDay(updated).getTime()) / 86_400_000);
+  return Math.max(0, Math.min(7, days));
 }
 
-function recencyBucketOrder(now: Date): ReadonlyArray<{ id: string; label: string }> {
-  const today = startOfLocalDay(now);
-  const weekdayBuckets = [2, 3, 4, 5, 6].map((offset) => {
-    const date = addLocalDays(today, -offset);
-    return { id: weekdayId(date), label: weekdayLabel(date) };
-  });
-  return [
-    { id: "today", label: "Today" },
-    { id: "yesterday", label: "Yesterday" },
-    ...weekdayBuckets,
-    { id: EARLIER_ACTIVITY_GROUP_ID, label: "Earlier" },
-  ];
+// Only the headings need a weekday name. Formatting it twice per row
+// took longer than a frame for a list of last week's threads.
+function recencyHeading(days: number, today: Date): { id: string; label: string } {
+  if (days === 0) return { id: "today", label: "Today" };
+  if (days === 1) return { id: "yesterday", label: "Yesterday" };
+  if (days === 7) return { id: EARLIER_ACTIVITY_GROUP_ID, label: "Earlier" };
+  const label = addLocalDays(today, -days).toLocaleDateString("en-US", { weekday: "long" });
+  return { id: label.toLowerCase(), label };
 }
 
 function startOfLocalDay(date: Date): Date {
@@ -487,14 +472,6 @@ function startOfLocalDay(date: Date): Date {
 
 function addLocalDays(date: Date, days: number): Date {
   return new Date(date.getFullYear(), date.getMonth(), date.getDate() + days);
-}
-
-function weekdayId(date: Date): string {
-  return weekdayLabel(date).toLowerCase();
-}
-
-function weekdayLabel(date: Date): string {
-  return new Intl.DateTimeFormat("en-US", { weekday: "long" }).format(date);
 }
 
 function normalizeSearchText(value: string): string {

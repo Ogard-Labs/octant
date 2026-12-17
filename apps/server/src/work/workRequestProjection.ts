@@ -34,6 +34,9 @@ export interface WorkRequestEntry {
  */
 export class WorkRequestProjection {
   readonly #entries = new Map<WorkRequestId, WorkRequestEntry>();
+  // Navigation checks each listed thread for an unanswered request. Retain
+  // terminal requests for replay without scanning them on every refresh.
+  readonly #pending = new Map<WorkRequestId, WorkRequest>();
 
   apply(frame: WorkRequestFrame, actor?: EventActor): void {
     const request = frame.request;
@@ -43,6 +46,8 @@ export class WorkRequestProjection {
     if (existing !== undefined && request.version <= existing.request.version) {
       return;
     }
+    if (request.status === "pending") this.#pending.set(request.requestId, request);
+    else this.#pending.delete(request.requestId);
     const providerOptionValues =
       frame.kind === "requested" ? frame.providerOptionValues : existing?.providerOptionValues;
     const providerCallbackId =
@@ -63,12 +68,12 @@ export class WorkRequestProjection {
   }
 
   /** All pending requests for a Project, most recently requested first. */
-  listPending(projectId: ProjectId): ReadonlyArray<WorkRequest> {
-    return [...this.#entries.values()]
-      .map((entry) => entry.request)
+  listPending(projectId: ProjectId, threadId?: WorkThreadId): ReadonlyArray<WorkRequest> {
+    return [...this.#pending.values()]
       .filter(
         (request) =>
-          String(request.projectId) === String(projectId) && request.status === "pending",
+          String(request.projectId) === String(projectId) &&
+          (threadId === undefined || String(request.threadId) === String(threadId)),
       )
       .sort((left, right) => right.requestedAt.localeCompare(left.requestedAt));
   }

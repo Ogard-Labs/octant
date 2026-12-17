@@ -287,6 +287,21 @@ export function readApprovalOutsideContent(
   });
 }
 
+/** Board marks for the listed threads. The board displays no ingestion sources. */
+export function readThreadsWithExternalContent(
+  connection: SqliteConnection,
+  threadIds: ReadonlyArray<string>,
+): ReadonlySet<string> {
+  if (threadIds.length === 0) return new Set();
+  const rows = connection
+    .prepare(
+      `SELECT thread_id FROM thread_external_content_taint_projection
+       WHERE thread_id IN (SELECT value FROM json_each(?)) AND external_content_ingested = 1`,
+    )
+    .all(JSON.stringify(threadIds)) as ReadonlyArray<{ readonly thread_id: string }>;
+  return new Set(rows.map((row) => row.thread_id));
+}
+
 export function readThreadExternalContentTaint(
   connection: SqliteConnection,
   threadId: string,
