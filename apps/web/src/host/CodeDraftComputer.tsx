@@ -70,7 +70,10 @@ function ComputerRow(props: {
         {props.name}
       </span>
       {props.name === props.detail ? null : (
-        <span className="ml-auto max-w-52 truncate pl-3 text-muted-foreground" title={props.detail}>
+        <span
+          className="ml-auto max-w-[15rem] truncate pl-3 text-muted-foreground"
+          title={props.detail}
+        >
           {props.detail}
         </span>
       )}
@@ -274,7 +277,7 @@ export default function CodeDraftComputer(props: {
           disabled={props.busy}
           aria-label={`Run on ${name}`}
           render={
-            <OctantButton size="sm" variant="ghost" className="composer-tray__item max-w-48" />
+            <OctantButton size="sm" variant="ghost" className="composer-tray__item max-w-[14rem]" />
           }
         >
           <Monitor size={16} aria-hidden="true" />
@@ -283,7 +286,7 @@ export default function CodeDraftComputer(props: {
         </OctantMenuTrigger>
         <OctantMenuPortal>
           <OctantMenuPositioner align="start">
-            <OctantMenuPopup className="window-no-drag min-w-60 max-w-[min(26rem,calc(100vw-1rem))]">
+            <OctantMenuPopup className="window-no-drag min-w-[min(17rem,calc(100vw-1rem))] max-w-[min(26rem,calc(100vw-1rem))]">
               <OctantMenuGroup>
                 <OctantMenuGroupLabel className="truncate">
                   {props.project ? `Run ${props.project.name} on` : "Run on"}
@@ -295,7 +298,7 @@ export default function CodeDraftComputer(props: {
                   onClick={() => props.onSelectHost?.(LOCAL_HOST_ID)}
                 />
                 {props.hasLocalContext ? (
-                  <p className="max-w-64 px-2 py-1 text-sm text-muted-foreground">
+                  <p className="max-w-[18rem] px-2 py-1 text-sm text-muted-foreground">
                     Remove attachments and selected context to switch computers.
                   </p>
                 ) : null}
