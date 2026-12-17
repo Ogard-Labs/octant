@@ -11,10 +11,14 @@ on:
       - apps/server/src/process/**
       - apps/server/src/extensions/**
       - apps/server/src/persistence/**
+      - apps/server/src/providers/outsideDriverProcess.ts
+      - apps/server/native/sandbox-launch/**
+      - apps/server/vitest.config.ts
       - apps/server/package.json
       - apps/desktop/package.json
       - packages/contracts/src/scriptedWorkflow*
       - packages/domain/src/scriptedWorkflow*
+      - scripts/build-linux-sandbox-launch.ts
       - scripts/ensure-ci-electron.ts
       - .node-version
       - bun.lock

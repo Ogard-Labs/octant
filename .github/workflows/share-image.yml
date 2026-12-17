@@ -11,7 +11,8 @@ permissions:
 
 concurrency:
   group: publish-share-image
-  cancel-in-progress: false
+  # A stale rerun must never displace the pending build of the current tip.
+  queue: max
 
 jobs:
   publish:
