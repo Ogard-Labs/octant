@@ -1,3 +1,4 @@
+import { decodeScriptedWorkflowTriggerChoices } from "@octant/contracts/scripted-workflow-triggers";
 import type {
   ScriptedWorkflowRouteChoices,
   ScriptedWorkflowRouteDefinitionAnswer,
@@ -91,6 +92,57 @@ describe("WorkflowReviewSheet", () => {
     rerender(<WorkflowReviewSheet {...props} choices={{ ...CHOICES, level: "full-access" }} />);
     expect(screen.getByText(/without asking/i)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Enable" })).toBeEnabled();
+  });
+
+  it("saves triggers against the enabled command and level even after a saved action changes", async () => {
+    const user = userEvent.setup();
+    const found = workflowDefinitionFixture("enabled");
+    if (found.enabled === undefined) throw new Error("Expected an enabled revision.");
+    const action = (run: string) => ({ commands: { check: { action: "Check", run } } });
+    const onChangeTriggers = vi.fn(
+      async (): Promise<WorkflowCommandOutcome> => ({ status: "done" }),
+    );
+    const { props } = sheet({
+      triggersOnly: true,
+      onChangeTriggers,
+      choices: { ...CHOICES, level: "auto" },
+      read: ready({
+        ...found,
+        state: "changed-since-review",
+        enabled: {
+          ...found.enabled,
+          declaration: action("bun run reviewed"),
+          snapshot: { ...found.enabled.snapshot, level: "full-access" },
+        },
+        declaration: {
+          status: "described",
+          declaration: action("bun run edited"),
+          digest: `sha256:${"e".repeat(64)}`,
+        },
+        triggers: {
+          generation: 3,
+          items: decodeScriptedWorkflowTriggerChoices([
+            { trigger: { kind: "interval", minutes: 30 } },
+          ]),
+          incomplete: false,
+          bindings: [],
+        },
+      }),
+    });
+    expect(screen.getByLabelText("Command check")).toHaveTextContent("bun run reviewed");
+    expect(
+      screen.getByText(/Full access runs reviewed commands without asking/),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: "Level" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: "Default model" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Remove" }));
+    await user.click(screen.getByRole("button", { name: "Save trigger changes" }));
+    expect(onChangeTriggers).toHaveBeenCalledWith({
+      expectedRevisionId: found.enabled.revisionId,
+      expectedGeneration: 3,
+      triggers: [],
+    });
+    expect(props.onEnable).not.toHaveBeenCalled();
   });
 
   it("cannot enable a command whose resolved text is missing", () => {
@@ -333,5 +385,151 @@ describe("WorkflowReauthorizeSheet", () => {
     );
     await user.click(screen.getByRole("button", { name: "Reauthorize" }));
     expect(await screen.findByText(/refuses unattended turns/i)).toBeInTheDocument();
+  });
+});
+
+it("confirms a proposed schedule and its fixed input in the review sheet", async () => {
+  const user = userEvent.setup();
+  const found = workflowDefinitionFixture("needs-review");
+  if (found.status !== "found") throw new Error("Expected a workflow sheet.");
+  const proposed = { kind: "weekly-local", weekdays: [1, 3, 5], localTime: "07:00" };
+  const { props } = sheet({
+    read: ready({
+      ...found,
+      declaration: {
+        status: "described",
+        declaration: { triggers: [proposed] },
+        digest: `sha256:${"b".repeat(64)}`,
+      },
+    }),
+    onChangeTriggers: vi.fn(async (): Promise<WorkflowCommandOutcome> => ({ status: "done" })),
+  });
+  expect(
+    screen.getByText("Schedules use the time zone of the computer running this workflow."),
+  ).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Use proposed schedule" }));
+  await user.click(screen.getByRole("button", { name: "Fixed input" }));
+  const input = screen.getByLabelText("Fixed input (JSON)");
+  await user.clear(input);
+  await user.paste('{"label":"weekday"}');
+  await user.click(screen.getByRole("button", { name: "Set input" }));
+  await user.click(screen.getByRole("button", { name: /^Enable$/ }));
+  expect(props.onEnable).toHaveBeenCalledWith(
+    expect.objectContaining({
+      triggers: [{ trigger: proposed, missedRunPolicy: "skip", input: { label: "weekday" } }],
+    }),
+  );
+});
+
+it("keeps the reviewed triggers and their generation through a model choice refresh", async () => {
+  const user = userEvent.setup();
+  const found = workflowDefinitionFixture("changed-since-review");
+  if (found.status !== "found") throw new Error("Expected a workflow sheet.");
+  const view = {
+    generation: 1,
+    items: decodeScriptedWorkflowTriggerChoices([{ trigger: { kind: "interval", minutes: 30 } }]),
+    incomplete: false,
+    bindings: [],
+  };
+  const { props, rerender } = sheet({
+    read: ready({ ...found, triggers: view }),
+    onChangeTriggers: vi.fn(),
+  });
+  rerender(<WorkflowReviewSheet {...props} read={{ status: "loading" }} />);
+  rerender(
+    <WorkflowReviewSheet
+      {...props}
+      read={ready({ ...found, triggers: { ...view, generation: 2, items: [] } })}
+    />,
+  );
+  expect(screen.getByRole("button", { name: "Remove" })).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Review and enable" }));
+  expect(props.onEnable).toHaveBeenCalledWith({
+    sourceDigest: found.file.digest,
+    declarationDigest: `sha256:${"b".repeat(64)}`,
+    factsDigest: `sha256:${"c".repeat(64)}`,
+    expectedGeneration: 1,
+  });
+});
+
+it("keeps the approved revision when a second Enable also has no triggers", async () => {
+  const user = userEvent.setup();
+  const found = workflowDefinitionFixture("enabled");
+  if (found.enabled === undefined) throw new Error("Expected an enabled revision.");
+  const trigger = { kind: "interval", minutes: 30 };
+  const approved = {
+    ...found.enabled,
+    snapshot: { ...found.enabled.snapshot, level: "auto" as const },
+    declaration: { commands: { check: { run: "bun run first" } }, triggers: [trigger] },
+  };
+  const onChangeTriggers = vi.fn(
+    async (): Promise<WorkflowCommandOutcome> => ({
+      status: "refused",
+      reason: "stale-generation",
+    }),
+  );
+  const { props, rerender } = sheet({
+    read: ready({ ...found, enabled: approved }),
+    triggersOnly: true,
+    onChangeTriggers,
+  });
+  await user.click(screen.getByRole("button", { name: "Use proposed schedule" }));
+  rerender(
+    <WorkflowReviewSheet
+      {...props}
+      read={ready({
+        ...found,
+        enabled: {
+          ...approved,
+          revisionId: "ce2cad48-88bb-4704-a72c-94948bc4eb75",
+          snapshot: { ...approved.snapshot, level: "full-access" },
+          declaration: { commands: { check: { run: "bun run second" } } },
+        },
+      })}
+    />,
+  );
+  expect(screen.getByLabelText("Command check")).toHaveTextContent("bun run first");
+  expect(screen.getByText("Auto")).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Save trigger changes" }));
+  expect(onChangeTriggers).toHaveBeenCalledWith({
+    expectedRevisionId: approved.revisionId,
+    expectedGeneration: 0,
+    triggers: [{ trigger, missedRunPolicy: "skip" }],
+  });
+  expect(await screen.findByText(/The workflow or its triggers changed/)).toBeInTheDocument();
+});
+
+it("keeps standalone Save and Repair tied to the trigger generation shown when the sheet opened", async () => {
+  const user = userEvent.setup();
+  const found = workflowDefinitionFixture("enabled");
+  const view = {
+    generation: 1,
+    items: decodeScriptedWorkflowTriggerChoices([{ trigger: { kind: "interval", minutes: 30 } }]),
+    incomplete: true,
+    bindings: [],
+  };
+  const onChangeTriggers = vi.fn(async (): Promise<WorkflowCommandOutcome> => ({ status: "done" }));
+  const onRepairTriggers = vi.fn(async (): Promise<WorkflowCommandOutcome> => ({ status: "done" }));
+  const { props, rerender } = sheet({
+    read: ready({ ...found, triggers: view }),
+    triggersOnly: true,
+    onChangeTriggers,
+    onRepairTriggers,
+  });
+  await user.click(screen.getByRole("button", { name: "Remove" }));
+  rerender(
+    <WorkflowReviewSheet
+      {...props}
+      read={ready({ ...found, triggers: { ...view, generation: 2 } })}
+    />,
+  );
+
+  await user.click(screen.getByRole("button", { name: "Repair triggers" }));
+  expect(onRepairTriggers).toHaveBeenCalledWith(1);
+  await user.click(screen.getByRole("button", { name: "Save trigger changes" }));
+  expect(onChangeTriggers).toHaveBeenCalledWith({
+    expectedRevisionId: found.enabled?.revisionId,
+    expectedGeneration: 1,
+    triggers: [],
   });
 });

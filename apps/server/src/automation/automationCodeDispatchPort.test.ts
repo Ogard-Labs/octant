@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { AUTOMATION_FOLLOW_UP_TURN_HEADING } from "@octant/contracts";
 import type {
-  AutomationDefinition,
-  AutomationRun,
+  AutomationThreadDefinition,
+  AutomationThreadRun,
   CodeThreadId,
   PermissionMode,
   UtcTimestamp,
@@ -30,7 +30,7 @@ const authority = {
   permissionPersistence: "current-session",
 } as const;
 
-function codeRun(overrides: Partial<AutomationDefinition> = {}): AutomationRun {
+function codeRun(overrides: Partial<AutomationThreadDefinition> = {}): AutomationThreadRun {
   return automationRunForDefinition(
     automationDefinitionFixture({
       mode: "code",
@@ -94,7 +94,7 @@ function port(projectLevel: PermissionMode = "full-access", sourceBranch = "deve
 }
 
 /** Starts one run of an in-thread Code routine and returns the turn command it sent. */
-async function startInThread(overrides: Partial<AutomationDefinition>) {
+async function startInThread(overrides: Partial<AutomationThreadDefinition>) {
   const operations = {
     execute: vi.fn(async () => ({ kind: "provider-turn-state", state: "running" })),
   };
@@ -238,7 +238,7 @@ describe("Code routine threads", () => {
         projectLevel: () => "full-access",
       });
       const base = codeRun();
-      const run: AutomationRun = {
+      const run: AutomationThreadRun = {
         ...base,
         definitionSnapshot: { ...base.definitionSnapshot, runLevel, targetPolicy: "same-thread" },
       };
@@ -277,7 +277,7 @@ describe("Code routine threads", () => {
       projectLevel: () => "full-access",
     });
     const base = codeRun();
-    const run: AutomationRun = {
+    const run: AutomationThreadRun = {
       ...base,
       definitionSnapshot: { ...base.definitionSnapshot, targetPolicy: "same-thread" },
     };
@@ -367,7 +367,7 @@ describe("Code routine threads", () => {
       startPlaybookRun,
       stopPlaybookRun,
     });
-    const launch = (playbookName: string, extra: Partial<AutomationDefinition> = {}) => {
+    const launch = (playbookName: string, extra: Partial<AutomationThreadDefinition> = {}) => {
       const run = codeRun({
         targetPolicy: "same-thread",
         originThreadId: threadId as never,

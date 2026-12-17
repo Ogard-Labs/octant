@@ -1,9 +1,9 @@
 import type {
-  AutomationDefinition,
-  AutomationDefinitionDraft,
+  AutomationThreadDefinition,
+  AutomationThreadDefinitionDraft,
   AutomationMissedRunPolicy,
   AutomationMode,
-  AutomationTargetPolicy,
+  AutomationThreadTargetPolicy,
 } from "@octant/contracts";
 import { environmentLabel } from "@octant/client-runtime/environment-selection";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
@@ -44,7 +44,7 @@ export interface AutomationDefinitionEditorProps {
   /** Which host this window runs on, so its row reads "Local" like everywhere else. */
   readonly localHostId?: string;
   /** Present when editing an existing definition. */
-  readonly initial?: AutomationDefinition;
+  readonly initial?: AutomationThreadDefinition;
   /** Parsed values carried forward from the routine composer. */
   readonly initialRequestDraft?: RoutineRequestDraft;
   readonly onCancel: () => void;
@@ -54,7 +54,7 @@ export interface AutomationDefinitionEditorProps {
    * checks before it runs there; absent, a routine keeps the thread it has.
    */
   readonly onSubmit: (
-    draft: AutomationDefinitionDraft,
+    draft: AutomationThreadDefinitionDraft,
     placement?: { readonly targetThreadId: string },
   ) => Promise<string | undefined>;
   /** Injectable strict-UTC clock for deterministic confirmation instants. */
@@ -152,7 +152,7 @@ export function AutomationDefinitionEditor(props: AutomationDefinitionEditorProp
   const [mergesItsPullRequests, setMergesItsPullRequests] = useState(
     initial?.agentMerge === "allowed",
   );
-  const [targetPolicy, setTargetPolicy] = useState<AutomationTargetPolicy>(
+  const [targetPolicy, setTargetPolicy] = useState<AutomationThreadTargetPolicy>(
     initial?.targetPolicy ?? "new-thread",
   );
   const initialThreadId =
@@ -557,7 +557,7 @@ export function AutomationDefinitionEditor(props: AutomationDefinitionEditorProp
         <OctantSelectField
           className="select"
           id={ids.eachRun}
-          onValueChange={(value) => setTargetPolicy(value as AutomationTargetPolicy)}
+          onValueChange={(value) => setTargetPolicy(value as AutomationThreadTargetPolicy)}
           options={[
             { id: "new-thread", label: "Starts a new thread" },
             { id: "same-thread", label: "Continues in a thread" },

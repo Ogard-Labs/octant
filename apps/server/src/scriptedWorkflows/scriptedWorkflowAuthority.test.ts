@@ -1699,3 +1699,28 @@ describe("the workflow service's authority table", () => {
     });
   });
 });
+
+it("refuses trigger changes and repair from a restricted device before reading a definition", async () => {
+  const host = await realHost();
+  const principal = devicePrincipal(randomUUID(), { accessLevel: "read-only" });
+  const scope = { projectId: host.projectId, name: "private-workflow" };
+  const service = host.workflowService().service;
+  expect(
+    await service.triggers(principal, { kind: "repair-triggers", ...scope, expectedGeneration: 0 }),
+  ).toEqual({
+    status: "refused",
+    reason: "not-the-person",
+  });
+  expect(
+    await service.triggers(principal, {
+      kind: "change-triggers",
+      ...scope,
+      expectedRevisionId: randomUUID(),
+      expectedGeneration: 0,
+      triggers: [],
+    }),
+  ).toEqual({
+    status: "refused",
+    reason: "not-the-person",
+  });
+});

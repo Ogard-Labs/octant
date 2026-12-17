@@ -8,7 +8,8 @@ import type { UtcTimestamp } from "@octant/contracts";
 import { AggregateHeadsProjection } from "../persistence/aggregateHeadsProjection";
 import { EventRegistry } from "../persistence/eventRegistry";
 import { Journal } from "../persistence/journal";
-import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
+import { DatabaseVersionTooNew } from "../persistence/migrationErrors";
+import { applyMigrations, assertMigrationsApplicable, MIGRATIONS } from "../persistence/migrations";
 import { ProjectionRegistry } from "../persistence/projection";
 import { openSqlite, type SqliteConnection } from "../persistence/sqlitePort";
 import {
@@ -80,6 +81,24 @@ function createStore(connection: SqliteConnection = openConnection()): Automatio
 }
 
 describe("automation event store", () => {
+  it("refuses an older host that cannot replay workflow handoff evidence", () => {
+    const connection = openConnection();
+    try {
+      const handoffMigration = MIGRATIONS.find(
+        (migration) => migration.name === "accept_automation_workflow_handoffs",
+      );
+      if (handoffMigration === undefined) throw new Error("missing workflow handoff migration");
+      const oldMigrations = MIGRATIONS.filter(
+        (migration) => migration.version < handoffMigration.version,
+      );
+      expect(() => assertMigrationsApplicable(connection, oldMigrations)).toThrow(
+        DatabaseVersionTooNew,
+      );
+    } finally {
+      connection.close();
+    }
+  });
+
   it("appends definition lifecycle events with optimistic concurrency", () => {
     const store = createStore();
     const created = automationDefinitionFixture();

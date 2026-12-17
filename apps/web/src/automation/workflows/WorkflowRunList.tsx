@@ -25,6 +25,15 @@ export interface WorkflowRunListProps {
   readonly leftOut?: string | undefined;
 }
 
+const TRIGGER_WORDS = {
+  once: "One-time schedule",
+  interval: "Interval schedule",
+  "weekly-local": "Weekly schedule",
+  "file-arrival": "File arrival",
+  "integration-event": "Integration event",
+  "thread-finished": "Thread finished",
+} as const;
+
 const ORIGIN_WORDS: Readonly<Record<string, string>> = {
   person: "Person",
   agent: "Agent",
@@ -47,7 +56,7 @@ export function WorkflowRunList(props: WorkflowRunListProps) {
           const projectName =
             run.projectId === undefined ? undefined : props.projectNames.get(run.projectId);
           const status = workflowRunStatusLabel(run, props.now, props.threadsAwaitingPerson);
-          const origin = `${ORIGIN_WORDS[run.origin] ?? run.origin}${
+          const origin = `${run.trigger === undefined ? (ORIGIN_WORDS[run.origin] ?? run.origin) : (run.triggerLabel ?? TRIGGER_WORDS[run.trigger])}${
             run.by === undefined ? "" : " (agent)"
           }`;
           return (

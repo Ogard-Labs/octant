@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type {
-  AutomationDefinition,
-  AutomationRun,
+  AutomationThreadDefinition,
+  AutomationThreadRun,
   ChatThreadId,
   UtcTimestamp,
 } from "@octant/contracts";
@@ -30,7 +30,7 @@ const chatAuthority = {
   permissionPersistence: "current-session",
 } as const;
 
-function chatRun(overrides: Partial<AutomationDefinition> = {}): AutomationRun {
+function chatRun(overrides: Partial<AutomationThreadDefinition> = {}): AutomationThreadRun {
   return automationRunForDefinition(
     automationDefinitionFixture({
       mode: "chat",

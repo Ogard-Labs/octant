@@ -4,8 +4,8 @@ import {
   sameToolActionAuthority,
   type CodeThread,
   type CodeCheckoutIdentity,
-  type AutomationDefinition,
-  type AutomationRun,
+  type AutomationThreadDefinition,
+  type AutomationThreadRun,
   type BrowserThreadId,
   type Project,
   type ToolActionAuthority,
@@ -115,7 +115,7 @@ export function withRoutineBrowserProfiles(input: {
  * own level.
  */
 export function routineBrowserToolLevel(
-  definition: Pick<AutomationDefinition, "projectLevel">,
+  definition: Pick<AutomationThreadDefinition, "projectLevel">,
   turn: AppToolThreadLevel | undefined,
 ): AppToolThreadLevel | undefined {
   if (turn !== undefined) return turn;
@@ -124,7 +124,7 @@ export function routineBrowserToolLevel(
 
 /** The reviewed recipient is a definition, never whichever thread last ran it. */
 export function currentRoutineBrowserTarget(input: {
-  readonly definition: AutomationDefinition;
+  readonly definition: AutomationThreadDefinition;
   readonly project:
     | (Pick<Project, "id" | "type" | "lifecycle" | "version"> & {
         readonly bindingHistory?: ReadonlyArray<{ readonly revisionId: string }>;
@@ -184,8 +184,8 @@ export function currentRoutineBrowserTarget(input: {
 
 /** A dispatcher-only run reference still needs its current host-owned receipt. */
 export function routineBrowserExecutionIsCurrent(input: {
-  readonly run: AutomationRun | undefined;
-  readonly definition: AutomationDefinition | undefined;
+  readonly run: AutomationThreadRun | undefined;
+  readonly definition: AutomationThreadDefinition | undefined;
   readonly threadId: BrowserThreadId;
   readonly authority: ToolActionAuthority | undefined;
   readonly target: CurrentBrowserSessionTarget | undefined;
@@ -237,7 +237,7 @@ export function routineBrowserExecutionIsCurrent(input: {
 function codeExecutionMatches(
   input: Parameters<typeof routineBrowserExecutionIsCurrent>[0],
   authority: ToolActionAuthority,
-  definition: AutomationDefinition,
+  definition: AutomationThreadDefinition,
   target: CurrentBrowserSessionTarget,
 ): boolean {
   const binding = definition.binding;

@@ -6,7 +6,7 @@ import {
   automationThreadFinishedTargetReference,
   automationThreadFinishedTurnPrompt,
   decodeCodeDeliveryTarget,
-  type AutomationRun,
+  type AutomationThreadRun,
   type CodeEvidenceContentId,
   type CodeEvidenceReference,
   type CodeOperationCommand,
@@ -81,7 +81,7 @@ export interface CreateAutomationCodeDispatchPortOptions {
    * connection, and a server that cannot be reached is why.
    */
   readonly sourceBranchForRun?: (
-    run: AutomationRun,
+    run: AutomationThreadRun,
   ) => AutomationSourceBranch | Promise<AutomationSourceBranch>;
   readonly startFromOrigin?: boolean;
   readonly remoteName?: string;
@@ -123,7 +123,7 @@ export interface CreateAutomationCodeDispatchPortOptions {
    */
   readonly projectLevel?: (projectId: ProjectId) => PermissionMode;
   readonly prepareFileInput?: (
-    run: AutomationRun,
+    run: AutomationThreadRun,
     input: Parameters<NonNullable<CodeOperationExecuteOptions["prepareTurnInput"]>>[0],
   ) => Promise<(() => boolean) | undefined>;
 }
@@ -152,7 +152,7 @@ export function createAutomationCodeDispatchPort(
 async function createManagedThread(
   options: CreateAutomationCodeDispatchPortOptions,
   input: {
-    readonly run: AutomationRun;
+    readonly run: AutomationThreadRun;
     readonly threadId: CodeThreadId;
     readonly title: string;
     readonly scopeId: WindowId;
@@ -246,7 +246,7 @@ async function createManagedThread(
  */
 function startNamedPlaybook(
   options: CreateAutomationCodeDispatchPortOptions,
-  run: AutomationRun,
+  run: AutomationThreadRun,
   threadId: CodeThreadId,
   executionPolicy: ProviderExecutionPolicy,
 ):
@@ -289,7 +289,7 @@ function startNamedPlaybook(
 async function startOrRecover(
   options: CreateAutomationCodeDispatchPortOptions,
   input: {
-    readonly run: AutomationRun;
+    readonly run: AutomationThreadRun;
     readonly threadId: CodeThreadId;
     readonly firstTurnRequestId: string;
     readonly promptDigest: string;
@@ -436,7 +436,7 @@ async function startOrRecover(
  * with no stored level runs at its thread's current level, which the person
  * set themselves, so it names none.
  */
-function turnExecutionPolicy(run: AutomationRun): {
+function turnExecutionPolicy(run: AutomationThreadRun): {
   readonly executionPolicy?: ReturnType<typeof threadAccessOf>["executionPolicy"];
 } {
   const snapshot = run.definitionSnapshot;
@@ -456,7 +456,7 @@ function turnExecutionPolicy(run: AutomationRun): {
  * Ask first's posture and differs only here; the thread's own Auto does not
  * stand in for it (see {@link turnExecutionPolicy}).
  */
-function turnAutoApprove(run: AutomationRun): boolean {
+function turnAutoApprove(run: AutomationThreadRun): boolean {
   const snapshot = run.definitionSnapshot;
   return (
     turnExecutionPolicy(run).executionPolicy !== undefined &&
@@ -471,7 +471,7 @@ async function resolveThread(
   input: {
     readonly threadId: CodeThreadId;
     readonly scopeId: WindowId;
-    readonly run: AutomationRun;
+    readonly run: AutomationThreadRun;
   },
 ): Promise<
   { readonly checkoutId: string; readonly executionPolicy: ProviderExecutionPolicy } | undefined

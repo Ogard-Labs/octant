@@ -310,7 +310,7 @@ export function wireBrowser(deps: BrowserDependencies) {
       routineId: AutomationId,
       turnLevel?: AppToolThreadLevel,
     ): CurrentBrowserSessionTarget | undefined => {
-      const definition = persistence.automationProjection.getDefinition(routineId);
+      const definition = persistence.automationProjection.getThreadDefinition(routineId);
       if (definition === undefined) return undefined;
       const provider = persistence.readProviderInstance(
         definition.executionProfile.providerInstanceId,
@@ -607,13 +607,13 @@ export function wireBrowser(deps: BrowserDependencies) {
       const initial = routineSessionTarget(input.routineRun.automationId, input.turnLevel);
       if (initial === undefined) return undefined;
       const current = () => {
-        const definition = persistence.automationProjection.getDefinition(
+        const definition = persistence.automationProjection.getThreadDefinition(
           input.routineRun.automationId,
         );
         const target = routineSessionTarget(input.routineRun.automationId, input.turnLevel);
         if (String(input.currentModelId()) !== String(target?.target.modelId)) return undefined;
         return routineBrowserExecutionIsCurrent({
-          run: persistence.automationProjection.getRun(input.routineRun.runId),
+          run: persistence.automationProjection.getThreadRun(input.routineRun.runId),
           definition,
           target,
           threadId: input.threadId,
@@ -653,7 +653,7 @@ export function wireBrowser(deps: BrowserDependencies) {
         executionPolicy:
           input.turnLevel.executionPolicy === "plan"
             ? "plan"
-            : (persistence.automationProjection.getDefinition(input.routineRun.automationId)
+            : (persistence.automationProjection.getThreadDefinition(input.routineRun.automationId)
                 ?.executionProfile.executionPolicy ?? "plan"),
         current,
       });

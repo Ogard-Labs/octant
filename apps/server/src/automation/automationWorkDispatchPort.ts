@@ -10,7 +10,7 @@ import {
   automationFollowUpTurnPrompt,
   automationThreadFinishedTargetReference,
   automationThreadFinishedTurnPrompt,
-  type AutomationRun,
+  type AutomationThreadRun,
   type WorkThreadId,
   type UtcTimestamp,
   type WindowId,
@@ -77,11 +77,11 @@ export interface CreateAutomationWorkDispatchPortOptions {
   /** Existing host projection, required to prove input-backed acceptance before live source reads. */
   readonly readTurn?: (requestId: WorkTurnRequestId) => WorkTurnState | undefined;
   readonly prepareFileInput?: (
-    run: AutomationRun,
+    run: AutomationThreadRun,
     signal: AbortSignal,
   ) => Promise<(() => boolean) | undefined>;
   readonly markFileInput?: (input: {
-    readonly run: AutomationRun;
+    readonly run: AutomationThreadRun;
     readonly threadId: WorkThreadId;
     readonly contentReference: string;
   }) => boolean;
@@ -90,7 +90,7 @@ export interface CreateAutomationWorkDispatchPortOptions {
    * there is created on this host alone, so without asking first a server
    * that cannot be reached would show only as the turn's refused calls.
    */
-  readonly reachServer?: (run: AutomationRun) => Promise<AutomationServerReach>;
+  readonly reachServer?: (run: AutomationThreadRun) => Promise<AutomationServerReach>;
 }
 
 export type AutomationServerReach =
@@ -122,7 +122,7 @@ export function createAutomationWorkDispatchPort(
 async function createWorkThread(
   options: CreateAutomationWorkDispatchPortOptions,
   input: {
-    readonly run: AutomationRun;
+    readonly run: AutomationThreadRun;
     readonly threadId: WorkThreadId;
     readonly title: string;
     readonly scopeId: WindowId;
@@ -191,7 +191,7 @@ async function createWorkThread(
 async function startOrRecover(
   options: CreateAutomationWorkDispatchPortOptions,
   input: {
-    readonly run: AutomationRun;
+    readonly run: AutomationThreadRun;
     readonly threadId: WorkThreadId;
     readonly firstTurnRequestId: string;
     readonly promptDigest: string;
@@ -424,7 +424,7 @@ function unconfirmedFileInput(): Extract<AutomationFirstTurnLaunchOutcome, { kin
 /** One finite acquisition stage; a late filesystem result can never resume dispatch. */
 async function prepareFileAdmission(
   options: CreateAutomationWorkDispatchPortOptions,
-  run: AutomationRun,
+  run: AutomationThreadRun,
 ): Promise<(() => boolean) | undefined> {
   if (options.prepareFileInput === undefined) return undefined;
   const controller = new AbortController();

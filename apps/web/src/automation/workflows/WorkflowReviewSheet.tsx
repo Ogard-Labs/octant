@@ -1,3 +1,9 @@
+import type { AutomationClient } from "@octant/client-runtime";
+import type {
+  ScriptedWorkflowTriggerChoices,
+  ScriptedWorkflowTriggerControl,
+} from "@octant/contracts/scripted-workflow-triggers";
+import { WorkflowTriggerFields } from "./WorkflowTriggerFields";
 import {
   SCRIPTED_WORKFLOW_LEVELS,
   type ScriptedWorkflowLevel,
@@ -24,8 +30,8 @@ import { isRecord } from "./workflowPresentation";
 /**
  * The sheet that shows one definition file before the person enables it. It
  * binds what it showed: Enable carries the digests of the file, the
- * declaration and the facts on screen, never a fresh read, so the host can
- * refuse an Enable whose file moved underneath.
+ * declaration and the facts on screen, plus the reviewed trigger generation.
+ * The host can refuse an Enable whose file or triggers changed.
  */
 
 type ModelChoice = ScriptedWorkflowRouteChoices["defaultModel"];
@@ -38,12 +44,25 @@ export interface WorkflowReviewSheetProps {
   readonly agentTurnLimit: number;
   readonly choices: ScriptedWorkflowRouteChoices | undefined;
   readonly onChoicesChange: (choices: ScriptedWorkflowRouteChoices) => void;
+  readonly triggersOnly?: boolean;
   readonly onEnable: (reviewed: {
     readonly sourceDigest: string;
     readonly declarationDigest: string;
     readonly commandsReviewed?: true;
     readonly factsDigest: string;
+    readonly expectedGeneration?: number;
+    readonly triggers?: ScriptedWorkflowTriggerChoices;
   }) => Promise<WorkflowCommandOutcome>;
+  readonly triggerClient?: Pick<AutomationClient, "eventSources" | "listFinishWaitTargets">;
+  readonly onChangeTriggers?: (reviewed: {
+    readonly expectedRevisionId: string;
+    readonly expectedGeneration: number;
+    readonly triggers: ScriptedWorkflowTriggerChoices;
+  }) => Promise<WorkflowCommandOutcome>;
+  readonly onRepairTriggers?: (generation: number) => Promise<WorkflowCommandOutcome>;
+  readonly onControlTrigger?: (
+    control: ScriptedWorkflowTriggerControl,
+  ) => Promise<WorkflowCommandOutcome>;
   readonly onClose: () => void;
 }
 
@@ -68,6 +87,8 @@ const REFUSAL_WORDS: Readonly<Record<string, string>> = {
   "provider-refuses-unattended":
     "A provider you chose refuses unattended turns, so a workflow cannot use it.",
   "invalid-choices": "The choices do not match the models the file declares.",
+  "stale-generation":
+    "The workflow or its triggers changed since you opened this. Close the sheet and review it again.",
   "project-inactive": "The Project is not active.",
   "project-unavailable": "The Project is not available.",
   "provider-disabled": "A provider you chose is disabled.",
@@ -267,19 +288,95 @@ function effectiveChoices(
   const base = choices?.models ?? snapshot?.models ?? {};
   const models: Record<string, ModelChoice> = {};
   for (const [key, effort] of declaredModels(describedDeclaration(found)?.declaration)) {
-    models[key] = base[key] ?? { ...defaultModel, ...(effort === undefined ? {} : { effort }) };
+    const previous = base[key];
+    models[key] =
+      previous !== undefined && (effort === undefined || previous.effort === effort)
+        ? previous
+        : { ...defaultModel, ...(effort === undefined ? {} : { effort }) };
   }
   return { level: choices?.level ?? snapshot?.level ?? "ask-first", defaultModel, models };
 }
 
 export function WorkflowReviewSheet(props: WorkflowReviewSheetProps) {
-  const found =
+  const loaded =
     props.read.status === "ready" && props.read.value.status === "found"
       ? props.read.value
       : undefined;
+  // Choice refreshes can read new facts, but trigger edits belong to the
+  // original plan. Two revisions with no plan both have generation zero.
+  const [triggerReview, setTriggerReview] = useState<WorkflowFoundDefinition>();
+  if (loaded !== undefined && triggerReview === undefined) setTriggerReview(loaded);
+  const triggerView = triggerReview?.triggers;
+  const [editedTriggers, setEditedTriggers] = useState<ScriptedWorkflowTriggerChoices>();
+  const triggers = editedTriggers ?? triggerView?.items ?? [];
+  // Trigger-only edits bind the revision shown when the sheet opened,
+  // including its frozen commands even if a saved action has since changed.
+  const pinned =
+    loaded !== undefined &&
+    props.triggersOnly &&
+    props.onChangeTriggers !== undefined &&
+    triggerReview?.enabled?.active === true &&
+    triggerReview.diff.status === "same"
+      ? triggerReview
+      : undefined;
+  const found = pinned ?? loaded;
+  const triggerRevision = pinned?.enabled;
+  const showTriggerOutcome = (outcome: WorkflowCommandOutcome): WorkflowCommandOutcome => {
+    if (outcome.status === "done" && outcome.answer?.status === "changed") {
+      const next = outcome.answer.triggers;
+      setTriggerReview((current) =>
+        current !== undefined && next.generation >= (current.triggers?.generation ?? 0)
+          ? { ...current, triggers: next }
+          : current,
+      );
+    }
+    if (outcome.status === "refused" && outcome.reason === "stale-generation") {
+      return {
+        ...outcome,
+        message: workflowRefusalSentence(outcome.reason, outcome.message, outcome.refusal),
+      };
+    }
+    return outcome;
+  };
+  const repairTriggers = props.onRepairTriggers;
+  const controlTrigger = props.onControlTrigger;
+  const saveTriggers = async () => {
+    if (
+      props.onChangeTriggers === undefined ||
+      triggerRevision === undefined ||
+      editedTriggers === undefined
+    )
+      return;
+    setBusy(true);
+    try {
+      const outcome = showTriggerOutcome(
+        await props.onChangeTriggers({
+          expectedRevisionId: triggerRevision.revisionId,
+          expectedGeneration: triggerView?.generation ?? 0,
+          triggers: editedTriggers,
+        }),
+      );
+      if (outcome.status === "done") {
+        setEditedTriggers(undefined);
+        setAnswer({ read: props.read });
+      }
+      if (outcome.status === "refused")
+        setAnswer({
+          read: props.read,
+          message: workflowRefusalSentence(outcome.reason, outcome.message, outcome.refusal),
+        });
+      if (outcome.status === "lost")
+        setAnswer({
+          read: props.read,
+          message: "Octant did not respond. Refresh the trigger settings before trying again.",
+        });
+    } finally {
+      setBusy(false);
+    }
+  };
   const refused = new Set(found?.refusesUnattended ?? []);
   const available = props.offered.filter((model) => !refused.has(model.providerInstanceId));
-  const shown = effectiveChoices(found, available, props.choices);
+  const shown = triggerRevision?.snapshot ?? effectiveChoices(found, available, props.choices);
 
   // The facts a facts-changed refusal sent belong to the read they answered.
   const [answer, setAnswer] = useState<{
@@ -295,12 +392,27 @@ export function WorkflowReviewSheet(props: WorkflowReviewSheetProps) {
   const announced = useRef(false);
   useEffect(() => {
     if (!props.open) announced.current = false;
-    if (props.choices !== undefined || shown === undefined || announced.current) return;
+    if (
+      triggerRevision !== undefined ||
+      props.choices !== undefined ||
+      shown === undefined ||
+      announced.current
+    )
+      return;
     announced.current = true;
     props.onChoicesChange(shown);
   });
 
-  const declaration = found === undefined ? undefined : describedDeclaration(found);
+  const declaration =
+    triggerRevision !== undefined
+      ? {
+          status: "described" as const,
+          declaration: triggerRevision.declaration,
+          digest: triggerRevision.declarationDigest,
+        }
+      : found === undefined
+        ? undefined
+        : describedDeclaration(found);
   const commands = reviewedCommands(declaration?.declaration);
   const showsCommands = commands !== undefined && commands.length > 0;
   const permitsCommands = shown?.level === "auto" || shown?.level === "full-access";
@@ -339,6 +451,8 @@ export function WorkflowReviewSheet(props: WorkflowReviewSheetProps) {
       declarationDigest: declaration.digest,
       ...(showsCommands ? { commandsReviewed: true as const } : {}),
       factsDigest: factsNow.digest,
+      ...(triggerView === undefined ? {} : { expectedGeneration: triggerView.generation }),
+      ...(editedTriggers === undefined ? {} : { triggers: editedTriggers }),
     };
     let outcome: WorkflowCommandOutcome;
     try {
@@ -380,9 +494,23 @@ export function WorkflowReviewSheet(props: WorkflowReviewSheetProps) {
           <OctantButton onClick={props.onClose} type="button" variant="outline">
             Close
           </OctantButton>
-          <OctantButton disabled={!canEnable} onClick={() => void enable()} type="button">
-            Enable
-          </OctantButton>
+          {triggerRevision !== undefined ? (
+            <OctantButton
+              disabled={editedTriggers === undefined || busy}
+              onClick={() => void saveTriggers()}
+              type="button"
+            >
+              Save trigger changes
+            </OctantButton>
+          ) : (
+            <OctantButton disabled={!canEnable} onClick={() => void enable()} type="button">
+              {props.onChangeTriggers !== undefined &&
+              found?.enabled?.active === true &&
+              found.diff.status === "changed"
+                ? "Review and enable"
+                : "Enable"}
+            </OctantButton>
+          )}
         </>
       }
       label="Review workflow"
@@ -431,7 +559,14 @@ export function WorkflowReviewSheet(props: WorkflowReviewSheetProps) {
             <h3>Source</h3>
             <WorkflowCodeBlock label="Source" text={found.source} />
           </section>
-          <DiffSection found={found} />
+          {triggerRevision === undefined ? (
+            <DiffSection found={found} />
+          ) : (
+            <p className="workflow-sheet__note">
+              Triggers use the enabled revision shown here. Open Review to change commands,
+              permissions or models.
+            </p>
+          )}
           {commands === undefined ? (
             <OctantAlert tone="danger">
               Octant could not show every command. Check the declaration and review it again.
@@ -470,9 +605,29 @@ export function WorkflowReviewSheet(props: WorkflowReviewSheetProps) {
               ))}
             </section>
           ) : null}
+          {props.onChangeTriggers === undefined ? null : (
+            <WorkflowTriggerFields
+              declaration={declaration?.declaration}
+              view={triggerView}
+              value={triggers}
+              onChange={setEditedTriggers}
+              {...(props.triggerClient === undefined ? {} : { client: props.triggerClient })}
+              {...(repairTriggers === undefined
+                ? {}
+                : {
+                    onRepair: async () =>
+                      showTriggerOutcome(await repairTriggers(triggerView?.generation ?? 0)),
+                  })}
+              {...(controlTrigger === undefined
+                ? {}
+                : {
+                    onControl: async (control) => showTriggerOutcome(await controlTrigger(control)),
+                  })}
+            />
+          )}
           <section className="workflow-sheet__section">
             <h3>Declaration</h3>
-            <DeclarationView declaration={found.declaration} />
+            <DeclarationView declaration={declaration ?? found.declaration} />
           </section>
           <section className="workflow-sheet__section">
             <h3>Call sites</h3>
@@ -499,12 +654,29 @@ export function WorkflowReviewSheet(props: WorkflowReviewSheetProps) {
                     : "Choose Auto or Full access to enable a workflow with commands."}
               </p>
             ) : null}
-            {available.length === 0 ? (
+            {triggerRevision === undefined && available.length === 0 ? (
               <p className="workflow-sheet__note">
                 No model is available: every provider offered refuses unattended turns.
               </p>
             ) : null}
-            {shown === undefined ? null : (
+            {triggerRevision !== undefined ? (
+              <dl className="workflow-sheet__pairs">
+                <div className="workflow-sheet__pair">
+                  <dt>Level</dt>
+                  <dd>{LEVEL_LABELS[triggerRevision.snapshot.level]}</dd>
+                </div>
+                <div className="workflow-sheet__pair">
+                  <dt>Default model</dt>
+                  <dd>{triggerRevision.snapshot.defaultModel.model}</dd>
+                </div>
+                {Object.entries(triggerRevision.snapshot.models).map(([key, model]) => (
+                  <div className="workflow-sheet__pair" key={key}>
+                    <dt>Model for {key}</dt>
+                    <dd>{model.model}</dd>
+                  </div>
+                ))}
+              </dl>
+            ) : shown === undefined ? null : (
               <div className="workflow-sheet__pickers">
                 <label className="workflow-sheet__picker">
                   <span>Level</span>

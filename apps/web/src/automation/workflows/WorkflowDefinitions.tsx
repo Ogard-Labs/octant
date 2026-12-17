@@ -20,6 +20,7 @@ export interface WorkflowDefinitionsProps {
   readonly loadMoreFailure?: string | undefined;
   /** Says how many workflow files are left out as too large to show. */
   readonly leftOut?: string | undefined;
+  readonly onTriggers?: (name: string) => void;
   readonly onReview: (name: string) => void;
   readonly onStart: (name: string) => void;
   readonly onDisable: (name: string) => Promise<WorkflowCommandOutcome>;
@@ -100,6 +101,7 @@ export function WorkflowDefinitions(props: WorkflowDefinitionsProps) {
               <span className="workflow-runs__status">
                 <OctantStatusDot small tone={status.tone} />
                 <span>{status.words}</span>
+                {item.triggersIncomplete ? <span>Triggers incomplete</span> : null}
               </span>
               <span className="workflow-definitions__actions">
                 {item.state === "enabled" ? (
@@ -116,7 +118,21 @@ export function WorkflowDefinitions(props: WorkflowDefinitionsProps) {
                     type="button"
                     variant="outline"
                   >
-                    Review
+                    {item.state === "changed-since-review" && props.onTriggers !== undefined
+                      ? "Review and enable"
+                      : "Review"}
+                  </OctantButton>
+                ) : null}
+                {item.enabled?.active === true &&
+                item.state === "enabled" &&
+                props.onTriggers !== undefined ? (
+                  <OctantButton
+                    onClick={() => props.onTriggers?.(item.name)}
+                    size="sm"
+                    type="button"
+                    variant="outline"
+                  >
+                    Triggers
                   </OctantButton>
                 ) : null}
                 {item.enabled?.active === true ? (

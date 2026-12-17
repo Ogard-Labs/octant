@@ -3,7 +3,7 @@ import type {
   AutomationBlockReason,
   AutomationDefinition,
   AutomationDigest,
-  AutomationRun,
+  AutomationThreadRun,
   Project,
   ProviderInstance,
 } from "@octant/contracts";
@@ -49,8 +49,8 @@ export type AutomationAuthorityRevalidationResult =
  */
 export function revalidateAutomationAuthority(input: {
   readonly definition: Pick<AutomationDefinition, "hostId">;
-  readonly run: Pick<AutomationRun, "definitionSnapshot" | "authoritySnapshot"> & {
-    readonly occurrence?: AutomationRun["occurrence"];
+  readonly run: Pick<AutomationThreadRun, "definitionSnapshot" | "authoritySnapshot"> & {
+    readonly occurrence?: AutomationThreadRun["occurrence"];
   };
   readonly facts: AutomationAuthorityLiveFacts;
 }): AutomationAuthorityRevalidationResult {
@@ -203,7 +203,7 @@ export function isPermanentAutomationAuthorityFailure(input: {
  */
 function serverProjectRefusal(
   server: AutomationServerProjectFacts,
-  snapshot: AutomationRun["definitionSnapshot"],
+  snapshot: AutomationThreadRun["definitionSnapshot"],
 ): Extract<AutomationAuthorityRevalidationResult, { readonly kind: "blocked" }> | undefined {
   if (server.kind === "removed") {
     return blocked(

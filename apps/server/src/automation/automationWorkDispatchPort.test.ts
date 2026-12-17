@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type {
-  AutomationDefinition,
-  AutomationRun,
+  AutomationThreadDefinition,
+  AutomationThreadRun,
   AutomationRunNowRequestId,
   WorkThreadId,
   UtcTimestamp,
@@ -43,7 +43,7 @@ const scopeId = "00000000-0000-4000-8000-000000000601" as WindowId;
 const threadId = decodeWorkThreadId("aa000000-0000-4000-8000-0000000000d0");
 const now = "2026-08-10T13:00:20.000Z" as UtcTimestamp;
 
-function workRun(): AutomationRun {
+function workRun(): AutomationThreadRun {
   const definition = automationDefinitionFixture();
   return automationRunForDefinition(definition, {
     id: AUTOMATION_TEST_IDS.run,
@@ -91,8 +91,8 @@ function webhookRun(
     /** Runs each delivery as a turn in this thread rather than a new one. */
     readonly inThread?: true;
   } = {},
-): AutomationRun {
-  const inThread: Partial<AutomationDefinition> =
+): AutomationThreadRun {
+  const inThread: Partial<AutomationThreadDefinition> =
     parts.inThread === undefined
       ? {}
       : { originThreadId: decodeAutomationThreadId(threadId), targetPolicy: "same-thread" };
@@ -149,7 +149,7 @@ function webhookRun(
 }
 
 /** A Work dispatch port whose turns are kept, so a second start recovers the first. */
-function retainingPort(run: AutomationRun) {
+function retainingPort(run: AutomationThreadRun) {
   const accepted = new WorkTurnProjection();
   const turns = createTurns();
   vi.mocked(turns.startFirstTurn).mockImplementation(async (_scope, raw, options) => {
@@ -235,7 +235,7 @@ describe("a webhook routine's first turn", () => {
 
   it("names a run started by hand with no delivery, and leaves no placeholder raw", async () => {
     const valid = webhookRun("Review PR {{body.number}}.", JSON.stringify({ number: 7 }));
-    const run: AutomationRun = {
+    const run: AutomationThreadRun = {
       ...valid,
       occurrence: {
         kind: "manual",
@@ -251,7 +251,7 @@ describe("a webhook routine's first turn", () => {
 
   it("fails a run whose prompt the turn would refuse, and sends nothing", async () => {
     const valid = webhookRun("Summarise the delivery.", JSON.stringify({ number: 7 }));
-    const run: AutomationRun = {
+    const run: AutomationThreadRun = {
       ...valid,
       definitionSnapshot: { ...valid.definitionSnapshot, taskPrompt: " Summarise." },
     };
@@ -535,7 +535,7 @@ describe("createAutomationWorkDispatchPort", () => {
     });
     let release: ((proof: () => boolean) => void) | undefined;
     let owner: AbortSignal | undefined;
-    const prepare = vi.fn((_run: AutomationRun, signal: AbortSignal) => {
+    const prepare = vi.fn((_run: AutomationThreadRun, signal: AbortSignal) => {
       owner = signal;
       return new Promise<() => boolean>((resolve) => {
         release = resolve;
@@ -760,7 +760,7 @@ describe("createAutomationWorkDispatchPort", () => {
       uuid: () => "aa000000-0000-4000-8000-0000000000e0",
     });
     const gated = workRun();
-    const autoAccept: AutomationRun = {
+    const autoAccept: AutomationThreadRun = {
       ...gated,
       authoritySnapshot: {
         ...gated.authoritySnapshot,
@@ -768,7 +768,7 @@ describe("createAutomationWorkDispatchPort", () => {
       },
     };
 
-    const explicitAsk: AutomationRun = {
+    const explicitAsk: AutomationThreadRun = {
       ...autoAccept,
       definitionSnapshot: { ...autoAccept.definitionSnapshot, runLevel: "ask-first" },
     };
@@ -798,7 +798,7 @@ describe("createAutomationWorkDispatchPort", () => {
       uuid: () => "aa000000-0000-4000-8000-0000000000e0",
     });
     const gated = workRun();
-    const optedIn: AutomationRun = {
+    const optedIn: AutomationThreadRun = {
       ...gated,
       definitionSnapshot: { ...gated.definitionSnapshot, projectLevel: "opted-in" },
     };
@@ -827,7 +827,7 @@ describe("createAutomationWorkDispatchPort", () => {
       uuid: () => "aa000000-0000-4000-8000-0000000000e0",
     });
     const gated = workRun();
-    const picked: AutomationRun = {
+    const picked: AutomationThreadRun = {
       ...gated,
       definitionSnapshot: { ...gated.definitionSnapshot, runLevel: "auto" },
     };
@@ -984,8 +984,8 @@ describe("a recurring routine's run in its own Work thread", () => {
     automationDefinitionFixture({ ...origin, ...overrides } as never);
 
   async function startInThread(
-    definition: AutomationDefinition,
-    run: AutomationRun = automationRunForDefinition(definition, { at: now }),
+    definition: AutomationThreadDefinition,
+    run: AutomationThreadRun = automationRunForDefinition(definition, { at: now }),
     threadProfile?: { readonly providerInstanceId: string; readonly modelId: string },
   ) {
     const turns = createTurns();

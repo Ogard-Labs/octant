@@ -33,7 +33,7 @@ import {
 } from "@octant/contracts";
 import type { ArtifactLibraryListing } from "@octant/contracts/artifact-library";
 import type {
-  AutomationDefinition,
+  AutomationThreadDefinition,
   AutomationEventSourceCheckpoint,
 } from "@octant/contracts/automation";
 import { buildModelPickerGroups } from "@octant/domain";
@@ -227,7 +227,7 @@ export function automationClient(): AutomationClient {
 }
 
 /** A webhook routine with two conditions, as its detail shows it. */
-export function webhookRoutine(): AutomationDefinition {
+export function webhookRoutine(): AutomationThreadDefinition {
   return {
     ...automationDefinitionFixture(),
     displayName: "Review opened pull requests",
@@ -246,7 +246,7 @@ export function webhookRoutine(): AutomationDefinition {
       pollMinutes: 5,
       automaticStartLimit: 8,
     },
-  } as AutomationDefinition;
+  } as AutomationThreadDefinition;
 }
 
 /** The spoke's log for {@link webhookRoutine}, and the one delivery a person opens. */

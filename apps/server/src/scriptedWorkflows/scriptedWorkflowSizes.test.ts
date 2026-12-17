@@ -18,6 +18,7 @@ import {
   MAX_SCRIPTED_WORKFLOW_TITLE_BYTES,
   MAX_SCRIPTED_WORKFLOW_URL_BYTES,
   MAX_SCRIPTED_WORKFLOW_VALUE_BYTES,
+  MAX_SCRIPTED_WORKFLOW_TRIGGER_ORIGIN_BYTES,
   SCRIPTED_WORKFLOW_EVENT_NAMES,
   ScriptedWorkflowAskRequest,
   ScriptedWorkflowKey,
@@ -126,6 +127,13 @@ function fullSnapshot() {
   return value;
 }
 
+const triggerOrigin = exactly(MAX_SCRIPTED_WORKFLOW_TRIGGER_ORIGIN_BYTES, (data) => ({
+  kind: "trigger" as const,
+  trigger: "integration-event" as const,
+  event: { id: "delivery", label: "Webhook delivery", data, occurredAt: AT, routineOutput: false },
+  omittedDataCharacters: 0,
+}));
+
 const claim = {
   runId: uuid(1),
   seq: 999_999,
@@ -183,6 +191,39 @@ const LARGEST_EVENTS: ReadonlyArray<readonly [string, string, unknown]> = [
     "definition disabled",
     SCRIPTED_WORKFLOW_EVENT_NAMES.definitionDisabled,
     { definitionId: uuid(1), authorizationEpoch: Number.MAX_SAFE_INTEGER },
+  ],
+  [
+    "trigger configuration",
+    SCRIPTED_WORKFLOW_EVENT_NAMES.triggersChanged,
+    exactly(MAX_SCRIPTED_WORKFLOW_EVENT_BYTES - 1, (value) => ({
+      triggerPlan: {
+        generation: 1,
+        timeZone: "America/New_York",
+        anchorAt: AT,
+        items: [{ trigger: { kind: "interval", minutes: 60 }, input: { value } }],
+      },
+    })),
+  ],
+  [
+    "triggered run started",
+    SCRIPTED_WORKFLOW_EVENT_NAMES.runStarted,
+    {
+      runId: uuid(1),
+      projectId: uuid(2),
+      definitionId: uuid(3),
+      revisionId: uuid(4),
+      authorizationEpoch: Number.MAX_SAFE_INTEGER,
+      approvalDigest: DIGEST,
+      workflow: "a".repeat(63),
+      runLevel: "full-access",
+      rootRunId: uuid(1),
+      ancestors: [uuid(3)],
+      origin: "trigger",
+      triggerOrigin,
+      input: json(MAX_SCRIPTED_WORKFLOW_VALUE_BYTES),
+      requestDigest: DIGEST,
+      outsideContent: "trigger-input",
+    },
   ],
   [
     "run started",
@@ -1267,3 +1308,16 @@ function asPause(run: Record<string, unknown>): unknown {
     ? pause.reason
     : undefined;
 }
+
+it("loads the largest trigger origin beside a full input and script in the worker", () => {
+  const load = {
+    type: "load",
+    mode: "execute",
+    source: "x".repeat(MAX_SCRIPTED_WORKFLOW_SOURCE_BYTES),
+    input: json(MAX_SCRIPTED_WORKFLOW_VALUE_BYTES),
+    origin: triggerOrigin,
+  };
+  expect(decodeScriptedWorkflowHostMessage(load)).toEqual(load);
+  expect(encodeScriptedWorkflowFrames(load).status).toBe("framed");
+  expect(scriptedWorkflowJsonBytes(load)).toBeLessThan(SCRIPTED_WORKFLOW_IPC_MESSAGE_BYTES);
+});

@@ -5,15 +5,16 @@ import { Schema } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   deriveAutomationOccurrenceKey,
-  decodeAutomationDefinition,
+  decodeAutomationThreadDefinition,
   decodeCodeThread,
   CodeConversationTurn,
   decodeChatSubmissionId,
   decodeChatThreadId,
   ReplayCursor,
   type ChatAttemptOutcome,
-  type AutomationDefinition,
+  type AutomationThreadDefinition,
   type AutomationRun,
+  type AutomationThreadRun,
   type UtcTimestamp,
 } from "@octant/contracts";
 import { EventActor } from "@octant/contracts/events";
@@ -51,6 +52,7 @@ import type {
 import {
   AUTOMATION_TEST_IDS,
   automationDefinitionFixture,
+  automationWorkflowDefinitionFixture,
   automationLocalWindowPrincipal,
   automationRunForDefinition,
   unavailableAutomationWorkDispatchPort,
@@ -131,7 +133,9 @@ function openSession(existingPath?: string): Session {
 
 const INTERVAL_ANCHOR = "2026-08-10T13:00:00.000Z";
 
-function codeDefinition(overrides: Partial<AutomationDefinition> = {}): AutomationDefinition {
+function codeDefinition(
+  overrides: Partial<AutomationThreadDefinition> = {},
+): AutomationThreadDefinition {
   return automationDefinitionFixture({
     mode: "code",
     displayName: "Nightly build check",
@@ -200,7 +204,9 @@ function codeDefinition(overrides: Partial<AutomationDefinition> = {}): Automati
   } as never);
 }
 
-function workDefinition(overrides: Partial<AutomationDefinition> = {}): AutomationDefinition {
+function workDefinition(
+  overrides: Partial<AutomationThreadDefinition> = {},
+): AutomationThreadDefinition {
   return automationDefinitionFixture({
     trigger: {
       kind: "interval",
@@ -212,7 +218,9 @@ function workDefinition(overrides: Partial<AutomationDefinition> = {}): Automati
   });
 }
 
-function chatDefinition(overrides: Partial<AutomationDefinition> = {}): AutomationDefinition {
+function chatDefinition(
+  overrides: Partial<AutomationThreadDefinition> = {},
+): AutomationThreadDefinition {
   const authority = {
     filesystem: false,
     shell: false,
@@ -265,7 +273,7 @@ function chatDefinition(overrides: Partial<AutomationDefinition> = {}): Automati
   } as never);
 }
 
-function matchingFacts(definition: AutomationDefinition) {
+function matchingFacts(definition: AutomationThreadDefinition) {
   return buildAutomationAuthorityFactsFromHost({
     hostId: "local",
     project: {
@@ -293,7 +301,10 @@ function matchingFacts(definition: AutomationDefinition) {
   });
 }
 
-function claimQueuedRun(session: Session, definition: AutomationDefinition): AutomationRun {
+function claimQueuedRun(
+  session: Session,
+  definition: AutomationThreadDefinition,
+): AutomationThreadRun {
   session.store.appendDefinitionCreated({ automation: definition });
   const scheduler = new AutomationSchedulerService({
     store: session.store,
@@ -303,7 +314,7 @@ function claimQueuedRun(session: Session, definition: AutomationDefinition): Aut
   });
   const summary = scheduler.runPass();
   expect(summary.claimedRunIds).toHaveLength(1);
-  const run = session.projection.getRun(summary.claimedRunIds[0] as never);
+  const run = session.projection.getThreadRun(summary.claimedRunIds[0] as never);
   if (run === undefined) throw new Error("expected claimed run");
   return run;
 }
@@ -589,7 +600,7 @@ describe("AutomationDispatchService", () => {
         const current = session.projection.getDefinition(definition.id);
         if (current === undefined) throw new Error("Missing definition");
         session.store.appendDefinitionLifecycleChanged({
-          automation: decodeAutomationDefinition({
+          automation: decodeAutomationThreadDefinition({
             ...current,
             lifecycle,
             nextDueAt: null,
@@ -621,7 +632,7 @@ describe("AutomationDispatchService", () => {
       const current = session.projection.getDefinition(definition.id);
       if (current === undefined) throw new Error("Missing definition");
       session.store.appendDefinitionUpdated({
-        automation: decodeAutomationDefinition({
+        automation: decodeAutomationThreadDefinition({
           ...current,
           executionProfile: { ...current.executionProfile, modelId: "updated-model" },
           taskPrompt: "A later task",
@@ -641,9 +652,9 @@ describe("AutomationDispatchService", () => {
       });
       expect(scheduler.runPass().errors).toEqual([]);
       expect(session.projection.getRun(run.id)?.lifecycle).toBe("completed");
-      expect(session.projection.getRun(run.id)?.definitionSnapshot.executionProfile.modelId).toBe(
-        definition.executionProfile.modelId,
-      );
+      expect(
+        session.projection.getThreadRun(run.id)?.definitionSnapshot.executionProfile.modelId,
+      ).toBe(definition.executionProfile.modelId);
     } finally {
       session.connection.close();
     }
@@ -1973,7 +1984,7 @@ describe("a routine run that waits for provider capacity", () => {
   /** A routine scheduler and dispatcher driven pass by pass, each pass settled before the next. */
   function host(
     session: Session,
-    definition: AutomationDefinition,
+    definition: AutomationThreadDefinition,
     capacity: AutomationCapacityAdmissionPort,
     ports: {
       readonly code?: AutomationCodeDispatchPort;
@@ -2538,7 +2549,7 @@ describe("one-time follow-ups into their own thread", () => {
     modelId: workDefinition().executionProfile.modelId,
   };
 
-  function followUpDefinition(): AutomationDefinition {
+  function followUpDefinition(): AutomationThreadDefinition {
     return workDefinition({
       trigger: { kind: "once", scheduledAt: AT } as never,
       nextDueAt: AT as never,
@@ -2548,7 +2559,11 @@ describe("one-time follow-ups into their own thread", () => {
     });
   }
 
-  function claim(session: Session, definition: AutomationDefinition, now: string): AutomationRun {
+  function claim(
+    session: Session,
+    definition: AutomationThreadDefinition,
+    now: string,
+  ): AutomationThreadRun {
     session.store.appendDefinitionCreated({ automation: definition });
     const scheduler = new AutomationSchedulerService({
       store: session.store,
@@ -2557,7 +2572,7 @@ describe("one-time follow-ups into their own thread", () => {
       now: () => now as UtcTimestamp,
     });
     const claimed = scheduler.runPass().claimedRunIds[0];
-    const run = claimed === undefined ? undefined : session.projection.getRun(claimed);
+    const run = claimed === undefined ? undefined : session.projection.getThreadRun(claimed);
     if (run === undefined) throw new Error("expected a claimed follow-up");
     return run;
   }
@@ -2846,7 +2861,7 @@ describe("recurring routines in their own thread", () => {
     modelId: workDefinition().executionProfile.modelId,
   };
 
-  function inThreadDefinition(overrides: Partial<AutomationDefinition> = {}) {
+  function inThreadDefinition(overrides: Partial<AutomationThreadDefinition> = {}) {
     return workDefinition({
       missedRunPolicy: "skip",
       targetPolicy: "same-thread",
@@ -2855,7 +2870,7 @@ describe("recurring routines in their own thread", () => {
     });
   }
 
-  function harness(definition: AutomationDefinition = inThreadDefinition()) {
+  function harness(definition: AutomationThreadDefinition = inThreadDefinition()) {
     const session = openSession();
     let now = "2026-08-10T13:00:10.000Z";
     let thread: AutomationFollowUpThreadFacts = idleThread;
@@ -2959,7 +2974,7 @@ describe("recurring routines in their own thread", () => {
         const current = session.projection.getDefinition(definition.id);
         if (current === undefined) throw new Error("expected the routine");
         session.store.appendDefinitionUpdated({
-          automation: decodeAutomationDefinition({
+          automation: decodeAutomationThreadDefinition({
             ...current,
             taskPrompt,
             definitionRevision: Number(current.definitionRevision) + 1,
@@ -2974,7 +2989,7 @@ describe("recurring routines in their own thread", () => {
         const current = session.projection.getDefinition(definition.id);
         if (current === undefined) throw new Error("expected the routine");
         session.store.appendDefinitionUpdated({
-          automation: decodeAutomationDefinition({
+          automation: decodeAutomationThreadDefinition({
             ...current,
             projectId,
             binding: { ...current.binding, projectId },
@@ -2989,7 +3004,7 @@ describe("recurring routines in their own thread", () => {
         });
       },
       setLifecycle: (
-        id: AutomationDefinition["id"],
+        id: AutomationThreadDefinition["id"],
         lifecycle: "enabled" | "paused" | "archived",
       ) => {
         const found = session.projection.getDefinition(id);
@@ -2997,7 +3012,7 @@ describe("recurring routines in their own thread", () => {
         // Resuming clears the reason a routine was paused for.
         const { blockedReason: _reason, blockedRunId: _run, ...current } = found;
         session.store.appendDefinitionLifecycleChanged({
-          automation: decodeAutomationDefinition({
+          automation: decodeAutomationThreadDefinition({
             ...(lifecycle === "enabled"
               ? { ...current, nextDueAt: current.nextDueAt ?? "2026-08-10T14:00:00.000Z" }
               : found),
@@ -3010,7 +3025,7 @@ describe("recurring routines in their own thread", () => {
           expectedVersion: current.version,
         });
       },
-      settle: (runId: AutomationRun["id"]) => {
+      settle: (runId: AutomationThreadRun["id"]) => {
         const run = session.projection.getRun(runId);
         if (run === undefined) throw new Error("expected the run");
         session.store.appendRunStatusChanged({
@@ -3413,7 +3428,7 @@ describe("recurring routines in their own thread", () => {
 describe("routines on a Project on a server", () => {
   // A server Project lives in its own catalog, so the local one never names it.
   function serverFacts(
-    definition: AutomationDefinition,
+    definition: AutomationThreadDefinition,
     server: AutomationServerProjectBinding | undefined,
   ) {
     return resolveAutomationAuthorityLiveFacts(
@@ -3433,7 +3448,7 @@ describe("routines on a Project on a server", () => {
   }
 
   function boundServerProject(
-    definition: AutomationDefinition,
+    definition: AutomationThreadDefinition,
   ): Extract<AutomationServerProjectBinding, { readonly mode: "code" }> {
     if (definition.binding.kind !== "code") throw new Error("expected a Code binding");
     return {
@@ -3448,7 +3463,7 @@ describe("routines on a Project on a server", () => {
 
   function dispatcherFor(
     session: Session,
-    definition: AutomationDefinition,
+    definition: AutomationThreadDefinition,
     server: AutomationServerProjectBinding | undefined,
     code: AutomationCodeDispatchPort,
   ) {
@@ -3562,4 +3577,44 @@ describe("routines on a Project on a server", () => {
     expect(session.projection.getRun(run.id)?.lifecycle).toBe("running");
     session.connection.close();
   });
+});
+
+it("records an unavailable workflow occurrence without creating a thread", async () => {
+  const session = openSession();
+  try {
+    const definition = {
+      ...automationWorkflowDefinitionFixture(),
+      missedRunPolicy: "run-once" as const,
+    };
+    session.store.appendDefinitionCreated({ automation: definition });
+    const scheduler = new AutomationSchedulerService({
+      store: session.store,
+      projection: session.projection,
+      dispatch: { offer: () => undefined },
+      now: () => definition.nextDueAt ?? definition.createdAt,
+    });
+    const summary = scheduler.runPass();
+    const [runId] = summary.claimedRunIds;
+    if (runId === undefined) throw new Error(JSON.stringify(summary));
+    const code = createCodePort();
+    const dispatch = new AutomationDispatchService({
+      store: session.store,
+      projection: session.projection,
+      code: code.port,
+      work: unavailableAutomationWorkDispatchPort(),
+      capacity: alwaysAdmit(),
+      resolveFacts: () => {
+        throw new Error("A workflow has no routine provider.");
+      },
+      now: () => definition.nextDueAt ?? definition.createdAt,
+    });
+    await dispatch.dispatchNow(definition.id, runId);
+    expect(session.projection.getRun(runId)).toMatchObject({
+      lifecycle: "failed",
+      failure: { reason: "workflow-not-enabled" },
+    });
+    expect(code.create).not.toHaveBeenCalled();
+  } finally {
+    session.connection.close();
+  }
 });

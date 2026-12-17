@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { WindowId } from "@octant/contracts";
+import { decodeUtcTimestamp, type WindowId } from "@octant/contracts";
 import {
   decodeScriptedWorkflowRouteAnswer as decodeAnswer,
   SCRIPTED_WORKFLOW_ROUTE_ANSWER_BYTES,
@@ -11,6 +11,7 @@ import { AGENT_ACCESS_ORIGIN, type ClientPrincipal } from "../clientPrincipal";
 import { bindPrincipalRouteContext, readPrincipalRouteContext } from "../principalRouteContext";
 import { WindowAuthorityStore } from "../windowAuthorityStore";
 import { PROJECT_ID, ScriptedTestHarness } from "./scriptedTestScript.test-support";
+import { ScriptedWorkflowBindings } from "./scriptedWorkflowBindings";
 import { ScriptedWorkflowDefinitions } from "./scriptedWorkflowDefinitions";
 import { scriptedWorkflowReceiptId } from "./scriptedWorkflowEventStore";
 import { createScriptedWorkflowRouteHandler } from "./scriptedWorkflowRoutes";
@@ -164,7 +165,10 @@ async function pausedRun(f: Fixture): Promise<string> {
 }
 
 /** Enables the file the way the sheet does: read it, then send what the page showed. */
-async function enableThroughRoute(f: Fixture): Promise<unknown> {
+async function enableThroughRoute(
+  f: Fixture,
+  overrides: Readonly<Record<string, unknown>> = {},
+): Promise<unknown> {
   const sheet = decodeAnswer.definition(
     await answerOf(
       await f.route(
@@ -189,6 +193,8 @@ async function enableThroughRoute(f: Fixture): Promise<unknown> {
         declarationDigest: sheet.declaration.digest,
         factsDigest: sheet.facts.factsDigest,
         choices: CHOICES,
+        ...(sheet.triggers === undefined ? {} : { expectedGeneration: sheet.triggers.generation }),
+        ...overrides,
       }),
     ),
   );
@@ -989,4 +995,147 @@ describe("workflow routes", () => {
       reason: "answer-too-large",
     });
   });
+});
+
+it("uses the generation from Review at Enable and refuses Repair of a superseded generation", async () => {
+  const f = newFixture();
+  const projectBinding = vi.fn(async () => undefined);
+  const bindings = new ScriptedWorkflowBindings({
+    workflows: f.harness.store.projection,
+    routines: f.harness.host.automation,
+    store: {
+      appendDefinitionLifecycleChanged: () => {
+        throw new Error("No routine should be archived.");
+      },
+    },
+    now: () => decodeUtcTimestamp(f.harness.clock.now()),
+    wake: () => undefined,
+    execute: () => {
+      throw new Error("No routine should be written.");
+    },
+    projectBinding,
+    prepareFile: async () => undefined,
+    prepareEvent: async () => undefined,
+    prepareRearm: async () => {
+      throw new Error("No routine should be rearmed.");
+    },
+    prepareFinish: async () => undefined,
+  });
+  f.service.bindRoutineTriggers(bindings);
+  const repair = vi.spyOn(bindings, "repair");
+  const schedule = { trigger: { kind: "interval", minutes: 30 } };
+  expect(await enableThroughRoute(f, { triggers: [schedule] })).toMatchObject({
+    status: "enabled",
+  });
+  expect(
+    await enableThroughRoute(f, { commandId: "enable-stale", expectedGeneration: 0 }),
+  ).toMatchObject({
+    status: "refused",
+    reason: "stale-generation",
+  });
+  const enabled = decodeAnswer.command(await enableThroughRoute(f, { commandId: "enable-fresh" }));
+  if (enabled.status !== "enabled")
+    throw new Error("Expected the reviewed revision to be enabled.");
+  repair.mockClear();
+  const scope = { projectId: PROJECT_ID, name: "triage" };
+  const staleRepair = await f.route(
+    windowRequest("commands", { kind: "repair-triggers", ...scope, expectedGeneration: 1 }),
+  );
+  expect(staleRepair?.status).toBe(409);
+  expect(decodeAnswer.refusal(await answerOf(staleRepair))).toMatchObject({
+    reason: "stale-generation",
+  });
+  expect(repair).not.toHaveBeenCalled();
+
+  const preparing = Promise.withResolvers<void>();
+  const resume = Promise.withResolvers<undefined>();
+  projectBinding.mockImplementationOnce(() => {
+    preparing.resolve();
+    return resume.promise;
+  });
+  const repairing = f.route(
+    windowRequest("commands", { kind: "repair-triggers", ...scope, expectedGeneration: 2 }),
+  );
+  await preparing.promise;
+  try {
+    const saved = await f.route(
+      windowRequest("commands", {
+        kind: "change-triggers",
+        ...scope,
+        expectedRevisionId: enabled.revisionId,
+        expectedGeneration: 2,
+        triggers: [],
+      }),
+    );
+    expect(saved?.status).toBe(200);
+  } finally {
+    resume.resolve(undefined);
+  }
+  expect(decodeAnswer.refusal(await answerOf(await repairing))).toMatchObject({
+    reason: "stale-generation",
+  });
+  repair.mockClear();
+  expect(
+    await enableThroughRoute(f, { commandId: "enable-fresh", expectedGeneration: 1 }),
+  ).toMatchObject({
+    status: "enabled",
+    repeated: true,
+  });
+  expect(repair).not.toHaveBeenCalled();
+});
+
+it("keeps every trigger control and generation command behind the person's route", async () => {
+  const f = newFixture();
+  const binding = "f8a62ad1-ed24-4f9d-8926-eebcca6dd5a7";
+  const waitId = "088c4014-c00d-458f-9b83-c9b91fa5206b";
+  const base = { projectId: PROJECT_ID, name: "triage" };
+  const control = { automationId: binding, expectedVersion: 1 };
+  const commands = [
+    {
+      kind: "change-triggers",
+      ...base,
+      expectedRevisionId: "1b668e51-3cba-4aed-9c12-8d3d5c1874ce",
+      expectedGeneration: 0,
+      triggers: [],
+    },
+    { kind: "repair-triggers", ...base, expectedGeneration: 0 },
+    ...[
+      {
+        kind: "rearm-file-automation",
+        sourceIdentity: "a".repeat(64),
+        observationRevision: 1,
+        batchDigest: "b".repeat(64),
+        disposition: "skip",
+      },
+      { kind: "change-file-automation-activity-window", change: { kind: "clear" } },
+      { kind: "arm-finish-wait" },
+      { kind: "cancel-finish-wait", waitId },
+      { kind: "run-missed-finish-wait", waitId, runNowRequestId: binding },
+    ].map((body) => ({ kind: "control-trigger", ...base, control: { ...control, ...body } })),
+  ];
+  const triggers = vi.spyOn(f.service, "triggers").mockResolvedValue({
+    status: "changed",
+    triggers: { generation: 2, items: [], incomplete: false, bindings: [] },
+  });
+  const unpinned = await f.route(
+    windowRequest("commands", {
+      kind: "change-triggers",
+      ...base,
+      expectedGeneration: 0,
+      triggers: [],
+    }),
+  );
+  expect(unpinned?.status).toBe(400);
+  expect(triggers).not.toHaveBeenCalled();
+  for (const command of commands) {
+    const denied = await f.route(deviceRequest("host-person", "commands", command, "read-only"));
+    expect(denied?.status).toBe(403);
+    const accepted = await f.route(windowRequest("commands", command));
+    expect(accepted?.status).toBe(200);
+    expect(decodeAnswer.command(await answerOf(accepted))).toMatchObject({
+      status: "changed",
+      triggers: { generation: 2 },
+    });
+  }
+  expect(triggers).toHaveBeenCalledTimes(commands.length);
 });

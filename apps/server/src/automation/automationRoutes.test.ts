@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Schema } from "effect";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   decodeAutomationCommandResult,
   decodeAutomationQueryResponse,
@@ -36,6 +36,8 @@ import {
   automationDefinitionDraftFixture,
   automationDefinitionFixture,
   automationRunForDefinition,
+  automationWorkflowDraftFixture,
+  automationWorkflowDefinitionFixture,
 } from "./automationTestFixtures";
 
 const directories: Array<string> = [];
@@ -76,6 +78,7 @@ function openConnection(): SqliteConnection {
 }
 
 interface Harness {
+  readonly store: AutomationEventStore;
   readonly handler: (request: Request) => Promise<Response | undefined>;
   readonly service: AutomationCommandService;
   readonly projection: AutomationProjection;
@@ -158,7 +161,7 @@ function createHarness(
     ...(options.serverProjects === undefined ? {} : { serverProjects: options.serverProjects }),
     now: () => 1,
   });
-  return { handler, service, projection, authority };
+  return { handler, service, store, projection, authority };
 }
 
 const localPrincipal = {
@@ -417,7 +420,7 @@ describe("automation routes", () => {
     authority.register({ windowId, capability: windowCapability, now: 0 });
     const handler = createAutomationRouteHandler({
       projection: {
-        getDefinition: (id: AutomationId) =>
+        getThreadDefinition: (id: AutomationId) =>
           String(id) === String(definition.id) ? definition : undefined,
         listRuns: () => ({ runs: [run] }),
         getFileSourceSummary: () => undefined,
@@ -492,7 +495,7 @@ describe("automation routes", () => {
     authority.register({ windowId, capability: windowCapability, now: 0 });
     const handler = createAutomationRouteHandler({
       projection: {
-        getDefinition: (id: AutomationId) =>
+        getThreadDefinition: (id: AutomationId) =>
           String(id) === String(definition.id) ? definition : undefined,
         listRuns: () => ({ runs: [run] }),
       } as never,
@@ -790,6 +793,56 @@ describe("automation routes", () => {
       kind: "automation-command-failed",
       reason: "blocked",
     });
+    expect(projection.getDefinition(id)).toBeUndefined();
+  });
+
+  it("keeps the owner of a colliding workflow trigger private across Projects", async () => {
+    const { handler, store } = createHarness();
+    const bound = automationWorkflowDefinitionFixture(AUTOMATION_TEST_IDS.otherProject);
+    store.appendDefinitionCreated({ automation: bound });
+    const result = await json(
+      await handler(
+        postCommand({
+          kind: "create-automation",
+          automationId: bound.id,
+          expectedVersion: 0,
+          definition: automationDefinitionDraftFixture(),
+        }),
+      ),
+    );
+    expect(result).toMatchObject({ kind: "automation-command-failed", reason: "unauthorized" });
+    expect(JSON.stringify(result)).not.toContain(automationWorkflowDraftFixture().workflow.name);
+  });
+
+  it("refuses a workflow trigger on the routine route before preparing its input folder", async () => {
+    const prepareFileSource = vi.fn();
+    const { handler, projection } = createHarness({ prepareFileSource });
+    const id = automationId("6010");
+    const draft = automationWorkflowDraftFixture();
+    const response = await handler(
+      postCommand({
+        kind: "create-automation",
+        automationId: id,
+        expectedVersion: 0,
+        definition: {
+          ...draft,
+          trigger: {
+            kind: "file-arrival",
+            directory: "Inbox",
+            includeExtensions: [],
+            excludeDirectories: [],
+            settleSeconds: 2,
+            automaticStartLimit: 8,
+          },
+        },
+      }),
+    );
+    expect(await json(response)).toMatchObject({
+      kind: "automation-command-failed",
+      reason: "blocked",
+      message: expect.stringContaining(draft.workflow.name),
+    });
+    expect(prepareFileSource).not.toHaveBeenCalled();
     expect(projection.getDefinition(id)).toBeUndefined();
   });
 

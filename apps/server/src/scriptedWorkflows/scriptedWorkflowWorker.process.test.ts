@@ -1,3 +1,4 @@
+import type { ScriptedWorkflowHostMessage } from "@octant/contracts/scripted-workflows";
 import { spawnSync } from "node:child_process";
 import {
   mkdirSync,
@@ -49,6 +50,10 @@ async function runProbe(
   launcher: ScriptedWorkflowWorkerLauncher,
   source: string,
   until: (lines: ReadonlyArray<string>) => boolean,
+  load: Pick<Extract<ScriptedWorkflowHostMessage, { type: "load" }>, "input" | "origin"> = {
+    input: null,
+    origin: { kind: "person" },
+  },
 ): Promise<{
   readonly lines: ReadonlyArray<string>;
   readonly channel: ScriptedWorkflowWorkerChannel;
@@ -67,8 +72,7 @@ async function runProbe(
         type: "load",
         mode: "execute",
         source,
-        input: null,
-        origin: { kind: "person" },
+        ...load,
       });
     } else if (message.type === "described") {
       channel.send({ type: "begin" });
@@ -311,6 +315,35 @@ workflow({
       console.info("write and exec codes:", JSON.stringify(writes), lines.join(" | "));
     } finally {
       delete process.env["OCTANT_WORKFLOW_ESCAPE_CANARY"];
+    }
+  });
+
+  it("passes the fixed input and a deeply frozen file observation to the worker separately", async () => {
+    if (electron === undefined) throw new Error("The test needs Electron.");
+    const { launcher } = makeTestWorkers({ electron, workerEntryPoint });
+    const source = `workflow({ async run(input, w) {
+      console.log("trigger:" + JSON.stringify({
+        input, origin: w.origin, frozen: Object.isFrozen(w.origin.files[0])
+      }));
+      return null;
+    } })`;
+    const input = { label: "fixed" };
+    const origin = {
+      kind: "trigger",
+      trigger: "file-arrival",
+      files: [{ path: "inbox.txt", size: 21, digest: "a".repeat(64) }],
+      omittedFiles: 0,
+    } as const;
+    const probe = await runProbe(
+      launcher,
+      source,
+      (lines) => lines.some((line) => line.startsWith("trigger:")),
+      { input, origin },
+    );
+    try {
+      expect(lineOf(probe.lines, "trigger")).toEqual({ input, origin, frozen: true });
+    } finally {
+      await probe.channel.stop();
     }
   });
 

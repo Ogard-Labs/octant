@@ -3,7 +3,7 @@ import {
   automationThreadFinishedTargetReference,
   automationThreadFinishedTurnPrompt,
   type AggregateVersion,
-  type AutomationRun,
+  type AutomationThreadRun,
   type ChatThreadId,
   type ProviderInstanceId,
   type ProviderModelId,
@@ -70,7 +70,11 @@ export function createAutomationChatDispatchPort(
 
 async function createChatThread(
   options: CreateAutomationChatDispatchPortOptions,
-  input: { readonly run: AutomationRun; readonly threadId: ChatThreadId; readonly title: string },
+  input: {
+    readonly run: AutomationThreadRun;
+    readonly threadId: ChatThreadId;
+    readonly title: string;
+  },
 ): Promise<AutomationThreadCreationOutcome> {
   if (readThread(options.chat, input.threadId) !== undefined) {
     return { kind: "existing", threadId: input.threadId as never };
@@ -113,7 +117,7 @@ async function createChatThread(
 async function startOrRecover(
   options: CreateAutomationChatDispatchPortOptions,
   input: {
-    readonly run: AutomationRun;
+    readonly run: AutomationThreadRun;
     readonly threadId: ChatThreadId;
     readonly windowId?: WindowId;
   },

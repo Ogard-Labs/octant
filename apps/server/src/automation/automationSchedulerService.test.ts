@@ -6,8 +6,8 @@ import { TestClock } from "effect/testing";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   deriveAutomationOccurrenceKey,
-  type AutomationDefinition,
-  type AutomationRun,
+  type AutomationThreadDefinition,
+  type AutomationThreadRun,
   type UtcTimestamp,
 } from "@octant/contracts";
 import { EventActor } from "@octant/contracts/events";
@@ -102,7 +102,9 @@ const intervalTrigger = {
   intervalMinutes: 60,
 } as const;
 
-function intervalDefinition(overrides: Partial<AutomationDefinition> = {}): AutomationDefinition {
+function intervalDefinition(
+  overrides: Partial<AutomationThreadDefinition> = {},
+): AutomationThreadDefinition {
   return automationDefinitionFixture({
     trigger: intervalTrigger as never,
     nextDueAt: INTERVAL_ANCHOR as never,
@@ -111,7 +113,7 @@ function intervalDefinition(overrides: Partial<AutomationDefinition> = {}): Auto
 }
 
 function scheduledOccurrence(
-  definition: AutomationDefinition,
+  definition: AutomationThreadDefinition,
   scheduledAt: string,
 ): Parameters<typeof deriveAutomationOccurrenceKey>[0] {
   return {
@@ -167,7 +169,7 @@ function createScheduler(
 }
 
 /** Simulate A4's dispatcher starting on a queued run. */
-function markDispatching(session: Session, run: AutomationRun, at: string): void {
+function markDispatching(session: Session, run: AutomationThreadRun, at: string): void {
   session.store.appendRunStatusChanged({
     automationId: run.automationId,
     runId: run.id,
@@ -321,7 +323,7 @@ describe("automation scheduler reconciliation pass", () => {
     const occurrenceKey = deriveAutomationOccurrenceKey(occurrence);
     const runId = automationRunIdForOccurrence(occurrenceKey);
     expect(summary.claimedRunIds[0]).toBe(runId);
-    const run = session.projection.getRun(runId);
+    const run = session.projection.getThreadRun(runId);
     expect(run?.lifecycle).toBe("queued");
     expect(run?.occurrenceKey).toBe(occurrenceKey);
     expect(run?.scheduledAt).toBe(INTERVAL_ANCHOR);
@@ -392,7 +394,7 @@ describe("automation scheduler reconciliation pass", () => {
     const claimedKey = deriveAutomationOccurrenceKey(
       scheduledOccurrence(definition, "2026-08-10T16:00:00.000Z"),
     );
-    const run = session.projection.getRun(automationRunIdForOccurrence(claimedKey));
+    const run = session.projection.getThreadRun(automationRunIdForOccurrence(claimedKey));
     expect(run?.scheduledAt).toBe("2026-08-10T16:00:00.000Z");
     expect(run?.lifecycle).toBe("queued");
     expect(offers).toHaveLength(1);
@@ -538,7 +540,7 @@ describe("automation scheduler reconciliation pass", () => {
     );
     const summary = scheduler.runPass();
     expect(summary.claimedRunIds).toHaveLength(1);
-    const run = session.projection.getRun(summary.claimedRunIds[0] as never);
+    const run = session.projection.getThreadRun(summary.claimedRunIds[0] as never);
     expect(run?.occurrence.kind).toBe("scheduled");
     if (run?.occurrence.kind !== "scheduled") throw new Error("expected scheduled occurrence");
     expect(run.occurrence.scheduledAt).toBe(gapDue);
@@ -600,7 +602,7 @@ describe("automation scheduler reconciliation pass", () => {
     expect(between.claimedRunIds).toHaveLength(0);
     expect(between.exhaustedAutomationIds).toHaveLength(0);
 
-    const run = session.projection.getRun(claimed.claimedRunIds[0] as never);
+    const run = session.projection.getThreadRun(claimed.claimedRunIds[0] as never);
     if (run === undefined) throw new Error("expected the claimed run");
     session.store.appendRunCancellation({
       automationId: definition.id,
@@ -709,7 +711,7 @@ describe("automation scheduler reconciliation pass", () => {
       leaseDurationMs: 300_000,
     });
     const claimed = scheduler.runPass();
-    const run = session.projection.getRun(claimed.claimedRunIds[0] as never);
+    const run = session.projection.getThreadRun(claimed.claimedRunIds[0] as never);
     if (run === undefined) throw new Error("expected the claimed run");
     markDispatching(session, run, "2026-08-10T13:00:20.000Z");
 
@@ -744,7 +746,7 @@ describe("automation scheduler reconciliation pass", () => {
     session.store.appendDefinitionCreated({ automation: definition });
     const { scheduler } = createScheduler(session, "2026-08-10T13:00:10.000Z");
     const claimed = scheduler.runPass();
-    const run = session.projection.getRun(claimed.claimedRunIds[0] as never);
+    const run = session.projection.getThreadRun(claimed.claimedRunIds[0] as never);
     if (run === undefined) throw new Error("expected the claimed run");
     markDispatching(session, run, "2026-08-10T13:00:20.000Z");
     // A4 committed the thread-creation receipt (dispatch intent) durably.
@@ -808,7 +810,7 @@ describe("automation scheduler reconciliation pass", () => {
     });
     session.store.appendDefinitionCreated({ automation: definition });
     const { scheduler, offers, setNow } = createScheduler(session, "2026-08-10T13:00:10.000Z");
-    const run = session.projection.getRun(scheduler.runPass().claimedRunIds[0] as never);
+    const run = session.projection.getThreadRun(scheduler.runPass().claimedRunIds[0] as never);
     if (run === undefined) throw new Error("expected the claimed run");
     markDispatching(session, run, "2026-08-10T13:00:20.000Z");
     session.store.appendDispatchIntentRecorded({
@@ -926,7 +928,7 @@ describe("automation scheduler reconciliation pass", () => {
 
 function storeBaseline(
   session: Session,
-  definition: AutomationDefinition,
+  definition: AutomationThreadDefinition,
   initial: ReturnType<typeof initialAutomationFileCheckpoint>,
 ): void {
   session.store.appendDefinitionCreated({ automation: definition, fileSource: initial });

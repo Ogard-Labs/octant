@@ -1,3 +1,11 @@
+import { AutomationClientPrincipal } from "@octant/contracts";
+import { Schema } from "effect";
+import type {
+  ScriptedWorkflowTriggerChoices,
+  ScriptedWorkflowTriggerControl,
+  ScriptedWorkflowTriggerView,
+} from "@octant/contracts/scripted-workflow-triggers";
+import type { ScriptedWorkflowBindings } from "./scriptedWorkflowBindings";
 import type { PlatformToolConfirmOutcome } from "@octant/plugin-api/platform-tools";
 import { publicScriptedWorkflowCommandRequest } from "./scriptedWorkflowCommandRequest";
 import type { UtcTimestamp, WorkflowQuestionPendingRequest } from "@octant/contracts";
@@ -296,7 +304,8 @@ export interface ScriptedWorkflowServiceOptions {
   readonly definitions: Pick<
     ScriptedWorkflowDefinitions,
     "discover" | "review" | "validate" | "check" | "enable" | "disable" | "currentDigest"
-  >;
+  > &
+    Partial<Pick<ScriptedWorkflowDefinitions, "changeTriggers">>;
   /** The sources the facts are read from; its device reader answers every live principal check. */
   readonly facts: ScriptedWorkflowAuthorityFactSources;
   /** The Project check Playbook routes use: whether a window's workspace holds the Project. */
@@ -460,6 +469,7 @@ export interface ScriptedWorkflowDefinitionSummary {
     | { readonly status: "present"; readonly digest: string; readonly bytes: number }
     | { readonly status: "missing" | "link" | "too-large" | "unreadable" | "invalid-text" };
   readonly state?: string;
+  readonly triggersIncomplete?: boolean;
   readonly enabled?: {
     readonly definitionId: string;
     readonly revisionId: string;
@@ -484,6 +494,8 @@ export interface ScriptedWorkflowRunSummary {
   readonly overlay: string;
   readonly level: ScriptedWorkflowLevel;
   readonly origin: string;
+  readonly trigger?: import("@octant/contracts").AutomationTriggerKind;
+  readonly triggerLabel?: string;
   readonly by?: { readonly kind: "agent" };
   readonly projectId: string;
   readonly startedAt: string;
@@ -587,6 +599,7 @@ export type ScriptedWorkflowDefinitionRead =
       readonly review: Extract<ScriptedWorkflowReview, { status: "reviewed" }>;
       /** The provider instances whose sign-in refuses unattended turns. */
       readonly refusesUnattended: ReadonlyArray<string>;
+      readonly triggers?: ScriptedWorkflowTriggerView;
       /** The enabled revision as journaled, so the sheet can diff it against the file. */
       readonly enabledRevision?: {
         readonly source: string;
@@ -632,6 +645,7 @@ export type ScriptedWorkflowRevisionRead =
 
 export class ScriptedWorkflowService {
   readonly #options: ScriptedWorkflowServiceOptions;
+  #bindings: ScriptedWorkflowBindings | undefined;
   readonly #answerBytes: number;
 
   constructor(options: ScriptedWorkflowServiceOptions) {
@@ -640,6 +654,10 @@ export class ScriptedWorkflowService {
   }
 
   // -------------------------------------------------------------------------
+  bindRoutineTriggers(bindings: ScriptedWorkflowBindings): void {
+    this.#bindings = bindings;
+  }
+
   // Who may act
 
   /** The person the principal is for this Project, or why it is not. */
@@ -769,17 +787,93 @@ export class ScriptedWorkflowService {
       readonly factsDigest: string;
       readonly choices: ScriptedWorkflowEnableChoices;
       readonly commandId: string;
+      readonly expectedGeneration?: number;
+      readonly triggers?: ScriptedWorkflowTriggerChoices;
     },
   ): Promise<ScriptedWorkflowEnableOutcome | ScriptedWorkflowReadRefusal> {
     const person = this.#person(principal, request.projectId);
     if ("refusal" in person) return { status: "refused", reason: person.refusal };
-    return this.#options.definitions.enable({
+    const outcome = await this.#options.definitions.enable({
       ...request,
       principal: person,
       // Asked in the synchronous section of the append, so a device narrowed
       // during a slow describe is refused there.
       admit: () => this.#personIsLive(principal, request.projectId),
     });
+    if (outcome.status === "enabled") {
+      const state = this.#options.store.projection.definition(outcome.definitionId);
+      const reviewedGeneration = request.expectedGeneration ?? 0;
+      // A lost Enable answer may be retried after an independent trigger edit.
+      // Its receipt only authorizes finishing the plan published by that Enable.
+      if (
+        state?.active === true &&
+        String(state.enabled?.revisionId) === outcome.revisionId &&
+        (request.triggers !== undefined || reviewedGeneration > 0) &&
+        state.triggerPlan?.generation === reviewedGeneration + 1
+      ) {
+        await this.#bindings?.repair(
+          state,
+          Schema.decodeUnknownSync(AutomationClientPrincipal)(principal),
+          () => this.#personIsLive(principal, request.projectId),
+        );
+      }
+    }
+    return outcome;
+  }
+
+  async triggers(
+    principal: ClientPrincipal,
+    request: { readonly projectId: string; readonly name: string } & (
+      | {
+          readonly kind: "change-triggers";
+          readonly expectedRevisionId: string;
+          readonly expectedGeneration: number;
+          readonly triggers: ScriptedWorkflowTriggerChoices;
+        }
+      | { readonly kind: "repair-triggers"; readonly expectedGeneration: number }
+      | { readonly kind: "control-trigger"; readonly control: ScriptedWorkflowTriggerControl }
+    ),
+    requestCurrent: () => boolean = () => true,
+  ) {
+    const person = this.#person(principal, request.projectId);
+    if ("refusal" in person) return { status: "refused" as const, reason: person.refusal };
+    const admit = () => requestCurrent() && this.#personIsLive(principal, request.projectId);
+    if (!admit()) return { status: "refused" as const, reason: "not-the-person" };
+    if (
+      !this.#options.switchedOn() &&
+      !(request.kind === "control-trigger" && request.control.kind === "cancel-finish-wait")
+    )
+      return { status: "refused" as const, reason: "workflows-off" };
+    const bindings = this.#bindings;
+    if (bindings === undefined)
+      return { status: "refused" as const, reason: "workflows-unavailable" };
+    const projection = this.#options.store.projection;
+    const definitionId = projection.definitionIdByName(request.projectId, request.name);
+    const state = definitionId === undefined ? undefined : projection.definition(definitionId);
+    if (state?.active !== true) return { status: "refused" as const, reason: "not-enabled" };
+    const routinePrincipal = Schema.decodeUnknownSync(AutomationClientPrincipal)(principal);
+    if (request.kind === "control-trigger")
+      return bindings.control(state, routinePrincipal, request.control, admit);
+    if (request.kind === "change-triggers") {
+      const changed = this.#options.definitions.changeTriggers?.({
+        ...request,
+        principal: person,
+        admit,
+      });
+      if (changed === undefined)
+        return { status: "refused" as const, reason: "workflows-unavailable" };
+      if (changed.status === "refused") return changed;
+    } else if (request.expectedGeneration !== (state.triggerPlan?.generation ?? 0)) {
+      return { status: "refused" as const, reason: "stale-generation" };
+    }
+    const latest = projection.definition(state.definitionId);
+    if (latest?.active !== true) return { status: "refused" as const, reason: "not-enabled" };
+    const triggers = await bindings.repair(latest, routinePrincipal, admit);
+    // Repair stops when its reviewed definition moves on. Its answer can show
+    // the latest state, so verify it still describes the requested plan.
+    if (projection.definition(state.definitionId) !== latest)
+      return { status: "refused" as const, reason: "stale-generation" };
+    return { status: "changed" as const, triggers };
   }
 
   async disable(
@@ -788,11 +882,13 @@ export class ScriptedWorkflowService {
   ): Promise<ScriptedWorkflowDisableOutcome | ScriptedWorkflowReadRefusal> {
     const person = this.#person(principal, request.projectId);
     if ("refusal" in person) return { status: "refused", reason: person.refusal };
-    return this.#options.definitions.disable({
+    const outcome = await this.#options.definitions.disable({
       ...request,
       principal: person,
       admit: () => this.#personIsLive(principal, request.projectId),
     });
+    if (outcome.status === "disabled") this.#bindings?.cleanup();
+    return outcome;
   }
 
   // -------------------------------------------------------------------------
@@ -1220,9 +1316,22 @@ export class ScriptedWorkflowService {
     const enabledId = review.enabled?.revisionId;
     const revision =
       enabledId === undefined ? undefined : this.#options.store.projection.revision(enabledId);
+    const definitionId = this.#options.store.projection.definitionIdByName(
+      request.projectId,
+      request.name,
+    );
+    const definition =
+      definitionId === undefined
+        ? undefined
+        : this.#options.store.projection.definition(definitionId);
+    const triggers =
+      reader.kind !== "person" || definition === undefined
+        ? undefined
+        : this.#bindings?.view(definition);
     return {
       status: "found",
       review,
+      ...(triggers === undefined ? {} : { triggers }),
       refusesUnattended: this.#options.refusesUnattended?.() ?? [],
       ...(revision === undefined
         ? {}
@@ -1280,6 +1389,16 @@ export class ScriptedWorkflowService {
     }
     // The union of the files on disk and the definitions the journal knows, so
     // one whose file is gone is still listed, with its runs, and can be disabled.
+    if (this.#options.switchedOn() && reader.kind === "person") {
+      for (const [name, found] of files) {
+        if (found.state !== "changed-since-review") continue;
+        const id = projection.definitionIdByName(projectId, name);
+        const definition = id === undefined ? undefined : projection.definition(id);
+        if (definition?.active === true && (definition.triggerPlan?.items.length ?? 0) > 0) {
+          await this.#options.definitions.check(projectId, name);
+        }
+      }
+    }
     const names = [...new Set([...files.keys(), ...known])];
     const summaries = names
       .map((name): ScriptedWorkflowDefinitionSummary => {
@@ -1291,6 +1410,11 @@ export class ScriptedWorkflowService {
         return {
           name,
           file: found?.file ?? folderFile,
+          ...(reader.kind === "person" &&
+          definition !== undefined &&
+          this.#bindings?.view(definition).incomplete === true
+            ? { triggersIncomplete: true }
+            : {}),
           ...(found?.state === undefined ? {} : { state: found.state }),
           ...(definition === undefined || enabled === undefined
             ? {}
@@ -1647,6 +1771,10 @@ export class ScriptedWorkflowService {
       overlay,
       level: run.started.runLevel,
       origin: run.started.origin,
+      ...(run.started.triggerLabel === undefined ? {} : { triggerLabel: run.started.triggerLabel }),
+      ...(run.started.triggerOrigin === undefined
+        ? {}
+        : { trigger: run.started.triggerOrigin.trigger }),
       ...(run.started.by === undefined ? {} : { by: run.started.by }),
       projectId: String(run.started.projectId),
       startedAt: run.startedAt,

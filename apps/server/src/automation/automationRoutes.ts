@@ -30,6 +30,7 @@ import {
   decodeAutomationQueryResponse,
   decodeProjectId,
   decodeWindowId,
+  isAutomationThreadRun,
   MAX_AUTOMATION_HISTORY_ENTRIES,
   MAX_AUTOMATION_QUERY_CURSOR_LENGTH,
   MAX_AUTOMATION_QUERY_LIMIT,
@@ -38,6 +39,7 @@ import {
   type AutomationCommandFailure,
   type AutomationCommandResult,
   type AutomationDefinition,
+  type AutomationThreadDefinition,
   type WorkAccess,
   type AutomationFinishWaitRemoteMember,
   type AutomationFinishWaitTargetCandidate,
@@ -74,7 +76,11 @@ import { resolvePrincipalRouteContext, type PrincipalRouteContext } from "../pri
 import type { ProjectService } from "../projectService";
 import { isLoopbackHostname } from "../shellRoutes";
 import { WindowAuthorityError, type WindowAuthorityStore } from "../windowAuthorityStore";
-import type { AutomationCommandService, AutomationThreadTarget } from "./automationCommandService";
+import {
+  workflowBindingMutationRefusal,
+  type AutomationCommandService,
+  type AutomationThreadTarget,
+} from "./automationCommandService";
 import type { AutomationProjection } from "./automationProjection";
 import type { RoutineProposalService } from "./routineProposalService";
 import { webhookRoutineSaveRefusal } from "./webhookRoutineInputs";
@@ -544,7 +550,7 @@ async function handleGet(
   if (automationId === undefined) {
     return failureResponse("Automation ID is invalid.", 400, origin);
   }
-  const definition = dependencies.projection.getDefinition(automationId);
+  const definition = dependencies.projection.getThreadDefinition(automationId);
   const accessible = await accessibleProjects(dependencies, context);
   // Fail closed with the same not-found for unknown and foreign automations
   // so probes cannot distinguish existence from access.
@@ -612,7 +618,7 @@ async function handleWebhookDeliveries(
   if (automationId === undefined) {
     return failureResponse("Automation ID is invalid.", 400, origin);
   }
-  const definition = dependencies.projection.getDefinition(automationId);
+  const definition = dependencies.projection.getThreadDefinition(automationId);
   const accessible = await accessibleProjects(dependencies, context);
   const trigger = definition?.trigger;
   const endpointId =
@@ -660,7 +666,7 @@ async function handleWebhookDeliveries(
     .listRuns({ automationId, limit: MAX_AUTOMATION_HISTORY_ENTRIES })
     .runs.find((candidate) => automationRunEventSource(candidate)?.event.id === detail.eventId);
   const prompt =
-    run === undefined
+    run === undefined || !isAutomationThreadRun(run)
       ? undefined
       : cutUtf8(automationDispatchPromptText(run), AUTOMATION_WEBHOOK_DELIVERY_SHOWN_BYTES);
   return jsonResponse(
@@ -711,7 +717,7 @@ async function handleHistory(
   if (cursor !== undefined && cursor.length > MAX_AUTOMATION_QUERY_CURSOR_LENGTH) {
     return failureResponse("Automation history cursor is invalid.", 400, origin);
   }
-  const definition = dependencies.projection.getDefinition(automationId);
+  const definition = dependencies.projection.getThreadDefinition(automationId);
   const accessible = await accessibleProjects(dependencies, context);
   if (
     definition === undefined ||
@@ -873,6 +879,16 @@ async function handleCommand(
     principal: context.principal,
     origin: { kind: "interactive" },
   } as AutomationCommand;
+  // Refuse a bound routine before preparing its source or checking a thread.
+  try {
+    const bindingIssue = workflowBindingMutationRefusal(
+      dependencies.projection,
+      decodeAutomationCommand(command),
+    );
+    if (bindingIssue !== undefined) return jsonResponse(bindingIssue, 200, origin);
+  } catch {
+    // The route and command service already validate ordinary command bodies.
+  }
   let preparation:
     | AutomationFileSourcePreparation
     | AutomationFileSourceRearmPreparation
@@ -1957,6 +1973,20 @@ async function armRoutineFinishWait(
       "Automation history could not be loaded, so Automations cannot change.",
     );
   }
+  // Refuse a hidden binding before reading a local or remote target. Check
+  // the principal again after the read, just before the command commits.
+  const allowed = await accessibleProjects(dependencies, context);
+  if (!armerCurrent()) return armerChanged();
+  const issue = authorizeCommandProject(dependencies, request, allowed);
+  if (issue !== undefined) return issue;
+  const binding = dependencies.projection.getDefinition(request.automationId)?.workflow;
+  if (binding !== undefined) {
+    return commandFailure(
+      "blocked",
+      `Change triggers for ${binding.name} from Workflows.`,
+      request.automationId,
+    );
+  }
   const armedAt = new Date(nowMs).toISOString() as UtcTimestamp;
   const expiresAt = request.expiresAt ?? defaultThreadFinishWaitExpiry(armedAt);
   let baselineTurnId: string | undefined;
@@ -1965,9 +1995,7 @@ async function armRoutineFinishWait(
   let targetMemberName: string | undefined;
   let verifiedRemote: VerifiedRemoteFinishWaitTarget | undefined;
   if (request.targetMemberId === undefined) {
-    const accessible = await accessibleProjects(dependencies, context);
-    if (!armerCurrent()) return armerChanged();
-    if (accessible.get(String(request.targetProjectId)) !== request.targetMode) {
+    if (allowed.get(String(request.targetProjectId)) !== request.targetMode) {
       return commandFailure(
         "unauthorized",
         "You can only wait on a thread in a Project you can open.",
@@ -2325,6 +2353,17 @@ function authorizeCommandProject(
         "Automations can only be created in an accessible Project of the matching mode.",
       );
     }
+    // A caller supplies the ID. A collision must not disclose a workflow
+    // name from another Project through the binding refusal.
+    if (typeof body.automationId === "string") {
+      const existing = dependencies.projection.getDefinition(body.automationId as AutomationId);
+      if (existing !== undefined && !isDefinitionAccessible(existing, accessible)) {
+        return commandFailure(
+          "unauthorized",
+          "Automation mutations require access to the owning Project.",
+        );
+      }
+    }
     return undefined;
   }
   const automationId = body["automationId"];
@@ -2383,7 +2422,7 @@ function shownToPrincipal(dependencies: AutomationRouteDependencies, principal: 
   };
   return {
     trigger,
-    definition: (routine: AutomationDefinition): AutomationDefinition => ({
+    definition: (routine: AutomationThreadDefinition): AutomationThreadDefinition => ({
       ...routine,
       trigger: trigger(routine, routine.trigger),
     }),
@@ -2399,13 +2438,16 @@ function shownToPrincipal(dependencies: AutomationRouteDependencies, principal: 
         : trigger(routine, summary.trigger);
     },
     run: <Run extends { readonly definitionSnapshot: { readonly trigger: AutomationTrigger } }>(
-      routine: AutomationDefinition,
+      routine: AutomationDefinition | undefined,
       run: Run,
     ): Run => ({
       ...run,
       definitionSnapshot: {
         ...run.definitionSnapshot,
-        trigger: trigger(routine, run.definitionSnapshot.trigger),
+        trigger:
+          routine === undefined
+            ? triggerWithoutWebhookEndpoint(run.definitionSnapshot.trigger)
+            : trigger(routine, run.definitionSnapshot.trigger),
       },
     }),
   };
@@ -2429,16 +2471,7 @@ function resultShownTo(
     const routine = dependencies.projection.getDefinition(result.run.automationId);
     return {
       ...result,
-      run:
-        routine === undefined
-          ? {
-              ...result.run,
-              definitionSnapshot: {
-                ...result.run.definitionSnapshot,
-                trigger: triggerWithoutWebhookEndpoint(result.run.definitionSnapshot.trigger),
-              },
-            }
-          : shown.run(routine, result.run),
+      run: shown.run(routine, result.run),
     };
   }
   return result;
@@ -2468,6 +2501,8 @@ function routineRunsAboveDeviceGrant(
   threadId: string | undefined,
 ): DeviceGrantExcess {
   if (principalActsAsHostPerson(principal) || routine.mode === "chat") return undefined;
+  if (routine.targetPolicy === "workflow-run" || routine.authorityProfile === undefined)
+    return undefined;
   const levels = routineRunLevels({
     routine: {
       mode: routine.mode,
@@ -2519,6 +2554,7 @@ function routineCommandRunsAboveDeviceGrant(
       return undefined;
     }
     if (command.kind === "create-automation" || command.kind === "update-automation") {
+      if (command.definition.targetPolicy === "workflow-run") return undefined;
       const draft =
         command.targetThreadId === undefined
           ? command.definition

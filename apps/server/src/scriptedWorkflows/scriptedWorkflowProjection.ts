@@ -9,6 +9,7 @@ import {
   SCRIPTED_WORKFLOW_THREAD_LINK_AGGREGATE_TYPE,
   decodeScriptedWorkflowDefinitionDisabled,
   decodeScriptedWorkflowDefinitionEnabled,
+  decodeScriptedWorkflowTriggersChanged,
   decodeScriptedWorkflowReceiptRecorded,
   decodeScriptedWorkflowRunEvent,
   decodeScriptedWorkflowThreadLinkRecorded,
@@ -33,6 +34,7 @@ export interface ScriptedWorkflowDefinitionState {
   readonly enabled?: ScriptedWorkflowDefinitionEnabled;
   /** The current authorization epoch: a run whose own epoch differs is Revoked. */
   readonly epoch: number;
+  readonly triggerPlan?: import("@octant/contracts/scripted-workflow-triggers").ScriptedWorkflowTriggerPlan;
   readonly active: boolean;
   readonly version: number;
 }
@@ -241,7 +243,18 @@ export class ScriptedWorkflowProjection implements Projection {
         definitionId,
         enabled,
         epoch: enabled.authorizationEpoch,
+        ...(prior?.triggerPlan === undefined ? {} : { triggerPlan: prior.triggerPlan }),
         active: true,
+        version: event.aggregateVersion,
+      });
+    } else if (
+      event.eventName === SCRIPTED_WORKFLOW_EVENT_NAMES.triggersChanged &&
+      prior !== undefined
+    ) {
+      const { triggerPlan } = decodeScriptedWorkflowTriggersChanged(event.payload);
+      this.#definitions.set(definitionId, {
+        ...prior,
+        triggerPlan,
         version: event.aggregateVersion,
       });
     } else if (event.eventName === SCRIPTED_WORKFLOW_EVENT_NAMES.definitionDisabled) {
@@ -250,10 +263,15 @@ export class ScriptedWorkflowProjection implements Projection {
         definitionId,
         ...(prior?.enabled === undefined ? {} : { enabled: prior.enabled }),
         epoch: disabled.authorizationEpoch,
+        ...(prior?.triggerPlan === undefined ? {} : { triggerPlan: prior.triggerPlan }),
         active: false,
         version: event.aggregateVersion,
       });
     }
+  }
+
+  definitions(): ReadonlyArray<ScriptedWorkflowDefinitionState> {
+    return [...this.#definitions.values()];
   }
 
   run(runId: string): ScriptedWorkflowFoldedRun | undefined {

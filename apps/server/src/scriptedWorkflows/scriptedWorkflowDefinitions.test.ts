@@ -1,3 +1,4 @@
+import { decodeScriptedWorkflowTriggerChoices } from "@octant/contracts/scripted-workflow-triggers";
 import { randomUUID } from "node:crypto";
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -1012,4 +1013,182 @@ describe("workflow definitions", () => {
     // A re-Enable keeps the epoch Disable raised, so older runs stay Revoked.
     expect(projection.definition(first.definitionId)).toMatchObject({ active: true, epoch: 2 });
   });
+});
+
+it("publishes the reviewed revision and trigger plan together and retains it across replay", async () => {
+  const f = newFixture();
+  const service = f.service();
+  f.declaration = {
+    triggers: [{ kind: "weekly-local", weekdays: [1], localTime: "07:00" }],
+    input: { type: "object", required: ["label"], properties: { label: { type: "string" } } },
+  };
+  const review = await reviewed(service);
+  const schedule = { trigger: { kind: "weekly-local", weekdays: [1], localTime: "07:00" } };
+  const invalid = decodeScriptedWorkflowTriggerChoices([schedule]);
+  expect(await service.enable(requestFor(review, { triggers: invalid }))).toMatchObject({
+    status: "refused",
+    reason: "invalid-choices",
+  });
+  expect(f.harness.store.projection.definitionIdByName(PROJECT_ID, "triage")).toBeUndefined();
+  const triggers = decodeScriptedWorkflowTriggerChoices([
+    { ...schedule, input: { label: "report" } },
+  ]);
+  const request = requestFor(review, { triggers });
+  const enabled = await service.enable(request);
+  if (enabled.status !== "enabled") throw new Error(JSON.stringify(enabled));
+  f.harness.restart();
+  const definition = f.harness.store.projection.definition(enabled.definitionId);
+  expect(definition?.triggerPlan).toMatchObject({ generation: 1, items: triggers });
+  expect(definition?.enabled?.revisionId).toBe(enabled.revisionId);
+  expect(await f.service().enable(request)).toMatchObject({ ...enabled, repeated: true });
+  const changed = f.service().changeTriggers({
+    projectId: PROJECT_ID,
+    name: "triage",
+    expectedRevisionId: enabled.revisionId,
+    expectedGeneration: 1,
+    triggers: [],
+    principal: PERSON,
+    admit: () => true,
+  });
+  expect(changed.status).toBe("changed");
+  expect(f.harness.store.projection.definition(enabled.definitionId)).toMatchObject({
+    enabled: { revisionId: enabled.revisionId },
+    triggerPlan: { generation: 2, items: [] },
+  });
+});
+
+it("refuses a first trigger reviewed before the workflow was re-enabled with Full access", async () => {
+  const f = newFixture();
+  const service = f.service();
+  const original = await service.enable(requestFor(await reviewed(service)));
+  if (original.status !== "enabled") throw new Error(JSON.stringify(original));
+  const definition = () => f.harness.store.projection.definition(original.definitionId);
+  const expectedGeneration = definition()?.triggerPlan?.generation ?? 0;
+  const triggers = decodeScriptedWorkflowTriggerChoices([
+    { trigger: { kind: "interval", minutes: 30 } },
+  ]);
+  const choices = { ...CHOICES, level: "full-access" } as const;
+  const replacement = await service.enable(
+    requestFor(await reviewed(service, choices), { choices, expectedGeneration }),
+  );
+  expect(replacement.status).toBe("enabled");
+  expect(definition()?.enabled?.snapshot.level).toBe("full-access");
+  expect(
+    service.changeTriggers({
+      projectId: PROJECT_ID,
+      name: "triage",
+      expectedRevisionId: original.revisionId,
+      expectedGeneration,
+      triggers,
+      principal: PERSON,
+      admit: () => true,
+    }),
+  ).toEqual({ status: "refused", reason: "stale-generation" });
+  expect(definition()?.triggerPlan?.items ?? []).toEqual([]);
+});
+
+it("refuses Enable when a trigger was added while the person was enabling an edited file", async () => {
+  const f = newFixture();
+  const service = f.service();
+  const originalChoices = { ...CHOICES, level: "ask-first" } as const;
+  const original = await service.enable(
+    requestFor(await reviewed(service, originalChoices), { choices: originalChoices }),
+  );
+  if (original.status !== "enabled") throw new Error(JSON.stringify(original));
+  f.write("triage", `${SOURCE}// revised\n`);
+  const stale = requestFor(await reviewed(service), { expectedGeneration: 0 });
+  const enabling = service.enable(stale);
+  const triggers = decodeScriptedWorkflowTriggerChoices([
+    { trigger: { kind: "interval", minutes: 30 } },
+  ]);
+
+  expect(
+    service.changeTriggers({
+      ...stale,
+      expectedRevisionId: original.revisionId,
+      expectedGeneration: 0,
+      triggers,
+    }),
+  ).toEqual({
+    status: "changed",
+  });
+  expect(await enabling).toMatchObject({ status: "refused", reason: "stale-generation" });
+  const { expectedGeneration: _generation, ...missingGeneration } = stale;
+  expect(await service.enable(missingGeneration)).toMatchObject({
+    status: "refused",
+    reason: "stale-generation",
+  });
+  expect(f.harness.store.projection.definition(original.definitionId)).toMatchObject({
+    enabled: { revisionId: original.revisionId, snapshot: { level: "ask-first" } },
+    triggerPlan: { generation: 1, items: triggers },
+  });
+
+  const fresh = requestFor(await reviewed(service), { expectedGeneration: 1 });
+  const enabled = await service.enable(fresh);
+  expect(enabled).toMatchObject({ status: "enabled" });
+  expect(f.harness.store.projection.definition(original.definitionId)?.triggerPlan).toMatchObject({
+    generation: 2,
+    items: triggers,
+  });
+  expect(await service.enable(fresh)).toMatchObject({ ...enabled, repeated: true });
+  expect(await service.enable({ ...fresh, expectedGeneration: 2 })).toMatchObject({
+    status: "refused",
+    reason: "command-id-reused",
+  });
+});
+
+it("refuses a stale Enable that would restore a removed trigger and a stale save of matching items", async () => {
+  const f = newFixture();
+  const service = f.service();
+  const triggers = decodeScriptedWorkflowTriggerChoices([
+    { trigger: { kind: "interval", minutes: 30 } },
+  ]);
+  const original = await service.enable(requestFor(await reviewed(service), { triggers }));
+  if (original.status !== "enabled") throw new Error(JSON.stringify(original));
+  const stale = requestFor(await reviewed(service), { expectedGeneration: 1, triggers });
+  const remove = {
+    ...stale,
+    expectedRevisionId: original.revisionId,
+    expectedGeneration: 1,
+    triggers: [],
+  };
+  expect(service.changeTriggers(remove)).toEqual({ status: "changed" });
+  expect(service.changeTriggers(remove)).toEqual({ status: "refused", reason: "stale-generation" });
+  expect(await service.enable(stale)).toMatchObject({
+    status: "refused",
+    reason: "stale-generation",
+  });
+  expect(f.harness.store.projection.definition(original.definitionId)).toMatchObject({
+    enabled: { revisionId: original.revisionId },
+    triggerPlan: { generation: 2, items: [] },
+  });
+});
+
+it("refuses a file-origin declaration that tries to propose an interactive source", async () => {
+  const f = newFixture();
+  f.declaration = { triggers: [{ kind: "file-arrival", directory: "." }] };
+  expect((await reviewed(f.service())).declaration).toMatchObject({ status: "invalid" });
+});
+
+it("describes a readable edit for review while the enabled trigger keeps its pinned source", async () => {
+  const f = newFixture();
+  const original = f.service();
+  const enabled = await original.enable(requestFor(await reviewed(original)));
+  if (enabled.status !== "enabled") throw new Error(JSON.stringify(enabled));
+  const revision = f.harness.store.projection.definition(enabled.definitionId)?.enabled;
+  if (revision === undefined) throw new Error("The enabled revision is absent.");
+
+  f.write("triage", "workflow({ async run() { return 5; } });");
+  const edits = f.describeCalls.length;
+  expect(await original.readTriggerSource(PROJECT_ID, "triage", revision.sourceDigest)).toBe(
+    "readable",
+  );
+  expect(f.describeCalls.length).toBeGreaterThan(edits);
+  expect(f.harness.store.projection.definition(enabled.definitionId)?.enabled).toEqual(revision);
+  expect((await reviewed(original)).state).toBe("changed-since-review");
+
+  rmSync(join(f.root, ".octant", "workflows", "triage.ts"));
+  expect(await original.readTriggerSource(PROJECT_ID, "triage", revision.sourceDigest)).toBe(
+    "unavailable",
+  );
 });

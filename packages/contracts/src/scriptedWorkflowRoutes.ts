@@ -1,3 +1,9 @@
+import {
+  ScriptedWorkflowTriggerChoices,
+  ScriptedWorkflowTriggerControl,
+  ScriptedWorkflowTriggerView,
+} from "./scriptedWorkflowTriggers";
+import { AutomationTriggerKind } from "./automation";
 import { Schema } from "effect";
 import { ProjectId } from "./projects";
 import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
@@ -96,17 +102,36 @@ export const ScriptedWorkflowRouteCommand = Schema.Union([
     kind: Schema.Literal("enable"),
     ...projectAndName,
     commandId: ScriptedWorkflowKey,
-    /** The file, the declaration and the facts the person reviewed. */
+    /** The file, declaration, facts and trigger generation the person reviewed. */
     sourceDigest: ScriptedWorkflowDigest,
     declarationDigest: ScriptedWorkflowDigest,
     commandsReviewed: Schema.optional(Schema.Literal(true)),
     factsDigest: ScriptedWorkflowDigest,
     choices: ScriptedWorkflowRouteChoices,
+    expectedGeneration: Schema.optionalKey(NonNegativeInt),
+    triggers: Schema.optionalKey(ScriptedWorkflowTriggerChoices),
   }),
   Schema.Struct({
     kind: Schema.Literal("disable"),
     ...projectAndName,
     commandId: ScriptedWorkflowKey,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("change-triggers"),
+    ...projectAndName,
+    expectedRevisionId: ScriptedWorkflowRevisionId,
+    expectedGeneration: NonNegativeInt,
+    triggers: ScriptedWorkflowTriggerChoices,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("repair-triggers"),
+    ...projectAndName,
+    expectedGeneration: NonNegativeInt,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("control-trigger"),
+    ...projectAndName,
+    control: ScriptedWorkflowTriggerControl,
   }),
   /** Measures what Enable would journal. A read, and the only command with no command id. */
   Schema.Struct({
@@ -278,6 +303,7 @@ export const ScriptedWorkflowRouteDefinitionSummary = Schema.Struct({
   name: Schema.String,
   file: FileStatus,
   state: Schema.optional(Schema.String),
+  triggersIncomplete: Schema.optionalKey(Schema.Boolean),
   enabled: Schema.optional(
     Schema.Struct({
       definitionId: Schema.String,
@@ -314,6 +340,7 @@ export const ScriptedWorkflowRouteDefinitionAnswer = Schema.Union([
   Schema.Struct({
     status: Schema.Literal("found"),
     name: Schema.String,
+    triggers: Schema.optionalKey(ScriptedWorkflowTriggerView),
     /** The providers that refuse an unattended turn, by name, so the sheet can say which steps would stop. */
     refusesUnattended: Schema.optional(Schema.Array(Schema.String)),
     file: Schema.Struct({ digest: ScriptedWorkflowDigest, bytes: NonNegativeInt }),
@@ -402,6 +429,8 @@ export const ScriptedWorkflowRouteRunSummary = Schema.Struct({
   overlay: ScriptedWorkflowRouteOverlay,
   level: ScriptedWorkflowLevel,
   origin: Schema.String,
+  trigger: Schema.optionalKey(AutomationTriggerKind),
+  triggerLabel: Schema.optionalKey(Schema.String),
   by: Schema.optional(Schema.Struct({ kind: Schema.Literal("agent") })),
   projectId: Schema.optional(Schema.String),
   startedAt: Schema.String,
@@ -557,6 +586,7 @@ export type ScriptedWorkflowRouteRevisionAnswer = typeof ScriptedWorkflowRouteRe
 
 /** What a command that succeeded answers: the first four are Enable, Disable, start and the rest. */
 export const ScriptedWorkflowRouteCommandAnswer = Schema.Union([
+  Schema.Struct({ status: Schema.Literal("changed"), triggers: ScriptedWorkflowTriggerView }),
   Schema.Struct({
     status: Schema.Literal("enabled"),
     definitionId: Schema.String,

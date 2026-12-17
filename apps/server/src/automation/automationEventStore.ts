@@ -210,6 +210,7 @@ export interface AppendAutomationRunStatusChangedInput {
   readonly version: number;
   readonly expectedVersion: number;
   readonly failure?: AutomationRunFailure;
+  readonly workflowHandoff?: AutomationRunStatusChanged["workflowHandoff"];
   readonly updatedAt: UtcTimestamp;
 }
 
@@ -754,6 +755,7 @@ export class AutomationEventStore {
         lifecycle: input.lifecycle,
         version: input.version,
         ...(input.failure === undefined ? {} : { failure: input.failure }),
+        ...(input.workflowHandoff === undefined ? {} : { workflowHandoff: input.workflowHandoff }),
         updatedAt: input.updatedAt,
       });
       if (payload.version !== expectedVersion + 1) {

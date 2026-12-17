@@ -2816,6 +2816,9 @@ export function startOctantServer(
       pushSenderRoutes,
       pushSenderService,
     } = wireAutomation({
+      workflowEngine: scriptedWorkflowEngine,
+      codeRepository,
+      windowHoldsProject,
       turnsAnsweredElsewhere,
       personDevices,
       options,

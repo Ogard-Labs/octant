@@ -1,7 +1,7 @@
 import { useId, useState } from "react";
 import type {
-  AutomationDefinition,
-  AutomationDefinitionDraft,
+  AutomationThreadDefinition,
+  AutomationThreadDefinitionDraft,
   AutomationEventSourceCheckpoint,
 } from "@octant/contracts";
 import { AUTOMATION_WEBHOOK_INTEGRATION_ID } from "@octant/contracts/automation";
@@ -23,7 +23,7 @@ function notRunSentence(count: number, integrationId: string): string {
 }
 
 export function AutomationEventSourceStatus(props: {
-  readonly automation: AutomationDefinition;
+  readonly automation: AutomationThreadDefinition;
   readonly source: AutomationEventSourceCheckpoint | undefined;
   /** Events the source left out while the routine watched, since it was last armed. */
   readonly notRun?: number;
@@ -33,7 +33,7 @@ export function AutomationEventSourceStatus(props: {
   readonly refresh: () => void;
 }) {
   const titleId = useId();
-  const [review, setReview] = useState<AutomationDefinition>();
+  const [review, setReview] = useState<AutomationThreadDefinition>();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string>();
   const [unconfirmed, setUnconfirmed] = useState(false);
@@ -59,7 +59,7 @@ export function AutomationEventSourceStatus(props: {
   );
   async function rearm() {
     if (review === undefined || busy || stale || unconfirmed) return;
-    const definition: AutomationDefinitionDraft = {
+    const definition: AutomationThreadDefinitionDraft = {
       displayName: review.displayName,
       taskPrompt: review.taskPrompt,
       hostId: review.hostId,

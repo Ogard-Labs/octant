@@ -3,6 +3,7 @@ import { isAgentRunActiveStatus, isAutomationRunLifecycleActive } from "@octant/
 import type { OwnedProcessReceipt } from "../process/nodeOwnedProcessReceipt";
 
 export interface AutomationFileActivityPorts {
+  readonly workflowActivity?: (run: AutomationRun) => "quiet" | "busy" | "unknown";
   readonly readRun: (runId: string) => AutomationRun | undefined;
   readonly readChildren: (
     parentThreadId: string,
@@ -25,6 +26,11 @@ export async function readAutomationFileSourceActivity(input: {
       const run = input.ports.readRun(id);
       if (run === undefined) return "unknown";
       if (isAutomationRunLifecycleActive(run.lifecycle)) busy = true;
+      if (run.definitionSnapshot.targetPolicy === "workflow-run" && run.lifecycle === "completed") {
+        const activity = input.ports.workflowActivity?.(run) ?? "unknown";
+        if (activity === "unknown") return "unknown";
+        if (activity === "busy") busy = true;
+      }
       if (
         run.threadId !== undefined &&
         input.ports

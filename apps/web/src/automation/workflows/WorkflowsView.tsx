@@ -1,3 +1,4 @@
+import type { AutomationClient } from "@octant/client-runtime";
 import "../../styles/workflows.css";
 import type { ScriptedWorkflowClient } from "@octant/client-runtime/scripted-workflow-client";
 import {
@@ -48,6 +49,7 @@ export interface WorkflowsViewProject {
 
 export interface WorkflowsViewProps {
   readonly client: ScriptedWorkflowClient;
+  readonly triggerClient?: Pick<AutomationClient, "eventSources" | "listFinishWaitTargets">;
   readonly projects: ReadonlyArray<WorkflowsViewProject>;
   readonly offered: ReadonlyArray<WorkflowOfferedModel>;
   readonly settings: Pick<ShellSettings, "workflowsEnabled" | "workflowAgentTurnsPerRunLimit">;
@@ -73,8 +75,16 @@ const DONE: WorkflowCommandOutcome = { status: "done" };
  */
 function commandDraft(input: Readonly<Record<string, unknown>>): WorkflowsCommandDraft | undefined {
   try {
+    if (
+      input.kind === "change-triggers" ||
+      input.kind === "repair-triggers" ||
+      input.kind === "control-trigger"
+    ) {
+      const command = decodeScriptedWorkflowRouteCommand(input);
+      return command.kind === input.kind ? command : undefined;
+    }
     const decoded = decodeScriptedWorkflowRouteCommand({ ...input, commandId: "draft" });
-    if (decoded.kind === "signal" || decoded.kind === "validate") return undefined;
+    if (!("commandId" in decoded)) return undefined;
     const { commandId: _commandId, ...draft } = decoded;
     return draft;
   } catch {
@@ -126,6 +136,7 @@ function WorkflowsPage(props: WorkflowsViewProps) {
   const [review, setReview] = useState<
     | {
         readonly name: string;
+        readonly triggersOnly: boolean;
         readonly choices: ScriptedWorkflowRouteChoices | undefined;
         readonly read: WorkflowsLoad<ScriptedWorkflowRouteDefinitionAnswer>;
       }
@@ -159,10 +170,14 @@ function WorkflowsPage(props: WorkflowsViewProps) {
     setReview(undefined);
   };
 
-  const readReview = (name: string, choices: ScriptedWorkflowRouteChoices | undefined): void => {
+  const readReview = (
+    name: string,
+    choices: ScriptedWorkflowRouteChoices | undefined,
+    triggersOnly = false,
+  ): void => {
     reviewSeq.current += 1;
     const seq = reviewSeq.current;
-    setReview({ name, choices, read: { status: "loading" } });
+    setReview({ name, choices, triggersOnly, read: { status: "loading" } });
     void controller.readDefinition(name, choices).then((read) => {
       // A read a newer one replaced answers nothing; the newer one is awaited.
       if (seq !== reviewSeq.current || read.status === "loading") return;
@@ -188,6 +203,13 @@ function WorkflowsPage(props: WorkflowsViewProps) {
     });
     if (outcome.status === "done") closeReview();
     return outcome;
+  };
+
+  const changeTriggers = async (
+    fields: Readonly<Record<string, unknown>>,
+  ): Promise<WorkflowCommandOutcome> => {
+    if (review === undefined || projectId === undefined) return INVALID_COMMAND;
+    return send({ ...fields, projectId, name: review.name });
   };
 
   const openStart = async (name: string): Promise<void> => {
@@ -372,6 +394,7 @@ function WorkflowsPage(props: WorkflowsViewProps) {
               onDisable={(name) => send({ kind: "disable", projectId, name })}
               onLoadMore={controller.loadMoreDefinitions}
               onReview={(name) => readReview(name, undefined)}
+              onTriggers={(name) => readReview(name, undefined, true)}
               onStart={(name) => void openStart(name)}
             />
           ) : (
@@ -381,14 +404,22 @@ function WorkflowsPage(props: WorkflowsViewProps) {
       )}
 
       <WorkflowReviewSheet
+        key={review?.name === undefined ? "closed" : JSON.stringify([projectId, review.name])}
         agentTurnLimit={props.settings.workflowAgentTurnsPerRunLimit}
         choices={review?.choices}
         offered={props.offered.filter((model) => model.projectId === projectId)}
         onChoicesChange={(choices) => {
-          if (review !== undefined) readReview(review.name, choices);
+          if (review !== undefined) readReview(review.name, choices, review.triggersOnly);
         }}
         onClose={closeReview}
         onEnable={enable}
+        triggersOnly={review?.triggersOnly === true}
+        onChangeTriggers={(reviewed) => changeTriggers({ kind: "change-triggers", ...reviewed })}
+        onRepairTriggers={(expectedGeneration) =>
+          changeTriggers({ kind: "repair-triggers", expectedGeneration })
+        }
+        onControlTrigger={(control) => changeTriggers({ kind: "control-trigger", control })}
+        {...(props.triggerClient === undefined ? {} : { triggerClient: props.triggerClient })}
         open={review !== undefined}
         read={review?.read ?? { status: "loading" }}
       />

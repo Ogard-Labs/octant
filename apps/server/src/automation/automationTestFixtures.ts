@@ -1,12 +1,19 @@
 import {
   decodeAutomationDefinition,
-  decodeAutomationRun,
+  decodeAutomationThreadDefinition,
+  decodeAutomationThreadRun,
   deriveAutomationOccurrenceKey,
   type AutomationClientPrincipal,
-  type AutomationDefinition,
+  type AutomationThreadDefinition,
   type AutomationDefinitionDraft,
-  type AutomationRun,
+  type AutomationThreadDefinitionDraft,
+  type AutomationThreadRun,
 } from "@octant/contracts";
+import {
+  ScriptedWorkflowDefinitionId,
+  ScriptedWorkflowRevisionId,
+} from "@octant/contracts/scripted-workflows";
+import { Schema } from "effect";
 import type { AutomationWorkDispatchPort } from "./automationModeDispatchPorts";
 
 /**
@@ -67,8 +74,8 @@ export function automationRemoteDevicePrincipal(): AutomationClientPrincipal {
 }
 
 export function automationDefinitionDraftFixture(
-  overrides: Partial<AutomationDefinitionDraft> = {},
-): AutomationDefinitionDraft {
+  overrides: Partial<AutomationThreadDefinitionDraft> = {},
+): AutomationThreadDefinitionDraft {
   return {
     displayName: "Weekly summary",
     taskPrompt: "Summarize the Project's open work.",
@@ -115,13 +122,62 @@ export function automationDefinitionDraftFixture(
     missedRunPolicy: "skip",
     targetPolicy: "new-thread",
     ...overrides,
-  } as unknown as AutomationDefinitionDraft;
+  } as unknown as AutomationThreadDefinitionDraft;
+}
+
+export function automationWorkflowDraftFixture(): Extract<
+  AutomationDefinitionDraft,
+  { readonly targetPolicy: "workflow-run" }
+> {
+  const { displayName, hostId, projectId, projectVersion, binding, trigger, missedRunPolicy } =
+    automationDefinitionDraftFixture();
+  return {
+    displayName,
+    hostId,
+    mode: "work",
+    projectId,
+    projectVersion,
+    binding,
+    trigger,
+    missedRunPolicy,
+    targetPolicy: "workflow-run",
+    workflow: {
+      definitionId: Schema.decodeUnknownSync(ScriptedWorkflowDefinitionId)(
+        "af000000-0000-4000-8000-000000000001",
+      ),
+      revisionId: Schema.decodeUnknownSync(ScriptedWorkflowRevisionId)(
+        "af000000-0000-4000-8000-000000000002",
+      ),
+      name: "weekly-summary",
+      generation: 2,
+    },
+  };
+}
+
+export function automationWorkflowDefinitionFixture(
+  projectId: string = AUTOMATION_TEST_IDS.project,
+) {
+  const draft = automationWorkflowDraftFixture();
+  return decodeAutomationDefinition({
+    ...draft,
+    projectId,
+    binding: { ...draft.binding, projectId },
+    id: AUTOMATION_TEST_IDS.automation,
+    lifecycle: "enabled",
+    definitionRevision: 1,
+    nextDueAt: draft.trigger.kind === "once" ? draft.trigger.scheduledAt : null,
+    createdBy: automationLocalWindowPrincipal(),
+    updatedBy: automationLocalWindowPrincipal(),
+    version: 1,
+    createdAt: AUTOMATION_TEST_NOW,
+    updatedAt: AUTOMATION_TEST_NOW,
+  });
 }
 
 export function automationDefinitionFixture(
-  overrides: Partial<AutomationDefinition> = {},
-): AutomationDefinition {
-  return decodeAutomationDefinition({
+  overrides: Partial<AutomationThreadDefinition> = {},
+): AutomationThreadDefinition {
+  return decodeAutomationThreadDefinition({
     id: AUTOMATION_TEST_IDS.automation,
     ...automationDefinitionDraftFixture(),
     lifecycle: "enabled",
@@ -145,9 +201,9 @@ export interface AutomationRunForDefinitionOverrides {
 
 /** Build a queued manual run that is contract-consistent with a definition. */
 export function automationRunForDefinition(
-  definition: AutomationDefinition,
+  definition: AutomationThreadDefinition,
   overrides: AutomationRunForDefinitionOverrides = {},
-): AutomationRun {
+): AutomationThreadRun {
   const at = overrides.at ?? AUTOMATION_TEST_NOW;
   const occurrence = {
     kind: "manual",
@@ -155,7 +211,7 @@ export function automationRunForDefinition(
     definitionRevision: definition.definitionRevision,
     runNowRequestId: overrides.runNowRequestId ?? AUTOMATION_TEST_IDS.runNowRequest,
   } as const;
-  return decodeAutomationRun({
+  return decodeAutomationThreadRun({
     id: overrides.id ?? AUTOMATION_TEST_IDS.run,
     automationId: definition.id,
     occurrence,
@@ -203,7 +259,9 @@ export function automationRunForDefinition(
   });
 }
 
-export function automationRunFixture(overrides: Partial<AutomationRun> = {}): AutomationRun {
+export function automationRunFixture(
+  overrides: Partial<AutomationThreadRun> = {},
+): AutomationThreadRun {
   const definition = automationDefinitionFixture();
   const occurrence = {
     kind: "manual",
@@ -211,7 +269,7 @@ export function automationRunFixture(overrides: Partial<AutomationRun> = {}): Au
     definitionRevision: definition.definitionRevision,
     runNowRequestId: AUTOMATION_TEST_IDS.runNowRequest,
   } as const;
-  return decodeAutomationRun({
+  return decodeAutomationThreadRun({
     id: AUTOMATION_TEST_IDS.run,
     automationId: definition.id,
     occurrence,

@@ -478,6 +478,8 @@ export function wireAuthority(deps: AuthorityDependencies) {
   // whose turn raised them. A prompt like the tool approvals above, so it
   // rides the same change topic.
   const routineProposalService = new RoutineProposalService({
+    isWorkflowBinding: (id) =>
+      persistence.automationProjection.getDefinition(id)?.targetPolicy === "workflow-run",
     onAsked: onWaitingAsk,
     uuid: randomUUID,
     now: processAuthorityTime,

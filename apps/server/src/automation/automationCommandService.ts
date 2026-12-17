@@ -7,14 +7,17 @@ import {
   decodeAutomationFinishWaitId,
   decodeAutomationFinishWaitRecord,
   automationFileActivityWindowLimit,
+  decodeAutomationThreadDefinition,
   decodeAutomationDefinition,
+  type AutomationDefinition,
+  type AutomationDefinitionDraft,
   deriveAutomationOccurrenceKey,
   type AutomationCommand,
-  type AutomationDefinitionDraft,
   type AutomationCommandFailure,
   type AutomationCommandResult,
   type AutomationClientPrincipal,
-  type AutomationDefinition,
+  type AutomationThreadDefinition,
+  type AutomationThreadDefinitionDraft,
   type AutomationFileSourceCheckpoint,
   type AutomationFinishWaitRecord,
   type AutomationId,
@@ -81,6 +84,7 @@ export interface AutomationCommandServiceOptions {
    * runs the window retains. Without this port a clear refuses any retained
    * run that has a thread, since its children cannot be checked.
    */
+  readonly workflowActivity?: AutomationFileActivityPorts["workflowActivity"];
   readonly readChildren?: AutomationFileActivityPorts["readChildren"];
   readonly uuid?: () => string;
   /** Checks whether a waited-on thread exists and belongs to the named Project/mode. */
@@ -123,7 +127,9 @@ export interface AutomationThreadTarget {
  * to that thread, and a one-time routine there is a follow-up, which runs
  * late rather than never.
  */
-function placedInThread(definition: AutomationDefinitionDraft): AutomationDefinitionDraft {
+function placedInThread(
+  definition: AutomationThreadDefinitionDraft,
+): AutomationThreadDefinitionDraft {
   return {
     ...definition,
     targetPolicy: "same-thread",
@@ -131,6 +137,22 @@ function placedInThread(definition: AutomationDefinitionDraft): AutomationDefini
       ? { missedRunPolicy: "run-once" as const }
       : {}),
   };
+}
+
+export function workflowBindingMutationRefusal(
+  projection: Pick<AutomationProjection, "getDefinition">,
+  command: AutomationCommand,
+): AutomationCommandFailure | undefined {
+  const before = projection.getDefinition(command.automationId);
+  const after =
+    command.kind === "create-automation" || command.kind === "update-automation"
+      ? command.definition
+      : undefined;
+  const binding = before?.workflow ?? after?.workflow;
+  if (binding === undefined) return undefined;
+  return failure("blocked", `Change triggers for ${binding.name} from Workflows.`, {
+    automationId: command.automationId,
+  });
 }
 
 interface DueState {
@@ -148,12 +170,31 @@ interface DueState {
  * second side effect. Archive is the only terminal definition transition;
  * delete does not exist and history is preserved.
  */
+type InternalAutomationCommandResult =
+  | Exclude<AutomationCommandResult, { readonly automation: AutomationThreadDefinition }>
+  | {
+      readonly kind:
+        | "automation-created"
+        | "automation-updated"
+        | "automation-paused"
+        | "automation-resumed"
+        | "automation-archived";
+      readonly automation: AutomationDefinition;
+    };
+
+function isOrdinaryResult(
+  result: InternalAutomationCommandResult,
+): result is AutomationCommandResult {
+  return !("automation" in result) || result.automation.targetPolicy !== "workflow-run";
+}
+
 export class AutomationCommandService {
   readonly #store: AutomationCommandServiceOptions["store"];
   readonly #projection: AutomationProjection;
   readonly #hostId: string;
   readonly #remoteHostId: () => string;
   readonly #clock: () => string;
+  readonly #workflowActivity: AutomationFileActivityPorts["workflowActivity"];
   readonly #readChildren: AutomationCommandServiceOptions["readChildren"];
   readonly #uuid: () => string;
   readonly #isTargetThreadAvailable: AutomationCommandServiceOptions["isTargetThreadAvailable"];
@@ -167,10 +208,29 @@ export class AutomationCommandService {
     this.#remoteHostId = options.remoteHostId ?? (() => options.hostId);
     this.#clock = options.clock;
     this.#readChildren = options.readChildren;
+    this.#workflowActivity = options.workflowActivity;
     this.#uuid = options.uuid ?? randomUUID;
     this.#isTargetThreadAvailable = options.isTargetThreadAvailable;
     this.#isChildThreadOf = options.isChildThreadOf;
     this.#coordinatorKeepsPlaybook = options.coordinatorKeepsPlaybook;
+  }
+
+  executeWorkflowBinding(
+    input: AutomationCommand,
+    workflow: { readonly definitionId: string; readonly projectId: string },
+    source?: AutomationFileSourcePreparation | AutomationFileSourceRearmPreparation,
+    eventSource?: AutomationEventSourcePreparation,
+    remoteFinishTarget?: VerifiedRemoteFinishWaitTarget,
+  ): InternalAutomationCommandResult {
+    return this.#execute(
+      input,
+      undefined,
+      source,
+      eventSource,
+      remoteFinishTarget,
+      undefined,
+      workflow,
+    );
   }
 
   /**
@@ -185,11 +245,67 @@ export class AutomationCommandService {
     remoteFinishTarget?: VerifiedRemoteFinishWaitTarget,
     threadTarget?: AutomationThreadTarget,
   ): AutomationCommandResult {
+    const result = this.#execute(
+      input,
+      provenance,
+      source,
+      eventSource,
+      remoteFinishTarget,
+      threadTarget,
+    );
+    if (!isOrdinaryResult(result))
+      throw new Error("A routine command returned a private workflow binding.");
+    return result;
+  }
+
+  #execute(
+    input: AutomationCommand,
+    provenance?: AutomationProvenance,
+    source?: AutomationFileSourcePreparation | AutomationFileSourceRearmPreparation,
+    eventSource?: AutomationEventSourcePreparation,
+    remoteFinishTarget?: VerifiedRemoteFinishWaitTarget,
+    threadTarget?: AutomationThreadTarget,
+    workflow?: { readonly definitionId: string; readonly projectId: string },
+  ): InternalAutomationCommandResult {
     let command: AutomationCommand;
     try {
       command = decodeAutomationCommand(input);
     } catch {
       return failure("invalid", "Automation command failed strict validation.");
+    }
+    if (!isAutomationMutationAllowed(command.origin)) {
+      return failure(
+        "unauthorized",
+        "Automation-origin actors cannot mutate Automation definitions or runs.",
+        { automationId: command.automationId },
+      );
+    }
+    const principalIssue = this.#checkPrincipalHost(command.principal);
+    if (principalIssue !== undefined) return principalIssue;
+    const bindingIssue = workflowBindingMutationRefusal(this.#projection, command);
+    if (workflow === undefined) {
+      if (bindingIssue !== undefined) return bindingIssue;
+    } else {
+      const existing = this.#projection.getDefinition(command.automationId);
+      const draft =
+        command.kind === "create-automation" || command.kind === "update-automation"
+          ? command.definition
+          : undefined;
+      const belongs = (definition: AutomationDefinition | AutomationDefinitionDraft | undefined) =>
+        definition?.targetPolicy === "workflow-run" &&
+        String(definition.workflow.definitionId) === workflow.definitionId &&
+        String(definition.projectId) === workflow.projectId;
+      if (
+        command.origin.kind !== "interactive" ||
+        !actsAsHostPerson(command.principal) ||
+        (command.kind !== "create-automation" && !belongs(existing)) ||
+        (draft !== undefined && !belongs(draft))
+      ) {
+        return failure(
+          "blocked",
+          "Only the person who holds this workflow can change its triggers.",
+        );
+      }
     }
     // A body only names the thread; the host vouches for it, or nothing moves.
     if (
@@ -207,18 +323,14 @@ export class AutomationCommandService {
       return failure("invalid", "The host did not check the thread this automation would run in.", {
         automationId: command.automationId,
       });
-    if (!isAutomationMutationAllowed(command.origin)) {
-      return failure(
-        "unauthorized",
-        "Automation-origin actors cannot mutate Automation definitions or runs.",
-        { automationId: command.automationId },
-      );
-    }
-    const principalIssue = this.#checkPrincipalHost(command.principal);
-    if (principalIssue !== undefined) return principalIssue;
     if (
       (command.kind === "create-automation" || command.kind === "update-automation") &&
       command.definition.trigger.kind === "integration-event" &&
+      !(
+        workflow !== undefined &&
+        command.kind === "update-automation" &&
+        eventSource === undefined
+      ) &&
       (!actsAsHostPerson(command.principal) ||
         provenance !== undefined ||
         eventSource === undefined ||
@@ -238,7 +350,7 @@ export class AutomationCommandService {
           return this.#changeFileActivityWindow(command);
         case "create-automation":
           return this.#create(
-            threadTarget === undefined
+            threadTarget === undefined || command.definition.targetPolicy === "workflow-run"
               ? command
               : { ...command, definition: placedInThread(command.definition) },
             provenance ?? threadTarget?.threadId,
@@ -247,6 +359,12 @@ export class AutomationCommandService {
             remoteFinishTarget,
           );
         case "update-automation":
+          if (command.definition.targetPolicy === "workflow-run")
+            return this.#updateWorkflow(
+              command,
+              eventSource,
+              source?.kind === "definition" ? source : undefined,
+            );
           return this.#update(
             threadTarget === undefined
               ? command
@@ -292,7 +410,7 @@ export class AutomationCommandService {
   #rearmFileSource(
     command: Extract<AutomationCommand, { readonly kind: "rearm-file-automation" }>,
     prepared: AutomationFileSourceRearmPreparation | undefined,
-  ): AutomationCommandResult {
+  ): InternalAutomationCommandResult {
     const definition = this.#projection.getDefinition(command.automationId);
     const gate = this.#gateDefinitionMutation(definition, command);
     if (gate !== undefined) return gate;
@@ -332,7 +450,7 @@ export class AutomationCommandService {
       nextDueResolution: _resolution,
       ...base
     } = definition;
-    const updated = validateAutomationDefinition(
+    const updated = validateCommandDefinition(
       decodeAutomationDefinition({
         ...base,
         lifecycle: "enabled",
@@ -396,7 +514,7 @@ export class AutomationCommandService {
       AutomationCommand,
       { readonly kind: "change-file-automation-activity-window" }
     >,
-  ): AutomationCommandResult {
+  ): InternalAutomationCommandResult {
     const definition = this.#projection.getDefinition(command.automationId);
     const gate = this.#gateDefinitionMutation(definition, command);
     if (gate !== undefined) return gate;
@@ -423,6 +541,11 @@ export class AutomationCommandService {
         previous.activityWindow.some((runId) => {
           const run = this.#projection.getRun(runId as AutomationRunId);
           if (run === undefined || isAutomationRunLifecycleActive(run.lifecycle)) return true;
+          if (
+            run.definitionSnapshot.targetPolicy === "workflow-run" &&
+            run.lifecycle === "completed"
+          )
+            return this.#workflowActivity?.(run) !== "quiet";
           if (run.threadId === undefined) return false;
           const children = this.#readChildren?.(String(run.threadId));
           return (
@@ -472,7 +595,7 @@ export class AutomationCommandService {
     source: AutomationFileSourcePreparation | undefined,
     eventSource: AutomationEventSourcePreparation | undefined,
     remoteFinishTarget: VerifiedRemoteFinishWaitTarget | undefined,
-  ): AutomationCommandResult {
+  ): InternalAutomationCommandResult {
     if (String(command.definition.hostId) !== this.#hostId) {
       return failure("unauthorized", "Automation definitions are owned by exactly one host.", {
         automationId: command.automationId,
@@ -575,7 +698,7 @@ export class AutomationCommandService {
     }
     const now = this.#now();
     const paused = command.initialLifecycle === "paused";
-    const definition = validateAutomationDefinition(
+    const definition = validateCommandDefinition(
       decodeAutomationDefinition({
         id: command.automationId,
         ...command.definition,
@@ -638,10 +761,10 @@ export class AutomationCommandService {
     eventSource: AutomationEventSourcePreparation | undefined,
     threadTarget: AutomationThreadTarget | undefined,
   ): AutomationCommandResult {
-    const existing = this.#projection.getDefinition(command.automationId);
+    const existing = this.#projection.getThreadDefinition(command.automationId);
     const gate = this.#gateDefinitionMutation(existing, command);
     if (gate !== undefined) return gate;
-    const current = existing as AutomationDefinition;
+    const current = existing as AutomationThreadDefinition;
     if (command.rearmEvents === true && this.#projection.activeRun(current.id) !== undefined)
       return failure(
         "active-occurrence",
@@ -748,7 +871,7 @@ export class AutomationCommandService {
     const now = this.#now();
     const lifecycle = current.lifecycle === "paused" ? "paused" : "enabled";
     const updated = validateAutomationDefinition(
-      decodeAutomationDefinition({
+      decodeAutomationThreadDefinition({
         id: current.id,
         ...command.definition,
         lifecycle,
@@ -768,7 +891,26 @@ export class AutomationCommandService {
         updatedAt: now,
       }),
     );
-    const previousSource = this.#projection.getFileSource(current.id);
+    const configuredSource = this.#editedFileSource(current.id, source, now);
+    this.#store.appendDefinitionUpdated({
+      ...personActor(command.principal),
+      automation: updated,
+      ...(eventSource?.checkpoint === undefined ? {} : { eventSource: eventSource.checkpoint }),
+      ...(command.definition.trigger.kind === "file-arrival" && configuredSource !== undefined
+        ? { fileSource: configuredSource }
+        : {}),
+      previousDefinitionRevision: current.definitionRevision,
+      expectedVersion: current.version,
+    });
+    return { kind: "automation-updated", automation: updated };
+  }
+
+  #editedFileSource(
+    id: AutomationId,
+    source: AutomationFileSourcePreparation | undefined,
+    now: UtcTimestamp,
+  ) {
+    const previousSource = this.#projection.getFileSource(id);
     let configuredSource = source?.checkpoint;
     if (previousSource !== undefined && source !== undefined) {
       const { reason: _sourceReason, held: _sourceHeld, ...unarmed } = previousSource;
@@ -792,17 +934,67 @@ export class AutomationCommandService {
             observedAt: now,
           };
     }
+    return configuredSource;
+  }
+
+  #updateWorkflow(
+    command: Extract<AutomationCommand, { readonly kind: "update-automation" }>,
+    eventSource: AutomationEventSourcePreparation | undefined,
+    source: AutomationFileSourcePreparation | undefined,
+  ): InternalAutomationCommandResult {
+    const current = this.#projection.getDefinition(command.automationId);
+    const gate = this.#gateDefinitionMutation(current, command, true);
+    if (gate !== undefined) return gate;
+    if (
+      current?.targetPolicy !== "workflow-run" ||
+      command.definition.targetPolicy !== "workflow-run"
+    ) {
+      return failure("invalid", "The workflow trigger no longer exists.");
+    }
+    if (command.rearmEvents === true && this.#projection.activeRun(current.id) !== undefined)
+      return failure(
+        "active-occurrence",
+        "Finish or cancel the current run before reviewing and re-arming its event source.",
+        { automationId: current.id },
+      );
+    // A generation change alone never resets a source. A person can separately
+    // verify a changed folder or re-arm a held event source.
+    if (
+      source !== undefined &&
+      (current.trigger.kind !== "file-arrival" || !this.#sourcePrepared(command, source))
+    ) {
+      return failure("blocked", "The file source changed during review.");
+    }
+    if (
+      eventSource !== undefined &&
+      (current.trigger.kind !== "integration-event" ||
+        !eventSource.current() ||
+        !isDeepStrictEqual(eventSource.definition, command.definition))
+    ) {
+      return failure("blocked", "The event source changed during review.");
+    }
+    const { blockedReason: _reason, blockedRunId: _run, ...before } = current;
+    const automation = decodeAutomationDefinition({
+      ...before,
+      ...command.definition,
+      trigger: eventSource?.definition.trigger ?? current.trigger,
+      lifecycle: current.lifecycle === "archived" ? "enabled" : current.lifecycle,
+      ...(current.lifecycle === "archived" ? this.#dueState(current.trigger) : {}),
+      definitionRevision: current.definitionRevision,
+      updatedAt: this.#now(),
+      updatedBy: command.principal,
+      version: current.version + 1,
+    });
+    const configuredSource = this.#editedFileSource(current.id, source, automation.updatedAt);
     this.#store.appendDefinitionUpdated({
       ...personActor(command.principal),
-      automation: updated,
+      automation,
+      ...(configuredSource === undefined ? {} : { fileSource: configuredSource }),
       ...(eventSource?.checkpoint === undefined ? {} : { eventSource: eventSource.checkpoint }),
-      ...(command.definition.trigger.kind === "file-arrival" && configuredSource !== undefined
-        ? { fileSource: configuredSource }
-        : {}),
       previousDefinitionRevision: current.definitionRevision,
       expectedVersion: current.version,
     });
-    return { kind: "automation-updated", automation: updated };
+    return { kind: "automation-updated", automation };
   }
 
   #changeLifecycle(
@@ -812,7 +1004,7 @@ export class AutomationCommandService {
     >,
     lifecycle: "paused" | "enabled" | "archived",
     resultKind: "automation-paused" | "automation-resumed" | "automation-archived",
-  ): AutomationCommandResult {
+  ): InternalAutomationCommandResult {
     const existing = this.#projection.getDefinition(command.automationId);
     const allowArchived = lifecycle === "archived";
     const gate = this.#gateDefinitionMutation(existing, command, allowArchived);
@@ -841,7 +1033,7 @@ export class AutomationCommandService {
       ...base
     } = current;
     const now = this.#now();
-    const changed = validateAutomationDefinition(
+    const changed = validateCommandDefinition(
       decodeAutomationDefinition({
         ...base,
         lifecycle,
@@ -904,13 +1096,16 @@ export class AutomationCommandService {
         });
       }
     }
-    return { kind: resultKind, automation: this.#projection.getDefinition(current.id) ?? changed };
+    return {
+      kind: resultKind,
+      automation: this.#projection.getDefinition(current.id) ?? changed,
+    };
   }
 
   #runNow(
     command: Extract<AutomationCommand, { readonly kind: "run-now-automation" }>,
   ): AutomationCommandResult {
-    const definition = this.#projection.getDefinition(command.automationId);
+    const definition = this.#projection.getThreadDefinition(command.automationId);
     const gate = this.#gateDefinitionMutation(definition, command);
     if (gate !== undefined) return gate;
     const current = definition as AutomationDefinition;
@@ -1022,7 +1217,7 @@ export class AutomationCommandService {
         runId: command.runId,
       });
     }
-    const definition = this.#projection.getDefinition(command.automationId);
+    const definition = this.#projection.getThreadDefinition(command.automationId);
     const gate = this.#gateDefinitionMutation(definition, command);
     if (gate !== undefined) return gate;
     if (command.expectedRunVersion !== run.version) {
@@ -1123,7 +1318,7 @@ export class AutomationCommandService {
   #armFinishWait(
     command: Extract<AutomationCommand, { readonly kind: "arm-finish-wait" }>,
     remoteFinishTarget: VerifiedRemoteFinishWaitTarget | undefined,
-  ): AutomationCommandResult {
+  ): InternalAutomationCommandResult {
     if (!actsAsHostPerson(command.principal)) {
       return failure(
         "unauthorized",
@@ -1135,7 +1330,10 @@ export class AutomationCommandService {
     const gate = this.#gateDefinitionMutation(definition, command);
     if (gate !== undefined) return gate;
     const current = definition as AutomationDefinition;
-    if (current.targetPolicy === "same-thread" || current.trigger.kind === "thread-finished") {
+    if (
+      current.targetPolicy === "same-thread" ||
+      (current.trigger.kind === "thread-finished" && current.targetPolicy !== "workflow-run")
+    ) {
       return failure(
         "unsupported",
         "Attach a one-shot finish wait to an existing scheduled, file, or event automation.",
@@ -1240,7 +1438,7 @@ export class AutomationCommandService {
 
   #cancelFinishWait(
     command: Extract<AutomationCommand, { readonly kind: "cancel-finish-wait" }>,
-  ): AutomationCommandResult {
+  ): InternalAutomationCommandResult {
     if (!actsAsHostPerson(command.principal)) {
       return failure(
         "unauthorized",
@@ -1400,7 +1598,7 @@ export class AutomationCommandService {
       source !== undefined &&
       source.automationId === command.automationId &&
       source.expectedVersion === command.expectedVersion &&
-      JSON.stringify(source.definition) === JSON.stringify(command.definition) &&
+      isDeepStrictEqual(source.definition, command.definition) &&
       source.current()
     );
   }
@@ -1497,13 +1695,19 @@ function actsAsHostPerson(principal: AutomationClientPrincipal): boolean {
  * route authenticated, never one the request supplied, so a paired device's
  * routine names the device. A local window leaves the store's own actor.
  */
+function validateCommandDefinition(definition: AutomationDefinition): AutomationDefinition {
+  return definition.targetPolicy === "workflow-run"
+    ? definition
+    : validateAutomationDefinition(definition);
+}
+
 function personActor(principal: AutomationClientPrincipal): { readonly actor?: EventActor } {
   return principal.kind === "remote-device" ? { actor: eventActorForPrincipal(principal) } : {};
 }
 
 function sameThreadFinishedTrigger(
-  left: Extract<AutomationDefinition["trigger"], { readonly kind: "thread-finished" }>,
-  right: Extract<AutomationDefinition["trigger"], { readonly kind: "thread-finished" }>,
+  left: Extract<AutomationThreadDefinition["trigger"], { readonly kind: "thread-finished" }>,
+  right: Extract<AutomationThreadDefinition["trigger"], { readonly kind: "thread-finished" }>,
 ): boolean {
   return (
     String(left.targetThreadId) === String(right.targetThreadId) &&

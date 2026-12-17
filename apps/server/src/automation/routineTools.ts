@@ -16,6 +16,7 @@ import {
   type AutomationCommand,
   type AutomationCommandResult,
   type AutomationDefinition,
+  type AutomationThreadDefinition,
   type AutomationId,
   type AutomationEventSourceChoice,
   type AutomationIntegrationEventTrigger,
@@ -637,6 +638,7 @@ export function readRoutineRunLevels(
   ports: Pick<RoutineToolPorts, "readThreadLevel" | "readProjectLevel">,
   placement?: { readonly inThread: boolean; readonly threadId: string },
 ): ReadonlyArray<RoutineRunLevel> {
+  if (routine.targetPolicy === "workflow-run") return ["unknown"];
   const inThread =
     placement === undefined ? routine.targetPolicy === "same-thread" : placement.inThread;
   const threadId =
@@ -752,10 +754,14 @@ export function createRoutineTools(input: {
     startedThisThread: startedBy === routine.id,
     runningThisTurn: input.routineRun?.automationId === routine.id,
   });
-  const visible = (routineId: unknown): AutomationDefinition | undefined => {
+  const visible = (routineId: unknown): AutomationThreadDefinition | undefined => {
     const id = automationId(routineId);
     const routine = id === undefined ? undefined : projection.getDefinition(id);
-    return routine !== undefined && isRoutineVisibleToTurn(routine, turn()) ? routine : undefined;
+    return routine !== undefined &&
+      routine.targetPolicy !== "workflow-run" &&
+      isRoutineVisibleToTurn(routine, turn())
+      ? routine
+      : undefined;
   };
 
   /**
@@ -934,8 +940,7 @@ export function createRoutineTools(input: {
           if (reason.length > MAX_REASON_LENGTH) {
             return refused("invalid-input", `A reason is at most ${MAX_REASON_LENGTH} characters.`);
           }
-          const id = automationId(fields.get("routineId"));
-          const routine = id === undefined ? undefined : projection.getDefinition(id);
+          const routine = visible(fields.get("routineId"));
           const decision = decideRoutineChangeRequest({
             turn: turn(),
             routine,

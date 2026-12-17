@@ -49,6 +49,7 @@ export type RoutineProposalOutcome =
   | { readonly status: "created"; readonly automationId: AutomationId };
 
 export interface RoutineProposalServiceOptions {
+  readonly isWorkflowBinding?: (id: AutomationId) => boolean;
   readonly uuid: () => string;
   readonly now: () => number;
   /** The waiting set changed. Wired at composition to the change feed. */
@@ -429,6 +430,16 @@ export class RoutineProposalService {
     );
   }
 
+  #targetsBinding(view: RoutineAgentRequest): boolean {
+    const id =
+      "automationId" in view
+        ? view.automationId
+        : "targetRoutineId" in view
+          ? view.targetRoutineId
+          : undefined;
+    return id !== undefined && this.#options.isWorkflowBinding?.(id) === true;
+  }
+
   #hold(
     windowId: WindowId,
     signal: AbortSignal | undefined,
@@ -445,6 +456,9 @@ export class RoutineProposalService {
       proposalId: decodeRoutineProposalId(this.#options.uuid()),
       requestedAt: new Date(this.#options.now()).toISOString(),
     });
+    if (this.#targetsBinding(view)) {
+      return Promise.resolve({ status: "not-created", message: "The routine is unavailable." });
+    }
     const key = String(view.proposalId);
     // Asked before anything changes; a confirm creates or changes the routine
     // before the tool hears it, so `answered` puts the call back on record
@@ -472,7 +486,10 @@ export class RoutineProposalService {
   /** The proposals and change requests this window may answer, oldest first. */
   list(windowId: WindowId): ReadonlyArray<RoutineAgentRequest> {
     return [...this.#pending.values()]
-      .filter((pending) => String(pending.windowId) === String(windowId))
+      .filter(
+        (pending) =>
+          String(pending.windowId) === String(windowId) && !this.#targetsBinding(pending.view),
+      )
       .map((pending) => pending.view);
   }
 

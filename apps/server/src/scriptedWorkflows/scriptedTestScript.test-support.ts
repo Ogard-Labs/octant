@@ -495,6 +495,7 @@ export class FakeActivations {
 export interface ScriptedTestHost {
   readonly connection: SqliteConnection;
   readonly journal: Journal;
+  readonly automation: ReturnType<typeof createPhase1RuntimeRegistries>["automationProjection"];
   readonly store: ScriptedWorkflowEventStore;
   readonly ownership: ScriptedWorkflowOwnership;
   readonly driver: ScriptedWorkflowRunDriver;
@@ -691,6 +692,7 @@ export class ScriptedTestHarness {
     return {
       connection,
       journal,
+      automation: runtime.automationProjection,
       store,
       ownership,
       driver,

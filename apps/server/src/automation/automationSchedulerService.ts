@@ -9,6 +9,7 @@ import {
   type AutomationId,
   type AutomationOccurrenceKeyText,
   type AutomationRun,
+  isAutomationThreadRun,
   type AutomationRunId,
   type AutomationScheduledOccurrence,
   type AutomationFileArrivalOccurrence,
@@ -121,6 +122,7 @@ export interface AutomationSchedulerPassSummary {
 }
 
 export interface AutomationSchedulerServiceOptions {
+  readonly canClaim?: (definition: AutomationDefinition) => boolean;
   readonly store: Pick<
     AutomationEventStore,
     | "appendOccurrenceLedger"
@@ -197,6 +199,7 @@ interface PassCollector {
  * loop with TestClock and no renderer or browser timer ever gains authority.
  */
 export class AutomationSchedulerService {
+  readonly #canClaim: AutomationSchedulerServiceOptions["canClaim"];
   readonly #store: AutomationSchedulerServiceOptions["store"];
   readonly #projection: AutomationProjection;
   readonly #dispatch: AutomationDispatchPort;
@@ -216,6 +219,7 @@ export class AutomationSchedulerService {
 
   constructor(options: AutomationSchedulerServiceOptions) {
     this.#store = options.store;
+    this.#canClaim = options.canClaim;
     this.#projection = options.projection;
     this.#dispatch = options.dispatch;
     this.#now = options.now;
@@ -280,7 +284,7 @@ export class AutomationSchedulerService {
     readonly current: () => boolean;
   }): "committed" | "stale" {
     if (!input.current()) return "stale";
-    const definition = this.#projection.getDefinition(input.automationId);
+    const definition = this.#definition(input.automationId);
     const previous = this.#projection.getEventSource(input.automationId);
     const checkpoint =
       input.decision.kind === "claim"
@@ -358,7 +362,7 @@ export class AutomationSchedulerService {
     readonly current: () => boolean;
   }): "committed" | "stale" {
     if (!input.current()) return "stale";
-    const definition = this.#projection.getDefinition(input.automationId);
+    const definition = this.#definition(input.automationId);
     const previous = this.#projection.getFileSource(input.automationId);
     if (
       definition === undefined ||
@@ -513,11 +517,17 @@ export class AutomationSchedulerService {
     if (definition === undefined) return;
 
     // 4. Due/missed reconciliation only schedules enabled definitions.
-    if (definition.lifecycle !== "enabled" || definition.nextDueAt === null) return;
+    if (
+      definition.lifecycle !== "enabled" ||
+      definition.nextDueAt === null ||
+      this.#canClaim?.(definition) === false
+    )
+      return;
     this.#reconcileDue(definition, out);
   }
 
   #observeWorkTurn(run: AutomationRun, out: PassCollector): void {
+    if (!isAutomationThreadRun(run)) return;
     const snapshot = run.definitionSnapshot;
     if (
       snapshot.mode !== "work" ||
@@ -560,6 +570,7 @@ export class AutomationSchedulerService {
   }
 
   #observeCodeTurn(run: AutomationRun, out: PassCollector): void {
+    if (!isAutomationThreadRun(run)) return;
     const snapshot = run.definitionSnapshot;
     if (
       snapshot.mode !== "code" ||
@@ -606,6 +617,7 @@ export class AutomationSchedulerService {
    * retried turn settles on its retry.
    */
   #observeChatTurn(run: AutomationRun, out: PassCollector): void {
+    if (!isAutomationThreadRun(run)) return;
     const snapshot = run.definitionSnapshot;
     if (
       snapshot.mode !== "chat" ||

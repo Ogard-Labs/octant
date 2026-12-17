@@ -1,7 +1,7 @@
 import {
   DEFAULT_AUTOMATION_FILE_ACTIVITY_WINDOW,
   MAX_AUTOMATION_FILE_ACTIVITY_WINDOW,
-  type AutomationDefinition,
+  type AutomationThreadDefinition,
   type AutomationFileSourceSummary,
 } from "@octant/contracts";
 import { useEffect, useId, useRef, useState } from "react";
@@ -15,13 +15,16 @@ import { AUTOMATION_RUN_LEVEL_OPTIONS, automationAuthoritySummary } from "./auto
 import { routineFileSourceLabel } from "./routineFileSourcePresentation";
 
 export function AutomationFileSourceStatus(props: {
-  readonly automation: AutomationDefinition;
+  readonly automation: AutomationThreadDefinition;
   readonly source: AutomationFileSourceSummary | undefined;
   readonly execute: AutomationCenterController["execute"];
   readonly refresh: () => void;
 }) {
   const [review, setReview] = useState<
-    | { readonly automation: AutomationDefinition; readonly source: AutomationFileSourceSummary }
+    | {
+        readonly automation: AutomationThreadDefinition;
+        readonly source: AutomationFileSourceSummary;
+      }
     | undefined
   >();
   const [busy, setBusy] = useState(false);
@@ -321,7 +324,7 @@ export function AutomationFileSourceStatus(props: {
  * clear it once those runs are finished.
  */
 function AutomationFileActivityWindow(props: {
-  readonly automation: AutomationDefinition;
+  readonly automation: AutomationThreadDefinition;
   readonly source: AutomationFileSourceSummary;
   readonly execute: AutomationCenterController["execute"];
 }) {

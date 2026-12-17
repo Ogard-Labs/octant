@@ -1,8 +1,8 @@
 import {
   decodeAgentProfile,
-  decodeAutomationDefinition,
+  decodeAutomationThreadDefinition,
   decodeProjectSummary,
-  type AutomationDefinitionDraft,
+  type AutomationThreadDefinitionDraft,
 } from "@octant/contracts";
 import { decodeBindingRevisionId, decodeProjectId } from "@octant/contracts/projects";
 import type { ServerWorkProject } from "../projects/serverProjectEntries";
@@ -173,7 +173,7 @@ function editorProps(overrides: Record<string, unknown> = {}) {
   return {
     catalog: catalog(),
     onCancel: vi.fn(),
-    onSubmit: vi.fn(async (_draft: AutomationDefinitionDraft) => undefined),
+    onSubmit: vi.fn(async (_draft: AutomationThreadDefinitionDraft) => undefined),
     now: () => AUTOMATION_UI_TEST_NOW,
     generateId: () => AUTOMATION_UI_TEST_IDS.deliveryTargetRevision,
     ...overrides,
@@ -227,7 +227,7 @@ describe("AutomationDefinitionEditor creation", () => {
 
     await waitFor(() => expect(props.onSubmit).toHaveBeenCalledOnce());
     const draft = (props.onSubmit as ReturnType<typeof vi.fn>).mock
-      .calls[0]![0] as AutomationDefinitionDraft;
+      .calls[0]![0] as AutomationThreadDefinitionDraft;
     expect(draft.displayName).toBe("Weekly summary");
     expect(draft.hostId).toBe("local");
     expect(draft.mode).toBe("work");
@@ -285,11 +285,11 @@ describe("AutomationDefinitionEditor creation", () => {
     await userEvent.click(screen.getByRole("button", { name: "Save automation" }));
     await waitFor(() => expect(props.onSubmit).toHaveBeenCalledOnce());
     return (props.onSubmit as ReturnType<typeof vi.fn>).mock
-      .calls[0]![0] as AutomationDefinitionDraft;
+      .calls[0]![0] as AutomationThreadDefinitionDraft;
   }
 
   it("previews a bounded Work file trigger and submits the chosen folder separately from readiness", async () => {
-    const submit = vi.fn(async (_draft: AutomationDefinitionDraft) => undefined);
+    const submit = vi.fn(async (_draft: AutomationThreadDefinitionDraft) => undefined);
     render(<AutomationDefinitionEditor {...editorProps({ onSubmit: submit })} />);
     await fillWorkRoutine();
     await chooseLabeledOption("Schedule", "When files arrive or change");
@@ -328,7 +328,7 @@ describe("AutomationDefinitionEditor creation", () => {
 
   it("keeps file choices and the task on unsafe-path or host preparation refusal", async () => {
     const submit = vi.fn(
-      async (_draft: AutomationDefinitionDraft) =>
+      async (_draft: AutomationThreadDefinitionDraft) =>
         "The input folder was not available. Choose an existing Project folder.",
     );
     render(<AutomationDefinitionEditor {...editorProps({ onSubmit: submit })} />);
@@ -632,7 +632,7 @@ describe("AutomationDefinitionEditor creation", () => {
 
     await waitFor(() => expect(props.onSubmit).toHaveBeenCalledOnce());
     const draft = (props.onSubmit as ReturnType<typeof vi.fn>).mock
-      .calls[0]![0] as AutomationDefinitionDraft;
+      .calls[0]![0] as AutomationThreadDefinitionDraft;
     expect(draft.agentMerge).toBe("allowed");
     expect(draft.runLevel).toBe("ask-first");
   });
@@ -657,7 +657,7 @@ describe("AutomationDefinitionEditor creation", () => {
 
     await waitFor(() => expect(props.onSubmit).toHaveBeenCalledOnce());
     const draft = (props.onSubmit as ReturnType<typeof vi.fn>).mock
-      .calls[0]![0] as AutomationDefinitionDraft;
+      .calls[0]![0] as AutomationThreadDefinitionDraft;
     expect(draft.trigger).toEqual({
       kind: "weekly-local",
       weekdays: [1, 3],
@@ -694,7 +694,7 @@ describe("AutomationDefinitionEditor creation", () => {
 
     await waitFor(() => expect(props.onSubmit).toHaveBeenCalledOnce());
     const draft = (props.onSubmit as ReturnType<typeof vi.fn>).mock
-      .calls[0]?.[0] as AutomationDefinitionDraft;
+      .calls[0]?.[0] as AutomationThreadDefinitionDraft;
     expect(draft.trigger).toMatchObject({ kind: "interval", intervalMinutes: 1 });
   });
 
@@ -803,14 +803,14 @@ describe("AutomationDefinitionEditor editing", () => {
     await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
     await waitFor(() => expect(props.onSubmit).toHaveBeenCalledOnce());
     const draft = (props.onSubmit as ReturnType<typeof vi.fn>).mock
-      .calls[0]![0] as AutomationDefinitionDraft;
+      .calls[0]![0] as AutomationThreadDefinitionDraft;
     expect(draft.deliveryTarget.revision).toBe(definition.deliveryTarget.revision + 1);
     expect(draft.deliveryTarget.confirmedAt).toBe(AUTOMATION_UI_TEST_NOW);
   });
 
   it("repairs a Work routine's missing shell and Git only when the person saves it", async () => {
     const authority = { ...workDraft.authorityProfile.effective, shell: false, git: false };
-    const blocked = decodeAutomationDefinition({
+    const blocked = decodeAutomationThreadDefinition({
       ...automationDefinitionFixture(),
       authorityProfile: {
         ...workDraft.authorityProfile,
@@ -882,13 +882,13 @@ describe("choosing where a routine runs", () => {
     await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
     await waitFor(() => expect(props.onSubmit).toHaveBeenCalledOnce());
     return (props.onSubmit as ReturnType<typeof vi.fn>).mock.calls[0] as [
-      AutomationDefinitionDraft,
+      AutomationThreadDefinitionDraft,
       { readonly targetThreadId: string } | undefined,
     ];
   }
 
   it("keeps a routine's target unless the person changes Each run, and offers Follow the thread as its level", async () => {
-    const inThread = decodeAutomationDefinition({
+    const inThread = decodeAutomationThreadDefinition({
       ...automationDefinitionFixture(),
       targetPolicy: "same-thread",
       originThreadId: thisThread,
@@ -933,7 +933,7 @@ describe("choosing where a routine runs", () => {
   });
 
   it("keeps the playbook a coordinator's routine starts when the person edits it", async () => {
-    const withPlaybook = decodeAutomationDefinition({
+    const withPlaybook = decodeAutomationThreadDefinition({
       ...automationDefinitionFixture(),
       ...codeDraft,
       targetPolicy: "same-thread",
@@ -950,7 +950,7 @@ describe("choosing where a routine runs", () => {
   });
 
   it("offers an in-thread automation its own mode or its thread's, and reads a stored Project mode as the thread's", async () => {
-    const inThread = decodeAutomationDefinition({
+    const inThread = decodeAutomationThreadDefinition({
       ...automationDefinitionFixture(),
       targetPolicy: "same-thread",
       originThreadId: thisThread,
@@ -975,7 +975,7 @@ describe("choosing where a routine runs", () => {
   });
 
   it("drops the routine's current thread once the person picks another mode or Project", async () => {
-    const inThread = decodeAutomationDefinition({
+    const inThread = decodeAutomationThreadDefinition({
       ...automationDefinitionFixture(),
       targetPolicy: "same-thread",
       originThreadId: thisThread,

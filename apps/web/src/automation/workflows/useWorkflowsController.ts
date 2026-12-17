@@ -687,6 +687,32 @@ export function useWorkflowsController(options: WorkflowsControllerOptions): Wor
 
   const command = useCallback(
     async (draft: WorkflowsCommandDraft): Promise<WorkflowCommandOutcome> => {
+      if (
+        draft.kind === "change-triggers" ||
+        draft.kind === "repair-triggers" ||
+        draft.kind === "control-trigger"
+      ) {
+        try {
+          const answer = await client.command(draft);
+          refresh();
+          if (answer.status === "refused")
+            return {
+              status: "refused",
+              reason: answer.reason,
+              ...(answer.message === undefined ? {} : { message: answer.message }),
+              refusal: answer,
+            };
+          return { status: "done", answer };
+        } catch (error) {
+          return isLost(error)
+            ? { status: "lost" }
+            : {
+                status: "refused",
+                reason: "unavailable",
+                message: failureMessage(error),
+              };
+        }
+      }
       const key = stableKey(draft);
       const current = runRef.current;
       // Only a command that answers one pause depends on that pause's version;
