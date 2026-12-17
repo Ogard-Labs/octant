@@ -542,8 +542,12 @@ export class RealWorkflowHost {
       const admitOutput = (claim: ScriptedWorkflowClaimRef, value: unknown) =>
         driver === undefined ? "not-recorded" : driver.admitOutput(claim, value);
       const recorder = scriptedWorkflowReceiptRecorder(ownership, outsideContent);
-      const recordIngestion = (threadId: string, claim: ScriptedWorkflowClaimRef) => {
-        const answer = recorder(threadId, claim);
+      const recordIngestion = (
+        threadId: string,
+        claim: ScriptedWorkflowClaimRef,
+        threadBusy?: () => boolean,
+      ) => {
+        const answer = recorder(threadId, claim, threadBusy);
         this.ingestionLog.push({ threadId, answer });
         return answer;
       };

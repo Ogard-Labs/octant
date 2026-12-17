@@ -120,11 +120,15 @@ export interface ScriptedWorkflowWorkLaunchOptions {
    * needs on the step's thread before each send. Absent, such a run's step is
    * refused as `ingestion-unrecorded` and claimed again later.
    */
-  readonly recordIngestion?: (
-    threadId: string,
-    claim: ScriptedWorkflowClaimRef,
-  ) => ScriptedWorkflowIngestionRecord;
+  readonly recordIngestion?: ScriptedWorkflowIngestionRecorder;
 }
+
+/** Records a marked run's receipt; `threadBusy` refuses a record that would land in another turn. */
+export type ScriptedWorkflowIngestionRecorder = (
+  threadId: string,
+  claim: ScriptedWorkflowClaimRef,
+  threadBusy?: () => boolean,
+) => ScriptedWorkflowIngestionRecord;
 
 /**
  * A run marked as holding outside content records its receipt on the step's
@@ -132,30 +136,40 @@ export interface ScriptedWorkflowWorkLaunchOptions {
  * the last one. Undefined lets the send go on: an unmarked run, a receipt that
  * holds, or a claim no longer current, which the next fence call refuses with
  * its real cause.
+ *
+ * A record made after the send has awaited since its busy check passes
+ * `threadBusy`: a turn the person started in the meantime refuses the send as
+ * the busy check would, with nothing recorded.
  */
 export function scriptedWorkflowIngestionRefusal(
   run: ScriptedWorkflowFoldedRun,
   threadId: string,
   claim: ScriptedWorkflowClaimRef,
-  record:
-    | ((threadId: string, claim: ScriptedWorkflowClaimRef) => ScriptedWorkflowIngestionRecord)
-    | undefined,
+  record: ScriptedWorkflowIngestionRecorder | undefined,
+  threadBusy?: () => boolean,
 ):
   | {
       readonly status: "refused";
-      readonly answer: "ingestion-unrecorded";
+      readonly answer: "ingestion-unrecorded" | "thread-busy";
       readonly message: string;
     }
   | undefined {
   if (!run.outsideContent) return undefined;
   let recorded: ScriptedWorkflowIngestionRecord | undefined;
   try {
-    recorded = record?.(threadId, claim);
+    recorded = record?.(threadId, claim, threadBusy);
   } catch {
     recorded = "refused";
   }
   if (recorded === "recorded" || recorded === "already-recorded" || recorded === "not-current") {
     return undefined;
+  }
+  if (recorded === "thread-busy") {
+    return {
+      status: "refused",
+      answer: "thread-busy",
+      message: "Another turn is running on the step's thread.",
+    };
   }
   return {
     status: "refused",
@@ -569,12 +583,14 @@ export function createScriptedWorkflowWorkLaunchPort(
         return read.status === "found" ? read.turn.prompt : undefined;
       });
       // Again after the continuation's preparation, which awaits: a clear in
-      // between would otherwise leave the fence without the receipt.
+      // between would otherwise leave the fence without the receipt, and a
+      // turn started in between must not get the receipt in its middle.
       const cleared = scriptedWorkflowIngestionRefusal(
         input.run,
         input.threadId,
         claim,
         options.recordIngestion,
+        () => work.threadBusy(input.threadId),
       );
       if (cleared !== undefined) return cleared;
       let fenced: ReturnType<typeof input.fence> | undefined;

@@ -39,13 +39,16 @@ export const scriptedWorkflowIngestionReference = (runId: string): string =>
  * What recording a marked run's receipt on the step's thread answered.
  * `not-current` means nothing was recorded because the claim no longer holds
  * for another reason, which the adapter's next fence call journals.
+ * `thread-busy` means nothing was recorded because the receipt was gone and
+ * another turn was running on the thread.
  */
 export type ScriptedWorkflowIngestionRecord =
   | "recorded"
   | "already-recorded"
   | "ignored"
   | "refused"
-  | "not-current";
+  | "not-current"
+  | "thread-busy";
 
 export interface ScriptedWorkflowOutsideContent {
   /** The thread holds outside content now. A read error answers true. */
@@ -155,19 +158,38 @@ export function scriptedWorkflowReceiptRecorded(
  * cancelled, revoked, switched-off or erasing run never writes to a thread:
  * the store has no erasure barrier of its own, and the adapters used to record
  * before their busy and cancel checks.
+ *
+ * `threadBusy`, when given, is read in the same synchronous step, and only
+ * when this run's receipt is gone: a person may clear the mark and start a
+ * turn while the send awaits after its busy check, and the store would record
+ * in the middle of that turn. A receipt still on the thread writes nothing, so
+ * a send the busy check let through (a turn already ended, or a repeat of the
+ * claim's own send) is not refused for its own turn.
  */
 export function scriptedWorkflowReceiptRecorder(
   ownership: Pick<ScriptedWorkflowOwnership, "fenceCause">,
-  outsideContent: Pick<ScriptedWorkflowOutsideContent, "recordReceipt">,
-): (threadId: string, claim: ScriptedWorkflowClaimRef) => ScriptedWorkflowIngestionRecord {
-  return (threadId, claim) => {
+  outsideContent: Pick<ScriptedWorkflowOutsideContent, "recordReceipt" | "receiptRecorded">,
+): (
+  threadId: string,
+  claim: ScriptedWorkflowClaimRef,
+  threadBusy?: () => boolean,
+) => ScriptedWorkflowIngestionRecord {
+  return (threadId, claim, threadBusy) => {
     let current: boolean;
     try {
       current = ownership.fenceCause(claim, "admission", { receiptAssumed: true }) === undefined;
     } catch {
       return "not-current";
     }
-    return current ? outsideContent.recordReceipt(threadId, claim.runId) : "not-current";
+    if (!current) return "not-current";
+    if (
+      threadBusy !== undefined &&
+      !outsideContent.receiptRecorded(threadId, claim.runId) &&
+      threadBusy()
+    ) {
+      return "thread-busy";
+    }
+    return outsideContent.recordReceipt(threadId, claim.runId);
   };
 }
 

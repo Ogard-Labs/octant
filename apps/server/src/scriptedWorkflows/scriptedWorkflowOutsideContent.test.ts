@@ -19,6 +19,7 @@ import { ExternalContentIngestionStore } from "../context/externalContentIngesti
 import { JournalWriteFailed } from "../persistence/journalErrors";
 import type { ScriptedWorkflowAgentCaller } from "./scriptedWorkflowService";
 import { scriptedWorkflowChildRunId } from "./scriptedWorkflowChildRun";
+import { sendPersonTurn } from "./scriptedWorkflowCodeRestart.test-support";
 import { scriptedWorkflowNewThreadId } from "./scriptedWorkflowEventStore";
 import {
   RealWorkflowHost,
@@ -428,6 +429,122 @@ describe("a marked run's ingestion receipt", () => {
     },
     90_000,
   );
+
+  it("a person who clears a continued Code thread and starts a turn while the step's send is staged gets no receipt in the middle of their turn, and the step runs after it", async () => {
+    const host = await realHost({ mode: "code" });
+    const runId = await host.startRun(enable(host, "code"));
+    markRun(host, runId);
+    const held = heldReply();
+    host.provider.respond = (request) =>
+      marked("[fx:person]")(request) ? held.reply : { kind: "text", text: "Done." };
+    const firstOptions = { brief: "[fx:first] Start the notes." };
+    host.script(runId).agent("first", firstOptions);
+    await vi.waitFor(() => expect(host.names(runId)).toContain("step-settled"), WAIT);
+    const threadId = scriptedWorkflowNewThreadId(runId, 1, 1);
+    const before = receipts(host, threadId, runId).length;
+    expect(before).toBeGreaterThan(0);
+
+    // While the next step's send stages its prompt, the person clears the
+    // thread's mark and sends a message of their own.
+    let person: string | undefined;
+    host.codeBarriers.beforeSend = async () => {
+      clearThread(host, threadId);
+      person = await sendPersonTurn(host, threadId, "[fx:person] Look at this.");
+      await vi.waitFor(
+        () => expect(host.provider.requestsMarked("[fx:person]")).toHaveLength(1),
+        WAIT,
+      );
+    };
+    await host.settle(runId);
+    const script = host.script(runId);
+    script.agent("first", firstOptions);
+    script.agent("second", {
+      brief: "[fx:second] Continue the notes.",
+      thread: { octantWorkflowThread: `${runId}:1:1` },
+    });
+    await vi.waitFor(
+      () => expect(eventsNamed(host, runId, "launch-unsent").length).toBeGreaterThan(0),
+      WAIT,
+    );
+    await host.engine.driver.idle();
+
+    expect(receipts(host, threadId, runId)).toHaveLength(before);
+    expect(eventsNamed(host, runId, "launch-unsent")[0]?.payload.reason).toBe("thread-busy");
+    expect(host.provider.requestsMarked("[fx:second]")).toHaveLength(0);
+
+    held.release({ kind: "text", text: "Person done." });
+    const code = host.engine.host.code;
+    await vi.waitFor(() => expect(code?.threadBusy(threadId)).toBe(false), WAIT);
+    const personEnded = host.engine.host.journal.headSequence();
+    await vi.waitFor(async () => {
+      await host.settle(runId);
+      expect(eventsNamed(host, runId, "step-settled")).toHaveLength(2);
+    }, WAIT);
+    expect(person).toBeDefined();
+    const after = receipts(host, threadId, runId).slice(before);
+    expect(after).toHaveLength(1);
+    expect(after[0]?.sequence ?? -1).toBeGreaterThan(personEnded);
+    expect(host.provider.requestsMarked("[fx:second]")).toHaveLength(1);
+  }, 90_000);
+
+  it("a person's turn started on a Work thread while the step's continuation is prepared supersedes the continuation, and no receipt is recorded in the middle of that turn", async () => {
+    const host = await realHost();
+    const runId = await host.startRun(enable(host, "work"));
+    markRun(host, runId);
+    const cut = heldReply();
+    const personHeld = heldReply();
+    let first = true;
+    host.provider.respond = (request) => {
+      if (marked("[fx:person]")(request)) return personHeld.reply;
+      if (first && marked("[fx:cut]")(request)) {
+        first = false;
+        return cut.reply;
+      }
+      return { kind: "text", text: "Picked it up." };
+    };
+    host.script(runId).agent("triage", { brief: "[fx:cut] Label the report." });
+    await vi.waitFor(() => expect(host.provider.requestsMarked("[fx:cut]")).toHaveLength(1), WAIT);
+    const threadId = scriptedWorkflowNewThreadId(runId, 1, 1);
+    const before = receipts(host, threadId, runId).length;
+    expect(before).toBeGreaterThan(0);
+
+    await crash(host);
+    await vi.waitFor(async () => {
+      await host.settle(runId);
+      expect(runOf(host, runId).pause?.payload.reason).toBe("cut-off");
+    }, WAIT);
+    // Once the continuation's preparation is done, the person clears the
+    // thread's mark and sends a message of their own before the send goes on.
+    const work = host.engine.host.work;
+    const prepareContinuation = work.prepareContinuation.bind(work);
+    let person: string | undefined;
+    vi.spyOn(work, "prepareContinuation").mockImplementation(async (thread, requestId) => {
+      const prepared = await prepareContinuation(thread, requestId);
+      if (person === undefined) {
+        clearThread(host, threadId);
+        person = await host.startWorkTurnAs("host", threadId, "[fx:person] Look at this.");
+        await vi.waitFor(() => expect(host.turn(person ?? "")?.status).toBe("running"), WAIT);
+      }
+      return prepared;
+    });
+    expect(personContinues(host, runId).status).toBe("done");
+    await vi.waitFor(
+      () => expect(runOf(host, runId).pause?.payload.reason).toBe("continuation-superseded"),
+      WAIT,
+    );
+    await host.engine.driver.idle();
+
+    expect(eventsNamed(host, runId, "launch-unsent")[0]?.payload.reason).toBe(
+      "continuation-superseded",
+    );
+    expect(receipts(host, threadId, runId)).toHaveLength(before);
+    expect(host.ingestionLog.at(-1)).toEqual({ threadId, answer: "not-current" });
+    personHeld.release({ kind: "text", text: "Person done." });
+    await vi.waitFor(() => expect(host.turn(person ?? "")?.status).toBe("completed"), WAIT);
+    await host.settle(runId);
+    expect(runOf(host, runId).pause?.payload.reason).toBe("continuation-superseded");
+    expect(receipts(host, threadId, runId)).toHaveLength(before);
+  }, 90_000);
 
   it("a marked run cancelled before its send records no receipt for that send", async () => {
     const host = await realHost({ mode: "code" });

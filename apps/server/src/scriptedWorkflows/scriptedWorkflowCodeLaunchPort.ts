@@ -32,6 +32,7 @@ import {
   stoppedClaim,
   truncateReply,
   withdrawn,
+  type ScriptedWorkflowIngestionRecorder,
 } from "./scriptedWorkflowAgentLaunchPort";
 import {
   scriptedWorkflowAttemptThreadId,
@@ -39,7 +40,6 @@ import {
   type ScriptedWorkflowEventStore,
 } from "./scriptedWorkflowEventStore";
 import type { ScriptedWorkflowCodeReceiver } from "./scriptedWorkflowHost";
-import type { ScriptedWorkflowIngestionRecord } from "./scriptedWorkflowOutsideContent";
 import type {
   ScriptedWorkflowClaimRef,
   ScriptedWorkflowFenceAnswer,
@@ -74,10 +74,7 @@ export interface ScriptedWorkflowCodeLaunchOptions {
    * such a run's step is refused as `ingestion-unrecorded` and claimed again
    * later.
    */
-  readonly recordIngestion?: (
-    threadId: string,
-    claim: ScriptedWorkflowClaimRef,
-  ) => ScriptedWorkflowIngestionRecord;
+  readonly recordIngestion?: ScriptedWorkflowIngestionRecorder;
   readonly clock?: () => string;
 }
 
@@ -483,7 +480,8 @@ export function createScriptedWorkflowCodeLaunchPort(
     run: ScriptedWorkflowFoldedRun,
     threadId: string,
     claim: ScriptedWorkflowClaimRef,
-  ) => scriptedWorkflowIngestionRefusal(run, threadId, claim, options.recordIngestion);
+    threadBusy?: () => boolean,
+  ) => scriptedWorkflowIngestionRefusal(run, threadId, claim, options.recordIngestion, threadBusy);
 
   /**
    * Code journals a turn's end before its runtime lets go of the thread, and
@@ -715,7 +713,12 @@ export function createScriptedWorkflowCodeLaunchPort(
           message: error.failure.message,
         };
       }
-      const unrecorded = ingestionRefusal(input.run, input.threadId, claim);
+      // Again after the awaits since the busy check: a clear in between would
+      // otherwise leave the fence without the receipt, and a turn the person
+      // started in between must not get the receipt in its middle.
+      const unrecorded = ingestionRefusal(input.run, input.threadId, claim, () =>
+        code.threadBusy(input.threadId),
+      );
       if (unrecorded !== undefined) return unrecorded;
       let fenced: ScriptedWorkflowFenceAnswer | undefined;
       // The receiver's own refusal (spend ceiling, or an extension no longer in force), journaled before it answered.
