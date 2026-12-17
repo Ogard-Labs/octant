@@ -10,8 +10,7 @@ import type { ShellActions } from "./shellActions";
 const NO_DOCK_REFERENCES: ReadonlyArray<DockUtilityLauncherReference> = [];
 
 /**
- * The pull requests the active Code thread is already about, offered in More
- * tools beside the tools themselves. Read from the same catalogue the
+ * Related pull requests in the dock use the same catalogue the
  * Environment panel uses, so the two never disagree.
  */
 export function useDockReferences(input: {
@@ -32,7 +31,9 @@ export function useDockReferences(input: {
     }
     return pullRequests.rows.slice(0, 5).map((row) => ({
       id: String(row.url),
-      label: `#${String(row.number)} ${row.title}`,
+      number: row.number,
+      title: row.title,
+      state: row.state,
       detail: `${dockRepository.owner}/${dockRepository.name}`,
       onOpen: () =>
         actions.selectProjectPullRequestIdentity({

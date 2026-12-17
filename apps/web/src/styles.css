@@ -2162,27 +2162,6 @@ html[data-octant-native-host="true"]
   font-weight: var(--oct-weight-medium);
 }
 
-.dock-utility-launcher__reference {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: 1px;
-}
-
-.dock-utility-launcher__reference > span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.dock-utility-launcher__reference-detail {
-  color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
-}
-.workspace-disclosure__action:has(.dock-utility-launcher__reference-detail) {
-  min-height: var(--oct-menu-row-two-h);
-}
-
 .workspace-pane__panel {
   display: grid;
   min-width: 0;
@@ -4874,9 +4853,6 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
 }
 .panel-tabs::-webkit-scrollbar {
   display: none;
-}
-.panel-tabs > .panel-tabs__new {
-  flex: none;
 }
 /* The conversation and tool strips leave an equal inset inside the header.
    Pages inside a tool keep the smaller tab above. */

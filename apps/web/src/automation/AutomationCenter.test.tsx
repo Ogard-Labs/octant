@@ -1062,7 +1062,10 @@ describe("AutomationCenter arranging", () => {
     expect(screen.getAllByRole("button", { name: "New automation" })).toHaveLength(1);
 
     await userEvent.click(screen.getByRole("button", { name: "Workflows" }));
-    expect(await screen.findByText("No workflows yet")).toBeVisible();
+    // The Workflows page loads on first open; under a full parallel run that import took over a second.
+    expect(
+      await screen.findByText("No workflows yet", undefined, { timeout: 5_000 }),
+    ).toBeVisible();
     expect(screen.queryByRole("button", { name: "New automation" })).not.toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("button", { name: "Automations" }));

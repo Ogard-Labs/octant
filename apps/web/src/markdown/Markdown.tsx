@@ -10,6 +10,7 @@ import { MarkdownFileActionsContext, MarkdownLinkActionsContext } from "./markdo
 import { citedFileFromCode, citedFileFromHref, type CitedFile } from "./citedFile";
 import {
   Children,
+  Fragment,
   createContext,
   isValidElement,
   memo,
@@ -35,6 +36,32 @@ import {
   OctantContextMenuRoot,
   OctantContextMenuTrigger,
 } from "../ui/base/OctantContextMenu";
+
+// A pair of whole counts in prose, such as "+112/−23" or "+4,088 -174".
+// Require both signs and word separation from paths, units and decimal fractions.
+const DIFF_COUNTS =
+  /(?<=^|[\s([{])(\+\d+(?:,\d{3})*)([ \t]*\/[ \t]*|[ \t]+)([−-]\d+(?:,\d{3})*)(?=[.,;:!?]?(?:$|[\s)\]}]))/gu;
+
+export function renderDiffCounts(text: string): ReactNode {
+  if (!text.includes("+")) return text;
+  const parts: ReactNode[] = [];
+  let cursor = 0;
+  for (const match of text.matchAll(DIFF_COUNTS)) {
+    const [pair, added, separator, removed] = match;
+    parts.push(
+      <Fragment key={match.index}>
+        {text.slice(cursor, match.index)}
+        <span data-diff-kind="addition">{added}</span>
+        {separator}
+        <span data-diff-kind="deletion">{removed}</span>
+      </Fragment>,
+    );
+    cursor = match.index + pair.length;
+  }
+  if (cursor === 0) return text;
+  parts.push(text.slice(cursor));
+  return parts;
+}
 
 /**
  * Transforms a run of plain text into nodes. The renderer applies it to text
@@ -109,7 +136,7 @@ export const Markdown = memo(function Markdown(props: MarkdownProps) {
   );
   return (
     <div ref={containerRef} className={props.className}>
-      <TextTransform value={props.transformText}>
+      <TextTransform value={props.transformText ?? renderDiffCounts}>
         <TaskCheckboxToggle value={handleToggleTaskCheckbox}>
           {blocks.map((block, index) => (
             // Index keys are right here: blocks only ever grow at the end while a

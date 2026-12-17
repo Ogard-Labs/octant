@@ -38,6 +38,7 @@ export function usePlanWindowsReading(): HomeWidgetReading {
           const note = account.stale ? (reset === undefined ? "Stale" : `${reset} · Stale`) : reset;
           return {
             id: `${account.key}:${window.window}`,
+            driverKind: account.driverKind,
             displayName: account.displayName,
             window: {
               ...window,
@@ -56,6 +57,7 @@ export function usePlanWindowsReading(): HomeWidgetReading {
     const localMeters = lines.flatMap(({ instance, windows }) =>
       windows.map((window) => ({
         id: `${String(instance.id)}:${window.window}`,
+        driverKind: instance.driverKind,
         displayName:
           remoteMeters.length > 0
             ? `${instance.displayName} · This computer`
@@ -67,10 +69,11 @@ export function usePlanWindowsReading(): HomeWidgetReading {
       [...localMeters, ...remoteMeters]
         .sort((a, b) => byRoom(a.window, b.window))
         .map(
-          ({ id, displayName, window }): HomeFigure => ({
+          ({ id, displayName, driverKind, window }): HomeFigure => ({
             kind: "meter",
             figure: "plan-windows",
             id,
+            driverKind,
             caption: named ? `${displayName} · ${window.short}` : window.name,
             left: window.percent / 100,
             standing: window.standing,

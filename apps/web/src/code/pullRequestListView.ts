@@ -456,12 +456,16 @@ export function mergeabilityCopy(value: CodeProjectPullRequestRow["mergeability"
 }
 
 /** Every fact the one-word summary leaves out, for a tooltip and for a screen reader. */
-export function pullRequestStatusSentence(row: CodeProjectPullRequestRow): string {
-  const parts = [
-    ...(row.draft ? ["Draft"] : []),
-    `Checks ${row.checks}`,
-    `Review ${reviewCopy(row.review)}`,
-    mergeabilityCopy(row.mergeability),
+export function pullRequestStatusParts(row: CodeProjectPullRequestRow) {
+  return [
+    ...(row.draft && row.state === "open"
+      ? [{ text: "Draft.", attributes: { "data-forge-state": "draft" } }]
+      : []),
+    { text: `Checks ${row.checks}.`, attributes: { "data-checks": row.checks } },
+    { text: `Review ${reviewCopy(row.review)}.`, attributes: { "data-review": row.review } },
+    {
+      text: `${mergeabilityCopy(row.mergeability)}.`,
+      attributes: { "data-mergeability": row.mergeability },
+    },
   ];
-  return `${parts.join(". ")}.`;
 }

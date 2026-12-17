@@ -128,10 +128,6 @@
   align-items: center;
 }
 
-.work-list__ok {
-  color: var(--oct-success-fg);
-}
-
 .work-list__tooltip {
   display: grid;
   gap: var(--oct-space-1);

@@ -201,8 +201,7 @@
   gap: var(--work-list-gap);
 }
 
-/* Place the attention chip on its own line below metadata so long pills such as
-   "Checks failing" never squeeze the repo/author line to "o... · ...". */
+/* The title and number lead both work lists. Pull request controls stand below. */
 .pr-page .work-list__row {
   grid-template-areas:
     "state title number"
@@ -231,10 +230,6 @@
   background: var(--oct-wash-pressed);
 }
 
-.pr-page .work-list__row[aria-pressed="true"] {
-  background: var(--oct-wash-selected);
-}
-
 /* A title takes two lines before it is cut: one line lost the end of most
    titles even at 384px. */
 .pr-page .work-list__title {
@@ -243,7 +238,7 @@
   font-weight: var(--oct-weight-regular);
 }
 
-.pr-page .work-list__row[aria-pressed="true"] .work-list__title {
+.pr-page__watch-row .work-list__title {
   font-weight: var(--oct-weight-medium);
 }
 
@@ -1631,20 +1626,101 @@
   }
 }
 
+/* One surface for the title and its separate actions. The leading inset
+   follows the state glyph so stack lines still meet it. */
 .pr-page__watch-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
+  --pr-row-inset: calc(var(--oct-space-2) + 16px + var(--oct-space-2));
+  min-width: 0;
+  border-radius: var(--oct-radius-md);
 }
 
-/* Reserve the two-control rail width across open and merged rows so PR numbers
-   stay aligned on one vertical spine even when watch is hidden on merged PRs. */
-.pr-page__row-controls {
-  display: inline-flex;
-  min-width: calc(var(--oct-space-6) * 2 + 2px);
+.pr-page__watch-row:hover {
+  --octant-text-muted: var(--octant-text-primary);
+  --oct-meta: var(--octant-text-primary);
+  --muted-foreground: var(--octant-text-primary);
+  background-color: var(--oct-wash-hover);
+}
+
+.pr-page__watch-row:has(.work-list__row:active) {
+  background-color: var(--oct-wash-pressed);
+}
+
+.pr-page__watch-row[data-selected="true"] {
+  background-color: var(--oct-wash-selected);
+  background-image: var(--octant-depth-sheen, none);
+  box-shadow: var(--octant-depth-shadow, none);
+}
+
+.pr-page__watch-row > .work-list__row[aria-pressed] {
+  min-width: 0;
+  grid-template-areas:
+    "state title number"
+    ". meta meta";
+  column-gap: var(--oct-space-2);
+  background: transparent;
+}
+
+.pr-page__watch-row > .work-list__row[aria-pressed]:active {
+  background: transparent;
+}
+
+.pr-page__watch-row .work-list__status-cell {
+  display: none;
+}
+
+.pr-page__watch-row:has(.pr-page__row-controls) .work-list__row {
+  padding-bottom: var(--oct-space-1);
+}
+
+.pr-page__row-controls,
+.pr-page__row-actions {
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  gap: var(--oct-space-1);
+  min-width: 0;
+}
+
+.pr-page__row-controls {
+  padding: 0 var(--oct-space-2) var(--oct-space-2) var(--pr-row-inset);
+}
+
+.pr-page__row-actions {
   justify-content: flex-end;
+  margin-inline-start: auto;
   gap: 2px;
+  overflow-wrap: anywhere;
+}
+
+.pr-page__row-success {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--oct-space-1);
+  font-size: var(--oct-type-meta);
+  color: var(--oct-success-fg);
+}
+
+.pr-page__row-controls .pr-checks-trigger {
+  padding-inline: var(--oct-space-1);
+  margin-inline-start: calc(-1 * var(--oct-space-1));
+  border: 0;
+  background: transparent;
+}
+
+.pr-page__row-controls .pr-checks-trigger[data-tone="positive"] {
+  color: var(--oct-success-fg);
+}
+
+.pr-page__row-controls .pr-checks-trigger[data-tone="negative"] {
+  color: var(--oct-danger-fg);
+}
+
+.pr-page__row-controls .pr-checks-trigger[data-tone="progress"] {
+  color: var(--oct-in-progress);
+}
+
+.pr-page__row-controls .pr-checks-trigger:is(:hover, :focus-visible, [aria-expanded="true"]) {
+  background: var(--oct-fill-2);
 }
 
 .pr-page__row-more {
@@ -1659,7 +1735,6 @@
   border-radius: var(--oct-radius-sm);
   background: transparent;
   color: var(--oct-meta);
-  opacity: 0;
 }
 
 .pr-page__row-more:hover {
@@ -1667,33 +1742,42 @@
   color: var(--oct-fg);
 }
 
-.pr-page__watch-row:hover .pr-page__row-more,
-.pr-page__watch-row:focus-within .pr-page__row-more,
-.pr-page__row-more[aria-expanded="true"] {
-  opacity: 1;
-}
-
-@media (hover: none) {
-  .pr-page__row-more {
-    opacity: 1;
+/* Reserve the controls even at rest. A watch needing action, a pin,
+   a menu in use and touch targets stay visible. */
+@media (hover: hover) {
+  .pr-page__watch-row:not(:hover, :focus-within, [data-selected="true"])
+    :is(.pr-page__row-more, .pr-page__row-pin, .pr-page__row-watch):not(
+      [data-pinned],
+      [data-watching],
+      [aria-expanded="true"]
+    ) {
+    opacity: var(--pr-action-opacity, 0);
   }
 }
 
-.pr-page__row-checks {
-  grid-column: 1 / -1;
-  display: flex;
-  align-items: center;
-  padding: 0 var(--oct-space-2) var(--oct-space-2)
-    calc(var(--oct-space-2) + 16px + var(--oct-space-3));
+@container pr-page (max-width: 649px) {
+  .pr-page__watch-row {
+    --pr-action-opacity: 1;
+  }
+}
+
+@container pull-requests (max-width: 320px) {
+  .pr-page__watch-row {
+    --pr-action-opacity: 1;
+  }
+  .pr-page__watch-row .work-list__meta {
+    flex-wrap: wrap;
+    row-gap: var(--oct-space-1);
+  }
 }
 
 .pr-page__watch-progress {
-  grid-column: 1 / -1;
   margin: 0;
-  padding: 0 var(--oct-space-2) var(--oct-space-2);
+  padding: 0 var(--oct-space-2) var(--oct-space-2) var(--pr-row-inset);
   color: var(--oct-muted);
   overflow-wrap: anywhere;
 }
+
 .pr-page__watch-choices {
   display: grid;
   gap: var(--oct-space-2);
@@ -1738,23 +1822,6 @@
   min-width: 0;
   align-items: center;
   gap: var(--oct-space-2);
-}
-
-/* Layout-only hover reveal for the row Pin button; OctantIconButton owns paint. */
-.pr-page__row-pin {
-  opacity: 0;
-}
-
-.pr-page__watch-row:hover .pr-page__row-pin,
-.pr-page__watch-row:focus-within .pr-page__row-pin,
-.pr-page__row-pin[data-pinned="true"] {
-  opacity: 1;
-}
-
-@media (hover: none) {
-  .pr-page__row-pin {
-    opacity: 1;
-  }
 }
 
 /* ── Floating Ask about this pull request bar ───────────────────────── */

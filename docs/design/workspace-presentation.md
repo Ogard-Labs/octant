@@ -1088,9 +1088,10 @@ row opens that run in Agents.
 mode, at most five, newest first, never the thread on screen), each a spinner,
 title, Project, and age, and opens that thread. Model and access are not
 repeated here: they are on the composer. Tools open from the side panel's +, whose menu opens in a
-portal anchored to it, aligned to its end edge and kept inside the
-window by collision handling; it takes focus on its first item, closes on a pick,
-on Escape or on an outside press, and returns focus to the +. The bottom
+portal aligned to the leading edge of the +. It extends to the right and
+shifts just enough to stay inside the window. Opening from the keyboard lands
+on a menu item. Choosing a tool or dismissing with Escape returns focus to
+the +. A press outside dismisses the menu. The bottom
 panel uses the compact tool-tab and Add tool model for Review, Terminal, Browser,
 Files, and Side chat where supported. Opening a tool in the dock leaves the
 bottom panel open: a Terminal below and a simulator and a page beside it are the
@@ -1185,15 +1186,23 @@ into view as it is chosen or the panel narrows. With no tool open the bar holds 
 and the panel toggles at its end, over the centred **Open a tool** launcher
 listing every available tool for the thread (maintainer decision, 2026-12-06).
 
-**The +.** At the bar's end a **+** named "Add tool" opens a menu of every
-tool the thread can use, grouped as the overview groups them, then the pull
-requests the thread is about under "Relevant to this thread". A tool the thread
-cannot use now is listed disabled with its reason (on a new Code task,
-"Available once the task starts"), and one already open is described as open.
-While the menu is open a single letter chooses one of the tools reached for
-most: **B** Browser, **T** Terminal, **F** Files, **R** Review, **P** Pull
-requests and **S** Side Chat. The item shows its letter at its end; the other
-tools have none, since a letter for every tool would collide. Choosing Terminal
+**The +.** The side and bottom panels' **Add tool** menus offer the tools
+available in that panel. Browser, Terminal, Files, Review, Pull requests,
+Side Chat and Navigator appear directly. **More tools**, **Devices** and
+**Related pull requests** open in place and appear only when populated.
+The last shows a count and lists up to five requests from the thread's
+repository, with its name once above them. Each request's glyph and number
+use its reported state. Back or Escape returns to the group entry.
+A tool the thread cannot use yet stays disabled with its reason. A tool
+already open is described as open.
+
+**Find a tool or pull request** searches all groups by tool name, request
+number, title or repository. Tab or `/` reaches the field. Down moves to
+the first enabled result, Enter chooses it and Escape clears a search before
+leaving a group or closing the menu. Outside the field, **B** opens Browser,
+**T** Terminal, **F** Files, **R** Review, **P** Pull requests and **S** Side
+Chat wherever available. These tools show their letter at the end of the row.
+Choosing Terminal
 opens a tab of its own, even while the bottom panel holds one, which then steps
 aside with its tabs kept. Choosing Browser brings its start page forward,
 adding one if needed. Where neither panel holds that
@@ -1245,12 +1254,13 @@ mark and its name, however many pages it holds; its pages stand under its addres
 bar as a row of tabs, drawn only with two or more pages (maintainer decision,
 2026-12-10; it replaces the 2026-12-05 rule that every Browser page is a tab of
 the bar). The row keeps its 36px height with Find, feedback or a notice open.
-Only the page takes the remaining height. Tabs size to the title between 112px
-and 196px. The active page reserves more room at larger text sizes. The strip
-scrolls when full, with the page's favicon (the globe when it
-has none), its title ellipsized and a close. The current page has a subtler
-fill than the selected tool and a short underline. The row ends with **New
-page**, a plus with its label visible from 400px. It reuses the start page
+Only the page takes the remaining height. Pages share the row up to 176px
+each. At 438px or narrower they start at 120px and inactive pages can shrink
+to 88px. The active page keeps at least 112px and more at larger text sizes.
+The tabs scroll together when full. Each has a favicon (the globe when it
+has none), an ellipsized title and a reserved close target. The current page
+has a quiet fill and inset hairline with no underline. A compact + named
+**New page** stays beside the scrolling tabs at every width. It reuses the start page
 when one is open. Restored empty placeholders share one start page in this
 row. Pages with a context or a live report stay distinct even if their titles
 match. The arrow keys, Home and End move between pages, with Delete,
@@ -1812,13 +1822,17 @@ repository the page asks for one in a single panel rather than opening on the
 whole catalogue. Start a Code thread leaves the surface with the issue
 attached to a new draft as its Create from context.
 
-The Pull requests page is the list column and reading pane above: rows of a
-13px title (up to two lines in the page's list, one in the dock) and one 12px meta line (repository, author, age, and the
-number in tabular numerals at the trailing edge), 52px tall (a two-line title makes it taller) with 8px above and
-below; the state (open, draft, merged, closed) is a 16px glyph at the row's start
-in the meta ink or its semantic ink, so a draft has no pill; one
-quiet chip for what needs the person (Review pending, Conflicts) or a success
-check at the trailing edge of the title line instead of three chips; no hairline between rows. Rows carry no avatar or folder mark and
+Each pull request has one hover and selection surface. Its state glyph,
+medium title and number share the full width, with up to two lines for the
+title on the page and one in the dock. The repository, author, age and any
+link and stack marks follow. Controls take the bottom line, with checks and
+any separate blocker at the start and Pin, watch and More at the end where
+available. They wrap before clipping. Inactive actions appear on hover,
+keyboard focus or selection and stay visible on touch and narrow layouts.
+A pinned request or active watch keeps its mark. A checks popover replaces
+the corresponding status, including the success mark. Without individual
+runs a passing summary reads **Checks passed**. The status, branches and
+stack position remain available on hover and to the keyboard. Rows carry no avatar or folder mark and
 the filter has no Labels submenu or Closed and Merged status, because the
 snapshot holds no avatar, label or closed pull request. Grouping by repository gives each group a slim header with a "..." menu holding
 Auto-refresh, Agents may merge, Agents may push to the default branch, Agents may comment on pull requests and Refresh. A Project that is not on GitHub is

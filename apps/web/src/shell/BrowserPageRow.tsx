@@ -1,4 +1,6 @@
 import { useContext, useEffect, useRef } from "react";
+import { OctantIconButton } from "../ui/base/OctantButton";
+import { Plus } from "../ui/icons";
 import { BrowserPagesContext } from "./browserPages";
 import { PageFavicon } from "./PageFavicon";
 import { PanelTab, PanelTabStrip } from "./PanelTabs";
@@ -29,16 +31,7 @@ export function BrowserPageRow(props: { readonly focusAddress?: () => void }) {
   };
   return (
     <div className="browser-page-row" ref={row}>
-      <PanelTabStrip
-        label="Browser pages"
-        newTabLabel="New page"
-        onNewTab={
-          browser.front === browser.startPage
-            ? (props.focusAddress ?? browser.onNew)
-            : browser.onNew
-        }
-        selectedId={browser.front}
-      >
+      <PanelTabStrip label="Browser pages" selectedId={browser.front}>
         {browser.pages.map((page) => (
           <PanelTab
             closeLabel={`Close ${page.title}`}
@@ -54,6 +47,17 @@ export function BrowserPageRow(props: { readonly focusAddress?: () => void }) {
           />
         ))}
       </PanelTabStrip>
+      <OctantIconButton
+        label="New page"
+        onClick={
+          browser.front === browser.startPage
+            ? (props.focusAddress ?? browser.onNew)
+            : browser.onNew
+        }
+        type="button"
+      >
+        <Plus aria-hidden="true" size={16} />
+      </OctantIconButton>
     </div>
   );
 }

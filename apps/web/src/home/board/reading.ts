@@ -6,7 +6,7 @@ import type {
 } from "@octant/contracts/home-widgets";
 import type { ReactNode } from "react";
 import type { StatusGlyph } from "@octant/theme/status-presentation";
-import type { HomeListPullRequestState, HomeListTone } from "../homeListModel";
+import type { HomeListFact, HomeListPullRequestState, HomeListTone } from "../homeListModel";
 
 /** The glyph of a row whose kind decides it, rather than a state. */
 export type HomeBoardKindGlyph =
@@ -36,6 +36,8 @@ export type HomeBoardRowGlyph = HomeBoardKindGlyph | StatusGlyph;
 export interface HomeBoardRow {
   /** Stable across reads, so a held row is the same row when the read answers again. */
   readonly id: string;
+  /** The local thread already represented by this request, even if its sidebar status is stale. */
+  readonly waitingThreadRowId?: string;
   readonly glyph: HomeBoardRowGlyph;
   readonly tone: HomeListTone;
   /** A pull request row's own state, which alone colours its glyph. */
@@ -44,7 +46,7 @@ export interface HomeBoardRow {
   readonly label: string;
   readonly title: string;
   /** Facts for the line under the title, joined by a middle dot. */
-  readonly meta: ReadonlyArray<string>;
+  readonly meta: ReadonlyArray<HomeListFact>;
   /** The row's moment, for the facts line's tooltip; the age is already in `meta`. */
   readonly at?: string;
   /** One chip at the row's end: where it stands, such as "Failing" or "Waiting on your review". */
@@ -53,6 +55,12 @@ export interface HomeBoardRow {
   readonly onOpen?: () => void;
   /** The row's own controls at its end, beside the part that opens it. */
   readonly controls?: ReactNode;
+  /** An active decision can show its question in full on the overview. */
+  readonly decision?: {
+    readonly question: string;
+    readonly context: string;
+    readonly openThread: () => void;
+  };
   /** Pull request identity for the shared right-click and More menu. */
   readonly pullRequest?: {
     readonly identity: ThreadBoardPullRequestIdentity;
@@ -98,6 +106,7 @@ export type HomeFigure =
       readonly kind: "meter";
       readonly figure: "plan-windows";
       readonly id: string;
+      readonly driverKind: string;
       readonly caption: string;
       /** How much of the window is left, from 0 to 1. */
       readonly left: number;

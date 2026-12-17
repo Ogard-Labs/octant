@@ -52,7 +52,9 @@ describe("right sidebar tool launcher", () => {
         references={[
           {
             id: "https://github.com/acme/widget/pull/917",
-            label: "#917 Faster issue validation",
+            number: 917,
+            title: "Faster issue validation",
+            state: "open",
             detail: "acme/widget",
             onOpen: onOpenPullRequest,
           },
@@ -62,21 +64,19 @@ describe("right sidebar tool launcher", () => {
     );
 
     await user.click(screen.getByRole("button", { name: "Add tool" }));
-    expect(await screen.findByText("Relevant to this thread")).toBeVisible();
+    await user.click(await screen.findByRole("menuitem", { name: /Related pull requests/ }));
 
     await user.click(screen.getByRole("menuitem", { name: /#917 Faster issue validation/ }));
     expect(onOpenPullRequest).toHaveBeenCalledOnce();
     // The menu closes on choosing, the same as choosing a tool does.
-    await waitFor(() =>
-      expect(screen.queryByText("Relevant to this thread")).not.toBeInTheDocument(),
-    );
+    await waitFor(() => expect(screen.queryByRole("menu")).not.toBeInTheDocument());
   });
 
   it("still offers references when every tool kind is already open", () => {
     render(
       <DockUtilityLauncher
         onOpen={vi.fn()}
-        references={[{ id: "pr-1", label: "#1 A change", onOpen: vi.fn() }]}
+        references={[{ id: "pr-1", number: 1, title: "A change", state: "draft", onOpen: vi.fn() }]}
         surfaces={[]}
       />,
     );
@@ -103,7 +103,7 @@ describe("right sidebar tool launcher", () => {
     await user.click(trigger);
     expect(await screen.findByRole("menuitem", { name: "Browser" })).toBeVisible();
     expect(screen.getByRole("menuitem", { name: "Terminal" })).toBeVisible();
-    expect(screen.getByRole("menuitem", { name: "iOS Simulator" })).toBeVisible();
+    await user.click(screen.getByRole("menuitem", { name: "Devices" }));
 
     await user.click(screen.getByRole("menuitem", { name: "iOS Simulator" }));
     expect(onOpen).toHaveBeenCalledWith("ios-simulator");
@@ -165,21 +165,12 @@ describe("right sidebar tool launcher", () => {
     );
 
     await user.click(screen.getByRole("button", { name: "Add tool" }));
-    expect(
-      within(await screen.findByRole("group", { name: "Core tools" })).getByRole("menuitem", {
-        name: "Browser",
-      }),
-    ).toBeVisible();
-    expect(
-      within(screen.getByRole("group", { name: "More tools" })).getByRole("menuitem", {
-        name: "Environment",
-      }),
-    ).toBeVisible();
-    expect(
-      within(screen.getByRole("group", { name: "Devices" })).getByRole("menuitem", {
-        name: "Android emulator",
-      }),
-    ).toBeVisible();
-    expect(screen.getAllByText(/^(Core tools|More tools|Devices)$/)).toHaveLength(3);
+    const menu = within(await screen.findByRole("menu"));
+    expect(menu.getByRole("menuitem", { name: "Browser" })).toBeVisible();
+    await user.click(menu.getByRole("menuitem", { name: "More tools" }));
+    expect(menu.getByRole("menuitem", { name: "Environment" })).toBeVisible();
+    await user.click(menu.getByRole("menuitem", { name: /Back/ }));
+    await user.click(menu.getByRole("menuitem", { name: "Devices" }));
+    expect(menu.getByRole("menuitem", { name: "Android emulator" })).toBeVisible();
   });
 });
