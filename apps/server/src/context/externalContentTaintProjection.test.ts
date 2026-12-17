@@ -28,6 +28,7 @@ import {
   readShieldWatcherLabels,
   readThreadExternalContentState,
   readThreadExternalContentTaint,
+  readThreadsWithExternalContent,
 } from "./externalContentTaintProjection";
 
 const decodeEnvelope = Schema.decodeUnknownSync(EventEnvelope);
@@ -262,6 +263,10 @@ describe("a cleared thread in the taint projection", () => {
       );
       expect(hasThreadExternalContentReference(connection, threadId, "mcp-result-1")).toBe(false);
       // The clear covers its own thread only.
+      expect(readThreadsWithExternalContent(connection, [threadId, otherThreadId])).toEqual(
+        new Set([otherThreadId]),
+      );
+      expect(readThreadsWithExternalContent(connection, [threadId])).toEqual(new Set());
       expect(readThreadExternalContentTaint(connection, otherThreadId)).toEqual({
         externalContentIngested: true,
         ingestedSources: ["mcp-tool"],

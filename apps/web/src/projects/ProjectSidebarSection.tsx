@@ -208,6 +208,7 @@ import {
 import { createPortal } from "react-dom";
 
 const EMPTY_LINEAGE_THREADS: ReadonlyArray<ChatThreadNavigationItem> = [];
+const EMPTY_THREAD_ACTIONS: ThreadRowActions = {};
 
 type ThreadGroupId = "recents" | "all" | "unfiled";
 
@@ -568,7 +569,10 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
   // shelves at the foot of the list; view filters never reach
   // them, so a rested thread is exactly where the person put it.
   const everyListedThread = props.threadGroups?.all ?? props.threads;
-  const listedThreads = everyListedThread?.filter((thread) => thread.shelf === undefined);
+  const listedThreads = useMemo(
+    () => everyListedThread?.filter((thread) => thread.shelf === undefined),
+    [everyListedThread],
+  );
   const snoozedThreads = everyListedThread?.filter((thread) => thread.shelf === "snoozed") ?? [];
   const completedThreads =
     everyListedThread?.filter((thread) => thread.shelf === "completed") ?? [];
@@ -599,14 +603,17 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
     thread.projectId === undefined
       ? unfiledLabel
       : (projectNames.get(thread.projectId) ?? unfiledLabel);
-  const currentFilters =
-    projectViewState === undefined || allProjectsPreferences === undefined
-      ? undefined
-      : projectViewFiltersFor(
-          projectViewState,
-          projectViewState.activeViewId,
-          allProjectsPreferences,
-        );
+  const currentFilters = useMemo(
+    () =>
+      projectViewState === undefined || allProjectsPreferences === undefined
+        ? undefined
+        : projectViewFiltersFor(
+            projectViewState,
+            projectViewState.activeViewId,
+            allProjectsPreferences,
+          ),
+    [projectViewState, allProjectsPreferences],
+  );
   // Environment, status and activity-window filters all hide threads
   // without deleting them. A status filter can match nothing legitimately —
   // ticking "Snooze ended" when no snooze has ended empties the list — and an
@@ -629,45 +636,57 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
   // Re-read each minute: a row stops being Limited when its reset passes,
   // without anything in the list changing.
   const minute = Math.floor(useMinuteClock() / 60_000);
-  const statedThreads = useMemo(
-    () =>
-      listedThreads?.map((thread) => ({ ...thread, status: threadRowStatusInput(thread) })) ??
-      undefined,
-    [listedThreads, minute],
-  );
-  const timeFilteredThreads =
-    currentFilters === undefined || statedThreads === undefined
-      ? listedThreads
-      : filterProjectViewThreads(statedThreads, currentFilters, props.now);
-  const projectCandidates =
-    props.projectViewsEnabled === true && projectViewState !== undefined
-      ? filterProjectsForView(
-          [...listedActiveProjects, ...listedArchivedProjects].map((project) => ({
-            ...project,
-            id: String(project.id),
-          })),
-          projectViewState,
-          allProjectsPreferences,
-          props.projectViewEnvironments,
-        ).flatMap((visible) => {
-          const match = [...listedActiveProjects, ...listedArchivedProjects].find(
-            (project) => String(project.id) === visible.id,
-          );
-          return match === undefined ? [] : [match];
-        })
-      : listedActiveProjects;
-  const visibleProjects =
-    currentFilters === undefined
-      ? projectCandidates
-      : sortProjectsForView(projectCandidates, currentFilters.sorting, timeFilteredThreads ?? []);
-  const visibleProjectIds = new Set(visibleProjects.map((project) => String(project.id)));
-  const knownListedProjectIds = new Set(
-    [...listedActiveProjects, ...listedArchivedProjects].map((project) => String(project.id)),
-  );
-  // A thread filed in no Project (a Chat started without one, a Work thread in
-  // a scratch folder, or a thread whose Project is unlisted) belongs to no view
-  // but All Projects, which keeps it under No Project rather than hiding it.
   const allProjectsView = projectViewState?.activeViewId === ALL_CODE_PROJECTS_VIEW_ID;
+  const { threads, visibleProjects } = useMemo(() => {
+    if (
+      props.projectViewsEnabled !== true ||
+      currentFilters === undefined ||
+      projectViewState === undefined
+    ) {
+      return { threads: listedThreads, visibleProjects: listedActiveProjects };
+    }
+    const projects = [...listedActiveProjects, ...listedArchivedProjects];
+    const candidates = filterProjectsForView(
+      projects,
+      projectViewState,
+      allProjectsPreferences,
+      props.projectViewEnvironments,
+    );
+    const needsStatus =
+      currentFilters.sorting === "status" || (currentFilters.statuses?.length ?? 0) > 0;
+    const filtered =
+      listedThreads === undefined
+        ? undefined
+        : filterProjectViewThreads(
+            needsStatus
+              ? listedThreads.map((thread) => ({ ...thread, status: threadRowStatusInput(thread) }))
+              : listedThreads,
+            currentFilters,
+            props.now,
+          );
+    const visibleProjects = sortProjectsForView(candidates, currentFilters.sorting, filtered ?? []);
+    const visibleIds = new Set<string>(visibleProjects.map((project) => project.id));
+    const knownIds = new Set<string>(projects.map((project) => project.id));
+    // A scratch or unlisted Project belongs only to All Projects, under No Project.
+    const threads = filtered?.filter((thread) =>
+      thread.projectId === undefined || !knownIds.has(thread.projectId)
+        ? allProjectsView
+        : visibleIds.has(thread.projectId),
+    );
+    return { threads, visibleProjects };
+  }, [
+    listedThreads,
+    listedActiveProjects,
+    listedArchivedProjects,
+    projectViewState,
+    currentFilters,
+    allProjectsPreferences,
+    props.projectViewEnvironments,
+    props.projectViewsEnabled,
+    allProjectsView,
+    props.now,
+    minute,
+  ]);
   // The sidebar's search looks where the list looks. Reported by value, so a
   // render that rebuilt the same Projects asks for no new search.
   const searchScopeKey =
@@ -684,15 +703,6 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
           : searchScopeKey.split(","),
     );
   }, [onSearchScopeChange, searchScopeKey]);
-  const viewScopedThreads =
-    currentFilters === undefined || timeFilteredThreads === undefined
-      ? timeFilteredThreads
-      : timeFilteredThreads.filter((thread) =>
-          thread.projectId === undefined || !knownListedProjectIds.has(String(thread.projectId))
-            ? allProjectsView
-            : visibleProjectIds.has(String(thread.projectId)),
-        );
-  const threads = viewScopedThreads;
   const onNewThread = props.onNewThreadInProject ?? props.onNewChatInProject;
   const newThreadVerb = props.newThreadVerb ?? "chat";
   const nestThreads = threads !== undefined && props.onSelectThread !== undefined;
@@ -739,6 +749,7 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
       : groupProjectsForView(projectRows, viewGrouping, props.projectViewEnvironments);
   const statusHeadings = props.statusHeadings === true;
   const activity = useMemo(() => {
+    if (arrangement === "projects") return { groups: [], working: [] };
     const projects = visibleProjects.map((project) => ({
       id: String(project.id),
       name: project.name,
@@ -753,7 +764,7 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
       unfiledLabel,
       threads: threads ?? [],
     });
-  }, [arrangement, threads, props.now, visibleProjects, unfiledLabel, statusHeadings]);
+  }, [arrangement, threads, props.now, visibleProjects, unfiledLabel, statusHeadings, minute]);
   // Only the upper list goes flat. The pinned groups keep their counts and folds.
   const listHeadings = arrangement !== "status" || statusHeadings;
   const hasVisibleThreads =
@@ -1421,7 +1432,7 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
                             name: project.name,
                           }))}
                           proposals={props.threadFolders.controller.proposals}
-                          threadActions={effectiveThreadActions ?? {}}
+                          threadActions={effectiveThreadActions ?? EMPTY_THREAD_ACTIONS}
                           threads={folderThreads}
                         />
                       </Suspense>
@@ -1464,7 +1475,7 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
                           {...(props.openThreadIds === undefined
                             ? {}
                             : { openThreadIds: props.openThreadIds })}
-                          actions={effectiveThreadActions ?? {}}
+                          actions={effectiveThreadActions ?? EMPTY_THREAD_ACTIONS}
                           pinTarget={pinTarget}
                           counted={arrangement === "status"}
                           headings={listHeadings}
@@ -1625,7 +1636,7 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
                         {...(props.activeThreadId === undefined
                           ? {}
                           : { activeThreadId: props.activeThreadId })}
-                        actions={effectiveThreadActions ?? {}}
+                        actions={effectiveThreadActions ?? EMPTY_THREAD_ACTIONS}
                         counted
                         {...(props.openThreadIds === undefined
                           ? {}

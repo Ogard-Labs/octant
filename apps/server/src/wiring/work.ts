@@ -782,17 +782,15 @@ export function wireWork(deps: WorkDependencies) {
     };
     const observeWorkThreadRuntime = (threadId: WorkThreadId): WorkBoardRuntimeActivity => {
       const thread = workThreadProjection.read(threadId);
-      const pendingRequests = thread
-        ? workRequestService
-            .listForThread(thread.projectId, threadId)
-            .filter((request) => request.status === "pending")
-        : [];
-      const pendingRequest = pendingRequests.at(0);
+      const pendingRequest = thread
+        ? workRequestService.listPending(thread.projectId, threadId).at(0)
+        : undefined;
+      const latestTurn = workTurnProjection.latestForThread(threadId);
       const childRuns = persistence.agentRunProjection.parentSummary(
         decodeAgentRunParentThreadId(String(threadId)),
       );
       return boardRuntimeActivityFromTurnsAndSignals({
-        turns: workTurnProjection.listForThread(threadId),
+        turns: latestTurn === undefined ? [] : [latestTurn],
         pendingRequest: pendingRequest !== undefined,
         ...(pendingRequest === undefined ? {} : { pendingRequestKind: pendingRequest.detail.kind }),
         leadApprovalWaiting: threadAwaitsHarnessApproval(String(threadId)),

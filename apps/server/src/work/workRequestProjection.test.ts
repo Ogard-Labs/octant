@@ -97,6 +97,7 @@ describe("WorkRequestProjection", () => {
     projection.apply(requestedFrame());
     const entry = projection.lookup(ids.request);
     expect(entry?.request.status).toBe("resolved");
+    expect(projection.listPending(ids.project, ids.thread)).toEqual([]);
   });
 
   it("lists pending requests scoped to a Project", () => {
@@ -119,6 +120,13 @@ describe("WorkRequestProjection", () => {
     const forThread = projection.listForThread(ids.project, ids.thread);
     expect(forThread).toHaveLength(1);
     expect(forThread[0]?.requestId).toBe(ids.request);
+    expect(projection.listPending(ids.project, ids.thread)).toEqual(forThread);
+    expect(projection.listPending(ids.otherProject, ids.thread)).toEqual([]);
+    projection.apply(resolvedFrame());
+    expect(projection.listPending(ids.project, ids.thread)).toEqual([]);
+    expect(projection.listPending(ids.project, ids.otherThread)).toMatchObject([
+      { requestId: ids.otherRequest },
+    ]);
   });
 
   it("excludes resolved requests from listPending", () => {

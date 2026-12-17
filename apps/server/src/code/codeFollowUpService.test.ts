@@ -89,6 +89,8 @@ describe("CodeFollowUpService", () => {
     });
     expect(result.followUp.state).toBe("open");
     expect(result.followUp.origin).toBe("manual");
+    expect(service.openForListedThreads([threadId])).toEqual(new Set([threadId]));
+    expect(service.openForListedThreads([decodeCodeThreadId(ids.triggerEvent)])).toEqual(new Set());
 
     const view = service.read(threadId);
     expect(view.followUpVersion).toBe(1);
@@ -124,6 +126,7 @@ describe("CodeFollowUpService", () => {
       acknowledgedThroughSequence: 5,
     });
     expect(completed.followUp.state).toBe("completed");
+    expect(service.openForListedThreads([threadId])).toEqual(new Set());
 
     // Reading (viewing) the thread never reopens or clears the marker.
     const view = service.read(threadId);

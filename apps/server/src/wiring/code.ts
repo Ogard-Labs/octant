@@ -1984,13 +1984,16 @@ export function wireCode(deps: CodeDependencies) {
         readonly pullRequestNumbers: ReadonlyArray<CodeThreadKnownPullRequest>;
         readonly unlinkedPullRequests?: ReadonlyArray<CodeThreadUnlinkedPullRequest>;
       }> = [];
-      for (const thread of persistence.readCodeThreads()) {
+      const eligible = persistence.readCodeThreads().flatMap((thread) => {
         const repository = thread.deliveryTarget.proposedBaseRepository;
         const slash = repository.indexOf("/");
-        if (slash <= 0 || repository.includes("/", slash + 1)) continue;
-        const owner = repository.slice(0, slash);
-        const name = repository.slice(slash + 1);
-        if (owner === undefined || name === undefined) continue;
+        if (slash <= 0 || repository.includes("/", slash + 1)) return [];
+        return [{ thread, owner: repository.slice(0, slash), name: repository.slice(slash + 1) }];
+      });
+      const histories = codeBoardEventStore.summariesForThreads(
+        eligible.map(({ thread }) => thread.id),
+      );
+      for (const { thread, owner, name } of eligible) {
         facts.push({
           threadId: String(thread.id),
           projectId: String(thread.projectId),
@@ -1998,7 +2001,7 @@ export function wireCode(deps: CodeDependencies) {
           repository: { owner, name },
           deliveryBranch: thread.deliveryTarget.branchIntent,
           pullRequestNumbers: pullRequestIdentitiesFromHistory(
-            codeBoardEventStore.summaryForThread(thread.id),
+            histories.get(String(thread.id)) ?? codeBoardEventStore.summaryForThread(thread.id),
             { host: projectPullRequestService.repositoryHost(thread.projectId), owner, name },
           ),
           ...(thread.unlinkedPullRequests === undefined
