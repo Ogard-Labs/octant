@@ -1026,8 +1026,12 @@ is selected.
   re-register automatically with the same preferences. Removing a computer,
   revoking, signing out, or turning notifications off asks the computer to clear
   its registration (up to 3 seconds), clears delivered notifications for that
-  `hostId`, marks the host forgotten locally, and removes the registration
-  record.
+  `hostId`, marks the host forgotten locally, and removes the active
+  registration. If a paired computer did not confirm removal after opt-out
+  or system permission withdrawal, the phone retains a pending removal in
+  secure storage. On reconnect, it retries only for the same device on the
+  same computer. A new opt-in replaces that pending removal. Restoring system
+  permission alone does not opt the phone back in.
 - **Maintainer gates.** Physical-device passes on iOS (`OCTANT_MOBILE_PUSH=1`
   with Push + App Group capabilities on the App ID and extension) and Android
   (`GOOGLE_SERVICES_JSON`) with live APNs/FCM delivery remain maintainer gates.

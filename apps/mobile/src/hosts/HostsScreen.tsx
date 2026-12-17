@@ -162,6 +162,7 @@ export function HostsScreen(props: {
         book: pushRegistrations,
         liveStatusPreferences: mobileLiveStatusPreferences(),
         transport: transportForHost(hostId),
+        retryOnReconnect: false,
       })
         .then((forgotten) => {
           // The record stays marked if local cleanup failed, so the next open

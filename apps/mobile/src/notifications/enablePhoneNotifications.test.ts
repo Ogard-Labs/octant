@@ -18,8 +18,7 @@ const rotatedToken = "b".repeat(64);
 const hostId = "11111111-1111-4111-8111-111111111111";
 const deviceId = "22222222-2222-4222-8222-222222222222";
 
-function memoryBook(): PushRegistrationBook {
-  const values = new Map<string, string>();
+function memoryBook(values = new Map<string, string>()): PushRegistrationBook {
   return createPushRegistrationBook({
     getItem: async (key) => values.get(key) ?? null,
     setItem: async (key, value) => void values.set(key, value),
@@ -497,6 +496,108 @@ describe("toggling thread titles and new devices, and token rotation", () => {
     expect(forgetHost).toHaveBeenCalledWith(hostId);
     expect(host.requests).toContain("DELETE /api/remote/auth/push-token");
     expect(await book.list()).toEqual([]);
+  });
+
+  it("retries an offline permission withdrawal after restart, even if permission returns", async () => {
+    const storage = new Map<string, string>();
+    const book = memoryBook(storage);
+    const host = recordingHost();
+    await book.record({ hostId, deviceId, tokenDigest: "old", threadTitles: true });
+    const forgetHost = vi.fn(async () => undefined);
+    const rotation = { book, decisionsOnly: false, deviceIdForHost: async () => deviceId };
+    const first = await rotatePhoneNotifications({
+      ...rotation,
+      permission: permission({ getStatus: async () => "denied", forgetHost }),
+      transportForHost: () => undefined,
+    });
+    expect(forgetHost).toHaveBeenCalledWith(hostId);
+    expect(first).toEqual({ status: "checked", hosts: [{ hostId, outcome: "not-connected" }] });
+    const restarted = memoryBook(storage);
+    expect(await restarted.list()).toMatchObject([{ hostId, deviceId, forgetPending: true }]);
+    const getDevicePushToken = vi.fn(async () => rotatedToken);
+    const retry = {
+      ...rotation,
+      book: restarted,
+      permission: permission({ getDevicePushToken }),
+      transportForHost: () => host.transport,
+    };
+    await rotatePhoneNotifications(retry);
+    await rotatePhoneNotifications(retry);
+    expect(host.requests).toEqual([
+      "DELETE /api/remote/auth/push-token",
+      "DELETE /api/remote/auth/live-status-token",
+    ]);
+    expect(getDevicePushToken).not.toHaveBeenCalled();
+    expect(await restarted.list()).toEqual([]);
+  });
+
+  it("retries an explicit opt-out after a timeout and keeps it pending after a failed retry", async () => {
+    const book = memoryBook();
+    await book.record({ hostId, deviceId, tokenDigest: "old" });
+    const host = recordingHost();
+    const port = permission();
+    const forgotten = await forgetPhoneNotificationsForHost({
+      book,
+      hostId,
+      permission: port,
+      transport: { hostId, authenticatedFetch: () => new Promise(() => {}) },
+      waitMs: 1,
+    });
+    expect(forgotten).toEqual({ clearedOnComputer: false, localCleared: true });
+    const rotation = {
+      book,
+      permission: port,
+      decisionsOnly: false,
+      deviceIdForHost: async () => deviceId,
+    };
+    const unavailable = {
+      hostId,
+      authenticatedFetch: async () => new Response(null, { status: 503 }),
+    };
+    await rotatePhoneNotifications({ ...rotation, transportForHost: () => unavailable });
+    expect(await book.list()).toMatchObject([{ hostId, deviceId, forgetPending: true }]);
+    await rotatePhoneNotifications({ ...rotation, transportForHost: () => host.transport });
+    expect(host.requests).toContain("DELETE /api/remote/auth/push-token");
+    expect(await book.list()).toEqual([]);
+  });
+
+  it("never replays a pending withdrawal against a replacement pairing", async () => {
+    const book = memoryBook();
+    const host = recordingHost();
+    await book.record({ hostId, deviceId, tokenDigest: "old", forgetPending: true });
+    await rotatePhoneNotifications({
+      book,
+      decisionsOnly: false,
+      deviceIdForHost: async () => "replacement",
+      permission: permission(),
+      transportForHost: () => host.transport,
+    });
+    expect(host.requests).toEqual([]);
+    expect(await book.list()).toEqual([]);
+  });
+
+  it("does not let a stale retry clear a newer opt-in", async () => {
+    const book = memoryBook();
+    const host = recordingHost();
+    const port = permission();
+    await book.record({ hostId, deviceId, tokenDigest: "old", forgetPending: true });
+    const stale = await book.list();
+    await enablePhoneNotifications({ book, permission: port, deviceId, transport: host.transport });
+    vi.spyOn(book, "list").mockResolvedValueOnce(stale);
+    await rotatePhoneNotifications({
+      book,
+      decisionsOnly: false,
+      deviceIdForHost: async () => deviceId,
+      permission: port,
+      transportForHost: () => host.transport,
+    });
+    expect(host.requests).toEqual([
+      "GET /api/remote/auth/push-token",
+      "PUT /api/remote/auth/push-token",
+    ]);
+    expect(await book.list()).toEqual([
+      { hostId, deviceId, tokenDigest: await digestPlatformToken(platformToken) },
+    ]);
   });
 
   it("cancels an in-flight enable when forgetting a computer and keeps a forgetPending marker if local cleanup fails", async () => {

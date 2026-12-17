@@ -15,9 +15,8 @@ export interface PushRegistrationRecord {
   /** SHA-256 of the platform token the computer's registration was made under, in hex. */
   readonly tokenDigest: string;
   /**
-   * Set when the phone was told to forget this computer but could not finish
-   * clearing local notification state. The record is kept so the next run
-   * retries forgetting, and is never rotated.
+   * Set while local cleanup or the paired computer's acknowledgement is
+   * pending. The next run retries clearing, never registering, this record.
    */
   readonly forgetPending?: true;
   /**
