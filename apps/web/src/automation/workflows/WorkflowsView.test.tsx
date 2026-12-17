@@ -5,7 +5,7 @@ import type {
   ScriptedWorkflowRouteRunSummary,
 } from "@octant/contracts/scripted-workflow-routes";
 import { SCRIPTED_WORKFLOW_PAUSE_REASONS } from "@octant/contracts/scripted-workflows";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi, type Mock } from "vitest";
 import { formatAutomationInstant } from "../automationCenterModel";
@@ -92,8 +92,11 @@ function renderView(client: FakeClient, overrides: Partial<WorkflowsViewProps> =
     generateId: () => `id-${String((counter += 1))}`,
     ...overrides,
   };
-  render(<WorkflowsView {...props} />);
-  return props;
+  const { rerender } = render(<WorkflowsView {...props} />);
+  return {
+    ...props,
+    resize: (narrow: boolean) => rerender(<WorkflowsView {...props} narrow={narrow} />),
+  };
 }
 
 async function openRun(user: ReturnType<typeof userEvent.setup>) {
@@ -151,6 +154,57 @@ describe("the Workflows page", () => {
     expect(back).toHaveFocus();
     await user.keyboard("{Enter}");
     expect(await screen.findByRole("button", row)).toHaveFocus();
+  });
+
+  it("keeps the keyboard on the same run across pane changes without taking focus from the toolbar", async () => {
+    const user = userEvent.setup();
+    const second = workflowRunSummaryFixture({ runId: "0b6f3a52-5d0e-4c8e-9d5e-1f2a3b4c5d6f" });
+    const { resize } = renderView(
+      fakeClient({
+        runs: async () => runsPage([workflowRunSummaryFixture(), second]),
+        run: async () => ({ ...workflowRunFixture("running"), run: second }),
+      }),
+    );
+    const row = { name: /#4c5d6f/ };
+    await user.click(await screen.findByRole("button", row));
+    expect(await screen.findByRole("article")).toBeVisible();
+    resize(true);
+    expect(screen.getByRole("button", { name: "Back to runs" })).toHaveFocus();
+    resize(false);
+    expect(screen.getByRole("button", row)).toHaveFocus();
+    screen.getByRole("combobox", { name: "Workflow" }).focus();
+    resize(true);
+    expect(screen.getByRole("button", { name: "Back to runs" })).toHaveFocus();
+    const project = screen.getByRole("combobox", { name: "Project" });
+    project.focus();
+    resize(false);
+    expect(project).toHaveFocus();
+    resize(true);
+    expect(project).toHaveFocus();
+  });
+
+  it("returns to the Workflow filter only when a refresh removes the focused run", async () => {
+    vi.useFakeTimers();
+    try {
+      const client = fakeClient();
+      await act(async () => {
+        renderView(client);
+      });
+      const row = screen.getByRole("button", { name: /#4c5d6e/ });
+      row.focus();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(5_000);
+      });
+      expect(row).toHaveFocus();
+      client.runs.mockResolvedValue(runsPage([]));
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(5_000);
+      });
+      expect(screen.queryByRole("button", { name: /#4c5d6e/ })).toBeNull();
+      expect(screen.getByRole("combobox", { name: "Workflow" })).toHaveFocus();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("leaves focus on the selected run while both panes are visible", async () => {

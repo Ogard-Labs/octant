@@ -350,9 +350,9 @@ opposite ends of a second line. Return the folded mark to that line beside
 the state if it fits clear of the wake label. Reserve the action space on
 the title line even before hover or focus. Keep the three lines in
 Status and Activity and any explicitly positioned fields in place.
-Long single-line titles lose text in the middle so
-that similar titles retain their different endings. When the ending is
-too wide, show its last full line without cutting a letter. The accessible name keeps
+Show a single-line title in full whenever it fits. Otherwise mark the missing
+middle with an ellipsis so similar titles retain their different endings.
+When the ending is too wide, show its last full line without cutting a letter. The accessible name keeps
 the entire title. Activity and Status share a saved layout. Custom arrangements
 keep their fields and lines.
 Changing Projects or hiding provider icons leaves the default feed intact.
