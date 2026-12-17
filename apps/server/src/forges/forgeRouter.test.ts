@@ -806,6 +806,96 @@ describe("forge router, merge request reads", () => {
     });
   });
 
+  it("a failing GitLab merge request names a failed job from beyond its pipeline's first hundred", async () => {
+    const mergeRequest = {
+      id: 9012,
+      iid: 12,
+      web_url: mergeRequestUrl(12),
+      title: "Add search",
+      state: "opened",
+      draft: false,
+      author: { username: "ada" },
+      target_branch: "main",
+      source_branch: "search",
+      updated_at: "2026-12-16T10:00:00.000Z",
+      detailed_merge_status: "ci_must_pass",
+      reviewers: [],
+      source_project_id: 7,
+      target_project_id: 7,
+      head_pipeline: { id: 501, status: "failed", project_id: 7 },
+    };
+    const fetch = vi.fn(async (request: Request) => {
+      const url = new URL(request.url);
+      if (url.pathname === "/api/v4/projects/group%2Fapp/merge_requests") {
+        return Response.json([mergeRequest]);
+      }
+      if (url.pathname === "/api/v4/projects/group%2Fapp/merge_requests/12") {
+        return Response.json(mergeRequest);
+      }
+      if (url.pathname === "/api/v4/projects/group%2Fapp/pipelines/501/jobs") {
+        const page = Number(url.searchParams.get("page"));
+        const first = (page - 1) * 100 + 1;
+        return Response.json(
+          Array.from({ length: page === 1 ? 100 : 50 }, (_unused, index) => ({
+            name: `job-${first + index}`,
+            status: first + index === 120 ? "failed" : "success",
+            allow_failure: false,
+          })),
+          { headers: { "x-next-page": page === 1 ? "2" : "" } },
+        );
+      }
+      if (url.pathname === "/api/graphql") {
+        const { query } = (await request.json()) as { query: string };
+        const reviewed = { approvedBy: { nodes: [] }, reviewers: { nodes: [] } };
+        return Response.json({
+          data: {
+            project: query.includes("mergeRequests")
+              ? {
+                  mergeRequests: {
+                    nodes: [{ iid: "12", headPipeline: { status: "FAILED" }, ...reviewed }],
+                  },
+                }
+              : {
+                  mergeRequest: {
+                    ...reviewed,
+                    headPipeline: {
+                      status: "FAILED",
+                      jobs: {
+                        pageInfo: { hasNextPage: true },
+                        nodes: Array.from({ length: 100 }, (_unused, index) => ({
+                          name: `job-${index + 1}`,
+                          status: "SUCCESS",
+                          allowFailure: false,
+                        })),
+                      },
+                    },
+                  },
+                },
+          },
+        });
+      }
+      return new Response(null, { status: 404 });
+    });
+    const credential: ForgeRequestCredential = {
+      origin: "https://gitlab.example",
+      prefix: "",
+      apiPaths: ["/api/v4/", "/api/graphql"],
+      graphqlReads: GITLAB_GRAPHQL_READS,
+      authorization: () => "Bearer test",
+      renew: async () => false,
+      release: () => undefined,
+    };
+    const exampleRouter = routerOver(
+      { ...gitlabForgeAdapter(), hosts: { claims: () => true, segments: { min: 2, max: 22 } } },
+      { fetch, signIn: async () => ({ status: "signed-in", credential }) },
+    );
+    const result = await exampleRouter.pullRequests.listActive({ ...gitlab, limit: 5 }, signal);
+    if (result.status !== "ok") throw new Error(result.status);
+    expect(result.rows[0]?.checks).toBe("failing");
+    expect(result.rows[0]?.failingChecks).toEqual([{ name: "job-120" }]);
+    expect(result.rows[0]?.checkCounts).toEqual({ passed: 149, total: 150 });
+  });
+
   it("a merge request with a long non-ASCII title lists with its title shortened, and the view still decodes", async () => {
     const title = `  ${"Søk i indeksen ✓ ".repeat(40)}`;
     const router = routerOver(

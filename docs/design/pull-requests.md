@@ -473,30 +473,40 @@ hold for every action in it:
     `locked_lfs_files`) giving mergeable. Any other value, including
     `need_rebase`, `commits_status`, `checking` and one GitLab adds later, is
     unknown, never mergeable. Requested reviewers come from `reviewers`,
-    unique ignoring case. One GraphQL read per 20 merge requests adds the head
-    pipeline's status (success is passing; failed, canceled and canceling are
-    failing; skipped or no pipeline is unknown; the rest are pending) and the
-    review decision: changes requested, then approved by anyone, then pending
-    for a reviewer who has not reviewed or has started, otherwise none. A batch
-    that errors, is rate limited or answers badly leaves checks and review
-    unknown for that batch only; the list still answers. For at most five
+    unique ignoring case; a `null` list leaves them absent. One GraphQL read per
+    20 merge requests adds the head pipeline's status (success is passing;
+    failed, canceled and canceling are failing; skipped or no pipeline is
+    unknown; the rest are pending) and the review decision: changes requested,
+    then approved by anyone, then pending for a reviewer who has not reviewed or
+    has started, otherwise none. GitLab answers `null` for a reviewers or
+    approvers list the account cannot read and an empty list when there is none,
+    so a `null` list leaves the review unknown, while empty lists read as none.
+    A batch that errors, is rate limited or answers badly leaves checks and
+    review unknown for that batch only; the list still answers. For at most five
     failing rows, read two at a time, one more read names the failing required
-    jobs, the job rows and their counts; a failed read leaves the row as
-    listed. Pipelines and review need GitLab features some tiers lack, so an
-    absent value means unknown, not none.
+    jobs, the job rows and their counts; a failed read leaves the row as listed.
+    Pipelines and review need GitLab features some tiers lack, so an absent
+    value means unknown, not none.
   - **Opening one.** The detail reads the merge request, its commits (oldest
     first, with no author), its diff (the adapter writes the file headers and
     cuts at a whole line; a collapsed or too-large file, a further page or a
     cut marks the diff truncated and the file list stale), its discussions
     (system notes skipped, at most five pages, each thread's first note as a
     comment, resolved and outdated kept) and one GraphQL read for the review
-    decision and the head pipeline's latest jobs. A job becomes a check:
-    success passes, failed fails when required (not allowed to fail) and is
-    neutral otherwise, canceled fails, skipped is neutral, manual awaits
-    approval, the rest are pending. A pipeline that belongs to a fork is one
-    check named "Pipeline" with the merge request's own pipeline status, and no
-    call names the fork. A section that cannot be read is absent and named
-    stale, never empty. An observed detail may carry the review decision
+    decision (unknown on a `null` list, as in the list) and the head
+    pipeline's latest jobs. GraphQL answers at most 100 jobs and the read port
+    admits no cursor, so a pipeline with more is read again through REST
+    (`pipelines/<id>/jobs`, 100 a page, latest attempts only, as GraphQL's
+    `retried: false`) for at most five pages; more than 500 jobs or a failed
+    page leaves the checks absent and stale rather than showing the first
+    page as the whole pipeline. Home's failing-job names come from this same
+    read. A job becomes a check: success passes, failed fails when required (not
+    allowed to fail) and is neutral otherwise, canceled fails, skipped is
+    neutral, manual awaits approval, the rest are pending. A pipeline that
+    belongs to a fork is one check named "Pipeline" with the merge request's own
+    pipeline status, and no call names the fork. A section that cannot be read
+    is absent and named stale, never empty. An observed detail may carry the
+    review decision
     (`reviewDecision`); a read with a different number, an ambiguous answer, an
     `http` link or a link outside the repository is unavailable. GitLab's
     approvers are not listed and reviews are empty; a description is cut at
@@ -504,10 +514,10 @@ hold for every action in it:
     resolved as GitLab whose path equals the request's, and every call names
     the resolved address and path, never the caller's spelling.
   - **Request cost.** A list costs one read plus one per 20 rows plus at most
-    five check reads; a detail costs about five to ten. GitLab answers rate
-    limits per Project. Plain-`http` instances read only where `glab`'s login
-    names `http`; a link on plain `http` is never opened (the detail answers
-    unavailable).
+    five check reads; a detail costs about five to ten, and up to five more for
+    a pipeline of over 100 jobs. GitLab answers rate limits per Project.
+    Plain-`http` instances read only where `glab`'s login names `http`; a link
+    on plain `http` is never opened (the detail answers unavailable).
   - **The read-only port.** A forge read call gets a host port that admits only
     `GET` and `HEAD` beneath `/api/v4/projects/<the resolved path>` (compared
     ignoring ASCII case) and one GraphQL `POST`. Anything else is refused

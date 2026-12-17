@@ -238,6 +238,33 @@ describe("GitLab adapter, merge request lists", () => {
     }
   });
 
+  it("a reviewers or approvers list GitLab withholds leaves the review unknown, while an empty one reads as none", async () => {
+    const { port } = gitlab({
+      [listRoute]: () => Response.json([listed(1, { reviewers: null }), listed(2), listed(3)]),
+      "POST /api/graphql": () =>
+        Response.json({
+          data: {
+            project: {
+              mergeRequests: {
+                nodes: [
+                  graphqlNode(1, { reviewers: null }),
+                  graphqlNode(2, { approvedBy: null }),
+                  graphqlNode(3),
+                ],
+              },
+            },
+          },
+        }),
+    });
+    const listedRows = rows(await list(port()));
+    expect(listedRows.map((row) => [row.number, row.review, row.checks])).toEqual([
+      [1, undefined, "passing"],
+      [2, undefined, "passing"],
+      [3, "none", "passing"],
+    ]);
+    expect(listedRows[0]).not.toHaveProperty("reviewRequestedFrom");
+  });
+
   it("merge requests beyond one GraphQL batch are read in batches of twenty", async () => {
     const batches: string[][] = [];
     const { port } = gitlab({
@@ -318,6 +345,59 @@ const fileDiff = (name: string, lines: number) => ({
   deleted_file: false,
   diff: `@@ -1,${lines} +1,${lines} @@\n${Array.from({ length: lines }, (_unused, line) => `+line ${line}`).join("\n")}\n`,
 });
+
+/**
+ * A merge request whose pipeline has `count` jobs, of which `job-120` fails:
+ * GraphQL answers its first hundred and names another page, REST answers
+ * every page, except `failingPage`, which GitLab refuses.
+ */
+function pagedPipeline(count: number, restCalls: string[] = [], failingPage?: number) {
+  const job = (index: number) => ({
+    name: `job-${index}`,
+    status: index === 120 ? "failed" : "success",
+    allow_failure: false,
+    web_url: `https://code.acme.io/${path}/-/jobs/${index}`,
+  });
+  const pages = Math.ceil(count / 100);
+  return gitlab({
+    [detailRoute]: () => Response.json(single()),
+    "POST /api/graphql": () =>
+      Response.json({
+        data: {
+          project: {
+            mergeRequest: {
+              approvedBy: { nodes: [] },
+              reviewers: { nodes: [] },
+              headPipeline: {
+                status: "FAILED",
+                jobs: {
+                  pageInfo: { hasNextPage: true },
+                  nodes: Array.from({ length: 100 }, (_unused, index) => ({
+                    name: `job-${index + 1}`,
+                    status: "SUCCESS",
+                    allowFailure: false,
+                  })),
+                },
+              },
+            },
+          },
+        },
+      }),
+    [`GET /api/v4/projects/${encoded}/pipelines/501/jobs`]: (request) => {
+      const url = new URL(request.url);
+      restCalls.push(`${url.pathname}${url.search}`);
+      const page = Number(url.searchParams.get("page"));
+      if (page === failingPage) return new Response(null, { status: 500 });
+      const first = (page - 1) * 100 + 1;
+      return Response.json(
+        Array.from({ length: Math.max(0, Math.min(100, count - first + 1)) }, (_unused, index) =>
+          job(first + index),
+        ),
+        { headers: { "x-next-page": page < pages ? String(page + 1) : "" } },
+      );
+    },
+  });
+}
 
 async function read(
   port: ReturnType<ReturnType<typeof gitlab>["port"]>,
@@ -595,6 +675,79 @@ describe("GitLab adapter, one merge request", () => {
       expect(request.url).not.toContain("99");
       expect(request.url).not.toContain("777");
     }
+  });
+
+  it("a reviewers or approvers list GitLab withholds leaves the detail's review unknown, while an empty one reads as none", async () => {
+    for (const [withheld, decision] of [
+      [{ reviewers: null }, undefined],
+      [{ approvedBy: null }, undefined],
+      [{}, "none"],
+    ] as const) {
+      const { port } = gitlab({
+        [detailRoute]: () => Response.json(single({ reviewers: null })),
+        "POST /api/graphql": () =>
+          Response.json({
+            data: {
+              project: {
+                mergeRequest: {
+                  approvedBy: { nodes: [] },
+                  reviewers: { nodes: [] },
+                  headPipeline: {
+                    status: "SUCCESS",
+                    jobs: { pageInfo: { hasNextPage: false }, nodes: [] },
+                  },
+                  ...withheld,
+                },
+              },
+            },
+          }),
+      });
+      const result = await read(port());
+      if (result.status !== "read") throw new Error("not read");
+      expect(result.reviewDecision).toBe(decision);
+      expect(result.changeRequest.review).toBe(decision);
+      expect(result.changeRequest).not.toHaveProperty("reviewRequestedFrom");
+      expect(result.checks).toEqual([]);
+    }
+  });
+
+  it("a pipeline with more jobs than one GraphQL page reads them all, so a failing job on a later page fails the checks", async () => {
+    const restCalls: string[] = [];
+    const { port } = pagedPipeline(150, restCalls);
+    const result = await read(port());
+    if (result.status !== "read") throw new Error("not read");
+    expect(result.checks).toHaveLength(150);
+    expect(result.checks?.filter((check) => check.state === "failed")).toEqual([
+      {
+        name: "job-120",
+        kind: "job",
+        state: "failed",
+        required: true,
+        url: `https://code.acme.io/${path}/-/jobs/120`,
+      },
+    ]);
+    expect(result.checks?.find((check) => check.name === "job-3")).toEqual({
+      name: "job-3",
+      kind: "job",
+      state: "passed",
+      required: true,
+      url: `https://code.acme.io/${path}/-/jobs/3`,
+    });
+    expect(restCalls).toEqual([
+      `/api/v4/projects/${encoded}/pipelines/501/jobs?per_page=100&page=1`,
+      `/api/v4/projects/${encoded}/pipelines/501/jobs?per_page=100&page=2`,
+    ]);
+  });
+
+  it("a pipeline with more jobs than a review carries, or a job page that fails, leaves the checks unread", async () => {
+    const tooMany = await read(pagedPipeline(600).port());
+    if (tooMany.status !== "read") throw new Error("not read");
+    expect(tooMany.checks).toBeUndefined();
+    expect(tooMany.reviewDecision).toBe("none");
+
+    const failed = await read(pagedPipeline(150, [], 2).port());
+    if (failed.status !== "read") throw new Error("not read");
+    expect(failed.checks).toBeUndefined();
   });
 
   it("a GraphQL answer with errors leaves the detail's checks and review decision unread", async () => {

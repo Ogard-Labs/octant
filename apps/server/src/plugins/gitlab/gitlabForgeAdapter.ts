@@ -37,6 +37,11 @@ const MAX_PAGE = 100;
 const GRAPHQL_BATCH = 20;
 /** Discussion pages read for one merge request, at 100 a page. */
 const MAX_DISCUSSION_PAGES = 5;
+/**
+ * Pipeline job pages read for one merge request, at 100 a page: 500 jobs, the
+ * most checks a review carries. A pipeline with more reads as unread checks.
+ */
+const MAX_JOB_PAGES = 5;
 
 type Answer =
   | { readonly status: "ok"; readonly body: unknown; readonly nextPage: boolean }
@@ -52,6 +57,11 @@ function records(value: unknown): ReadonlyArray<Readonly<Record<string, unknown>
 
 function nodesOf(value: unknown): ReadonlyArray<Readonly<Record<string, unknown>>> {
   return isRecord(value) ? records(value.nodes) : [];
+}
+
+/** Whether a GraphQL connection was read: GitLab answers `null` for one it withholds. */
+function hasNodes(value: unknown): boolean {
+  return isRecord(value) && Array.isArray(value.nodes);
 }
 
 /** One request through the call's host port, answered as the seam reads it. */
@@ -226,9 +236,15 @@ function checkState(status: unknown): ForgeCheckState {
  * The review decision, first match wins: a reviewer who asked for changes,
  * then any approval, then a reviewer who has not finished. GitLab's own
  * `approved` flag is not used alone: it is true on a project with no approval
- * rules even when nobody approved.
+ * rules even when nobody approved. GitLab answers `null` for a connection the
+ * account cannot read and `{ nodes: [] }` for one that is empty, so a `null`
+ * reviewers or approvers connection leaves the decision unknown rather than
+ * reading as "No review requested".
  */
-function reviewDecisionOf(mergeRequest: Readonly<Record<string, unknown>>): ForgeReviewDecision {
+function reviewDecisionOf(
+  mergeRequest: Readonly<Record<string, unknown>>,
+): ForgeReviewDecision | undefined {
+  if (!hasNodes(mergeRequest.reviewers) || !hasNodes(mergeRequest.approvedBy)) return undefined;
   const states = nodesOf(mergeRequest.reviewers).map((reviewer) =>
     isRecord(reviewer.mergeRequestInteraction)
       ? reviewer.mergeRequestInteraction.reviewState
@@ -327,9 +343,10 @@ async function enrich(
       if (typeof node.iid !== "string" || !iids.includes(node.iid)) continue;
       const pipeline = isRecord(node.headPipeline) ? node.headPipeline.status : undefined;
       const checks = pipelineSummary(pipeline);
+      const review = reviewDecisionOf(node);
       facts.set(node.iid, {
         ...(checks === undefined ? {} : { checks }),
-        review: reviewDecisionOf(node),
+        ...(review === undefined ? {} : { review }),
       });
     }
   }
@@ -463,6 +480,7 @@ function detailQuery(withJobs: boolean): string {
 }`;
 }
 
+/** A GraphQL job (`webPath`, `allowFailure`) as one check. */
 function jobCheck(job: Readonly<Record<string, unknown>>, webUrl: string): ForgeCheck | undefined {
   if (typeof job.name !== "string" || job.name.length === 0) return undefined;
   let url: string | undefined;
@@ -483,10 +501,69 @@ function jobCheck(job: Readonly<Record<string, unknown>>, webUrl: string): Forge
 }
 
 /**
+ * A REST job (`web_url`, `allow_failure`) as the same check its GraphQL node
+ * gives. A link is kept only on the merge request's own origin, as a GraphQL
+ * `webPath` resolved against the merge request's link always is.
+ */
+function restJobCheck(
+  job: Readonly<Record<string, unknown>>,
+  webUrl: string,
+): ForgeCheck | undefined {
+  let webPath: string | undefined;
+  if (typeof job.web_url === "string") {
+    try {
+      const url = new URL(job.web_url);
+      if (url.origin === new URL(webUrl).origin) webPath = `${url.pathname}${url.search}`;
+    } catch {
+      webPath = undefined;
+    }
+  }
+  return jobCheck(
+    {
+      name: job.name,
+      status: job.status,
+      allowFailure: job.allow_failure,
+      ...(webPath === undefined ? {} : { webPath }),
+    },
+    webUrl,
+  );
+}
+
+/**
+ * Every latest job of a pipeline with more than one GraphQL page of them,
+ * read through REST. The host admits no cursor variable in a GraphQL read,
+ * and REST lists only each job's latest attempt unless `include_retried` is
+ * set, as `jobs(retried: false)` does. A failed page, or jobs left after
+ * `MAX_JOB_PAGES`, leaves the checks unread: a first page shown as the whole
+ * pipeline could hide a failing job on a later one.
+ */
+async function readPipelineJobs(
+  request: ForgeReadRequest,
+  pipelineId: number,
+  webUrl: string,
+  port: ForgeHostPort,
+  signal: AbortSignal,
+): Promise<ReadonlyArray<ForgeCheck> | undefined> {
+  const checks: ForgeCheck[] = [];
+  for (let page = 1; page <= MAX_JOB_PAGES; page += 1) {
+    const answer = await read(
+      port,
+      `${projectPath(request)}/pipelines/${pipelineId}/jobs?per_page=${MAX_PAGE}&page=${page}`,
+      signal,
+    );
+    if (answer.status !== "ok" || !Array.isArray(answer.body)) return undefined;
+    checks.push(...records(answer.body).flatMap((job) => restJobCheck(job, webUrl) ?? []));
+    if (!answer.nextPage) return checks;
+  }
+  return undefined;
+}
+
+/**
  * The checks and review decision. A pipeline that ran in the fork a merge
  * request comes from is reported as one "Pipeline" check from the merge
  * request's own `head_pipeline`, so no call names the fork; its jobs are not
- * read. A GraphQL answer GitLab rejects leaves both unread.
+ * read. A GraphQL answer GitLab rejects leaves both unread. A pipeline with
+ * more jobs than one GraphQL page is read again through REST.
  */
 async function checksAndReview(
   request: ForgeReadRequest,
@@ -520,7 +597,15 @@ async function checksAndReview(
     ];
   } else if (node !== undefined) {
     const jobs = isRecord(node.headPipeline) ? node.headPipeline.jobs : undefined;
-    checks = nodesOf(jobs).flatMap((job) => jobCheck(job, webUrl) ?? []);
+    const pageInfo = isRecord(jobs) && isRecord(jobs.pageInfo) ? jobs.pageInfo : undefined;
+    if (pageInfo?.hasNextPage === true) {
+      checks =
+        pipeline !== undefined && typeof pipeline.id === "number"
+          ? await readPipelineJobs(request, pipeline.id, webUrl, port, signal)
+          : undefined;
+    } else {
+      checks = nodesOf(jobs).flatMap((job) => jobCheck(job, webUrl) ?? []);
+    }
   }
   return {
     ...(checks === undefined ? {} : { checks }),
