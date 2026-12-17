@@ -521,9 +521,13 @@ describe("GitLab merge request actions", () => {
     expect(JSON.stringify(records)).not.toContain("Add a test");
   });
 
-  it("keeps edits, reviewer changes and quick actions out of a paired phone's GitLab writes", async () => {
+  it("keeps line reviews, edits, reviewer changes and quick actions out of a paired phone's GitLab writes", async () => {
     const { actions, router } = fixture();
+    const comments = [{ path: "src/a.ts", side: "RIGHT", line: 3, body: "Why?" }];
     for (const fields of [
+      { kind: "review-comment", headSha, comments },
+      { kind: "approve", headSha, comments },
+      { kind: "request-changes", headSha, comments },
       { kind: "edit", body: "Change", expectedBodySha256: "2".repeat(64) },
       { kind: "request-reviewers", add: ["alice"], remove: [] },
       { kind: "comment", body: "Thanks\n/merge" },

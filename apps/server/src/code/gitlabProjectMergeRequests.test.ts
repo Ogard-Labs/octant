@@ -144,7 +144,7 @@ const resolvedAt = (host: string, path: string): GitlabRemoteRepository => ({
 function fixture(
   options: {
     readonly projects?: ReadonlyArray<CodeProjectPullRequestAuthorizedProject>;
-    readonly unavailable?: boolean;
+    readonly availability?: "unavailable" | "unverified";
     readonly remotes?: Readonly<Record<string, ReadonlyArray<FixtureRemote>>>;
     readonly remoteRepository?: GitlabMergeRequestReads["remoteRepository"];
     readonly gitlabList?: GitlabMergeRequestReads["listActive"];
@@ -252,8 +252,8 @@ function fixture(
   const service = new CodeProjectPullRequestService({
     projects: {
       bootstrap: async () => ({
-        ...(options.unavailable
-          ? { availability: [{ projectId: gitlabProject, status: "unavailable" as const }] }
+        ...(options.availability
+          ? { availability: [{ projectId: gitlabProject, status: options.availability }] }
           : {}),
         active: options.projects ?? [
           codeProject(githubProject, "Octant", "/repos/octant"),
@@ -765,12 +765,15 @@ describe("GitLab merge requests on the Pull requests views", () => {
     expect(await resolve()).toBeUndefined();
   });
 
-  it("refuses a checkout that requires relinking before a fresh repository read", async () => {
-    const { service } = fixture({ unavailable: true });
-    expect(
-      await service.gitlabRepository(windowId, gitlabProject, "fresh", signal),
-    ).toBeUndefined();
-  });
+  it.each(["unavailable", "unverified"] as const)(
+    "refuses a fresh repository read for a checkout marked %s",
+    async (availability) => {
+      const { service } = fixture({ availability });
+      expect(
+        await service.gitlabRepository(windowId, gitlabProject, "fresh", signal),
+      ).toBeUndefined();
+    },
+  );
 
   it("a navigation snapshot does not wait on glab", async () => {
     const { service, remoteRepository } = fixture({

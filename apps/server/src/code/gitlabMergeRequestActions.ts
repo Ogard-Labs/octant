@@ -394,6 +394,22 @@ function isHostPerson(
   );
 }
 
+function pairedActionAllowed(command: CodeProjectPullRequestActionCommand): boolean {
+  switch (command.kind) {
+    case "approve":
+    case "request-changes":
+      // Only the desktop reviews inline drafts before GitLab publishes them.
+      return !command.comments?.length;
+    case "comment":
+    case "reply":
+    case "close":
+    case "reopen":
+      return true;
+    default:
+      return false;
+  }
+}
+
 function personMergeJournal(
   projectId: ProjectId,
   caller: CodeProjectPullRequestCaller,
@@ -619,10 +635,7 @@ export class GitlabMergeRequestActions {
   ): Promise<CodeProjectPullRequestActionOutcome> {
     const authorized =
       isHostPerson(caller, actor) &&
-      (actor?.kind !== "remote-device" ||
-        ["comment", "reply", "approve", "request-changes", "close", "reopen"].includes(
-          command.kind,
-        ));
+      (actor?.kind !== "remote-device" || pairedActionAllowed(command));
     const repository = await this.#repository(
       windowId,
       command.projectId,

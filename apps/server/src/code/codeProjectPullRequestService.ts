@@ -33,6 +33,7 @@ import type {
   ConnectedGitHubRepository,
   CodeProjectPullRequestForge,
   CodeProjectPullRequestForgeTarget,
+  ProjectAvailability,
   ProjectId,
   UtcTimestamp,
   WindowId,
@@ -133,14 +134,9 @@ export interface CodeProjectPullRequestAuthorizedProject {
 }
 
 export interface CodeProjectPullRequestProjectSource {
-  bootstrap(
-    windowId: WindowId,
-  ): Promise<{
+  bootstrap(windowId: WindowId): Promise<{
     readonly active: ReadonlyArray<CodeProjectPullRequestAuthorizedProject>;
-    readonly availability?: ReadonlyArray<{
-      readonly projectId: ProjectId;
-      readonly status: "available" | "unavailable";
-    }>;
+    readonly availability?: ReadonlyArray<Pick<ProjectAvailability, "projectId" | "status">>;
   }>;
 }
 
@@ -1255,7 +1251,7 @@ export class CodeProjectPullRequestService {
     if (
       signal?.aborted ||
       availability?.some(
-        (entry) => entry.projectId === projectId && entry.status === "unavailable",
+        (entry) => entry.projectId === projectId && entry.status !== "available",
       ) ||
       !project ||
       project.type !== "code" ||
