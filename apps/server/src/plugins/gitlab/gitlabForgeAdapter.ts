@@ -20,6 +20,12 @@ import {
   type ForgeChangeRequestResult,
   type ForgeCheck,
   type ForgeCheckState,
+  type ForgeCiLogsRequest,
+  type ForgeCiLogsResult,
+  type ForgeCiRerunPlan,
+  type ForgeCiRerunRequest,
+  type ForgeCiRerunResult,
+  type ForgeCiRerunStart,
   type ForgeCommentRequest,
   type ForgeCreateRequest,
   type ForgeHostPort,
@@ -555,7 +561,7 @@ function restJobCheck(
       webPath = undefined;
     }
   }
-  return jobCheck(
+  const check = jobCheck(
     {
       name: job.name,
       status: job.status,
@@ -564,6 +570,9 @@ function restJobCheck(
     },
     webUrl,
   );
+  return check && positiveId(job.id) && isRecord(job.pipeline) && positiveId(job.pipeline.id)
+    ? { ...check, jobId: String(job.id), runId: String(job.pipeline.id) }
+    : check;
 }
 
 /**
@@ -2058,15 +2067,332 @@ async function observeMergeRequest(
   };
 }
 
+const CI_TRACE_BYTES = 32 * 1024;
+const CI_TRACES = 5;
+
+interface CiJob {
+  readonly id: number;
+  readonly name: string;
+  readonly status: string;
+}
+
+interface CiHead {
+  readonly sha: string;
+  readonly pipeline: number;
+  readonly project: number;
+}
+
+function positiveId(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value > 0;
+}
+
+function ciJob(value: unknown, head: CiHead): CiJob | undefined {
+  if (!isRecord(value)) return undefined;
+  const { id, name, status, pipeline, commit } = value;
+  if (
+    !positiveId(id) ||
+    typeof name !== "string" ||
+    !name.trim() ||
+    typeof status !== "string" ||
+    !isRecord(pipeline) ||
+    pipeline.id !== head.pipeline ||
+    pipeline.sha !== head.sha ||
+    pipeline.project_id !== head.project ||
+    (commit !== undefined && (!isRecord(commit) || commit.id !== head.sha))
+  )
+    return undefined;
+  return { id, name, status };
+}
+
+/** CI needs job ids, including the superseded ones GitLab omits from the ordinary listing. */
+async function ciJobs(
+  request: ForgeChangeRequestRequest,
+  head: CiHead,
+  history: boolean,
+  port: ForgeHostPort,
+  signal: AbortSignal,
+): Promise<Read<ReadonlyMap<number, CiJob>>> {
+  const rows = new Map<number, CiJob>();
+  const path = `${projectPath(request)}/pipelines/${head.pipeline}/jobs`;
+  for (let page = 1; page <= MAX_JOB_PAGES; page += 1) {
+    const result = await read(
+      port,
+      `${path}?per_page=${MAX_PAGE}&page=${page}${history ? "&include_retried=true" : ""}`,
+      signal,
+    );
+    if (result.status !== "ok") return result;
+    if (!Array.isArray(result.body) || result.body.length > MAX_PAGE)
+      return { status: "unavailable", reason: "malformed" };
+    for (const item of result.body) {
+      const job = ciJob(item, head);
+      if (!job || rows.has(job.id)) return { status: "unavailable", reason: "malformed" };
+      rows.set(job.id, job);
+    }
+    if (!result.nextPage && result.body.length < MAX_PAGE) return { status: "read", value: rows };
+  }
+  return { status: "unavailable", reason: "failed" };
+}
+
+async function ciHead(
+  request: ForgeChangeRequestRequest,
+  port: ForgeHostPort,
+  signal: AbortSignal,
+): Promise<
+  | { readonly status: "head"; readonly head: CiHead }
+  | { readonly status: "none" | "not-open" | "not-head"; readonly sha: string }
+  | ForgeUnavailable
+> {
+  const answer = await read(port, mergeRequestBase(request), signal);
+  if (answer.status !== "ok") return answer;
+  const row = answer.body;
+  if (
+    !isRecord(row) ||
+    row.iid !== request.changeRequest.number ||
+    !positiveId(row.id) ||
+    typeof row.sha !== "string" ||
+    !row.sha
+  )
+    return { status: "unavailable", reason: "malformed" };
+  const sha = row.sha;
+  if (row.state !== "opened") return { status: "not-open", sha };
+  if (
+    request.changeRequest.forgeId !== undefined &&
+    String(row.id) !== String(request.changeRequest.forgeId)
+  )
+    return { status: "not-head", sha };
+  const current = headPipelineOf(row);
+  if (current.status === "none") return { status: "none", sha };
+  if (
+    current.status !== "head" ||
+    !positiveId(current.pipeline.id) ||
+    !positiveId(row.target_project_id) ||
+    current.pipeline.project_id !== row.target_project_id ||
+    row.source_project_id !== row.target_project_id ||
+    typeof current.pipeline.ref !== "string" ||
+    /^refs\/merge-requests\/\d+\/train/u.test(current.pipeline.ref)
+  )
+    return { status: "not-head", sha };
+  return {
+    status: "head",
+    head: { sha, pipeline: current.pipeline.id, project: row.target_project_id },
+  };
+}
+
+type CiLog = Extract<ForgeCiLogsResult, { status: "read" }>["logs"][number];
+
+async function traceTail(
+  request: ForgeCiLogsRequest,
+  head: CiHead,
+  job: CiJob,
+  budget: number,
+  port: ForgeHostPort,
+  signal: AbortSignal,
+): Promise<CiLog> {
+  const check = job.name;
+  const missing = { check, status: "no-log" } as const;
+  const path = `${projectPath(request)}/jobs/${job.id}`;
+  const detail = await read(port, path, signal);
+  if (detail.status !== "ok" || !isRecord(detail.body)) return missing;
+  const actual = ciJob(detail.body, head);
+  if (actual?.id !== job.id || actual.name !== check || actual.status !== "failed") return missing;
+  const size = records(detail.body.artifacts).find((row) => row.file_type === "trace")?.size;
+  if (!positiveId(size)) return missing;
+  const limit = Math.min(request.maxBytes, CI_TRACE_BYTES);
+  const offset = Math.max(0, size - limit);
+  const url = `https://${port.host}/api/v4/${path}/trace?byte_offset=${offset}&byte_limit=${limit}`;
+  try {
+    const requestHeaders = headers(port);
+    requestHeaders.set("accept", "text/plain");
+    const response = await port.fetch(new Request(url, { headers: requestHeaders, signal }));
+    if (response.status !== 200) return missing;
+    const text = (await response.text())
+      .replace(/section_(?:start|end):\d+:[^\r\n]*\r/gu, "")
+      .replace(/\r\n?/gu, "\n")
+      .replace(/\n$/u, "");
+    if (!text) return missing;
+    const lines = text.split("\n");
+    if (offset > 0 && lines.length > 1) lines.shift();
+    const tail = lines.slice(-request.tailLines).join("\n");
+    const bytes = new TextEncoder().encode(tail);
+    let start = Math.max(0, bytes.length - budget);
+    while (start < bytes.length && ((bytes[start] ?? 0) & 0xc0) === 0x80) start++;
+    return {
+      check,
+      status: "log",
+      log: new TextDecoder().decode(bytes.subarray(start)),
+      truncated: offset > 0 || start > 0 || lines.length > request.tailLines,
+    };
+  } catch {
+    return missing;
+  }
+}
+
+async function readCiLogs(
+  request: ForgeCiLogsRequest,
+  port: ForgeHostPort,
+  signal: AbortSignal,
+): Promise<ForgeCiLogsResult> {
+  const current = await ciHead(request, port, signal);
+  if (current.status === "unavailable") return current;
+  if (current.status === "not-open") return { status: "refused", reason: "not-open" };
+  if (current.status !== "head")
+    return request.check !== undefined
+      ? { status: "refused", reason: "no-such-check" }
+      : { status: "read", headSha: current.sha, logs: [] };
+  const jobs = await ciJobs(request, current.head, false, port, signal);
+  if (jobs.status !== "read") return jobs;
+  const selected = [...jobs.value.values()].filter((job) =>
+    request.check === undefined ? job.status === "failed" : job.name === request.check,
+  );
+  if (request.check !== undefined && !selected.length)
+    return { status: "refused", reason: "no-such-check" };
+  const logs: CiLog[] = [];
+  const count = Math.min(CI_TRACES, selected.filter((job) => job.status === "failed").length);
+  const budget = Math.floor(Math.min(request.maxBytes, CI_TRACE_BYTES) / Math.max(1, count));
+  let fetched = 0;
+  for (const job of selected) {
+    if (job.status !== "failed" || fetched >= count || budget < 1) {
+      logs.push({ check: job.name, status: "no-log" });
+      continue;
+    }
+    fetched++;
+    logs.push(await traceTail(request, current.head, job, budget, port, signal));
+  }
+  return { status: "read", headSha: current.head.sha, logs };
+}
+
+async function planCiRerun(
+  request: ForgeCiRerunRequest,
+  port: ForgeHostPort,
+  signal: AbortSignal,
+): Promise<ForgeCiRerunPlan> {
+  const current = await ciHead(request, port, signal);
+  if (current.status === "unavailable") return current;
+  if (current.status !== "head")
+    return {
+      status: "refused",
+      reason: current.status === "none" ? "no-such-check" : current.status,
+    };
+  const { head } = current;
+  if (request.headSha !== undefined && head.sha !== request.headSha)
+    return { status: "refused", reason: "not-head" };
+  return failedJobs(request, head, port, signal);
+}
+
+async function failedJobs(
+  request: ForgeCiRerunRequest | ForgeCiRerunStart,
+  head: CiHead,
+  port: ForgeHostPort,
+  signal: AbortSignal,
+): Promise<ForgeCiRerunPlan> {
+  const check = "plan" in request ? undefined : request.check;
+  const answer = await read(port, `${projectPath(request)}/pipelines/${head.pipeline}`, signal);
+  if (answer.status !== "ok") return answer;
+  const pipeline = answer.body;
+  if (
+    !isRecord(pipeline) ||
+    pipeline.id !== head.pipeline ||
+    pipeline.project_id !== head.project ||
+    pipeline.sha !== head.sha ||
+    typeof pipeline.ref !== "string" ||
+    /^refs\/merge-requests\/\d+\/train/u.test(pipeline.ref)
+  )
+    return { status: "refused", reason: "not-head" };
+  if (!["failed", "success", "canceled", "skipped"].includes(String(pipeline.status)))
+    return { status: "refused", reason: "not-finished" };
+  const jobs = await ciJobs(request, head, false, port, signal);
+  if (jobs.status !== "read") return jobs;
+  const selected = [...jobs.value.values()].filter(
+    (job) => check === undefined || check === job.name,
+  );
+  if (check !== undefined && selected.some((job) => checkState(job.status) === "pending"))
+    return { status: "refused", reason: "not-finished" };
+  const failed = selected.filter((job) => job.status === "failed");
+  if (!failed.length) return { status: "refused", reason: "no-such-check" };
+  const history = await ciJobs(request, head, true, port, signal);
+  if (history.status !== "read") return history;
+  for (const job of jobs.value.values()) {
+    const same = history.value.get(job.id);
+    if (same?.name !== job.name || same.status !== job.status)
+      return { status: "unavailable", reason: "malformed" };
+  }
+  const retries = history.value.size - jobs.value.size;
+  if ("maxReruns" in request && retries + failed.length > request.maxReruns)
+    return { status: "refused", reason: "cap-reached" };
+  return {
+    status: "planned",
+    headSha: head.sha,
+    runs: failed.map((job) => ({
+      id: `${head.pipeline}:${job.id}:${retries + 1}`,
+      checks: [job.name],
+    })),
+  };
+}
+
+async function rerunCi(
+  request: ForgeCiRerunStart,
+  port: ForgeHostPort,
+  signal: AbortSignal,
+): Promise<ForgeCiRerunResult> {
+  const { plan } = request;
+  const current = await ciHead(request, port, signal);
+  if (current.status === "unavailable") return current;
+  if (current.status !== "head" || current.head.sha !== plan.headSha)
+    return {
+      status: "stale",
+      currentHeadSha: current.status === "head" ? current.head.sha : current.sha,
+    };
+  const fresh = await failedJobs(request, current.head, port, signal);
+  if (fresh.status === "unavailable") return fresh;
+  if (
+    fresh.status !== "planned" ||
+    !plan.runs.length ||
+    plan.runs.some(
+      (run) =>
+        run.checks.length !== 1 ||
+        !fresh.runs.some((job) => job.id === run.id && job.checks[0] === run.checks[0]),
+    )
+  )
+    return { status: "stale", currentHeadSha: current.head.sha };
+  const checks: string[] = [];
+  for (const run of plan.runs) {
+    // Retry has no expected-SHA parameter. Recheck the head after paging
+    // and between jobs, since the forge may already have replaced it.
+    const latest = await ciHead(request, port, signal);
+    if (latest.status === "unavailable") return latest;
+    if (
+      latest.status !== "head" ||
+      latest.head.sha !== plan.headSha ||
+      latest.head.pipeline !== current.head.pipeline
+    )
+      return {
+        status: "stale",
+        currentHeadSha: latest.status === "head" ? latest.head.sha : latest.sha,
+      };
+    const id = run.id.split(":")[1];
+    const answer = await write(
+      port,
+      "POST",
+      `${projectPath(request)}/jobs/${id}/retry`,
+      undefined,
+      signal,
+      { unauthorizedRefuses: true },
+    );
+    if (answer.status !== "written")
+      return {
+        status: "unavailable",
+        reason: answer.status === "refused" ? "forbidden" : "failed",
+      };
+    checks.push(...run.checks);
+  }
+  return { status: "rerun", checks };
+}
+
 export function gitlabForgeAdapter(): ForgeAdapter {
   return {
     kind: FORGE_ADAPTER_CONTRIBUTION_KIND,
     forge: decodeForgeKind("gitlab"),
     displayName: "GitLab",
-    // CI logs and reruns are not built for GitLab yet; the host refuses what
-    // an adapter does not declare before any call. `watch` is declared for
-    // `observe`, which reads GitLab's auto-merge; `change-request.retarget`
-    // serves stack merges.
     capabilities: [
       "change-request.create",
       "change-request.edit",
@@ -2082,6 +2408,8 @@ export function gitlabForgeAdapter(): ForgeAdapter {
       "merge.auto",
       "merge.queue",
       "watch",
+      "ci.logs",
+      "ci.rerun",
       "viewer-permissions",
     ],
     hosts: {
@@ -2151,6 +2479,9 @@ export function gitlabForgeAdapter(): ForgeAdapter {
     requestReviewers: setReviewers,
     merge: mergeMergeRequest,
     setAutoMerge: setMergeRequestAutoMerge,
+    readCiLogs,
+    planCiRerun,
+    rerunCi,
     observe: observeMergeRequest,
     viewerPermissions: readViewerPermissions,
   };

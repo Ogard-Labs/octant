@@ -29,6 +29,7 @@ import {
   type PullRequestCheckItem,
 } from "@octant/contracts";
 import {
+  decodeChangeRequestIdentity,
   decodeForgeHost,
   decodeForgeKind,
   decodeForgeRepositoryPath,
@@ -59,6 +60,9 @@ import type { CodeOperationPullRequestPort } from "../code/codeOperationService"
 import type {
   ForgeActivePullRequestListResult,
   ForgeActivePullRequestRow,
+  ForgeCiLogsResult,
+  ForgeCiRerunPlan,
+  ForgeCiRerunResult,
   ForgePullRequestActionContextResult,
   ForgePullRequestActionPort,
   ForgePullRequestActionResult,
@@ -71,6 +75,14 @@ import type {
   ForgePullRequestSwitchPort,
   ForgePullRequestViewedPort,
 } from "../code/forgePullRequestPorts";
+import { MAX_PULL_REQUEST_CI_RERUNS } from "../code/pullRequestCiPort";
+import {
+  GitlabCiGate,
+  MAX_TRACE_BYTES,
+  type CiLogsInput,
+  type CiPlanInput,
+  type CiPlan,
+} from "./gitlabCiGate";
 import {
   createForgeHostPort,
   type ForgeRequestCredential,
@@ -227,6 +239,21 @@ export type ForgeViewerPermissionsAnswer =
  * call's write reach to its one action. A GitHub host answers unavailable.
  */
 export interface ForgeRouterWrites {
+  readCiLogs?(
+    target: ForgeWriteTarget,
+    input: CiLogsInput,
+    signal: AbortSignal,
+  ): Promise<ForgeCiLogsResult>;
+  planCiRerun?(
+    target: ForgeWriteTarget,
+    input: CiPlanInput,
+    signal: AbortSignal,
+  ): Promise<ForgeCiRerunPlan>;
+  rerunCi?(
+    target: ForgeWriteTarget,
+    plan: CiPlan,
+    signal: AbortSignal,
+  ): Promise<ForgeCiRerunResult>;
   summary(target: ForgeWriteTarget, signal: AbortSignal): Promise<ForgePullRequestSummaryResult>;
   readContext(
     target: ForgeWriteTarget,
@@ -518,6 +545,7 @@ export function createForgeRouter(options: {
       sentWrites: (endpoint: string) => number,
     ) => Promise<R>,
     write?: ForgeWriteReach,
+    ci?: GitlabCiGate,
   ): Promise<R | ForgeUnavailable> {
     const deadline = new AbortController();
     const callSignal = AbortSignal.any([signal, deadline.signal]);
@@ -543,6 +571,7 @@ export function createForgeRouter(options: {
         signal: callSignal,
         readScope: { repositoryPath: path },
         ...(write === undefined ? {} : { write }),
+        ...(ci === undefined ? {} : { ci }),
         ...(signIn === undefined ? {} : { credential: signIn.credential }),
       });
       settle = created.settle;
@@ -843,6 +872,14 @@ export function createForgeRouter(options: {
     ) => Promise<R>,
     signal: AbortSignal,
   ): Promise<R> {
+    // A self-managed host with no cached claim probes the login to resolve
+    // it. Do not even probe if the offered adapter cannot serve this call.
+    const ci = capabilities.find((value) => value === "ci.logs" || value === "ci.rerun");
+    if (
+      ci !== undefined &&
+      !offered().some(({ adapter }) => declaredForgeCapabilities(adapter).has(ci))
+    )
+      return refusal;
     const route = await resolve(host, { path, signal });
     if (route === undefined || route.kind !== "plugin") return refusal;
     if (
@@ -953,7 +990,153 @@ export function createForgeRouter(options: {
       signal,
     );
 
+  // GitLab pipeline ids are instance-wide. Two simultaneous approvals must
+  // not both spend the allowance from the same read, even through aliases.
+  const retrying = new Set<string>();
   const forgeWrites: ForgeRouterWrites = {
+    readCiLogs: (target, input, signal) =>
+      pluginCall<ForgeCiLogsResult>(
+        target.host,
+        target.path,
+        ["ci.logs"],
+        UNAVAILABLE,
+        async (route, repository) => {
+          const read = route.entry.adapter.readCiLogs;
+          if (
+            read === undefined ||
+            !Number.isSafeInteger(input.maxBytes) ||
+            input.maxBytes < 1 ||
+            !Number.isSafeInteger(input.tailLines) ||
+            input.tailLines < 1
+          )
+            return UNAVAILABLE;
+          const limits = {
+            tailLines: Math.min(input.tailLines, 2000),
+            maxBytes: Math.min(input.maxBytes, MAX_TRACE_BYTES),
+          };
+          const ci = new GitlabCiGate(
+            target.number,
+            input.expectedPullRequestNodeId,
+            limits.maxBytes,
+          );
+          const result = await callAdapter(
+            route,
+            repository.path,
+            signal,
+            async (port, callSignal) =>
+              ci.logs(
+                await read(
+                  {
+                    ...changeRequestOf(repository, target),
+                    ...limits,
+                    ...(input.check === undefined ? {} : { check: input.check }),
+                  },
+                  port,
+                  callSignal,
+                ),
+                { ...input, ...limits },
+              ),
+            undefined,
+            ci,
+          );
+          return result.status === "unavailable" ? UNAVAILABLE : result;
+        },
+        signal,
+      ),
+    planCiRerun: (target, input, signal) =>
+      pluginCall<ForgeCiRerunPlan>(
+        target.host,
+        target.path,
+        ["ci.rerun"],
+        UNAVAILABLE,
+        async (route, repository) => {
+          const plan = route.entry.adapter.planCiRerun;
+          if (plan === undefined || !Number.isSafeInteger(input.maxReruns) || input.maxReruns < 1)
+            return UNAVAILABLE;
+          const ci = new GitlabCiGate(target.number, input.expectedPullRequestNodeId);
+          const maxReruns = Math.min(input.maxReruns, MAX_PULL_REQUEST_CI_RERUNS);
+          const result = await callAdapter(
+            route,
+            repository.path,
+            signal,
+            async (port, callSignal) =>
+              ci.plan(
+                await plan(
+                  {
+                    ...changeRequestOf(repository, target),
+                    maxReruns,
+                    ...(input.check === undefined ? {} : { check: input.check }),
+                    ...(input.headSha === undefined ? {} : { headSha: input.headSha }),
+                  },
+                  port,
+                  callSignal,
+                ),
+                { ...input, maxReruns },
+              ),
+            undefined,
+            ci,
+          );
+          return result.status === "unavailable" ? UNAVAILABLE : result;
+        },
+        signal,
+      ),
+    rerunCi: (target, plan, signal) =>
+      pluginCall<ForgeCiRerunResult>(
+        target.host,
+        target.path,
+        ["ci.rerun"],
+        UNAVAILABLE,
+        async (route, repository) => {
+          const rerun = route.entry.adapter.rerunCi;
+          if (rerun === undefined) return UNAVAILABLE;
+          const first = plan.runs[0];
+          if (
+            !plan.pullRequestNodeId ||
+            !first ||
+            !first.runId ||
+            !Number.isSafeInteger(plan.maxReruns) ||
+            plan.runs.length > Math.min(plan.maxReruns, MAX_PULL_REQUEST_CI_RERUNS)
+          )
+            return { status: "refused", reason: "run-changed" };
+          const key = JSON.stringify([route.host, first.runId]);
+          if (retrying.has(key)) return { status: "refused", reason: "still-running" };
+          retrying.add(key);
+          try {
+            const ci = new GitlabCiGate(target.number, plan.pullRequestNodeId);
+            const result = await callAdapter(
+              route,
+              repository.path,
+              signal,
+              (port, callSignal) =>
+                rerun(
+                  {
+                    repository,
+                    changeRequest: decodeChangeRequestIdentity({
+                      number: target.number,
+                      forgeId: plan.pullRequestNodeId,
+                    }),
+                    plan: {
+                      status: "planned",
+                      headSha: plan.headSha,
+                      runs: plan.runs.map((run) => ({
+                        id: `${run.runId}:${run.jobId}:${run.attempt}`,
+                        checks: [...run.checks],
+                      })),
+                    },
+                  },
+                  port,
+                  callSignal,
+                ),
+              { action: "ci-rerun", number: target.number, plan },
+              ci,
+            );
+            return ci.outcome(plan, result.status === "stale");
+          } finally {
+            retrying.delete(key);
+          }
+        },
+        signal,
+      ),
     summary: (target, signal) =>
       pluginCall(
         target.host,

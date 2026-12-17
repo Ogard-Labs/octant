@@ -193,6 +193,16 @@ function admitGitlabWrite(attempt: ForgeWriteAttempt): WriteAnswer {
   }
   const mergeRequest = `/merge_requests/${reach.number}`;
   switch (reach.action) {
+    case "ci-rerun": {
+      const jobId = /^\/jobs\/([1-9]\d*)\/retry$/u.exec(rest)?.[1];
+      return method === "POST" &&
+        jobId !== undefined &&
+        body === undefined &&
+        reach.plan.runs.some((run) => run.jobId === jobId) &&
+        attempt.ci?.permits(reach.number, reach.plan)
+        ? admitted(jobId, { renewsSignIn: false })
+        : refusedWrite();
+    }
     case "edit":
       return method === "PUT" &&
         rest === mergeRequest &&

@@ -403,6 +403,8 @@ function pagedPipeline(
   failingJob = 120,
 ) {
   const job = (index: number) => ({
+    id: index,
+    pipeline: { id: 501 },
     name: `job-${index}`,
     status: index === failingJob ? "failed" : "success",
     allow_failure: false,
@@ -783,6 +785,8 @@ describe("GitLab adapter, one merge request", () => {
     expect(result.checks?.filter((check) => check.state === "failed")).toEqual([
       {
         name: "job-120",
+        jobId: "120",
+        runId: "501",
         kind: "job",
         state: "failed",
         required: true,
@@ -791,6 +795,8 @@ describe("GitLab adapter, one merge request", () => {
     ]);
     expect(result.checks?.find((check) => check.name === "job-3")).toEqual({
       name: "job-3",
+      jobId: "3",
+      runId: "501",
       kind: "job",
       state: "passed",
       required: true,
@@ -1568,6 +1574,8 @@ describe("GitLab adapter, merge request writes", () => {
         "merge",
         "merge.auto",
         "merge.queue",
+        "ci.logs",
+        "ci.rerun",
         "watch",
         "viewer-permissions",
       ].sort(),
