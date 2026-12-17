@@ -22,6 +22,8 @@ on:
       - packages/contracts/src/theme.ts
       - DESIGN.md
       - .github/workflows/visual-check.yml
+      - .github/workflows/ci-scope.yml
+      - scripts/ci-scope.ts
   workflow_dispatch:
 permissions:
   contents: read
@@ -31,36 +33,7 @@ concurrency:
 jobs:
   scope:
     if: github.event.pull_request.draft != true
-    runs-on: ubuntu-24.04
-    timeout-minutes: 3
-    permissions:
-      pull-requests: read
-    outputs:
-      draw: ${{ steps.scope.outputs.draw }}
-    steps:
-      - name: Decide whether the screens can have changed
-        id: scope
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PULL: ${{ github.event.pull_request.number }}
-        run: |
-          case "${{ github.event_name }}" in
-            # The pull request's own run already compared this change, and a
-            # design change still waiting for its pictures must not stop the queue.
-            merge_group) draw=false ;;
-            pull_request)
-              # Read the list on its own line, so a failed request fails the
-              # step instead of reading as "no screen files changed".
-              files="$(gh api --paginate "repos/${{ github.repository }}/pulls/${PULL}/files" --jq '.[].filename')"
-              if grep -qE '^(apps/web/|packages/theme/|packages/contracts/src/theme\.ts$|DESIGN\.md$|\.github/workflows/visual-check\.yml$)' <<< "$files"; then
-                draw=true
-              else
-                draw=false
-              fi ;;
-            *) draw=true ;;
-          esac
-          echo "draw=${draw}" >> "$GITHUB_OUTPUT"
-          echo "Draw the key screens: ${draw}"
+    uses: ./.github/workflows/ci-scope.yml
   visual:
     # The pictures are drawn in six parts at once; the "Visual check" job
     # below reports them as the one required check. Each part has to finish
@@ -174,14 +147,11 @@ jobs:
       - name: Report every part
         env:
           SCOPE: ${{ needs.scope.result }}
+          DRAW: ${{ needs.scope.outputs.draw }}
           VISUAL: ${{ needs.visual.result }}
         run: |
-          echo "scope: ${SCOPE}, drawing: ${VISUAL}"
-          case "${VISUAL}" in
-            success|skipped) ;;
-            *) echo "::error::The visual check failed. See the Visual check (1/6) to (6/6) jobs."; exit 1 ;;
-          esac
-          case "${SCOPE}" in
-            success|skipped) ;;
-            *) echo "::error::The visual check could not decide its scope."; exit 1 ;;
+          echo "scope: ${SCOPE}, draw: ${DRAW}, drawing: ${VISUAL}"
+          case "${SCOPE}:${DRAW}:${VISUAL}" in
+            success:true:success|success:false:skipped) ;;
+            *) echo "::error::The visual check did not complete its planned work."; exit 1 ;;
           esac

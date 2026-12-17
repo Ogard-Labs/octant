@@ -1,0 +1,57 @@
+name: CI scope
+
+on:
+  workflow_call:
+    outputs:
+      jobs:
+        value: ${{ jobs.scope.outputs.jobs }}
+      filters:
+        value: ${{ jobs.scope.outputs.filters }}
+      macos:
+        value: ${{ jobs.scope.outputs.macos }}
+      node_suites:
+        value: ${{ jobs.scope.outputs.node_suites }}
+      draw:
+        value: ${{ jobs.scope.outputs.draw }}
+      windows:
+        value: ${{ jobs.scope.outputs.windows }}
+
+permissions:
+  contents: read
+
+jobs:
+  scope:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      jobs: ${{ steps.scope.outputs.jobs }}
+      filters: ${{ steps.scope.outputs.filters }}
+      macos: ${{ steps.scope.outputs.macos }}
+      node_suites: ${{ steps.scope.outputs.node_suites }}
+      draw: ${{ steps.scope.outputs.draw }}
+      windows: ${{ steps.scope.outputs.windows }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+          # The diff reads complete Git trees. Only the selector and manifests
+          # need file contents in the three workflows that use this job.
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /.node-version
+            /package.json
+            /scripts/ci-scope.ts
+            /scripts/package.json
+            /apps/*/package.json
+            /packages/*/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - name: Inspect changed paths
+        id: scope
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          DESIGN_CHANGE: ${{ contains(github.event.pull_request.labels.*.name, 'design change') }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: node scripts/ci-scope.ts

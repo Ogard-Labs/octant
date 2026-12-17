@@ -1,5 +1,66 @@
 import { describe, expect, it } from "vitest";
-import { selectCiTests } from "./ci-scope";
+import { selectCiScope, selectCiTests } from "./ci-scope";
+
+describe("pull request checks", () => {
+  it.each([
+    [["apps/web/src/App.test.tsx"], ["web"]],
+    [["apps/server/src/server.test.ts"], ["server"]],
+    [["apps/mobile/src/App.tsx"], []],
+    [
+      ["apps/server/src/api.ts", "apps/web/src/App.tsx"],
+      ["web", "server"],
+    ],
+    [[], ["web", "server"]],
+  ])("runs each affected Node 26 suite independently for %j", (files, suites) => {
+    const scope = selectCiScope(files);
+    expect(scope.nodeSuites).toEqual(suites);
+    expect(scope.jobs.includes("node-compatibility")).toBe(suites.length > 0);
+  });
+
+  it("still runs the affected unit suites when only their tests change", () => {
+    const plan = selectCiScope([
+      "apps/web/src/App.test.tsx",
+      "apps/server/src/server.test.ts",
+      "apps/desktop/src/main.test.ts",
+      "packages/theme/src/color.test.ts",
+    ]);
+    expect(plan).toMatchObject({ draw: false, windows: false });
+    expect(plan.jobs).toEqual(expect.arrayContaining(["web", "server", "desktop", "packages"]));
+  });
+
+  it("checks new pictures without repackaging Windows", () => {
+    expect(selectCiScope(["apps/web/visual-baselines/start.png"])).toMatchObject({
+      draw: true,
+      windows: false,
+    });
+  });
+
+  it.each([
+    "apps/web/src/visualCheck/visualCheck.chromium.test.ts",
+    "apps/web/src/visualCheck/fixtures.ts",
+    "apps/web/src/App.test-support.ts",
+    "apps/web/public/example.test.ts",
+    "apps/web/src/App.tsx",
+    "packages/theme/src/color.ts",
+    "packages/contracts/src/theme.ts",
+    "DESIGN.md",
+    "scripts/ci-scope.ts",
+    ".github/workflows/ci-scope.yml",
+    ".github/workflows/visual-check.yml",
+  ])("keeps screen and package checks when a test change also touches %s", (path) => {
+    expect(selectCiScope(["apps/web/src/App.test.tsx", path])).toMatchObject({
+      draw: true,
+      windows: true,
+    });
+  });
+
+  it("keeps Windows native probes and tooling, and defaults to both checks on an uncertain diff", () => {
+    for (const path of ["apps/desktop/native/probe.test.cpp", "scripts/package.test.ts"]) {
+      expect(selectCiScope([path])).toMatchObject({ windows: true, draw: false });
+    }
+    expect(selectCiScope([])).toMatchObject({ windows: true, draw: true });
+  });
+});
 
 describe("test selection for a pull request", () => {
   it("runs the renderer on both Node versions without starting server or package shards", () => {
