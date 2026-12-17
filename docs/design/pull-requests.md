@@ -666,9 +666,13 @@ hold for every action in it:
     - **Approvals.** GitLab answers 401 to a person it will not let approve,
       so an approve or unapprove 401 answers `refused` and never signs the
       host out. Approving checks `user_can_approve` before any draft.
-      The adapter and its router surface can withdraw the caller's approval
-      (`review.unapprove`), but no agent or window route offers it yet:
-      `octant_pull_request` has no unapprove input.
+      An agent withdraws its own approval with `octant_pull_request`
+      `review` verdict `unapprove` (maintainer decision, 2026-12-17), which
+      takes only a number and reaches `review.unapprove` through the GitLab
+      authority under the same rules as every review verdict: Plan refuses
+      it, and it asks only under Strict below Full access. On GitHub, which
+      has no unapprove, the verdict is refused with that reason before any
+      forge call. No window route offers it.
     - **Draft and reviewers.** Draft is GitLab's title prefix: making one
       ready strips every stacked prefix in GitLab's own loop, making one a
       draft adds `Draft: `, and an edit keeps the state the title had.

@@ -6349,6 +6349,8 @@ describe("GitLab merge requests as an agent tool", () => {
         expectedHeadSha: headSha,
         comments: [lineComment],
       })),
+      { operation: "review", number: 12, verdict: "unapprove" },
+      { operation: "review", verdict: "unapprove" },
     ];
     for (const input of writes) {
       expect(await run(input)).toMatchObject({
@@ -6401,6 +6403,40 @@ describe("GitLab merge requests as an agent tool", () => {
       },
     ]);
     expect(githubReview).not.toHaveBeenCalled();
+  });
+
+  it("an agent unapproves a GitLab merge request", async () => {
+    const { run, router, githubReview } = gitlabTools({ posture: "full-access", gh: true });
+    expect(await run({ operation: "review", number: 12, verdict: "unapprove" })).toEqual({
+      isError: false,
+      result: { status: "unapproved", number: 12, forge: "gitlab", reference: "!12" },
+    });
+    expect(router.calls.filter((call) => call.method === "unapprove")).toEqual([
+      {
+        method: "unapprove",
+        request: { host: "gitlab.example", path: "group/sub/app", number: 12 },
+      },
+    ]);
+    expect(githubReview).not.toHaveBeenCalled();
+
+    // Text an unapprove would not send is refused rather than dropped.
+    expect(
+      await run({ operation: "review", number: 12, verdict: "unapprove", body: "Not yet." }),
+    ).toMatchObject({ isError: true, result: { error: "invalid-pull-request-input" } });
+
+    // Like every review verdict, it asks only under Strict below Full access.
+    const relaxed = gitlabTools();
+    expect(await relaxed.run({ operation: "review", verdict: "unapprove" })).toMatchObject({
+      isError: false,
+      result: { status: "unapproved", number: 12 },
+    });
+    expect(relaxed.askExtended).not.toHaveBeenCalled();
+    const strict = gitlabTools({ strict: true, answer: "denied" });
+    expect(
+      await strict.run({ operation: "review", number: 12, verdict: "unapprove" }),
+    ).toMatchObject({ isError: true });
+    expect(strict.askExtended).toHaveBeenCalledOnce();
+    expect(strict.router.calls).toEqual([]);
   });
 
   it("a GitLab merge request on a host with gh is still written through GitLab", async () => {

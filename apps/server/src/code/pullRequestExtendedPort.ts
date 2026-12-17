@@ -7,7 +7,11 @@ export type PullRequestListState = "all" | "open" | "closed" | "merged";
 
 export type PullRequestInvolvement = "all" | "reviewing" | "authored";
 
-export type PullRequestReviewVerdict = "approve" | "request-changes" | "comment";
+/**
+ * `unapprove` withdraws the agent's own approval where a forge keeps
+ * approvals apart from reviews (GitLab); GitHub has none and refuses it.
+ */
+export type PullRequestReviewVerdict = "approve" | "request-changes" | "comment" | "unapprove";
 
 export type PullRequestWatchUntil = "checks" | "merged";
 

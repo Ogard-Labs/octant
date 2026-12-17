@@ -169,6 +169,17 @@ export async function gitlabReview(
   }
   const chosen = await chosenNumber(gitlab, input, "review", signal);
   if ("refused" in chosen) return chosen.refused;
+  const verdict = input.verdict;
+  if (verdict === "unapprove") {
+    const outcome = await gitlab.actions.agentWrite(
+      input.windowId,
+      input.threadId,
+      { kind: "unapprove", number: chosen.number },
+      signal,
+    );
+    if (outcome.status !== "done") return refusal(narrow(outcome), "review", chosen.number);
+    return ok(chosen.number, { status: "unapproved" });
+  }
   const comments = input.comments?.map((entry) => ({
     path: entry.path,
     line: entry.line,
@@ -182,7 +193,7 @@ export async function gitlabReview(
     {
       kind: "review",
       number: chosen.number,
-      event: input.verdict,
+      event: verdict,
       ...(input.expectedHeadSha === undefined ? {} : { expectedHeadSha: input.expectedHeadSha }),
       ...(input.body === undefined ? {} : { body: input.body }),
       ...(comments === undefined || comments.length === 0 ? {} : { comments }),

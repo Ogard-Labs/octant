@@ -609,6 +609,15 @@ export function createPullRequestExtendedPort(
       if (gitlab !== undefined) {
         return gitlabReview(gitlab, input, signal ?? new AbortController().signal);
       }
+      // GitHub keeps an approval as a review, which only a later review
+      // replaces; there is nothing to withdraw, so nothing is sent.
+      const verdict = input.verdict;
+      if (verdict === "unapprove") {
+        return fail(
+          "pull-request-unapprove-unavailable",
+          "GitHub has no unapprove: an approval stays until a later review replaces it. Nothing reached GitHub.",
+        );
+      }
       if (deps.actions === undefined) {
         return fail("pull-request-unavailable", "GitHub actions are unavailable on this host.");
       }
@@ -663,7 +672,7 @@ export function createPullRequestExtendedPort(
           owner: target.owner,
           name: target.name,
           number: target.number,
-          event: input.verdict,
+          event: verdict,
           headSha: summary.headSha,
           ...(input.body === undefined ? {} : { body: input.body }),
           ...(mappedComments === undefined || mappedComments.length === 0

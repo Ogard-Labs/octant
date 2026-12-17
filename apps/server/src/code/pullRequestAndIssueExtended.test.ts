@@ -817,6 +817,50 @@ describe("extended pull-request forge actions", () => {
     expect(review).toHaveBeenCalledTimes(1);
   });
 
+  it("unapprove on a GitHub pull request is refused without a forge call", async () => {
+    const thread = makeThread();
+    const summary = vi.fn();
+    const review = vi.fn();
+    const resolveRepository = vi.fn(async () => ({
+      host: "github.com",
+      owner: "octant",
+      name: "core",
+    }));
+    const service = createPullRequestExtendedPort({
+      readThread: () => thread,
+      resolveRepository,
+      refreshBoard: async () => ({ rows: [] }) as never,
+      refreshDetail: vi.fn(),
+      mergePullRequest: vi.fn(),
+      mergeStack: vi.fn(),
+      setMergeWhenReady: vi.fn(),
+      links: { listForThread: () => [], recordObservation: vi.fn() } as never,
+      unlinkFromThread: vi.fn(),
+      guides: () => undefined,
+      actions: { summary, review } as never,
+    });
+
+    for (const number of [42, undefined]) {
+      expect(
+        await service.review({
+          windowId,
+          threadId: thread.id,
+          ...(number === undefined ? {} : { number }),
+          verdict: "unapprove",
+        }),
+      ).toEqual({
+        isError: true,
+        result: {
+          error: "pull-request-unapprove-unavailable",
+          message: expect.stringContaining("GitHub has no unapprove"),
+        },
+      });
+    }
+    expect(summary).not.toHaveBeenCalled();
+    expect(review).not.toHaveBeenCalled();
+    expect(resolveRepository).not.toHaveBeenCalled();
+  });
+
   it("refuses an approval whose head moved since the agent read it, and posts nothing", async () => {
     const thread = makeThread();
     const review = vi.fn(async () => ({ status: "done" as const }));
