@@ -666,7 +666,9 @@ hold for every action in it:
     - **Approvals.** GitLab answers 401 to a person it will not let approve,
       so an approve or unapprove 401 answers `refused` and never signs the
       host out. Approving checks `user_can_approve` before any draft.
-      Unapprove is agent-only (`review.unapprove`).
+      The adapter and its router surface can withdraw the caller's approval
+      (`review.unapprove`), but no agent or window route offers it yet:
+      `octant_pull_request` has no unapprove input.
     - **Draft and reviewers.** Draft is GitLab's title prefix: making one
       ready strips every stacked prefix in GitLab's own loop, making one a
       draft adds `Draft: `, and an edit keeps the state the title had.
