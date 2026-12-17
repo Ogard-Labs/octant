@@ -512,7 +512,14 @@ function detailQuery(withJobs: boolean): string {
 
 /** A GraphQL job (`webPath`, `allowFailure`) as one check. */
 function jobCheck(job: Readonly<Record<string, unknown>>, webUrl: string): ForgeCheck | undefined {
-  if (typeof job.name !== "string" || job.name.length === 0) return undefined;
+  if (
+    typeof job.name !== "string" ||
+    job.name.trim().length === 0 ||
+    typeof job.status !== "string" ||
+    job.status.length === 0 ||
+    typeof job.allowFailure !== "boolean"
+  )
+    return undefined;
   let url: string | undefined;
   if (typeof job.webPath === "string" && job.webPath.startsWith("/")) {
     try {
@@ -525,7 +532,7 @@ function jobCheck(job: Readonly<Record<string, unknown>>, webUrl: string): Forge
     name: job.name,
     kind: "job",
     state: checkState(job.status),
-    required: job.allowFailure !== true,
+    required: !job.allowFailure,
     ...(url === undefined ? {} : { url }),
   };
 }
@@ -610,7 +617,12 @@ async function readPipelineJobs(
         signal,
       );
       if (answer.status !== "ok" || !Array.isArray(answer.body)) return undefined;
-      listed.push(...records(answer.body));
+      const items = records(answer.body);
+      if (items.length !== answer.body.length) return undefined;
+      if (kind === "trigger_jobs" && items.some((job) => !Number.isSafeInteger(job.id))) {
+        return undefined;
+      }
+      listed.push(...items);
       if (!answer.nextPage) return listed;
     }
     return undefined;
@@ -619,16 +631,11 @@ async function readPipelineJobs(
   if (jobs === undefined) return undefined;
   const triggerJobs = await listing("trigger_jobs");
   if (triggerJobs === undefined) return undefined;
-  const checks = [...jobs, ...latestAttempts(triggerJobs)].flatMap(
-    (job) => restJobCheck(job, webUrl) ?? [],
-  );
-  return checks.length > MAX_CODE_PULL_REQUEST_REVIEW_ITEMS ? undefined : checks;
-}
-
-/** The database id at the end of a GraphQL global id (`gid://gitlab/Ci::Pipeline/501`). */
-function globalIdNumber(value: unknown): number | undefined {
-  const digits = typeof value === "string" ? /\/(\d+)$/.exec(value)?.[1] : undefined;
-  return digits === undefined ? undefined : Number(digits);
+  const checks = [...jobs, ...latestAttempts(triggerJobs)].map((job) => restJobCheck(job, webUrl));
+  return checks.length <= MAX_CODE_PULL_REQUEST_REVIEW_ITEMS &&
+    checks.every((check) => check !== undefined)
+    ? checks
+    : undefined;
 }
 
 /**
@@ -643,9 +650,11 @@ function headPipelineOf(
   mergeRequest: Readonly<Record<string, unknown>>,
 ):
   | { readonly status: "head"; readonly pipeline: Readonly<Record<string, unknown>> }
-  | { readonly status: "older" | "none" } {
-  const pipeline = isRecord(mergeRequest.head_pipeline) ? mergeRequest.head_pipeline : undefined;
-  if (pipeline === undefined) return { status: "none" };
+  | { readonly status: "older" | "none" | "unknown" } {
+  const pipeline = mergeRequest.head_pipeline;
+  // GitLab omits the field when the viewer cannot see pipelines.
+  if (pipeline === null) return { status: "none" };
+  if (!isRecord(pipeline)) return { status: "unknown" };
   return typeof pipeline.sha === "string" && pipeline.sha === mergeRequest.sha
     ? { status: "head", pipeline }
     : { status: "older" };
@@ -672,10 +681,9 @@ const CURRENT_HEAD_PENDING: ForgeCheck = {
  * project was not read, they are unknown. A pipeline that ran in the fork a
  * merge request comes from is reported as one "Pipeline" check from the merge
  * request's own `head_pipeline`, so no call names the fork; its jobs are not
- * read. A GraphQL answer GitLab rejects leaves both unread. A pipeline with
- * more jobs than one GraphQL page is read again through REST, but only when
- * GraphQL's head pipeline is the one the merge request read named: after a
- * push between the two reads, the REST id would name an older pipeline.
+ * read. A GraphQL answer GitLab rejects leaves both unread. A push between
+ * reads can change the pipeline, so even a single page of jobs must match
+ * the pipeline whose SHA was checked in REST.
  */
 async function checksAndReview(
   request: ForgeReadRequest,
@@ -715,21 +723,24 @@ async function checksAndReview(
     checks = [
       { name: "Pipeline", kind: "run", state: checkState(forkPipeline.status), required: true },
     ];
-  } else if (node !== undefined && isRecord(node.headPipeline)) {
-    // A head pipeline REST names but GraphQL withholds leaves the checks
-    // unread rather than reading as none.
-    const headPipeline = node.headPipeline;
-    const jobs = headPipeline.jobs;
-    const pageInfo = isRecord(jobs) && isRecord(jobs.pageInfo) ? jobs.pageInfo : undefined;
-    if (pageInfo?.hasNextPage === true) {
-      checks =
-        pipeline !== undefined &&
-        typeof pipeline.id === "number" &&
-        globalIdNumber(headPipeline.id) === pipeline.id
-          ? await readPipelineJobs(request, pipeline.id, webUrl, port, signal)
-          : undefined;
-    } else {
-      checks = nodesOf(jobs).flatMap((job) => jobCheck(job, webUrl) ?? []);
+  } else if (
+    pipeline !== undefined &&
+    typeof pipeline.id === "number" &&
+    Number.isSafeInteger(pipeline.id) &&
+    pipeline.id > 0 &&
+    isRecord(node?.headPipeline) &&
+    node.headPipeline.id === `gid://gitlab/Ci::Pipeline/${pipeline.id}`
+  ) {
+    const jobs = node.headPipeline.jobs;
+    if (isRecord(jobs) && isRecord(jobs.pageInfo) && Array.isArray(jobs.nodes)) {
+      if (jobs.pageInfo.hasNextPage === true) {
+        checks = await readPipelineJobs(request, pipeline.id, webUrl, port, signal);
+      } else if (jobs.pageInfo.hasNextPage === false && jobs.nodes.length <= MAX_PAGE) {
+        const page = records(jobs.nodes).map((job) => jobCheck(job, webUrl));
+        if (page.length === jobs.nodes.length && page.every((check) => check !== undefined)) {
+          checks = page;
+        }
+      }
     }
   }
   return {

@@ -543,6 +543,7 @@ describe("GitLab adapter, one merge request", () => {
                   ],
                 },
                 headPipeline: {
+                  id: "gid://gitlab/Ci::Pipeline/501",
                   status: "FAILED",
                   jobs: {
                     pageInfo: { hasNextPage: false },
@@ -754,6 +755,7 @@ describe("GitLab adapter, one merge request", () => {
                   approvedBy: { nodes: [] },
                   reviewers: { nodes: [] },
                   headPipeline: {
+                    id: "gid://gitlab/Ci::Pipeline/501",
                     status: "SUCCESS",
                     jobs: { pageInfo: { hasNextPage: false }, nodes: [] },
                   },
@@ -873,6 +875,39 @@ describe("GitLab adapter, one merge request", () => {
     expect(restCalls).toEqual([]);
   });
 
+  it("a single page of jobs must be complete and belong to the pipeline read on the head", async () => {
+    const id = "gid://gitlab/Ci::Pipeline/501";
+    const pageInfo = { hasNextPage: false };
+    const passed = { name: "lint", status: "SUCCESS", allowFailure: false };
+    const jobs = { pageInfo, nodes: [passed] };
+    for (const headPipeline of [
+      { id: "gid://gitlab/Ci::Pipeline/502", jobs },
+      { id, jobs: null },
+      { id, jobs: { nodes: [passed] } },
+      { id, jobs: { pageInfo, nodes: [passed, null] } },
+      { id, jobs: { pageInfo, nodes: [passed, { status: "FAILED", allowFailure: false }] } },
+    ]) {
+      const { port } = gitlab({
+        [detailRoute]: () => Response.json(single()),
+        "POST /api/graphql": () =>
+          Response.json({
+            data: { project: { mergeRequest: graphqlNode(12, { headPipeline }) } },
+          }),
+      });
+      const result = await read(port());
+      if (result.status !== "read") throw new Error("not read");
+      expect(result.checks).toBeUndefined();
+      expect(result.reviewDecision).toBe("none");
+    }
+  });
+
+  it("a malformed trigger job leaves the whole pipeline unread", async () => {
+    const bridges = [{ id: 7001, status: "failed", allow_failure: false }];
+    const result = await read(pagedPipeline(150, { bridges }, 0).port());
+    if (result.status !== "read") throw new Error("not read");
+    expect(result.checks).toBeUndefined();
+  });
+
   it("a pipeline with more jobs and trigger jobs than a review carries, or a job page that fails, leaves the checks unread", async () => {
     const tooMany = await read(pagedPipeline(600).port());
     if (tooMany.status !== "read") throw new Error("not read");
@@ -883,6 +918,7 @@ describe("GitLab adapter, one merge request", () => {
       id: 8000 + index,
       name: `trigger-${index}`,
       status: "success",
+      allow_failure: false,
     }));
     const withTriggers = await read(pagedPipeline(450, { bridges }).port());
     if (withTriggers.status !== "read") throw new Error("not read");
@@ -2484,9 +2520,9 @@ describe("GitLab adapter, merges", () => {
   });
 
   it("a merge request with no pipeline has no checks only where GitLab merges without one", async () => {
-    const checks = async (project: Record<string, unknown> | undefined) => {
+    const checks = async (project: Record<string, unknown> | undefined, withheld = false) => {
       const { port } = gitlab({
-        [detailRoute]: () => Response.json(single({ head_pipeline: null })),
+        [detailRoute]: () => Response.json(single({ head_pipeline: withheld ? undefined : null })),
         ...(project === undefined ? {} : { [projectRoute]: () => Response.json(project) }),
         "POST /api/graphql": () =>
           Response.json({
@@ -2506,6 +2542,7 @@ describe("GitLab adapter, merges", () => {
       return result.checks;
     };
     await expect(checks(gitlabProject())).resolves.toEqual([]);
+    await expect(checks(gitlabProject(), true)).resolves.toBeUndefined();
     await expect(
       checks(gitlabProject({ only_allow_merge_if_pipeline_succeeds: true })),
     ).resolves.toBeUndefined();
