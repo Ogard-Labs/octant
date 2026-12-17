@@ -4,17 +4,20 @@ import { join } from "node:path";
 import { Schema } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-  AutomationDefinition as AutomationDefinitionSchema,
+  AutomationThreadDefinition as AutomationDefinitionSchema,
   AutomationSummary,
+  decodeAutomationDefinition,
+  decodeAutomationOccurrence,
   decodeAutomationRun,
   deriveAutomationOccurrenceKey,
-  type AutomationDefinition,
+  type AutomationThreadDefinition,
   type AutomationId,
   type AutomationOccurrence,
   type AutomationRunId,
   type UtcTimestamp,
 } from "@octant/contracts";
 import { EventActor } from "@octant/contracts/events";
+import { ScriptedWorkflowRunId } from "@octant/contracts/scripted-workflows";
 import { AggregateHeadsProjection } from "../persistence/aggregateHeadsProjection";
 import { EventRegistry } from "../persistence/eventRegistry";
 import { Journal } from "../persistence/journal";
@@ -50,6 +53,7 @@ import {
   automationDefinitionFixture,
   automationLocalWindowPrincipal,
   automationRunForDefinition,
+  automationWorkflowDraftFixture,
 } from "./automationTestFixtures";
 
 const directories: Array<string> = [];
@@ -118,6 +122,100 @@ function runId(suffix: string): AutomationRunId {
 }
 
 describe("automation projection", () => {
+  it("replays a completed workflow handoff linked to its occurrence without adding a routine thread", () => {
+    const { journal, store, projection } = createHarness();
+    const draft = automationWorkflowDraftFixture();
+    const definition = decodeAutomationDefinition({
+      ...draft,
+      id: AUTOMATION_TEST_IDS.automation,
+      lifecycle: "enabled",
+      definitionRevision: 1,
+      nextDueAt: draft.trigger.kind === "once" ? draft.trigger.scheduledAt : null,
+      createdBy: actor,
+      updatedBy: actor,
+      version: 1,
+      createdAt: now,
+      updatedAt: now,
+    });
+    const ordinary = automationDefinitionFixture({
+      id: automationId("1001"),
+      createdAt: "2026-08-10T11:55:00.000Z" as UtcTimestamp,
+      updatedAt: "2026-08-10T11:55:00.000Z" as UtcTimestamp,
+    });
+    store.appendDefinitionCreated({ automation: ordinary });
+    store.appendDefinitionCreated({ automation: definition });
+    const occurrence = decodeAutomationOccurrence({
+      kind: "scheduled",
+      automationId: definition.id,
+      definitionRevision: 1,
+      triggerKind: "once",
+      scheduledAt: definition.nextDueAt,
+    });
+    const run = buildAutomationRunForOccurrence({ definition, occurrence, now });
+    expect(run.definitionSnapshot.workflow).toEqual(draft.workflow);
+    expect(run).not.toHaveProperty("authoritySnapshot");
+    store.appendRunCreated({ run });
+    const status = {
+      automationId: run.automationId,
+      runId: run.id,
+      updatedAt: later,
+    };
+    store.appendRunStatusChanged({
+      ...status,
+      previousLifecycle: "queued",
+      lifecycle: "dispatching",
+      version: 2,
+      expectedVersion: 1,
+    });
+    const handoff = {
+      ...status,
+      previousLifecycle: "dispatching",
+      lifecycle: "completed",
+      version: 3,
+      expectedVersion: 2,
+      workflowHandoff: {
+        workflowRunId: Schema.decodeUnknownSync(ScriptedWorkflowRunId)(AUTOMATION_TEST_IDS.run),
+        startedAt: later,
+      },
+    } as const;
+    expect(() => store.appendRunStatusChanged({ ...handoff, lifecycle: "cancelled" })).toThrow();
+    expect(() =>
+      journal.transaction(() => {
+        store.appendRunStatusChanged(handoff);
+        throw new Error("combined commit failed");
+      }),
+    ).toThrow("combined commit failed");
+    expect(projection.getRun(run.id)?.lifecycle).toBe("dispatching");
+    store.appendRunStatusChanged(handoff);
+    const { workflowHandoff: _handoff, ...staleStatus } = handoff;
+    expect(() =>
+      store.appendRunStatusChanged({ ...staleStatus, lifecycle: "cancelled" }),
+    ).toThrow();
+    expect(projection.getRun(run.id)).toEqual({
+      ...run,
+      lifecycle: "completed",
+      workflowHandoff: handoff.workflowHandoff,
+      version: 3,
+      updatedAt: later,
+    });
+    const rebuilt = new AutomationProjection();
+    store.replayEach((frame) => rebuilt.applyEnvelope(frame));
+    expect(rebuilt.getRun(run.id)).toEqual(projection.getRun(run.id));
+    expect(rebuilt.getDefinition(definition.id)).toEqual(definition);
+    expect(projection.listDefinitions()).toEqual([ordinary, definition]);
+    expect(projection.listSummaries({ hostId: definition.hostId, mode: "all", limit: 1 })).toEqual({
+      items: [expect.objectContaining({ id: ordinary.id })],
+    });
+    expect(
+      projection.totals({
+        hostId: definition.hostId,
+        mode: "all",
+        since: now,
+        accessible: new Map([[String(definition.projectId), definition.mode]]),
+      }),
+    ).toEqual({ automations: 1, enabled: 1, runs: 0, succeeded: 0 });
+  });
+
   it("retains an explicit unknown-activity hold when manual starts exceed the owned window bound, including replay", () => {
     const { store, projection } = createHarness();
     const definition = automationDefinitionFixture({
@@ -480,7 +578,7 @@ describe("automation projection", () => {
     store.appendDefinitionCreated({ automation: hidden });
     const since = "2026-08-10T00:00:00.000Z" as UtcTimestamp;
     const addRun = (
-      definition: AutomationDefinition,
+      definition: AutomationThreadDefinition,
       suffix: string,
       at: string,
       lifecycle: "completed" | "failed" | "queued",
@@ -960,7 +1058,7 @@ describe("a pending delivery's data in the journal", () => {
 const INTERVAL_ANCHOR = "2026-08-10T13:00:00.000Z" as UtcTimestamp;
 const INTERVAL_NEXT = "2026-08-10T14:00:00.000Z" as UtcTimestamp;
 
-function intervalDefinitionFixture(id: AutomationId): AutomationDefinition {
+function intervalDefinitionFixture(id: AutomationId): AutomationThreadDefinition {
   return automationDefinitionFixture({
     id: id as never,
     trigger: { kind: "interval", anchorAt: INTERVAL_ANCHOR, intervalMinutes: 60 } as never,
@@ -969,7 +1067,7 @@ function intervalDefinitionFixture(id: AutomationId): AutomationDefinition {
 }
 
 function scheduledIntervalOccurrence(
-  definition: AutomationDefinition,
+  definition: AutomationThreadDefinition,
   scheduledAt: UtcTimestamp,
   definitionRevision = definition.definitionRevision,
 ): AutomationOccurrence {
@@ -984,7 +1082,7 @@ function scheduledIntervalOccurrence(
 
 function appendDefinitionEvent(
   harness: Harness,
-  definition: AutomationDefinition,
+  definition: AutomationThreadDefinition,
   expectedVersion: number,
   eventName: string,
   payload: unknown,

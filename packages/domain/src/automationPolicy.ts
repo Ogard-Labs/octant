@@ -3,12 +3,12 @@ import {
   AUTOMATION_FOLLOW_UP_MISSED_WINDOW_MS,
   decodeAutomationId,
   decodeAutomationRunNowRequestId,
-  decodeAutomationDefinition,
+  decodeAutomationThreadDefinition,
   decodeAutomationDefinitionRevision,
   decodeAutomationTrigger,
   type AutomationAuthorPrincipal,
   type AutomationClientPrincipal,
-  type AutomationDefinition,
+  type AutomationThreadDefinition,
   type AutomationFileSourceReview,
   type AutomationId,
   type AutomationLocalDate,
@@ -705,8 +705,8 @@ function decodeAuthority(input: AgentRunAuthority, label: string): AgentRunAutho
 }
 
 function automationAuthorityProfileFitsExecutionProfile(
-  authorityProfile: AutomationDefinition["authorityProfile"],
-  executionProfile: AutomationDefinition["executionProfile"],
+  authorityProfile: AutomationThreadDefinition["authorityProfile"],
+  executionProfile: AutomationThreadDefinition["executionProfile"],
 ): boolean {
   const executionPolicyCeiling = authorityRank[executionProfile.executionPolicy];
   return (
@@ -800,7 +800,7 @@ export interface RoutineAgentRoutine {
   readonly id: string;
   readonly mode: string;
   readonly projectId: string;
-  readonly lifecycle: AutomationDefinition["lifecycle"];
+  readonly lifecycle: AutomationThreadDefinition["lifecycle"];
   readonly originThreadId?: string | undefined;
 }
 
@@ -1143,10 +1143,12 @@ export function decideAutomationFollowUp(input: {
   return { kind: "ready" };
 }
 
-export function validateAutomationDefinition(input: AutomationDefinition): AutomationDefinition {
-  let definition: AutomationDefinition;
+export function validateAutomationDefinition(
+  input: AutomationThreadDefinition,
+): AutomationThreadDefinition {
+  let definition: AutomationThreadDefinition;
   try {
-    definition = decodeAutomationDefinition(input);
+    definition = decodeAutomationThreadDefinition(input);
   } catch {
     return reject("invalid-definition", "Automation definition failed strict validation.");
   }
@@ -1410,10 +1412,10 @@ export type RoutineRunLevel = WorkAccess | "unknown";
  */
 export function routineRunLevels(input: {
   readonly routine: {
-    readonly mode: AutomationDefinition["mode"];
-    readonly targetPolicy: AutomationDefinition["targetPolicy"];
-    readonly runLevel?: AutomationDefinition["runLevel"];
-    readonly projectLevel?: AutomationDefinition["projectLevel"];
+    readonly mode: AutomationThreadDefinition["mode"];
+    readonly targetPolicy: AutomationThreadDefinition["targetPolicy"];
+    readonly runLevel?: AutomationThreadDefinition["runLevel"];
+    readonly projectLevel?: AutomationThreadDefinition["projectLevel"];
     /** The routine's captured authority, `authorityProfile.effective.executionPolicy`. */
     readonly capturedExecutionPolicy: AgentRunAuthority["executionPolicy"];
   };

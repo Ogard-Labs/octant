@@ -1,7 +1,7 @@
 import {
   MAX_AUTOMATION_INTERVAL_MINUTES,
   MIN_AUTOMATION_INTERVAL_MINUTES,
-  decodeAutomationDefinitionDraft,
+  decodeAutomationThreadDefinitionDraft,
   decodeAutomationTrigger,
   type AutomationFileArrivalTrigger,
   type AutomationEventSourceChoice,
@@ -9,8 +9,8 @@ import {
   type AutomationAuthorityProfileReceipt,
   type AutomationBindingReceipt,
   type AutomationBlockReason,
-  type AutomationDefinition,
-  type AutomationDefinitionDraft,
+  type AutomationThreadDefinition,
+  type AutomationThreadDefinitionDraft,
   type AutomationExecutionProfileReceipt,
   type AutomationLifecycle,
   type AutomationMissedRunPolicy,
@@ -19,7 +19,7 @@ import {
   type AutomationRunLevel,
   type AutomationRunLifecycle,
   type AutomationRunResultOutcome,
-  type AutomationTargetPolicy,
+  type AutomationThreadTargetPolicy,
   type AutomationTrigger,
 } from "@octant/contracts";
 
@@ -120,7 +120,7 @@ export function automationBlockReasonLabel(reason: AutomationBlockReason): strin
  * revalidation rather than a run — the label stands.
  */
 export function automationBlockedMessage(
-  definition: AutomationDefinition,
+  definition: AutomationThreadDefinition,
   runs: ReadonlyArray<AutomationRun>,
 ): string {
   if (definition.blockedReason === undefined) return "";
@@ -261,10 +261,10 @@ export interface AutomationHostOption {
 }
 
 export interface AutomationProjectOption {
-  readonly projectId: AutomationDefinitionDraft["projectId"];
+  readonly projectId: AutomationThreadDefinitionDraft["projectId"];
   readonly name: string;
   readonly mode: AutomationMode;
-  readonly projectVersion: AutomationDefinitionDraft["projectVersion"];
+  readonly projectVersion: AutomationThreadDefinitionDraft["projectVersion"];
   readonly binding: AutomationBindingReceipt;
   /**
    * Where a Project on one of the person's servers lives (`alias:folder`).
@@ -374,7 +374,7 @@ export interface AutomationDraftFormInput {
    * Whether each run starts a new thread or is a turn in the routine's thread.
    * Absent starts a new thread; an edited routine passes its own.
    */
-  readonly targetPolicy?: AutomationTargetPolicy;
+  readonly targetPolicy?: AutomationThreadTargetPolicy;
   /** A clean provider session for each run; kept only on a routine that recurs in its thread. */
   readonly freshSessionEachRun?: boolean;
   /** The person's choice to let a Code run merge the pull request its thread opened. */
@@ -392,7 +392,7 @@ export interface AutomationDraftFormInput {
 }
 
 export type AutomationDraftBuildResult =
-  | { readonly kind: "valid"; readonly draft: AutomationDefinitionDraft }
+  | { readonly kind: "valid"; readonly draft: AutomationThreadDefinitionDraft }
   | { readonly kind: "invalid"; readonly issues: readonly string[] };
 
 export const MAX_AUTOMATION_NAME_LENGTH = 255;
@@ -554,7 +554,7 @@ export function buildAutomationDraft(input: AutomationDraftFormInput): Automatio
       : {}),
   };
   try {
-    return { kind: "valid", draft: decodeAutomationDefinitionDraft(candidate) };
+    return { kind: "valid", draft: decodeAutomationThreadDefinitionDraft(candidate) };
   } catch {
     return { kind: "invalid", issues: [CONTRACT_ISSUE] };
   }

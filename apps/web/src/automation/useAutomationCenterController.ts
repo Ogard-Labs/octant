@@ -1,6 +1,6 @@
 import type {
   AutomationCommandResult,
-  AutomationDefinition,
+  AutomationThreadDefinition,
   AutomationDetailResponse,
   AutomationId,
   AutomationListResponse,
@@ -48,7 +48,7 @@ export type AutomationDetailState =
   | { readonly status: "loading"; readonly automationId: string }
   | {
       readonly status: "ready";
-      readonly automation: AutomationDefinition;
+      readonly automation: AutomationThreadDefinition;
       readonly fileSource?: AutomationDetailResponse["fileSource"];
       readonly eventSource?: AutomationDetailResponse["eventSource"];
       readonly eventSourceNotRun?: AutomationDetailResponse["eventSourceNotRun"];

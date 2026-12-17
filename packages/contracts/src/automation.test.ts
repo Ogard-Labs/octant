@@ -18,9 +18,11 @@ import {
   AutomationRun,
   decodeAutomationCommand,
   decodeAutomationDefinition,
+  decodeAutomationDefinitionDraft,
   decodeAutomationEvent,
   decodeAutomationQuery,
   decodeAutomationRun,
+  decodeAutomationThreadRun,
   decodeAutomationRunReportedResult,
   decodeAutomationThreadRoutineRequest,
   decodeAutomationTrigger,
@@ -131,7 +133,99 @@ const definition = {
   updatedAt: at,
 };
 
+const workflowDraft = {
+  displayName: definition.displayName,
+  hostId: definition.hostId,
+  mode: definition.mode,
+  projectId: definition.projectId,
+  projectVersion: definition.projectVersion,
+  binding: definition.binding,
+  trigger: definition.trigger,
+  missedRunPolicy: definition.missedRunPolicy,
+  targetPolicy: "workflow-run",
+  workflow: {
+    definitionId: ids.automation,
+    revisionId: ids.revision,
+    name: "weekly-research",
+    generation: 2,
+  },
+};
+
 describe("automation contracts", () => {
+  it("decodes a workflow binding without routine turn authority and keeps those requirements for ordinary routines", () => {
+    expect(decodeAutomationDefinitionDraft(workflowDraft)).toEqual(workflowDraft);
+    const { workflow, ...withoutBinding } = workflowDraft;
+    expect(() => decodeAutomationDefinitionDraft(withoutBinding)).toThrow();
+    expect(() =>
+      decodeAutomationDefinitionDraft({ ...workflowDraft, targetPolicy: "new-thread" }),
+    ).toThrow();
+    expect(() => decodeAutomationDefinition({ ...definition, workflow })).toThrow();
+    expect(() =>
+      decodeAutomationDefinitionDraft({ ...workflowDraft, projectId: ids.request }),
+    ).toThrow();
+    for (const fields of [
+      { taskPrompt: definition.taskPrompt },
+      { executionProfile: definition.executionProfile },
+      { authorityProfile: definition.authorityProfile },
+      { deliveryTarget: definition.deliveryTarget },
+      { playbookName: "Research" },
+      { sessionPolicy: "fresh-each-run" },
+      { projectLevel: "opted-in" },
+      { runLevel: "full-access" },
+      { agentMerge: "allowed" },
+    ]) {
+      expect(() => decodeAutomationDefinitionDraft({ ...workflowDraft, ...fields })).toThrow();
+    }
+  });
+
+  it("requires a completed workflow occurrence to carry the handoff without any thread launch evidence", () => {
+    const run = {
+      id: ids.run,
+      automationId: ids.automation,
+      occurrence: {
+        kind: "scheduled",
+        automationId: ids.automation,
+        definitionRevision: definition.definitionRevision,
+        triggerKind: "once",
+        scheduledAt: at,
+      },
+      occurrenceKey: `scheduled:${ids.automation}:3:once:${at}`,
+      scheduledAt: at,
+      claimedAt: at,
+      definitionSnapshot: {
+        ...workflowDraft,
+        automationId: ids.automation,
+        definitionRevision: definition.definitionRevision,
+        trigger: { kind: "once", scheduledAt: at },
+      },
+      firstTurnRequestId: ids.request,
+      notificationRefs: [],
+      version: 3,
+      createdAt: at,
+      updatedAt: at,
+    };
+    const completed = {
+      ...run,
+      lifecycle: "completed",
+      workflowHandoff: { workflowRunId: ids.run, startedAt: at },
+    };
+    expect(decodeAutomationRun(completed)).toEqual(completed);
+    expect(() => decodeAutomationRun({ ...run, lifecycle: "completed" })).toThrow();
+    expect(() => decodeAutomationRun({ ...completed, lifecycle: "dispatching" })).toThrow();
+    expect(() => decodeAutomationRun({ ...completed, threadId: ids.request })).toThrow();
+    expect(() =>
+      decodeAutomationRun({
+        ...completed,
+        firstTurnAcceptance: {
+          firstTurnRequestId: ids.request,
+          acceptedAt: at,
+          runtimeReceipt: "work-turn",
+        },
+      }),
+    ).toThrow();
+    expect(() => decodeAutomationRun({ ...completed, scheduledAt: null })).toThrow();
+  });
+
   it("decodes typed triggers and rejects unsafe or unsupported trigger input", () => {
     expect(decodeAutomationTrigger(trigger)).toEqual(trigger);
     expect(
@@ -1117,7 +1211,7 @@ describe("automation contracts", () => {
     ).toThrow();
     // A Full access profile is a level a routine may be given.
     expect(
-      decodeAutomationRun({
+      decodeAutomationThreadRun({
         ...run,
         definitionSnapshot: {
           ...run.definitionSnapshot,

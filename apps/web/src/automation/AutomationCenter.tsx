@@ -4,8 +4,8 @@ import { OctantCollapsible } from "../ui/base/OctantCollapsible";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import type {
   AutomationEventSourceChoice,
-  AutomationDefinition,
-  AutomationDefinitionDraft,
+  AutomationThreadDefinition,
+  AutomationThreadDefinitionDraft,
   AutomationDetailResponse,
   AutomationNotificationDeliveryQueryResponse,
   AutomationNotificationDeliveryReceipt,
@@ -334,7 +334,7 @@ export function AutomationCenter(props: AutomationCenterProps) {
   }
 
   async function submitEditor(
-    draft: AutomationDefinitionDraft,
+    draft: AutomationThreadDefinitionDraft,
     placement?: { readonly targetThreadId: string },
   ): Promise<string | undefined> {
     const target = placement === undefined ? {} : { targetThreadId: placement.targetThreadId };
@@ -1557,7 +1557,7 @@ function AutomationDetail(props: {
 }
 
 function AutomationHistoryBody(props: {
-  readonly automation: AutomationDefinition;
+  readonly automation: AutomationThreadDefinition;
   readonly automationName: string;
   readonly controller: AutomationCenterController;
   readonly format: AutomationFormatOptions;
@@ -1742,7 +1742,7 @@ function ThreadLink(props: {
   );
 }
 
-export type { AutomationDefinition };
+export type { AutomationThreadDefinition };
 
 /** What starts the routine, as the mark leading its row: a time, an event, or files. */
 function triggerKindIcon(trigger: AutomationSummary["trigger"]): IconComponent {

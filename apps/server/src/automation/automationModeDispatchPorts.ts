@@ -1,7 +1,7 @@
 import type {
   AutomationDigest,
   AutomationFirstTurnRequestId,
-  AutomationRun,
+  AutomationThreadRun,
   AutomationThreadId,
   ChatThreadId,
   CodeThreadId,
@@ -55,14 +55,14 @@ export type AutomationFirstTurnLaunchOutcome =
  */
 export interface AutomationCodeDispatchPort {
   readonly createApprovalGatedThread: (input: {
-    readonly run: AutomationRun;
+    readonly run: AutomationThreadRun;
     readonly threadId: CodeThreadId;
     readonly title: string;
     /** The routine host scope; a routine never acts through a window. */
     readonly scopeId: WindowId;
   }) => Promise<AutomationThreadCreationOutcome>;
   readonly startOrRecoverFirstTurn: (input: {
-    readonly run: AutomationRun;
+    readonly run: AutomationThreadRun;
     readonly threadId: CodeThreadId;
     readonly firstTurnRequestId: AutomationFirstTurnRequestId;
     readonly promptDigest: AutomationDigest;
@@ -79,14 +79,14 @@ export interface AutomationWorkDispatchPort {
   readonly available: boolean;
   readonly unavailableReason: string | undefined;
   readonly createThread: (input: {
-    readonly run: AutomationRun;
+    readonly run: AutomationThreadRun;
     readonly threadId: WorkThreadId;
     readonly title: string;
     /** The routine host scope; a routine never acts through a window. */
     readonly scopeId: WindowId;
   }) => Promise<AutomationThreadCreationOutcome>;
   readonly startOrRecoverFirstTurn: (input: {
-    readonly run: AutomationRun;
+    readonly run: AutomationThreadRun;
     readonly threadId: WorkThreadId;
     readonly firstTurnRequestId: AutomationFirstTurnRequestId;
     readonly promptDigest: AutomationDigest;
@@ -107,12 +107,12 @@ export interface AutomationWorkDispatchPort {
  */
 export interface AutomationChatDispatchPort {
   readonly createThread: (input: {
-    readonly run: AutomationRun;
+    readonly run: AutomationThreadRun;
     readonly threadId: ChatThreadId;
     readonly title: string;
   }) => Promise<AutomationThreadCreationOutcome>;
   readonly startOrRecoverFirstTurn: (input: {
-    readonly run: AutomationRun;
+    readonly run: AutomationThreadRun;
     readonly threadId: ChatThreadId;
     readonly firstTurnRequestId: AutomationFirstTurnRequestId;
     readonly promptDigest: AutomationDigest;

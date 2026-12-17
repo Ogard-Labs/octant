@@ -9,6 +9,7 @@ import {
   type AutomationId,
   type AutomationOccurrenceKeyText,
   type AutomationRun,
+  isAutomationThreadRun,
   type AutomationRunId,
   type AutomationScheduledOccurrence,
   type AutomationFileArrivalOccurrence,
@@ -280,7 +281,7 @@ export class AutomationSchedulerService {
     readonly current: () => boolean;
   }): "committed" | "stale" {
     if (!input.current()) return "stale";
-    const definition = this.#projection.getDefinition(input.automationId);
+    const definition = this.#definition(input.automationId);
     const previous = this.#projection.getEventSource(input.automationId);
     const checkpoint =
       input.decision.kind === "claim"
@@ -358,7 +359,7 @@ export class AutomationSchedulerService {
     readonly current: () => boolean;
   }): "committed" | "stale" {
     if (!input.current()) return "stale";
-    const definition = this.#projection.getDefinition(input.automationId);
+    const definition = this.#definition(input.automationId);
     const previous = this.#projection.getFileSource(input.automationId);
     if (
       definition === undefined ||
@@ -518,6 +519,7 @@ export class AutomationSchedulerService {
   }
 
   #observeWorkTurn(run: AutomationRun, out: PassCollector): void {
+    if (!isAutomationThreadRun(run)) return;
     const snapshot = run.definitionSnapshot;
     if (
       snapshot.mode !== "work" ||
@@ -560,6 +562,7 @@ export class AutomationSchedulerService {
   }
 
   #observeCodeTurn(run: AutomationRun, out: PassCollector): void {
+    if (!isAutomationThreadRun(run)) return;
     const snapshot = run.definitionSnapshot;
     if (
       snapshot.mode !== "code" ||
@@ -606,6 +609,7 @@ export class AutomationSchedulerService {
    * retried turn settles on its retry.
    */
   #observeChatTurn(run: AutomationRun, out: PassCollector): void {
+    if (!isAutomationThreadRun(run)) return;
     const snapshot = run.definitionSnapshot;
     if (
       snapshot.mode !== "chat" ||
@@ -1293,7 +1297,7 @@ export class AutomationSchedulerService {
   }
 
   #definition(automationId: AutomationId): AutomationDefinition | undefined {
-    return this.#projection.getDefinition(automationId);
+    return this.#projection.getThreadDefinition(automationId);
   }
 
   /** Fail closed: a journal that requires a snapshot must never re-claim. */

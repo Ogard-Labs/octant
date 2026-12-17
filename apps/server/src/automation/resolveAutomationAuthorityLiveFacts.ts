@@ -1,7 +1,7 @@
 import type {
   AutomationAuthorPrincipal,
   AutomationDefinition,
-  AutomationRun,
+  AutomationThreadRun,
   Project,
   ProviderInstance,
   ProviderModelId,
@@ -71,8 +71,8 @@ export function resolveAutomationAuthorityLiveFacts(
   input: {
     readonly definition: Pick<AutomationDefinition, "hostId"> &
       Partial<Pick<AutomationDefinition, "createdBy" | "updatedBy">>;
-    readonly run: Pick<AutomationRun, "definitionSnapshot"> &
-      Partial<Pick<AutomationRun, "occurrence">>;
+    readonly run: Pick<AutomationThreadRun, "definitionSnapshot"> &
+      Partial<Pick<AutomationThreadRun, "occurrence">>;
   },
 ): AutomationAuthorityLiveFacts {
   const snapshot = input.run.definitionSnapshot;
@@ -155,7 +155,7 @@ export function resolveAutomationAuthorityLiveFacts(
  */
 function serverBindingMatches(
   server: AutomationServerProjectBinding,
-  binding: AutomationRun["definitionSnapshot"]["binding"],
+  binding: AutomationThreadRun["definitionSnapshot"]["binding"],
 ): { readonly codeBindingMatches: boolean; readonly workBindingMatches: boolean } {
   if (server.kind === "removed") return { codeBindingMatches: false, workBindingMatches: false };
   if (binding.kind === "chat") return { codeBindingMatches: false, workBindingMatches: false };

@@ -38,6 +38,7 @@ import {
   AUTOMATION_WEBHOOK_INTEGRATION_ID,
   AUTOMATION_WEBHOOK_SOURCE_ID,
   AutomationDefinitionSnapshot,
+  type AutomationThreadRun,
   type AutomationCommand,
   type AutomationDefinition,
   type AutomationFinishWaitTargetCandidate,
@@ -1095,6 +1096,7 @@ export function wireAutomation(deps: AutomationDependencies) {
     },
   };
   function routineSnapshotAuthorityCurrent(snapshot: AutomationDefinitionSnapshot): boolean {
+    if (snapshot.targetPolicy === "workflow-run") return false;
     const definition = { hostId: snapshot.hostId };
     const run = {
       definitionSnapshot: snapshot,
@@ -1159,11 +1161,11 @@ export function wireAutomation(deps: AutomationDependencies) {
     }
     return "quiet";
   }
-  function routineFileInputCurrent(captured: AutomationRun): boolean {
+  function routineFileInputCurrent(captured: AutomationThreadRun): boolean {
     const event = automationRunEventSource(captured);
     if (event !== undefined) {
       const definition = persistence.automationProjection.getDefinition(captured.automationId);
-      const run = persistence.automationProjection.getRun(captured.id);
+      const run = persistence.automationProjection.getThreadRun(captured.id);
       const source = persistence.automationProjection.getEventSource(captured.automationId);
       if (
         definition?.lifecycle !== "enabled" ||
@@ -1180,7 +1182,7 @@ export function wireAutomation(deps: AutomationDependencies) {
       return revalidateAutomationAuthority({ definition, run, facts }).kind === "ok";
     }
     const definition = persistence.automationProjection.getDefinition(captured.automationId);
-    const run = persistence.automationProjection.getRun(captured.id);
+    const run = persistence.automationProjection.getThreadRun(captured.id);
     const receipt = run === undefined ? undefined : automationRunFileSource(run);
     if (
       definition?.lifecycle !== "enabled" ||
@@ -1213,7 +1215,7 @@ export function wireAutomation(deps: AutomationDependencies) {
     );
   }
   async function prepareEventRunAdmission(
-    run: AutomationRun,
+    run: AutomationThreadRun,
     signal: AbortSignal,
     admissionCurrent: () => boolean,
   ) {
@@ -1503,6 +1505,7 @@ export function wireAutomation(deps: AutomationDependencies) {
     wake: () => automationScheduler.poke(),
   });
   const evaluateEventSourceAuthority = (definition: AutomationDefinition) => {
+    if (definition.targetPolicy === "workflow-run") return undefined;
     const snapshot = captureAutomationDefinitionSnapshot(definition);
     const run = {
       definitionSnapshot: snapshot,
@@ -1522,9 +1525,11 @@ export function wireAutomation(deps: AutomationDependencies) {
     scheduler: automationScheduler,
     sources: integrationEventSources,
     activity: routineEventActivity,
-    current: (definition) => evaluateEventSourceAuthority(definition).result.kind === "ok",
-    blocksSharedAcknowledgements: (definition) =>
-      !isPermanentAutomationAuthorityFailure(evaluateEventSourceAuthority(definition)),
+    current: (definition) => evaluateEventSourceAuthority(definition)?.result.kind === "ok",
+    blocksSharedAcknowledgements: (definition) => {
+      const authority = evaluateEventSourceAuthority(definition);
+      return authority !== undefined && !isPermanentAutomationAuthorityFailure(authority);
+    },
     now: () => new Date().toISOString() as UtcTimestamp,
     monotonic: () => performance.now(),
     wake: () => automationScheduler.poke(),

@@ -11,6 +11,9 @@ import {
   type AutomationOccurrenceKeyText,
   type AutomationRun,
   type AutomationRunId,
+  type AutomationThreadDefinition,
+  type AutomationThreadDefinitionSnapshot,
+  type AutomationThreadRun,
   type UtcTimestamp,
 } from "@octant/contracts";
 
@@ -75,6 +78,12 @@ export interface BuildAutomationRunForOccurrenceInput {
  * occurrence; the caller must pass that revision.
  */
 export function buildAutomationRunForOccurrence(
+  input: BuildAutomationRunForOccurrenceInput & { readonly definition: AutomationThreadDefinition },
+): AutomationThreadRun;
+export function buildAutomationRunForOccurrence(
+  input: BuildAutomationRunForOccurrenceInput,
+): AutomationRun;
+export function buildAutomationRunForOccurrence(
   input: BuildAutomationRunForOccurrenceInput,
 ): AutomationRun {
   const { definition, occurrence, now } = input;
@@ -87,14 +96,14 @@ export function buildAutomationRunForOccurrence(
     scheduledAt: occurrence.kind === "scheduled" ? occurrence.scheduledAt : null,
     claimedAt: now,
     definitionSnapshot: captureAutomationDefinitionSnapshot(definition),
-    authoritySnapshot: {
-      profileId: definition.authorityProfile.profileId,
-      profileVersion: definition.authorityProfile.profileVersion,
-      requested: definition.authorityProfile.requested,
-      effective: definition.authorityProfile.effective,
-      effectiveAuthorityDigest: definition.authorityProfile.effectiveAuthorityDigest,
-      capturedAt: now,
-    },
+    ...(definition.targetPolicy === "workflow-run"
+      ? {}
+      : {
+          authoritySnapshot: {
+            ...definition.authorityProfile,
+            capturedAt: now,
+          },
+        }),
     firstTurnRequestId: automationFirstTurnRequestIdForOccurrence(occurrenceKey),
     lifecycle: "queued",
     notificationRefs: [],
@@ -106,23 +115,40 @@ export function buildAutomationRunForOccurrence(
 
 /** Capture the same closed definition used by dispatch and source preflight. */
 export function captureAutomationDefinitionSnapshot(
+  definition: AutomationThreadDefinition,
+): AutomationThreadDefinitionSnapshot;
+export function captureAutomationDefinitionSnapshot(
+  definition: AutomationDefinition,
+): AutomationDefinitionSnapshot;
+export function captureAutomationDefinitionSnapshot(
   definition: AutomationDefinition,
 ): AutomationDefinitionSnapshot {
-  return {
+  const shared = {
     automationId: definition.id,
     definitionRevision: definition.definitionRevision,
     displayName: definition.displayName,
-    taskPrompt: definition.taskPrompt,
     hostId: definition.hostId,
     mode: definition.mode,
     projectId: definition.projectId,
     projectVersion: definition.projectVersion,
     binding: definition.binding,
+    trigger: definition.trigger,
+    missedRunPolicy: definition.missedRunPolicy,
+  };
+  if (definition.targetPolicy === "workflow-run") {
+    return {
+      ...shared,
+      mode: definition.mode,
+      targetPolicy: definition.targetPolicy,
+      workflow: definition.workflow,
+    };
+  }
+  return {
+    ...shared,
+    taskPrompt: definition.taskPrompt,
     executionProfile: definition.executionProfile,
     authorityProfile: definition.authorityProfile,
     deliveryTarget: definition.deliveryTarget,
-    trigger: definition.trigger,
-    missedRunPolicy: definition.missedRunPolicy,
     targetPolicy: definition.targetPolicy,
     ...(definition.projectLevel === undefined ? {} : { projectLevel: definition.projectLevel }),
     ...(definition.runLevel === undefined ? {} : { runLevel: definition.runLevel }),

@@ -10,7 +10,7 @@ import {
   decodeRoutineProposalList,
   decodeWindowId,
   LOCAL_HOST_ID,
-  type AutomationDefinition,
+  type AutomationThreadDefinition,
   type AutomationRunReference,
   type ProviderExecutionPolicy,
   type RoutineProposal,
@@ -575,7 +575,7 @@ describe("routine proposals from a thread", () => {
       limit: 10,
     }).items;
     expect(items).toHaveLength(1);
-    const routine = h.projection.getDefinition(items[0]?.id as never);
+    const routine = h.projection.getThreadDefinition(items[0]?.id as never);
     expect(routine).toMatchObject({
       lifecycle: "enabled",
       originThreadId: THREAD,
@@ -603,7 +603,7 @@ describe("routine proposals from a thread", () => {
       limit: 10,
     }).items;
     expect(items).toHaveLength(1);
-    const routine = h.projection.getDefinition(items[0]?.id as never);
+    const routine = h.projection.getThreadDefinition(items[0]?.id as never);
     expect(routine).toMatchObject({ lifecycle: "paused", originThreadId: THREAD });
     // The thread's level reaches none of the routine: its runs still ask first.
     expect(routine?.authorityProfile.effective).toMatchObject({
@@ -1270,7 +1270,7 @@ async function commandRoutine(
 }
 
 /** An update of a routine as it stands, with the changes given. */
-function updateOf(routine: AutomationDefinition, changes: Record<string, unknown> = {}) {
+function updateOf(routine: AutomationThreadDefinition, changes: Record<string, unknown> = {}) {
   const {
     id,
     lifecycle: _lifecycle,
@@ -1356,7 +1356,7 @@ describe("routines a person runs in a thread", () => {
       { kind: "interval", anchorAt: "2026-11-01T08:00:00.000Z", intervalMinutes: 30 },
     ]) {
       const created = await threadRoutines(h.handler, { ...manualRoutine, mode: "work", trigger });
-      const routine = h.projection.getDefinition(created.body.automation.id);
+      const routine = h.projection.getThreadDefinition(created.body.automation.id);
       if (routine === undefined) throw new Error("routine not projected");
       expect(routine.targetPolicy).toBe("new-thread");
 
@@ -1368,7 +1368,7 @@ describe("routines a person runs in a thread", () => {
         kind: "automation-updated",
         automation: { targetPolicy: "same-thread", originThreadId: SIBLING },
       });
-      const inThread = h.projection.getDefinition(routine.id);
+      const inThread = h.projection.getThreadDefinition(routine.id);
       if (inThread === undefined) throw new Error("routine not projected");
 
       const movedOut = await commandRoutine(
@@ -1390,7 +1390,7 @@ describe("routines a person runs in a thread", () => {
       mode: "work",
       trigger: { kind: "once", scheduledAt: "2026-11-02T08:00:00.000Z" },
     });
-    const routine = h.projection.getDefinition(created.body.automation.id);
+    const routine = h.projection.getThreadDefinition(created.body.automation.id);
     if (routine === undefined) throw new Error("routine not projected");
     const movedIn = await commandRoutine(
       h.handler,
@@ -1434,7 +1434,7 @@ describe("routines a person runs in a thread", () => {
     const fullThread = "bb000000-0000-4000-8000-000000000009";
     h.threadLevels.set(fullThread, "full-access");
     const created = await threadRoutines(h.handler, { ...manualRoutine, mode: "work" });
-    const routine = h.projection.getDefinition(created.body.automation.id);
+    const routine = h.projection.getThreadDefinition(created.body.automation.id);
     if (routine === undefined) throw new Error("routine not projected");
     const device = async (
       path: string,
@@ -1467,7 +1467,7 @@ describe("routines a person runs in a thread", () => {
       ),
     ).toMatchObject({ kind: "automation-updated" });
     // A device the person paired at Full moves it into the Full access thread.
-    const inThisThread = h.projection.getDefinition(routine.id);
+    const inThisThread = h.projection.getThreadDefinition(routine.id);
     if (inThisThread === undefined) throw new Error("routine not projected");
     expect(
       await device(
@@ -1479,7 +1479,7 @@ describe("routines a person runs in a thread", () => {
 
     // Now that its runs take Full access, a narrower device changes, resumes
     // and runs it now only from the window.
-    const atFull = h.projection.getDefinition(routine.id);
+    const atFull = h.projection.getThreadDefinition(routine.id);
     if (atFull === undefined) throw new Error("routine not projected");
     for (const body of [
       updateOf(atFull, { taskPrompt: "Delete the old reports." }),
@@ -1580,7 +1580,7 @@ describe("routines a person runs in a thread", () => {
     const fullThread = "bb000000-0000-4000-8000-000000000009";
     h.threadLevels.set(fullThread, "full-access");
     const created = await threadRoutines(h.handler, { ...manualRoutine, mode: "work" });
-    const routine = h.projection.getDefinition(created.body.automation.id);
+    const routine = h.projection.getThreadDefinition(created.body.automation.id);
     if (routine === undefined) throw new Error("routine not projected");
     const device = async (body: unknown, kind: "person-full" | "approve-and-steer") =>
       (await h.handler(fromDevice("commands", body, kind)))?.json();
@@ -1607,7 +1607,7 @@ describe("routines a person runs in a thread", () => {
       ),
     ).toMatchObject(aboveGrant);
     expect(
-      h.projection.getDefinition("bb000000-0000-4000-8000-0000000000c1" as never),
+      h.projection.getThreadDefinition("bb000000-0000-4000-8000-0000000000c1" as never),
     ).toBeUndefined();
     expect(
       await device(createIn("bb000000-0000-4000-8000-0000000000c2", THREAD), "approve-and-steer"),
@@ -1639,7 +1639,7 @@ describe("routines a person runs in a thread", () => {
         "person-full",
       ),
     ).toMatchObject({ kind: "automation-updated" });
-    const own = h.projection.getDefinition(routine.id);
+    const own = h.projection.getThreadDefinition(routine.id);
     if (own === undefined) throw new Error("routine not projected");
     expect(
       await device(
@@ -1700,7 +1700,7 @@ describe("routines a person runs in a thread", () => {
   it("refuses a device's move of an automation into a Project it cannot open, writing nothing", async () => {
     const h = harness();
     const created = await threadRoutines(h.handler, { ...manualRoutine, mode: "work" });
-    const routine = h.projection.getDefinition(created.body.automation.id);
+    const routine = h.projection.getThreadDefinition(created.body.automation.id);
     if (routine === undefined) throw new Error("routine not projected");
     const elsewhereProject = "bb000000-0000-4000-8000-0000000000ff";
     const { definition } = updateOf(routine);
@@ -1726,7 +1726,7 @@ describe("routines a person runs in a thread", () => {
   it("refuses to move an automation into a thread whose folder is gone from this computer", async () => {
     const h = harness();
     const created = await threadRoutines(h.handler, { ...manualRoutine, mode: "work" });
-    const routine = h.projection.getDefinition(created.body.automation.id);
+    const routine = h.projection.getThreadDefinition(created.body.automation.id);
     if (routine === undefined) throw new Error("routine not projected");
     const moved = await commandRoutine(
       h.handler,
@@ -1749,7 +1749,7 @@ describe("routines a person runs in a thread", () => {
     const h = harness();
     h.foldersBack.add("bb000000-0000-4000-8000-00000000000d");
     const created = await threadRoutines(h.handler, { ...manualRoutine, mode: "work" });
-    const routine = h.projection.getDefinition(created.body.automation.id);
+    const routine = h.projection.getThreadDefinition(created.body.automation.id);
     if (routine === undefined) throw new Error("routine not projected");
     const moved = await commandRoutine(
       h.handler,
@@ -1850,7 +1850,7 @@ describe("routines a person runs in a thread", () => {
     const device = async (body: unknown, kind: "person-full" | "approve-and-steer") =>
       (await h.handler(fromDevice("commands", body, kind)))?.json();
     const current = () => {
-      const routine = h.projection.getDefinition(created.body.automation.id);
+      const routine = h.projection.getThreadDefinition(created.body.automation.id);
       if (routine === undefined) throw new Error("routine not projected");
       return routine;
     };
@@ -1980,16 +1980,16 @@ const RUN = "bb000000-0000-4000-8000-000000000201";
 async function routineFrom(
   h: ReturnType<typeof harness>,
   threadId = THREAD,
-): Promise<AutomationDefinition> {
+): Promise<AutomationThreadDefinition> {
   const created = await threadRoutines(h.handler, { ...manualRoutine, mode: "work", threadId });
   if (created.body?.kind !== "automation-created") throw new Error("routine not created");
-  const routine = h.projection.getDefinition(created.body.automation.id);
+  const routine = h.projection.getThreadDefinition(created.body.automation.id);
   if (routine === undefined) throw new Error("routine not projected");
   return routine;
 }
 
 /** A run of the routine whose dispatch recorded this harness thread as its thread. */
-function runInThisThread(h: ReturnType<typeof harness>, routine: AutomationDefinition) {
+function runInThisThread(h: ReturnType<typeof harness>, routine: AutomationThreadDefinition) {
   const run = automationRunForDefinition(routine, { id: RUN, at: NOW });
   h.store.appendRunCreated({ run });
   h.store.appendDispatchIntentRecorded({
@@ -2259,7 +2259,7 @@ describe("routines a thread's agent can see and ask about", () => {
       }),
     ).toMatchObject({ result: { status: "paused", routineId: String(routine.id) } });
     expect(await listed(h.handler)).toEqual([]);
-    const paused = h.projection.getDefinition(routine.id);
+    const paused = h.projection.getThreadDefinition(routine.id);
     expect(paused?.lifecycle).toBe("paused");
     expect(paused?.updatedBy).toEqual({
       kind: "local-window",
@@ -2487,7 +2487,7 @@ describe("routines an agent repeats in its own thread", () => {
   const firstRoutine = (h: ReturnType<typeof harness>) => {
     const [first] = created(h);
     if (first === undefined) throw new Error("no routine was created");
-    return h.projection.getDefinition(first.id);
+    return h.projection.getThreadDefinition(first.id);
   };
 
   it("creates an agent's in-thread routine with no card at every level outside Plan and Strict", async () => {

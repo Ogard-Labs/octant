@@ -8,10 +8,10 @@ import {
   decodeProviderModelId,
   personalSignInRefusals,
   type AutomationBlockReason,
-  type AutomationDefinition,
+  type AutomationThreadDefinition,
   type AutomationDispatchIntent,
   type AutomationId,
-  type AutomationRun,
+  type AutomationThreadRun,
   type AutomationRunFailureReason,
   type AutomationRuntimeLaunchClaim,
   type AutomationThreadId,
@@ -63,8 +63,8 @@ export interface AutomationDispatchServiceOptions {
    */
   readonly refusesNewRuns?: () => boolean;
   readonly resolveFacts: (input: {
-    readonly definition: AutomationDefinition;
-    readonly run: AutomationRun;
+    readonly definition: AutomationThreadDefinition;
+    readonly run: AutomationThreadRun;
   }) => AutomationAuthorityLiveFacts;
   /**
    * What the host knows now of a follow-up's own thread. Absent, every
@@ -72,7 +72,7 @@ export interface AutomationDispatchServiceOptions {
    * see the thread never sends a turn into it.
    */
   readonly readFollowUpThread?: (input: {
-    readonly mode: AutomationRun["definitionSnapshot"]["mode"];
+    readonly mode: AutomationThreadRun["definitionSnapshot"]["mode"];
     readonly threadId: AutomationThreadId;
   }) => AutomationFollowUpThreadFacts;
   /** Looks now at a thread's unreachable folder, so one put back counts before a pause. */
@@ -93,8 +93,8 @@ export interface AutomationDispatchServiceOptions {
    * appends. Failures here must never change run lifecycle.
    */
   readonly onRunStatusChanged?: (input: {
-    readonly run: AutomationRun;
-    readonly previousLifecycle: AutomationRun["lifecycle"];
+    readonly run: AutomationThreadRun;
+    readonly previousLifecycle: AutomationThreadRun["lifecycle"];
   }) => void;
   /**
    * Checks whether a window or paired-device scope that confirmed a run is
@@ -228,7 +228,7 @@ export class AutomationDispatchService implements AutomationDispatchPort {
    * not start. A throw after its launch returned never fails the run here:
    * that launch may have reached the provider, and lease recovery recovers it.
    */
-  #recordDispatchThrew(runId: AutomationRun["id"], error: unknown): void {
+  #recordDispatchThrew(runId: AutomationThreadRun["id"], error: unknown): void {
     if (error instanceof DispatchThrewAfterLaunch) return;
     const key = String(runId);
     const throws = (this.#consecutiveThrows.get(key) ?? 0) + 1;
@@ -237,7 +237,7 @@ export class AutomationDispatchService implements AutomationDispatchPort {
       return;
     }
     this.#consecutiveThrows.delete(key);
-    const run = this.#projection.getRun(runId);
+    const run = this.#projection.getThreadRun(runId);
     if (run === undefined || run.firstTurnAcceptance !== undefined) return;
     const cause = error instanceof Error && error.message !== "" ? error.message : "unknown error";
     try {
@@ -250,7 +250,7 @@ export class AutomationDispatchService implements AutomationDispatchPort {
   /** Test/helper entry: process one run to completion of the dispatch attempt. */
   async dispatchNow(
     definitionId: AutomationId,
-    runId: AutomationRun["id"],
+    runId: AutomationThreadRun["id"],
     confirmedByWindowId?: WindowId,
   ): Promise<void> {
     if (confirmedByWindowId !== undefined && !isRoutineHostScope(confirmedByWindowId)) {
@@ -261,13 +261,13 @@ export class AutomationDispatchService implements AutomationDispatchPort {
 
   async #dispatch(
     definitionId: AutomationId,
-    runId: AutomationRun["id"],
+    runId: AutomationThreadRun["id"],
     confirmedByWindowId?: WindowId,
   ): Promise<void> {
     const runKey = String(runId);
     await this.#recheckUnreachableFolder(definitionId, runId);
-    const definition = this.#projection.getDefinition(definitionId);
-    let run = this.#projection.getRun(runId);
+    const definition = this.#projection.getThreadDefinition(definitionId);
+    let run = this.#projection.getThreadRun(runId);
     if (definition === undefined || run === undefined) {
       this.#confirmedScopes.delete(runKey);
       return;
@@ -301,7 +301,7 @@ export class AutomationDispatchService implements AutomationDispatchPort {
     if (run.lifecycle === "queued" || run.lifecycle === "recovering-dispatch") {
       const moved = this.#moveToDispatching(definition, run);
       if (!moved) return;
-      run = this.#projection.getRun(runId);
+      run = this.#projection.getThreadRun(runId);
       if (run === undefined) return;
     }
 
@@ -381,7 +381,7 @@ export class AutomationDispatchService implements AutomationDispatchPort {
           ? this.#targetOriginThread(definition, run)
           : await this.#createThread(definition, run);
       if (created === undefined) return;
-      run = this.#projection.getRun(runId);
+      run = this.#projection.getThreadRun(runId);
       if (run === undefined || run.dispatchIntent === undefined) return;
     } else {
       if (!humanConfirmed) {
@@ -414,7 +414,7 @@ export class AutomationDispatchService implements AutomationDispatchPort {
       }
     }
 
-    run = this.#projection.getRun(runId);
+    run = this.#projection.getThreadRun(runId);
     if (run === undefined || run.dispatchIntent === undefined) return;
     if (run.cancellationTombstone !== undefined) return;
 
@@ -449,7 +449,7 @@ export class AutomationDispatchService implements AutomationDispatchPort {
     try {
       const claim = this.#acquireLaunchClaim(run);
       if (claim === undefined) return;
-      run = this.#projection.getRun(runId);
+      run = this.#projection.getThreadRun(runId);
       if (run === undefined || run.runtimeLaunchClaim === undefined) return;
 
       const launch = await this.#launchFirstTurn(run, turnScopeId, threadProfile);
@@ -468,10 +468,10 @@ export class AutomationDispatchService implements AutomationDispatchPort {
         this.#failRun(run, launch.reason, launch.message);
         return;
       }
-      run = this.#projection.getRun(runId);
+      run = this.#projection.getThreadRun(runId);
       if (run === undefined) return;
       this.#recordAcceptance(run, launch.runtimeReceipt, launch.acceptedAt);
-      run = this.#projection.getRun(runId);
+      run = this.#projection.getThreadRun(runId);
       if (run === undefined || run.firstTurnAcceptance === undefined) return;
       this.#markRunning(run);
     } catch (error) {
@@ -481,7 +481,7 @@ export class AutomationDispatchService implements AutomationDispatchPort {
     }
   }
 
-  #moveToDispatching(definition: AutomationDefinition, run: AutomationRun): boolean {
+  #moveToDispatching(definition: AutomationThreadDefinition, run: AutomationThreadRun): boolean {
     if (run.lifecycle !== "queued" && run.lifecycle !== "recovering-dispatch") return true;
     const now = this.#now();
     try {
@@ -509,7 +509,10 @@ export class AutomationDispatchService implements AutomationDispatchPort {
    * sign-in that refuses unattended runs is refused, and a saved provider
    * since removed does not pause a routine whose thread runs on another.
    */
-  #asLaunched(run: AutomationRun, threadId: AutomationThreadId | undefined): AutomationRun {
+  #asLaunched(
+    run: AutomationThreadRun,
+    threadId: AutomationThreadId | undefined,
+  ): AutomationThreadRun {
     const profile = threadId === undefined ? undefined : this.#inThreadProfile(run, threadId);
     if (profile === undefined) return run;
     let providerInstanceId;
@@ -533,11 +536,12 @@ export class AutomationDispatchService implements AutomationDispatchPort {
   }
 
   /** Looks once more at an unreachable folder before a run in a thread reads the thread. */
-  async #recheckUnreachableFolder(definitionId: AutomationId, runId: AutomationRun["id"]) {
-    const run = this.#projection.getRun(runId);
+  async #recheckUnreachableFolder(definitionId: AutomationId, runId: AutomationThreadRun["id"]) {
+    const run = this.#projection.getThreadRun(runId);
     if (run?.definitionSnapshot.targetPolicy !== "same-thread" || run.runtimeLaunchClaim) return;
     const threadId =
-      run.dispatchIntent?.threadId ?? this.#projection.getDefinition(definitionId)?.originThreadId;
+      run.dispatchIntent?.threadId ??
+      this.#projection.getThreadDefinition(definitionId)?.originThreadId;
     if (threadId === undefined || this.#readFollowUpThread === undefined) return;
     const target = { mode: run.definitionSnapshot.mode, threadId };
     const thread = this.#readFollowUpThread(target);
@@ -553,7 +557,7 @@ export class AutomationDispatchService implements AutomationDispatchPort {
 
   /** The provider and model an in-thread run's thread has now; undefined for any other run. */
   #inThreadProfile(
-    run: AutomationRun,
+    run: AutomationThreadRun,
     threadId: AutomationThreadId,
   ): { readonly providerInstanceId: string; readonly modelId: string } | undefined {
     const snapshot = run.definitionSnapshot;
@@ -585,8 +589,8 @@ export class AutomationDispatchService implements AutomationDispatchPort {
    * turn only once it starts, and two runs must not both record one thread.
    */
   #targetOriginThread(
-    definition: AutomationDefinition,
-    run: AutomationRun,
+    definition: AutomationThreadDefinition,
+    run: AutomationThreadRun,
   ): AutomationThreadId | undefined {
     const threadId = this.#originThreadReady(definition, run, definition.originThreadId);
     if (threadId === undefined) return undefined;
@@ -607,8 +611,8 @@ export class AutomationDispatchService implements AutomationDispatchPort {
    * undefined when it waits or was refused, the refusal already recorded.
    */
   #originThreadReady(
-    definition: AutomationDefinition,
-    run: AutomationRun,
+    definition: AutomationThreadDefinition,
+    run: AutomationThreadRun,
     threadId: AutomationThreadId | undefined,
   ): AutomationThreadId | undefined {
     if (definition.lifecycle === "archived") {
@@ -660,7 +664,7 @@ export class AutomationDispatchService implements AutomationDispatchPort {
    * recorded the thread itself yields only to one that recorded it earlier,
    * so two that both hold it never wait on each other.
    */
-  #heldByAnotherRun(run: AutomationRun, threadId: AutomationThreadId): boolean {
+  #heldByAnotherRun(run: AutomationThreadRun, threadId: AutomationThreadId): boolean {
     const mine = run.dispatchIntent;
     for (const definition of this.#projection.listDefinitions()) {
       const other = this.#projection.activeRun(definition.id);
@@ -687,9 +691,9 @@ export class AutomationDispatchService implements AutomationDispatchPort {
    * sent nothing yet, so it ends cancelled, as a run a person cancelled does.
    * The request id is derived from the run so a repeated offer is one receipt.
    */
-  #cancelArchivedFollowUp(run: AutomationRun): void {
+  #cancelArchivedFollowUp(run: AutomationThreadRun): void {
     this.#confirmedScopes.delete(String(run.id));
-    const current = this.#projection.getRun(run.id);
+    const current = this.#projection.getThreadRun(run.id);
     if (current === undefined || current.cancellationTombstone !== undefined) return;
     const now = this.#now();
     try {
@@ -712,8 +716,8 @@ export class AutomationDispatchService implements AutomationDispatchPort {
   }
 
   async #createThread(
-    definition: AutomationDefinition,
-    run: AutomationRun,
+    definition: AutomationThreadDefinition,
+    run: AutomationThreadRun,
   ): Promise<AutomationThreadId | undefined> {
     const threadId = automationThreadIdForOccurrence(String(run.occurrenceKey));
     const title = automationThreadTitle(definition.displayName);
@@ -746,8 +750,8 @@ export class AutomationDispatchService implements AutomationDispatchPort {
   }
 
   #recordIntent(
-    definition: AutomationDefinition,
-    run: AutomationRun,
+    definition: AutomationThreadDefinition,
+    run: AutomationThreadRun,
     threadId: AutomationThreadId,
   ): AutomationThreadId | undefined {
     const now = this.#now();
@@ -758,7 +762,7 @@ export class AutomationDispatchService implements AutomationDispatchPort {
       promptDigest: automationPromptDigest(automationDispatchPromptText(run)),
       recordedAt: now,
     };
-    const current = this.#projection.getRun(run.id);
+    const current = this.#projection.getThreadRun(run.id);
     if (current === undefined) return undefined;
     try {
       this.#store.appendDispatchIntentRecorded({
@@ -769,7 +773,7 @@ export class AutomationDispatchService implements AutomationDispatchPort {
       });
     } catch (error) {
       if (isConflict(error)) {
-        const after = this.#projection.getRun(run.id);
+        const after = this.#projection.getThreadRun(run.id);
         return after?.dispatchIntent?.threadId;
       }
       throw error;
@@ -777,7 +781,7 @@ export class AutomationDispatchService implements AutomationDispatchPort {
     return threadId;
   }
 
-  #acquireLaunchClaim(run: AutomationRun): AutomationRuntimeLaunchClaim | undefined {
+  #acquireLaunchClaim(run: AutomationThreadRun): AutomationRuntimeLaunchClaim | undefined {
     if (run.cancellationTombstone !== undefined) return undefined;
     const existing = run.runtimeLaunchClaim;
     const now = this.#now();
@@ -807,7 +811,7 @@ export class AutomationDispatchService implements AutomationDispatchPort {
   }
 
   async #launchFirstTurn(
-    run: AutomationRun,
+    run: AutomationThreadRun,
     turnScopeId: WindowId | undefined,
     threadProfile: { readonly providerInstanceId: string; readonly modelId: string } | undefined,
   ): Promise<
@@ -836,7 +840,7 @@ export class AutomationDispatchService implements AutomationDispatchPort {
         message: "Automation dispatch intent is missing.",
       };
     }
-    const latest = this.#projection.getRun(run.id);
+    const latest = this.#projection.getThreadRun(run.id);
     if (latest?.cancellationTombstone !== undefined) {
       return { kind: "failed", reason: "cancelled", message: "Automation run was cancelled." };
     }
@@ -868,7 +872,11 @@ export class AutomationDispatchService implements AutomationDispatchPort {
     });
   }
 
-  #recordAcceptance(run: AutomationRun, runtimeReceipt: string, acceptedAt: UtcTimestamp): void {
+  #recordAcceptance(
+    run: AutomationThreadRun,
+    runtimeReceipt: string,
+    acceptedAt: UtcTimestamp,
+  ): void {
     this.#confirmedScopes.delete(String(run.id));
     try {
       this.#store.appendFirstTurnAccepted({
@@ -886,8 +894,8 @@ export class AutomationDispatchService implements AutomationDispatchPort {
     }
   }
 
-  #markRunning(run: AutomationRun): void {
-    const current = this.#projection.getRun(run.id);
+  #markRunning(run: AutomationThreadRun): void {
+    const current = this.#projection.getThreadRun(run.id);
     if (current === undefined || current.lifecycle !== "dispatching") return;
     if (current.firstTurnAcceptance === undefined) return;
     try {
@@ -905,8 +913,11 @@ export class AutomationDispatchService implements AutomationDispatchPort {
     }
   }
 
-  #markAwaitingConfirmation(definition: AutomationDefinition, run: AutomationRun): void {
-    const current = this.#projection.getRun(run.id);
+  #markAwaitingConfirmation(
+    definition: AutomationThreadDefinition,
+    run: AutomationThreadRun,
+  ): void {
+    const current = this.#projection.getThreadRun(run.id);
     if (current === undefined || current.lifecycle === "awaiting-confirmation") return;
     if (
       current.dispatchIntent !== undefined ||
@@ -930,7 +941,7 @@ export class AutomationDispatchService implements AutomationDispatchPort {
       if (!isConflict(error)) throw error;
       return;
     }
-    const updated = this.#projection.getRun(run.id);
+    const updated = this.#projection.getThreadRun(run.id);
     if (updated !== undefined) {
       try {
         this.#onRunStatusChanged?.({ run: updated, previousLifecycle });
@@ -942,8 +953,8 @@ export class AutomationDispatchService implements AutomationDispatchPort {
 
   /** A follow-up ends on a refusal; any other routine is paused with the reason. */
   #refuse(
-    definition: AutomationDefinition,
-    run: AutomationRun,
+    definition: AutomationThreadDefinition,
+    run: AutomationThreadRun,
     reason: AutomationBlockReason,
     message: string,
   ): void {
@@ -952,13 +963,13 @@ export class AutomationDispatchService implements AutomationDispatchPort {
   }
 
   #failAndBlock(
-    definition: AutomationDefinition,
-    run: AutomationRun,
+    definition: AutomationThreadDefinition,
+    run: AutomationThreadRun,
     reason: AutomationBlockReason,
     message: string,
   ): void {
     this.#failRun(run, reason, message);
-    const currentDefinition = this.#projection.getDefinition(definition.id);
+    const currentDefinition = this.#projection.getThreadDefinition(definition.id);
     if (currentDefinition === undefined) return;
     if (currentDefinition.lifecycle !== "enabled") return;
     try {
@@ -979,9 +990,9 @@ export class AutomationDispatchService implements AutomationDispatchPort {
     }
   }
 
-  #failRun(run: AutomationRun, reason: AutomationRunFailureReason, message: string): void {
+  #failRun(run: AutomationThreadRun, reason: AutomationRunFailureReason, message: string): void {
     this.#confirmedScopes.delete(String(run.id));
-    const current = this.#projection.getRun(run.id);
+    const current = this.#projection.getThreadRun(run.id);
     if (current === undefined) return;
     if (
       current.lifecycle === "failed" ||
@@ -1008,7 +1019,7 @@ export class AutomationDispatchService implements AutomationDispatchPort {
       if (!isConflict(error)) throw error;
       return;
     }
-    const updated = this.#projection.getRun(run.id);
+    const updated = this.#projection.getThreadRun(run.id);
     if (updated !== undefined) {
       try {
         this.#onRunStatusChanged?.({ run: updated, previousLifecycle });
@@ -1039,7 +1050,10 @@ function sanitizeFailureMessage(message: string): string {
 }
 
 /** Whether an in-thread routine now runs somewhere other than where this run was claimed for. */
-function routineMovedSince(definition: AutomationDefinition, run: AutomationRun): boolean {
+function routineMovedSince(
+  definition: AutomationThreadDefinition,
+  run: AutomationThreadRun,
+): boolean {
   const snapshot = run.definitionSnapshot;
   const recorded = run.dispatchIntent?.threadId;
   return (

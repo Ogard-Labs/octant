@@ -5,6 +5,8 @@ import { Schema } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   decodeAutomationCommandResult,
+  decodeAutomationDefinition,
+  decodeAutomationThreadId,
   decodeWindowId,
   type AutomationCommand,
   type AutomationDefinition,
@@ -38,6 +40,7 @@ import {
   automationDefinitionDraftFixture,
   automationLocalWindowPrincipal,
   automationRemoteDevicePrincipal,
+  automationWorkflowDraftFixture,
 } from "./automationTestFixtures";
 
 const directories: Array<string> = [];
@@ -128,6 +131,62 @@ function created(harness: Harness, id: AutomationId): AutomationDefinition {
 }
 
 describe("automation command service", () => {
+  it("refuses public creation and conversion of workflow bindings before appending anything", () => {
+    const h = createHarness();
+    const id = automationId("3991");
+    const definition = automationWorkflowDraftFixture();
+    const attempt = createCommand(id, { definition });
+    const blocked = {
+      kind: "automation-command-failed",
+      reason: "blocked",
+      message: expect.stringContaining(definition.workflow.name),
+    };
+    expect(h.service.execute(attempt)).toMatchObject(blocked);
+    expect(
+      h.service.execute(attempt, {
+        originThreadId: decodeAutomationThreadId(AUTOMATION_TEST_IDS.run),
+      }),
+    ).toMatchObject(blocked);
+    expect(h.projection.getDefinition(id)).toBeUndefined();
+
+    const ordinary = created(h, id);
+    const update = (automationId: AutomationId, draft: unknown) =>
+      createCommand(automationId, {
+        kind: "update-automation",
+        expectedVersion: 1,
+        definition: draft,
+      });
+    expect(h.service.execute(update(id, definition))).toMatchObject(blocked);
+    expect(h.projection.getDefinition(id)).toEqual(ordinary);
+
+    const {
+      taskPrompt: _prompt,
+      executionProfile: _execution,
+      authorityProfile: _authority,
+      deliveryTarget: _delivery,
+      ...record
+    } = ordinary;
+    const bound = decodeAutomationDefinition({
+      ...record,
+      ...definition,
+      id: automationId("3992"),
+    });
+    h.store.appendDefinitionCreated({ automation: bound });
+    expect(h.service.execute(update(bound.id, automationDefinitionDraftFixture()))).toMatchObject(
+      blocked,
+    );
+    expect(
+      h.service.execute({
+        kind: "archive-automation",
+        automationId: bound.id,
+        expectedVersion: bound.version,
+        principal,
+        origin: interactive,
+      }),
+    ).toMatchObject(blocked);
+    expect(h.projection.getDefinition(bound.id)).toEqual(bound);
+  });
+
   it("creates a definition with due state, strict receipts, and journal replayability", () => {
     const { service, projection } = createHarness();
     const result = service.execute(createCommand(automationId("3001")));

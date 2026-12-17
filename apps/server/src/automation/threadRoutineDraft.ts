@@ -12,17 +12,17 @@
 
 import { createHash } from "node:crypto";
 import {
-  decodeAutomationDefinitionDraft,
+  decodeAutomationThreadDefinitionDraft,
   decodeBindingReceiptId,
   type AgentRunAuthority,
-  type AutomationDefinitionDraft,
+  type AutomationThreadDefinitionDraft,
   type AutomationIntegrationEventTrigger,
   type AutomationMode,
   type AutomationMissedRunPolicy,
   type AutomationRunLevel,
   type AutomationSessionPolicy,
   type AutomationScheduledTrigger,
-  type AutomationTargetPolicy,
+  type AutomationThreadTargetPolicy,
   type AutomationThreadFinishedTrigger,
   type AutomationThreadId,
   type PermissionPersistence,
@@ -69,7 +69,7 @@ export interface ThreadRoutineDraftDependencies {
 }
 
 export type ThreadRoutineDraftResult =
-  | { readonly status: "ready"; readonly draft: AutomationDefinitionDraft }
+  | { readonly status: "ready"; readonly draft: AutomationThreadDefinitionDraft }
   | { readonly status: "refused"; readonly message: string };
 
 export interface ThreadRoutineDraftInput {
@@ -83,7 +83,7 @@ export interface ThreadRoutineDraftInput {
     | AutomationThreadFinishedTrigger
     | AutomationIntegrationEventTrigger;
   readonly missedRunPolicy: AutomationMissedRunPolicy;
-  readonly targetPolicy?: AutomationTargetPolicy | undefined;
+  readonly targetPolicy?: AutomationThreadTargetPolicy | undefined;
   /** The level of the agent's turn that set it up, read by the host; Work and Code only. */
   readonly runLevel?: AutomationRunLevel | undefined;
   /** A clean provider session for each run of a routine that runs in this thread. */
@@ -201,7 +201,7 @@ export function buildThreadRoutineDraft(
   try {
     return {
       status: "ready",
-      draft: decodeAutomationDefinitionDraft({
+      draft: decodeAutomationThreadDefinitionDraft({
         displayName: proposal.displayName,
         taskPrompt: proposal.taskPrompt,
         hostId: deps.hostId,

@@ -9,7 +9,7 @@ import {
   EventActor,
   decodeAutomationCommand,
   type AutomationClientPrincipal,
-  type AutomationDefinition,
+  type AutomationThreadDefinition,
 } from "@octant/contracts";
 import { Schema } from "effect";
 import { Journal } from "../persistence/journal";
@@ -44,7 +44,7 @@ import {
   decodeAutomationId,
   decodeWindowId,
   decodeWorkThreadId,
-  type AutomationRun,
+  type AutomationThreadRun,
 } from "@octant/contracts";
 import {
   decodeStartWorkThreadTurnCommand,
@@ -119,7 +119,7 @@ async function fixture(
   const projection = runtime.automationProjection;
   if (resumeDirectory !== undefined && hydrateAutomationProjection({ store, projection }) !== "ok")
     throw new Error("Could not reload the original file source journal.");
-  const definition = projection.getDefinition(initialDefinition.id) ?? initialDefinition;
+  const definition = projection.getThreadDefinition(initialDefinition.id) ?? initialDefinition;
   let allowed = true;
   let monotonic = 0;
   let activity: "quiet" | "busy" | "unknown" = "quiet";
@@ -422,7 +422,7 @@ describe("file input reconciliation on the host routine owner", () => {
     const turns = new WorkTurnProjection();
     const delivered: string[] = [];
     const marked: string[] = [];
-    const current = (run: AutomationRun) =>
+    const current = (run: AutomationThreadRun) =>
       host.projection.getDefinition(run.automationId)?.lifecycle === "enabled" &&
       host.projection.getRun(run.id)?.cancellationTombstone === undefined;
     const work = createAutomationWorkDispatchPort({
@@ -1271,9 +1271,9 @@ describe("file input reconciliation on the host routine owner", () => {
     if (action === "revoke") host.revoke();
     else if (action === "close") host.sources.close();
     else {
-      const current = host.projection.getDefinition(host.definition.id);
+      const current = host.projection.getThreadDefinition(host.definition.id);
       if (current === undefined) throw new Error("Missing definition");
-      const paused: AutomationDefinition = {
+      const paused: AutomationThreadDefinition = {
         ...current,
         lifecycle: "paused",
         version: Schema.decodeUnknownSync(AggregateVersion)(current.version + 1),

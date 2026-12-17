@@ -1,7 +1,9 @@
 import {
   AUTOMATION_DISPATCH_PROMPT_MAX_CHARS,
   AUTOMATION_WEBHOOK_INTEGRATION_ID,
+  isAutomationThreadRun,
   type AutomationRun,
+  type AutomationThreadRun,
   type AutomationFileArrivalReceipt,
   type AutomationIntegrationEvent,
   type AutomationIntegrationEventReceipt,
@@ -43,6 +45,7 @@ export function automationRunEventSource(
 
 /** Immutable bounded filename data; the person's instruction remains the fixed task. */
 export function automationFileContext(run: AutomationRun): AutomationFileContext | undefined {
+  if (!isAutomationThreadRun(run)) return undefined;
   const eventSource = automationRunEventSource(run);
   if (eventSource !== undefined) {
     const framed = (event: AutomationIntegrationEvent) =>
@@ -126,7 +129,7 @@ export function automationFileContext(run: AutomationRun): AutomationFileContext
  * a task that names no placeholder. A run started by hand with no delivery
  * fills none, and says so, so no placeholder reaches the agent raw.
  */
-export function automationWebhookTask(run: AutomationRun): string | undefined {
+export function automationWebhookTask(run: AutomationThreadRun): string | undefined {
   const trigger = run.definitionSnapshot.trigger;
   if (
     trigger.kind !== "integration-event" ||
@@ -152,16 +155,18 @@ export function automationWebhookTask(run: AutomationRun): string | undefined {
  * names placeholders already holds the values it asked for, so only they reach
  * the run, never the whole delivery.
  */
-export function automationTurnExternalData(run: AutomationRun): AutomationFileContext | undefined {
+export function automationTurnExternalData(
+  run: AutomationThreadRun,
+): AutomationFileContext | undefined {
   return automationWebhookTask(run) === undefined ? automationFileContext(run) : undefined;
 }
 
 /** The task as the run's first turn carries it. */
-export function automationTurnTask(run: AutomationRun): string {
+export function automationTurnTask(run: AutomationThreadRun): string {
   return automationWebhookTask(run) ?? run.definitionSnapshot.taskPrompt;
 }
 
-export function automationDispatchPromptText(run: AutomationRun): string {
+export function automationDispatchPromptText(run: AutomationThreadRun): string {
   const context = automationTurnExternalData(run);
   const task = automationTurnTask(run);
   return context === undefined ? task : `${task}\n\n${context.content.text}`;

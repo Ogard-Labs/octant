@@ -1,9 +1,9 @@
 import {
-  decodeAutomationDefinition,
+  decodeAutomationThreadDefinition,
   decodeAutomationRun,
   deriveAutomationOccurrenceKey,
-  type AutomationDefinition,
-  type AutomationDefinitionDraft,
+  type AutomationThreadDefinition,
+  type AutomationThreadDefinitionDraft,
   type AutomationRun,
   type AutomationSummary,
 } from "@octant/contracts";
@@ -60,8 +60,8 @@ const approvalGatedCodeAuthority = {
 } as const;
 
 export function automationWorkDraftFixture(
-  overrides: Partial<AutomationDefinitionDraft> = {},
-): AutomationDefinitionDraft {
+  overrides: Partial<AutomationThreadDefinitionDraft> = {},
+): AutomationThreadDefinitionDraft {
   return {
     displayName: "Weekly summary",
     taskPrompt: "Summarize the Project's open work.",
@@ -108,12 +108,12 @@ export function automationWorkDraftFixture(
     missedRunPolicy: "skip",
     targetPolicy: "new-thread",
     ...overrides,
-  } as unknown as AutomationDefinitionDraft;
+  } as unknown as AutomationThreadDefinitionDraft;
 }
 
 export function automationCodeDraftFixture(
-  overrides: Partial<AutomationDefinitionDraft> = {},
-): AutomationDefinitionDraft {
+  overrides: Partial<AutomationThreadDefinitionDraft> = {},
+): AutomationThreadDefinitionDraft {
   const work = automationWorkDraftFixture();
   return automationWorkDraftFixture({
     displayName: "Nightly build check",
@@ -147,7 +147,7 @@ export function automationCodeDraftFixture(
       summary: "A green build report exists on the checkout.",
     },
     ...overrides,
-  } as Partial<AutomationDefinitionDraft>);
+  } as Partial<AutomationThreadDefinitionDraft>);
 }
 
 const chatAuthority = {
@@ -162,8 +162,8 @@ const chatAuthority = {
 } as const;
 
 export function automationChatDraftFixture(
-  overrides: Partial<AutomationDefinitionDraft> = {},
-): AutomationDefinitionDraft {
+  overrides: Partial<AutomationThreadDefinitionDraft> = {},
+): AutomationThreadDefinitionDraft {
   const work = automationWorkDraftFixture();
   return automationWorkDraftFixture({
     displayName: "Morning briefing",
@@ -193,13 +193,13 @@ export function automationChatDraftFixture(
       summary: "A short briefing is in the thread.",
     },
     ...overrides,
-  } as Partial<AutomationDefinitionDraft>);
+  } as Partial<AutomationThreadDefinitionDraft>);
 }
 
 export function automationDefinitionFixture(
-  overrides: Partial<AutomationDefinition> = {},
-): AutomationDefinition {
-  return decodeAutomationDefinition({
+  overrides: Partial<AutomationThreadDefinition> = {},
+): AutomationThreadDefinition {
+  return decodeAutomationThreadDefinition({
     id: AUTOMATION_UI_TEST_IDS.automation,
     ...automationWorkDraftFixture(),
     lifecycle: "enabled",
@@ -245,7 +245,7 @@ export interface AutomationRunFixtureOverrides {
 
 /** Build a manual run that is contract-consistent with the definition. */
 export function automationRunFixture(
-  definition: AutomationDefinition,
+  definition: AutomationThreadDefinition,
   overrides: AutomationRunFixtureOverrides = {},
 ): AutomationRun {
   const at = overrides.at ?? AUTOMATION_UI_TEST_NOW;

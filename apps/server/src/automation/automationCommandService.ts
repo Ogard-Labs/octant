@@ -7,14 +7,14 @@ import {
   decodeAutomationFinishWaitId,
   decodeAutomationFinishWaitRecord,
   automationFileActivityWindowLimit,
-  decodeAutomationDefinition,
+  decodeAutomationThreadDefinition,
   deriveAutomationOccurrenceKey,
   type AutomationCommand,
-  type AutomationDefinitionDraft,
   type AutomationCommandFailure,
   type AutomationCommandResult,
   type AutomationClientPrincipal,
-  type AutomationDefinition,
+  type AutomationThreadDefinition,
+  type AutomationThreadDefinitionDraft,
   type AutomationFileSourceCheckpoint,
   type AutomationFinishWaitRecord,
   type AutomationId,
@@ -123,7 +123,9 @@ export interface AutomationThreadTarget {
  * to that thread, and a one-time routine there is a follow-up, which runs
  * late rather than never.
  */
-function placedInThread(definition: AutomationDefinitionDraft): AutomationDefinitionDraft {
+function placedInThread(
+  definition: AutomationThreadDefinitionDraft,
+): AutomationThreadDefinitionDraft {
   return {
     ...definition,
     targetPolicy: "same-thread",
@@ -131,6 +133,22 @@ function placedInThread(definition: AutomationDefinitionDraft): AutomationDefini
       ? { missedRunPolicy: "run-once" as const }
       : {}),
   };
+}
+
+export function workflowBindingMutationRefusal(
+  projection: Pick<AutomationProjection, "getDefinition">,
+  command: AutomationCommand,
+): AutomationCommandFailure | undefined {
+  const before = projection.getDefinition(command.automationId);
+  const after =
+    command.kind === "create-automation" || command.kind === "update-automation"
+      ? command.definition
+      : undefined;
+  const binding = before?.workflow ?? after?.workflow;
+  if (binding === undefined) return undefined;
+  return failure("blocked", `Change triggers for ${binding.name} from Workflows.`, {
+    automationId: command.automationId,
+  });
 }
 
 interface DueState {
@@ -191,6 +209,17 @@ export class AutomationCommandService {
     } catch {
       return failure("invalid", "Automation command failed strict validation.");
     }
+    if (!isAutomationMutationAllowed(command.origin)) {
+      return failure(
+        "unauthorized",
+        "Automation-origin actors cannot mutate Automation definitions or runs.",
+        { automationId: command.automationId },
+      );
+    }
+    const principalIssue = this.#checkPrincipalHost(command.principal);
+    if (principalIssue !== undefined) return principalIssue;
+    const bindingIssue = workflowBindingMutationRefusal(this.#projection, command);
+    if (bindingIssue !== undefined) return bindingIssue;
     // A body only names the thread; the host vouches for it, or nothing moves.
     if (
       (command.kind === "create-automation" || command.kind === "update-automation") &&
@@ -207,15 +236,6 @@ export class AutomationCommandService {
       return failure("invalid", "The host did not check the thread this automation would run in.", {
         automationId: command.automationId,
       });
-    if (!isAutomationMutationAllowed(command.origin)) {
-      return failure(
-        "unauthorized",
-        "Automation-origin actors cannot mutate Automation definitions or runs.",
-        { automationId: command.automationId },
-      );
-    }
-    const principalIssue = this.#checkPrincipalHost(command.principal);
-    if (principalIssue !== undefined) return principalIssue;
     if (
       (command.kind === "create-automation" || command.kind === "update-automation") &&
       command.definition.trigger.kind === "integration-event" &&
@@ -238,7 +258,7 @@ export class AutomationCommandService {
           return this.#changeFileActivityWindow(command);
         case "create-automation":
           return this.#create(
-            threadTarget === undefined
+            threadTarget === undefined || command.definition.targetPolicy === "workflow-run"
               ? command
               : { ...command, definition: placedInThread(command.definition) },
             provenance ?? threadTarget?.threadId,
@@ -248,7 +268,7 @@ export class AutomationCommandService {
           );
         case "update-automation":
           return this.#update(
-            threadTarget === undefined
+            threadTarget === undefined || command.definition.targetPolicy === "workflow-run"
               ? command
               : { ...command, definition: placedInThread(command.definition) },
             source?.kind === "definition" ? source : undefined,
@@ -293,7 +313,7 @@ export class AutomationCommandService {
     command: Extract<AutomationCommand, { readonly kind: "rearm-file-automation" }>,
     prepared: AutomationFileSourceRearmPreparation | undefined,
   ): AutomationCommandResult {
-    const definition = this.#projection.getDefinition(command.automationId);
+    const definition = this.#projection.getThreadDefinition(command.automationId);
     const gate = this.#gateDefinitionMutation(definition, command);
     if (gate !== undefined) return gate;
     if (definition === undefined || definition.trigger.kind !== "file-arrival")
@@ -333,7 +353,7 @@ export class AutomationCommandService {
       ...base
     } = definition;
     const updated = validateAutomationDefinition(
-      decodeAutomationDefinition({
+      decodeAutomationThreadDefinition({
         ...base,
         lifecycle: "enabled",
         nextDueAt: null,
@@ -359,7 +379,7 @@ export class AutomationCommandService {
       });
       return {
         kind: "automation-resumed",
-        automation: this.#projection.getDefinition(definition.id) ?? updated,
+        automation: this.#projection.getThreadDefinition(definition.id) ?? updated,
       };
     }
     const occurrence = {
@@ -397,10 +417,10 @@ export class AutomationCommandService {
       { readonly kind: "change-file-automation-activity-window" }
     >,
   ): AutomationCommandResult {
-    const definition = this.#projection.getDefinition(command.automationId);
+    const definition = this.#projection.getThreadDefinition(command.automationId);
     const gate = this.#gateDefinitionMutation(definition, command);
     if (gate !== undefined) return gate;
-    const current = definition as AutomationDefinition;
+    const current = definition as AutomationThreadDefinition;
     const previous = this.#projection.getFileSource(current.id);
     if (current.trigger.kind !== "file-arrival" || previous === undefined)
       return failure("unsupported", "Only a file automation has an activity window.", {
@@ -461,7 +481,7 @@ export class AutomationCommandService {
     });
     return {
       kind: "automation-updated",
-      automation: this.#projection.getDefinition(current.id) ?? current,
+      automation: this.#projection.getThreadDefinition(current.id) ?? current,
     };
   }
 
@@ -576,7 +596,7 @@ export class AutomationCommandService {
     const now = this.#now();
     const paused = command.initialLifecycle === "paused";
     const definition = validateAutomationDefinition(
-      decodeAutomationDefinition({
+      decodeAutomationThreadDefinition({
         id: command.automationId,
         ...command.definition,
         lifecycle: paused ? "paused" : "enabled",
@@ -638,10 +658,10 @@ export class AutomationCommandService {
     eventSource: AutomationEventSourcePreparation | undefined,
     threadTarget: AutomationThreadTarget | undefined,
   ): AutomationCommandResult {
-    const existing = this.#projection.getDefinition(command.automationId);
+    const existing = this.#projection.getThreadDefinition(command.automationId);
     const gate = this.#gateDefinitionMutation(existing, command);
     if (gate !== undefined) return gate;
-    const current = existing as AutomationDefinition;
+    const current = existing as AutomationThreadDefinition;
     if (command.rearmEvents === true && this.#projection.activeRun(current.id) !== undefined)
       return failure(
         "active-occurrence",
@@ -748,7 +768,7 @@ export class AutomationCommandService {
     const now = this.#now();
     const lifecycle = current.lifecycle === "paused" ? "paused" : "enabled";
     const updated = validateAutomationDefinition(
-      decodeAutomationDefinition({
+      decodeAutomationThreadDefinition({
         id: current.id,
         ...command.definition,
         lifecycle,
@@ -813,11 +833,11 @@ export class AutomationCommandService {
     lifecycle: "paused" | "enabled" | "archived",
     resultKind: "automation-paused" | "automation-resumed" | "automation-archived",
   ): AutomationCommandResult {
-    const existing = this.#projection.getDefinition(command.automationId);
+    const existing = this.#projection.getThreadDefinition(command.automationId);
     const allowArchived = lifecycle === "archived";
     const gate = this.#gateDefinitionMutation(existing, command, allowArchived);
     if (gate !== undefined) return gate;
-    const current = existing as AutomationDefinition;
+    const current = existing as AutomationThreadDefinition;
     const source = this.#projection.getFileSource(current.id);
     if (
       lifecycle === "enabled" &&
@@ -842,7 +862,7 @@ export class AutomationCommandService {
     } = current;
     const now = this.#now();
     const changed = validateAutomationDefinition(
-      decodeAutomationDefinition({
+      decodeAutomationThreadDefinition({
         ...base,
         lifecycle,
         ...(lifecycle === "enabled" ? this.#dueState(current.trigger) : { nextDueAt: null }),
@@ -887,7 +907,7 @@ export class AutomationCommandService {
     if (lifecycle === "archived") {
       const wait = this.#projection.getFinishWait(current.id);
       if (wait !== undefined && (wait.state === "armed" || wait.state === "missed")) {
-        const afterArchive = this.#projection.getDefinition(current.id) ?? changed;
+        const afterArchive = this.#projection.getThreadDefinition(current.id) ?? changed;
         this.#store.appendOccurrenceLedger({
           ...personActor(command.principal),
           automationId: current.id,
@@ -904,16 +924,19 @@ export class AutomationCommandService {
         });
       }
     }
-    return { kind: resultKind, automation: this.#projection.getDefinition(current.id) ?? changed };
+    return {
+      kind: resultKind,
+      automation: this.#projection.getThreadDefinition(current.id) ?? changed,
+    };
   }
 
   #runNow(
     command: Extract<AutomationCommand, { readonly kind: "run-now-automation" }>,
   ): AutomationCommandResult {
-    const definition = this.#projection.getDefinition(command.automationId);
+    const definition = this.#projection.getThreadDefinition(command.automationId);
     const gate = this.#gateDefinitionMutation(definition, command);
     if (gate !== undefined) return gate;
-    const current = definition as AutomationDefinition;
+    const current = definition as AutomationThreadDefinition;
     // A follow-up's one turn is its scheduled one; running it now would send
     // a second turn into the person's thread. An in-thread routine recurs,
     // so running it now is one more of its turns, through the same checks.
@@ -1022,7 +1045,7 @@ export class AutomationCommandService {
         runId: command.runId,
       });
     }
-    const definition = this.#projection.getDefinition(command.automationId);
+    const definition = this.#projection.getThreadDefinition(command.automationId);
     const gate = this.#gateDefinitionMutation(definition, command);
     if (gate !== undefined) return gate;
     if (command.expectedRunVersion !== run.version) {
@@ -1078,7 +1101,7 @@ export class AutomationCommandService {
     if (run.cancellationTombstone?.requestId === command.cancelRunRequestId) {
       return { kind: "automation-run-cancelled", run };
     }
-    const definition = this.#projection.getDefinition(command.automationId);
+    const definition = this.#projection.getThreadDefinition(command.automationId);
     const gate = this.#gateDefinitionMutation(definition, command, true);
     if (gate !== undefined) return gate;
     if (command.expectedRunVersion !== run.version) {
@@ -1131,10 +1154,10 @@ export class AutomationCommandService {
         { automationId: command.automationId },
       );
     }
-    const definition = this.#projection.getDefinition(command.automationId);
+    const definition = this.#projection.getThreadDefinition(command.automationId);
     const gate = this.#gateDefinitionMutation(definition, command);
     if (gate !== undefined) return gate;
-    const current = definition as AutomationDefinition;
+    const current = definition as AutomationThreadDefinition;
     if (current.targetPolicy === "same-thread" || current.trigger.kind === "thread-finished") {
       return failure(
         "unsupported",
@@ -1209,7 +1232,7 @@ export class AutomationCommandService {
     });
     return {
       kind: "automation-updated",
-      automation: this.#projection.getDefinition(current.id) ?? current,
+      automation: this.#projection.getThreadDefinition(current.id) ?? current,
     };
   }
 
@@ -1248,10 +1271,10 @@ export class AutomationCommandService {
         { automationId: command.automationId },
       );
     }
-    const definition = this.#projection.getDefinition(command.automationId);
+    const definition = this.#projection.getThreadDefinition(command.automationId);
     const gate = this.#gateDefinitionMutation(definition, command);
     if (gate !== undefined) return gate;
-    const current = definition as AutomationDefinition;
+    const current = definition as AutomationThreadDefinition;
     const wait = this.#projection.getFinishWait(current.id);
     if (wait === undefined || String(wait.waitId) !== String(command.waitId)) {
       return failure("not-found", "That finish wait does not exist on this automation.", {
@@ -1280,7 +1303,7 @@ export class AutomationCommandService {
     });
     return {
       kind: "automation-updated",
-      automation: this.#projection.getDefinition(current.id) ?? current,
+      automation: this.#projection.getThreadDefinition(current.id) ?? current,
     };
   }
 
@@ -1294,10 +1317,10 @@ export class AutomationCommandService {
         { automationId: command.automationId },
       );
     }
-    const definition = this.#projection.getDefinition(command.automationId);
+    const definition = this.#projection.getThreadDefinition(command.automationId);
     const gate = this.#gateDefinitionMutation(definition, command);
     if (gate !== undefined) return gate;
-    const current = definition as AutomationDefinition;
+    const current = definition as AutomationThreadDefinition;
     const wait = this.#projection.getFinishWait(current.id);
     if (
       wait === undefined ||
@@ -1361,7 +1384,7 @@ export class AutomationCommandService {
 
   /** Shared existence/host/terminal/version gates for definition mutations. */
   #gateDefinitionMutation(
-    definition: AutomationDefinition | undefined,
+    definition: AutomationThreadDefinition | undefined,
     command: AutomationCommand,
     allowArchived = false,
   ): AutomationCommandFailure | undefined {
@@ -1400,7 +1423,7 @@ export class AutomationCommandService {
       source !== undefined &&
       source.automationId === command.automationId &&
       source.expectedVersion === command.expectedVersion &&
-      JSON.stringify(source.definition) === JSON.stringify(command.definition) &&
+      isDeepStrictEqual(source.definition, command.definition) &&
       source.current()
     );
   }
@@ -1502,8 +1525,8 @@ function personActor(principal: AutomationClientPrincipal): { readonly actor?: E
 }
 
 function sameThreadFinishedTrigger(
-  left: Extract<AutomationDefinition["trigger"], { readonly kind: "thread-finished" }>,
-  right: Extract<AutomationDefinition["trigger"], { readonly kind: "thread-finished" }>,
+  left: Extract<AutomationThreadDefinition["trigger"], { readonly kind: "thread-finished" }>,
+  right: Extract<AutomationThreadDefinition["trigger"], { readonly kind: "thread-finished" }>,
 ): boolean {
   return (
     String(left.targetThreadId) === String(right.targetThreadId) &&

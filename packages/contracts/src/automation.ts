@@ -38,6 +38,8 @@ import {
   ProviderInstanceId,
   ProviderModelId,
 } from "./providers";
+import { ScriptedWorkflowDefinitionId, ScriptedWorkflowRevisionId } from "./scriptedWorkflows";
+import { ScriptedWorkflowName, ScriptedWorkflowRunId } from "./scriptedWorkflowAsk";
 
 const brandedUuid = <B extends string>(brand: Parameters<typeof Schema.brand<B>>[0]) =>
   Schema.String.pipe(Schema.check(Schema.isGUID()), Schema.brand<B>(brand));
@@ -132,13 +134,20 @@ export const AutomationMissedRunPolicy = Schema.Literals(["skip", "run-once"]);
 export type AutomationMissedRunPolicy = typeof AutomationMissedRunPolicy.Type;
 
 /**
- * Where a run's turn goes. `new-thread` starts a fresh thread for each run.
+ * Where a run goes. `new-thread` starts a fresh thread for each run.
  * `same-thread` sends each run as a new turn in the routine's origin thread,
  * so the agent has that conversation. With a once or thread-finished trigger
  * it is a follow-up, which runs once; with any other trigger it is an
  * in-thread routine, whose every run is another turn in that thread.
+ * `workflow-run` hands the occurrence to the enabled workflow revision.
  */
-export const AutomationTargetPolicy = Schema.Literals(["new-thread", "same-thread"]);
+export const AutomationThreadTargetPolicy = Schema.Literals(["new-thread", "same-thread"]);
+export type AutomationThreadTargetPolicy = typeof AutomationThreadTargetPolicy.Type;
+export const AutomationTargetPolicy = Schema.Literals([
+  "new-thread",
+  "same-thread",
+  "workflow-run",
+]);
 export type AutomationTargetPolicy = typeof AutomationTargetPolicy.Type;
 
 /**
@@ -732,6 +741,10 @@ export const AutomationRuntimeFailureReason = Schema.Literals([
   // A routine that names a playbook, whose run the host would not start: the
   // thread no longer coordinates, the playbook is gone, or the turn is in Plan.
   "playbook-not-started",
+  "workflows-off",
+  "workflow-not-enabled",
+  "unsupported-platform",
+  "stale-generation",
 ]);
 export type AutomationRuntimeFailureReason = typeof AutomationRuntimeFailureReason.Type;
 
@@ -790,20 +803,25 @@ export type AutomationAgentMerge = typeof AutomationAgentMerge.Type;
 export const AutomationSessionPolicy = Schema.Literal("fresh-each-run");
 export type AutomationSessionPolicy = typeof AutomationSessionPolicy.Type;
 
-export const AutomationDefinitionDraft = Schema.Struct({
+const AutomationDefinitionSharedFields = {
   displayName: boundedText(MAX_AUTOMATION_DISPLAY_NAME_LENGTH),
-  taskPrompt: boundedText(MAX_AUTOMATION_TASK_PROMPT_LENGTH),
   hostId: HostId,
-  mode: AutomationMode,
   projectId: ProjectId,
   projectVersion: AggregateVersion,
   binding: AutomationBindingReceipt,
+  trigger: AutomationTrigger,
+  missedRunPolicy: AutomationMissedRunPolicy,
+};
+
+const AutomationThreadDefinitionFields = {
+  ...AutomationDefinitionSharedFields,
+  mode: AutomationMode,
+  targetPolicy: AutomationThreadTargetPolicy,
+  workflow: Schema.optionalKey(Schema.Never),
+  taskPrompt: boundedText(MAX_AUTOMATION_TASK_PROMPT_LENGTH),
   executionProfile: AutomationExecutionProfileReceipt,
   authorityProfile: AutomationAuthorityProfileReceipt,
   deliveryTarget: AutomationDeliveryTargetTemplate,
-  trigger: AutomationTrigger,
-  missedRunPolicy: AutomationMissedRunPolicy,
-  targetPolicy: AutomationTargetPolicy,
   projectLevel: Schema.optional(AutomationProjectLevel),
   runLevel: Schema.optional(AutomationRunLevel),
   agentMerge: Schema.optional(AutomationAgentMerge),
@@ -813,14 +831,64 @@ export const AutomationDefinitionDraft = Schema.Struct({
    * routine that runs in its coordinator thread.
    */
   playbookName: Schema.optional(boundedText(MAX_AUTOMATION_PLAYBOOK_NAME_LENGTH)),
+};
+
+const AutomationWorkflowBinding = Schema.Struct({
+  definitionId: ScriptedWorkflowDefinitionId,
+  revisionId: ScriptedWorkflowRevisionId,
+  name: ScriptedWorkflowName,
+  generation: positiveInteger,
 });
+
+const AutomationWorkflowDefinitionFields = {
+  ...AutomationDefinitionSharedFields,
+  mode: Schema.Literals(["work", "code"]),
+  targetPolicy: Schema.Literal("workflow-run"),
+  workflow: AutomationWorkflowBinding,
+  taskPrompt: Schema.optionalKey(Schema.Never),
+  executionProfile: Schema.optionalKey(Schema.Never),
+  authorityProfile: Schema.optionalKey(Schema.Never),
+  deliveryTarget: Schema.optionalKey(Schema.Never),
+  projectLevel: Schema.optionalKey(Schema.Never),
+  runLevel: Schema.optionalKey(Schema.Never),
+  agentMerge: Schema.optionalKey(Schema.Never),
+  sessionPolicy: Schema.optionalKey(Schema.Never),
+  playbookName: Schema.optionalKey(Schema.Never),
+};
+
+export const AutomationThreadDefinitionDraft = Schema.Struct(AutomationThreadDefinitionFields);
+export type AutomationThreadDefinitionDraft = typeof AutomationThreadDefinitionDraft.Type;
+const AutomationWorkflowDefinitionDraft = Schema.Struct(AutomationWorkflowDefinitionFields).check(
+  Schema.makeFilter(automationProjectBindingMatches),
+);
+export const AutomationDefinitionDraft = Schema.Union([
+  AutomationThreadDefinitionDraft,
+  AutomationWorkflowDefinitionDraft,
+]);
 export type AutomationDefinitionDraft = typeof AutomationDefinitionDraft.Type;
+
+function automationProjectBindingMatches(definition: {
+  readonly mode: AutomationMode;
+  readonly binding: AutomationBindingReceipt;
+  readonly hostId: HostId;
+  readonly projectId: ProjectId;
+  readonly projectVersion: AggregateVersion;
+}): boolean {
+  return (
+    definition.mode === definition.binding.kind &&
+    definition.binding.hostId === definition.hostId &&
+    definition.binding.projectId === definition.projectId &&
+    definition.binding.projectVersion === definition.projectVersion
+  );
+}
 
 function automationAuthorityIsChat(authority: AgentRunAuthority): boolean {
   return !authority.filesystem && !authority.shell && !authority.git && !authority.subagents;
 }
 
 function automationDefinitionDraftMatchesPolicy(definition: AutomationDefinitionDraft): boolean {
+  if (!automationProjectBindingMatches(definition)) return false;
+  if (definition.targetPolicy === "workflow-run") return true;
   if (
     // Chat has no file or event routines, in a thread or not.
     ((definition.trigger.kind === "file-arrival" ||
@@ -829,10 +897,6 @@ function automationDefinitionDraftMatchesPolicy(definition: AutomationDefinition
     (definition.trigger.kind === "thread-finished" &&
       definition.targetPolicy === "new-thread" &&
       definition.mode === "chat") ||
-    definition.mode !== definition.binding.kind ||
-    definition.binding.hostId !== definition.hostId ||
-    definition.binding.projectId !== definition.projectId ||
-    definition.binding.projectVersion !== definition.projectVersion ||
     definition.executionProfile.hostId !== definition.hostId ||
     definition.executionProfile.mode !== definition.mode ||
     definition.executionProfile.projectId !== definition.projectId ||
@@ -870,9 +934,8 @@ function automationDefinitionDraftMatchesPolicy(definition: AutomationDefinition
   return true;
 }
 
-export const AutomationDefinition = Schema.Struct({
+const AutomationPersistedDefinitionFields = {
   id: AutomationId,
-  ...AutomationDefinitionDraft.fields,
   lifecycle: AutomationLifecycle,
   definitionRevision: AutomationDefinitionRevision,
   nextDueAt: Schema.NullOr(UtcTimestamp),
@@ -896,7 +959,22 @@ export const AutomationDefinition = Schema.Struct({
   version: AggregateVersion,
   createdAt: UtcTimestamp,
   updatedAt: UtcTimestamp,
+};
+export const AutomationThreadDefinition = Schema.Struct({
+  ...AutomationPersistedDefinitionFields,
+  ...AutomationThreadDefinitionFields,
 });
+export type AutomationThreadDefinition = typeof AutomationThreadDefinition.Type;
+const AutomationWorkflowDefinition = Schema.Struct({
+  ...AutomationPersistedDefinitionFields,
+  ...AutomationWorkflowDefinitionFields,
+  originThreadId: Schema.optionalKey(Schema.Never),
+}).check(Schema.makeFilter(automationProjectBindingMatches));
+export type AutomationWorkflowDefinition = typeof AutomationWorkflowDefinition.Type;
+export const AutomationDefinition = Schema.Union([
+  AutomationThreadDefinition,
+  AutomationWorkflowDefinition,
+]);
 export type AutomationDefinition = typeof AutomationDefinition.Type;
 
 function automationPersistedDefinitionMatchesPolicy(definition: AutomationDefinition): boolean {
@@ -948,13 +1026,23 @@ const AutomationPersistedDefinition = AutomationDefinition.check(
   Schema.makeFilter(automationPersistedDefinitionMatchesPolicy),
 );
 
-export const AutomationDefinitionSnapshot = Schema.Struct({
+const AutomationDefinitionSnapshotFields = {
   automationId: AutomationId,
   definitionRevision: AutomationDefinitionRevision,
-  ...AutomationDefinitionDraft.fields,
-})
-
-  .check(Schema.makeFilter(automationDefinitionDraftMatchesPolicy));
+};
+const AutomationThreadDefinitionSnapshot = Schema.Struct({
+  ...AutomationDefinitionSnapshotFields,
+  ...AutomationThreadDefinitionFields,
+});
+export type AutomationThreadDefinitionSnapshot = typeof AutomationThreadDefinitionSnapshot.Type;
+const AutomationWorkflowDefinitionSnapshot = Schema.Struct({
+  ...AutomationDefinitionSnapshotFields,
+  ...AutomationWorkflowDefinitionFields,
+});
+export const AutomationDefinitionSnapshot = Schema.Union([
+  AutomationThreadDefinitionSnapshot,
+  AutomationWorkflowDefinitionSnapshot,
+]).check(Schema.makeFilter(automationDefinitionDraftMatchesPolicy));
 export type AutomationDefinitionSnapshot = typeof AutomationDefinitionSnapshot.Type;
 
 export const AutomationScheduledOccurrence = Schema.Struct({
@@ -1175,7 +1263,7 @@ function automationAuthoritySnapshotsMatch(
 
 function automationAuthoritySnapshotMatchesDefinition(
   snapshot: AutomationAuthoritySnapshot,
-  definition: AutomationDefinitionSnapshot,
+  definition: AutomationThreadDefinitionSnapshot,
 ): boolean {
   const authorityProfile = definition.authorityProfile;
   return (
@@ -1271,15 +1359,19 @@ export const AutomationRunReference = Schema.Struct({
 });
 export type AutomationRunReference = typeof AutomationRunReference.Type;
 
-export const AutomationRun = Schema.Struct({
+const AutomationWorkflowHandoff = Schema.Struct({
+  workflowRunId: ScriptedWorkflowRunId,
+  startedAt: UtcTimestamp,
+});
+export type AutomationWorkflowHandoff = typeof AutomationWorkflowHandoff.Type;
+
+const AutomationRunFields = {
   id: AutomationRunId,
   automationId: AutomationId,
   occurrence: AutomationOccurrence,
   occurrenceKey: AutomationOccurrenceKeyText,
   scheduledAt: Schema.NullOr(UtcTimestamp),
   claimedAt: UtcTimestamp,
-  definitionSnapshot: AutomationDefinitionSnapshot,
-  authoritySnapshot: AutomationAuthoritySnapshot,
   threadId: Schema.optional(AutomationThreadId),
   firstTurnRequestId: AutomationFirstTurnRequestId,
   dispatchIntent: Schema.optional(AutomationDispatchIntent),
@@ -1297,110 +1389,159 @@ export const AutomationRun = Schema.Struct({
   version: AggregateVersion,
   createdAt: UtcTimestamp,
   updatedAt: UtcTimestamp,
-})
+};
 
-  .check(
-    Schema.makeFilter((run) => {
-      const fileSource =
-        run.occurrence.kind === "file-arrival"
-          ? run.occurrence.source
-          : run.occurrence.kind === "manual"
-            ? run.occurrence.fileSource
-            : undefined;
-      const eventSource =
-        run.occurrence.kind === "integration-event"
-          ? run.occurrence.source
-          : run.occurrence.kind === "manual"
-            ? run.occurrence.eventSource
-            : undefined;
-      const occurrenceIdentityMatches =
-        !(fileSource !== undefined && eventSource !== undefined) &&
-        (fileSource === undefined ||
+const AutomationThreadRunShape = Schema.Struct({
+  ...AutomationRunFields,
+  definitionSnapshot: AutomationThreadDefinitionSnapshot.check(
+    Schema.makeFilter(automationDefinitionDraftMatchesPolicy),
+  ),
+  authoritySnapshot: AutomationAuthoritySnapshot,
+  workflowHandoff: Schema.optionalKey(Schema.Never),
+});
+
+const AutomationWorkflowRunShape = Schema.Struct({
+  ...AutomationRunFields,
+  definitionSnapshot: AutomationWorkflowDefinitionSnapshot.check(
+    Schema.makeFilter(automationProjectBindingMatches),
+  ),
+  authoritySnapshot: Schema.optionalKey(Schema.Never),
+  threadId: Schema.optionalKey(Schema.Never),
+  dispatchIntent: Schema.optionalKey(Schema.Never),
+  runtimeLaunchClaim: Schema.optionalKey(Schema.Never),
+  firstTurnAcceptance: Schema.optionalKey(Schema.Never),
+  reportedResult: Schema.optionalKey(Schema.Never),
+  lifecycle: Schema.Literals([
+    "queued",
+    "dispatching",
+    "recovering-dispatch",
+    "completed",
+    "failed",
+    "cancelled",
+    "skipped",
+  ]),
+  workflowHandoff: Schema.optional(AutomationWorkflowHandoff),
+});
+
+function automationRunMatchesPolicy(
+  run: typeof AutomationThreadRunShape.Type | typeof AutomationWorkflowRunShape.Type,
+): boolean {
+  const fileSource =
+    run.occurrence.kind === "file-arrival"
+      ? run.occurrence.source
+      : run.occurrence.kind === "manual"
+        ? run.occurrence.fileSource
+        : undefined;
+  const eventSource =
+    run.occurrence.kind === "integration-event"
+      ? run.occurrence.source
+      : run.occurrence.kind === "manual"
+        ? run.occurrence.eventSource
+        : undefined;
+  const occurrenceIdentityMatches =
+    !(fileSource !== undefined && eventSource !== undefined) &&
+    (fileSource === undefined ||
+      (run.definitionSnapshot.trigger.kind === "file-arrival" &&
+        fileSource.automaticStartOrdinal <= run.definitionSnapshot.trigger.automaticStartLimit)) &&
+    (eventSource === undefined ||
+      (run.definitionSnapshot.trigger.kind === "integration-event" &&
+        eventSource.checkpoint.sourceIdentity === run.definitionSnapshot.trigger.sourceIdentity &&
+        eventSource.checkpoint.automaticStarts > 0 &&
+        eventSource.checkpoint.automaticStarts <=
+          (run.definitionSnapshot.trigger.automaticStartLimit ?? Number.MAX_SAFE_INTEGER))) &&
+    run.automationId === run.occurrence.automationId &&
+    run.definitionSnapshot.automationId === run.occurrence.automationId &&
+    run.definitionSnapshot.definitionRevision === run.occurrence.definitionRevision &&
+    (run.occurrence.kind === "scheduled"
+      ? run.scheduledAt === run.occurrence.scheduledAt &&
+        run.occurrence.triggerKind === run.definitionSnapshot.trigger.kind &&
+        automationScheduledAtMatchesPersistedOccurrence(
+          run.definitionSnapshot.trigger,
+          run.occurrence.scheduledAt,
+          run.occurrence.resolutionEvidence,
+        ) &&
+        (run.definitionSnapshot.trigger.kind !== "once" ||
+          run.occurrence.scheduledAt === run.definitionSnapshot.trigger.scheduledAt)
+      : run.scheduledAt === null &&
+        (run.occurrence.kind !== "file-arrival" ||
           (run.definitionSnapshot.trigger.kind === "file-arrival" &&
-            fileSource.automaticStartOrdinal <=
-              run.definitionSnapshot.trigger.automaticStartLimit)) &&
-        (eventSource === undefined ||
-          (run.definitionSnapshot.trigger.kind === "integration-event" &&
-            eventSource.checkpoint.sourceIdentity ===
-              run.definitionSnapshot.trigger.sourceIdentity &&
-            eventSource.checkpoint.automaticStarts > 0 &&
-            eventSource.checkpoint.automaticStarts <=
-              (run.definitionSnapshot.trigger.automaticStartLimit ?? Number.MAX_SAFE_INTEGER))) &&
-        run.automationId === run.occurrence.automationId &&
-        run.definitionSnapshot.automationId === run.occurrence.automationId &&
-        run.definitionSnapshot.definitionRevision === run.occurrence.definitionRevision &&
-        (run.occurrence.kind === "scheduled"
-          ? run.scheduledAt === run.occurrence.scheduledAt &&
-            run.occurrence.triggerKind === run.definitionSnapshot.trigger.kind &&
-            automationScheduledAtMatchesPersistedOccurrence(
-              run.definitionSnapshot.trigger,
-              run.occurrence.scheduledAt,
-              run.occurrence.resolutionEvidence,
-            ) &&
-            (run.definitionSnapshot.trigger.kind !== "once" ||
-              run.occurrence.scheduledAt === run.definitionSnapshot.trigger.scheduledAt)
-          : run.scheduledAt === null &&
-            (run.occurrence.kind !== "file-arrival" ||
-              (run.definitionSnapshot.trigger.kind === "file-arrival" &&
-                run.occurrence.source.automaticStartOrdinal <=
-                  run.definitionSnapshot.trigger.automaticStartLimit)));
-      const launchReceiptsMatch = [
-        run.dispatchIntent,
-        run.runtimeLaunchClaim,
-        run.firstTurnAcceptance,
-      ].every(
-        (receipt) => receipt === undefined || receipt.firstTurnRequestId === run.firstTurnRequestId,
-      );
-      const launchReceiptsHaveDispatchIntent =
-        (run.runtimeLaunchClaim === undefined && run.firstTurnAcceptance === undefined) ||
-        (run.dispatchIntent !== undefined && run.threadId !== undefined);
-      const dispatchIntentMatches =
-        run.dispatchIntent === undefined ||
-        (run.threadId !== undefined &&
-          run.dispatchIntent.threadId === run.threadId &&
-          automationAuthoritySnapshotsMatch(
-            run.dispatchIntent.authoritySnapshot,
-            run.authoritySnapshot,
-          ));
-      const authoritySnapshotMatchesDefinition = automationAuthoritySnapshotMatchesDefinition(
-        run.authoritySnapshot,
-        run.definitionSnapshot,
-      );
-      const cancellationTombstoneMatchesLifecycle =
-        run.cancellationTombstone === undefined ||
-        (run.lifecycle === "cancelled" && run.firstTurnAcceptance === undefined);
-      const postLaunchEvidenceMatches =
-        !AUTOMATION_POST_LAUNCH_LIFECYCLES.has(run.lifecycle) ||
-        (run.threadId !== undefined &&
-          run.dispatchIntent !== undefined &&
-          run.firstTurnAcceptance !== undefined);
-      const preLaunchAcceptanceAbsent =
-        !AUTOMATION_PRE_LAUNCH_LIFECYCLES.has(run.lifecycle) ||
-        run.firstTurnAcceptance === undefined;
-      const queuedLaunchEvidenceAbsent =
-        (run.lifecycle !== "queued" && run.lifecycle !== "awaiting-confirmation") ||
-        (run.threadId === undefined &&
-          run.dispatchIntent === undefined &&
-          run.runtimeLaunchClaim === undefined &&
-          run.firstTurnAcceptance === undefined);
-      const failedRunHasFailure = run.lifecycle !== "failed" || run.failure !== undefined;
-
-      return (
-        occurrenceKeyMatches(run) &&
-        occurrenceIdentityMatches &&
-        authoritySnapshotMatchesDefinition &&
-        launchReceiptsMatch &&
-        launchReceiptsHaveDispatchIntent &&
-        dispatchIntentMatches &&
-        cancellationTombstoneMatchesLifecycle &&
-        postLaunchEvidenceMatches &&
-        preLaunchAcceptanceAbsent &&
-        queuedLaunchEvidenceAbsent &&
-        failedRunHasFailure
-      );
-    }),
+            run.occurrence.source.automaticStartOrdinal <=
+              run.definitionSnapshot.trigger.automaticStartLimit)));
+  const cancellationTombstoneMatchesLifecycle =
+    run.cancellationTombstone === undefined ||
+    (run.lifecycle === "cancelled" && run.firstTurnAcceptance === undefined);
+  const commonEvidenceMatches =
+    occurrenceKeyMatches(run) &&
+    occurrenceIdentityMatches &&
+    cancellationTombstoneMatchesLifecycle &&
+    (run.lifecycle !== "failed" || run.failure !== undefined);
+  if (run.authoritySnapshot === undefined) {
+    return (
+      commonEvidenceMatches &&
+      (run.lifecycle === "completed") === (run.workflowHandoff !== undefined) &&
+      (run.workflowHandoff === undefined || run.failure === undefined)
+    );
+  }
+  const launchReceiptsMatch = [
+    run.dispatchIntent,
+    run.runtimeLaunchClaim,
+    run.firstTurnAcceptance,
+  ].every(
+    (receipt) => receipt === undefined || receipt.firstTurnRequestId === run.firstTurnRequestId,
   );
+  const launchReceiptsHaveDispatchIntent =
+    (run.runtimeLaunchClaim === undefined && run.firstTurnAcceptance === undefined) ||
+    (run.dispatchIntent !== undefined && run.threadId !== undefined);
+  const dispatchIntentMatches =
+    run.dispatchIntent === undefined ||
+    (run.threadId !== undefined &&
+      run.dispatchIntent.threadId === run.threadId &&
+      automationAuthoritySnapshotsMatch(
+        run.dispatchIntent.authoritySnapshot,
+        run.authoritySnapshot,
+      ));
+  const authoritySnapshotMatchesDefinition = automationAuthoritySnapshotMatchesDefinition(
+    run.authoritySnapshot,
+    run.definitionSnapshot,
+  );
+  const postLaunchEvidenceMatches =
+    !AUTOMATION_POST_LAUNCH_LIFECYCLES.has(run.lifecycle) ||
+    (run.threadId !== undefined &&
+      run.dispatchIntent !== undefined &&
+      run.firstTurnAcceptance !== undefined);
+  const preLaunchAcceptanceAbsent =
+    !AUTOMATION_PRE_LAUNCH_LIFECYCLES.has(run.lifecycle) || run.firstTurnAcceptance === undefined;
+  const queuedLaunchEvidenceAbsent =
+    (run.lifecycle !== "queued" && run.lifecycle !== "awaiting-confirmation") ||
+    (run.threadId === undefined &&
+      run.dispatchIntent === undefined &&
+      run.runtimeLaunchClaim === undefined &&
+      run.firstTurnAcceptance === undefined);
+  return (
+    commonEvidenceMatches &&
+    authoritySnapshotMatchesDefinition &&
+    launchReceiptsMatch &&
+    launchReceiptsHaveDispatchIntent &&
+    dispatchIntentMatches &&
+    postLaunchEvidenceMatches &&
+    preLaunchAcceptanceAbsent &&
+    queuedLaunchEvidenceAbsent
+  );
+}
+
+export const AutomationThreadRun = AutomationThreadRunShape.check(
+  Schema.makeFilter(automationRunMatchesPolicy),
+);
+export type AutomationThreadRun = typeof AutomationThreadRun.Type;
+export const AutomationRun = Schema.Union([
+  AutomationThreadRun,
+  AutomationWorkflowRunShape.check(Schema.makeFilter(automationRunMatchesPolicy)),
+]);
 export type AutomationRun = typeof AutomationRun.Type;
+
+export function isAutomationThreadRun(run: AutomationRun): run is AutomationThreadRun {
+  return run.authoritySnapshot !== undefined;
+}
 
 // ── Commands and query contracts ────────────────────────────────────────────
 
@@ -1532,23 +1673,23 @@ export type AutomationCommandFailure = typeof AutomationCommandFailure.Type;
 export const AutomationCommandResult = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("automation-created"),
-    automation: AutomationDefinition,
+    automation: AutomationThreadDefinition,
   }),
   Schema.Struct({
     kind: Schema.Literal("automation-updated"),
-    automation: AutomationDefinition,
+    automation: AutomationThreadDefinition,
   }),
   Schema.Struct({
     kind: Schema.Literal("automation-paused"),
-    automation: AutomationDefinition,
+    automation: AutomationThreadDefinition,
   }),
   Schema.Struct({
     kind: Schema.Literal("automation-resumed"),
-    automation: AutomationDefinition,
+    automation: AutomationThreadDefinition,
   }),
   Schema.Struct({
     kind: Schema.Literal("automation-archived"),
-    automation: AutomationDefinition,
+    automation: AutomationThreadDefinition,
   }),
   Schema.Struct({
     kind: Schema.Literal("automation-run-accepted"),
@@ -1646,7 +1787,7 @@ export const RoutineProposal = Schema.Struct({
    * `same-thread` runs in this thread: once, as a follow-up, or each time for
    * a recurring trigger. Absent means a new thread per run.
    */
-  targetPolicy: Schema.optional(AutomationTargetPolicy),
+  targetPolicy: Schema.optional(AutomationThreadTargetPolicy),
   /**
    * The level of the agent's turn when it asked, which a Work or Code
    * routine's runs use. The host reads it from the turn, never from the
@@ -1677,7 +1818,7 @@ export const RoutineChangeRequest = Schema.Struct({
   change: Schema.Literals(["pause", "archive"]),
   displayName: boundedText(MAX_AUTOMATION_DISPLAY_NAME_LENGTH),
   /** Present when the routine is a follow-up, whose archive the person knows as cancel. */
-  targetPolicy: Schema.optional(AutomationTargetPolicy),
+  targetPolicy: Schema.optional(AutomationThreadTargetPolicy),
   /** The routine's version the agent saw; a routine changed since then is left as it is. */
   expectedVersion: AggregateVersion,
   /** Why the agent asks, in its own words. */
@@ -1743,7 +1884,7 @@ export const RoutineProposalDecisionResult = Schema.Union([
   /** The routine created, or for a change request, the routine as paused or archived. */
   Schema.Struct({
     kind: Schema.Literal("routine-proposal-confirmed"),
-    automation: AutomationDefinition,
+    automation: AutomationThreadDefinition,
   }),
   Schema.Struct({
     kind: Schema.Literal("routine-proposal-declined"),
@@ -1826,7 +1967,7 @@ export const AutomationThreadRoutineRequest = Schema.Struct({
   trigger: AutomationScheduledTrigger,
   missedRunPolicy: AutomationMissedRunPolicy,
   /** `same-thread` runs each occurrence as a turn in this thread; absent starts a new thread per run. */
-  targetPolicy: Schema.optional(AutomationTargetPolicy),
+  targetPolicy: Schema.optional(AutomationThreadTargetPolicy),
   sessionPolicy: Schema.optional(AutomationSessionPolicy),
   /** A playbook of this coordinator's Project each run starts; same-thread Code only. */
   playbookName: Schema.optional(boundedText(MAX_AUTOMATION_PLAYBOOK_NAME_LENGTH)),
@@ -2020,7 +2161,11 @@ export type AutomationOccurrenceSkipped = typeof AutomationOccurrenceSkipped.Typ
 
 export const AutomationRunCreated = Schema.Struct({
   run: AutomationRun,
-});
+}).check(
+  Schema.makeFilter(
+    ({ run }) => isAutomationThreadRun(run) || (run.lifecycle === "queued" && run.version === 1),
+  ),
+);
 export type AutomationRunCreated = typeof AutomationRunCreated.Type;
 
 export const AutomationRunStatusChanged = Schema.Struct({
@@ -2030,11 +2175,19 @@ export const AutomationRunStatusChanged = Schema.Struct({
   lifecycle: AutomationRunLifecycle,
   version: AggregateVersion,
   failure: Schema.optional(AutomationRunFailure),
+  workflowHandoff: Schema.optional(AutomationWorkflowHandoff),
   updatedAt: UtcTimestamp,
 })
 
   .check(
-    Schema.makeFilter((event) => (event.lifecycle === "failed") === (event.failure !== undefined)),
+    Schema.makeFilter(
+      (event) =>
+        (event.lifecycle === "failed") === (event.failure !== undefined) &&
+        (event.workflowHandoff === undefined ||
+          (event.lifecycle === "completed" &&
+            event.previousLifecycle === "dispatching" &&
+            event.workflowHandoff.startedAt === event.updatedAt)),
+    ),
   );
 export type AutomationRunStatusChanged = typeof AutomationRunStatusChanged.Type;
 
@@ -2265,8 +2418,16 @@ export const decodeAutomationDefinitionDraft = Schema.decodeUnknownSync(
   AutomationDefinitionDraft,
   STRICT_DECODE_OPTIONS,
 );
+export const decodeAutomationThreadDefinitionDraft = Schema.decodeUnknownSync(
+  AutomationThreadDefinitionDraft,
+  STRICT_DECODE_OPTIONS,
+);
 export const decodeAutomationDefinition = Schema.decodeUnknownSync(
   AutomationDefinition,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeAutomationThreadDefinition = Schema.decodeUnknownSync(
+  AutomationThreadDefinition,
   STRICT_DECODE_OPTIONS,
 );
 export const decodeAutomationOccurrence = Schema.decodeUnknownSync(
@@ -2278,6 +2439,10 @@ export const decodeAutomationOccurrenceKey = Schema.decodeUnknownSync(
   STRICT_DECODE_OPTIONS,
 );
 export const decodeAutomationRun = Schema.decodeUnknownSync(AutomationRun, STRICT_DECODE_OPTIONS);
+export const decodeAutomationThreadRun = Schema.decodeUnknownSync(
+  AutomationThreadRun,
+  STRICT_DECODE_OPTIONS,
+);
 export const decodeAutomationCommand = Schema.decodeUnknownSync(
   AutomationCommand,
   STRICT_DECODE_OPTIONS,

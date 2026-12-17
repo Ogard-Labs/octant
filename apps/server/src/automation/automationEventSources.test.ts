@@ -687,6 +687,7 @@ describe("durable routine integration polling", () => {
         ? D
         : never,
     ) => {
+      if (definition.targetPolicy === "workflow-run") throw new Error("expected a thread routine");
       const snapshot = captureAutomationDefinitionSnapshot(definition);
       const run = {
         definitionSnapshot: snapshot,

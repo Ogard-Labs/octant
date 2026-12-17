@@ -5,7 +5,7 @@ import { Schema } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   deriveAutomationOccurrenceKey,
-  type AutomationDefinition,
+  type AutomationThreadDefinition,
   type UtcTimestamp,
 } from "@octant/contracts";
 import { EventActor } from "@octant/contracts/events";
@@ -111,7 +111,9 @@ function journalEventCount(connection: SqliteConnection): number {
 
 const INTERVAL_ANCHOR = "2026-08-10T13:00:00.000Z";
 
-function intervalDefinition(overrides: Partial<AutomationDefinition> = {}): AutomationDefinition {
+function intervalDefinition(
+  overrides: Partial<AutomationThreadDefinition> = {},
+): AutomationThreadDefinition {
   return automationDefinitionFixture({
     trigger: {
       kind: "interval",

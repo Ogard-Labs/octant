@@ -179,9 +179,9 @@ export class AutomationThreadFinishWatcher {
    */
   onCommittedAppend(append: { readonly events: ReadonlyArray<CommittedFact> }): void {
     if (this.#closed) return;
-    const armedLocal = this.#projection
-      .listArmedFinishWaits()
-      .filter((entry) => entry.wait.targetMemberId === undefined);
+    const armedLocal = this.#armedThreadRoutineWaits().filter(
+      (entry) => entry.wait.targetMemberId === undefined,
+    );
     if (armedLocal.length === 0) return;
     const watchedTargets = new Set(armedLocal.map((entry) => String(entry.wait.targetThreadId)));
     const touchedTargets = new Set<string>();
@@ -224,7 +224,7 @@ export class AutomationThreadFinishWatcher {
     if (this.#closed) {
       return { firedRunIds, missedAutomationIds, expiredAutomationIds, unavailableAutomationIds };
     }
-    const armed = this.#projection.listArmedFinishWaits();
+    const armed = this.#armedThreadRoutineWaits();
     this.#pruneRemotePollStates(armed);
     for (const entry of armed) {
       if (entry.wait.targetMemberId !== undefined) continue;
@@ -260,7 +260,7 @@ export class AutomationThreadFinishWatcher {
     if (this.#closed) {
       return { firedRunIds, missedAutomationIds, expiredAutomationIds, unavailableAutomationIds };
     }
-    const armed = this.#projection.listArmedFinishWaits();
+    const armed = this.#armedThreadRoutineWaits();
     this.#pruneRemotePollStates(armed);
     const nowMs = Date.parse(this.#now());
     if (this.#readRemoteTarget === undefined) {
@@ -309,7 +309,7 @@ export class AutomationThreadFinishWatcher {
 
   /** Earliest delay until an armed local check/expiry or a due remote poll, if any exist. */
   nextCheckDelayMs(): number | undefined {
-    const armed = this.#projection.listArmedFinishWaits();
+    const armed = this.#armedThreadRoutineWaits();
     if (armed.length === 0) return undefined;
     const nowMs = Date.parse(this.#now());
     let delay: number | undefined;
@@ -338,8 +338,14 @@ export class AutomationThreadFinishWatcher {
     return delay;
   }
 
+  #armedThreadRoutineWaits() {
+    return this.#projection
+      .listArmedFinishWaits()
+      .filter(({ definition }) => definition.targetPolicy !== "workflow-run");
+  }
+
   #evaluateLocalOne(automationId: AutomationId): EvaluationStepOutcome {
-    const definition = this.#projection.getDefinition(automationId);
+    const definition = this.#projection.getThreadDefinition(automationId);
     const wait = this.#projection.getFinishWait(automationId);
     if (
       definition === undefined ||
@@ -387,7 +393,7 @@ export class AutomationThreadFinishWatcher {
       if (this.#closed) return { kind: "none" };
       // Re-read after awaiting network I/O so a cancel, archive, or concurrent
       // fire is never clobbered by a stale poll response.
-      const definition = this.#projection.getDefinition(automationId);
+      const definition = this.#projection.getThreadDefinition(automationId);
       const wait = this.#projection.getFinishWait(automationId);
       if (
         definition === undefined ||

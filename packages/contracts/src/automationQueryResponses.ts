@@ -1,6 +1,6 @@
 import { Schema } from "effect";
 import {
-  AutomationDefinition,
+  AutomationThreadDefinition,
   AutomationFinishWaitRecord,
   AutomationId,
   AutomationRun,
@@ -53,7 +53,7 @@ export const AutomationDetailResponse = Schema.Struct({
   fileSource: Schema.optional(AutomationFileSourceSummary),
   finishWait: Schema.optional(AutomationFinishWaitRecord),
   kind: Schema.Literal("automation-detail"),
-  automation: AutomationDefinition,
+  automation: AutomationThreadDefinition,
   runs: Schema.Array(AutomationRun).check(Schema.isMaxLength(MAX_AUTOMATION_HISTORY_ENTRIES)),
 });
 export type AutomationDetailResponse = typeof AutomationDetailResponse.Type;

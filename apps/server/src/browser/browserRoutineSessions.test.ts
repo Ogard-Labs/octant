@@ -5,7 +5,7 @@ import {
   decodeAutomationDefinitionRevision,
   decodeAggregateVersion,
   decodeToolActionAuthority,
-  decodeAutomationDefinition,
+  decodeAutomationThreadDefinition,
   decodeCodeThreadId,
   decodeWorktreeReceiptId,
 } from "@octant/contracts";
@@ -204,7 +204,7 @@ it("binds a recurring permission to its definition rather than routine observati
 it("uses the dispatched Code thread's own managed checkout without broadening reviewed authority", () => {
   const work = automationDefinitionFixture();
   if (work.binding.kind !== "work") throw Error("Expected Work fixture");
-  const definition = decodeAutomationDefinition({
+  const definition = decodeAutomationThreadDefinition({
     ...work,
     mode: "code",
     binding: {
@@ -271,7 +271,7 @@ it("uses the dispatched Code thread's own managed checkout without broadening re
     authority: decodeToolActionAuthority({ ...target.target.authority, worktreeId: checkoutId }),
     codeExecution: { thread, checkout },
   };
-  const followUp = decodeAutomationDefinition({
+  const followUp = decodeAutomationThreadDefinition({
     ...definition,
     targetPolicy: "same-thread",
     originThreadId: threadId,

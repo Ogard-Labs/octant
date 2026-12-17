@@ -21,6 +21,8 @@ import {
   AutomationOccurrenceSkipped,
   AutomationRunCreated,
   AutomationRunStatusChanged,
+  decodeAutomationRun,
+  isAutomationThreadRun,
   AutomationNotificationRefRecorded,
   AutomationRunResultReported,
   MAX_AUTOMATION_HISTORY_ENTRIES,
@@ -33,6 +35,8 @@ import {
   type AutomationRunId,
   type AutomationScheduledOccurrence,
   type AutomationSummary,
+  type AutomationThreadDefinition,
+  type AutomationThreadRun,
   type AutomationWeeklyResolution,
   type EventEnvelope,
   type HostId,
@@ -225,7 +229,7 @@ export class AutomationProjection implements Projection {
               payload.checkpoint.automaticStarts < previous.automaticStarts ||
               payload.checkpoint.automaticStarts > previous.automaticStarts + 1))
         )
-          throw invalidFileSourceFrame(event);
+          throw invalidAutomationFrame(event);
         this.#setEventSource(
           payload.automationId,
           restoredEventCheckpoint(payload.checkpoint, previous),
@@ -290,7 +294,7 @@ export class AutomationProjection implements Projection {
               payload.fileSource.automaticStarts !== previous.automaticStarts ||
               payload.fileSource.baselineDigest !== previous.baselineDigest)
           )
-            throw invalidFileSourceFrame(event);
+            throw invalidAutomationFrame(event);
         }
         this.#upsertDefinition(payload.automation);
         if (payload.fileSource !== undefined)
@@ -315,7 +319,7 @@ export class AutomationProjection implements Projection {
             payload.fileSource.observationRevision !== previous.observationRevision + 1 ||
             payload.fileSource.automaticStarts !== (review.disposition === "run-once" ? 1 : 0)
           )
-            throw invalidFileSourceFrame(event);
+            throw invalidAutomationFrame(event);
           validateFileSourceFrame(payload.fileSource, event);
           this.#fileSources.set(payload.automation.id, payload.fileSource);
         }
@@ -474,6 +478,11 @@ export class AutomationProjection implements Projection {
     return this.#definitions.get(automationId);
   }
 
+  getThreadDefinition(automationId: AutomationId): AutomationThreadDefinition | undefined {
+    const definition = this.getDefinition(automationId);
+    return definition?.targetPolicy === "workflow-run" ? undefined : definition;
+  }
+
   /** Every projected definition, for scheduler passes over the whole host. */
   listDefinitions(): ReadonlyArray<AutomationDefinition> {
     return [...this.#definitions.values()];
@@ -483,15 +492,25 @@ export class AutomationProjection implements Projection {
     return this.#runs.get(runId);
   }
 
+  getThreadRun(runId: AutomationRunId): AutomationThreadRun | undefined {
+    const run = this.getRun(runId);
+    return run !== undefined && isAutomationThreadRun(run) ? run : undefined;
+  }
+
   /**
    * The newest run that started this thread, if any. A run no longer in the
    * capped history is not found, which callers treat as no routine behind the
    * thread.
    */
-  runForThread(threadId: string): AutomationRun | undefined {
-    let found: AutomationRun | undefined;
+  runForThread(threadId: string): AutomationThreadRun | undefined {
+    let found: AutomationThreadRun | undefined;
     for (const run of this.#runs.values()) {
-      if (run.threadId === undefined || String(run.threadId) !== threadId) continue;
+      if (
+        !isAutomationThreadRun(run) ||
+        run.threadId === undefined ||
+        String(run.threadId) !== threadId
+      )
+        continue;
       if (found === undefined || run.createdAt > found.createdAt) found = run;
     }
     return found;
@@ -523,6 +542,7 @@ export class AutomationProjection implements Projection {
     const includeThreadFinished = input.includeThreadFinished ?? true;
     const matches = [...this.#definitions.values()]
       .filter((definition) => {
+        if (definition.targetPolicy === "workflow-run") return false;
         if (String(definition.hostId) !== String(input.hostId)) return false;
         if (!includeThreadFinished && definition.trigger.kind === "thread-finished") return false;
         if (input.mode !== "all" && definition.mode !== input.mode) return false;
@@ -562,6 +582,7 @@ export class AutomationProjection implements Projection {
     let succeeded = 0;
     const includeThreadFinished = input.includeThreadFinished ?? true;
     for (const definition of this.#definitions.values()) {
+      if (definition.targetPolicy === "workflow-run") continue;
       if (String(definition.hostId) !== String(input.hostId)) continue;
       if (!includeThreadFinished && definition.trigger.kind === "thread-finished") continue;
       if (input.mode !== "all" && definition.mode !== input.mode) continue;
@@ -727,7 +748,7 @@ export class AutomationProjection implements Projection {
               payload.checkpoint.automaticStarts < previous.automaticStarts ||
               payload.checkpoint.automaticStarts > previous.automaticStarts + 1))))
     ) {
-      throw invalidFileSourceFrame(event);
+      throw invalidAutomationFrame(event);
     }
     this.#fileSources.set(payload.automationId, payload.checkpoint);
     this.#definitions.set(payload.automationId, {
@@ -762,7 +783,7 @@ export class AutomationProjection implements Projection {
         (automationFileActivityWindowLimit(next) < automationFileActivityWindowLimit(previous) ||
           next.activityWindow.join() !== previous.activityWindow.join()))
     )
-      throw invalidFileSourceFrame(event);
+      throw invalidAutomationFrame(event);
     this.#fileSources.set(payload.automationId, next);
     this.#definitions.set(payload.automationId, {
       ...definition,
@@ -896,19 +917,47 @@ export class AutomationProjection implements Projection {
     const existing = this.#runs.get(payload.runId);
     if (existing === undefined || existing.version >= payload.version) return;
     const { failure: _failure, ...rest } = existing;
-    this.#indexRun({
+    const next = {
       ...rest,
       lifecycle: payload.lifecycle,
       ...(payload.failure === undefined ? {} : { failure: payload.failure }),
       version: payload.version,
       updatedAt: payload.updatedAt,
-    } as AutomationRun);
+    };
+    if (isAutomationThreadRun(existing)) {
+      if (payload.workflowHandoff !== undefined) throw invalidAutomationFrame(event);
+      this.#indexRun(next as AutomationRun);
+      return;
+    }
+    if (
+      !isAutomationRunLifecycleActive(existing.lifecycle) ||
+      payload.automationId !== existing.automationId ||
+      payload.previousLifecycle !== existing.lifecycle ||
+      payload.version !== event.aggregateVersion ||
+      payload.version !== existing.version + 1
+    ) {
+      throw invalidAutomationFrame(event);
+    }
+    try {
+      this.#indexRun(
+        decodeAutomationRun({
+          ...next,
+          ...(payload.workflowHandoff === undefined
+            ? {}
+            : { workflowHandoff: payload.workflowHandoff }),
+        }),
+      );
+    } catch {
+      throw invalidAutomationFrame(event);
+    }
   }
 
   #applyRunCancellationTombstone(event: EventEnvelope): void {
     const payload = decodeDispatchCancelled(event.payload);
     const existing = this.#runs.get(payload.runId);
     if (existing === undefined || existing.version >= event.aggregateVersion) return;
+    if (!isAutomationThreadRun(existing) && !isAutomationRunLifecycleActive(existing.lifecycle))
+      throw invalidAutomationFrame(event);
     // The paired terminal status frame lands in the same committed append;
     // this intermediate state only records the receipt and version.
     this.#indexRun({
@@ -923,6 +972,7 @@ export class AutomationProjection implements Projection {
     const payload = decodeDispatchIntentRecorded(event.payload);
     const existing = this.#runs.get(payload.runId);
     if (existing === undefined || existing.version >= event.aggregateVersion) return;
+    if (!isAutomationThreadRun(existing)) throw invalidAutomationFrame(event);
     this.#indexRun({
       ...existing,
       threadId: payload.intent.threadId,
@@ -936,6 +986,7 @@ export class AutomationProjection implements Projection {
     const payload = decodeFirstTurnRuntimeClaimed(event.payload);
     const existing = this.#runs.get(payload.runId);
     if (existing === undefined || existing.version >= event.aggregateVersion) return;
+    if (!isAutomationThreadRun(existing)) throw invalidAutomationFrame(event);
     this.#indexRun({
       ...existing,
       runtimeLaunchClaim: payload.claim,
@@ -948,6 +999,7 @@ export class AutomationProjection implements Projection {
     const payload = decodeFirstTurnAccepted(event.payload);
     const existing = this.#runs.get(payload.runId);
     if (existing === undefined || existing.version >= event.aggregateVersion) return;
+    if (!isAutomationThreadRun(existing)) throw invalidAutomationFrame(event);
     this.#indexRun({
       ...existing,
       firstTurnAcceptance: payload.receipt,
@@ -988,6 +1040,7 @@ export class AutomationProjection implements Projection {
     const payload = decodeRunResultReported(event.payload);
     const existing = this.#runs.get(payload.runId);
     if (existing === undefined || existing.version >= event.aggregateVersion) return;
+    if (!isAutomationThreadRun(existing)) throw invalidAutomationFrame(event);
     this.#indexRun({
       ...existing,
       ...(existing.reportedResult === undefined ? { reportedResult: payload.result } : {}),
@@ -1142,7 +1195,7 @@ function clampLimit(limit: number, max: number): number {
   return Math.min(limit, max);
 }
 
-function invalidFileSourceFrame(event: EventEnvelope): ReplayEventInvalid {
+function invalidAutomationFrame(event: EventEnvelope): ReplayEventInvalid {
   return new ReplayEventInvalid({
     eventId: event.eventId,
     globalSequence: event.globalSequence,
@@ -1158,6 +1211,6 @@ function validateFileSourceFrame(
   try {
     validateAutomationFileCheckpoint(checkpoint);
   } catch {
-    throw invalidFileSourceFrame(event);
+    throw invalidAutomationFrame(event);
   }
 }

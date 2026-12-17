@@ -3333,6 +3333,13 @@ CREATE INDEX validation_evidence_authority_idx
     // one that already ran. Refuse an older reader before journal replay.
     sql: "SELECT 1;",
   },
+  {
+    version: 140,
+    name: "accept_automation_workflow_handoffs",
+    // Only the journal payloads change. Older hosts must refuse the store
+    // before replay rather than losing the evidence of a committed handoff.
+    sql: "SELECT 1;",
+  },
 ];
 
 interface AppliedMigrationRow {

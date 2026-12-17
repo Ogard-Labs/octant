@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type {
   AgentRunAuthority,
-  AutomationDefinition,
+  AutomationThreadDefinition,
   AutomationWeeklyResolution,
   AutomationTrigger,
 } from "@octant/contracts";
@@ -136,7 +136,7 @@ const fullExecutionProfileDefinition = {
   version: 1,
   createdAt: utc("2026-08-10T12:00:00.000Z"),
   updatedAt: utc("2026-08-10T12:00:00.000Z"),
-} as unknown as AutomationDefinition;
+} as unknown as AutomationThreadDefinition;
 
 describe("automation trigger policy", () => {
   it("resolves once and bounded UTC intervals deterministically", () => {
@@ -362,7 +362,7 @@ describe("automation fail-closed revision policy", () => {
         executionPolicy: "plan" as const,
         permissionPersistence: "current-session" as const,
       },
-    } as AutomationDefinition;
+    } as AutomationThreadDefinition;
     expect(() => validateAutomationDefinition(planWithApprovalAuthority)).toThrowError(
       AutomationPolicyRejected,
     );
@@ -382,7 +382,7 @@ describe("automation fail-closed revision policy", () => {
           permissionPersistence: "project-default" as const,
         },
       },
-    } as AutomationDefinition;
+    } as AutomationThreadDefinition;
     expect(() => validateAutomationDefinition(planWithProjectDefaultAuthority)).toThrowError(
       AutomationPolicyRejected,
     );
@@ -416,7 +416,7 @@ describe("automation fail-closed revision policy", () => {
       validateAutomationDefinition({
         mode: "chat",
         displayName: "display-only fact",
-      } as unknown as AutomationDefinition),
+      } as unknown as AutomationThreadDefinition),
     ).toThrowError(AutomationPolicyRejected);
   });
 
@@ -428,7 +428,7 @@ describe("automation fail-closed revision policy", () => {
         executionPolicy: "approval-gated" as const,
       },
       nextDueAt: once.scheduledAt,
-    } as AutomationDefinition;
+    } as AutomationThreadDefinition;
     expect(validateAutomationDefinition(validDefinition)).toMatchObject({
       nextDueAt: once.scheduledAt,
     });
@@ -482,7 +482,7 @@ describe("automation fail-closed revision policy", () => {
       trigger: weekly,
       nextDueAt: persistedWeeklyResolution.resolvedAt,
       nextDueResolution: persistedWeeklyResolution,
-    } as AutomationDefinition;
+    } as AutomationThreadDefinition;
     expect(validateAutomationDefinition(persistedWeeklyDefinition)).toMatchObject({
       nextDueAt: persistedWeeklyResolution.resolvedAt,
       nextDueResolution: persistedWeeklyResolution,
@@ -494,7 +494,7 @@ describe("automation fail-closed revision policy", () => {
           ...persistedWeeklyResolution,
           resolvedAt: utc("2026-08-09T06:30:00.000Z"),
         },
-      } as AutomationDefinition),
+      } as AutomationThreadDefinition),
     ).toThrowError(AutomationPolicyRejected);
   });
 });
@@ -611,7 +611,7 @@ describe("automation weekly resolution evidence", () => {
         executionPolicy: "approval-gated" as const,
       },
       trigger: weekly,
-    } as AutomationDefinition;
+    } as AutomationThreadDefinition;
     for (const scheduledAt of [
       utc("2026-08-09T06:30:00.000Z"),
       resolveWeeklyLocalOccurrence(weekly, utc("2026-03-07T00:00:00.000Z"))!,
@@ -622,7 +622,7 @@ describe("automation weekly resolution evidence", () => {
           ...baseDefinition,
           nextDueAt: scheduledAt,
           nextDueResolution: evidence,
-        } as AutomationDefinition),
+        } as AutomationThreadDefinition),
       ).toMatchObject({ nextDueAt: scheduledAt });
     }
   });

@@ -2,7 +2,7 @@ import "../styles/environment-details.css";
 import {
   decodeAutomationThreadRoutineRequest,
   type AutomationMissedRunPolicy,
-  type AutomationTargetPolicy,
+  type AutomationThreadTargetPolicy,
   type AutomationThreadRoutineRequest,
 } from "@octant/contracts/automation";
 import { useId, useState } from "react";
@@ -57,7 +57,7 @@ export function EnvironmentRoutineForm(props: {
     fresh: useId(),
     playbook: useId(),
   };
-  const [targetPolicy, setTargetPolicy] = useState<AutomationTargetPolicy>(
+  const [targetPolicy, setTargetPolicy] = useState<AutomationThreadTargetPolicy>(
     props.mode === "chat" ? "same-thread" : "new-thread",
   );
   const [freshEachRun, setFreshEachRun] = useState(false);
@@ -161,7 +161,7 @@ export function EnvironmentRoutineForm(props: {
           className="select"
           id={ids.target}
           onValueChange={(value) => {
-            setTargetPolicy(value as AutomationTargetPolicy);
+            setTargetPolicy(value as AutomationThreadTargetPolicy);
             // A one-time turn in this thread is a follow-up, which has its own way in.
             if (value === "same-thread") {
               setTrigger((previous) =>
