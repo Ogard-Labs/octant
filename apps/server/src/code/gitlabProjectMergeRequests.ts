@@ -53,6 +53,7 @@ import type {
   ForgeActivePullRequestListResult,
   ForgeActivePullRequestRow,
   ForgePullRequestReviewResult,
+  ForgePullRequestSummaryResult,
 } from "./forgePullRequestPorts";
 
 const decodeUtcTimestamp = Schema.decodeUnknownSync(UtcTimestampSchema);
@@ -84,6 +85,10 @@ export interface GitlabMergeRequestReads {
     remote: string,
     signal: AbortSignal,
   ) => Promise<GitlabRemoteRepository | undefined>;
+  readonly summary: (
+    request: { readonly host: string; readonly path: string; readonly number: number },
+    signal: AbortSignal,
+  ) => Promise<ForgePullRequestSummaryResult>;
   readonly listActive: (
     request: {
       readonly host: string;
@@ -358,6 +363,32 @@ export class GitlabProjectMergeRequests {
     return targets.length > 0 ? targets : undefined;
   }
 
+  /** Link activity tracks duplicate redirects, not whether the MR is still open.
+   * Unknown state must not silently pick another link on the thread. */
+  async openSwitchTargets(
+    candidate: GitlabProjectCandidate,
+    targets: ReadonlyArray<CodeProjectPullRequestForgeTarget>,
+    signal: AbortSignal,
+  ) {
+    const repository = await this.repository(candidate, "fresh", signal);
+    if (!repository) return targets;
+    const matching = targets.filter(
+      (target) =>
+        asciiLowerCase(repository.path) ===
+        asciiLowerCase(`${target.repositoryOwner}/${target.repositoryName}`),
+    );
+    if (matching.length < 2) return matching;
+    const rows = await mapConcurrentOrdered(matching, LIST_CONCURRENCY, async (target) => {
+      if (signal.aborted) return;
+      const summary = await this.#reads
+        .summary({ ...repository, number: target.number }, signal)
+        .catch(() => undefined);
+      return summary?.status === "read" ? summary.state : undefined;
+    });
+    if (rows.includes(undefined)) return matching;
+    return matching.filter((_, index) => rows[index] === "open");
+  }
+
   async authorizeSwitch(
     candidate: GitlabProjectCandidate,
     target: CodeProjectPullRequestForgeTarget,
@@ -368,14 +399,8 @@ export class GitlabProjectMergeRequests {
       return { status: "disconnected" } as const;
     const refused = { status: "not-authorized" } as const;
     const links = this.#threadLinks;
-    if (
-      !links ||
-      resolution.kind !== "resolved" ||
-      target.forge !== "gitlab" ||
-      asciiLowerCase(resolution.path) !==
-        asciiLowerCase(`${target.repositoryOwner}/${target.repositoryName}`)
-    )
-      return refused;
+    if (!links || target.forge !== "gitlab") return refused;
+    const path = `${target.repositoryOwner}/${target.repositoryName}`;
     const candidates = links.registry
       .listForProject(candidate.projectId)
       .filter(
@@ -383,12 +408,64 @@ export class GitlabProjectMergeRequests {
           link.status === "active" &&
           link.forge === "gitlab" &&
           link.number === target.number &&
-          asciiLowerCase(link.repositoryPath) === asciiLowerCase(resolution.path),
+          asciiLowerCase(link.repositoryPath) === asciiLowerCase(path),
       );
     const [link, ...others] = candidates;
     // A v2 record has no host. Never transfer it to a new host that happens
     // to have the same repository path and merge request number.
-    if (others.length > 0 || (link && link.host !== resolution.host)) return refused;
+    if (others.length > 0) return refused;
+    if (resolution.kind !== "resolved") {
+      // A private host can disappear from glab on sign-out. It has no
+      // authority until it resolves again, but a matching link can resume.
+      const urls = uniqueUrls(candidate.remotes);
+      if (
+        link &&
+        urls.length &&
+        !candidate.remotes.some((item) => item.credentialed) &&
+        urls.every((url) => {
+          const remote = gitlabRemoteLocation(url);
+          return (
+            remote?.host === link.host &&
+            (asciiLowerCase(remote.path) === asciiLowerCase(path) ||
+              (remote.transport === "https" &&
+                asciiLowerCase(remote.path).endsWith("/" + asciiLowerCase(path))))
+          );
+        })
+      )
+        return { status: "disconnected" } as const;
+      return refused;
+    }
+    if (
+      asciiLowerCase(resolution.path) !== asciiLowerCase(path) ||
+      (link && link.host !== resolution.host)
+    )
+      return refused;
+    let pullRequestNodeId = link?.changeRequestForgeId;
+    const threadId = link?.threadIds[0];
+    if (link && threadId && !pullRequestNodeId) {
+      // Older links predate stable GitLab IDs. Bind once, even on a cold
+      // start where nobody has opened the board since the link was made.
+      const row = await this.#reads
+        .summary({ host: resolution.host, path: resolution.path, number: target.number }, signal)
+        .catch(() => undefined);
+      if (signal.aborted || row?.status !== "read" || !row.pullRequestNodeId || !row.url)
+        return { status: "disconnected" } as const;
+      links.registry.recordGitlabLink({
+        projectId: candidate.projectId,
+        threadId,
+        host: resolution.host,
+        path: resolution.path,
+        number: target.number,
+        forgeId: row.pullRequestNodeId,
+        url: row.url,
+        headBranch: row.headBranch,
+        baseBranch: row.baseBranch,
+      });
+      pullRequestNodeId = links.registry
+        .listForProject(candidate.projectId)
+        .find((entry) => entry.linkId === link.linkId)?.changeRequestForgeId;
+      if (pullRequestNodeId !== row.pullRequestNodeId) return refused;
+    }
     const { owner, name } = splitPath(resolution.path);
     return {
       status: "authorized" as const,
@@ -398,7 +475,7 @@ export class GitlabProjectMergeRequests {
         link?.threadIds
           .filter((id) => String(links.readThread(id)?.projectId) === String(candidate.projectId))
           .map(String) ?? [],
-      ...(link?.changeRequestForgeId && { pullRequestNodeId: link.changeRequestForgeId }),
+      ...(pullRequestNodeId && { pullRequestNodeId }),
     };
   }
 
@@ -490,7 +567,10 @@ export class GitlabProjectMergeRequests {
     projectId: ProjectId,
     repository: GitlabProjectRepository,
     observed: ReadonlyArray<
-      Pick<ForgeActivePullRequestRow, "number" | "url" | "baseBranch" | "headBranch">
+      Pick<
+        ForgeActivePullRequestRow,
+        "number" | "url" | "baseBranch" | "headBranch" | "pullRequestNodeId"
+      >
     >,
   ): void {
     const links = this.#threadLinks;
@@ -512,6 +592,7 @@ export class GitlabProjectMergeRequests {
         host: repository.host,
         path: repository.path,
         number: row.number,
+        ...(row.pullRequestNodeId && { forgeId: row.pullRequestNodeId }),
         url: row.url,
         headBranch: row.headBranch,
         baseBranch: row.baseBranch,

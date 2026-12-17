@@ -120,10 +120,11 @@ class Jobs {
 export class GitlabCiGate {
   readonly #number: number;
   readonly #expectedId: string | undefined;
-  readonly #current = new Jobs();
-  readonly #history = new Jobs();
+  #current = new Jobs();
+  #history = new Jobs();
   readonly #sizes = new Map<number, number>();
-  readonly #retried: string[] = [];
+  readonly #retried = new Map<number, string>();
+  #writing = false;
   #head: Head | undefined;
   #pipelineReady = false;
   #running = false;
@@ -180,7 +181,10 @@ export class GitlabCiGate {
         this.#traceLimit,
         "GitLab trace exceeded its limit",
       );
-      const text = stripVTControlCharacters(new TextDecoder().decode(bytes));
+      // A nonzero offset may split a credential. Drop the partial line before
+      // the plugin can read the tail, even when it is the only line returned.
+      const start = path.includes("?byte_offset=0&") ? 0 : bytes.indexOf(10) + 1 || bytes.length;
+      const text = stripVTControlCharacters(new TextDecoder().decode(bytes.subarray(start)));
       return new Response(response.status === 200 ? redactHostSecrets(text) : null, {
         status: response.status,
       });
@@ -294,7 +298,7 @@ export class GitlabCiGate {
   }
 
   permits(number: number, plan: CiPlan): boolean {
-    return number === this.#number && this.#confirmed && this.#matches(plan);
+    return number === this.#number && !this.#writing && this.#confirmed && this.#matches(plan);
   }
 
   #matches(plan: CiPlan): boolean {
@@ -306,13 +310,17 @@ export class GitlabCiGate {
       head.sha === plan.headSha &&
       head.id === plan.pullRequestNodeId &&
       plan.runs.length > 0 &&
-      plan.runs.length + retries <= Math.min(plan.maxReruns, MAX_PULL_REQUEST_CI_RERUNS) &&
+      plan.runs.length - this.#retried.size + retries <=
+        Math.min(plan.maxReruns, MAX_PULL_REQUEST_CI_RERUNS) &&
       new Set(plan.runs.map((run) => run.jobId)).size === plan.runs.length &&
       plan.runs.every((run) => {
-        const job = this.#current.rows.get(Number(run.jobId));
+        const id = Number(run.jobId);
+        const written = this.#retried.has(id);
+        if (written && this.#current.rows.has(id)) return false;
+        const job = (written ? this.#history : this.#current).rows.get(id);
         return (
           run.runId === String(head.pipeline) &&
-          run.attempt === retries + 1 &&
+          run.attempt === retries - this.#retried.size + 1 &&
           job?.status === "failed" &&
           run.checks.length === 1 &&
           run.checks[0] === job.name &&
@@ -453,19 +461,27 @@ export class GitlabCiGate {
     if (path.endsWith("/retry")) {
       this.#confirmed = false;
       this.#attempted = true;
+      this.#writing = true;
     }
   }
 
   written(jobId: string): void {
     const row = this.#current.rows.get(Number(jobId));
-    if (row) this.#retried.push(row.name);
+    if (!row) return;
+    this.#retried.set(Number(jobId), row.name);
+    // Our retry may put the pipeline back into running. Keep its validated
+    // identity, but require both fresh job lists and a fresh head before POST.
+    this.#writing = false;
+    this.#confirmed = false;
+    this.#current = new Jobs();
+    this.#history = new Jobs();
   }
 
   outcome(plan: CiPlan, stale: boolean): ForgeCiRerunResult {
-    if (this.#retried.length === plan.runs.length && this.#retried.length > 0)
-      return { status: "rerun", checks: [...this.#retried] };
-    if (this.#attempted || this.#retried.length)
-      return { status: "failed", rerun: [...this.#retried] };
+    if (this.#retried.size === plan.runs.length && this.#retried.size > 0)
+      return { status: "rerun", checks: [...this.#retried.values()] };
+    if (this.#attempted || this.#retried.size)
+      return { status: "failed", rerun: [...this.#retried.values()] };
     if (this.#replaced) return { status: "refused", reason: "pull-request-replaced" };
     if (this.#running) return { status: "refused", reason: "still-running" };
     if (this.#head && this.#head.sha !== plan.headSha)

@@ -159,7 +159,7 @@ type Removal = NonNullable<ForgePullRequestActivity["queueRemovals"]>[number];
  */
 export class GitlabTrainWatch {
   #queuedAt: number | undefined;
-  #pending: Removal | undefined;
+  #pending: (Removal & { readonly start: number }) | undefined;
 
   observe(
     result: Activity,
@@ -177,13 +177,12 @@ export class GitlabTrainWatch {
       if (match) intervals.push({ start: Number(match[1]), end: Number(match[2]) });
     }
     const enqueues = train.enqueues.map((note) => Date.parse(note.at));
+    const covers = (start: number, end: number, time: number) =>
+      time >= start && time <= end && !enqueues.some((at) => at > start && at < time);
     const removals = (activity.queueRemovals ?? []).filter((note) => {
       const time = Date.parse(note.at);
       if (time <= cancelled) return false;
-      return !intervals.some(
-        ({ start, end }) =>
-          time >= start && time <= end && !enqueues.some((at) => at > start && at < time),
-      );
+      return !intervals.some(({ start, end }) => covers(start, end, time));
     });
     if (
       this.#pending &&
@@ -195,13 +194,16 @@ export class GitlabTrainWatch {
       this.#queuedAt = Date.parse(now);
     } else if (this.#queuedAt !== undefined) {
       const start = this.#queuedAt;
-      if (start > cancelled && !removals.some((note) => Date.parse(note.at) >= start)) {
-        this.#pending = { id: `exit:${start}:${Date.parse(now)}`, at: now, reason: "" };
+      if (start > cancelled) {
+        this.#pending = { start, id: `exit:${start}:${Date.parse(now)}`, at: now, reason: "" };
       }
       this.#queuedAt = undefined;
     }
     const pending = this.#pending;
-    if (pending && removals.some((note) => Date.parse(note.at) <= Date.parse(pending.at)))
+    if (
+      pending &&
+      removals.some((note) => covers(pending.start, Date.parse(pending.at), Date.parse(note.at)))
+    )
       this.#pending = undefined;
     return { ...activity, queueRemovals: this.#pending ? [...removals, this.#pending] : removals };
   }

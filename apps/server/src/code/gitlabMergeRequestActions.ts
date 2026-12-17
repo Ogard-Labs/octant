@@ -100,6 +100,7 @@ import type {
   ForgeRouterWrites,
   ForgeWriteTarget,
 } from "../forges/forgeRouter";
+import type { ObserveGitlabMerge } from "../wakeups/threadPullRequestMerge";
 import type { Journal } from "../persistence/journal";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
 import type { CodeProjectPullRequestCaller } from "./codeProjectPullRequestActionService";
@@ -871,15 +872,25 @@ export class GitlabMergeRequestActions {
   readonly #reading = new Map<string, Promise<ForgeObservation>>();
 
   /** Calls for the same request share the in-flight read, never a previous head. */
-  async activity(target: ForgeWriteTarget, signal: AbortSignal): Promise<ForgeObservation> {
+  async #activity(target: ForgeWriteTarget, signal: AbortSignal): Promise<ForgeObservation> {
     const unavailable = { status: "unavailable", reason: "failed" } as const;
     if (!this.#writes.observeActivity || signal.aborted) return unavailable;
     if ((this.#retryAt.get(target.host) ?? 0) > Date.parse(this.#clock()))
       return { status: "unavailable", reason: "rate-limited" };
     const key = JSON.stringify([target.host, asciiLowerCase(target.path), target.number]);
     const pending = this.#reading.get(key);
-    if (pending) return pending;
-    const current = this.#writes.observeActivity(target, signal).catch(() => unavailable);
+    if (pending) {
+      const shared = await pending;
+      return signal.aborted ? unavailable : shared;
+    }
+    const current = this.#writes
+      .observeActivity(target, signal)
+      .then((result) =>
+        result.status === "observed" && result.changeRequest.number !== target.number
+          ? unavailable
+          : result,
+      )
+      .catch(() => unavailable);
     this.#reading.set(key, current);
     try {
       const result = await current;
@@ -889,23 +900,74 @@ export class GitlabMergeRequestActions {
           Date.parse(this.#clock()) + Math.max(60, result.retryAfterSeconds ?? 120) * 1000,
         );
       }
-      if (
-        signal.aborted ||
-        (result.status === "observed" && result.changeRequest.number !== target.number)
-      )
-        return unavailable;
+      if (signal.aborted) return unavailable;
       return result;
     } finally {
       this.#reading.delete(key);
     }
   }
 
+  /** A prompt names a Project assignment, so it does not require a switch link. */
+  readonly observeMergeWait: ObserveGitlabMerge = async ({
+    windowId,
+    threadId,
+    projectId,
+    number,
+    expected,
+    signal,
+  }) => {
+    const refused = {
+      status: "refused",
+      reason: "This thread can no longer wait for that GitLab merge request.",
+    } as const;
+    const unavailable = {
+      status: "unavailable",
+      reason: "The GitLab merge request could not be checked.",
+    } as const;
+    const current = async () => {
+      const standing = await this.#agentStanding(threadId, windowId);
+      return standing?.projectId === projectId && !standing.onServer && standing.posture !== "plan";
+    };
+    if (!(await current())) return refused;
+    const repository = await this.#repository(windowId, projectId, "fresh", signal);
+    if (!repository || signal.aborted) return unavailable;
+    const { host, path } = repository;
+    if (
+      expected &&
+      (expected.host !== host || asciiLowerCase(expected.path) !== asciiLowerCase(path))
+    )
+      return refused;
+    const read = await this.#activity(targetOf(repository, number), signal);
+    if (read.status !== "observed")
+      return {
+        ...unavailable,
+        ...(read.retryAfterSeconds !== undefined && { retryAfterSeconds: read.retryAfterSeconds }),
+      };
+    const { forgeId, baseBranch, state } = read.changeRequest;
+    if (!forgeId || !/^[1-9][0-9]*$/u.test(forgeId) || !baseBranch || signal.aborted)
+      return unavailable;
+    if (expected?.mergeRequestId !== undefined && expected.mergeRequestId !== forgeId)
+      return refused;
+    const latest = await this.#repository(windowId, projectId, "fresh", signal);
+    if (!latest || signal.aborted) return unavailable;
+    if (
+      latest.host !== host ||
+      asciiLowerCase(latest.path) !== asciiLowerCase(path) ||
+      !(await current())
+    )
+      return refused;
+    const identity = { host, path, number, mergeRequestId: forgeId, baseBranch };
+    if (state !== "merged") return { ...identity, status: state };
+    const mergeCommit = read.activity?.mergeCommit;
+    return mergeCommit ? { ...identity, status: "merged", mergeCommit } : unavailable;
+  };
+
   async observeSwitch(
     target: ForgeWriteTarget,
     signal: AbortSignal,
     reads: ForgePullRequestSwitchReads,
   ): Promise<ForgePullRequestSwitchObservation> {
-    return gitlabSwitchObservation(await this.activity(target, signal), reads);
+    return gitlabSwitchObservation(await this.#activity(target, signal), reads);
   }
 
   currentMergeWhenReady(target: CodeProjectPullRequestForgeTarget) {
@@ -1665,6 +1727,11 @@ export class GitlabMergeRequestActions {
     const entry = this.#mergeWhenReady.get(key);
     if (entry?.record.change.kind !== "enabled") return;
     const observed = await this.#writes.observe(targetOf(repository, number), signal);
+    if (observed.status === "unavailable" && observed.reason === "rate-limited")
+      this.#retryAt.set(
+        repository.host,
+        Date.parse(this.#clock()) + Math.max(60, observed.retryAfterSeconds ?? 120) * 1000,
+      );
     if (observed.status !== "observed" || signal.aborted) return;
     this.#finishMergeWhenReady(repository, entry, observed.state, observed.autoMerge);
   }

@@ -376,9 +376,13 @@ the repository, the viewer and merge requests, and declares
 `change-request.create`, `change-request.edit`, `comment`, `thread.resolve`,
 `review`, `review.request-changes`, `review.line-comments`,
 `review.unapprove`, `reviewers`, `change-request.retarget`, `merge`,
-`merge.auto`, `merge.queue`, `watch` and `viewer-permissions`, all through
-its call's `fetch` alone. The host uses `watch` for `observe` to check
-auto-merge on demand. It runs no GitLab watch. Retarget is available only
+`merge.auto`, `merge.queue`, `watch`, `ci.logs`, `ci.rerun` and
+`viewer-permissions`, all through its call's `fetch` alone. The host owns
+the watch schedule. The optional `activity` read adds review, job, discussion
+and train evidence to `observe`. A missing block cannot prove readiness.
+Member reads are scoped to the resolved project. The host redacts job traces
+inside the credential lifetime and verifies the current pipeline and each
+planned job before admitting a bodyless retry. Retarget is available only
 during stack merge. The shared pull-request actions reach the reviewer,
 hub sharing and the Project ports and stay GitHub-only. A separate
 server-private router surface, held only by the host's GitLab authority,

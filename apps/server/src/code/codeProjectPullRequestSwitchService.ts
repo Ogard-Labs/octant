@@ -2078,9 +2078,9 @@ export class CodeProjectPullRequestSwitchService
     // them, while a merge, a close, or a gone thread already says itself.
     const notice =
       reason === "wake-limit"
-        ? `The watch on pull request #${target.number} stopped after ${this.#limits().watchWakes} wakes.`
+        ? `The watch on ${requestLabel(target)} stopped after ${this.#limits().watchWakes} wakes.`
         : reason === "expired"
-          ? `The watch on pull request #${target.number} ended after ${this.#limits().watchDays} days.`
+          ? `The watch on ${requestLabel(target)} ended after ${this.#limits().watchDays} days.`
           : undefined;
     if (notice !== undefined) {
       await this.#threads.notifyPerson(threadId, notice).catch(() => undefined);
@@ -3026,14 +3026,15 @@ export function autoFixTurnText(
               : "Merge conflict";
     return `${heading}\n${entry.detail}`;
   });
+  sections.unshift(`Branches: ${observation.headBranch} into ${observation.baseBranch}`);
   return [
-    `Auto-fix found a problem on ${requestLabel(target)} in ${target.repositoryOwner}/${target.repositoryName} (${observation.headBranch} into ${observation.baseBranch}). This is automatic attempt ${attempt} of ${maxAttempts} for these failures.`,
+    `Auto-fix found a problem on ${requestLabel(target)} in ${target.repositoryOwner}/${target.repositoryName}. This is automatic attempt ${attempt} of ${maxAttempts} for these failures.`,
     "",
     observation.babysitReady === undefined
       ? "Fix it on this branch, then commit and push. Rules:"
       : "Triage the findings below. Verify actionable problems against this branch, make and test the necessary fixes, then commit and push. A discussion or informational bot update may need no change.",
     "- Never force-push and never rewrite pushed history: no rebase, amend, or reset of pushed commits.",
-    `- To bring in ${observation.baseBranch}, merge it into the branch; do not rebase.`,
+    "- To bring in the base branch, merge it into the branch; do not rebase.",
     "- Check review findings against the code, including findings from bots. Fix valid findings and verify your change. If a finding is mistaken, explain the evidence in a reply. Resolve a thread only when addressed.",
     ...(observation.babysitReady === undefined
       ? []

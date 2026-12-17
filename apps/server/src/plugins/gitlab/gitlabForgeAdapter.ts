@@ -2473,7 +2473,6 @@ async function traceTail(
       .replace(/\n$/u, "");
     if (!text) return missing;
     const lines = text.split("\n");
-    if (offset > 0 && lines.length > 1) lines.shift();
     const tail = lines.slice(-request.tailLines).join("\n");
     const bytes = new TextEncoder().encode(tail);
     let start = Math.max(0, bytes.length - budget);
@@ -2618,6 +2617,20 @@ async function rerunCi(
     return { status: "stale", currentHeadSha: current.head.sha };
   const checks: string[] = [];
   for (const run of plan.runs) {
+    if (checks.length > 0) {
+      const jobs = await ciJobs(request, current.head, false, port, signal);
+      if (jobs.status !== "read") return jobs;
+      const history = await ciJobs(request, current.head, true, port, signal);
+      if (history.status !== "read") return history;
+      const [, id, attempt] = run.id.split(":");
+      const job = jobs.value.get(Number(id));
+      if (
+        job?.status !== "failed" ||
+        job.name !== run.checks[0] ||
+        history.value.size - jobs.value.size !== Number(attempt) - 1 + checks.length
+      )
+        return { status: "stale", currentHeadSha: current.head.sha };
+    }
     // Retry has no expected-SHA parameter. Recheck the head after paging
     // and between jobs, since the forge may already have replaced it.
     const latest = await ciHead(request, port, signal);

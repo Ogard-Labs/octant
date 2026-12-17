@@ -1169,8 +1169,11 @@ yet."`. Armed cross-host waits poll on a 30-second schedule backing off to 15
 A Work or Code thread can also ask the host to resume it once when a named
 pull request merges (maintainer request, 2026-12-05). The request includes
 the continuation and may specify the target branch. The host records it
-before acknowledging it, releases the current turn, and checks GitHub while
-the thread waits. The waiting row shows the repository, PR and condition.
+before acknowledging it, releases the current turn, and checks the forge while
+the thread waits. A Code thread can also wait for a GitLab merge request.
+The versioned GitLab wait keeps the Project, host, full repository path,
+merge request ID and number, and any required target branch. It has its own
+authority and works without a GitHub connection or `gh`. The waiting row shows the repository, PR and condition.
 Details shows the instruction, and Stop cancels that wait. This is available
 without creating a bot.
 

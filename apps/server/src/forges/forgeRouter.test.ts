@@ -103,6 +103,7 @@ function signedInAt(origin: string, prefix: string) {
   const credential: ForgeRequestCredential = {
     origin,
     prefix,
+    viewerLogin: async () => "viewer",
     apiPaths: ["/api/v4/"],
     authorization: () => "Bearer test",
     renew: async () => false,
@@ -795,6 +796,7 @@ describe("forge router, merge request reads", () => {
       rows: [
         {
           number: 12,
+          pullRequestNodeId: "9012",
           title: "Add search",
           draft: false,
           state: "open",
@@ -1901,6 +1903,33 @@ describe("forge router, GitLab merges", () => {
         reason: "malformed",
       });
     }
+    observe.mockResolvedValueOnce({
+      ...active,
+      activity: {
+        ...active.activity,
+        comments: [
+          {
+            id: "21",
+            at: "2026-12-16T10:00:00Z",
+            body: "own reply",
+            author: "Viewer",
+            authorRole: "member",
+          },
+          {
+            id: "22",
+            at: "2026-12-16T10:00:00Z",
+            body: "🌊".repeat(1024),
+            author: "sam",
+            authorRole: "member",
+          },
+        ],
+      },
+    });
+    const bounded = await router.forgeWrites.observeActivity?.(target, signal);
+    expect(bounded?.status === "observed" && bounded.activity?.comments).toHaveLength(1);
+    expect(bounded?.status === "observed" && bounded.activity?.comments[0]?.body).toBe(
+      "🌊".repeat(512),
+    );
     const limited = {
       status: "unavailable",
       reason: "rate-limited",
@@ -1908,6 +1937,8 @@ describe("forge router, GitLab merges", () => {
     } as const;
     observe.mockResolvedValueOnce(limited);
     await expect(router.forgeWrites.observeActivity?.(target, signal)).resolves.toEqual(limited);
+    observe.mockResolvedValueOnce(limited);
+    await expect(router.forgeWrites.observe(target, signal)).resolves.toEqual(limited);
     const disconnected = routerOver(pluginAdapter({ capabilities: ["watch"], observe }), {
       signIn: async () => ({ status: "refused", reason: "signed-out" }),
     });

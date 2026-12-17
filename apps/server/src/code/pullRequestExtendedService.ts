@@ -288,6 +288,18 @@ export function createPullRequestExtendedPort(
    * final wake would only tell it what it just did: its watch ends as its own
    * change instead. A failure here leaves the watch to end on its next pass.
    */
+  const endGitlabWatch = (threadId: CodeThreadId) => async (gitlabNumber: number) => {
+    const thread = deps.readThread(threadId);
+    if (thread)
+      await deps
+        .unwatchPullRequest?.({
+          threadId,
+          gitlabNumber,
+          providerInstanceId: String(thread.providerInstanceId),
+        })
+        .catch(() => undefined);
+  };
+
   const endOwnWatch = async (
     thread: CodeThread,
     target: Parameters<typeof toSchemaTarget>[0],
@@ -770,7 +782,12 @@ export function createPullRequestExtendedPort(
     updateExtended: async (input, signal) => {
       const gitlab = await onGitlab(input.threadId);
       if (gitlab !== undefined) {
-        return gitlabUpdate(gitlab, input, signal ?? new AbortController().signal);
+        return gitlabUpdate(
+          gitlab,
+          input,
+          signal ?? new AbortController().signal,
+          endGitlabWatch(input.threadId),
+        );
       }
       if (deps.actions === undefined) {
         return fail("pull-request-unavailable", "GitHub actions are unavailable on this host.");
@@ -872,7 +889,13 @@ export function createPullRequestExtendedPort(
         threadId: String(thread.id),
       });
       if (gitlab !== undefined) {
-        return gitlabMerge(gitlab, input, signal ?? new AbortController().signal, agent);
+        return gitlabMerge(
+          gitlab,
+          input,
+          signal ?? new AbortController().signal,
+          agent,
+          endGitlabWatch(input.threadId),
+        );
       }
       const target = await resolveTarget(thread, input.number);
       if ("error" in target) return fail(target.error, target.message);

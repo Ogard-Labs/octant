@@ -2119,6 +2119,23 @@ describe("GitLab switches on a linked merge request", () => {
     expect(text).toContain("merge train");
     expect(text).toContain("pipeline failed");
   });
+  it("still reports a new train exit when an older exit is in the note window", async () => {
+    const f = linked();
+    const activity = {
+      ...pending,
+      queueRemovals: [{ id: "22", at: "2026-10-31T09:59:00.000Z", reason: "earlier" }],
+    };
+    const enqueues = [{ id: "23", at: "2026-10-31T09:59:55.000Z" }];
+    f.observeSwitch.mockResolvedValueOnce(
+      observed({ activity, train: { queued: true, enqueues } }),
+    );
+    await f.service.watch(input);
+    f.advance(1000);
+    f.observeSwitch.mockResolvedValue(observed({ activity, train: { queued: false, enqueues } }));
+    await f.service.tick(signal);
+    expect(f.order).toEqual(["mark", "turn"]);
+  });
+
   it("keeps a dropped train wake through a failed read and deduplicates a late note after restart", async () => {
     const f = linked();
     f.observeSwitch.mockResolvedValueOnce(

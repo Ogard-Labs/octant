@@ -1207,8 +1207,16 @@ export class CodeProjectPullRequestService {
     windowId: WindowId,
     threadId: CodeThreadId,
   ): Promise<ReadonlyArray<CodeProjectPullRequestForgeTarget>> {
-    return (
-      this.#gitlab?.linkedSwitchTargets(threadId) ?? this.linkedPullRequests(windowId, threadId)
+    const targets = this.#gitlab?.linkedSwitchTargets(threadId);
+    if (!targets || !this.#gitlab) return this.linkedPullRequests(windowId, threadId);
+    const first = targets[0];
+    if (!first || targets.length < 2) return targets;
+    const candidate = await this.#currentGitlabCandidate(windowId, first.projectId);
+    if (!candidate || candidate === "unavailable") return targets;
+    return this.#gitlab.openSwitchTargets(
+      candidate,
+      targets,
+      AbortSignal.timeout(GITLAB_RESOLVE_DEADLINE_MS),
     );
   }
 
@@ -1218,28 +1226,33 @@ export class CodeProjectPullRequestService {
     signal: AbortSignal,
   ) {
     if (!this.#gitlab?.effective) return { status: "disconnected" } as const;
+    const candidate = await this.#currentGitlabCandidate(windowId, target.projectId);
+    if (candidate === "unavailable") return { status: "disconnected" } as const;
+    if (!candidate) return { status: "not-authorized" } as const;
+    return this.#gitlab.authorizeSwitch(candidate, target, signal);
+  }
+
+  async #currentGitlabCandidate(
+    windowId: WindowId,
+    projectId: ProjectId,
+  ): Promise<GitlabProjectCandidate | "unavailable" | undefined> {
     const { active } = await this.#projects.bootstrap(windowId);
-    const project = active.find((entry) => String(entry.id) === String(target.projectId));
+    const project = active.find((entry) => String(entry.id) === String(projectId));
     if (
       !project ||
       project.type !== "code" ||
       project.connectedRepository !== undefined ||
       !project.binding
     )
-      return { status: "not-authorized" } as const;
+      return undefined;
     // Never spend an approval on a cached remote. A different checkout can
     // have the same Project, path and merge request number.
     const remotes = await this.#remotes
       .remotes(project.binding.canonicalRoot)
       .catch(() => undefined);
-    if (!remotes) return { status: "disconnected" } as const;
-    if (parseConnectedGitHubRemotes(remotes, this.#admittedHosts())?.length)
-      return { status: "not-authorized" } as const;
-    return this.#gitlab.authorizeSwitch(
-      { projectId: project.id, projectName: project.name, remotes },
-      target,
-      signal,
-    );
+    if (!remotes) return "unavailable";
+    if (parseConnectedGitHubRemotes(remotes, this.#admittedHosts())?.length) return undefined;
+    return { projectId: project.id, projectName: project.name, remotes };
   }
 
   async merge(
@@ -1507,12 +1520,16 @@ export class CodeProjectPullRequestService {
 
   /**
    * Whether a Project's pull requests live on GitLab, from what was last
-   * resolved or from its remotes' names, never waiting on glab: what Octant
+   * resolved or from its remotes' names. Only tool calls may wait for glab
+   * to confirm an unfamiliar self-managed instance. What Octant
    * does not do on GitLab yet is refused by it. GitHub wins, and is asked
    * first: a Project connected to a GitHub repository, or whose remotes
    * connect one, is GitHub's whatever it last resolved as.
    */
-  async projectForge(projectId: ProjectId): Promise<CodeProjectPullRequestForge | undefined> {
+  async projectForge(
+    projectId: ProjectId,
+    resolveForTool = false,
+  ): Promise<CodeProjectPullRequestForge | undefined> {
     const gitlab = this.#gitlab;
     if (gitlab === undefined) return undefined;
     const bootstrap = await this.#projects.bootstrap(this.#hostReadWindowId);
@@ -1529,9 +1546,18 @@ export class CodeProjectPullRequestService {
     if (remotes === undefined) return undefined;
     const github = parseConnectedGitHubRemotes(remotes, this.#admittedHosts());
     if (github !== undefined && github.length > 0) return undefined;
-    return gitlab.remembersGitlab(projectId, remotes) || remotesNameGitlab(remotes)
-      ? "gitlab"
-      : undefined;
+    if (gitlab.remembersGitlab(projectId, remotes) || remotesNameGitlab(remotes)) return "gitlab";
+    if (
+      resolveForTool &&
+      gitlab.effective &&
+      (await gitlab.repository(
+        { projectId, projectName: project.name, remotes },
+        "fresh",
+        AbortSignal.timeout(GITLAB_RESOLVE_DEADLINE_MS),
+      ))
+    )
+      return "gitlab";
+    return undefined;
   }
 
   /**
@@ -1546,6 +1572,12 @@ export class CodeProjectPullRequestService {
   ): Promise<GitlabProjectRepository | undefined> {
     const gitlab = this.#gitlab?.effective === true ? this.#gitlab : undefined;
     if (gitlab === undefined) return undefined;
+    if (mode === "fresh") {
+      const candidate = await this.#currentGitlabCandidate(windowId, projectId);
+      return !candidate || candidate === "unavailable"
+        ? undefined
+        : gitlab.repository(candidate, mode, signal);
+    }
     const projects = await this.#resolveProjects(windowId, { projectId });
     const candidate = (await this.#gitlabCandidates(windowId, projects)).find(
       (entry) => String(entry.projectId) === String(projectId),

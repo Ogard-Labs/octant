@@ -5800,6 +5800,18 @@ describe("reading and rerunning the CI of the thread's own pull request as an ag
     expect(ask).not.toHaveBeenCalled();
   });
 
+  it("distinguishes a partial retry from a request beyond the remaining allowance", async () => {
+    const { run, rerun } = ciTools();
+    rerun.mockResolvedValueOnce({ status: "failed", rerun: ["build"] });
+    const partial = JSON.stringify(await run({ operation: "ci-rerun", headSha: "a1" }));
+    expect(partial).toContain("build");
+    expect(partial).not.toContain("GitHub");
+    rerun.mockResolvedValueOnce({ status: "refused", reason: "rerun-limit" });
+    expect(JSON.stringify(await run({ operation: "ci-rerun", headSha: "a1" }))).toContain(
+      "remaining",
+    );
+  });
+
   it("refuses to rerun a run that belongs to a superseded head", async () => {
     const { run, rerun } = ciTools();
     rerun.mockResolvedValueOnce({ status: "refused", reason: "superseded-head" });
@@ -6354,6 +6366,7 @@ describe("GitLab merge requests as an agent tool", () => {
     });
     const agentWrite = vi.spyOn(authority, "agentWrite");
     const agentMerge = vi.spyOn(authority, "agentMerge");
+    const unwatchPullRequest = vi.fn(async () => ({ status: "not-watching" as const }));
     const githubReview = vi.fn(async () => ({ status: "done" }) as const);
     const resolveRepository = vi.fn(async () => undefined);
     const extended = createPullRequestExtendedPort({
@@ -6364,6 +6377,7 @@ describe("GitLab merge requests as an agent tool", () => {
       mergePullRequest: vi.fn(),
       mergeStack: vi.fn(),
       setMergeWhenReady: vi.fn(),
+      unwatchPullRequest,
       // A host without `gh` has no GitHub action port.
       actions: options.gh === true ? ({ review: githubReview } as never) : undefined,
       gitlab: {
@@ -6421,6 +6435,7 @@ describe("GitLab merge requests as an agent tool", () => {
       router,
       agentWrite,
       agentMerge,
+      unwatchPullRequest,
       askExtended,
       request,
       executeOperation,
@@ -6795,6 +6810,24 @@ describe("GitLab merge requests as an agent tool", () => {
     expect(askExtended).not.toHaveBeenCalled();
     expect(request).not.toHaveBeenCalled();
     expect(executeOperation).not.toHaveBeenCalled();
+  });
+
+  it("ends only the linked watch when the thread closes or directly merges its own GitLab request", async () => {
+    const { run, unwatchPullRequest } = gitlabTools({
+      posture: "full-access",
+      merging: mergedNow,
+      standingMerge: "project",
+    });
+    for (const input of [
+      { operation: "update", number: 12, state: "closed" },
+      { operation: "merge", method: "merge", headSha },
+    ]) {
+      expect(await run(input)).toMatchObject({ isError: false });
+      expect(unwatchPullRequest).toHaveBeenCalledWith(
+        expect.objectContaining({ threadId, gitlabNumber: 12 }),
+      );
+      unwatchPullRequest.mockClear();
+    }
   });
 
   it("a GitLab merge claim cannot follow a Project to GitHub", async () => {

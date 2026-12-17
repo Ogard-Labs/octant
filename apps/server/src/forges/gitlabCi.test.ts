@@ -48,6 +48,7 @@ function gitlab(overrides: Partial<ForgeAdapter> = {}) {
     page: 100,
     brokenHistory: false,
     moveAfterHistory: false,
+    concurrentRetry: false,
   };
   const writes: string[] = [];
   const traces: string[] = [];
@@ -73,6 +74,11 @@ function gitlab(overrides: Partial<ForgeAdapter> = {}) {
       writes.push(`${path}${url.search}${await request.text()}`);
       if (state.failure && path === "/jobs/33/retry")
         return new Response(null, { status: state.failure });
+      if (path === "/jobs/32/retry") {
+        state.jobs = [job(120, "build", "pending"), lint];
+        state.previous.push(build);
+        if (state.concurrentRetry) state.previous.push(job(121, "build"));
+      }
       return Response.json({ id: 120 }, { status: 201 });
     }
     if (path === "/merge_requests/4") return Response.json(state.mr);
@@ -136,6 +142,15 @@ describe("GitLab CI through the private forge router", () => {
     expect(await ci.planCiRerun?.(selfManaged, input, signal)).toEqual({ status: "unavailable" });
     expect(readSignIns).not.toHaveBeenCalled();
     expect(signIn).not.toHaveBeenCalled();
+  });
+
+  it("withholds an incomplete first line when a trace tail starts inside a value", async () => {
+    const { ci, state } = gitlab();
+    state.size = 40000;
+    state.trace = "sensitive-suffix";
+    expect(
+      JSON.stringify(await ci.readCiLogs?.(target, { ...logs, check: "lint" }, signal)),
+    ).not.toContain("sensitive-suffix");
   });
 
   it("redacts a bounded trace before the adapter and sanitizes the answer again before releasing the login", async () => {
@@ -336,6 +351,17 @@ describe("GitLab CI through the private forge router", () => {
     expect(results).toContainEqual({ status: "rerun", checks: ["lint"] });
     expect(results).toContainEqual(expect.objectContaining({ status: "refused" }));
     expect(writes).toEqual(["/jobs/33/retry"]);
+  });
+
+  it("stops when another retry consumes the final pipeline allowance between approved jobs", async () => {
+    const { ci, state, plan, writes } = gitlab();
+    state.previous = [job(30, "build")];
+    state.concurrentRetry = true;
+    expect(await ci.rerunCi?.(target, await plan(), signal)).toEqual({
+      status: "failed",
+      rerun: ["build"],
+    });
+    expect(writes).toEqual(["/jobs/32/retry"]);
   });
 
   it("reports only the jobs already retried and never renews a refused retry", async () => {

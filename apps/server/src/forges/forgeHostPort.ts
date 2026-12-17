@@ -474,6 +474,8 @@ function isProjectGraphqlRead(
  * request; the plugin sees an opaque reference instead.
  */
 export interface ForgeRequestCredential {
+  /** Host-only viewer lookup for filtering the signed-in account's own feedback. */
+  readonly viewerLogin?: () => Promise<string | undefined>;
   /** The forge's own address for the host, such as `https://gitlab.example:8443`. */
   readonly origin: string;
   /** The forge's subfolder on that origin, such as `/gitlab`, or empty. */

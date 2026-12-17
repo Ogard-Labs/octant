@@ -45,7 +45,7 @@ const ready = {
 describe("GitLab head activity", () => {
   it("requires positive review, selected checks, labels and a complete mergeable observation for Babysit", () => {
     expect(gitlabSwitchObservation(ready, reads)).toMatchObject({ babysitReady: true });
-    const { labels, ...withoutLabels } = ready.changeRequest;
+    const { labels: _labels, ...withoutLabels } = ready.changeRequest;
     const { activity, ...withoutActivity } = ready;
     for (const result of [
       withoutActivity,

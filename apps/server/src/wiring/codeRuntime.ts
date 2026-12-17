@@ -3206,7 +3206,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
             port: canvasAgentToolPort,
           }),
         recordExternalContentIngestion: (input) => externalContentIngestionStore.record(input),
-        projectForge: (projectId) => projectPullRequestService.projectForge(projectId),
+        projectForge: (projectId) => projectPullRequestService.projectForge(projectId, true),
         gitlabMergeRequests: gitlabMergeRequestActions,
         resolvePullRequestLineNotesAuthorship: async ({ projectId, source, signal }) => {
           const pullRequestAuthor = projectPullRequestService.observedAuthor({
@@ -4914,7 +4914,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
       standingMergeAllowance,
       actions: ghPullRequestActions,
       gitlab: {
-        forge: (projectId) => projectPullRequestService.projectForge(projectId),
+        forge: (projectId) => projectPullRequestService.projectForge(projectId, true),
         actions: gitlabMergeRequestActions,
       },
       links: pullRequestLinkService,

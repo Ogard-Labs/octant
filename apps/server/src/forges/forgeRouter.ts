@@ -223,7 +223,11 @@ export type ForgeObserveAnswer =
       readonly autoMerge: boolean;
       readonly queued: boolean;
     }
-  | { readonly status: "unavailable" };
+  | {
+      readonly status: "unavailable";
+      readonly reason?: "rate-limited";
+      readonly retryAfterSeconds?: number;
+    };
 
 /** What the forge lets the signed-in person do on one change request. */
 export type ForgeViewerPermissionsAnswer =
@@ -580,7 +584,11 @@ export function createForgeRouter(options: {
       const site: ForgeSite =
         signIn === undefined
           ? { origin: new URL(`https://${String(route.host)}`).origin, prefix: "" }
-          : { origin: signIn.credential.origin, prefix: signIn.credential.prefix };
+          : {
+              origin: signIn.credential.origin,
+              prefix: signIn.credential.prefix,
+              ...(signIn.credential.viewerLogin && { viewerLogin: signIn.credential.viewerLogin }),
+            };
       return await run(created.port, callSignal, site, created.sentWrites);
     };
     try {
@@ -1429,7 +1437,7 @@ export function createForgeRouter(options: {
                 target.number,
               ),
           );
-          return observed.status === "observed" ? observed : UNAVAILABLE;
+          return observed;
         },
         signal,
       ),
@@ -1672,6 +1680,7 @@ function oneOf<T extends string>(value: unknown, allowed: ReadonlyArray<T>): T |
  * from the host-held sign-in, or `https://HOST` without one.
  */
 interface ForgeSite {
+  readonly viewerLogin?: () => Promise<string | undefined>;
   readonly origin: string;
   readonly prefix: string;
 }
@@ -1904,6 +1913,16 @@ function observationFrom(
   path: string,
   number: number,
 ): ForgeObserveAnswer {
+  if (isRecord(result) && result.status === "unavailable" && result.reason === "rate-limited") {
+    const seconds = result.retryAfterSeconds;
+    return {
+      status: "unavailable",
+      reason: "rate-limited",
+      ...(typeof seconds === "number" &&
+        Number.isSafeInteger(seconds) &&
+        seconds > 0 && { retryAfterSeconds: seconds }),
+    };
+  }
   if (!isRecord(result) || result.status !== "observed" || typeof result.autoMerge !== "boolean") {
     return UNAVAILABLE;
   }
@@ -1921,12 +1940,12 @@ function observationFrom(
 
 /** Keep the evidence for the switch service, including unknowns, without
  * accepting a different repository, change request or incomplete identity. */
-function activityFrom(
+async function activityFrom(
   observed: ForgeObservation,
   site: ForgeSite,
   repository: ForgeRepositoryCoordinates,
   number: number,
-): ForgeObservation {
+): Promise<ForgeObservation> {
   const malformed = { status: "unavailable", reason: "malformed" } as const;
   if (observed.status === "unavailable") return observed;
   const { changeRequest, activity, checks, unresolvedThreads } = observed;
@@ -2005,7 +2024,34 @@ function activityFrom(
         changeRequest.review !== observed.reviewDecision))
   )
     return malformed;
-  return observed;
+  // The project-scoped plugin cannot read the account endpoint. Compare with
+  // the host's current login, never with a name provided by the adapter.
+  const feedback = activity.comments.length > 0 || unresolvedThreads.length > 0;
+  const viewer = feedback && site.viewerLogin ? await site.viewerLogin() : undefined;
+  if (feedback && !viewer) return { status: "unavailable", reason: "failed" };
+  const own = (author: string) =>
+    viewer !== undefined && asciiLowerCase(author) === asciiLowerCase(viewer);
+  return {
+    ...observed,
+    unresolvedThreads: unresolvedThreads.map((thread) => ({
+      ...thread,
+      ...(own(thread.author) && { authorRole: "outside" as const }),
+      excerpt: boundedText(thread.excerpt, 2048),
+    })),
+    activity: {
+      ...activity,
+      comments: activity.comments
+        .filter((comment) => !own(comment.author))
+        .map((comment) => ({
+          ...comment,
+          body: boundedText(comment.body, 2048),
+        })),
+      queueRemovals: activity.queueRemovals.map((note) => ({
+        ...note,
+        ...(note.reason && { reason: boundedText(note.reason, 2048) }),
+      })),
+    },
+  };
 }
 
 /** A change request's read as the summary a write checks first, or unavailable. */
@@ -2023,6 +2069,7 @@ function summaryFrom(
     status: "read",
     title: row.title,
     url: row.url,
+    ...(row.pullRequestNodeId && { pullRequestNodeId: row.pullRequestNodeId }),
     state: row.state,
     headBranch: row.headBranch,
     baseBranch: row.baseBranch,
@@ -2284,6 +2331,9 @@ function activeRowFrom(
     number,
     title,
     draft: item.draft,
+    ...(typeof item.forgeId === "string" &&
+      /^[1-9]\d*$/u.test(item.forgeId) &&
+      Number.isSafeInteger(Number(item.forgeId)) && { pullRequestNodeId: item.forgeId }),
     state,
     mergeability: oneOf(item.mergeability, ["mergeable", "conflicting"] as const) ?? "unknown",
     author,
@@ -2613,6 +2663,7 @@ function reviewFrom(
       mergeability: row.mergeability,
       updatedAt: row.updatedAt,
       matchesDeliveryBranch: false,
+      ...(row.pullRequestNodeId && { pullRequestNodeId: row.pullRequestNodeId }),
       ...(checkCounts === undefined ? {} : { checkCounts }),
     },
     description,

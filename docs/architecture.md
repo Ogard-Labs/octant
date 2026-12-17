@@ -588,7 +588,9 @@ router. A bundled, switchable GitLab plugin signs in through the person's own
 detail, on the Pull requests pages and Home). It declares the create, edit,
 comment, resolve, review, request-changes, line-comment, unapprove and
 reviewer capabilities. It also supports merging, auto-merge, merge trains
-and retargeting a stack layer. The host admits each write through a
+and retargeting a stack layer. The host observes active watches and merge
+waits through the adapter. It scopes trace reads and retries to the linked
+merge request’s current pipeline and admits each write through a
 server-private router surface scoped to that action. The host owns thread
 links and checks merge authority, including for an agent's own `glab` commands
 where Octant runs them ([Pull requests](design/pull-requests.md#local-actions)).
@@ -816,8 +818,8 @@ Windows:
   (timed, file-arrival, event, and webhook in Work/Code; scheduled-only in
   Chat); Ship `git-branch` delivery; Git and pull-request workflows (push,
   draft/ready/stacked PRs, merge/auto-merge/stack merge, Babysit; GitLab merge
-  requests with thread links, merge, auto-merge, stacks and trains, without
-  watches); and
+  requests with thread links, merge, auto-merge, stacks, trains, watches,
+  Auto-fix, Babysit, job logs and retries), and
   Navigator as the built-in lead bot.
 - **Workspace, Canvas, and media:** Home board with custom widgets, rendered
   file previews (HTML, Markdown, images) with clickable citations across modes,
