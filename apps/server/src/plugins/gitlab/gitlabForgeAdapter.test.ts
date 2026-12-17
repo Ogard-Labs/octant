@@ -976,6 +976,16 @@ function gitlabWrites(reach: ForgeWriteReach, routes: Readonly<Record<string, Ro
   return { fetch, port, sent, writes };
 }
 
+/** A GitLab list answered a page at a time: 20 to a page unless the call asks, at most 100. */
+const paged = (request: Request, items: ReadonlyArray<unknown>) => {
+  const params = new URL(request.url).searchParams;
+  const perPage = Math.min(Number(params.get("per_page") ?? "20"), 100);
+  const page = Number(params.get("page") ?? "1");
+  return Response.json(items.slice((page - 1) * perPage, page * perPage), {
+    headers: { "x-next-page": page * perPage < items.length ? String(page + 1) : "" },
+  });
+};
+
 const mergeRequest = (overrides: Record<string, unknown> = {}) =>
   single({
     sha: HEAD,
@@ -1056,8 +1066,9 @@ function reviewGitlab(reach: ForgeWriteReach, options: ReviewGitlab = {}) {
     },
     [`GET ${mergeRequestPath}/approvals`]: () =>
       Response.json(options.approvals ?? { user_can_approve: true, user_has_approved: false }),
-    [`GET ${mergeRequestPath}/reviewers`]: () =>
-      Response.json(
+    [`GET ${mergeRequestPath}/reviewers`]: (request) =>
+      paged(
+        request,
         (published
           ? options.reviewersAfter
           : draftNumber > 0
@@ -1463,6 +1474,21 @@ describe("GitLab adapter, merge request reviews", () => {
     ]);
   });
 
+  it("a request for changes is seen when the person's reviewer row is past GitLab's first page", async () => {
+    const me = { id: 5, username: "grace" };
+    const others = Array.from({ length: 20 }, (_unused, index) => ({
+      user: { id: 100 + index, username: `reviewer${index}` },
+      state: "unreviewed",
+    }));
+    const gitlab = reviewGitlab(reviewReach("request-changes", 0, true), {
+      reviewersBefore: [...others, { user: me, state: "unreviewed" }],
+      reviewersAfter: [...others, { user: me, state: "requested_changes" }],
+    });
+    await expect(
+      review(gitlab.port, { event: "request-changes", body: "Please split this." }),
+    ).resolves.toEqual({ status: "done" });
+  });
+
   it("a request for changes GitLab records as reviewed answers refused, not done", async () => {
     const me = { id: 5, username: "grace" };
     const gitlab = reviewGitlab(reviewReach("request-changes", 0, true), {
@@ -1769,15 +1795,17 @@ describe("GitLab adapter, merge request writes", () => {
     }
   });
 
-  const reviewers = (search: ReadonlyArray<Record<string, unknown>>) =>
+  const reviewers = (
+    search: ReadonlyArray<Record<string, unknown>>,
+    current: ReadonlyArray<Record<string, unknown>> = [
+      { user: { id: 3, username: "lin" }, state: "unreviewed" },
+      { user: { id: 4, username: "bo" }, state: "reviewed" },
+    ],
+  ) =>
     gitlabWrites(
       { action: "reviewers", number: 12 },
       {
-        [`GET ${mergeRequestPath}/reviewers`]: () =>
-          Response.json([
-            { user: { id: 3, username: "lin" }, state: "unreviewed" },
-            { user: { id: 4, username: "bo" }, state: "reviewed" },
-          ]),
+        [`GET ${mergeRequestPath}/reviewers`]: (request) => paged(request, current),
         [`GET /api/v4/projects/${encoded}/users`]: () => Response.json(search),
         [`PUT ${mergeRequestPath}`]: () => Response.json(mergeRequest()),
       },
@@ -1807,6 +1835,40 @@ describe("GitLab adapter, merge request writes", () => {
       signal,
     );
     expect(result).toEqual({ status: "refused", reason: "not-found" });
+    expect(gitlab.writes()).toEqual([]);
+  });
+
+  const reviewerRows = (count: number) =>
+    Array.from({ length: count }, (_unused, index) => ({
+      user: { id: index + 1, username: `reviewer${index + 1}` },
+      state: "unreviewed",
+    }));
+
+  it("removing a reviewer keeps every other reviewer, however many pages GitLab lists them on", async () => {
+    const gitlab = reviewers([], reviewerRows(150));
+    const result = await adapter.requestReviewers?.(
+      { repository, changeRequest: { number: 12 }, add: [], remove: ["reviewer1"] },
+      gitlab.port,
+      signal,
+    );
+    expect(result).toEqual({ status: "done" });
+    expect(gitlab.writes()).toEqual([
+      {
+        method: "PUT",
+        path: mergeRequestPath,
+        body: { reviewer_ids: Array.from({ length: 149 }, (_unused, index) => index + 2) },
+      },
+    ]);
+  });
+
+  it("a reviewer list longer than GitLab allows is not written back from part of it", async () => {
+    const gitlab = reviewers([], reviewerRows(301));
+    const result = await adapter.requestReviewers?.(
+      { repository, changeRequest: { number: 12 }, add: [], remove: ["reviewer1"] },
+      gitlab.port,
+      signal,
+    );
+    expect(result).toEqual({ status: "unavailable", reason: "failed" });
     expect(gitlab.writes()).toEqual([]);
   });
 });

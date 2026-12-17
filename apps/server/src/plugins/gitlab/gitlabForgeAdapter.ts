@@ -56,6 +56,12 @@ const MAX_DISCUSSION_PAGES = 5;
  * reads as unread checks.
  */
 const MAX_JOB_PAGES = 6;
+/**
+ * Reviewer pages read for one merge request, at 100 a page. GitLab allows 200
+ * reviewers on a merge request; a list still running past these pages reads
+ * as failed rather than as a shorter set.
+ */
+const MAX_REVIEWER_PAGES = 3;
 
 type Answer =
   | { readonly status: "ok"; readonly body: unknown; readonly nextPage: boolean }
@@ -866,6 +872,27 @@ async function readList(
     : { status: "unavailable", reason: "malformed" };
 }
 
+/**
+ * Every reviewer of a merge request. GitLab lists them 20 to a page unless
+ * asked for more, so a set written back from the first page alone drops the
+ * rest, and a request for changes read back from it can miss the person's row.
+ */
+async function readReviewers(
+  base: string,
+  port: ForgeHostPort,
+  signal: AbortSignal,
+): Promise<Read<ReadonlyArray<Readonly<Record<string, unknown>>>>> {
+  const reviewers: Array<Readonly<Record<string, unknown>>> = [];
+  for (let page = 1; page <= MAX_REVIEWER_PAGES; page += 1) {
+    const answer = await read(port, `${base}/reviewers?per_page=${MAX_PAGE}&page=${page}`, signal);
+    if (answer.status !== "ok") return answer;
+    if (!Array.isArray(answer.body)) return { status: "unavailable", reason: "malformed" };
+    reviewers.push(...records(answer.body));
+    if (!answer.nextPage) return { status: "read", value: reviewers };
+  }
+  return { status: "unavailable", reason: "failed" };
+}
+
 async function createMergeRequest(
   request: ForgeCreateRequest,
   port: ForgeHostPort,
@@ -1013,7 +1040,9 @@ async function unapproveMergeRequest(
  * Sets the requested reviewers to the current ones with `add` and without
  * `remove`. GitLab replaces the whole set on one PUT and takes user ids, so
  * each new login is looked up among the project's users, matched exactly
- * apart from ASCII case: GitLab's search also matches names and parts.
+ * apart from ASCII case: GitLab's search also matches names and parts. One
+ * page of that search is enough, because GitLab sorts an exact username match
+ * ahead of every partial one.
  */
 async function setReviewers(
   request: ForgeReviewersRequest,
@@ -1021,7 +1050,7 @@ async function setReviewers(
   signal: AbortSignal,
 ): Promise<ForgeWriteResult> {
   const base = mergeRequestBase(request);
-  const current = await readList(port, `${base}/reviewers`, signal);
+  const current = await readReviewers(base, port, signal);
   if (current.status !== "read") return current;
   const reviewers = current.value.flatMap((entry) =>
     isRecord(entry.user) &&
@@ -1368,7 +1397,7 @@ async function reviewMergeRequest(
 
   let before: ReadonlyMap<number, unknown> = new Map();
   if (request.event === "request-changes") {
-    const reviewers = await readList(port, `${base}/reviewers`, signal);
+    const reviewers = await readReviewers(base, port, signal);
     if (reviewers.status !== "read") return failed(reviewers);
     before = reviewerStates(reviewers.value);
   }
@@ -1386,7 +1415,7 @@ async function reviewMergeRequest(
   );
   if (published.status !== "written") return failed(settled(published));
   if (request.event === "comment") return { status: "done" };
-  const after = await readList(port, `${base}/reviewers`, signal);
+  const after = await readReviewers(base, port, signal);
   if (after.status !== "read") return refusedWith("failed");
   return recordedChangeRequest(before, reviewerStates(after.value))
     ? { status: "done" }
