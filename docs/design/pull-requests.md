@@ -603,7 +603,8 @@ hold for every action in it:
       with `resolved` as asked; unapprove `POST M/unapprove` with no body;
       review `POST M/draft_notes` (a position only on the head the router
       fixed, at most one per line comment, and one general draft only for an
-      approval's note), `DELETE` of a draft this call created, and one
+      approval's note or a request for changes' message), `DELETE` of a
+      draft this call created, and one
       publish: `bulk_publish` (`reviewer_state` only `requested_changes`, only
       for request changes) or `approve` with the head's `sha` and
       `publish_review: true`. Merge, rebase, approval rules and GraphQL
@@ -660,9 +661,14 @@ hold for every action in it:
       reviewer moved into `requested_changes`; otherwise it answers
       `refused` ("GitLab did not record all of it"), since [a capability is
       reported honestly](../architecture.md#hard-lines). A write call cannot read
-      the person's own user, so a person already at `requested_changes` who
-      requests changes again with no line comments is refused (fails
-      closed).
+      the person's own user, so the request's message goes in as one draft
+      note without a position, inside the review, rather than as the
+      publish's summary (maintainer decision, 2026-12-17): any draft moves
+      the person's own row to `review_started`, so a person already at
+      `requested_changes` who asks again is seen moving back to it. The
+      message still lands as one note on the merge request. With neither a
+      message nor line comments, a person already at `requested_changes`
+      is not seen to move, and the request is refused (fails closed).
     - **Approvals.** GitLab answers 401 to a person it will not let approve,
       so an approve or unapprove 401 answers `refused` and never signs the
       host out. Approving checks `user_can_approve` before any draft.

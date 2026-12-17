@@ -1220,7 +1220,9 @@ function reviewerStates(
  * Whether a request for changes took: some reviewer moved into
  * `requested_changes` across the publish. A read call reaches only the
  * project, not the person's own user, so the reviewer whose state moved is
- * taken as the person. GitLab answers success even when it records only
+ * taken as the person. The review's drafts move the person's row to
+ * `review_started` before the first read, so a person who had already
+ * requested changes is seen too. GitLab answers success even when it records only
  * `reviewed` (a role or plan that may not request changes, from 19.6) or
  * nothing (a person who may not update the merge request, before 19.6).
  */
@@ -1297,8 +1299,14 @@ async function reviewMergeRequest(
     }
   }
   // An approval carries its body as one more draft, which the approval
-  // publishes with the line comments.
-  if (request.event === "approve" && hasBody) drafts.push({ note: body });
+  // publishes with the line comments. A request for changes does too: adding
+  // a draft moves the person's own reviewer row to `review_started`, so the
+  // read-back below sees it move to `requested_changes` even when the person
+  // had already requested changes, which a summary note on the publish
+  // leaves unchanged.
+  const bodyAsDraft =
+    hasBody && (request.event === "approve" || request.event === "request-changes");
+  if (bodyAsDraft) drafts.push({ note: body });
 
   const created: number[] = [];
   const discard = async (): Promise<void> => {
@@ -1371,7 +1379,7 @@ async function reviewMergeRequest(
     "POST",
     `${base}/draft_notes/bulk_publish`,
     {
-      ...(hasBody ? { note: body } : {}),
+      ...(hasBody && !bodyAsDraft ? { note: body } : {}),
       ...(request.event === "request-changes" ? { reviewer_state: "requested_changes" } : {}),
     },
     signal,

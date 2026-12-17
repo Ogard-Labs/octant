@@ -281,8 +281,15 @@ function admitGitlabReview(
     }
     const position = body.position;
     if (position === undefined) {
+      // An approval's body, or a request for changes' message, is one
+      // general draft: a draft is what moves the person's reviewer row to
+      // `review_started`, which the request for changes' read-back needs.
+      // A comment review publishes its message as the summary instead.
       return admitted("general-draft", {
-        limit: reach.event === "approve" && reach.approveBody ? 1 : 0,
+        limit:
+          (reach.event === "approve" && reach.approveBody) || reach.event === "request-changes"
+            ? 1
+            : 0,
         learnsCreatedId: true,
       });
     }

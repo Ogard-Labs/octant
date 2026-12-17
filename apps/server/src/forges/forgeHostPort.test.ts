@@ -705,6 +705,52 @@ describe("forge write call's port", () => {
     }
   });
 
+  it("a request-changes review may add one draft without a position and no more", async () => {
+    const position = { position_type: "text", head_sha: headSha, new_path: "a.ts", new_line: 3 };
+    const fetch = okFetch();
+    const { port } = writePort(
+      {
+        action: "review",
+        number: 12,
+        event: "request-changes",
+        headSha,
+        lineComments: 1,
+        approveBody: false,
+      },
+      fetch,
+    );
+    await port.fetch(json(port, `${mergeRequest}/draft_notes`, "POST", { note: "Needs work" }));
+    await expect(
+      port.fetch(json(port, `${mergeRequest}/draft_notes`, "POST", { note: "And this" })),
+    ).rejects.toThrow(/refused/);
+    await port.fetch(json(port, `${mergeRequest}/draft_notes`, "POST", { note: "a", position }));
+    await port.fetch(
+      json(port, `${mergeRequest}/draft_notes/bulk_publish`, "POST", {
+        reviewer_state: "requested_changes",
+      }),
+    );
+    expect(fetch).toHaveBeenCalledTimes(3);
+  });
+
+  it("a comment review cannot add a draft without a position", async () => {
+    const fetch = okFetch();
+    const { port } = writePort(
+      {
+        action: "review",
+        number: 12,
+        event: "comment",
+        headSha,
+        lineComments: 0,
+        approveBody: false,
+      },
+      fetch,
+    );
+    await expect(
+      port.fetch(json(port, `${mergeRequest}/draft_notes`, "POST", { note: "Looks fine" })),
+    ).rejects.toThrow(/refused/);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
   it("a review call sends its drafts, then one publish or one approval guarded by the head", async () => {
     const position = { position_type: "text", head_sha: headSha, new_path: "a.ts", new_line: 3 };
     const commentFetch = okFetch();

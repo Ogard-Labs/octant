@@ -1016,6 +1016,11 @@ interface ReviewGitlab {
   readonly approveStatus?: number;
   readonly reviewersBefore?: ReadonlyArray<Record<string, unknown>>;
   readonly reviewersAfter?: ReadonlyArray<Record<string, unknown>>;
+  /**
+   * The reviewers once the call made a draft and before it publishes: GitLab
+   * moves the person's own row to `review_started` when they add a draft.
+   */
+  readonly reviewersDrafting?: ReadonlyArray<Record<string, unknown>>;
   /** Runs after each draft GitLab keeps. */
   readonly afterDraft?: () => void;
 }
@@ -1053,7 +1058,11 @@ function reviewGitlab(reach: ForgeWriteReach, options: ReviewGitlab = {}) {
       Response.json(options.approvals ?? { user_can_approve: true, user_has_approved: false }),
     [`GET ${mergeRequestPath}/reviewers`]: () =>
       Response.json(
-        (published ? options.reviewersAfter : options.reviewersBefore) ??
+        (published
+          ? options.reviewersAfter
+          : draftNumber > 0
+            ? options.reviewersDrafting
+            : options.reviewersBefore) ??
           options.reviewersBefore ??
           [],
       ),
@@ -1419,8 +1428,37 @@ describe("GitLab adapter, merge request reviews", () => {
     expect(gitlab.writes()).toEqual([
       {
         method: "POST",
+        path: `${mergeRequestPath}/draft_notes`,
+        body: { note: "Please split this." },
+      },
+      {
+        method: "POST",
         path: `${mergeRequestPath}/draft_notes/bulk_publish`,
-        body: { note: "Please split this.", reviewer_state: "requested_changes" },
+        body: { reviewer_state: "requested_changes" },
+      },
+    ]);
+  });
+
+  it("a repeated request for changes with only a message is recorded", async () => {
+    const me = { id: 5, username: "grace" };
+    const gitlab = reviewGitlab(reviewReach("request-changes", 0), {
+      reviewersBefore: [{ user: me, state: "requested_changes" }],
+      reviewersDrafting: [{ user: me, state: "review_started" }],
+      reviewersAfter: [{ user: me, state: "requested_changes" }],
+    });
+    await expect(
+      review(gitlab.port, { event: "request-changes", body: "Still needs a split." }),
+    ).resolves.toEqual({ status: "done" });
+    expect(gitlab.writes()).toEqual([
+      {
+        method: "POST",
+        path: `${mergeRequestPath}/draft_notes`,
+        body: { note: "Still needs a split." },
+      },
+      {
+        method: "POST",
+        path: `${mergeRequestPath}/draft_notes/bulk_publish`,
+        body: { reviewer_state: "requested_changes" },
       },
     ]);
   });
