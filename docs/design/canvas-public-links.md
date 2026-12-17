@@ -295,7 +295,12 @@ from a local window or a device the host's own person paired, against the versio
 ## The service
 
 The reference service is a Bun app at `apps/share` in this repository,
-deployable by anyone with `bun apps/share/src/main.ts` or Docker (see its README). Settings › Permissions › Public links includes a
+deployable by anyone with `bun apps/share/src/main.ts` or Docker (see its README).
+CI builds the image on relevant pull requests and in the merge queue. Only
+a push to `main` can publish `ghcr.io/ogard-labs/octant-share` with the
+commit SHA and `latest` tags. A rerun for an older head skips publication.
+
+Settings › Permissions › Public links includes a
 Compose setup guide for the two HTTPS origins, the operator token and abuse
 contact, the viewer health check, and a test publish with embedded content. It reads the share document from this repository's
 `@octant/contracts` and draws blocks with the `@octant/domain` layout code
