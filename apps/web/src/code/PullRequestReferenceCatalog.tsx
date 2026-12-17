@@ -205,11 +205,11 @@ function checksCopy(
   if (state !== "open" && state !== "draft") return undefined;
   switch (checks) {
     case "passing":
-      return "Checks passing";
+      return "Passing";
     case "failing":
-      return "Checks failing";
+      return "Failing";
     case "pending":
-      return "Checks running";
+      return "Running";
     default:
       return undefined;
   }
@@ -226,9 +226,9 @@ function reviewCopy(
     case "changes-requested":
       return "Changes requested";
     case "pending":
-      return "Review pending";
+      return "Pending";
     case "none":
-      return "No review";
+      return "None";
     default:
       return undefined;
   }
@@ -260,12 +260,6 @@ export function PullRequestReferenceChip(props: PullRequestReferenceChipProps) {
   const checks = checksCopy(fact.state, fact.checks);
   const review = reviewCopy(fact.state, fact.review);
   const age = fact.updatedAt === undefined ? undefined : relativeTimeLabel(fact.updatedAt);
-  const meta = [
-    { text: checks, checks: fact.checks },
-    { text: review, review: fact.review },
-    { text: age },
-  ].filter((part) => part.text !== undefined);
-
   const preview = (
     <div className="pr-preview-card">
       <div className="pr-preview-card__head">
@@ -280,18 +274,23 @@ export function PullRequestReferenceChip(props: PullRequestReferenceChipProps) {
       {fact.title === undefined || fact.title.length === 0 ? null : (
         <p className="pr-preview-card__title">{fact.title}</p>
       )}
-      {meta.length === 0 ? null : (
-        <p className="oct-meta pr-preview-card__meta">
-          {meta.map((part, index) => (
-            <Fragment key={part.text}>
-              {index === 0 ? null : " · "}
-              <span data-checks={part.checks} data-review={part.review}>
-                {part.text}
-              </span>
-            </Fragment>
-          ))}
-        </p>
+      {checks === undefined && review === undefined ? null : (
+        <dl className="oct-meta pr-preview-card__meta">
+          {checks === undefined ? null : (
+            <>
+              <dt>Checks</dt>
+              <dd data-checks={fact.checks}>{checks}</dd>
+            </>
+          )}
+          {review === undefined ? null : (
+            <>
+              <dt>Review</dt>
+              <dd data-review={fact.review}>{review}</dd>
+            </>
+          )}
+        </dl>
       )}
+      {age === undefined ? null : <span className="oct-meta">Updated {age}</span>}
     </div>
   );
 

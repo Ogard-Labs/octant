@@ -2400,6 +2400,12 @@ describe("the public-block visual language", () => {
       expect(stack).toContain("left: 50%;");
       expect(stack).toContain("translate: -50% 0;");
       expect(stack).not.toMatch(/\bright:/);
+      expect(stack).toContain("max-height:");
+      expect(stack).toContain("overflow-y: auto;");
+      expect(stack).toContain("var(--oct-rail-w)");
+      expect(ruleBody(system, "[data-octant-window-ask]")).toContain(
+        "z-index: var(--oct-z-popup);",
+      );
     });
 
     it("draws the passing quit hint at the window's centre, taking no press", () => {

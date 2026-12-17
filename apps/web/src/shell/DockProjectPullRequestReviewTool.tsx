@@ -673,6 +673,7 @@ function PullRequestReviewTool(props: DockProjectPullRequestReviewToolProps) {
           ? {}
           : { pullRequestReviewClient: props.pullRequestReviewClient })}
         {...(props.layout === undefined ? {} : { layout: props.layout })}
+        mergeInProgress={matchedRow?.merging !== undefined}
         {...(updatedAt === undefined ? {} : { updatedAt })}
         {...(layers === undefined
           ? {}
