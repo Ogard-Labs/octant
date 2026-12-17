@@ -796,7 +796,17 @@ hold for every action in it:
   longer backs the claim, so switching the choice off stops the next merge
   even in a thread that relied on it. The head and required-checks rules hold
   unchanged, and the command, journaled with the thread's other delivery
-  work, carries which choice allowed it. Rationale: the Project switch covers
+  work, carries which choice allowed it. The extended `merge` (with `number`,
+  `auto` or `stack`) holds the same rule: the tool hands the host the stored
+  choice it relied on, and the host reads that choice again before anything
+  reaches the forge and refuses `pull-request-merge-unauthorized` when it no
+  longer allows the merge, so the hard line that authority is checked on the
+  host holds there too; an extended merge the person declined sends nothing.
+  Its merge, stack and Merge when ready records name the thread's agent as the
+  actor, not the person's window. GitHub's merge record
+  (`code.project-pull-request-merge-recorded@1`) has no field for which stored
+  choice allowed an agent's merge, so on the extended path that is not yet
+  recorded. Rationale: the Project switch covers
   every thread in that Project; a routine's choice covers only the thread one
   of its runs created (a new-thread Code run of the same Project), and only
   while the live routine is enabled and still allows it, because the narrower
