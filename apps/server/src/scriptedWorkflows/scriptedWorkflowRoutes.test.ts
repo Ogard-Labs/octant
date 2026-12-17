@@ -1033,9 +1033,9 @@ it("uses the generation from Review at Enable and refuses Repair of a superseded
     status: "refused",
     reason: "stale-generation",
   });
-  expect(await enableThroughRoute(f, { commandId: "enable-fresh" })).toMatchObject({
-    status: "enabled",
-  });
+  const enabled = decodeAnswer.command(await enableThroughRoute(f, { commandId: "enable-fresh" }));
+  if (enabled.status !== "enabled")
+    throw new Error("Expected the reviewed revision to be enabled.");
   repair.mockClear();
   const scope = { projectId: PROJECT_ID, name: "triage" };
   const staleRepair = await f.route(
@@ -1062,6 +1062,7 @@ it("uses the generation from Review at Enable and refuses Repair of a superseded
       windowRequest("commands", {
         kind: "change-triggers",
         ...scope,
+        expectedRevisionId: enabled.revisionId,
         expectedGeneration: 2,
         triggers: [],
       }),
@@ -1090,7 +1091,13 @@ it("keeps every trigger control and generation command behind the person's route
   const base = { projectId: PROJECT_ID, name: "triage" };
   const control = { automationId: binding, expectedVersion: 1 };
   const commands = [
-    { kind: "change-triggers", ...base, expectedGeneration: 0, triggers: [] },
+    {
+      kind: "change-triggers",
+      ...base,
+      expectedRevisionId: "1b668e51-3cba-4aed-9c12-8d3d5c1874ce",
+      expectedGeneration: 0,
+      triggers: [],
+    },
     { kind: "repair-triggers", ...base, expectedGeneration: 0 },
     ...[
       {
@@ -1110,6 +1117,16 @@ it("keeps every trigger control and generation command behind the person's route
     status: "changed",
     triggers: { generation: 2, items: [], incomplete: false, bindings: [] },
   });
+  const unpinned = await f.route(
+    windowRequest("commands", {
+      kind: "change-triggers",
+      ...base,
+      expectedGeneration: 0,
+      triggers: [],
+    }),
+  );
+  expect(unpinned?.status).toBe(400);
+  expect(triggers).not.toHaveBeenCalled();
   for (const command of commands) {
     const denied = await f.route(deviceRequest("host-person", "commands", command, "read-only"));
     expect(denied?.status).toBe(403);

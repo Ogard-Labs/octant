@@ -1715,6 +1715,7 @@ it("refuses trigger changes and repair from a restricted device before reading a
     await service.triggers(principal, {
       kind: "change-triggers",
       ...scope,
+      expectedRevisionId: randomUUID(),
       expectedGeneration: 0,
       triggers: [],
     }),

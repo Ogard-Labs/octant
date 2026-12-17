@@ -825,6 +825,7 @@ export class ScriptedWorkflowDefinitions {
   changeTriggers(request: {
     readonly projectId: string;
     readonly name: string;
+    readonly expectedRevisionId: string;
     readonly expectedGeneration: number;
     readonly triggers: ScriptedWorkflowTriggerChoices;
     readonly principal: ScriptedWorkflowPrincipal;
@@ -843,7 +844,11 @@ export class ScriptedWorkflowDefinitions {
     if (definition?.active !== true || definition.enabled === undefined)
       return { status: "refused", reason: "not-enabled" };
     const generation = definition.triggerPlan?.generation ?? 0;
-    if (request.expectedGeneration !== generation)
+    // Until the first trigger is saved, several approved revisions can all have generation zero.
+    if (
+      request.expectedRevisionId !== String(definition.enabled.revisionId) ||
+      request.expectedGeneration !== generation
+    )
       return { status: "refused", reason: "stale-generation" };
     const plan = this.#triggerPlan(
       definition.enabled.declaration,

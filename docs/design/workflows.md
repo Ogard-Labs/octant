@@ -1525,9 +1525,11 @@ authority facts for a model or permission choice keeps the trigger plan shown
 when the sheet opened. Enable confirms that generation even when the trigger
 choices were left alone. Enable can publish with an omitted generation only
 before a trigger plan exists. Saving or repairing triggers also requires the
-generation the person saw. If it has changed, the host refuses with `stale-generation`
-and the person reopens Review. An Enable receipt can finish binding only the
-generation that Enable published. These checks enforce the
+generation the person saw. Saving also checks the enabled revision ID shown
+in the sheet. Two revisions can both have generation zero before a trigger
+exists, even when their commands or permissions differ. If either check fails,
+the host refuses with `stale-generation` and the person reopens Review. An
+Enable receipt can finish binding only the generation that Enable published. These checks enforce the
 [host authority hard line](../architecture.md#hard-lines) by ensuring the host
 only acts on the person's reviewed plan.
 
@@ -1617,7 +1619,7 @@ them again.
   | Route command     | Client payload                                                                          | Host authority                                             |
   | ----------------- | --------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
   | `enable`          | `expectedGeneration` for an existing plan and optional reviewed `triggers`              | Person confirms a reviewed revision and trigger choices    |
-  | `change-triggers` | `expectedGeneration` and reviewed `triggers`                                            | Person of the current generation                           |
+  | `change-triggers` | `expectedRevisionId`, `expectedGeneration` and reviewed `triggers`                      | Person reviewing the current revision and generation       |
   | `repair-triggers` | `expectedGeneration`                                                                    | Person of the current generation                           |
   | `control-trigger` | `repair-trigger-source` with the binding version, source identity and observed revision | Person reviewing a changed folder or rearming a held event |
   | `control-trigger` | `rearm-file-automation` and reviewed batch receipt                                      | Person of the current binding, source and batch            |

@@ -137,7 +137,11 @@ describe("WorkflowReviewSheet", () => {
     expect(screen.queryByRole("combobox", { name: "Default model" })).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Remove" }));
     await user.click(screen.getByRole("button", { name: "Save trigger changes" }));
-    expect(onChangeTriggers).toHaveBeenCalledWith(3, []);
+    expect(onChangeTriggers).toHaveBeenCalledWith({
+      expectedRevisionId: found.enabled.revisionId,
+      expectedGeneration: 3,
+      triggers: [],
+    });
     expect(props.onEnable).not.toHaveBeenCalled();
   });
 
@@ -448,6 +452,53 @@ it("keeps the reviewed triggers and their generation through a model choice refr
   });
 });
 
+it("keeps the approved revision when a second Enable also has no triggers", async () => {
+  const user = userEvent.setup();
+  const found = workflowDefinitionFixture("enabled");
+  if (found.enabled === undefined) throw new Error("Expected an enabled revision.");
+  const trigger = { kind: "interval", minutes: 30 };
+  const approved = {
+    ...found.enabled,
+    snapshot: { ...found.enabled.snapshot, level: "auto" as const },
+    declaration: { commands: { check: { run: "bun run first" } }, triggers: [trigger] },
+  };
+  const onChangeTriggers = vi.fn(
+    async (): Promise<WorkflowCommandOutcome> => ({
+      status: "refused",
+      reason: "stale-generation",
+    }),
+  );
+  const { props, rerender } = sheet({
+    read: ready({ ...found, enabled: approved }),
+    triggersOnly: true,
+    onChangeTriggers,
+  });
+  await user.click(screen.getByRole("button", { name: "Use proposed schedule" }));
+  rerender(
+    <WorkflowReviewSheet
+      {...props}
+      read={ready({
+        ...found,
+        enabled: {
+          ...approved,
+          revisionId: "ce2cad48-88bb-4704-a72c-94948bc4eb75",
+          snapshot: { ...approved.snapshot, level: "full-access" },
+          declaration: { commands: { check: { run: "bun run second" } } },
+        },
+      })}
+    />,
+  );
+  expect(screen.getByLabelText("Command check")).toHaveTextContent("bun run first");
+  expect(screen.getByText("Auto")).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Save trigger changes" }));
+  expect(onChangeTriggers).toHaveBeenCalledWith({
+    expectedRevisionId: approved.revisionId,
+    expectedGeneration: 0,
+    triggers: [{ trigger, missedRunPolicy: "skip" }],
+  });
+  expect(await screen.findByText(/The workflow or its triggers changed/)).toBeInTheDocument();
+});
+
 it("keeps standalone Save and Repair tied to the trigger generation shown when the sheet opened", async () => {
   const user = userEvent.setup();
   const found = workflowDefinitionFixture("enabled");
@@ -476,5 +527,9 @@ it("keeps standalone Save and Repair tied to the trigger generation shown when t
   await user.click(screen.getByRole("button", { name: "Repair triggers" }));
   expect(onRepairTriggers).toHaveBeenCalledWith(1);
   await user.click(screen.getByRole("button", { name: "Save trigger changes" }));
-  expect(onChangeTriggers).toHaveBeenCalledWith(1, []);
+  expect(onChangeTriggers).toHaveBeenCalledWith({
+    expectedRevisionId: found.enabled?.revisionId,
+    expectedGeneration: 1,
+    triggers: [],
+  });
 });

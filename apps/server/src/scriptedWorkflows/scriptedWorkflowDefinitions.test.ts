@@ -1044,6 +1044,7 @@ it("publishes the reviewed revision and trigger plan together and retains it acr
   const changed = f.service().changeTriggers({
     projectId: PROJECT_ID,
     name: "triage",
+    expectedRevisionId: enabled.revisionId,
     expectedGeneration: 1,
     triggers: [],
     principal: PERSON,
@@ -1054,6 +1055,36 @@ it("publishes the reviewed revision and trigger plan together and retains it acr
     enabled: { revisionId: enabled.revisionId },
     triggerPlan: { generation: 2, items: [] },
   });
+});
+
+it("refuses a first trigger reviewed before the workflow was re-enabled with Full access", async () => {
+  const f = newFixture();
+  const service = f.service();
+  const original = await service.enable(requestFor(await reviewed(service)));
+  if (original.status !== "enabled") throw new Error(JSON.stringify(original));
+  const definition = () => f.harness.store.projection.definition(original.definitionId);
+  const expectedGeneration = definition()?.triggerPlan?.generation ?? 0;
+  const triggers = decodeScriptedWorkflowTriggerChoices([
+    { trigger: { kind: "interval", minutes: 30 } },
+  ]);
+  const choices = { ...CHOICES, level: "full-access" } as const;
+  const replacement = await service.enable(
+    requestFor(await reviewed(service, choices), { choices, expectedGeneration }),
+  );
+  expect(replacement.status).toBe("enabled");
+  expect(definition()?.enabled?.snapshot.level).toBe("full-access");
+  expect(
+    service.changeTriggers({
+      projectId: PROJECT_ID,
+      name: "triage",
+      expectedRevisionId: original.revisionId,
+      expectedGeneration,
+      triggers,
+      principal: PERSON,
+      admit: () => true,
+    }),
+  ).toEqual({ status: "refused", reason: "stale-generation" });
+  expect(definition()?.triggerPlan?.items ?? []).toEqual([]);
 });
 
 it("refuses Enable when a trigger was added while the person was enabling an edited file", async () => {
@@ -1071,7 +1102,14 @@ it("refuses Enable when a trigger was added while the person was enabling an edi
     { trigger: { kind: "interval", minutes: 30 } },
   ]);
 
-  expect(service.changeTriggers({ ...stale, expectedGeneration: 0, triggers })).toEqual({
+  expect(
+    service.changeTriggers({
+      ...stale,
+      expectedRevisionId: original.revisionId,
+      expectedGeneration: 0,
+      triggers,
+    }),
+  ).toEqual({
     status: "changed",
   });
   expect(await enabling).toMatchObject({ status: "refused", reason: "stale-generation" });
@@ -1108,7 +1146,12 @@ it("refuses a stale Enable that would restore a removed trigger and a stale save
   const original = await service.enable(requestFor(await reviewed(service), { triggers }));
   if (original.status !== "enabled") throw new Error(JSON.stringify(original));
   const stale = requestFor(await reviewed(service), { expectedGeneration: 1, triggers });
-  const remove = { ...stale, expectedGeneration: 1, triggers: [] };
+  const remove = {
+    ...stale,
+    expectedRevisionId: original.revisionId,
+    expectedGeneration: 1,
+    triggers: [],
+  };
   expect(service.changeTriggers(remove)).toEqual({ status: "changed" });
   expect(service.changeTriggers(remove)).toEqual({ status: "refused", reason: "stale-generation" });
   expect(await service.enable(stale)).toMatchObject({

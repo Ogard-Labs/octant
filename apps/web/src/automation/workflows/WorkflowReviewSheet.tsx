@@ -54,10 +54,11 @@ export interface WorkflowReviewSheetProps {
     readonly triggers?: ScriptedWorkflowTriggerChoices;
   }) => Promise<WorkflowCommandOutcome>;
   readonly triggerClient?: Pick<AutomationClient, "eventSources" | "listFinishWaitTargets">;
-  readonly onChangeTriggers?: (
-    generation: number,
-    triggers: ScriptedWorkflowTriggerChoices,
-  ) => Promise<WorkflowCommandOutcome>;
+  readonly onChangeTriggers?: (reviewed: {
+    readonly expectedRevisionId: string;
+    readonly expectedGeneration: number;
+    readonly triggers: ScriptedWorkflowTriggerChoices;
+  }) => Promise<WorkflowCommandOutcome>;
   readonly onRepairTriggers?: (generation: number) => Promise<WorkflowCommandOutcome>;
   readonly onControlTrigger?: (
     control: ScriptedWorkflowTriggerControl,
@@ -87,7 +88,7 @@ const REFUSAL_WORDS: Readonly<Record<string, string>> = {
     "A provider you chose refuses unattended turns, so a workflow cannot use it.",
   "invalid-choices": "The choices do not match the models the file declares.",
   "stale-generation":
-    "The triggers changed since you opened this. Close the sheet and review it again.",
+    "The workflow or its triggers changed since you opened this. Close the sheet and review it again.",
   "project-inactive": "The Project is not active.",
   "project-unavailable": "The Project is not available.",
   "provider-disabled": "A provider you chose is disabled.",
@@ -297,34 +298,36 @@ function effectiveChoices(
 }
 
 export function WorkflowReviewSheet(props: WorkflowReviewSheetProps) {
-  const found =
+  const loaded =
     props.read.status === "ready" && props.read.value.status === "found"
       ? props.read.value
       : undefined;
-  const [reviewedTriggers, setReviewedTriggers] = useState<
-    WorkflowFoundDefinition["triggers"] | null
-  >();
-  // Choice refreshes read new facts. Trigger edits still belong to the plan
-  // shown when Review opened, even if the refresh found a different plan.
-  if (found !== undefined && reviewedTriggers === undefined)
-    setReviewedTriggers(found.triggers ?? null);
-  const triggerView = reviewedTriggers ?? undefined;
+  // Choice refreshes can read new facts, but trigger edits belong to the
+  // original plan. Two revisions with no plan both have generation zero.
+  const [triggerReview, setTriggerReview] = useState<WorkflowFoundDefinition>();
+  if (loaded !== undefined && triggerReview === undefined) setTriggerReview(loaded);
+  const triggerView = triggerReview?.triggers;
   const [editedTriggers, setEditedTriggers] = useState<ScriptedWorkflowTriggerChoices>();
   const triggers = editedTriggers ?? triggerView?.items ?? [];
-  // Saving a trigger binds the enabled revision. A saved Project action can
-  // resolve differently today even when the workflow file itself is unchanged.
-  const triggerRevision =
+  // Trigger-only edits bind the revision shown when the sheet opened,
+  // including its frozen commands even if a saved action has since changed.
+  const pinned =
+    loaded !== undefined &&
     props.triggersOnly &&
     props.onChangeTriggers !== undefined &&
-    found?.enabled?.active === true &&
-    found.diff.status === "same"
-      ? found.enabled
+    triggerReview?.enabled?.active === true &&
+    triggerReview.diff.status === "same"
+      ? triggerReview
       : undefined;
+  const found = pinned ?? loaded;
+  const triggerRevision = pinned?.enabled;
   const showTriggerOutcome = (outcome: WorkflowCommandOutcome): WorkflowCommandOutcome => {
     if (outcome.status === "done" && outcome.answer?.status === "changed") {
       const next = outcome.answer.triggers;
-      setReviewedTriggers((current) =>
-        next.generation >= (current?.generation ?? 0) ? next : current,
+      setTriggerReview((current) =>
+        current !== undefined && next.generation >= (current.triggers?.generation ?? 0)
+          ? { ...current, triggers: next }
+          : current,
       );
     }
     if (outcome.status === "refused" && outcome.reason === "stale-generation") {
@@ -338,11 +341,20 @@ export function WorkflowReviewSheet(props: WorkflowReviewSheetProps) {
   const repairTriggers = props.onRepairTriggers;
   const controlTrigger = props.onControlTrigger;
   const saveTriggers = async () => {
-    if (props.onChangeTriggers === undefined || editedTriggers === undefined) return;
+    if (
+      props.onChangeTriggers === undefined ||
+      triggerRevision === undefined ||
+      editedTriggers === undefined
+    )
+      return;
     setBusy(true);
     try {
       const outcome = showTriggerOutcome(
-        await props.onChangeTriggers(triggerView?.generation ?? 0, editedTriggers),
+        await props.onChangeTriggers({
+          expectedRevisionId: triggerRevision.revisionId,
+          expectedGeneration: triggerView?.generation ?? 0,
+          triggers: editedTriggers,
+        }),
       );
       if (outcome.status === "done") {
         setEditedTriggers(undefined);

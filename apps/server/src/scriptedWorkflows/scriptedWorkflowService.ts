@@ -826,6 +826,7 @@ export class ScriptedWorkflowService {
     request: { readonly projectId: string; readonly name: string } & (
       | {
           readonly kind: "change-triggers";
+          readonly expectedRevisionId: string;
           readonly expectedGeneration: number;
           readonly triggers: ScriptedWorkflowTriggerChoices;
         }

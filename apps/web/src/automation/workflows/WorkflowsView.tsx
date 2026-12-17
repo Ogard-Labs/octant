@@ -414,9 +414,7 @@ function WorkflowsPage(props: WorkflowsViewProps) {
         onClose={closeReview}
         onEnable={enable}
         triggersOnly={review?.triggersOnly === true}
-        onChangeTriggers={(expectedGeneration, triggers) =>
-          changeTriggers({ kind: "change-triggers", expectedGeneration, triggers })
-        }
+        onChangeTriggers={(reviewed) => changeTriggers({ kind: "change-triggers", ...reviewed })}
         onRepairTriggers={(expectedGeneration) =>
           changeTriggers({ kind: "repair-triggers", expectedGeneration })
         }

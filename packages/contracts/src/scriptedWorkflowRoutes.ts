@@ -119,6 +119,7 @@ export const ScriptedWorkflowRouteCommand = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("change-triggers"),
     ...projectAndName,
+    expectedRevisionId: ScriptedWorkflowRevisionId,
     expectedGeneration: NonNegativeInt,
     triggers: ScriptedWorkflowTriggerChoices,
   }),
