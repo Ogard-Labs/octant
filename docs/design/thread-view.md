@@ -1023,11 +1023,13 @@ A ticket key in a mentioned item's title is part of that mention: neither the
 composer nor the sent message looks it up as a reference of its own. Keys
 written outside a mention are looked up as before.
 
-**GitLab merge requests.** A merge request opens read-only in the review dock
-and on the Pull requests pages, so what a thread's review surface offers for a
-pull request is mostly absent for one
+**GitLab merge requests.** A merge request opens in the review dock and on
+the Pull requests pages with the person's comment, review, close and reopen
+actions, so what a thread's review surface offers for a pull request is mostly
+absent for one
 ([Pull requests: GitLab merge requests](pull-requests.md#git-and-pull-requests)).
-The diff has no line-number notes: the host refuses them with "Line notes from
+The diff's line comments are drafted for GitLab's review, never sent to a
+thread as line notes: the host refuses them with "Line notes from
 a GitLab merge request are not available yet. Nothing was sent." before any
 read of who wrote the thread's code, and a note sends nothing (a later layer).
 The Guide answers "The Guide does not run on GitLab merge requests yet." and

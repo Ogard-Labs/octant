@@ -396,16 +396,17 @@ hold for every action in it:
   and Project read. The body is read up to
   16 KiB and never logged. Any other 403, such as a proxy's or a firewall's
   page, is not the login's fault and shows "Octant could not reach GitLab on
-  HOST." The plugin declares no capability, so
-  every write is refused before any call; it reads the repository, the viewer,
-  the merge-request list and one merge request
-  ([GitLab merge requests](#git-and-pull-requests)). Switching the plugin off
+  HOST." The plugin reads the repository, the viewer, the merge-request list
+  and one merge request, and writes only the merge-request actions it declares
+  ([GitLab merge requests](#git-and-pull-requests)); every other write is
+  refused before any call. Switching the plugin off
   runs no `glab`, sends no request and deletes nothing.
 - **GitLab merge requests.** A Project on GitLab lists and opens its merge
-  requests read-only beside GitHub's, on a separate path that leaves GitHub's
-  state, cache, journal, revocation and links untouched (maintainer decision,
-  2026-12-16). Everything below is built for reading; linking, writing,
-  reviewing and watching arrive in later layers.
+  requests beside GitHub's, on a separate path that leaves GitHub's state,
+  cache, journal, revocation and links untouched (maintainer decision,
+  2026-12-16). The person and agents comment on, review, edit, open, close
+  and reopen them ([GitLab actions](#git-and-pull-requests), below); linking,
+  merging and watching arrive in later layers.
   - **Which Projects.** A Project is read as GitLab only when GitHub's remote
     parser connects nothing for it. Every fetch and push URL must name the same
     host and path (compared ignoring ASCII case) and none may carry
@@ -575,13 +576,150 @@ hold for every action in it:
     GitHub's view byte for byte; GitLab appears only when the query asks, the
     plugin is effective and a Project resolves. The view echoes `forges` only
     when GitLab was added, which is what the page reads to use GitLab wording.
+  - **GitLab actions.** The person's comment, reply, approve, request
+    changes, line-comment review, close and reopen, and an agent's create,
+    update (title, description, draft, state, reviewers), comment, reply,
+    resolve and review reach GitLab through one server-private authority (maintainer decision,
+    2026-12-17). Each write names the host and path the Project resolved as
+    GitLab's, never the caller's spelling, and the person's login stays on
+    the host as for reads. A login whose token lacks the `api` scope reads
+    but cannot write; GitLab's 403 answers `refused/failed`.
+    - **A separate write path.** The shared pull-request actions reach the
+      reviewer, hub shared pull requests, the Project ports and the
+      thread-scoped port, so they stay GitHub-only and refuse a plugin forge.
+      A separate router surface answers a plugin forge's writes, and only the
+      GitLab authority holds it. Each write checks every capability its
+      request needs before the sign-in is read (a review needs `review`, plus
+      `review.request-changes` and `review.line-comments` when it carries
+      them), so an undeclared write never reaches the login.
+    - **Write reach.** A write call's port admits every read plus only its
+      own action's requests, each with a method, a path and a closed set of
+      JSON keys whose values the router fixed (with `M` the merge request):
+      create `POST merge_requests` (source and target branch equal to the
+      router's, title, description); edit, draft, state and reviewers one
+      `PUT M` each (`title` and `description`; `title`; `state_event` close
+      or reopen as asked; integer `reviewer_ids`); comment `POST M/notes`;
+      reply `POST M/discussions/<id>/notes`; resolve `PUT M/discussions/<id>`
+      with `resolved` as asked; unapprove `POST M/unapprove` with no body;
+      review `POST M/draft_notes` (a position only on the head the router
+      fixed, at most one per line comment, and one general draft only for an
+      approval's note), `DELETE` of a draft this call created, and one
+      publish: `bulk_publish` (`reviewer_state` only `requested_changes`, only
+      for request changes) or `approve` with the head's `sha` and
+      `publish_review: true`. Merge, rebase, approval rules and GraphQL
+      mutations are never admitted. A write carries no query string and is
+      never redirected, method-override headers are refused on every request
+      (GitLab keeps Rails' method override), and each write counts once per
+      request, so the one retry after a renewed login goes out but a call
+      cannot publish or approve twice. Anything else is refused with "Forge
+      request refused" before the login is attached. _Rationale:_ one `PUT`
+      on a merge request carries its title, state, target branch and
+      reviewers, so method and path alone would let a call gated as a comment
+      or an edit close, retarget or approve.
+    - **Quick actions.** GitLab runs a line that starts with `/` and a
+      command as the person whose login sent it, in a comment, reply, draft
+      note or description, so `/merge` or `/approve` would bypass Plan,
+      Agents may merge and the journal's record of every merge. Octant
+      removes every carriage return, as GitLab does, and refuses any text in
+      which a line starts with `/` and a letter: the window before sending
+      ("That was not sent: a line that starts with / would run a GitLab quick
+      action. Reword that line."), the GitLab authority before any request,
+      and the port again. It protects [Plan and the merge and force-push
+      record](../architecture.md#hard-lines); the person rewords the line.
+    - **A review lands on the head that was read.** GitLab re-anchors a line
+      comment on a moved head instead of refusing it, so the adapter checks
+      the head itself: it reads the merge request before drafting and answers
+      stale on any other head, places each line comment as a draft note on
+      the diff read at that head (diffs are paged up to 50 pages; a file
+      GitLab collapses or does not show, or a line outside the diff, is
+      refused, since GitLab silently drops a draft it cannot place, which
+      [fails closed](../architecture.md#hard-lines)), reads the
+      head and the person's drafts again just before publishing, and then
+      publishes once. An approval publishes and approves in one call guarded
+      by the head, which GitLab checks before it publishes anything; on
+      GitLab's 409 the call's drafts are deleted and it answers stale. A head
+      that moves after publishing answers stale, and the comments stay on
+      the older commit, as on GitHub. Any failure before publishing, the
+      review's own 40-second budget inside the call's 60 seconds included,
+      deletes the drafts this call made. The first draft sets the person's
+      reviewer state to "review started" while it exists, and deleting the
+      last draft sets it to "unreviewed".
+    - **Pending drafts.** GitLab before 19.7 publishes every draft the person
+      has, so a review is refused while the person has drafts of their own on
+      the merge request, and refused if one appears before publishing: a
+      draft Octant did not write is text it did not check, and GitLab runs
+      its quick actions on publish, so this protects the same hard lines as
+      the quick-action rule. A draft written in GitLab in the one request
+      between that read and the publish is still published with the review
+      (residual risk).
+    - **Comment and request changes.** A comment review never sends
+      `reviewer_state`, because GitLab's "reviewed" lifts the person's own
+      earlier request for changes. GitLab answers success to a request for
+      changes it records as "reviewed" on some tiers, so the reviewers are
+      read before and after publishing and the request is done only when a
+      reviewer moved into `requested_changes`; otherwise it answers
+      `refused` ("GitLab did not record all of it"), since [a capability is
+      reported honestly](../architecture.md#hard-lines). A write call cannot read
+      the person's own user, so a person already at `requested_changes` who
+      requests changes again with no line comments is refused (fails
+      closed).
+    - **Approvals.** GitLab answers 401 to a person it will not let approve,
+      so an approve or unapprove 401 answers `refused` and never signs the
+      host out. Approving checks `user_can_approve` before any draft.
+      Unapprove is agent-only (`review.unapprove`).
+    - **Draft and reviewers.** Draft is GitLab's title prefix: making one
+      ready strips every stacked prefix in GitLab's own loop, making one a
+      draft adds `Draft: `, and an edit keeps the state the title had.
+      Reviewers are named by username within the project and set as one
+      replacement of the whole set; an unknown name is refused. Retarget is
+      refused (only stacked merges use it, a later layer).
+    - **Create.** An agent's `create` and the person's Create pane push the
+      branch first through the person's own Git, which never receives the
+      GitLab login, then read the open merge requests for the branch before
+      and after creating: one existing answers `existing`, and GitLab's 409 is
+      read again the same way. The `pull-request-state` result carries
+      `forge: "gitlab"`, and the four readers that take such a frame for a
+      GitHub pull request (the legacy link seed, known and own pull requests,
+      and the cached observation) skip it. A created merge request is not
+      linked to its thread yet, and labels on GitLab are refused before
+      anything is pushed.
+    - **Agents.** GitLab follows GitHub's agent rules exactly (maintainer
+      decision, 2026-12-17): Plan refuses every write; comment, reply and
+      resolve follow the Agents may comment switch through the same decision
+      at the tool, and the GitLab authority reads the thread's posture and
+      the Project's choice again, so a claim that no longer holds is refused;
+      a review of any verdict shows no card outside Strict and asks under
+      Strict below Full access, and is not under Agents may comment; an
+      approval needs `expectedHeadSha`. A write that names no number finds the
+      open merge request of the thread's own branch. Review, comment and
+      update work on a host without `gh`. A result says "merge request" and
+      `!12`.
+    - **The person's window.** Only a local window writes to GitLab; a
+      paired device, even one mapped to the window, is refused
+      `not-authorized` ("GitLab merge requests are not available on the phone
+      yet"; a later layer), as [a phone never exceeds what the person allowed
+      on the host](../architecture.md#hard-lines) and this one has no GitLab
+      path yet. Every attempt is journaled as
+      `code.project-pull-request-action-recorded@2`, refusals included, with
+      the host the Project resolved and no text; a Project whose GitLab host
+      cannot be found without asking `glab` again records nothing, since
+      there is no repository to name. The outcome carries no message, so
+      `invalid` covers any text, line or discussion GitLab would not take and
+      `failed` covers a refusal or a review GitLab did not record in full,
+      each in GitLab's words.
+    - **Server Projects.** A Project on a server answers "GitLab merge
+      requests in a Project on a server are not available in Octant yet"
+      (later layer; the server runs `gh` by name, and the refusal
+      [fails closed](../architecture.md#hard-lines) rather than reach
+      GitHub).
   - **What GitLab refuses for now.** Each answers before any forge call. A
     merge of a GitLab merge request still journals today's refused,
     `not-authorized` merge record, with no host; the unlink, done-when, line
-    notes, Guide and reviewer refusals journal nothing. Every action, switch,
-    merge, stack operation and Viewed change on a GitLab Project is
-    `not-authorized`, as for any unconnected Project (**no fallback to
-    GitHub**). Unlinking a merge request: "Unlinking
+    notes, Guide and reviewer refusals journal nothing. Every switch, merge,
+    stack operation and Viewed change on a GitLab Project is
+    `not-authorized`, as for any unconnected Project, and labels and
+    reactions answer `unavailable`, since the forge seam has no capability
+    for them (**no fallback to GitHub**). Unlinking a merge request: "Unlinking
     a GitLab merge request is not available in Octant yet." (later layer).
     A done-when condition on a merge request: "A done-when condition cannot
     wait on a GitLab merge request yet." (later layer;
@@ -677,6 +815,7 @@ hold for every action in it:
 | Watch its own pull request                 | Agent or person                                                                                                 | None at any level                                                                                                                                                                                                                                                                                                                                                                  | Plan; a host-started turn; another pull request                                                                                                                                 | Yes (the tool's `watch` and `unwatch`; see Merge when ready and Auto-fix)                                                                                                                                                                                                                                                             |
 | Merge, auto-merge, or merge a stack        | Person on any of their windows, phone, or web client; Code thread unless the person turned Agents may merge off | None while the Project's Agents may merge switch is on (the default); otherwise the person's approval for that one merge or a routine's merge choice; reviewed head SHA and required checks                                                                                                                                                                                        | Hub or peer hosts                                                                                                                                                               | Yes: a person merging one pull request or a stack from a window, phone, or web client; Merge when ready from a window, phone, or web client with the same confirmation; an agent's merge with no card under the switch or a routine's merge choice, and with the person's approval of that one merge (`merge-pull-request`) otherwise |
 | Rebase a stack                             | Person on a window or a device paired as the person; not built for agents                                       | The person's Confirm stack rebase for the heads it names; each layer pushed with force-with-lease on that head                                                                                                                                                                                                                                                                     | Agents, other paired devices, hub or peer hosts                                                                                                                                 | Yes: every attempt, with each layer's old and new head and who asked                                                                                                                                                                                                                                                                  |
+| GitLab merge request actions               | Person on a local window; agent                                                                                 | As for the same action on GitHub in the rows above (maintainer decision, 2026-12-17); the GitLab authority reads Plan and Agents may comment again                                                                                                                                                                                                                                 | Plan; a quick-action line; a moved head; a paired device; what [GitLab actions](#git-and-pull-requests) lists                                                                   | Yes: the person's `actions` route; an agent's `create`, `update`, `comment` and `review`                                                                                                                                                                                                                                              |
 
 Which path reaches the forge depends on the thread's
 [guardrail level](approvals.md#guardrail-levels-and-strict):

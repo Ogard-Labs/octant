@@ -2269,7 +2269,7 @@ identities already produced by Code operations. The bounded list cache survives
 host restart and is cleared when GitHub authority is revoked.
 
 **GitLab on the Pull requests page.** A Code Project on GitLab lists its
-merge requests in the same page, read-only, when the host answers with GitLab
+merge requests in the same page when the host answers with GitLab
 ([Pull requests: GitLab merge requests](pull-requests.md#git-and-pull-requests)).
 A GitLab row is drawn as a GitHub row is, with `!12` where GitHub shows
 `#2344`, "merge request !12" in its accessible name and tooltips, "Pipeline"
@@ -2305,13 +2305,26 @@ rate limit, timeout or malformed answer only adds to the "could not be
 refreshed" count. A GitLab row's menu holds no
 open-in-a-tab or open-in-browser item and offers no Babysit, and the
 reference catalog and thread chips skip it, since a GitLab merge request has
-no linked thread yet. Opening one shows a read-only pane: a quiet line says
-that merging, commenting and reviewing GitLab merge requests are not
-available in Octant yet and that the reviewer and the Guide do not run on
-GitLab, and no Guide, Viewed, line-note or unlink control is drawn. Its
-review decision line reads from the detail; "Open on GitLab" uses the
-merge request's own link. Project settings offer only Refresh for a GitLab
-Project, and the dock's Pull requests tool stays GitHub-only. User-facing copy
+no linked thread yet. Opening one offers the person's own actions from a
+local window: Comment, Reply in an open discussion, Approve, Request changes,
+line comments drafted with **Comment on GitLab** and sent as one review on the
+head the person read, and Close or Reopen merge request in the page's **More
+merge request actions** menu
+([Pull requests: GitLab actions](pull-requests.md#git-and-pull-requests)). It
+offers no Labels group, and a quiet line says that merging GitLab merge
+requests is not available in Octant yet and that the reviewer and the Guide
+do not run on GitLab; no merge, switch, Guide, Viewed, thread line-note or
+unlink control is drawn. Text with a line that starts with `/` and a letter
+is not sent, and the notice says it would run a GitLab quick action. Its
+copy says "merge request", and a refusal names GitLab. A GitLab line draft
+is kept under its address and path, apart from a GitHub pull request with the
+same number. Its review decision line reads from the detail; "Open on GitLab"
+uses the merge request's own link. Project settings offer Refresh and
+**Agents may comment on merge requests** for a GitLab Project (on until the
+person turns it off, so the switch is shown; maintainer decision,
+2026-12-17); the dock's Pull requests tool stays GitHub-only. The Create
+pane's result for a GitLab Project reads **Merge request created** and **Open
+merge request !12**. User-facing copy
 says "address" for a GitLab server and never "host".
 
 **The Pull requests and Issues lists.** The Pull requests destination is a

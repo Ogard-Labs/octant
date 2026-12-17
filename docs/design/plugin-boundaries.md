@@ -326,13 +326,15 @@ publication and records the outcome as `stale` or `refused`, and when no writer
 plugin is active guide runs are refused (`not-effective`) before billing
 anything.
 
-**Forge adapters** (seam built; GitHub routed through it; GitLab bundled, reading repositories, lists and single merge requests). A forge plugin
+**Forge adapters** (seam built; GitHub routed through it; GitLab bundled, reading repositories, lists and single merge requests, and writing merge-request actions). A forge plugin
 answers for change requests (pull requests, merge requests) on one forge
 through `@octant/plugin-api/forge`: four reads every adapter has (repository,
 viewer, list, read), and optional methods tied to a closed list of
 capabilities (`change-request.create`, `change-request.edit`,
 `change-request.retarget`, `comment`, `thread.resolve`, `review`,
-`review.request-changes`, `review.line-comments`, `reviewers`, `merge`,
+`review.request-changes`, `review.line-comments`, `review.unapprove` (an
+agent withdrawing its own approval, where a forge keeps approvals apart from
+reviews; GitHub does not declare it), `reviewers`, `merge`,
 `merge.auto`, `merge.queue`, `watch`, `ci.logs`, `ci.rerun`,
 `viewer-permissions`). Requests name the forge-neutral repository
 `{ forge, host, path }` and change request `{ number, forgeId? }`; every
@@ -365,10 +367,19 @@ does not know is ignored, so an adapter built for a newer Octant still works
 with what this host knows. Stored third-party adapters stay host-prohibited
 until an out-of-process worker class exists; only bundled plugins register
 adapters. The bundled **GitLab** plugin (`builtin:gitlab`, switchable, in
-`apps/server/src/plugins/gitlab/`) is the first registered adapter. It declares
-no capability, so the router refuses every write before any call, and it reads
-the repository, the viewer and the merge-request list through its call's
-`fetch` alone. The host, not the plugin, runs `glab` and holds the login, and
+`apps/server/src/plugins/gitlab/`) is the first registered adapter. It reads
+the repository, the viewer and merge requests, and declares
+`change-request.create`, `change-request.edit`, `comment`, `thread.resolve`,
+`review`, `review.request-changes`, `review.line-comments`,
+`review.unapprove` and `reviewers`, all through its call's `fetch` alone. Its
+writes never go through the shared pull-request actions, which reach the
+reviewer, hub sharing and the Project ports and stay GitHub-only: a separate
+server-private router surface, held only by the host's GitLab authority,
+checks every capability a write needs before the sign-in is read and gives
+the call a port that admits only that one action's method, path and closed
+JSON keys, with values the router fixed. GitLab's write rules sit beside its
+sign-in, as its GraphQL allowlist does, so the port stays forge-neutral
+([Pull requests: GitLab actions](pull-requests.md#git-and-pull-requests)). The host, not the plugin, runs `glab` and holds the login, and
 the plugin sees only an opaque single-call reference
 ([Pull requests](pull-requests.md#local-actions) has the sign-in, the scoped
 `fetch` and the switch-off rules). Each call has a 60-second deadline, after
@@ -376,8 +387,7 @@ which it answers `unavailable` and the port is revoked even if the adapter
 ignores its abort. Not built yet: hiding an action by `viewer-permissions`, whose policy
 exists but which nothing reads; and dropping a result that names another host
 or repository from any method but listing, the only adapter result the host
-reads today. The first layer that translates a forge action owns the
-capability checks for it.
+reads today.
 
 Preserve the sequence: establish a provider-neutral port and renderer seam
 before moving a feature behind them, and keep that work separate from unrelated
