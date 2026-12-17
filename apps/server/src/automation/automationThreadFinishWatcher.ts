@@ -33,6 +33,7 @@ import type { RemoteFinishWaitTargetRead } from "./automationThreadFinishRemote"
 export type RemoteFinishWaitPollRead = RemoteFinishWaitTargetRead | { readonly kind: "not-ready" };
 
 export interface AutomationThreadFinishWatcherOptions {
+  readonly canObserve?: (definition: AutomationDefinition) => boolean;
   readonly store: Pick<
     AutomationEventStore,
     "appendOccurrenceLedger" | "appendRunCreated" | "replayEach"
@@ -115,6 +116,7 @@ type EvaluationStepOutcome =
 const DEFAULT_REMOTE_UNAVAILABLE_GRACE_POLLS = 3;
 
 export class AutomationThreadFinishWatcher {
+  readonly #canObserve: AutomationThreadFinishWatcherOptions["canObserve"];
   readonly #store: AutomationThreadFinishWatcherOptions["store"];
   readonly #projection: AutomationProjection;
   readonly #dispatch: AutomationDispatchPort;
@@ -134,6 +136,7 @@ export class AutomationThreadFinishWatcher {
 
   constructor(options: AutomationThreadFinishWatcherOptions) {
     this.#store = options.store;
+    this.#canObserve = options.canObserve;
     this.#projection = options.projection;
     this.#dispatch = options.dispatch;
     this.#readTarget = options.readTarget;
@@ -179,7 +182,7 @@ export class AutomationThreadFinishWatcher {
    */
   onCommittedAppend(append: { readonly events: ReadonlyArray<CommittedFact> }): void {
     if (this.#closed) return;
-    const armedLocal = this.#armedThreadRoutineWaits().filter(
+    const armedLocal = this.#armedWaits().filter(
       (entry) => entry.wait.targetMemberId === undefined,
     );
     if (armedLocal.length === 0) return;
@@ -224,7 +227,7 @@ export class AutomationThreadFinishWatcher {
     if (this.#closed) {
       return { firedRunIds, missedAutomationIds, expiredAutomationIds, unavailableAutomationIds };
     }
-    const armed = this.#armedThreadRoutineWaits();
+    const armed = this.#armedWaits();
     this.#pruneRemotePollStates(armed);
     for (const entry of armed) {
       if (entry.wait.targetMemberId !== undefined) continue;
@@ -260,7 +263,7 @@ export class AutomationThreadFinishWatcher {
     if (this.#closed) {
       return { firedRunIds, missedAutomationIds, expiredAutomationIds, unavailableAutomationIds };
     }
-    const armed = this.#armedThreadRoutineWaits();
+    const armed = this.#armedWaits();
     this.#pruneRemotePollStates(armed);
     const nowMs = Date.parse(this.#now());
     if (this.#readRemoteTarget === undefined) {
@@ -309,7 +312,7 @@ export class AutomationThreadFinishWatcher {
 
   /** Earliest delay until an armed local check/expiry or a due remote poll, if any exist. */
   nextCheckDelayMs(): number | undefined {
-    const armed = this.#armedThreadRoutineWaits();
+    const armed = this.#armedWaits();
     if (armed.length === 0) return undefined;
     const nowMs = Date.parse(this.#now());
     let delay: number | undefined;
@@ -338,18 +341,19 @@ export class AutomationThreadFinishWatcher {
     return delay;
   }
 
-  #armedThreadRoutineWaits() {
+  #armedWaits() {
     return this.#projection
       .listArmedFinishWaits()
-      .filter(({ definition }) => definition.targetPolicy !== "workflow-run");
+      .filter(({ definition }) => this.#canObserve?.(definition) !== false);
   }
 
   #evaluateLocalOne(automationId: AutomationId): EvaluationStepOutcome {
-    const definition = this.#projection.getThreadDefinition(automationId);
+    const definition = this.#projection.getDefinition(automationId);
     const wait = this.#projection.getFinishWait(automationId);
     if (
       definition === undefined ||
       definition.lifecycle !== "enabled" ||
+      this.#canObserve?.(definition) === false ||
       wait?.state !== "armed" ||
       wait.targetMemberId !== undefined
     ) {
@@ -393,11 +397,12 @@ export class AutomationThreadFinishWatcher {
       if (this.#closed) return { kind: "none" };
       // Re-read after awaiting network I/O so a cancel, archive, or concurrent
       // fire is never clobbered by a stale poll response.
-      const definition = this.#projection.getThreadDefinition(automationId);
+      const definition = this.#projection.getDefinition(automationId);
       const wait = this.#projection.getFinishWait(automationId);
       if (
         definition === undefined ||
         definition.lifecycle !== "enabled" ||
+        this.#canObserve?.(definition) === false ||
         wait?.state !== "armed" ||
         String(wait.waitId) !== String(capturedWait.waitId)
       ) {

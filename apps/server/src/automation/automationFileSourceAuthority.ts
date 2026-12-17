@@ -16,6 +16,7 @@ import {
 } from "./resolveAutomationAuthorityLiveFacts";
 import {
   prepareAutomationFileSource,
+  scanAutomationFileSource,
   automationFileSourceCurrent,
   AutomationFileSourceScanError,
 } from "./automationFileSourceScan";
@@ -43,12 +44,47 @@ export interface AutomationFileSourceRearmPreparation {
   readonly current: () => boolean;
 }
 
+export function workflowRoutineProjectCurrent(
+  deps: Pick<ResolveAutomationAuthorityLiveFactsDeps, "hostId" | "readProject">,
+  snapshot: Pick<
+    AutomationDefinitionSnapshot,
+    "hostId" | "mode" | "projectId" | "projectVersion" | "binding"
+  >,
+): boolean {
+  const project = deps.readProject(String(snapshot.projectId));
+  const binding = snapshot.binding;
+  return (
+    String(snapshot.hostId) === deps.hostId &&
+    project?.type === snapshot.mode &&
+    (project.type === "work" || project.type === "code") &&
+    project.lifecycle === "active" &&
+    project.version === snapshot.projectVersion &&
+    binding.kind !== "chat" &&
+    String(project.bindingHistory.at(-1)?.revisionId) === String(binding.bindingRevisionId)
+  );
+}
+
 /** Reuses dispatch's existing authority facts; source discovery grants no authority. */
 export function resolveAutomationFileSourceAuthority(
   deps: ResolveAutomationAuthorityLiveFactsDeps,
   snapshot: AutomationDefinitionSnapshot,
   at: UtcTimestamp,
 ): AutomationFileSourceAuthority | undefined {
+  if (snapshot.targetPolicy === "workflow-run" && snapshot.trigger.kind === "file-arrival") {
+    const project = deps.readProject(String(snapshot.projectId));
+    if (project?.type !== snapshot.mode || !workflowRoutineProjectCurrent(deps, snapshot))
+      return undefined;
+    return {
+      canonicalRoot: project.binding.canonicalRoot,
+      bindingIdentity: JSON.stringify([
+        snapshot.hostId,
+        snapshot.projectId,
+        snapshot.projectVersion,
+        snapshot.binding,
+      ]),
+      current: () => workflowRoutineProjectCurrent(deps, snapshot),
+    };
+  }
   if (
     (snapshot.mode !== "work" && snapshot.mode !== "code") ||
     (snapshot.binding.kind !== "work" && snapshot.binding.kind !== "code") ||
@@ -161,6 +197,30 @@ export async function prepareAutomationFileRunAdmission(input: {
     signal: input.signal,
   });
   if (root.sourceIdentity !== receipt.checkpoint.sourceIdentity || !current()) return undefined;
+  if (run.definitionSnapshot.targetPolicy === "workflow-run") {
+    const observed = await scanAutomationFileSource({
+      filesystem: input.filesystem,
+      root,
+      trigger: run.definitionSnapshot.trigger,
+      current,
+      signal: input.signal,
+    });
+    const previous = new Map(receipt.checkpoint.baseline.map((file) => [file.path, file]));
+    const live = new Map(observed.snapshot.map((file) => [file.path, file]));
+    if (
+      receipt.files.some((path) => {
+        const expected = previous.get(path);
+        const actual = live.get(path);
+        return (
+          expected === undefined ||
+          actual === undefined ||
+          expected.digest !== actual.digest ||
+          expected.size !== actual.size
+        );
+      })
+    )
+      return undefined;
+  }
   const retained = () =>
     current() && automationFileSourceCurrent(input.filesystem, root) && current();
   return retained() ? retained : undefined;

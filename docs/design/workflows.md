@@ -1464,7 +1464,7 @@ fullAccess(), strict(), threadExists(), allowed(), confirm? }`. Every answer is
 - **Step threads.** A thread that a run which has not ended created or
   continued, by its thread links, may read and validate and is refused every
   write as `from-workflow-step`. When the run ends it is ordinary again.
-- **Start checks the file.** Before each new start the file is read again and
+- **Manual, agent and child starts check the file.** Before each new start the file is read again and
   its digest compared with the enabled revision's: `changed-since-review`,
   `file-missing` or `file-unreadable`, with nothing started. A repeat of an
   earlier start (a known command id, or an agent key whose run exists) answers
@@ -1508,6 +1508,68 @@ fullAccess(), strict(), threadExists(), allowed(), confirm? }`. Every answer is
   with room for its header. A start is refused `workflows-off` while the switch
   is off.
 
+## Routine triggers
+
+A person can bind an enabled workflow to a schedule, file arrival, integration
+event (including webhooks), or thread finish. These bindings use the
+[existing routine sources and scheduler](routines.md#routines-and-the-automation-center).
+A workflow file may propose `triggers` containing `{ kind: "once", at }`
+with a local date and minute, `{ kind: "interval", minutes }`, or
+`{ kind: "weekly-local", weekdays, localTime }`. Review lets the person confirm
+each proposed schedule and choose any source in the trigger editor. The host
+supplies its time zone, anchors intervals at confirmation, and resolves one-time
+local dates using the routine scheduler's daylight-saving rules.
+
+Review pins a revision and the desired trigger generation together. A change
+from the Workflows page publishes a new trigger generation for the same
+revision. Equivalent triggers keep their source ID, occurrence keys, due
+position, checkpoint and activity window. Removed sources are archived.
+Current-generation bindings may fire while other bindings are incomplete.
+**Repair triggers** converges the remaining choices. Startup archives obsolete
+bindings and keeps the available current-generation bindings. A missing
+interactive source requires the person's Repair. Disable archives all
+bindings. The workflow and generation checks enforce the
+[host authority hard line](../architecture.md#hard-lines): an obsolete
+occurrence fails as `stale-generation`, and a disabled or unavailable workflow
+fails as `workflow-not-enabled`.
+
+Refresh and dispatch read the file again. A readable edit is described for
+review while existing triggers keep starting the last approved revision.
+Missing or unreadable files suspend starts. **Review and enable** shows the
+changed region and retains approved model, permission and trigger choices that
+still fit. The person confirms the new revision before it can run.
+
+Each trigger may carry fixed JSON input that the person reviews. When omitted
+the input is `{}`, provided the workflow's input schema accepts it. The host
+checks the input at review, configuration and dispatch and refuses secrets.
+Dynamic observations are read through the frozen `w.origin` for a trigger run.
+
+| Trigger                      | Origin fields beside `kind: "trigger"`                                                                |
+| ---------------------------- | ----------------------------------------------------------------------------------------------------- |
+| Schedule                     | `trigger` and `scheduledAt`                                                                           |
+| File arrival                 | `trigger`, `files` with paths, sizes and digests, and `omittedFiles`                                  |
+| Integration event or webhook | `trigger`, the normalized `event` and `omittedDataCharacters`                                         |
+| Thread finished              | `trigger` and an observation-only `thread` with its ID and finish time, and known Project or computer |
+
+The full start retains a redacted origin of up to 112 KiB encoded. Oversized
+file batches retain a prefix of the file metadata and count what remains.
+Oversized events retain their identity and a fitting prefix of their data.
+The worker's `load` carries this origin alongside the input and revision source.
+Files stay in the Project. A finish observation grants no thread authority.
+File and event starts record `trigger-input` as an
+[outside-content mark](#outside-content); child runs inherit it.
+
+The routine dispatch lease stops at the handoff. One journal transaction
+checks the routine occurrence's version, completes the occurrence and writes
+the deterministic workflow run's initial start, origin and mark. A
+cancellation committed first leaves no workflow run, and a committed handoff
+leaves cancellation with the workflow. A duplicate offer finds the completed
+occurrence. The workflow's queue, concurrency, approvals and cleanup own
+everything that follows. File and event feedback checks keep the source busy
+through queued and active descendants, outstanding launches and worker exits.
+Missing run, descendant or launch evidence holds the source to enforce the
+host authority hard line: a source cannot treat work it may still own as quiet.
+
 ## Routes
 
 `scriptedWorkflowRoutes.ts` serves `/api/workflows/*`, registered in
@@ -1531,6 +1593,25 @@ them again.
   between their common head and tail, with the first changed line). `choices` is
   the sheet's level and models as JSON; without it the facts are read for the
   enabled revision's own choices, and `choices-needed` when none is enabled.
+- The definition read includes the person's trigger generation, confirmed host
+  timing, bound source status and whether Repair is needed. A run row shows its
+  trigger kind.
+- Trigger commands use the same `POST /api/workflows/commands` route and typed
+  client `command` method. The route and service require the host's own person
+  and a held Project for every row below. The service rechecks live authority
+  after source preparation and before committing.
+
+  | Route command     | Client payload                                              | Host authority                                           |
+  | ----------------- | ----------------------------------------------------------- | -------------------------------------------------------- |
+  | `enable`          | Optional reviewed `triggers`                                | Person confirms a reviewed revision and trigger choices  |
+  | `change-triggers` | `expectedGeneration` and reviewed `triggers`                | Person of the current generation                         |
+  | `repair-triggers` | Project and workflow name                                   | Person of the current generation                         |
+  | `control-trigger` | `rearm-file-automation` and reviewed batch receipt          | Person of the current binding, source and batch          |
+  | `control-trigger` | `change-file-automation-activity-window` and raise or clear | Person of the current binding and activity window        |
+  | `control-trigger` | `arm-finish-wait` and binding version                       | Person of the current binding and verified finish target |
+  | `control-trigger` | `cancel-finish-wait` and wait ID                            | Person of the current binding and wait                   |
+  | `control-trigger` | `run-missed-finish-wait` and wait and request IDs           | Person of the current binding and missed finish          |
+
 - `GET runs?projectId&workflow&status&cursor&limit` (limit at most 100),
   `GET run?runId&cursor`, `GET step?runId&seq` and `GET revision?runId` answer
   as the [reads](#authority) do, whole or as `item-too-large`.

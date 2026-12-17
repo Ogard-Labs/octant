@@ -74,6 +74,13 @@ and checks authority again before committing. A proposed ID that collides with
 a binding in an inaccessible Project reveals no workflow name. Internal source
 and occurrence records remain available to the host.
 
+See [routine triggers on Workflows](workflows.md#routine-triggers) for the
+person's trigger controls, generation repair and the run's observed origin.
+Equivalent trigger changes retain the routine's source and occurrence history.
+File re-arm and activity clearing, and event feedback checks, follow a handed-off
+workflow's run tree through its launches and cleanup. A missing root or
+descendant is uncertain activity.
+
 An occurrence hands off from the pre-thread dispatch lease. The workflow start
 and the routine's completion commit together. An occurrence from a superseded
 trigger generation fails as `stale-generation`, so a revision the person no

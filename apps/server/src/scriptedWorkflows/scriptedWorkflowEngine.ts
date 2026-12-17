@@ -140,6 +140,9 @@ export interface ScriptedWorkflowEngine {
   readonly attachment: ScriptedWorkflowAttachment;
   readonly service: ScriptedWorkflowService;
   readonly driver: ScriptedWorkflowRunDriver;
+  readonly definitions: ScriptedWorkflowDefinitions;
+  readonly triggerPlatformSupported: () => boolean;
+  readonly triggerSwitchOn: () => boolean;
   readonly activations: ScriptedWorkflowActivations;
   readonly launcher: ScriptedWorkflowWorkerLauncher;
 }
@@ -600,5 +603,14 @@ export function createScriptedWorkflowEngine(
     quiesce: (scope) => running.quiesce(scope),
     tools: { service, switchedOn: () => settings().switchedOn, platformSupported },
   };
-  return { attachment, service, driver: running, activations, launcher };
+  return {
+    attachment,
+    service,
+    driver: running,
+    activations,
+    launcher,
+    definitions,
+    triggerPlatformSupported: platformSupported,
+    triggerSwitchOn: () => settings().switchedOn,
+  };
 }

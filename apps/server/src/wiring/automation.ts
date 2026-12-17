@@ -1,3 +1,21 @@
+import { workBindingReceiptId, codeWorktreeReceiptId } from "../automation/threadRoutineDraft";
+import { plainFolderCheckoutIdentity } from "../code/codeCheckoutRootResolver";
+import { deriveExistingWorktreeCheckoutId } from "../code/repositoryIdentity";
+import type { ManagedWorktreeRepositoryPort } from "../code/managedWorktreeService";
+import type { ScriptedWorkflowEngine } from "../scriptedWorkflows/scriptedWorkflowEngine";
+import { ScriptedWorkflowBindings } from "../scriptedWorkflows/scriptedWorkflowBindings";
+import {
+  checkWorkflowTriggerInput,
+  workflowHandoffActivity,
+  workflowRunTriggerLabel,
+  workflowTriggerOrigin,
+} from "../scriptedWorkflows/scriptedWorkflowTriggerStart";
+import { defaultThreadFinishWaitExpiry } from "@octant/domain";
+import {
+  AutomationBindingReceipt,
+  decodeAutomationThreadFinishedTrigger,
+  decodeWindowId,
+} from "@octant/contracts";
 import { secretGuardRefusal } from "../process/secretGuard";
 import type { TurnsAnsweredElsewhere } from "../automation/turnsAnsweredElsewhere";
 import {
@@ -16,6 +34,7 @@ import {
   prepareAutomationFileDefinition,
   prepareAutomationFileRunAdmission,
   resolveAutomationFileSourceAuthority,
+  workflowRoutineProjectCurrent,
 } from "../automation/automationFileSourceAuthority";
 import { captureAutomationDefinitionSnapshot } from "../automation/automationRunIdentity";
 import { readAutomationFileSourceActivity } from "../automation/automationFileSourceActivity";
@@ -199,6 +218,13 @@ import type { AutomationSourceBranch } from "../automation/automationCodeDispatc
 import { resolveAgentEventTrigger } from "../automation/agentEventTriggers";
 
 export type AutomationDependencies = {
+  readonly workflowEngine?: ScriptedWorkflowEngine | undefined;
+  readonly codeRepository?: Pick<ManagedWorktreeRepositoryPort, "observe">;
+  readonly windowHoldsProject?: (
+    windowId: WindowId,
+    projectId: ProjectId,
+    mode: "work" | "code",
+  ) => boolean;
   readonly integrationEventSources: IntegrationEventSourceProvider;
   /** Running turns a paired device has answered or steered; such a turn keeps the finish-wait card. */
   readonly turnsAnsweredElsewhere: Pick<TurnsAnsweredElsewhere, "answeredElsewhere">;
@@ -796,11 +822,19 @@ export function wireAutomation(deps: AutomationDependencies) {
         identityFiles: deps.options.serverIdentityFiles,
       }),
   };
+  function handedOffActivity(run: AutomationRun) {
+    return workflowHandoffActivity(
+      run,
+      (runId) => persistence.scriptedWorkflowProjection.run(runId),
+      (runId) => deps.workflowEngine?.activations.processOutstanding(runId) ?? true,
+    );
+  }
   const automationCommandService = new AutomationCommandService({
     store: automationEventStore,
     projection: persistence.automationProjection,
     ...automationHost,
     clock: () => new Date().toISOString(),
+    workflowActivity: handedOffActivity,
     readChildren: (threadId) =>
       agentRunOrchestration.parentSummary(decodeAgentRunParentThreadId(threadId)),
     isTargetThreadAvailable: (target) => readFinishWaitTarget(target).kind === "present",
@@ -1096,7 +1130,8 @@ export function wireAutomation(deps: AutomationDependencies) {
     },
   };
   function routineSnapshotAuthorityCurrent(snapshot: AutomationDefinitionSnapshot): boolean {
-    if (snapshot.targetPolicy === "workflow-run") return false;
+    if (snapshot.targetPolicy === "workflow-run")
+      return workflowRoutineProjectCurrent(automationAuthorityDeps, snapshot);
     const definition = { hostId: snapshot.hostId };
     const run = {
       definitionSnapshot: snapshot,
@@ -1136,6 +1171,10 @@ export function wireAutomation(deps: AutomationDependencies) {
     if (history.nextCursor !== undefined) return "unknown";
     for (const run of history.runs) {
       if (isAutomationRunLifecycleActive(run.lifecycle)) return "busy";
+      if (run.definitionSnapshot.targetPolicy === "workflow-run" && run.lifecycle === "completed") {
+        const activity = handedOffActivity(run);
+        if (activity !== "quiet") return activity;
+      }
       if (run.threadId === undefined) continue;
       if (
         liveTurns.read(String(run.threadId)) !== undefined ||
@@ -1360,7 +1399,148 @@ export function wireAutomation(deps: AutomationDependencies) {
     );
   };
 
+  const workflowEngine = deps.workflowEngine;
+  function workflowRoutineCurrent(
+    definition: Extract<AutomationDefinition, { readonly targetPolicy: "workflow-run" }>,
+  ) {
+    const workflow = persistence.scriptedWorkflowProjection.definition(
+      String(definition.workflow.definitionId),
+    );
+    return (
+      definition.lifecycle !== "archived" &&
+      workflow?.active === true &&
+      String(workflow.enabled?.projectId) === String(definition.projectId) &&
+      String(workflow.enabled?.revisionId) === String(definition.workflow.revisionId) &&
+      workflow.triggerPlan?.generation === definition.workflow.generation &&
+      workflowRoutineProjectCurrent(automationAuthorityDeps, definition) &&
+      (definition.updatedBy.kind !== "remote-device" ||
+        automationAuthorityDeps.isAuthorDeviceAuthorized?.(definition.updatedBy) === true)
+    );
+  }
   const automationDispatch = new AutomationDispatchService({
+    prepareWorkflow: async (definition, run) => {
+      const refused = (
+        reason: import("@octant/contracts").AutomationRunFailureReason,
+        message: string,
+      ) => ({ kind: "refused" as const, reason, message });
+      if (workflowEngine === undefined)
+        return refused("workflow-not-enabled", "The Workflows engine is unavailable.");
+      if (!workflowEngine.triggerPlatformSupported())
+        return refused("unsupported-platform", "Workflows are unavailable on this platform.");
+      if (!workflowEngine.triggerSwitchOn())
+        return refused("workflows-off", "Workflows are turned off.");
+      const workflow = persistence.scriptedWorkflowProjection.definition(
+        String(definition.workflow.definitionId),
+      );
+      if (workflow?.active !== true || workflow.enabled === undefined)
+        return refused("workflow-not-enabled", "The workflow is disabled.");
+      if (workflow.triggerPlan?.generation !== definition.workflow.generation)
+        return refused(
+          "stale-generation",
+          "This occurrence belongs to an older trigger generation.",
+        );
+      if (!workflowRoutineCurrent(definition))
+        return refused(
+          "authority-mismatch",
+          "The workflow's Project or trigger authority changed.",
+        );
+      const projectId = String(definition.projectId);
+      const name = definition.workflow.name;
+      const readable = await workflowEngine.definitions.readTriggerSource(
+        projectId,
+        name,
+        workflow.enabled.sourceDigest,
+      );
+      if (readable !== "readable")
+        return refused("workflow-not-enabled", "The workflow file is missing or unreadable.");
+      const origin = workflowTriggerOrigin(run);
+      if (origin === undefined)
+        return refused("dispatch-failed", "The occurrence has no trigger evidence.");
+      const fixed = run.definitionSnapshot.workflow?.input;
+      const input = checkWorkflowTriggerInput(
+        workflow.enabled.declaration,
+        fixed === undefined ? {} : fixed,
+      );
+      if (input.status !== "valid") return refused("workflow-not-enabled", input.message);
+      const current = () => {
+        const latest = persistence.automationProjection.getDefinition(definition.id);
+        return (
+          persistence.automationProjection.getRun(run.id)?.version === run.version &&
+          latest?.targetPolicy === "workflow-run" &&
+          latest.workflow.generation === definition.workflow.generation &&
+          workflowRoutineCurrent(latest) &&
+          (run.occurrence.kind !== "thread-finished" ||
+            run.occurrence.armedBy?.kind !== "remote-device" ||
+            automationAuthorityDeps.isAuthorDeviceAuthorized?.(run.occurrence.armedBy) === true)
+        );
+      };
+      const signal = new AbortController().signal;
+      let sourceCurrent: () => boolean = () => true;
+      if (origin.trigger === "file-arrival") {
+        const authority = resolveAutomationFileSourceAuthority(
+          automationAuthorityDeps,
+          run.definitionSnapshot,
+          run.updatedAt,
+        );
+        if (authority === undefined)
+          return refused("binding-mismatch", "The workflow's file source changed.");
+        const prepared = await prepareAutomationFileRunAdmission({
+          run,
+          filesystem: liveWorkFilesystem,
+          authority,
+          current,
+          signal,
+        }).catch(() => undefined);
+        if (prepared === undefined)
+          return refused(
+            "binding-mismatch",
+            "The files in the observed batch are no longer current.",
+          );
+        sourceCurrent = prepared;
+      }
+      if (
+        origin.trigger === "integration-event" &&
+        definition.trigger.kind === "integration-event"
+      ) {
+        const trigger = definition.trigger;
+        const source = await integrationEventSources.bind(trigger, signal);
+        if (source === undefined || source.identity !== trigger.sourceIdentity)
+          return refused("binding-mismatch", "The workflow's event source changed.");
+        sourceCurrent = () =>
+          source.current() &&
+          persistence.automationProjection.getEventSource(definition.id)?.sourceIdentity ===
+            source.identity;
+      }
+      if (origin.trigger === "file-arrival" || origin.trigger === "integration-event") {
+        const latestRead = await workflowEngine.definitions.currentDigest(projectId, name);
+        if (latestRead.status !== "read")
+          return refused("workflow-not-enabled", "The workflow file is missing or unreadable.");
+      }
+      return {
+        kind: "ready",
+        commit: (complete) => {
+          if (!current() || !sourceCurrent()) {
+            const latest = persistence.scriptedWorkflowProjection.definition(
+              String(definition.workflow.definitionId),
+            );
+            return latest?.active === true &&
+              latest.triggerPlan?.generation !== definition.workflow.generation
+              ? "stale-generation"
+              : "authority-mismatch";
+          }
+          return workflowEngine.driver.handoffTrigger({
+            occurrenceId: String(run.id),
+            projectId,
+            definitionId: String(definition.workflow.definitionId),
+            revisionId: String(definition.workflow.revisionId),
+            input: input.input,
+            origin,
+            triggerLabel: workflowRunTriggerLabel(run.definitionSnapshot.trigger),
+            complete,
+          });
+        },
+      };
+    },
     store: automationEventStore,
     refusesNewRuns: () => hostDrain.refusal() !== undefined,
     projection: persistence.automationProjection,
@@ -1412,7 +1592,10 @@ export function wireAutomation(deps: AutomationDependencies) {
     now: () => new Date().toISOString() as UtcTimestamp,
     onRunStatusChanged: observeRunStatusChanged,
   });
+  const currentWorkflowGeneration = (definition: AutomationDefinition) =>
+    definition.targetPolicy !== "workflow-run" || workflowRoutineCurrent(definition);
   const automationThreadFinishWatcher = new AutomationThreadFinishWatcher({
+    canObserve: currentWorkflowGeneration,
     store: automationEventStore,
     projection: persistence.automationProjection,
     dispatch: automationDispatch,
@@ -1431,7 +1614,9 @@ export function wireAutomation(deps: AutomationDependencies) {
   let unsubscribeThreadFinishWatcher: (() => void) | undefined;
   let unsubscribeRemoteThreadsBound: (() => void) | undefined;
   const automationScheduler = new AutomationSchedulerService({
+    canClaim: currentWorkflowGeneration,
     reconcileFileSources: () => {
+      workflowBindings?.cleanup();
       void automationFileSources.reconcile().catch(() => undefined);
       automationEventSources.reconcile();
       try {
@@ -1483,11 +1668,13 @@ export function wireAutomation(deps: AutomationDependencies) {
     filesystem: liveWorkFilesystem,
     watch: liveWorkFileWatchPort,
     authority: (definition) =>
-      resolveAutomationFileSourceAuthority(
-        automationAuthorityDeps,
-        captureAutomationDefinitionSnapshot(definition),
-        new Date().toISOString() as UtcTimestamp,
-      ),
+      !currentWorkflowGeneration(definition)
+        ? undefined
+        : resolveAutomationFileSourceAuthority(
+            automationAuthorityDeps,
+            captureAutomationDefinitionSnapshot(definition),
+            new Date().toISOString() as UtcTimestamp,
+          ),
     activity: ({ definition, canonicalRoot, checkpoint }) =>
       readAutomationFileSourceActivity({
         canonicalRoot,
@@ -1495,6 +1682,7 @@ export function wireAutomation(deps: AutomationDependencies) {
         activeRun: persistence.automationProjection.activeRun(definition.id),
         ports: {
           readRun: (id) => persistence.automationProjection.getRun(decodeAutomationRunId(id)),
+          workflowActivity: handedOffActivity,
           readChildren: (threadId) =>
             agentRunOrchestration.parentSummary(decodeAgentRunParentThreadId(threadId)),
           readProcessReceipts: readHarnessProcessReceipts,
@@ -1525,8 +1713,12 @@ export function wireAutomation(deps: AutomationDependencies) {
     scheduler: automationScheduler,
     sources: integrationEventSources,
     activity: routineEventActivity,
-    current: (definition) => evaluateEventSourceAuthority(definition)?.result.kind === "ok",
+    current: (definition) =>
+      definition.targetPolicy === "workflow-run"
+        ? workflowRoutineCurrent(definition)
+        : evaluateEventSourceAuthority(definition)?.result.kind === "ok",
     blocksSharedAcknowledgements: (definition) => {
+      if (definition.targetPolicy === "workflow-run") return workflowRoutineCurrent(definition);
       const authority = evaluateEventSourceAuthority(definition);
       return authority !== undefined && !isPermanentAutomationAuthorityFailure(authority);
     },
@@ -1702,6 +1894,155 @@ export function wireAutomation(deps: AutomationDependencies) {
       now: () => new Date().toISOString() as UtcTimestamp,
     });
   };
+  const workflowBindings =
+    workflowEngine === undefined
+      ? undefined
+      : new ScriptedWorkflowBindings({
+          workflows: persistence.scriptedWorkflowProjection,
+          historyAvailable: () => automationHistoryAvailable,
+          routines: persistence.automationProjection,
+          store: automationEventStore,
+          execute: (...args) => automationCommandService.executeWorkflowBinding(...args),
+          prepareFile: (command, current, signal) =>
+            prepareFileSource({ command, current, signal }),
+          prepareRearm: (input) => automationFileSources.prepareRearm(input),
+          prepareEvent: (command, current, signal) =>
+            prepareEventSource({ command, current, signal }),
+          prepareFinish: async (trigger, principal, current) => {
+            const target = {
+              threadId: String(trigger.targetThreadId),
+              mode: trigger.targetMode,
+              projectId: String(trigger.targetProjectId),
+            };
+            const armedAt = new Date().toISOString() as UtcTimestamp;
+            const dates = { armedAt, expiresAt: defaultThreadFinishWaitExpiry(armedAt) };
+            if (trigger.targetMemberId === undefined) {
+              const project = persistence.readProject(trigger.targetProjectId);
+              if (project?.lifecycle !== "active" || project.type !== trigger.targetMode)
+                return undefined;
+              if (
+                principal.kind === "local-window" &&
+                project.type !== "chat" &&
+                deps.windowHoldsProject?.(
+                  decodeWindowId(String(principal.windowId)),
+                  project.id,
+                  project.type,
+                ) !== true
+              )
+                return undefined;
+              if (principal.kind === "local-window" && project.type === "chat") {
+                const projects = await projectService.bootstrap(
+                  decodeWindowId(String(principal.windowId)),
+                );
+                if (!projects.active.some(({ id }) => String(id) === target.projectId))
+                  return undefined;
+              }
+              if (!current()) return undefined;
+              const facts = readFinishWaitTarget(target);
+              if (facts.kind !== "present") return undefined;
+              return {
+                trigger: decodeAutomationThreadFinishedTrigger({
+                  ...trigger,
+                  ...dates,
+                  baselineDone: facts.done,
+                  ...(facts.latestCompletedTurn === undefined
+                    ? {}
+                    : {
+                        baselineTurnId: facts.latestCompletedTurn.turnId,
+                        baselineTurnAt: facts.latestCompletedTurn.completedAt,
+                      }),
+                }),
+              };
+            }
+            const remote = deps.hostSiblingThreadsSlot?.currentRemote();
+            if (remote === undefined || !current()) return undefined;
+            const memberId = String(trigger.targetMemberId);
+            const facts = await readRemoteFinishWaitTarget(remote, { ...target, memberId });
+            if (facts.kind !== "present" || !current()) return undefined;
+            return {
+              trigger: decodeAutomationThreadFinishedTrigger({
+                ...trigger,
+                ...dates,
+                baselineDone: facts.baselineDone,
+                ...(facts.memberName === undefined ? {} : { targetMemberName: facts.memberName }),
+                ...(facts.baselineTurnId === undefined
+                  ? {}
+                  : { baselineTurnId: facts.baselineTurnId }),
+                ...(facts.baselineTurnAt === undefined
+                  ? {}
+                  : { baselineTurnAt: facts.baselineTurnAt }),
+              }),
+              remote: { memberId, projectId: target.projectId, threadId: target.threadId },
+            };
+          },
+          projectBinding: async (projectId) => {
+            const project = persistence.readProject(decodeProjectId(projectId));
+            if (
+              project?.lifecycle !== "active" ||
+              (project.type !== "work" && project.type !== "code")
+            )
+              return undefined;
+            const revision = project.bindingHistory.at(-1);
+            if (revision === undefined) return undefined;
+            const base = {
+              hostId: LOCAL_HOST_ID,
+              projectId: project.id,
+              projectVersion: project.version,
+            };
+            if (project.type === "work")
+              return {
+                ...base,
+                mode: "work",
+                binding: Schema.decodeUnknownSync(AutomationBindingReceipt)({
+                  ...base,
+                  kind: "work",
+                  bindingRevisionId: revision.revisionId,
+                  bindingReceiptId: workBindingReceiptId(projectId, revision.revisionId),
+                }),
+              };
+            const root = project.binding.canonicalRoot;
+            const facts = await deps.codeRepository?.observe(root, new AbortController().signal);
+            const identity = {
+              projectId,
+              bindingRevisionId: revision.revisionId,
+              canonicalRoot: root,
+            };
+            const checkout =
+              facts?.status === "available" &&
+              facts.repositoryRoot === root &&
+              facts.checkout.canonicalPath === root
+                ? {
+                    repositoryId: facts.repositoryId,
+                    checkoutId: deriveExistingWorktreeCheckoutId({
+                      ...identity,
+                      repositoryId: facts.repositoryId,
+                    }),
+                  }
+                : facts?.status === "unavailable" && facts.reason === "not-repository"
+                  ? plainFolderCheckoutIdentity(identity)
+                  : undefined;
+            if (
+              checkout === undefined ||
+              persistence.readProject(project.id)?.version !== project.version
+            )
+              return undefined;
+            return {
+              ...base,
+              mode: "code",
+              binding: Schema.decodeUnknownSync(AutomationBindingReceipt)({
+                ...base,
+                ...checkout,
+                kind: "code",
+                bindingRevisionId: revision.revisionId,
+                worktreeReceiptId: codeWorktreeReceiptId({ ...identity, ...checkout }),
+              }),
+            };
+          },
+          now: () => new Date().toISOString() as UtcTimestamp,
+          wake: () => automationScheduler.poke(),
+        });
+  if (workflowBindings !== undefined) workflowEngine?.service.bindRoutineTriggers(workflowBindings);
+
   const routineManagement: RoutineManagementOperations = createRoutineManagementOperations({
     historyAvailable: () => automationHistoryAvailable,
     getDefinition: (id) => persistence.automationProjection.getDefinition(id),

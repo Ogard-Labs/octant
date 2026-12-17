@@ -1,4 +1,6 @@
 import { Schema } from "effect";
+import { AutomationIntegrationEvent } from "./automationEvents";
+import { ScriptedWorkflowTriggerPlan } from "./scriptedWorkflowTriggers";
 import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { UtcTimestamp } from "./events";
 import { ProjectId } from "./projects";
@@ -11,6 +13,8 @@ import {
   MAX_SCRIPTED_WORKFLOW_URL_BYTES,
   PositiveInt,
   ScriptedWorkflowAskChoice,
+  ScriptedWorkflowDefinitionId,
+  ScriptedWorkflowRevisionId,
   ScriptedWorkflowAskRequest,
   ScriptedWorkflowIdText,
   ScriptedWorkflowName,
@@ -57,6 +61,7 @@ const boundedJson = (max: number, what: string) => Schema.Unknown.check(withinJs
  * freedom: every value lands whole in one journal event, and an event is at
  * most 192 KiB (`MAX_SCRIPTED_WORKFLOW_EVENT_BYTES`).
  */
+export { ScriptedWorkflowDefinitionId, ScriptedWorkflowRevisionId } from "./scriptedWorkflowAsk";
 export const MAX_SCRIPTED_WORKFLOW_VALUE_BYTES = 64 * KIB;
 export const MAX_SCRIPTED_WORKFLOW_AGENT_OUTPUT_BYTES = 60 * KIB;
 export const MAX_SCRIPTED_WORKFLOW_REPLY_BYTES = 16 * KIB;
@@ -77,11 +82,6 @@ export const MAX_SCRIPTED_WORKFLOW_RELEASED_TURNS = 1_000;
 /** The largest event above plus its envelope. */
 export const MAX_SCRIPTED_WORKFLOW_EVENT_BYTES = 192 * KIB;
 
-export const ScriptedWorkflowDefinitionId = brandedUuid("ScriptedWorkflowDefinitionId");
-export type ScriptedWorkflowDefinitionId = typeof ScriptedWorkflowDefinitionId.Type;
-/** Minted at random by each Enable. Runs keep the revision they started with. */
-export const ScriptedWorkflowRevisionId = brandedUuid("ScriptedWorkflowRevisionId");
-export type ScriptedWorkflowRevisionId = typeof ScriptedWorkflowRevisionId.Type;
 export const ScriptedWorkflowThreadLinkId = brandedUuid("ScriptedWorkflowThreadLinkId");
 export type ScriptedWorkflowThreadLinkId = typeof ScriptedWorkflowThreadLinkId.Type;
 
@@ -323,8 +323,42 @@ export const ScriptedWorkflowPrincipal = Schema.Union([
 ]);
 export type ScriptedWorkflowPrincipal = typeof ScriptedWorkflowPrincipal.Type;
 
-export const ScriptedWorkflowOrigin = Schema.Literals(["person", "agent", "parent"]);
+export const ScriptedWorkflowOrigin = Schema.Literals(["person", "agent", "parent", "trigger"]);
 export type ScriptedWorkflowOrigin = typeof ScriptedWorkflowOrigin.Type;
+
+export const MAX_SCRIPTED_WORKFLOW_TRIGGER_ORIGIN_BYTES = 112 * KIB;
+export const ScriptedWorkflowTriggerOrigin = Schema.Union([
+  Schema.Struct({
+    kind: Schema.Literal("trigger"),
+    trigger: Schema.Literals(["once", "interval", "weekly-local"]),
+    scheduledAt: UtcTimestamp,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("trigger"),
+    trigger: Schema.Literal("file-arrival"),
+    files: Schema.Array(
+      Schema.Struct({ path: Schema.String, size: NonNegativeInt, digest: Schema.String }),
+    ),
+    omittedFiles: NonNegativeInt,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("trigger"),
+    trigger: Schema.Literal("integration-event"),
+    event: AutomationIntegrationEvent,
+    omittedDataCharacters: NonNegativeInt,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("trigger"),
+    trigger: Schema.Literal("thread-finished"),
+    thread: Schema.Struct({
+      id: Schema.String,
+      finishedAt: UtcTimestamp,
+      projectId: Schema.optional(ProjectId),
+      hostId: Schema.optional(Schema.String),
+    }),
+  }),
+]).check(withinJsonBytes(MAX_SCRIPTED_WORKFLOW_TRIGGER_ORIGIN_BYTES, "A trigger's origin"));
+export type ScriptedWorkflowTriggerOrigin = typeof ScriptedWorkflowTriggerOrigin.Type;
 
 export const ScriptedWorkflowOutsideContentSource = Schema.Literals([
   "command-output",
@@ -333,6 +367,7 @@ export const ScriptedWorkflowOutsideContentSource = Schema.Literals([
   "signal",
   "child-result",
   "start-input",
+  "trigger-input",
   "inherited",
 ]);
 export type ScriptedWorkflowOutsideContentSource = typeof ScriptedWorkflowOutsideContentSource.Type;
@@ -399,6 +434,7 @@ export const SCRIPTED_WORKFLOW_AGGREGATE_TYPES = [
 
 export const SCRIPTED_WORKFLOW_EVENT_NAMES = {
   definitionEnabled: "scripted-workflow-definition-enabled@1",
+  triggersChanged: "scripted-workflow-triggers-changed@1",
   definitionDisabled: "scripted-workflow-definition-disabled@1",
   runStarted: "scripted-workflow-run-started@1",
   runAdmitted: "scripted-workflow-run-admitted@1",
@@ -445,6 +481,14 @@ export const ScriptedWorkflowDefinitionEnabled = Schema.Struct({
 });
 export type ScriptedWorkflowDefinitionEnabled = typeof ScriptedWorkflowDefinitionEnabled.Type;
 
+export const ScriptedWorkflowTriggersChanged = Schema.Struct({
+  triggerPlan: ScriptedWorkflowTriggerPlan,
+}).check(withinJsonBytes(MAX_SCRIPTED_WORKFLOW_EVENT_BYTES, "A trigger plan"));
+export const decodeScriptedWorkflowTriggersChanged = Schema.decodeUnknownSync(
+  ScriptedWorkflowTriggersChanged,
+  STRICT_DECODE_OPTIONS,
+);
+
 export const ScriptedWorkflowDefinitionDisabled = Schema.Struct({
   definitionId: ScriptedWorkflowDefinitionId,
   /** The new epoch. Every run whose own epoch is older is Revoked from this moment. */
@@ -471,6 +515,8 @@ export const ScriptedWorkflowRunStarted = Schema.Struct({
     Schema.isMaxLength(MAX_SCRIPTED_WORKFLOW_ANCESTORS),
   ),
   origin: ScriptedWorkflowOrigin,
+  triggerOrigin: Schema.optional(ScriptedWorkflowTriggerOrigin),
+  triggerLabel: Schema.optional(boundedText(MAX_SCRIPTED_WORKFLOW_TITLE_BYTES, "A trigger label")),
   by: Schema.optional(ScriptedWorkflowBy),
   key: Schema.optional(ScriptedWorkflowKey),
   input: boundedJson(MAX_SCRIPTED_WORKFLOW_VALUE_BYTES, "A run's input"),
@@ -487,7 +533,25 @@ export const ScriptedWorkflowRunStarted = Schema.Struct({
       factsDigest: ScriptedWorkflowDigest,
     }),
   ),
-});
+}).check(
+  Schema.makeFilter((start) => {
+    if (start.origin !== "trigger")
+      return start.triggerOrigin === undefined && start.triggerLabel === undefined;
+    const kind = start.triggerOrigin?.trigger;
+    return (
+      kind !== undefined &&
+      start.ownerThreadId === undefined &&
+      start.parentRunId === undefined &&
+      start.parentSeq === undefined &&
+      start.parentAttempt === undefined &&
+      start.by === undefined &&
+      start.key === undefined &&
+      (kind === "file-arrival" || kind === "integration-event"
+        ? start.outsideContent === "trigger-input"
+        : start.outsideContent === undefined)
+    );
+  }),
+);
 export type ScriptedWorkflowRunStarted = typeof ScriptedWorkflowRunStarted.Type;
 
 export const ScriptedWorkflowRunAdmitted = Schema.Struct({ runId: ScriptedWorkflowRunId });
@@ -997,7 +1061,12 @@ export const ScriptedWorkflowHostMessage = Schema.Union([
     mode: Schema.Literals(["describe", "execute"]),
     source: Schema.String,
     input: Schema.optional(Schema.Unknown),
-    origin: Schema.optional(Schema.Struct({ kind: ScriptedWorkflowOrigin })),
+    origin: Schema.optional(
+      Schema.Union([
+        Schema.Struct({ kind: Schema.Literals(["person", "agent", "parent"]) }),
+        ScriptedWorkflowTriggerOrigin,
+      ]),
+    ),
   }),
   Schema.Struct({ type: Schema.Literal("begin") }),
   Schema.Struct({ type: Schema.Literal("recorded"), seq: PositiveInt, result: Schema.Unknown }),

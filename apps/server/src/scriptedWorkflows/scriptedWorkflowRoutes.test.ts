@@ -990,3 +990,43 @@ describe("workflow routes", () => {
     });
   });
 });
+
+it("keeps every trigger control and generation command behind the person's route", async () => {
+  const f = newFixture();
+  const binding = "f8a62ad1-ed24-4f9d-8926-eebcca6dd5a7";
+  const waitId = "088c4014-c00d-458f-9b83-c9b91fa5206b";
+  const base = { projectId: PROJECT_ID, name: "triage" };
+  const control = { automationId: binding, expectedVersion: 1 };
+  const commands = [
+    { kind: "change-triggers", ...base, expectedGeneration: 0, triggers: [] },
+    { kind: "repair-triggers", ...base },
+    ...[
+      {
+        kind: "rearm-file-automation",
+        sourceIdentity: "a".repeat(64),
+        observationRevision: 1,
+        batchDigest: "b".repeat(64),
+        disposition: "skip",
+      },
+      { kind: "change-file-automation-activity-window", change: { kind: "clear" } },
+      { kind: "arm-finish-wait" },
+      { kind: "cancel-finish-wait", waitId },
+      { kind: "run-missed-finish-wait", waitId, runNowRequestId: binding },
+    ].map((body) => ({ kind: "control-trigger", ...base, control: { ...control, ...body } })),
+  ];
+  const triggers = vi.spyOn(f.service, "triggers").mockResolvedValue({
+    status: "changed",
+    triggers: { generation: 2, items: [], incomplete: false, bindings: [] },
+  });
+  for (const command of commands) {
+    const denied = await f.route(deviceRequest("host-person", "commands", command, "read-only"));
+    expect(denied?.status).toBe(403);
+    const accepted = await f.route(windowRequest("commands", command));
+    expect(accepted?.status).toBe(200);
+    expect(decodeAnswer.command(await answerOf(accepted))).toMatchObject({
+      status: "changed",
+      triggers: { generation: 2 },
+    });
+  }
+  expect(triggers).toHaveBeenCalledTimes(commands.length);
+});

@@ -287,7 +287,7 @@ function refused(message: string): ThreadRoutineDraftResult {
 }
 
 /** The receipt a window's routine editor derives for the same Work binding. */
-function workBindingReceiptId(projectId: string, bindingRevisionId: string) {
+export function workBindingReceiptId(projectId: string, bindingRevisionId: string) {
   return decodeBindingReceiptId(
     createHash("sha256")
       .update(`octant.automation-work-binding-receipt.v1\0${projectId}\0${bindingRevisionId}`)
@@ -296,7 +296,7 @@ function workBindingReceiptId(projectId: string, bindingRevisionId: string) {
 }
 
 /** The receipt a window's routine editor derives for the same Code checkout. */
-function codeWorktreeReceiptId(input: {
+export function codeWorktreeReceiptId(input: {
   readonly projectId: string;
   readonly bindingRevisionId: string;
   readonly repositoryId: string;

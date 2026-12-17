@@ -1,3 +1,4 @@
+import type { AutomationClient } from "@octant/client-runtime";
 import "../../styles/workflows.css";
 import type { ScriptedWorkflowClient } from "@octant/client-runtime/scripted-workflow-client";
 import {
@@ -48,6 +49,7 @@ export interface WorkflowsViewProject {
 
 export interface WorkflowsViewProps {
   readonly client: ScriptedWorkflowClient;
+  readonly triggerClient?: Pick<AutomationClient, "eventSources" | "listFinishWaitTargets">;
   readonly projects: ReadonlyArray<WorkflowsViewProject>;
   readonly offered: ReadonlyArray<WorkflowOfferedModel>;
   readonly settings: Pick<ShellSettings, "workflowsEnabled" | "workflowAgentTurnsPerRunLimit">;
@@ -73,8 +75,16 @@ const DONE: WorkflowCommandOutcome = { status: "done" };
  */
 function commandDraft(input: Readonly<Record<string, unknown>>): WorkflowsCommandDraft | undefined {
   try {
+    if (
+      input.kind === "change-triggers" ||
+      input.kind === "repair-triggers" ||
+      input.kind === "control-trigger"
+    ) {
+      const command = decodeScriptedWorkflowRouteCommand(input);
+      return command.kind === input.kind ? command : undefined;
+    }
     const decoded = decodeScriptedWorkflowRouteCommand({ ...input, commandId: "draft" });
-    if (decoded.kind === "signal" || decoded.kind === "validate") return undefined;
+    if (!("commandId" in decoded)) return undefined;
     const { commandId: _commandId, ...draft } = decoded;
     return draft;
   } catch {
@@ -187,6 +197,29 @@ function WorkflowsPage(props: WorkflowsViewProps) {
       choices: review.choices,
     });
     if (outcome.status === "done") closeReview();
+    return outcome;
+  };
+
+  const changeTriggers = async (
+    fields: Readonly<Record<string, unknown>>,
+  ): Promise<WorkflowCommandOutcome> => {
+    if (review === undefined || projectId === undefined) return INVALID_COMMAND;
+    const outcome = await send({ ...fields, projectId, name: review.name });
+    if (outcome.status === "done" && outcome.answer?.status === "changed") {
+      const triggers = outcome.answer.triggers;
+      setReview((current) => {
+        if (
+          current?.name !== review.name ||
+          current.read.status !== "ready" ||
+          current.read.value.status !== "found"
+        )
+          return current;
+        return {
+          ...current,
+          read: { status: "ready", value: { ...current.read.value, triggers } },
+        };
+      });
+    }
     return outcome;
   };
 
@@ -372,6 +405,7 @@ function WorkflowsPage(props: WorkflowsViewProps) {
               onDisable={(name) => send({ kind: "disable", projectId, name })}
               onLoadMore={controller.loadMoreDefinitions}
               onReview={(name) => readReview(name, undefined)}
+              onTriggers={(name) => readReview(name, undefined)}
               onStart={(name) => void openStart(name)}
             />
           ) : (
@@ -381,6 +415,7 @@ function WorkflowsPage(props: WorkflowsViewProps) {
       )}
 
       <WorkflowReviewSheet
+        key={review?.name === undefined ? "closed" : JSON.stringify([projectId, review.name])}
         agentTurnLimit={props.settings.workflowAgentTurnsPerRunLimit}
         choices={review?.choices}
         offered={props.offered.filter((model) => model.projectId === projectId)}
@@ -389,6 +424,12 @@ function WorkflowsPage(props: WorkflowsViewProps) {
         }}
         onClose={closeReview}
         onEnable={enable}
+        onChangeTriggers={(expectedGeneration, triggers) =>
+          changeTriggers({ kind: "change-triggers", expectedGeneration, triggers })
+        }
+        onRepairTriggers={() => changeTriggers({ kind: "repair-triggers" })}
+        onControlTrigger={(control) => changeTriggers({ kind: "control-trigger", control })}
+        {...(props.triggerClient === undefined ? {} : { triggerClient: props.triggerClient })}
         open={review !== undefined}
         read={review?.read ?? { status: "loading" }}
       />

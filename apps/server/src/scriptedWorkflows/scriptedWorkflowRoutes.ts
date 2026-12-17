@@ -32,7 +32,8 @@ export type ScriptedWorkflowRouteService = Pick<
   | "start"
   | "command"
   | "signal"
->;
+> &
+  Partial<Pick<ScriptedWorkflowService, "triggers">>;
 
 export interface ScriptedWorkflowRouteDependencies {
   readonly windowAuthorityStore: WindowAuthorityStore;
@@ -267,7 +268,22 @@ export function createScriptedWorkflowRouteHandler(
     const route = url.pathname.slice(SCRIPTED_WORKFLOWS_PATH.length + 1);
 
     if (request.method === "POST" && route === "commands") {
-      return commands(service, request, principal, origin);
+      return commands(service, request, principal, origin, () => {
+        if (request.signal.aborted || context.abortSignal?.aborted === true) return false;
+        try {
+          const live = authenticateRoutePrincipal({
+            request,
+            store: dependencies.windowAuthorityStore,
+            now: now(),
+          });
+          return (
+            String(live.scopeId) === String(context.scopeId) &&
+            principalActsAsHostPerson(live.principal)
+          );
+        } catch {
+          return false;
+        }
+      });
     }
     if (request.method !== "GET") {
       return refused(refusal({ reason: "not-found", message: "That route is not found." }), origin);
@@ -348,6 +364,7 @@ export function createScriptedWorkflowRouteHandler(
             declaration,
             facts: review.facts,
             refusesUnattended: read.refusesUnattended,
+            ...(read.triggers === undefined ? {} : { triggers: read.triggers }),
             ...(review.enabled === undefined || enabledRevision === undefined
               ? {}
               : { enabled: { ...review.enabled, ...enabledRevision } }),
@@ -407,6 +424,7 @@ async function commands(
   request: Request,
   principal: Parameters<ScriptedWorkflowRouteService["enable"]>[0],
   origin: string | null,
+  current: () => boolean,
 ): Promise<Response> {
   // Refused before reading when the sender declares too much; the byte check
   // after reading covers a body sent without a length.
@@ -451,8 +469,22 @@ async function commands(
           ...(command.commandsReviewed ? { commandsReviewed: true } : {}),
           factsDigest: command.factsDigest,
           choices: command.choices,
+          ...(command.triggers === undefined ? {} : { triggers: command.triggers }),
           commandId: command.commandId,
         }),
+        origin,
+      );
+    case "change-triggers":
+    case "repair-triggers":
+    case "control-trigger":
+      if (service.triggers === undefined)
+        return refused(refusal({ reason: "workflows-unavailable" }), origin);
+      return answered(
+        await service.triggers(
+          principal,
+          { ...command, projectId: String(command.projectId) },
+          current,
+        ),
         origin,
       );
     case "disable":

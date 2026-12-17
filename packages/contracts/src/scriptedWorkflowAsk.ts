@@ -36,6 +36,11 @@ export const MAX_SCRIPTED_WORKFLOW_KEY_BYTES = 128;
 /** A hundred years: a deadline stays a valid four-digit-year timestamp. */
 export const MAX_SCRIPTED_WORKFLOW_DURATION_MS = 100 * 365 * 24 * 60 * 60 * 1_000;
 
+export const ScriptedWorkflowDefinitionId = brandedUuid("ScriptedWorkflowDefinitionId");
+export type ScriptedWorkflowDefinitionId = typeof ScriptedWorkflowDefinitionId.Type;
+/** Minted at random by each Enable. Runs keep the revision they started with. */
+export const ScriptedWorkflowRevisionId = brandedUuid("ScriptedWorkflowRevisionId");
+export type ScriptedWorkflowRevisionId = typeof ScriptedWorkflowRevisionId.Type;
 export const ScriptedWorkflowRunId = brandedUuid("ScriptedWorkflowRunId");
 export type ScriptedWorkflowRunId = typeof ScriptedWorkflowRunId.Type;
 

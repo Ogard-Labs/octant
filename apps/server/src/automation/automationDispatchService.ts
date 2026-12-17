@@ -8,11 +8,14 @@ import {
   decodeProviderModelId,
   personalSignInRefusals,
   type AutomationBlockReason,
+  type AutomationRun,
+  type AutomationWorkflowDefinition,
   type AutomationThreadDefinition,
   type AutomationDispatchIntent,
   type AutomationId,
   type AutomationThreadRun,
   type AutomationRunFailureReason,
+  type AutomationRuntimeFailureReason,
   type AutomationRuntimeLaunchClaim,
   type AutomationThreadId,
   type CodeThreadId,
@@ -40,6 +43,19 @@ import type {
 } from "./automationModeDispatchPorts";
 import { isRoutineHostScope, ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
 
+export type AutomationWorkflowHandoffPreparation =
+  | {
+      readonly kind: "refused";
+      readonly reason: AutomationRunFailureReason;
+      readonly message: string;
+    }
+  | {
+      readonly kind: "ready";
+      readonly commit: (
+        complete: (handoff: NonNullable<AutomationRun["workflowHandoff"]>) => void,
+      ) => "started" | AutomationRuntimeFailureReason | AutomationBlockReason;
+    };
+
 export interface AutomationDispatchServiceOptions {
   readonly store: Pick<
     AutomationEventStore,
@@ -51,6 +67,10 @@ export interface AutomationDispatchServiceOptions {
     | "appendRunCancellation"
   >;
   readonly projection: AutomationProjection;
+  readonly prepareWorkflow?: (
+    definition: AutomationWorkflowDefinition,
+    run: AutomationRun,
+  ) => Promise<AutomationWorkflowHandoffPreparation>;
   readonly code: AutomationCodeDispatchPort;
   readonly work: AutomationWorkDispatchPort;
   /** Absent, a Chat routine is refused as `unsupported-mode`. */
@@ -137,6 +157,7 @@ const DISPATCH_THROWS_BEFORE_FAILING = 3;
 export class AutomationDispatchService implements AutomationDispatchPort {
   readonly #store: AutomationDispatchServiceOptions["store"];
   readonly #projection: AutomationProjection;
+  readonly #prepareWorkflow: AutomationDispatchServiceOptions["prepareWorkflow"];
   readonly #code: AutomationCodeDispatchPort;
   readonly #work: AutomationWorkDispatchPort;
   readonly #chat: AutomationChatDispatchPort | undefined;
@@ -174,6 +195,7 @@ export class AutomationDispatchService implements AutomationDispatchPort {
   constructor(options: AutomationDispatchServiceOptions) {
     this.#store = options.store;
     this.#projection = options.projection;
+    this.#prepareWorkflow = options.prepareWorkflow;
     this.#code = options.code;
     this.#work = options.work;
     this.#chat = options.chat;
@@ -237,7 +259,7 @@ export class AutomationDispatchService implements AutomationDispatchPort {
       return;
     }
     this.#consecutiveThrows.delete(key);
-    const run = this.#projection.getThreadRun(runId);
+    const run = this.#projection.getRun(runId);
     if (run === undefined || run.firstTurnAcceptance !== undefined) return;
     const cause = error instanceof Error && error.message !== "" ? error.message : "unknown error";
     try {
@@ -264,6 +286,11 @@ export class AutomationDispatchService implements AutomationDispatchPort {
     runId: AutomationThreadRun["id"],
     confirmedByWindowId?: WindowId,
   ): Promise<void> {
+    const currentRun = this.#projection.getRun(runId);
+    if (currentRun?.definitionSnapshot.targetPolicy === "workflow-run") {
+      await this.#dispatchWorkflow(definitionId, currentRun);
+      return;
+    }
     const runKey = String(runId);
     await this.#recheckUnreachableFolder(definitionId, runId);
     const definition = this.#projection.getThreadDefinition(definitionId);
@@ -481,7 +508,74 @@ export class AutomationDispatchService implements AutomationDispatchPort {
     }
   }
 
-  #moveToDispatching(definition: AutomationThreadDefinition, run: AutomationThreadRun): boolean {
+  async #dispatchWorkflow(definitionId: AutomationId, offered: AutomationRun): Promise<void> {
+    let definition = this.#projection.getDefinition(definitionId);
+    if (definition === undefined) return;
+    if (!["queued", "recovering-dispatch", "dispatching"].includes(offered.lifecycle)) return;
+    const binding = offered.definitionSnapshot.workflow;
+    if (
+      definition.targetPolicy !== "workflow-run" ||
+      binding === undefined ||
+      definition.workflow.generation !== binding.generation
+    ) {
+      this.#failRun(
+        offered,
+        "stale-generation",
+        "This occurrence belongs to an older trigger generation.",
+      );
+      return;
+    }
+    if (!this.#moveToDispatching(definition, offered)) return;
+    const run = this.#projection.getRun(offered.id);
+    if (run?.lifecycle !== "dispatching" || this.#refusesNewRuns?.() === true) return;
+    const prepared = await this.#prepareWorkflow?.(definition, run);
+    const current = this.#projection.getRun(run.id);
+    if (current?.version !== run.version || current.lifecycle !== "dispatching") return;
+    definition = this.#projection.getDefinition(definitionId);
+    if (
+      definition?.targetPolicy !== "workflow-run" ||
+      definition.workflow.generation !== binding.generation
+    ) {
+      this.#failRun(
+        run,
+        "stale-generation",
+        "This occurrence belongs to an older trigger generation.",
+      );
+      return;
+    }
+    if (prepared?.kind !== "ready" || definition.lifecycle === "archived") {
+      const refusal = prepared?.kind === "refused" ? prepared : undefined;
+      this.#failRun(
+        run,
+        refusal?.reason ?? "workflow-not-enabled",
+        refusal?.message ?? "The workflow trigger is unavailable.",
+      );
+      return;
+    }
+    try {
+      const result = prepared.commit((workflowHandoff) =>
+        this.#store.appendRunStatusChanged({
+          automationId: run.automationId,
+          runId: run.id,
+          previousLifecycle: "dispatching",
+          lifecycle: "completed",
+          version: run.version + 1,
+          expectedVersion: run.version,
+          updatedAt: workflowHandoff.startedAt,
+          workflowHandoff,
+        }),
+      );
+      if (result !== "started")
+        this.#failRun(run, result, "The workflow trigger changed or became unavailable.");
+    } catch (error) {
+      if (!isConflict(error)) throw error;
+    }
+  }
+
+  #moveToDispatching(
+    definition: Pick<AutomationThreadDefinition, "id">,
+    run: AutomationRun,
+  ): boolean {
     if (run.lifecycle !== "queued" && run.lifecycle !== "recovering-dispatch") return true;
     const now = this.#now();
     try {
@@ -990,9 +1084,9 @@ export class AutomationDispatchService implements AutomationDispatchPort {
     }
   }
 
-  #failRun(run: AutomationThreadRun, reason: AutomationRunFailureReason, message: string): void {
+  #failRun(run: AutomationRun, reason: AutomationRunFailureReason, message: string): void {
     this.#confirmedScopes.delete(String(run.id));
-    const current = this.#projection.getThreadRun(run.id);
+    const current = this.#projection.getRun(run.id);
     if (current === undefined) return;
     if (
       current.lifecycle === "failed" ||

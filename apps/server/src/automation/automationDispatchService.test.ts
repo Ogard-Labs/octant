@@ -52,6 +52,7 @@ import type {
 import {
   AUTOMATION_TEST_IDS,
   automationDefinitionFixture,
+  automationWorkflowDefinitionFixture,
   automationLocalWindowPrincipal,
   automationRunForDefinition,
   unavailableAutomationWorkDispatchPort,
@@ -3576,4 +3577,44 @@ describe("routines on a Project on a server", () => {
     expect(session.projection.getRun(run.id)?.lifecycle).toBe("running");
     session.connection.close();
   });
+});
+
+it("records an unavailable workflow occurrence without creating a thread", async () => {
+  const session = openSession();
+  try {
+    const definition = {
+      ...automationWorkflowDefinitionFixture(),
+      missedRunPolicy: "run-once" as const,
+    };
+    session.store.appendDefinitionCreated({ automation: definition });
+    const scheduler = new AutomationSchedulerService({
+      store: session.store,
+      projection: session.projection,
+      dispatch: { offer: () => undefined },
+      now: () => definition.nextDueAt ?? definition.createdAt,
+    });
+    const summary = scheduler.runPass();
+    const [runId] = summary.claimedRunIds;
+    if (runId === undefined) throw new Error(JSON.stringify(summary));
+    const code = createCodePort();
+    const dispatch = new AutomationDispatchService({
+      store: session.store,
+      projection: session.projection,
+      code: code.port,
+      work: unavailableAutomationWorkDispatchPort(),
+      capacity: alwaysAdmit(),
+      resolveFacts: () => {
+        throw new Error("A workflow has no routine provider.");
+      },
+      now: () => definition.nextDueAt ?? definition.createdAt,
+    });
+    await dispatch.dispatchNow(definition.id, runId);
+    expect(session.projection.getRun(runId)).toMatchObject({
+      lifecycle: "failed",
+      failure: { reason: "workflow-not-enabled" },
+    });
+    expect(code.create).not.toHaveBeenCalled();
+  } finally {
+    session.connection.close();
+  }
 });

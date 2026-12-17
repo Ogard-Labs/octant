@@ -35,6 +35,8 @@ const EXPECTED_CALL_SITES: Readonly<Record<string, ScriptedWorkflowCallSites>> =
   "wait-for-signal": { agent: 1, command: 0, ask: 0, wait: 1, start: 0 },
   "two-children": { agent: 0, command: 0, ask: 0, wait: 0, start: 2 },
   "check-tests": { agent: 0, command: 1, ask: 0, wait: 0, start: 0 },
+  "weekday-summary": { agent: 0, command: 0, ask: 0, wait: 0, start: 0 },
+  "observed-arrival": { agent: 0, command: 0, ask: 0, wait: 0, start: 0 },
 };
 
 withWorker("the writing-workflows skill's recipes", () => {
@@ -56,6 +58,8 @@ withWorker("the writing-workflows skill's recipes", () => {
       "wait-for-signal",
       "two-children",
       "check-tests",
+      "weekday-summary",
+      "observed-arrival",
     ]);
   });
 

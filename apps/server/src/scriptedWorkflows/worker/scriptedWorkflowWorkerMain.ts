@@ -59,7 +59,7 @@ const insideStep = new AsyncLocalStorage<true>();
 let context: Context | undefined;
 let definition: { readonly run: unknown } | undefined;
 let executeInput: unknown = null;
-let origin: { readonly kind: string } = { kind: "person" };
+let origin: object = { kind: "person" };
 /** Every host message after `load` answers something; the host counts the same. */
 let answered = 0;
 let nextSeq = 1;
@@ -316,7 +316,7 @@ function load(message: HostMessage): void {
   executeInput = message["input"] ?? null;
   const loadedOrigin = message["origin"];
   if (loadedOrigin !== null && typeof loadedOrigin === "object" && "kind" in loadedOrigin) {
-    origin = { kind: String(loadedOrigin.kind) };
+    origin = loadedOrigin;
   }
   let stripped: string;
   try {
@@ -476,7 +476,9 @@ function makeRunContext() {
     tags: (list: unknown) => label("tags", list),
     stop: stop("stopped"),
     skip: stop("skipped"),
-    origin: contextValue<(value: unknown) => unknown>("Object.freeze")(intoContext(origin)),
+    origin: contextValue<(value: unknown) => unknown>(
+      "(function freeze(value) { if (value && typeof value === 'object') { Object.values(value).forEach(freeze); Object.freeze(value); } return value; })",
+    )(intoContext(origin)),
   });
 }
 

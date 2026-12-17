@@ -144,3 +144,25 @@ describe("workflow client", () => {
     expect(JSON.parse(definition.searchParams.get("choices") ?? "null")).toEqual(choices);
   });
 });
+
+it("sends a person’s trigger repair and reads the reconciled generation", async () => {
+  const command = decodeScriptedWorkflowRouteCommand({
+    kind: "repair-triggers",
+    projectId: PROJECT,
+    name: "triage",
+  });
+  const fetch = vi.fn(async (_url: string | URL | Request, _init?: RequestInit) =>
+    json({
+      status: "changed",
+      triggers: { generation: 2, items: [], incomplete: false, bindings: [] },
+    }),
+  );
+  expect(await clientOver(fetch).command(command)).toMatchObject({
+    status: "changed",
+    triggers: { generation: 2, incomplete: false },
+  });
+  expect(JSON.parse(String(fetch.mock.calls[0]?.[1]?.body))).toEqual(command);
+  expect(fetch.mock.calls[0]?.[1]?.headers).toMatchObject({
+    "x-octant-window-capability": "capability-1",
+  });
+});

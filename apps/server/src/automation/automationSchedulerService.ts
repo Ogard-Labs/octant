@@ -122,6 +122,7 @@ export interface AutomationSchedulerPassSummary {
 }
 
 export interface AutomationSchedulerServiceOptions {
+  readonly canClaim?: (definition: AutomationDefinition) => boolean;
   readonly store: Pick<
     AutomationEventStore,
     | "appendOccurrenceLedger"
@@ -198,6 +199,7 @@ interface PassCollector {
  * loop with TestClock and no renderer or browser timer ever gains authority.
  */
 export class AutomationSchedulerService {
+  readonly #canClaim: AutomationSchedulerServiceOptions["canClaim"];
   readonly #store: AutomationSchedulerServiceOptions["store"];
   readonly #projection: AutomationProjection;
   readonly #dispatch: AutomationDispatchPort;
@@ -217,6 +219,7 @@ export class AutomationSchedulerService {
 
   constructor(options: AutomationSchedulerServiceOptions) {
     this.#store = options.store;
+    this.#canClaim = options.canClaim;
     this.#projection = options.projection;
     this.#dispatch = options.dispatch;
     this.#now = options.now;
@@ -514,7 +517,12 @@ export class AutomationSchedulerService {
     if (definition === undefined) return;
 
     // 4. Due/missed reconciliation only schedules enabled definitions.
-    if (definition.lifecycle !== "enabled" || definition.nextDueAt === null) return;
+    if (
+      definition.lifecycle !== "enabled" ||
+      definition.nextDueAt === null ||
+      this.#canClaim?.(definition) === false
+    )
+      return;
     this.#reconcileDue(definition, out);
   }
 
@@ -1297,7 +1305,7 @@ export class AutomationSchedulerService {
   }
 
   #definition(automationId: AutomationId): AutomationDefinition | undefined {
-    return this.#projection.getThreadDefinition(automationId);
+    return this.#projection.getDefinition(automationId);
   }
 
   /** Fail closed: a journal that requires a snapshot must never re-claim. */

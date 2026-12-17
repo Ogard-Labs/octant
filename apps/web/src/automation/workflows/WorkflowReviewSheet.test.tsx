@@ -335,3 +335,36 @@ describe("WorkflowReauthorizeSheet", () => {
     expect(await screen.findByText(/refuses unattended turns/i)).toBeInTheDocument();
   });
 });
+
+it("confirms a proposed schedule and its fixed input in the review sheet", async () => {
+  const user = userEvent.setup();
+  const found = workflowDefinitionFixture("needs-review");
+  if (found.status !== "found") throw new Error("Expected a workflow sheet.");
+  const proposed = { kind: "weekly-local", weekdays: [1, 3, 5], localTime: "07:00" };
+  const { props } = sheet({
+    read: ready({
+      ...found,
+      declaration: {
+        status: "described",
+        declaration: { triggers: [proposed] },
+        digest: `sha256:${"b".repeat(64)}`,
+      },
+    }),
+    onChangeTriggers: vi.fn(async (): Promise<WorkflowCommandOutcome> => ({ status: "done" })),
+  });
+  expect(
+    screen.getByText("Schedules use the time zone of the workflow’s host."),
+  ).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Use proposed schedule" }));
+  await user.click(screen.getByRole("button", { name: "Fixed input" }));
+  const input = screen.getByLabelText("Fixed input (JSON)");
+  await user.clear(input);
+  await user.paste('{"label":"weekday"}');
+  await user.click(screen.getByRole("button", { name: "Set input" }));
+  await user.click(screen.getByRole("button", { name: /^Enable$/ }));
+  expect(props.onEnable).toHaveBeenCalledWith(
+    expect.objectContaining({
+      triggers: [{ trigger: proposed, missedRunPolicy: "skip", input: { label: "weekday" } }],
+    }),
+  );
+});

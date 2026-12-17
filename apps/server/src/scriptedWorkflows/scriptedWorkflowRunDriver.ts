@@ -1,6 +1,12 @@
 import { createHash } from "node:crypto";
 import { Schema } from "effect";
-import { ProjectId, decodeEventActor, type EventActor, type UtcTimestamp } from "@octant/contracts";
+import {
+  ProjectId,
+  decodeEventActor,
+  type AutomationRun,
+  type EventActor,
+  type UtcTimestamp,
+} from "@octant/contracts";
 import {
   MAX_SCRIPTED_WORKFLOW_HOLD_DETAIL_BYTES,
   MAX_SCRIPTED_WORKFLOW_KEY_BYTES,
@@ -38,6 +44,7 @@ import {
   type ScriptedWorkflowRunFailureKind,
   type ScriptedWorkflowStepSettled,
   type ScriptedWorkflowTryOutcome,
+  type ScriptedWorkflowTriggerOrigin,
   type ScriptedWorkflowWaitBaseline,
 } from "@octant/contracts/scripted-workflows";
 import {
@@ -901,6 +908,66 @@ export class ScriptedWorkflowRunDriver {
     }
     this.#track(this.admitQueued());
     return { status: "started", runId, repeated: false };
+  }
+
+  handoffTrigger(input: {
+    readonly occurrenceId: string;
+    readonly projectId: string;
+    readonly definitionId: string;
+    readonly revisionId: string;
+    readonly input: unknown;
+    readonly origin: ScriptedWorkflowTriggerOrigin;
+    readonly triggerLabel?: string;
+    readonly complete: (handoff: NonNullable<AutomationRun["workflowHandoff"]>) => void;
+  }): "started" | "workflows-off" | "workflow-not-enabled" | "authority-mismatch" {
+    if (!this.#policy.switchedOn()) return "workflows-off";
+    const definition = this.#store.projection.definition(input.definitionId);
+    const revision = definition?.enabled;
+    if (
+      definition?.active !== true ||
+      revision === undefined ||
+      String(revision.revisionId) !== input.revisionId ||
+      String(revision.projectId) !== input.projectId
+    )
+      return "workflow-not-enabled";
+    if (this.#ownership.refusesStart(input.projectId, undefined)) return "authority-mismatch";
+
+    const canonical = canonicalizeScriptedWorkflowJson(input.input);
+    if (canonical.status !== "canonical") return "authority-mismatch";
+    const runId = toRunId(deterministicUuid(`scripted-workflow-run:trigger:${input.occurrenceId}`));
+    const at = this.#store.now();
+    // The routine's expected version is checked first. No retry joins this
+    // transaction: a stale occurrence cannot commit an orphaned workflow.
+    this.#store.transaction(() => {
+      input.complete({ workflowRunId: runId, startedAt: at });
+      this.#store.appendRun({ runId, version: 0 }, [
+        {
+          name: "run-started",
+          payload: {
+            projectId: revision.projectId,
+            definitionId: revision.definitionId,
+            revisionId: revision.revisionId,
+            authorizationEpoch: definition.epoch,
+            approvalDigest: revision.approvalDigest,
+            workflow: revision.name,
+            runLevel: revision.snapshot.level,
+            rootRunId: runId,
+            ancestors: [revision.definitionId],
+            origin: "trigger",
+            triggerOrigin: input.origin,
+            ...(input.triggerLabel === undefined ? {} : { triggerLabel: input.triggerLabel }),
+            ...(input.origin.trigger === "file-arrival" ||
+            input.origin.trigger === "integration-event"
+              ? { outsideContent: "trigger-input" as const }
+              : {}),
+            input: input.input,
+            requestDigest: scriptedWorkflowDigest(canonical.text),
+          },
+        },
+      ]);
+    });
+    this.#track(this.admitQueued());
+    return "started";
   }
 
   /**

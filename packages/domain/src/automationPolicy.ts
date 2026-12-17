@@ -319,6 +319,29 @@ function isoWeekday(nominalDateMs: number): number {
   return day === 0 ? 7 : day;
 }
 
+/** Resolve a host-local date and minute with the same gap and fold rules as a weekly routine. */
+export function resolveAutomationLocalMinute(
+  value: string,
+  timeZone: string,
+): UtcTimestamp | undefined {
+  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(value);
+  if (match === null) return undefined;
+  const parts = {
+    year: Number(match[1]),
+    month: Number(match[2]),
+    day: Number(match[3]),
+    hour: Number(match[4]),
+    minute: Number(match[5]),
+    second: 0,
+  };
+  const calendar = new Date(
+    Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute),
+  );
+  if (calendar.toISOString().slice(0, 16) !== value) return undefined;
+  const resolved = resolveLocalMinute(parts, timeZone);
+  return resolved === undefined ? undefined : (new Date(resolved).toISOString() as UtcTimestamp);
+}
+
 function nextLocalDate(
   localAfter: LocalDateTimeParts,
   dayOffset: number,

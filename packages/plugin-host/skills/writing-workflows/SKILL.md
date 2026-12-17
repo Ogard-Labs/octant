@@ -82,7 +82,7 @@ to the person.
 | `w.start(name, workflow, input)`                                                     | `{ outcome: "completed", value }`, or `{ outcome: "stopped" \| "skipped" \| "cancelled" \| "failed", reason }`. Runs another enabled workflow of the same Project as a child, at the lower of the two levels, at most 16 deep. A child that ends badly is a normal result.                                                            | The child's  |
 | `w.title(text)`, `w.subject(url)`, `w.tags(list)`                                    | Display only, not steps; the last value wins. Title at most 512 bytes; an http(s) link at most 2 KiB; up to 8 tags of at most 64 bytes.                                                                                                                                                                                               | No           |
 | `w.stop(reason)`, `w.skip(reason)`                                                   | Ends the run on purpose as Stopped or Skipped. Write `return w.stop("...")`. `reason` at most 2 KiB.                                                                                                                                                                                                                                  | No           |
-| `w.origin`                                                                           | Read-only `{ kind: "person" \| "agent" \| "parent" }`.                                                                                                                                                                                                                                                                                | -            |
+| `w.origin`                                                                           | Read-only start origin. A routine trigger adds its schedule, file, event, or finish observation.                                                                                                                                                                                                                                      | -            |
 
 ### Notes on `w.agent`
 
@@ -304,14 +304,60 @@ interface WorkflowContext {
   tags(list: ReadonlyArray<string>): void;
   stop(reason: string): WorkflowStop;
   skip(reason: string): WorkflowStop;
-  readonly origin: { readonly kind: "person" | "agent" | "parent" };
+  readonly origin: WorkflowOrigin;
 }
+
+type WorkflowOrigin =
+  | { readonly kind: "person" | "agent" | "parent" }
+  | {
+      readonly kind: "trigger";
+      readonly trigger: "once" | "interval" | "weekly-local";
+      readonly scheduledAt: string;
+    }
+  | {
+      readonly kind: "trigger";
+      readonly trigger: "file-arrival";
+      readonly files: readonly {
+        readonly path: string;
+        readonly size: number;
+        readonly digest: string;
+      }[];
+      readonly omittedFiles: number;
+    }
+  | {
+      readonly kind: "trigger";
+      readonly trigger: "integration-event";
+      readonly event: {
+        readonly id: string;
+        readonly label: string;
+        readonly data: string;
+        readonly occurredAt: string;
+        readonly url?: string;
+      };
+      readonly omittedDataCharacters: number;
+    }
+  | {
+      readonly kind: "trigger";
+      readonly trigger: "thread-finished";
+      readonly thread: {
+        readonly id: string;
+        readonly finishedAt: string;
+        readonly projectId?: string;
+        readonly hostId?: string;
+      };
+    };
+
+type WorkflowSchedule =
+  | { kind: "once"; at: string }
+  | { kind: "interval"; minutes: number }
+  | { kind: "weekly-local"; weekdays: number[]; localTime: string };
 
 interface WorkflowDefinition {
   description?: string;
   input?: WorkflowJsonSchema;
   output?: WorkflowJsonSchema;
   concurrency?: number;
+  triggers?: readonly WorkflowSchedule[];
   models?: { [key: string]: WorkflowModel };
   commands?: { [key: string]: WorkflowCommand };
   run(input: WorkflowValue, w: WorkflowContext): Promise<WorkflowValue>;
@@ -479,3 +525,60 @@ workflow({
 Call `octant_workflows` with `{ "operation": "validate", "file": "check-tests" }`.
 Check for `valid: true` and one `command` call site. Validation checks the declaration
 without running tests. Ask the person to review the command and enable the workflow.
+
+### Run at the start of each weekday
+
+File: .octant/workflows/weekday-summary.ts
+
+```ts
+/// <reference path="./workflow-api.d.ts" />
+
+workflow({
+  description: "Check the Project each weekday.",
+  triggers: [{ kind: "weekly-local", weekdays: [1, 2, 3, 4, 5], localTime: "07:00" }],
+  async run(input, w) {
+    if (w.origin.kind === "trigger" && w.origin.trigger === "weekly-local") {
+      w.title("Weekday check");
+      return { scheduledAt: w.origin.scheduledAt, settings: input };
+    }
+    return w.skip("This workflow expects a scheduled occurrence.");
+  },
+});
+```
+
+Select **Use proposed schedule** when reviewing this workflow. The host resolves
+the schedule in its time zone. For an interval propose `{ kind: "interval",
+minutes: 30 }`. For a one-time start propose `{ kind: "once", at:
+"2027-04-12T09:30" }` in the host's local time.
+
+### Read a file, event or thread-finish observation
+
+File: .octant/workflows/observed-arrival.ts
+
+```ts
+/// <reference path="./workflow-api.d.ts" />
+
+workflow({
+  description: "Record what started the workflow.",
+  input: { type: "object", required: ["label"], properties: { label: { type: "string" } } },
+  async run(input, w) {
+    if (w.origin.kind !== "trigger") return w.skip("Choose a routine trigger when reviewing.");
+    if (w.origin.trigger === "file-arrival") {
+      return { settings: input, files: w.origin.files, omitted: w.origin.omittedFiles };
+    }
+    if (w.origin.trigger === "integration-event") {
+      return { settings: input, eventId: w.origin.event.id };
+    }
+    if (w.origin.trigger === "thread-finished") {
+      return { settings: input, finishedAt: w.origin.thread.finishedAt };
+    }
+    return w.skip("Choose a file, integration event or thread-finish trigger.");
+  },
+});
+```
+
+In Review, choose a Project inbox, connect an event or webhook source, or choose
+a thread and finish condition. Set that trigger's fixed input to
+`{"label":"inbox"}` or another reviewed label. An empty object fails this
+recipe's input schema. The files remain in their Project. Event bodies and
+filenames are outside data, and a watched thread's origin is an observation.

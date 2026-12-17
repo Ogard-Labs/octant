@@ -1,3 +1,9 @@
+import type { AutomationClient } from "@octant/client-runtime";
+import type {
+  ScriptedWorkflowTriggerChoices,
+  ScriptedWorkflowTriggerControl,
+} from "@octant/contracts/scripted-workflow-triggers";
+import { WorkflowTriggerFields } from "./WorkflowTriggerFields";
 import {
   SCRIPTED_WORKFLOW_LEVELS,
   type ScriptedWorkflowLevel,
@@ -43,7 +49,17 @@ export interface WorkflowReviewSheetProps {
     readonly declarationDigest: string;
     readonly commandsReviewed?: true;
     readonly factsDigest: string;
+    readonly triggers?: ScriptedWorkflowTriggerChoices;
   }) => Promise<WorkflowCommandOutcome>;
+  readonly triggerClient?: Pick<AutomationClient, "eventSources" | "listFinishWaitTargets">;
+  readonly onChangeTriggers?: (
+    generation: number,
+    triggers: ScriptedWorkflowTriggerChoices,
+  ) => Promise<WorkflowCommandOutcome>;
+  readonly onRepairTriggers?: () => Promise<WorkflowCommandOutcome>;
+  readonly onControlTrigger?: (
+    control: ScriptedWorkflowTriggerControl,
+  ) => Promise<WorkflowCommandOutcome>;
   readonly onClose: () => void;
 }
 
@@ -267,7 +283,11 @@ function effectiveChoices(
   const base = choices?.models ?? snapshot?.models ?? {};
   const models: Record<string, ModelChoice> = {};
   for (const [key, effort] of declaredModels(describedDeclaration(found)?.declaration)) {
-    models[key] = base[key] ?? { ...defaultModel, ...(effort === undefined ? {} : { effort }) };
+    const previous = base[key];
+    models[key] =
+      previous !== undefined && (effort === undefined || previous.effort === effort)
+        ? previous
+        : { ...defaultModel, ...(effort === undefined ? {} : { effort }) };
   }
   return { level: choices?.level ?? snapshot?.level ?? "ask-first", defaultModel, models };
 }
@@ -277,6 +297,32 @@ export function WorkflowReviewSheet(props: WorkflowReviewSheetProps) {
     props.read.status === "ready" && props.read.value.status === "found"
       ? props.read.value
       : undefined;
+  const [editedTriggers, setEditedTriggers] = useState<ScriptedWorkflowTriggerChoices>();
+  const triggers = editedTriggers ?? found?.triggers?.items ?? [];
+  const sameRevision = found?.enabled?.active === true && found.diff.status === "same";
+  const saveTriggers = async () => {
+    if (props.onChangeTriggers === undefined || editedTriggers === undefined) return;
+    setBusy(true);
+    try {
+      const outcome = await props.onChangeTriggers(
+        found?.triggers?.generation ?? 0,
+        editedTriggers,
+      );
+      if (outcome.status === "done") setEditedTriggers(undefined);
+      if (outcome.status === "refused")
+        setAnswer({
+          read: props.read,
+          message: workflowRefusalSentence(outcome.reason, outcome.message, outcome.refusal),
+        });
+      if (outcome.status === "lost")
+        setAnswer({
+          read: props.read,
+          message: "The host did not answer. Refresh the trigger settings before trying again.",
+        });
+    } finally {
+      setBusy(false);
+    }
+  };
   const refused = new Set(found?.refusesUnattended ?? []);
   const available = props.offered.filter((model) => !refused.has(model.providerInstanceId));
   const shown = effectiveChoices(found, available, props.choices);
@@ -339,6 +385,7 @@ export function WorkflowReviewSheet(props: WorkflowReviewSheetProps) {
       declarationDigest: declaration.digest,
       ...(showsCommands ? { commandsReviewed: true as const } : {}),
       factsDigest: factsNow.digest,
+      ...(editedTriggers === undefined ? {} : { triggers: editedTriggers }),
     };
     let outcome: WorkflowCommandOutcome;
     try {
@@ -380,9 +427,23 @@ export function WorkflowReviewSheet(props: WorkflowReviewSheetProps) {
           <OctantButton onClick={props.onClose} type="button" variant="outline">
             Close
           </OctantButton>
-          <OctantButton disabled={!canEnable} onClick={() => void enable()} type="button">
-            Enable
-          </OctantButton>
+          {sameRevision && props.onChangeTriggers !== undefined ? (
+            <OctantButton
+              disabled={editedTriggers === undefined || busy}
+              onClick={() => void saveTriggers()}
+              type="button"
+            >
+              Save trigger changes
+            </OctantButton>
+          ) : (
+            <OctantButton disabled={!canEnable} onClick={() => void enable()} type="button">
+              {props.onChangeTriggers !== undefined &&
+              found?.enabled?.active === true &&
+              found.diff.status === "changed"
+                ? "Review and enable"
+                : "Enable"}
+            </OctantButton>
+          )}
         </>
       }
       label="Review workflow"
@@ -470,6 +531,21 @@ export function WorkflowReviewSheet(props: WorkflowReviewSheetProps) {
               ))}
             </section>
           ) : null}
+          {props.onChangeTriggers === undefined ? null : (
+            <WorkflowTriggerFields
+              declaration={declaration?.declaration}
+              view={found.triggers}
+              value={triggers}
+              onChange={setEditedTriggers}
+              {...(props.triggerClient === undefined ? {} : { client: props.triggerClient })}
+              {...(props.onRepairTriggers === undefined
+                ? {}
+                : { onRepair: props.onRepairTriggers })}
+              {...(props.onControlTrigger === undefined
+                ? {}
+                : { onControl: props.onControlTrigger })}
+            />
+          )}
           <section className="workflow-sheet__section">
             <h3>Declaration</h3>
             <DeclarationView declaration={found.declaration} />

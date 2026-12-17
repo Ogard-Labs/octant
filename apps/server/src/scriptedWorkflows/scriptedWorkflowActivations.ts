@@ -245,6 +245,10 @@ export class ScriptedWorkflowActivations implements ScriptedWorkflowActivationPo
     await Promise.all(this.#exits.values());
   }
 
+  processOutstanding(runId: string): boolean {
+    return this.#exits.has(runId);
+  }
+
   /** The run's last log lines, kept in memory only. */
   log(runId: string): ReadonlyArray<string> {
     return this.#logs.get(runId) ?? [];
@@ -388,7 +392,11 @@ export class ScriptedWorkflowActivations implements ScriptedWorkflowActivationPo
       mode: "execute",
       source: revision.source,
       input: run.started.input,
-      origin: { kind: run.started.origin },
+      ...(run.started.triggerOrigin === undefined
+        ? run.started.origin === "trigger"
+          ? {}
+          : { origin: { kind: run.started.origin } }
+        : { origin: run.started.triggerOrigin }),
     });
   }
 

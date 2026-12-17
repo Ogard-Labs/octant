@@ -38,8 +38,12 @@ import {
   ProviderInstanceId,
   ProviderModelId,
 } from "./providers";
-import { ScriptedWorkflowDefinitionId, ScriptedWorkflowRevisionId } from "./scriptedWorkflows";
-import { ScriptedWorkflowName, ScriptedWorkflowRunId } from "./scriptedWorkflowAsk";
+import {
+  ScriptedWorkflowDefinitionId,
+  ScriptedWorkflowRevisionId,
+  ScriptedWorkflowName,
+  ScriptedWorkflowRunId,
+} from "./scriptedWorkflowAsk";
 
 const brandedUuid = <B extends string>(brand: Parameters<typeof Schema.brand<B>>[0]) =>
   Schema.String.pipe(Schema.check(Schema.isGUID()), Schema.brand<B>(brand));
@@ -838,6 +842,7 @@ const AutomationWorkflowBinding = Schema.Struct({
   revisionId: ScriptedWorkflowRevisionId,
   name: ScriptedWorkflowName,
   generation: positiveInteger,
+  input: Schema.optionalKey(Schema.Json),
 });
 
 const AutomationWorkflowDefinitionFields = {

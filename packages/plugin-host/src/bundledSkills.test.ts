@@ -77,6 +77,8 @@ describe("bundled skills", () => {
       "wait-for-signal",
       "two-children",
       "check-tests",
+      "weekday-summary",
+      "observed-arrival",
     ]);
     for (const recipe of recipes) {
       expect(recipe[2]).toMatch(/^\/\/\/ <reference path="\.\/workflow-api\.d\.ts" \/>\n/);

@@ -11,6 +11,7 @@ import {
   SCRIPTED_WORKFLOW_RUN_EVENTS,
   SCRIPTED_WORKFLOW_THREAD_LINK_AGGREGATE_TYPE,
   ScriptedWorkflowDefinitionDisabled,
+  ScriptedWorkflowTriggersChanged,
   ScriptedWorkflowDefinitionEnabled,
   ScriptedWorkflowReceiptRecorded,
   ScriptedWorkflowThreadLinkRecorded,
@@ -36,6 +37,7 @@ import {
 
 export function registerScriptedWorkflowEvents(registry: EventRegistry): EventRegistry {
   let next = registry
+    .register(SCRIPTED_WORKFLOW_EVENT_NAMES.triggersChanged, 1, ScriptedWorkflowTriggersChanged)
     .register(SCRIPTED_WORKFLOW_EVENT_NAMES.definitionEnabled, 1, ScriptedWorkflowDefinitionEnabled)
     .register(
       SCRIPTED_WORKFLOW_EVENT_NAMES.definitionDisabled,
@@ -274,7 +276,8 @@ export class ScriptedWorkflowEventStore {
         actor,
         occurredAt,
         payload:
-          event.eventName === SCRIPTED_WORKFLOW_EVENT_NAMES.definitionEnabled
+          event.eventName === SCRIPTED_WORKFLOW_EVENT_NAMES.definitionEnabled ||
+          event.eventName === SCRIPTED_WORKFLOW_EVENT_NAMES.triggersChanged
             ? requireScriptedWorkflowPayloadWithoutSecrets(event.payload)
             : redactScriptedWorkflowPayload(event.payload),
       })),

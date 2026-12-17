@@ -197,6 +197,7 @@ export function routineScheduleFormValue(
 
 export function RoutineScheduleFields(props: {
   readonly fileMode?: "work" | "code";
+  readonly workflow?: boolean;
   readonly allowIntegrationEvents?: boolean;
   readonly eventSources?: ReadonlyArray<AutomationEventSourceChoice>;
   readonly allowFileArrivals?: boolean;
@@ -267,6 +268,7 @@ export function RoutineScheduleFields(props: {
         <RoutineFileArrivalFields
           trigger={trigger}
           onChange={setTrigger}
+          {...(props.workflow === undefined ? {} : { workflow: props.workflow })}
           {...(props.fileMode === undefined ? {} : { mode: props.fileMode })}
         />
       ) : null}
@@ -288,18 +290,20 @@ export function RoutineScheduleFields(props: {
 
       {trigger.kind === "interval" ? (
         <>
-          <div className="automation-editor__field">
-            <label htmlFor={ids.anchorAt}>Starts at</label>
-            <OctantInput
-              className="input"
-              id={ids.anchorAt}
-              onChange={(event) =>
-                setTrigger((previous) => ({ ...previous, anchorLocal: event.target.value }))
-              }
-              type="datetime-local"
-              value={trigger.anchorLocal}
-            />
-          </div>
+          {props.workflow ? null : (
+            <div className="automation-editor__field">
+              <label htmlFor={ids.anchorAt}>Starts at</label>
+              <OctantInput
+                className="input"
+                id={ids.anchorAt}
+                onChange={(event) =>
+                  setTrigger((previous) => ({ ...previous, anchorLocal: event.target.value }))
+                }
+                type="datetime-local"
+                value={trigger.anchorLocal}
+              />
+            </div>
+          )}
           <div className="automation-editor__field">
             <label htmlFor={ids.interval}>Repeat every (minutes)</label>
             <OctantInput
@@ -350,25 +354,27 @@ export function RoutineScheduleFields(props: {
               value={trigger.localTime}
             />
           </div>
-          <div className="automation-editor__field">
-            <label htmlFor={ids.timeZone}>Timezone</label>
-            <OctantInput
-              className="input"
-              id={ids.timeZone}
-              list={ids.timeZoneList}
-              onChange={(event) =>
-                setTrigger((previous) => ({ ...previous, timeZone: event.target.value }))
-              }
-              placeholder="Europe/Oslo"
-              type="text"
-              value={trigger.timeZone}
-            />
-            <datalist id={ids.timeZoneList}>
-              {supportedTimeZones().map((zone) => (
-                <option key={zone} value={zone} />
-              ))}
-            </datalist>
-          </div>
+          {props.workflow ? null : (
+            <div className="automation-editor__field">
+              <label htmlFor={ids.timeZone}>Timezone</label>
+              <OctantInput
+                className="input"
+                id={ids.timeZone}
+                list={ids.timeZoneList}
+                onChange={(event) =>
+                  setTrigger((previous) => ({ ...previous, timeZone: event.target.value }))
+                }
+                placeholder="Europe/Oslo"
+                type="text"
+                value={trigger.timeZone}
+              />
+              <datalist id={ids.timeZoneList}>
+                {supportedTimeZones().map((zone) => (
+                  <option key={zone} value={zone} />
+                ))}
+              </datalist>
+            </div>
+          )}
         </>
       ) : null}
 

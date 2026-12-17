@@ -623,6 +623,11 @@ export class AutomationProjection implements Projection {
     };
   }
 
+  workflowBindingSummary(automationId: AutomationId): AutomationSummary | undefined {
+    const definition = this.getDefinition(automationId);
+    return definition?.targetPolicy === "workflow-run" ? this.#summarize(definition) : undefined;
+  }
+
   #summarize(definition: AutomationDefinition, includeThreadFinished = true): AutomationSummary {
     const latest = this.latestRun(definition.id);
     const latestEventRun = this.#runsNewestFirst(definition.id).find(

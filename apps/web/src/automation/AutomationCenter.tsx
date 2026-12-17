@@ -471,6 +471,7 @@ export function AutomationCenter(props: AutomationCenterProps) {
             generateId={generateId}
             now={() => Date.parse(nowInstant)}
             offered={workflowOffered}
+            triggerClient={props.client}
             onOpenThread={(target) => props.onOpenThread?.(target)}
             projects={workflowProjects}
             {...(props.narrow === undefined ? {} : { narrow: props.narrow })}

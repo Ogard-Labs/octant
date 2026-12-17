@@ -1,3 +1,11 @@
+import { resolveAutomationLocalMinute } from "@octant/domain";
+import {
+  decodeScriptedWorkflowProposedSchedules,
+  type ScriptedWorkflowTriggerChoices,
+  type ScriptedWorkflowTriggerPlan,
+} from "@octant/contracts/scripted-workflow-triggers";
+import { workflowBindingId } from "./scriptedWorkflowBindings";
+import { checkWorkflowTriggerInput } from "./scriptedWorkflowTriggerStart";
 import { classifyPathContainment } from "@octant/domain";
 import { canonicalizeScriptedWorkflowJson } from "@octant/domain/scripted-workflow-canonical-json";
 import {
@@ -52,6 +60,7 @@ import {
   redactScriptedWorkflowSource,
   requireScriptedWorkflowPayloadWithoutSecrets,
   scriptedWorkflowTextHoldsSecret,
+  scriptedWorkflowJsonHoldsSecret,
 } from "./scriptedWorkflowRedaction";
 import {
   isSamePrincipal,
@@ -249,6 +258,7 @@ export interface ScriptedWorkflowEnableRequest extends ScriptedWorkflowValidateR
   readonly commandsReviewed?: true;
   readonly factsDigest: string;
   readonly commandId: string;
+  readonly triggers?: ScriptedWorkflowTriggerChoices;
   /**
    * The caller's live check of its principal, asked in the same synchronous
    * section as the append so authority cannot lapse in between.
@@ -434,6 +444,21 @@ export class ScriptedWorkflowDefinitions {
     return read.status === "read"
       ? { status: "read", digest: read.digest }
       : { status: read.status };
+  }
+
+  /** Trigger starts pin the reviewed revision while readable edits await review. */
+  async readTriggerSource(
+    projectId: string,
+    name: string,
+    approvedDigest: string,
+  ): Promise<"readable" | "unavailable"> {
+    const file = await this.currentDigest(projectId, name);
+    if (file.status !== "read") return "unavailable";
+    if (file.digest !== approvedDigest && !this.#described.has(file.digest)) {
+      await this.check(projectId, name);
+      if ((await this.currentDigest(projectId, name)).status !== "read") return "unavailable";
+    }
+    return "readable";
   }
 
   // -------------------------------------------------------------------------
@@ -681,10 +706,19 @@ export class ScriptedWorkflowDefinitions {
         ...(message === undefined ? {} : { message }),
       });
     }
-    let version = 0;
+    const triggerPlan = this.#triggerPlan(
+      described.declaration,
+      request.triggers ?? prior?.triggerPlan?.items ?? [],
+      (prior?.triggerPlan?.generation ?? 0) + 1,
+    );
+    if (triggerPlan.status === "invalid")
+      return refused("invalid-choices", { message: triggerPlan.message });
+    // The revision and its desired triggers publish as one unit. A separate
+    // event gives each its own encoded limit without changing Enable receipts.
+    const version = (prior?.version ?? 0) + 1;
     try {
       this.#store.transaction(() => {
-        version = this.#store.append(
+        this.#store.append(
           SCRIPTED_WORKFLOW_DEFINITION_AGGREGATE_TYPE,
           definitionId,
           prior?.version ?? 0,
@@ -693,6 +727,14 @@ export class ScriptedWorkflowDefinitions {
               eventName: SCRIPTED_WORKFLOW_EVENT_NAMES.definitionEnabled,
               payload: assembled.payload,
             },
+            ...(request.triggers !== undefined || prior?.triggerPlan !== undefined
+              ? [
+                  {
+                    eventName: SCRIPTED_WORKFLOW_EVENT_NAMES.triggersChanged,
+                    payload: { triggerPlan: triggerPlan.value },
+                  },
+                ]
+              : []),
           ],
           principalActor(request.principal),
         );
@@ -772,6 +814,105 @@ export class ScriptedWorkflowDefinitions {
       version: receipt.outcome.aggregateVersion,
       repeated: true,
     };
+  }
+
+  changeTriggers(request: {
+    readonly projectId: string;
+    readonly name: string;
+    readonly expectedGeneration: number;
+    readonly triggers: ScriptedWorkflowTriggerChoices;
+    readonly principal: ScriptedWorkflowPrincipal;
+    readonly admit: () => boolean;
+  }):
+    | { readonly status: "changed" }
+    | { readonly status: "refused"; readonly reason: string; readonly message?: string } {
+    if (!this.#options.platformSupported())
+      return { status: "refused", reason: "unsupported-platform" };
+    if (!this.#options.switchedOn()) return { status: "refused", reason: "workflows-off" };
+    if (this.#ownership.isErasing(request.projectId))
+      return { status: "refused", reason: "erasing" };
+    const definitionId = this.#store.projection.definitionIdByName(request.projectId, request.name);
+    const definition =
+      definitionId === undefined ? undefined : this.#store.projection.definition(definitionId);
+    if (definition?.active !== true || definition.enabled === undefined)
+      return { status: "refused", reason: "not-enabled" };
+    const generation = definition.triggerPlan?.generation ?? 0;
+    if (request.expectedGeneration !== generation) {
+      if (
+        request.expectedGeneration + 1 === generation &&
+        digestOfJson(request.triggers) === digestOfJson(definition.triggerPlan?.items ?? [])
+      )
+        return { status: "changed" };
+      return { status: "refused", reason: "stale-generation" };
+    }
+    const plan = this.#triggerPlan(
+      definition.enabled.declaration,
+      request.triggers,
+      generation + 1,
+    );
+    if (plan.status === "invalid")
+      return { status: "refused", reason: "invalid-choices", message: plan.message };
+    if (!request.admit()) return { status: "refused", reason: "unauthorized" };
+    try {
+      this.#store.append(
+        SCRIPTED_WORKFLOW_DEFINITION_AGGREGATE_TYPE,
+        definition.definitionId,
+        definition.version,
+        [
+          {
+            eventName: SCRIPTED_WORKFLOW_EVENT_NAMES.triggersChanged,
+            payload: { triggerPlan: plan.value },
+          },
+        ],
+        principalActor(request.principal),
+      );
+    } catch (error) {
+      if (!isRace(error)) throw error;
+      this.#store.reload(SCRIPTED_WORKFLOW_DEFINITION_AGGREGATE_TYPE, definition.definitionId);
+      return { status: "refused", reason: "conflict" };
+    }
+    return { status: "changed" };
+  }
+
+  #triggerPlan(
+    declaration: unknown,
+    items: ScriptedWorkflowTriggerChoices,
+    generation: number,
+  ):
+    | { readonly status: "valid"; readonly value: ScriptedWorkflowTriggerPlan }
+    | { readonly status: "invalid"; readonly message: string } {
+    const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const anchorAt = this.#store.now();
+    const plan = { generation, timeZone, anchorAt, items };
+    if (
+      scriptedWorkflowJsonBytes({ triggerPlan: plan }) > MAX_SCRIPTED_WORKFLOW_EVENT_BYTES ||
+      scriptedWorkflowJsonHoldsSecret(plan)
+    ) {
+      return {
+        status: "invalid",
+        message: "Keep reviewed trigger settings within 192 KiB of JSON and free of secrets.",
+      };
+    }
+    const sources = new Set(items.map((choice) => workflowBindingId("review", choice, timeZone)));
+    if (sources.size !== items.length)
+      return {
+        status: "invalid",
+        message: "Each trigger must name a different source or schedule.",
+      };
+    for (const { trigger, input } of items) {
+      const result = checkWorkflowTriggerInput(declaration, input === undefined ? {} : input);
+      if (result.status === "invalid") return result;
+      if (
+        trigger.kind === "once" &&
+        resolveAutomationLocalMinute(trigger.at, timeZone) === undefined
+      ) {
+        return {
+          status: "invalid",
+          message: "Choose a valid local date and time for each one-time trigger.",
+        };
+      }
+    }
+    return { status: "valid", value: plan };
   }
 
   // -------------------------------------------------------------------------
@@ -1033,6 +1174,24 @@ export class ScriptedWorkflowDefinitions {
     } else if (described.status === "invalid") {
       declaration = { status: "invalid", message: described.message };
     } else {
+      const candidate = described.declaration;
+      if (candidate !== null && typeof candidate === "object" && "triggers" in candidate) {
+        try {
+          decodeScriptedWorkflowProposedSchedules(candidate.triggers);
+        } catch {
+          return {
+            status: "prepared",
+            file,
+            source: redaction.source,
+            redactionChanged: false,
+            declaration: {
+              status: "invalid",
+              message:
+                "Workflow files can propose only once, interval, and weekly-local schedules.",
+            },
+          };
+        }
+      }
       const review = await reviewScriptedWorkflowCommands(
         described.declaration,
         () => this.#options.facts.readProject(projectId),
@@ -1282,6 +1441,7 @@ function enableValueDigest(request: ScriptedWorkflowEnableRequest): string {
     ...(request.commandsReviewed ? { commandsReviewed: true } : {}),
     factsDigest: request.factsDigest,
     choices: request.choices,
+    ...(request.triggers === undefined ? {} : { triggers: request.triggers }),
   });
 }
 
