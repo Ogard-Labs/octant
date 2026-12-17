@@ -1,4 +1,11 @@
-import { useContext, useLayoutEffect, useRef, type ReactNode, type RefObject } from "react";
+import {
+  createContext,
+  useContext,
+  useLayoutEffect,
+  useRef,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import {
   Dialog,
   DialogBackdrop,
@@ -32,8 +39,19 @@ export interface OctantDialogProps {
   readonly restoreFocus?: RefObject<HTMLElement | null>;
 }
 
+/**
+ * Whether a dialog stands inside another dialog. The library draws no
+ * backdrop for a dialog nested in any other, and Settings and every sheet are
+ * dialogs too, so "New account profile" opened from Settings dimmed nothing
+ * while "Prepare to shut down" over a thread dimmed the page. A dialog over a
+ * sheet or a page draws its own scrim; one over another dialog does not, so
+ * the page behind is not dimmed twice.
+ */
+const InsideOctantDialog = createContext(false);
+
 /** Octant dialog adapter over the owned shadcn/Base UI Dialog recipe. */
 export function OctantDialog(props: OctantDialogProps) {
+  const insideDialog = useContext(InsideOctantDialog);
   // Inside a presence the dialog is open only while the feature still renders
   // it. Once the feature stops, the dialog is told it has closed, and it holds
   // the presence's content until the library reports the exit finished, so
@@ -96,6 +114,7 @@ export function OctantDialog(props: OctantDialogProps) {
         <DialogBackdrop
           className="octant-dialog__backdrop window-no-drag"
           data-testid="octant-dialog-backdrop"
+          forceRender={!insideDialog}
           inert={!open}
         />
         <DialogViewport className="octant-dialog__viewport window-no-drag">
@@ -112,7 +131,7 @@ export function OctantDialog(props: OctantDialogProps) {
             {props.labelledBy === undefined ? (
               <DialogTitle className="sr-only">{props.label}</DialogTitle>
             ) : null}
-            {props.children}
+            <InsideOctantDialog.Provider value>{props.children}</InsideOctantDialog.Provider>
           </DialogPopup>
         </DialogViewport>
       </DialogPortal>

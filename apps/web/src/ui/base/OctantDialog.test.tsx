@@ -4,6 +4,7 @@ import { createRef, useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { OctantDialog } from "./OctantDialog";
 import { OctantButton } from "./OctantButton";
+import { OctantSheet } from "./OctantSheet";
 
 describe("OctantDialog", () => {
   it("provides one controlled modal with trapped focus, Escape dismissal, and opener restoration", async () => {
@@ -72,5 +73,20 @@ describe("OctantDialog", () => {
 
     await user.click(screen.getByTestId("octant-dialog-backdrop"));
     expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it("dims the page behind a dialog opened over a sheet, but not twice behind a dialog over a dialog", () => {
+    render(
+      <OctantSheet label="Settings" onClose={vi.fn()} open>
+        <OctantDialog label="New account profile" onClose={vi.fn()} open>
+          <OctantDialog label="Discard the name" onClose={vi.fn()} open>
+            <OctantButton type="button">Discard</OctantButton>
+          </OctantDialog>
+        </OctantDialog>
+      </OctantSheet>,
+    );
+
+    expect(screen.getByRole("button", { name: "Discard" })).toBeInTheDocument();
+    expect(screen.getAllByTestId("octant-dialog-backdrop")).toHaveLength(1);
   });
 });

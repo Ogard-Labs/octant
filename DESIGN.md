@@ -1824,9 +1824,13 @@ is costly to render mounts only while open.
   `octant-dialog__backdrop`, `__viewport`, `__popup`, `__title`.
 - **Tokens.** 420px wide (`--octant-dialog-width`), at most 640px tall
   (`--octant-dialog-height`), each capped at the viewport less 48px; 16px content
-  inset; `--oct-radius-xl`; the float with no border and `--octant-shadow-pop`; the scrim
-  (`--octant-scrim` at 62% dark, 38% light); viewport padding 24px; at
-  `--oct-z-floating`.
+  inset; `--oct-radius-xl`; the float with no border, the strong hairline and
+  `--octant-shadow-dialog`; the scrim (`--octant-scrim` at 62% dark, 38% light);
+  viewport padding 24px; at `--oct-z-floating`.
+- **Backdrop.** Every dialog dims the page with its scrim, also when it opens
+  over Settings or a sheet (which are dialogs themselves; the library draws no
+  backdrop for a nested dialog unless asked, so a dialog there once dimmed
+  nothing). A dialog opened from another dialog adds no second scrim.
 - **States.** Leaving: backdrop and popup are `inert`. Glass: dense float.
 - **Accessibility.** Modal; Escape and an outside press call `onClose`; a
   visually hidden title from `label` when there is no visible heading; focus
@@ -2742,9 +2746,22 @@ The kit is `settings/primitives.tsx`; contents are in
 Every dialog is `OctantDialog`: 16px inset, the dialog title role, answers in
 one row at the trailing edge (the dismissing answer outlined first, the acting
 answer filled last, both 28px). A dialog that draws to its edges sets its inset
-with one class. A sheet is for a page-sized surface with the app live behind it;
-a non-modal glass panel anchored in its surface (Zen) stays a panel. Dialogs and
-sheets share `--oct-z-floating`; popups stand above them.
+with one class. Every dialog stands on one ground and dims the page the same
+way:
+
+- **Ground.** The float (`--octant-float`), solid in the desktop app, with the
+  strong hairline and the dialog shadow; no family paints its own.
+- **Fields.** One fill: the shared field (`oct-field`, ink 4% with the
+  hairline, a step up on hover, the control hover fill with the input edge on
+  keyboard focus). A white field with a border on a white dialog is not used;
+  a feature's raw input in a dialog takes `OctantInput` or the same paint.
+- **Backdrop.** Modal dialogs dim the page with the scrim, wherever they open
+  (see [OctantDialog](#octantdialog)); a dialog over a dialog adds none.
+- **Held answer.** An acting answer that cannot be given yet is the quiet
+  disabled primary (see [OctantButton](#octantbutton-and-octanticonbutton)),
+  never a dimmed ink slab. A sheet is for a page-sized surface with the app live behind it;
+  a non-modal glass panel anchored in its surface (Zen) stays a panel. Dialogs and
+  sheets share `--oct-z-floating`; popups stand above them.
 
 ### Toasts and notices
 
