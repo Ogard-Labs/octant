@@ -27,6 +27,8 @@ import type {
   ForgeCiRerunPlan,
   ForgeCiRerunResult,
   ForgePullRequestActivity,
+  ForgePullRequestHistoryWindow,
+  ForgePullRequestObservationEvidence,
   ForgePullRequestSwitchObservation,
   ForgePullRequestSwitchReads,
   ForgePullRequestSwitchRequest,
@@ -57,7 +59,8 @@ const MAX_ACTIVITY_ENTRIES = 50;
  * whole history, and a long enough discussion outgrows the command's 1 MiB
  * output cap, so every pass would fail. Only the newest window is asked for.
  */
-const DISCUSSION_QUERY = `query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){reviewRequests(first:8){nodes{asCodeOwner requestedReviewer{... on User{login} ... on Team{combinedSlug}}}} reviews(last:${MAX_ACTIVITY_ENTRIES}){nodes{id authorAssociation author{login __typename} state submittedAt body viewerDidAuthor}} comments(last:${MAX_ACTIVITY_ENTRIES}){nodes{id authorAssociation author{login __typename} createdAt body viewerDidAuthor}}}}}`;
+const discussionQuery = (waitEvidence: boolean) =>
+  `query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){reviewRequests(first:8){nodes{asCodeOwner requestedReviewer{... on User{login} ... on Team{combinedSlug}}}} reviews(last:${MAX_ACTIVITY_ENTRIES}){${waitEvidence ? "totalCount " : ""}nodes{id authorAssociation author{login __typename} state submittedAt body viewerDidAuthor}} comments(last:${MAX_ACTIVITY_ENTRIES}){nodes{id authorAssociation author{login __typename} createdAt body viewerDidAuthor}}}}}`;
 /**
  * Bodies are cut inside `gh`, before they reach stdout. jq slices by code
  * point, one past the byte clamp, so a body over the clamp still reaches
@@ -67,7 +70,8 @@ const DISCUSSION_QUERY = `query($owner:String!,$name:String!,$number:Int!){repos
  * however long the history is. (`tojson` is printed raw; gh's own encoder
  * would also escape `<`, `>` and `&` to six bytes.)
  */
-const DISCUSSION_FILTER = `def cut: (.body // "")[0:${MAX_COMMENT_BYTES + 1}] | explode | map(select(. == 9 or . == 10 or . == 13 or (. > 31 and . != 127))) | implode; .data.repository.pullRequest | {reviewRequests: (.reviewRequests.nodes // []), reviews: [(.reviews.nodes // [])[] | .body = cut], comments: [(.comments.nodes // [])[] | .body = cut]} | tojson`;
+const discussionFilter = (waitEvidence: boolean) =>
+  `def cut: (.body // "")[0:${MAX_COMMENT_BYTES + 1}] | explode | map(select(. == 9 or . == 10 or . == 13 or (. > 31 and . != 127))) | implode; .data.repository.pullRequest | {${waitEvidence ? 'reviewCount: (if (.reviews.nodes | type) == "array" then .reviews.totalCount else null end), ' : ""}reviewRequests: (.reviewRequests.nodes // []), reviews: [(.reviews.nodes // [])[] | .body = cut], comments: [(.comments.nodes // [])[] | .body = cut]} | tojson`;
 /** Queue removals and workflow names a watch keeps from one read. */
 const MAX_QUEUE_REMOVALS = 10;
 const MAX_AWAITING_APPROVAL = 10;
@@ -78,7 +82,8 @@ const MAX_CHECK_SUITES = 50;
  * queue removals, and the head's check suites with whether a run waits for a
  * person. Its own query, so a failure loses only these facts.
  */
-const STANDING_QUERY = `query($owner:String!,$name:String!,$number:Int!){viewer{login} repository(owner:$owner,name:$name){pullRequest(number:$number){timelineItems(last:${MAX_QUEUE_REMOVALS},itemTypes:[REMOVED_FROM_MERGE_QUEUE_EVENT]){nodes{... on RemovedFromMergeQueueEvent{id createdAt reason actor{login}}}} commits(last:1){nodes{commit{oid checkSuites(first:${MAX_CHECK_SUITES}){nodes{status conclusion workflowRun{workflow{name} pendingDeploymentRequests{totalCount}}}}}}}}}}`;
+const standingQuery = (waitEvidence: boolean) =>
+  `query($owner:String!,$name:String!,$number:Int!){viewer{login} repository(owner:$owner,name:$name){pullRequest(number:$number){timelineItems(last:${MAX_QUEUE_REMOVALS},itemTypes:[REMOVED_FROM_MERGE_QUEUE_EVENT]){${waitEvidence ? "filteredCount " : ""}nodes{... on RemovedFromMergeQueueEvent{id createdAt reason actor{login}}}} commits(last:1){nodes{commit{oid checkSuites(first:${MAX_CHECK_SUITES}){${waitEvidence ? "totalCount " : ""}nodes{status conclusion workflowRun{workflow{name} pendingDeploymentRequests{totalCount}}}}}}}}}}`;
 const PASSING_CHECK_CONCLUSIONS = new Set(["SUCCESS", "NEUTRAL", "SKIPPED"]);
 const REVIEW_THREADS_QUERY = `query($owner:String!,$name:String!,$number:Int!,$after:String){repository(owner:$owner,name:$name){pullRequest(number:$number){reviewThreads(first:${REVIEW_THREADS_PAGE},after:$after){pageInfo{hasNextPage endCursor} nodes{id isResolved isOutdated path line comments(first:10){nodes{authorAssociation author{login __typename} body}}}}}}}`;
 
@@ -245,7 +250,9 @@ export class GhPullRequestSwitchPort implements ForgePullRequestSwitchPort {
     if (!validRepository(repository) || !validNumber(request.number)) {
       return { status: "unavailable" };
     }
+    const waitEvidence = reads.waitEvidence === true;
     let fields = reads.activity ? ACTIVITY_VIEW_FIELDS : VIEW_FIELDS;
+    if (waitEvidence) fields += ",closedAt,mergedAt";
     if (reads.babysit) fields += reads.activity ? ",isDraft" : ",isDraft,mergeStateStatus";
     if (reads.babysit?.requiredLabel !== undefined) fields += ",labels";
     const viewArguments = [
@@ -268,8 +275,9 @@ export class GhPullRequestSwitchPort implements ForgePullRequestSwitchPort {
       pullRequest.reviewDecision === "REVIEW_REQUIRED" ||
       pullRequest.reviewDecision === "CHANGES_REQUESTED";
     let activity: ForgePullRequestActivity | undefined;
+    let evidence: ForgePullRequestObservationEvidence | undefined;
     if (reads.activity || (reads.babysit && state === "open")) {
-      const discussion = await this.#recentDiscussion(request, signal);
+      const discussion = await this.#recentDiscussion(request, signal, waitEvidence);
       if (
         discussion === undefined ||
         (reads.babysit &&
@@ -280,14 +288,37 @@ export class GhPullRequestSwitchPort implements ForgePullRequestSwitchPort {
       activity = pullRequestActivity(pullRequest, discussion, conflicting);
       if (reads.activity) {
         const standing =
-          state === "open" ? await this.#branchStanding(request, headSha, signal) : undefined;
+          state === "open"
+            ? await this.#branchStanding(request, headSha, signal, waitEvidence)
+            : undefined;
         activity = {
           ...activity,
           ...watchStanding(pullRequest, state, conflicting),
-          ...standing,
+          ...standing?.activity,
         };
+        if (waitEvidence) {
+          const reviews = historyWindow(
+            discussion.reviews,
+            discussion.reviewCount,
+            MAX_ACTIVITY_ENTRIES,
+            "submittedAt",
+          );
+          evidence = { ...standing?.evidence, ...(reviews === undefined ? {} : { reviews }) };
+        }
       }
     }
+    const terminalTime =
+      state === "merged"
+        ? pullRequest.mergedAt
+        : state === "closed"
+          ? pullRequest.closedAt
+          : undefined;
+    const stateAt =
+      waitEvidence &&
+      typeof terminalTime === "string" &&
+      parseTimestampMs(terminalTime) !== undefined
+        ? terminalTime
+        : undefined;
     const pullRequestNodeId =
       typeof pullRequest.id === "string" && /^[A-Za-z0-9+/=_-]{1,128}$/.test(pullRequest.id)
         ? pullRequest.id
@@ -299,6 +330,7 @@ export class GhPullRequestSwitchPort implements ForgePullRequestSwitchPort {
     const base = {
       status: "observed" as const,
       state,
+      ...(stateAt === undefined ? {} : { stateAt }),
       headSha,
       headBranch: typeof pullRequest.headRefName === "string" ? pullRequest.headRefName : "",
       baseBranch: typeof pullRequest.baseRefName === "string" ? pullRequest.baseRefName : "",
@@ -306,6 +338,7 @@ export class GhPullRequestSwitchPort implements ForgePullRequestSwitchPort {
       ...(pullRequestNodeId === undefined ? {} : { pullRequestNodeId }),
       ...(baseRepository === undefined ? {} : { baseRepository }),
       ...(activity === undefined ? {} : { activity }),
+      ...(evidence === undefined ? {} : { evidence }),
     };
     if (state !== "open" || !reads.failures) return { ...base, waitingOn: [], failures: [] };
 
@@ -1110,11 +1143,15 @@ export class GhPullRequestSwitchPort implements ForgePullRequestSwitchPort {
     request: ForgePullRequestSwitchRequest,
     headSha: string,
     signal: AbortSignal,
+    waitEvidence: boolean,
   ): Promise<
-    | Pick<
-        ForgePullRequestActivity,
-        "awaitingApproval" | "awaitingApprovalUnnamed" | "queueRemovals"
-      >
+    | {
+        readonly activity: Pick<
+          ForgePullRequestActivity,
+          "awaitingApproval" | "awaitingApprovalUnnamed" | "queueRemovals"
+        >;
+        readonly evidence?: ForgePullRequestObservationEvidence;
+      }
     | undefined
   > {
     const { host } = request;
@@ -1123,7 +1160,7 @@ export class GhPullRequestSwitchPort implements ForgePullRequestSwitchPort {
         "api",
         "graphql",
         "-f",
-        `query=${STANDING_QUERY}`,
+        `query=${standingQuery(waitEvidence)}`,
         "-F",
         `owner=${request.owner}`,
         "-F",
@@ -1164,8 +1201,8 @@ export class GhPullRequestSwitchPort implements ForgePullRequestSwitchPort {
     );
     // Suites of a commit the head has since moved past say nothing about it.
     const head = commits.filter(isRecord).map((node) => node.commit)[0];
-    const suites =
-      isRecord(head) && head.oid === headSha ? readPath(head, ["checkSuites", "nodes"]) : [];
+    const checkSuites = isRecord(head) && head.oid === headSha ? head.checkSuites : undefined;
+    const suites = readPath(checkSuites, ["nodes"]);
     const awaitingApproval = new Set<string>();
     for (const suite of Array.isArray(suites) ? suites.filter(isRecord) : []) {
       const name = readPath(suite, ["workflowRun", "workflow", "name"]);
@@ -1185,17 +1222,38 @@ export class GhPullRequestSwitchPort implements ForgePullRequestSwitchPort {
     }
     const named = [...awaitingApproval].toSorted();
     const unnamed = named.length - MAX_AWAITING_APPROVAL;
-    return {
+    const activity = {
       awaitingApproval: named.slice(0, MAX_AWAITING_APPROVAL),
       ...(unnamed > 0 && { awaitingApprovalUnnamed: unnamed }),
       queueRemovals: queueRemovals.slice(-MAX_QUEUE_REMOVALS),
     };
+    if (!waitEvidence) return { activity };
+    const window = historyWindow(
+      removals,
+      readPath(pullRequest, ["timelineItems", "filteredCount"]),
+      MAX_QUEUE_REMOVALS,
+      "createdAt",
+    );
+    const workflowApprovals =
+      Array.isArray(suites) && suites.every(isRecord)
+        ? unnamed <= 0 && readPath(checkSuites, ["totalCount"]) === suites.length
+          ? "complete"
+          : "partial"
+        : undefined;
+    return {
+      activity,
+      evidence: {
+        ...(window === undefined ? {} : { queueRemovals: window }),
+        ...(workflowApprovals === undefined ? {} : { workflowApprovals }),
+      },
+    };
   }
 
-  /** The newest reviews and comments, bodies already cut by `DISCUSSION_FILTER`. */
+  /** The newest reviews and comments, bodies already cut inside gh. */
   async #recentDiscussion(
     request: ForgePullRequestSwitchRequest,
     signal: AbortSignal,
+    waitEvidence = false,
   ): Promise<Record<string, unknown> | undefined> {
     const { host } = request;
     const result = await this.#run(
@@ -1203,7 +1261,7 @@ export class GhPullRequestSwitchPort implements ForgePullRequestSwitchPort {
         "api",
         "graphql",
         "-f",
-        `query=${DISCUSSION_QUERY}`,
+        `query=${discussionQuery(waitEvidence)}`,
         "-F",
         `owner=${request.owner}`,
         "-F",
@@ -1211,7 +1269,7 @@ export class GhPullRequestSwitchPort implements ForgePullRequestSwitchPort {
         "-F",
         `number=${request.number}`,
         "--jq",
-        DISCUSSION_FILTER,
+        discussionFilter(waitEvidence),
         ...ghHostnameArguments(host),
       ],
       signal,
@@ -1802,6 +1860,36 @@ function reviewThreadFailure(
     ...(outsideReviewer && { outsideReviewer: true as const }),
     detail: `On ${where}:\n${lines.join("\n")}`,
   };
+}
+
+/** Missing rows do not prove that a forge connection was empty or rolled over. */
+function historyWindow(
+  nodes: unknown,
+  totalCount: unknown,
+  limit: number,
+  timeField: "submittedAt" | "createdAt",
+): ForgePullRequestHistoryWindow | undefined {
+  if (
+    !Array.isArray(nodes) ||
+    typeof totalCount !== "number" ||
+    !Number.isSafeInteger(totalCount) ||
+    nodes.length !== Math.min(totalCount, limit)
+  )
+    return undefined;
+  const ids = new Set<string>();
+  for (const node of nodes) {
+    if (
+      !isRecord(node) ||
+      typeof node.id !== "string" ||
+      !/^[A-Za-z0-9+/=_-]{1,512}$/.test(node.id) ||
+      ids.has(node.id) ||
+      (!(timeField === "submittedAt" && node.state === "PENDING") &&
+        parseTimestampMs(node[timeField]) === undefined)
+    )
+      return undefined;
+    ids.add(node.id);
+  }
+  return { ids: [...ids], totalCount };
 }
 
 function pullRequestActivity(

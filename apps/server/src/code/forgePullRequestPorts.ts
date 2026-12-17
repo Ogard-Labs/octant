@@ -465,12 +465,29 @@ export interface ForgePullRequestSwitchReads {
   readonly failures: boolean;
   readonly activity: boolean;
   readonly babysit?: PullRequestBabysitRules;
+  /** Keep the timestamps and coverage needed for a Workflow wait. */
+  readonly waitEvidence?: true;
+}
+
+/** The newest suffix of the forge connection, before local activity filters. */
+export interface ForgePullRequestHistoryWindow {
+  readonly ids: ReadonlyArray<string>;
+  readonly totalCount: number;
+}
+
+/** Missing fields mean the forge could not establish that evidence. */
+export interface ForgePullRequestObservationEvidence {
+  readonly reviews?: ForgePullRequestHistoryWindow;
+  readonly queueRemovals?: ForgePullRequestHistoryWindow;
+  readonly workflowApprovals?: "complete" | "partial";
 }
 
 export type ForgePullRequestSwitchObservation =
   | Readonly<{
       status: "observed";
       state: "open" | "merged" | "closed";
+      /** Forge time of the current terminal state, when known. */
+      stateAt?: string;
       headSha: string;
       babysitReady?: boolean;
       babysitBlocker?: PullRequestBabysitStatus;
@@ -486,6 +503,7 @@ export type ForgePullRequestSwitchObservation =
       baseRepository?: string;
       /** Present only when the observation was asked for activity. */
       activity?: ForgePullRequestActivity;
+      evidence?: ForgePullRequestObservationEvidence;
     }>
   | Readonly<{ status: "unavailable" }>;
 

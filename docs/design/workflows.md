@@ -666,6 +666,45 @@ timeout already returns `null`.
   returns `thread-purged` to the script. Once the deadline has passed with no
   qualifying finish, the wait times out instead, whatever happened to the thread.
 
+### Pull-request waits (not built yet)
+
+The host resolves one canonical pull request when a wait arms. It can use a
+Code step owned by the run, a pull request from a trusted trigger, or an
+explicit number or URL in the authorized Project. The pin includes closed and
+merged pull requests. An ambiguous target is refused and a later relink never
+moves the pin. The host checks the run's current authority, Project and
+repository binding and live forge access before arming, restoring and observing
+the pin. This holds the [host authority hard line](../architecture.md#hard-lines)
+and grants only the read. [Pull-request observation](pull-requests.md#git-and-pull-requests)
+owns the shared tick and forge capabilities.
+
+- **Snapshots.** The first observation can match `merged`, `closed` (closed
+  without merging), `behind`, `conflict`, `checks-passed`, `checks-failed`,
+  or `checks-settled`. Check conditions use the aggregate of every check on the
+  current head. A head with no checks or any pending check keeps waiting,
+  including a rollup that reports both a pending and a failed check.
+- **History.** A submitted review or a qualifying merge-queue removal can
+  match after the first readable history. The host records the newest bounded
+  window with stable IDs before filtering so a draft review or a removal by
+  the host can still prove continuity. A review can qualify when its draft is
+  submitted. A new identity after a complete baseline, a new identity in the
+  covered suffix, or a forge time in the interval between observations can
+  prove new activity. Missing history leaves the previous cursor in place.
+  A disjoint window that grew by more than the
+  number of rows it contains proves a loss of coverage. If there is no confirmed
+  match, that fails the wait with `outcome: "failed"` and a reason beginning
+  with `observation-gap`. Exact turnover alone does not prove loss.
+- **Approval requests.** The host compares waiting workflow names with the last
+  complete snapshot for the same head. A partial snapshot can confirm a newly
+  present name. Only a complete snapshot can establish absence or arm a new
+  head's baseline. An approval that appeared and cleared between observations,
+  or a check that failed and passed in that time, can be missed.
+- **Settlement.** The journal keeps the cursor and terminal evidence without
+  review bodies, check names, workflow names, or removal reasons. The host
+  compares the evidence's observation time to the absolute deadline, including
+  after restart. An observation at the deadline can win. The result's time
+  comes from the forge when it is known and from the observation otherwise.
+
 ## Recovery
 
 **Recovery reads folded state.** On every activation and at host start, the

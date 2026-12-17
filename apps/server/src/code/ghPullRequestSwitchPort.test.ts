@@ -702,6 +702,66 @@ describe("forge switch port", () => {
     });
   });
 
+  it("keeps unfiltered window IDs and omits approval evidence for a different head", async () => {
+    let headMoved = false;
+    const { run, port: forge } = port((args) => {
+      if (args[1] === "view") {
+        return { exitCode: 0, stdout: JSON.stringify(openView({})) };
+      }
+      if (args.some((arg) => arg.includes("reviews(last:"))) {
+        return {
+          exitCode: 0,
+          stdout: JSON.stringify({
+            reviewCount: 1,
+            reviews: [{ id: "PRR_draft", state: "PENDING" }],
+            comments: [],
+          }),
+        };
+      }
+      return { exitCode: 0, stdout: JSON.stringify(standing(headMoved ? "old-head" : undefined)) };
+    });
+    const options = { failures: false, activity: true, waitEvidence: true } as const;
+    expect(await forge.observe(request, signal, options)).toMatchObject({
+      evidence: {
+        reviews: { ids: ["PRR_draft"], totalCount: 1 },
+        queueRemovals: { ids: ["RFMQE_queue", "RFMQE_mine", "RFMQE_gone"], totalCount: 3 },
+        workflowApprovals: "complete",
+      },
+      activity: { reviews: [], queueRemovals: [{ id: "RFMQE_queue" }, { id: "RFMQE_gone" }] },
+    });
+    expect(run).toHaveBeenCalledTimes(3);
+    expect(run.mock.calls[1]?.[0].join(" ")).toContain("totalCount");
+    expect(run.mock.calls[2]?.[0].join(" ")).toContain("filteredCount");
+    headMoved = true;
+    const moved = await forge.observe(request, signal, options);
+    if (moved.status !== "observed") throw new Error("expected an observation");
+    expect(moved.evidence?.workflowApprovals).toBeUndefined();
+    expect(moved.evidence?.queueRemovals?.totalCount).toBe(3);
+  });
+
+  it("reads the terminal time for a state wait without reading discussion or checks", async () => {
+    const { run, port: forge } = port(() => ({
+      exitCode: 0,
+      stdout: JSON.stringify({
+        state: "MERGED",
+        headRefOid: "a1",
+        mergedAt: "2026-11-01T12:00:00Z",
+      }),
+    }));
+    expect(
+      await forge.observe(request, signal, {
+        failures: false,
+        activity: false,
+        waitEvidence: true,
+      }),
+    ).toMatchObject({
+      state: "merged",
+      stateAt: "2026-11-01T12:00:00Z",
+    });
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(run.mock.calls[0]?.[0].at(-1)).toContain("mergedAt");
+  });
+
   it("reads that the branch is behind, which runs await approval and which queue removals happened, in one extra read", async () => {
     const { run, port: forge } = port((arguments_) => {
       const query = arguments_.find((argument) => argument.startsWith("query=")) ?? "";
@@ -2515,7 +2575,7 @@ function openView(overrides: { mergeStateStatus?: string | undefined; mergeable?
 }
 
 /** The extra read's answer: two runs awaiting approval and three queue removals. */
-function standing() {
+function standing(headSha = "h".repeat(40)) {
   const suite = (
     name: string | undefined,
     status: string,
@@ -2529,12 +2589,21 @@ function standing() {
         ? null
         : { workflow: { name }, pendingDeploymentRequests: { totalCount: pending } },
   });
+  const suites = [
+    suite("CI", "COMPLETED", "SUCCESS"),
+    suite("Tests from a fork", "COMPLETED", "ACTION_REQUIRED"),
+    suite("Deploy preview", "WAITING", null, 1),
+    suite("Tests from a fork", "COMPLETED", "ACTION_REQUIRED"),
+    suite(undefined, "COMPLETED", "ACTION_REQUIRED"),
+    suite("Lint", "QUEUED", null),
+  ];
   return {
     data: {
       viewer: { login: "me" },
       repository: {
         pullRequest: {
           timelineItems: {
+            filteredCount: 3,
             nodes: [
               {
                 id: "RFMQE_queue",
@@ -2555,17 +2624,8 @@ function standing() {
             nodes: [
               {
                 commit: {
-                  oid: "h".repeat(40),
-                  checkSuites: {
-                    nodes: [
-                      suite("CI", "COMPLETED", "SUCCESS"),
-                      suite("Tests from a fork", "COMPLETED", "ACTION_REQUIRED"),
-                      suite("Deploy preview", "WAITING", null, 1),
-                      suite("Tests from a fork", "COMPLETED", "ACTION_REQUIRED"),
-                      suite(undefined, "COMPLETED", "ACTION_REQUIRED"),
-                      suite("Lint", "QUEUED", null),
-                    ],
-                  },
+                  oid: headSha,
+                  checkSuites: { nodes: suites, totalCount: suites.length },
                 },
               },
             ],
