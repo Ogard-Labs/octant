@@ -1,3 +1,4 @@
+import { projectPullRequestKey } from "../code/projectPullRequestKey";
 import type { OctantMode } from "@octant/contracts/modes";
 import type { WorkflowRunTarget } from "../automation/workflows/workflowRunsAccess";
 import { workflowClientOnDemand } from "../automation/workflows/workflowClientOnDemand";
@@ -847,7 +848,7 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
     };
     return (
       <ProjectReviewModule
-        key={`${String(row.projectId)}:${row.repositoryOwner}/${row.repositoryName}#${row.number}`}
+        key={projectPullRequestKey(row)}
         layout="page"
         load={(next) => codeClient.queryProjectPullRequestDetail(next)}
         onMerge={(method, headSha) =>

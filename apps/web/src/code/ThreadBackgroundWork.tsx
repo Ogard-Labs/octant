@@ -4,7 +4,7 @@ import type {
   CodeLiveTask,
   CodeThreadId,
   OctantMode,
-  ThreadBoardPullRequestIdentity,
+  CodeProjectPullRequestForgeTarget,
   ThreadWakeup,
   ThreadWakeupMode,
 } from "@octant/contracts";
@@ -25,7 +25,14 @@ import { ThreadReferencesContext } from "../threadReferences/ThreadReferences";
 import { OctantButton } from "../ui/base/OctantButton";
 import type { ThreadSessionClient } from "./codeSessionClient";
 import type { ThreadWaitClient, UnifiedThreadWaitsClient } from "./threadWaitClient";
-import { firstLineText, waitKey, waitLabel, waitRepository, wakeupLabel } from "./threadWaitCopy";
+import {
+  firstLineText,
+  isMergeWatch,
+  waitKey,
+  waitLabel,
+  waitRepository,
+  wakeupLabel,
+} from "./threadWaitCopy";
 import "./thread-background-work.css";
 
 const ThreadBackgroundWorkDetails = lazy(() =>
@@ -64,7 +71,7 @@ export function ThreadBackgroundWork<Id extends string>(props: {
       }
     | undefined;
   /** Optional open handlers for Details; defaults to the pane's contexts. */
-  readonly onOpenPullRequest?: ((identity: ThreadBoardPullRequestIdentity) => void) | undefined;
+  readonly onOpenPullRequest?: ((identity: CodeProjectPullRequestForgeTarget) => void) | undefined;
   readonly onOpenSubagent?: ((id: string) => void) | undefined;
   readonly onOpenThread?:
     | ((thread: {
@@ -477,13 +484,13 @@ export function ThreadBackgroundWork<Id extends string>(props: {
                 className="thread-background-work__action"
                 disabled={stopping !== undefined}
                 aria-label={
-                  onlyPendingWakeup.schedule.kind === "pull-request-merged"
+                  isMergeWatch(onlyPendingWakeup)
                     ? `Stop merge watch: ${onlyPendingWakeup.humanSchedule}`
                     : `Cancel the wake-up: ${onlyPendingWakeup.prompt}`
                 }
                 onClick={() => cancelWakeup(onlyPendingWakeup)}
               >
-                {onlyPendingWakeup.schedule.kind === "pull-request-merged" ? "Stop" : "Cancel"}
+                {isMergeWatch(onlyPendingWakeup) ? "Stop" : "Cancel"}
               </OctantButton>
             ) : onlyStoppableAgent !== undefined ? (
               <OctantButton
@@ -555,7 +562,10 @@ function backgroundSummary(
   const pausedPullRequests =
     waits.length > 0 && wakeups.length === 0 && agents === 0 && waits.every((wait) => wait.paused);
   const waitingParts: string[] = [];
-  if (waits.length > 0) waitingParts.push(count(waits.length, "pull request", "pull requests"));
+  const merges = waits.filter((wait) => wait.target.forge === "gitlab").length;
+  const pulls = waits.length - merges;
+  if (pulls > 0) waitingParts.push(count(pulls, "pull request", "pull requests"));
+  if (merges > 0) waitingParts.push(count(merges, "merge request", "merge requests"));
   if (wakeups.length > 0) waitingParts.push(count(wakeups.length, "wake-up", "wake-ups"));
   if (agents > 0) waitingParts.push(count(agents, "agent", "agents"));
 

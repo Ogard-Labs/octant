@@ -18,6 +18,7 @@ import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { type BabysitClient, targetFor } from "./BulkBabysitDialog";
+import { projectPullRequestKey, pullRequestRef } from "./projectPullRequestKey";
 import {
   isMergeMethod,
   mergeOutcomeCopy,
@@ -32,9 +33,11 @@ const MergeWhenReadyOffer = lazy(() =>
 
 const OFFER_LINE = /^([A-Za-z0-9-]+)\/([A-Za-z0-9._-]+)#(\d+) /;
 
-function pullRequestRef(row: CodeProjectPullRequestRow) {
-  return `${row.repositoryOwner}/${row.repositoryName}#${row.number}`;
-}
+const MERGE_METHODS = [
+  { id: "squash", label: "Squash and merge" },
+  { id: "merge", label: "Create a merge commit" },
+  { id: "rebase", label: "Rebase and merge" },
+] as const;
 
 function ReadyMerge({
   row,
@@ -47,14 +50,16 @@ function ReadyMerge({
   client: BabysitClient;
   onMerged?: (() => void) | undefined;
 }) {
-  const [open, setOpen] = useState(false);
+  const [methods, setMethods] = useState<ReadonlyArray<CodeProjectPullRequestMergeMethod>>();
   const [method, setMethod] = useState<CodeProjectPullRequestMergeMethod>("squash");
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
   const [message, setMessage] = useState("");
   const running = useRef(false);
   const cancel = useRef<HTMLButtonElement>(null);
-  if (!client.mergeProjectPullRequest) return null;
+  const gitlab = row.forge === "gitlab";
+  if (!client.mergeProjectPullRequest || (gitlab && !client.refreshProjectPullRequestDetail))
+    return null;
   // A draft cached before the watch's ready observation may already have been marked ready.
   if (
     row.state === "open" &&
@@ -65,8 +70,54 @@ function ReadyMerge({
     return <span>Returned to draft after the ready check.</span>;
   }
   const ref = pullRequestRef(row);
+  async function review() {
+    if (running.current) return;
+    if (!gitlab) {
+      setMethods(MERGE_METHODS.map((option) => option.id));
+      return;
+    }
+    if (!client.refreshProjectPullRequestDetail) return;
+    running.current = true;
+    setBusy(true);
+    setMessage("");
+    try {
+      // GitLab's allowed methods belong to one head. A refresh may invalidate
+      // the handoff, but cannot replace the commit the watch declared ready.
+      const view = await client.refreshProjectPullRequestDetail(targetFor(row));
+      const { detail } = view;
+      if (
+        projectPullRequestKey(view.query) !== projectPullRequestKey(row) ||
+        view.freshness.status !== "fresh" ||
+        detail.state !== "observed" ||
+        detail.freshness !== "fresh" ||
+        detail.ambiguous ||
+        detail.pullRequestState !== "open" ||
+        detail.headSha !== headSha ||
+        detail.mergeability !== "mergeable" ||
+        !detail.mergeOptions ||
+        detail.mergeOptions.viewerMayMerge === false ||
+        detail.mergeOptions.rebaseNeeded
+      ) {
+        setMessage(
+          `Octant could not confirm that ${ref} can still merge. Review the merge request again.`,
+        );
+        return;
+      }
+      const allowed = detail.mergeOptions.methods;
+      setMethod(allowed.includes("squash") ? "squash" : (allowed[0] ?? "merge"));
+      setMethods(allowed);
+    } catch (error) {
+      setMessage(
+        pullRequestControlsLoadMessage(error) ??
+          "Octant could not refresh the merge request from GitLab.",
+      );
+    } finally {
+      running.current = false;
+      setBusy(false);
+    }
+  }
   async function confirm() {
-    if (running.current || !client.mergeProjectPullRequest) return;
+    if (running.current || !client.mergeProjectPullRequest || !methods?.includes(method)) return;
     running.current = true;
     setBusy(true);
     try {
@@ -76,18 +127,22 @@ function ReadyMerge({
         method,
         confirmed: true,
       });
-      setDone(outcome.status === "merged");
-      setMessage(outcome.status === "merged" ? `Merged ${ref}.` : mergeOutcomeCopy(outcome));
+      setDone(outcome.status === "merged" || outcome.status === "queued");
+      setMessage(
+        outcome.status === "merged"
+          ? `Merged ${ref}.`
+          : mergeOutcomeCopy(outcome, gitlab ? row : undefined),
+      );
       if (outcome.status === "merged") onMerged?.();
     } catch (error) {
       setMessage(
         pullRequestControlsLoadMessage(error) ??
-          "Octant could not confirm the merge. Check the pull request before retrying.",
+          `Octant could not confirm the merge. Check the ${gitlab ? "merge request" : "pull request"} before retrying.`,
       );
     } finally {
       setBusy(false);
       running.current = false;
-      setOpen(false);
+      setMethods(undefined);
     }
   }
   return (
@@ -98,19 +153,19 @@ function ReadyMerge({
         variant="outline"
         aria-label={`Merge ${ref}`}
         disabled={done || busy}
-        onClick={() => setOpen(true)}
+        onClick={() => void review()}
       >
         Merge…
       </OctantButton>
       {message && <p role="status">{message}</p>}
-      {open && (
+      {methods && (
         <OctantDialog
           open
           initialFocus={cancel}
           label={`Merge ${ref}`}
           className="octant-confirmation"
           onClose={() => {
-            if (!running.current) setOpen(false);
+            if (!running.current) setMethods(undefined);
           }}
         >
           <h2 className="octant-confirmation__title">Merge {ref}?</h2>
@@ -125,11 +180,7 @@ function ReadyMerge({
             onValueChange={(value) => {
               if (isMergeMethod(value)) setMethod(value);
             }}
-            options={[
-              { id: "squash", label: "Squash and merge" },
-              { id: "merge", label: "Create a merge commit" },
-              { id: "rebase", label: "Rebase and merge" },
-            ]}
+            options={MERGE_METHODS.filter(({ id }) => methods.includes(id))}
           />
           <div className="octant-dialog__actions">
             <OctantButton
@@ -137,7 +188,7 @@ function ReadyMerge({
               type="button"
               disabled={busy}
               variant="outline"
-              onClick={() => setOpen(false)}
+              onClick={() => setMethods(undefined)}
             >
               Cancel
             </OctantButton>
@@ -203,7 +254,7 @@ export function RowWatchHandoff({
     setError("");
     try {
       const outcome = await client.setProjectPullRequestAutoFix(command);
-      if (outcome.status !== "applied") setError(switchRefusalCopy("auto-fix", outcome));
+      if (outcome.status !== "applied") setError(switchRefusalCopy("auto-fix", outcome, row.forge));
       onUpdated();
     } catch (error) {
       setError(pullRequestControlsLoadMessage(error) ?? "Octant could not resume this watch.");
@@ -323,12 +374,16 @@ export function ThreadWatchHandoff({
     let live = true;
     let reading = false;
     // The overview and thread share the host's cached PR rows. A visible handoff follows updates
-    // without restarting its stopped watch or polling GitHub.
+    // without restarting its stopped watch or polling the forge.
     const readRows = async () => {
       if (reading) return;
       reading = true;
       try {
-        const view = await client.queryProjectPullRequests({ version: 1, threadId });
+        const view = await client.queryProjectPullRequests({
+          version: 1,
+          threadId,
+          ...(/!\d+ /.test(reason) ? { forges: ["gitlab"] } : {}),
+        });
         if (live) {
           setLoadMessage(undefined);
           setRows(
@@ -365,9 +420,14 @@ export function ThreadWatchHandoff({
         : [];
     }),
   );
+  const heading = /!\d+ /.test(reason)
+    ? /#\d+ /.test(reason)
+      ? "Pull and merge request updates"
+      : "Merge request updates"
+    : "Pull request updates";
   return (
-    <section aria-label="Pull request updates">
-      <strong>Pull request updates</strong>
+    <section aria-label={heading}>
+      <strong>{heading}</strong>
       {loadMessage && <OctantAlert tone="warning">{loadMessage}</OctantAlert>}
       <ul>
         {reason

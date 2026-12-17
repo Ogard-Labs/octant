@@ -1,14 +1,14 @@
 import type { CodeClient } from "@octant/client-runtime";
 import type {
   CodeProjectPullRequestRow,
-  CodeProjectPullRequestSwitchTarget,
+  CodeProjectPullRequestForgeTarget,
   CodeThreadId,
 } from "@octant/contracts";
 import { useId, useRef, useState } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import { OctantSelectField } from "../ui/base/OctantSelect";
-import { projectPullRequestKey } from "./projectPullRequestKey";
+import { projectPullRequestKey, pullRequestRef } from "./projectPullRequestKey";
 import { pullRequestControlsLoadMessage, switchRefusalCopy } from "./ProjectPullRequestSupport";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
 import {
@@ -21,15 +21,28 @@ import { OctantInput } from "../ui/base/OctantInput";
 export type BabysitClient = Pick<
   CodeClient,
   "queryProjectPullRequestSwitches" | "setProjectPullRequestAutoFix" | "mergeProjectPullRequest"
->;
+> &
+  Partial<Pick<CodeClient, "refreshProjectPullRequestDetail">>;
 
 export function targetFor({
   projectId,
   repositoryOwner,
   repositoryName,
   number,
-}: CodeProjectPullRequestRow): CodeProjectPullRequestSwitchTarget {
-  return { projectId, repositoryOwner, repositoryName, number };
+  forge,
+}: CodeProjectPullRequestRow): CodeProjectPullRequestForgeTarget {
+  return {
+    projectId,
+    repositoryOwner,
+    repositoryName,
+    number,
+    ...(forge === undefined ? {} : { forge }),
+  };
+}
+
+export function requestNoun(rows: ReadonlyArray<CodeProjectPullRequestRow>): string {
+  if (!rows.some((row) => row.forge === "gitlab")) return "pull request";
+  return rows.every((row) => row.forge === "gitlab") ? "merge request" : "pull or merge request";
 }
 
 export function invalidBabysitLabel(label: string) {
@@ -90,6 +103,7 @@ export function BulkBabysitDialog(props: {
   readonly onClose: () => void;
 }) {
   const titleId = useId();
+  const title = `Babysit multiple ${requestNoun(props.rows)}s`;
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [owners, setOwners] = useState<Readonly<Record<string, string>>>({});
   const [results, setResults] = useState<Readonly<Record<string, StartResult>>>({});
@@ -139,7 +153,7 @@ export function BulkBabysitDialog(props: {
             result = { done: true, text: outcome.alreadyActive ? "Already active" : "Started" };
           else if (outcome.status === "refused" && outcome.reason === "already-active")
             result = { done: true, text: "Already active with another owner or rules" };
-          else result = { done: false, text: switchRefusalCopy("auto-fix", outcome) };
+          else result = { done: false, text: switchRefusalCopy("auto-fix", outcome, row.forge) };
         } catch (error) {
           result = {
             done: false,
@@ -158,7 +172,7 @@ export function BulkBabysitDialog(props: {
   return (
     <OctantDialog
       open
-      label="Babysit multiple pull requests"
+      label={title}
       labelledBy={titleId}
       className="octant-confirmation"
       onClose={() => {
@@ -166,12 +180,12 @@ export function BulkBabysitDialog(props: {
       }}
     >
       <h2 className="octant-confirmation__title" id={titleId}>
-        Babysit multiple pull requests
+        {title}
       </h2>
       <div className="pr-page__watch-choices">
         {props.rows.map((row) => {
           const key = projectPullRequestKey(row);
-          const display = `${row.repositoryOwner}/${row.repositoryName}#${row.number}`;
+          const display = pullRequestRef(row);
           const locked = busy || results[key]?.done === true;
           return (
             <div key={key}>

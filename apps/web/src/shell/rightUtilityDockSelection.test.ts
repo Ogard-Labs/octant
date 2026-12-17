@@ -501,6 +501,26 @@ describe("the side panel's tabs", () => {
     );
   }
 
+  it("keeps a GitLab tab active in a split saved before tabs distinguished forges", () => {
+    const projectId = "00000000-0000-4000-8000-000000000001";
+    const legacy = `pull-request:${projectId}:acme/app#12`;
+    const current = `pull-request:${projectId}:acme/app!12`;
+    const pullRequest = {
+      projectId,
+      forge: "gitlab",
+      repositoryOwner: "acme",
+      repositoryName: "app",
+      number: 12,
+    };
+    const read = readStored({
+      tabs: [{ id: legacy, surface: "pull-request", pullRequest }, "files"],
+      active: legacy,
+      split: { start: legacy, end: "files", share: 0.5 },
+    });
+    expect(read.active).toBe(current);
+    expect(read.split).toEqual({ start: current, end: "files", share: 0.5 });
+  });
+
   it("opens a stored layout of columns as tabs, none lost", () => {
     const pageId = "00000000-0000-4000-8000-000000000001";
     const shellId = "00000000-0000-4000-8000-000000000002";
@@ -865,6 +885,14 @@ describe("pull request side-panel tabs", () => {
     number: 3101,
   };
   const pr2 = { ...pr1, number: 3102 };
+
+  it("opens a merge request separately from a pull request with the same path and number", () => {
+    const gitlab = { ...pr1, forge: "gitlab" as const };
+    const first = openPullRequestUtilityTabState({ tabs: [] }, pr1);
+    const both = openPullRequestUtilityTabState(first, gitlab);
+    expect(both.tabs.map((tab) => tab.pullRequest)).toEqual([pr1, gitlab]);
+    expect(both.active).toBe(pullRequestUtilityTabId(gitlab));
+  });
 
   it("opens each pull request in its own tab without replacing Review, focuses it again, and persists safely", () => {
     let state: ThreadUtilityDockState = openUtilityTabState({ tabs: [] }, "review");

@@ -1,6 +1,7 @@
 import { configure, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { decodeCodeProjectPullRequestView } from "@octant/contracts";
+import { createCodeClient } from "@octant/client-runtime/code-client";
 import { decodeProjectId } from "@octant/contracts/projects";
 import { describe, expect, it, vi } from "vitest";
 import { ThreadUtilityDockContent } from "./ThreadUtilityDockContent";
@@ -314,6 +315,65 @@ describe("thread utility dock content", () => {
     expect(onSelectProjectPullRequest).toHaveBeenCalledWith(
       expect.objectContaining({ number: 12, title: "List active pull requests" }),
     );
+  });
+
+  it("includes GitLab in the local dock's Project list and offers Babysit there", async () => {
+    const projectId = decodeProjectId("10000000-0000-4000-8000-000000000001");
+    const serverUrl = "http://127.0.0.1";
+    const codeClient = createCodeClient({
+      baseUrl: serverUrl,
+      windowCapability: "test",
+      fetch: vi.fn(),
+    });
+    const project = {
+      projectId,
+      projectName: "App",
+      forge: "gitlab",
+      repositoryOwner: "acme/platform",
+      repositoryName: "app",
+    };
+    const generatedAt = "2026-09-08T00:00:00.000Z";
+    const query = vi.spyOn(codeClient, "queryProjectPullRequests").mockResolvedValue(
+      decodeCodeProjectPullRequestView({
+        version: 1,
+        query: { version: 1, forges: ["gitlab"] },
+        projects: [{ kind: "connected", ...project, host: "gitlab.com" }],
+        rows: [
+          {
+            ...project,
+            number: 12,
+            title: "Fix pipeline",
+            draft: false,
+            state: "open",
+            mergeability: "mergeable",
+            author: "dev",
+            baseBranch: "main",
+            headBranch: "fix/pipeline",
+            updatedAt: generatedAt,
+            checks: "failing",
+            review: "approved",
+            linkedThreads: [{ threadId, title: "Repair pipeline" }],
+          },
+        ],
+        repositoriesTruncated: false,
+        pullRequestsTruncated: false,
+        freshness: { status: "fresh", lastSuccessfulRefreshAt: generatedAt },
+        generatedAt,
+      }),
+    );
+    render(
+      <ThreadUtilityDockContent
+        {...props()}
+        codeClient={codeClient}
+        serverUrl={serverUrl}
+        windowCapability="test"
+        subject={{ mode: "code", threadId, projectId, hostId: "local" }}
+        surface="pull-requests"
+      />,
+    );
+    await screen.findByText("Fix pipeline");
+    expect(query).toHaveBeenCalledWith({ version: 1, forges: ["gitlab"] });
+    expect(screen.getByRole("button", { name: "Babysit acme/platform/app!12" })).toBeVisible();
   });
 
   it("explains that Pull requests needs a Project on the active thread", async () => {

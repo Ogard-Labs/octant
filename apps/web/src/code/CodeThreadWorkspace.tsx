@@ -771,7 +771,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
           {
             id: "babysit-pr",
             title: "/babysit",
-            detail: "Fix a linked pull request until it meets your conditions",
+            detail: "Fix a linked pull or merge request until it meets your conditions",
             keywords: ["pr-babysit", "checks", "review", "merge"],
             group: "Actions",
             action: { kind: "run", run: () => setBabysitThread(props.threadId) },

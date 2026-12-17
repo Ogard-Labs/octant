@@ -3,8 +3,8 @@ import {
   decodeBrowserContextId,
   decodeThreadBoardPullRequestIdentity,
   decodeWorkspaceTabId,
-  type ThreadBoardPullRequestIdentity,
 } from "@octant/contracts";
+import { pullRequestRef } from "../code/projectPullRequestKey";
 import type { PullRequestIdentity } from "../code/PullRequestActionsMenu";
 import {
   RIGHT_UTILITY_DOCK_SURFACES,
@@ -85,8 +85,8 @@ export function openThreadUtilityTab(
   return replace(states, key, openUtilityTabState(current, surface));
 }
 
-export function pullRequestUtilityTabId(identity: ThreadBoardPullRequestIdentity): string {
-  return `pull-request:${String(identity.projectId)}:${identity.repositoryOwner.toLowerCase()}/${identity.repositoryName.toLowerCase()}#${String(identity.number)}`;
+export function pullRequestUtilityTabId(identity: PullRequestIdentity): string {
+  return `pull-request:${String(identity.projectId)}:${pullRequestRef(identity).toLowerCase()}`;
 }
 
 export function openPullRequestUtilityTabState(
@@ -857,16 +857,25 @@ function decodeDockStates(value: unknown, sidePanel: boolean): ThreadUtilityDock
 function decodeDockState(value: unknown, sidePanel: boolean): ThreadUtilityDockState | undefined {
   if (!isRecord(value) || !Array.isArray(value.tabs)) return undefined;
   const tabs: ThreadUtilityDockTab[] = [];
+  let active =
+    typeof value.active === "string" ? canonicalizePersistedTabId(value.active) : undefined;
+  let split = sidePanel ? decodeSplit(value.split) : undefined;
   for (const item of value.tabs) {
     const tab = decodeDockTab(item);
-    if (tab !== undefined && !tabs.some((candidate) => candidate.id === tab.id)) tabs.push(tab);
+    if (tab === undefined || tabs.some((candidate) => candidate.id === tab.id)) continue;
+    tabs.push(tab);
+    // Older GitLab tabs used # as well. Move the layout's references only
+    // when the saved tab itself names that old id and identifies GitLab.
+    if (tab.pullRequest?.forge === "gitlab" && isRecord(item)) {
+      const legacy = pullRequestUtilityTabId({ ...tab.pullRequest, forge: undefined });
+      if (item.id !== legacy) continue;
+      if (active === legacy) active = tab.id;
+      if (split?.start === legacy) split = { ...split, start: tab.id };
+      if (split?.end === legacy) split = { ...split, end: tab.id };
+    }
   }
   if (tabs.length === 0) return undefined;
-  const active =
-    typeof value.active === "string" ? canonicalizePersistedTabId(value.active) : undefined;
-  const split = sidePanel
-    ? (decodeSplit(value.split) ?? splitFromColumns(value.layout, tabs, active))
-    : undefined;
+  if (sidePanel) split ??= splitFromColumns(value.layout, tabs, active);
   const browserPage =
     sidePanel && typeof value.browserPage === "string" ? value.browserPage : undefined;
   return settle({
