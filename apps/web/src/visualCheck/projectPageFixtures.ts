@@ -33,7 +33,7 @@ const THREADS = [
     title: "Fix composer focus after send",
     branch: "feature/issue-204",
     status: "waiting",
-    statusReason: "awaiting-approval",
+    statusReason: "awaiting-input",
     activityAt: "2026-08-18T08:58:00.000Z",
     insertions: 154,
     deletions: 18,
@@ -157,6 +157,9 @@ export const PROJECT_PAGE_CONTROLLER = {
     threadId: thread.id,
     title: thread.title,
     ...(thread.unread ? { unread: true } : {}),
+    ...(thread.statusReason === "awaiting-input"
+      ? { awaitingInput: true, awaitingKind: "user-input" }
+      : {}),
   })),
 } as unknown as CodeController;
 

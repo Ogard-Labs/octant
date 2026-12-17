@@ -1070,7 +1070,7 @@ function AvailableEditor(
   const crumbs = (
     <nav aria-label="File location" className="code-editor-pane__crumbs">
       {repeatFileNameSuppressed ? null : (
-        <span className="code-editor-pane__path">
+        <span className="code-editor-pane__path" title={props.file.path}>
           {props.file.path.split("/").map((part, index) => (
             <span key={index}>
               {index > 0 ? <span aria-hidden="true"> / </span> : null}
@@ -1631,7 +1631,7 @@ function ImageFilePane(props: {
   return (
     <section aria-label={`Image preview for ${props.file.path}`} className="code-editor-pane">
       <nav aria-label="File location" className="code-editor-pane__crumbs">
-        <span className="code-editor-pane__path">
+        <span className="code-editor-pane__path" title={props.file.path}>
           {props.file.path.split("/").map((part, index) => (
             <span key={index}>
               {index > 0 ? <span aria-hidden="true"> / </span> : null}

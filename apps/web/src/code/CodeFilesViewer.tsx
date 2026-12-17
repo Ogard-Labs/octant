@@ -306,6 +306,18 @@ export function CodeFilesViewer(props: CodeFilesViewerProps) {
           },
         ],
   );
+  const names = new Set<string>();
+  const duplicates = new Set<string>();
+  for (const path of [
+    ...files.map((file) => file.path),
+    ...hostFiles.map((tab) => tab.answer.path),
+  ]) {
+    const name = pathBasename(path);
+    if (names.has(name)) duplicates.add(name);
+    names.add(name);
+  }
+  const tabLabel = (path: string) =>
+    duplicates.has(pathBasename(path)) ? path : pathBasename(path);
   const tabs =
     files.length === 0 && hostFiles.length === 0 ? null : (
       <PanelTabStrip
@@ -318,7 +330,7 @@ export function CodeFilesViewer(props: CodeFilesViewerProps) {
             dirty={dirtyMarks.has(String(file.path))}
             id={String(file.path)}
             key={file.path}
-            label={pathBasename(file.path)}
+            label={tabLabel(file.path)}
             onClose={() => close(file.path)}
             onKeep={() => keep(file.path)}
             onSelect={() => {
@@ -338,7 +350,7 @@ export function CodeFilesViewer(props: CodeFilesViewerProps) {
             <PanelTab
               id={id}
               key={id}
-              label={pathBasename(tab.answer.path)}
+              label={tabLabel(tab.answer.path)}
               onClose={() => closeHost(tab.answer.path)}
               onSelect={() => {
                 setActiveHost(tab.answer.path);
@@ -412,6 +424,7 @@ export function CodeFilesViewer(props: CodeFilesViewerProps) {
                   : { onOpenInMainArea: () => props.onOpenInMainArea?.(active) })}
                 {...(activeDefaultView === undefined ? {} : { defaultView: activeDefaultView })}
                 path={active}
+                duplicateName={duplicates.has(pathBasename(active))}
                 {...(props.readOnly === true ? { readOnly: true } : {})}
                 refreshRef={refreshActive}
                 {...(revealAt !== undefined && revealAt.path === active
@@ -439,6 +452,7 @@ export function CodeFilesViewer(props: CodeFilesViewerProps) {
 }
 
 function ActiveFile(props: {
+  readonly duplicateName: boolean;
   readonly controller: CodeFilesViewerProps["controller"];
   readonly filesCloseScope?: string;
   readonly hostBridge: OctantHostBridge | undefined;
@@ -536,7 +550,7 @@ function ActiveFile(props: {
         {...(props.defaultView === undefined ? {} : { defaultView: props.defaultView })}
         {...(props.readOnly === true ? { readOnly: true } : {})}
         {...(props.revealAt === undefined ? {} : { revealAt: props.revealAt })}
-        tabShowsFileName
+        tabShowsFileName={!props.duplicateName}
         {...(response === undefined ? {} : { agentResponse: response.text })}
         {...(editorFile.openError === undefined ? {} : { openError: editorFile.openError })}
         {...(openExternal === undefined || view.checkout.kind === "remote-root"

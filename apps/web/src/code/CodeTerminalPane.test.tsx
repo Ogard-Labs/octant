@@ -301,6 +301,8 @@ describe("CodeTerminalPane", () => {
     );
     await waitFor(() => expect(runtime.options?.onLink).toBeDefined());
 
+    expect(screen.getByText("/Users/me/notes")).toBeVisible();
+    expect(screen.queryByText("packages/app")).toBeNull();
     act(() => runtime.options?.onLink?.({ kind: "path", file: { path: "todo.md" } }, false));
     expect(openCitedFile).toHaveBeenCalledExactlyOnceWith({ path: "/Users/me/notes/todo.md" });
   });

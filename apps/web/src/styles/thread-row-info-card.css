@@ -63,13 +63,12 @@
 
 .thread-row-info-card__title {
   min-width: 0;
-  overflow: hidden;
+  overflow-wrap: anywhere;
   color: var(--oct-fg-strong);
   font-size: var(--oct-text-detail);
   font-weight: var(--oct-weight-strong);
   line-height: 1.35;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
 }
 
 /* One fact per line. Dot-joined into a single paragraph, the same facts wrapped

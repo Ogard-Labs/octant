@@ -86,7 +86,7 @@ export function CodeFileExplorer(props: CodeFileExplorerProps) {
       ),
     [props.entries],
   );
-  const [expanded, setExpanded] = useState<ReadonlySet<string>>(
+  const [expandedTree, setExpanded] = useState<ReadonlySet<string>>(
     () => new Set(selectedAncestors(props.selectedPath, directoryPaths)),
   );
   const [focusedPath, setFocusedPath] = useState<string | undefined>(() =>
@@ -98,20 +98,37 @@ export function CodeFileExplorer(props: CodeFileExplorerProps) {
     setExpanded((current) => new Set([...current, ...ancestors]));
   }, [directoryPaths, props.selectedPath]);
   const normalized = query.trim();
-  const matches = useMemo(() => {
+  // A search opens its matching paths without changing the tree the person
+  // returns to. Closing one of these folders lasts only for this query.
+  const [collapsedMatches, setCollapsedMatches] = useState<ReadonlySet<string>>(new Set());
+  const expanded = useMemo(
+    () =>
+      normalized === ""
+        ? expandedTree
+        : new Set([...directoryPaths].filter((path) => !collapsedMatches.has(path))),
+    [collapsedMatches, directoryPaths, expandedTree, normalized],
+  );
+  const filtered = useMemo(() => {
+    if (normalized === "") return props.entries;
     const needle = normalized.toLocaleLowerCase();
-    return props.entries.filter((entry) =>
-      needle.length === 0
-        ? ancestorsExpanded(entry.path, directoryPaths, expanded)
-        : entry.path.toLocaleLowerCase().includes(needle),
-    );
-  }, [directoryPaths, expanded, normalized, props.entries]);
+    const paths = new Set<string>();
+    for (const entry of props.entries) {
+      if (!entry.path.toLocaleLowerCase().includes(needle)) continue;
+      paths.add(entry.path);
+      for (const ancestor of selectedAncestors(entry.path, directoryPaths)) paths.add(ancestor);
+    }
+    return props.entries.filter((entry) => paths.has(entry.path));
+  }, [directoryPaths, normalized, props.entries]);
+  const matches = useMemo(
+    () => filtered.filter((entry) => ancestorsExpanded(entry.path, directoryPaths, expanded)),
+    [directoryPaths, expanded, filtered],
+  );
   const visible = useMemo(() => matches.slice(0, MAX_CODE_FILE_EXPLORER_ENTRIES), [matches]);
   const incomplete = matches.length > MAX_CODE_FILE_EXPLORER_ENTRIES;
   /**
    * A basename that appears more than once among the rows on screen: two
-   * files sharing one name are otherwise the same row at 320px, and a
-   * filtered list has no folder above either of them to tell them apart.
+   * files sharing one name are otherwise the same row at 320px, especially
+   * when a folder has scrolled out of view.
    * Counted from the visible rows so a hidden duplicate does not name a
    * folder the tree already shows.
    */
@@ -213,7 +230,8 @@ export function CodeFileExplorer(props: CodeFileExplorerProps) {
   }, [virtualItems]);
 
   const toggle = (path: string): void => {
-    setExpanded((current) => toggleExpandedDirectory(current, path));
+    const update = normalized === "" ? setExpanded : setCollapsedMatches;
+    update((current) => toggleExpandedDirectory(current, path));
   };
 
   const focusEntryAt = (targetIndex: number): void => {
@@ -374,15 +392,14 @@ export function CodeFileExplorer(props: CodeFileExplorerProps) {
     const availability = availabilityLabel(entry.availability);
     const name = pathBasename(entry.path);
     const parent = pathParent(entry.path);
-    // A filtered list is flat, and two files can share one name, so
-    // the folder is named when the row cannot show it itself. A row
+    // A partial listing can omit the folder above a match. A row
     // that already explains why it cannot open keeps that explanation
     // instead; the whole path stays in the row's accessible name and
     // tooltip either way.
     const parentHint =
       availability === undefined &&
       parent !== "" &&
-      (normalized !== "" || duplicateBasenames.has(name))
+      ((normalized !== "" && !directoryPaths.has(parent)) || duplicateBasenames.has(name))
         ? pathBasename(parent)
         : undefined;
     const change = props.changes?.get(label);
@@ -432,7 +449,10 @@ export function CodeFileExplorer(props: CodeFileExplorerProps) {
           <Search aria-hidden="true" size={16} />
           <OctantInput
             aria-label="Filter files"
-            onChange={(event) => setQuery(event.currentTarget.value)}
+            onChange={(event) => {
+              setCollapsedMatches(new Set());
+              setQuery(event.currentTarget.value);
+            }}
             placeholder="Filter files"
             ref={search}
             type="search"

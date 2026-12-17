@@ -21,6 +21,22 @@
   gap: var(--oct-space-2);
 }
 
+.pane-bar.dock-artifacts__selection {
+  justify-content: flex-start;
+  min-height: 36px;
+  height: auto;
+  flex-wrap: wrap;
+  padding-block: var(--oct-space-1);
+}
+
+.dock-artifacts__selection > .pane-bar__title {
+  max-width: min(100%, max(10ch, 100% - 14em));
+}
+
+.dock-artifacts__selection > button:last-child:not([aria-haspopup]) {
+  margin-inline-start: auto;
+}
+
 .dock-artifacts__bar {
   gap: var(--oct-space-1);
 }
@@ -82,7 +98,7 @@
 
 .artifact-table__head,
 .artifact-table-row {
-  --surface-table-columns: minmax(0, 1fr) 11rem 5.5rem 6rem 11rem;
+  --surface-table-columns: minmax(0, 32rem) minmax(11rem, 1fr) 7rem 9rem 11rem;
 }
 
 /* The open button is the name column alone: the name over where it lives. */
@@ -96,13 +112,15 @@
 
 .artifact-table-row__share,
 .artifact-table-row__edited {
-  color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
+  color: var(--oct-fg-2);
+  font-size: var(--oct-type-meta);
+  line-height: var(--oct-line-meta);
 }
 
 /* A time stays on one line: "18 hours ago" broke in two in a 5rem column and
    made its row taller than its neighbours (seen 2026-11-25). */
 .artifact-table-row__edited {
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
@@ -141,10 +159,10 @@
 /* In a narrow pane the edited time gives way first: it stays in the open
    button's description, while the tags, the share mark and the controls are
    what a row must keep. */
-@container (max-width: 800px) {
+@container (max-width: 800px) or (max-width: 52rem) {
   .artifact-table__head,
   .artifact-table-row {
-    --surface-table-columns: minmax(0, 1fr) 8rem 5.5rem 11rem;
+    --surface-table-columns: minmax(0, 1fr) clamp(8rem, 20cqi, 10rem) 5.5rem 11rem;
   }
 
   .artifact-table__head > :nth-child(4),
@@ -157,7 +175,7 @@
    edited time give way (the open button's description still says the last
    two), leaving the name and the sync mark with whatever controls the row
    carries. */
-@container (max-width: 480px) {
+@container (max-width: 480px) or (max-width: 35rem) {
   .artifact-table__head,
   .artifact-table-row {
     --surface-table-columns: minmax(0, 1fr) auto;

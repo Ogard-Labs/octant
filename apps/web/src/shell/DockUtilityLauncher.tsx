@@ -75,6 +75,7 @@ export function DockPullRequestLabel({
   );
 }
 
+export const INITIAL_RELATED_REQUESTS = 5;
 const RELATED = "Related pull requests";
 const SEARCH = "Find a tool or pull request";
 
@@ -82,9 +83,15 @@ export function DockUtilityLauncher(props: DockUtilityLauncherProps) {
   const [open, setOpen] = useState(false);
   const [group, setGroup] = useState("");
   const [query, setQuery] = useState("");
+  const [recent, setRecent] = useState<ReadonlyArray<RightUtilityDockSurfaceId>>([]);
+  const [showAll, setShowAll] = useState(false);
   const search = useRef<HTMLInputElement>(null);
   const popup = useRef<HTMLDivElement>(null);
   const returnTo = useRef("");
+  const firstExtra = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (showAll) firstExtra.current?.focus();
+  }, [showAll]);
   const references = props.references ?? [];
   const groups = groupDockTools(props.surfaces);
   const folders = groups.filter(({ label }) => label === "More tools" || label === "Devices");
@@ -93,13 +100,18 @@ export function DockUtilityLauncher(props: DockUtilityLauncherProps) {
     if (term) return surfaces.filter((tool) => tool.label.toLowerCase().includes(term));
     return (group ? group === label : label === "Core tools" || label === "Bots") ? surfaces : [];
   });
+  const recentTools =
+    !term && !group ? recent.flatMap((id) => props.surfaces.filter((tool) => tool.id === id)) : [];
   const requests = term
     ? references.filter((ref) =>
         `#${ref.number} ${ref.title} ${ref.detail ?? ""}`.toLowerCase().includes(term),
       )
     : group === RELATED
-      ? references
+      ? showAll
+        ? references
+        : references.slice(0, INITIAL_RELATED_REQUESTS)
       : [];
+  const remaining = references.length - requests.length;
 
   // A group replaces the current items in place. Keep the keyboard on Back,
   // then return it to the very item that opened the group.
@@ -115,8 +127,31 @@ export function DockUtilityLauncher(props: DockUtilityLauncherProps) {
 
   function choose(tool: DockUtilityLauncherSurface) {
     if (tool.disabledReason !== undefined) return;
+    if (folders.some((folder) => folder.surfaces.includes(tool))) {
+      setRecent((previous) => [tool.id, ...previous.filter((id) => id !== tool.id)].slice(0, 2));
+    }
     setOpen(false);
     props.onOpen(tool.id);
+  }
+
+  function toolItem(tool: DockUtilityLauncherSurface) {
+    const key = ADD_KEYS[tool.id];
+    return (
+      <OctantMenuItem
+        aria-description={tool.disabledReason ?? (tool.open || tool.pressed ? "Open" : undefined)}
+        aria-keyshortcuts={key}
+        className="data-disabled:pointer-events-auto"
+        disabled={tool.disabledReason !== undefined}
+        title={tool.disabledReason}
+        key={tool.id}
+        label={tool.label}
+        onClick={() => choose(tool)}
+      >
+        <DockToolIcon surface={tool.id} />
+        <span className="side-panel-add__label">{tool.label}</span>
+        {key === undefined ? null : <OctantKbd decorative>{key}</OctantKbd>}
+      </OctantMenuItem>
+    );
   }
 
   function folder(label: string) {
@@ -125,10 +160,12 @@ export function DockUtilityLauncher(props: DockUtilityLauncherProps) {
       <OctantMenuItem
         key={label}
         data-folder={label}
+        aria-label={label === RELATED ? `${label} ${references.length}` : undefined}
         closeOnClick={false}
         label={label}
         onClick={() => {
           returnTo.current = label;
+          setShowAll(false);
           setGroup(label);
         }}
       >
@@ -164,6 +201,7 @@ export function DockUtilityLauncher(props: DockUtilityLauncherProps) {
         <span className="dock-utility-launcher">
           <OctantMenuTrigger
             aria-label="Add tool"
+            title="Add tool"
             className="shell-icon-button dock-tile__control window-no-drag"
           >
             <Plus aria-hidden="true" size={16} />
@@ -240,27 +278,13 @@ export function DockUtilityLauncher(props: DockUtilityLauncherProps) {
                 <OctantMenuSeparator />
               </>
             ) : null}
-            {tools.map((tool) => {
-              const key = ADD_KEYS[tool.id];
-              return (
-                <OctantMenuItem
-                  aria-description={
-                    tool.disabledReason ?? (tool.open || tool.pressed ? "Open" : undefined)
-                  }
-                  aria-keyshortcuts={key}
-                  className="data-disabled:pointer-events-auto"
-                  disabled={tool.disabledReason !== undefined}
-                  title={tool.disabledReason}
-                  key={tool.id}
-                  label={tool.label}
-                  onClick={() => choose(tool)}
-                >
-                  <DockToolIcon surface={tool.id} />
-                  <span className="side-panel-add__label">{tool.label}</span>
-                  {key === undefined ? null : <OctantKbd decorative>{key}</OctantKbd>}
-                </OctantMenuItem>
-              );
-            })}
+            {tools.map(toolItem)}
+            {recentTools.length > 0 ? (
+              <OctantMenuGroup>
+                <OctantMenuGroupLabel>Recent</OctantMenuGroupLabel>
+                {recentTools.map(toolItem)}
+              </OctantMenuGroup>
+            ) : null}
             {!term && !group ? (
               <>
                 {tools.length > 0 && (folders.length > 0 || references.length > 0) ? (
@@ -277,15 +301,21 @@ export function DockUtilityLauncher(props: DockUtilityLauncherProps) {
                     <span className="truncate">{requests[0].detail}</span>
                   </OctantMenuGroupLabel>
                 ) : null}
-                {requests.map((ref) => (
+                {requests.map((ref, index) => (
                   <OctantMenuItem
                     key={ref.id}
+                    ref={!term && index === INITIAL_RELATED_REQUESTS ? firstExtra : undefined}
                     onClick={ref.onOpen}
                     title={`#${ref.number} ${ref.title}`}
                   >
                     <DockPullRequestLabel reference={ref} />
                   </OctantMenuItem>
                 ))}
+                {!term && remaining > 0 ? (
+                  <OctantMenuItem closeOnClick={false} onClick={() => setShowAll(true)}>
+                    Show {remaining} more
+                  </OctantMenuItem>
+                ) : null}
               </OctantMenuGroup>
             ) : null}
             {term && tools.length === 0 && requests.length === 0 ? (

@@ -29,7 +29,7 @@ export function useDockReferences(input: {
     ) {
       return NO_DOCK_REFERENCES;
     }
-    return pullRequests.rows.slice(0, 5).map((row) => ({
+    return pullRequests.rows.map((row) => ({
       id: String(row.url),
       number: row.number,
       title: row.title,

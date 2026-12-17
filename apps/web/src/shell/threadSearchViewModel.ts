@@ -298,6 +298,7 @@ export interface SidebarSearchRow {
   readonly mode: SidebarActivityMode;
   readonly threadId: string;
   readonly title: string;
+  readonly titleMatches: ReadonlyArray<ThreadSearchMatchRange>;
   readonly projectId?: string;
   readonly folderLabel: string;
   readonly archived: boolean;
@@ -399,6 +400,15 @@ export function buildSidebarSearchResults(
       // The listed title already counted this thread's name.
       if (!row.titleMatched) matchCount += 1;
       row.titleMatched = true;
+      // The host matches separate terms and clips long titles around the hit.
+      // Keep its offsets on the title, even if a later message supplies opens.
+      const offset = hit.title.indexOf(hit.snippet);
+      if (offset >= 0 && hit.matchRanges?.length) {
+        row.titleMatches = hit.matchRanges.map(({ start, end }) => ({
+          start: offset + start,
+          end: offset + end,
+        }));
+      }
       continue;
     }
     matchCount += 1;
@@ -421,6 +431,13 @@ export function buildSidebarSearchResults(
     });
   }
 
+  // Keep the marks with this answer while a later query is still loading.
+  // Match the local title search's case and whitespace folding in the original text.
+  const words = input.query
+    .trim()
+    .replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+    .replace(/\s+/g, "\\s+");
+  const titlePattern = words === "" ? undefined : new RegExp(words, "giu");
   const all = [...rows.entries()].map(([key, row]): SidebarSearchRow => {
     const opens = row.opens;
     return {
@@ -428,6 +445,14 @@ export function buildSidebarSearchResults(
       mode: opens.mode,
       threadId: opens.threadId,
       title: opens.title,
+      titleMatches:
+        row.titleMatches ??
+        (titlePattern === undefined
+          ? []
+          : Array.from(opens.title.matchAll(titlePattern), (match) => ({
+              start: match.index,
+              end: match.index + match[0].length,
+            }))),
       ...(opens.projectId === undefined ? {} : { projectId: opens.projectId }),
       folderLabel: opens.folderLabel,
       archived: opens.archived,
@@ -458,6 +483,7 @@ interface MutableSidebarSearchRow {
   opens: ThreadSearchHit;
   readonly updatedAt?: string;
   titleMatched: boolean;
+  titleMatches?: ReadonlyArray<ThreadSearchMatchRange>;
   readonly lines: SidebarSearchLine[];
   moreMatches: number;
   findText?: string;

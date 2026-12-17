@@ -55,8 +55,13 @@ describe("SidebarRail", () => {
     expect(asking).not.toHaveAttribute("aria-current");
     expect(screen.getAllByRole("button", { current: "page" })).toEqual([home]);
 
+    home.focus();
+    await userEvent.tab();
+    expect(asking).toHaveFocus();
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("Navigator, 2 waiting for you");
     rerender(rail({ ...quietActivity, replying: true }));
     expect(screen.getByRole("button", { name: "Navigator, replying" })).toBeInTheDocument();
+    expect(screen.getByRole("tooltip")).toHaveTextContent("Navigator, replying");
     rerender(rail({ ...quietActivity, unread: true }));
     expect(screen.getByRole("button", { name: "Navigator, new reply" })).toBeInTheDocument();
   });

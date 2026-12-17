@@ -25,18 +25,18 @@ describe("a sidebar row stopped on a usage limit", () => {
     ).toEqual({});
   });
 
-  it("says Needs you for both kinds of request and keeps their different marks and names", () => {
+  it("names the specific request beside its mark in every layout", () => {
     const input = threadRowState({ ...row, activity: "attention", awaitingKind: "user-input" });
     expect(input.state).toMatchObject({
       status: "attention",
       text: "Input",
-      word: "Needs you",
+      word: "Input",
       tone: "held",
       glyph: "question",
     });
     expect(
       threadRowState({ ...row, activity: "attention", awaitingKind: "approval" }).state,
-    ).toMatchObject({ text: "Permission", word: "Needs you", tone: "held", glyph: "shield" });
+    ).toMatchObject({ text: "Permission", word: "Permission", tone: "held", glyph: "shield" });
   });
 
   it("names the permission when the host gave no kind and the thread also has a limit", () => {

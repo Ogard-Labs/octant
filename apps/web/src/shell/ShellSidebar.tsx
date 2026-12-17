@@ -8,7 +8,7 @@ import { enabledModes } from "@octant/domain/mode-policy";
 import { defaultShellSettings } from "@octant/domain/shell-policy";
 import type { ResolvedSidebarBackground } from "@octant/theme/backgrounds";
 import { NewThreadButton } from "./NewThreadButton";
-import { House, Search } from "../ui/icons";
+import { House, Search, X } from "../ui/icons";
 import {
   lazy,
   Suspense,
@@ -205,7 +205,8 @@ export function ShellSidebar(props: ShellSidebarProps) {
   }, [search?.focusRequest, search, props.rail, peek.open]);
   const searchVisible =
     search !== undefined && (searchExpanded || searchInUse || search.query !== "");
-  const searchOpen = searchVisible;
+  const searchToggle = useRef<HTMLButtonElement>(null);
+  const searchAction = searchVisible ? "Close search" : "Search threads";
   const handleSearchOpenChange = (open: boolean) => {
     setSearchInUse(open);
     if (!open && (search?.query ?? "") === "") {
@@ -487,15 +488,19 @@ export function ShellSidebar(props: ShellSidebarProps) {
               );
             const primaryActions = (
               <span className="sidebar__primary-actions" data-code-toolbar={codeReady || undefined}>
-                {search === undefined ? null : (
-                  <OctantTooltip label="Search threads" shortcut={searchShortcut}>
+                {search === undefined || search.query !== "" ? null : (
+                  <OctantTooltip
+                    label={searchAction}
+                    shortcut={searchVisible ? undefined : searchShortcut}
+                  >
                     <OctantIconButton
                       aria-expanded={searchVisible}
-                      aria-pressed={searchVisible}
-                      label="Search threads"
+                      ref={searchToggle}
+                      label={searchAction}
                       className="sidebar__search-toggle"
                       onClick={() => {
-                        if (searchVisible && search.query === "") {
+                        if (searchVisible) {
+                          searchToggle.current?.focus();
                           setSearchExpanded(false);
                           setSearchInUse(false);
                         } else {
@@ -505,15 +510,19 @@ export function ShellSidebar(props: ShellSidebarProps) {
                         }
                       }}
                       onMouseDown={(event) => {
-                        if (searchVisible && search.query === "") event.preventDefault();
+                        if (searchVisible) event.preventDefault();
                       }}
                       onPointerDown={(event) => {
-                        if (searchVisible && search.query === "") event.preventDefault();
+                        if (searchVisible) event.preventDefault();
                       }}
                       title=""
                     >
-                      <Search aria-hidden="true" size={16} />
-                      {codeReady ? <span>Search</span> : null}
+                      {searchVisible ? (
+                        <X aria-hidden="true" size={16} />
+                      ) : (
+                        <Search aria-hidden="true" size={16} />
+                      )}
+                      {codeReady && !searchVisible ? <span>Search</span> : null}
                     </OctantIconButton>
                   </OctantTooltip>
                 )}
@@ -544,7 +553,7 @@ export function ShellSidebar(props: ShellSidebarProps) {
                     {primaryActions}
                   </div>
                 ) : (codeReady && create !== null) ||
-                  search !== undefined ||
+                  search?.query === "" ||
                   (props.home !== undefined && besideRail === null) ? (
                   <div className="sidebar__head-mode">{primaryActions}</div>
                 ) : null}
@@ -552,7 +561,7 @@ export function ShellSidebar(props: ShellSidebarProps) {
                   <div className="sidebar__head-create">{create}</div>
                 )}
                 {searchVisible && search !== undefined ? (
-                  <div className="sidebar__head-row" data-search-open={String(searchOpen)}>
+                  <div className="sidebar__head-row" data-search-open="true">
                     <SidebarSearchField
                       autoFocus={localFocusRequest > consumedFocusRequest.current}
                       cursor={searchCursor}
@@ -561,6 +570,7 @@ export function ShellSidebar(props: ShellSidebarProps) {
                         consumedFocusRequest.current = localFocusRequest;
                       }}
                       onOpenChange={handleSearchOpenChange}
+                      onDismiss={() => searchToggle.current?.focus()}
                       search={search}
                     />
                   </div>

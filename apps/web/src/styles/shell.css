@@ -666,33 +666,12 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   border-radius: var(--oct-radius-pill);
 }
 
-/* Navigator is the first bot, someone rather than a place, so its face is
-   round as the person's own is at the rail's foot. The button keeps the
-   shared control's shape; only the face it holds is round. Its quiet resting
-   fill gives way to the hover wash and to the one selected look: written as
-   one rule, it came after the selected rule with the same specificity and
-   kept the resting fill while Navigator was the current place. */
-.sidebar-rail__button[data-rail-item="navigator"] .sidebar-rail__face {
-  border-radius: var(--oct-radius-pill);
-}
-
-.sidebar-rail__button[data-rail-item="navigator"]:not(
-    :hover,
-    :focus-visible,
-    :active,
-    [aria-current="page"],
-    [aria-expanded="true"]
-  )
-  .sidebar-rail__face {
-  --sidebar-rail-fill: var(--oct-fill-4);
-}
-
-/* A bot's status dot sits at its face's lower shoulder, where the count's
-   numeral at the upper one does not cover it. */
+/* Navigator shares the tool shape. Only the account is round. Asks use
+   the badge at the same upper corner instead of a simultaneous status dot. */
 .sidebar-rail__face > .bot-status-mark {
   position: absolute;
-  right: 2px;
-  bottom: 2px;
+  right: 4px;
+  top: 4px;
 }
 
 /* The account menu's Plan usage rows, in the same two steps as the rings. */
@@ -1234,7 +1213,8 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   flex: 1 1 auto;
   width: 100%;
   min-width: 0;
-  height: var(--oct-rail-button-h);
+  min-height: var(--oct-rail-button-h);
+  line-height: var(--oct-line-label);
   padding-block: var(--oct-space-1);
   padding-inline-start: var(--oct-rail-button-h);
   padding-inline-end: var(--oct-space-2);
@@ -1410,12 +1390,10 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
      "Inbox" and "Board" start. Measured before this, the sidebar had seven
      left edges: titles at 42px, destinations at 45px, feed rows at 14px. */
   gap: var(--oct-space-2);
-  /* A row is the sum of its lines and 4px above and below them (2px compact):
-     20px for the title and 16px for each quiet line with a 2px gap between
-     lines, giving single-line rows 28px and two-line rows a compact, even
-     rhythm without feeling like stacked cards. */
-  --thread-line-context: 16px;
-  --thread-line-title: 20px;
+  /* The same whole-pixel lines size the text, uniform layouts and the
+     wrapping chip track. The virtual list measures their sum plus the insets. */
+  --thread-line-context: round(calc(var(--oct-type-meta) * var(--oct-leading-snug)), 1px);
+  --thread-line-title: round(calc(var(--oct-type-row-label) * var(--oct-leading-meta)), 1px);
   height: auto;
   min-height: calc(var(--thread-line-title) + 2 * var(--oct-space-1));
   padding-block: var(--oct-space-1);
@@ -1431,14 +1409,14 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
 }
 
 /* A row's trailing end is built once and never changes on hover, focus or an
-   open menu: [title] [age or state, 50px], and beneath it the provider mark.
-   The slot is the width of the two actions, so the age or the state's mark
+   open menu: [title] [age or state, at least 50px], and beneath it the provider mark.
+   The slot fits the two actions or a large age, so the age or the state's mark
    and age right-align inside it, the actions fade in over it, and neither the
    title's truncation nor the mark moves. A row with neither keeps the same
    room on the title line empty. */
 .sidebar-navigation__thread-row:has(.sidebar-navigation__thread-actions)
   :is(.sidebar-navigation__thread-when, .sidebar-navigation__thread-state) {
-  inline-size: 50px;
+  inline-size: max(50px, 3.5ch);
   justify-content: flex-end;
 }
 
@@ -1576,11 +1554,7 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
 
 /* The open thread reads louder than a hovered one: the pointer gets the soft
    ink wash, the row the workspace is showing gets the selection fill and a
-   hairline edge, the two states the thread tab strip draws. This row is the
-   only place that answers "which thread am I in" now that the thread carries
-   no identity header of its own. Its title alone takes the strong ink at
-   medium weight, with the fill: the list reads in 400, so the one name in 500
-   is where you are. The fill is a neutral wash of the ink, as on the rail:
+   hairline edge and strong title. The fill is a neutral wash of the ink, as on the rail:
    the selection role carries the theme's hue, and on a tinted preset (Onyx)
    the open row read as a green slab, louder than anything else in the list. */
 .sidebar-navigation__thread[aria-current="page"] {
@@ -1606,8 +1580,8 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
 }
 
 html[data-octant-density="compact"] .sidebar-navigation__thread {
-  --thread-line-context: 14px;
-  --thread-line-title: 18px;
+  --thread-line-context: round(calc(var(--oct-type-meta) * var(--oct-leading-tight)), 1px);
+  --thread-line-title: round(calc(var(--oct-type-row-label) * var(--oct-leading-snug)), 1px);
   min-height: calc(var(--thread-line-title) + 4px);
   padding-block: 2px;
 }
@@ -1951,14 +1925,15 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
   background: var(--project-mark-fill);
   color: var(--project-mark-ink);
   font-family: var(--oct-font-display);
-  font-size: var(--oct-text-xs);
+  --oct-type-project-mark: min(var(--oct-text-xs), var(--oct-icon-xs));
+  font-size: var(--oct-type-project-mark);
   font-weight: var(--oct-weight-strong);
   letter-spacing: 0;
   line-height: 1;
 }
 
-/* Two capitals inside a 16px square need about 10px of type, which the scale
-   has no step for; the letters are drawn at the scale's 12px and drawn smaller. */
+/* The initials are part of a fixed-size icon. Scaling them with the text
+   would let them overlap the Project name at larger interface sizes. */
 .project-mark__letters {
   display: block;
   scale: 0.84;
@@ -2177,11 +2152,13 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
 /* Activity and Status keep the project, title and execution details on separate
    baselines. The ordinary list and saved row layouts keep their own rhythm. */
 .project-nav[data-activity-feed] {
-  --feed-inset: var(--oct-space-2);
-  --feed-caption-h: 16px;
+  --feed-inset: 7px;
+  --feed-caption-h: max(16px, round(calc(var(--oct-type-meta) * var(--oct-leading-meta)), 1px));
+  --feed-gap: 6px;
 }
 
 .project-nav[data-activity-feed] .sidebar-navigation__thread {
+  --oct-type-row-label: var(--oct-text-sm);
   --thread-line-context: var(--feed-caption-h);
   padding-block: var(--feed-inset);
 }
@@ -2197,9 +2174,31 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
 }
 
 .project-nav[data-activity-feed] .sidebar-navigation__thread-main {
+  container: feed-line / inline-size;
   color: var(--oct-meta);
   font-size: var(--oct-type-meta);
   line-height: var(--feed-caption-h);
+}
+
+/* Keep the project mark and state in the shelf at large text sizes. The
+   tooltip and accessible name still include the time. */
+@container feed-line (width < 11em) {
+  .sidebar-navigation__thread-state-time {
+    display: none;
+  }
+
+  .sidebar-navigation__thread-state {
+    max-width: calc(100% - 28px);
+  }
+
+  .sidebar-navigation__thread-state-word {
+    min-width: 0;
+  }
+
+  .sidebar-navigation__thread-state-word > span:last-child {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
 }
 
 .project-nav[data-activity-feed]
@@ -2211,8 +2210,8 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
 .project-nav[data-activity-feed]
   .sidebar-navigation__thread-project-icon
   :is(.project-mark:not([data-neutral="true"]), .project-icon) {
-  width: var(--feed-caption-h);
-  height: var(--feed-caption-h);
+  width: var(--oct-icon-md);
+  height: var(--oct-icon-md);
   border-radius: 4px;
 }
 
@@ -2233,13 +2232,13 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
 
 /* Let the computer name shorten before the row loses an entire reference. */
 .project-nav[data-activity-feed] .sidebar-navigation__thread-detail {
-  gap: var(--oct-space-1);
+  gap: var(--feed-gap);
 }
 
 .project-nav[data-activity-feed]
   .sidebar-navigation__thread-detail
   > .sidebar-navigation__thread-spacer:not(:first-child) {
-  margin-inline-start: calc(-1 * var(--oct-space-1));
+  margin-inline-start: calc(-1 * var(--feed-gap));
 }
 
 .project-nav[data-activity-feed] .sidebar-navigation__thread-environment {
@@ -2247,12 +2246,18 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
   grid-template-columns: auto minmax(0, 1fr);
 }
 
-.project-nav[data-activity-feed] .sidebar-navigation__thread-context {
-  /* The default feed gives the navigation label a line of its own.
-     Raise that label one step without resizing the metadata beside it. */
-  --oct-type-row-label: var(--oct-text-sm);
-  color: var(--oct-fg);
-  line-height: var(--thread-line-title);
+.project-nav[data-activity-feed] .sidebar-navigation__thread-title {
+  font-weight: var(--oct-weight-medium);
+}
+
+.project-nav[data-activity-feed]
+  :is(.sidebar-navigation__thread-project-label, .sidebar-navigation__thread-environment-label) {
+  color: color-mix(in srgb, var(--oct-fg) 29%, var(--oct-meta));
+}
+
+/* Keep the PR and its +N together, separated from the independent stack size. */
+.sidebar-navigation__thread-pr + .sidebar-navigation__thread-count[data-count="stack"] {
+  margin-inline-start: var(--oct-space-1);
 }
 
 /* The two hover targets replace the time on the first line, keeping
@@ -2265,6 +2270,7 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
 
 html[data-octant-density="compact"] .project-nav[data-activity-feed] {
   --feed-inset: var(--oct-space-1);
+  --feed-caption-h: max(16px, round(calc(var(--oct-type-meta) * var(--oct-leading-snug)), 1px));
 }
 
 .sidebar-navigation__thread-unread {
@@ -4281,7 +4287,7 @@ form > .attachment-strip.work-composer-adapter__attachments {
    longest it reads ("52w"). */
 .sidebar-navigation__thread-age {
   flex: none;
-  inline-size: 28px;
+  inline-size: max(28px, 3.5ch);
   color: var(--oct-meta);
   font-size: var(--oct-type-meta);
   font-variant-numeric: tabular-nums;

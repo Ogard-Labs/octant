@@ -412,6 +412,39 @@ describe("CodeFileExplorer", () => {
     expect(screen.getByText("No files match “zzz-nothing”.")).toBeVisible();
   });
 
+  it("keeps matching paths in their tree and restores the original expansion after filtering", async () => {
+    const user = userEvent.setup();
+    render(
+      <CodeFileExplorer
+        entries={[
+          { kind: "directory", path: "app" as never },
+          { kind: "directory", path: "app/src" as never },
+          file("app/src/index.ts"),
+          file("app/src/other.ts"),
+          { kind: "directory", path: "test" as never },
+          file("test/index.ts"),
+        ]}
+        onOpenFile={vi.fn()}
+      />,
+    );
+    const row = (name: string) => screen.getByRole("treeitem", { name });
+    await user.click(row("test"));
+    await user.type(screen.getByRole("searchbox"), "index");
+    expect(row("app")).toHaveAttribute("aria-expanded", "true");
+    expect(row("app/src")).toHaveAttribute("aria-expanded", "true");
+    expect(screen.queryByText("other.ts")).toBeNull();
+    row("app/src/index.ts").focus();
+    await user.keyboard("{ArrowLeft}");
+    expect(row("app/src")).toHaveFocus();
+    await user.keyboard("{ArrowLeft}");
+    expect(screen.queryByRole("treeitem", { name: "app/src/index.ts" })).toBeNull();
+    await user.keyboard("{ArrowRight}");
+    expect(row("app/src/index.ts")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Clear file search" }));
+    expect(row("app")).toHaveAttribute("aria-expanded", "false");
+    expect(row("test")).toHaveAttribute("aria-expanded", "true");
+  });
+
   it("shows which folder held a filtered match and keeps the whole path on the row", async () => {
     const path = "packages/provider-sdk/src/drivers/normalized-runtime-event-adapter.ts";
     render(<CodeFileExplorer entries={[file(path)]} onOpenFile={vi.fn()} />);

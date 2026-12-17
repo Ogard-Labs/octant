@@ -130,8 +130,7 @@ export function threadRowState(props: {
   const statuses = sidebarThreadStatuses(facts).map((each) => SIDEBAR_THREAD_STATUS_LABEL[each]);
   const followUp = props.followUp === true ? ["Follow-up"] : [];
   const named = SIDEBAR_THREAD_STATUS_LABEL[status];
-  // The heading and pane say Needs you for both kinds of request. Keep the
-  // specific request in the mark, tooltip and spoken name.
+  // The group says Needs you. Its rows name what the person can answer.
   const word =
     status === "attention"
       ? threadRowAwaitsWord(props.awaitingKind)
@@ -167,7 +166,7 @@ export function threadRowState(props: {
     state: {
       status,
       text,
-      word: status === "attention" ? "Needs you" : word,
+      word,
       ...(age === undefined ? {} : { age }),
       tone: THREAD_STATUS_PRESENTATION[status].tone,
       glyph:

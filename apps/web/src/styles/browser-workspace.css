@@ -625,11 +625,13 @@
 }
 
 .browser-find__status {
-  flex: 0 1 auto;
+  flex: 0 0 12ch;
   min-width: 0;
   overflow: hidden;
-  font-size: var(--oct-text-xs);
-  color: var(--oct-muted);
+  font-size: var(--oct-type-meta);
+  line-height: var(--oct-line-meta);
+  color: var(--oct-fg-2);
+  text-align: center;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -637,6 +639,27 @@
 
 .browser-find > button {
   flex: 0 0 auto;
+}
+
+/* At large interface sizes, leave a full line for the query. */
+@container browser-workspace (width < calc(110px + 12em)) {
+  .browser-find {
+    height: auto;
+    flex-wrap: wrap;
+    padding-block: var(--oct-space-1);
+  }
+
+  .browser-find__field {
+    flex-basis: 100%;
+    max-width: none;
+    min-height: 1.5em;
+  }
+
+  .browser-find__status {
+    flex: 1 1 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
 }
 
 /* The Browser's pages, as a row under its address bar. It stands only with two
@@ -654,6 +677,7 @@
 
 .browser-page-row > .panel-tabs {
   height: 36px;
+  width: max-content;
   flex: 0 1 auto;
   gap: inherit;
   padding: 0;
@@ -664,7 +688,9 @@
 }
 
 .browser-page-row .content-tab {
-  flex: 0 1 176px;
+  /* An auto width measures just the title, before the close gets its slot. */
+  width: 176px;
+  flex: 0 1 auto;
   min-width: 112px;
   max-width: 176px;
 }
@@ -685,7 +711,6 @@
   }
 
   .browser-page-row .content-tab {
-    flex-basis: 120px;
     min-width: 88px;
   }
 }
@@ -703,7 +728,8 @@
   padding-inline-start: var(--oct-space-2);
   padding-inline-end: var(--oct-space-1);
   gap: var(--oct-tab-gap);
-  font-size: var(--oct-type-meta);
+  font-size: var(--oct-type-row-label);
+  line-height: var(--oct-line-snug);
   min-width: 0;
   flex: 1 1 auto;
   justify-content: flex-start;

@@ -15,7 +15,7 @@
   padding-inline: var(--oct-nav-inset);
   color: var(--oct-meta);
   font-size: var(--oct-text-detail);
-  line-height: 24px;
+  line-height: max(24px, var(--oct-line-label));
 }
 
 .sidebar-search-results__count {
@@ -37,22 +37,24 @@
   min-width: 0;
 }
 
-/* One row a thread, the whole row one target. Its metrics are the thread
-   row's: the same inset, radius and type, a 20px title line and 18px quiet
-   lines. */
+/* The Project and status share the first line so the title has the full width. */
 .sidebar-search-result,
 .sidebar-search-results__show-all {
   display: flex;
   min-width: 0;
   flex-direction: column;
-  padding-block: var(--oct-space-1);
+  padding-block: var(--oct-space-2);
   padding-inline: var(--oct-nav-inset);
   border-radius: var(--oct-radius-sm);
   color: var(--oct-muted);
   font-family: var(--oct-font-display);
-  font-size: var(--oct-text-detail);
-  line-height: 18px;
+  font-size: var(--oct-type-meta);
+  line-height: var(--oct-line-detail);
   cursor: default;
+}
+
+html[data-octant-density="compact"] :is(.sidebar-search-result, .sidebar-search-results__show-all) {
+  padding-block: var(--oct-space-1);
 }
 
 .sidebar-search-result:hover,
@@ -80,21 +82,17 @@
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--oct-fg) 50%, transparent);
 }
 
-.sidebar-search-result__head {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  gap: var(--oct-space-2);
-  line-height: 20px;
-}
-
 .sidebar-search-result__title {
-  flex: 1 1 auto;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
   min-width: 0;
   overflow: hidden;
+  overflow-wrap: anywhere;
+  white-space: normal;
   color: var(--oct-fg);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  font-size: var(--oct-type-row-label);
+  line-height: var(--oct-line-label);
 }
 
 .sidebar-search-result[data-open="true"] .sidebar-search-result__title {
@@ -104,8 +102,8 @@
 .sidebar-search-result__age,
 .sidebar-search-result__state {
   flex: none;
+  margin-inline-start: auto;
   color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -113,6 +111,10 @@
 /* The state in the row's own colours: the word carries it, so the colour is
    never the only signal. */
 .sidebar-search-result__state {
+  max-width: calc(100% - var(--oct-icon-md) - 12px);
+  overflow-wrap: anywhere;
+  white-space: normal;
+  text-align: end;
   font-weight: var(--oct-weight-medium);
 }
 
@@ -143,8 +145,9 @@
   min-width: 0;
   align-items: center;
   gap: var(--oct-space-1);
+  margin-bottom: var(--oct-space-1);
   color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
+  line-height: var(--oct-line-meta);
 }
 
 .sidebar-search-result__folder,
@@ -167,11 +170,10 @@
   font-weight: var(--oct-weight-medium);
 }
 
-/* The matched words in the strong ink on a soft fill, as the full search
-   marks them. */
+/* Mark the same words in the title and matched excerpts. */
 .sidebar-search-result__mark {
   color: var(--oct-fg);
-  background: color-mix(in srgb, var(--oct-selection) 70%, transparent);
-  border-radius: 2px;
+  background: color-mix(in srgb, var(--octant-warning-text) 26%, transparent);
+  border-radius: 3px;
   font-weight: var(--oct-weight-medium);
 }

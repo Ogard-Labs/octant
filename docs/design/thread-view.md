@@ -1270,7 +1270,7 @@ figures in full.
 account face and the account menu's Plan usage group, on a start screen as the [plan usage strip](start-screen.md#plan-usage-line)
 centred under the composer, and in Settings › Usage. It
 does not stand beside a thread's composer. Environment shows the current
-context window and **Thread usage**, the cumulative tokens recorded for this
+context window and **Total this thread**, the cumulative tokens recorded for this
 thread. The plan meter uses the start
 screen's strip: a quiet pill for each window, with its share left, its reset
 and a micro bar. The strip describes the provider the composer will send to (a start
@@ -1451,8 +1451,12 @@ opens its pages in the same dialog, with **Download** beside them (maintainer
 decision, 2026-12-09: real pages must show). For a PDF the dialog takes a
 reading size: the surface reading measure (`--oct-surface-measure`, 880px)
 wide and the window's height, each inside the 24px margin every dialog keeps.
-The title, page count, **Close** and **Download** always show; the pages take
-the height left and scroll inside it, so the dialog itself never scrolls. Its bytes come through the same
+The title, **Page N of M**, zoom controls, **Close** and **Download** stay
+outside the scrolling pages. The page at the centre of the view supplies N,
+with the first and last pages taking precedence at the ends. Zoom starts at
+fit to width, steps by 25 percentage points between 50% and 200% and resets
+to fit when the person presses the percentage. The pages take the height left
+and scroll inside it, so the dialog itself never scrolls. Its bytes come through the same
 authorized read as any other file of its mode, and the pages are drawn in this
 window by PDF.js (`pdfjs-dist` 6.5.438, Apache-2.0, pinned exactly), each into
 a canvas at the width it is shown, times the screen's pixel ratio, and
@@ -1462,7 +1466,8 @@ once seen cost up to 64 MB a page), named "Page N of M", with the page's words
 beside it for a screen reader. The pages scroll in one focusable region named
 for the file and its page count. A PDF past 8 MiB (the host's file preview
 limit), one that asks for a password, and one that cannot be parsed each say
-so and keep **Download**; past 10,000 pages (the host's PDF preview limit) the
+so in a compact, left-aligned dialog with the filename and **Download**.
+Past 10,000 pages (the host's PDF preview limit) the
 rest are not drawn. One worker serves every PDF. An open that takes longer
 than 20 seconds reads as unreadable, with **Download**, and a page that takes
 as long says it couldn't be drawn; either way the next PDF gets a new worker,

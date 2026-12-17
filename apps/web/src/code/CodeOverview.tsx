@@ -29,6 +29,7 @@ import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { ProjectSettingRowSlotContext } from "../projects/ProjectOverviewInspector";
+import { threadRowAwaitsWord } from "../projects/threadRowAsk";
 import { ThreadRenameField } from "../projects/ThreadRenameField";
 import { CodeComposerAdapter, type CodeComposerSubmitInput } from "./composer/CodeComposerAdapter";
 import { useWorktreeRemoteFacts } from "./composer/useWorktreeRemoteFacts";
@@ -513,13 +514,23 @@ function CodeProjectSessions(props: {
   ].slice(0, MAX_PROJECT_OVERVIEW_CARDS);
   // Counted from the rows on the page, not every card the board holds: the
   // list is capped, and "24 threads · 25 waiting" is not a sentence.
-  const waiting = rows.filter((row) => row.card?.status === "waiting").length;
+  let requests = 0;
+  let waiting = 0;
+  for (const row of rows) {
+    const wait = threadState(row)?.wait;
+    if (wait === "request") requests++;
+    if (wait === "dependency") waiting++;
+  }
   const count =
     rows.length === 0
       ? undefined
-      : `${rows.length} ${rows.length === 1 ? "thread" : "threads"}${
-          waiting === 0 ? "" : ` · ${waiting} waiting`
-        }`;
+      : [
+          `${rows.length} ${rows.length === 1 ? "thread" : "threads"}`,
+          requests > 0 && `Needs you ${requests}`,
+          waiting > 0 && `${waiting} waiting`,
+        ]
+          .filter(Boolean)
+          .join(" · ");
   return (
     <section aria-label="Code sessions" className="code-project-overview__sessions">
       <header className="code-project-overview__section-header">
@@ -701,16 +712,45 @@ function ThreadStateMark({ row }: { readonly row: ThreadRowModel }) {
 
 type ThreadStateTone = "ready" | "active" | "attention" | "done" | "danger" | "quiet";
 
-function threadState(
-  row: ThreadRowModel,
-): { readonly label: string; readonly tone: ThreadStateTone } | undefined {
-  if (row.card !== undefined) {
-    return { label: boardStatusLabel(row.card.status), tone: boardStatusTone(row.card.status) };
+function threadState({ card, thread }: ThreadRowModel):
+  | {
+      readonly label: string;
+      readonly tone: ThreadStateTone;
+      readonly wait?: "request" | "dependency";
+    }
+  | undefined {
+  if (card?.status === "waiting") {
+    switch (card.statusReason) {
+      case "awaiting-input":
+      case "decision-pending":
+        return {
+          label:
+            card.statusReason === "decision-pending"
+              ? threadRowAwaitsWord("user-input")
+              : thread?.awaitingInput
+                ? threadRowAwaitsWord(thread.awaitingKind)
+                : "Needs you",
+          tone: "attention",
+          wait: "request",
+        };
+      case "recovering":
+        return { label: "Recovering", tone: "quiet" };
+      case "interrupted":
+        return { label: "Interrupted", tone: "danger" };
+      case "delivery-waiting":
+        return { label: "Waiting", tone: "attention", wait: "dependency" };
+    }
   }
-  if (row.thread !== undefined) {
+  if (card !== undefined) {
+    return { label: boardStatusLabel(card.status), tone: boardStatusTone(card.status) };
+  }
+  if (thread?.awaitingInput) {
+    return { label: threadRowAwaitsWord(thread.awaitingKind), tone: "attention", wait: "request" };
+  }
+  if (thread !== undefined) {
     return {
-      label: lifecycleSummary(row.thread.lifecycle),
-      tone: lifecycleTone(row.thread.lifecycle),
+      label: lifecycleSummary(thread.lifecycle),
+      tone: lifecycleTone(thread.lifecycle),
     };
   }
   return undefined;

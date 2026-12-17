@@ -667,6 +667,7 @@ export function RemoteCodeTerminal(props: { readonly controller: CodeController 
         createOperationId={() => decodeCodeOperationId(crypto.randomUUID())}
         executionPolicy={view.thread.executionPolicy}
         offerBrowserGrant={view.checkout.kind !== "remote-root"}
+        startsIn={String(view.thread.workingDirectory ?? ".")}
         {...(view.checkout.kind === "remote-root" ? { onServer: true } : {})}
         startedHere={
           startedTerminalId !== undefined &&

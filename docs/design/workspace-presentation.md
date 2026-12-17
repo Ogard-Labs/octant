@@ -187,7 +187,8 @@ With **Buttons**, each view has its own icon beside **New project view**.
 With **Dropdown**, the active icon sits beside a chevron and the open menu lists names.
 In both, the view’s full name appears on hover and keyboard focus and is part
 of the control’s accessible name. The selected inline button reports its
-pressed state.
+pressed state and keeps an inset outline even when two views use the same
+icon or the theme uses a single ink.
 
 In both sidebars the Project view editor puts **Icon and color** beside the
 name. The button previews the chosen icon in its color. It opens both groups
@@ -314,16 +315,25 @@ filter leaves the open page, Home, the board, search, Needs you, Inbox and
 all creation actions alone. See [Coordinators](workspace.md#coordinators).
 
 **The default row** in Status and Activity gives a thread three lines,
-including in Working, Snoozed and Settled.
+including in Active, Snoozed and Settled.
 
 1. The 16px Project mark and name start the first line. The state or age ends it.
-2. The title has the full width of the middle line.
+2. The title has the full width of the middle line. Until a layout is saved,
+   the selected row may use two title lines. An explicit title choice always
+   wins, including a saved single line.
 3. The computer starts the last line. Show its reported name beside a monitor,
    falling back to **This computer** when unavailable. A server Project uses
    the server’s alias. Let the name shorten before dropping a reference.
    Show the running agent count, pull request, issue and provider mark at
    the trailing edge when present and enabled. A branch explicitly enabled
    in older preferences stays beside the computer.
+
+At the default interface size and density, selected and unselected feed
+titles use 15px medium type on a 21px line. The Project and computer use
+13px regular type on 18px lines. The row grows with its lines, 2px gaps
+and 7px top and bottom insets (4px in Compact). Scale the lines with the
+interface type, round each to a whole pixel and measure the resulting row
+for scrolling.
 
 In Projects the compact row shows title, state and age under its Project
 heading, omits the repeated Project name and names only remote computers.
@@ -351,22 +361,26 @@ never turned off takes the default.
 The age reads now, 12m, 5h, 3d, 2w, 52w, 2y, flooring each unit and never
 longer than three characters; it updates once a minute from one shared clock
 and carries the full date and time as its tooltip and accessible label. It is
-13px meta ink (at the default interface size), right-aligned in a slot of fixed width, so a title never moves
+13px meta ink at the default interface size, right-aligned in a slot that
+scales with the type and fits the actions, so a title never moves
 as an age changes, and it ends at the same edge on every row. The end of the
 line that carries the state is one fixed order, never changed by hover, focus
 or an open menu: the state word and mark, then the slot (the age, or the row's
 hover actions, which fade in over the age inside a slot sized for them). The
 provider mark ends the last line. The provider mark and the title's truncation
 never move when the pointer arrives. The Project tree and the Activity feed draw
-the same row, up to three lines (see [the sidebar in
+the same row, up to three groups of fields (see [the sidebar in
 DESIGN.md](../../DESIGN.md#lists-and-rows)). The title is the strongest text in
 the row. Each row says its state once with a mark and a label (Working,
 Input, Permission, Limited, Failed, Done, Waiting or Snooze ended).
-Status and Activity distinguish Input from Permission when the host identifies
-the request. Needs you covers either when its kind is unavailable. Done describes
+In every arrangement, Input asks for an answer and Permission asks for approval.
+An older host that omits the kind only reports approvals. Needs you groups
+these rows. Waiting describes a dependency. Done describes
 an unread finished turn, whose accessible name says Ready for review. It does
-not change the thread's completion state. Projects retains its compact labels. The default feed keeps ages for requests and unread results in
-the accessible name. It shows time beside Working, Waiting and Limited.
+not change the thread's completion state. The default feed keeps ages for requests and unread results in
+the accessible name. It shows time beside Working, Waiting and Limited
+when the line has room. On lines narrower than 11em, the state takes
+priority and the time remains in the tooltip and accessible name.
 Idle rows show only their age. The row draws no second mark for the state
 (maintainer decision, 2026-12-07: a word on one line and a mark on another read
 as two states). The tooltip carries the longer words ("Working 9m", "Limited
@@ -406,6 +420,8 @@ provider's mark keep their own 12px.
   (#327 +15). Its name says "pull request #327 open and 15 more pull requests".
 - **Stack:** when one of those pull requests stands in a stack, a layers glyph
   and the stack's size (its tooltip says "Layer 2 of 4 of a stack, on #326").
+  Leave a wider gap before the stack than between the pull request and its
+  count of other pull requests.
 - **Issues:** one ticket chip, read as the pull request's is: the key of the
   issue the thread belongs to (its Linear key, or #3 for GitHub), then how many
   other issues its tool calls wrote to as "+N" (OCT-7 +2; maintainer decision,
@@ -424,7 +440,8 @@ sidebar the issue key truncates first, so its "+N" and the counts after it stay
 whole; its tooltip and name keep the whole key.
 
 Pointing at a row, or focusing it, opens its details card after a short delay,
-beside the sidebar: the title and age, the states in words, then, while the
+beside the sidebar. It wraps the full title and shows the age, the states in
+words, then, while the
 thread works or waits on the person, its live state with the running step or
 what it waits on ("Working 14m · Running tests"), the Project under its own
 mark, the branch, the provider under its own glyph with the model ("Claude ·
@@ -512,14 +529,14 @@ Thread folders** is off (the default), the sidebar arrangement menu omits
 **Folders**, any previously stored `"folders"` choice falls back to **Status**,
 and the sidebar makes no folder requests. When enabled, choosing **Folders**
 groups open threads per mode across Projects while keeping **Pinned** on top,
-the **Working** dock and **Settled** shelf fixed at the foot, and unfiled
+the **Active** shelf and **Settled** shelf fixed at the foot, and unfiled
 threads under **Not in a folder**. Every folder row reuses the standard thread
 row component unchanged, and folders longer than eight rows fold behind **Show
 more (n)**. A collapsed folder header shows its mark (curated icon, emoji, or
 monogram) tinted from the semantic palette tokens, its name, its thread count, a
 needs-you indicator when any thread inside needs attention, and a working
 spinner when any thread inside is working (while the working thread itself stays
-in the Working dock). With no folders yet, an empty state explains the feature
+in the Active shelf). With no folders yet, an empty state explains the feature
 and offers **Ask an agent to organize** and **New folder**. Each folder offers a
 Customize dialog (near-solid surface, no `backdrop-filter`, semantic token
 colours, Icon / Emoji / Monogram), a menu (Pin folder, Rename, Customize,
@@ -571,9 +588,9 @@ through it.
 **The list's order.** The upper part of Status, the default arrangement, is a
 flat list. The rows that wait on the person come first, then the pinned ones,
 then the rest by activity, newest first. In flat Status, threads passively
-waiting on a pull request follow running turns in Working. A result or request
+waiting on a pull request follow running turns in Active. A result or request
 takes precedence over that wait. With headings enabled, Waiting keeps its own group.
-Working, Snoozed and Settled stay
+Active, Snoozed and Settled stay
 pinned at the foot, each with a count and a fold whenever populated. In Status
 and Activity the up and down arrows move focus between rows and folds across
 both parts of the list. Home and End reach the first and last visible controls
@@ -611,9 +628,10 @@ row’s leading edge.
 **Thread search in the sidebar.** Search threads stays tucked behind its
 header toggle icon beside the mode switch and expands below the creation
 actions on click, on `thread-search` (Mod+Shift+K by default), or while it
-holds text; leaving or pressing Escape on an empty field collapses it back
-into the header icon while the Project scope and view control keep their own
-row throughout. While the sidebar is hidden, in
+holds text. While the field is open, the header shows only a Close search
+icon for an empty field and drops the search action once text is entered.
+Leaving an empty field collapses it. Escape on the empty field returns focus
+to the trigger. The Project scope and view control keep their own row. While the sidebar is hidden, in
 Zen, or behind a page that stands in for the shell (Settings, Usage), the key
 opens the full search instead. The open, empty field names that key at its
 end where there is room. Off
@@ -635,9 +653,10 @@ threads that matched inside, narrowed to the view's Projects with the
 repeatable `project` key before the host's cap
 ([Host reads and commands](host-reads-and-commands.md#search-across-modes)).
 Typing on abandons the request in flight. Each thread is one row, and the
-whole row is one target: its title with its state (or its age when it has
-none), its Project's mark and name, up to two matched lines with the matched
-words marked and their source named (`Tool output`, `Canvas`, `Imported`),
+whole row is one target. The Project mark and name share the first line
+with the state or, in its absence, the age. The title gets up to two lines
+at full width. Mark the matching words in the title and in up to two
+excerpts, each with its source named (`Tool output`, `Canvas`, `Imported`),
 and "+N more matches" for the rest of the host's answer. A line above the rows
 counts them ("4 threads · 7 matches", "50+ matches" when the host cut its answer
 off). Archived threads follow under their own heading, and a cut-off answer
@@ -654,7 +673,8 @@ A single character searches local titles and Project names only.
 The open thread keeps the open row's fill and the row the keyboard is on gets
 an inset edge, so the two never read as one; the keyboard row is held by its
 thread, so a late answer that reorders the rows does not move it. Arrows, Home
-and End move without opening. Enter opens the keyboard row, or the first
+and End move without opening. On a move or refresh, scroll only as far as
+needed to expose the keyboard row. Enter opens the keyboard row, or the first
 result, or, when nothing matched, hands the text to the full search. The first
 Escape clears the field and the second leaves it. A result opens its thread at
 the matched turn with the thread's Find open on the matched words
@@ -778,9 +798,11 @@ robot icon opens and closes Navigator. The small star distinguishes it from
 the plain robot used for Agents in the same tool menu. While open it shows the hover wash and
 reports its expanded state. The current destination alone keeps the selected
 wash and filled silhouette. When Navigator closes, focus goes back to
-where the person was. Its face is round, as the person's
-own at the rail's foot is, and says what Navigator is doing in the words of
-[Bots](bots.md), one at a time in this order: an upper accent dot for waiting asks, with the count in
+where the person was. Navigator uses the rail's rounded square tool shape.
+The account alone is round. The status mark sits in the upper trailing corner,
+away from the account ring. Hover and keyboard focus give Navigator's name and
+current state in the words of [Bots](bots.md), one at a time in this order:
+an upper accent dot for waiting asks, with the count in
 the tooltip and accessible name ("Navigator, 2 waiting for you"), a breathing dot while
 a reply is on its way ("Navigator, replying"), the danger dot after a reply
 failed ("Navigator, reply failed"), and the accent dot for a reply that ended
@@ -803,7 +825,7 @@ context menu on a pinned one unpins it. The Activity feed is not a rail place: i
 arrangements, chosen on the list itself, and its rail button changed how the
 list was drawn while looking like a page (and opened a hidden sidebar to do it;
 maintainer request, 2026-11-25). The sidebar keeps its compact head (the mode
-switch and Search on Row 1, the full-width borderless New thread action row on
+switch and the collapsed Search action on Row 1, the full-width borderless New thread action row on
 Row 2, and custom Project views in the scope slot when saved; with no custom
 views, the quiet Projects section header carries Collapse/Expand all, Sort &
 Filter, and Add folder inline,
@@ -859,9 +881,8 @@ provider under Mono, draws it in the meta ink, or the strong ink close to its
 limit; a spent window is an empty ring in the
 warning ink, whatever the provider left unused. With no account reporting a
 window there is no ring and the face stands alone, because an empty ring would
-claim a limit nobody reported. The standing is the face's description in words
-("Plan usage, Claude Max, 5h 60% left, Week 80% left"), never the ring's ink
-alone. Pointing at the face or focusing it opens the card for the account the
+claim a limit nobody reported. The face's accessible description names the
+account and gives each window's share left and next reset when reported. Pointing at the face or focusing it opens the card for the account the
 ring shows: every window, its share left ("limit reached" for a spent one), its
 reset, and the reading's age when it is hours old; the card scrolls inside the
 room beside the rail. Pressing the face opens the account menu, whose Plan usage
@@ -1056,7 +1077,11 @@ children exist or explicitly invoked), Tasks (opened by the person; see
 Artifacts (a Work or Code thread in a Project on this host), Simulator, and
 Side chat. The Artifacts tool lists the thread's Project's artifacts, scoped by
 the host as the Artifacts page is, and opens a Canvas by `canvasId` in the
-dock; Chat has no Project to list, and a server Project's thread is not offered
+dock. The Artifacts table pairs type and Project with the name, caps the name
+column at 32rem and keeps sharing and edit time on fixed columns while they
+fit. In the dock, the open Canvas pairs the displayed version's title with its
+version picker. **All artifacts** returns to the list separately from the
+Canvas actions menu. Chat has no Project to list, and a server Project's thread is not offered
 it (maintainer request, 2026-11-13). A Markdown or
 text file a Code turn creates or rewrites, and a Canvas a Work or Code turn
 authors, open in the dock beside the transcript once, the first time they appear: the
@@ -1198,8 +1223,12 @@ listing every available tool for the thread (maintainer decision, 2026-12-06).
 available in that panel. Browser, Terminal, Files, Review, Pull requests,
 Side Chat and Navigator appear directly. **More tools**, **Devices** and
 **Related pull requests** open in place and appear only when populated.
-The last shows a count and lists up to five requests from the thread's
-repository, with its name once above them. Each request's glyph and number
+**Recent** keeps the last two tools chosen from the secondary groups directly
+available while this launcher is mounted, subject to the same availability
+checks. Related pull requests shows the count from the existing repository
+listing and the first five requests under the repository name. **Show N more**
+reveals the rest here and in the empty panel. Search covers the whole listing
+without first expanding it. Each request's glyph and number
 use its reported state. Back or Escape returns to the group entry.
 A tool the thread cannot use yet stays disabled with its reason. A tool
 already open is described as open.
@@ -1262,9 +1291,9 @@ mark and its name, however many pages it holds; its pages stand under its addres
 bar as a row of tabs, drawn only with two or more pages (maintainer decision,
 2026-12-10; it replaces the 2026-12-05 rule that every Browser page is a tab of
 the bar). The row keeps its 36px height with Find, feedback or a notice open.
-Only the page takes the remaining height. Pages share the row up to 176px
-each. At 438px or narrower they start at 120px and inactive pages can shrink
-to 88px. The active page keeps at least 112px and more at larger text sizes.
+Only the page takes the remaining height. Pages share the available row
+equally up to 176px each, including space for the close target. At 438px
+or narrower inactive pages can shrink to 88px. The active page keeps at least 112px and more at larger text sizes.
 The tabs scroll together when full. Each has a favicon (the globe when it
 has none), an ellipsized title and a reserved close target. The current page
 has a quiet fill and inset hairline with no underline. A compact + named
@@ -1312,8 +1341,9 @@ The pinned title spans the full 42px top row, with the name at the leading
 edge and keyboard-accessible Pin and Close controls at the end.
 
 Use a 16px inset, 16px icons and the navigation row height (32px by default).
-Group captions use medium weight. Captions and secondary labels share the 12px
-section size. Tabular figures align at the trailing edge, before any row action.
+Group titles and row names use the medium row label role. Secondary values
+use the meta role in stronger ink, with the smaller section role reserved for
+nested captions. Tabular figures align at the trailing edge, before any row action.
 Only a change of purpose gets an inset hairline. Changes and Pull requests
 stay together. A menu ends in a chevron. Omit empty groups.
 
@@ -1367,14 +1397,15 @@ stay together. A menu ends in a chevron. Omit empty groups.
      on its card). A hidden active Browser can show a live preview over the thread
      while its pages stay in the [side panel](#side-panel-tabs).
    - **Current context** shows the reported percentage used, a single meter and the
-     token counts. **Details** reveals the reported categories and their
+     token counts. The count sits on the same trailing edge as the thread
+     total. **Details** on the left reveals the reported categories and their
      counts. The figures use right-aligned tabular digits. A reported estimate
      carries ≈ and an accessible “Estimated” label. With used tokens but no named maximum it shows the used figure alone, with no
      percent and no meter; with nothing reported it is one meta line saying so, with no meter, no
      zero and no summary. The renderer never invents an estimate. A **Compact session** button sits at its foot where
      the thread offers one, through the composer's own confirmation and host path (maintainer
      request, 2026-11-16).
-   - **Thread usage** uses a bar chart glyph for cumulative input and output
+   - **Total this thread** uses a bar chart glyph for cumulative input and output
      tokens across this thread's recorded requests, with no date filter.
      A capped scan or excluded record reads **Incomplete**. Withhold the
      total if a request has no usage. Show **No usage yet** for an empty
@@ -1598,8 +1629,11 @@ Browser pane or in the page itself, opens one row between the toolbar and the
 page, at the toolbar's
 height, inset and hairline: the thread's find field ("Find on page", up to 512
 characters), "n of m" or "No matches" as a polite live line, **Previous
-match**, **Next match** and **Close find**. Typing searches the page in front;
-emptying the field ends the search; Enter and Shift+Enter step. Escape or Close
+match**, **Next match** and **Close find**. Reserve the count's width so
+the controls stay put. At narrow widths or large text sizes the field takes
+its own line. Typing searches the page in front and emptying the field ends
+the search. Enter and Shift+Enter step like the buttons. Neither steps when
+the field is empty or the page reports no matches. Escape or Close
 ends the search, clears its highlight and returns focus to where it was, or to
 More Browser actions when the row was opened from inside the page. The host
 decides when a search ends and tells the window: when the page navigates (a
@@ -2434,6 +2468,12 @@ client ([Settings](settings.md#groups-and-pages)). The default is about the
 10 MB the terminal Octant follows keeps at ordinary widths; the engine's own
 1,000 lost the start of a build log before the build ended (maintainer
 decision, 2026-12-07).
+
+Inactive terminal tabs retain a readable secondary label. Where the starting
+folder is known, the terminal shows it beside the keyboard exit hint below
+the output. A restart in another folder takes precedence over the thread's
+working directory. The label says where the shell started, since the host
+does not report later directory changes.
 
 A terminal's tab, and its pane's title where no tabs show, names the program
 running in place of the shell (`vim`, `npm`) while one runs, with a mark a

@@ -1639,7 +1639,7 @@ describe("ProjectSidebarSection activity view", () => {
       await expectArrangement(userEvent.setup(), "Project tree", false);
       expect(screen.queryByRole("button", { name: "Collapse Test" })).not.toBeInTheDocument();
 
-      const working = screen.getByRole("region", { name: /^Working/ });
+      const working = screen.getByRole("region", { name: /^Active/ });
       expect(working).toHaveTextContent("1");
       expect(
         within(working).getByRole("button", { name: /Update AuroraDocs logos/ }),
@@ -1714,7 +1714,7 @@ describe("ProjectSidebarSection activity view", () => {
     },
   );
 
-  it("keeps a counted Working group reachable from the flat Status list by keyboard", () => {
+  it("keeps a counted Active group reachable from the flat Status list by keyboard", () => {
     window.localStorage.clear();
     const threads = [
       {
@@ -1723,6 +1723,11 @@ describe("ProjectSidebarSection activity view", () => {
         title: "Update AuroraDocs logos",
         activity: "working" as const,
         updatedAt: "2026-08-14T14:00:00.000Z",
+      },
+      {
+        threadId: "thread-watching",
+        title: "Check the pull request",
+        waitingSince: "2026-08-14T09:00:00.000Z",
       },
       {
         threadId: "thread-idle-new",
@@ -1743,8 +1748,10 @@ describe("ProjectSidebarSection activity view", () => {
         updatedAt: "2026-08-11T18:00:00.000Z",
       },
     ];
-    const section = (statusHeadings?: boolean) => (
+    const section = (statusHeadings?: boolean, rowLayouts?: SidebarRowLayouts) => (
       <ProjectSidebarSection
+        activeThreadId="thread-waits"
+        {...(rowLayouts === undefined ? {} : { rowLayouts })}
         archivedProjects={[]}
         availabilityByProject={new Map()}
         now={new Date("2026-08-14T15:00:00.000Z")}
@@ -1773,24 +1780,38 @@ describe("ProjectSidebarSection activity view", () => {
         "thread-idle-new",
         "thread-idle-old",
         "thread-working",
+        "thread-watching",
       ]);
+      const titleLines = (name: RegExp) =>
+        screen
+          .getByRole("button", { name })
+          .querySelector(".sidebar-navigation__thread-title")
+          ?.getAttribute("data-title-lines");
+      expect(titleLines(/Approve the migration/)).toBe("two-lines");
+      expect(titleLines(/Draft release notes/)).toBe("one-line");
       const lastIdle = screen.getByRole("button", { name: /Estimate app rebrand effort/ });
-      const working = screen.getByRole("button", { name: /^Working 1/ });
+      const shelf = screen.getByRole("button", { name: /^Active 2/ });
       const active = screen.getByRole("button", { name: /Update AuroraDocs logos/ });
+      expect(active).toHaveTextContent("Working");
+      expect(screen.getByRole("button", { name: /Check the pull request/ })).toHaveTextContent(
+        "Waiting",
+      );
       lastIdle.focus();
       fireEvent.keyDown(lastIdle, { key: "ArrowDown" });
-      expect(working).toHaveFocus();
-      fireEvent.keyDown(working, { key: "ArrowDown" });
+      expect(shelf).toHaveFocus();
+      fireEvent.keyDown(shelf, { key: "ArrowDown" });
       expect(active).toHaveFocus();
       fireEvent.keyDown(active, { key: "ArrowUp" });
-      expect(working).toHaveFocus();
-      fireEvent.keyDown(working, { key: "Home" });
+      expect(shelf).toHaveFocus();
+      fireEvent.keyDown(shelf, { key: "Home" });
       expect(screen.getByRole("button", { name: /Approve the migration/ })).toHaveFocus();
 
-      rerender(section(true));
+      rerender(section(true, DEFAULT_SIDEBAR_ROW_LAYOUTS));
+      expect(titleLines(/Approve the migration/)).toBe("one-line");
       expect(screen.getByRole("heading", { name: /^Needs you/ })).toBeVisible();
       expect(screen.getByRole("heading", { name: /^Idle/ })).toBeVisible();
-      expect(screen.getByRole("heading", { name: /^Working/ })).toBeVisible();
+      expect(screen.getByRole("heading", { name: /^Waiting/ })).toBeVisible();
+      expect(screen.getByRole("heading", { name: /^Active 1/ })).toBeVisible();
     } finally {
       window.localStorage.clear();
     }
@@ -1848,7 +1869,7 @@ describe("ProjectSidebarSection activity view", () => {
       // The thread the workspace is showing never hides behind the fold.
       expect(screen.getByRole("button", { name: /Estimate app rebrand effort/ })).toBeVisible();
       // Folding one group leaves the others open.
-      expect(screen.getByRole("button", { name: /^Working/ })).toHaveAttribute(
+      expect(screen.getByRole("button", { name: /^Active/ })).toHaveAttribute(
         "aria-expanded",
         "true",
       );
@@ -1976,10 +1997,10 @@ describe("ProjectSidebarSection activity view", () => {
         }),
       ).toBeVisible();
       expect(within(priority).getAllByTitle(/^Permission/)).toHaveLength(2);
-      // A running thread is listed once, under Working at the foot of the feed.
-      const foot = screen.getByRole("group", { name: "Working, Settled" });
+      // A running thread is listed once, under Active at the foot of the feed.
+      const foot = screen.getByRole("group", { name: "Active, Settled" });
       expect(
-        within(within(foot).getByRole("region", { name: "Working" })).getByRole("button", {
+        within(within(foot).getByRole("region", { name: "Active" })).getByRole("button", {
           name: /Draft the release notes/,
         }),
       ).toBeVisible();
@@ -2671,7 +2692,13 @@ describe("ProjectSidebarSection code project views", () => {
             icon: "rocket",
             color: "purple",
           },
-          { id: "view-docs", name: "Docs", projectIds: [codeProjectB.id] },
+          {
+            id: "view-docs",
+            name: "Docs",
+            projectIds: [codeProjectB.id],
+            icon: "rocket",
+            color: "purple",
+          },
         ],
       }),
     );

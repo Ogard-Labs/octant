@@ -231,8 +231,7 @@ describe("the shell's edges and gaps", () => {
     );
     expect(rule(settings, ".setrow-label")).toContain("var(--oct-line-label)");
     expect(rule(settings, ".setrow-hint")).toContain("var(--oct-line-detail)");
-    // A thread row is up to three whole-pixel lines: the title (20, 18
-    // compact), the quiet line (18, 16 compact) and the detail line.
+    // Titles and context track separate, whole-pixel line heights.
     expect(rule(shell, ".sidebar-navigation__thread-title")).toContain(
       "line-height: var(--thread-line-title);",
     );
@@ -246,11 +245,12 @@ describe("the shell's edges and gaps", () => {
     expect(rule(shell, ".sidebar-navigation__thread")).toContain(
       "padding-block: var(--oct-space-1);",
     );
-    expect(rule(shell, ".sidebar-navigation__thread")).toContain("--thread-line-context: 16px;");
-    expect(rule(shell, ".sidebar-navigation__thread")).toContain("--thread-line-title: 20px;");
+    const row = rule(shell, ".sidebar-navigation__thread");
+    expect(row).toMatch(/--thread-line-context:[^;]+var\(--oct-type-meta\)/);
+    expect(row).toMatch(/--thread-line-title:[^;]+var\(--oct-type-row-label\)/);
     const compact = rule(shell, 'html[data-octant-density="compact"] .sidebar-navigation__thread');
-    expect(compact).toContain("--thread-line-title: 18px;");
-    expect(compact).toContain("--thread-line-context: 14px;");
+    expect(compact).toContain("var(--oct-leading-snug)");
+    expect(compact).toContain("var(--oct-type-meta)");
     expect(compact).toContain("padding-block: 2px;");
     // The heading's clearance is the list's own 12px gap between groups.
     expect(root).not.toMatch(/\.activity-nav__group:not\(:first-child\) > h2 \{/);

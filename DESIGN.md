@@ -1453,11 +1453,11 @@ when no rail stands beside it, Home. In Code, Search has a visible label
 when space permits. Separate **New coordinator** and **New thread** icon
 buttons end the row. In Chat and Work a full-width, borderless creation
 action sits below the switch. The mode dropdown keeps its label and chevron.
-Clicking the Search toggle or pressing `thread-search` expands the inline search
-row directly underneath ("Search threads", or "Search" off the Mac whose longer
-key hint needs the room), with its 16px glyph on the rows' text edge, a 24px Clear once
-it holds text, and the key hint while empty; leaving or pressing Escape on an
-empty field collapses the search row back into the header icon. When the person
+Search opens an inline field. While it is open the trigger gives way to
+Close search for an empty field, then Clear in the populated field. Escape
+on an empty field returns to the trigger. Results put Project and state
+above a two-line title. They mark matches in the title and excerpts and
+keep the keyboard row in view through refresh. When the person
 has saved custom Project views, the scope row surfaces the view switcher
 (icon buttons or an icon with a dropdown) alongside the filter menu. Hover
 and keyboard focus reveal the full view name. Search keeps the previous matches
@@ -1491,11 +1491,11 @@ every interface size and starts with Navigator's face, a 24px round tile
 in the accent's 16% wash holding a robot with a small star in accent ink. Its words are one
 line: the name, then the model in the muted ink, which gives way first and is whole in
 its tooltip, then "Replying…", which is never cut. Zen's panel has a
-taller head with the model under the name. On the rail
-Navigator's face is round too, as the account face is, with a bot's status
-dot (the shared 6px dot) at its lower shoulder. Waiting asks take priority,
-with an accent dot at the upper shoulder and the count in the tooltip and
-accessible name.
+taller head with the model under the name. On the rail Navigator uses the rounded square of a tool.
+Its status dot sits in the upper trailing corner, clear of the account
+ring. Hover and focus identify the bot and state, with a count for waiting
+requests. The account stays circular. Its card names the account, remaining
+usage and next reset when reported.
 
 **The sidebar.** 280px by default, resizable (220 to 420px); Settings shares the
 saved width. It starts under the window row, at y 40, and holds none of the
@@ -1510,8 +1510,8 @@ the inset, its label 8px after the icon, and its trailing things (a shortcut, a
 count, an age, a provider mark, the filter row's last glyph) end on the inset at
 the right. A group heading's text starts at the icon column and its count ends
 on that right edge; groups stand 12px apart, a step more than the rows inside
-them, and the first stands 8px under the head. A thread row is up to three
-lines, one button with one accessible name ("title, Project, branch, pull
+them, and the first stands 8px under the head. A thread row has up to three
+groups of fields, one button with one accessible name ("title, Project, branch, pull
 request, status or time"). [Workspace](docs/design/workspace-presentation.md#sidebar)
 defines the fields and their order. Status and Activity give the title its own line by default. Projects
 keeps the title and time together above the details. Saved custom layouts keep their chosen fields and line breaks.
@@ -1520,10 +1520,11 @@ keeps the title and time together above the details. Saved custom layouts keep t
   line. The state ends it. Input, Permission and Done stand alone,
   with the age retained in the accessible name. Working and Waiting carry
   elapsed time in the same ink, Limited a countdown and idle threads an age. Projects names the Project in its heading.
-- **Title** (14px, 400; the selected row's title is 500 in the strong ink, and
-  a thread with nothing to report, not running, waiting or ready for review,
-  reads in the secondary ink, the rest in the text ink; under Glass the idle title takes the text ink too): one line with an
-  ellipsis, the strongest text in the row.
+- **Title**. Activity and Status use 15px medium on 21px. The selected
+  title can take a second line until the person saves an explicit layout.
+  A hover or keyboard preview wraps the full title. Projects keeps a
+  compact 14px title. Use Input and Permission for known requests in every
+  layout. Needs you is a group label. Waiting means a dependency.
 - **Last line** (muted ink). The feed identifies a local computer with a monitor
   and gives linked work priority over its label. Remote computers keep their names. This line also holds the counted marks (running
   terminals and agents; the pull requests by state glyph and number with the
@@ -1557,12 +1558,12 @@ Colour is spent on the state, linked work and the Project's mark
 only; the row's other facts keep the ink roles. A Project's mark takes a hue
 derived from the Project, the same on every row and across launches, and never
 one in the amber and yellow band, which means held: a hue that falls there
-moves to the reds or greens beside it. Under Mono the mark is grey. A row draws from the scale: the
-text size (14px) for the title, the meta size (13px) for every other line, and
-the step under it (12px) for the branch, with 2px between lines and 8px padding
-above and below (4px in Compact density, where line heights tighten to 18 and
-14px). Group sections stand 20px apart (`.activity-nav`), with counts paired
-beside the right-edge chevron. Selected has one look across the sidebar, on a
+moves to the reds or greens beside it. Under Mono the mark is grey. The default feed gives the Project and machine
+13px type on 18px, keeps 2px between lines and uses 7px top and bottom
+insets (4px and tighter leading in Compact). Lines grow with the type.
+Keep a larger gap before the stack count than between a pull request and
+its related count. The **Active** shelf groups running and waiting threads
+and each keeps its own state. Selected has one look across the sidebar, on a
 thread row, a destination row and the active Project's row alike (maintainer
 decision, 2026-12-07): `--oct-wash-selected` (9.5%), a faint inset rim
 (`--oct-border-faint`), the small corner (`--oct-radius-sm`) and the strong ink;
@@ -1573,7 +1574,7 @@ the secondary ink ([Accessibility](#accessibility)). No bar marks a row: a threa
 pane of the window takes the text ink, and only the focused one the fill and
 the strong title. Group captions take the meta ink.
 Status is one flat list by default; with Settings › Sidebar › Headings in the
-thread list on, a status group's heading ("Idle 6", "Working 7") is 13px in the
+thread list on, a status group's heading ("Idle 6", "Active 7") is 13px in the
 secondary ink with its count in the muted ink, and keeps its fold. A thread's pane header is the
 same breadcrumb in the sheet's top row, at the text size (14px): the Project's mark,
 its name in the secondary ink, a slash in the muted ink at 60%, then the
@@ -2441,8 +2442,9 @@ icon and its matching Environment shortcut. Mono keeps both neutral. Tools and t
 theme's solid surface and selection roles. Browser pages have a separate 36px
 strip under the address when at least two are open. The selected page has a quiet fill and
 a faint inset edge. Other pages rest on the toolbar. A persistent **+** opens
-**New page**, separate from **Add tool**. Each page tab normally takes 112px
-to 176px, keeping room for its close.
+**New page**, separate from **Add tool**. Pages share the row equally up to 176px. In a narrow pane
+inactive tabs can shrink to 88px. The current page keeps 112px or more to
+leave room for its close control.
 In the Files pane, a top-level file already named in the pane's tab bar does not
 repeat its bare filename in a stacked sub-header bar underneath unless there is
 a nested directory path, read-only status, or a preview toggle to show.

@@ -83,8 +83,9 @@ export const BrowserFindRow = forwardRef<HTMLInputElement, BrowserFindRowProps>(
       send(text === "" ? { kind: "stop" } : { kind: "search", text, forward: true, next: false });
     }
 
+    const cannotStep = query === "" || matches?.total === 0;
     function step(forward: boolean): void {
-      if (query === "") return;
+      if (cannotStep) return;
       const next = searched.current;
       searched.current = true;
       send({ kind: "search", text: query, forward, next });
@@ -107,7 +108,6 @@ export const BrowserFindRow = forwardRef<HTMLInputElement, BrowserFindRowProps>(
         : matches.total === 0
           ? "No matches"
           : `${matches.active} of ${matches.total}`;
-    const cannotStep = query === "" || matches?.total === 0;
     return (
       <div
         aria-label="Find on page"

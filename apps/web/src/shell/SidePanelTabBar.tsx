@@ -25,6 +25,7 @@ import { groupDockTools } from "./dockToolGroups";
 import type { DockToolButton } from "./dockToolButtonsModel";
 import {
   ADD_KEYS,
+  INITIAL_RELATED_REQUESTS,
   DockUtilityLauncher,
   DockPullRequestLabel,
   type DockUtilityLauncherReference,
@@ -182,7 +183,9 @@ export function SidePanelEmptyPicker(props: SidePanelAddMenuProps) {
   const primarySet = new Set<RightUtilityDockSurfaceId>(PRIMARY_EMPTY_TOOLS);
   const primary = PRIMARY_EMPTY_TOOLS.flatMap((id) => allTools.filter((tool) => tool.id === id));
   const secondary = allTools.filter((tool) => !primarySet.has(tool.id));
+  const [showAll, setShowAll] = useState(false);
   const references = props.references ?? [];
+  const shown = showAll ? references : references.slice(0, INITIAL_RELATED_REQUESTS);
   if (primary.length === 0 && secondary.length === 0 && references.length === 0) return null;
 
   function choose(tool: DockToolButton) {
@@ -245,10 +248,11 @@ export function SidePanelEmptyPicker(props: SidePanelAddMenuProps) {
             <div aria-hidden="true" className="side-panel-empty__divider" />
             <p className="side-panel-empty__section-label">Relevant to this thread</p>
             <div className="side-panel-empty__list">
-              {references.map((reference) => (
+              {shown.map((reference, index) => (
                 <OctantButton
                   className="side-panel-empty__item"
                   key={reference.id}
+                  autoFocus={showAll && index === INITIAL_RELATED_REQUESTS}
                   onClick={reference.onOpen}
                   type="button"
                   variant="ghost"
@@ -256,6 +260,16 @@ export function SidePanelEmptyPicker(props: SidePanelAddMenuProps) {
                   <DockPullRequestLabel reference={reference} />
                 </OctantButton>
               ))}
+              {shown.length < references.length ? (
+                <OctantButton
+                  className="side-panel-empty__item"
+                  onClick={() => setShowAll(true)}
+                  type="button"
+                  variant="ghost"
+                >
+                  Show {references.length - shown.length} more
+                </OctantButton>
+              ) : null}
             </div>
           </>
         )}

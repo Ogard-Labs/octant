@@ -182,7 +182,7 @@ describe("ThreadFolderList", () => {
     const unfiledRegion = screen.getByRole("region", { name: "Not in a folder" });
     expect(within(unfiledRegion).getByText("Loose brainstorm")).toBeTruthy();
 
-    // Long folder folds after 8 rows behind Show more (2). Working thread stays out for Working dock.
+    // Long folder folds after 8 rows behind Show more (2). Working thread stays on the Active shelf.
     expect(screen.getByRole("button", { name: "Show more (2)" })).toBeTruthy();
     expect(screen.queryByText("Running build")).toBeNull();
 
