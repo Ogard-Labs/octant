@@ -1542,6 +1542,11 @@ through a GL shader that uses the same ordered threshold and the same glyph
 table. The phone keeps its own effect choice on the device; it never follows
 the desktop's.
 
+The offline iOS Simulator workflow keeps scenario and cleanup results for
+seven days. Failed runs and manual dispatches also keep the full diagnostics,
+including the available Xcode test bundles. A manual run can include the
+built app and runner with `keep_app`.
+
 Internal TestFlight distributes this same client and grants the phone no new
 authority. The bundle is `app.octant.mobile` (installed name Octant) at source
 version `0.1.0`; EAS Build signs and archives it, with build numbers from EAS

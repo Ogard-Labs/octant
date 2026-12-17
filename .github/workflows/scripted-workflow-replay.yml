@@ -1,0 +1,82 @@
+name: Scripted workflow replay
+
+# Measure the last activation at the step limit. The required sandbox job
+# still exercises the worker on both platforms for every code change.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - .github/workflows/scripted-workflow-replay.yml
+      - apps/server/src/scriptedWorkflows/**
+      - apps/server/src/process/**
+      - apps/server/src/extensions/**
+      - apps/server/src/persistence/**
+      - apps/server/src/providers/outsideDriverProcess.ts
+      - apps/server/native/sandbox-launch/**
+      - apps/server/vitest.config.ts
+      - apps/server/package.json
+      - apps/desktop/package.json
+      - packages/contracts/src/scriptedWorkflow*
+      - packages/domain/src/scriptedWorkflow*
+      - scripts/build-linux-sandbox-launch.ts
+      - scripts/ensure-ci-electron.ts
+      - .node-version
+      - bun.lock
+      - package.json
+  schedule:
+    - cron: "37 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: scripted-workflow-replay-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  scripted-workflow-replay:
+    name: Scripted workflow replay benchmark (Linux)
+    if: github.event.pull_request.draft != true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - run: bun install --frozen-lockfile
+      - run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends bubblewrap socat
+      - name: Read the pinned Electron version
+        id: electron
+        run: echo "version=$(bun -e 'console.log(require("./apps/desktop/package.json").devDependencies.electron)')" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/octant-electron-cache
+          key: electron-binary-${{ runner.os }}-${{ runner.arch }}-${{ steps.electron.outputs.version }}
+      - name: Install pinned Electron for the workflow worker
+        env:
+          GH_TOKEN: ${{ github.token }}
+          electron_config_cache: ${{ runner.temp }}/octant-electron-cache
+        run: bun scripts/ensure-ci-electron.ts
+      - name: Replay benchmark
+        env:
+          OCTANT_REQUIRE_LINUX_ISOLATION: "1"
+          OCTANT_REQUIRE_WORKFLOW_WORKER: "1"
+          OCTANT_BENCHMARK_OUT: ${{ runner.temp }}/scripted-workflow-replay.json
+        run: >-
+          bun run --cwd apps/server test:evidence --
+          src/scriptedWorkflows/scriptedWorkflowReplay.benchmark.test.ts
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: scripted-workflow-replay
+          path: ${{ runner.temp }}/scripted-workflow-replay.json
+          if-no-files-found: ignore
+          retention-days: 7

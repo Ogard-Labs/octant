@@ -2037,7 +2037,9 @@ order is a protocol break (`worker-failed`).
   (`scriptedWorkflowReplay.benchmark.test.ts`) replays a run with an activation
   after every step: the last activation of a 1,000-step run took 595 ms on
   macOS and 1,437 ms on hosted Linux, within the 2-second bound on both, so the
-  step limit's maximum is 1,000.
+  step limit's maximum is 1,000. CI records this benchmark on relevant pull
+  requests, weekly and on demand. Its reports last seven days. The required
+  native worker tests still run separately on Linux and macOS.
 
 ## Queueing and limits
 

@@ -3271,7 +3271,8 @@ its pixels differ by more than 24 in any channel (6 for the ground scenes,
 whose faint ASCII field would vanish inside 24), or its size changes. The run
 then uploads `visual-check-1` through `visual-check-6` artifacts (six
 parallel shards, reported as one `Visual check`) with the actual, baseline and diff
-pictures (differences in red). It does not cover the packaged app, the native
+pictures (differences in red). Comparison and baseline update artifacts
+expire after 14 days. The check does not cover the packaged app, the native
 material itself, other screens, or anything that moves.
 
 An intended change never blocks a pull request: add the `design change` label.

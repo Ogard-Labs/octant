@@ -153,6 +153,7 @@ jobs:
           name: visual-check-${{ matrix.shard }}
           path: ${{ runner.temp }}/visual-check
           if-no-files-found: ignore
+          retention-days: 14
   result:
     # The required check. Skipped parts (a pull request that cannot change
     # the screens, or a draft) pass, as the single job's skip did before.
