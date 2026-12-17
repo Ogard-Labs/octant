@@ -32,6 +32,7 @@ import type {
   CodeThreadId,
   ConnectedGitHubRepository,
   CodeProjectPullRequestForge,
+  CodeProjectPullRequestForgeTarget,
   ProjectId,
   UtcTimestamp,
   WindowId,
@@ -1200,6 +1201,45 @@ export class CodeProjectPullRequestService {
       repositoryName: row.repositoryName,
       number: row.number,
     }));
+  }
+
+  async linkedSwitchTargets(
+    windowId: WindowId,
+    threadId: CodeThreadId,
+  ): Promise<ReadonlyArray<CodeProjectPullRequestForgeTarget>> {
+    return (
+      this.#gitlab?.linkedSwitchTargets(threadId) ?? this.linkedPullRequests(windowId, threadId)
+    );
+  }
+
+  async authorizeGitlabSwitch(
+    windowId: WindowId,
+    target: CodeProjectPullRequestForgeTarget,
+    signal: AbortSignal,
+  ) {
+    if (!this.#gitlab?.effective) return { status: "disconnected" } as const;
+    const { active } = await this.#projects.bootstrap(windowId);
+    const project = active.find((entry) => String(entry.id) === String(target.projectId));
+    if (
+      !project ||
+      project.type !== "code" ||
+      project.connectedRepository !== undefined ||
+      !project.binding
+    )
+      return { status: "not-authorized" } as const;
+    // Never spend an approval on a cached remote. A different checkout can
+    // have the same Project, path and merge request number.
+    const remotes = await this.#remotes
+      .remotes(project.binding.canonicalRoot)
+      .catch(() => undefined);
+    if (!remotes) return { status: "disconnected" } as const;
+    if (parseConnectedGitHubRemotes(remotes, this.#admittedHosts())?.length)
+      return { status: "not-authorized" } as const;
+    return this.#gitlab.authorizeSwitch(
+      { projectId: project.id, projectName: project.name, remotes },
+      target,
+      signal,
+    );
   }
 
   async merge(

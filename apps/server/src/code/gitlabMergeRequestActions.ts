@@ -103,7 +103,13 @@ import type {
 import type { Journal } from "../persistence/journal";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
 import type { CodeProjectPullRequestCaller } from "./codeProjectPullRequestActionService";
-import type { ForgePullRequestActionResult } from "./forgePullRequestPorts";
+import type { ForgeObservation } from "@octant/plugin-api/forge";
+import { gitlabSwitchObservation } from "./gitlabSwitchObservation";
+import type {
+  ForgePullRequestSwitchObservation,
+  ForgePullRequestSwitchReads,
+  ForgePullRequestActionResult,
+} from "./forgePullRequestPorts";
 import type { GitlabProjectRepository, GitlabRefreshedProject } from "./gitlabProjectMergeRequests";
 
 /** What the host reads about an agent thread before it writes to GitLab. */
@@ -857,6 +863,112 @@ export class GitlabMergeRequestActions {
     );
   }
 
+  get ci(): Pick<ForgeRouterWrites, "readCiLogs" | "planCiRerun" | "rerunCi"> {
+    return this.#writes;
+  }
+
+  readonly #retryAt = new Map<string, number>();
+  readonly #reading = new Map<string, Promise<ForgeObservation>>();
+
+  /** Calls for the same request share the in-flight read, never a previous head. */
+  async activity(target: ForgeWriteTarget, signal: AbortSignal): Promise<ForgeObservation> {
+    const unavailable = { status: "unavailable", reason: "failed" } as const;
+    if (!this.#writes.observeActivity || signal.aborted) return unavailable;
+    if ((this.#retryAt.get(target.host) ?? 0) > Date.parse(this.#clock()))
+      return { status: "unavailable", reason: "rate-limited" };
+    const key = JSON.stringify([target.host, asciiLowerCase(target.path), target.number]);
+    const pending = this.#reading.get(key);
+    if (pending) return pending;
+    const current = this.#writes.observeActivity(target, signal).catch(() => unavailable);
+    this.#reading.set(key, current);
+    try {
+      const result = await current;
+      if (result.status === "unavailable" && result.reason === "rate-limited") {
+        this.#retryAt.set(
+          target.host,
+          Date.parse(this.#clock()) + Math.max(60, result.retryAfterSeconds ?? 120) * 1000,
+        );
+      }
+      if (
+        signal.aborted ||
+        (result.status === "observed" && result.changeRequest.number !== target.number)
+      )
+        return unavailable;
+      return result;
+    } finally {
+      this.#reading.delete(key);
+    }
+  }
+
+  async observeSwitch(
+    target: ForgeWriteTarget,
+    signal: AbortSignal,
+    reads: ForgePullRequestSwitchReads,
+  ): Promise<ForgePullRequestSwitchObservation> {
+    return gitlabSwitchObservation(await this.activity(target, signal), reads);
+  }
+
+  currentMergeWhenReady(target: CodeProjectPullRequestForgeTarget) {
+    return mergeWhenReadyState(
+      this.#mergeWhenReady.get(
+        mergeWhenReadyKey({
+          projectId: target.projectId,
+          repositoryPath: `${target.repositoryOwner}/${target.repositoryName}`,
+          number: target.number,
+        }),
+      ),
+    );
+  }
+
+  pendingMerges() {
+    return Array.from(this.#mergeWhenReady.values()).filter(
+      (entry) => entry.record.change.kind === "enabled",
+    );
+  }
+
+  /** Capture the enabled record before the pass so re-enabling cannot spend an old read. */
+  async pollMergeWhenReady(
+    entry: GitlabMergeWhenReadyEntry,
+    windowId: WindowId,
+    signal: AbortSignal,
+    shared?: { readonly host: string; readonly observation: ForgePullRequestSwitchObservation },
+  ) {
+    const { projectId, repositoryPath, number } = entry.record.target;
+    const key = mergeWhenReadyKey(entry.record.target);
+    if (
+      this.#mergeWhenReady.get(key) !== entry ||
+      entry.record.change.kind !== "enabled" ||
+      this.#cancelling.has(key)
+    )
+      return;
+    const repository = await this.#repository(windowId, projectId, "fresh", signal);
+    if (
+      !repository ||
+      asciiLowerCase(repository.path) !== asciiLowerCase(repositoryPath) ||
+      this.#mergeWhenReady.get(key) !== entry ||
+      signal.aborted
+    )
+      return;
+    if (!shared) {
+      if ((this.#retryAt.get(repository.host) ?? 0) > Date.parse(this.#clock())) return;
+      return this.#reconcileMergeWhenReady(repository, projectId, number, signal);
+    }
+    const { observation } = shared;
+    if (shared.host !== repository.host || observation.status !== "observed") return;
+    this.#finishMergeWhenReady(repository, entry, observation.state, observation.autoMergeEnabled);
+  }
+
+  trainCancellation(target: CodeProjectPullRequestForgeTarget): string | undefined {
+    const key = mergeWhenReadyKey({
+      projectId: target.projectId,
+      repositoryPath: `${target.repositoryOwner}/${target.repositoryName}`,
+      number: target.number,
+    });
+    const entry = this.#mergeWhenReady.get(key);
+    if (this.#cancelling.has(key)) return this.#clock();
+    return entry?.record.change.kind === "disabled" ? entry.occurredAt : undefined;
+  }
+
   /**
    * The person's Merge when ready on a GitLab merge request: GitLab's own
    * auto-merge, which joins the merge train where the project has one.
@@ -1553,13 +1665,25 @@ export class GitlabMergeRequestActions {
     const entry = this.#mergeWhenReady.get(key);
     if (entry?.record.change.kind !== "enabled") return;
     const observed = await this.#writes.observe(targetOf(repository, number), signal);
-    if (observed.status !== "observed" || this.#cancelling.has(key)) return;
+    if (observed.status !== "observed" || signal.aborted) return;
+    this.#finishMergeWhenReady(repository, entry, observed.state, observed.autoMerge);
+  }
+
+  #finishMergeWhenReady(
+    repository: GitlabProjectRepository,
+    entry: GitlabMergeWhenReadyEntry,
+    state: "open" | "merged" | "closed",
+    autoMerge: boolean,
+  ) {
+    const { projectId, number } = entry.record.target;
+    const key = mergeWhenReadyKey(entry.record.target);
+    if (this.#cancelling.has(key)) return;
     // The person may have turned it back on while the earlier read was pending.
     if (this.#mergeWhenReady.get(key) !== entry) return;
     const system: EventActor = { kind: "system", actorId: OCTANT_LOCAL_ACTOR_ID };
-    if (observed.state === "merged") {
+    if (state === "merged") {
       this.#changeMergeWhenReady(repository, { projectId, number }, { kind: "merged" }, system);
-    } else if (!observed.autoMerge) {
+    } else if (!autoMerge) {
       this.#changeMergeWhenReady(
         repository,
         { projectId, number },

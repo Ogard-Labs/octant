@@ -17,6 +17,7 @@
  */
 import type {
   CodeProjectPullRequestConnection,
+  CodeProjectPullRequestForgeTarget,
   CodeProjectPullRequestLinkedThread,
   CodeThread,
   CodeThreadId,
@@ -328,6 +329,77 @@ export class GitlabProjectMergeRequests {
     return resolution.kind === "resolved"
       ? { host: resolution.host, path: resolution.path }
       : undefined;
+  }
+
+  /** Resolve the thread from the link registry even when no board is open. */
+  linkedSwitchTargets(
+    threadId: CodeThreadId,
+  ): ReadonlyArray<CodeProjectPullRequestForgeTarget> | undefined {
+    const links = this.#threadLinks;
+    const thread = links?.readThread(threadId);
+    if (!links || !thread) return;
+    const targets = links.registry.listForProject(thread.projectId).flatMap((link) => {
+      if (
+        link.status !== "active" ||
+        link.forge !== "gitlab" ||
+        !link.threadIds.some((id) => String(id) === String(threadId))
+      )
+        return [];
+      return [
+        {
+          projectId: thread.projectId,
+          forge: "gitlab" as const,
+          repositoryOwner: link.repositoryOwner,
+          repositoryName: link.repositoryName,
+          number: link.number,
+        },
+      ];
+    });
+    return targets.length > 0 ? targets : undefined;
+  }
+
+  async authorizeSwitch(
+    candidate: GitlabProjectCandidate,
+    target: CodeProjectPullRequestForgeTarget,
+    signal: AbortSignal,
+  ) {
+    const resolution = await this.#resolve(candidate, "fresh", signal);
+    if (resolution.kind === "signed-out" || signal.aborted || !this.effective)
+      return { status: "disconnected" } as const;
+    const refused = { status: "not-authorized" } as const;
+    const links = this.#threadLinks;
+    if (
+      !links ||
+      resolution.kind !== "resolved" ||
+      target.forge !== "gitlab" ||
+      asciiLowerCase(resolution.path) !==
+        asciiLowerCase(`${target.repositoryOwner}/${target.repositoryName}`)
+    )
+      return refused;
+    const candidates = links.registry
+      .listForProject(candidate.projectId)
+      .filter(
+        (link) =>
+          link.status === "active" &&
+          link.forge === "gitlab" &&
+          link.number === target.number &&
+          asciiLowerCase(link.repositoryPath) === asciiLowerCase(resolution.path),
+      );
+    const [link, ...others] = candidates;
+    // A v2 record has no host. Never transfer it to a new host that happens
+    // to have the same repository path and merge request number.
+    if (others.length > 0 || (link && link.host !== resolution.host)) return refused;
+    const { owner, name } = splitPath(resolution.path);
+    return {
+      status: "authorized" as const,
+      host: String(resolution.host),
+      canonicalTarget: { ...target, repositoryOwner: owner, repositoryName: name },
+      linkedThreadIds:
+        link?.threadIds
+          .filter((id) => String(links.readThread(id)?.projectId) === String(candidate.projectId))
+          .map(String) ?? [],
+      ...(link?.changeRequestForgeId && { pullRequestNodeId: link.changeRequestForgeId }),
+    };
   }
 
   /** The last read of one merge request's detail, never reaching GitLab for it. */

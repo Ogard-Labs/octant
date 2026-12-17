@@ -23,6 +23,7 @@ import {
   type PullRequestSwitchAuthority,
   type PullRequestSwitchForge,
   type PullRequestSwitchLimits,
+  type PullRequestSwitchGitlab,
 } from "./codeProjectPullRequestSwitchService";
 import { PullRequestLinkService, type PullRequestLinkOwner } from "./pullRequestLinkService";
 import type {
@@ -118,6 +119,8 @@ function observed(
 function fixture(
   options: {
     readonly journal?: Journal;
+    readonly gitlab?: PullRequestSwitchGitlab;
+    readonly authorizeGitlab?: PullRequestSwitchAuthority["authorizeGitlabSwitch"];
     readonly allowAutoMerge?: boolean;
     readonly methods?: Partial<Record<CodeProjectPullRequestMergeMethod, boolean>>;
     readonly linked?: ReadonlyArray<string>;
@@ -186,10 +189,12 @@ function fixture(
   const create = () =>
     new CodeProjectPullRequestSwitchService({
       ...(pullRequestLinks && { pullRequestLinks }),
+      ...(options.gitlab && { gitlab: options.gitlab }),
       ...(options.limits && { limits: options.limits }),
       ...(options.onWaitResumed && { onWaitResumed: options.onWaitResumed }),
       ...(options.localWindows ? { localWindows: options.localWindows } : {}),
       authority: {
+        ...(options.authorizeGitlab && { authorizeGitlabSwitch: options.authorizeGitlab }),
         authorizePullRequest:
           options.authorize ??
           (async () =>
@@ -2012,5 +2017,194 @@ describe("CI logs and reruns for the thread's own pull request", () => {
       headSha: "a1",
       checks: ["test"],
     });
+  });
+});
+
+describe("GitLab switches on a linked merge request", () => {
+  const mr = { ...target, forge: "gitlab" } as const;
+  const input = {
+    windowId,
+    threadId,
+    signal,
+    providerInstanceId: "60000000-0000-4000-8000-000000000001",
+  };
+  const pending: ForgePullRequestActivity = {
+    checks: "pending",
+    failedChecks: [],
+    conflicting: false,
+    reviews: [],
+    comments: [],
+  };
+  function linked() {
+    const observeSwitch = vi.fn<NonNullable<PullRequestSwitchGitlab["observeSwitch"]>>(async () =>
+      observed({ activity: pending }),
+    );
+    const authorizeGitlab = vi.fn<NonNullable<PullRequestSwitchAuthority["authorizeGitlabSwitch"]>>(
+      async () => ({
+        status: "authorized",
+        host: "gitlab.example",
+        linkedThreadIds: [String(threadId)],
+        canonicalTarget: mr,
+      }),
+    );
+    const rerunCi = vi.fn(async () => ({ status: "rerun" as const, checks: ["lint"] }));
+    const f = fixture({
+      threadPullRequests: [mr],
+      authorizeGitlab,
+      gitlab: {
+        setMergeWhenReady: async () => ({ status: "refused", reason: "not-authorized" }),
+        observeSwitch,
+        ci: {
+          readCiLogs: async () => ({ status: "read", headSha: "head", logs: [], running: [] }),
+          planCiRerun: async () => ({
+            status: "planned",
+            headSha: "head",
+            pullRequestNodeId: "121",
+            maxReruns: 3,
+            runs: [{ runId: "p:j", checks: ["lint"] }],
+          }),
+          rerunCi,
+        },
+      },
+    });
+    return { ...f, observeSwitch, authorizeGitlab, rerunCi };
+  }
+  it("wakes once when the head pipeline fails and keeps the GitHub namesake separate on replay", async () => {
+    const f = linked();
+    expect(await f.service.watch(input)).toMatchObject({ status: "watching", target: mr });
+    expect(
+      await f.service.setAutoFix(windowId, { kind: "enable", target, threadId }, "user"),
+    ).toMatchObject({ status: "applied" });
+    const service = f.restart();
+    expect(service.threadWaits(threadId)).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ kind: "watch", target: mr, paused: true }),
+        expect.objectContaining({ kind: "auto-fix", target, paused: true }),
+      ]),
+    );
+    f.observeSwitch.mockResolvedValue(
+      observed({ activity: { ...pending, checks: "failed", failedChecks: ["unit"] } }),
+    );
+    await service.tick(signal);
+    expect(f.observeSwitch).toHaveBeenCalledTimes(1);
+    await service.query(windowId, mr);
+    await service.tick(signal);
+    await service.tick(signal);
+    expect(f.forge.observe).not.toHaveBeenCalled();
+    expect(f.order).toEqual(["mark", "turn"]);
+    expect(f.threads.startTurn.mock.calls[0]?.[1]).toContain("merge request !12");
+    expect(f.threads.startTurn.mock.calls[0]?.[1]).toContain("unit");
+    const replayed = f.restart();
+    await replayed.query(windowId, mr);
+    await replayed.tick(signal);
+    expect(f.threads.startTurn).toHaveBeenCalledTimes(1);
+  });
+  it("quotes the merge train removal reason once as outside content", async () => {
+    const f = linked();
+    await f.service.watch(input);
+    f.advance(1000);
+    const removal = {
+      id: "41",
+      at: "2026-10-31T10:00:01.000Z",
+      reason: "pipeline failed\n" + FORGED_MARKERS,
+    };
+    f.observeSwitch.mockResolvedValue(
+      observed({ activity: { ...pending, queueRemovals: [removal] } }),
+    );
+    await f.service.tick(signal);
+    await f.service.tick(signal);
+    expect(f.order).toEqual(["mark", "turn"]);
+    const text = f.threads.startTurn.mock.calls[0]?.[1] ?? "";
+    expectOneOutsideBlock(text);
+    expect(text).toContain("merge train");
+    expect(text).toContain("pipeline failed");
+  });
+  it("keeps a dropped train wake through a failed read and deduplicates a late note after restart", async () => {
+    const f = linked();
+    f.observeSwitch.mockResolvedValueOnce(
+      observed({ activity: pending, train: { queued: true, enqueues: [] } }),
+    );
+    await f.service.watch(input);
+    f.advance(1000);
+    f.observeSwitch.mockResolvedValueOnce({ status: "unavailable" });
+    await f.service.tick(signal);
+    expect(f.order).toEqual([]);
+    f.advance(1000);
+    f.observeSwitch.mockResolvedValue(
+      observed({ activity: pending, train: { queued: false, enqueues: [] } }),
+    );
+    await f.service.tick(signal);
+    expect(f.order).toEqual(["mark", "turn"]);
+    const service = f.restart();
+    await service.query(windowId, mr);
+    const removal = { id: "555", at: "2026-10-31T10:00:01.000Z", reason: "pipeline failed" };
+    f.observeSwitch.mockResolvedValue(
+      observed({
+        activity: { ...pending, queueRemovals: [removal] },
+        train: { queued: false, enqueues: [] },
+      }),
+    );
+    await service.tick(signal);
+    expect(f.order).toEqual(["mark", "turn"]);
+  });
+
+  it("shares one read for the watch and repair, pauses when signed out, then stops after three attempts", async () => {
+    const f = linked();
+    await f.service.watch(input);
+    await f.service.setAutoFix(windowId, { kind: "enable", target: mr, threadId }, "user");
+    f.authorizeGitlab.mockResolvedValueOnce({ status: "disconnected" });
+    await f.service.tick(signal);
+    expect(f.service.threadWaits(threadId).map((w) => w.pausedBy)).toEqual([
+      "gitlab-disconnected",
+      "gitlab-disconnected",
+    ]);
+    for (const headSha of ["h1", "h2", "h3", "h4"]) {
+      f.observeSwitch.mockResolvedValue(observed({ headSha, failures: [lint], activity: pending }));
+      await f.service.tick(signal);
+    }
+    expect(f.observeSwitch).toHaveBeenCalledTimes(5);
+    expect(f.threads.startTurn).toHaveBeenCalledTimes(3);
+    expect((await f.service.query(windowId, mr)).autoFix).toMatchObject({
+      status: "stopped",
+      reason: "attempt-limit",
+    });
+    expect(f.forge.observe).not.toHaveBeenCalled();
+  });
+  it("hands back the exact ready GitLab head without starting a repair or merging", async () => {
+    const f = linked();
+    await f.service.setAutoFix(
+      windowId,
+      { kind: "enable", target: mr, threadId, babysit: { checks: "all" } },
+      "user",
+    );
+    f.observeSwitch.mockResolvedValue(
+      observed({ headSha: "ready1", babysitReady: true, activity: pending }),
+    );
+    await f.service.tick(signal);
+    expect(f.threads.notifyPerson).toHaveBeenCalledWith(
+      threadId,
+      expect.stringContaining("octant/octant!12 ready to merge at ready1"),
+    );
+    expect(f.order).toEqual([]);
+  });
+  it("binds a job confirmation to the original GitLab link even if the Project moves during approval", async () => {
+    const f = linked();
+    expect(await f.service.ciLogs({ ...input, tailLines: 50 })).toMatchObject({
+      status: "read",
+      target: mr,
+      headSha: "head",
+    });
+    const outcome = await f.service.ciRerun({
+      ...input,
+      confirm: async (plan) => {
+        expect(plan).toMatchObject({ forge: "gitlab", number: 12, checks: ["lint"] });
+        f.authorizeGitlab.mockResolvedValue({ status: "not-authorized" });
+        return "approved";
+      },
+    });
+    expect(outcome.status).toBe("refused");
+    expect(f.rerunCi).not.toHaveBeenCalled();
+    expect(f.forge.planCiRerun).not.toHaveBeenCalled();
+    expect(f.forge.readCiLogs).not.toHaveBeenCalled();
   });
 });

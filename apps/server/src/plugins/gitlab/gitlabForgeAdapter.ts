@@ -2348,10 +2348,6 @@ interface CiHead {
   readonly project: number;
 }
 
-function positiveId(value: unknown): value is number {
-  return typeof value === "number" && Number.isSafeInteger(value) && value > 0;
-}
-
 function ciJob(value: unknown, head: CiHead): CiJob | undefined {
   if (!isRecord(value)) return undefined;
   const { id, name, status, pipeline, commit } = value;

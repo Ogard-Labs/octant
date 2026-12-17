@@ -2414,6 +2414,10 @@ async function pullRequestCiLogsTool(
     result: {
       status: "read",
       number: outcome.target.number,
+      ...(outcome.target.forge === "gitlab" && {
+        forge: "gitlab",
+        reference: `!${outcome.target.number}`,
+      }),
       headSha: outcome.headSha,
       logs: outcome.logs.map((entry) =>
         entry.status === "log" ? entry : { ...entry, why: missingCiLogReason(entry.reason) },
@@ -2483,9 +2487,16 @@ async function pullRequestCiRerunTool(
         result: {
           status: "rerun",
           number: outcome.target.number,
+          ...(outcome.target.forge === "gitlab" && {
+            forge: "gitlab",
+            reference: `!${outcome.target.number}`,
+          }),
           headSha: outcome.headSha,
           checks: outcome.checks,
-          note: "The rerun has started. Watch the pull request rather than polling for the result.",
+          note:
+            outcome.target.forge === "gitlab"
+              ? "The retry has started. Watch the merge request for the result."
+              : "The rerun has started. Watch the pull request rather than polling for the result.",
         },
         isError: false,
       };
@@ -2631,7 +2642,7 @@ function pullRequestGuideRefusal(reason: string): string {
 function pullRequestCiUnavailable() {
   return failure(
     "pull-request-ci-unavailable",
-    "GitHub could not be read, so nothing was read or rerun. Check that GitHub access is signed in.",
+    "CI could not be reached. Check the Project’s forge connection and sign-in.",
   );
 }
 
@@ -2708,6 +2719,10 @@ function pullRequestWatchResult(outcome: PullRequestWatchOutcome) {
         result: {
           status: "watching",
           number: outcome.target.number,
+          ...(outcome.target.forge === "gitlab" && {
+            forge: "gitlab",
+            reference: `!${outcome.target.number}`,
+          }),
           until: outcome.until,
           note: outcome.alreadyWatching
             ? "This thread was already watching its pull request; nothing new was turned on."
@@ -2716,7 +2731,17 @@ function pullRequestWatchResult(outcome: PullRequestWatchOutcome) {
         isError: false,
       };
     case "unwatched":
-      return { result: { status: "unwatched", number: outcome.target.number }, isError: false };
+      return {
+        result: {
+          status: "unwatched",
+          number: outcome.target.number,
+          ...(outcome.target.forge === "gitlab" && {
+            forge: "gitlab",
+            reference: `!${outcome.target.number}`,
+          }),
+        },
+        isError: false,
+      };
     case "not-watching":
       return { result: { status: "not-watching" }, isError: false };
     case "refused":
@@ -2727,7 +2752,7 @@ function pullRequestWatchResult(outcome: PullRequestWatchOutcome) {
     case "unavailable":
       return failure(
         "pull-request-watch-unavailable",
-        "GitHub could not be read, so nothing is watched. Check that GitHub access is signed in.",
+        "The watch could not start. Check the Project’s forge connection and sign-in.",
       );
   }
 }

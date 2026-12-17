@@ -11,7 +11,7 @@ import {
   type CodeProjectPullRequestAutoFixWakeResult,
   type CodeProjectPullRequestMergeMethod,
   type CodeProjectPullRequestMergeWhenReadyRecorded,
-  type CodeProjectPullRequestSwitchTarget,
+  type CodeProjectPullRequestForgeTarget,
   type CodeProjectPullRequestWatchRecorded,
   type CodeProjectPullRequestWatchSignal,
   type CodeProjectPullRequestWatchStopReason,
@@ -122,7 +122,7 @@ export type PullRequestWatchFold =
     };
 
 export interface PullRequestSwitchFold {
-  readonly target: CodeProjectPullRequestSwitchTarget;
+  readonly target: CodeProjectPullRequestForgeTarget;
   readonly mergeWhenReady: PullRequestMergeWhenReadyFold;
   readonly autoFix: PullRequestAutoFixFold;
   readonly watch: PullRequestWatchFold;
@@ -155,9 +155,9 @@ export type PullRequestSwitchEvent =
  */
 export function pullRequestSwitchKey(
   target:
-    | CodeProjectPullRequestSwitchTarget
+    | CodeProjectPullRequestForgeTarget
     | {
-        readonly projectId: CodeProjectPullRequestSwitchTarget["projectId"];
+        readonly projectId: CodeProjectPullRequestForgeTarget["projectId"];
         readonly repositoryPath: string;
         readonly number: number;
       },
@@ -166,7 +166,8 @@ export function pullRequestSwitchKey(
     "repositoryPath" in target
       ? target.repositoryPath
       : `${target.repositoryOwner}/${target.repositoryName}`;
-  return `${String(target.projectId)}:${path.toLowerCase()}#${target.number}`;
+  const prefix = "forge" in target && target.forge === "gitlab" ? "gitlab:" : "";
+  return `${prefix}${String(target.projectId)}:${path.toLowerCase()}#${target.number}`;
 }
 
 export function failureIdentity(failure: CodeProjectPullRequestAutoFixFailure): string {
@@ -182,7 +183,7 @@ function failureSignature(failures: ReadonlyArray<CodeProjectPullRequestAutoFixF
 }
 
 export function emptyPullRequestSwitchFold(
-  target: CodeProjectPullRequestSwitchTarget,
+  target: CodeProjectPullRequestForgeTarget,
 ): PullRequestSwitchFold {
   return {
     target,

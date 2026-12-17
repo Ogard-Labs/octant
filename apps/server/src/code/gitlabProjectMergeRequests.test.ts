@@ -311,7 +311,16 @@ describe("GitLab merge requests on the Pull requests views", () => {
       if (reference?.forge !== "gitlab" || reference.action !== "created") {
         throw new Error("Expected a GitLab create reference");
       }
+      const remotes = { "/repos/app": remote("https://gitlab.com/acme/platform/app.git") };
       const { service } = fixture({
+        remotes,
+        remoteRepository: gitlabAnswers({
+          "https://gitlab.com/acme/platform/app.git": resolvedAt("gitlab.com", "acme/platform/app"),
+          "https://other.example/acme/platform/app.git": resolvedAt(
+            "other.example",
+            "acme/platform/app",
+          ),
+        }),
         threadLinks: {
           registry,
           readThread: (id) => ({ id, projectId: gitlabProject, title: "Add search" }),
@@ -346,6 +355,17 @@ describe("GitLab merge requests on the Pull requests views", () => {
       );
       await service.refreshDetail(windowId, { ...gitlabTarget, number: 13 }, signal);
       expect(registry.listForThread(other)).toMatchObject([{ number: 13, forge: "gitlab" }]);
+      expect(await service.linkedSwitchTargets(windowId, threadId)).toEqual([gitlabTarget]);
+      expect(await service.authorizeGitlabSwitch(windowId, gitlabTarget, signal)).toMatchObject({
+        status: "authorized",
+        host: "gitlab.com",
+        canonicalTarget: gitlabTarget,
+        linkedThreadIds: [threadId],
+      });
+      remotes["/repos/app"] = remote("https://other.example/acme/platform/app.git");
+      expect(await service.authorizeGitlabSwitch(windowId, gitlabTarget, signal)).toEqual({
+        status: "not-authorized",
+      });
     } finally {
       connection.close();
     }

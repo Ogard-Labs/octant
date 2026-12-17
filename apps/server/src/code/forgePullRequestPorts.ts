@@ -480,14 +480,19 @@ export type ForgePullRequestSwitchObservation =
       autoMergeEnabled: boolean;
       waitingOn: ReadonlyArray<CodeProjectPullRequestMergeWait>;
       failures: ReadonlyArray<ForgeAutoFixFailureDetail>;
-      /** GitHub GraphQL node ID of the pull request, when available. */
+      /** The stable forge ID of the change request, when available. */
       pullRequestNodeId?: string;
+      /** Only a confirmed train read can establish a transition out of a queue. */
+      train?: {
+        readonly queued: boolean;
+        readonly enqueues: ReadonlyArray<{ readonly id: string; readonly at: string }>;
+      };
       /** Canonical base repository (`owner/name`) observed from the pull request URL, when available. */
       baseRepository?: string;
       /** Present only when the observation was asked for activity. */
       activity?: ForgePullRequestActivity;
     }>
-  | Readonly<{ status: "unavailable" }>;
+  | Readonly<{ status: "unavailable"; disconnected?: boolean }>;
 
 /**
  * Why a check named in a CI read has no log to show. `running` has not

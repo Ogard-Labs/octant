@@ -7217,7 +7217,13 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     plan: PullRequestCiRerunPlanSummary,
     signal?: AbortSignal,
   ): Promise<"approved" | "denied" | "cancelled" | "expired" | "unavailable"> {
-    const shown = `Rerun failed CI on pull request #${plan.number} at ${plan.headSha.slice(0, 12)}?\n${plan.checks.join("\n")}`;
+    if (
+      plan.forge === "gitlab" &&
+      plan.checks.some((name) => /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(name))
+    )
+      return "unavailable";
+    const request = plan.forge === "gitlab" ? "GitLab merge request !" : "pull request #";
+    const shown = `Rerun failed CI on ${request}${plan.number} at ${plan.headSha.slice(0, 12)}?\n${plan.checks.join("\n")}`;
     const summary = boundProviderSummary(shown);
     if (summary === undefined || summary !== shown.trim()) return "unavailable";
     return this.#askToolApproval(active, summary, undefined, signal);

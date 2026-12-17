@@ -1487,6 +1487,28 @@ describe("GitLab merges through the Project's authority", () => {
     },
   );
 
+  it("reconciles active auto-merge after restart without a board refresh and shares the watch read", async () => {
+    const { actions, calls, switches } = mergeFixture({ history: [enabledEntry] });
+    const [pending] = actions.pendingMerges();
+    if (!pending) throw new Error("Missing active merge");
+    await actions.pollMergeWhenReady(pending, windowId, signal, {
+      host: "gitlab.example",
+      observation: {
+        status: "observed",
+        state: "merged",
+        autoMergeEnabled: false,
+        headSha,
+        headBranch: "search",
+        baseBranch: "main",
+        waitingOn: [],
+        failures: [],
+      },
+    });
+    expect(calls).toEqual([]);
+    expect(switches.map((change) => change.entry.record.change.kind)).toEqual(["merged"]);
+    expect(actions.pendingMerges()).toHaveLength(0);
+  });
+
   it("checks at most ten enabled requests per refresh and reaches the rest on the next refresh", async () => {
     const history = Array.from({ length: 11 }, (_, index) => ({
       ...enabledEntry,

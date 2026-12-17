@@ -129,12 +129,14 @@ export interface PullRequestExtendedServiceDeps {
     readonly providerInstanceId: string;
     readonly signal: AbortSignal;
     readonly target?: CodeProjectPullRequestSwitchTarget;
+    readonly gitlabNumber?: number;
     readonly until?: PullRequestWatchUntil;
   }) => Promise<PullRequestWatchOutcome>;
   readonly unwatchPullRequest?: (input: {
     readonly threadId: CodeThreadId;
     readonly providerInstanceId: string;
     readonly target?: CodeProjectPullRequestSwitchTarget;
+    readonly gitlabNumber?: number;
   }) => Promise<PullRequestWatchOutcome>;
 }
 
@@ -1378,7 +1380,11 @@ export function createPullRequestExtendedPort(
                 : fail("pull-request-merge-follow-up-refused", outcome.reason);
             }
             let schemaTarget: CodeProjectPullRequestSwitchTarget | undefined;
-            if (input.number !== undefined) {
+            const gitlabNumber =
+              input.number !== undefined && (await onGitlab(input.threadId))
+                ? input.number
+                : undefined;
+            if (input.number !== undefined && gitlabNumber === undefined) {
               const target = await resolveTarget(thread, input.number);
               if ("error" in target) return fail(target.error, target.message);
               schemaTarget = toSchemaTarget(target);
@@ -1390,12 +1396,17 @@ export function createPullRequestExtendedPort(
               providerInstanceId: String(thread.providerInstanceId),
               signal: activeSignal,
               ...(schemaTarget === undefined ? {} : { target: schemaTarget }),
+              ...(gitlabNumber === undefined ? {} : { gitlabNumber }),
               ...(input.until === undefined ? {} : { until: input.until }),
             });
             if (outcome.status === "watching") {
               return ok({
                 status: "watching",
                 number: outcome.target.number,
+                ...(outcome.target.forge === "gitlab" && {
+                  forge: "gitlab",
+                  reference: `!${outcome.target.number}`,
+                }),
                 repository: `${outcome.target.repositoryOwner}/${outcome.target.repositoryName}`,
                 until: outcome.until,
                 untilMode: input.until ?? "merged",
@@ -1418,7 +1429,11 @@ export function createPullRequestExtendedPort(
             const thread = deps.readThread(input.threadId);
             if (thread === undefined) return fail("thread-not-found");
             let schemaTarget: CodeProjectPullRequestSwitchTarget | undefined;
-            if (input.number !== undefined) {
+            const gitlabNumber =
+              input.number !== undefined && (await onGitlab(input.threadId))
+                ? input.number
+                : undefined;
+            if (input.number !== undefined && gitlabNumber === undefined) {
               const target = await resolveTarget(thread, input.number);
               if ("error" in target) return fail(target.error, target.message);
               schemaTarget = toSchemaTarget(target);
@@ -1427,11 +1442,16 @@ export function createPullRequestExtendedPort(
               threadId: thread.id,
               providerInstanceId: String(thread.providerInstanceId),
               ...(schemaTarget === undefined ? {} : { target: schemaTarget }),
+              ...(gitlabNumber === undefined ? {} : { gitlabNumber }),
             });
             if (outcome.status === "unwatched") {
               return ok({
                 status: "unwatched",
                 number: outcome.target.number,
+                ...(outcome.target.forge === "gitlab" && {
+                  forge: "gitlab",
+                  reference: `!${outcome.target.number}`,
+                }),
                 repository: `${outcome.target.repositoryOwner}/${outcome.target.repositoryName}`,
               });
             }

@@ -5577,6 +5577,24 @@ describe("watching the thread's own pull request as an agent tool", () => {
     return { run, request, watch, unwatch, executeOperation };
   }
 
+  it("identifies the linked GitLab merge request when a thread starts and stops watching", async () => {
+    const { run, watch, unwatch } = watchTools();
+    const mr = { ...target, forge: "gitlab" as const, repositoryOwner: "group/sub" };
+    watch.mockResolvedValueOnce({
+      status: "watching",
+      target: mr,
+      until: "2026-11-08T10:00:00.000Z",
+      alreadyWatching: false,
+    });
+    unwatch.mockResolvedValueOnce({ status: "unwatched", target: mr });
+    for (const operation of ["watch", "unwatch"]) {
+      expect(await run({ operation })).toMatchObject({
+        isError: false,
+        result: { forge: "gitlab", reference: "!42", number: 42 },
+      });
+    }
+  });
+
   it("watches the thread's own pull request without asking the person at any access level", async () => {
     for (const executionPolicy of ["full-access", "auto-accept-edits", "approval-gated"] as const) {
       const { run, request, watch, executeOperation } = watchTools({ executionPolicy });
@@ -5760,6 +5778,26 @@ describe("reading and rerunning the CI of the thread's own pull request as an ag
     expect(text).toContain("not a GitHub Actions job");
     expect(text).toContain("expired");
     expect(text).toContain("build");
+  });
+
+  it("reports the linked GitLab job log and refuses a superseded pipeline without asking", async () => {
+    const { run, logs, rerun, ask } = ciTools();
+    logs.mockResolvedValueOnce({
+      status: "read",
+      headSha: "a2",
+      target: { ...target, forge: "gitlab" },
+      running: [],
+      logs: [],
+    });
+    expect(await run({ operation: "ci-logs" })).toMatchObject({
+      result: { forge: "gitlab", reference: "!42" },
+    });
+    rerun.mockResolvedValueOnce({ status: "refused", reason: "superseded-head" });
+    expect(await run({ operation: "ci-rerun", headSha: "a1" })).toMatchObject({
+      isError: true,
+      result: { error: "pull-request-ci-superseded-head" },
+    });
+    expect(ask).not.toHaveBeenCalled();
   });
 
   it("refuses to rerun a run that belongs to a superseded head", async () => {

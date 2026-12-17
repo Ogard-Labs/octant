@@ -1,4 +1,4 @@
-import type { CodeProjectPullRequestSwitchTarget, CodeThreadId, WindowId } from "@octant/contracts";
+import type { CodeProjectPullRequestForgeTarget, CodeThreadId, WindowId } from "@octant/contracts";
 import type { ForgeCiLogEntry, ForgeCiRerunRefusal } from "./forgePullRequestPorts";
 
 /** Reruns of one check's run on one head before the host refuses another. */
@@ -33,6 +33,7 @@ export interface PullRequestCiPort {
 }
 
 export interface PullRequestCiRerunPlanSummary {
+  readonly forge?: "gitlab";
   readonly number: number;
   readonly headSha: string;
   readonly checks: ReadonlyArray<string>;
@@ -56,7 +57,7 @@ type ThreadPullRequestRefusal =
 export type PullRequestCiLogsOutcome =
   | {
       readonly status: "read";
-      readonly target: CodeProjectPullRequestSwitchTarget;
+      readonly target: CodeProjectPullRequestForgeTarget;
       readonly headSha: string;
       readonly logs: ReadonlyArray<ForgeCiLogEntry>;
       readonly running: ReadonlyArray<string>;
@@ -67,7 +68,7 @@ export type PullRequestCiLogsOutcome =
 export type PullRequestCiRerunOutcome =
   | {
       readonly status: "rerun";
-      readonly target: CodeProjectPullRequestSwitchTarget;
+      readonly target: CodeProjectPullRequestForgeTarget;
       readonly headSha: string;
       readonly checks: ReadonlyArray<string>;
     }
