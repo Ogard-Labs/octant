@@ -1449,13 +1449,15 @@ describe("GitLab merge requests on Home", () => {
         number: 12,
       }),
     );
-    expect(within(yours).getByText(/^app · !12 · /)).toBeVisible();
+    expect(yours).toHaveTextContent("app · !12 · ");
+    expect(within(yours).getByText("!12")).toHaveAttribute("data-forge-state", "open");
     // Grace's GitHub pull request is not Ada's, and the mirror's is not Grace's there.
     expect(within(yours).queryByText("Pull request 3")).toBeNull();
     expect(within(yours).queryByText("Someone else's mirror")).toBeNull();
 
     const failures = tile("ci-failures");
-    expect(await within(failures).findByText("app!12")).toBeVisible();
+    expect(await within(failures).findByText("!12")).toHaveAttribute("data-forge-state", "open");
+    expect(failures).toHaveTextContent("app!12");
     await userEvent.click(within(failures).getByRole("button", { name: /Start a fix/ }));
     expect(onStartFix).toHaveBeenCalledWith(
       expect.objectContaining({
