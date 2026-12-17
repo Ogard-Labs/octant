@@ -20,6 +20,7 @@ import {
   makeTestWorkers,
   resolveTestElectron,
 } from "./scriptedWorkflowWorker.test-support";
+import { recipesOf } from "./writingWorkflowsSkill.test-support";
 
 /**
  * Every recipe in the writing-workflows skill, described by the real worker the
@@ -28,19 +29,6 @@ import {
  */
 const electron = WORKER_PLATFORM ? resolveTestElectron() : undefined;
 const withWorker = electron === undefined ? describe.skip : describe;
-
-interface Recipe {
-  readonly name: string;
-  readonly source: string;
-}
-
-function recipesOf(content: string): ReadonlyArray<Recipe> {
-  return [
-    ...content.matchAll(/^File: \.octant\/workflows\/([a-z0-9-]+)\.ts\n\n```ts\n([\s\S]*?)```/gm),
-  ].flatMap((match) =>
-    match[1] === undefined || match[2] === undefined ? [] : [{ name: match[1], source: match[2] }],
-  );
-}
 
 const EXPECTED_CALL_SITES: Readonly<Record<string, ScriptedWorkflowCallSites>> = {
   "reviewed-fix": { agent: 2, ask: 1, wait: 0, start: 0 },

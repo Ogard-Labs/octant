@@ -80,6 +80,11 @@ import {
 import { createScriptedWorkflowPolicy } from "./scriptedWorkflowPolicy";
 import { ScriptedWorkflowRunDriver } from "./scriptedWorkflowRunDriver";
 import {
+  describeScriptedWorkflow,
+  type ScriptedWorkflowActivations,
+} from "./scriptedWorkflowActivations";
+import type { TestWorkers } from "./scriptedWorkflowWorker.test-support";
+import {
   ScriptedWorkflowService,
   createScriptedWorkflowApproval,
   createScriptedWorkflowChildApproval,
@@ -295,6 +300,8 @@ export interface RealWorkflowEngine {
   readonly ownership: ScriptedWorkflowOwnership;
   readonly driver: ScriptedWorkflowRunDriver;
   readonly activations: FakeActivations;
+  /** Real worker processes, when the host was given them; `activations` is then unused. */
+  readonly workers?: ScriptedWorkflowActivations;
   readonly policy: ScriptedWorkflowPolicy;
 }
 
@@ -379,6 +386,11 @@ export class RealWorkflowHost {
    * without waiting for it.
    */
   clockOffsetMs = 0;
+  /**
+   * Opt in before `start()`: runs execute their scripts in real worker
+   * processes, and the service describes files through the same launcher.
+   */
+  workers: TestWorkers | undefined;
   #sources: ScriptedWorkflowAuthorityFactSources | undefined;
   #toolService: RealWorkflowService | undefined;
   /** Fires when the host closes, as a paired device's connection would. */
@@ -529,6 +541,7 @@ export class RealWorkflowHost {
             });
       const ownership = new ScriptedWorkflowOwnership({ store, policy });
       const activations = new FakeActivations();
+      const workers = this.workers?.workers(store);
       let driver: ScriptedWorkflowRunDriver | undefined;
       const admitOutput = (claim: ScriptedWorkflowClaimRef, value: unknown) =>
         driver === undefined ? "not-recorded" : driver.admitOutput(claim, value);
@@ -569,7 +582,7 @@ export class RealWorkflowHost {
         ownership,
         policy,
         launch,
-        activations,
+        activations: workers ?? activations,
         uuid,
         outsideContent,
         approval:
@@ -608,7 +621,16 @@ export class RealWorkflowHost {
               }),
         ...(this.quiesceTimeoutMs === undefined ? {} : { quiesceTimeoutMs: this.quiesceTimeoutMs }),
       });
-      engine = { host, store, ownership, driver, activations, policy };
+      workers?.attach(driver);
+      engine = {
+        host,
+        store,
+        ownership,
+        driver,
+        activations,
+        ...(workers === undefined ? {} : { workers }),
+        policy,
+      };
       const woken = driver;
       const unsubscribeWork = wakeScriptedWorkflowRunsOnWorkTurns({
         journal: host.journal,
@@ -623,6 +645,7 @@ export class RealWorkflowHost {
       const unsubscribe = () => {
         unsubscribeWork();
         unsubscribeCode();
+        void workers?.stopAll();
       };
       this.startupLog.push("workflow-attached");
       const quiescing = driver;
@@ -1394,10 +1417,13 @@ export class RealWorkflowService {
         projectId === host.projectId
           ? join(host.directory, "project")
           : host.otherProjectRoots.get(projectId),
-      describe: async (source) => {
+      describe: async (source, instanceId) => {
         this.describeCalls.push(source);
         this.duringDescribe?.();
-        return { status: "described", declaration: { concurrency: 1 } };
+        const launcher = host.workers?.launcher;
+        return launcher === undefined
+          ? { status: "described", declaration: { concurrency: 1 } }
+          : describeScriptedWorkflow({ launcher, scriptSeconds: () => 30 }, source, instanceId);
       },
       switchedOn: () => host.policy.on,
       platformSupported: () => true,
