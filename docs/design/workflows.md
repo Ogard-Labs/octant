@@ -1282,7 +1282,8 @@ workflow's name is its file's name (`<name>.ts`).
   describe, validate and Enable are refused as `workflows-off`, and on Windows as
   `unsupported-platform`, with no worker started; Review still reads the file, and
   shows a declaration only if this process described that same file digest
-  before, else `unavailable`.
+  in that Project before, else `unavailable`. Identical files can reference
+  different saved Project actions.
 - **Review** returns the file's digest, the redacted source and whether
   redaction changed it, the call-site counts, the declaration with its digest
   (or Invalid with the worker's message; or withheld as `source-contains-secret`,
@@ -1326,6 +1327,40 @@ workflow's name is its file's name (`<name>.ts`).
   generation rule after an erasure.
 - **Disable** journals `definition-disabled` with a receipt and raises the epoch.
   It is allowed while Workflows is off and refuses `erasing` under a barrier.
+
+### Reviewing commands
+
+A workflow can declare a `commands` map. Each key follows the step name rules.
+A literal entry supplies `run` and an optional `folder` relative to the root.
+An action reference supplies `action`, the exact name of a saved Project action.
+The host resolves the action's command and directory during Review, Validate
+and Enable. A reference cannot override either field. Suggestions in a file
+have to become saved actions before a workflow can use their names.
+
+- Review shows the resolved text, location, environment names and timeout.
+  The declaration digest includes the resolved text and folder. An edit to an
+  action between Review and Enable requires fresh review even if the workflow
+  source is unchanged. Discovery still reads only file names and digests.
+  An enabled revision keeps the command it showed. Project code can change
+  after review, which the sheet explains.
+- The default location is `project` and the default folder is `.`. The folder
+  follows the Project action directory rules. The host checks that it exists
+  under the bound root with no symbolic link on the way. Only Code Projects
+  can declare `where: "agent-checkout"`. For these entries the host validates
+  the relative path at review. The step's actual checkout can be created later.
+- The map holds at most 32 commands, each with at most 8 KiB of shell text and
+  32 distinct `env` names. These bounds limit the work of resolving untrusted
+  declarations. The complete expanded declaration must fit the existing
+  32 KiB journal limit. Environment names follow the process port's rules,
+  including its exclusions for process startup, credentials and library loading.
+  The default timeout is 10 minutes. The port accepts at most one hour.
+  The host refuses secrets in command data before showing or journaling it.
+- Enable requires Auto or Full access. This preserves the
+  [host authority boundary](../architecture.md#hard-lines) for unattended
+  shell execution. The level belongs to the reviewed workflow. At Auto, once
+  the run holds outside content each launch needs a fresh answer from the
+  person even with Strict off. Explicit Full access adds no command question.
+  The sheet explains this before Enable. A declaration alone launches nothing.
 
 ## Authority
 
@@ -1574,15 +1609,19 @@ workflow client over `/api/workflows`.
   reads), "Invalid: file unreadable" and "Invalid: file is not text". A folder
   that cannot be listed says why in the empty state instead. The page shows no
   further line for a file, so these words are the whole message. Each file shows its state and the action it allows: Review for
-  a file that needs review or changed since review, Start and Disable for an
-  enabled one. Review opens a sheet with the file, its digest, the declaration,
+  a file that needs review or changed since review, and Start, Review and
+  Disable for an enabled one. Review stays available so the person can pick up
+  an edited Project action without revoking active runs. Review opens a sheet
+  with the file, its digest, the declaration,
   the call sites as counts (places in the file, not a limit on how often each
   runs), the level and models to choose, and the facts. It re-reads the facts for
   each change of choice and keeps only the newest read. Enable sends exactly the
   source, declaration and facts digests the sheet showed, and never reads again
   first; a `facts-changed` refusal replaces the sheet's facts with the ones it
   carries, so the next Enable binds what the person then sees. Start asks for
-  the input against the declared schema and sends `start`. Disable asks first
+  the input against the enabled revision's schema and sends `start`. A saved
+  action that has since disappeared cannot change that schema. The host still
+  checks the file's digest on Start. Disable asks first
   and leaves its runs Revoked. A person can always Disable a definition that is
   active, even when its file changed or is gone, so Disable follows the active
   definition and Start follows the file's Enabled state.
@@ -1959,7 +1998,9 @@ live. Anything else, a protocol break or an exit pauses the run as
 and so does the host, so an idle report names how many answers the worker read.
 
 - **Execute.** After `ready`, the host sends `load { mode: "execute" }` with the
-  revision's source, the run's input and its origin. A `described` declaration
+  revision's source, the run's input and its origin. For a saved action reference
+  the host restores the text and folder from the reviewed entry before comparing
+  digests. Replay never consults the current action. A `described` declaration
   whose digest differs from the revision's pauses the run as `diverged`
   (`declaration-changed`); otherwise the host answers `begin` and the script's
   `run` starts. Calls then follow Replay, below.
@@ -2085,7 +2126,7 @@ engine reads them when it decides, never from a copy.
 
 - **Off** means no workflow file is described, validated or enabled, and no
   worker starts and no run is admitted. Review still reads the file and shows a
-  declaration only if this process described that file's digest before. Disable,
+  declaration only if this process described that file's digest in the same Project before. Disable,
   Cancel and the commands that answer a pause journal while off (see Pauses,
   buttons and commands), reads answer, and an agent step's deadline still
   interrupts its turn. Nothing else new starts.

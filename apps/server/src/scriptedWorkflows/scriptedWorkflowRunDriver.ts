@@ -119,6 +119,7 @@ import {
   readScriptedWorkflowWaitRequest,
   type ScriptedWorkflowOpenWait,
 } from "./scriptedWorkflowWait";
+import { bindScriptedWorkflowReplayActions } from "./scriptedWorkflowCommandDeclaration";
 import {
   fitRedactedText,
   redactScriptedWorkflowText,
@@ -3798,7 +3799,9 @@ export class ScriptedWorkflowRunDriver {
     if (revision === undefined) {
       return this.#workerBroke(runId, state, "The run's revision is not in the journal.");
     }
-    const canonical = canonicalizeScriptedWorkflowJson(declaration);
+    const canonical = canonicalizeScriptedWorkflowJson(
+      bindScriptedWorkflowReplayActions(declaration, revision.declaration),
+    );
     if (
       canonical.status !== "canonical" ||
       scriptedWorkflowDigest(canonical.text) !== revision.declarationDigest

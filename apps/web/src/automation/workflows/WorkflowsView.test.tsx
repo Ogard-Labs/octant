@@ -114,6 +114,34 @@ describe("the Workflows page", () => {
     }
   });
 
+  it("uses the enabled input schema even when a saved action is no longer available for review", async () => {
+    const user = userEvent.setup();
+    const found = workflowDefinitionFixture("enabled");
+    if (found.enabled === undefined) throw new Error("Expected an enabled revision");
+    const enabled = {
+      ...found.enabled,
+      declaration: {
+        input: { type: "object", required: ["count"], properties: { count: { type: "number" } } },
+      },
+    };
+    const client = fakeClient({
+      definition: async () => ({
+        ...found,
+        enabled,
+        state: "changed-since-review",
+        declaration: { status: "invalid", message: "Unknown action" },
+      }),
+    });
+    renderView(client);
+    await user.click(screen.getByRole("button", { name: "Definitions" }));
+    const row = await screen.findByRole("listitem", { name: "triage" });
+    await user.click(within(row).getByRole("button", { name: "Start" }));
+    const dialog = await screen.findByRole("dialog", { name: /Start triage/ });
+    await user.click(within(dialog).getByRole("button", { name: "Start" }));
+    expect(client.command).not.toHaveBeenCalled();
+    expect(within(dialog).getByRole("alert").textContent).toContain("count");
+  });
+
   it("enables a reviewed workflow and shows its digest", async () => {
     const user = userEvent.setup();
     const client = fakeClient();

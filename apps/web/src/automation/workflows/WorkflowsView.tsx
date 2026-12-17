@@ -196,10 +196,9 @@ function WorkflowsPage(props: WorkflowsViewProps) {
   const openStart = async (name: string): Promise<void> => {
     const read = await controller.readDefinition(name);
     const answer = read.status === "ready" ? read.value : undefined;
-    const declaration =
-      answer?.status === "found" && answer.declaration.status === "described"
-        ? answer.declaration.declaration
-        : undefined;
+    // A saved action may have changed or disappeared since Enable. Start
+    // always uses the reviewed revision, including its input schema.
+    const declaration = answer?.status === "found" ? answer.enabled?.declaration : undefined;
     const inputSchema =
       typeof declaration === "object" && declaration !== null && "input" in declaration
         ? declaration.input

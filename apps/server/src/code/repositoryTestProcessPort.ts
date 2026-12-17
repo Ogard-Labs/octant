@@ -325,7 +325,7 @@ const SAFE_INHERITED_ENVIRONMENT = [
 ] as const;
 const MAX_ARGUMENTS = 64;
 const MAX_ARGUMENT_BYTES = 1_024;
-const MAX_TIMEOUT_MS = 60 * 60 * 1_000;
+export const MAX_REPOSITORY_TEST_TIMEOUT_MS = 60 * 60 * 1_000;
 const HARNESS_SHELL = "/bin/sh";
 /** How long a Windows launch may take to close once its tree is stopped. */
 const WINDOWS_STOP_WAIT_MS = 10_000;
@@ -1503,7 +1503,7 @@ function validateLaunchInput(input: RepositoryTestProcessInput, maximumOutputByt
     !isAbsolute(input.cwd) ||
     !Number.isSafeInteger(input.timeoutMs) ||
     input.timeoutMs < 1 ||
-    input.timeoutMs > MAX_TIMEOUT_MS ||
+    input.timeoutMs > MAX_REPOSITORY_TEST_TIMEOUT_MS ||
     !Number.isSafeInteger(maximumOutputBytes) ||
     maximumOutputBytes < 1 ||
     maximumOutputBytes > MAX_REPOSITORY_TEST_OUTPUT_BYTES
@@ -1518,11 +1518,7 @@ function validateLaunchInput(input: RepositoryTestProcessInput, maximumOutputByt
       throw new Error("Repository test argv is invalid.");
   }
   for (const [name, value] of Object.entries(input.environment)) {
-    if (
-      !/^[A-Z_][A-Z0-9_]{0,127}$/.test(name) ||
-      value.includes("\0") ||
-      unsafeEnvironmentName(name)
-    )
+    if (!isRepositoryTestEnvironmentName(name) || value.includes("\0"))
       throw new Error("Repository test environment is invalid.");
   }
 }
@@ -1554,16 +1550,19 @@ async function resolveHarnessScript(
   return resolved;
 }
 
-function unsafeEnvironmentName(name: string): boolean {
+export function isRepositoryTestEnvironmentName(name: string): boolean {
   return (
-    name === "PATH" ||
-    name === "NODE_OPTIONS" ||
-    name === "BUN_OPTIONS" ||
-    name === "GIT_ASKPASS" ||
-    name === "SSH_ASKPASS" ||
-    name === "GIT_SSH_COMMAND" ||
-    name.startsWith("LD_") ||
-    name.startsWith("DYLD_")
+    /^[A-Z_][A-Z0-9_]{0,127}$/.test(name) &&
+    !(
+      name === "PATH" ||
+      name === "NODE_OPTIONS" ||
+      name === "BUN_OPTIONS" ||
+      name === "GIT_ASKPASS" ||
+      name === "SSH_ASKPASS" ||
+      name === "GIT_SSH_COMMAND" ||
+      name.startsWith("LD_") ||
+      name.startsWith("DYLD_")
+    )
   );
 }
 

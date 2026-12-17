@@ -43,6 +43,72 @@ function sheet(overrides: Partial<WorkflowReviewSheetProps> = {}) {
 }
 
 describe("WorkflowReviewSheet", () => {
+  it("shows what the saved action now runs even when the workflow source has not changed", async () => {
+    const user = userEvent.setup();
+    const digest = `sha256:${"e".repeat(64)}` as const;
+    const found = {
+      ...workflowDefinitionFixture("enabled"),
+      declaration: {
+        status: "described" as const,
+        declaration: {
+          commands: {
+            check: {
+              action: "Run tests",
+              run: "bun run test --filter 'one two'",
+              folder: "apps/web",
+              where: "agent-checkout",
+              env: ["CI", "TEST_GROUP"],
+              timeout: "25 minutes",
+            },
+            build: { run: "bun run build" },
+          },
+        },
+        digest,
+      },
+    };
+    const { props, rerender } = sheet({ read: ready(found) });
+    expect(screen.getByText(/file is unchanged.*declaration changed/i)).toBeInTheDocument();
+    expect(screen.queryByText(/file is the enabled revision/i)).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Command check").textContent).toBe(
+      "bun run test --filter 'one two'",
+    );
+    expect(screen.getByText("Run tests")).toBeInTheDocument();
+    expect(screen.getByText("Agent checkout · apps/web")).toBeInTheDocument();
+    expect(screen.getByText("CI, TEST_GROUP")).toBeInTheDocument();
+    expect(screen.getByText("25 minutes")).toBeInTheDocument();
+    expect(screen.getByLabelText("Command build")).toHaveTextContent("bun run build");
+    expect(screen.getByText("Project · .")).toBeInTheDocument();
+    expect(screen.getByText("10 minutes")).toBeInTheDocument();
+    expect(screen.getByText(/Project.*code.*may change/i)).toBeInTheDocument();
+    expect(screen.getByText(/choose Auto or Full access/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Enable" })).toBeDisabled();
+    rerender(<WorkflowReviewSheet {...props} choices={{ ...CHOICES, level: "auto" }} />);
+    expect(screen.getByText(/outside content.*each command/i)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Enable" }));
+    expect(props.onEnable).toHaveBeenCalledWith(
+      expect.objectContaining({ declarationDigest: digest }),
+    );
+    rerender(<WorkflowReviewSheet {...props} choices={{ ...CHOICES, level: "full-access" }} />);
+    expect(screen.getByText(/without asking/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Enable" })).toBeEnabled();
+  });
+
+  it("cannot enable a command whose resolved text is missing", () => {
+    sheet({
+      choices: { ...CHOICES, level: "auto" },
+      read: ready({
+        ...workflowDefinitionFixture("needs-review"),
+        declaration: {
+          status: "described",
+          declaration: { commands: { test: { action: "Unit tests" } } },
+          digest: `sha256:${"b".repeat(64)}`,
+        },
+      }),
+    });
+    expect(screen.getByText(/could not show every command/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Enable" })).toBeDisabled();
+  });
+
   it("shows the file's digest, the redacted source and its diff against the enabled revision", () => {
     sheet({ read: ready(workflowDefinitionFixture("changed-since-review")) });
     expect(screen.getByText(`sha256:${"a".repeat(64)}`)).toBeInTheDocument();

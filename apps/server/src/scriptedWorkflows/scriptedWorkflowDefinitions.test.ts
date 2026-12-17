@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { decodeProject, type Project } from "@octant/contracts";
 import {
   SCRIPTED_WORKFLOW_DEFINITION_AGGREGATE_TYPE,
   type ScriptedWorkflowPrincipal,
@@ -45,6 +46,7 @@ class Fixture {
   readonly outside = mkdtempSync(join(tmpdir(), "octant-workflow-outside-"));
   readonly describeCalls: string[] = [];
   declaration: unknown = { concurrency: 1 };
+  project: Project | undefined;
   describeWith: ((source: string) => ScriptedWorkflowDescription) | undefined;
   switchedOn = true;
   platformSupported = true;
@@ -64,7 +66,7 @@ class Fixture {
 
   readonly sources: ScriptedWorkflowAuthorityFactSources = {
     hostId: () => "host-1",
-    readProject: () => undefined,
+    readProject: () => this.project,
     readProviderInstance: () => ({ enabled: this.providerEnabled }),
     offeredModelIds: () => ["model-test"],
     readThread: () => undefined,
@@ -111,6 +113,33 @@ function newFixture(): Fixture {
   fixtures.push(f);
   f.write("triage", SOURCE);
   return f;
+}
+
+function projectWithAction(f: Fixture, command: string, directory = "."): Project {
+  const now = "2026-12-17T10:00:00.000Z";
+  const binding = { canonicalRoot: f.root };
+  return decodeProject({
+    id: PROJECT_ID,
+    type: "work",
+    name: "Triage",
+    lifecycle: "active",
+    pinned: false,
+    rank: "0/1",
+    version: 1,
+    createdAt: now,
+    updatedAt: now,
+    binding,
+    bindingHistory: [
+      {
+        revisionId: "af100000-1111-4111-8111-111111111111",
+        revision: 1,
+        currentBinding: binding,
+        actor: { kind: "local-user", actorId: PROJECT_ID },
+        changedAt: now,
+      },
+    ],
+    actions: [{ id: "af100000-1111-4111-8111-111111111112", name: "Test", command, directory }],
+  });
 }
 
 type Reviewed = Extract<ScriptedWorkflowReview, { status: "reviewed" }>;
@@ -214,6 +243,170 @@ describe("workflow definitions", () => {
       changed: "declaration",
     });
     expect(f.harness.store.projection.definitionIdByName(PROJECT_ID, "triage")).toBeUndefined();
+  });
+
+  it("binds a saved action to review, then replays the enabled command after the action changes", async () => {
+    const f = newFixture();
+    const service = f.service();
+    mkdirSync(join(f.root, "client"));
+    f.project = projectWithAction(f, "bun run test", "client");
+    f.declaration = { commands: { tests: { action: "Test", env: ["CI"] } } };
+    const first = await reviewed(service);
+    expect(first.declaration).toMatchObject({
+      status: "described",
+      declaration: {
+        commands: { tests: { action: "Test", run: "bun run test", folder: "client", env: ["CI"] } },
+      },
+    });
+    f.project = projectWithAction(f, "bun run test:unit");
+    expect(await service.enable(requestFor(first))).toMatchObject({
+      status: "refused",
+      reason: "changed-since-review",
+      changed: "declaration",
+    });
+    const enabled = await service.enable(requestFor(await reviewed(service)));
+    if (enabled.status !== "enabled") throw new Error("expected Enable to succeed");
+    f.project = projectWithAction(f, "bun run something-else");
+    expect((await reviewed(service)).state).toBe("changed-since-review");
+    f.harness.restart();
+    expect(f.harness.store.projection.revision(enabled.revisionId)?.declaration).toMatchObject({
+      commands: { tests: { run: "bun run test:unit", folder: "." } },
+    });
+    const run = await f.harness.start(enabled.definitionId);
+    const activation = f.harness.script(run).activationId;
+    expect(f.harness.driver.described(run, activation, f.declaration)).toMatchObject({
+      type: "begin",
+    });
+    expect(
+      f.harness.driver.described(run, activation, {
+        commands: { tests: { action: "Other", env: ["CI"] } },
+      }),
+    ).toMatchObject({ type: "diverged" });
+  });
+
+  it("replays a pre-command revision whose metadata already included an action and run", async () => {
+    const { harness } = newFixture();
+    const declaration = { commands: { old: { action: "report", run: "metadata" } } };
+    const id = harness.enable("triage", "auto", { source: SOURCE, declaration });
+    const run = await harness.start(id);
+    const activation = harness.script(run).activationId;
+    expect(harness.driver.described(run, activation, declaration)).toEqual({ type: "begin" });
+  });
+
+  it("detects an extra worker key while replaying a reviewed action reference", async () => {
+    const f = newFixture();
+    const service = f.service();
+    f.project = projectWithAction(f, "bun run test");
+    f.declaration = { commands: { tests: { action: "Test" } } };
+    const enabled = await service.enable(requestFor(await reviewed(service)));
+    if (enabled.status !== "enabled") throw new Error("expected Enable to succeed");
+    const run = await f.harness.start(enabled.definitionId);
+    const activation = f.harness.script(run).activationId;
+    expect(
+      f.harness.driver.described(run, activation, {
+        commands: { tests: { action: "Test" }, ["__proto__"]: null },
+      }),
+    ).toMatchObject({ type: "diverged" });
+  });
+
+  it("never reuses a cached action across Projects with identical workflow files", async () => {
+    const f = newFixture();
+    const service = f.service();
+    f.project = projectWithAction(f, "bun run test");
+    f.declaration = { commands: { tests: { action: "Test" } } };
+    await reviewed(service);
+    f.switchedOn = false;
+    expect(await service.review(randomUUID(), "triage", { principal: PERSON })).toMatchObject({
+      declaration: { status: "unavailable", reason: "workflows-off" },
+    });
+  });
+
+  it("refuses invalid commands before review or validation can approve them", async () => {
+    const f = newFixture();
+    const service = f.service();
+    f.project = projectWithAction(f, "bun run test");
+    symlinkSync(f.outside, join(f.root, "link"));
+    for (const command of [
+      { action: "Unknown" },
+      { action: "Test", run: "override" },
+      { action: "Test", folder: "." },
+      { run: "test", folder: "../sibling" },
+      { run: "test", folder: "link" },
+      { run: "test", folder: "missing" },
+      { run: "test", where: "agent-checkout" },
+      { run: "test", env: ["PATH"] },
+      { run: "test", env: ["X", "X"] },
+      { run: "test", timeout: "61 minutes" },
+      { run: "test", extra: true },
+      { run: "é".repeat(4097) },
+    ]) {
+      f.declaration = { commands: { tests: command } };
+      expect(
+        await service.check(PROJECT_ID, "triage"),
+        JSON.stringify(command).slice(0, 80),
+      ).toMatchObject({
+        status: "refused",
+        reason: "invalid",
+        message: expect.stringContaining("tests"),
+      });
+    }
+    f.project = projectWithAction(f, `echo sk-${"AbCdEfGh12345678".repeat(2)}`);
+    f.declaration = { commands: { tests: { action: "Test" } } };
+    const review = await reviewed(service);
+    expect(review.declaration.status).toBe("invalid");
+    expect(JSON.stringify(review)).not.toContain("AbCdEfGh");
+  });
+
+  it("measures the full declaration after expanding saved action references", async () => {
+    const f = newFixture();
+    const service = f.service();
+    f.project = projectWithAction(f, "x".repeat(1000));
+    f.declaration = {
+      commands: Object.fromEntries(
+        Array.from({ length: 32 }, (_, i) => [`test-${i}`, { action: "Test" }]),
+      ),
+    };
+    expect(await service.check(PROJECT_ID, "triage")).toMatchObject({
+      status: "refused",
+      reason: "too-large",
+      part: "declaration",
+    });
+    expect(await service.enable(requestFor(await reviewed(service)))).toMatchObject({
+      status: "refused",
+      reason: "too-large",
+      part: "declaration",
+    });
+  });
+
+  it("reviews a Code checkout subfolder without assuming it already exists in the Project", async () => {
+    const f = newFixture();
+    const service = f.service();
+    f.project = decodeProject({
+      ...projectWithAction(f, "bun run test"),
+      type: "code",
+      codeAccessPersistence: "current-session",
+    });
+    f.declaration = {
+      commands: { tests: { run: "bun run test", where: "agent-checkout", folder: "generated" } },
+    };
+    expect((await service.enable(requestFor(await reviewed(service)))).status).toBe("enabled");
+  });
+
+  it("validates a literal command at Auto and refuses it below Auto", async () => {
+    const f = newFixture();
+    const service = f.service();
+    f.project = projectWithAction(f, "bun run test");
+    f.declaration = {
+      commands: { tests: { run: "bun run test", env: ["CI"], timeout: "1 hour" } },
+    };
+    const request = requestFor(await reviewed(service));
+    expect((await service.validate(request)).status).toBe("valid");
+    expect(
+      await service.enable({ ...request, choices: { ...CHOICES, level: "auto-accept-edits" } }),
+    ).toMatchObject({
+      status: "refused",
+      reason: "invalid-choices",
+    });
   });
 
   it("refuses enable as changed-since-review when the file changed", async () => {
