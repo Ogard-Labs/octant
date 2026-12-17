@@ -1611,16 +1611,17 @@ them again.
   and a held Project for every row below. The service rechecks live authority
   after source preparation and before committing.
 
-  | Route command     | Client payload                                                             | Host authority                                           |
-  | ----------------- | -------------------------------------------------------------------------- | -------------------------------------------------------- |
-  | `enable`          | `expectedGeneration` for an existing plan and optional reviewed `triggers` | Person confirms a reviewed revision and trigger choices  |
-  | `change-triggers` | `expectedGeneration` and reviewed `triggers`                               | Person of the current generation                         |
-  | `repair-triggers` | `expectedGeneration`                                                       | Person of the current generation                         |
-  | `control-trigger` | `rearm-file-automation` and reviewed batch receipt                         | Person of the current binding, source and batch          |
-  | `control-trigger` | `change-file-automation-activity-window` and raise or clear                | Person of the current binding and activity window        |
-  | `control-trigger` | `arm-finish-wait` and binding version                                      | Person of the current binding and verified finish target |
-  | `control-trigger` | `cancel-finish-wait` and wait ID                                           | Person of the current binding and wait                   |
-  | `control-trigger` | `run-missed-finish-wait` and wait and request IDs                          | Person of the current binding and missed finish          |
+  | Route command     | Client payload                                                                          | Host authority                                             |
+  | ----------------- | --------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+  | `enable`          | `expectedGeneration` for an existing plan and optional reviewed `triggers`              | Person confirms a reviewed revision and trigger choices    |
+  | `change-triggers` | `expectedGeneration` and reviewed `triggers`                                            | Person of the current generation                           |
+  | `repair-triggers` | `expectedGeneration`                                                                    | Person of the current generation                           |
+  | `control-trigger` | `repair-trigger-source` with the binding version, source identity and observed revision | Person reviewing a changed folder or rearming a held event |
+  | `control-trigger` | `rearm-file-automation` and reviewed batch receipt                                      | Person of the current binding, source and batch            |
+  | `control-trigger` | `change-file-automation-activity-window` and raise or clear                             | Person of the current binding and activity window          |
+  | `control-trigger` | `arm-finish-wait` and binding version                                                   | Person of the current binding and verified finish target   |
+  | `control-trigger` | `cancel-finish-wait` and wait ID                                                        | Person of the current binding and wait                     |
+  | `control-trigger` | `run-missed-finish-wait` and wait and request IDs                                       | Person of the current binding and missed finish            |
 
 - `GET runs?projectId&workflow&status&cursor&limit` (limit at most 100),
   `GET run?runId&cursor`, `GET step?runId&seq` and `GET revision?runId` answer
@@ -1942,8 +1943,8 @@ check it and hand it to the person. It follows the bundled-skill rules in
   `.octant/workflows/workflow-api.d.ts`, which the folder ignores as a workflow,
   and `bundledSkills.ts` exports it as `WRITING_WORKFLOWS_API_DTS` for the
   page's own copy of it.
-- **Recipes.** Four complete files, `reviewed-fix`, `wait-for-signal`,
-  `two-children` and `check-tests`. A process test
+- **Recipes.** Six complete files, `reviewed-fix`, `wait-for-signal`,
+  `two-children`, `check-tests`, `weekday-summary` and `observed-arrival`. A process test
   (`writingWorkflowsSkill.process.test.ts`) describes each one with the real
   worker the way Review and `validate` do, and checks the call-site counts the
   recipe states, so a rule that changes here fails a recipe before it reaches an

@@ -10,6 +10,8 @@ import {
   type AutomationRun,
 } from "@octant/contracts";
 import { afterEach, expect, it } from "vitest";
+import { openScriptedWorkflowQuestion } from "../scriptedWorkflows/scriptedWorkflowWait";
+import type { ScriptedWorkflowCommandPort } from "../scriptedWorkflows/scriptedWorkflowCommandTypes";
 import { deterministicUuid } from "../deterministicUuid";
 import {
   PROJECT_ID,
@@ -60,10 +62,18 @@ function connect(h: ScriptedTestHarness) {
 
 function setup(
   kind: "scheduled" | "file-arrival" | "integration-event" | "thread-finished" = "scheduled",
+  commandPort?: ScriptedWorkflowCommandPort,
 ) {
-  const h = new ScriptedTestHarness();
+  const h = new ScriptedTestHarness(commandPort === undefined ? {} : { commands: commandPort });
   hosts.push(h);
-  const definitionId = h.enable("weekly-summary");
+  const definitionId =
+    commandPort === undefined
+      ? h.enable("weekly-summary")
+      : h.enable("weekly-summary", "auto", {
+          source: "export default {}",
+          declaration: { commands: { tests: { run: "bun run test" } } },
+          commandsReviewed: true,
+        });
   const enabled = h.store.projection.definition(definitionId)?.enabled;
   if (enabled === undefined) throw new Error("The workflow was not enabled.");
   const session = connect(h);
@@ -456,3 +466,71 @@ it("marks a workflow child from an event occurrence and holds its source on miss
     ),
   ).toBe("unknown");
 });
+
+it.each(["file-arrival", "integration-event"] as const)(
+  "keeps the %s start marked through approval and holds the source when command cleanup is uncertain",
+  async (kind) => {
+    let launched = false;
+    const { h, definition, run, dispatch, projection, workflowRunId } = setup(kind, {
+      prepare: async () => ({
+        status: "ready",
+        policyDigest: "test",
+        destinations: [],
+        cwd: "/project",
+      }),
+      execute: async (input, _, lifecycle) => {
+        if (!lifecycle.beforeSpawn()) return { status: "unsent", message: "Refused." };
+        lifecycle.onStarted();
+        launched = input.outsideContent;
+        return {
+          status: "ended",
+          outsideContent: false,
+          result: {
+            termination: "timed-out",
+            exitCode: null,
+            output: "",
+            durationMs: 5,
+            truncated: false,
+            cleanupUncertain: true,
+          },
+        };
+      },
+    });
+    await dispatch().dispatchNow(definition.id, run.id);
+    await h.settle(workflowRunId);
+    const check = { kind: "command", name: "test", args: { key: "tests" } } as const;
+    h.script(workflowRunId).call(check);
+    await h.settle(workflowRunId);
+    const confirmation = openScriptedWorkflowQuestion(h.run(workflowRunId), h.store.now());
+    if (!confirmation) throw new Error("A marked trigger needs command confirmation.");
+    expect(launched).toBe(false);
+    expect(
+      h.driver.command({
+        kind: "answer",
+        runId: workflowRunId,
+        requestId: confirmation.requestId,
+        choice: "Run",
+        commandConfirmation: true,
+        attempt: 1,
+        principal: { kind: "local-user" },
+        commandId: "approve",
+      }).status,
+    ).toBe("done");
+    await h.settle(workflowRunId);
+    expect(launched).toBe(true);
+    const replay = h.script(workflowRunId);
+    replay.call(check);
+    replay.finish(null);
+    await h.settle(workflowRunId);
+    expect(h.run(workflowRunId).ended?.payload.outcome).toBe("completed");
+    const completed = projection.getRun(run.id);
+    if (completed === undefined) throw new Error("Expected a handoff.");
+    expect(
+      workflowHandoffActivity(
+        completed,
+        (id) => h.store.readRun(id),
+        () => false,
+      ),
+    ).toBe("unknown");
+  },
+);

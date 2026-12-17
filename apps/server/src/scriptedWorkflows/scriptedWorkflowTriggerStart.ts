@@ -175,6 +175,18 @@ export function workflowHandoffActivity(
     if (workflow.ended === undefined || processOutstanding(id)) busy = true;
     for (const step of workflow.steps) {
       for (const attempt of step.attempts) {
+        // A cancelled attempt or one superseded by Run again can leave a
+        // process behind even after the workflow and its worker have ended.
+        const progress = attempt.command?.progress;
+        if (
+          progress?.stage === "uncertain" ||
+          (progress?.stage === "ended" && progress.result.cleanupUncertain)
+        )
+          return "unknown";
+        if (progress?.stage === "claimed" || progress?.stage === "spawned") {
+          if (workflow.ended !== undefined || attempt.settled !== undefined) return "unknown";
+          busy = true;
+        }
         for (const claim of attempt.claims) {
           if (
             claim.conflict !== undefined ||

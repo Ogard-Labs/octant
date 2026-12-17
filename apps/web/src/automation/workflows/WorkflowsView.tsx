@@ -136,6 +136,7 @@ function WorkflowsPage(props: WorkflowsViewProps) {
   const [review, setReview] = useState<
     | {
         readonly name: string;
+        readonly triggersOnly: boolean;
         readonly choices: ScriptedWorkflowRouteChoices | undefined;
         readonly read: WorkflowsLoad<ScriptedWorkflowRouteDefinitionAnswer>;
       }
@@ -169,10 +170,14 @@ function WorkflowsPage(props: WorkflowsViewProps) {
     setReview(undefined);
   };
 
-  const readReview = (name: string, choices: ScriptedWorkflowRouteChoices | undefined): void => {
+  const readReview = (
+    name: string,
+    choices: ScriptedWorkflowRouteChoices | undefined,
+    triggersOnly = false,
+  ): void => {
     reviewSeq.current += 1;
     const seq = reviewSeq.current;
-    setReview({ name, choices, read: { status: "loading" } });
+    setReview({ name, choices, triggersOnly, read: { status: "loading" } });
     void controller.readDefinition(name, choices).then((read) => {
       // A read a newer one replaced answers nothing; the newer one is awaited.
       if (seq !== reviewSeq.current || read.status === "loading") return;
@@ -389,7 +394,7 @@ function WorkflowsPage(props: WorkflowsViewProps) {
               onDisable={(name) => send({ kind: "disable", projectId, name })}
               onLoadMore={controller.loadMoreDefinitions}
               onReview={(name) => readReview(name, undefined)}
-              onTriggers={(name) => readReview(name, undefined)}
+              onTriggers={(name) => readReview(name, undefined, true)}
               onStart={(name) => void openStart(name)}
             />
           ) : (
@@ -404,10 +409,11 @@ function WorkflowsPage(props: WorkflowsViewProps) {
         choices={review?.choices}
         offered={props.offered.filter((model) => model.projectId === projectId)}
         onChoicesChange={(choices) => {
-          if (review !== undefined) readReview(review.name, choices);
+          if (review !== undefined) readReview(review.name, choices, review.triggersOnly);
         }}
         onClose={closeReview}
         onEnable={enable}
+        triggersOnly={review?.triggersOnly === true}
         onChangeTriggers={(expectedGeneration, triggers) =>
           changeTriggers({ kind: "change-triggers", expectedGeneration, triggers })
         }

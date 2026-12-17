@@ -44,6 +44,7 @@ export interface WorkflowReviewSheetProps {
   readonly agentTurnLimit: number;
   readonly choices: ScriptedWorkflowRouteChoices | undefined;
   readonly onChoicesChange: (choices: ScriptedWorkflowRouteChoices) => void;
+  readonly triggersOnly?: boolean;
   readonly onEnable: (reviewed: {
     readonly sourceDigest: string;
     readonly declarationDigest: string;
@@ -458,7 +459,7 @@ export function WorkflowReviewSheet(props: WorkflowReviewSheetProps) {
           <OctantButton onClick={props.onClose} type="button" variant="outline">
             Close
           </OctantButton>
-          {sameRevision && props.onChangeTriggers !== undefined ? (
+          {sameRevision && props.triggersOnly !== false && props.onChangeTriggers !== undefined ? (
             <OctantButton
               disabled={editedTriggers === undefined || busy}
               onClick={() => void saveTriggers()}
