@@ -87,6 +87,12 @@ const ControlFields = {
 
 export const ScriptedWorkflowTriggerControl = Schema.Union([
   Schema.Struct({
+    kind: Schema.Literal("repair-trigger-source"),
+    ...ControlFields,
+    sourceIdentity: AutomationSourceDigest,
+    observationRevision: NonNegativeInt,
+  }),
+  Schema.Struct({
     kind: Schema.Literal("rearm-file-automation"),
     ...ControlFields,
     sourceIdentity: AutomationSourceDigest,
@@ -133,8 +139,12 @@ export const ScriptedWorkflowTriggerView = Schema.Struct({
       trigger: AutomationTrigger,
       lifecycle: AutomationLifecycle,
       fileSource: Schema.optional(AutomationFileSourceSummary),
+      omittedHeldFiles: Schema.optionalKey(PositiveInt),
       eventSource: Schema.optional(
         Schema.Struct({
+          sourceIdentity: AutomationSourceDigest,
+          observationRevision: NonNegativeInt,
+          pendingCount: NonNegativeInt,
           phase: AutomationEventSourceCheckpoint.fields.phase,
           reason: AutomationEventSourceCheckpoint.fields.reason,
         }),

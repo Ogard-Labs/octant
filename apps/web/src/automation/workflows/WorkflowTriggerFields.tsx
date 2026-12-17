@@ -296,7 +296,7 @@ export function WorkflowTriggerFields(props: {
         <BoundTriggerControls
           binding={binding}
           busy={busy}
-          key={binding.id}
+          key={`${binding.id}:${String(binding.version)}`}
           onControl={
             onControl === undefined ? undefined : (control) => void act(() => onControl(control))
           }
@@ -392,6 +392,8 @@ function BoundTriggerControls(props: {
   const { binding, onControl } = props;
   const base = { automationId: binding.id, expectedVersion: binding.version };
   const file = binding.fileSource;
+  const event = binding.eventSource;
+  const repairFolder = file?.reason === "source-changed" || file?.reason === "authority-changed";
   const wait = binding.finishWait;
   const limit = automationFileActivityWindowLimit(file ?? {});
   const rearm = (disposition: "skip" | "run-once") => {
@@ -409,14 +411,79 @@ function BoundTriggerControls(props: {
   return (
     <div className="workflow-sheet__picker">
       <span>{automationTriggerSummary(binding.trigger)}</span>
-      {binding.eventSource === undefined ? null : <span>{binding.eventSource.phase}</span>}
+      {event === undefined ? null : (
+        <>
+          <span>{event.phase === "needs-rearm" ? "Needs re-arm" : event.phase}</span>
+          {onControl !== undefined && (event.phase === "held" || event.phase === "needs-rearm") ? (
+            <>
+              <OctantButton
+                size="sm"
+                variant="outline"
+                disabled={props.busy}
+                onClick={() => setReview(!review)}
+              >
+                {review ? "Cancel" : "Review event source"}
+              </OctantButton>
+              {review ? (
+                <>
+                  <p>
+                    {event.reason === "source-changed"
+                      ? "The connection changed. Check the account and source before continuing. "
+                      : ""}
+                    Re-arming resets the automatic start allowance and skips {event.pendingCount}{" "}
+                    pending {event.pendingCount === 1 ? "event" : "events"} and any events already
+                    at the source.
+                  </p>
+                  <OctantButton
+                    size="sm"
+                    disabled={props.busy}
+                    onClick={() => {
+                      onControl({
+                        ...base,
+                        kind: "repair-trigger-source",
+                        sourceIdentity: event.sourceIdentity,
+                        observationRevision: event.observationRevision,
+                      });
+                      setReview(false);
+                    }}
+                  >
+                    Skip pending events and re-arm
+                  </OctantButton>
+                </>
+              ) : null}
+            </>
+          ) : null}
+        </>
+      )}
       {file === undefined || onControl === undefined ? null : (
         <>
           <span>
             {file.phase === "needs-rearm" ? "Needs re-arm" : file.phase} · {file.remainingStarts}{" "}
             runs left
           </span>
-          {file.reviewDigest === undefined ? null : (
+          {repairFolder ? (
+            <>
+              <p>
+                The folder or its access changed. Check the current folder before reviewing any new
+                batch.
+              </p>
+              <OctantButton
+                size="sm"
+                disabled={props.busy || file.sourceIdentity === undefined}
+                onClick={() => {
+                  if (file.sourceIdentity !== undefined)
+                    onControl({
+                      ...base,
+                      kind: "repair-trigger-source",
+                      sourceIdentity: file.sourceIdentity,
+                      observationRevision: file.observationRevision,
+                    });
+                }}
+              >
+                Repair folder
+              </OctantButton>
+            </>
+          ) : file.reviewDigest === undefined ? null : (
             <OctantButton
               size="sm"
               variant="outline"
@@ -433,13 +500,20 @@ function BoundTriggerControls(props: {
                   <li key={path}>{path}</li>
                 ))}
               </ul>
-              <OctantButton size="sm" onClick={() => rearm("skip")}>
+              {binding.omittedHeldFiles === undefined ? null : (
+                <p>
+                  {binding.omittedHeldFiles} more{" "}
+                  {binding.omittedHeldFiles === 1 ? "file" : "files"} in this batch. Both actions
+                  apply to the entire batch.
+                </p>
+              )}
+              <OctantButton size="sm" disabled={props.busy} onClick={() => rearm("skip")}>
                 Skip changes and re-arm
               </OctantButton>
               <OctantButton
                 size="sm"
                 variant="outline"
-                disabled={file.heldFiles.length === 0}
+                disabled={props.busy || file.heldFiles.length === 0}
                 onClick={() => rearm("run-once")}
               >
                 Run once and re-arm

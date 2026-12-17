@@ -360,7 +360,11 @@ export class AutomationCommandService {
           );
         case "update-automation":
           if (command.definition.targetPolicy === "workflow-run")
-            return this.#updateWorkflow(command, eventSource);
+            return this.#updateWorkflow(
+              command,
+              eventSource,
+              source?.kind === "definition" ? source : undefined,
+            );
           return this.#update(
             threadTarget === undefined
               ? command
@@ -887,7 +891,26 @@ export class AutomationCommandService {
         updatedAt: now,
       }),
     );
-    const previousSource = this.#projection.getFileSource(current.id);
+    const configuredSource = this.#editedFileSource(current.id, source, now);
+    this.#store.appendDefinitionUpdated({
+      ...personActor(command.principal),
+      automation: updated,
+      ...(eventSource?.checkpoint === undefined ? {} : { eventSource: eventSource.checkpoint }),
+      ...(command.definition.trigger.kind === "file-arrival" && configuredSource !== undefined
+        ? { fileSource: configuredSource }
+        : {}),
+      previousDefinitionRevision: current.definitionRevision,
+      expectedVersion: current.version,
+    });
+    return { kind: "automation-updated", automation: updated };
+  }
+
+  #editedFileSource(
+    id: AutomationId,
+    source: AutomationFileSourcePreparation | undefined,
+    now: UtcTimestamp,
+  ) {
+    const previousSource = this.#projection.getFileSource(id);
     let configuredSource = source?.checkpoint;
     if (previousSource !== undefined && source !== undefined) {
       const { reason: _sourceReason, held: _sourceHeld, ...unarmed } = previousSource;
@@ -911,22 +934,13 @@ export class AutomationCommandService {
             observedAt: now,
           };
     }
-    this.#store.appendDefinitionUpdated({
-      ...personActor(command.principal),
-      automation: updated,
-      ...(eventSource?.checkpoint === undefined ? {} : { eventSource: eventSource.checkpoint }),
-      ...(command.definition.trigger.kind === "file-arrival" && configuredSource !== undefined
-        ? { fileSource: configuredSource }
-        : {}),
-      previousDefinitionRevision: current.definitionRevision,
-      expectedVersion: current.version,
-    });
-    return { kind: "automation-updated", automation: updated };
+    return configuredSource;
   }
 
   #updateWorkflow(
     command: Extract<AutomationCommand, { readonly kind: "update-automation" }>,
     eventSource: AutomationEventSourcePreparation | undefined,
+    source: AutomationFileSourcePreparation | undefined,
   ): InternalAutomationCommandResult {
     const current = this.#projection.getDefinition(command.automationId);
     const gate = this.#gateDefinitionMutation(current, command, true);
@@ -937,8 +951,20 @@ export class AutomationCommandService {
     ) {
       return failure("invalid", "The workflow trigger no longer exists.");
     }
-    // The stable source keeps its observations, budgets and schedule position.
-    // Only its approved revision and generation move forward.
+    if (command.rearmEvents === true && this.#projection.activeRun(current.id) !== undefined)
+      return failure(
+        "active-occurrence",
+        "Finish or cancel the current run before reviewing and re-arming its event source.",
+        { automationId: current.id },
+      );
+    // A generation change alone never resets a source. A person can separately
+    // verify a changed folder or re-arm a held event source.
+    if (
+      source !== undefined &&
+      (current.trigger.kind !== "file-arrival" || !this.#sourcePrepared(command, source))
+    ) {
+      return failure("blocked", "The file source changed during review.");
+    }
     if (
       eventSource !== undefined &&
       (current.trigger.kind !== "integration-event" ||
@@ -959,9 +985,11 @@ export class AutomationCommandService {
       updatedBy: command.principal,
       version: current.version + 1,
     });
+    const configuredSource = this.#editedFileSource(current.id, source, automation.updatedAt);
     this.#store.appendDefinitionUpdated({
       ...personActor(command.principal),
       automation,
+      ...(configuredSource === undefined ? {} : { fileSource: configuredSource }),
       ...(eventSource?.checkpoint === undefined ? {} : { eventSource: eventSource.checkpoint }),
       previousDefinitionRevision: current.definitionRevision,
       expectedVersion: current.version,

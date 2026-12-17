@@ -81,6 +81,16 @@ File re-arm and activity clearing, and event feedback checks, follow a handed-of
 workflow's run tree through its launches and cleanup. A missing root or
 descendant is uncertain activity.
 
+A person can repair a replaced folder or changed folder access on Workflows.
+The host verifies the folder again and retains its baseline, start allowance
+and activity history. The next settled batch still needs review. The preview
+shows up to 32 paths and the number left out. Both actions cover the entire
+batch. A held event source needs separate confirmation while activity is quiet.
+Re-arming skips pending and existing events and resets the allowance. Saving
+the workflow or repairing missing bindings never makes that choice. Each
+source action names the binding version, source identity and observation
+revision the person reviewed.
+
 An occurrence hands off from the pre-thread dispatch lease. The workflow start
 and the routine's completion commit together. An occurrence from a superseded
 trigger generation fails as `stale-generation`, so a revision the person no

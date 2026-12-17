@@ -12,7 +12,11 @@ import {
 import { afterEach, expect, it } from "vitest";
 import { AutomationCommandService } from "../automation/automationCommandService";
 import { AutomationEventStore } from "../automation/automationEventStore";
-import { initialAutomationFileCheckpoint } from "../automation/automationFileSourceState";
+import { initialAutomationEventCheckpoint } from "../automation/automationEventSourceState";
+import {
+  automationSourceSnapshotDigest,
+  initialAutomationFileCheckpoint,
+} from "../automation/automationFileSourceState";
 import {
   AUTOMATION_TEST_IDS,
   automationLocalWindowPrincipal,
@@ -54,13 +58,16 @@ function fixture() {
   };
   let sourceReads = 0;
   let fileAvailable = true;
-  function bindings() {
-    const projection = h.host.automation;
-    const store = new AutomationEventStore({
+  let quiet = true;
+  const eventStore = () =>
+    new AutomationEventStore({
       journal: h.host.journal,
       uuid: randomUUID,
       actor: decodeEventActor({ kind: "local-user", actorId: AUTOMATION_TEST_IDS.actor }),
     });
+  function bindings() {
+    const projection = h.host.automation;
+    const store = eventStore();
     const commands = new AutomationCommandService({
       store,
       projection,
@@ -96,7 +103,10 @@ function fixture() {
       prepareFile: async (command, current) => {
         sourceReads += 1;
         if (!fileAvailable) throw new Error("The inbox is offline.");
-        const checkpoint = initialAutomationFileCheckpoint("a".repeat(64), now());
+        const checkpoint = initialAutomationFileCheckpoint(
+          (command.kind === "create-automation" ? "a" : "b").repeat(64),
+          now(),
+        );
         return {
           kind: "definition",
           automationId: command.automationId,
@@ -106,7 +116,24 @@ function fixture() {
           current,
         };
       },
-      prepareEvent: async () => undefined,
+      prepareEvent: async (command, current) => {
+        const trigger = command.definition.trigger;
+        if (trigger.kind !== "integration-event") return undefined;
+        const rearm = command.kind === "update-automation" && command.rearmEvents === true;
+        const sourceIdentity = (rearm ? "b" : "a").repeat(64);
+        return {
+          definition: {
+            ...command.definition,
+            trigger: { ...trigger, sourceIdentity, sourceLabel: "Checks" },
+          },
+          checkpoint: {
+            ...initialAutomationEventCheckpoint(sourceIdentity, now()),
+            observationRevision:
+              projection.getEventSource(command.automationId)?.observationRevision ?? 0,
+          },
+          current: () => current() && quiet,
+        };
+      },
       prepareRearm: async () => {
         throw new Error("No held file batch.");
       },
@@ -114,6 +141,10 @@ function fixture() {
     });
   }
   return {
+    eventStore,
+    setQuiet(value: boolean) {
+      quiet = value;
+    },
     configure,
     state,
     h,
@@ -226,3 +257,160 @@ it("accepts reviewed fixed input only when it fits the workflow schema", () => {
     input: { label: "nightly" },
   });
 });
+
+it("repairs a replaced folder without losing its activity, debit or held batch through replay", async () => {
+  const f = fixture();
+  f.configure(1, [inbox]);
+  const bindings = f.bindings();
+  const [file] = (await bindings.repair(f.state(), person, () => true)).bindings;
+  if (file === undefined) throw new Error("Expected a file binding.");
+  const before = f.h.host.automation.getFileSource(file.id);
+  if (before === undefined) throw new Error("Expected a file checkpoint.");
+  const snapshot = Array.from({ length: 33 }, (_, i) => ({
+    path: "file" + String(i).padStart(2, "0") + ".txt",
+    digest: "b".repeat(64),
+    size: 1,
+  }));
+  const held = {
+    files: snapshot.map((file) => file.path),
+    snapshot,
+    digest: automationSourceSnapshotDigest(snapshot),
+    observedAt: f.now(),
+  };
+  const activityWindow = [randomUUID()];
+  f.eventStore().appendOccurrenceLedger({
+    automationId: file.id,
+    expectedVersion: file.version,
+    events: [
+      {
+        kind: "file-source-observed",
+        definitionRevision: 1,
+        checkpoint: {
+          ...before,
+          observationRevision: 2,
+          phase: "needs-rearm",
+          reason: "source-changed",
+          baselineReady: true,
+          automaticStarts: 1,
+          activityWindow,
+          held,
+        },
+        at: f.now(),
+      },
+    ],
+  });
+  const [observed] = bindings.view(f.state()).bindings;
+  if (!observed) throw new Error("Expected the observed binding.");
+  expect(observed.fileSource?.heldFiles).toHaveLength(32);
+  expect(observed).toMatchObject({ omittedHeldFiles: 1 });
+  const control = {
+    kind: "repair-trigger-source" as const,
+    automationId: file.id,
+    expectedVersion: observed.version,
+    sourceIdentity: before.sourceIdentity,
+    observationRevision: 2,
+  };
+  expect(
+    await bindings.control(
+      f.state(),
+      person,
+      { ...control, sourceIdentity: "c".repeat(64) },
+      () => true,
+    ),
+  ).toMatchObject({ status: "refused" });
+  expect(f.sourceReads).toBe(1);
+  expect(await bindings.control(f.state(), person, control, () => true)).toMatchObject({
+    status: "changed",
+  });
+  expect(await bindings.control(f.state(), person, control, () => true)).toMatchObject({
+    status: "refused",
+    reason: "stale-version",
+  });
+  f.h.restart();
+  expect(f.h.host.automation.getFileSource(file.id)).toMatchObject({
+    observationRevision: 3,
+    sourceIdentity: "b".repeat(64),
+    phase: "needs-rearm",
+    reason: "definition-changed",
+    automaticStarts: 1,
+    activityWindow,
+    held,
+  });
+});
+
+it.each(["held", "needs-rearm"] as const)(
+  "only resets a %s event source after explicit review while quiet",
+  async (phase) => {
+    const f = fixture();
+    const trigger = {
+      kind: "integration-event",
+      integrationId: "github",
+      sourceId: "checks",
+      filters: {},
+      pollMinutes: 1,
+    };
+    f.configure(1, [{ trigger }]);
+    const bindings = f.bindings();
+    const [binding] = (await bindings.repair(f.state(), person, () => true)).bindings;
+    if (!binding) throw new Error("Expected an event binding.");
+    const before = f.h.host.automation.getEventSource(binding.id);
+    if (!before) throw new Error("Expected an event checkpoint.");
+    const pending = [
+      { id: "one", label: "Test", occurredAt: f.now(), data: "body", routineOutput: false },
+    ];
+    f.eventStore().appendOccurrenceLedger({
+      automationId: binding.id,
+      expectedVersion: binding.version,
+      events: [
+        {
+          kind: "event-source-observed",
+          definitionRevision: 1,
+          checkpoint: {
+            ...before,
+            observationRevision: 1,
+            phase,
+            reason: phase === "held" ? "busy-input" : "source-changed",
+            baselineReady: true,
+            automaticStarts: 1,
+            pending,
+          },
+          at: f.now(),
+        },
+      ],
+    });
+    f.configure(2, [{ trigger }]);
+    const [observed] = (await bindings.repair(f.state(), person, () => true)).bindings;
+    if (!observed) throw new Error("Expected the observed binding.");
+    expect(observed.eventSource).toMatchObject({
+      phase,
+      pendingCount: 1,
+      observationRevision: 1,
+      sourceIdentity: before.sourceIdentity,
+    });
+    const control = {
+      kind: "repair-trigger-source" as const,
+      automationId: binding.id,
+      expectedVersion: observed.version,
+      sourceIdentity: before.sourceIdentity,
+      observationRevision: 1,
+    };
+    f.setQuiet(false);
+    expect(await bindings.control(f.state(), person, control, () => true)).toMatchObject({
+      status: "refused",
+    });
+    f.setQuiet(true);
+    expect(
+      await bindings.control(f.state(), person, { ...control, observationRevision: 0 }, () => true),
+    ).toMatchObject({ status: "refused" });
+    expect(await bindings.control(f.state(), person, control, () => true)).toMatchObject({
+      status: "changed",
+    });
+    f.h.restart();
+    expect(f.h.host.automation.getEventSource(binding.id)).toMatchObject({
+      phase: "arming",
+      automaticStarts: 0,
+      sourceIdentity: "b".repeat(64),
+      pending: [],
+    });
+  },
+);

@@ -40,15 +40,12 @@ export interface ScriptedWorkflowBindingsOptions {
   }) => Promise<NonNullable<Parameters<AutomationCommandService["executeWorkflowBinding"]>[2]>>;
   readonly execute: AutomationCommandService["executeWorkflowBinding"];
   readonly prepareFile: (
-    command: WorkflowCreate,
+    command: WorkflowEdit,
     current: () => boolean,
     signal: AbortSignal,
   ) => Promise<Parameters<AutomationCommandService["executeWorkflowBinding"]>[2]>;
   readonly prepareEvent: (
-    command: Extract<
-      AutomationCommand,
-      { readonly kind: "create-automation" | "update-automation" }
-    >,
+    command: WorkflowEdit,
     current: () => boolean,
     signal: AbortSignal,
   ) => Promise<Parameters<AutomationCommandService["executeWorkflowBinding"]>[3]>;
@@ -75,7 +72,11 @@ export interface ScriptedWorkflowBindingsOptions {
 
 type TriggerChoice = ScriptedWorkflowTriggerChoices[number];
 type FinishTrigger = Extract<TriggerChoice["trigger"], { readonly kind: "thread-finished" }>;
-type WorkflowCreate = Extract<AutomationCommand, { readonly kind: "create-automation" }>;
+type WorkflowEdit = Extract<
+  AutomationCommand,
+  { readonly kind: "create-automation" | "update-automation" }
+>;
+const HELD_FILE_PREVIEW_LIMIT = 32;
 
 function sourceKey(choice: TriggerChoice, timeZone: string): string {
   const trigger = choice.trigger;
@@ -176,16 +177,12 @@ export class ScriptedWorkflowBindings {
         routine.workflow.generation === plan?.generation &&
         wanted.some(({ id }) => id === routine.id),
     );
-    const eventNeedsRepair = (id: AutomationWorkflowDefinition["id"]) =>
-      this.#ports.routines.getEventSource(id)?.reason === "source-changed";
     return {
       generation: plan?.generation ?? 0,
       ...(plan === undefined ? {} : { timeZone: plan.timeZone, anchorAt: plan.anchorAt }),
       items: plan?.items ?? [],
       incomplete:
-        wanted.some(
-          ({ id }) => !routines.some((routine) => routine.id === id) || eventNeedsRepair(id),
-        ) ||
+        wanted.some(({ id }) => !routines.some((routine) => routine.id === id)) ||
         owned.some(
           (routine) =>
             routine.lifecycle !== "archived" && !wanted.some(({ id }) => routine.id === id),
@@ -200,15 +197,24 @@ export class ScriptedWorkflowBindings {
           ...(summary?.fileSource === undefined
             ? {}
             : {
+                ...(summary.fileSource.heldFiles.length > HELD_FILE_PREVIEW_LIMIT
+                  ? {
+                      omittedHeldFiles:
+                        summary.fileSource.heldFiles.length - HELD_FILE_PREVIEW_LIMIT,
+                    }
+                  : {}),
                 fileSource: {
                   ...summary.fileSource,
-                  heldFiles: summary.fileSource.heldFiles.slice(0, 32),
+                  heldFiles: summary.fileSource.heldFiles.slice(0, HELD_FILE_PREVIEW_LIMIT),
                 },
               }),
           ...(summary?.eventSource === undefined
             ? {}
             : {
                 eventSource: {
+                  sourceIdentity: summary.eventSource.sourceIdentity,
+                  observationRevision: summary.eventSource.observationRevision,
+                  pendingCount: summary.eventSource.pending.length,
                   phase: summary.eventSource.phase,
                   ...(summary.eventSource.reason === undefined
                     ? {}
@@ -253,7 +259,64 @@ export class ScriptedWorkflowBindings {
     const scope = { definitionId: definition.definitionId, projectId: String(enabled.projectId) };
     const author = { principal, origin: { kind: "interactive" as const } };
     try {
-      if (control.kind === "arm-finish-wait") {
+      if (control.kind === "repair-trigger-source") {
+        const file = this.#ports.routines.getFileSource(previous.id);
+        const event = this.#ports.routines.getEventSource(previous.id);
+        const observed =
+          previous.trigger.kind === "file-arrival" &&
+          (file?.reason === "source-changed" || file?.reason === "authority-changed")
+            ? file
+            : previous.trigger.kind === "integration-event" &&
+                (event?.phase === "held" || event?.phase === "needs-rearm")
+              ? event
+              : undefined;
+        if (observed === undefined || previous.lifecycle === "archived") return refused("invalid");
+        if (
+          observed.sourceIdentity !== control.sourceIdentity ||
+          observed.observationRevision !== control.observationRevision
+        )
+          return refused("stale-version");
+        const unchanged = () =>
+          current() &&
+          this.#ports.routines.getDefinition(previous.id)?.version === control.expectedVersion;
+        const project = await this.#ports.projectBinding(String(enabled.projectId));
+        if (!project || !unchanged()) return refused("blocked");
+        const update = {
+          ...author,
+          kind: "update-automation" as const,
+          automationId: previous.id,
+          expectedVersion: previous.version,
+          definition: decodeAutomationDefinitionDraft({
+            ...project,
+            displayName: previous.displayName,
+            trigger: previous.trigger,
+            missedRunPolicy: previous.missedRunPolicy,
+            targetPolicy: "workflow-run",
+            workflow: previous.workflow,
+          }),
+        };
+        const signal = new AbortController().signal;
+        let result: ReturnType<AutomationCommandService["executeWorkflowBinding"]>;
+        if (previous.trigger.kind === "file-arrival") {
+          const prepared = await this.#ports.prepareFile(update, unchanged, signal);
+          if (prepared?.kind !== "definition" || !unchanged())
+            return refused("blocked", "The folder could not be verified.");
+          result = this.#ports.execute(update, scope, prepared);
+        } else {
+          const rearm = { ...update, rearmEvents: true as const };
+          const prepared = await this.#ports.prepareEvent(rearm, unchanged, signal);
+          if (prepared?.checkpoint === undefined || !unchanged())
+            return refused("blocked", "The event source could not be verified or is still active.");
+          result = this.#ports.execute(
+            { ...rearm, definition: prepared.definition },
+            scope,
+            undefined,
+            prepared,
+          );
+        }
+        if (result.kind === "automation-command-failed")
+          return refused(result.reason, result.message);
+      } else if (control.kind === "arm-finish-wait") {
         if (wanted.choice.trigger.kind !== "thread-finished") return refused("invalid");
         const prepared = await this.#ports.prepareFinish(wanted.choice.trigger, principal, current);
         if (prepared?.trigger.kind !== "thread-finished" || !current()) return refused("blocked");
@@ -346,12 +409,7 @@ export class ScriptedWorkflowBindings {
       const project = await this.#ports.projectBinding(String(enabled.projectId));
       if (project === undefined || !current()) break;
       const previous = this.#ports.routines.getDefinition(id);
-      const rearmEvents = this.#ports.routines.getEventSource(id)?.reason === "source-changed";
-      if (
-        !rearmEvents &&
-        previous?.workflow?.generation === plan.generation &&
-        previous.lifecycle !== "archived"
-      )
+      if (previous?.workflow?.generation === plan.generation && previous.lifecycle !== "archived")
         continue;
       try {
         const finish =
@@ -387,25 +445,7 @@ export class ScriptedWorkflowBindings {
           origin: { kind: "interactive" as const },
         };
         if (previous !== undefined) {
-          const update = { ...command, kind: "update-automation" as const };
-          if (rearmEvents && trigger.kind === "integration-event") {
-            const configure = { ...update, rearmEvents: true as const };
-            const event = await this.#ports.prepareEvent(
-              configure,
-              current,
-              new AbortController().signal,
-            );
-            if (event !== undefined && current()) {
-              this.#ports.execute(
-                { ...configure, definition: event.definition },
-                scope,
-                undefined,
-                event,
-              );
-            }
-          } else {
-            this.#ports.execute(update, scope);
-          }
+          this.#ports.execute({ ...command, kind: "update-automation" }, scope);
           continue;
         }
         const create = { ...command, kind: "create-automation" as const };
