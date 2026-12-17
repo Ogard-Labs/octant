@@ -6231,6 +6231,13 @@ describe("GitLab merge requests as an agent tool", () => {
           baseBranch: "development",
         } as const;
       }),
+      mergeOptions: vi.fn(async () => ({ status: "unavailable" }) as const),
+      requiredChecks: vi.fn(async () => "unknown" as const),
+      observe: vi.fn(async () => ({ status: "unavailable" }) as const),
+      viewerPermissions: vi.fn(async () => ({ status: "unavailable" }) as const),
+      merge: vi.fn(async () => ({ status: "unavailable", reason: "unavailable" }) as const),
+      setAutoMerge: vi.fn(async () => ({ status: "unavailable", reason: "unavailable" }) as const),
+      retarget: done("retarget"),
     };
     return { writes, calls };
   }

@@ -88,6 +88,13 @@ function recordingWrites(summaries: ReadonlyArray<Summary> = [openSummary()]) {
       calls.push({ method: "locateByHead", request });
       return { status: "none" } as const;
     }),
+    mergeOptions: vi.fn(async () => ({ status: "unavailable" }) as const),
+    requiredChecks: vi.fn(async () => "unknown" as const),
+    observe: vi.fn(async () => ({ status: "unavailable" }) as const),
+    viewerPermissions: vi.fn(async () => ({ status: "unavailable" }) as const),
+    merge: vi.fn(async () => ({ status: "unavailable", reason: "unavailable" }) as const),
+    setAutoMerge: vi.fn(async () => ({ status: "unavailable", reason: "unavailable" }) as const),
+    retarget: done("retarget"),
   };
   const sent = () => calls.filter((call) => call.method !== "summary");
   return { writes, calls, sent };
