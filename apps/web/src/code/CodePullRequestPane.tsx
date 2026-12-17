@@ -5,7 +5,13 @@ import {
   type BrowserAutomationClient,
 } from "@octant/client-runtime/browser-automation-client";
 import type { CodeClient } from "@octant/client-runtime/code-client";
-import type { BrowserCapture, BrowserStep, BrowserThreadId } from "@octant/contracts";
+import type {
+  BrowserCapture,
+  BrowserStep,
+  BrowserThreadId,
+  CodeProjectPullRequestView,
+  ProjectId,
+} from "@octant/contracts";
 import type {
   CodeCheckoutId,
   CodeEvidenceContentId,
@@ -80,7 +86,15 @@ const CHECK_STATE_TONES: Record<
 };
 
 export interface CodePullRequestPaneProps {
-  readonly client: Pick<CodeClient, "executeOperation" | "operationContent">;
+  readonly client: Pick<CodeClient, "executeOperation" | "operationContent"> &
+    Partial<Pick<CodeClient, "queryProjectPullRequests">>;
+  /**
+   * The thread's Project. Its pull-request connection says whether the form
+   * opens a GitLab merge request, so a failure names GitLab and glab before
+   * any result has said which forge answered. Absent, the form reads as
+   * GitHub's.
+   */
+  readonly projectId?: ProjectId;
   readonly createOperationId: () => CodeOperationId;
   readonly executionPolicy: ProviderExecutionPolicy;
   readonly requestApproval?: (
@@ -448,6 +462,27 @@ function CreatePullRequest(
   const [savedCaptureIds, setSavedCaptureIds] = useState<ReadonlyArray<string>>();
   const proofSource = props.browserProof;
   const proofBridge = proofSource?.hostBridge ?? getInjectedHostBridge();
+  const [projectOnGitlab, setProjectOnGitlab] = useState(false);
+  const queryPullRequests = props.client.queryProjectPullRequests;
+  const projectId = props.projectId;
+  const threadId = props.scope.threadId;
+  useEffect(() => {
+    setProjectOnGitlab(false);
+    if (queryPullRequests === undefined || projectId === undefined) return;
+    let live = true;
+    queryPullRequests
+      .call(props.client, { version: 1, threadId, forges: ["gitlab"] })
+      .then((view) => {
+        if (live) setProjectOnGitlab(onGitlab(view, projectId));
+      })
+      // An unread connection leaves GitHub's words, as before.
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [props.client, queryPullRequests, projectId, threadId]);
+  const gitlab =
+    projectOnGitlab || (result !== undefined && "forge" in result && result.forge === "gitlab");
 
   /**
    * Read the thread's Browser proof. It runs only after the person turned the
@@ -764,7 +799,9 @@ function CreatePullRequest(
     } catch {
       setFailure(
         withPushedSteps(
-          "Pull request command failed. Retry, and confirm the GitHub CLI is installed and signed in.",
+          gitlab
+            ? "Merge request command failed. Retry, and confirm glab is installed and signed in to this Project's GitLab."
+            : "Pull request command failed. Retry, and confirm the GitHub CLI is installed and signed in.",
         ),
       );
     } finally {
@@ -893,9 +930,11 @@ function CreatePullRequest(
       )}
       {result?.state === "unavailable" || result?.state === "failed" ? (
         <OctantAlert layout="row" tone="warning">
-          {result.state === "unavailable" && result.failureCode === "no-remote"
-            ? "This checkout has no GitHub remote, so there is nowhere to open a pull request. Add a GitHub remote to the repository, then retry."
-            : `Pull request creation is ${result.state}. Confirm the GitHub CLI is installed and signed in and that this thread delivers to a GitHub repository.`}
+          {gitlab
+            ? `Merge request creation is ${result.state}. Confirm glab is installed and signed in to this Project's GitLab, then retry.`
+            : result.state === "unavailable" && result.failureCode === "no-remote"
+              ? "This checkout has no GitHub remote, so there is nowhere to open a pull request. Add a GitHub remote to the repository, then retry."
+              : `Pull request creation is ${result.state}. Confirm the GitHub CLI is installed and signed in and that this thread delivers to a GitHub repository.`}
         </OctantAlert>
       ) : null}
       {failure === undefined ? null : (
@@ -905,4 +944,13 @@ function CreatePullRequest(
       )}
     </section>
   );
+}
+
+/** Whether the view names the Project's repository as GitLab's, signed in or not. */
+function onGitlab(view: CodeProjectPullRequestView, projectId: ProjectId): boolean {
+  const project = view.projects.find((entry) => String(entry.projectId) === String(projectId));
+  if (project === undefined) return false;
+  return project.kind === "connected"
+    ? project.forge === "gitlab"
+    : project.signedOut?.forge === "gitlab";
 }

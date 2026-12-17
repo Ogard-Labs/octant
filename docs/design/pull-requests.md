@@ -691,12 +691,16 @@ hold for every action in it:
       and after creating: one existing answers `existing`, and GitLab's 409 is
       read again the same way. GitLab is asked for that source branch's merge
       requests only, so a hundred newer open ones elsewhere in the project do
-      not hide it; one from a fork with the same branch name is set aside. The `pull-request-state` result carries
-      `forge: "gitlab"`, and the four readers that take such a frame for a
-      GitHub pull request (the legacy link seed, known and own pull requests,
-      and the cached observation) skip it. A created merge request is not
-      linked to its thread yet, and labels on GitLab are refused before
-      anything is pushed.
+      not hide it; one from a fork with the same branch name is set aside.
+      The `pull-request-state` result carries `forge: "gitlab"`, and the four
+      readers that take such a frame for a GitHub pull request (the legacy
+      link seed, known and own pull requests, and the cached observation)
+      skip it. The Create pane reads the Project's pull-request connection
+      when it opens, so on a GitLab Project, signed in or not, a create that
+      fails or is unavailable names GitLab and glab rather than GitHub, before
+      any result has said which forge answered; a created one reads "Open
+      merge request !12". A created merge request is not linked to its thread
+      yet, and labels on GitLab are refused before anything is pushed.
     - **Agents.** GitLab follows GitHub's agent rules exactly (maintainer
       decision, 2026-12-17): Plan refuses every write; comment, reply and
       resolve follow the Agents may comment switch through the same decision

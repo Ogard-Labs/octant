@@ -1,8 +1,8 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { CodePullRequestReview } from "@octant/contracts/code-operations";
 import { BrowserAutomationClientFailure } from "@octant/client-runtime/browser-automation-client";
 import type { BrowserAutomationClient } from "@octant/client-runtime/browser-automation-client";
-import type { BrowserThreadId } from "@octant/contracts";
+import { decodeCodeProjectPullRequestView, type BrowserThreadId } from "@octant/contracts";
 import type { OctantHostBridge } from "../shell/hostBridge";
 import { describe, expect, it, vi } from "vitest";
 import { CodePullRequestPane } from "./CodePullRequestPane";
@@ -344,6 +344,93 @@ describe("CodePullRequestPane", () => {
     );
     expect(screen.getByText("Merge request created")).toBeVisible();
     expect(screen.queryByText(/pull request #12/)).toBeNull();
+  });
+
+  describe("on a GitLab Project", () => {
+    const projectId = "c0000000-0000-4000-8000-000000000001";
+
+    /** A client whose pull-request view names the thread's Project as `connection`. */
+    function gitlabProjectClient(connection: "connected" | "signed-out") {
+      const client = codeClient();
+      client.queryProjectPullRequests = vi.fn(async () =>
+        decodeCodeProjectPullRequestView({
+          version: 1,
+          query: { version: 1, forges: ["gitlab"] },
+          projects: [
+            connection === "connected"
+              ? {
+                  kind: "connected",
+                  projectId,
+                  projectName: "App",
+                  forge: "gitlab",
+                  repositoryOwner: "acme/platform",
+                  repositoryName: "app",
+                  host: "code.acme.io",
+                }
+              : {
+                  kind: "unconnected",
+                  projectId,
+                  projectName: "App",
+                  signedOut: { forge: "gitlab", host: "code.acme.io" },
+                },
+          ],
+          rows: [],
+          repositoriesTruncated: false,
+          pullRequestsTruncated: false,
+          freshness: { status: "empty" },
+          generatedAt: "2026-08-21T12:00:00.000Z",
+        }),
+      );
+      return client;
+    }
+
+    async function createOn(client: ReturnType<typeof codeClient>) {
+      render(
+        <CodePullRequestPane
+          client={client}
+          createOperationId={() => ids.operation as never}
+          executionPolicy="full-access"
+          projectId={projectId as never}
+          scope={scope}
+        />,
+      );
+      await waitFor(() => expect(client.queryProjectPullRequests).toHaveBeenCalled());
+      fireEvent.change(screen.getByLabelText("Pull request title"), {
+        target: { value: "Read merge requests" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Create pull request" }));
+      return screen.findByRole("alert");
+    }
+
+    it("a create that fails names GitLab and glab, not GitHub", async () => {
+      const client = gitlabProjectClient("connected");
+      (client.executeOperation as ReturnType<typeof vi.fn>).mockRejectedValue(new Error("offline"));
+      const alert = await createOn(client);
+      expect(alert).toHaveTextContent(
+        "Merge request command failed. Retry, and confirm glab is installed and signed in to this Project's GitLab.",
+      );
+      expect(alert.textContent).not.toMatch(/GitHub/);
+    });
+
+    it("an unavailable create names GitLab and glab, not GitHub, even while GitLab is signed out", async () => {
+      for (const connection of ["connected", "signed-out"] as const) {
+        const client = gitlabProjectClient(connection);
+        client.executeOperation = vi.fn(
+          async () =>
+            ({
+              kind: "pull-request-state",
+              operationId: ids.operation,
+              state: "unavailable",
+            }) as never,
+        );
+        const alert = await createOn(client);
+        expect(alert).toHaveTextContent(
+          "Merge request creation is unavailable. Confirm glab is installed and signed in to this Project's GitLab, then retry.",
+        );
+        expect(alert.textContent).not.toMatch(/GitHub/);
+        cleanup();
+      }
+    });
   });
 
   it("keeps Plan metadata read-only", () => {
