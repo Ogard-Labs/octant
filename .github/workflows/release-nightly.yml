@@ -126,7 +126,7 @@ jobs:
             # The rebuilt Nightly must refuse Octant's builds and read the feed
             # name this workflow publishes; an older ref would decode the new
             # feed as malformed and never update again.
-            if ! git show "${source_commit}:apps/desktop/src/appUpdateFeed.ts" | grep -qF '.octant-nightly.json'; then
+            if ! git show "${source_commit}:apps/desktop/src/appUpdateFeed.ts" | grep -F '.octant-nightly.json' >/dev/null; then
               echo "::error::${ROLLBACK_REF} predates the feed that names its app; it cannot be rolled forward to."
               exit 1
             fi
@@ -244,3 +244,32 @@ jobs:
       source_commit: ${{ needs.decide.outputs.source_commit }}
       rollback_ref: ${{ inputs.rollback_ref }}
     secrets: inherit
+
+  # Keep this inside release-preview's lock. Only a successful check here
+  # makes this version eligible for retention on a later scheduled run.
+  retention:
+    name: Verify Nightly retention for v${{ needs.decide.outputs.version }}
+    needs: [decide, release]
+    if: >-
+      github.repository == 'Ogard-Labs/octant' && github.ref == 'refs/heads/main' &&
+      github.event_name == 'schedule' && github.run_attempt == 1 &&
+      needs.decide.outputs.build == 'true' && needs.release.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - run: bun install --frozen-lockfile --ignore-scripts --filter @octant/scripts
+      - name: Verify signed feeds and expire one eligible Nightly
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NIGHTLY_VERSION: ${{ needs.decide.outputs.version }}
+        run: bun scripts/retain-nightlies.ts --apply

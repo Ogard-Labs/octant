@@ -1755,6 +1755,9 @@ than every earlier Nightly, and signs and publishes it with the workflow's
 current scripts. The tag must already read the app-named Nightly feed; an older
 one would decode it as malformed and never update again, so the run refuses it.
 The run passes the same [usable-client preflight](#the-usable-client-preflight) as a scheduled one, run on the tag it rebuilds.
+[Nightly retention](release-engineering.md#nightly-retention) keeps the live
+build, three earlier verified rollback releases and published rollback sources.
+A tag alone cannot be used for rollback once its release has expired.
 
 Building runs the source's own code (install scripts, build, packaging) in the
 job that holds the Developer ID and notary credentials, so the rollback source
