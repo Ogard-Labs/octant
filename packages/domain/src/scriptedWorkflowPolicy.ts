@@ -1420,7 +1420,7 @@ function doneValue(
           };
     case "wait":
       if (settled.signal !== undefined) return { value: settled.value ?? null };
-      if (settled.finishedAt !== undefined) return { at: settled.finishedAt };
+      if (settled.finishedAt !== undefined) return { finishedAt: settled.finishedAt };
       return null;
     case "start":
       if (childEnded === undefined) return null;

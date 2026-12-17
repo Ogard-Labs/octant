@@ -778,6 +778,14 @@ describe("scripted workflow policy", () => {
       expect(scriptedWorkflowWaitId(3, 2)).toBe("3:2");
     });
 
+    it.each([
+      { form: "call", result: { finishedAt: at(20) } },
+      { form: "try", result: { ok: true, value: { finishedAt: at(20) } } },
+    ] as const)("gives the script the thread finish time in the $form form", ({ form, result }) => {
+      const done = settled({ outcome: "done", finishedAt: at(20) });
+      expect(recorded(history(started, stepOf("wait", form), done))).toEqual(result);
+    });
+
     it("gives the script null for a question or a wait that timed out, and an ok null from a try wait", () => {
       const timedOut = settled({ outcome: "timed-out", closedBy: "deadline" });
       expect(recorded(history(started, stepOf("ask", "call"), timedOut))).toBeNull();
