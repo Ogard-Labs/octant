@@ -398,10 +398,10 @@ describe("the shell's edges and gaps", () => {
     expect(rule(dock, ".octant-page__viewport")).toContain("inset: 0;");
     expect(rule(dock, ".octant-page")).toContain("padding: 0;");
     expect(rule(dock, ".settings-loading")).toContain(
-      "grid-template-columns: 232px minmax(0, 1fr);",
+      "grid-template-columns: max(232px, 11em) minmax(0, 1fr);",
     );
     expect(settings).toMatch(
-      /\.settings-view:not\(\.settings-view--narrow\) \{[^}]*grid-template-columns: 232px minmax\(0, 1fr\);/,
+      /\.settings-view:not\(\.settings-view--narrow\) \{[^}]*grid-template-columns: max\(232px, 11em\) minmax\(0, 1fr\);/,
     );
   });
 

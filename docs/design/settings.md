@@ -39,16 +39,17 @@ beside the pair.
 
 ## Groups and pages
 
-Settings is a full-canvas two-column studio: a 232px left navigation rail parted
-by one vertical hairline from a centered 760px reading column without an inset
-outer workspace box (maintainer redesign, 2026-12-11). Appearance opens with
+Settings fills the window. A vertical hairline separates the navigation rail
+from a centered reading column up to 760px wide. The rail starts at 232px
+and expands to at least 11em at larger text sizes. The loading outline uses
+the same width. Long section names wrap. Appearance opens with
 a live workspace preview at the current interface and reading sizes. New
 interfaces start at 14px. Keep saved sizes, weights, density and font choices,
-including a saved 13px size. Editor, terminal and transcript sizes stay independent. It shows
+including a saved 13px size. Editor, terminal and transcript sizes stay independent. The preview shows
 project rows, conversation text, a request, the composer and an inspector with
 a selected tool. Light, Dark, Opaque, Glass and the preview opacity slider
 sit under **Preview only**. Reduced transparency and increased contrast keep
-the sample opaque. At up to 680px of preview width, the sample starts with
+the sample opaque. At preview widths up to 680px or 48em, whichever is wider, start with
 the conversation so the saved controls are in reach. **Full preview** expands
 the sample without saving a preference. **Compact preview** folds it back.
 **Theme** offers System, Light and Dark in one segmented control.

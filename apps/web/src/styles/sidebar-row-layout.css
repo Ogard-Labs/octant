@@ -167,7 +167,7 @@
 
 .sidebar-row-layout-zone {
   display: grid;
-  grid-template-columns: 60px minmax(0, 1fr);
+  grid-template-columns: max(60px, 3.75em) minmax(0, 1fr);
   align-items: center;
   gap: var(--oct-space-2);
   min-height: 44px;
@@ -175,6 +175,12 @@
   border-radius: var(--oct-radius-md);
   background: var(--oct-fill-4);
   box-shadow: inset 0 0 0 1px var(--oct-hairline);
+}
+
+@container (width < 22em) {
+  .sidebar-row-layout-zone {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .sidebar-row-layout-zone[data-zone="hidden"] {
@@ -209,6 +215,8 @@
 
 .sidebar-row-layout-chip {
   display: inline-flex;
+  max-width: 100%;
+  overflow-wrap: anywhere;
   align-items: center;
   gap: var(--oct-space-1);
   min-height: 28px;
@@ -443,7 +451,7 @@
 
 /* Too narrow for two columns, the preview goes first and keeps the dialog's
    height, so the layout under it is still on the first screen. */
-@container (max-width: 720px) {
+@container (width <= max(720px, 48em)) {
   .sidebar-row-layout-page__columns {
     grid-template-columns: minmax(0, 1fr);
   }

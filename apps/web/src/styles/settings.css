@@ -95,7 +95,7 @@
 @media (min-width: 681px) {
   .settings-view:not(.settings-view--narrow) {
     background: var(--octant-panel-opaque, var(--octant-workspace-base));
-    grid-template-columns: 232px minmax(0, 1fr);
+    grid-template-columns: max(232px, 11em) minmax(0, 1fr);
   }
 
   .settings-view:not(.settings-view--narrow) > .settings-view__sidebar {
@@ -261,6 +261,7 @@
 
 .settings-view__header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--oct-space-4);
 }
@@ -268,7 +269,7 @@
 .settings-view__header-text {
   display: grid;
   min-width: 0;
-  flex: 1 1 auto;
+  flex: 1 1 min(100%, 9em);
   gap: var(--oct-space-1);
 }
 
@@ -468,8 +469,8 @@
   pointer-events: none;
 }
 
-.settings-view__field--search .settings-view__text-input {
-  min-height: 32px;
+.settings-view .settings-view__field--search .settings-view__text-input {
+  min-height: max(28px, 1.45em);
   font-family: var(--oct-font-display);
   font-size: var(--oct-text-xs);
   padding-right: 36px;
@@ -650,6 +651,18 @@ html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer
    are kept tight so most of the list fits without scrolling. */
 .settings-view__sidebar .settings-navigation__group + .settings-navigation__group {
   padding-top: var(--oct-space-2);
+}
+
+.settings-navigation .setnav-section,
+.settings-navigation .setnav-item,
+.settings-view .settings-view__back {
+  height: auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.settings-navigation .setnav-item > span {
+  min-width: 0;
 }
 
 .settings-navigation .setnav-section {
@@ -2105,6 +2118,7 @@ textarea.settings-view__text-input {
 
 .settings-theme-editor__scheme-section {
   container: appearance-scheme / inline-size;
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .settings-scheme {
@@ -2316,6 +2330,7 @@ textarea.settings-view__text-input {
 
 .settings-transparency__foot {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--oct-space-1);
@@ -2347,7 +2362,7 @@ textarea.settings-view__text-input {
   white-space: nowrap;
 }
 
-@container settings-content (max-width: 520px) {
+@container settings-content (width <= max(520px, 36em)) {
   .settings-transparency {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -4572,7 +4587,7 @@ html[data-octant-increased-contrast="true"]
   flex-wrap: wrap;
 }
 
-@container appearance-scheme (max-width: 580px) {
+@container appearance-scheme (width <= max(580px, 39em)) {
   .setrow:has(.settings-scheme, .settings-accent-wrap, [data-slot="toggle-group"]) {
     grid-template-columns: minmax(0, 1fr);
   }
