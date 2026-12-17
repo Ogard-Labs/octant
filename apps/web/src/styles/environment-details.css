@@ -265,7 +265,7 @@
 }
 
 .environment-subagent-item[data-active="true"] > .environment-subagent {
-  padding-block: 6px;
+  padding-block: var(--oct-space-2);
 }
 
 .environment-subagent-item[data-active="true"] .environment-subagents__task {

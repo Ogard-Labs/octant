@@ -63,7 +63,7 @@
 }
 
 .turn-subagents__row[data-active="true"] {
-  padding-block: 6px;
+  padding-block: var(--oct-space-2);
 }
 
 .turn-subagents__row[data-active="true"] .turn-subagents__name {

@@ -35,7 +35,6 @@
   align-self: flex-start;
   height: auto;
   padding: 0;
-  color: var(--octant-warning-text);
   font-size: var(--oct-type-row-label);
   text-align: start;
   white-space: normal;
