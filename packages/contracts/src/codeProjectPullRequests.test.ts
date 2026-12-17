@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   decodeCodeProjectPullRequestActionCommand,
   decodeCodeProjectPullRequestActionContext,
+  decodeCodeProjectPullRequestActionContextQuery,
   decodeCodeProjectPullRequestActionOutcome,
   decodeCodeProjectPullRequestStackMergeCommand,
   decodeCodeProjectPullRequestStackMergeOutcome,
@@ -729,6 +730,69 @@ describe("pull-request action contracts", () => {
     ]) {
       expect(() => decodeCodeProjectPullRequestActionCommand(command)).toThrow();
     }
+  });
+
+  it("an action command without forge decodes as GitHub and refuses a nested owner", () => {
+    expect(decodeCodeProjectPullRequestActionCommand({ kind: "close", ...target })).toEqual({
+      kind: "close",
+      ...target,
+    });
+    for (const repositoryOwner of ["acme/platform", "acme.io"]) {
+      expect(() =>
+        decodeCodeProjectPullRequestActionCommand({ kind: "close", ...target, repositoryOwner }),
+      ).toThrow();
+      expect(() =>
+        decodeCodeProjectPullRequestActionContextQuery({ ...target, repositoryOwner }),
+      ).toThrow();
+    }
+    expect(decodeCodeProjectPullRequestActionContextQuery(target)).toEqual(target);
+  });
+
+  it("an action command and its context query may name a GitLab repository by its nested path", () => {
+    const gitlabTarget = {
+      ...target,
+      forge: "gitlab",
+      repositoryOwner: "acme/platform",
+      repositoryName: "app.web",
+    } as const;
+    for (const command of [
+      { kind: "comment", ...gitlabTarget, body: "Thanks." },
+      { kind: "reply", ...gitlabTarget, reviewThreadId: "a".repeat(40), body: "Fixed." },
+      {
+        kind: "review-comment",
+        ...gitlabTarget,
+        headSha: "a".repeat(40),
+        comments: [{ path: "src/app.ts", side: "RIGHT", line: 3, body: "Clarify." }],
+      },
+      { kind: "close", ...gitlabTarget },
+    ]) {
+      expect(decodeCodeProjectPullRequestActionCommand(command)).toEqual(command);
+    }
+    expect(decodeCodeProjectPullRequestActionContextQuery(gitlabTarget)).toEqual(gitlabTarget);
+    for (const bad of [
+      { repositoryOwner: "acme/../platform" },
+      { repositoryOwner: "acme//platform" },
+      { repositoryName: "a/b" },
+      { forge: "github" },
+      { forge: "bitbucket" },
+    ]) {
+      expect(() =>
+        decodeCodeProjectPullRequestActionCommand({ kind: "close", ...gitlabTarget, ...bad }),
+      ).toThrow();
+      expect(() =>
+        decodeCodeProjectPullRequestActionContextQuery({ ...gitlabTarget, ...bad }),
+      ).toThrow();
+    }
+  });
+
+  it("a work-thread command still names only a GitHub repository", () => {
+    expect(() =>
+      decodeCodeProjectPullRequestWorkThreadCommand({
+        ...target,
+        forge: "gitlab",
+        repositoryOwner: "acme/platform",
+      }),
+    ).toThrow();
   });
 
   it("answers done, a named refusal, or unavailable", () => {

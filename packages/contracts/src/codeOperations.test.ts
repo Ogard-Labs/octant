@@ -870,6 +870,30 @@ describe("Code operation contracts", () => {
     ).toThrow();
   });
 
+  it("a created or existing merge request result says it is GitLab's, and a GitHub one is unchanged", () => {
+    const gitlabMergeRequest = {
+      kind: "pull-request-state",
+      operationId: ids.operation,
+      forge: "gitlab",
+      number: 7,
+      url: "https://gitlab.com/acme/platform/app/-/merge_requests/7",
+      headRepository: "acme/platform/app",
+      headBranch: "feature/contracts",
+      baseRepository: "acme/platform/app",
+      baseBranch: "main",
+    } as const;
+    for (const state of ["created", "existing"] as const) {
+      expect(decodeCodeOperationResult({ ...gitlabMergeRequest, state })).toEqual({
+        ...gitlabMergeRequest,
+        state,
+      });
+    }
+    expect(() => decodeCodeOperationResult({ ...gitlabMergeRequest, state: "merged" })).toThrow();
+    expect(() =>
+      decodeCodeOperationResult({ ...gitlabMergeRequest, state: "created", forge: "github" }),
+    ).toThrow();
+  });
+
   it("enforces state-specific terminal, test, and pull-request results", () => {
     const terminal = {
       kind: "terminal-state",

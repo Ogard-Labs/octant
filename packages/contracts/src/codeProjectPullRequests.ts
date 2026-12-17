@@ -668,10 +668,25 @@ export const CodeProjectPullRequestStackRebaseRecordedV2 = Schema.Struct({
 export type CodeProjectPullRequestStackRebaseRecordedV2 =
   typeof CodeProjectPullRequestStackRebaseRecordedV2.Type;
 
-const CodeProjectPullRequestActionTarget = {
+/** A GitHub pull request the person's work-thread command names. */
+const GithubPullRequestTarget = {
   projectId: ProjectId,
   repositoryOwner: GithubRepositoryOwner,
   repositoryName: GithubRepositoryName,
+  number: PositiveInt,
+} as const;
+
+/**
+ * The pull request or merge request one of the person's actions names. Every
+ * struct that spreads it checks {@link RepositoryFitsForge}, so without
+ * `forge` the repository is held to GitHub's patterns exactly as before.
+ */
+const CodeProjectPullRequestActionTarget = {
+  projectId: ProjectId,
+  /** Set for a GitLab merge request; absent means a GitHub pull request. */
+  forge: Schema.optional(CodeProjectPullRequestForge),
+  repositoryOwner: Schema.String,
+  repositoryName: Schema.String,
   number: PositiveInt,
 } as const;
 
@@ -809,7 +824,7 @@ export const CodeProjectPullRequestActionCommand = Schema.Union([
     kind: Schema.Literal("reopen"),
     ...CodeProjectPullRequestActionTarget,
   }),
-]);
+]).check(RepositoryFitsForge);
 export type CodeProjectPullRequestActionCommand = typeof CodeProjectPullRequestActionCommand.Type;
 export type CodeProjectPullRequestActionKind = CodeProjectPullRequestActionCommand["kind"];
 
@@ -845,7 +860,7 @@ export const MAX_CODE_PROJECT_PULL_REQUEST_REVIEW_THREADS = 50;
 /** The one pull request whose labels and review threads the person's controls read. */
 export const CodeProjectPullRequestActionContextQuery = Schema.Struct({
   ...CodeProjectPullRequestActionTarget,
-});
+}).check(RepositoryFitsForge);
 export type CodeProjectPullRequestActionContextQuery =
   typeof CodeProjectPullRequestActionContextQuery.Type;
 
@@ -973,7 +988,7 @@ export type CodeProjectPullRequestActionRecordedV2 =
  * mutating the primary checkout) and links the pull request to that thread.
  */
 export const CodeProjectPullRequestWorkThreadCommand = Schema.Struct({
-  ...CodeProjectPullRequestActionTarget,
+  ...GithubPullRequestTarget,
   providerInstanceId: Schema.optional(ProviderInstanceId),
   modelId: Schema.optional(ProviderModelId),
 });
