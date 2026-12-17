@@ -173,7 +173,9 @@ mechanisms are:
        (maintainer decision, 2026-12-15): where the call goes through Octant's
        own tool transport it is refused while the switch is off, and where a
        provider runtime makes it with its own connector it is journaled and
-       flagged as its shell merge is. An agent's merge,
+       flagged as its shell merge is. A `gh` alias or extension counts as a
+       merge too, since it can run `pr merge` under another name
+       ([Pull requests](pull-requests.md#local-actions)). An agent's merge,
        auto-merge or stack merge on a stored choice is refused when the host,
        reading that choice again, finds it no longer allows it. A provider's own commands are not on the
        list outside Strict ([Octant adds no restrictions of its own unless Strict is on](#approval-policies);

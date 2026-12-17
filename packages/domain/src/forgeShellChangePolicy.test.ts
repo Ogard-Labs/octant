@@ -142,6 +142,55 @@ describe("forge changes a shell command makes", () => {
     ).toMatchObject([{ kind: "push", branches: ["feature/mine"] }]);
   });
 
+  it("gh's own read commands and built-in aliases change nothing", () => {
+    for (const command of [
+      "gh auth status",
+      "gh repo view o/r --json name",
+      "gh issue list",
+      "gh run watch 9",
+      "gh cs list",
+      "gh rs list",
+      "gh at verify x",
+      "gh agents list",
+      "gh skills list",
+      "gh ext list",
+      "gh search prs --author @me",
+      "gh status",
+      "gh help pr",
+      "gh environment",
+      "gh completion -s zsh",
+      "gh --version",
+      "gh",
+      "gh pr co 12",
+      "gh pr ls",
+      "gh pr checks 12 --required",
+      "gh pr -R o/r view 12",
+      "gh pr help merge",
+      'gh alias set m "pr merge"',
+    ]) {
+      expect(forgeShellChanges(command), command).toEqual([]);
+    }
+    expect(forgeShellChanges("gh pr new --fill")).toMatchObject([{ kind: "pull-request" }]);
+  });
+
+  it("reads a gh word that is not one of gh's own commands as an unreadable merge", () => {
+    for (const command of [
+      "gh m 12",
+      'gh alias set m "pr merge" && gh m 12',
+      "gh pr m 12",
+      "gh stack merge",
+      "gh extension exec stack merge",
+      "gh ext exec stack merge",
+      "gh -R o/r shipit",
+    ]) {
+      expect(forgeShellChanges(command), command).toEqual([{ kind: "merge", unreadable: true }]);
+    }
+    // A repository flag after `pr` does not hide the merge behind it.
+    expect(forgeShellChanges("gh pr -R o/r merge 12")).toEqual([
+      { kind: "merge", unreadable: false },
+    ]);
+  });
+
   it("marks a push whose target hides behind an expansion as unreadable", () => {
     expect(forgeShellChanges('git push origin "$BRANCH"')).toMatchObject([
       { kind: "push", unreadable: true },
@@ -167,6 +216,15 @@ describe("hard lines on a shell command nothing else reviews", () => {
         agentsMayMerge: false,
       }),
     ).toBe("merge-not-asked");
+  });
+
+  it("a gh alias that runs pr merge is refused with Agents may merge off", () => {
+    expect(lineOf("gh m 12")).toBe("merge-not-asked");
+    expect(lineOf('gh alias set m "pr merge"; gh m 12')).toBe("merge-not-asked");
+    expect(lineOf('gh alias set m "pr merge"')).toBeUndefined();
+    expect(
+      forgeShellHardLine(forgeShellChanges("gh m 12"), { ...threads, agentsMayMerge: true }),
+    ).toBeUndefined();
   });
 
   it("lets a merge through where the Project lets agents merge, and still refuses a force-push beside it", () => {
