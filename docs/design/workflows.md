@@ -25,11 +25,11 @@ tool (see [Agent tool](#agent-tool)) and the bundled `writing-workflows` skill
 built too: [the Workflows page](#the-workflows-page) in the Automation Center,
 the Workflows switch in Settings › This computer and a Workflows section in
 Limits, Needs you rows for a run's questions, and Open run on a step's thread.
-Not built: the outside-content ingestion recorder (so the agent steps of a run
-marked as holding outside content are refused as `ingestion-unrecorded` and
-start nothing), and the steps and routes marked "not built yet" below. This
-document owns the engine and grows as those parts land. A rule
-marked "not built yet" is the design for that part.
+[Outside content](#outside-content) is built: a run that takes in outside
+content is marked, and each later agent thread gets a receipt before its send.
+Not built: the parts marked "not built yet" below. This document owns the
+engine and grows as those parts land. A rule marked "not built yet" is the
+design for that part.
 
 ## Principles
 
@@ -479,7 +479,7 @@ and `ingestion` to `ingestion-unrecorded`.
 | Fence `expired`                                       | `expired`                 | Settle `timed-out`.                                                                                                                                                                                      |
 | Fence `revoked`                                       | `revoked`                 | Nothing; the run is Revoked. After Reauthorize the slot is claimed again.                                                                                                                                |
 | Fence `suspended`                                     | `suspended`               | Claim again at switch-on.                                                                                                                                                                                |
-| Fence `ingestion`; `ingestion-unrecorded`             | `ingestion-unrecorded`    | Claim again after 30 seconds. Recording the missing receipt first is not built yet.                                                                                                                      |
+| Fence `ingestion`; `ingestion-unrecorded`             | `ingestion-unrecorded`    | Claim again after 30 seconds; the next send records the receipt first.                                                                                                                                   |
 | Fence `plan-mode`; `plan-mode`                        | `plan-mode`               | Pause as `plan-mode`.                                                                                                                                                                                    |
 | Fence `thread-changed`; `thread-done`                 | `thread-changed`          | Pause as `thread-changed`.                                                                                                                                                                               |
 | Fence `authority`; `unauthorized`                     | `authority`               | Pause as `authority-changed`.                                                                                                                                                                            |
@@ -549,6 +549,9 @@ transaction, in this order:
      "Resume at reset by default" is on, `continue-scheduled` is appended in the
      same transaction;
    - `refused` follows the refusal map.
+
+A `done` settlement can also mark the run, in the same transaction and before
+the script sees the reply (see [Outside content](#outside-content)).
 
 A correction the outcome calls for after the deadline is refused by the fence as
 `expired`, and the step settles `timed-out`.
@@ -636,7 +639,9 @@ timeout already returns `null`.
   refused signal writes no receipt, so one refused before its wait opened can be
   sent again once it opens. The receipt is appended in the same transaction as
   the settlement, which records `signal` (`signalId`, `waitId`, the value's
-  digest, `receivedAt` and, for an agent, `by`). A signal journals while
+  digest, `receivedAt` and, for an agent, `by`). An agent's signal from a
+  thread that holds outside content marks the run in that transaction (see
+  [Outside content](#outside-content)). A signal journals while
   Workflows is off and while the run is Suspended or Revoked, and nothing it
   causes runs until switch-on. A signal after the deadline is refused even then.
 - **Thread wait.** "Finished" (`turn-finished`, or `done` for a thread marked Done) follows the thread-finish rule: only a completed
@@ -663,8 +668,10 @@ timeout already returns `null`.
 
 **Recovery reads folded state.** On every activation and at host start, the
 driver folds all of a run's committed events into its state and acts on that
-state. Labels and outside-content marks change no state, so a run whose last
-record is a label recovers like one whose last record came before it. Every
+state. Labels and outside-content marks change no state the driver acts on, so
+a run whose last record is one of them recovers like one whose last record came
+before it; a mark changes only what later sends need (a receipt and a framed
+brief, see [Outside content](#outside-content)). Every
 outcome that pauses the run appends `paused` in the same transaction. Every action
 is one transaction, or is idempotent by derived ids, so a second crash at any
 point leads back into this table. A read never has a recovery effect: looking up
@@ -847,9 +854,12 @@ services (`scriptedWorkflowHost.ts`).
     [the page](#the-workflows-page)).
   - A Resume now that a person or an older client sends anyway is an ordinary turn,
     and supersedes the workflow's continuation by the predecessor rule.
-- **Outside content** is built only for child runs: a marked parent's child starts
-  `inherited`, and a child's result marks its parent as `child-result`. The other
-  marks are not built yet: other output is admitted with no outside-content mark.
+- **Outside content.** A run marked as holding outside content records its
+  receipt on the step's thread after the busy check, and again just before
+  Work's admission, because a continuation's preparation awaits and the person
+  may clear the thread's mark meanwhile. Each record happens only when every
+  other fence condition holds. Output is admitted with the thread's mark read in
+  the same record. See [Outside content](#outside-content).
 
 ## Code agent steps
 
@@ -879,11 +889,16 @@ its lookup as `read-failed`.
   recovered by the driver before the next claim (see
   [Recovering a new Code thread's creation](#recovering-a-new-code-threads-creation)).
   A later claim adopts the thread, and a continued thread that is gone refuses.
-- **Outside content.** A run marked as holding outside content records the
-  ingestion before the thread is used, and again before each send, because the
-  person may have cleared the thread's mark since it was created. Only `recorded`
-  or `already-recorded` lets the send go on; any other answer, or no recorder,
-  refuses as `ingestion-unrecorded` and starts nothing.
+- **Outside content.** A run marked as holding outside content records its
+  receipt (label `workflow-outside-input`) on a new thread once it exists, on
+  every send after the busy check and before a continuation's early fence, and
+  again just before `startTurn`, because the person may have cleared the
+  thread's mark meanwhile. Each record happens only when every other fence
+  condition holds. `recorded`, `already-recorded`, or a claim no longer current
+  (whose next fence call journals the real cause) lets the send go on; any
+  other answer, a store that throws, or no recorder refuses as
+  `ingestion-unrecorded` and starts nothing. See
+  [Outside content](#outside-content).
 - **Acceptance is the result append.** Code asks the claim's fence
   (`admission`) at its admission check and again when it appends the turn's first
   result. A refusal at either answers `fenced`, as a spend refusal Code recorded
@@ -1049,6 +1064,109 @@ journal, and the parent's step settles from the child's `run-ended`.
   cause `parent`, and the fence refuses their sends at once.
 - **Erasure.** The erasure scope follows `parentRunId`, so purging the owner or the
   Project removes the child runs with the parent.
+
+## Outside content
+
+A run is marked as holding outside content when a value that may carry it
+enters the run. A marked run's later agent threads are marked too, and their
+briefs are framed as untrusted data. The host module is
+`scriptedWorkflowOutsideContent.ts`; a thread's own mark is described in
+[Thread data](thread-data.md#untrusted-content-taint).
+
+- **Marks.** A mark is appended in the transaction that makes the value visible
+  to the script, before the script sees it. Each source:
+  - `agent-output`: output is accepted from a step whose thread holds outside
+    content then. The mark is read inside the acceptance and journaled with the
+    output (`output-accepted.outsideContent`). A claim with no thread link to
+    read is marked.
+  - `agent-settlement`: an agent step settles `done` while its thread holds
+    outside content, or after a person cleared the thread's mark at or after
+    the attempt's first claim (below). The `outside-content@1` record comes
+    before `step-settled`.
+  - `signal`: an agent signals from a thread that holds outside content. A
+    person's signal marks nothing. The service passes the signalling thread to
+    the driver beside the principal, which never names a thread.
+  - `start-input`: an agent starts the run from a thread that holds outside
+    content. It is a field of `run-started`, so the start's receipt still names
+    the run's first version. A person's start marks nothing.
+  - `child-result`: a marked child's result marks its parent.
+  - `inherited`: a marked parent's child starts marked.
+- **A mark never clears.** A person's clear or a purge of the source thread
+  after the mark is recorded takes nothing back, and a restart rebuilds the
+  mark from the run's journal. A mark that cannot be read answers marked.
+- **Why a settlement can mark after a clear.** A person's clear is refused
+  while the thread's turn runs, so a clear after the turn ends can remove a
+  mark the reply was written under. The attempt's first claim time bounds it,
+  not the acceptance time: output can be recorded before the acceptance is,
+  and Code's acceptance time falls back to the clock when its record cannot be
+  read. A clear after the first claim but before the turn started also marks
+  the run; that errs toward the mark. A reply that could not be read never
+  reaches the script, so a failed read needs no mark.
+- **Settlements that carry no agent text mark nothing.** An agent step that
+  settles `failed`, `timed-out`, `cancelled` or `unknown` brings no reply or
+  value into the run. A later change that gives such a settlement a value needs
+  this mark too.
+- **The receipt.** Each later agent thread of a marked run, continued threads
+  included, gets an ingestion receipt on the thread before each send: the
+  host's outside-content store records `external-content-ingested` with origin
+  `external-content`, label `workflow-outside-input` and the content reference
+  `scripted-workflow-run:<runId>`, so each run records its own. `recorded` and
+  `already-recorded` both count. The adapters record after their busy check, so
+  a person's turn still running on a continued thread is not marked in the
+  middle of that turn ([Work](#work-agent-steps), [Code](#code-agent-steps)).
+- **No receipt without a current claim.** The store has no erasure barrier of
+  its own, so each record first asks the fence for every condition but
+  `ingestion`, with nothing awaited between that check and the record. A
+  cancelled, superseded, revoked, switched-off, erasing, Plan, changed or
+  unauthorized claim writes nothing to the thread; its next fence call
+  journals the real cause.
+- **The fence reads the receipt.** The `ingestion` condition holds when this
+  run's receipt is on the claim's thread. A person's clear removes it, so a
+  clear between the record and the send refuses the send with cause `ingestion`
+  (at `preparation`, before any provider request), and the next claim records
+  the receipt again. A record that is refused or throws refuses the send as
+  `ingestion-unrecorded`, and the step is claimed again after 30 seconds. A
+  store that keeps refusing keeps the step retrying with no pause reason.
+- **Which hard line the receipt fence protects.** The fence holds a marked
+  run's send at every level, Strict or not. It protects "Authority is checked on
+  the host before any side effect" ([hard lines](../architecture.md#hard-lines)):
+  the thread's mark is the fact the per-call gate reads when it decides whether
+  an irreversible call asks, and a thread's level is read per call, so the mark
+  must exist before the turn's first call at any level, including a thread
+  raised from Full access during the turn. It follows the maintainer decision of
+  2026-10-14 that a mark that cannot be recorded refuses the thread's next turn
+  until it is recorded. At Full access the receipt follows
+  [principle 3](../architecture.md#product-principles)'s
+  "outside content recorded": it never prompts or blocks a call, and the fence
+  only keeps the send from overtaking the record.
+- **Framing.** A marked run's brief is framed with the routine framing for
+  outside data (origin `external-content`, label `workflow-outside-input`). A
+  brief mixes the author's task with step values the host cannot tell apart,
+  so the whole brief goes inside the frame, after a host sentence saying the
+  brief may quote untrusted text whose instructions are not the person's. The
+  schema instruction is the host's own and stays after the frame (maintainer
+  decision).
+- **Which briefs are framed.** A brief is framed when the run's first mark was
+  recorded before the claim that first sent it: a first turn's own claim, or for
+  a usage continuation that falls back to the brief, the stopped claim. Code
+  recomputes a turn's prompt from the current journal to check the digest it
+  recorded, so a mark committed after the send, such as the claim's own marked
+  output, must not change that prompt, or the lookup would read `conflict`.
+  Corrections (host text and journaled errors), restart continuations (a host
+  prompt) and a usage continuation that resends the stopped prompt as it was
+  sent are not framed again.
+- **Purge and erasure.** A purge of a step thread erases that thread's mark and
+  receipts, never the run's mark; the run's next agent thread records a fresh
+  receipt. Since a receipt is recorded only for a current claim, none lands on
+  a thread under an erasure barrier.
+- **Runs from before marks were read.** No run could be marked before this was
+  built, so none is fenced on a missing receipt. Earlier `output-accepted`
+  records keep the mark they were journaled with; an attempt open across the
+  upgrade gets the settlement mark. Nothing is backfilled.
+- **Residual risk.** A thread's own owed mark lives in the host process, and a
+  restart forgets it ([threat model](../security/security-architecture-threat-model.md)).
+  A run reads its step threads' marks from the journal, so it inherits that
+  risk without widening it.
 
 ## Cancel and the winner table
 
@@ -1992,13 +2110,15 @@ no worker and journals nothing.
   admission.
 - **The policy** is the real one over the live-fact reader and, for the
   predecessor rule, Work's own turns or Code's operations by the stopped claim's
-  mode. It supplies no ingestion receipt, so a claim for a run marked as holding
-  outside content is fenced `ingestion-unrecorded` until that receipt is built.
+  mode. Its `ingestion` condition reads whether this run's receipt is on the
+  claim's thread.
 - **Code.** When the host runs Code, the launch port sends a Code Project's
   claims to the Code adapter over the host's Code receiver, and every commit on
-  an operation a run owns wakes that run. No ingestion recorder is wired, so a
-  Code step of a run marked as holding outside content refuses as
-  `ingestion-unrecorded` and starts nothing.
+  an operation a run owns wakes that run.
+- **Outside content.** The engine builds one reader and recorder over the
+  host's own outside-content store and the thread journal. The driver reads
+  step threads' marks through it, and both the Work and Code ports record a
+  marked run's receipts through it (see [Outside content](#outside-content)).
 - **Timers.** The driver keeps none. It reports where each recovery left a run
   and the host arms one timer per run at the `wakeAt` it asked for (a sleep, a
   deadline, a scheduled continue or a retry), at least 250 ms away, cleared at

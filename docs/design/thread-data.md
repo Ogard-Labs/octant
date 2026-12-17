@@ -107,6 +107,13 @@
   - Pi and the direct endpoints have no built-in web tool. Pi is launched with
     only its file and shell tools, and a direct endpoint fails a turn whose
     stream carries a hosted or server-side tool's output.
+- **Workflow runs.** A workflow run that took in outside content records
+  `external-content-ingested` (origin `external-content`, label
+  `workflow-outside-input`, one reference per run) on each later agent thread
+  before it sends there, and refuses the send until that receipt is on the
+  thread, so the thread's gate holds from the turn's first call. A person's
+  clear removes the receipt, and the run records it again before its next
+  send ([Workflows](workflows.md#outside-content)).
 - **Clearing taint.** Taint keeps its thread lifetime, and a person at a local
   window may clear it. A clear records that they reviewed what the thread read.
   - It appends `thread.external-content-cleared@1` on the thread's
