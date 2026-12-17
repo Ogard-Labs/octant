@@ -303,6 +303,35 @@ describe("Home's board", () => {
         failingChecks: [{ name: "Web tests" }],
       }),
     ]);
+  it("marks the issue icon and identifier with the reported state and keeps unrecognized states neutral", async () => {
+    renderBoard(
+      [{ id: "new-issues", size: "small" }],
+      boardSources({
+        issues: {
+          loadOpenLinearIssues: async () => ({
+            rows: [
+              ...(await issueList()).rows,
+              {
+                id: "issue-2",
+                identifier: "ENG-8",
+                title: "Another issue",
+                url: "https://linear.app/team/issue/ENG-8",
+                state: { name: "Other", type: "other" },
+              },
+            ],
+          }),
+          onPickIssue: vi.fn(),
+        },
+      }),
+    );
+    const issues = within(tile("new-issues"));
+    expect(await issues.findByText("ENG-7")).toHaveAttribute("data-forge-state", "open");
+    expect(issues.getByRole("img", { name: "Open issue" })).toHaveAttribute(
+      "data-forge-state",
+      "open",
+    );
+    expect(issues.getByText("ENG-8")).toHaveAttribute("data-forge-state", "unknown");
+  });
   const seeAll: ReadonlyArray<{
     readonly widget: string;
     readonly name: string;

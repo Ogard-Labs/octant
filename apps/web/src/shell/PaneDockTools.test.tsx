@@ -11,7 +11,7 @@ import {
   SidePanelWindowToggles,
   type PaneDockTools,
 } from "./PaneDockTools";
-import { SidePanelAddMenu } from "./SidePanelTabBar";
+import { SidePanelAddMenu, SidePanelEmptyPicker } from "./SidePanelTabBar";
 
 const paneId = decodePaneId("10000000-0000-4000-8000-000000000002");
 
@@ -271,26 +271,120 @@ describe("the side panel's Maximize button", () => {
 });
 
 describe("the side panel's + menu", () => {
-  it("lists the pull requests the thread is about after the tools", async () => {
+  it("lists related requests behind one count and shows the repository once", async () => {
     const user = userEvent.setup();
     const onOpen = vi.fn();
+    const props = {
+      onChoose: vi.fn(),
+      references: [
+        {
+          id: "pr-1",
+          number: 7,
+          title: "Tidy the list",
+          state: "draft",
+          detail: "acme/app",
+          onOpen,
+        },
+        {
+          id: "pr-2",
+          number: 8,
+          title: "Add search",
+          state: "open",
+          detail: "acme/app",
+          onOpen: vi.fn(),
+        },
+      ] as const,
+      tools: [button("plan", "Plan")],
+    };
+    const { rerender } = render(<SidePanelAddMenu {...props} />);
+    await user.click(screen.getByRole("button", { name: "Add tool" }));
+    const menu = within(await screen.findByRole("menu", { name: "Add tool" }));
+    expect(menu.queryByText(/Tidy the list/)).toBeNull();
+    const related = menu.getByRole("menuitem", { name: /Related pull requests/ });
+    expect(related).toHaveTextContent("2");
+    await user.click(related);
+    expect(menu.getByText("acme/app")).toBeVisible();
+    expect(menu.getByText("#7")).toHaveAttribute("data-forge-state", "draft");
+    const draft = menu.getByRole("menuitem", { name: /#7 Tidy the list/ });
+    expect(draft.querySelector("svg")).toHaveAttribute("data-forge-state", "draft");
+    await user.click(draft);
+    expect(onOpen).toHaveBeenCalledOnce();
+    rerender(<SidePanelEmptyPicker {...props} />);
+    const open = screen.getByRole("button", { name: /#8 Add search/ });
+    expect(open.querySelector("svg")).toHaveAttribute("data-forge-state", "open");
+    expect(within(open).getByText("#8")).toHaveAttribute("data-forge-state", "open");
+  });
+
+  it("searches across groups without firing letter shortcuts and opens a match by keyboard", async () => {
+    const user = userEvent.setup();
+    const onOpen = vi.fn();
+    const onChoose = vi.fn();
     render(
       <SidePanelAddMenu
+        onChoose={onChoose}
+        references={[
+          {
+            id: "pr-1",
+            number: 7,
+            title: "Tidy the list",
+            state: "open",
+            detail: "acme/app",
+            onOpen,
+          },
+        ]}
+        tools={[
+          button("terminal", "Terminal"),
+          button("tests", "Tests", { disabledReason: "Unavailable" }),
+        ]}
+      />,
+    );
+    const trigger = screen.getByRole("button", { name: "Add tool" });
+    await user.click(trigger);
+    const field = await screen.findByRole("searchbox", { name: "Find a tool or pull request" });
+    await waitFor(() =>
+      expect(screen.getByRole("menu").contains(document.activeElement)).toBe(true),
+    );
+    await user.keyboard("/");
+    expect(field).toHaveFocus();
+    await user.keyboard("tests{Enter}");
+    expect(field).toHaveValue("tests");
+    expect(screen.getByRole("menuitem", { name: "Tests" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    expect(onChoose).not.toHaveBeenCalled();
+    await user.keyboard("x");
+    expect(screen.getByText("No tools or pull requests found")).toBeVisible();
+    await user.keyboard("{Escape}");
+    expect(field).toHaveValue("");
+    await user.type(field, "#7");
+    await user.keyboard("{ArrowDown}{Enter}");
+    expect(onOpen).toHaveBeenCalledOnce();
+    await waitFor(() => expect(trigger).toHaveFocus());
+  });
+
+  it("returns from a group to the same item by Escape or Back", async () => {
+    const user = userEvent.setup();
+    render(
+      <SidePanelAddMenu
+        tools={[button("files", "Files"), button("plan", "Plan")]}
         onChoose={vi.fn()}
-        references={[{ id: "pr-1", label: "#7 Tidy the list", detail: "acme/app", onOpen }]}
-        tools={[button("plan", "Plan")]}
       />,
     );
     await user.click(screen.getByRole("button", { name: "Add tool" }));
-    const menu = await screen.findByRole("menu", { name: "Add tool" });
-    const group = within(menu).getByRole("group", { name: "Relevant to this thread" });
-    expect(within(group).getByText("acme/app")).toBeVisible();
-    const labels = within(menu)
-      .getAllByRole("menuitem")
-      .map((item) => item.textContent);
-    expect(labels.at(-1)).toContain("#7 Tidy the list");
-    await user.click(within(group).getByRole("menuitem"));
-    expect(onOpen).toHaveBeenCalled();
+    const group = () => screen.getByRole("menuitem", { name: "More tools" });
+    await user.click(await screen.findByRole("menuitem", { name: "More tools" }));
+    const back = () => screen.getByRole("menuitem", { name: /Back/ });
+    expect(back()).toHaveFocus();
+    await user.tab();
+    expect(screen.getByRole("searchbox")).toHaveFocus();
+    await user.keyboard("{Escape}");
+    expect(group()).toHaveFocus();
+    await user.keyboard("{Enter}");
+    await user.click(back());
+    expect(group()).toHaveFocus();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
   });
 
   it("gives a tool's letter to that tool alone, never to the menu's type-to-find", async () => {
@@ -342,7 +436,9 @@ describe("the side panel's + menu", () => {
     render(
       <SidePanelAddMenu
         onChoose={vi.fn()}
-        references={[{ id: "pr-1", label: "#7 Tidy the list", onOpen: vi.fn() }]}
+        references={[
+          { id: "pr-1", number: 7, title: "Tidy the list", state: "open", onOpen: vi.fn() },
+        ]}
         tools={[]}
       />,
     );

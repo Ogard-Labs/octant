@@ -148,6 +148,14 @@ export function HomePage(props: HomePageProps) {
   };
   const activity = choices.activity ?? DEFAULT_HOME_ACTIVITY;
   const overview = !arranging && layout.overview;
+  const timeframe =
+    props.sources.activity === undefined ? undefined : (
+      <ActivityTimeframeField
+        customization={choices}
+        onCustomizationChange={change}
+        overview={overview}
+      />
+    );
   const arrangingBoard: HomeBoardArranging = {
     onMove: (id, toIndex) => arrange(moveHomeWidget(placements, id, toIndex)),
     onResize: (id, size) => arrange(resizeHomeWidget(placements, id, size)),
@@ -240,9 +248,7 @@ export function HomePage(props: HomePageProps) {
           <SurfaceHeader
             actions={
               <>
-                {props.sources.activity === undefined ? null : (
-                  <ActivityTimeframeField customization={choices} onCustomizationChange={change} />
-                )}
+                {overview ? null : timeframe}
                 <IconButton
                   icon={RefreshCw}
                   label="Refresh Home"
@@ -251,12 +257,12 @@ export function HomePage(props: HomePageProps) {
                 />
                 <OctantButton
                   aria-label="Customize Home"
-                  className="home-page__action window-no-drag"
+                  className="home-page__action home-page__customize window-no-drag"
                   onClick={() => switchArranging(true)}
                   ref={customizeRef}
                   title="Customize Home"
                   type="button"
-                  variant="outline"
+                  variant={overview ? "ghost" : "outline"}
                 >
                   <SlidersHorizontal aria-hidden="true" size={16} />
                   <span>Customize</span>
@@ -268,6 +274,7 @@ export function HomePage(props: HomePageProps) {
                     onClick={props.onNewThread}
                     title="New thread"
                     type="button"
+                    variant={overview ? "secondary" : "solid"}
                   >
                     <SquarePen aria-hidden="true" size={16} />
                     <span>New thread</span>
@@ -291,6 +298,7 @@ export function HomePage(props: HomePageProps) {
         generation={generation}
         onAnswered={setUpdatedAt}
         overview={overview}
+        overviewTimeframe={overview ? timeframe : undefined}
         placements={placements}
         pullRequestsPart={props.pullRequestsPart}
         sources={props.sources}

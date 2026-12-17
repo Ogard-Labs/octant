@@ -578,9 +578,8 @@ describe("CodeProjectPullRequests", () => {
     expect(within(meta as HTMLElement).getByText("octocat")).toBeVisible();
     expect(within(meta as HTMLElement).getByText(/^(\d+[mhd]|now)$/)).toBeVisible();
     expect(within(row).getByText("#12")).toHaveClass("work-list__number");
-    // Nothing is wrong with it, so nothing is said but a check.
-    expect(row.querySelector(".work-list__ok")).not.toBeNull();
-    expect(within(row).queryByText("Checks passing")).toBeNull();
+    expect(screen.getByText("Checks passed")).toBeVisible();
+    expect(row.querySelector(".work-list__status-cell")).toBeEmptyDOMElement();
     expect(
       within(row).getByText(
         /^Checks passing\. Review approved\. Mergeable\. feature\/manual-refresh → development\.$/,
@@ -594,7 +593,7 @@ describe("CodeProjectPullRequests", () => {
     ).toBeInTheDocument();
   });
 
-  it("says Draft, Conflicts or the pending review in words on the trailing edge", async () => {
+  it("shows conflicts and pending reviews below the title and names drafts by their glyph", async () => {
     const base = view().rows[0];
     if (base === undefined) throw new Error("fixture has a row");
     const rows = [
@@ -606,18 +605,30 @@ describe("CodeProjectPullRequests", () => {
 
     const draft = await screen.findByRole("button", { name: /A draft/ });
     // A draft is said by its glyph at the row's start, not by a pill.
-    expect(within(draft).queryByText("Draft", { selector: "[data-status]" })).toBeNull();
+    expect(draft.closest("li")?.querySelector("[data-status]")).toBeNull();
     expect(within(draft).getByRole("img", { name: "Draft" })).toBeInTheDocument();
-    expect(
-      within(screen.getByRole("button", { name: /A conflict/ })).getByText("Conflicts", {
-        selector: "[data-status]",
-      }),
-    ).toBeVisible();
-    expect(
-      within(screen.getByRole("button", { name: /Awaiting review/ })).getByText("Review pending", {
-        selector: "[data-status]",
-      }),
-    ).toBeVisible();
+    expect(screen.getByRole("button", { name: /A conflict/ }).closest("li")).toContainElement(
+      screen.getByText("Conflicts", { selector: "[data-status]" }),
+    );
+    expect(screen.getByRole("button", { name: /Awaiting review/ }).closest("li")).toContainElement(
+      screen.getByText("Review pending", { selector: "[data-status]" }),
+    );
+  });
+
+  it("keeps the entire title above a single checks action beside the pin", async () => {
+    const row = view().rows[0];
+    const snapshot = view({
+      rows: [{ ...row, checkRuns: [{ name: "ci/build", state: "success" }] }],
+    });
+    renderWorkspace({ load: async () => snapshot, isNarrow: true });
+    const title = await screen.findByRole("button", { name: /List active pull requests/ });
+    const checks = screen.getByRole("button", { name: /Checks for pull request #12/ });
+    const pin = screen.getByRole("button", { name: "Pin pull request #12" });
+    expect(checks).toHaveTextContent("Checks passed");
+    expect(checks.closest(".pr-page__row-controls")).toContainElement(pin);
+    expect(title.closest("li")).toContainElement(checks);
+    expect(title.querySelector(".work-list__status-cell")).toBeEmptyDOMElement();
+    expect(screen.getAllByText("Checks passed")).toHaveLength(1);
   });
 
   it("opens the checks popover from a pull-request row without selecting the row", async () => {
@@ -1697,6 +1708,8 @@ describe("CodeProjectPullRequests", () => {
     expect(row).toHaveFocus();
     const tooltip = await screen.findByRole("tooltip");
     expect(tooltip).toHaveTextContent("Checks passing. Review approved. Mergeable.");
+    expect(tooltip.querySelector('[data-checks="passing"]')).toHaveTextContent("Checks passing");
+    expect(tooltip.querySelector('[data-review="approved"]')).toHaveTextContent("Review approved");
     expect(tooltip).toHaveTextContent("feature/manual-refresh → development");
   });
 
@@ -1708,9 +1721,9 @@ describe("CodeProjectPullRequests", () => {
     renderWorkspace({ load: async () => ({ ...view(), rows: [quiet] }) });
     const row = await screen.findByRole("button", { name: /List active pull requests/i });
 
-    // Nothing is wrong and nothing is known, so the trailing edge is empty.
-    expect(row.querySelector("[data-status]")).toBeNull();
-    expect(row.querySelector(".work-list__ok")).toBeNull();
+    expect(row.closest("li")?.querySelector("[data-status]")).toBeNull();
+    expect(row.closest("li")).toContainElement(screen.getByText("Checks passed"));
+    expect(screen.queryByText("Mergeable")).toBeNull();
     expect(
       within(row).getByText(/feature\/manual-refresh → development/, { selector: ".sr-only" }),
     ).toBeInTheDocument();
@@ -2030,6 +2043,12 @@ describe("CodeProjectPullRequests", () => {
 
     await user.click(screen.getByRole("button", { name: /List active pull requests/ }));
     expect(await screen.findByText("Reading #12")).toBeVisible();
+    const selected = screen
+      .getByRole("button", { name: /List active pull requests/ })
+      .closest("li");
+    expect(selected).toHaveAttribute("data-selected", "true");
+    expect(selected).toContainElement(screen.getByText("Checks passed"));
+    expect(selected).toContainElement(screen.getByRole("button", { name: "Pin pull request #12" }));
     expect(onSelectRow).not.toHaveBeenCalled();
   });
 
@@ -2047,6 +2066,9 @@ describe("CodeProjectPullRequests", () => {
     expect(ruleBody(page, ".pr-page__frame")).toMatch(/grid-template-columns:\s*384px\s+minmax/);
     expect(ruleBody(page, ".pr-page__list")).toMatch(/overflow:\s*hidden\s+auto/);
     expect(ruleBody(page, ".pr-page .work-list__list")).toMatch(/gap:\s*4px/);
+    const selection = ruleBody(page, '.pr-page__watch-row[data-selected="true"]');
+    expect(selection).toContain("background-image: var(--octant-depth-sheen");
+    expect(selection).toContain("box-shadow: var(--octant-depth-shadow");
   });
 
   it("keeps merge status beside the description and stacks it under the title at 760px", () => {

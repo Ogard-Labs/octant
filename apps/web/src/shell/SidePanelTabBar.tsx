@@ -1,12 +1,11 @@
 import {
-  Fragment,
   useState,
   type DragEvent,
   type KeyboardEvent,
   type MouseEvent,
   type ReactNode,
 } from "react";
-import { GitPullRequest, GripVertical, Plus, X } from "../ui/icons";
+import { GripVertical, Plus, X } from "../ui/icons";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import {
   OctantContextMenuContent,
@@ -16,14 +15,6 @@ import {
 } from "../ui/base/OctantContextMenu";
 import { OctantKbd } from "../ui/base/OctantKbd";
 import {
-  OctantMenuGroup,
-  OctantMenuGroupLabel,
-  OctantMenuItem,
-  OctantMenuPopup,
-  OctantMenuPortal,
-  OctantMenuPositioner,
-  OctantMenuRoot,
-  OctantMenuSeparator,
   OctantMenuTrigger,
   type OctantMenuItem as OctantMenuItemModel,
 } from "../ui/base/OctantMenu";
@@ -32,7 +23,12 @@ import { moveWithinTabList } from "../ui/base/radioGroupKeys";
 import { DockToolIcon } from "./dockToolIcons";
 import { groupDockTools } from "./dockToolGroups";
 import type { DockToolButton } from "./dockToolButtonsModel";
-import type { DockUtilityLauncherReference } from "./DockUtilityLauncher";
+import {
+  ADD_KEYS,
+  DockUtilityLauncher,
+  DockPullRequestLabel,
+  type DockUtilityLauncherReference,
+} from "./DockUtilityLauncher";
 import { IconButton } from "./IconButton";
 import { useSelectedTabStrip } from "./PanelTabs";
 import type { RightUtilityDockSurfaceId } from "./rightUtilityDockModel";
@@ -80,19 +76,6 @@ export interface SidePanelTabBarProps {
   /** Drawn after the + (the narrow window's sheet puts its Close there). */
   readonly trailing?: ReactNode;
 }
-
-/**
- * The single-letter keys the + menu answers to while it is open, for the tools
- * reached for most. The rest have none: a letter for every tool would collide.
- */
-const ADD_KEYS: Readonly<Partial<Record<RightUtilityDockSurfaceId, string>>> = {
-  browser: "B",
-  terminal: "T",
-  files: "F",
-  review: "R",
-  "pull-requests": "P",
-  "side-chat": "S",
-};
 
 /**
  * The side panel's one bar: one Browser for all its pages, one tab per
@@ -270,8 +253,7 @@ export function SidePanelEmptyPicker(props: SidePanelAddMenuProps) {
                   type="button"
                   variant="ghost"
                 >
-                  <GitPullRequest aria-hidden="true" size={16} />
-                  <span className="side-panel-empty__label">{reference.label}</span>
+                  <DockPullRequestLabel reference={reference} />
                 </OctantButton>
               ))}
             </div>
@@ -398,125 +380,27 @@ function SidePanelTab(props: {
   );
 }
 
-/**
- * The + at the bar's end: every tool, grouped as the overview groups them,
- * then the pull requests the thread is about. While it is open a single
- * letter chooses one of the tools reached for most.
- */
 export function SidePanelAddMenu(props: SidePanelAddMenuProps) {
-  const [open, setOpen] = useState(false);
-  const groups = groupDockTools(props.tools);
-  const references = props.references ?? [];
-  if (groups.length === 0 && references.length === 0) return null;
-  const label = "Add tool";
-  function choose(tool: DockToolButton) {
-    if (tool.disabledReason !== undefined) return;
-    setOpen(false);
-    props.onChoose(tool.id);
-  }
   return (
-    <OctantMenuRoot onOpenChange={setOpen} open={open}>
-      <OctantTooltip label={label}>
-        <OctantMenuTrigger
-          render={
-            <IconButton
-              className="side-panel-bar__add window-no-drag"
-              icon={Plus}
-              label={label}
-              title=""
-              type="button"
-            />
-          }
-        />
-      </OctantTooltip>
-      <OctantMenuPortal>
-        <OctantMenuPositioner align="end">
-          <OctantMenuPopup
-            aria-label={label}
-            onKeyDown={(event) => {
-              if (event.metaKey || event.ctrlKey || event.altKey || event.key.length !== 1) return;
-              const key = event.key.toUpperCase();
-              const tool = props.tools.find((candidate) => ADD_KEYS[candidate.id] === key);
-              if (tool === undefined) return;
-              // The letter is the tool's, not the menu's type-to-find. The
-              // menu's own handler runs after this one on the same element, so
-              // stopping the event did not stop it: T moved to the first item
-              // starting with T even where Terminal could not open.
-              event.preventDefault();
-              event.preventBaseUIHandler();
-              choose(tool);
-            }}
-          >
-            {groups.map((group, index) => (
-              <Fragment key={group.label}>
-                {index === 0 ? null : <OctantMenuSeparator />}
-                <OctantMenuGroup aria-label={group.label} className="dock-utility-launcher__group">
-                  {groups.length > 1 && !(index === 0 && group.label === "Core tools") ? (
-                    <OctantMenuGroupLabel>{group.label}</OctantMenuGroupLabel>
-                  ) : null}
-                  {group.surfaces.map((tool) => {
-                    const key = ADD_KEYS[tool.id];
-                    return (
-                      <OctantMenuItem
-                        {...(tool.disabledReason === undefined
-                          ? tool.open || tool.pressed
-                            ? { "aria-description": "Open" }
-                            : {}
-                          : {
-                              "aria-description": tool.disabledReason,
-                              disabled: true,
-                              title: tool.disabledReason,
-                            })}
-                        {...(key === undefined ? {} : { "aria-keyshortcuts": key })}
-                        className="workspace-disclosure__action window-no-drag"
-                        key={tool.id}
-                        label={tool.label}
-                        onClick={() => choose(tool)}
-                      >
-                        <DockToolIcon surface={tool.id} />
-                        <span className="side-panel-add__label">{tool.label}</span>
-                        {key === undefined ? null : (
-                          <OctantKbd decorative form="bare">
-                            {key}
-                          </OctantKbd>
-                        )}
-                      </OctantMenuItem>
-                    );
-                  })}
-                </OctantMenuGroup>
-              </Fragment>
-            ))}
-            {references.length === 0 ? null : (
-              <>
-                {groups.length === 0 ? null : <OctantMenuSeparator />}
-                <OctantMenuGroup aria-label="Relevant to this thread">
-                  <OctantMenuGroupLabel>Relevant to this thread</OctantMenuGroupLabel>
-                  {references.map((reference) => (
-                    <OctantMenuItem
-                      className="workspace-disclosure__action window-no-drag"
-                      key={reference.id}
-                      onClick={() => {
-                        setOpen(false);
-                        reference.onOpen();
-                      }}
-                    >
-                      <GitPullRequest aria-hidden="true" size={16} />
-                      <span className="dock-utility-launcher__reference">
-                        <span>{reference.label}</span>
-                        {reference.detail === undefined ? null : (
-                          <span className="dock-utility-launcher__reference-detail">
-                            {reference.detail}
-                          </span>
-                        )}
-                      </span>
-                    </OctantMenuItem>
-                  ))}
-                </OctantMenuGroup>
-              </>
-            )}
-          </OctantMenuPopup>
-        </OctantMenuPositioner>
-      </OctantMenuPortal>
-    </OctantMenuRoot>
+    <DockUtilityLauncher
+      onOpen={props.onChoose}
+      references={props.references}
+      surfaces={props.tools}
+      trigger={
+        <OctantTooltip label="Add tool">
+          <OctantMenuTrigger
+            render={
+              <IconButton
+                className="side-panel-bar__add window-no-drag"
+                icon={Plus}
+                label="Add tool"
+                title=""
+                type="button"
+              />
+            }
+          />
+        </OctantTooltip>
+      }
+    />
   );
 }

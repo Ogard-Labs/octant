@@ -21,6 +21,15 @@ export type HomeListTone = StatusTone;
 
 /** A pull request's own state, which alone colours a pull request row's glyph. */
 export type HomeListPullRequestState = "open" | "draft" | "merged" | "closed";
+export type HomeListIssueState = "open" | "closed" | "completed" | "not-planned" | "unknown";
+export type HomeListFact =
+  | string
+  | {
+      readonly reference: string;
+      readonly state: HomeListIssueState | HomeListPullRequestState;
+      /** CI failures join a repository directly to its number. */
+      readonly prefix?: string;
+    };
 
 export interface HomeListRow {
   /** Stable across reads, so a row keeps its slot when a read answers again. */
@@ -36,7 +45,7 @@ export interface HomeListRow {
   readonly label: string;
   readonly title: string;
   /** Facts for the one quiet line under the title, in order. */
-  readonly meta: ReadonlyArray<string>;
+  readonly meta: ReadonlyArray<HomeListFact>;
   /** One word in a chip at the title's edge: where the row stands, such as "Failing" or "Waiting". */
   readonly trailing?: string;
   /** The row's moment, kept for the line's tooltip; the age is already in `meta`. */
@@ -51,6 +60,9 @@ export interface HomeListRow {
 }
 
 /** The facts line: present facts joined by a middle dot. */
-export function homeListMetaLine(meta: ReadonlyArray<string>): string {
-  return meta.filter((fact) => fact !== "").join(" · ");
+export function homeListMetaLine(meta: ReadonlyArray<HomeListFact>): string {
+  return meta
+    .map((fact) => (typeof fact === "string" ? fact : `${fact.prefix ?? ""}${fact.reference}`))
+    .filter(Boolean)
+    .join(" · ");
 }

@@ -30,6 +30,7 @@ import { OctantTooltip } from "../ui/base/OctantTooltip";
 export interface WorkListState {
   readonly label: string;
   readonly tone: PullRequestStateKind;
+  readonly forgeState?: "completed" | "not-planned";
   readonly Icon: IconComponent;
 }
 
@@ -76,6 +77,7 @@ function formatUpdatedAt(value: string): string {
  */
 export const WorkListRow = memo(function WorkListRow(props: WorkListRowProps) {
   const { Icon } = props.state;
+  const forgeState = props.state.forgeState ?? props.state.tone;
   const selection =
     props.selection === "pressed"
       ? { "aria-pressed": props.selected }
@@ -91,6 +93,7 @@ export const WorkListRow = memo(function WorkListRow(props: WorkListRowProps) {
       <span
         aria-label={props.state.label}
         className="work-list__state"
+        data-forge-state={forgeState}
         data-pr-state={props.state.tone}
         data-state={props.state.tone}
         role="img"
@@ -115,7 +118,9 @@ export const WorkListRow = memo(function WorkListRow(props: WorkListRowProps) {
         </time>
         {props.extras}
       </span>
-      <span className="work-list__number">{props.reference ?? `#${props.number}`}</span>
+      <span className="work-list__number" data-forge-state={forgeState}>
+        {props.reference ?? `#${props.number}`}
+      </span>
       {props.description === undefined ? null : (
         <span className="sr-only">{props.description}</span>
       )}

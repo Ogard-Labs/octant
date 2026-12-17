@@ -397,6 +397,8 @@ async function openFromPanelAdd(
   tool: string,
 ): Promise<void> {
   const menu = await openAddToolMenu(user);
+  if (tool === "Agents" || tool === "Plan")
+    await user.click(within(menu).getByRole("menuitem", { name: "More tools" }));
   await user.click(within(menu).getByRole("menuitem", { name: new RegExp(`^${tool}`) }));
 }
 
@@ -2608,6 +2610,7 @@ describe("App", () => {
     expect(screen.queryByRole("complementary", { name: "Side panel" })).not.toBeInTheDocument();
     // Its header's toggle shows the side panel, whose + lists Tasks.
     const menu = await openAddToolMenu(user, document.body);
+    await user.click(within(menu).getByRole("menuitem", { name: "More tools" }));
     expect(within(menu).getByRole("menuitem", { name: /Tasks/ })).toBeVisible();
   });
 
@@ -5400,6 +5403,7 @@ describe("App", () => {
     const addTool = await openAddToolMenu(user, dock);
     expect(within(addTool).getByRole("menuitem", { name: /^Files/ })).toBeVisible();
     expect(within(addTool).getByRole("menuitem", { name: "Navigator" })).toBeVisible();
+    await user.click(within(addTool).getByRole("menuitem", { name: "More tools" }));
     expect(within(addTool).queryByRole("menuitem", { name: /^Plan/ })).not.toBeInTheDocument();
     expect(within(addTool).queryByRole("menuitem", { name: /^Delivery/ })).not.toBeInTheDocument();
     expect(within(addTool).getByRole("menuitem", { name: /^Agents/ })).toBeVisible();
@@ -5859,6 +5863,7 @@ describe("App", () => {
     await showRightUtilityDock(user);
     const dock = await screen.findByRole("complementary", { name: "Side panel" });
     const addTool = await openAddToolMenu(user, dock);
+    await user.click(within(addTool).getByRole("menuitem", { name: "More tools" }));
     expect(await within(addTool).findByRole("menuitem", { name: /^Delivery/ })).toBeVisible();
     expect(within(dock).queryByRole("button", { name: "Publish" })).not.toBeInTheDocument();
   });
@@ -6390,10 +6395,9 @@ describe("App", () => {
     // A browser window cannot continue a handover.
     expect(chat).toEqual([
       "needs-you wide Needs you",
-      "working-now small Working now",
-      "pull-requests wide Your pull requests",
       "recent-work small Recent work",
-      "new-issues small New issues",
+      "pull-requests wide Pull requests",
+      "new-issues small Issues",
       "usage small Usage",
       "today wide Today",
       "activity wide This week",
@@ -6538,9 +6542,17 @@ describe("App", () => {
     await screen.findByRole("textbox", { name: "First message" });
     await user.click(screen.getByRole("button", { name: "Home" }));
 
-    await user.click(
-      await screen.findByRole("button", { name: /Fix the flaky login test/ }, { timeout: 8_000 }),
+    const issue = await screen.findByRole(
+      "button",
+      { name: /Fix the flaky login test/ },
+      { timeout: 8_000 },
     );
+    expect(within(issue).getByRole("img", { name: "Open issue" })).toHaveAttribute(
+      "data-forge-state",
+      "open",
+    );
+    expect(within(issue).getByText("#42")).toHaveAttribute("data-forge-state", "open");
+    await user.click(issue);
 
     expect(screen.queryByRole("region", { name: "Home" })).toBeNull();
     expect(await screen.findByRole("textbox", { name: "First message" })).toHaveValue(

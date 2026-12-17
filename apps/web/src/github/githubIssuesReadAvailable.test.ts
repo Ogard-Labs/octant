@@ -46,6 +46,40 @@ describe("github issues-read capability sync", () => {
     expect(onAvailable).toHaveBeenLastCalledWith(false);
   });
 
+  it("changes reader authority on account and scope changes and ignores a late sign-in status after logout", async () => {
+    const late = Promise.withResolvers<GithubAuthenticationSnapshot>();
+    const authority = vi.fn();
+    const account = (login: string, scopes = ["repo"]) => ({
+      ...readySnapshot,
+      account: { login, scopes, gitProtocol: "https" as const },
+    });
+    const client = withGithubIssuesReadSync(
+      {
+        ...makeClient(unauthorizedSnapshot),
+        authenticationSnapshot: vi
+          .fn()
+          .mockResolvedValueOnce(account("first"))
+          .mockResolvedValueOnce(account("second"))
+          .mockResolvedValueOnce(account("second", []))
+          .mockReturnValueOnce(late.promise),
+      },
+      vi.fn(),
+      authority,
+    );
+    await client.authenticationSnapshot();
+    await client.authenticationSnapshot();
+    await client.authenticationSnapshot();
+    expect(new Set(authority.mock.calls.map(([key]) => key)).size).toBe(3);
+    const reading = client.authenticationSnapshot();
+    await client.executeAuthenticationCommand({
+      kind: "logout",
+      confirmation: "confirm-github-local-logout",
+    });
+    late.resolve(account("first"));
+    await reading;
+    expect(authority).toHaveBeenLastCalledWith(undefined);
+  });
+
   it("treats a snapshot as available only when issues-read is present and true", () => {
     expect(githubIssuesReadAvailable(readySnapshot)).toBe(true);
     expect(githubIssuesReadAvailable(unauthorizedSnapshot)).toBe(false);

@@ -33,11 +33,7 @@ function githubRow(
   if (!opened || row.createdAt === undefined) return listed;
   return {
     ...listed,
-    meta: [
-      row.name,
-      `#${String(row.number)}`,
-      `opened ${compactRelativeTimeLabel(row.createdAt, now)}`,
-    ],
+    meta: [...listed.meta.slice(0, -1), `opened ${compactRelativeTimeLabel(row.createdAt, now)}`],
     at: row.createdAt,
   };
 }

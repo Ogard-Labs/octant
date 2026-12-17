@@ -8,7 +8,7 @@ import type {
   GithubRepositoryRow,
   GithubRepositoryVisibility,
 } from "@octant/contracts";
-import { Check, Link, RefreshCw, Search } from "../ui/icons";
+import { Check, Folder, Link, RefreshCw, Search } from "../ui/icons";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
 import { OctantTooltip } from "../ui/base/OctantTooltip";
@@ -47,6 +47,8 @@ export interface GitHubRepositoryPickerProps {
   /** The pointer or the keyboard is on a repository: a chance to read ahead what choosing it will show. */
   readonly onPreview?: (repository: GithubRepositoryRow) => void;
   readonly selectedNodeId?: string;
+  /** Issues offers its combined repository list ahead of individual destinations. */
+  readonly scopeOption?: React.ReactNode;
   readonly pageSize?: number;
   /** Target a specific signed-in `gh` profile (github.com or Enterprise). */
   readonly profile?: GithubProfileRef;
@@ -679,6 +681,7 @@ export function GitHubRepositoryPicker(props: GitHubRepositoryPickerProps) {
           </OctantButton>
         )}
       </form>
+      {trimmedQuery === "" && reference === undefined ? props.scopeOption : null}
       {linkError === undefined ? null : (
         <OctantAlert className="github-picker__note" tone="warning">
           {linkError}
@@ -804,6 +807,7 @@ export function GitHubRepositoryPicker(props: GitHubRepositoryPickerProps) {
                   const checked = selectedKeys?.has(rowKey) === true;
                   return (
                     <RepositoryOption
+                      showFolder={props.scopeOption !== undefined}
                       active={listbox.activeIndex === index}
                       checked={checked}
                       id={optionId(row)}
@@ -886,6 +890,7 @@ export function GitHubRepositoryPicker(props: GitHubRepositoryPickerProps) {
 function RepositoryOption(props: {
   readonly row: GithubRepositoryRow;
   readonly id: string;
+  readonly showFolder: boolean;
   readonly active: boolean;
   readonly checked: boolean;
   readonly selected: boolean;
@@ -932,6 +937,7 @@ function RepositoryOption(props: {
             tabIndex={-1}
           />
         )}
+        {props.showFolder ? <Folder aria-hidden="true" size={16} /> : null}
         <span className="github-picker__option-name">
           {row.owner}/{row.name}
         </span>

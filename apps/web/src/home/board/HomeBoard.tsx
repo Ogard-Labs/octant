@@ -41,6 +41,7 @@ export interface HomeBoardProps {
   /** Counts the person's Refreshes: each one makes every read on the board look again. */
   readonly generation: number;
   readonly overview?: boolean;
+  readonly overviewTimeframe?: ReactNode;
   readonly counts: HomeThreadCounts;
   /** Whether the status line says how many pull requests are open (GitHub is on). */
   readonly pullRequestsPart: boolean;
@@ -163,9 +164,8 @@ function ReadingStep(props: {
 const NO_READINGS: ReadonlyMap<HomeWidgetRead, HomeWidgetReading> = new Map();
 
 /**
- * Home draws one tile per placement from the first frame. The overview
- * groups these under the status line, while a saved board keeps its exact
- * order and sizes. Each read a placed widget names is made once
+ * The overview groups the placements by purpose. A saved board keeps its
+ * status line, order and sizes. Each read a placed widget names is made once
  * however many tiles show it, and a widget not on the board reads nothing.
  */
 export function HomeBoard(props: HomeBoardProps) {
@@ -208,11 +208,20 @@ export function HomeBoard(props: HomeBoardProps) {
     <ReadingChain readings={NO_READINGS} reads={reads} shared={shared} sources={props.sources}>
       {(readings) => {
         const pullRequests = readings.get("pull-requests");
+        const working = readings.get("working-threads");
         // The first placed tile that needs GitHub offers setup. The status
         // line also reads pull requests, even on a board with only checks.
         let offeredSetup = false;
         function tileReading(read: HomeWidgetRead): HomeWidgetReading {
           const reading = readings.get(read) ?? LOADING;
+          // A finished turn can leave a decision after its navigation row has gone idle.
+          if (props.overview && read === "recent-threads" && reading.status === "ready") {
+            const pending = readings.get("waiting-requests");
+            if (pending?.status === "ready") {
+              const waiting = new Set(pending.rows.map((row) => row.waitingThreadRowId));
+              return { ...reading, rows: reading.rows.filter((row) => !waiting.has(row.id)) };
+            }
+          }
           if (
             (read !== "pull-requests" && read !== "failing-checks") ||
             reading.status !== "unavailable" ||
@@ -234,17 +243,19 @@ export function HomeBoard(props: HomeBoardProps) {
             (pullRequests.rows.length > 0 || pullRequests.empty === undefined));
         return (
           <>
-            <HomeStatusLine
-              counts={props.counts}
-              {...(props.pullRequestsPart && pullRequestsKnown
-                ? {
-                    pullRequests: {
-                      total:
-                        pullRequests?.status === "ready" ? pullRequests.rows.length : undefined,
-                    },
-                  }
-                : {})}
-            />
+            {props.overview ? null : (
+              <HomeStatusLine
+                counts={props.counts}
+                {...(props.pullRequestsPart && pullRequestsKnown
+                  ? {
+                      pullRequests: {
+                        total:
+                          pullRequests?.status === "ready" ? pullRequests.rows.length : undefined,
+                      },
+                    }
+                  : {})}
+              />
+            )}
             <section aria-label="Home board" className="home-board">
               <HomeBoardGrid overview={props.overview} placements={props.placements}>
                 {tiles.map(({ placement, tile }, index) => {
@@ -301,6 +312,20 @@ export function HomeBoard(props: HomeBoardProps) {
                   }
                   const { widget } = tile;
                   const { read, view, glyph } = widget.declaration;
+                  const reading = tileReading(read);
+                  if (
+                    props.overview &&
+                    read === "working-threads" &&
+                    reading.status === "ready" &&
+                    reading.rows.length === 0
+                  )
+                    return null;
+                  const name =
+                    props.overview && read === "pull-requests"
+                      ? "Pull requests"
+                      : props.overview && read === "new-issues"
+                        ? "Issues"
+                        : homeWidgetName(widget, props.sources);
                   return (
                     <HomeTile
                       arrange={arrangeOf(
@@ -312,12 +337,18 @@ export function HomeBoard(props: HomeBoardProps) {
                       glyph={glyph}
                       id={placement.id}
                       key={placement.id}
-                      name={homeWidgetName(widget, props.sources)}
+                      name={name}
                       overview={props.overview === true}
+                      timeframe={read === "activity" ? props.overviewTimeframe : undefined}
+                      workingCount={
+                        props.overview && read === "turns-by-hour" && working?.status === "ready"
+                          ? working.rows.length
+                          : undefined
+                      }
                       view={view}
-                      reading={tileReading(read)}
+                      reading={reading}
                       seeAll={homeReadSeeAll(read, props.sources, () =>
-                        setWholeList({ read, name: homeWidgetName(widget, props.sources) }),
+                        setWholeList({ read, name }),
                       )}
                       size={placement.size}
                       {...(widget.section === "plugins" ? { pluginName: widget.pluginName } : {})}

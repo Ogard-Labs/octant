@@ -1553,9 +1553,14 @@ function validatedRepositoryPath(owner: string, name: string): string | undefine
  * characters, redact anything credential-shaped, and clamp before it can
  * reach contracts, events, or providers.
  */
-function redactText(value: string): string {
-  // oxlint-disable-next-line no-control-regex -- replaces ASCII control bytes in GitHub text.
-  let normalized = value.replaceAll(/[\u0000-\u001f\u007f]/g, " ");
+function redactText(value: string, format: "line" | "markdown"): string {
+  // Tabs and line breaks carry Markdown structure, including first-line code indents.
+  let normalized =
+    format === "markdown"
+      ? // oxlint-disable-next-line no-control-regex -- keep only tab and LF in Markdown.
+        value.replaceAll(/\r\n?/g, "\n").replaceAll(/[\u0000-\u0008\u000b-\u001f\u007f]/g, " ")
+      : // oxlint-disable-next-line no-control-regex -- replaces ASCII control bytes in GitHub text.
+        value.replaceAll(/[\u0000-\u001f\u007f]/g, " ");
   for (let pass = 0; pass < 5 && SECRETISH.test(normalized); pass += 1) {
     normalized = normalized.replaceAll(SECRETISH, "[redacted]");
   }
@@ -1564,7 +1569,7 @@ function redactText(value: string): string {
 
 function normalizeText(value: unknown, limit: number, fallback: string): string {
   if (typeof value !== "string") return fallback;
-  let normalized = redactText(value).trim();
+  let normalized = redactText(value, "line").trim();
   if (normalized.length > limit) normalized = normalized.slice(0, limit).trim();
   return normalized.length === 0 ? fallback : normalized;
 }
@@ -1574,16 +1579,16 @@ function boundUtf8(
   maxBytes: number,
 ): { readonly text: string; readonly truncated: boolean } {
   if (typeof value !== "string") return { text: "", truncated: false };
-  const redacted = redactText(value);
+  const redacted = redactText(value, "markdown");
   const encoded = Buffer.from(redacted, "utf8");
   if (encoded.byteLength <= maxBytes) {
-    return { text: redacted.trim(), truncated: false };
+    return { text: redacted.trimEnd(), truncated: false };
   }
   let end = maxBytes;
   while (end > 0 && ((encoded[end] ?? 0) & 0b1100_0000) === 0b1000_0000) {
     end -= 1;
   }
-  return { text: encoded.subarray(0, end).toString("utf8").trim(), truncated: true };
+  return { text: encoded.subarray(0, end).toString("utf8").trimEnd(), truncated: true };
 }
 
 function isValidBranch(value: string): boolean {

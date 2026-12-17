@@ -388,10 +388,7 @@ import {
   type SidebarThreadDragTargets,
 } from "./shell/useWorkspaceTabDrag";
 import type { ArchivedThreadEntry } from "./shell/ArchiveView";
-import {
-  githubIssuesReadAvailable as snapshotAllowsGithubIssuesRead,
-  withGithubIssuesReadSync,
-} from "./github/githubIssuesReadAvailable";
+import { withGithubIssuesReadSync } from "./github/githubIssuesReadAvailable";
 import type { IntegrationAccountEntry } from "@octant/contracts/integration";
 import {
   linearAccountDisplayLabel,
@@ -903,6 +900,11 @@ function ProjectActionButtons(props: ProjectActionButtonsProps) {
 const ProjectActionRunDialog = lazy(() =>
   import("./projects/ProjectActionRunDialog").then(({ ProjectActionRunDialog }) => ({
     default: ProjectActionRunDialog,
+  })),
+);
+const GitHubIssueBrowser = lazy(() =>
+  import("./github/GitHubIssueBrowser").then(({ GitHubIssueBrowser }) => ({
+    default: GitHubIssueBrowser,
   })),
 );
 const ReaderPagesContainer = lazy(() =>
@@ -1673,6 +1675,7 @@ function LaunchedShell(
   // for its workers and its own bounds. Nothing chosen leaves the defaults.
   const [pendingDraftCoordinatorChoices, setPendingDraftCoordinatorChoices] =
     useState<CoordinatorDraftChoices>({});
+  const [githubIssueAuthority, setGithubIssueAuthority] = useState<string>();
   const [githubIssuesReadAvailable, setGithubIssuesReadAvailable] = useState(false);
   // Not known until GitHub answers: Home's pull-request tiles wait for that
   // answer rather than saying GitHub cannot be read and then filling in.
@@ -2987,7 +2990,14 @@ function LaunchedShell(
         : undefined,
   });
   const githubClient = useMemo(() => {
-    const synced = withGithubIssuesReadSync(githubTransport, setGithubIssuesReadAvailable);
+    const synced = withGithubIssuesReadSync(
+      githubTransport,
+      (available) => {
+        setGithubIssuesReadAvailable(available);
+        if (!available) setGithubIssuesOpen(false);
+      },
+      setGithubIssueAuthority,
+    );
     return {
       ...synced,
       executeAuthenticationCommand: async (
@@ -3088,6 +3098,7 @@ function LaunchedShell(
   useEffect(() => {
     if (!githubPluginEffective) {
       setGithubIssuesReadAvailable(false);
+      setGithubIssueAuthority(undefined);
       // Switched back on, GitHub is not known again until it answers.
       setGithubPullRequestCapability(undefined);
       setGithubRepositoryCatalogueCapability(undefined);
@@ -3095,11 +3106,10 @@ function LaunchedShell(
       return;
     }
     let cancelled = false;
-    void githubTransport
+    void githubClient
       .authenticationSnapshot()
       .then((snapshot) => {
         if (cancelled) return;
-        setGithubIssuesReadAvailable(snapshotAllowsGithubIssuesRead(snapshot));
         setGithubPullRequestCapability(pullRequestCardCapability(snapshot));
         setGithubRepositoryCatalogueCapability(repositoryCatalogueCardCapability(snapshot));
       })
@@ -3113,7 +3123,7 @@ function LaunchedShell(
     return () => {
       cancelled = true;
     };
-  }, [githubPluginEffective, githubTransport]);
+  }, [githubPluginEffective, githubClient]);
   const linearPluginEffective = firstPartyPluginsEffective.get("linear-integration") === true;
   const probeLinearAuthentication = shouldProbeLinearAuthentication(
     linearPluginEffective,
@@ -4207,6 +4217,31 @@ function LaunchedShell(
     serverUrl: props.launch.serverUrl,
     windowCapability: props.projectWindowCapability,
   });
+  // ReaderPagesContainer unmounts whenever a thread takes the workspace. Keep
+  // exactly one lazy Issues reader here, only for the current window authority.
+  const issueProject = projectController.allProjects.find(
+    (project) => project.id === activeProjectId,
+  );
+  const issueRemote = issueProject?.type === "code" ? issueProject.connectedRepository : undefined;
+  const issueScope = JSON.stringify([activeProjectId, issueRemote, githubIssueAuthority]);
+  const [visitedIssues, setVisitedIssues] = useState<{
+    readonly client: typeof githubClient;
+    readonly scope: string;
+  }>();
+  const canKeepIssues =
+    githubPluginEffective &&
+    githubIssuesReadAvailable &&
+    activeMode === "code" &&
+    githubIssueAuthority !== undefined;
+  const keepIssues =
+    canKeepIssues && visitedIssues?.client === githubClient && visitedIssues.scope === issueScope;
+  useEffect(() => {
+    if (keepIssues) return;
+    setVisitedIssues(
+      githubIssuesOpen && canKeepIssues ? { client: githubClient, scope: issueScope } : undefined,
+    );
+  }, [canKeepIssues, githubClient, githubIssuesOpen, issueScope, keepIssues]);
+
   const activeProjectLinearTarget = useMemo(() => {
     if (activeProjectId === undefined) return undefined;
     const project = projectController.projects.find(
@@ -12401,7 +12436,56 @@ function LaunchedShell(
                       {navigatorActiveWork(() => setNavigatorOpen(false))}
                     </NavigatorSidePanel>
                   ) : null}
-                  {readerOpen && !navigatorWorkspaceOpen ? (
+                  {githubPluginEffective &&
+                  activeMode === "code" &&
+                  (githubIssuesOpen || keepIssues) ? (
+                    <div
+                      className={
+                        githubIssuesOpen && !navigatorWorkspaceOpen ? "code-board-layer" : undefined
+                      }
+                      hidden={!githubIssuesOpen || navigatorWorkspaceOpen}
+                    >
+                      <DockModuleBoundary resetKey={readerKey}>
+                        <Suspense
+                          fallback={
+                            githubIssuesOpen ? (
+                              <SurfaceLoading label="Opening GitHub issues" />
+                            ) : null
+                          }
+                        >
+                          <GitHubIssueBrowser
+                            key={issueScope}
+                            client={githubClient}
+                            open={githubIssuesOpen && !navigatorWorkspaceOpen}
+                            onClose={() => setGithubIssuesOpen(false)}
+                            {...(issueRemote === undefined
+                              ? {}
+                              : {
+                                  projectRepository: {
+                                    owner: issueRemote.owner,
+                                    name: issueRemote.repository,
+                                  },
+                                })}
+                            onStartThread={(issue) => {
+                              void afterDraftKept(actions.resetNewTaskDraft("code"), () => {
+                                actions.closeWorkspaceReaders();
+                                actions.setGithubIssuesOpen(false);
+                                actions.setDraftError(undefined);
+                                actions.setDraftPendingMessage(undefined);
+                                actions.aimDraftAtThisComputer();
+                                actions.setPendingIssue(issue);
+                                actions.setDraftProjectSelection(
+                                  ({ code: _previous, ...rest }) => rest,
+                                );
+                                void actions.openDraftThread("code");
+                              });
+                            }}
+                          />
+                        </Suspense>
+                      </DockModuleBoundary>
+                    </div>
+                  ) : null}
+                  {readerOpen && !githubIssuesOpen && !navigatorWorkspaceOpen ? (
                     <DockModuleBoundary resetKey={readerKey}>
                       <Suspense
                         fallback={
@@ -12442,7 +12526,6 @@ function LaunchedShell(
                           codeThreads={codeController.bootstrap?.threads}
                           environmentNames={environmentNames}
                           githubClient={githubClient}
-                          githubIssuesOpen={githubIssuesOpen}
                           githubIssuesReadAvailable={githubIssuesReadAvailable}
                           githubPluginEffective={githubPluginEffective}
                           homeOpen={homeOpen}

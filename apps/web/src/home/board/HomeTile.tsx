@@ -8,6 +8,7 @@ import type {
 import { HOME_TILE_GEOMETRY } from "@octant/domain/home-board";
 import { PULL_REQUEST_PRESENTATION } from "@octant/theme/status-presentation";
 import {
+  Fragment,
   useId,
   useLayoutEffect,
   useMemo,
@@ -18,6 +19,7 @@ import {
 } from "react";
 import { pullRequestLabel } from "../../code/pullRequestListView";
 import { absoluteTimeFormatter } from "../../lib/relativeTime";
+import { ProviderGlyph } from "../../providers/ProviderGlyph";
 import { OctantStatusChip } from "../../ui/base/OctantStatusChip";
 import { OctantButton } from "../../ui/base/OctantButton";
 import { OctantDialog } from "../../ui/base/OctantDialog";
@@ -29,10 +31,13 @@ import {
 } from "../../code/PullRequestActionsMenu";
 import {
   Activity,
+  ArrowRight,
   BellRing,
   CalendarClock,
   ChartNoAxesColumn,
   ChevronRight,
+  CircleDot,
+  CircleHelp,
   CircleX,
   Clock,
   Folder,
@@ -91,7 +96,7 @@ export const HEAD_GLYPHS: { readonly [Glyph in HomeWidgetGlyph]: IconComponent }
 const KIND_GLYPHS: { readonly [Glyph in HomeBoardKindGlyph]: IconComponent } = {
   ask: BellRing,
   thread: MessageSquare,
-  issue: Ticket,
+  issue: CircleDot,
   service: Radio,
   computer: HostTower,
   automation: CalendarClock,
@@ -108,6 +113,8 @@ function isKindGlyph(glyph: HomeBoardRowGlyph): glyph is HomeBoardKindGlyph {
 
 export interface HomeTileProps {
   readonly overview?: boolean;
+  readonly timeframe?: ReactNode;
+  readonly workingCount?: number | undefined;
   /** The placement's widget id: kept on the tile, so a test or a scene can find it. */
   readonly id: string;
   readonly size: HomeWidgetSize;
@@ -202,6 +209,11 @@ export function HomeTile(props: HomeTileProps) {
     (reading.rows.length > 0 || reading.empty === undefined)
       ? reading.rows.length
       : undefined;
+  const singleDecision =
+    props.overview &&
+    reading.status === "ready" &&
+    count === 1 &&
+    reading.rows[0]?.decision !== undefined;
   return (
     <section
       aria-busy={state === "loading" ? "true" : undefined}
@@ -222,14 +234,18 @@ export function HomeTile(props: HomeTileProps) {
             onDragEnd: arrange.drag.onDragEnd,
           })}
     >
-      <header className="home-tile__head">
+      <header className={singleDecision ? "sr-only" : "home-tile__head"}>
         {arrange === undefined ? null : <HomeTileGrip arrange={arrange} name={arrangeName} />}
         {Glyph === undefined ? (
           <span aria-hidden="true" className="skeleton home-tile__bar-glyph" />
         ) : (
           <Glyph aria-hidden="true" className="home-tile__glyph" size={16} />
         )}
-        <h2 className="home-tile__name" id={nameId} title={props.name}>
+        <h2
+          className={props.timeframe ? "sr-only" : "home-tile__name"}
+          id={nameId}
+          title={props.name}
+        >
           {props.name === undefined ? (
             <>
               <span className="sr-only">A plugin's widget</span>
@@ -244,14 +260,15 @@ export function HomeTile(props: HomeTileProps) {
             </>
           )}
         </h2>
-        {arrange === undefined && count !== undefined ? (
+        {props.timeframe}
+        {arrange === undefined && count !== undefined && !singleDecision ? (
           <span className="home-tile__count" data-has-count={count > 0 ? "true" : undefined}>
             {count}
           </span>
         ) : null}
         {arrange !== undefined ? (
           <HomeTileArrangeEnd arrange={arrange} name={arrangeName} size={props.size} />
-        ) : seeAll === undefined ? null : (
+        ) : seeAll === undefined || singleDecision ? null : (
           <OctantButton
             aria-label={`See all of ${props.name ?? "this widget"}`}
             className="home-tile__see-all window-no-drag"
@@ -292,21 +309,48 @@ function HomeTileBody(props: HomeTileProps & { readonly state: TileState }) {
   if (reading.status === "ready" && props.body !== undefined) return props.body;
   if (view?.piece === "figures") {
     if (state === "empty") return sentence;
+    const figures: ReadonlyArray<HomeWidgetFigure> =
+      props.overview && props.id === "activity"
+        ? ["runs", "prs-merged", "issues-closed", "releases-published"]
+        : view.figures;
     return (
       <HomeFiguresPiece
         overview={props.overview === true}
         figures={
           reading.status === "ready"
-            ? shownFigures(view.figures, reading.figures ?? [], props.size)
-            : placeholderFigures(view.figures, props.size)
+            ? shownFigures(figures, reading.figures ?? [], props.size)
+            : placeholderFigures(figures, props.size)
         }
       />
     );
   }
   if (view?.piece === "chart") {
+    const chart = reading.status === "ready" ? reading.chart : undefined;
+    if (props.overview && chart !== undefined) {
+      const total = seriesTotal(chart, view.series);
+      return (
+        <div className="home-today">
+          <dl>
+            <div>
+              <dt>Turns</dt>
+              <dd>{total}</dd>
+            </div>
+            {props.workingCount === undefined ? null : (
+              <div>
+                <dt>Working now</dt>
+                <dd>{props.workingCount}</dd>
+              </div>
+            )}
+          </dl>
+          {total > 1 ? (
+            <HomeChartPiece chart={chart} series={view.series} size={props.size} overview />
+          ) : null}
+        </div>
+      );
+    }
     return (
       <HomeChartPiece
-        chart={reading.status === "ready" ? reading.chart : undefined}
+        chart={chart}
         series={view.series}
         size={props.size}
         {...(state === "empty" ? { empty: props.emptySentence } : {})}
@@ -315,7 +359,15 @@ function HomeTileBody(props: HomeTileProps & { readonly state: TileState }) {
   }
   if (state === "loading") return <HomeTileSkeletonSlots size={props.size} />;
   if (reading.status === "ready" && reading.rows.length > 0) {
-    return <HomeListPiece rows={reading.rows} slots={slots} title={props.name ?? ""} />;
+    return (
+      <HomeListPiece
+        rows={reading.rows}
+        slots={slots}
+        title={props.name ?? ""}
+        overview={props.overview === true}
+        onOpenAll={props.seeAll?.onSelect}
+      />
+    );
   }
   return sentence;
 }
@@ -378,6 +430,7 @@ function HomeFiguresPiece(props: {
               <HomeCount
                 count={figure}
                 key={figure.figure}
+                overview={props.overview}
                 sharedNoteId={
                   shared !== undefined && figure.value === "—" && figure.note === shared
                     ? noteId
@@ -386,7 +439,7 @@ function HomeFiguresPiece(props: {
               />
             );
           case "meter":
-            return <HomeMeter key={figure.id} meter={figure} />;
+            return <HomeMeter key={figure.id} meter={figure} overview={props.overview} />;
           case "meter-bars":
             return (
               <div aria-hidden="true" className="home-meter" key={figure.id}>
@@ -407,17 +460,26 @@ function HomeFiguresPiece(props: {
  */
 function HomeCount(props: {
   readonly count: HomeCountFact;
+  readonly overview: boolean;
   readonly sharedNoteId: string | undefined;
 }) {
   const { count } = props;
   const caption = HOME_COUNT_CAPTIONS[count.figure];
+  const quietNote = props.overview && count.value !== "—" && count.shortNote === undefined;
+  const title = [
+    caption,
+    count.source,
+    quietNote && count.note !== count.source ? count.note : undefined,
+  ]
+    .filter(Boolean)
+    .join(" · ");
   return (
     <div
       aria-label={caption}
       aria-describedby={props.sharedNoteId}
       className="home-figure"
       role="group"
-      {...(count.source === undefined ? {} : { title: `${caption} · ${count.source}` })}
+      {...(count.source === undefined ? {} : { title })}
     >
       <span className="oct-meta home-figure__caption">{caption}</span>
       <span className="home-figure__value">
@@ -439,7 +501,7 @@ function HomeCount(props: {
         )}
       </span>
       {props.sharedNoteId !== undefined ? null : (
-        <span className="oct-meta home-figure__note" title={count.note}>
+        <span className={quietNote ? "sr-only" : "oct-meta home-figure__note"} title={count.note}>
           {count.note === undefined ? (
             <span aria-hidden="true" className="skeleton home-figure__bar-note" />
           ) : count.shortNote !== undefined ? (
@@ -461,7 +523,7 @@ function HomeCount(props: {
  * the window and what is left, one track, and when it resets. The words
  * carry the standing, so the track's warning ink is never the only sign.
  */
-function HomeMeter(props: { readonly meter: HomeMeterFigure }) {
+function HomeMeter(props: { readonly meter: HomeMeterFigure; readonly overview: boolean }) {
   const { meter } = props;
   const percent = Math.round(meter.left * 100);
   return (
@@ -476,7 +538,12 @@ function HomeMeter(props: { readonly meter: HomeMeterFigure }) {
       role="meter"
     >
       <span className="home-meter__head">
-        <span className="home-meter__caption">{meter.caption}</span>
+        {props.overview ? (
+          <ProviderGlyph driverKind={meter.driverKind} displayName={meter.caption} size={16} />
+        ) : null}
+        <span className="home-meter__caption" title={meter.caption}>
+          {meter.caption}
+        </span>
         {meter.level === "ok" ? (
           <span className="home-meter__standing">{meter.standing}</span>
         ) : (
@@ -541,6 +608,7 @@ function todayAt(hour: number): Date {
  */
 function HomeChartPiece(props: {
   readonly chart: HomeChart | undefined;
+  readonly overview?: boolean;
   readonly series: HomeWidgetSeries;
   readonly size: HomeWidgetSize;
   /** Said in the headline's place, over an axis that stays drawn. */
@@ -550,21 +618,25 @@ function HomeChartPiece(props: {
   const hourLabel = useMemo(() => new Intl.DateTimeFormat(undefined, { hour: "numeric" }), []);
   const values = chart?.hours[series];
   const highest = Math.max(1, ...(values ?? []));
+  const total = chart === undefined ? undefined : seriesTotal(chart, series);
+  const label = series === "turns" && total === 1 ? "turn" : SERIES_WORDS[series];
   const others = SERIES.filter((other) => other !== series);
   return (
     <div className="home-chart" data-size={props.size}>
-      <p className="home-chart__headline">
-        {props.empty !== undefined ? (
-          <span className="home-tile__quiet">{props.empty}</span>
-        ) : chart === undefined ? (
-          <span aria-hidden="true" className="skeleton home-chart__bar-total" />
-        ) : (
-          <>
-            <span className="home-chart__total">{seriesTotal(chart, series)}</span>
-            <span className="oct-meta">{`${SERIES_WORDS[series]} today`}</span>
-          </>
-        )}
-      </p>
+      {props.overview ? null : (
+        <p className="home-chart__headline">
+          {props.empty !== undefined ? (
+            <span className="home-tile__quiet">{props.empty}</span>
+          ) : chart === undefined ? (
+            <span aria-hidden="true" className="skeleton home-chart__bar-total" />
+          ) : (
+            <>
+              <span className="home-chart__total">{total}</span>
+              <span className="oct-meta">{`${label} today`}</span>
+            </>
+          )}
+        </p>
+      )}
       {props.size === "large" ? (
         <p className="oct-meta home-chart__facts">
           {chart === undefined
@@ -655,6 +727,8 @@ function HomeListPiece(props: {
   readonly rows: ReadonlyArray<HomeBoardRow>;
   readonly slots: number;
   readonly title: string;
+  readonly overview: boolean;
+  readonly onOpenAll: (() => void) | undefined;
 }) {
   const [pointerIn, setPointerIn] = useState(false);
   const [focusIn, setFocusIn] = useState(false);
@@ -684,7 +758,13 @@ function HomeListPiece(props: {
     >
       {held.map(({ row, settled }) => {
         const slotContent =
-          row.custom === undefined ? (
+          props.overview && row.decision !== undefined && !settled ? (
+            <HomeDecision
+              decision={row.decision}
+              title={row.title}
+              onOpenInbox={props.rows.length === 1 ? props.onOpenAll : undefined}
+            />
+          ) : row.custom === undefined ? (
             <HomeTileRow row={row} />
           ) : (
             <div className="home-tile__custom">{row.custom(settled)}</div>
@@ -714,6 +794,42 @@ function HomeListPiece(props: {
       })}
       <BlankSlots count={props.slots - held.length} />
     </ul>
+  );
+}
+
+/** Inbox shows a lone decision's options. With several requests, target the specific thread. */
+function HomeDecision(props: {
+  readonly decision: NonNullable<HomeBoardRow["decision"]>;
+  readonly title: string;
+  readonly onOpenInbox: (() => void) | undefined;
+}) {
+  const { decision } = props;
+  return (
+    <div className="home-decision">
+      <div className="home-decision__copy">
+        <div className="home-decision__context oct-meta">
+          <CircleHelp aria-hidden="true" size={16} />
+          {props.onOpenInbox === undefined ? null : <strong>Needs you · </strong>}
+          {decision.context}
+        </div>
+        <OctantButton
+          className="home-decision__question window-no-drag"
+          onClick={decision.openThread}
+          title={props.title}
+          type="button"
+          variant="bare"
+        >
+          {decision.question}
+        </OctantButton>
+      </div>
+      <OctantButton
+        className="window-no-drag"
+        onClick={props.onOpenInbox ?? decision.openThread}
+        type="button"
+      >
+        Answer <ArrowRight aria-hidden="true" size={16} />
+      </OctantButton>
+    </div>
   );
 }
 
@@ -796,7 +912,8 @@ export function HomeWholeList(props: {
 function HomeTileRow(props: { readonly row: HomeBoardRow }) {
   const { row } = props;
   const pullRequestActions = usePullRequestActions();
-  const meta = homeListMetaLine(row.meta);
+  const reference = row.meta.find((fact) => typeof fact !== "string");
+  const forgeState = row.glyph === "issue" ? reference?.state : row.pullRequestState;
   // A pull request's glyph is coloured by its own state alone; its checks and
   // review are in the row's word.
   const glyphTone =
@@ -828,6 +945,7 @@ function HomeTileRow(props: { readonly row: HomeBoardRow }) {
       <span
         aria-label={glyphLabel}
         className="home-tile__row-glyph"
+        data-forge-state={forgeState}
         data-glyph={row.glyph}
         data-pr-state={row.pullRequestState}
         data-tone={glyphTone}
@@ -845,7 +963,21 @@ function HomeTileRow(props: { readonly row: HomeBoardRow }) {
             ? {}
             : { title: absoluteTimeFormatter.format(new Date(row.at)) })}
         >
-          {meta}
+          {reference === undefined
+            ? homeListMetaLine(row.meta)
+            : row.meta
+                .filter((fact) => fact !== "")
+                .map((fact, index) => {
+                  const separator = index === 0 ? "" : " · ";
+                  if (typeof fact === "string") return separator + fact;
+                  return (
+                    <Fragment key={fact.reference}>
+                      {separator}
+                      {fact.prefix}
+                      <span data-forge-state={fact.state}>{fact.reference}</span>
+                    </Fragment>
+                  );
+                })}
         </span>
       </span>
     </>

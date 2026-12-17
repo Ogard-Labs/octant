@@ -1,59 +1,203 @@
-/* Host-scoped GitHub issue browser. Distinct from Project-bound pull-request
-   surfaces: this page lists issues from any accessible repository. */
+/* The header stays above the two independent scroll areas. In a narrow page
+   it stays with the reader when the list steps aside. */
+.github-issue-browser .pr-page__frame {
+  grid-template-rows: auto minmax(0, 1fr);
+}
 
-/* ── Issues ─────────────────────────────────────────────────────────────
-   Laid out as the Pull requests page is (pull-request-page.css): a list
-   column with its title, count, Repository control, search and state chips,
-   and a reading pane that uses the pull request pane's columns. Here are only
-   the parts the issue page has of its own. */
+.github-issue-browser .github-issue-browser__bar.pr-page__list-head {
+  grid-column: 1 / -1;
+  width: 100%;
+  flex-wrap: nowrap;
+  gap: var(--oct-space-2);
+  padding: var(--oct-space-3) var(--oct-space-4);
+  border-bottom: 1px solid var(--oct-hairline);
+}
+
+.github-issue-browser__bar .pr-page__list-title.oct-page-title {
+  flex: none;
+  font-size: var(--oct-text-sm);
+  letter-spacing: normal;
+}
+
+.github-issue-browser__bar .github-issue-browser__back {
+  display: none;
+}
+
+.github-issue-browser__bar .work-list__repository-trigger {
+  flex: 0 1 auto;
+  width: auto;
+  max-width: 48%;
+  min-width: 0;
+  color: var(--oct-fg);
+  font-size: var(--oct-text-detail);
+}
+
+.github-issue-browser__freshness {
+  flex: none;
+  margin-inline-start: auto;
+}
+
 .github-issue-browser .pr-page__list {
   gap: var(--oct-space-2);
+  padding-top: var(--oct-space-2);
 }
 
-/* The Repository control leads the row under the title, its words on the
-   title's edge, and is wide enough for "Choose a repository": at the shared
-   148px it read "Choose a reposi…" and stood at the far end of the row, away
-   from the title it belongs to. It keeps one fixed width, so choosing a
-   repository moves nothing. */
-.github-issue-browser .work-list__repository-trigger {
-  order: -1;
-  width: 184px;
-  flex-basis: 184px;
-  height: 24px;
-  margin-inline-start: calc(-1 * var(--oct-space-2));
+.github-issue-browser .pr-page__list-sub {
+  flex: none;
+  order: initial;
 }
 
-/* The search field is the pull request list's, at the list column's width; the
-   wrapper takes no second focus treatment. */
+@container pr-page (max-width: 759px) {
+  .github-issue-browser[data-detail="open"] .pr-page__list-back {
+    display: none;
+  }
+
+  .github-issue-browser__bar .github-issue-browser__back {
+    display: inline-flex;
+  }
+}
+
+@container pr-page (max-width: 520px) {
+  .github-issue-browser .github-issue-browser__bar.pr-page__list-head {
+    gap: var(--oct-space-1);
+    padding-inline: var(--oct-space-2);
+  }
+
+  .github-issue-browser__freshness {
+    display: none;
+  }
+
+  .github-issue-browser__bar .work-list__repository-trigger {
+    flex: 1;
+    max-width: none;
+    justify-content: start;
+  }
+}
+
 .github-issue-browser__search input[type="search"] {
   box-shadow: none;
 }
 
 .github-issue-browser__repository-popup {
-  display: grid;
-  align-content: start;
-  gap: var(--oct-space-2);
-  width: min(36rem, calc(100vw - 2rem));
-  height: min(60vh, 32rem);
-  padding: 12px;
+  width: min(292px, calc(100vw - 24px));
+  max-height: min(var(--available-height, 80vh), 32rem);
   overflow: auto;
 }
 
-/* The list stands in a box of its own height whether it is loading, empty or
-   full, so the popup keeps its size while the repositories arrive. */
-.github-issue-browser__repository-popup .github-picker__results {
-  height: min(40vh, 15rem);
-  flex: 0 0 auto;
+.github-issue-browser__repository-popup .octant-popover-option {
+  justify-content: start;
+  align-items: center;
+  min-height: var(--oct-space-8);
 }
 
-.github-issue-browser__repository-popup .github-picker__listbox {
-  flex: 1 1 auto;
-  max-height: none;
+.github-issue-browser__repository-popup
+  .octant-popover-option:is([aria-selected="true"], [aria-pressed="true"]) {
+  background: var(--oct-selection);
 }
 
-.github-issue-browser__all-recent {
-  justify-content: flex-start;
+.github-issue-browser__repository-popup .github-picker__option-meta {
+  flex: none;
+}
+
+.github-issue-browser__repository-popup .github-picker__facts {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.github-issue-browser__detail .pr-detail__body {
+  display: block;
+  width: 100%;
+  max-width: 840px;
+  margin-inline: auto;
+  padding: var(--oct-space-4) clamp(var(--oct-space-4), 4cqi, 28px) var(--oct-space-8);
+  mask-image: none;
+}
+
+.github-issue-browser__detail :is(.pr-detail__head, .pr-detail__content) {
+  max-width: none;
+}
+
+.github-issue-browser__detail .pr-detail__kicker,
+.github-issue-browser__byline,
+.github-issue-browser__detail .pr-detail__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: var(--oct-space-2);
+  margin: 0;
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+  overflow-wrap: anywhere;
+}
+
+.github-issue-browser__detail .pr-detail__kicker .oct-meta {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.github-issue-browser__start {
+  margin-inline-start: auto;
+}
+
+.pr-detail.github-issue-browser__detail .pr-detail__title {
+  max-width: 37ch;
+  font-size: var(--oct-text-xl);
+  line-height: 1.23;
+}
+
+.github-issue-browser__detail .pr-detail__meta > span + span::before {
+  content: "·";
+  margin-inline-end: var(--oct-space-2);
+}
+
+.github-issue-browser__detail .pr-detail__prose {
+  max-width: 74ch;
+  font-size: var(--oct-text-detail);
+  line-height: 1.62;
+}
+
+.github-issue-browser__detail .pr-detail__prose :is(h1, h2) {
+  font-size: var(--oct-text-lg);
+  margin-block: var(--oct-space-6) var(--oct-space-1);
+}
+
+.github-issue-browser__detail .pr-detail__prose h3 {
+  font-size: var(--oct-text-base);
+}
+
+.github-issue-browser__detail .pr-detail__prose :is(h1, h2, h3) + p {
+  margin-top: var(--oct-space-2);
+}
+
+.github-issue-browser__detail .pr-detail__prose :is(ul, ol) {
+  gap: var(--oct-space-2);
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* The disabled box is the marker. Wrapped lines follow the task text. */
+.github-issue-browser__detail li:has(> input[type="checkbox"], > p > input[type="checkbox"]) {
+  list-style: none;
+}
+
+.github-issue-browser__detail .pr-detail__prose li input[type="checkbox"] {
+  float: inline-start;
+  margin-block-start: 0.3em;
+  margin-inline-start: calc(-1 * var(--oct-space-5));
+  opacity: 1;
+}
+
+.github-issue-browser__detail li:has(> input:checked, > p > input:checked) {
+  color: var(--oct-muted);
+}
+
+.github-issue-browser__detail li input:checked {
+  background: var(--oct-success-fg);
+  border-color: var(--oct-success-fg);
+}
+
+.github-issue-browser__detail .pr-detail__timeline {
+  border: 0;
+  padding: 0;
 }
 
 .github-issue-browser__empty {
@@ -122,9 +266,14 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--oct-space-1);
-  margin: 0;
+  margin: 0 0 0 auto;
   padding: 0;
   list-style: none;
+}
+
+.github-issue-browser__labels li,
+.github-issue-browser__labels [data-slot="badge"] {
+  max-width: 100%;
 }
 
 .github-issue-browser__comments-section {

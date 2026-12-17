@@ -329,7 +329,8 @@ fill under the stage. Reduced transparency and increased contrast keep the
 reading background opaque: the plate's keep is 100% and it covers the whole
 pane there, and the pane's own fill stays under the thread.
 
-In reply prose, including table cells and emphasis, paired line counts such as
+In rendered Markdown, including replies, pull requests, issue descriptions,
+table cells and emphasis, paired line counts such as
 `+112/−23` and `+7 -2` show additions in green and deletions in red. The signs,
 digits and separator stay as written. A single signed number, a path, a link
 label and code keep their own formatting. Pull request and issue references

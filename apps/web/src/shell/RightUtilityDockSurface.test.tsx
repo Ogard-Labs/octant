@@ -311,28 +311,27 @@ describe("the side panel", () => {
     expect(screen.getByRole("button", { name: "Add tool" })).toBeVisible();
   });
 
-  it("lists every tool from the + at the bar's end, grouped, with a letter for the tools reached for most", async () => {
+  it("opens Add tool to the right with the common tools first and the rest grouped", async () => {
     const user = userEvent.setup();
     const onChoose = vi.fn();
     render(<SidePanel initial={opened("terminal")} onChoose={onChoose} />);
     await user.click(screen.getByRole("button", { name: "Add tool" }));
     const menu = await screen.findByRole("menu", { name: "Add tool" });
-    const groups = within(menu)
-      .getAllByRole("group")
-      .map((group) => group.getAttribute("aria-label"));
-    expect(groups).toEqual(["Core tools", "Bots", "More tools", "Devices"]);
-    // Priority-first core tool order puts Browser, Terminal, Files, Review, Pull requests, Side Chat first.
-    const coreNames = within(within(menu).getByRole("group", { name: "Core tools" }))
-      .getAllByRole("menuitem")
-      .map((item) => item.getAttribute("aria-label") ?? item.textContent);
-    expect(coreNames.map((text) => text?.replace(/[BTFRPS]$/, "").trim())).toEqual([
+    expect(menu).toHaveAttribute("data-align", "start");
+    const items = within(menu).getAllByRole("menuitem");
+    const names = [
       "Browser",
       "Terminal",
       "Files",
       "Review",
       "Pull requests",
       "Side Chat",
-    ]);
+      "Navigator",
+      "More tools",
+      "Devices",
+    ];
+    expect(items).toHaveLength(names.length);
+    names.forEach((name, index) => expect(items[index]).toHaveAccessibleName(name));
     // Environment has its own button in the thread's header, not a row here.
     expect(within(menu).queryByRole("menuitem", { name: /^Environment/ })).toBeNull();
     const letters = Object.fromEntries(
@@ -346,9 +345,11 @@ describe("the side panel", () => {
       T: expect.stringContaining("Terminal"),
       F: expect.stringContaining("Files"),
       R: expect.stringContaining("Review"),
+      P: expect.stringContaining("Pull requests"),
       S: expect.stringContaining("Side Chat"),
     });
     // A tool that cannot open says why and does nothing.
+    await user.click(within(menu).getByRole("menuitem", { name: "Devices" }));
     const simulator = within(menu).getByRole("menuitem", { name: /iOS Simulator/ });
     expect(simulator).toHaveAttribute("aria-disabled", "true");
     expect(simulator).toHaveAttribute("aria-description", "Needs Xcode on this Mac");
@@ -503,7 +504,7 @@ describe("the side panel", () => {
     expect(pages().getAllByRole("tab")).toHaveLength(2);
     expect(pages().getByRole("tab", { name: "New tab" })).toHaveAttribute("aria-selected", "true");
     await user.click(pages().getByRole("tab", { name: "Octant docs" }));
-    await user.click(pages().getByRole("button", { name: "New page" }));
+    await user.click(screen.getByRole("button", { name: "New page" }));
     expect(pages().getByRole("tab", { name: "New tab" })).toHaveAttribute("aria-selected", "true");
     await user.click(tab("Terminal"));
     await user.click(screen.getByRole("button", { name: "Add tool" }));
@@ -524,8 +525,10 @@ describe("the side panel", () => {
     );
     const row = within(screen.getByRole("tablist", { name: "Browser pages" }));
     expect(row.getAllByRole("tab", { name: "New tab" })).toHaveLength(2);
-    const add = row.getByRole("button", { name: "New page" });
-    expect(add).toHaveTextContent("New page");
+    const add = screen.getByRole("button", { name: "New page" });
+    expect(row.queryByRole("button", { name: "New page" })).toBeNull();
+    expect(add).toHaveTextContent(/^$/);
+    expect(add).toHaveAttribute("title", "New page");
     await user.click(add);
     expect(onChoose).toHaveBeenCalledWith("browser");
   });

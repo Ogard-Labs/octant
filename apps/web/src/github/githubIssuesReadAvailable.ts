@@ -15,18 +15,32 @@ export function githubIssuesReadAvailable(snapshot: GithubAuthenticationSnapshot
 export function withGithubIssuesReadSync(
   client: GithubClient,
   onAvailable: (available: boolean) => void,
+  onAuthority?: (authority: string | undefined) => void,
 ): GithubClient {
+  let generation = 0;
+  const observe = async (read: Promise<GithubAuthenticationSnapshot>) => {
+    const operation = ++generation;
+    const snapshot = await read;
+    if (operation === generation) {
+      const available = githubIssuesReadAvailable(snapshot);
+      onAvailable(available);
+      onAuthority?.(
+        available && snapshot.account !== undefined
+          ? JSON.stringify([
+              snapshot.state,
+              snapshot.account.login,
+              [...snapshot.account.scopes].sort(),
+              snapshot.capabilities.map(({ kind, available }) => [kind, available]).sort(),
+            ])
+          : undefined,
+      );
+    }
+    return snapshot;
+  };
   return {
-    authenticationSnapshot: async () => {
-      const snapshot = await client.authenticationSnapshot();
-      onAvailable(githubIssuesReadAvailable(snapshot));
-      return snapshot;
-    },
-    executeAuthenticationCommand: async (command) => {
-      const snapshot = await client.executeAuthenticationCommand(command);
-      onAvailable(githubIssuesReadAvailable(snapshot));
-      return snapshot;
-    },
+    authenticationSnapshot: () => observe(client.authenticationSnapshot()),
+    executeAuthenticationCommand: (command) =>
+      observe(client.executeAuthenticationCommand(command)),
     readCatalogue: (request) => client.readCatalogue(request),
     recordRecentRepository: (command) => client.recordRecentRepository(command),
   };

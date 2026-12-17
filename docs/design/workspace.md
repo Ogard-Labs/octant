@@ -1974,13 +1974,15 @@ and reads are specified in [Start screen](start-screen.md).
   the host has threads and New thread when it has none; a restored thread or
   page, and first-run setup, stay as they are. A person who presses or types
   while the thread lists still load keeps what they are using.
-- **The board.** Needs you precedes active work and pull requests, with usage
-  and activity alongside or below them. New thread uses the existing draft flow.
+- **The board.** Needs you precedes active work, Recent work, pull requests and
+  issues, with usage and activity alongside or below them. The overview leaves
+  out the Working now list when it is empty and shows its count under Today.
+  New thread uses the existing draft flow.
   Customized boards and the arrangement view keep their fixed Small, Wide and
   Large tiles in the chosen order. Reset restores the overview.
 - **States.** Loading is still bars in a tile's slots; empty is the read's one
   sentence in the first slot; unavailable and failed are one sentence with at
-  most one button. A tile is never hidden because its read is unavailable or
+  most one button. A grid tile is never hidden because its read is unavailable or
   empty, and failed is never drawn as empty.
 - **Reads.** Home only reads: no new authority, write path, server read, event
   or polling cadence. Each widget names one read from a closed list Octant owns;
@@ -2275,7 +2277,9 @@ host restart and is cleared when GitHub authority is revoked.
 merge requests in the same page, read-only, when the host answers with GitLab
 ([Pull requests: GitLab merge requests](pull-requests.md#git-and-pull-requests)).
 A GitLab row is drawn as a GitHub row is, with `!12` where GitHub shows
-`#2344`, "merge request !12" in its accessible name and tooltips, and the
+`#2344`, "merge request !12" in its accessible name and tooltips, "Pipeline"
+where GitHub says "Checks" (a passing pipeline without listed jobs reads
+**Pipeline passed**), and the
 repository's full path (the namespace and name) where the list spans
 repositories; groups are kept per forge and address, so one path on two
 addresses is two groups. In the right dock a GitLab tab reads `!12`, and two
@@ -2342,17 +2346,16 @@ the pane holds the panes' one empty state, centred. Under 760px the page
 is one column, the list or the pull request, with a back button over the
 pane.
 
-A row is two lines. Line one is the title at medium weight, cut after
-two lines in the page's list (one line in the dock), and at its trailing edge the one thing that needs attention, in
-words and as the quiet chip (Conflicts, Checks failing, Changes
-requested, Checks pending, Review pending; a draft has none, its glyph says it), or a small check when the pull
-request is mergeable and nothing blocks it. A state
-glyph coloured by state sits at the row's start across both lines. Line two is one meta line: the repository's name, the author, the age ("2h",
-"5d") and a link mark when a thread is linked, with the number (`#2344`) in
-tabular numerals at the trailing edge. The repository's name is the bare name
+The [pull request row](workspace-presentation.md#pull-requests-and-issues)
+gives the title, state glyph and number the full first line. The repository,
+author, age and linked thread mark follow. The bottom line holds the checks
+and actions. It names the blocking fact once (Conflicts, Checks failing,
+Changes requested, Checks pending or Review pending). A draft's glyph
+identifies it. A checks summary with runs opens their details independently
+of selecting the pull request. The repository's name is the bare name
 in a group and `owner/name` on an ungrouped list that spans repositories, in both
-lists. Every row, flagged or not, is one tooltip trigger that opens on hover and
-on keyboard focus of the whole row, with the status sentence and then
+lists. Hovering or focusing the title and metadata shows a tooltip with
+the status sentence and then
 "head → base", and the same text is visually hidden text of the row, so no fact
 is pointer-only. A row has no hairline under it, rows are 4px apart, the row under the pointer
 takes the hover wash and the open row `--oct-wash-selected`, and clicking a row
@@ -2397,8 +2400,8 @@ default and an empty choice) or any number of repositories. The trigger names
 the choice ("All repositories", the repository, or "2 repositories") and never
 changes size, and it is there whenever the list spans two or more repositories
 whatever a chip or filter has narrowed the list to. The choice is remembered in
-this window's local storage. Issues share the control's place and look. Grouping
-is a **Group by repository** check item in the Sort menu: each group head is the
+this window's local storage. Issues have a single repository chooser in the
+page header. Grouping is a **Group by repository** check item in the Sort menu: each group head is the
 repository's name at 12px in the meta ink with its count at the right edge.
 
 Searching is unchanged and covers the title, author, branches, repository,
@@ -2437,14 +2440,13 @@ flat list with the search and count, and none of the page's menus.
 The Issues place draws the same row, so one component serves both lists: the
 title, the 12px meta line (state glyph, repository name when the list spans
 repositories, author, age, number at the trailing edge), the quiet hover and
-the same slim group head. Its list column keeps the 720px measure beside the
-detail pane. Its header carries the count and the Sort icon menu (Recently
-updated, Least recently updated, Highest number, and Repository and **Group by
+the same slim group head. Its list column sits beside the
+[issue reader](workspace-presentation.md#pull-requests-and-issues). Its header carries
+the count and the Sort icon menu (Recently updated, Least recently updated, Highest number, and Repository and **Group by
 repository** only across repositories, since one repository has nothing to group
 by); grouping is remembered in the window's local storage. An issue's list read
-carries no labels, so the row shows none; they stay in the detail pane. A row's
-click, the state toggle, the repository chooser, search and the detail pane's
-Start a Code thread are unchanged.
+carries no labels, so the row shows none. The reader places them beside the author
+and update age.
 
 **Answering from a Board card.** A Work or Code card whose thread waits on the
 person shows what it asks and the answers, so a column of waiting cards is
@@ -2766,7 +2768,7 @@ the latest turns says those rows cover only the turns still listed. There is no 
 Project overviews retain loaded content during same-Project refreshes
 on the same client connection. Changing Project or client clears retained
 content; disconnect and authorization failures remain explicit unavailable
-states. Project memory lives on every mode's Project Overview. Navigator is one host-owned conversation. By default it opens as a primary thread in the main workspace stage at every window width, using the full centered reading column of a thread while leaving the sidebar and icon rail in place (maintainer decision, 2026-12-07). On the icon rail, Home leads the places at the top while Navigator (and future pinned bots) sit anchored in the lower rail directly above the usage rings and account control, separated by a hairline rule. Navigator opens from its lower-rail icon, the account menu, the command palette's Open Navigator, or its chord; the rail icon, the chord, or Close return to the active thread underneath without changing the active Project or thread. In addition, Navigator can be added as a tab inside any thread's side dock (from the `+` launcher's **Bots** group, establishing the seam future bots share), automatically binding that thread as Navigator's context chip (`pageThread`) so Navigator receives the thread's context without leaving it. The account menu shows the Navigator row in every window that has a Navigator, before a model is chosen too: Navigator then centers a calm setup card with the model chooser in place and saves the choice as its default model, and it never picks a model itself. It
+states. Project memory lives on every mode's Project Overview. Navigator is one host-owned conversation. By default it opens as a primary thread in the main workspace stage at every window width, using the full centered reading column of a thread while leaving the sidebar and icon rail in place (maintainer decision, 2026-12-07). On the icon rail, Home leads the places at the top while Navigator (and future pinned bots) sit anchored in the lower rail directly above the usage rings and account control, separated by a hairline rule. Navigator opens from its lower-rail icon, the account menu, the command palette's Open Navigator, or its chord; the rail icon, the chord, or Close return to the active thread underneath without changing the active Project or thread. In addition, Navigator can be added as a tab inside any thread's side dock (directly from the [Add tool menu](workspace-presentation.md#side-panel-tabs)), automatically binding that thread as Navigator's context chip (`pageThread`) so Navigator receives the thread's context without leaving it. The account menu shows the Navigator row in every window that has a Navigator, before a model is chosen too: Navigator then centers a calm setup card with the model chooser in place and saves the choice as its default model, and it never picks a model itself. It
 shows the conversation with the Chat thread workspace, so a reply
 streams, renders as markdown, shows its tool activity and can be stopped.
 Opening Navigator is what creates the conversation, if the host has none, and

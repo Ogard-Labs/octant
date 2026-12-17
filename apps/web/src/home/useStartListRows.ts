@@ -1,7 +1,7 @@
 import type { GithubClient } from "@octant/client-runtime/github-client";
 import type { CodeBoardCard, LinearIssueRow } from "@octant/contracts";
 import { compactRelativeTimeLabel } from "../lib/relativeTime";
-import type { HomeListRow, HomeListTone } from "./homeListModel";
+import type { HomeListIssueState, HomeListRow, HomeListTone } from "./homeListModel";
 import { threadListId } from "./homeListRows";
 import {
   readIssuesAcrossRepositories,
@@ -100,16 +100,43 @@ export function openIssueListRow(
   now: number,
   onOpen: () => void,
 ): HomeListRow {
+  const issueState =
+    row.state === "open"
+      ? "open"
+      : row.stateReason === "duplicate"
+        ? "not-planned"
+        : (row.stateReason ?? "closed");
   return {
     id: `issue:${row.owner.toLowerCase()}/${row.name.toLowerCase()}#${String(row.number)}`,
     glyph: "issue",
     tone: "neutral",
-    label: "Open issue",
+    label: row.state === "open" ? "Open issue" : "Closed issue",
     title: row.title,
-    meta: [row.name, `#${String(row.number)}`, compactRelativeTimeLabel(row.updatedAt, now)],
+    meta: [
+      row.name,
+      { reference: `#${String(row.number)}`, state: issueState },
+      compactRelativeTimeLabel(row.updatedAt, now),
+    ],
     at: row.updatedAt,
     onOpen,
   };
+}
+
+function linearIssueState(type: string): HomeListIssueState {
+  switch (type) {
+    case "triage":
+    case "backlog":
+    case "unstarted":
+    case "started":
+      return "open";
+    case "completed":
+      return "completed";
+    case "canceled":
+    case "duplicate":
+      return "not-planned";
+    default:
+      return "unknown";
+  }
 }
 
 /**
@@ -120,6 +147,7 @@ export function openLinearListRow(
   row: HomeLinearIssueRow,
   onOpen: (() => void) | undefined,
 ): HomeListRow {
+  const issueState = linearIssueState(row.state.type);
   return {
     id:
       row.accountRef === undefined
@@ -127,11 +155,11 @@ export function openLinearListRow(
         : `linear:${row.accountRef}:${String(row.id)}`,
     glyph: "issue",
     tone: "neutral",
-    label: "Open issue",
+    label: issueState === "open" ? "Open issue" : "Issue",
     title: row.title,
     meta: [
-      ...(row.workspaceLabel === undefined ? [] : [row.workspaceLabel]),
-      row.identifier,
+      row.workspaceLabel ?? "",
+      { reference: row.identifier, state: issueState },
       row.state.name,
     ],
     ...(onOpen === undefined ? {} : { onOpen }),

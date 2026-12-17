@@ -102,6 +102,7 @@ describe("Your pull requests on Home", () => {
     expect(own).toHaveTextContent("octant · #9");
     expect(own).not.toHaveTextContent("ada");
     expect(within(own).getByRole("img", { name: "Draft" })).toBeInTheDocument();
+    expect(within(own).getByText("#9")).toHaveAttribute("data-forge-state", "draft");
     expect(within(tile).getAllByText("Waiting on your review")).toHaveLength(1);
     expect(review.compareDocumentPosition(own) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
 
@@ -152,9 +153,11 @@ describe("Your pull requests on Home", () => {
     const review = await within(tile).findByRole("button", { name: /Broken review/ });
     // "Failing" is the chip's word; the open mark is not named a failure.
     expect(within(review).getByRole("img", { name: "Open" })).toHaveAttribute(
-      "data-pr-state",
+      "data-forge-state",
       "open",
     );
+    expect(within(review).getByText("#13")).toHaveAttribute("data-forge-state", "open");
+    expect(review).not.toHaveAttribute("data-forge-state");
     const chip = within(tile).getByText("Failing").closest("[data-slot='status-chip']");
     expect(chip).toHaveAttribute("data-tone", "negative");
     expect(within(tile).queryByText("Waiting on your review")).toBeNull();
@@ -358,7 +361,11 @@ describe("CI failures on Home", () => {
     const tile = await findWidget("CI failures");
 
     expect(await within(tile).findByText("web tests")).toBeVisible();
-    expect(within(tile).getByText(/octant#12/)).toHaveTextContent("octant#12 · 20m ago");
+    expect(tile).toHaveTextContent("octant#12 · 20m ago");
+    expect(within(tile).getByText("#12")).toHaveAttribute("data-forge-state", "open");
+    expect(within(tile).getByRole("img", { name: "Failing" })).not.toHaveAttribute(
+      "data-forge-state",
+    );
   });
 
   it("opens a draft on the failing branch with the failing check written in, and sends nothing", async () => {
