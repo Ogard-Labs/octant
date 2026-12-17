@@ -8,6 +8,13 @@ import type { SampleClock } from "./sampleClock";
 /** The sample repositories' owner, and the person's own login, as invented names. */
 const SAMPLE_OWNER = "acme";
 const SAMPLE_LOGIN = "alex";
+const GITLAB_PROJECT = {
+  projectId: "20000000-0000-4000-8000-000000000004",
+  projectName: "Mobile kit",
+  repositoryOwner: "acme/design",
+  repositoryName: "mobile-kit",
+  forge: "gitlab",
+} as const;
 const SITE_PROJECT_ID = "20000000-0000-4000-8000-000000000003";
 /** A thread on the computer that this phone's lists do not hold. */
 const UNLISTED_THREAD_ID = "60000000-0000-4000-8000-0000000000ff";
@@ -104,6 +111,7 @@ interface MockReviewThread {
 }
 
 type MockRow = Record<string, unknown> & {
+  readonly forge?: "gitlab";
   readonly number: number;
   readonly projectId: string;
   readonly projectName: string;
@@ -116,6 +124,7 @@ type MockRow = Record<string, unknown> & {
   state: string;
   review: string;
   linkedThreads: ReadonlyArray<{ readonly threadId: string; readonly title: string }>;
+  autoFixThread?: string | undefined;
   babysit?:
     | { readonly threadId: string; readonly status: string; readonly checks?: "all" | "required" }
     | undefined;
@@ -281,6 +290,33 @@ function seedRows(hostId: string, ids: MockPullRequestIds, clock: SampleClock): 
         headSha: "b".repeat(40),
       },
       {
+        ...base(GITLAB_PROJECT),
+        ...GITLAB_PROJECT,
+        number: 12,
+        title: "Keep the review filters visible",
+        author: "rory",
+        headBranch: "feature/review-filters",
+        createdAt: clock.ago(240),
+        updatedAt: clock.ago(15),
+        checks: "passing",
+        checkCounts: { passed: 3, total: 3 },
+        review: "pending",
+        reviewRequestedFrom: ["alex-mobile"],
+        description: "Keep the selected filters in view when the list refreshes.",
+        headSha: "f".repeat(40),
+        linkedThreads: [{ threadId: UNLISTED_THREAD_ID, title: "Review filters" }],
+        reviewThreads: [
+          {
+            id: "discussion_12",
+            resolved: false,
+            outdated: false,
+            path: "apps/mobile/src/pulls/PullRequestsScreen.tsx",
+            author: "rory",
+            excerpt: "Should these stay visible on a tablet too?",
+          },
+        ],
+      },
+      {
         ...octant,
         number: 809,
         title: "Update the app's build tools",
@@ -338,6 +374,7 @@ function seedRows(hostId: string, ids: MockPullRequestIds, clock: SampleClock): 
 function stripDemoFields(row: MockRow): Record<string, unknown> {
   const {
     autoMerge: _autoMerge,
+    autoFixThread: _autoFixThread,
     labels: _labels,
     requestedReviewers: _requestedReviewers,
     pullRequestNodeId: _pullRequestNodeId,
@@ -355,7 +392,7 @@ function stripDemoFields(row: MockRow): Record<string, unknown> {
 /**
  * One computer's pull-request routes: the list, its refresh, cached and
  * refreshed detail, action context and actions, merge, stack merge, Merge when
- * ready, Babysit, and GitHub login read.
+ * ready, Auto-fix, Babysit and the signed-in forge accounts.
  */
 export function createMockPullRequests(
   hostId: string,
@@ -387,12 +424,16 @@ export function createMockPullRequests(
           ]
         : [];
 
-  const view = () =>
+  const view = (gitlab: boolean) =>
     decodeCodeProjectPullRequestView({
       version: 1,
-      query: { version: 1 },
-      projects,
-      rows: rows.filter((row) => row.state === "open").map(stripDemoFields),
+      query: { version: 1, ...(gitlab ? { forges: ["gitlab"] } : {}) },
+      projects: gitlab
+        ? [...projects, { kind: "connected", ...GITLAB_PROJECT, host: "gitlab.com" }]
+        : projects,
+      rows: rows
+        .filter((row) => row.state === "open" && (row.forge === undefined || gitlab))
+        .map(stripDemoFields),
       repositoriesTruncated: false,
       pullRequestsTruncated: false,
       freshness: { status: "fresh", lastSuccessfulRefreshAt: clock.stamp() },
@@ -402,7 +443,9 @@ export function createMockPullRequests(
   const named = (body: unknown) => {
     const wanted =
       typeof body === "object" && body !== null && "number" in body ? body.number : undefined;
-    return rows.find((row) => row.number === wanted);
+    const forge =
+      typeof body === "object" && body !== null && "forge" in body ? body.forge : undefined;
+    return rows.find((row) => row.number === wanted && row.forge === forge);
   };
 
   const detailResponse = (row: MockRow, query: unknown) => ({
@@ -414,12 +457,27 @@ export function createMockPullRequests(
       ambiguous: false,
       staleSections: [],
       number: row.number,
-      url: `https://github.com/${SAMPLE_OWNER}/${String(row.repositoryName)}/pull/${row.number}`,
+      ...(row.forge === "gitlab"
+        ? {
+            mergeOptions: {
+              methods: ["merge"],
+              viewerMayMerge: true,
+              viewerMayCancelAutoMerge: true,
+              autoMerge: row.autoMerge ?? false,
+              train: false,
+            },
+            reviewDecision: row.review,
+          }
+        : {}),
+      url:
+        row.forge === "gitlab"
+          ? `https://gitlab.com/${row.repositoryOwner}/${row.repositoryName}/-/merge_requests/${row.number}`
+          : `https://github.com/${SAMPLE_OWNER}/${String(row.repositoryName)}/pull/${row.number}`,
       title: row.title,
       pullRequestState: row.state === "open" && row.draft === true ? "draft" : row.state,
-      baseRepository: `${SAMPLE_OWNER}/${String(row.repositoryName)}`,
+      baseRepository: `${row.repositoryOwner}/${String(row.repositoryName)}`,
       baseBranch: row.baseBranch,
-      headRepository: `${SAMPLE_OWNER}/${String(row.repositoryName)}`,
+      headRepository: `${row.repositoryOwner}/${String(row.repositoryName)}`,
       headBranch: row.headBranch,
       headSha: row.headSha,
       author: row.author,
@@ -473,6 +531,14 @@ export function createMockPullRequests(
   }): Response | undefined => {
     const json = (value: unknown) =>
       new Response(JSON.stringify(value), { headers: { "content-type": "application/json" } });
+    if (request.method === "GET" && request.path === "/api/code/forge-accounts") {
+      return json([
+        { forge: "github", host: "github.com", login: SAMPLE_LOGIN },
+        ...(hostId === ids.studioHostId
+          ? [{ forge: "gitlab", host: "gitlab.com", login: "alex-mobile" }]
+          : []),
+      ]);
+    }
     if (request.method === "GET" && request.path === "/api/github/authentication") {
       return json({
         state: "ready",
@@ -488,7 +554,16 @@ export function createMockPullRequests(
     switch (request.path) {
       case "/api/code/project-pull-requests":
       case "/api/code/project-pull-requests/refresh":
-        return json(view());
+        return json(
+          view(
+            hostId === ids.studioHostId &&
+              typeof body === "object" &&
+              body !== null &&
+              "forges" in body &&
+              Array.isArray(body.forges) &&
+              body.forges.includes("gitlab"),
+          ),
+        );
       case "/api/code/project-pull-requests/detail":
       case "/api/code/project-pull-requests/detail/refresh": {
         const row = named(body);
@@ -725,6 +800,19 @@ export function createMockPullRequests(
         if (row === undefined) return new Response("", { status: 404 });
         const headSha =
           typeof body === "object" && body !== null && "headSha" in body ? body.headSha : undefined;
+        if (
+          row.forge === "gitlab" &&
+          !(
+            typeof body === "object" &&
+            body !== null &&
+            "confirmed" in body &&
+            body.confirmed === true &&
+            "method" in body &&
+            body.method === "merge" &&
+            headSha === row.headSha
+          )
+        )
+          return json({ status: "refused", reason: "not-confirmed" });
         if (headSha !== undefined && headSha !== row.headSha) {
           return json({ status: "refused", reason: "stale" });
         }
@@ -735,18 +823,19 @@ export function createMockPullRequests(
         return json({
           status: "merged",
           number: row.number,
-          method: "squash",
+          method: row.forge === "gitlab" ? "merge" : "squash",
           mergedAt: clock.stamp(),
         });
       }
       case "/api/code/project-pull-requests/merge-stack": {
+        if (typeof body !== "object" || body === null) return new Response("", { status: 400 });
         const items =
-          typeof body === "object" && body !== null && "items" in body && Array.isArray(body.items)
+          "items" in body && Array.isArray(body.items)
             ? (body.items as ReadonlyArray<{ readonly number: number; readonly headSha: string }>)
             : [];
         const merged: number[] = [];
         for (const item of items) {
-          const row = rows.find((entry) => entry.number === item.number);
+          const row = named({ ...body, number: item.number });
           if (row === undefined) return json({ status: "refused", reason: "unreadable" });
           if (row.headSha !== item.headSha) return json({ status: "refused", reason: "stale" });
           row.state = "merged";
@@ -785,9 +874,11 @@ export function createMockPullRequests(
             command.babysit.checks === "all"
               ? "all"
               : "required";
-          row.babysit = { threadId, status: "checking", checks };
+          if ("babysit" in command) row.babysit = { threadId, status: "checking", checks };
+          else row.autoFixThread = threadId;
         } else {
           row.babysit = undefined;
+          row.autoFixThread = undefined;
         }
         return json({ status: "applied", view: switches(row, clock.stamp()) });
       }
@@ -802,6 +893,7 @@ function switches(row: MockRow, at: string) {
   return {
     version: 1,
     target: {
+      forge: row.forge,
       projectId: row.projectId,
       repositoryOwner: row.repositoryOwner,
       repositoryName: row.repositoryName,
@@ -809,10 +901,16 @@ function switches(row: MockRow, at: string) {
     },
     mergeWhenReady:
       (row.autoMerge ?? row.merging === "auto-merge")
-        ? { status: "on", method: "squash", enabledAt: at, waitingOn: [] }
+        ? {
+            status: "on",
+            method: row.forge === "gitlab" ? "merge" : "squash",
+            enabledAt: at,
+            waitingOn: [],
+          }
         : { status: "off" },
-    autoFix:
-      row.babysit === undefined
+    autoFix: row.autoFixThread
+      ? { status: "on", threadId: row.autoFixThread, enabledAt: at }
+      : row.babysit === undefined
         ? { status: "off" }
         : {
             status: "on",

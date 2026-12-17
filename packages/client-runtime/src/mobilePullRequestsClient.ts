@@ -7,6 +7,8 @@ import {
   CodeProjectPullRequestSwitchOutcome,
   CodeProjectPullRequestView,
   CodeProjectPullRequestWorkThreadOutcome,
+  ForgeAccounts,
+  type ForgeAccount,
   GithubAuthenticationSnapshot,
   GithubProfileList,
   type CodeProjectPullRequestActionCommand,
@@ -17,6 +19,7 @@ import {
   type CodeProjectPullRequestFreshness,
   type CodeProjectPullRequestRow,
 } from "@octant/contracts";
+import { sameMobilePullRequest } from "./mobilePullRequestTarget";
 import type { MobileRemoteTransport } from "./mobileInboxClient";
 
 /**
@@ -63,13 +66,17 @@ async function readHostFailureMessage(response: Response): Promise<string | unde
 
 /**
  * Reads the host's cached overview, or, with `refresh`, asks the host to read
- * GitHub again for every connected Project first. The host bounds and paces
- * that refresh itself; a GitHub failure comes back as stale freshness, not as
+ * each forge again for its connected Projects. The host bounds and paces
+ * that refresh itself; a forge failure comes back as stale freshness, not as
  * a failed list.
  */
 export async function listMobilePullRequests(
   transport: MobileRemoteTransport,
-  options: { readonly refresh?: boolean; readonly signal?: AbortSignal } = {},
+  options: {
+    readonly refresh?: boolean;
+    readonly forges?: ReadonlyArray<"gitlab">;
+    readonly signal?: AbortSignal;
+  } = {},
 ): Promise<MobilePullRequestList> {
   const hostId = transport.hostId;
   let response: Response;
@@ -80,7 +87,10 @@ export async function listMobilePullRequests(
         options.refresh === true
           ? "/api/code/project-pull-requests/refresh"
           : "/api/code/project-pull-requests",
-      body: JSON.stringify(options.refresh === true ? { kind: "refresh-all" } : { version: 1 }),
+      body: JSON.stringify({
+        ...(options.refresh === true ? { kind: "refresh-all" } : { version: 1 }),
+        forges: options.forges,
+      }),
       contentType: "application/json",
       ...(options.signal === undefined ? {} : { signal: options.signal }),
     });
@@ -188,27 +198,71 @@ export async function readMobileGithubLogins(
   return logins;
 }
 
+/** For Needs my review. An explicit refusal or sign-out must not resurrect a previous login. */
+export async function readMobileForgeAccounts(
+  transport: MobileRemoteTransport,
+  signal?: AbortSignal,
+): Promise<ReadonlyArray<ForgeAccount>> {
+  try {
+    const response = await transport.authenticatedFetch({
+      method: "GET",
+      path: "/api/code/forge-accounts",
+      ...(signal === undefined ? {} : { signal }),
+    });
+    if (response.ok) return decodeHostAnswer(ForgeAccounts)(await response.json());
+    if (response.status === 404 || response.status === 405) {
+      const logins = await readMobileGithubLogins(transport, signal);
+      return decodeHostAnswer(ForgeAccounts)(
+        Array.from(logins, ([host, login]) => ({ forge: "github", host, login })),
+      );
+    }
+  } catch {
+    // Without a verified login the phone cannot match a review request.
+  }
+  return [];
+}
+
 /** Which pull request a switch names, as the overview row gives it. */
 export interface MobilePullRequestSwitchTarget {
+  readonly forge?: "gitlab" | undefined;
   readonly projectId: string;
   readonly repositoryOwner: string;
   readonly repositoryName: string;
   readonly number: number;
 }
 
+function requestTarget({
+  projectId,
+  forge,
+  repositoryOwner,
+  repositoryName,
+  number,
+}: MobilePullRequestSwitchTarget) {
+  return { projectId, forge, repositoryOwner, repositoryName, number };
+}
+
 export type MobileBabysitChange =
   | { readonly status: "applied"; readonly autoFix: CodeProjectPullRequestAutoFixState }
   | { readonly status: "refused"; readonly message: string };
 
-const BABYSIT_REFUSALS: Readonly<Record<string, string>> = {
-  "not-authorized": "This phone may not change Babysit for this pull request.",
-  "not-open": "The pull request is no longer open.",
-  stale: "Babysit changed on the computer. Look again and try once more.",
-  "thread-not-linked": "That thread is no longer linked to this pull request.",
-  "already-active": "Another thread already babysits this pull request.",
-  failed: "Babysit could not be changed. Nothing changed.",
-};
-const BABYSIT_FAILED = "Babysit could not be changed. Nothing changed.";
+function repairRefusal(
+  reason: string,
+  target: MobilePullRequestSwitchTarget,
+  action: string,
+): MobileBabysitChange {
+  const noun = target.forge === "gitlab" ? "merge request" : "pull request";
+  const messages: Readonly<Record<string, string>> = {
+    "not-authorized": `This phone may not change ${action} for this ${noun}.`,
+    "not-open": `The ${noun} is no longer open.`,
+    stale: `${action} changed on the computer. Look again and try once more.`,
+    "thread-not-linked": `That thread is no longer linked to this ${noun}.`,
+    "already-active": `Another thread already watches this ${noun}.`,
+  };
+  return {
+    status: "refused",
+    message: messages[reason] ?? `${action} could not be changed. Check its state on the computer.`,
+  };
+}
 
 async function postSwitch(
   transport: MobileRemoteTransport,
@@ -227,7 +281,7 @@ async function postSwitch(
 }
 
 /**
- * Turns Babysit on for one thread linked to the pull request, or off. The
+ * Turns Babysit (with checks) or Auto-fix (without checks) on or off. The
  * thread then fixes failing checks, answers review findings and keeps the
  * branch current, as when it is turned on at the computer. A Babysit that
  * stopped is restarted only from the stop the phone just read, so a newer
@@ -237,22 +291,25 @@ export async function setMobilePullRequestBabysit(
   transport: MobileRemoteTransport,
   input: MobilePullRequestSwitchTarget &
     (
-      | { readonly on: true; readonly threadId: string; readonly checks: "required" | "all" }
+      | { readonly on: true; readonly threadId: string; readonly checks?: "required" | "all" }
       | { readonly on: false; readonly threadId?: string }
     ),
 ): Promise<MobileBabysitChange> {
-  const target = {
-    projectId: input.projectId,
-    repositoryOwner: input.repositoryOwner,
-    repositoryName: input.repositoryName,
-    number: input.number,
-  };
+  const target = requestTarget(input);
+  const action =
+    input.on && input.checks === undefined
+      ? "Auto-fix"
+      : !input.on && input.forge
+        ? "automatic repairs"
+        : "Babysit";
   try {
     let command: unknown;
     if (input.on) {
       const view = decodeHostAnswer(CodeProjectPullRequestSwitchesView)(
         await postSwitch(transport, "switches", target),
       );
+      if (!sameMobilePullRequest(view.target, target))
+        return repairRefusal("failed", target, action);
       const stopped =
         view.autoFix.status === "stopped" && String(view.autoFix.threadId) === input.threadId
           ? view.autoFix.stoppedAt
@@ -261,7 +318,7 @@ export async function setMobilePullRequestBabysit(
         kind: "enable",
         target,
         threadId: input.threadId,
-        babysit: { checks: input.checks },
+        ...(input.checks === undefined ? {} : { babysit: { checks: input.checks } }),
         ...(stopped === undefined ? {} : { expectedStoppedAt: stopped }),
       };
     } else {
@@ -274,19 +331,17 @@ export async function setMobilePullRequestBabysit(
     const outcome = decodeHostAnswer(CodeProjectPullRequestSwitchOutcome)(
       await postSwitch(transport, "auto-fix", command),
     );
-    if (outcome.status === "applied") return { status: "applied", autoFix: outcome.view.autoFix };
-    return {
-      status: "refused",
-      message: BABYSIT_REFUSALS[outcome.reason] ?? BABYSIT_FAILED,
-    };
+    if (outcome.status === "applied")
+      return sameMobilePullRequest(outcome.view.target, target)
+        ? { status: "applied", autoFix: outcome.view.autoFix }
+        : repairRefusal("failed", target, action);
+    return repairRefusal(outcome.reason, target, action);
   } catch (error) {
-    return {
-      status: "refused",
-      message:
-        error instanceof Error && error.message === "refused"
-          ? (BABYSIT_REFUSALS["not-authorized"] ?? BABYSIT_FAILED)
-          : BABYSIT_FAILED,
-    };
+    return repairRefusal(
+      error instanceof Error && error.message === "refused" ? "not-authorized" : "failed",
+      target,
+      action,
+    );
   }
 }
 
@@ -306,13 +361,9 @@ export async function readMobilePullRequestSwitches(
 > {
   try {
     const view = decodeHostAnswer(CodeProjectPullRequestSwitchesView)(
-      await postSwitch(transport, "switches", {
-        projectId: target.projectId,
-        repositoryOwner: target.repositoryOwner,
-        repositoryName: target.repositoryName,
-        number: target.number,
-      }),
+      await postSwitch(transport, "switches", requestTarget(target)),
     );
+    if (!sameMobilePullRequest(view.target, target)) return undefined;
     return { autoFix: view.autoFix, mergeWhenReadyOn: view.mergeWhenReady.status === "on" };
   } catch {
     return undefined;
@@ -326,13 +377,14 @@ export type MobilePullRequestDetailRead =
 
 /**
  * Reads one pull request's full detail snapshot from the computer, either its
- * cached snapshot or a fresh read from GitHub.
+ * cached snapshot or a fresh read from the forge.
  */
 export async function loadMobilePullRequestDetail(
   transport: MobileRemoteTransport,
   target: MobilePullRequestSwitchTarget,
   options: { readonly refresh?: boolean; readonly signal?: AbortSignal } = {},
 ): Promise<MobilePullRequestDetailRead> {
+  const noun = target.forge ? "merge request" : "pull request";
   let response: Response;
   try {
     response = await transport.authenticatedFetch({
@@ -342,12 +394,7 @@ export async function loadMobilePullRequestDetail(
           ? "/api/code/project-pull-requests/detail/refresh"
           : "/api/code/project-pull-requests/detail",
       contentType: "application/json",
-      body: JSON.stringify({
-        projectId: target.projectId,
-        repositoryOwner: target.repositoryOwner,
-        repositoryName: target.repositoryName,
-        number: target.number,
-      }),
+      body: JSON.stringify(requestTarget(target)),
       ...(options.signal === undefined ? {} : { signal: options.signal }),
     });
   } catch {
@@ -358,26 +405,29 @@ export async function loadMobilePullRequestDetail(
       status: "refused",
       message:
         (await readHostFailureMessage(response)) ??
-        "This computer does not share this pull request with this phone.",
+        `This computer does not share this ${noun} with this phone.`,
     };
   }
   if (!response.ok) {
     return {
       status: "unavailable",
       message:
-        (await readHostFailureMessage(response)) ??
-        "This pull request could not be read right now.",
+        (await readHostFailureMessage(response)) ?? `This ${noun} could not be read right now.`,
     };
   }
   try {
-    return {
-      status: "ready",
-      view: decodeHostAnswer(CodeProjectPullRequestDetailView)(await response.json()),
-    };
+    const view = decodeHostAnswer(CodeProjectPullRequestDetailView)(await response.json());
+    if (
+      !sameMobilePullRequest(view.query, target) ||
+      (view.detail.state === "observed" && view.detail.number !== target.number)
+    ) {
+      return { status: "unavailable", message: "This computer answered for a different request." };
+    }
+    return { status: "ready", view };
   } catch {
     return {
       status: "unavailable",
-      message: "This computer sent pull request details the phone cannot read.",
+      message: `This computer sent ${noun} details the phone cannot read.`,
     };
   }
 }
@@ -405,12 +455,7 @@ export async function readMobilePullRequestActionContext(
       method: "POST",
       path: "/api/code/project-pull-requests/action-context",
       contentType: "application/json",
-      body: JSON.stringify({
-        projectId: target.projectId,
-        repositoryOwner: target.repositoryOwner,
-        repositoryName: target.repositoryName,
-        number: target.number,
-      }),
+      body: JSON.stringify(requestTarget(target)),
       ...(signal === undefined ? {} : { signal }),
     });
   } catch {
@@ -509,6 +554,7 @@ export async function startMobilePullRequestWorkThread(
     readonly signal?: AbortSignal;
   } = {},
 ): Promise<MobilePullRequestWorkThreadResult> {
+  if (target.forge === "gitlab") return { status: "unavailable", reason: "unavailable" };
   let response: Response;
   try {
     response = await transport.authenticatedFetch({

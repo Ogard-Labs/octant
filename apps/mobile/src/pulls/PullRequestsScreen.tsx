@@ -1,10 +1,11 @@
+import type { ForgeAccount } from "@octant/contracts";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 import { Text, TextInput } from "../ui/Text";
 import { useFocusEffect } from "@react-navigation/native";
 import {
   listMobilePullRequests,
-  readMobileGithubLogins,
+  readMobileForgeAccounts,
   type MobileInboxRow,
 } from "@octant/client-runtime";
 import { MOBILE_COPY, MOBILE_SCREEN_TITLES } from "../copy";
@@ -27,7 +28,9 @@ import { PullRequestGroup } from "./PullRequestGroup";
 import {
   filterAndSortMobilePullRequests,
   groupMobilePullRequests,
+  hasFullForgeAccess,
   listPullRequestProjects,
+  mobilePullRequestTarget,
   reconcileHostPullRequestLists,
   type HostPullRequestSnapshot,
   type MobilePullRequest,
@@ -95,7 +98,7 @@ export function PullRequestsScreen(props: {
   const embedded = props.embeddedInSidebar === true;
   const { colors } = useTheme();
   const { transports, hosts, health } = useMobileSession();
-  const { rows: threadRows, keptPages } = useMobileThreads();
+  const { rows: threadRows, keptPages, lastStanding } = useMobileThreads();
   // The saved list is read after the app starts; the lists are reconciled again once it is.
   const [savedListRead, setSavedListRead] = useState(0);
   useEffect(() => {
@@ -115,7 +118,7 @@ export function PullRequestsScreen(props: {
     () => new Map(),
   );
   const [viewerLogins, setViewerLogins] = useState<
-    ReadonlyMap<string, ReadonlyMap<string, string>>
+    ReadonlyMap<string, ReadonlyArray<ForgeAccount>>
   >(() => new Map());
   const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -151,12 +154,19 @@ export function PullRequestsScreen(props: {
           ? transports
           : transports.filter((transport) => transport.hostId === onlyHostId);
       const [incoming, logins] = await Promise.all([
-        Promise.all(targets.map((transport) => listMobilePullRequests(transport, { refresh }))),
         Promise.all(
-          targets.map(
-            async (transport) =>
-              [transport.hostId, await readMobileGithubLogins(transport)] as const,
+          targets.map((transport) =>
+            listMobilePullRequests(transport, { refresh, forges: ["gitlab"] }),
           ),
+        ),
+        Promise.all(
+          targets.map(async (transport) => {
+            const eligible = hasFullForgeAccess(lastStanding(transport.hostId));
+            return [
+              transport.hostId,
+              eligible ? await readMobileForgeAccounts(transport) : [],
+            ] as const;
+          }),
         ),
       ]);
       if (read !== reads.current) return;
@@ -187,16 +197,17 @@ export function PullRequestsScreen(props: {
         }),
       );
       setViewerLogins((previous) => {
-        const next = new Map(previous);
+        const next = new Map(onlyHostId === undefined ? undefined : previous);
         for (const [hostId, hostLogins] of logins) {
-          if (hostLogins.size > 0) next.set(hostId, hostLogins);
+          if (hostLogins.length > 0) next.set(hostId, hostLogins);
+          else next.delete(hostId);
         }
         return next;
       });
       setLoading(false);
       setRefreshing(false);
     },
-    [hostIds, savedRows, transports],
+    [hostIds, lastStanding, savedRows, transports],
   );
 
   // Re-apply host health staleness whenever health changes without discarding rows.
@@ -271,7 +282,7 @@ export function PullRequestsScreen(props: {
   }, [props.externalQuery]);
 
   const hasReviewRequestsPayload = useMemo(() => {
-    if (viewerLogins.size === 0) return false;
+    if (viewerLogins.size === 0) return filter.reviewFilter === "needs-my-review";
     for (const snapshot of snapshots.values()) {
       if (snapshot.rows.some((row) => row.reviewRequestedFrom !== undefined)) return true;
     }
@@ -357,12 +368,7 @@ export function PullRequestsScreen(props: {
       const siblingRows = snapshots.get(pullRequest.hostId)?.rows;
       props.onOpen({
         hostId: pullRequest.hostId,
-        target: {
-          projectId: String(pullRequest.row.projectId),
-          repositoryOwner: pullRequest.row.repositoryOwner,
-          repositoryName: pullRequest.row.repositoryName,
-          number: pullRequest.row.number,
-        },
+        target: mobilePullRequestTarget(pullRequest.row),
         ...(pullRequest.forgeHost === undefined ? {} : { forgeHost: pullRequest.forgeHost }),
         row: pullRequest.row,
         hostStale: pullRequest.stale === true,

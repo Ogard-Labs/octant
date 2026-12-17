@@ -41,6 +41,7 @@ import {
   type CodePullRequestReactionContent,
 } from "@octant/contracts";
 import type { PullRequestGuideView } from "@octant/contracts/pull-request-guide";
+import { hasGitlabQuickActionLine } from "@octant/domain/gitlab-quick-actions";
 import { CHECK_PRESENTATION } from "@octant/theme/status-presentation";
 import { MOBILE_COPY } from "../copy";
 import { fonts, radii, space, typography, useTheme, withAlpha } from "../../design-system";
@@ -53,6 +54,7 @@ import { ScreenHeader } from "../navigation/ScreenHeader";
 import { StageHeaderBar, type StageBarControls } from "../navigation/StageHeaderBar";
 import { diffstatText, numberedDiffLines } from "../panes/threadPanesPresentation";
 import {
+  gitlabMergeAvailable,
   mergeConfirmationCopy,
   stackMergeConfirmationCopy,
 } from "../review/pullRequestMergePresentation";
@@ -83,12 +85,15 @@ import { PullRequestMarkdown } from "./PullRequestMarkdownView";
 import { PullRequestReactionsRow } from "./PullRequestReactionsRow";
 import {
   babysitStatusLabel,
+  hasFullForgeAccess,
   hostHealthIsStale,
   pullRequestActionContextCopy,
   pullRequestActionRefusalCopy,
   pullRequestBadges,
   pullRequestChecks,
   pullRequestKey,
+  mobilePullRequestTarget,
+  pullRequestNumber,
   pullRequestMergeWhenReadyOn,
   pullRequestMergeability,
   pullRequestReview,
@@ -98,6 +103,18 @@ import {
   pullRequestWorkThreadRefusalCopy,
 } from "./pullRequestPresentation";
 import { splitDescriptionWithTasks, toggleDescriptionTaskItem } from "./pullRequestTaskList";
+
+function externalReviewSite(url: string): string | undefined {
+  try {
+    const { protocol, host } = new URL(url);
+    if (protocol !== "https:" && protocol !== "http:") return undefined;
+    if (host === "github.com") return "GitHub";
+    if (host === "gitlab.com") return "GitLab";
+    return host;
+  } catch {
+    return undefined;
+  }
+}
 
 function withoutAutoMerge(row: CodeProjectPullRequestRow): CodeProjectPullRequestRow {
   const { merging: _merging, ...rest } = row;
@@ -252,11 +269,21 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
   const { colors } = useTheme();
   const { width, fontScale } = useWindowDimensions();
   const { health, transportForHost } = useMobileSession();
-  const { rows: threadRows, refresh: refreshThreads, keptPages, reviewDrafts } = useMobileThreads();
+  const {
+    rows: threadRows,
+    refresh: refreshThreads,
+    keptPages,
+    reviewDrafts,
+    lastStanding,
+  } = useMobileThreads();
   const { startCodeThreadFromPullRequest } = useNewThread();
   const { hostId, target: switchTarget } = props.pullRequest;
   const transport = transportForHost(hostId);
-  const prIdentity = `${hostId}:${switchTarget.projectId}:${switchTarget.repositoryOwner}/${switchTarget.repositoryName}#${switchTarget.number}`;
+  const prIdentity = `${hostId}:${pullRequestRef(switchTarget)}`;
+  const gitlab = switchTarget.forge === "gitlab";
+  const numberLabel = pullRequestNumber(switchTarget);
+  const noun = gitlab ? "merge request" : "pull request";
+  const mayAct = !gitlab || hasFullForgeAccess(lastStanding(hostId));
   const healthStale = transport === undefined || hostHealthIsStale(hostId, health);
   const [snapshotStale, setSnapshotStale] = useState(props.pullRequest.hostStale === true);
   const snapshotStaleRef = useRef(snapshotStale);
@@ -282,6 +309,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
   const hostStale = healthStale || snapshotStale;
   const observed = detailView?.detail.state === "observed" ? detailView.detail : undefined;
   const actionContextCurrent =
+    mayAct &&
     !hostStale &&
     !detailLoading &&
     !refreshing &&
@@ -403,7 +431,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
       setDetailError(undefined);
       try {
         let detailRead = await loadMobilePullRequestDetail(transport, switchTarget, { refresh });
-        // First open on a host with no cached detail: fetch once from GitHub.
+        // A first visit may have no cached detail.
         if (
           !refresh &&
           detailRead.status === "ready" &&
@@ -424,12 +452,13 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
           if (detailRead.view.detail.state === "observed") {
             loadedHeadShaRef.current = detailRead.view.detail.headSha;
             setPendingNewHeadSha(undefined);
-            void loadGuide(
-              detailRead.view.detail.baseRepository,
-              detailRead.view.detail.number,
-              detailRead.view.detail.headSha,
-              run,
-            );
+            if (!gitlab)
+              void loadGuide(
+                detailRead.view.detail.baseRepository,
+                detailRead.view.detail.number,
+                detailRead.view.detail.headSha,
+                run,
+              );
           }
         } else {
           setDetailError(detailRead.message);
@@ -442,7 +471,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
           }
         }
 
-        const listRead = await listMobilePullRequests(transport, { refresh });
+        const listRead = await listMobilePullRequests(transport, { refresh, forges: ["gitlab"] });
         if (loadGeneration.current !== run) return;
         let matched: CodeProjectPullRequestRow | undefined;
         if (listRead.status === "ready") {
@@ -483,14 +512,15 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
         const effectiveStale = healthStale || nextSnapshotStale;
         const [switches, contextRead] = await Promise.all([
           readMobilePullRequestSwitches(transport, switchTarget),
-          effectiveStale
+          effectiveStale || !mayAct
             ? Promise.resolve(undefined)
             : readMobilePullRequestActionContext(transport, switchTarget),
         ]);
         if (loadGeneration.current !== run) return;
+        setAutoFix(switches?.autoFix);
         if (switches !== undefined) {
-          setAutoFix(switches.autoFix);
           setMergeWhenReadyRead(switches.mergeWhenReadyOn);
+          if (gitlab && refresh && !effectiveStale && detailFresh) setMergeWhenReadyOn(undefined);
         }
         setActionContext(contextRead);
       } finally {
@@ -501,6 +531,8 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
       }
     },
     [
+      gitlab,
+      mayAct,
       healthStale,
       hostId,
       keptPages,
@@ -523,7 +555,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
   }, [loadAll]);
 
   /**
-   * Quietly checks whether the pull request's head commit has moved on GitHub
+   * Quietly checks whether the pull request's head commit has moved on the forge
    * without replacing the on-screen diff or clearing unsent drafts.
    */
   const checkForNewCommits = useCallback(async () => {
@@ -607,10 +639,11 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
   const title =
     observed !== undefined && observed.title.length > 0
       ? observed.title
-      : (row?.title ?? `Pull request #${switchTarget.number}`);
+      : (row?.title ?? `${gitlab ? "Merge request" : "Pull request"} ${numberLabel}`);
   const headBranch = observed?.headBranch ?? row?.headBranch ?? "";
   const baseBranch = observed?.baseBranch ?? row?.baseBranch ?? "";
   const author = observed?.author ?? row?.author ?? "";
+  const externalSite = observed && externalReviewSite(observed.url);
 
   const additions =
     observed !== undefined && observed.files.length > 0
@@ -622,8 +655,9 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
       : row?.deletions;
 
   const mergeTarget =
-    open && !hostStale
+    open && !hostStale && mayAct
       ? {
+          forge: switchTarget.forge,
           projectId: switchTarget.projectId,
           baseRepository: `${switchTarget.repositoryOwner}/${switchTarget.repositoryName}`,
           number: switchTarget.number,
@@ -632,9 +666,21 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
 
   const mergeWhenReadyOn = pullRequestMergeWhenReadyOn({
     turnedHere: mergeWhenReadyConfirmed,
-    switchRead: mergeWhenReadyRead,
+    switchRead:
+      mergeWhenReadyRead ||
+      (gitlab && (observed?.mergeOptions?.autoMerge === true || row?.merging === "queued")),
     row: row ?? {},
   });
+
+  const mergeMethods = gitlab
+    ? MERGE_METHODS.filter((option) => observed?.mergeOptions?.methods.includes(option.id))
+    : MERGE_METHODS;
+  const canMerge = !gitlab || (!mergeWhenReadyOn && gitlabMergeAvailable(observed, "merge"));
+  const canEnable = !gitlab || (!mergeWhenReadyOn && gitlabMergeAvailable(observed, "when-ready"));
+  const canCancel =
+    mergeWhenReadyOn && (!gitlab || observed?.mergeOptions?.viewerMayCancelAutoMerge === true);
+  const canMergeStack =
+    mergeTarget !== undefined && canMerge && (!gitlab || !observed?.mergeOptions?.rebaseNeeded);
 
   const shownRow: CodeProjectPullRequestRow | undefined =
     row === undefined
@@ -650,6 +696,11 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
   const merge = usePullRequestMerge({
     transport,
     target: mergeTarget,
+    reviewed: detailView,
+    onQueued: () => {
+      setMergeWhenReadyOn(true);
+      setRow((current) => current && { ...current, merging: "queued" });
+    },
     onMerged: () => {
       setRow((current) => (current === undefined ? undefined : mergedRow(current)));
       setDetailView((current) =>
@@ -658,14 +709,22 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
           : current,
       );
     },
-    onMergeWhenReady: setMergeWhenReadyOn,
+    onMergeWhenReady: (on) => {
+      setMergeWhenReadyOn(on);
+      if (gitlab && (!on || observed?.mergeOptions?.train))
+        setRow(
+          (current) =>
+            current && (on ? { ...current, merging: "queued" } : withoutAutoMerge(current)),
+        );
+    },
   });
 
   const stackLayers = useMemo(
     () =>
       pullRequestStackForRow(
         {
-          projectId: switchTarget.projectId as CodeProjectPullRequestRow["projectId"],
+          forge: switchTarget.forge,
+          projectId: decodeProjectId(switchTarget.projectId),
           repositoryOwner: switchTarget.repositoryOwner,
           repositoryName: switchTarget.repositoryName,
           number: switchTarget.number,
@@ -826,12 +885,13 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
     ),
   }));
 
+  const fixingOnly = gitlab && autoFix?.status === "on" && !autoFix.babysit;
   const babysitOffers: ReadonlyArray<{
     readonly kind: "on" | "off";
     readonly threadId: string;
     readonly title: string;
   }> =
-    !open || hostStale || autoFix === undefined
+    !open || hostStale || !mayAct || autoFix === undefined
       ? []
       : autoFix.status === "on"
         ? [{ kind: "off", threadId: String(autoFix.threadId), title: "" }]
@@ -843,15 +903,15 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
 
   const changeBabysit = (
     offer: { readonly kind: "on" | "off"; readonly threadId: string },
-    checks: "required" | "all",
+    checks?: "required" | "all",
   ) => {
-    if (transport === undefined) return;
+    if (transport === undefined || hostStale || !mayAct) return;
     setBabysitBusy(true);
     setBabysitNotice(undefined);
     void setMobilePullRequestBabysit(
       transport,
       offer.kind === "on"
-        ? { ...switchTarget, on: true, threadId: offer.threadId, checks }
+        ? { ...switchTarget, on: true, threadId: offer.threadId, ...(checks ? { checks } : {}) }
         : { ...switchTarget, on: false, threadId: offer.threadId },
     ).then((change) => {
       setBabysitBusy(false);
@@ -861,34 +921,72 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
     });
   };
 
+  const askAutoFix = (offer: { readonly kind: "on" | "off"; readonly threadId: string }) => {
+    const label = offer.kind === "on" ? "Turn on Auto-fix" : "Turn off Auto-fix";
+    Alert.alert(
+      `${label}?`,
+      offer.kind === "on"
+        ? "The thread wakes when checks fail and can push fixes to this merge request."
+        : "The thread stops fixing failed checks. Previous changes stay in place.",
+      [
+        { text: "Cancel", style: "cancel" },
+        { text: label, onPress: () => changeBabysit(offer) },
+      ],
+    );
+  };
+
   const askBabysit = (offer: { readonly kind: "on" | "off"; readonly threadId: string }) =>
     offer.kind === "off"
-      ? Alert.alert(MOBILE_COPY.pullRequestBabysitOffTitle, MOBILE_COPY.pullRequestBabysitOffBody, [
-          { text: MOBILE_COPY.pullRequestBabysitCancel, style: "cancel" },
-          {
-            text: MOBILE_COPY.pullRequestBabysitTurnOff,
-            style: "destructive",
-            onPress: () => changeBabysit(offer, "required"),
-          },
-        ])
-      : Alert.alert(MOBILE_COPY.pullRequestBabysitOnTitle, MOBILE_COPY.pullRequestBabysitOnBody, [
-          {
-            text: MOBILE_COPY.pullRequestBabysitRequiredChecks,
-            onPress: () => changeBabysit(offer, "required"),
-          },
-          {
-            text: MOBILE_COPY.pullRequestBabysitAllChecks,
-            onPress: () => changeBabysit(offer, "all"),
-          },
-          { text: MOBILE_COPY.pullRequestBabysitCancel, style: "cancel" },
-        ]);
+      ? Alert.alert(
+          MOBILE_COPY.pullRequestBabysitOffTitle,
+          gitlab
+            ? "The thread stops watching this merge request. Previous changes stay in place."
+            : MOBILE_COPY.pullRequestBabysitOffBody,
+          [
+            { text: MOBILE_COPY.pullRequestBabysitCancel, style: "cancel" },
+            {
+              text: MOBILE_COPY.pullRequestBabysitTurnOff,
+              style: "destructive",
+              onPress: () => changeBabysit(offer, "required"),
+            },
+          ],
+        )
+      : Alert.alert(
+          MOBILE_COPY.pullRequestBabysitOnTitle,
+          gitlab
+            ? "The thread can push fixes and answer reviews on this merge request. Wait for which checks?"
+            : MOBILE_COPY.pullRequestBabysitOnBody,
+          [
+            {
+              text: MOBILE_COPY.pullRequestBabysitRequiredChecks,
+              onPress: () => changeBabysit(offer, "required"),
+            },
+            {
+              text: MOBILE_COPY.pullRequestBabysitAllChecks,
+              onPress: () => changeBabysit(offer, "all"),
+            },
+            { text: MOBILE_COPY.pullRequestBabysitCancel, style: "cancel" },
+          ],
+        );
 
   const runAction = async (
     command: CodeProjectPullRequestActionCommand,
     doneCopy: string,
     after?: () => void,
   ): Promise<void> => {
-    if (transport === undefined || hostStale) return;
+    if (transport === undefined || hostStale || !mayAct) return;
+    if (
+      gitlab &&
+      (("body" in command && command.body && hasGitlabQuickActionLine(command.body)) ||
+        ("comments" in command &&
+          command.comments?.some((comment) => hasGitlabQuickActionLine(comment.body))))
+    ) {
+      setActionNotice({
+        tone: "refused",
+        text: "That was not sent. A line starting with / would run a GitLab quick action. Reword that line.",
+      });
+      return;
+    }
     setActionBusy(true);
     setActionNotice(undefined);
     try {
@@ -899,7 +997,10 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
         if (command.kind === "reply" || command.kind === "comment") void reviewDrafts.flush();
         await loadAll(true);
       } else {
-        setActionNotice({ tone: "refused", text: pullRequestActionRefusalCopy(outcome) });
+        setActionNotice({
+          tone: "refused",
+          text: pullRequestActionRefusalCopy(outcome, switchTarget.forge),
+        });
       }
     } finally {
       setActionBusy(false);
@@ -907,7 +1008,8 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
   };
 
   const targetPayload = {
-    projectId: switchTarget.projectId as CodeProjectPullRequestActionCommand["projectId"],
+    forge: switchTarget.forge,
+    projectId: decodeProjectId(switchTarget.projectId),
     repositoryOwner: switchTarget.repositoryOwner,
     repositoryName: switchTarget.repositoryName,
     number: switchTarget.number,
@@ -1314,12 +1416,12 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
           <StageHeaderBar
             controls={props.stageBar}
             subtitle={`${switchTarget.repositoryOwner}/${switchTarget.repositoryName}`}
-            title={`#${switchTarget.number}`}
+            title={numberLabel}
           />
         ) : (
           <ScreenHeader
             subtitle={`${switchTarget.repositoryOwner}/${switchTarget.repositoryName}`}
-            title={`#${switchTarget.number}`}
+            title={numberLabel}
           />
         )}
         {pendingNewHeadSha !== undefined && !editing ? (
@@ -1517,7 +1619,14 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
   const stateFill = pullRequestStateInk(stateChip.state, colors);
   const stateMark = pullRequestStateMark(effectiveState);
   const checks = row !== undefined ? pullRequestChecks(row) : undefined;
-  const review = row !== undefined ? pullRequestReview(row) : undefined;
+  const review =
+    row !== undefined
+      ? pullRequestReview(
+          observed?.reviewDecision === undefined
+            ? row
+            : { ...row, review: observed.reviewDecision },
+        )
+      : undefined;
   const mergeability = row !== undefined ? pullRequestMergeability(row) : undefined;
   const badges = shownRow !== undefined ? pullRequestBadges(shownRow) : [];
   const readContext = actionContext?.status === "read" ? actionContext : undefined;
@@ -1539,6 +1648,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
       )
     : [];
   const showLabelsSection =
+    !gitlab &&
     readContext !== undefined &&
     (readContext.labels.length > 0 || readContext.repositoryLabels.length > 0);
   const editRemoteChanged =
@@ -1551,7 +1661,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
         observed.bodySha256 !== editSnapshot.expectedBodySha256));
 
   const reviewActions: ReadonlyArray<ReviewKind> =
-    draftLineComments.length > 0
+    !gitlab && draftLineComments.length > 0
       ? ["review-comment", "approve", "request-changes"]
       : ["approve", "request-changes"];
   const staleNote = draft.note !== undefined && draft.note.headSha !== reviewedHead;
@@ -1583,7 +1693,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
       kind === "review-comment"
         ? { ...target, kind, comments }
         : { ...target, kind, ...(comments.length === 0 ? {} : { comments }) },
-      REVIEW_ACTIONS[kind].done,
+      gitlab && kind === "approve" ? "Approved the merge request." : REVIEW_ACTIONS[kind].done,
       () => {
         const current = readDraft();
         if (current?.headSha !== headSha) return;
@@ -1765,12 +1875,12 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
           ]}
           controls={props.stageBar}
           subtitle={`${switchTarget.repositoryOwner}/${switchTarget.repositoryName}`}
-          title={`#${switchTarget.number}`}
+          title={numberLabel}
         />
       ) : (
         <ScreenHeader
           subtitle={`${switchTarget.repositoryOwner}/${switchTarget.repositoryName}`}
-          title={`#${switchTarget.number}`}
+          title={numberLabel}
         />
       )}
       <ScrollView
@@ -1822,8 +1932,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
             ) : null}
           </View>
           <Text style={styles.title}>
-            {formatScreenshotSafeLabel(title)}{" "}
-            <Text style={styles.titleNumber}>{`#${switchTarget.number}`}</Text>
+            {formatScreenshotSafeLabel(title)} <Text style={styles.titleNumber}>{numberLabel}</Text>
           </Text>
           {headBranch.length > 0 || baseBranch.length > 0 ? (
             <View style={styles.branches}>
@@ -1835,42 +1944,24 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
           {author.length > 0 ? (
             <Text style={styles.meta}>{formatScreenshotSafeLabel(author)}</Text>
           ) : null}
-          {observed?.url !== undefined ? (
+          {observed && externalSite ? (
             <View style={styles.actionBar} testID="mobile-pr-external-links">
               <Pressable
                 accessibilityRole="link"
                 onPress={() => {
-                  const targetUrl = observed.url;
-                  let host = "GitHub";
-                  try {
-                    const parsed = new URL(targetUrl);
-                    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return;
-                    host = parsed.host === "github.com" ? "GitHub" : parsed.host;
-                  } catch {
-                    return;
-                  }
                   Alert.alert(
-                    `Open on ${host}?`,
-                    `Open pull request #${String(switchTarget.number)} on ${host} in your browser?`,
+                    `Open on ${externalSite}?`,
+                    `Open ${noun} ${numberLabel} on ${externalSite} in your browser?`,
                     [
                       { text: "Cancel", style: "cancel" },
-                      { text: "Open", onPress: () => void Linking.openURL(targetUrl) },
+                      { text: "Open", onPress: () => void Linking.openURL(observed.url) },
                     ],
                   );
                 }}
                 style={styles.button}
                 testID="mobile-pr-open-external"
               >
-                <Text style={styles.buttonText}>
-                  {(() => {
-                    try {
-                      const host = new URL(observed.url).host;
-                      return host === "github.com" ? "Open on GitHub" : `Open on ${host}`;
-                    } catch {
-                      return "Open on GitHub";
-                    }
-                  })()}
-                </Text>
+                <Text style={styles.buttonText}>{`Open on ${externalSite}`}</Text>
               </Pressable>
               <Pressable
                 accessibilityRole="button"
@@ -1937,7 +2028,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
           <SegmentedControl
             onSelect={setTab}
             optionTestID={(id) => `mobile-pr-tab-${id}`}
-            options={DETAIL_TABS}
+            options={gitlab ? DETAIL_TABS.filter((option) => option.id !== "guide") : DETAIL_TABS}
             selected={tab}
             testID="mobile-pr-tabs"
           />
@@ -1965,7 +2056,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
                             accessibilityLabel={`${task.checked ? "Checked" : "Unchecked"}: ${task.text}`}
                             accessibilityRole="checkbox"
                             accessibilityState={{ checked: task.checked }}
-                            disabled={hostStale || actionBusy}
+                            disabled={gitlab || hostStale || actionBusy}
                             key={`task-${task.taskIndex}`}
                             onPress={() => toggleTaskCheckbox(task.taskIndex)}
                             style={styles.taskRow}
@@ -1979,13 +2070,15 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
                       </View>
                     ),
                   )}
-                  <PullRequestReactionsRow
-                    disabled={hostStale || actionBusy}
-                    onToggle={toggleReaction}
-                    reactions={observed.reactions}
-                    subjectId={observed.pullRequestNodeId}
-                    testID="mobile-pr-body-reactions"
-                  />
+                  {!gitlab ? (
+                    <PullRequestReactionsRow
+                      disabled={hostStale || actionBusy}
+                      onToggle={toggleReaction}
+                      reactions={observed.reactions}
+                      subjectId={observed.pullRequestNodeId}
+                      testID="mobile-pr-body-reactions"
+                    />
+                  ) : null}
                 </View>
               ) : (
                 <>
@@ -1996,18 +2089,20 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
                   />
                   {observed !== undefined ? (
                     <View style={styles.prose}>
-                      <PullRequestReactionsRow
-                        disabled={hostStale || actionBusy}
-                        onToggle={toggleReaction}
-                        reactions={observed.reactions}
-                        subjectId={observed.pullRequestNodeId}
-                        testID="mobile-pr-body-reactions"
-                      />
+                      {!gitlab ? (
+                        <PullRequestReactionsRow
+                          disabled={hostStale || actionBusy}
+                          onToggle={toggleReaction}
+                          reactions={observed.reactions}
+                          subjectId={observed.pullRequestNodeId}
+                          testID="mobile-pr-body-reactions"
+                        />
+                      ) : null}
                     </View>
                   ) : null}
                 </>
               )}
-              {!hostStale && observed !== undefined ? (
+              {!gitlab && !hostStale && observed !== undefined ? (
                 editOpen ? (
                   <View style={styles.formBox} testID="mobile-pr-edit-sheet">
                     {editRemoteChanged ? (
@@ -2229,20 +2324,16 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
                       accessory={isCurrent ? "check" : props.onOpenPullRequest ? "chevron" : "none"}
                       icon="layers-outline"
                       key={layer.number}
-                      label={`#${layer.number} ${formatScreenshotSafeLabel(layer.title)}`}
-                      last={index === stackLayers.length - 1 && (hostStale || !open)}
+                      label={`${pullRequestNumber(layer)} ${formatScreenshotSafeLabel(layer.title)}`}
+                      last={index === stackLayers.length - 1 && !canMergeStack}
                       onPress={
                         isCurrent || props.onOpenPullRequest === undefined
                           ? undefined
                           : () =>
                               props.onOpenPullRequest?.({
                                 hostId,
-                                target: {
-                                  projectId: String(layer.projectId),
-                                  repositoryOwner: layer.repositoryOwner,
-                                  repositoryName: layer.repositoryName,
-                                  number: layer.number,
-                                },
+                                target: mobilePullRequestTarget(layer),
+                                forgeHost: props.pullRequest.forgeHost,
                                 row: layer,
                                 hostStale,
                                 siblingRows,
@@ -2252,11 +2343,11 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
                     />
                   );
                 })}
-                {open && !hostStale ? (
+                {canMergeStack ? (
                   !isStackBottom && stackBottom !== undefined ? (
                     <ListNote
                       last
-                      text={`Merge the stack from its bottom, #${stackBottom.number}.`}
+                      text={`Merge the stack from its bottom, ${pullRequestNumber(stackBottom)}.`}
                       tone={colors.textSecondary}
                     />
                   ) : stackTooLong ? (
@@ -2267,7 +2358,13 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
                     />
                   ) : merge.step?.kind === "confirm-stack" ? (
                     <>
-                      <ListNote text={stackMergeConfirmationCopy(merge.step.stack, merge.method)} />
+                      <ListNote
+                        text={stackMergeConfirmationCopy(
+                          merge.step.stack,
+                          merge.method,
+                          switchTarget.forge,
+                        )}
+                      />
                       <ListRow
                         accessory="none"
                         label={MOBILE_COPY.pullRequestMergeStackConfirm}
@@ -2286,15 +2383,19 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
                     </>
                   ) : (
                     <>
-                      <ListRow
-                        accessory="none"
-                        label={rebaseBusy ? "Rebasing stack…" : "Rebase stack"}
-                        labelTone={colors.accent}
-                        onPress={
-                          rebaseBusy || merge.step !== undefined ? undefined : confirmAndRebaseStack
-                        }
-                        testID="mobile-pr-rebase-stack-open"
-                      />
+                      {!gitlab ? (
+                        <ListRow
+                          accessory="none"
+                          label={rebaseBusy ? "Rebasing stack…" : "Rebase stack"}
+                          labelTone={colors.accent}
+                          onPress={
+                            rebaseBusy || merge.step !== undefined
+                              ? undefined
+                              : confirmAndRebaseStack
+                          }
+                          testID="mobile-pr-rebase-stack-open"
+                        />
+                      ) : null}
                       <ListRow
                         accessory="none"
                         label={MOBILE_COPY.pullRequestMergeStackAction}
@@ -2303,15 +2404,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
                         onPress={
                           merge.step !== undefined || rebaseBusy
                             ? undefined
-                            : () =>
-                                void merge.beginStack(
-                                  stackLayers.map((layer) => ({
-                                    projectId: String(layer.projectId),
-                                    repositoryOwner: layer.repositoryOwner,
-                                    repositoryName: layer.repositoryName,
-                                    number: layer.number,
-                                  })),
-                                )
+                            : () => void merge.beginStack(stackLayers.map(mobilePullRequestTarget))
                         }
                         testID="mobile-pr-merge-stack-open"
                       />
@@ -2329,7 +2422,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
               </ListSection>
             ) : null}
 
-            {!hostStale || requestedReviewers.length > 0 ? (
+            {!gitlab && (!hostStale || requestedReviewers.length > 0) ? (
               <ListSection
                 testID="mobile-pr-reviewers"
                 title={MOBILE_COPY.pullRequestSectionReviewers}
@@ -2463,127 +2556,157 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
               </ListSection>
             ) : null}
 
-            <ListSection
-              footer={
-                hostStale
-                  ? undefined
-                  : open
-                    ? MOBILE_COPY.pullRequestWorkOnPrHelp
-                    : MOBILE_COPY.pullRequestStartCodeThreadHelp
-              }
-              testID="mobile-pr-threads"
-              title={MOBILE_COPY.pullRequestSectionThreads}
-            >
-              {threads.map((thread, index) => {
-                const found = thread.row;
-                return (
+            {!gitlab || threads.length > 0 ? (
+              <ListSection
+                footer={
+                  gitlab || hostStale
+                    ? undefined
+                    : open
+                      ? MOBILE_COPY.pullRequestWorkOnPrHelp
+                      : MOBILE_COPY.pullRequestStartCodeThreadHelp
+                }
+                testID="mobile-pr-threads"
+                title={MOBILE_COPY.pullRequestSectionThreads}
+              >
+                {threads.map((thread, index) => {
+                  const found = thread.row;
+                  return (
+                    <ListRow
+                      detail={
+                        found === undefined ? MOBILE_COPY.pullRequestThreadElsewhere : undefined
+                      }
+                      icon="code-slash-outline"
+                      key={String(thread.linked.threadId)}
+                      label={formatScreenshotSafeLabel(thread.linked.title)}
+                      last={(gitlab || hostStale) && index === threads.length - 1}
+                      onPress={found === undefined ? undefined : () => props.onOpenThread(found)}
+                      testID={`mobile-pr-thread-${String(thread.linked.threadId)}`}
+                    />
+                  );
+                })}
+                {!gitlab && !hostStale && open ? (
                   <ListRow
-                    detail={
-                      found === undefined ? MOBILE_COPY.pullRequestThreadElsewhere : undefined
-                    }
-                    icon="code-slash-outline"
-                    key={String(thread.linked.threadId)}
-                    label={formatScreenshotSafeLabel(thread.linked.title)}
-                    last={hostStale && index === threads.length - 1}
-                    onPress={found === undefined ? undefined : () => props.onOpenThread(found)}
-                    testID={`mobile-pr-thread-${String(thread.linked.threadId)}`}
+                    accessory="none"
+                    icon="git-branch-outline"
+                    label={MOBILE_COPY.pullRequestWorkOnPr}
+                    labelTone={colors.accent}
+                    onPress={workThreadBusy ? undefined : () => void startWorkOnPullRequest()}
+                    testID="mobile-pr-work-on-pr"
                   />
-                );
-              })}
-              {!hostStale && open ? (
-                <ListRow
-                  accessory="none"
-                  icon="git-branch-outline"
-                  label={MOBILE_COPY.pullRequestWorkOnPr}
-                  labelTone={colors.accent}
-                  onPress={workThreadBusy ? undefined : () => void startWorkOnPullRequest()}
-                  testID="mobile-pr-work-on-pr"
-                />
-              ) : null}
-              {workThreadNotice !== undefined ? (
-                <ListNote
-                  last={hostStale}
-                  testID="mobile-pr-work-on-pr-notice"
-                  text={workThreadNotice}
-                  tone={colors.danger}
-                />
-              ) : null}
-              {!hostStale ? (
-                <ListRow
-                  accessory="none"
-                  icon="add-circle-outline"
-                  label={MOBILE_COPY.pullRequestStartCodeThread}
-                  labelTone={colors.accent}
-                  last
-                  onPress={() =>
-                    startCodeThreadFromPullRequest({
-                      hostId,
-                      projectId: switchTarget.projectId,
-                      repositoryOwner: switchTarget.repositoryOwner,
-                      repositoryName: switchTarget.repositoryName,
-                      ...(props.pullRequest.forgeHost === undefined
-                        ? {}
-                        : { host: props.pullRequest.forgeHost }),
-                      number: switchTarget.number,
-                      title,
-                      headBranch,
-                      baseBranch,
-                      url: observed?.url,
-                    })
-                  }
-                  testID="mobile-pr-start-code-thread"
-                />
-              ) : null}
-            </ListSection>
+                ) : null}
+                {workThreadNotice !== undefined ? (
+                  <ListNote
+                    last={hostStale}
+                    testID="mobile-pr-work-on-pr-notice"
+                    text={workThreadNotice}
+                    tone={colors.danger}
+                  />
+                ) : null}
+                {!gitlab && !hostStale ? (
+                  <ListRow
+                    accessory="none"
+                    icon="add-circle-outline"
+                    label={MOBILE_COPY.pullRequestStartCodeThread}
+                    labelTone={colors.accent}
+                    last
+                    onPress={() =>
+                      startCodeThreadFromPullRequest({
+                        hostId,
+                        projectId: switchTarget.projectId,
+                        repositoryOwner: switchTarget.repositoryOwner,
+                        repositoryName: switchTarget.repositoryName,
+                        ...(props.pullRequest.forgeHost === undefined
+                          ? {}
+                          : { host: props.pullRequest.forgeHost }),
+                        number: switchTarget.number,
+                        title,
+                        headBranch,
+                        baseBranch,
+                        url: observed?.url,
+                      })
+                    }
+                    testID="mobile-pr-start-code-thread"
+                  />
+                ) : null}
+              </ListSection>
+            ) : null}
 
-            {row !== undefined ? (
+            {row !== undefined && (!gitlab || row.babysit || babysitOffers.length > 0) ? (
               <ListSection
                 footer={MOBILE_COPY.pullRequestBabysitHelp}
                 testID="mobile-pr-babysit-section"
-                title={MOBILE_COPY.pullRequestSectionBabysit}
+                title={gitlab ? "Auto-fix and Babysit" : MOBILE_COPY.pullRequestSectionBabysit}
               >
                 <ListRow
                   icon="construct-outline"
-                  label={babysitStatusLabel(row)}
+                  label={fixingOnly ? "Auto-fix is on" : babysitStatusLabel(row)}
                   last={babysitOffers.length === 0 && babysitNotice === undefined}
                   testID="mobile-pr-babysit"
                 />
-                {babysitOffers.map((offer, index) => (
-                  <ListRow
-                    accessory="none"
-                    key={`${offer.kind}:${offer.threadId}`}
-                    label={
-                      offer.kind === "off"
-                        ? MOBILE_COPY.pullRequestBabysitTurnOff
-                        : MOBILE_COPY.pullRequestBabysitTurnOn(
-                            formatScreenshotSafeLabel(offer.title),
-                          )
-                    }
-                    labelTone={offer.kind === "off" ? colors.danger : colors.accent}
-                    last={index === babysitOffers.length - 1 && babysitNotice === undefined}
-                    onPress={babysitBusy ? undefined : () => askBabysit(offer)}
-                    testID={`mobile-pr-babysit-${offer.kind}-${offer.threadId}`}
-                  />
-                ))}
+                {gitlab && (!autoFix || autoFix.status !== "on" || fixingOnly)
+                  ? babysitOffers.map((offer) => (
+                      <ListRow
+                        key={`auto-fix:${offer.threadId}`}
+                        accessory="none"
+                        label={
+                          offer.kind === "off"
+                            ? "Turn off Auto-fix"
+                            : `Auto-fix with ${formatScreenshotSafeLabel(offer.title)}`
+                        }
+                        labelTone={offer.kind === "off" ? colors.danger : colors.accent}
+                        last={offer.kind === "off" && !babysitNotice}
+                        onPress={babysitBusy ? undefined : () => askAutoFix(offer)}
+                        testID={`mobile-mr-auto-fix-${offer.kind}-${offer.threadId}`}
+                      />
+                    ))
+                  : null}
+                {fixingOnly
+                  ? null
+                  : babysitOffers.map((offer, index) => (
+                      <ListRow
+                        accessory="none"
+                        key={`${offer.kind}:${offer.threadId}`}
+                        label={
+                          offer.kind === "off"
+                            ? MOBILE_COPY.pullRequestBabysitTurnOff
+                            : MOBILE_COPY.pullRequestBabysitTurnOn(
+                                formatScreenshotSafeLabel(offer.title),
+                              )
+                        }
+                        labelTone={offer.kind === "off" ? colors.danger : colors.accent}
+                        last={index === babysitOffers.length - 1 && babysitNotice === undefined}
+                        onPress={babysitBusy ? undefined : () => askBabysit(offer)}
+                        testID={`mobile-pr-babysit-${offer.kind}-${offer.threadId}`}
+                      />
+                    ))}
                 {babysitNotice === undefined ? null : <ListNote last text={babysitNotice} />}
               </ListSection>
             ) : null}
 
-            {mergeTarget === undefined || transport === undefined ? null : (
+            {gitlab && !mergeTarget && merge.notice ? (
+              <ListSection>
+                <ListNote testID="mobile-pr-merge-notice" last text={merge.notice} />
+              </ListSection>
+            ) : null}
+            {mergeTarget === undefined ||
+            transport === undefined ||
+            (!canMerge && !canEnable && !canCancel && !merge.notice) ? null : (
               <ListSection
                 footer={MOBILE_COPY.pullRequestMergeHelp}
                 testID="mobile-pr-merge"
                 title={MOBILE_COPY.pullRequestSectionMerge}
               >
-                <View style={styles.methodWrap}>
-                  <ChoicePill
-                    onSelect={merge.setMethod}
-                    options={MERGE_METHODS}
-                    selected={merge.method}
-                    testID="mobile-pr-merge-method"
-                    title={MOBILE_COPY.pullRequestMergeMethodLabel}
-                  />
-                </View>
+                {(canMerge || canEnable) && (!gitlab || merge.step === undefined) ? (
+                  <View style={styles.methodWrap}>
+                    <ChoicePill
+                      onSelect={merge.setMethod}
+                      options={mergeMethods}
+                      selected={merge.method}
+                      testID="mobile-pr-merge-method"
+                      title={MOBILE_COPY.pullRequestMergeMethodLabel}
+                    />
+                  </View>
+                ) : null}
                 {merge.step?.kind === "confirm" ? (
                   <>
                     <ListNote
@@ -2592,6 +2715,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
                         switchTarget.number,
                         merge.step.state.headSha,
                         merge.method,
+                        merge.step.state.mergeOptions,
                       )}
                     />
                     <ListRow
@@ -2616,22 +2740,27 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
                   </>
                 ) : merge.step === undefined ? (
                   <>
-                    <ListRow
-                      accessory="none"
-                      label={MOBILE_COPY.pullRequestMergeAction}
-                      labelTone={colors.accent}
-                      onPress={() => void merge.begin("merge")}
-                      testID="mobile-pr-merge-open"
-                    />
-                    <ListRow
-                      accessory="none"
-                      label={MOBILE_COPY.pullRequestMergeWhenReadyAction}
-                      labelTone={colors.accent}
-                      last={!mergeWhenReadyOn && merge.notice === undefined}
-                      onPress={() => void merge.begin("when-ready")}
-                      testID="mobile-pr-merge-when-ready-open"
-                    />
-                    {mergeWhenReadyOn ? (
+                    {canMerge ? (
+                      <ListRow
+                        accessory="none"
+                        last={!canEnable && !canCancel && !merge.notice}
+                        label={MOBILE_COPY.pullRequestMergeAction}
+                        labelTone={colors.accent}
+                        onPress={() => void merge.begin("merge")}
+                        testID="mobile-pr-merge-open"
+                      />
+                    ) : null}
+                    {canEnable ? (
+                      <ListRow
+                        accessory="none"
+                        label={MOBILE_COPY.pullRequestMergeWhenReadyAction}
+                        labelTone={colors.accent}
+                        last={!mergeWhenReadyOn && merge.notice === undefined}
+                        onPress={() => void merge.begin("when-ready")}
+                        testID="mobile-pr-merge-when-ready-open"
+                      />
+                    ) : null}
+                    {canCancel ? (
                       <ListRow
                         accessory="none"
                         label={MOBILE_COPY.pullRequestMergeWhenReadyOff}
@@ -2774,13 +2903,15 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
                       {item.body.trim().length > 0 ? (
                         <PullRequestMarkdown text={item.body} />
                       ) : null}
-                      <PullRequestReactionsRow
-                        disabled={hostStale || actionBusy}
-                        onToggle={toggleReaction}
-                        reactions={item.reactions}
-                        subjectId={item.id}
-                        testID={`mobile-pr-review-reactions-${index}`}
-                      />
+                      {!gitlab ? (
+                        <PullRequestReactionsRow
+                          disabled={hostStale || actionBusy}
+                          onToggle={toggleReaction}
+                          reactions={item.reactions}
+                          subjectId={item.id}
+                          testID={`mobile-pr-review-reactions-${index}`}
+                        />
+                      ) : null}
                     </View>
                   ))}
                   {observed.comments.map((item, index) => (
@@ -2796,13 +2927,15 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
                       {item.body.trim().length > 0 ? (
                         <PullRequestMarkdown text={item.body} />
                       ) : null}
-                      <PullRequestReactionsRow
-                        disabled={hostStale || actionBusy}
-                        onToggle={toggleReaction}
-                        reactions={item.reactions}
-                        subjectId={item.id}
-                        testID={`mobile-pr-comment-reactions-${index}`}
-                      />
+                      {!gitlab ? (
+                        <PullRequestReactionsRow
+                          disabled={hostStale || actionBusy}
+                          onToggle={toggleReaction}
+                          reactions={item.reactions}
+                          subjectId={item.id}
+                          testID={`mobile-pr-comment-reactions-${index}`}
+                        />
+                      ) : null}
                     </View>
                   ))}
                 </>
@@ -2990,11 +3123,11 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
               </ListSection>
             ) : null}
 
-            {!hostStale ? (
+            {!hostStale && mayAct ? (
               <ListSection testID="mobile-pr-actions" title={MOBILE_COPY.pullRequestSectionActions}>
                 {actionContext !== undefined && actionContext.status !== "read" ? (
                   <ListNote
-                    text={pullRequestActionContextCopy(actionContext)}
+                    text={pullRequestActionContextCopy(actionContext, switchTarget.forge)}
                     tone={colors.textSecondary}
                   />
                 ) : null}
@@ -3043,13 +3176,17 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
 
                 {draftLineComments.length === 0 ? reviewForm : null}
 
-                {!merged ? (
+                {!merged && (!gitlab || canDiscuss) ? (
                   <ListRow
                     accessory="none"
                     label={
-                      closed
-                        ? MOBILE_COPY.pullRequestReopenAction
-                        : MOBILE_COPY.pullRequestCloseAction
+                      gitlab
+                        ? closed
+                          ? "Reopen merge request"
+                          : "Close merge request"
+                        : closed
+                          ? MOBILE_COPY.pullRequestReopenAction
+                          : MOBILE_COPY.pullRequestCloseAction
                     }
                     labelTone={closed ? colors.accent : colors.danger}
                     last={actionNotice === undefined}
@@ -3061,7 +3198,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
                               closed
                                 ? { kind: "reopen", ...targetPayload }
                                 : { kind: "close", ...targetPayload },
-                              closed ? "Reopened the pull request." : "Closed the pull request.",
+                              `${closed ? "Reopened" : "Closed"} the ${noun}.`,
                             )
                     }
                     testID={closed ? "mobile-pr-action-reopen" : "mobile-pr-action-close"}
@@ -3081,7 +3218,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
           </>
         ) : null}
 
-        {tab === "guide" ? (
+        {!gitlab && tab === "guide" ? (
           <PullRequestGuideSection
             error={guideError}
             loading={guideLoading}
@@ -3102,7 +3239,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
           <ScrollView contentContainerStyle={styles.formBox}>
             <Text
               style={styles.buttonText}
-            >{`${switchTarget.repositoryOwner}/${switchTarget.repositoryName} #${switchTarget.number} · ${reviewPreview.headSha.slice(0, 7)}`}</Text>
+            >{`${switchTarget.repositoryOwner}/${switchTarget.repositoryName} ${numberLabel} · ${reviewPreview.headSha.slice(0, 7)}`}</Text>
             <Text style={styles.meta}>{MOBILE_COPY.pullRequestPostsUnderYourName}</Text>
             {reviewNote.trim().length > 0 ? (
               <Text style={styles.buttonText}>{reviewNote.trim()}</Text>
@@ -3116,7 +3253,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
             ))}
             {confirmBlocked ? (
               <Text style={[styles.meta, { color: colors.danger }]}>
-                Close this preview and refresh the pull request before posting.
+                Close this preview and refresh the {noun} before posting.
               </Text>
             ) : null}
             <View style={styles.actionBar}>

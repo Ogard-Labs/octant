@@ -5,13 +5,17 @@ import {
   mergeMobilePullRequest,
   mergeMobilePullRequestStack,
   setMobileMergeWhenReady,
-  type MobilePullRequestMergeState,
   type MobilePullRequestSwitchTarget,
   type MobilePullRequestTarget,
   type MobileRemoteTransport,
 } from "@octant/client-runtime";
-import type { CodeProjectPullRequestMergeMethod } from "@octant/contracts";
+import type {
+  CodeProjectPullRequestMergeMethod,
+  CodeProjectPullRequestDetailView,
+  CodeProjectPullRequestDetailObserved,
+} from "@octant/contracts";
 import {
+  gitlabMergeAvailable,
   mergeOutcomeCopy,
   mergeWhenReadyOutcomeCopy,
   reviewMobileStack,
@@ -28,10 +32,17 @@ export type PullRequestMergeStep =
   | {
       readonly kind: "confirm";
       readonly mode: "merge" | "when-ready";
-      readonly state: MobilePullRequestMergeState;
+      readonly reviewed?: CodeProjectPullRequestDetailObserved;
+      readonly state: {
+        readonly headSha: string;
+        readonly baseBranch?: string;
+        readonly mergeOptions?: CodeProjectPullRequestDetailObserved["mergeOptions"];
+      };
     }
   | {
       readonly kind: "confirm-stack";
+      readonly reviewed: CodeProjectPullRequestDetailObserved | undefined;
+      readonly bottom: MobilePullRequestSwitchTarget;
       readonly stack: Extract<ReviewedMobileStack, { readonly status: "ready" }>;
     }
   | { readonly kind: "sending" }
@@ -46,7 +57,9 @@ export type PullRequestMergeStep =
 export function usePullRequestMerge(input: {
   readonly transport: MobileRemoteTransport | undefined;
   readonly target: MobilePullRequestTarget | undefined;
+  readonly reviewed?: CodeProjectPullRequestDetailView | undefined;
   readonly onMerged?: () => void;
+  readonly onQueued?: () => void;
   /** The computer turned Merge when ready on or off, as it now says. */
   readonly onMergeWhenReady?: (on: boolean) => void;
 }) {
@@ -64,16 +77,68 @@ export function usePullRequestMerge(input: {
           unlockKey,
         });
   }, [deviceKeyStore, guestHubStore]);
-  const [method, setMethod] = useState<CodeProjectPullRequestMergeMethod>("squash");
-  const [step, setStep] = useState<PullRequestMergeStep>();
+  const [choice, setMethod] = useState<CodeProjectPullRequestMergeMethod>("squash");
+  const [pending, setStep] = useState<PullRequestMergeStep>();
   const [notice, setNotice] = useState<string | undefined>();
   const { transport, target, onMerged, onMergeWhenReady } = input;
+  const gitlab = target?.forge === "gitlab";
+  const reviewedDetail =
+    gitlab && input.reviewed?.detail.state === "observed" ? input.reviewed.detail : undefined;
+  // A refresh can replace the reviewed head or the permitted methods while
+  // the confirmation (or its preflight read) is still open.
+  const step =
+    (pending?.kind === "confirm" || pending?.kind === "confirm-stack") &&
+    pending.reviewed !== reviewedDetail
+      ? undefined
+      : pending;
+  const methods = reviewedDetail?.mergeOptions?.methods;
+  const method = methods && !methods.includes(choice) ? (methods[0] ?? choice) : choice;
 
   async function begin(mode: "merge" | "when-ready"): Promise<void> {
     if (transport === undefined || target === undefined) return;
     setNotice(undefined);
     setStep({ kind: "reading" });
     try {
+      if (gitlab) {
+        if (!input.reviewed || !reviewedDetail) {
+          setStep(undefined);
+          return;
+        }
+        const read = await loadMobilePullRequestDetail(transport, input.reviewed.query, {
+          refresh: true,
+        });
+        const detail =
+          read.status === "ready" &&
+          read.view.detail.state === "observed" &&
+          read.view.freshness.status === "fresh"
+            ? read.view.detail
+            : undefined;
+        if (
+          !detail ||
+          detail.headSha !== reviewedDetail.headSha ||
+          detail.baseBranch !== reviewedDetail.baseBranch ||
+          !gitlabMergeAvailable(detail, mode) ||
+          !detail.mergeOptions?.methods.includes(method) ||
+          detail.mergeOptions.autoMerge === true
+        ) {
+          setStep(undefined);
+          setNotice(
+            "The merge request changed or is no longer ready. Refresh and review it before merging.",
+          );
+          return;
+        }
+        setStep({
+          kind: "confirm",
+          mode,
+          reviewed: reviewedDetail,
+          state: {
+            headSha: detail.headSha,
+            baseBranch: detail.baseBranch,
+            mergeOptions: detail.mergeOptions,
+          },
+        });
+        return;
+      }
       const state = await loadMobilePullRequestMergeState(transport, target);
       if (!state.mergeable) {
         setStep(undefined);
@@ -83,12 +148,27 @@ export function usePullRequestMerge(input: {
       setStep({ kind: "confirm", mode, state });
     } catch {
       setStep(undefined);
-      setNotice("Could not read the pull request from the host. Try again.");
+      setNotice(
+        gitlab
+          ? "Could not read the merge request. Try again."
+          : "Could not read the pull request from the host. Try again.",
+      );
     }
   }
 
   async function beginStack(layers: ReadonlyArray<MobilePullRequestSwitchTarget>): Promise<void> {
-    if (transport === undefined || layers.length < 2) return;
+    const bottom = layers[0];
+    if (
+      transport === undefined ||
+      !target ||
+      !bottom ||
+      layers.length < 2 ||
+      bottom.forge !== target.forge ||
+      bottom.number !== target.number ||
+      bottom.projectId !== target.projectId ||
+      `${bottom.repositoryOwner}/${bottom.repositoryName}` !== target.baseRepository
+    )
+      return;
     setNotice(undefined);
     setStep({ kind: "reading" });
     try {
@@ -102,13 +182,22 @@ export function usePullRequestMerge(input: {
         return;
       }
       const views = reads.flatMap((read) => (read.status === "ready" ? [read.view] : []));
-      const reviewed = reviewMobileStack(views);
+      const reviewed = reviewMobileStack(views, method);
       if (reviewed.status === "blocked") {
         setStep(undefined);
         setNotice(`This stack cannot merge now: ${reviewed.reason}`);
         return;
       }
-      setStep({ kind: "confirm-stack", stack: reviewed });
+      if (
+        gitlab &&
+        (reviewed.layers[0]?.headSha !== reviewedDetail?.headSha ||
+          reviewed.destination !== reviewedDetail?.baseBranch)
+      ) {
+        setStep(undefined);
+        setNotice("The bottom merge request changed. Refresh and review it before merging.");
+        return;
+      }
+      setStep({ kind: "confirm-stack", stack: reviewed, bottom, reviewed: reviewedDetail });
     } catch {
       setStep(undefined);
       setNotice("The stack could not be read from the host. Try again.");
@@ -118,29 +207,35 @@ export function usePullRequestMerge(input: {
   async function confirm(): Promise<void> {
     if (transport === undefined || target === undefined) return;
     if (step?.kind === "confirm-stack") {
-      const { stack } = step;
-      const [owner, name, ...rest] = target.baseRepository.split("/");
-      if (owner === undefined || name === undefined || rest.length > 0) {
-        setStep(undefined);
-        setNotice("The stack's repository is unreadable.");
-        return;
-      }
+      const { stack, bottom } = step;
       setStep({ kind: "sending" });
       try {
         const outcome = await mergeMobilePullRequestStack(
           transport,
           {
             projectId: target.projectId,
-            repositoryOwner: owner,
-            repositoryName: name,
+            forge: bottom.forge,
+            repositoryOwner: bottom.repositoryOwner,
+            repositoryName: bottom.repositoryName,
             method,
             baseBranch: stack.destination,
             items: stack.layers.map(({ number, headSha }) => ({ number, headSha })),
           },
           ownerUnlock,
         );
-        setNotice(stackMergeOutcomeCopy(outcome));
-        if (outcome.status === "merged") onMerged?.();
+        setNotice(stackMergeOutcomeCopy(outcome, target.forge));
+        if (
+          outcome.status === "merged" ||
+          (gitlab && outcome.status === "stopped" && outcome.merged.includes(target.number))
+        )
+          onMerged?.();
+        if (
+          gitlab &&
+          outcome.status === "stopped" &&
+          outcome.stoppedAt === target.number &&
+          outcome.outcome.status === "not-landed"
+        )
+          input.onQueued?.();
       } catch {
         setNotice("The host did not answer. Check each layer before merging again.");
       } finally {
@@ -155,10 +250,16 @@ export function usePullRequestMerge(input: {
       if (mode === "merge") {
         const outcome = await mergeMobilePullRequest(
           transport,
-          { ...target, method, headSha: state.headSha },
+          {
+            ...target,
+            method,
+            headSha: state.headSha,
+            ...(state.baseBranch ? { baseBranch: state.baseBranch } : {}),
+          },
           ownerUnlock,
         );
-        setNotice(mergeOutcomeCopy(outcome));
+        setNotice(mergeOutcomeCopy(outcome, target.forge));
+        if (outcome.status === "queued") input.onQueued?.();
         if (outcome.status === "merged") onMerged?.();
       } else {
         const outcome = await setMobileMergeWhenReady(
@@ -166,12 +267,14 @@ export function usePullRequestMerge(input: {
           { ...target, enabled: true, method, headSha: state.headSha },
           ownerUnlock,
         );
-        setNotice(mergeWhenReadyOutcomeCopy(outcome));
-        if (outcome.status === "applied")
-          onMergeWhenReady?.(outcome.view.mergeWhenReady.status === "on");
+        setNotice(mergeWhenReadyOutcomeCopy(outcome, target.forge));
+        if (outcome.status === "applied") {
+          if (outcome.view.mergeWhenReady.status === "merged") onMerged?.();
+          else onMergeWhenReady?.(outcome.view.mergeWhenReady.status === "on");
+        }
       }
     } catch {
-      setNotice("The host did not answer. Nothing was confirmed; check the pull request.");
+      setNotice("The host did not answer. Check the current state before trying again.");
     } finally {
       setStep(undefined);
     }
@@ -182,7 +285,7 @@ export function usePullRequestMerge(input: {
     setStep({ kind: "sending" });
     try {
       const outcome = await setMobileMergeWhenReady(transport, { ...target, enabled: false });
-      setNotice(mergeWhenReadyOutcomeCopy(outcome));
+      setNotice(mergeWhenReadyOutcomeCopy(outcome, target.forge));
       if (outcome.status === "applied")
         onMergeWhenReady?.(outcome.view.mergeWhenReady.status === "on");
     } catch {

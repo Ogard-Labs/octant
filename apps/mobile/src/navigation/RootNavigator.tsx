@@ -1,3 +1,4 @@
+import { pullRequestRef } from "../inbox/keptPages";
 import {
   createContext,
   useCallback,
@@ -171,7 +172,7 @@ function threadKey(row: MobileInboxRow): string {
 }
 
 function pullRequestRouteKey(params: MobilePullRequestRouteParams): string {
-  return `${params.hostId}:${String(params.target.projectId)}:${params.target.repositoryOwner}/${params.target.repositoryName}#${params.target.number}`;
+  return `${params.hostId}:${pullRequestRef(params.target)}`;
 }
 
 function PadOpenThreadView(props: {

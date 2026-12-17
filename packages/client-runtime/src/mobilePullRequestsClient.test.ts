@@ -5,6 +5,7 @@ import {
   listMobilePullRequests,
   loadMobilePullRequestDetail,
   readMobileGithubLogin,
+  readMobileForgeAccounts,
   readMobilePullRequestActionContext,
   setMobilePullRequestBabysit,
   startMobilePullRequestWorkThread,
@@ -349,5 +350,114 @@ describe("pull request detail, actions, and login from the phone", () => {
       reason: "not-authorized",
       hostMessage: "Working on a pull request requires the local user.",
     });
+  });
+});
+
+describe("GitLab on the phone", () => {
+  const target = {
+    forge: "gitlab" as const,
+    projectId,
+    repositoryOwner: "octocat/tools",
+    repositoryName: "octant",
+    number: 12,
+  };
+
+  it("opts into merge requests alongside pull requests on both the list and its refresh", async () => {
+    const { transport, sent } = host(() =>
+      Response.json({
+        ...view,
+        query: { version: 1, forges: ["gitlab"] },
+        rows: [...view.rows, { ...view.rows[0], ...target, reviewRequestedFrom: ["rory"] }],
+      }),
+    );
+    for (const refresh of [false, true]) {
+      const list = await listMobilePullRequests(transport, { refresh, forges: ["gitlab"] });
+      expect(list).toMatchObject({ status: "ready", rows: [{ number: 812 }, target] });
+    }
+    expect(sent.map(({ body }) => body)).toEqual([
+      { version: 1, forges: ["gitlab"] },
+      { kind: "refresh-all", forges: ["gitlab"] },
+    ]);
+  });
+
+  it("reads the signed-in accounts and falls back to GitHub profiles only on an older host", async () => {
+    const accounts = [{ forge: "gitlab", host: "gitlab.example.org", login: "rory" }];
+    const paths: string[] = [];
+    const read = (answer: Response) =>
+      readMobileForgeAccounts({
+        hostId,
+        authenticatedFetch: async ({ path }) => {
+          paths.push(path);
+          if (path === "/api/code/forge-accounts") return answer;
+          return Response.json({
+            status: "ready",
+            profiles: [
+              {
+                host: "github.example.org",
+                login: "sam",
+                active: true,
+                gitProtocol: "ssh",
+                scopes: [],
+                state: "ready",
+              },
+            ],
+          });
+        },
+      });
+    expect(await read(Response.json(accounts))).toEqual(accounts);
+    expect(await read(Response.json([]))).toEqual([]);
+    expect(await read(new Response(null, { status: 403 }))).toEqual([]);
+    expect(paths).toEqual(Array(3).fill("/api/code/forge-accounts"));
+    expect(await read(new Response(null, { status: 404 }))).toEqual([
+      { forge: "github", host: "github.example.org", login: "sam" },
+    ]);
+    expect(paths.at(-1)).toBe("/api/github/profiles");
+  });
+
+  it("keeps detail, discussion and repair targets on GitLab and rejects a different forge's snapshot", async () => {
+    const threadId = "60000000-0000-4000-8000-000000000001";
+    const switches = {
+      version: 1,
+      target,
+      mergeWhenReady: { status: "off" },
+      autoFix: { status: "off" },
+      generatedAt: view.generatedAt,
+    };
+    const detail = {
+      version: 1,
+      query: target,
+      detail: { state: "empty" },
+      freshness: { status: "empty" },
+      linkedThreads: [],
+      generatedAt: view.generatedAt,
+    };
+    const answers = [
+      detail,
+      { status: "read", labels: [], repositoryLabels: [], reviewThreads: [] },
+      switches,
+      { status: "applied", view: switches },
+      switches,
+      { status: "applied", view: switches },
+    ];
+    const { transport, sent } = host(() => Response.json(answers.shift()));
+    expect((await loadMobilePullRequestDetail(transport, target)).status).toBe("ready");
+    await readMobilePullRequestActionContext(transport, target);
+    await setMobilePullRequestBabysit(transport, { ...target, on: true, threadId, checks: "all" });
+    await setMobilePullRequestBabysit(transport, { ...target, on: true, threadId });
+    expect(sent.map(({ body }) => body)).toEqual([
+      target,
+      target,
+      target,
+      { kind: "enable", target, threadId, babysit: { checks: "all" } },
+      target,
+      { kind: "enable", target, threadId },
+    ]);
+    const twoParts = { ...target, repositoryOwner: "octocat" };
+    const wrong = host(() =>
+      Response.json({ ...detail, query: { ...twoParts, forge: undefined } }),
+    );
+    expect((await loadMobilePullRequestDetail(wrong.transport, twoParts)).status).toBe(
+      "unavailable",
+    );
   });
 });
