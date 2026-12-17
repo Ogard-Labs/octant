@@ -719,10 +719,10 @@ its acceptance.
   to turn notifications on, or says plainly what is missing (off on the
   computer, or no Apple or Google key stored). The step is skipped where the
   build has no push, and Continue skips it.
-- Disabling on the phone clears the registration on every host it can reach,
-  clears delivered notifications, and marks the computer forgotten locally; a
-  host it cannot reach drops the registration on its next delivery failure
-  (`destination-gone`) or on revoke.
+- Turning notifications off for a computer clears delivered alerts and
+  blocks new ones locally. If the paired computer cannot confirm removal,
+  the phone retries for that pairing on reconnect. See
+  [Rotation and forgetting](#phone-rules).
 
 ### Follow a task
 
