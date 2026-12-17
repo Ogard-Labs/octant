@@ -6366,14 +6366,20 @@ describe("App", () => {
 
   it("draws the same board in Chat, Work and Code", async () => {
     const user = userEvent.setup();
-    const boards: Array<ReadonlyArray<string>> = [];
     for (const bootstrapFor of [
       chatShellBootstrap,
       workHomeShellBootstrap,
       codeHomeShellBootstrap,
     ]) {
+      const codeApi = codes();
+      vi.mocked(codeApi.bootstrap).mockResolvedValue({
+        ...(await codeApi.bootstrap()),
+        threads: [],
+      });
+      vi.mocked(codeApi.navigation).mockResolvedValue({ threads: [], activity: [], runtime: [] });
       const view = render(
         <App
+          codeClient={codeApi}
           isNarrow={false}
           launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
           projectClient={projects({ ...projectBootstrap(), availability: [] })}
@@ -6383,33 +6389,27 @@ describe("App", () => {
       );
       await screen.findByRole("textbox", { name: "First message" });
       await user.click(screen.getByRole("button", { name: "Home" }));
-      const board = await screen.findByRole("region", { name: "Home board" });
-      // Each tile's widget, size and name: its box and what its head says.
-      boards.push(
-        within(board)
-          .getAllByRole("region")
-          .map((tile) => {
-            const name = document.getElementById(tile.getAttribute("aria-labelledby") ?? "");
-            return `${tile.dataset.widget ?? ""} ${tile.dataset.size ?? ""} ${name?.textContent ?? ""}`;
-          }),
-      );
+      const board = await screen.findByRole("region", { name: "Home board" }, { timeout: 10_000 });
+      // Code reads Recent work from the board. Wait for the empty result
+      // and the shared source notice instead of comparing loading tiles.
+      await waitFor(() => {
+        const regions = within(board).getAllByRole("region");
+        expect(regions).toHaveLength(5);
+        const tiles = regions.filter((region) => region.hasAttribute("data-widget"));
+        expect(tiles.map((tile) => [tile.dataset.widget, tile.dataset.size])).toEqual([
+          ["needs-you", "wide"],
+          ["usage", "small"],
+          ["today", "wide"],
+          ["activity", "wide"],
+        ]);
+        expect(regions[0]).toHaveAccessibleName("Needs you");
+        expect(regions[1]).toHaveAccessibleName("Pull requests and issues");
+        expect(regions[2]).toHaveAccessibleName("Usage");
+        expect(regions[3]).toHaveAccessibleName("Today");
+        expect(regions[4]).toHaveAccessibleName("This week");
+      });
       view.unmount();
     }
-
-    const [chat, work, code] = boards;
-    // The default overview reads through active work before the summary.
-    // A browser window cannot continue a handover.
-    expect(chat).toEqual([
-      "needs-you wide Needs you",
-      "recent-work small Recent work",
-      "pull-requests wide Pull requests",
-      "new-issues small Issues",
-      "usage small Usage",
-      "today wide Today",
-      "activity wide This week",
-    ]);
-    expect(work).toEqual(chat);
-    expect(code).toEqual(chat);
   }, 30_000);
 
   it("opens Home on Mod+Shift+H and New thread on Mod+N", async () => {
