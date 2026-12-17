@@ -1,8 +1,8 @@
 # Mobile store review pack
 
-Draft for assessment, 7 November 2026. No store forms have been submitted and no
-listing, signing, account, release or deployment action is authorized by this
-pack. [Mobile maturity](../design/mobile-maturity.md#phase-e-public-store-distribution)
+Draft for assessment, updated 17 December 2026. This pack does not authorize
+store submissions, signing, account changes, releases or deployments.
+[Mobile maturity](../design/mobile-maturity.md#phase-e-public-store-distribution)
 owns the product boundary. Source implementation and unit checks do not establish
 real-device or store-review acceptance.
 
@@ -45,16 +45,28 @@ See [App Review Guidelines](https://developer.apple.com/app-store/review/guideli
 ## Data-flow brief for legal assessment
 
 The following describes the intended software boundaries, not a completed audit
-of an installed build or gateway deployment.
+of an installed build or sender deployment.
 
 | Flow                   | Current boundary                                                                                                                                     | Assessment still needed                                                                                           |
 | ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
 | Demo                   | Bundled sample data and memory-backed transport/preferences; no pairing or live session                                                              | Confirm native build makes no network connection and exposes no device effects                                    |
 | Paired content         | Task text, selected files, photos and voice clips go to the computer explicitly paired by the person; that host's selected provider may process them | Classify developer/operator responsibilities and store declarations for user-controlled hosts and providers       |
 | Device credentials     | Device signing keys stay in platform secure storage; demo uses separate memory storage                                                               | Confirm both native platforms and final bundle/SDK behaviour                                                      |
-| Optional push          | The platform token and host fingerprint go through the configured gateway; notification content is sealed to the phone                               | Confirm actual operator, logs, retention, subprocessors and whether identifiers/metadata require store disclosure |
+| Optional push          | A phone registers its platform token with its paired computer. See the delivery and withdrawal paths below.                                          | Confirm actual operator, logs, retention, subprocessors and whether identifiers/metadata require store disclosure |
 | Analytics and tracking | No advertising or analytics feature is intentionally added by this client                                                                            | Audit the final SDK/bundle and platform services before a final declaration                                       |
 | Permissions            | Camera/pickers, microphone, notifications and local authentication serve explicit client actions                                                     | Check final permission descriptions and real-device refusal/cancellation paths                                    |
+
+For [phone notifications](../design/mobile-maturity.md#direct-delivery-any-host-and-hub),
+the paired computer can send directly or use a linked sender or hub with
+permission. A delegated sender receives the phone token and checked message.
+Apple APNs or Google FCM receives the token, alert title and body, kind and
+computer identifier. The message can include a thread identifier and mode.
+Thread names are off by default. Review live status separately, including
+computer names and task details, if the build offers it.
+
+Check opt-out with the computer disconnected. The phone clears local alerts
+and keeps a pending removal for the same pairing. Confirm removal on the
+computer after reconnecting. A device that stays offline cannot confirm it.
 
 Apple's definition of collection distinguishes real-time request servicing from
 longer access or retention; that distinction requires evidence of actual handling.
@@ -80,7 +92,7 @@ metadata has not been changed here.
 | Fresh-install demo on iOS and Android      | Entry, sample create/reply, exit/reset, safe areas and large text work without a host                                   | Implementation agents when native test environments are available  |
 | Network/device isolation                   | No host reconnect, deep-link consumption, real credential access, recording, capture or owner operation in demo         | Implementation agents in isolated native tests                     |
 | Demo and paired screenshots                | Only fixture data in review material; normal screenshot privacy and refusal behaviour remains correct on both platforms | Maintainer supplies devices/build authority; agents execute checks |
-| Push/device acceptance                     | Real configured gateway and phones pass their separate matrix                                                           | Maintainer prerequisites and existing live-smoke list              |
+| Push/device acceptance                     | A trusted sender and phones pass their separate checks                                                                  | Maintainer prerequisites and existing live-smoke list              |
 | Final privacy answers and policy           | Assessed against final build, SDKs and deployment facts                                                                 | Maintainer and legal assessor                                      |
 | Publisher, signing and export declarations | Confirmed for the actual store accounts and release                                                                     | Maintainer                                                         |
 | Submission and post-install acceptance     | Explicit submission action, store outcome and installed device pass                                                     | Maintainer                                                         |
