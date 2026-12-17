@@ -167,7 +167,7 @@
   --oct-text-detail: round(calc(13 * var(--oct-text-step)), 1px);
   --oct-text-lg: round(calc(17 * var(--oct-text-step)), 1px);
   --oct-text-sm: round(calc(14 * var(--oct-text-step)), 1px);
-  --oct-text-step: calc(var(--octant-ui-font-size, 13px) / 13);
+  --oct-text-step: calc(var(--octant-ui-font-size, 14px) / 13);
   --oct-text-title: round(calc(28 * var(--oct-text-step)), 1px);
   --oct-text-transcript-code: 14px;
   --oct-text-xl: round(calc(20 * var(--oct-text-step)), 1px);
@@ -175,7 +175,7 @@
   --oct-transcript-font-size: 15px;
   --octant-editor-font-size: 13px;
   --octant-terminal-font-size: 12px;
-  --octant-ui-font-size: 13px;
+  --octant-ui-font-size: 14px;
   /* ── Type: weights ── */
   --oct-weight-medium: 500;
   --oct-weight-regular: 400;

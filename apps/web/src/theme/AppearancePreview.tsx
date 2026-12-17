@@ -2,18 +2,20 @@ import { DEFAULT_SIDEBAR_ROW_LAYOUTS } from "@octant/contracts/shell";
 import { GLASS_TINT_FLOOR, type ThemeSettings } from "@octant/contracts/theme";
 import { INCREASED_CONTRAST_TEXT } from "@octant/theme/editor-colors";
 import { resolveEffectiveTokens } from "@octant/theme/fallback";
-import { useState, type CSSProperties } from "react";
+import { useId, useState, type CSSProperties } from "react";
 import {
   SidebarRowPreviewList,
   type SidebarRowPreviewThread,
 } from "../settings/SidebarRowLayoutDialog";
 import { SliderField } from "../settings/SliderField";
+import { OctantIconButton } from "../ui/base/OctantButton";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
 import {
   ArrowUp,
   FileText,
   GitBranch,
-  PanelLeft,
+  Maximize2,
+  Minimize2,
   PanelRight,
   ShieldQuestionMark,
 } from "../ui/icons";
@@ -56,6 +58,9 @@ export function AppearancePreview(props: {
   readonly draft: ThemeSettings;
 }) {
   const { draft } = props;
+  const sampleId = useId();
+  const [expanded, setExpanded] = useState(false);
+  const PreviewIcon = expanded ? Minimize2 : Maximize2;
   const [mode, setMode] = useState(props.mode);
   const [material, setMaterial] = useState<"glass" | "opaque">(
     draft.translucency === "translucent" ? "glass" : "opaque",
@@ -97,9 +102,7 @@ export function AppearancePreview(props: {
   return (
     <div className="settings-appearance-preview" role="group" aria-label="Appearance preview">
       <div className="settings-appearance-preview__bar">
-        <span>
-          <PanelLeft aria-hidden="true" size={16} /> Preview
-        </span>
+        <span>Preview only</span>
         <OctantToggleGroup<"light" | "dark">
           aria-label="Preview theme"
           value={[mode]}
@@ -122,6 +125,17 @@ export function AppearancePreview(props: {
             Glass
           </OctantToggleGroupItem>
         </OctantToggleGroup>
+        <span className="settings-appearance-preview__expand">
+          <OctantIconButton
+            aria-controls={sampleId}
+            aria-expanded={expanded}
+            label={expanded ? "Compact preview" : "Full preview"}
+            onClick={() => setExpanded(!expanded)}
+            type="button"
+          >
+            <PreviewIcon aria-hidden="true" size={16} />
+          </OctantIconButton>
+        </span>
         {glass ? (
           <SliderField
             aria-label="Preview opacity"
@@ -135,13 +149,15 @@ export function AppearancePreview(props: {
       </div>
       <div
         className="settings-appearance-preview__body"
+        id={sampleId}
+        data-expanded={expanded}
         role="group"
         aria-label="Sample workspace"
         data-material={glass ? "glass" : "opaque"}
         data-octant-depth={increasedContrast ? "flat" : (draft.depth ?? "subtle")}
         style={style}
       >
-        <div className="settings-appearance-preview__threads">
+        <div className="project-nav settings-appearance-preview__threads" data-activity-feed>
           <SidebarRowPreviewList
             layout={DEFAULT_SIDEBAR_ROW_LAYOUTS.activity}
             view="activity"

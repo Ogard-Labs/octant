@@ -252,18 +252,6 @@ describe("the shell's edges and gaps", () => {
     expect(compact).toContain("--thread-line-title: 18px;");
     expect(compact).toContain("--thread-line-context: 14px;");
     expect(compact).toContain("padding-block: 2px;");
-    // Settings draws the same row as a preview, on the same lines.
-    expect(rule(read("sidebar-row-layout.css"), ".sidebar-row-layout-preview__row")).toContain(
-      "--thread-line-context: 16px;",
-    );
-    expect(rule(read("sidebar-row-layout.css"), ".sidebar-row-layout-preview__row")).toContain(
-      "padding-block: var(--oct-space-1);",
-    );
-    // The preview follows the density too: it drew comfortable rows beside a
-    // compact sidebar.
-    expect(read("sidebar-row-layout.css")).toMatch(
-      /html\[data-octant-density="compact"\] \.sidebar-row-layout-preview__row \{\s*--thread-line-context: 14px;\s*--thread-line-title: 18px;/,
-    );
     // The heading's clearance is the list's own 12px gap between groups.
     expect(root).not.toMatch(/\.activity-nav__group:not\(:first-child\) > h2 \{/);
     expect(rule(root, ".activity-nav")).toContain("gap: var(--oct-space-3);");

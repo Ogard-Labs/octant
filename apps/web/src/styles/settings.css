@@ -1646,13 +1646,13 @@ html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer
   color: var(--octant-text-primary);
   font-family: var(--oct-font-display);
   font-size: var(--oct-type-row-label);
-  font-weight: var(--oct-weight-regular);
+  font-weight: var(--oct-weight-medium);
   line-height: var(--oct-line-label);
 }
 
 .setrow-hint {
   max-width: 62ch;
-  color: var(--oct-meta);
+  color: var(--oct-fg-2);
   font-family: var(--oct-font-display);
   font-size: var(--oct-type-meta);
   line-height: var(--oct-line-detail);
@@ -1919,6 +1919,10 @@ textarea.settings-view__text-input {
   margin-inline-end: auto;
 }
 
+.settings-appearance-preview__expand {
+  display: none;
+}
+
 .settings-appearance-preview__bar .settings-view__slider-field {
   width: min(160px, 100%);
 }
@@ -2064,6 +2068,38 @@ textarea.settings-view__text-input {
 
   .settings-appearance-preview__tabs {
     grid-column: 1 / -1;
+  }
+}
+
+/* Stack the full sample only on request. The saved scheme stays within reach
+   on a short window even when the Settings rail is still open. */
+@container (max-width: 680px) {
+  .settings-appearance-preview__expand {
+    display: inline-flex;
+  }
+
+  .settings-appearance-preview__body[data-expanded="false"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .settings-appearance-preview__body[data-expanded="false"]
+    :is(.settings-appearance-preview__threads, .settings-appearance-preview__inspector) {
+    display: none;
+  }
+
+  .settings-appearance-preview__body[data-expanded="false"]
+    .settings-appearance-preview__conversation {
+    padding: var(--oct-space-3);
+  }
+
+  .settings-appearance-preview__body[data-expanded="false"] .settings-appearance-preview__prose {
+    font-size: var(--oct-type-row-label);
+    line-height: var(--oct-line-label);
+  }
+
+  .settings-appearance-preview__body[data-expanded="false"]
+    :is(.settings-appearance-preview__request, .settings-appearance-preview__composer) {
+    padding-block: var(--oct-space-2);
   }
 }
 
@@ -5168,7 +5204,37 @@ html[data-octant-increased-contrast="true"]
 .settings-app-background__characters {
   display: flex;
   align-items: center;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: var(--oct-space-2);
+}
+
+.settings-app-background__sample {
+  display: grid;
+  place-items: center;
+  isolation: isolate;
+  overflow: hidden;
+  position: relative;
+  width: 4em;
+  min-height: 2.5em;
+  color: var(--oct-fg);
+  background: var(--octant-workspace-base);
+  border: 1px solid var(--oct-hairline);
+  border-radius: var(--oct-radius-sm);
+  font-size: var(--oct-type-row-label);
+  font-weight: var(--oct-weight-medium);
+}
+
+.settings-app-background__sample > span {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  color: color-mix(in srgb, var(--oct-fg) 15%, transparent);
+  font: var(--oct-type-section-head) / 1 var(--oct-font-mono);
+  overflow-wrap: anywhere;
+}
+
+html[data-octant-increased-contrast="true"] .settings-app-background__sample > span {
+  display: none;
 }
 
 .settings-app-background__characters > .settings-view__text-input {

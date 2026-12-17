@@ -106,7 +106,7 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   {
     id: "settings-disabled-switches",
     narrow: true,
-    hover: '[data-setting-id="next-message-suggestions-work"] .octant-switch__disabled-reason',
+    waitFor: '[data-setting-id="next-message-suggestions-work"] .setrow-hint',
   },
   { id: "settings-sheet-sidebar", waitFor: ".sidebar-row-layout-page" },
   {

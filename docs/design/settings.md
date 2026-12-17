@@ -42,11 +42,15 @@ beside the pair.
 Settings is a full-canvas two-column studio: a 232px left navigation rail parted
 by one vertical hairline from a centered 760px reading column without an inset
 outer workspace box (maintainer redesign, 2026-12-11). Appearance opens with
-a live workspace preview at the current interface and reading sizes. It shows
+a live workspace preview at the current interface and reading sizes. New
+interfaces start at 14px. Keep saved sizes, weights, density and font choices,
+including a saved 13px size. Editor, terminal and transcript sizes stay independent. It shows
 project rows, conversation text, a request, the composer and an inspector with
 a selected tool. Light, Dark, Opaque, Glass and the preview opacity slider
-affect only the sample. Reduced transparency and increased contrast keep it
-opaque. In a narrow preview the selected row sits above the conversation.
+sit under **Preview only**. Reduced transparency and increased contrast keep
+the sample opaque. At up to 680px of preview width, the sample starts with
+the conversation so the saved controls are in reach. **Full preview** expands
+the sample without saving a preference. **Compact preview** folds it back.
 **Theme** offers System, Light and Dark in one segmented control.
 **Accent** shows six swatches and keeps any other selected swatch visible.
 **Theme accent** shows and restores the preset's own colour. **More** reveals
@@ -56,6 +60,10 @@ and macOS **Smooth text** controls under **Fonts** stay in sync with Settings â€
 Text. The Start-screen backdrop still takes one click to toggle. Sidebar's
 Thread rows editor surfaces Compact/Default/Detailed presets beside the live
 preview and keeps custom field zones behind a Customize fields disclosure.
+The preview shares the sidebar row, typography and density. Its rows keep their
+natural height and scroll when they need more room. The height choices use
+plain labels with this preview. A disabled suggestion switch names the setting
+that enables it in the same row, including for keyboard and touch users.
 The rail names each group of pages with a quiet label and
 draws no hairline between groups. When the page list is taller than the rail, it
 fades over 24px at the bottom edge while more lies below, and at the top edge

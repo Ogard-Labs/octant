@@ -288,7 +288,7 @@
 }
 
 .first-run__intro {
-  font-size: var(--oct-text-sm);
+  font-size: var(--oct-type-row-label);
   color: var(--oct-fg-2);
   line-height: var(--oct-leading-body);
 }
@@ -312,6 +312,24 @@
   :is(.first-run__intro, .setrow-more, .setrow-hint, .provider-card__guidance),
 .first-run__provider-step .prov-state:not([data-tone]) {
   color: var(--setup-secondary);
+}
+
+/* Keep provider discovery in reach while leaving the entire pane for rows
+   when the controls need multiple lines or the window is short. */
+@media (min-height: 680px) {
+  @container first-run (width >= 19em) {
+    .first-run__body:has(.first-run__button-row[data-foldable]) {
+      scroll-padding-block-start: 4em;
+    }
+
+    .first-run__readiness > .first-run__button-row[data-foldable] {
+      position: sticky;
+      inset-block-start: 0;
+      z-index: 1;
+      padding-block: var(--oct-space-1);
+      background: var(--octant-float);
+    }
+  }
 }
 
 .first-run__readiness {
@@ -364,7 +382,8 @@
 .first-run__summary-detail {
   grid-column: 2;
   color: var(--setup-secondary);
-  font-size: var(--oct-text-sm);
+  font-size: var(--oct-type-row-label);
+  line-height: var(--oct-leading-body);
 }
 
 .first-run__providers {
@@ -435,7 +454,13 @@
   background: var(--oct-wash-hover);
 }
 
-.first-run__fold {
+@container first-run (width < 37em) {
+  .first-run__long-label {
+    display: none;
+  }
+}
+
+.first-run__rescan {
   margin-inline-start: auto;
 }
 
@@ -584,19 +609,19 @@ html[data-octant-theme-mode="light"]:not([data-octant-style="mono"])
   flex-basis: 100%;
 }
 
-.first-run__sign-in > button {
+.first-run__sign-in > button:first-child {
   min-height: 28px;
   padding-inline: var(--oct-space-3);
 }
 
 /* Use the actual list width. The rail can leave less space than a narrow
    dialog, and the browser prompt needs the whole line even on desktop. */
-@container provider-list (width >= 30rem) {
-  .first-run__provider:has(> .first-run__sign-in > button:only-child) {
+@container provider-list (width >= 34em) {
+  .first-run__provider:has(> .first-run__sign-in > button:first-child) {
     grid-template-columns: 24px minmax(0, 1fr) auto auto;
   }
 
-  .first-run__provider > .first-run__sign-in:has(> button:only-child) {
+  .first-run__provider > .first-run__sign-in:has(> button:first-child) {
     grid-column: 3;
     grid-row: 1 / 3;
     padding-block: 0;

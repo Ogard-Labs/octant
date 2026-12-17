@@ -287,8 +287,9 @@ card paint are independent of this setting.
 Source: [Type](../../DESIGN.md#type),
 [Spacing](../../DESIGN.md#spacing).
 
-- The interface is 14px by default, on whole pixels: names and running text are 14px, a row
-  label 15px at medium weight and metadata 13px. Nothing essential sits under 12px at the
+- The interface is 14px by default, on whole pixels: names and running text are 14px, a task
+  title is 15px at medium weight with 21px leading, and facts use 13px on
+  18px. Reserve 12px on 16px for captions. Nothing essential sits under 12px at the
   default size and above.
 - Controls are 28px tall by default (20, 24, 28 and 32 across the sizes), rows
   32px, a menu row 28px, a header on the sheet 32px. A page that sets a bigger control
