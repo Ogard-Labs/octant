@@ -43,6 +43,8 @@ import { hostCredentialStore, thisComputerName, useHostPlatform } from "../platf
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
+import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
+import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
 import { SettingRow, SettingsSection } from "../settings/primitives";
@@ -2150,22 +2152,78 @@ function ProviderRow(props: ProviderRowProps) {
           {/* Removing is the last thing in a provider's details, apart from
               the routine actions. Beside Check connection and Configure it was
               one slip away from them. */}
-          <div className="provider-details__danger">
-            <span className="oct-row-detail">Removes this provider from Octant.</span>
-            <OctantButton
-              aria-label={`Remove ${props.instance.displayName}`}
-              disabled={disabled || (usesCredential && !props.credentialManagementAvailable)}
-              onClick={() => void props.onRemove(props.instance.id)}
-              size="sm"
-              type="button"
-              variant="destructive"
-            >
-              Remove
-            </OctantButton>
-          </div>
+          <ProviderRemoval
+            disabled={disabled || (usesCredential && !props.credentialManagementAvailable)}
+            instance={props.instance}
+            modelCount={props.observed?.models.length}
+            onRemove={props.onRemove}
+            usesCredential={usesCredential}
+          />
         </div>
       ) : null}
     </article>
+  );
+}
+
+/**
+ * Remove asks first. It acted at once, and with no Undo one slip lost an
+ * account's key or sign-in and every model choice made for it.
+ */
+function ProviderRemoval(props: {
+  readonly instance: ProviderInstance;
+  readonly modelCount: number | undefined;
+  readonly usesCredential: boolean;
+  readonly disabled: boolean;
+  readonly onRemove: ProviderSettingsViewProps["onRemove"];
+}) {
+  const [confirming, setConfirming] = useState(false);
+  const [pending, setPending] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const name = props.instance.displayName;
+  const models =
+    props.modelCount === undefined || props.modelCount === 0
+      ? "its model choices"
+      : `the choices for its ${props.modelCount} ${props.modelCount === 1 ? "model" : "models"}`;
+  return (
+    <div className="provider-details__danger">
+      <span className="oct-row-detail">Removes this provider from Octant.</span>
+      <OctantButton
+        aria-haspopup="dialog"
+        aria-label={`Remove ${name}…`}
+        disabled={props.disabled}
+        onClick={() => setConfirming(true)}
+        ref={trigger}
+        size="sm"
+        type="button"
+        variant="destructive"
+      >
+        Remove…
+      </OctantButton>
+      <OctantDialogPresence>
+        {confirming ? (
+          <OctantConfirmDialog
+            cancelLabel="Keep provider"
+            confirmLabel="Remove provider"
+            destructive
+            onCancel={() => setConfirming(false)}
+            onConfirm={() => {
+              setPending(true);
+              void props.onRemove(props.instance.id).finally(() => {
+                setPending(false);
+                setConfirming(false);
+              });
+            }}
+            pending={pending}
+            restoreFocus={trigger}
+            title={`Remove ${name}?`}
+          >
+            {`Octant forgets the ${name} account and ${models}${
+              props.usesCredential ? ", and deletes its saved key or sign-in" : ""
+            }. Threads that used it keep their history.`}
+          </OctantConfirmDialog>
+        ) : null}
+      </OctantDialogPresence>
+    </div>
   );
 }
 

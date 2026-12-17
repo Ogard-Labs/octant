@@ -635,6 +635,9 @@ broken runtime), and none when no provider does; a row that comes to need
 attention while a provider's page is up waits, open, in the list. Remove is the
 last thing in those details, alone under a hairline with one line saying what
 it does, never among Check connection, Configure and the other routine actions.
+It asks first: a confirmation dialog names the account, the model choices kept
+for it and, when it has one, its saved key or sign-in, and starts on **Keep
+provider**; nothing is removed until **Remove provider**, since there is no Undo.
 A card per provider, two to a row, made the boxes the loudest thing on the
 page; details expanded in place, one row at a time, still grew the page by a
 provider's models and actions among rows that had nothing to do with them, to

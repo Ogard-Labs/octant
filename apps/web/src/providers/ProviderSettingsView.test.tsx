@@ -374,11 +374,33 @@ describe("ProviderSettingsView", () => {
     await user.click(screen.getByRole("button", { name: "Save binary path for Existing CLI" }));
     await user.click(screen.getByRole("switch", { name: "Enable Existing CLI" }));
     await user.click(screen.getByRole("button", { name: "Check connection for Existing CLI" }));
-    await user.click(screen.getByRole("button", { name: "Remove Existing CLI" }));
+    await user.click(screen.getByRole("button", { name: "Remove Existing CLI…" }));
+    await user.click(screen.getByRole("button", { name: "Remove provider" }));
     expect(props.onRename).toHaveBeenCalledWith(id, "Renamed CLI");
     expect(props.onChangeBinary).toHaveBeenCalledWith(id, "/usr/local/bin/opencode");
     expect(props.onSetEnabled).toHaveBeenCalledWith(id, false);
     expect(props.onProbe).toHaveBeenCalledWith(id);
+    expect(props.onRemove).toHaveBeenCalledWith(id);
+  });
+
+  it("removes nothing until the person confirms, and names the account and its models", async () => {
+    const user = userEvent.setup();
+    const props = fixture({ observed: observation() });
+    renderExpanded(<ProviderSettingsView {...props} />);
+
+    const remove = screen.getByRole("button", { name: "Remove Existing CLI…" });
+    await user.click(remove);
+    const dialog = screen.getByRole("dialog", { name: "Remove Existing CLI?" });
+    expect(dialog).toHaveTextContent("Octant forgets the Existing CLI account");
+    expect(dialog).toHaveTextContent("its 1 model");
+    expect(props.onRemove).not.toHaveBeenCalled();
+
+    await user.click(within(dialog).getByRole("button", { name: "Keep provider" }));
+    expect(props.onRemove).not.toHaveBeenCalled();
+    await waitFor(() => expect(remove).toHaveFocus());
+
+    await user.click(remove);
+    await user.click(screen.getByRole("button", { name: "Remove provider" }));
     expect(props.onRemove).toHaveBeenCalledWith(id);
   });
 
@@ -1907,7 +1929,7 @@ describe("ProviderSettingsView", () => {
     );
     card = screen.getByRole("article", { name: "Claude local" });
     expect(within(card).getByLabelText("Anthropic API key for Claude local")).toBeDisabled();
-    expect(within(card).getByRole("button", { name: "Remove Claude local" })).toBeDisabled();
+    expect(within(card).getByRole("button", { name: "Remove Claude local…" })).toBeDisabled();
     expect(within(card).getByText(/On macOS, open this profile in Octant desktop/)).toBeVisible();
   });
 
@@ -2968,7 +2990,9 @@ describe("ProviderSettingsView", () => {
     expect(credential.value).toBe("rotated-image");
     expect(document.body.textContent).not.toContain("rotated-image");
 
-    await user.click(within(card).getByRole("button", { name: "Remove GPT Image" }));
+    await user.click(within(card).getByRole("button", { name: "Remove GPT Image…" }));
+    expect(props.onRemove).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Remove provider" }));
     expect(props.onRemove).toHaveBeenCalledWith(id);
   });
 
@@ -3113,7 +3137,9 @@ describe("ProviderSettingsView", () => {
     expect(credential.value).toBe("rotated-bfl");
     expect(document.body.textContent).not.toContain("rotated-bfl");
 
-    await user.click(within(card).getByRole("button", { name: "Remove FLUX" }));
+    await user.click(within(card).getByRole("button", { name: "Remove FLUX…" }));
+    expect(props.onRemove).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Remove provider" }));
     expect(props.onRemove).toHaveBeenCalledWith(id);
   });
 
@@ -3175,7 +3201,9 @@ describe("ProviderSettingsView", () => {
     expect(credential.value).toBe("rotated-ideogram");
     expect(document.body.textContent).not.toContain("rotated-ideogram");
 
-    await user.click(within(card).getByRole("button", { name: "Remove Ideogram" }));
+    await user.click(within(card).getByRole("button", { name: "Remove Ideogram…" }));
+    expect(props.onRemove).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Remove provider" }));
     expect(props.onRemove).toHaveBeenCalledWith(id);
   });
 
