@@ -1106,14 +1106,14 @@ function reviewGitlab(reach: ForgeWriteReach, options: ReviewGitlab = {}) {
 const reviewReach = (
   event: "comment" | "approve" | "request-changes",
   lineComments: number,
-  approveBody = false,
+  generalDraft = false,
 ): ForgeWriteReach => ({
   action: "review",
   number: 12,
   event,
   headSha: HEAD,
   lineComments,
-  approveBody,
+  generalDraft,
 });
 
 async function review(
@@ -1418,7 +1418,7 @@ describe("GitLab adapter, merge request reviews", () => {
 
   it("a request for changes GitLab records answers done", async () => {
     const me = { id: 5, username: "grace" };
-    const gitlab = reviewGitlab(reviewReach("request-changes", 0), {
+    const gitlab = reviewGitlab(reviewReach("request-changes", 0, true), {
       reviewersBefore: [{ user: me, state: "unreviewed" }],
       reviewersAfter: [{ user: me, state: "requested_changes" }],
     });
@@ -1441,7 +1441,7 @@ describe("GitLab adapter, merge request reviews", () => {
 
   it("a repeated request for changes with only a message is recorded", async () => {
     const me = { id: 5, username: "grace" };
-    const gitlab = reviewGitlab(reviewReach("request-changes", 0), {
+    const gitlab = reviewGitlab(reviewReach("request-changes", 0, true), {
       reviewersBefore: [{ user: me, state: "requested_changes" }],
       reviewersDrafting: [{ user: me, state: "review_started" }],
       reviewersAfter: [{ user: me, state: "requested_changes" }],
@@ -1465,7 +1465,7 @@ describe("GitLab adapter, merge request reviews", () => {
 
   it("a request for changes GitLab records as reviewed answers refused, not done", async () => {
     const me = { id: 5, username: "grace" };
-    const gitlab = reviewGitlab(reviewReach("request-changes", 0), {
+    const gitlab = reviewGitlab(reviewReach("request-changes", 0, true), {
       reviewersBefore: [{ user: me, state: "unreviewed" }],
       reviewersAfter: [{ user: me, state: "reviewed" }],
     });

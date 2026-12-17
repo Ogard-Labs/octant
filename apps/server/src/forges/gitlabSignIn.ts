@@ -286,10 +286,7 @@ function admitGitlabReview(
       // `review_started`, which the request for changes' read-back needs.
       // A comment review publishes its message as the summary instead.
       return admitted("general-draft", {
-        limit:
-          (reach.event === "approve" && reach.approveBody) || reach.event === "request-changes"
-            ? 1
-            : 0,
+        limit: reach.event !== "comment" && reach.generalDraft ? 1 : 0,
         learnsCreatedId: true,
       });
     }

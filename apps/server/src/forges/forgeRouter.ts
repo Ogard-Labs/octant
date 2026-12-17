@@ -954,9 +954,10 @@ export function createForgeRouter(options: {
           event: request.event,
           headSha: request.headSha,
           lineComments: comments.length,
-          // An approval's body is posted as one general draft before approving;
-          // every other verdict's body goes with the publish.
-          approveBody: request.event === "approve" && (request.body ?? "").trim() !== "",
+          // An approval's body and a request for changes' message are each
+          // posted as one general draft before publishing; only a comment
+          // review sends its body with the publish.
+          generalDraft: request.event !== "comment" && (request.body ?? "").trim() !== "",
         },
         signal,
       );

@@ -79,8 +79,12 @@ export type ForgeWriteReach =
       /** The head the review is anchored to; every draft and the approval name it. */
       readonly headSha: string;
       readonly lineComments: number;
-      /** An approval's body, posted as one general draft before approving. */
-      readonly approveBody: boolean;
+      /**
+       * Whether the review posts its body as one general draft: an approval's
+       * body or a request for changes' message. A comment review sends its
+       * body with the publish instead.
+       */
+      readonly generalDraft: boolean;
     }
   | { readonly action: "unapprove"; readonly number: number }
   | { readonly action: "reviewers"; readonly number: number };

@@ -715,7 +715,7 @@ describe("forge write call's port", () => {
         event: "request-changes",
         headSha,
         lineComments: 1,
-        approveBody: false,
+        generalDraft: true,
       },
       fetch,
     );
@@ -732,6 +732,25 @@ describe("forge write call's port", () => {
     expect(fetch).toHaveBeenCalledTimes(3);
   });
 
+  it("a request-changes review with no message cannot add a draft without a position", async () => {
+    const fetch = okFetch();
+    const { port } = writePort(
+      {
+        action: "review",
+        number: 12,
+        event: "request-changes",
+        headSha,
+        lineComments: 0,
+        generalDraft: false,
+      },
+      fetch,
+    );
+    await expect(
+      port.fetch(json(port, `${mergeRequest}/draft_notes`, "POST", { note: "Needs work" })),
+    ).rejects.toThrow(/refused/);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
   it("a comment review cannot add a draft without a position", async () => {
     const fetch = okFetch();
     const { port } = writePort(
@@ -741,7 +760,7 @@ describe("forge write call's port", () => {
         event: "comment",
         headSha,
         lineComments: 0,
-        approveBody: false,
+        generalDraft: false,
       },
       fetch,
     );
@@ -761,7 +780,7 @@ describe("forge write call's port", () => {
         event: "comment",
         headSha,
         lineComments: 2,
-        approveBody: false,
+        generalDraft: false,
       },
       commentFetch,
     ).port;
@@ -808,7 +827,7 @@ describe("forge write call's port", () => {
         event: "request-changes",
         headSha,
         lineComments: 0,
-        approveBody: false,
+        generalDraft: false,
       },
       changesFetch,
     ).port;
@@ -828,7 +847,7 @@ describe("forge write call's port", () => {
         event: "approve",
         headSha,
         lineComments: 1,
-        approveBody: true,
+        generalDraft: true,
       },
       approveFetch,
     ).port;
@@ -1024,7 +1043,7 @@ describe("forge write call's port", () => {
             event: "comment",
             headSha,
             lineComments: 1,
-            approveBody: false,
+            generalDraft: false,
           },
           "POST",
           `${mergeRequest}/draft_notes`,
@@ -1037,7 +1056,7 @@ describe("forge write call's port", () => {
             event: "approve",
             headSha,
             lineComments: 0,
-            approveBody: true,
+            generalDraft: true,
           },
           "POST",
           `${mergeRequest}/draft_notes`,
@@ -1050,7 +1069,7 @@ describe("forge write call's port", () => {
             event: "comment",
             headSha,
             lineComments: 1,
-            approveBody: false,
+            generalDraft: false,
           },
           "POST",
           `${mergeRequest}/draft_notes/bulk_publish`,
@@ -1122,7 +1141,7 @@ describe("forge write call's port", () => {
         event: "comment",
         headSha,
         lineComments: 2,
-        approveBody: false,
+        generalDraft: false,
       },
       fetch,
     );
@@ -1152,7 +1171,7 @@ describe("forge write call's port", () => {
           event: "approve",
           headSha,
           lineComments: 0,
-          approveBody: false,
+          generalDraft: false,
         },
         `${mergeRequest}/approve`,
         { sha: headSha },
