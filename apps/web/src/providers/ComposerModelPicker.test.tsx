@@ -1887,6 +1887,17 @@ describe("ComposerModelPicker shortcuts and long lists", () => {
     }
   });
 
+  it("fits the longest short provider list and keeps that space while searching across providers", async () => {
+    const user = userEvent.setup();
+    render(<ComposerModelPicker groups={groups()} onSelect={vi.fn()} menuSide="bottom" />);
+    await user.click(screen.getByRole("button", { name: "Provider and model" }));
+    const menu = await screen.findByRole("dialog", { name: "Choose provider and model" });
+    expect(menu).toHaveClass("composer-model-picker__menu--rows-2");
+    await user.type(within(menu).getByRole("searchbox"), "three");
+    expect(within(menu).getByRole("option", { name: "Model Three" })).toBeVisible();
+    expect(menu).toHaveClass("composer-model-picker__menu--rows-2");
+  });
+
   it("keeps a stable catalog frame and scrolls the rail and the list inside it", () => {
     // The path is a variable, as where the chosen row's test reads the
     // sheets: written inside `new URL`, reading the file threw in this suite.

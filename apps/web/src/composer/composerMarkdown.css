@@ -8,6 +8,35 @@ octant-composer-input [data-composer-line] {
   display: block;
   min-height: 1lh;
 }
+
+/* Keep consecutive items and quoted lines together. A hidden opening
+   fence takes no space, so its first code line carries the gap instead. */
+octant-composer-input {
+  --composer-block-gap: var(--oct-space-2);
+
+  & [data-composer-line="heading"],
+  & [data-composer-line="rule"] {
+    margin-block-end: var(--composer-block-gap);
+  }
+
+  & :is([data-composer-line="bullet"], [data-composer-line="ordered"], [data-composer-line="task"]),
+  & [data-composer-line="quote"],
+  & [data-composer-line="fence-open"][data-composer-marker="shown"],
+  & [data-composer-line="fence-open"][data-composer-marker=""] + [data-composer-first] {
+    margin-block-start: var(--composer-block-gap);
+  }
+
+  &
+    :is([data-composer-line="bullet"], [data-composer-line="ordered"], [data-composer-line="task"])
+    + :is(
+      [data-composer-line="bullet"],
+      [data-composer-line="ordered"],
+      [data-composer-line="task"]
+    ),
+  & [data-composer-line="quote"] + [data-composer-line="quote"] {
+    margin-block-start: 0;
+  }
+}
 octant-composer-input [data-composer-marker="line"],
 octant-composer-input [data-composer-marker=""] {
   display: none;

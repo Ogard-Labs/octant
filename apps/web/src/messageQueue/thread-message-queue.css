@@ -31,7 +31,7 @@
 .thread-message-queue li {
   display: grid;
   justify-items: end;
-  gap: 2px;
+  gap: 0;
   min-width: 0;
 }
 /* The sent bubble's measure and type, without its fill: a dashed edge says
@@ -84,6 +84,27 @@
 }
 .thread-message-queue__state {
   gap: var(--oct-space-1) var(--oct-space-2);
+}
+.thread-message-queue__state[data-held="true"] {
+  gap: var(--oct-space-2) var(--oct-space-6);
+  padding: var(--oct-space-3) 14px;
+  border: 1px solid var(--oct-hairline);
+  border-radius: var(--oct-radius-md);
+  background: var(--octant-card);
+  font-size: var(--oct-type-meta);
+  line-height: 1.46;
+  color: var(--oct-muted);
+}
+.thread-message-queue__state[data-held="true"] strong {
+  display: block;
+  margin-bottom: 3px;
+  font-size: var(--oct-text-sm);
+  font-weight: var(--oct-weight-strong);
+  line-height: 1.3;
+}
+.thread-message-queue__state[data-held="true"] button {
+  min-height: 30px;
+  font-size: var(--oct-type-meta);
 }
 .thread-message-queue__state p {
   flex: 1 1 16em;

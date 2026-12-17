@@ -188,6 +188,7 @@
 
 .composer-model-picker__effort-label {
   color: var(--octant-text-secondary);
+  font-size: var(--oct-type-meta);
   line-height: 1.33;
   font-weight: var(--oct-weight-medium);
 }
@@ -207,7 +208,8 @@
   height: 24px;
   padding-inline: var(--oct-space-1);
   border-radius: max(2px, calc(var(--oct-radius-sm) - 2px));
-  font-size: var(--oct-text-xs);
+  font-size: var(--oct-type-meta);
+  white-space: nowrap;
   line-height: 1;
 }
 

@@ -203,6 +203,10 @@ describe("outside content notice", () => {
       within(dialog).getByRole("list", { name: "Outside content this thread read" }),
     ).getAllByRole("listitem");
     expect(rows).toHaveLength(3);
+    const consequence = within(dialog).getByText(/Clearing the mark confirms/);
+    const warning = within(dialog).getByText(/can try to steer the agent/);
+    expect(rows[2]?.compareDocumentPosition(consequence)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(consequence.compareDocumentPosition(warning)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     expect(rows[0]).toHaveTextContent("Web pages");
     expect(rows[0]).toHaveTextContent(
       `First ${absoluteTimeFormatter.format(new Date(first))} · last ${absoluteTimeFormatter.format(new Date(last))}`,

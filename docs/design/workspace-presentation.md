@@ -2716,7 +2716,10 @@ browser's own command).
   message at the centre of the focused window (maintainer request, 2026-12-10):
   small, not modal, no buttons, outside the notice stack, and gone after the
   same 1.5 seconds; the second enters the guarded shutdown above
-  unchanged, including its session confirmation. With no window open, the first
+  unchanged, including its session confirmation. The window's notices scroll
+  within the space above this hint, clear of the rail footer and composer.
+  A guarded quit question stands above the notices so each choice stays
+  reachable. With no window open, the first
   press quits directly. Choosing Quit any other way (the pointer, VoiceOver or
   another accessibility press, keyboard navigation of the menu) skips the
   second-press guard, not the unsaved-edits check. Octant tells the ⌘Q key press

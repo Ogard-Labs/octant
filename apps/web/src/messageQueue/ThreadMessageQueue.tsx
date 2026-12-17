@@ -13,7 +13,8 @@ const holdMessage: Readonly<Record<ThreadMessageQueueHoldReason, string>> = {
   paused: "The queue is paused.",
   "host-restart": "Octant restarted. The queue continues when it safely can, or resume it now.",
   "delivery-unknown": "Octant is checking whether the message started. It will not be sent twice.",
-  "binding-changed": "Thread settings changed. Restore them, or remove and requeue the message.",
+  "binding-changed":
+    "Thread settings changed. Restore them or requeue the messages before sending.",
   "authority-revoked": "This window no longer has permission to continue the queue.",
   cancelled: "The last turn was stopped. Review the queue before resuming.",
   failed: "The last turn failed. Review the queue before resuming.",
@@ -164,18 +165,17 @@ export function ThreadMessageQueue({
         </Suspense>
       )}
       {snapshot !== undefined && (held || snapshot.items.length > 0) && (
-        <div className="thread-message-queue__state">
+        <div className="thread-message-queue__state" data-held={held}>
           <p role="status">
             <strong>
-              {held && interrupted ? "Interrupted · " : null}
               {snapshot.items.length === 0
                 ? "Queue held"
                 : `${snapshot.items.length} ${snapshot.items.length === 1 ? "message" : "messages"} ${held ? "held" : "in queue"}`}
             </strong>
             {reason !== undefined && (
               <>
-                . {reason}
-                {queued.length > 0 ? " Send now is unavailable while held." : null}
+                {interrupted ? <span className="sr-only">Interrupted. </span> : null}
+                {reason}
                 {dispatching && holdReason !== "delivery-unknown"
                   ? " Waiting for delivery confirmation."
                   : null}
@@ -187,7 +187,7 @@ export function ThreadMessageQueue({
             !queue.uncertain && (
               <OctantButton
                 type="button"
-                variant="ghost"
+                variant="solid"
                 size="sm"
                 disabled={disabled}
                 onClick={() => void queue.refresh()}
@@ -198,7 +198,7 @@ export function ThreadMessageQueue({
           ) : held || movable.length > 1 ? (
             <OctantButton
               type="button"
-              variant="ghost"
+              variant={held ? "solid" : "ghost"}
               size="sm"
               disabled={disabled}
               onClick={() => void queue.change({ kind: held ? "resume" : "pause" })}
@@ -382,23 +382,6 @@ export function ThreadMessageQueue({
                         Send now
                       </OctantButton>
                     )}
-                    <OctantButton
-                      type="button"
-                      size="icon-sm"
-                      variant="ghost"
-                      aria-label={`Edit queued message ${index + 1}`}
-                      title="Edit"
-                      disabled={disabled || !editable}
-                      onClick={() =>
-                        setEditing({
-                          id: item.messageId,
-                          prompt: item.payload?.prompt ?? "",
-                          itemRevision: item.revision,
-                        })
-                      }
-                    >
-                      <Pencil aria-hidden="true" />
-                    </OctantButton>
                     {/* One waiting message has no order to change. */}
                     {snapshot.items.length > 1 && (
                       <>
@@ -428,6 +411,23 @@ export function ThreadMessageQueue({
                         </OctantButton>
                       </>
                     )}
+                    <OctantButton
+                      type="button"
+                      size="icon-sm"
+                      variant="ghost"
+                      aria-label={`Edit queued message ${index + 1}`}
+                      title="Edit"
+                      disabled={disabled || !editable}
+                      onClick={() =>
+                        setEditing({
+                          id: item.messageId,
+                          prompt: item.payload?.prompt ?? "",
+                          itemRevision: item.revision,
+                        })
+                      }
+                    >
+                      <Pencil aria-hidden="true" />
+                    </OctantButton>
                     <OctantButton
                       type="button"
                       size="icon-sm"

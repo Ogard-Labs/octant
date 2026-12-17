@@ -143,7 +143,11 @@ import {
   WindowNoticeStackContext,
   type WindowNotice,
 } from "./shell/windowNotice";
-import { ThreadNoticeProvider, useThreadNoticeStore } from "./shell/threadNotices";
+import {
+  browserFallbackNotice,
+  ThreadNoticeProvider,
+  useThreadNoticeStore,
+} from "./shell/threadNotices";
 import { HostConnectionNotice, useHostConnectionReports } from "./host/HostConnectionNotice";
 import { WindowConnectionContext } from "./transcript/ThreadConnectionNotice";
 import type {
@@ -6782,18 +6786,12 @@ function LaunchedShell(
       );
       if (adopted) return;
       await releaseBrowserContext(client, threadId, contextId);
-      throw new Error("No Browser tab adopted the context opened for this link.");
-    } catch (error) {
-      const reason = error instanceof Error ? error.message : "unknown error";
-      threadNotices.say(threadId, {
-        tone: "warning",
-        text:
-          "The link could not open in Octant (" +
-          reason +
-          "); it opened in the external browser instead.",
-      });
-      openExternalUrl(props.hostBridge, request.url);
+    } catch {
+      // Opening a context failed. Use the same fallback as an unclaimed tab.
     }
+    const openInBrowser = () => openExternalUrl(props.hostBridge, request.url);
+    threadNotices.say(threadId, browserFallbackNotice(openInBrowser));
+    openInBrowser();
   }
   /**
    * Shows a running service's page. A service attributed to a thread's own

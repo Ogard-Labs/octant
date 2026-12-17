@@ -1336,7 +1336,7 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
   display: flex;
   flex-direction: column;
   min-width: 0;
-  margin: 0 0 8px;
+  margin: var(--oct-space-1) 0 var(--oct-space-3);
 }
 
 .turn-activity__disclosure {

@@ -335,6 +335,7 @@ describe("DraftThreadWorkspace", () => {
     const topContext = surface?.querySelector(".composer-top-context") ?? null;
     const row = surface?.querySelector(".composer-row") ?? null;
     const contextBar = container.querySelector(".composer-tray");
+    expect(screen.getByRole("textbox", { name: "First message" })).toHaveFocus();
     expect(
       screen.getByRole("button", { name: "Provider and model" }).closest(".composer-row"),
     ).toBe(row);

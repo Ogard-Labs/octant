@@ -8,7 +8,11 @@ import { WORKFLOW_SHEET_RENDERERS } from "./workflowSheetScenes";
 import { askRenderers } from "./askScenes";
 import { composerRenderers } from "./composerScenes";
 import type { ComposerNoticeItem } from "../composer/ComposerNotice";
-import { ThreadNoticeProvider, useThreadNotices } from "../shell/threadNotices";
+import {
+  browserFallbackNotice,
+  ThreadNoticeProvider,
+  useThreadNotices,
+} from "../shell/threadNotices";
 import { DEFAULT_THEME_SETTINGS, type ThemeSettings } from "@octant/contracts/theme";
 import type { AutomationEventSourceChoice } from "@octant/contracts";
 import type { ProjectId } from "@octant/contracts/projects";
@@ -411,8 +415,7 @@ const THREAD_NOTICE_SLOT = {
       NOTICE_THREAD_ID,
       {
         id: 1,
-        tone: "warning" as const,
-        text: "The link could not open in Octant (No Browser tab adopted the context opened for this link.); it opened in the external browser instead.",
+        ...browserFallbackNotice(noop),
       },
     ],
   ]),
@@ -545,8 +548,8 @@ async function openCatalogPicker(): Promise<void> {
 
 /**
  * The picker on a thread's composer whose account lists `count` models with
- * reasoning levels, the last one chosen at High: three and seven draw in the
- * same frame, and seven open with the chosen one in view.
+ * reasoning levels, the last one chosen at High. A short catalog fits its
+ * rows, and seven open in the full frame with the chosen one in view.
  */
 function CatalogModelPicker(props: { readonly count: number }) {
   const groups = modelPickerCatalog(props.count);
