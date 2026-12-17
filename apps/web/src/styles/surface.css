@@ -552,10 +552,20 @@
   max-width: 48ch;
 }
 
+/* One mark size whatever glyph a page hands in: pages passed 16 and 20, so
+   two empty pages side by side drew two marks. A dock tool's line sets the
+   box smaller (panels.css) and the glyph follows it. */
 .surface-empty__icon {
   display: inline-flex;
+  width: 20px;
+  height: 20px;
   margin-bottom: var(--oct-space-2);
   color: var(--oct-muted);
+}
+
+.surface-empty__icon > svg {
+  width: 100%;
+  height: 100%;
 }
 
 /* The next step sits apart from the sentence so a button reads as a button,

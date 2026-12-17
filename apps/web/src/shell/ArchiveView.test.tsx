@@ -105,6 +105,21 @@ describe("ArchiveView", () => {
     expect(screen.queryByLabelText("Filter archive by Project")).not.toBeInTheDocument();
   });
 
+  it("holds the list's place in outline while the archive loads, with no filter yet", () => {
+    render(
+      <ArchiveView
+        chatClient={{ search: vi.fn(() => new Promise<never>(() => {})) }}
+        onClose={vi.fn()}
+        onOpenThread={vi.fn()}
+        projects={[{ id: String(projectId), name: "Octant" }]}
+      />,
+    );
+
+    expect(screen.getByRole("status", { name: "Loading archive" })).toBeInTheDocument();
+    expect(screen.queryByLabelText("Filter archive by Project")).not.toBeInTheDocument();
+    expect(screen.queryByText("Nothing archived")).not.toBeInTheDocument();
+  });
+
   it("says the archive could not be read, not that nothing is archived, when its reads fail", async () => {
     render(
       <ArchiveView

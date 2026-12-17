@@ -2947,8 +2947,25 @@ pass or redesign leaves these rules intact. If the lock in
 
 ### Empty, loading and whole-window states
 
+`OctantEmpty` is the only empty state, and where it stands picks its layout:
+
+| Where                                                  | Layout                                             | What it holds                                                                                                                                 |
+| ------------------------------------------------------ | -------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| A page with nothing on it                              | `layout="line"`                                    | Centred in the room under the header: a 20px mark in the muted ink (optional), the title, one sentence in the detail role, at most one button |
+| A list, column or section in a page with other content | `layout="line"`, `tone="lane"` if beside full ones | Where the rows would be, not centred in the page: the same parts, no mark beside full columns                                                 |
+| A state inside a pane or panel                         | card (the default), or a `state`                   | The card, or in a dock tool the one line at the inset (see Toasts and notices, Panel layout)                                                  |
+| The whole window                                       | `layout="page"` with a `state`                     | The dotted mark, the title, one line, the way back as a link                                                                                  |
+
+Every layout says one thing: a short title, one sentence, at most one action.
+The mark has one size per layout (20px on a page, 16px in a dock tool, the
+24px tile on a card, 96px for the whole window), whatever glyph the page
+hands in. A page's own empty markup, a second sentence or a second button is
+not used.
+
 - A destination still loading shows its outline (`SurfaceLoading`); the sheen
-  stops under reduced motion.
+  stops under reduced motion. A list still loading under a header that is
+  already drawn shows its rows in outline (`surface-loading__rows`), not a
+  spinner in the middle of the page.
 - A route or tool still loading is one quiet line on the page, never a card.
 - A state inside a pane is `OctantEmpty`'s card layout.
 - A new, empty Code thread is one composed start block, never a bare sentence
