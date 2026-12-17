@@ -240,6 +240,8 @@ export type GitlabAgentOutcome =
 export type GitlabAgentLocated =
   | {
       readonly status: "found";
+      readonly host: string;
+      readonly forgeId?: string;
       readonly number: number;
       readonly url: string;
       readonly baseBranch?: string;
@@ -661,6 +663,8 @@ export class GitlabMergeRequestActions {
     return {
       status: "found",
       number: located.number,
+      host: String(repository.host),
+      ...(located.forgeId && { forgeId: located.forgeId }),
       url: located.url,
       ...(located.baseBranch === undefined ? {} : { baseBranch: located.baseBranch }),
       headBranch,

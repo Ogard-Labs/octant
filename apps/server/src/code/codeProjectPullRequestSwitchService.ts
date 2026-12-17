@@ -1746,6 +1746,17 @@ export class CodeProjectPullRequestSwitchService
             // Observation belongs to a different pull request node ID (for
             // example an old repository name reused by a new repo): never update
             // Merge when ready or wake Auto-fix / watch against another PR's row.
+            if (queryTarget.forge === "gitlab") {
+              const latest = this.#fold(queryTarget);
+              if (current.autoFix.status === "on" && latest.autoFix === current.autoFix)
+                this.#stopAutoFix(
+                  queryTarget,
+                  decodeCodeThreadId(current.autoFix.threadId),
+                  "authority-lost",
+                );
+              if (current.watch.status === "on" && latest.watch === current.watch)
+                await this.#stopWatch(queryTarget, "authority-lost");
+            }
             return;
           }
           if (queryTarget.forge === "gitlab") {

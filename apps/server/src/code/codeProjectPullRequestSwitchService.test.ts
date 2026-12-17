@@ -2102,6 +2102,36 @@ describe("GitLab switches on a linked merge request", () => {
     await replayed.tick(signal);
     expect(f.threads.startTurn).toHaveBeenCalledTimes(1);
   });
+  it("stops both switches when another merge request replaces the linked one after replay", async () => {
+    const f = linked();
+    f.authorizeGitlab.mockResolvedValue({
+      status: "authorized",
+      host: "gitlab.example",
+      linkedThreadIds: [String(threadId)],
+      canonicalTarget: mr,
+      pullRequestNodeId: "121",
+    });
+    f.observeSwitch.mockResolvedValueOnce(
+      observed({ activity: pending, pullRequestNodeId: "121" }),
+    );
+    await f.service.watch(input);
+    await f.service.setAutoFix(windowId, { kind: "enable", target: mr, threadId }, "user");
+    const service = f.restart();
+    await service.query(windowId, mr);
+    f.observeSwitch.mockResolvedValue(
+      observed({ activity: pending, pullRequestNodeId: "122", failures: [lint] }),
+    );
+    await service.tick(signal);
+    await service.tick(signal);
+    expect(f.order).toEqual([]);
+    expect(f.observeSwitch).toHaveBeenCalledTimes(2);
+    expect(service.threadWaits(threadId)).toEqual([]);
+    expect(await service.query(windowId, mr)).toMatchObject({
+      autoFix: { status: "stopped", reason: "authority-lost" },
+    });
+    expect(f.restart().threadWaits(threadId)).toEqual([]);
+  });
+
   it("keeps workflow reads on GitHub while the same request number is watched on GitLab", async () => {
     const f = linked();
     await f.service.watch(input);

@@ -1085,15 +1085,22 @@ describe("one-shot GitLab merge waits", () => {
       status: "found",
       number: 12,
       path: open.path,
-      url: "https://gitlab.example/team/project/-/merge_requests/12",
+      host: open.host,
+      forgeId: open.mergeRequestId,
+      url: "https://gitlab.example:8443/team/project/-/merge_requests/12",
       headBranch: "feature/audit",
     });
+    observeMergeWait.mockResolvedValueOnce({ ...open, mergeRequestId: "548" });
+    expect(await tool.watchExtended?.(input)).toMatchObject({ isError: true });
     expect(await tool.watchExtended?.(input)).toMatchObject({
       isError: false,
       result: { number: 12, repository: open.path },
     });
     expect(observeMergeWait).toHaveBeenCalledWith(
-      expect.objectContaining({ number: 12, expected: { host: open.host, path: open.path } }),
+      expect.objectContaining({
+        number: 12,
+        expected: { host: open.host, path: open.path, mergeRequestId: "547" },
+      }),
     );
   });
 

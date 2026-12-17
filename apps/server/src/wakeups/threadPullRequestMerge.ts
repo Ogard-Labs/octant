@@ -283,7 +283,8 @@ export function createThreadPullRequestMergeObserver(sources: ThreadPullRequestM
           reason: "This branch has no single open merge request. Give its number.",
         };
       number = located.number;
-      expected = { host: new URL(located.url).host, path: located.path };
+      if (!located.forgeId) return unavailable;
+      expected = { host: located.host, path: located.path, mergeRequestId: located.forgeId };
     }
     if (!Number.isSafeInteger(number) || number < 1) return denied;
     const observed = await gitlab.observeMergeWait({
