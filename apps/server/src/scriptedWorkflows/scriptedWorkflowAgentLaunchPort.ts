@@ -32,6 +32,10 @@ import {
   scriptedWorkflowThreadLinkId,
   type ScriptedWorkflowEventStore,
 } from "./scriptedWorkflowEventStore";
+import {
+  frameScriptedWorkflowBrief,
+  type ScriptedWorkflowIngestionRecord,
+} from "./scriptedWorkflowOutsideContent";
 import type {
   ScriptedWorkflowClaimRef,
   ScriptedWorkflowOwnership,
@@ -105,12 +109,59 @@ export interface ScriptedWorkflowWorkLaunchOptions {
   readonly ownership: Pick<ScriptedWorkflowOwnership, "recordRefusal">;
   readonly outputs: StructuredOutputStore;
   readonly work: ScriptedWorkflowWorkReceiver;
-  /** The driver's own admission; bound late, since the driver takes this port. */
-  readonly admitOutput: (
+  /**
+   * The driver's own admission, which reads the thread's outside-content mark
+   * in the transaction that accepts the output; bound late, since the driver
+   * takes this port.
+   */
+  readonly admitOutput: (claim: ScriptedWorkflowClaimRef, value: unknown) => OwnedOutputAdmission;
+  /**
+   * Records the ingestion receipt a run marked as holding outside content
+   * needs on the step's thread before each send. Absent, such a run's step is
+   * refused as `ingestion-unrecorded` and claimed again later.
+   */
+  readonly recordIngestion?: (
+    threadId: string,
     claim: ScriptedWorkflowClaimRef,
-    value: unknown,
-    outsideContent: boolean,
-  ) => OwnedOutputAdmission;
+  ) => ScriptedWorkflowIngestionRecord;
+}
+
+/**
+ * A run marked as holding outside content records its receipt on the step's
+ * thread before each send: the person may have cleared the thread's mark since
+ * the last one. Undefined lets the send go on: an unmarked run, a receipt that
+ * holds, or a claim no longer current, which the next fence call refuses with
+ * its real cause.
+ */
+export function scriptedWorkflowIngestionRefusal(
+  run: ScriptedWorkflowFoldedRun,
+  threadId: string,
+  claim: ScriptedWorkflowClaimRef,
+  record:
+    | ((threadId: string, claim: ScriptedWorkflowClaimRef) => ScriptedWorkflowIngestionRecord)
+    | undefined,
+):
+  | {
+      readonly status: "refused";
+      readonly answer: "ingestion-unrecorded";
+      readonly message: string;
+    }
+  | undefined {
+  if (!run.outsideContent) return undefined;
+  let recorded: ScriptedWorkflowIngestionRecord | undefined;
+  try {
+    recorded = record?.(threadId, claim);
+  } catch {
+    recorded = "refused";
+  }
+  if (recorded === "recorded" || recorded === "already-recorded" || recorded === "not-current") {
+    return undefined;
+  }
+  return {
+    status: "refused",
+    answer: "ingestion-unrecorded",
+    message: "The thread's outside-content receipt is not recorded.",
+  };
 }
 
 export const claimKey = (claim: ScriptedWorkflowClaimRef) =>
@@ -135,6 +186,11 @@ export function outputInstruction(schema: unknown): string {
  * when none were journaled (a crash between the error and the claim). A
  * continuation sends the restart prompt after a cut-off, and the stopped
  * turn's own prompt after a usage limit, as Resume now does.
+ *
+ * A brief is framed as untrusted when the run was marked before the claim that
+ * first sent it. Code recomputes this prompt from the current journal to check
+ * the digest its turn recorded, so a mark committed after that claim, such as
+ * the claim's own marked output, must not change it.
  */
 export function promptFor(
   run: ScriptedWorkflowFoldedRun,
@@ -145,6 +201,12 @@ export function promptFor(
   const schema = request.output;
   const withSchema = (text: string) =>
     schema === undefined ? text : `${text}\n\n${outputInstruction(schema)}`;
+  const briefSentBy = (claimedVersion: number | undefined) => {
+    const markedAt = run.outsideContentVersion;
+    const framed =
+      markedAt !== undefined && (claimedVersion === undefined || markedAt < claimedVersion);
+    return withSchema(framed ? frameScriptedWorkflowBrief(request.brief) : request.brief);
+  };
   const previous = [...claimsBefore(run, claim)]
     .reverse()
     .find((candidate) => candidate.ended !== undefined && !withdrawn(candidate));
@@ -158,11 +220,15 @@ export function promptFor(
   }
   if (claim.slot.startsWith("continuation-")) {
     if (previous?.ended?.payload.outcome === "usage-limited") {
-      return stoppedPrompt(previous) ?? withSchema(request.brief);
+      // The stopped turn's prompt as that claim sent it.
+      return stoppedPrompt(previous) ?? briefSentBy(previous.claimedVersion);
     }
     return RESTART_CONTINUATION_PROMPT;
   }
-  return withSchema(request.brief);
+  const own = run.steps[claim.seq - 1]?.attempts
+    .find((attempt) => attempt.attempt === claim.attempt)
+    ?.claims.find((candidate) => candidate.slot === claim.slot && candidate.claim === claim.claim);
+  return briefSentBy(own?.claimedVersion);
 }
 
 /**
@@ -358,8 +424,7 @@ export function createScriptedWorkflowWorkLaunchPort(
           turnId: claim.identity.turnId,
           redact: redactScriptedWorkflowValue,
           maxValueBytes: MAX_SCRIPTED_WORKFLOW_AGENT_OUTPUT_BYTES,
-          // Outside-content marks are read here once marked runs exist.
-          admit: (value) => options.admitOutput(claim, value, false),
+          admit: (value) => options.admitOutput(claim, value),
         };
 
   return {
@@ -472,6 +537,15 @@ export function createScriptedWorkflowWorkLaunchPort(
           message: "Another turn is running on the step's thread.",
         };
       }
+      // After the busy check, so a person's turn still running on a continued
+      // thread is not marked in the middle of that turn.
+      const unrecorded = scriptedWorkflowIngestionRefusal(
+        input.run,
+        input.threadId,
+        claim,
+        options.recordIngestion,
+      );
+      if (unrecorded !== undefined) return unrecorded;
       if (claim.slot.startsWith("continuation-")) {
         // Fenced first, so a stale or revoked continuation lifts no harness recovery.
         const current = input.fence("admission");
@@ -494,6 +568,15 @@ export function createScriptedWorkflowWorkLaunchPort(
         const read = work.observeTurn(previous.identity.requestId);
         return read.status === "found" ? read.turn.prompt : undefined;
       });
+      // Again after the continuation's preparation, which awaits: a clear in
+      // between would otherwise leave the fence without the receipt.
+      const cleared = scriptedWorkflowIngestionRefusal(
+        input.run,
+        input.threadId,
+        claim,
+        options.recordIngestion,
+      );
+      if (cleared !== undefined) return cleared;
       let fenced: ReturnType<typeof input.fence> | undefined;
       // The receiver's own refusal (spend ceiling, or an extension no longer in force), journaled before it answered.
       let spend: ReturnType<ScriptedWorkflowOwnership["recordRefusal"]> | undefined;

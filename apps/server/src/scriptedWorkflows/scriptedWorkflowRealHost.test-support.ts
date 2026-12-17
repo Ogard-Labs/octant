@@ -27,7 +27,6 @@ import {
 } from "@octant/contracts/scripted-workflows";
 import { Effect } from "effect";
 import { ExternalContentIngestionStore } from "../context/externalContentIngestionStore";
-import { readThreadExternalContentTaint } from "../context/externalContentTaintProjection";
 import { deterministicUuid } from "../deterministicUuid";
 import { makePersistenceLive, Persistence } from "../persistence/persistenceService";
 import type { PersistenceService } from "../persistence/persistenceService";
@@ -49,8 +48,13 @@ import {
 import {
   createScriptedWorkflowCodeLaunchPort,
   scriptedWorkflowCodePredecessorHolds,
-  type ScriptedWorkflowIngestionRecord,
 } from "./scriptedWorkflowCodeLaunchPort";
+import {
+  createScriptedWorkflowOutsideContent,
+  scriptedWorkflowReceiptRecorded,
+  scriptedWorkflowReceiptRecorder,
+  type ScriptedWorkflowIngestionRecord,
+} from "./scriptedWorkflowOutsideContent";
 import {
   createScriptedWorkflowLiveFacts,
   readScriptedWorkflowAuthorityFacts,
@@ -348,12 +352,11 @@ export class RealWorkflowHost {
   codeProject = false;
   readonly codeProjectId = randomUUID();
   /**
-   * Opt in before `start()`: a marked run's Code step records its ingestion
-   * receipt through the host's own store, and the fence reads the step
-   * thread's mark from the same records.
+   * What each ingestion record a Work or Code adapter asked for answered, in
+   * order. The host records them as the engine does: through its own store,
+   * only while every other fence condition holds, and the fence reads the
+   * same records.
    */
-  recordsIngestion = false;
-  /** What each ingestion record the Code adapter asked for answered, in order. */
   readonly ingestionLog: Array<{
     readonly threadId: string;
     readonly answer: ScriptedWorkflowIngestionRecord;
@@ -370,6 +373,12 @@ export class RealWorkflowHost {
    * on that side of the barrier. None is production configuration.
    */
   readonly codeBarriers: CodeBarriers = {};
+  /**
+   * How far ahead of the wall clock the workflow's own clock runs. A test
+   * moves it to reach a retry the driver times from a journaled record,
+   * without waiting for it.
+   */
+  clockOffsetMs = 0;
   #sources: ScriptedWorkflowAuthorityFactSources | undefined;
   #toolService: RealWorkflowService | undefined;
   /** Fires when the host closes, as a paired device's connection would. */
@@ -443,7 +452,7 @@ export class RealWorkflowHost {
       const store = new ScriptedWorkflowEventStore({
         journal: host.journal,
         projection: host.projection,
-        clock: () => new Date().toISOString(),
+        clock: () => new Date(Date.now() + this.clockOffsetMs).toISOString(),
       });
       // The state machine's test policy, with the predecessor rule read from
       // Work's own turns or Code's operations, by the stopped claim's mode.
@@ -469,34 +478,20 @@ export class RealWorkflowHost {
         stoppedClaim(run, claim)?.identity.mode === "code"
           ? (codePredecessorHolds?.(run, claim, phase) ?? false)
           : workPredecessorHolds(run, claim, phase);
-      const ingestions =
-        this.recordsIngestion && persistence !== undefined
-          ? new ExternalContentIngestionStore({
-              journal: host.journal,
-              connection: persistence.connection,
-              uuid: randomUUID,
-              clock: () => new Date().toISOString(),
-              actor: decodeEventActor({ kind: "system", actorId: randomUUID() }),
-            })
-          : undefined;
-      const connection = persistence?.connection;
-      // The fence's check: the step thread carries the mark now, as the
-      // thread's own taint records read, so a person's clear unmarks it.
-      const ingestionRecorded =
-        ingestions === undefined || connection === undefined
-          ? undefined
-          : (run: ScriptedWorkflowFoldedRun, claim: ScriptedWorkflowClaimRef) => {
-              const threadId = scriptedWorkflowAttemptThreadId(
-                store.projection,
-                run.runId,
-                claim.seq,
-                claim.attempt,
-              );
-              return (
-                threadId !== undefined &&
-                readThreadExternalContentTaint(connection, threadId).externalContentIngested
-              );
-            };
+      if (persistence === undefined) throw new Error("The host has no persistence yet.");
+      const ingestions = new ExternalContentIngestionStore({
+        journal: host.journal,
+        connection: persistence.connection,
+        uuid: randomUUID,
+        clock: () => new Date().toISOString(),
+        actor: decodeEventActor({ kind: "system", actorId: randomUUID() }),
+      });
+      const outsideContent = createScriptedWorkflowOutsideContent({
+        connection: persistence.connection,
+        journal: host.journal,
+        record: (input) => ingestions.record(input),
+      });
+      const ingestionRecorded = scriptedWorkflowReceiptRecorded(store, outsideContent);
       const sources = this.realPolicy ? this.#factSources(host, persistence) : undefined;
       this.#sources = sources;
       const refusesUnattended = (providerInstanceId: string) =>
@@ -509,7 +504,7 @@ export class RealWorkflowHost {
               ...base,
               predecessorHolds: (run, claim, phase) =>
                 base.predecessor && predecessorHolds(run, claim, phase),
-              ...(ingestionRecorded === undefined ? {} : { ingestionRecorded }),
+              ingestionRecorded,
             }
           : createScriptedWorkflowPolicy({
               settings: () => ({
@@ -530,31 +525,19 @@ export class RealWorkflowHost {
               providerRefusesUnattended: refusesUnattended,
               predecessorHolds: (run, claim, phase) =>
                 base.predecessor && predecessorHolds(run, claim, phase),
-              ingestionRecorded: ingestionRecorded ?? (() => base.ingestion),
+              ingestionRecorded,
             });
       const ownership = new ScriptedWorkflowOwnership({ store, policy });
       const activations = new FakeActivations();
       let driver: ScriptedWorkflowRunDriver | undefined;
-      const admitOutput = (
-        claim: ScriptedWorkflowClaimRef,
-        value: unknown,
-        outsideContent: boolean,
-      ) =>
-        driver === undefined ? "not-recorded" : driver.admitOutput(claim, value, outsideContent);
-      const recordIngestion =
-        ingestions === undefined
-          ? undefined
-          : (threadId: string, claim: ScriptedWorkflowClaimRef) => {
-              const answer = ingestions.record({
-                threadId,
-                provenance: { origin: "external-content", sourceLabel: "workflow-run" },
-                contentReference: `scripted-workflow-run:${claim.runId}`,
-                correlationId: randomUUID(),
-                authorized: true,
-              }).kind;
-              this.ingestionLog.push({ threadId, answer });
-              return answer;
-            };
+      const admitOutput = (claim: ScriptedWorkflowClaimRef, value: unknown) =>
+        driver === undefined ? "not-recorded" : driver.admitOutput(claim, value);
+      const recorder = scriptedWorkflowReceiptRecorder(ownership, outsideContent);
+      const recordIngestion = (threadId: string, claim: ScriptedWorkflowClaimRef) => {
+        const answer = recorder(threadId, claim);
+        this.ingestionLog.push({ threadId, answer });
+        return answer;
+      };
       const launch = createScriptedWorkflowLaunchPort({
         work: createScriptedWorkflowWorkLaunchPort({
           store,
@@ -562,6 +545,7 @@ export class RealWorkflowHost {
           outputs: host.structuredOutputs,
           work: host.work,
           admitOutput,
+          recordIngestion,
         }),
         ...(code === undefined
           ? {}
@@ -572,7 +556,7 @@ export class RealWorkflowHost {
                 outputs: host.structuredOutputs,
                 code,
                 admitOutput,
-                ...(recordIngestion === undefined ? {} : { recordIngestion }),
+                recordIngestion,
               }),
             }),
         modeOf: (projectId) => {
@@ -587,6 +571,7 @@ export class RealWorkflowHost {
         launch,
         activations,
         uuid,
+        outsideContent,
         approval:
           sources === undefined
             ? (run) => {

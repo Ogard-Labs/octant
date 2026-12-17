@@ -28,6 +28,7 @@ import {
   agentRequest,
   claimKey,
   promptFor,
+  scriptedWorkflowIngestionRefusal,
   stoppedClaim,
   truncateReply,
   withdrawn,
@@ -38,6 +39,7 @@ import {
   type ScriptedWorkflowEventStore,
 } from "./scriptedWorkflowEventStore";
 import type { ScriptedWorkflowCodeReceiver } from "./scriptedWorkflowHost";
+import type { ScriptedWorkflowIngestionRecord } from "./scriptedWorkflowOutsideContent";
 import type {
   ScriptedWorkflowClaimRef,
   ScriptedWorkflowFenceAnswer,
@@ -55,28 +57,22 @@ import type {
   ScriptedWorkflowSendAnswer,
 } from "./scriptedWorkflowRunDriver";
 
-/** What recording a marked run's ingestion receipt on the step's thread answered. */
-export type ScriptedWorkflowIngestionRecord =
-  | "recorded"
-  | "already-recorded"
-  | "ignored"
-  | "refused";
-
 export interface ScriptedWorkflowCodeLaunchOptions {
   readonly store: ScriptedWorkflowEventStore;
   readonly ownership: Pick<ScriptedWorkflowOwnership, "recordRefusal">;
   readonly outputs: StructuredOutputStore;
   readonly code: ScriptedWorkflowCodeReceiver;
-  /** The driver's own admission; bound late, since the driver takes this port. */
-  readonly admitOutput: (
-    claim: ScriptedWorkflowClaimRef,
-    value: unknown,
-    outsideContent: boolean,
-  ) => OwnedOutputAdmission;
+  /**
+   * The driver's own admission, which reads the thread's outside-content mark
+   * in the transaction that accepts the output; bound late, since the driver
+   * takes this port.
+   */
+  readonly admitOutput: (claim: ScriptedWorkflowClaimRef, value: unknown) => OwnedOutputAdmission;
   /**
    * Records the ingestion receipt a run marked as holding outside content
-   * needs on the step's new thread. Absent, such a run's step is refused as
-   * `ingestion-unrecorded` and claimed again later.
+   * needs on the step's thread, once it exists and before each send. Absent,
+   * such a run's step is refused as `ingestion-unrecorded` and claimed again
+   * later.
    */
   readonly recordIngestion?: (
     threadId: string,
@@ -248,7 +244,7 @@ export function createScriptedWorkflowCodeLaunchPort(
           turnId: claim.identity.operationId,
           redact: redactScriptedWorkflowValue,
           maxValueBytes: MAX_SCRIPTED_WORKFLOW_AGENT_OUTPUT_BYTES,
-          admit: (value) => options.admitOutput(claim, value, false),
+          admit: (value) => options.admitOutput(claim, value),
         };
 
   const readThread = (threadId: string) => {
@@ -483,31 +479,11 @@ export function createScriptedWorkflowCodeLaunchPort(
     };
   };
 
-  /**
-   * A run marked as holding outside content records its ingestion on the
-   * step's thread before the thread is used, and again before each send: the
-   * person may have cleared the thread's mark since it was created.
-   */
   const ingestionRefusal = (
     run: ScriptedWorkflowFoldedRun,
     threadId: string,
     claim: ScriptedWorkflowClaimRef,
-  ):
-    | {
-        readonly status: "refused";
-        readonly answer: "ingestion-unrecorded";
-        readonly message: string;
-      }
-    | undefined => {
-    if (!run.outsideContent) return undefined;
-    const recorded = options.recordIngestion?.(threadId, claim);
-    if (recorded === "recorded" || recorded === "already-recorded") return undefined;
-    return {
-      status: "refused",
-      answer: "ingestion-unrecorded",
-      message: "The thread's outside-content receipt is not recorded.",
-    };
-  };
+  ) => scriptedWorkflowIngestionRefusal(run, threadId, claim, options.recordIngestion);
 
   /**
    * Code journals a turn's end before its runtime lets go of the thread, and
@@ -688,6 +664,11 @@ export function createScriptedWorkflowCodeLaunchPort(
           };
         }
       }
+      // After the busy check, so a person's turn still running on a continued
+      // thread is not marked in the middle of that turn, and before the
+      // continuation's early fence, which needs the receipt.
+      const unmarked = ingestionRefusal(input.run, input.threadId, claim);
+      if (unmarked !== undefined) return unmarked;
       const continuation = claim.slot.startsWith("continuation-");
       const stopped = continuation ? stoppedClaim(input.run, claim) : undefined;
       const stoppedOperation =

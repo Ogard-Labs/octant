@@ -2,6 +2,8 @@ import { randomUUID } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   NativeHarnessSessionView,
+  THREAD_EXTERNAL_CONTENT_AGGREGATE,
+  THREAD_EXTERNAL_CONTENT_EVENT_NAMES,
   decodeCodeOperationId,
   decodeCodeOperationResult,
   decodeCodeThreadId,
@@ -1500,6 +1502,25 @@ describe("Code launch evidence through the real Code runtime", () => {
     expect(result.kind).toBe("set");
   }
 
+  /** The source labels of the thread's ingestion records, in journal order. */
+  function receiptLabels(host: RealWorkflowHost, threadId: string): ReadonlyArray<string> {
+    return host.engine.host.journal
+      .replayAggregate({
+        aggregateType: THREAD_EXTERNAL_CONTENT_AGGREGATE,
+        aggregateId: threadId,
+        afterVersion: 0,
+        limit: 1_000,
+      })
+      .flatMap((envelope) =>
+        String(envelope.eventName) === THREAD_EXTERNAL_CONTENT_EVENT_NAMES.ingested
+          ? [
+              (envelope.payload as { readonly provenance: { readonly sourceLabel: string } })
+                .provenance.sourceLabel,
+            ]
+          : [],
+      );
+  }
+
   function markOutsideContent(host: RealWorkflowHost, runId: string): void {
     host.engine.store.appendRun(runOf(host, runId), [
       { name: "outside-content", payload: { source: "agent-output" } },
@@ -1674,9 +1695,7 @@ describe("Code launch evidence through the real Code runtime", () => {
   }, 120_000);
 
   it("a marked run's new Code thread passes its creation boundary, is marked after creation, and its turn is accepted", async () => {
-    const host = await codeHost((setUp) => {
-      setUp.recordsIngestion = true;
-    });
+    const host = await codeHost();
     const definitionId = host.enable("code-step", "auto", PERSON, host.codeProjectId);
     const runId = await host.startRun(definitionId);
     markOutsideContent(host, runId);
@@ -1686,15 +1705,14 @@ describe("Code launch evidence through the real Code runtime", () => {
     const threadId = scriptedWorkflowNewThreadId(runId, 1, 1);
     expect(host.engine.host.code?.readThread(threadId)).toBeDefined();
     expect(host.ingestionLog[0]).toEqual({ threadId, answer: "recorded" });
+    expect(receiptLabels(host, threadId)).toEqual(["workflow-outside-input"]);
     expect(eventsNamed(host, runId, "launch-refused")).toHaveLength(0);
     expect(eventsNamed(host, runId, "launch-accepted")).toHaveLength(1);
     expect(host.provider.requestsMarked("[fx:code-marked]")).toHaveLength(1);
   }, 60_000);
 
   it("a mark the person cleared between creation and the send is recorded again before the turn is accepted", async () => {
-    const host = await codeHost((setUp) => {
-      setUp.recordsIngestion = true;
-    });
+    const host = await codeHost();
     const definitionId = host.enable("code-step", "auto", PERSON, host.codeProjectId);
     const runId = await host.startRun(definitionId);
     markOutsideContent(host, runId);
@@ -1725,8 +1743,18 @@ describe("Code launch evidence through the real Code runtime", () => {
     host.script(runId).agent("code-step", { brief: "[fx:code-cleared] Label the report." });
     await waitForEvent(host, runId, "step-settled");
 
-    expect(host.ingestionLog.map((entry) => entry.answer)).toEqual(["recorded", "recorded"]);
-    expect(order).toEqual(["cleared", "provider after 2 records"]);
+    // Recorded once the thread exists, found again before the send, recorded
+    // again after the clear, before the turn is handed to Code.
+    expect(host.ingestionLog.map((entry) => entry.answer)).toEqual([
+      "recorded",
+      "already-recorded",
+      "recorded",
+    ]);
+    expect(receiptLabels(host, threadId)).toEqual([
+      "workflow-outside-input",
+      "workflow-outside-input",
+    ]);
+    expect(order).toEqual(["cleared", "provider after 3 records"]);
     expect(eventsNamed(host, runId, "launch-refused")).toHaveLength(0);
     expect(eventsNamed(host, runId, "launch-claimed")).toHaveLength(1);
     expect(eventsNamed(host, runId, "launch-accepted")).toHaveLength(1);

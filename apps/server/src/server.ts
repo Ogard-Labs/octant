@@ -2625,6 +2625,7 @@ export function startOctantServer(
           personDevices,
           windowHoldsProject,
           readSettings: () => persistence.readShellSettings()?.settings ?? defaultShellSettings(),
+          recordExternalContentIngestion: (entry) => externalContentIngestionStore.record(entry),
         });
       } catch (error) {
         console.error("[scripted-workflows] Workflows could not start on this host.", error);

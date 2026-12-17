@@ -960,7 +960,7 @@ const ROWS: ReadonlyArray<RestartRow> = [
       h.receiver.plan({ answer });
       script.agent("triage", BRIEF);
       await answer.reached;
-      expect(h.driver.admitOutput(claimRef(runId), { ok: true }, false)).toBe("accepted");
+      expect(h.driver.admitOutput(claimRef(runId), { ok: true })).toBe("accepted");
       return { runId };
     },
     expectRecovered: (h, ctx) => {
@@ -1448,7 +1448,7 @@ describe("restart edge cases", () => {
     script.agent("triage", { ...BRIEF, output: { type: "object" } });
     await answer.reached;
     expect(h.names(runId).at(-1)).toBe("launch-claimed");
-    expect(h.driver.admitOutput(claimRef(runId), { ok: true }, false)).toBe("accepted");
+    expect(h.driver.admitOutput(claimRef(runId), { ok: true })).toBe("accepted");
     expect(h.names(runId).slice(-2)).toEqual(["launch-claimed", "output-accepted"]);
 
     await crashAndRecover(h);
