@@ -19,7 +19,7 @@ import { AddRepositoryToComputerDialog } from "./AddRepositoryToComputerDialog";
 interface RepositoryBootstrapRequest {
   readonly projectId?: ProjectId;
   readonly destinationHostId?: HostId;
-  readonly onAdded?: () => void;
+  readonly onAdded?: (projectId: ProjectId) => void;
 }
 
 export interface RepositoryBootstrapSelection {
@@ -88,7 +88,7 @@ export default function RepositoryBootstrapHost(props: RepositoryBootstrapHostPr
     [request?.projectId, localActiveCodeProjects],
   );
 
-  // A move must never fall back to another computer or local repository
+  // A move or draft must never fall back to another computer or local repository
   // when the reviewed one disappears while the dialog is open.
   const choices = useMemo(
     () =>
@@ -105,13 +105,16 @@ export default function RepositoryBootstrapHost(props: RepositoryBootstrapHostPr
           {...(request.destinationHostId === undefined
             ? {}
             : { initialDestinationHostId: request.destinationHostId })}
-          {...(request.onAdded ? {} : { localProjects: localActiveCodeProjects })}
+          {...(request.onAdded && request.projectId !== undefined
+            ? {}
+            : { localProjects: localActiveCodeProjects })}
           onClose={() => setRequest(undefined)}
           onCompleted={(result) => {
             const nextSequence = refreshKey + 1;
             setRefreshKey(nextSequence);
             if (request.onAdded) {
-              if (result.destinationHostId === request.destinationHostId) request.onAdded();
+              if (result.destinationHostId === request.destinationHostId)
+                request.onAdded(result.projectId);
               return;
             }
             props.onCompleted({

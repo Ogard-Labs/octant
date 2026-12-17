@@ -1,7 +1,12 @@
 import { WorkspaceContentViewContext } from "../shell/WorkspaceContentView";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { ImageArtifactRecord, ImageGenerationProfileView, ImageJob } from "@octant/contracts";
+import {
+  decodeImageJobId,
+  type ImageArtifactRecord,
+  type ImageGenerationProfileView,
+  type ImageJob,
+} from "@octant/contracts";
 import type { ImageGenerationClient } from "@octant/client-runtime/image-generation-client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { GeneratedImageList } from "./GeneratedImageList";
@@ -214,13 +219,17 @@ describe("GeneratedImageList polling", () => {
 
   it("shows a revision the moment it is enqueued instead of after the idle cadence", async () => {
     const user = userEvent.setup();
+    const revision = {
+      ...queuedJob(scopeId),
+      id: decodeImageJobId("a3000000-0000-4000-8000-000000000007"),
+    };
     const list = vi
       .fn()
       .mockResolvedValueOnce({ jobs: [completedJob()] })
-      .mockResolvedValue({ jobs: [completedJob(), queuedJob(scopeId)] });
+      .mockResolvedValue({ jobs: [completedJob(), revision] });
     const client = {
       list,
-      enqueue: vi.fn(async () => queuedJob(scopeId)),
+      enqueue: vi.fn(async () => revision),
       artifact: vi.fn(async () => new Blob(["png"], { type: "image/png" })),
     } as unknown as ImageGenerationClient;
     render(
@@ -240,6 +249,8 @@ describe("GeneratedImageList polling", () => {
     // Without its own re-read the queued revision stays hidden for the whole
     // thirty-second idle interval.
     await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
+    expect(await screen.findByText("Image queued…")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Revise" })).toBeVisible();
   });
 });
 

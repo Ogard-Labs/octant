@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import {
   mkdirSync,
   mkdtempSync,
@@ -50,12 +51,11 @@ async function runProbe(
   launcher: ScriptedWorkflowWorkerLauncher,
   source: string,
   until: (lines: ReadonlyArray<string>) => boolean,
-  instanceId = "probe",
 ): Promise<{
   readonly lines: ReadonlyArray<string>;
   readonly channel: ScriptedWorkflowWorkerChannel;
 }> {
-  const launched = await launcher.launch(instanceId);
+  const launched = await launcher.launch(randomUUID());
   if (launched.status !== "started") throw new Error(`The worker was refused: ${launched.reason}`);
   const channel = launched.worker;
   const lines: string[] = [];
@@ -497,13 +497,8 @@ workflow({
       console.log("blocked");
       Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 60_000);
     } });`;
-    for (const id of ["first", "second"]) {
-      const { channel } = await runProbe(
-        launcher,
-        source,
-        (lines) => lines.includes("blocked"),
-        id,
-      );
+    for (let worker = 0; worker < 2; worker += 1) {
+      const { channel } = await runProbe(launcher, source, (lines) => lines.includes("blocked"));
       channels.push(channel);
     }
     expect(await processPort.receipts()).toHaveLength(2);

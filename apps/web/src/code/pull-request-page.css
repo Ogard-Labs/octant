@@ -3,6 +3,10 @@
    the open row, nothing that moves on click. The widths belong to containers,
    not the window, so the page reads the same beside a wide or a narrow sidebar. */
 
+:where(.pr-page, .pr-detail) {
+  --oct-type-reader-heading: round(calc(var(--oct-type-row-label) * 1.2), 1px);
+}
+
 .pr-page {
   container: pr-page / inline-size;
   width: 100%;
@@ -40,7 +44,7 @@
 /* The header keeps the list column's width, so it stays where it is when a
    refresh or a repository fills the page. Across a 1104px page it left the back
    arrow and the Repository control at the far right, away from the title. */
-.pr-page[data-empty="true"] .pr-page__list-head {
+.pr-page[data-empty="true"] .pr-page__list-header {
   width: calc(384px - 2 * var(--oct-space-4));
   max-width: 100%;
   align-self: flex-start;
@@ -60,6 +64,7 @@
   min-width: 0;
   min-height: 0;
   flex-direction: column;
+  gap: var(--oct-space-2);
   overflow: hidden auto;
   padding: 0 var(--oct-space-4) var(--oct-space-6);
 }
@@ -70,53 +75,47 @@
   flex-shrink: 0;
 }
 
+.pr-page__list-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--oct-space-2);
+}
+
 .pr-page__list > .code-project-pull-requests {
   gap: var(--oct-space-2);
 }
 
 .pr-page__list-head {
   display: flex;
-  min-height: 40px;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--oct-space-1);
-  padding: var(--oct-space-2) 0 var(--oct-space-1);
+  gap: var(--oct-space-2);
+  padding-block: var(--oct-space-3);
+  border-bottom: 1px solid var(--oct-hairline);
 }
 
-.pr-page__list-title:not(.oct-page-title) {
+.pr-page__list-head .pr-page__list-title {
   flex: 1 1 auto;
   min-width: 0;
   margin: 0;
   overflow: hidden;
   color: var(--oct-fg-strong);
-  font-size: var(--oct-text-detail);
+  font-size: var(--oct-type-reader-heading);
   font-weight: var(--oct-weight-strong);
+  letter-spacing: normal;
+  line-height: var(--oct-line-snug);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.pr-page__list-title.oct-page-title {
-  flex: 1 1 auto;
-  min-width: 0;
-  margin: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.pr-page__list-head {
-  flex-wrap: wrap;
-}
-
-/* The count and the Repository control share one row under the title. The
-   control has a fixed width, so the count never moves when a repository is chosen. */
+/* Keep the count and Repository together while both fit under the title. */
 .pr-page__list-sub {
   display: flex;
-  order: 3;
-  flex: 1 0 100%;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--oct-space-2);
-  min-height: 28px;
+  min-height: var(--oct-rail-button-h);
 }
 
 .pr-page__list-count {
@@ -128,7 +127,8 @@
 
 .pr-page__list-actions {
   display: flex;
-  flex: 0 0 auto;
+  flex-wrap: wrap;
+  max-width: 100%;
   align-items: center;
 }
 
@@ -150,7 +150,13 @@
 }
 
 .pr-page .code-project-pull-requests__search input {
-  height: 28px;
+  height: max(var(--oct-rail-button-h), round(2rem, 2px));
+  font-size: var(--oct-type-row-label);
+}
+
+/* The clear button only occupies the trailing edge once there is a query. */
+.pr-page .code-project-pull-requests__search input:placeholder-shown {
+  padding-inline-end: var(--oct-space-2);
 }
 
 .pr-page__chips {
@@ -163,7 +169,8 @@
   display: inline-flex;
   align-items: center;
   gap: var(--oct-space-1);
-  height: 24px;
+  height: auto;
+  min-height: max(24px, round(1.714rem, 2px));
   padding: 0 var(--oct-space-2);
   border: 0;
   border-radius: var(--oct-radius-sm);
@@ -205,8 +212,9 @@
 .pr-page .work-list__row {
   grid-template-areas:
     "state title number"
-    "state meta number"
+    ". meta meta"
     ". status status";
+  column-gap: var(--oct-space-2);
   padding: var(--oct-space-2) var(--oct-space-2);
 }
 
@@ -222,6 +230,11 @@
   align-self: start;
 }
 
+.pr-page .work-list__meta {
+  flex-wrap: wrap;
+  row-gap: var(--oct-space-1);
+}
+
 .pr-page .work-list__row:hover {
   background: var(--oct-wash-hover);
 }
@@ -234,12 +247,7 @@
    titles even at 384px. */
 .pr-page .work-list__title {
   -webkit-line-clamp: 2;
-  font-size: var(--oct-text-detail);
-  font-weight: var(--oct-weight-regular);
-}
-
-.pr-page__watch-row .work-list__title {
-  font-weight: var(--oct-weight-medium);
+  color: var(--oct-fg-strong);
 }
 
 .pr-page__more {
@@ -288,7 +296,13 @@
 .pr-page__sign-in-actions {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: var(--oct-space-2);
+}
+
+.pr-page__sign-in-host {
+  font-size: var(--oct-type-meta);
+  font-weight: var(--oct-weight-medium);
 }
 
 /* ── Detail region ─────────────────────────────────────────────────── */
@@ -403,14 +417,12 @@
 .pr-detail__checks-summary {
   display: inline-flex;
   min-width: 0;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--oct-space-2);
   margin: 0;
-  overflow: hidden;
   color: var(--oct-meta);
   font-size: var(--oct-text-xs);
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 /* Overhang the trigger's trailing padding and border into the bar's right
@@ -428,7 +440,8 @@
   display: inline-flex;
   align-items: center;
   gap: var(--oct-space-1);
-  height: 24px;
+  height: auto;
+  min-height: 24px;
   padding: 0 var(--oct-space-2);
   border: 1px solid transparent;
   border-radius: var(--oct-radius-sm);
@@ -436,7 +449,7 @@
   color: inherit;
   font: inherit;
   line-height: 1.2;
-  white-space: nowrap;
+  white-space: normal;
 }
 
 .pr-detail__checks-trigger:hover,
@@ -472,14 +485,15 @@
 .pr-detail__tablist {
   display: flex;
   max-width: 100%;
-  height: 32px;
+  height: auto;
   overflow-x: auto;
   scrollbar-width: none;
   gap: var(--oct-space-1);
 }
 
 .pr-detail .pr-detail__tablist [data-slot="tabs-trigger"] {
-  height: 32px;
+  height: auto;
+  min-height: max(32px, round(1.714rem, 2px));
   padding: 0 var(--oct-space-3);
   border-radius: var(--oct-radius-sm);
   background: transparent;
@@ -555,14 +569,23 @@
 }
 
 .pr-detail__split {
-  display: inline-flex;
+  display: inline-grid;
+  grid-template-columns: minmax(0, 1fr) 42px;
   flex: none;
   align-items: stretch;
-  height: 36px;
+  min-width: 0;
+  min-height: max(36px, round(2rem, 2px));
+  font-size: var(--oct-type-row-label);
+}
+
+/* Reserve the longest method even while a shorter one is selected. */
+.pr-detail__tools .pr-detail__split {
+  width: min(100%, calc(10em + var(--oct-space-8) + 42px));
 }
 
 .pr-detail__split > button {
-  height: 100%;
+  height: auto;
+  min-width: 0;
   border: 0;
   border-radius: var(--oct-radius-sm);
   background-clip: border-box;
@@ -570,8 +593,10 @@
 }
 
 .pr-detail__split > :first-child {
-  flex: 1 1 auto;
-  padding-inline: var(--oct-space-4);
+  padding: var(--oct-space-1) var(--oct-space-4);
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: var(--oct-line-label);
   border-start-end-radius: 0;
   border-end-end-radius: 0;
 }
@@ -595,7 +620,28 @@
   pointer-events: none;
 }
 
+.pr-detail__method-menu {
+  width: min(20rem, calc(100vw - 24px));
+}
+
+.pr-detail__merge-target {
+  display: block;
+  color: var(--oct-fg);
+  font-family: var(--oct-font-mono);
+  font-size: var(--oct-type-meta);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.pr-detail__method-menu .pr-detail__merge-target {
+  padding: var(--oct-space-2);
+  border-bottom: 1px solid var(--oct-hairline);
+}
+
 .pr-detail__notice {
+  min-height: 0;
+  overflow: auto;
+  overflow-wrap: anywhere;
   margin: 0 var(--oct-space-6) var(--oct-space-3);
 }
 
@@ -615,8 +661,7 @@
   mask-image: linear-gradient(to bottom, transparent, black var(--oct-space-3));
 }
 
-/* Editorial PR header inside the scrollable reading canvas: tinted state
-   capsule, 28px display title, and one clean metadata strip. */
+/* Both readers start with state, page title and metadata. */
 .pr-detail__head {
   grid-area: head;
   display: grid;
@@ -630,12 +675,22 @@
 
 .pr-detail__kicker {
   display: flex;
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
   align-items: center;
   gap: var(--oct-space-2);
   min-width: 0;
   margin: 0;
   color: var(--oct-meta);
   font-size: var(--oct-text-xs);
+}
+
+.pr-detail__kicker .pr-state-pill {
+  height: auto;
+  min-height: max(24px, round(1.714rem, 2px));
+  font-size: var(--oct-type-meta);
+  line-height: var(--oct-line-meta);
+  white-space: normal;
 }
 
 .pr-detail__ref {
@@ -658,16 +713,12 @@
   color: var(--oct-fg);
 }
 
-/* Editorial PR headline: large display step with crisp tight tracking so the
-   PR title owns the canvas. */
 .pr-detail .pr-detail__title {
   margin: 0;
   overflow: visible;
   color: var(--oct-fg-strong);
-  font-size: var(--oct-text-2xl);
-  font-weight: var(--oct-weight-strong);
-  letter-spacing: -0.02em;
-  line-height: 1.2;
+  letter-spacing: var(--oct-tracking-snug);
+  line-height: var(--oct-line-chrome);
   text-wrap: wrap;
   white-space: normal;
   text-overflow: clip;
@@ -698,8 +749,9 @@
 
 .pr-detail__initial {
   display: inline-grid;
-  width: 20px;
-  height: 20px;
+  flex: none;
+  width: max(20px, 1.5em);
+  aspect-ratio: 1;
   place-items: center;
   border-radius: var(--oct-radius-pill);
   background: var(--oct-fill-3);
@@ -730,6 +782,7 @@
 
 .pr-detail__diffsize {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--oct-space-2);
   margin-inline-start: auto;
@@ -747,14 +800,24 @@
 }
 
 .pr-detail__prose {
-  font-size: var(--oct-text-detail);
-  line-height: 1.7;
+  min-width: 0;
+  font-size: var(--oct-text-sm);
+  line-height: var(--oct-line-reading);
   overflow-wrap: anywhere;
+}
+
+.pr-detail__prose :is(p, ul, ol) {
+  max-width: 68ch;
+}
+
+.pr-detail__prose .code-block__pre {
+  font-size: var(--oct-type-meta);
 }
 
 /* Native disclosures parsed from GitHub <details><summary> blocks. */
 .pr-md {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--oct-space-3);
 }
 
@@ -826,28 +889,20 @@
   transform: rotate(90deg);
 }
 
-/* A description's own headings step down in size, so a long description has a
-   visible outline and still sits under the page title. */
 .pr-detail__prose :is(h1, h2, h3, h4) {
   margin: var(--oct-space-5) 0 var(--oct-space-2);
-  font-size: var(--oct-text-sm);
+  font-size: var(--oct-type-reader-heading);
   font-weight: var(--oct-weight-strong);
-  letter-spacing: normal;
-  line-height: 1.4;
+  line-height: var(--oct-line-label);
 }
 
 .pr-detail__prose h1 {
-  margin: var(--oct-space-6) 0 var(--oct-space-2);
+  margin-top: var(--oct-space-6);
   font-size: var(--oct-text-lg);
 }
 
-.pr-detail__prose h2 {
-  margin: var(--oct-space-5) 0 var(--oct-space-2);
-  font-size: var(--oct-text-base);
-}
-
-.pr-detail__prose h3 {
-  margin: var(--oct-space-4) 0 var(--oct-space-1);
+.pr-detail__prose h4 {
+  font-size: var(--oct-text-sm);
 }
 
 .pr-detail__prose > :first-child {
@@ -861,8 +916,9 @@
 
 .pr-detail__prose :is(ul, ol) {
   display: grid;
-  gap: var(--oct-space-1);
-  padding-inline-start: var(--oct-space-5);
+  grid-template-columns: minmax(0, 1fr);
+  gap: calc(var(--oct-space-3) / 2);
+  padding-inline-start: calc(var(--oct-icon-sm) + var(--oct-space-2));
 }
 
 .pr-detail__prose ul {
@@ -891,7 +947,7 @@
   border-radius: var(--oct-radius-sm);
   background: var(--oct-wash-hover);
   font-family: var(--oct-font-mono);
-  font-size: var(--oct-text-xs);
+  font-size: var(--oct-type-row-label);
 }
 
 .pr-detail__prose blockquote {
@@ -913,6 +969,8 @@
 
 /* A table has one hairline rim with the small corner, as every in-page table. */
 .pr-detail__prose .markdown-table-wrap {
+  min-width: 0;
+  max-width: 100%;
   overflow-x: auto;
   margin: var(--oct-space-3) 0;
   border: 1px solid var(--oct-hairline);
@@ -922,8 +980,9 @@
 .pr-detail__prose table {
   width: 100%;
   border-collapse: collapse;
-  font-size: var(--oct-text-xs);
-  line-height: 1.5;
+  font-size: var(--oct-type-row-label);
+  line-height: var(--oct-leading-body);
+  overflow-wrap: normal;
 }
 
 .pr-detail__prose th,
@@ -936,8 +995,7 @@
 
 .pr-detail__prose th {
   background: var(--oct-wash-hover);
-  color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
+  color: var(--oct-fg-strong);
   font-weight: var(--oct-weight-strong);
 }
 
@@ -945,9 +1003,26 @@
   border-bottom: 0;
 }
 
-.pr-detail__prose input[type="checkbox"] {
-  margin-inline-end: var(--oct-space-2);
-  vertical-align: middle;
+/* The box replaces the list marker. A loose list wraps its task in a paragraph. */
+.pr-detail__prose li:has(> input[type="checkbox"], > p > input[type="checkbox"]) {
+  list-style: none;
+}
+
+.pr-detail__prose li input[type="checkbox"] {
+  float: inline-start;
+  line-height: inherit;
+  margin: calc((1lh - var(--oct-icon-sm)) / 2) 0 0;
+  margin-inline-start: calc(-1 * (var(--oct-icon-sm) + var(--oct-space-2)));
+  opacity: 1;
+}
+
+.pr-detail__prose li input:checked {
+  background: var(--oct-success-fg);
+  border-color: var(--oct-success-fg);
+}
+
+.pr-detail__prose li input:checked::after {
+  border-color: var(--octant-app-background);
 }
 
 /* Calm, still placeholders for unknown body lines while detail arrives behind
@@ -979,7 +1054,7 @@
 
 /* ── Status column ─────────────────────────────────────────────────── */
 
-/* Short rows of facts: a 16px icon, a label on a fixed 104px column, then the
+/* Short rows of facts: a 16px icon, a label on a shared column, then the
    value, so every value starts at one edge. Each group lays its icon, label and
    values on the shared columns; anything that is not a labelled fact (the
    stack, the switches, the freshness line) spans all three. */
@@ -989,7 +1064,7 @@
   top: var(--oct-space-4);
   display: grid;
   grid-area: status;
-  grid-template-columns: 16px 104px minmax(0, 1fr);
+  grid-template-columns: 16px max(104px, 7.4rem) minmax(0, 1fr);
   align-items: start;
   column-gap: var(--oct-space-2);
   row-gap: 0;
@@ -1008,7 +1083,7 @@
   min-height: 32px;
 }
 
-/* The icon and the label share the value's first 32px row. */
+/* The icon and the label share the value's first row. */
 .pr-detail__group > .pr-detail__fact-icon {
   grid-row: 1;
   grid-column: 1;
@@ -1027,8 +1102,7 @@
   min-width: 0;
 }
 
-/* Each value sits in a 32px row; a list of values keeps its 24px lines under
-   one 4px margin above and below. */
+/* A list of values shares one margin above and below. */
 .pr-detail__group > :is(.pr-detail__line, .pr-detail__list, .pr-detail__quiet) {
   margin-block: 4px;
 }
@@ -1053,6 +1127,7 @@
 
 .pr-detail__readiness {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   min-width: 0;
   gap: var(--oct-space-3);
   padding: var(--oct-space-5);
@@ -1107,12 +1182,11 @@
   overflow-wrap: anywhere;
 }
 
-/* A label sits on the first line of its value: a value line is 24px, the
-   height of the link-buttons among them. */
+/* Align each label with the first line of its value. */
 .pr-detail .pr-detail__group > h2 {
   color: var(--oct-meta);
   font-size: var(--oct-text-detail);
-  line-height: 32px;
+  line-height: max(32px, var(--oct-line-label));
 }
 
 /* A reviewer's verdict follows the name, not the far edge of a wide panel. */
@@ -1188,8 +1262,14 @@
   text-align: left;
 }
 
+.pr-detail__list > li:has(.pr-detail__state) {
+  flex-wrap: wrap;
+}
+
 .pr-detail__state {
   flex: 0 0 auto;
+  max-width: 100%;
+  overflow-wrap: anywhere;
   color: var(--oct-meta);
   font-size: var(--oct-text-xs);
 }
@@ -1202,7 +1282,7 @@
   color: var(--oct-pr-closed);
 }
 
-/* A link-button among the facts: a real 24px button with the shared focus
+/* A link-button among the facts: at least 24px with the shared focus
    edge, its words on the value column's edge. As a bare button its words were
    centred in a full-width box, and a linked thread's title stood away from
    the column as if a glyph were missing before it. */
@@ -1210,8 +1290,11 @@
   justify-self: start;
   justify-content: flex-start;
   max-width: 100%;
-  height: 24px;
+  height: auto;
   min-height: 24px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: start;
   /* The inset focus edge needs room beside the first and last letter; the
      margin puts the words back on the column's edge and centres the button in
      its 32px row. */
@@ -1244,7 +1327,11 @@
   .pr-detail__tabs .pr-detail__content {
     max-width: 760px;
   }
+}
 
+/* Stack a label and its value in the side column and whenever enlarged
+   text leaves too little space for both in the folded layout. */
+@container pr-detail (width > 760px) or (width < 30rem) {
   .pr-detail__tabs .pr-detail__status {
     padding-top: 0;
     grid-template-columns: 16px minmax(0, 1fr);
@@ -1256,11 +1343,12 @@
   }
 
   .pr-detail__tabs .pr-detail__group > .pr-detail__fact-icon {
-    margin-block: 4px;
+    align-self: center;
+    margin-block: 0;
   }
 
   .pr-detail__tabs .pr-detail__group > h2 {
-    line-height: 24px;
+    line-height: max(24px, var(--oct-line-label));
   }
 
   .pr-detail__tabs .pr-detail__group > :not(h2, .pr-detail__fact-icon) {
@@ -1491,6 +1579,23 @@
     padding: var(--oct-space-4);
   }
 
+  .pr-detail__body[data-passing] .pr-detail__readiness {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--oct-space-3) var(--oct-space-6);
+    padding: var(--oct-type-row-label) var(--oct-space-4);
+  }
+
+  .pr-detail__body[data-passing] .pr-detail__readiness > :is(h2, .pr-detail__merge) {
+    flex-basis: 100%;
+    margin: 0;
+  }
+
+  .pr-detail__body[data-passing] .pr-detail__readiness .pr-detail__line {
+    font-size: var(--oct-type-meta);
+  }
+
   /* Folded, the status belongs to Summary; the other tabs open on their content. */
   .pr-detail__body:not([data-tab="summary"]) .pr-detail__status {
     display: none;
@@ -1508,8 +1613,15 @@
 
 @container pr-detail (480px <= width <= 760px) {
   .pr-detail__merge:has(> span) {
-    grid-template-columns: minmax(0, 1fr) auto;
+    display: flex;
+    flex-wrap: wrap;
     align-items: center;
+    justify-content: space-between;
+  }
+
+  .pr-detail__merge > .pr-detail__split {
+    width: min(100%, calc(10em + var(--oct-space-8) + 42px));
+    margin-inline-start: auto;
   }
 }
 
@@ -1605,6 +1717,9 @@
 }
 
 .pr-page__row-controls .pr-checks-trigger {
+  height: auto;
+  white-space: normal;
+  text-align: start;
   padding-inline: var(--oct-space-1);
   margin-inline-start: calc(-1 * var(--oct-space-1));
   border: 0;
@@ -1632,8 +1747,8 @@
   flex: 0 0 auto;
   align-items: center;
   justify-content: center;
-  width: 24px;
-  height: 24px;
+  width: max(24px, round(1.714rem, 2px));
+  height: max(24px, round(1.714rem, 2px));
   padding: 0;
   border: 0;
   border-radius: var(--oct-radius-sm);
@@ -1690,11 +1805,6 @@
 }
 
 /* ── Scannable 2-line PR list rows, Pin toggle & collapsible categories ── */
-
-.pr-page .work-list__title {
-  -webkit-line-clamp: 2;
-  color: var(--oct-fg-strong);
-}
 
 .pr-page__category-group {
   display: grid;

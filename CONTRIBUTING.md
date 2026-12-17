@@ -198,18 +198,19 @@ separate fix PR with no Linear issue when unrelated — rather than filing it; s
 
 ## Releases
 
-Two rings, both built by GitHub Actions. Apple Silicon (`darwin-arm64`) is
-Developer ID signed and notarized; Linux x64 ships an unsigned AppImage dogfood
-artifact on the same matrix. Feed documents use the rings layout
-`<base>/<ring>/<platform>-<arch>.json`. A dogfood AppImage is not code-signed.
-In-app update still requires that signed feed, and refuses a package, an
-archive, or a location it cannot write.
+GitHub Actions builds three rings. Apple Silicon (`darwin-arm64`) builds use
+Developer ID signing and notarization. Linux x64 ships an unsigned AppImage.
+In-app updates require a signed feed and a writable, supported installation.
+See [release engineering](docs/design/release-engineering.md) for the platform
+matrix and the feed names accepted by earlier versions.
 
 - **Nightly** — `.github/workflows/release-nightly.yml` (`Release (nightly)`)
-  runs on a schedule, builds `main` as Octant Nightly, and publishes feeds
-  under `<base>/preview/` for each matrix arch
-  (`darwin-arm64.json`, and `linux-x64.json` when feed signing material is
-  present). It skips itself when `main` has not moved since the last preview.
+  builds `main` on a schedule. The signed feeds under `<base>/preview/` are
+  `darwin-arm64.octant-nightly.json`, `linux-x64.octant-nightly.json` and
+  `win32-x64.octant-nightly.json`. Older bare filenames stay reserved for
+  earlier installations. After publication the scheduled job checks which
+  older Nightlies can expire. Pin a long-lived download by naming its tag
+  in release notes. Run `bun scripts/retain-nightlies.ts` to inspect the plan.
   Roll a bad Nightly forward with
   `gh workflow run 'Release (nightly)' -f rollback_ref=<tag>`.
 - **Preview** — `.github/workflows/release-preview.yml` (`Release (preview)`)

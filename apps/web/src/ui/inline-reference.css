@@ -73,7 +73,10 @@
 .inline-reference__glyph {
   display: inline-flex;
   flex: none;
+  /* The label sets the baseline even when the cell is shorter than the icon. */
   align-self: center;
+  align-items: center;
+  block-size: 1em;
 }
 
 .inline-reference__glyph:not([data-forge-state]) {
@@ -99,5 +102,6 @@
 }
 
 .inline-reference__meta {
-  font-size: var(--oct-text-xs);
+  font-size: var(--oct-type-meta);
+  line-height: var(--oct-line-meta);
 }

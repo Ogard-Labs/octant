@@ -256,13 +256,6 @@ export function NewThreadProjectList(props: NewThreadProjectListProps) {
                     {apple ? "⌥⌘N" : "Alt+Ctrl+N"}
                   </OctantKbd>
                 ) : null}
-                <span
-                  aria-hidden={index !== active}
-                  className="command-palette__result-hint"
-                  data-visible={index === active}
-                >
-                  <span>Enter</span>
-                </span>
               </span>
             </OctantListboxOption>
           );

@@ -45,6 +45,7 @@ import {
   createScriptedWorkflowCodeLaunchPort,
   scriptedWorkflowCodePredecessorHolds,
 } from "./scriptedWorkflowCodeLaunchPort";
+import type { ScriptedWorkflowCommandPort } from "./scriptedWorkflowCommandTypes";
 import { ScriptedWorkflowDefinitions } from "./scriptedWorkflowDefinitions";
 import { ScriptedWorkflowEventStore } from "./scriptedWorkflowEventStore";
 import {
@@ -102,6 +103,7 @@ const SHORTEST_TIMER_MS = 250;
 const TIMED_RECOVERY_RETRIES = 5;
 
 export interface ScriptedWorkflowEngineDependencies {
+  readonly commands?: ScriptedWorkflowCommandPort;
   readonly persistence: Pick<
     PersistenceService,
     | "connection"
@@ -487,6 +489,7 @@ export function createScriptedWorkflowEngine(
     uuid: randomUUID,
   });
   const running = new ScriptedWorkflowRunDriver({
+    ...(deps.commands === undefined ? {} : { commands: deps.commands }),
     store,
     ownership,
     policy,

@@ -36,6 +36,7 @@ import {
   readContainedDirectoryNames,
 } from "../code/codePathConfinement";
 import type { ScriptedWorkflowDescription } from "./scriptedWorkflowActivations";
+import { reviewScriptedWorkflowCommands } from "./scriptedWorkflowCommandDeclaration";
 import {
   readScriptedWorkflowAuthorityFacts,
   scriptedWorkflowFactsDigest,
@@ -245,6 +246,7 @@ export interface ScriptedWorkflowEnableRequest extends ScriptedWorkflowValidateR
   /** What the person reviewed: the file's digest, the declaration's and the facts'. */
   readonly sourceDigest: string;
   readonly declarationDigest: string;
+  readonly commandsReviewed?: true;
   readonly factsDigest: string;
   readonly commandId: string;
   /**
@@ -359,7 +361,7 @@ export class ScriptedWorkflowDefinitions {
    * process however many sheets are open.
    */
   #describing: Promise<unknown> = Promise.resolve();
-  /** Declarations by source digest, so a read while off can still show what was described before. */
+  /** Identical files can refer to different saved actions in different Projects. */
   readonly #described = new Map<string, KnownDeclaration>();
 
   constructor(options: ScriptedWorkflowDefinitionsOptions) {
@@ -468,7 +470,7 @@ export class ScriptedWorkflowDefinitions {
         options.choices === undefined
           ? { status: "choices-needed" }
           : this.#readFacts(projectId, options.principal, options.choices),
-      state: this.#stateOf(projectId, name, prepared.file.digest),
+      state: this.#stateOf(projectId, name, prepared.file.digest, prepared.declaration),
       ...(definition === undefined || enabled === undefined
         ? {}
         : {
@@ -603,6 +605,10 @@ export class ScriptedWorkflowDefinitions {
       return refused("changed-since-review", { changed: "declaration" });
     }
     const described = prepared.declaration;
+    if (hasCommands(described.declaration) && !request.commandsReviewed)
+      return refused("invalid-choices", {
+        message: "Review the commands in a client that can show their execution details.",
+      });
     const choicesProblem = this.#checkChoices(described.declaration, request.choices);
     if (choicesProblem !== undefined)
       return refused("invalid-choices", { message: choicesProblem });
@@ -628,6 +634,22 @@ export class ScriptedWorkflowDefinitions {
       return refused("facts-changed", { facts: read.facts, factsDigest });
     }
     if (!request.admit()) return refused("unauthorized");
+    // Directory checks await the filesystem. A saved action can change during that read.
+    if (hasCommands(described.declaration)) {
+      const project = this.#options.facts.readProject(request.projectId);
+      if (project === undefined || project.type === "chat")
+        return refused("facts-changed", { message: "The Project is no longer available." });
+      for (const entry of Object.values(described.declaration.commands)) {
+        if (!isRecord(entry) || !("action" in entry)) continue;
+        const current = project.actions?.find((candidate) => candidate.name === entry.action);
+        if (
+          current === undefined ||
+          current.command !== entry.run ||
+          current.directory !== entry.folder
+        )
+          return refused("changed-since-review", { changed: "declaration" });
+      }
+    }
     const repeated = this.#answerEnableFromReceipt(request, receiptId, valueDigest);
     if (repeated !== undefined) return repeated;
 
@@ -841,12 +863,23 @@ export class ScriptedWorkflowDefinitions {
   // -------------------------------------------------------------------------
   // Reading the file
 
-  #stateOf(projectId: string, name: string, digest: string): ScriptedWorkflowDefinitionState {
+  #stateOf(
+    projectId: string,
+    name: string,
+    digest: string,
+    review?: ScriptedWorkflowDeclarationRead,
+  ): ScriptedWorkflowDefinitionState {
     const definitionId = this.#store.projection.definitionIdByName(projectId, name);
     const definition =
       definitionId === undefined ? undefined : this.#store.projection.definition(definitionId);
     if (definition?.enabled === undefined) return "needs-review";
     if (!definition.active) return "disabled";
+    if (
+      review?.status === "invalid" ||
+      (review?.status === "described" && review.digest !== definition.enabled.declarationDigest)
+    ) {
+      return "changed-since-review";
+    }
     return definition.enabled.sourceDigest === digest ? "enabled" : "changed-since-review";
   }
 
@@ -965,6 +998,7 @@ export class ScriptedWorkflowDefinitions {
     if (read.status !== "read") return { status: read.status };
     const redaction = redactScriptedWorkflowSource(read.text);
     const file = { digest: read.digest, bytes: read.bytes };
+    const cacheKey = `${projectId}:${read.digest}`;
     const gate = this.#describeGate();
     // Redaction can break the code it rewrites, so a source it changed is
     // refused as holding a secret without being described.
@@ -980,7 +1014,7 @@ export class ScriptedWorkflowDefinitions {
     }
     if (gate !== undefined) {
       // A read may show what was described before; a command never acts on it.
-      const known = mode.describe === "required" ? undefined : this.#described.get(read.digest);
+      const known = mode.describe === "required" ? undefined : this.#described.get(cacheKey);
       return {
         status: "prepared",
         file,
@@ -999,19 +1033,28 @@ export class ScriptedWorkflowDefinitions {
     } else if (described.status === "invalid") {
       declaration = { status: "invalid", message: described.message };
     } else {
-      const canonical = canonicalizeScriptedWorkflowJson(described.declaration);
-      if (canonical.status !== "canonical") {
-        declaration = {
-          status: "invalid",
-          message: `The declaration holds ${canonical.reason} at ${canonical.path}.`,
-        };
+      const review = await reviewScriptedWorkflowCommands(
+        described.declaration,
+        () => this.#options.facts.readProject(projectId),
+        this.#files,
+      );
+      if (review.status === "invalid") {
+        declaration = review;
       } else {
-        declaration = {
-          status: "described",
-          declaration: described.declaration,
-          digest: scriptedWorkflowDigest(canonical.text),
-        };
-        this.#remember(read.digest, declaration);
+        const canonical = canonicalizeScriptedWorkflowJson(review.declaration);
+        if (canonical.status !== "canonical") {
+          declaration = {
+            status: "invalid",
+            message: `The declaration holds ${canonical.reason} at ${canonical.path}.`,
+          };
+        } else {
+          declaration = {
+            status: "described",
+            declaration: review.declaration,
+            digest: scriptedWorkflowDigest(canonical.text),
+          };
+          this.#remember(cacheKey, declaration);
+        }
       }
     }
     return {
@@ -1024,7 +1067,7 @@ export class ScriptedWorkflowDefinitions {
   }
 
   #remember(
-    sourceDigest: string,
+    cacheKey: string,
     declaration: Extract<ScriptedWorkflowDeclarationRead, { status: "described" }>,
   ): void {
     // A bounded memory: the newest descriptions only.
@@ -1032,7 +1075,7 @@ export class ScriptedWorkflowDefinitions {
       const oldest = this.#described.keys().next().value;
       if (oldest !== undefined) this.#described.delete(oldest);
     }
-    this.#described.set(sourceDigest, {
+    this.#described.set(cacheKey, {
       declaration: declaration.declaration,
       digest: declaration.digest,
     });
@@ -1088,6 +1131,9 @@ export class ScriptedWorkflowDefinitions {
   /** A choice for each declared model key and no other, at a level that exists. */
   #checkChoices(declaration: unknown, choices: ScriptedWorkflowEnableChoices): string | undefined {
     if (!SCRIPTED_WORKFLOW_LEVELS.includes(choices.level)) return "That level does not exist.";
+    if (hasCommands(declaration) && choices.level !== "auto" && choices.level !== "full-access") {
+      return "Reviewed commands require Auto or Full access.";
+    }
     const declared =
       isRecord(declaration) && isRecord(declaration.models) ? Object.keys(declaration.models) : [];
     const chosen = Object.keys(choices.models);
@@ -1150,12 +1196,16 @@ export class ScriptedWorkflowDefinitions {
     if (scriptedWorkflowJsonBytes(snapshot) > MAX_SCRIPTED_WORKFLOW_SNAPSHOT_BYTES) {
       return tooLarge("snapshot");
     }
+    const declaration = input.declaration.declaration;
+    const commandReview = hasCommands(declaration) ? { commandsReviewed: true as const } : {};
     const approvalDigest = digestOfJson({
+      ...commandReview,
       sourceDigest: input.sourceDigest,
       declarationDigest: input.declaration.digest,
       snapshot,
     });
     const payload = {
+      ...commandReview,
       definitionId: input.definitionId,
       projectId: input.projectId,
       name: input.name,
@@ -1229,6 +1279,7 @@ function enableValueDigest(request: ScriptedWorkflowEnableRequest): string {
     name: request.name,
     sourceDigest: request.sourceDigest,
     declarationDigest: request.declarationDigest,
+    ...(request.commandsReviewed ? { commandsReviewed: true } : {}),
     factsDigest: request.factsDigest,
     choices: request.choices,
   });
@@ -1255,6 +1306,16 @@ function isRace(error: unknown): boolean {
 function isMissing(error: unknown): boolean {
   if (typeof error !== "object" || error === null || !("code" in error)) return false;
   return error.code === "ENOENT" || error.code === "ENOTDIR";
+}
+
+function hasCommands(
+  declaration: unknown,
+): declaration is { readonly commands: Readonly<Record<string, unknown>> } {
+  return (
+    isRecord(declaration) &&
+    isRecord(declaration.commands) &&
+    Object.keys(declaration.commands).length > 0
+  );
 }
 
 function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {

@@ -680,7 +680,7 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
       <OctantInput
         aria-label="Search pull requests"
         onChange={(event) => setSearch(event.currentTarget.value)}
-        placeholder={dock ? "Search pull requests" : "Search or paste a pull request link"}
+        placeholder={dock ? "Search pull requests" : "Search or paste link"}
         ref={searchInput}
         type="search"
         value={search}
@@ -772,6 +772,19 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
   const qualifyRepository =
     !showGroups &&
     new Set(scopedRows.map((row) => `${row.repositoryOwner}/${row.repositoryName}`)).size > 1;
+  // A host is part of the display name only where owner/name is ambiguous.
+  // Keep the existing filter keys and selection identities intact.
+  const hostLabels = new Map<ProjectId, string>();
+  for (const projects of Map.groupBy(connectedProjects, (project) =>
+    `${project.repositoryOwner}/${project.repositoryName}`.toLowerCase(),
+  ).values()) {
+    if (new Set(projects.map((project) => project.host ?? "github.com")).size < 2) continue;
+    for (const project of projects) hostLabels.set(project.projectId, project.host ?? "github.com");
+  }
+  function repositoryLabel(id: ProjectId, path: string) {
+    const host = hostLabels.get(id);
+    return host === undefined ? path : `${host}/${path}`;
+  }
   const neverRefreshed = showGroups
     ? []
     : connectedProjects.filter((project) => {
@@ -1129,7 +1142,7 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
                   rows={group.rows}
                   selectedRowKey={selectedKey}
                   stackPlaces={stackPlaces}
-                  title={`${group.owner}/${group.name}`}
+                  title={repositoryLabel(group.projectId, `${group.owner}/${group.name}`)}
                   {...(props.backgroundRefresh === undefined
                     ? {}
                     : { backgroundRefresh: props.backgroundRefresh })}
@@ -1163,7 +1176,10 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
                   rows={[]}
                   selectedRowKey={selectedKey}
                   stackPlaces={stackPlaces}
-                  title={`${project.repositoryOwner}/${project.repositoryName}`}
+                  title={repositoryLabel(
+                    project.projectId,
+                    `${project.repositoryOwner}/${project.repositoryName}`,
+                  )}
                   {...(props.backgroundRefresh === undefined
                     ? {}
                     : { backgroundRefresh: props.backgroundRefresh })}
@@ -1198,6 +1214,7 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
                       onSelectRow={selectRow}
                       onTogglePin={togglePin}
                       pinnedKeys={pinnedKeys}
+                      hostLabels={hostLabels}
                       qualifyRepository={qualifyRepository}
                       rows={group.rows}
                       selectedRowKey={selectedKey}
@@ -1224,6 +1241,7 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
                 onBabysit={watchAction}
                 onTogglePin={dock ? undefined : togglePin}
                 pinnedKeys={pinnedKeys}
+                hostLabels={hostLabels}
                 qualifyRepository={qualifyRepository}
                 rows={pagedRows}
                 selectedRowKey={selectedKey}
@@ -1315,6 +1333,7 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
         {grouped ? null : (
           <RepositorySettingsMenu
             busy={busy}
+            repositoryLabel={repositoryLabel}
             onRefresh={(project) =>
               void runRefresh({ kind: "refresh-project", projectId: project.projectId })
             }
@@ -1354,22 +1373,24 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
     >
       <div className="pr-page__frame">
         <div className="pr-page__list">
-          <header className="pr-page__list-head">
-            {/* Back leads the title, as it does on every destination. */}
-            {props.onClose === undefined ? null : (
-              <OctantButton
-                aria-label="Back to workspace"
-                className="work-list__icon-button pr-page__list-back"
-                onClick={props.onClose}
-                size="icon"
-                type="button"
-                variant="ghost"
-              >
-                <ArrowLeft aria-hidden="true" size={16} />
-              </OctantButton>
-            )}
-            <h1 className="pr-page__list-title">Pull requests</h1>
-            <div className="pr-page__list-actions">{listActions}</div>
+          <header className="pr-page__list-header">
+            <div className="pr-page__list-head">
+              {/* Back leads the title, as it does on every destination. */}
+              {props.onClose === undefined ? null : (
+                <OctantButton
+                  aria-label="Back to workspace"
+                  className="work-list__icon-button pr-page__list-back"
+                  onClick={props.onClose}
+                  size="icon"
+                  type="button"
+                  variant="ghost"
+                >
+                  <ArrowLeft aria-hidden="true" size={16} />
+                </OctantButton>
+              )}
+              <h1 className="pr-page__list-title">Pull requests</h1>
+              <div className="pr-page__list-actions">{listActions}</div>
+            </div>
             {ready &&
             !firstLoad &&
             (countCopy !== undefined || repositoriesSpanned >= 2 || repositories.length > 0) ? (
@@ -1676,6 +1697,7 @@ function ProjectSettingsItems(props: {
 
 /** The ungrouped page's way to each Project's settings: one group per Project. */
 function RepositorySettingsMenu(props: {
+  readonly repositoryLabel: (id: ProjectId, path: string) => string;
   readonly projects: ReadonlyArray<
     Extract<CodeProjectPullRequestConnection, { kind: "connected" }>
   >;
@@ -1690,7 +1712,12 @@ function RepositorySettingsMenu(props: {
   // A permission someone gave is read off the closed button, not found in the menu.
   const mergeRepositories = props.projects
     .filter((project) => props.agentMerge?.enabledFor(project.projectId) === true)
-    .map((project) => `${project.repositoryOwner}/${project.repositoryName}`);
+    .map((project) =>
+      props.repositoryLabel(
+        project.projectId,
+        `${project.repositoryOwner}/${project.repositoryName}`,
+      ),
+    );
   return (
     <OctantMenuRoot>
       <WorkListMenuTrigger
@@ -1716,7 +1743,10 @@ function RepositorySettingsMenu(props: {
                 {index === 0 ? null : <OctantMenuSeparator />}
                 <OctantMenuGroup>
                   <OctantMenuGroupLabel>
-                    {project.repositoryOwner}/{project.repositoryName}
+                    {props.repositoryLabel(
+                      project.projectId,
+                      `${project.repositoryOwner}/${project.repositoryName}`,
+                    )}
                   </OctantMenuGroupLabel>
                   <ProjectSettingsItems
                     busy={props.busy}
@@ -1826,6 +1856,7 @@ function RepositoryGroup(props: {
 }
 
 function PullRequestRows(props: {
+  readonly hostLabels?: ReadonlyMap<ProjectId, string>;
   readonly rows: ReadonlyArray<CodeProjectPullRequestRow>;
   readonly selectedRowKey: string | undefined;
   readonly stackPlaces: StackPlaces;
@@ -1893,6 +1924,7 @@ function PullRequestRows(props: {
         const rowBody = (
           <>
             <PullRequestRow
+              host={props.hostLabels?.get(row.projectId)}
               onSelect={select}
               qualifyRepository={props.qualifyRepository}
               row={row}
@@ -1903,7 +1935,13 @@ function PullRequestRows(props: {
             {hasActions || checkInfo || attention || showPassed || showMergeable ? (
               <div className="pr-page__row-controls">
                 {attention && !checksAttention ? (
-                  <StatusChip label={attention.label} status={attention.tone} />
+                  <StatusChip
+                    label={attention.label}
+                    status={attention.tone}
+                    {...(blockingFact(row) === "checks"
+                      ? { glyph: row.checks === "failing" ? "x-circle" : "clock" }
+                      : {})}
+                  />
                 ) : null}
                 {showPassed || showMergeable ? (
                   <span className="pr-page__row-success">
@@ -2001,6 +2039,7 @@ function stateGlyph(row: CodeProjectPullRequestRow): WorkListState {
 
 /** The title and metadata open the pull request independently of its actions. */
 const PullRequestRow = memo(function PullRequestRow(props: {
+  readonly host: string | undefined;
   readonly row: CodeProjectPullRequestRow;
   readonly rowKey: string;
   readonly selected: boolean;
@@ -2026,6 +2065,7 @@ const PullRequestRow = memo(function PullRequestRow(props: {
         .join(" ")}
       extras={
         <>
+          {props.host === undefined ? null : <span className="work-list__host">{props.host}</span>}
           {stack === undefined ? null : (
             // The description says the place in words.
             <span aria-hidden="true" className="work-list__stack">
@@ -2064,6 +2104,7 @@ const PullRequestRow = memo(function PullRequestRow(props: {
               </span>
             ))}
           </span>
+          {props.host === undefined ? null : <span>{props.host}</span>}
           <span>{branches}</span>
           {stackSentence === undefined ? null : <span>{stackSentence}</span>}
         </span>
@@ -2075,6 +2116,7 @@ const PullRequestRow = memo(function PullRequestRow(props: {
 
 export function StatusChip(props: {
   readonly label: string;
+  readonly glyph?: "x-circle" | "clock";
   readonly status: "positive" | "warning" | "negative" | "neutral";
 }) {
   // A wait (checks running, a review pending) is the neutral chip: a chip
@@ -2085,6 +2127,7 @@ export function StatusChip(props: {
   return (
     <OctantStatusChip
       data-status={props.status}
+      {...(props.glyph === undefined ? {} : { glyph: props.glyph })}
       tone={props.status === "warning" ? "neutral" : props.status}
     >
       {props.label}
@@ -2243,6 +2286,7 @@ function PullRequestSignIn(props: {
         >
           {props.busy ? "Retrying…" : "Retry"}
         </OctantButton>
+        <strong className="pr-page__sign-in-host">{props.host}</strong>
       </div>
       {copy === "failed" ? (
         <OctantAlert layout="row" tone="warning">

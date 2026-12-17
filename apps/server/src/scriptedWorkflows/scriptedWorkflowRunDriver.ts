@@ -25,6 +25,7 @@ import {
   type ScriptedWorkflowApprovalSnapshot,
   type ScriptedWorkflowBy,
   type ScriptedWorkflowCall,
+  type ScriptedWorkflowCommandProgress,
   type ScriptedWorkflowHostMessage,
   type ScriptedWorkflowLaunchIdentity,
   type ScriptedWorkflowLaunchReceipt,
@@ -78,6 +79,14 @@ import {
   type ScriptedWorkflowRunStatus,
   type ScriptedWorkflowThreadWaitFacts,
 } from "@octant/domain/scripted-workflow-policy";
+import type {
+  ScriptedWorkflowCommandInput,
+  ScriptedWorkflowCommandPort,
+} from "./scriptedWorkflowCommandTypes";
+import {
+  readScriptedWorkflowCommand,
+  scriptedWorkflowCommandConfirmation,
+} from "./scriptedWorkflowCommandRequest";
 import { deterministicUuid } from "../deterministicUuid";
 import { ConcurrencyConflict, DuplicateEventIdentity } from "../persistence/journalErrors";
 import { eventActorForPrincipal } from "../principalEventActor";
@@ -119,6 +128,7 @@ import {
   readScriptedWorkflowWaitRequest,
   type ScriptedWorkflowOpenWait,
 } from "./scriptedWorkflowWait";
+import { bindScriptedWorkflowReplayActions } from "./scriptedWorkflowCommandDeclaration";
 import {
   fitRedactedText,
   redactScriptedWorkflowText,
@@ -273,6 +283,7 @@ export interface ScriptedWorkflowActivationPort {
 }
 
 export interface ScriptedWorkflowRunDriverOptions {
+  readonly commands?: ScriptedWorkflowCommandPort;
   readonly store: ScriptedWorkflowEventStore;
   readonly ownership: ScriptedWorkflowOwnership;
   readonly policy: ScriptedWorkflowPolicy;
@@ -407,6 +418,7 @@ export type ScriptedWorkflowCommand =
   | {
       /** A question's answer: the exact question and attempt, and a choice it offers. */
       readonly kind: "answer";
+      readonly commandConfirmation?: true;
       readonly runId: string;
       readonly commandId: string;
       readonly principal: ScriptedWorkflowPrincipal;
@@ -625,6 +637,11 @@ export class ScriptedWorkflowRunDriver {
   readonly #store: ScriptedWorkflowEventStore;
   readonly #ownership: ScriptedWorkflowOwnership;
   readonly #policy: ScriptedWorkflowPolicy;
+  readonly #commands: ScriptedWorkflowCommandPort | undefined;
+  readonly #activeCommands = new Map<
+    string,
+    { readonly controller: AbortController; readonly threadId?: string }
+  >();
   readonly #launch: ScriptedWorkflowAgentLaunchPort;
   readonly #activations: ScriptedWorkflowActivationPort;
   readonly #uuid: () => string;
@@ -662,6 +679,7 @@ export class ScriptedWorkflowRunDriver {
     this.#store = options.store;
     this.#ownership = options.ownership;
     this.#policy = options.policy;
+    this.#commands = options.commands;
     this.#launch = options.launch;
     this.#activations = options.activations;
     this.#uuid = options.uuid;
@@ -681,6 +699,7 @@ export class ScriptedWorkflowRunDriver {
    */
   close(): void {
     this.#closed = true;
+    for (const { controller } of this.#activeCommands.values()) controller.abort();
     for (const controller of this.#creationAborts.values()) controller.abort();
   }
 
@@ -1021,6 +1040,12 @@ export class ScriptedWorkflowRunDriver {
     };
     try {
       this.#cancelForErasure(inScope);
+      if (scope.kind === "thread") {
+        for (const runId of onThread) {
+          const active = this.#activeCommands.get(runId);
+          if (active?.threadId === scope.threadId) active.controller.abort();
+        }
+      }
       for (;;) {
         const remaining = deadline - Date.now();
         if (remaining <= 0) throw new ScriptedWorkflowStillStopping();
@@ -1096,7 +1121,7 @@ export class ScriptedWorkflowRunDriver {
   #quietForErasure(runId: string): boolean {
     const run = this.#store.readRun(runId);
     if (run === undefined) return true;
-    if (run.ended === undefined) return false;
+    if (run.ended === undefined || this.#activeCommands.has(runId)) return false;
     return (
       allClaims(run).every(
         (claim) =>
@@ -1108,6 +1133,7 @@ export class ScriptedWorkflowRunDriver {
 
   /** Every claim this run made on the thread has its evidence and no turn left running. */
   #threadQuiet(runId: string, threadId: string): boolean {
+    if (this.#activeCommands.get(runId)?.threadId === threadId) return false;
     return this.#claimsOnThread(runId, threadId).every(
       (claim) =>
         !isScriptedWorkflowDrainObligation(claim) &&
@@ -1311,6 +1337,13 @@ export class ScriptedWorkflowRunDriver {
         });
         return "again";
       }
+      case "command": {
+        if (overlay !== "none") return result();
+        const next = await this.#driveCommand(run, step, attempt);
+        if (next === "again") return next;
+        waits.push({ wait: next });
+        return result();
+      }
       case "wait": {
         const wait = openScriptedWorkflowWait(run);
         if (wait === undefined) {
@@ -1354,6 +1387,211 @@ export class ScriptedWorkflowRunDriver {
         return result();
       }
     }
+  }
+
+  /** Keep launch evidence separate from settlement. Recovery can replay a durable end,
+   * but a claim with no conclusive receipt may already have affected the Project. */
+  async #driveCommand(
+    run: ScriptedWorkflowFoldedRun,
+    step: ScriptedWorkflowFoldedStep,
+    attempt: ScriptedWorkflowFoldedAttempt,
+  ): Promise<"again" | "answer" | "command"> {
+    const { runId } = run;
+    const seq = step.seq;
+    const number = attempt.attempt;
+    const { progress, operationId: priorId, bindingDigest: approved } = attempt.command ?? {};
+    const fail = (reason: string, failure: ScriptedWorkflowTryOutcome = "failed") => {
+      this.#settle(runId, seq, number, {
+        outcome: "failed",
+        failure,
+        reason: fitRedactedText(reason, MAX_SCRIPTED_WORKFLOW_MESSAGE_BYTES),
+      });
+      return "again" as const;
+    };
+    if (this.#activeCommands.has(runId)) return "command";
+    switch (progress?.stage) {
+      case "confirmation":
+        return "answer";
+      case "unsent":
+        return fail(progress.message);
+      case "answered":
+        if (progress.choice === "Skip") return fail("The person skipped this command.", "declined");
+        break;
+      case "claimed":
+      case "spawned":
+      case "uncertain":
+        this.#settle(runId, seq, number, { outcome: "unknown" });
+        return "again";
+      case "ended":
+        this.#settle(runId, seq, number, { outcome: "done", value: progress.result });
+        return "again";
+    }
+
+    const revision = this.#store.projection.revision(run.started.revisionId);
+    const read = readScriptedWorkflowCommand(run, revision, step.request);
+    const level = run.started.runLevel;
+    if (
+      read.status !== "read" ||
+      revision === undefined ||
+      (level !== "auto" && level !== "full-access")
+    ) {
+      this.#failRun(runId, {
+        kind: "invalid-arguments",
+        message: "The command is not part of the reviewed revision.",
+        seq,
+      });
+      return "again";
+    }
+    const port = this.#commands;
+    if (!port) return fail("Command execution is unavailable on this host.");
+    const thread = read.request.thread;
+    const threadId = thread === undefined ? undefined : this.#watchedThread(run, thread);
+    if (thread !== undefined && threadId === undefined)
+      return fail("The command's checkout is no longer available.", "thread-purged");
+    const target = thread === undefined ? undefined : readScriptedWorkflowThreadRef(thread);
+    const ref = target === undefined ? undefined : { ...target, slot: "first", claim: 1 };
+    if (
+      target !== undefined &&
+      this.#ownership.attemptThreadErasing(run, target.seq, target.attempt)
+    )
+      return "command";
+    const holds = (current: ScriptedWorkflowFoldedRun) => {
+      if (
+        this.#closed ||
+        !this.#workerMayAct(current) ||
+        current.lastResumeVersion !== run.lastResumeVersion ||
+        current.outsideContent !== run.outsideContent
+      )
+        return false;
+      if (
+        thread !== undefined &&
+        target !== undefined &&
+        (this.#watchedThread(current, thread) !== threadId ||
+          this.#ownership.attemptThreadErasing(current, target.seq, target.attempt))
+      )
+        return false;
+      return this.#policy.liveFacts(current, ref, "preparation") === "hold";
+    };
+    if (!holds(run)) {
+      if (this.#workerMayAct(run) && !this.#closed)
+        this.#pause(runId, "authority-changed", "The command's approved access no longer holds.", {
+          seq,
+          attempt: number,
+        });
+      return "again";
+    }
+    const operationId = priorId ?? this.#uuid();
+    const input: ScriptedWorkflowCommandInput = {
+      runId,
+      operationId,
+      projectId: String(run.started.projectId),
+      ...(threadId === undefined ? {} : { threadId }),
+      level,
+      command: read.command,
+      folder: read.folder,
+      environment: read.request.env ?? {},
+      timeoutMs: read.timeoutMs,
+      outsideContent: run.outsideContent,
+    };
+    const prepared = await port.prepare(input).catch(() => ({
+      status: "refused" as const,
+      message: "The command's folder or access could not be verified.",
+    }));
+    if (this.#closed) return "command";
+    const fresh = this.#store.readRun(runId);
+    if (fresh === undefined || fresh.version !== run.version || !holds(fresh)) return "again";
+    if (prepared.status !== "ready") return fail(prepared.message);
+    const bindingDigest = scriptedWorkflowDigest(
+      JSON.stringify([
+        seq,
+        number,
+        revision.declarationDigest,
+        read.request.key,
+        run.lastResumeVersion,
+        input,
+        prepared.cwd,
+        prepared.policyDigest,
+        prepared.destinations,
+      ]),
+    );
+    const append = (record: ScriptedWorkflowCommandProgress["progress"]) =>
+      this.#appendFresh(runId, (current) => {
+        const open = openScriptedWorkflowStep(current);
+        if (
+          open?.step.seq !== seq ||
+          open.attempt.attempt !== number ||
+          current.ended !== undefined
+        )
+          return undefined;
+        if (record.stage === "claimed" || record.stage === "confirmation") {
+          if (current.version !== run.version || !holds(current)) return undefined;
+        } else if (open.attempt.command?.operationId !== operationId) return undefined;
+        return [
+          {
+            name: "command-progress",
+            payload: { seq, attempt: number, operationId, progress: record },
+          },
+        ];
+      });
+    if (input.outsideContent && level === "auto") {
+      if (progress === undefined) {
+        const detail = scriptedWorkflowCommandConfirmation(input, prepared);
+        if (detail === undefined)
+          return fail("The complete command confirmation is too large to show.");
+        append({ stage: "confirmation", bindingDigest, detail });
+        return "again";
+      }
+      if (approved !== bindingDigest)
+        return fail("The approved command, folder or access changed. Review a new attempt.");
+    }
+    if (append({ stage: "claimed", bindingDigest }) === undefined) return "again";
+    const controller = new AbortController();
+    this.#activeCommands.set(runId, {
+      controller,
+      ...(threadId === undefined ? {} : { threadId }),
+    });
+    const execute = async () => {
+      let started = false;
+      try {
+        const end = await port.execute(input, prepared, {
+          signal: controller.signal,
+          beforeSpawn: () => {
+            if (started || controller.signal.aborted || this.#closed) return false;
+            // A different writer may have committed a cancel since preparation.
+            this.#store.reloadRun(runId);
+            const current = this.#store.readRun(runId);
+            const claim = current && openScriptedWorkflowStep(current)?.attempt.command;
+            return (
+              current !== undefined &&
+              claim?.operationId === operationId &&
+              claim.progress.stage === "claimed" &&
+              holds(current)
+            );
+          },
+          onStarted: () => {
+            started = true;
+            if (!this.#closed) append({ stage: "spawned" });
+          },
+        });
+        if (this.#closed) return;
+        if (end.status === "ended" && started) {
+          append({ stage: "ended", result: end.result, outsideContent: end.outsideContent });
+        } else {
+          append({
+            stage: end.status === "unsent" && !started ? "unsent" : "uncertain",
+            message: fitRedactedText(
+              end.status === "ended" ? "The spawn receipt is missing." : end.message,
+              MAX_SCRIPTED_WORKFLOW_MESSAGE_BYTES,
+            ),
+          });
+        }
+      } finally {
+        this.#activeCommands.delete(runId);
+        if (!this.#closed) this.#wake(runId);
+      }
+    };
+    this.#track(execute());
+    return "command";
   }
 
   /**
@@ -2930,6 +3168,11 @@ export class ScriptedWorkflowRunDriver {
     run: ScriptedWorkflowFoldedRun,
   ): Promise<"again" | Array<{ readonly wait: string; readonly wakeAt?: string }>> {
     this.#stopActivation(run.runId);
+    const command = this.#activeCommands.get(run.runId);
+    if (command !== undefined) {
+      command.controller.abort();
+      return [{ wait: "command" }];
+    }
     // A thread creation still in flight stops making what the cancel would only remove.
     for (const [key, controller] of this.#creationAborts) {
       if (key.startsWith(`${run.runId}:`)) controller.abort();
@@ -2971,7 +3214,14 @@ export class ScriptedWorkflowRunDriver {
       if (open !== undefined) {
         drafts.push({
           name: "step-settled",
-          payload: { seq: open.step.seq, attempt: open.attempt.attempt, outcome: "cancelled" },
+          payload: {
+            seq: open.step.seq,
+            attempt: open.attempt.attempt,
+            outcome: "cancelled",
+            ...(open.attempt.command?.progress.stage === "ended"
+              ? { value: open.attempt.command.progress.result }
+              : {}),
+          },
         });
       }
       const failed = cancel.payload.cause === "run-failed";
@@ -3183,6 +3433,9 @@ export class ScriptedWorkflowRunDriver {
             command.attempt,
             command.kind === "answer" ? command.choice : "",
             command.kind === "answer" ? (command.reason ?? "") : "",
+            ...(command.kind === "answer" && command.commandConfirmation
+              ? ["command-confirmation"]
+              : []),
           ])
         : `${command.kind}:${command.runId}:${"pausedAt" in command ? String(command.pausedAt ?? "") : ""}:${
             command.kind === "cancel" ? (command.reason ?? "") : ""
@@ -3414,6 +3667,35 @@ export class ScriptedWorkflowRunDriver {
     }
     const { seq } = question.step;
     const attempt = question.attempt.attempt;
+    if (question.step.kind === "command") {
+      const operationId = question.attempt.command?.operationId;
+      if (
+        operationId === undefined ||
+        command.kind !== "answer" ||
+        command.commandConfirmation !== true ||
+        command.reason !== undefined ||
+        (command.choice !== "Run" && command.choice !== "Skip")
+      )
+        return { status: "refused", reason: "invalid-answer" };
+      return [
+        {
+          name: "command-progress",
+          payload: {
+            seq,
+            attempt,
+            operationId,
+            progress: {
+              stage: "answered",
+              choice: command.choice,
+              answeredAt: now as UtcTimestamp,
+              by: command.principal,
+            },
+          },
+        },
+      ];
+    }
+    if (command.kind === "answer" && command.commandConfirmation)
+      return { status: "refused", reason: "invalid-answer" };
     if (command.kind === "withdraw") {
       return [
         { name: "step-settled", payload: { seq, attempt, outcome: "done", closedBy: "withdraw" } },
@@ -3798,7 +4080,9 @@ export class ScriptedWorkflowRunDriver {
     if (revision === undefined) {
       return this.#workerBroke(runId, state, "The run's revision is not in the journal.");
     }
-    const canonical = canonicalizeScriptedWorkflowJson(declaration);
+    const canonical = canonicalizeScriptedWorkflowJson(
+      bindScriptedWorkflowReplayActions(declaration, revision.declaration),
+    );
     if (
       canonical.status !== "canonical" ||
       scriptedWorkflowDigest(canonical.text) !== revision.declarationDigest
@@ -3979,6 +4263,16 @@ export class ScriptedWorkflowRunDriver {
     let deadline: UtcTimestamp | undefined;
     let baseline: ScriptedWorkflowWaitBaseline | undefined;
     switch (call.kind) {
+      case "command": {
+        const read = readScriptedWorkflowCommand(
+          run,
+          this.#store.projection.revision(run.started.revisionId),
+          args,
+        );
+        if (read.status !== "read") return fail("invalid-arguments", read.message);
+        request = read.request;
+        break;
+      }
       case "ask": {
         if (call.form === "try") {
           return fail(

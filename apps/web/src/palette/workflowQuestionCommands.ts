@@ -2,6 +2,10 @@ import type {
   PendingRequest,
   WorkflowQuestionPendingRequest,
 } from "@octant/contracts/pending-requests";
+import {
+  COMMAND_CONFIRMATION_LABEL,
+  isWorkflowCommandConfirmation,
+} from "../automation/workflows/workflowRunLabel";
 import { couldNotDo } from "../shell/windowNotice";
 import type { OctantCommand } from "./commandModel";
 import {
@@ -30,8 +34,11 @@ export function workflowQuestionChoices(
   }));
 }
 
-/** "<workflow> asks: <title>", the words a row and a command give the question. */
+/** Host confirmations keep their origin ahead of any words the script controls. */
 export function workflowQuestionHeadline(question: WorkflowQuestionPendingRequest): string {
+  if (isWorkflowCommandConfirmation(question.requestId)) {
+    return `${COMMAND_CONFIRMATION_LABEL} · ${question.workflow} · ${question.title}`;
+  }
   return `${question.workflow} asks: ${question.title}`;
 }
 
@@ -44,8 +51,10 @@ export function workflowQuestionCommands(
   sources: NeedsYouSources,
 ): ReadonlyArray<OctantCommand> {
   const headline = workflowQuestionHeadline(question);
+  const confirmation = isWorkflowCommandConfirmation(question.requestId);
   const key = `${String(question.runId)}:${question.requestId}:${String(question.attempt)}`;
   const detail = [
+    ...(confirmation ? ["Review in run"] : []),
     MODE_LABEL[question.mode],
     waited(sources.nowMs - Date.parse(question.requestedAt)),
   ].join(" · ");
@@ -61,7 +70,8 @@ export function workflowQuestionCommands(
     },
   ];
   const runs = sources.workflowRuns;
-  if (runs === undefined) return commands;
+  // A palette row cannot show all the text and the folder a launch would use.
+  if (runs === undefined || confirmation) return commands;
   const answer = (choice: string) =>
     void runs
       .answerQuestion(question, { choice, commandId: crypto.randomUUID() })

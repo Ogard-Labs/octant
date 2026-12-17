@@ -218,7 +218,8 @@ decision, 2026-12-05): a search field, then the mode's active Projects, each
 with its computer and folder ("Local · ~/Dev/Repos/octant"). The current
 Project comes first and is marked. Cmd+1 to Cmd+9 pick the first nine.
 **No project** is available in Chat, Work and Code where Git is optional.
-Enter picks the highlighted row. Escape opens the draft directly, as does
+Each row shows only its direct shortcut. The footer shows Enter once to
+select the highlighted row and Escape to leave the list. Escape opens the draft directly, as does
 New thread when there are no Projects. The draft’s Project control can add
 a folder. New thread returns to an ordinary draft that holds words.
 [New coordinator](workspace.md#coordinators) has a separate action in Code,
@@ -237,8 +238,10 @@ picker. Switching between the two keeps unsent content in Drafts.
    were made in. The window moves to the Project picked, as it does for a
    thread opened there, and its panes are drawn again, so the draft keeps all
    of this with the window rather than the pane.
-2. **The composer**, with the host, Project and checkout in its top context
-   row, and the model and mode below the prompt
+2. **The composer** gives the prompt initial focus in the active pane.
+   The top context row groups the Project and Environment before the
+   checkout, with optional setup such as Create from at the other end.
+   Tab follows the visible controls. The model and mode sit below the prompt
    ([DESIGN.md: Composer row](../../DESIGN.md#composer-row)).
 3. **The mode's suggestions**, one row of plain chips centred under the box:
    Code's four prompts appear once a Project is selected and a usable model is
@@ -256,6 +259,27 @@ picker. Switching between the two keeps unsent content in Drafts.
 No list, card, tile or activity panel stands on New thread. What waits on the
 person and what is working are on [Home](#home), one press away on the foot
 line.
+
+**Choosing a computer in Code.** In a new desktop Code draft, the computer
+beside the Project and checkout opens **Run _Project_ on**, even with only
+one computer. A check marks the current computer. **Pair another computer…**
+opens pairing here and returns to the list. **Reconnect** retries an offline
+computer. Neither action switches the draft. Before choosing a Project the
+person can still open a computer's own list of Projects.
+
+With a local Code Project selected, choosing an available match opens that
+computer's Code start screen with its Project selected. For several matches,
+show their folder paths. **Clone here…** opens the existing clone review with
+the source and destination fixed. Switch only after the receiving computer
+creates its Project. Cancellation or failure leaves the draft in place. See
+[how Projects match across computers](hub-and-spokes.md#the-hub-coordinates-each-member-runs-its-own-work).
+
+The editable message stays with the window, including line breaks and edits
+made before switching back. Remove local attachments and selected context
+before switching. The destination supplies its own checkout, provider and
+permission defaults. Only **Start thread** sends the message. This choice
+does not move an existing conversation or apply to coordinators or Server
+Projects.
 
 **Environment.** A draft's one tool is Environment: its button ends the draft
 pane's header, the same button in the place a thread's header ends with, and
@@ -405,8 +429,8 @@ counts as holding none.
 
 ### The board
 
-**Default overview.** Home centres a measure up to 1,000px wide. **Needs you**
-spans the measure in a single card using the workspace depth setting. The
+**Default overview.** Home centres a measure up to 1,000px wide. When a
+request waits, **Needs you** spans the measure in a single card using the workspace depth setting. The
 overview counts requests where it lists them. A separate thread total could
 say nobody needed an answer when a decision was waiting. On narrow cards the
 answers sit below the request. **Working now** appears only while work is
@@ -419,11 +443,14 @@ below it otherwise. Reading and keyboard order stay the same. List counts
 sit in their headings. Each heading with a destination opens it, with a
 chevron and the full section name on the button. On narrow
 tiles a pull request's review state and actions move below its title and
-metadata. Other empty lists keep their heading and one sentence without a
-redundant zero count. When the work lists are empty, one next step replaces
-their repeated explanations. Prefer browsing issues on a connected account,
-then pull requests, then starting a thread when available. Keep unavailable,
-stale and failed reads explicit and Customize available. Unused slots collapse.
+metadata. A work list with a confirmed empty result takes no space, including
+Needs you. When no work is listed, offer one next step. Prefer browsing issues
+on a connected account, then pull requests, then starting a thread when
+available. A failed source still leaves the other choices available. Keep
+partial and stale results with their own explanations and actions. When both
+pull requests and issues are unavailable or fail, group their notices under
+one heading. Name disabled sources once. Keep distinct reasons and recovery
+actions visible, since issues can also come from Linear. Unused slots collapse.
 
 **Customize and saved boards.** These use a grid of tiles in reading order,
 four columns from 1,080px of
@@ -826,7 +853,8 @@ found nothing shows **0**, including a run count whose failed or canceled runs
 can still be opened. Short labels such as **Unavailable**, **Rate limited**
 and **Sign-in required** keep the full reason on hover and for screen readers.
 When several missing totals share a reason, the overview shows it once above
-the figures. Each affected figure references the same description.
+the figures. Each affected figure references the same description. A total
+missing for a different reason keeps its own explanation.
 A connected account whose read reached nothing (GitHub
 activity off, a missing read scope, or no Project on GitHub) says "GitHub
 activity is not available for your Projects.", never "Not connected.", which
@@ -1289,10 +1317,10 @@ in the row moves when the panel opens. Existing worktrees are not offered: the
 host cannot start a new thread in one. Work keeps its working-folder chip. Environment is the
 create-facing presentation of Octant's authoritative host federation: its
 dropdown selects This computer, devbox, or another healthy capable host without
-creating a second environment model. Every create composer shows Environment
-only when more than one host is known. With one host there is nothing to
-choose, so no Environment control or label appears. With several, an existing
-Project's fixed host reads as a label instead of a dropdown. Workspace remains on that rear card after the three primary choices;
+creating a second environment model. [New desktop Code drafts](#new-thread)
+always offer the computer menu. Other create composers show Environment only
+when more than one host is known, with a label for a Project's fixed host.
+Workspace remains on that rear card after the three primary choices;
 nothing about delivery is asked up front (see [Principles](../../DESIGN.md#principles)). The Project
 control is one menu: saved Projects to search, then New Project from folder
 and New Project from GitHub repository. Choosing GitHub swaps the menu's body

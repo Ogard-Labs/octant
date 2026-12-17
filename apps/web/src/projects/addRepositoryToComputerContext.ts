@@ -1,6 +1,20 @@
 import type { HostId } from "@octant/contracts/host";
 import type { ProjectId } from "@octant/contracts/projects";
 import { createContext } from "react";
+import type { PairedComputersBridge } from "../shell/hostBridge";
+
+export interface PairedProjectRequest {
+  readonly projectId?: string;
+  readonly sequence: number;
+  readonly fromDraft?: boolean;
+}
+
+export interface CodeDraftComputers {
+  readonly pairing: PairedComputersBridge;
+  readonly select: (hostId: HostId, projectId?: ProjectId) => void;
+}
+
+export const CodeDraftComputerContext = createContext<CodeDraftComputers | undefined>(undefined);
 
 export type OpenRepositoryBootstrap = (
   target:
@@ -8,7 +22,7 @@ export type OpenRepositoryBootstrap = (
     | {
         readonly destinationHostId: HostId;
         readonly projectId?: ProjectId;
-        readonly onAdded?: () => void;
+        readonly onAdded?: (projectId: ProjectId) => void;
       },
 ) => void;
 

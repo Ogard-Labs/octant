@@ -294,6 +294,10 @@
    The markdown headings a reply carries are a scale of their own under the
    page's titles (see the heading rules below). */
 .chat-rich-text {
+  /* Reply headings follow reading size, independent of the interface scale. */
+  --oct-text-reply-h1: round(calc(var(--oct-transcript-font-size) * 22 / 15), 1px);
+  --oct-text-reply-h2: round(calc(var(--oct-transcript-font-size) * 18 / 15), 1px);
+  --oct-text-reply-h3: round(calc(var(--oct-transcript-font-size) * 16 / 15), 1px);
   display: grid;
   gap: var(--oct-space-3);
   font-size: var(--oct-transcript-font-size);
@@ -318,11 +322,6 @@
   margin: 0;
 }
 
-/* A heading in a reply is a heading: larger and heavier than the text under
-   it, with more room above it than below, so a long answer can be scanned by
-   its sections. As labels at the body's size and medium weight (15/14/14)
-   they were told from a bold phrase only by standing on a line of their own.
-   The sizes are the type scale's own steps (20, 17, 15), over a 14px body. */
 .chat-rich-text h1,
 .chat-rich-text h2,
 .chat-rich-text h3,
@@ -338,16 +337,16 @@
 }
 
 .chat-rich-text h1 {
-  font-size: var(--oct-text-xl);
+  font-size: var(--oct-text-reply-h1);
   letter-spacing: var(--oct-tracking-tight);
 }
 
 .chat-rich-text h2 {
-  font-size: var(--oct-text-lg);
+  font-size: var(--oct-text-reply-h2);
 }
 
 .chat-rich-text h3 {
-  font-size: var(--oct-text-base);
+  font-size: var(--oct-text-reply-h3);
 }
 
 .chat-rich-text h4 {
@@ -443,10 +442,11 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  min-height: 28px;
-  padding: 0 var(--oct-space-1) 0 var(--oct-space-3);
-  color: var(--oct-meta);
+  gap: var(--oct-space-2);
+  min-height: 32px;
+  padding: var(--oct-space-1) var(--oct-space-1) var(--oct-space-1) var(--oct-space-3);
+  color: var(--oct-fg-2);
+  background: var(--oct-fill-4);
   border-bottom: 1px solid var(--oct-border-soft);
   font-family: var(--oct-font-display);
   font-size: var(--oct-text-xs);
@@ -461,8 +461,9 @@
 
 /* Sized to the strip; the ghost recipe paints it. */
 .code-block__copy {
-  height: 22px;
-  min-height: 22px;
+  height: auto;
+  min-height: 24px;
+  line-height: var(--oct-line-meta);
   margin-inline-start: auto;
   padding-inline: var(--oct-space-2);
   gap: 4px;
@@ -475,8 +476,8 @@
   overflow: auto;
   color: var(--oct-fg);
   font-family: var(--oct-font-mono);
-  font-size: var(--oct-text-detail);
-  line-height: 1.6;
+  font-size: var(--oct-text-transcript-code);
+  line-height: var(--oct-line-reading);
 }
 
 .code-block__pre code {
@@ -1074,7 +1075,7 @@ html[data-octant-increased-contrast="true"] .thread-work-shelf form button {
 .tracker-reference-chip__tooltip {
   display: grid;
   gap: var(--oct-space-1);
-  max-width: 280px;
+  width: min(280px, calc(100vw - 52px));
   overflow-wrap: anywhere;
   line-height: var(--oct-leading-detail);
 }
@@ -1086,6 +1087,11 @@ html[data-octant-increased-contrast="true"] .thread-work-shelf form button {
 
 .tracker-reference-chip__state {
   font-size: var(--oct-text-xs);
+}
+
+.chat-rich-text .inline-reference__meta,
+.chat-rich-text .tracker-reference-chip__state {
+  font-size: var(--oct-text-transcript-code);
 }
 
 .tracker-reference-hints {
@@ -1180,8 +1186,15 @@ html[data-octant-reduced-motion="true"] .composer-voice__button[data-recording="
   vertical-align: top;
 }
 .chat-rich-text th {
-  color: var(--oct-fg-2);
-  font-weight: var(--oct-weight-medium);
+  color: var(--oct-fg-strong);
+  font-weight: var(--oct-weight-strong);
+  border-bottom-color: var(--oct-border);
+}
+.chat-rich-text :is(th, td):first-child {
+  padding-inline-start: 0;
+}
+.chat-rich-text :is(th, td):last-child {
+  padding-inline-end: 0;
 }
 .chat-rich-text li > ul,
 .chat-rich-text li > ol {

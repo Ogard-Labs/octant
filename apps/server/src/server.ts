@@ -1078,6 +1078,7 @@ export function startOctantServer(
     const {
       threadKeepsSandbox,
       isHarnessProvider,
+      workflowCommands,
       readHarnessProcessReceipts,
       beginGoogleCliChange,
       recoverGoogleCliCommands,
@@ -1115,6 +1116,10 @@ export function startOctantServer(
       observeEveryTurnEnd,
       threadWork,
     } = wireHarness({
+      managedWorktreeReceipts,
+      managedWorktreeSetReceipts,
+      codeRepository,
+      resolveProjectStrict,
       turnsAnsweredElsewhere,
       hostDrain,
       threadSecrets,
@@ -2629,6 +2634,7 @@ export function startOctantServer(
           const processPort = await openScriptedWorkflowWorkerPort(persistence.dataDirectory);
           return createScriptedWorkflowEngine(scriptedWorkflowHost, {
             processPort,
+            commands: workflowCommands,
             persistence,
             personDevices,
             windowHoldsProject,

@@ -19,6 +19,7 @@ import {
   MAX_SCRIPTED_WORKFLOW_URL_BYTES,
   MAX_SCRIPTED_WORKFLOW_VALUE_BYTES,
   SCRIPTED_WORKFLOW_EVENT_NAMES,
+  ScriptedWorkflowAskRequest,
   ScriptedWorkflowKey,
   decodeScriptedWorkflowHostMessage,
   decodeScriptedWorkflowWorkerMessage,
@@ -27,7 +28,9 @@ import {
 import {
   decodeScriptedWorkflowRouteAnswer,
   SCRIPTED_WORKFLOW_ROUTE_ANSWER_BYTES,
+  ScriptedWorkflowRouteQuestion,
 } from "@octant/contracts/scripted-workflow-routes";
+import { WorkflowQuestionPendingRequest } from "@octant/contracts/pending-requests";
 import { Schema } from "effect";
 import {
   MAX_WORKFLOWS_TOOL_ANSWER_BYTES,
@@ -137,6 +140,24 @@ const releasedTurns = Array.from({ length: MAX_SCRIPTED_WORKFLOW_RELEASED_TURNS 
   turnId: uuid(index),
 }));
 
+// Keep each environment value within 4 KiB even before JSON escaping.
+const commandEnv = Object.fromEntries(
+  Array.from({ length: 23 }, (_, index) => [`FILTER_${index}`, text(4 * KIB)]),
+);
+const commandRequest = (bytes: number) =>
+  exactly(bytes, (last) => ({ key: "tests", env: { ...commandEnv, LAST: last } }));
+const commandIdentity = { runId: uuid(1), seq: 999_999, attempt: 999_999 };
+const commandProgress = { ...commandIdentity, operationId: uuid(2) };
+const commandDetail = text(48 * KIB);
+const commandResult = {
+  termination: "timed-out",
+  exitCode: null,
+  output: text(16 * KIB),
+  truncated: true,
+  durationMs: Number.MAX_SAFE_INTEGER,
+  cleanupUncertain: true,
+};
+
 const LARGEST_EVENTS: ReadonlyArray<readonly [string, string, unknown]> = [
   [
     "definition enabled",
@@ -150,6 +171,7 @@ const LARGEST_EVENTS: ReadonlyArray<readonly [string, string, unknown]> = [
       source: text(MAX_SCRIPTED_WORKFLOW_SOURCE_BYTES),
       declaration: json(MAX_SCRIPTED_WORKFLOW_DECLARATION_BYTES),
       declarationDigest: DIGEST,
+      commandsReviewed: true,
       snapshot: fullSnapshot(),
       factsDigest: DIGEST,
       approvalDigest: DIGEST,
@@ -205,6 +227,39 @@ const LARGEST_EVENTS: ReadonlyArray<readonly [string, string, unknown]> = [
       deadline: AT,
       baseline: { latestFinishedTurnId: ID_TEXT, armedAt: AT },
     },
+  ],
+  [
+    "command requested",
+    SCRIPTED_WORKFLOW_EVENT_NAMES.stepRequested,
+    {
+      ...commandIdentity,
+      kind: "command",
+      form: "try",
+      name: "A".repeat(128),
+      argsDigest: DIGEST,
+      request: commandRequest(MAX_SCRIPTED_WORKFLOW_REQUEST_BYTES),
+    },
+  ],
+  [
+    "command confirmation",
+    SCRIPTED_WORKFLOW_EVENT_NAMES.commandProgress,
+    {
+      ...commandProgress,
+      progress: { stage: "confirmation", bindingDigest: DIGEST, detail: commandDetail },
+    },
+  ],
+  [
+    "command ended",
+    SCRIPTED_WORKFLOW_EVENT_NAMES.commandProgress,
+    {
+      ...commandProgress,
+      progress: { stage: "ended", result: commandResult, outsideContent: true },
+    },
+  ],
+  [
+    "command settled",
+    SCRIPTED_WORKFLOW_EVENT_NAMES.stepSettled,
+    { ...commandIdentity, outcome: "done", value: commandResult },
   ],
   [
     "launch claimed",
@@ -477,6 +532,64 @@ describe("the largest legal scripted-workflow event", () => {
     expect(largest.bytes).toBeLessThan(MAX_SCRIPTED_WORKFLOW_EVENT_BYTES);
   });
 
+  it("fits the command result inside a step value and refuses oversized requests and output", () => {
+    expect(scriptedWorkflowJsonBytes({ ok: true, value: commandResult })).toBeLessThanOrEqual(
+      MAX_SCRIPTED_WORKFLOW_VALUE_BYTES,
+    );
+    expect(() =>
+      storedBytes(SCRIPTED_WORKFLOW_EVENT_NAMES.stepRequested, {
+        ...commandIdentity,
+        kind: "command",
+        form: "try",
+        name: "check",
+        argsDigest: DIGEST,
+        request: commandRequest(MAX_SCRIPTED_WORKFLOW_REQUEST_BYTES + 1),
+      }),
+    ).toThrow();
+    expect(() =>
+      storedBytes(SCRIPTED_WORKFLOW_EVENT_NAMES.commandProgress, {
+        ...commandProgress,
+        progress: {
+          stage: "ended",
+          result: { ...commandResult, output: text(16 * KIB + 1) },
+          outsideContent: true,
+        },
+      }),
+    ).toThrow();
+  });
+
+  it("carries the full command confirmation through both question surfaces without widening w.ask", () => {
+    const question = {
+      requestId: `scripted-workflow-command:${commandProgress.operationId}`,
+      attempt: 1,
+      step: "check",
+      title: "Run this reviewed command?",
+      detail: commandDetail,
+      choices: [{ value: "Run" }, { value: "Skip" }],
+    };
+    const pending = {
+      ...question,
+      kind: "workflow-question",
+      runId: uuid(1),
+      workflow: "check-tests",
+      projectId: uuid(3),
+      mode: "code",
+      requestedAt: AT,
+    };
+    expect(Schema.is(ScriptedWorkflowRouteQuestion)(question)).toBe(true);
+    expect(Schema.is(WorkflowQuestionPendingRequest)(pending)).toBe(true);
+    expect(Schema.is(ScriptedWorkflowAskRequest)(question)).toBe(false);
+    const detail = text(48 * KIB + 1);
+    expect(Schema.is(ScriptedWorkflowRouteQuestion)({ ...question, detail })).toBe(false);
+    expect(Schema.is(WorkflowQuestionPendingRequest)({ ...pending, detail })).toBe(false);
+    expect(() =>
+      storedBytes(SCRIPTED_WORKFLOW_EVENT_NAMES.commandProgress, {
+        ...commandProgress,
+        progress: { stage: "confirmation", bindingDigest: DIGEST, detail },
+      }),
+    ).toThrow();
+  });
+
   it("refuses a released-turn list longer than its bound", () => {
     const over = [...releasedTurns, releasedTurns[0]];
     expect(() =>
@@ -528,6 +641,11 @@ describe("the largest scripted-workflow IPC message", () => {
     ],
     ["recorded agent result", "host", { type: "recorded", seq: 999_999, result: agentResult }],
     [
+      "recorded command result under .try",
+      "host",
+      { type: "recorded", seq: 999_999, result: { ok: true, value: commandResult } },
+    ],
+    [
       "recorded agent result under .try",
       "host",
       { type: "recorded", seq: 999_999, result: { ok: true, value: agentResult } },
@@ -539,7 +657,7 @@ describe("the largest scripted-workflow IPC message", () => {
       {
         type: "args",
         seq: 999_999,
-        args: exactly(MAX_SCRIPTED_WORKFLOW_REQUEST_BYTES, (s) => ({ text: s })),
+        args: commandRequest(MAX_SCRIPTED_WORKFLOW_REQUEST_BYTES),
       },
     ],
     [
@@ -625,6 +743,7 @@ describe("ids and keys", () => {
 // Alone, one took 6 to 7.5 s on a loaded machine and another timed out, past
 // Vitest's 5 s default, so the block carries its own budget.
 describe("the largest route answers", { timeout: 30_000 }, () => {
+  const logLine = text(KIB);
   const harnesses: ScriptedTestHarness[] = [];
   afterEach(() => {
     for (const h of harnesses.splice(0)) h.close();
@@ -672,7 +791,7 @@ describe("the largest route answers", { timeout: 30_000 }, () => {
           file: { digest: `sha256:${"0".repeat(64)}`, bytes: MAX_SCRIPTED_WORKFLOW_SOURCE_BYTES },
           source: edited,
           redactionChanged: true,
-          callSites: { agent: 0, ask: 0, wait: 0, start: 0 },
+          callSites: { agent: 0, command: 0, ask: 0, wait: 0, start: 0 },
           declaration: {
             status: "described",
             declaration: json(MAX_SCRIPTED_WORKFLOW_DECLARATION_BYTES),
@@ -699,7 +818,7 @@ describe("the largest route answers", { timeout: 30_000 }, () => {
       windowHoldsProject: () => true,
       switchedOn: () => true,
       // Far more than the log's share of an answer: the service keeps what fits.
-      logLines: () => Array.from({ length: 20_000 }, () => text(1_024)),
+      logLines: () => Array<string>(20_000).fill(logLine),
     });
     const windows = new WindowAuthorityStore();
     windows.register({ windowId, capability, now: 0 });
@@ -784,7 +903,7 @@ describe("the largest route answers", { timeout: 30_000 }, () => {
       facts,
       windowHoldsProject: () => true,
       switchedOn: () => true,
-      logLines: () => Array.from({ length: 20_000 }, () => text(1_024)),
+      logLines: () => Array<string>(20_000).fill(logLine),
     });
     const windows = new WindowAuthorityStore();
     windows.register({ windowId, capability, now: 0 });

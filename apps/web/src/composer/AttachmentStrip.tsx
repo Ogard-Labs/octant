@@ -1,6 +1,15 @@
-import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { X } from "../ui/icons";
 import { OctantButton } from "../ui/base/OctantButton";
+import { OctantTooltip } from "../ui/base/OctantTooltip";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import { ComposerAttachmentIcon } from "./ComposerAttachmentIcon";
 import { ImagePreviewDialog } from "./ImagePreviewDialog";
@@ -185,46 +194,59 @@ export function AttachmentStrip(props: {
             attachment.unavailable === undefined
               ? attachment.name
               : `${attachment.name} (unavailable)`;
+          const openLabel = `Open ${shownName}`;
+          const removeLabel = `Remove ${attachment.name}`;
           return (
             <li className="chip attachment-chip" key={attachment.id}>
-              <OctantButton
-                aria-label={`Open ${shownName}`}
-                className="attachment-chip__open window-no-drag"
-                onClick={(event) => {
-                  opener.current = event.currentTarget;
-                  void open(attachment, kind);
-                }}
-                type="button"
-                variant="bare"
-              >
-                {thumb === undefined ? (
-                  <span aria-hidden="true" className="attachment-chip__glyph">
-                    <ComposerAttachmentIcon name={attachment.name} />
-                  </span>
-                ) : kind === "video" ? (
-                  <video
-                    aria-hidden="true"
-                    className="attachment-chip__thumb"
-                    muted
-                    preload="metadata"
-                    src={thumb}
-                  />
-                ) : (
-                  <img alt={attachment.name} className="attachment-chip__thumb" src={thumb} />
-                )}
-                <span className="attachment-chip__name">{shownName}</span>
-              </OctantButton>
-              {props.placement === "composer" && props.onRemove !== undefined ? (
+              <OctantTooltip label={openLabel} side="top">
                 <OctantButton
-                  aria-label={`Remove ${attachment.name}`}
-                  className="chip-x shrink-0 window-no-drag"
-                  disabled={props.removeDisabled}
-                  onClick={() => props.onRemove?.(attachment.id)}
+                  aria-label={openLabel}
+                  className="attachment-chip__open window-no-drag"
+                  onClick={(event) => {
+                    opener.current = event.currentTarget;
+                    void open(attachment, kind);
+                  }}
                   type="button"
                   variant="bare"
                 >
-                  <X aria-hidden="true" size={12} />
+                  {thumb === undefined ? (
+                    <span aria-hidden="true" className="attachment-chip__glyph">
+                      <ComposerAttachmentIcon name={attachment.name} />
+                    </span>
+                  ) : kind === "video" ? (
+                    <video
+                      aria-hidden="true"
+                      className="attachment-chip__thumb"
+                      muted
+                      preload="metadata"
+                      src={thumb}
+                    />
+                  ) : (
+                    <img alt={attachment.name} className="attachment-chip__thumb" src={thumb} />
+                  )}
+                  {props.placement === "composer" ? (
+                    <AttachmentName
+                      name={attachment.name}
+                      unavailable={attachment.unavailable !== undefined}
+                    />
+                  ) : (
+                    <span className="attachment-chip__name">{shownName}</span>
+                  )}
                 </OctantButton>
+              </OctantTooltip>
+              {props.placement === "composer" && props.onRemove !== undefined ? (
+                <OctantTooltip label={removeLabel} side="top">
+                  <OctantButton
+                    aria-label={removeLabel}
+                    className="chip-x shrink-0 window-no-drag"
+                    disabled={props.removeDisabled}
+                    onClick={() => props.onRemove?.(attachment.id)}
+                    type="button"
+                    variant="bare"
+                  >
+                    <X aria-hidden="true" size={12} />
+                  </OctantButton>
+                </OctantTooltip>
               ) : null}
             </li>
           );
@@ -255,5 +277,51 @@ export function AttachmentStrip(props: {
         </Suspense>
       ) : null}
     </div>
+  );
+}
+
+// A shared prefix often runs the width of a chip. Reserve the end of the
+// name for its distinguishing suffix and extension, even in a narrow box.
+function AttachmentName({
+  name,
+  unavailable,
+}: {
+  readonly name: string;
+  readonly unavailable: boolean;
+}) {
+  const label = useRef<HTMLSpanElement>(null);
+  const [splitName, setSplitName] = useState(false);
+  useLayoutEffect(() => {
+    const element = label.current;
+    if (!element || splitName) return;
+    // Keep a fitting filename intact. Once split, flex can give its stem
+    // back as much room as it needs without measuring the two parts again.
+    const measure = () => {
+      if (element.scrollWidth > element.clientWidth) setSplitName(true);
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [name, splitName]);
+  if (!splitName) {
+    return (
+      <span ref={label} className="attachment-chip__name">
+        {name}
+        {unavailable ? " (unavailable)" : null}
+      </span>
+    );
+  }
+  const extension = name.lastIndexOf(".");
+  const characters = Array.from(name);
+  const tail = characters.slice(-Math.min(9, Math.floor(characters.length / 2))).join("");
+  const split = Math.min(name.length - tail.length, extension > 0 ? extension : name.length);
+  return (
+    <span className="attachment-chip__name attachment-chip__name--split">
+      <span className="attachment-chip__stem">{name.slice(0, split)}</span>
+      <span className="attachment-chip__suffix">{name.slice(split)}</span>
+      {unavailable ? " (unavailable)" : null}
+    </span>
   );
 }

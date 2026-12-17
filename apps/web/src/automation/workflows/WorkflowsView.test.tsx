@@ -8,6 +8,7 @@ import { SCRIPTED_WORKFLOW_PAUSE_REASONS } from "@octant/contracts/scripted-work
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi, type Mock } from "vitest";
+import { formatAutomationInstant } from "../automationCenterModel";
 import { WorkflowsView, type WorkflowsViewProps } from "./WorkflowsView";
 import { WORKFLOW_BUTTON_WORDS } from "./workflowPresentation";
 import {
@@ -101,6 +102,46 @@ async function openRun(user: ReturnType<typeof userEvent.setup>) {
 }
 
 describe("the Workflows page", () => {
+  it("distinguishes runs of the same revision started in the same minute", async () => {
+    const first = workflowRunSummaryFixture();
+    const second = { ...first, runId: "0b6f3a52-5d0e-4c8e-9d5e-1f2a3b4c5d6f" };
+    renderView(fakeClient({ runs: async () => runsPage([first, second]) }), { narrow: true });
+
+    const list = await screen.findByRole("list", { name: "Workflow runs" });
+    for (const run of [first, second]) {
+      const row = within(list).getByRole("button", { name: new RegExp(run.runId.slice(-6)) });
+      expect(within(row).getByText(formatAutomationInstant(run.startedAt))).toBeVisible();
+    }
+  });
+
+  it("uses the enabled input schema even when a saved action is no longer available for review", async () => {
+    const user = userEvent.setup();
+    const found = workflowDefinitionFixture("enabled");
+    if (found.enabled === undefined) throw new Error("Expected an enabled revision");
+    const enabled = {
+      ...found.enabled,
+      declaration: {
+        input: { type: "object", required: ["count"], properties: { count: { type: "number" } } },
+      },
+    };
+    const client = fakeClient({
+      definition: async () => ({
+        ...found,
+        enabled,
+        state: "changed-since-review",
+        declaration: { status: "invalid", message: "Unknown action" },
+      }),
+    });
+    renderView(client);
+    await user.click(screen.getByRole("button", { name: "Definitions" }));
+    const row = await screen.findByRole("listitem", { name: "triage" });
+    await user.click(within(row).getByRole("button", { name: "Start" }));
+    const dialog = await screen.findByRole("dialog", { name: /Start triage/ });
+    await user.click(within(dialog).getByRole("button", { name: "Start" }));
+    expect(client.command).not.toHaveBeenCalled();
+    expect(within(dialog).getByRole("alert").textContent).toContain("count");
+  });
+
   it("enables a reviewed workflow and shows its digest", async () => {
     const user = userEvent.setup();
     const client = fakeClient();
@@ -128,6 +169,32 @@ describe("the Workflows page", () => {
       factsDigest: "sha256:" + "c".repeat(64),
     });
     expect(client.definition.mock.calls.length).toBe(readsBefore);
+    expect(command).not.toHaveProperty("commandsReviewed");
+  });
+
+  it("sends the command acknowledgment with Enable when the sheet showed the exact text", async () => {
+    const user = userEvent.setup();
+    const client = fakeClient({
+      definition: async () => ({
+        ...workflowDefinitionFixture("needs-review"),
+        declaration: {
+          status: "described",
+          declaration: { commands: { check: { run: "bun run test" } } },
+          digest: `sha256:${"b".repeat(64)}`,
+        },
+      }),
+    });
+    renderView(client);
+    await user.click(screen.getByRole("button", { name: "Definitions" }));
+    const row = await screen.findByRole("listitem", { name: "release-notes" });
+    await user.click(within(row).getByRole("button", { name: "Review" }));
+    await user.click(await screen.findByRole("combobox", { name: "Level" }));
+    await user.click(await screen.findByRole("option", { name: "Auto" }));
+    expect(await screen.findByLabelText("Command check")).toHaveTextContent("bun run test");
+    await user.click(screen.getByRole("button", { name: "Enable" }));
+    expect(commandsOf(client)).toEqual([
+      expect.objectContaining({ kind: "enable", commandsReviewed: true }),
+    ]);
   });
 
   it("shows call sites as a count, not a limit", async () => {
@@ -162,6 +229,30 @@ describe("the Workflows page", () => {
       requestId: "ask-1",
       attempt: 1,
       choice: "send",
+    });
+    expect(commandsOf(client)[0]).not.toHaveProperty("commandConfirmation");
+  });
+
+  it("marks a command confirmation sent from the run", async () => {
+    const user = userEvent.setup();
+    const answer = workflowRunFixture("needs-you");
+    const question = {
+      requestId: "scripted-workflow-command:2:1",
+      attempt: 1,
+      step: "test",
+      title: "Run command tests?",
+      choices: [{ value: "Run" }, { value: "Skip" }],
+      detail: "bun run test",
+    };
+    const client = fakeClient({ run: async () => ({ ...answer, question }) });
+    renderView(client);
+    await openRun(user);
+    await user.click(await screen.findByRole("button", { name: "Run" }));
+    expect(commandsOf(client)[0]).toMatchObject({
+      kind: "answer",
+      requestId: question.requestId,
+      choice: "Run",
+      commandConfirmation: true,
     });
   });
 

@@ -416,10 +416,9 @@ function HomeFiguresPiece(props: {
   const missing = props.figures.flatMap((figure) =>
     figure.kind === "count" && figure.value === "—" && figure.note ? [figure.note] : [],
   );
-  const shared =
-    props.overview && missing.length > 1 && missing.every((note) => note === missing[0])
-      ? missing[0]
-      : undefined;
+  const shared = props.overview
+    ? missing.find((note, index) => missing.indexOf(note) !== index)
+    : undefined;
   const counts = props.figures.every((figure) => figure.kind === "count");
   return (
     <div
@@ -753,7 +752,10 @@ function BlankSlots(props: { readonly count: number }) {
   ));
 }
 
-function HomeTileSentence(props: { readonly sentence: string; readonly action?: HomeTileAction }) {
+export function HomeTileSentence(props: {
+  readonly sentence: string;
+  readonly action?: HomeTileAction;
+}) {
   return (
     <>
       <span className="home-tile__quiet">{props.sentence}</span>

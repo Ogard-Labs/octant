@@ -53,7 +53,7 @@ describe("UnifiedDiffList", () => {
         }}
       />,
     );
-    expect(screen.getByText("const oldTwo = 2;").closest("tr")).toHaveAttribute(
+    expect(screen.getByText("oldTwo", { selector: "mark" }).closest("tr")).toHaveAttribute(
       "aria-current",
       "location",
     );
@@ -70,6 +70,36 @@ describe("UnifiedDiffList", () => {
       line: 10,
       text: "const newTwo = 2;",
     });
+  });
+
+  it("marks changed identifiers and insertions without changing line text or marking whole new lines", () => {
+    const files = parseUnifiedDiff(
+      [
+        "diff --git a/input.tsx b/input.tsx",
+        "@@ -1,3 +1,4 @@",
+        "-    key={props.draftRevision}",
+        "-    autoFocus",
+        "-    mode={state.old ?? 10}",
+        "+    key={props.threadId}",
+        "+    autoFocus={!sending}",
+        "+    mode={state.next ?? 20}",
+        "+    onSubmit={props.onSubmit}",
+      ].join("\n"),
+    );
+    const { container } = render(<UnifiedDiffList files={files} />);
+    expect([...container.querySelectorAll("mark")].map((mark) => mark.textContent)).toEqual([
+      "draftRevision",
+      "old",
+      "10",
+      "threadId",
+      "={!sending}",
+      "next",
+      "20",
+    ]);
+    expect(screen.getByText("threadId").parentElement?.textContent).toBe(
+      "    key={props.threadId}",
+    );
+    expect(screen.getByText("threadId").closest("tr")).toHaveTextContent("1+");
   });
 
   it("keeps a line number's button from setting the row's height", () => {

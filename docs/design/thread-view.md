@@ -24,7 +24,15 @@ clock is never read; the timer stops when the turn settles and when the row
 unmounts. A turn waiting on the person, or one with a label of its own
 ("Waiting for your answer"), keeps its status in the header and draws no live
 line. `TurnLiveLine` beside `TurnHeader` draws it, and the header and the line
-ask the same question, so exactly one of them shows a running turn's status. A finished turn's duration ("Worked for 1m 5s") is drawn once: at the
+ask the same question, so exactly one of them shows a running turn's status.
+
+In Code, when the newest running tool is a visible command, its disclosure
+carries the one spinner and the turn's elapsed time. The step still has a
+polite announcement. At Answers only, the live line carries it while the
+command is hidden. Once the command finishes, its recorded result and call
+duration stay in the disclosure and an ongoing turn returns to its live line.
+
+A finished turn's duration ("Worked for 1m 5s") is drawn once: at the
 head of the fold's summary line when the turn folds its tool calls, otherwise in
 the header. It is set in the interface face at the detail size; only the status
 word carries colour. `TurnHeader` in `apps/web/src/transcript/` is the one
@@ -343,15 +351,19 @@ width the person chose,
 and end on the same edge as the divider, the bubble and the composer (a 72ch cap
 on prose stopped paragraphs at about 635px at every width past Narrow, so the
 setting only ever moved tables); markdown headings inside it are headings on
-the type scale (20/17/15/14 at weight 600, 24px above and 12px below), lists
-sit 4px apart, and a fenced block is a
-`CodeBlock`: a 28px header strip naming the language with a ghost copy control,
-then detail-size mono on the application ground, in the Files editor's syntax
+the reading scale (22/18/16/15 at the default transcript size, weight 600,
+24px above and 12px below). Lists sit 4px apart. Table headers use strong
+ink and semibold type. The first and last cells align with the text column.
+Inline issue state and fenced code follow the transcript size even when
+interface text is enlarged. A fenced block has a header at least 32px tall
+naming the language with a ghost copy control that grows with its label,
+then mono one step below the reply on the application ground, in the Files editor's syntax
 colours: the block draws plain, and colours once the editor's engine has
 loaded, which it does on the first fenced block with a language and never with
 the window; a language the editor does not know, or an engine that fails to
-load, stays plain. Tool rows are 28px each, the
-name at the body size and the state at the right as detail text with a 12px
+load, stays plain. Tool summaries have 4px above and 12px below the group.
+Their interface type scales independently of the transcript. Tool rows are
+28px each, the name at the meta size and the state at the right as a 16px
 mark (spinner, check, cross), indented together and parted by their height
 alone, with no line between them (a hairline under every row made a turn's
 steps read as a table); at
@@ -415,9 +427,11 @@ when it appears. In Work, a window that may read a request but not answer it
 shows its card with no answers. Follow-up composers use one compact
 hairline message surface across Chat, Work, and Code. Feedback above the toolbar
 appears only when it has content; empty feedback consumes no space. A held
-message queue says why in one quiet line above the box, ending in **Resume
-queue**, the queue's one resume control ([Message queue and
-Stop](#message-queue-and-stop)). Long notices
+message queue leads with its count and reason beside its recovery action
+([Message queue and Stop](#message-queue-and-stop)). If a conversation link
+cannot open in Octant's Browser, the warning says the link went to the
+external browser and offers **Open in browser** again beside **Dismiss**.
+Long notices
 remain accessible and scrollable. The access menu holds the optional provider
 approval-review choice and starting-profile detail. The Code checkout strip is
 attached underneath, rather than floating above the input. It keeps its height
@@ -824,27 +838,30 @@ Text like that can carry instructions aimed at the agent. Click to review."
 (maintainer decision, 2026-12-09: exact over reassuring, so it promises no
 ask); it appears and goes
 with the mode or a clear, never while the person types. Both open one dialog,
-"Outside content in this thread": a flush-left title with a full-width lead
-underneath that says what the mark does and does
-not do ("Content Octant didn't write can try to steer the agent, for example
-into running a command, pushing code or sending data somewhere. Below Full
-access, Octant's own tools ask before an action that can't be undone. Turn on
-Strict to have the provider's own requests come to you instead of its
-reviewer."). Each sentence is a host rule: the taint gate asks for Octant's
-irreversible tools ([Thread data](thread-data.md#untrusted-content-taint)), and
-only under Strict is the provider's own reviewer withdrawn on a marked thread
-([Approvals](approvals.md#guardrail-levels-and-strict)); a provider's tool
-that runs without asking is never gated, so the lead does not say the
-provider's tools all ask. Below it comes one grouped source list headed "Read
-in this thread" with hairline dividers between rows, naming each source with
+"Outside content in this thread". Under the flush-left title, the grouped
+source list headed "Read in this thread" has hairline dividers between rows.
+It names each source with
 its own glyph (the globe only for the web, a terminal for command output, a
 ticket for issues, and the outside-content glyph for a source with none), a
 quiet tabular read count (`1 read`, `2 reads`) at the trailing edge of the
-title line, and recorded timestamps full-width underneath; a concise secondary
-caveat that clearing confirms review without undoing what the model read and
-that new outside content marks the thread again; and the standard 28px dialog
-action row directly on the dialog surface (no footer band) with an outlined way
-out and solid **Clear mark**.
+title line, and recorded timestamps full-width underneath. Directly below
+the sources, a note explains that clearing confirms review without undoing
+what the model read and that new outside content marks the thread again.
+
+The full-width warning follows and remains the dialog's accessible description.
+"Content Octant didn't write can try to steer the agent, for example
+into running a command, pushing code or sending data somewhere. Below Full
+access, Octant's own tools ask before an action that can't be undone. Turn on
+Strict to have the provider's own requests come to you instead of its
+reviewer." The taint gate asks for Octant's
+irreversible tools ([Thread data](thread-data.md#untrusted-content-taint)), and
+only under Strict is the provider's own reviewer withdrawn on a marked thread
+([Approvals](approvals.md#guardrail-levels-and-strict)). A provider's tool
+that runs without asking is never gated, so the warning does not say the
+provider's tools all ask.
+
+The standard 28px dialog action row sits directly on the dialog surface
+with an outlined way out and solid **Clear mark**.
 The way out reads **Keep asking** while the mark has effect and **Cancel** at
 Full access, where nothing asks. An approval's outside-content note names its
 sources in the same words; it sits inside a locked card
@@ -1347,7 +1364,9 @@ a run's markers show, muted, while the caret or the selection touches it.
 `_` and `__` stay text, links stay plain, a backslash escapes the next
 character, and an unclosed marker is text. Headings (`#` to `######`), quotes
 (`>`) and rules (`---`) are drawn as blocks with their markers hidden, and
-lists as lists: a task's box can be clicked, or `Mod+Shift+C` pressed on its
+lists as lists. An 8px gap separates blocks such as a list, a quotation
+and a fenced sample. Consecutive list items and consecutive quoted lines
+remain together. The gap adds no characters to the draft. A task's box can be clicked, or `Mod+Shift+C` pressed on its
 line, which checks or clears it in the text as one undo step and leaves the
 caret where it was. The box is a checkbox to assistive technology, a heading
 line a heading of its level, a rule a separator and a quote's mark is read as
@@ -1366,15 +1385,17 @@ as Markdown. An input method's composition is never redrawn and adds no
 marker. Off, lists do not continue, nothing is styled and the five keys do
 nothing.
 
-A start-screen composer in a window that reaches more than one computer shows
-a computer picker. The thread is made on the computer it names, in one of that
+The [desktop Code draft](start-screen.md#new-thread) offers its computer
+picker even before a second computer is paired. Other start-screen composers
+show it when the window reaches several computers. The thread is made on
+the computer it names, in one of that
 computer's Projects, with its providers, models and defaults, and never on
 this one in its place (maintainer decision, 2026-11-19). Built for a
 computer the window paired directly: the pane shows that computer's own Code
 start screen and threads, with the picker kept on top. Until the window can
 route a create for any other computer, one aimed there is refused with a
-sentence;
-[Hub and spokes: the hub coordinates](hub-and-spokes.md#the-hub-coordinates-each-member-runs-its-own-work)).
+sentence (see
+[Hub and spokes](hub-and-spokes.md#the-hub-coordinates-each-member-runs-its-own-work)).
 
 A message carries at most twenty attachments in Chat, Work and Code
 (maintainer decision, 2026-11-30; eight in Work and Code and sixteen in Chat
@@ -1420,8 +1441,9 @@ thumbnail or glyph box and no remove control. Use the document, code,
 spreadsheet, archive, or image glyph for known filename extensions and the
 plain file glyph otherwise. Composers recognize the Code file explorer's
 code, document, and image extensions. The generic glyph fills the same space
-while the file-type glyph loads. Long filenames truncate within the chip so
-its remove control stays reachable.
+while the file-type glyph loads. A staged file's chip shortens the middle
+of a long name so the suffix and extension stay visible beside Remove.
+Keyboard focus or hover on either control shows its action and full filename.
 
 Opening a chip reads the file through a route that checks the thread first:
 the staged file itself, the Chat or Code attachment read, and for a sent Work
@@ -1743,25 +1765,26 @@ number remaining. Activating it focuses the first new model and scrolls only
 as far as necessary to expose it. Searching shows every match. The bottom edge
 of an expanded list fades over the last 12px while more rows remain below.
 
-The popup keeps a 456px by 352px frame where space permits, fitting five
-single-line models, the reveal action, one strip of levels and a tier setting.
+The popup is at most 456px wide and 352px tall. A short catalogue sizes
+to the longest unfiltered provider list plus its settings. At the default
+size, three models take 174px, or 224px with effort. A list past five models,
+grouped catalogues, runtime notes and benchmark advice use the full frame,
+with the single-model exceptions below. Each extra setting takes another
+row until the frame reaches its height limit.
 A single model without model settings or a benchmark hint uses a 128px frame,
 or 140px when the rail includes **Provider settings** so all four controls fit.
 Allow 192px or 15rem, whichever is larger, when the runtime has a note.
 Long notes scroll within half the pane to leave the model reachable. Keep
 the frame stable when searching hides the note or a larger catalog filters
-down to one match. Both dimensions yield to the window. A long list and the rail scroll
-independently, so opening the picker, changing
-provider, searching and choosing a model or a setting never resize it and the
-rail's items and the trigger stay where they are. It opens 4px above its trigger
+down to one match. Both dimensions yield to the window. The list and the
+rail scroll independently. Searching and browsing providers keep the same
+frame. Selecting a model can change the space its settings need.
+The popup opens 4px above its trigger
 on follow-up composers and below on start screens. Both align to the trigger's
 leading edge, shifting to fit the window. An outside press dismisses the picker
 and returns focus to its trigger. It cannot also activate a control behind it,
 even when part of a pending request remains visible. On opening or changing models, a
-chosen row outside the list's visible box or under its fade scrolls into view. A frame as tall as its
-content was built first and dropped: it was a different size for each
-provider's list, and it grew under the pointer when a longer list replaced a
-shorter one.
+chosen row outside the list's visible box or under its fade scrolls into view.
 
 The footer holds a 32px row per menu or switch, and a model with no
 settings has no footer; a setting the model lacks has no row and no sentence in
@@ -1996,13 +2019,16 @@ with a dashed edge and no fill while it waits, and always shown. Under each
 bubble, at its trailing edge, one quiet row says what the message waits on
 and holds its controls. Chat, Work and Code offer **Send now** with the send arrow
 when the queue is free. Edit, Move up, Move down and Remove are icon buttons
-with labels and tooltips. For multiple messages the move controls appear on
+with labels and tooltips. Edit and Remove sit together at the bubble's
+trailing edge and their accessible names include its position. For multiple
+messages the move controls appear on
 hover and keyboard focus, and stay visible on touch. Edit turns the bubble
 into a field in place with **Save message** and **Cancel edit**.
 
-The count precedes the bubbles. A held queue groups the latest turn's
-interruption, if any, with the host's reason, why **Send now** is unavailable
-and one **Resume queue** action. While a delivery is being confirmed the
+The count precedes the bubbles. A held queue leads with the held count,
+then the host's reason and recovery instructions beside **Resume queue**.
+The interruption stays in the transcript and is also announced with the
+hold. **Send now** stays unavailable throughout the hold. While a delivery is being confirmed the
 person can **Check queue** instead. If the host cannot read a message, the
 person can check the queue or remove the unreadable message. Resume becomes
 available once the host can read every remaining item. A hold remains visible

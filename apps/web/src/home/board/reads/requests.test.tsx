@@ -21,6 +21,7 @@ import {
   type WorkflowRunsAccess,
 } from "../../../automation/workflows/workflowRunsAccess";
 import { workflowQuestionFixture } from "../../../automation/workflows/workflowTestFixtures";
+import { HomePage } from "../../HomePage";
 import { boardSources, findWidget, listedThread, renderWidget } from "../HomeBoard.test-fixtures";
 import { HomeBoard } from "../HomeBoard";
 import { useWaitingRequestsReading } from "./requests";
@@ -231,6 +232,53 @@ describe("Needs you on Home", () => {
     expect(onOpenAll).toHaveBeenCalledOnce();
     expect(screen.queryByText("Nothing to continue yet.")).toBeNull();
     expect(screen.queryByText("No new issues.")).toBeNull();
+  });
+
+  it("offers a draft beside grouped source notices and keeps every tile in Customize", async () => {
+    const user = userEvent.setup();
+    const onNewThread = vi.fn();
+    const onSettings = vi.fn();
+    const onCustomizationChange = vi.fn();
+    render(
+      <HomePage
+        counts={{ needYou: 0, working: 0 }}
+        customization={{ order: [], visibility: [] }}
+        onClose={vi.fn()}
+        onCustomizationChange={onCustomizationChange}
+        onNewThread={onNewThread}
+        pullRequestsPart
+        sources={boardSources({
+          needsYou: source(),
+          pullRequests: {
+            ...boardSources().pullRequests,
+            availability: {
+              status: "unavailable",
+              sentence: "GitHub sign-in needs secure storage.",
+              action: { label: "GitHub settings", onSelect: onSettings },
+            },
+          },
+          issues: {
+            loadOpenLinearIssues: vi.fn().mockRejectedValue(new Error("offline")),
+            onPickIssue: vi.fn(),
+          },
+        })}
+      />,
+    );
+    await user.click(await screen.findByRole("button", { name: "Start a thread" }));
+    expect(onNewThread).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("heading", { name: "Needs you" })).toBeNull();
+    expect(screen.queryByText("Nothing to continue yet.")).toBeNull();
+    const notices = within(screen.getByRole("region", { name: "Pull requests and issues" }));
+    expect(notices.getByText("GitHub sign-in needs secure storage.")).toBeVisible();
+    expect(notices.getByText("Octant could not read new issues.")).toBeVisible();
+    await user.click(notices.getByRole("button", { name: "GitHub settings" }));
+    expect(onSettings).toHaveBeenCalledOnce();
+
+    await user.click(screen.getByRole("button", { name: "Customize Home" }));
+    expect(screen.getByText("Nothing is waiting for you.")).toBeVisible();
+    expect(screen.getByText("Nothing to continue yet.")).toBeVisible();
+    expect(screen.getByRole("heading", { name: "New issues" })).toBeVisible();
+    expect(onCustomizationChange).not.toHaveBeenCalled();
   });
 
   it("leads the overview with the decision question, with access to the thread and the answers in Inbox", async () => {

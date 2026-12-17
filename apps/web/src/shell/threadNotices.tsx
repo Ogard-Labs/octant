@@ -14,11 +14,20 @@ import { OctantButton } from "../ui/base/OctantButton";
 export interface ThreadNotice {
   readonly tone: "neutral" | "warning" | "danger";
   readonly text: string;
+  readonly action?: { readonly label: string; readonly onSelect: () => void };
   /**
    * A fact that passes by itself (a setting changed) is the composer's quiet
    * line and leaves after a moment. Anything else is a card until dismissed.
    */
   readonly passing?: true;
+}
+
+export function browserFallbackNotice(open: () => void): ThreadNotice {
+  return {
+    tone: "warning",
+    text: "Octant sent the link to your browser because it couldn’t open it here.",
+    action: { label: "Open in browser", onSelect: open },
+  };
 }
 
 interface HeldThreadNotice extends ThreadNotice {
@@ -109,13 +118,24 @@ export function useThreadNotices(threadId: string): ReadonlyArray<ComposerNotice
           ? { transient: true as const }
           : {
               action: (
-                <OctantButton
-                  onClick={() => dismiss(threadId, notice.id)}
-                  type="button"
-                  variant="secondary"
-                >
-                  Dismiss
-                </OctantButton>
+                <>
+                  {notice.action === undefined ? null : (
+                    <OctantButton
+                      onClick={notice.action.onSelect}
+                      type="button"
+                      variant="secondary"
+                    >
+                      {notice.action.label}
+                    </OctantButton>
+                  )}
+                  <OctantButton
+                    onClick={() => dismiss(threadId, notice.id)}
+                    type="button"
+                    variant="secondary"
+                  >
+                    Dismiss
+                  </OctantButton>
+                </>
               ),
             }),
       },

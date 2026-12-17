@@ -120,6 +120,31 @@ function fixture(strict = true, accessTimeMediationAvailable = false) {
   };
 }
 describe.skipIf(process.platform !== "linux")("trusted sandbox restrictions", () => {
+  it("uses the workflow's own level and rejects a queued command after Strict changes", async () => {
+    const f = fixture(false);
+    f.setLegacy(true);
+    const command = {
+      executionRoute: "workflow-command",
+      threadId,
+      projectId,
+      root: f.root,
+      mode: "work",
+      provider: "workflow-command",
+    } as const;
+    const admitted = f.service.beginTurn({ ...command, workflowExecutionPolicy: "approval-gated" });
+    if (admitted.status !== "admitted") throw new Error(admitted.message);
+    expect(admitted.turn.strict).toBe(false);
+    expect(admitted.turn.current()).toBe(true);
+    f.setLegacy(false);
+    f.setStrict(true);
+    expect(admitted.turn.current()).toBe(false);
+    await admitted.turn.end();
+    const strict = f.service.beginTurn({ ...command, workflowExecutionPolicy: "full-access" });
+    if (strict.status !== "admitted") throw new Error(strict.message);
+    expect(strict.turn.selection).toBeDefined();
+    expect(strict.turn.current()).toBe(true);
+    await strict.turn.end();
+  });
   it("does not label a Project's mixed running policies as one newly active setting", async () => {
     const f = fixture();
     f.save({ kind: "set-policy", scope: f.settings, policy: f.policy, expectedVersion: 0 });

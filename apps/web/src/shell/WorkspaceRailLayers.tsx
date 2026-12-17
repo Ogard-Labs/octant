@@ -340,6 +340,7 @@ export function WorkspaceRailLayers(props: WorkspaceRailLayersProps) {
               }
               projects={props.codeBoardProjects}
               onClose={props.onCloseCodeBoard}
+              onStartThread={props.onStartThread}
               onOpenThread={props.onOpenCodeBoardThread}
               {...(props.onSelectBoardPullRequest === undefined
                 ? {}

@@ -5,6 +5,7 @@ import {
   DEFAULT_DARK_TOKENS,
   DEFAULT_LIGHT_TOKENS,
   MINIMUM_CONTRAST,
+  THEME_PRESETS,
 } from "@octant/theme";
 import { describe, expect, it } from "vitest";
 
@@ -253,6 +254,7 @@ const menuRow = read("ui/shadcn/menu-row.ts");
 const fieldPaint = read("ui/shadcn/field-paint.ts");
 const button = read("ui/shadcn/button.tsx");
 const workList = read("styles/work-list.css");
+const pullRequests = read("code/pull-request-page.css");
 const dock = read("styles/dock.css");
 const environment = read("styles/environment.css");
 const bootstrap = read("styles/repository-bootstrap-dialog.css");
@@ -284,7 +286,12 @@ const LIGHT = 'html[data-octant-theme-mode="light"]';
 const DESKTOP = 'html[data-octant-desktop-window="true"]:not([data-octant-host-vibrancy="active"])';
 const FLOAT = '[data-slot="popover-content"]';
 
-function root(scheme: "dark" | "light"): Box {
+function root(
+  scheme: "dark" | "light",
+  engine: Readonly<Record<string, string>> = scheme === "light"
+    ? DEFAULT_LIGHT_TOKENS
+    : DEFAULT_DARK_TOKENS,
+): Box {
   const own = new Map<string, string>();
   const layers = [
     declarations(styles, ":root", { first: true }),
@@ -296,7 +303,6 @@ function root(scheme: "dark" | "light"): Box {
   for (const layer of layers) for (const [name, value] of layer) own.set(name, value);
   // The theme engine writes every role on the root's own style, over the
   // stylesheet's first-paint copy of it.
-  const engine = scheme === "light" ? DEFAULT_LIGHT_TOKENS : DEFAULT_DARK_TOKENS;
   for (const [role, value] of Object.entries(engine)) own.set(`--octant-${role}`, value);
   own.set("color", "var(--octant-text-primary)");
   return new Box(own);
@@ -503,6 +509,31 @@ describe.each(["dark", "light"] as const)("meta on a lit row on the page in %s",
       );
       const section = row.child(metaRun(settings, ".settings-search-results__section"));
       expect(score(section, [row], page())).toBeGreaterThanOrEqual(TEXT);
+    }
+  });
+
+  it("keeps the selected issue and pull request author and age readable in every preset", () => {
+    const meta = metaRun(workList, ".work-list__meta");
+    for (const preset of THEME_PRESETS) {
+      if (!preset.supportedModes.includes(scheme)) continue;
+      const reader = root(scheme, preset.tokens[scheme]).child(
+        declarations(pullRequests, ".pr-page"),
+      );
+      const issue = reader.child(declarations(workList, '.work-list__row[aria-current="true"]'));
+      const selection = reader.child(
+        declarations(pullRequests, '.pr-page__watch-row[data-selected="true"]'),
+      );
+      const request = selection.child(
+        declarations(workList, '.work-list__row[aria-pressed="true"]'),
+        declarations(pullRequests, ".pr-page__watch-row > .work-list__row[aria-pressed]"),
+      );
+      expect(score(issue.child(meta), [issue], reader.fill()), preset.id).toBeGreaterThanOrEqual(
+        TEXT,
+      );
+      expect(
+        score(request.child(meta), [request, selection], reader.fill()),
+        preset.id,
+      ).toBeGreaterThanOrEqual(TEXT);
     }
   });
 

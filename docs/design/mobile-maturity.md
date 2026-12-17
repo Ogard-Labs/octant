@@ -719,10 +719,10 @@ its acceptance.
   to turn notifications on, or says plainly what is missing (off on the
   computer, or no Apple or Google key stored). The step is skipped where the
   build has no push, and Continue skips it.
-- Disabling on the phone clears the registration on every host it can reach,
-  clears delivered notifications, and marks the computer forgotten locally; a
-  host it cannot reach drops the registration on its next delivery failure
-  (`destination-gone`) or on revoke.
+- Turning notifications off for a computer clears delivered alerts and
+  blocks new ones locally. If the paired computer cannot confirm removal,
+  the phone retries for that pairing on reconnect. See
+  [Rotation and forgetting](#phone-rules).
 
 ### Follow a task
 
@@ -1026,8 +1026,12 @@ is selected.
   re-register automatically with the same preferences. Removing a computer,
   revoking, signing out, or turning notifications off asks the computer to clear
   its registration (up to 3 seconds), clears delivered notifications for that
-  `hostId`, marks the host forgotten locally, and removes the registration
-  record.
+  `hostId`, marks the host forgotten locally, and removes the active
+  registration. If a paired computer did not confirm removal after opt-out
+  or system permission withdrawal, the phone retains a pending removal in
+  secure storage. On reconnect, it retries only for the same device on the
+  same computer. A new opt-in replaces that pending removal. Restoring system
+  permission alone does not opt the phone back in.
 - **Maintainer gates.** Physical-device passes on iOS (`OCTANT_MOBILE_PUSH=1`
   with Push + App Group capabilities on the App ID and extension) and Android
   (`GOOGLE_SERVICES_JSON`) with live APNs/FCM delivery remain maintainer gates.
@@ -1541,6 +1545,11 @@ Pixelate/Dither/ASCII print effect (Settings › Background), drawn once
 through a GL shader that uses the same ordered threshold and the same glyph
 table. The phone keeps its own effect choice on the device; it never follows
 the desktop's.
+
+The offline iOS Simulator workflow keeps scenario and cleanup results for
+seven days. Failed runs and manual dispatches also keep the full diagnostics,
+including the available Xcode test bundles. A manual run can include the
+built app and runner with `keep_app`.
 
 Internal TestFlight distributes this same client and grants the phone no new
 authority. The bundle is `app.octant.mobile` (installed name Octant) at source

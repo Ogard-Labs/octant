@@ -1509,7 +1509,12 @@ describe("RepositoryTestProcessPort", () => {
     const script = join(own, "command.sh");
     writeFileSync(script, "echo ran\n");
 
+    const started = vi.fn();
+    const combined = vi.fn();
     const execution = port.executeShellScript({
+      operationId: "owned-command",
+      onStarted: started,
+      onCombinedOutput: combined,
       script,
       cwd: temporaryDirectory(),
       environment: {},
@@ -1522,8 +1527,13 @@ describe("RepositoryTestProcessPort", () => {
     expect(profile).toContain(`(allow file-read* (subpath "${realpathSync(own)}"))`);
     expect(profile).not.toContain(`(allow file-read* (subpath "${realpathSync(scripts)}"))`);
     expect(profile).not.toContain(`(allow file-write* (subpath "${realpathSync(own)}"))`);
+    expect(started).toHaveBeenCalledOnce();
+    child.stdout.write("first");
+    child.stderr.write("second");
+    child.stdout.write("last");
     child.close(0, null);
     await expect(execution).resolves.toMatchObject({ termination: "exited", exitCode: 0 });
+    expect(combined).toHaveBeenCalledWith(Buffer.from("firstsecondlast"));
   });
 
   it("runs a proxied harness script with only its proxy port open, and never from an offline port", async () => {

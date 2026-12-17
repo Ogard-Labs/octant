@@ -173,6 +173,7 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
           permission: props.permission,
           book: props.book,
           transport,
+          retryOnReconnect: false,
         }).catch(() => undefined);
         if (live) setSaved(undefined);
       }

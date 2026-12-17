@@ -251,6 +251,7 @@ export interface ThreadBoardBodyProps<
     readonly emptyDetail: string;
   };
   readonly activeFilterSummary: string | undefined;
+  readonly onStartThread?: (() => void) | undefined;
   readonly onClearFilters: () => void;
   readonly showEmptyGroups: boolean;
   /** Status boards keep their mode when they narrow into a grouped list. */
@@ -316,20 +317,27 @@ export function ThreadBoardBody<
     props.columnMode === "focus" && !boardEmpty
       ? held.columns.filter((column) => column.cards.length === 0).map((column) => column.label)
       : [];
-  const empty = props.activeFilterSummary === undefined;
-  const emptyProps = empty
+  const filtered = props.activeFilterSummary !== undefined;
+  const emptyProps = filtered
     ? {
-        title: props.copy.emptyTitle,
-        detail: props.copy.emptyDetail,
-      }
-    : {
         title: props.copy.emptyFilteredTitle,
+        detail: props.activeFilterSummary,
         action: (
-          <OctantButton onClick={props.onClearFilters} size="sm" type="button" variant="ghost">
+          <OctantButton onClick={props.onClearFilters} size="sm" type="button" variant="outline">
             Clear filters
           </OctantButton>
         ),
-      };
+      }
+    : props.onStartThread === undefined
+      ? { title: props.copy.emptyTitle, detail: props.copy.emptyDetail }
+      : {
+          title: props.copy.emptyTitle,
+          action: (
+            <OctantButton onClick={props.onStartThread} type="button" variant="outline">
+              New thread
+            </OctantButton>
+          ),
+        };
   return (
     <div
       className="code-board__body"
@@ -340,13 +348,7 @@ export function ThreadBoardBody<
       {refreshNotice}
       {/* A held placement can keep a card the host no longer lists, so the
           board is empty only when nothing is drawn, not when the read is. */}
-      {boardEmpty ? (
-        <OctantEmpty
-          layout="line"
-          {...emptyProps}
-          {...(empty ? {} : { detail: props.activeFilterSummary })}
-        />
-      ) : null}
+      {boardEmpty ? <OctantEmpty layout="line" {...emptyProps} /> : null}
       {/* One empty state: with the board's own line above, a lane says
           nothing of its own (each lane repeated "No threads" under it). */}
       {props.isNarrow ? (

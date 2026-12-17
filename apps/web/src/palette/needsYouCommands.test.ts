@@ -87,6 +87,28 @@ describe("the Needs you commands", () => {
     await vi.waitFor(() => expect(refresh).toHaveBeenCalledOnce());
   });
 
+  it("opens the command confirmation for inspection instead of granting access from the palette", () => {
+    const question = workflowQuestionFixture({
+      requestId: "scripted-workflow-command:2:1",
+      title: "Run command tests in /work?",
+      choices: [{ value: "Run" }, { value: "Skip" }],
+    });
+    const openRun = vi.fn();
+    const answerQuestion = vi.fn();
+    const commands = buildNeedsYouCommands(
+      sources({
+        workflowQuestions: { questions: [question], commands: workflowQuestionCommands },
+        workflowRuns: { openRun, answerQuestion },
+      }),
+    );
+    expect(commands).toHaveLength(1);
+    expect(commands[0]?.title).toContain("Octant command confirmation");
+    expect(commands[0]?.detail).toContain("Review in run");
+    run(commands[0]);
+    expect(openRun).toHaveBeenCalledOnce();
+    expect(answerQuestion).not.toHaveBeenCalled();
+  });
+
   it("opens the waiting thread with its own Project", () => {
     const onOpenThread = vi.fn();
     const commands = buildNeedsYouCommands(sources({ requests: [codeApproval()], onOpenThread }));

@@ -7,6 +7,7 @@ import {
   type ScriptedWorkflowApprovalSnapshot,
   type ScriptedWorkflowCall,
   type ScriptedWorkflowCancelRequested,
+  type ScriptedWorkflowCommandProgress,
   type ScriptedWorkflowFenceCause,
   type ScriptedWorkflowLabelled,
   type ScriptedWorkflowLaunchIdentity,
@@ -200,6 +201,9 @@ export interface ScriptedWorkflowFoldedClaim {
 }
 
 export interface ScriptedWorkflowFoldedAttempt {
+  readonly command?: Pick<ScriptedWorkflowCommandProgress, "operationId" | "progress"> & {
+    readonly bindingDigest: string;
+  };
   readonly attempt: number;
   readonly kind: "first" | "retry" | "run-again";
   readonly authorizedVersion: number;
@@ -424,6 +428,46 @@ export function foldScriptedWorkflowRun(
         };
         attempts.set(`${p.seq}:${p.attempt}`, attempt);
         step.attempts = [...step.attempts, attempt];
+        break;
+      }
+      case "command-progress": {
+        const { seq, attempt: number, operationId, progress } = event.payload;
+        const attempt = attemptOf(seq, number);
+        const prior = attempt?.command;
+        const stage = prior?.progress.stage;
+        if (
+          attempt === undefined ||
+          attempt !== openAttempt() ||
+          steps.at(-1)?.kind !== "command" ||
+          (prior !== undefined && prior.operationId !== operationId)
+        ) {
+          runConflict("a command record for a different attempt");
+          break;
+        }
+        const allowed =
+          prior === undefined
+            ? progress.stage === "confirmation" ||
+              (progress.stage === "claimed" &&
+                (run.started.runLevel === "full-access" || !run.outsideContent))
+            : stage === "confirmation"
+              ? progress.stage === "answered"
+              : prior.progress.stage === "answered"
+                ? prior.progress.choice === "Run" &&
+                  progress.stage === "claimed" &&
+                  progress.bindingDigest === prior.bindingDigest
+                : stage === "claimed"
+                  ? ["spawned", "unsent", "uncertain"].includes(progress.stage)
+                  : stage === "spawned" &&
+                    (progress.stage === "ended" || progress.stage === "uncertain");
+        const bindingDigest =
+          "bindingDigest" in progress ? progress.bindingDigest : prior?.bindingDigest;
+        if (!allowed || bindingDigest === undefined) {
+          runConflict("a command launch out of order");
+          break;
+        }
+        attempt.command = { operationId, bindingDigest, progress };
+        if (progress.stage === "ended" && progress.outsideContent)
+          markOutsideContent(event.version);
         break;
       }
       case "launch-claimed": {
@@ -1396,6 +1440,7 @@ function doneValue(
   childEnded: ScriptedWorkflowRunEnded | undefined,
 ): unknown {
   switch (step.kind) {
+    case "command":
     case "step":
       return settled.value ?? null;
     case "sleep":

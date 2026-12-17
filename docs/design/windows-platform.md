@@ -6,7 +6,7 @@
 
 Desktop is one product on macOS, Linux, and Windows; platform differences are
 fail-closed posture, never a second app. The desktop process owns its local
-server on every OS. server. The sequence is the Linux desktop shell, then the Linux
+server on every OS. The sequence is the Linux desktop shell, then the Linux
 AppImage with its signed feed, then Windows. Windows packaging, installer,
 feed, and packaging CI work may start now (maintainer decision, 2026-11-06,
 which lifts the 2026-10-16 ordering gate that held Windows until the macOS
@@ -451,8 +451,13 @@ refuse by name on Windows.
   refuses an install while the installed program runs, installs over the
   stopped copy and checks that a locked shortcut leaves the installation
   intact. After the lock is released, uninstall keeps a file the person
-  added and the data folders. Signing runs only in a release run with the
-  Azure federation configured.
+  added and the data folders. This check uses the extracted Stable ZIP on
+  the same runner, before the desktop checks create app data. A manual
+  dispatch can run just the installer with `installer_only`. Successful pull
+  requests keep the desktop and Nightly lifecycle reports. Failures and
+  manual runs also keep the available unsigned installer and QA archives
+  for three days (just the installer on a successful installer-only run).
+  Signing runs only in a release run with the Azure federation configured.
 
 ## Native Windows owner, profile, and credential storage
 

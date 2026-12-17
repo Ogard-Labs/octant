@@ -509,11 +509,13 @@ row is not.
 ## Settings page layout
 
 Settings is a grouped form page. The shared resizable navigation rail
-stays fixed while one centred, bounded 920px reading column scrolls. A 32–64px
+stays fixed while one centred, bounded 760px reading column scrolls. A 32–64px
 workspace gutter protects the content at narrower widths. The page title,
 section labels, and row labels have distinct roles; sections stand 24px
 apart ([DESIGN.md: Settings page](../../DESIGN.md#settings-page)). Navigation groups use quiet sentence-case labels
-without hairlines between groups. A section is a label and its one-line
+without hairlines between groups. Page names use reading ink. At the default
+size, a 15px semibold section heading leads 14px row names and 13px
+explanations. Section actions wrap when the column narrows. A section is a label and its one-line
 description over one grouped card of hairline-divided rows (see "Page shell"
 for the kit). Discrete editors and install reviews keep their own boundaries
 inside a section. Everything inside takes the card's 16px inset, including

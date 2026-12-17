@@ -331,8 +331,8 @@ including in Active, Snoozed and Settled.
 
 At the default interface size and density, selected and unselected feed
 titles use 15px medium type on a 21px line. The Project and computer use
-13px regular type on 18px lines. The row grows with its lines, 2px gaps
-and 7px top and bottom insets (4px in Compact). Scale the lines with the
+13px regular type on 18px lines in secondary ink, with an extra step of contrast on the selected surface. The row grows with its lines, 2px gaps
+and 8px top and bottom insets (4px in Compact). Scale the lines with the
 interface type, round each to a whole pixel and measure the resulting row
 for scrolling.
 
@@ -1297,7 +1297,7 @@ equally up to 176px each, including space for the close target. At 438px
 or narrower inactive pages can shrink to 88px. The active page keeps at least 112px and more at larger text sizes.
 The tabs scroll together when full. Each has a favicon (the globe when it
 has none), an ellipsized title and a reserved close target. The current page
-has a quiet fill and inset hairline with no underline. A compact + named
+uses the selected wash. It has no inner outline or underline. A compact + named
 **New page** stays beside the scrolling tabs at every width. It reuses the start page
 when one is open. Restored empty placeholders share one start page in this
 row. Pages with a context or a live report stay distinct even if their titles
@@ -1584,7 +1584,8 @@ reads it uses and the gaps are in
 
 The Browser uses a 44px toolbar below the tool tabs. It never wraps. Back,
 forward and reload sit in a single 90×32px group, with a short divider before
-reload. The rounded address field is 32px high with a visible focus edge. It
+reload. Navigation and trailing icons rest on the toolbar ground and pick up
+a wash on interaction. The rounded address field is 32px high with a visible focus edge. It
 uses the available width between 120px and 720px. Its connection mark
 appears only with a page. Empty, its placeholder shortens to **Address** below
 328px. After the field, in this order and each only when
@@ -1711,7 +1712,7 @@ page](browser-agent-tool.md#a-paired-device-holds-the-page).
 ## Board
 
 Work and Code share four server-authoritative statuses, Ready, In progress,
-Waiting and Done. In **Focus** each occupied lane takes 2.25 shares of
+Waiting and Done. In **Focus** each occupied lane takes three shares of
 the available width and an empty lane takes one. **All columns** gives all
 four equal room, including any empty lanes hidden in View. Switching back
 restores the saved preference. The header shows the current choice and its
@@ -1724,7 +1725,7 @@ Each status heading has a mark, name, count and fine rule. Ready uses a ring,
 In progress a clock that turns into a spinner while a thread executes, Waiting
 a question mark and Done a check in a circle. Under Colour the last three use
 blue, purple and green. Lanes stand 16px apart on the page. An empty lane
-beside a filled one shows a short dashed outline with a minus. This is a
+beside a filled one shows a 36px dashed outline with a minus. This is a
 reading surface and cards cannot be dragged. The lanes stack when four readable
 columns and their gaps no longer fit at the pane's interface text size. In
 stacked lanes and the narrow grouped list, Focus puts work first and names
@@ -1830,7 +1831,10 @@ triggered and asks `gh` only for open/draft rows. Connected repositories refresh
 with at most four concurrent reads, then reconcile in stable Project order under
 the global preview bound. Known closed or merged identities are recovered
 separately. A signed-out host has one notice with its sign-in command,
-**Copy command** and **Retry**. Copying never executes the command. Retry
+**Copy command** and **Retry**, with the host named beside the actions.
+In the pull request list and repository settings, show a host only where
+the same owner and repository name occur on different hosts.
+Copying never executes the command. Retry
 refreshes the list in its existing scope, only the thread's Project in the
 dock. Other hosts' results remain available. Stale cached data is visibly stale
 and includes the date and time of the last successful refresh when known.
@@ -1852,8 +1856,12 @@ The window holds one Issues view in memory. Returning restores the repository,
 filters, search, ordering, loaded pages, selection and both scroll positions.
 It reuses pending reads and skips another catalogue read for 30 seconds after
 a fresh list. After that, or on Refresh, the list and selected issue update in
-place. Refresh also checks the recent repository list in All repositories.
-Picking a repository includes it in that list immediately. If the first
+place. A small refresh indicator leaves the last successful age and selection
+in view where space permits. Retained stale rows and stale issue detail offer
+Retry beside the warning. Refresh also checks the recent repository list in All repositories.
+Picking a repository includes it in that list immediately. If pages in the
+same repository overlap, Load more and Refresh keep the most recently
+updated row per issue number and apply the selected sort. If the first
 read found no repositories, returning tries again. Losing access to one
 repository leaves the others readable. Across repositories the newest 20 from each arrive as each read ends,
 up to four reads at a time, with progress and any refusals shown. A temporary
@@ -1881,20 +1889,35 @@ The issue reader is one centred column up to 840px wide. The state glyph and
 word, repository and issue number share a line with **Start a thread**, which
 opens a Code draft with the issue attached as its Create from context. The
 title wraps at 37ch above the author, update age and labels. A hairline
-separates those facts from the description. Body and comments use the shared
-Markdown renderer, a 74ch measure, 1.62 line height and distinct section
-headings. Task boxes are read-only and replace the list marker. Comments are
-quiet rows with author and age.
+separates those facts from the description. Comments are quiet rows with
+author and age.
+
+Issues and Pull requests align their list titles, search fields and filters.
+At larger interface sizes, keep the search hint short enough for the list.
+Let the actions and row metadata wrap. On the selected row, the author and
+age use secondary ink with 20% primary ink to keep at least 4.5:1 contrast
+on both selection fills across the built-in presets.
+Both readers share the lifecycle pill's height and padding and a semibold
+page title. At the default UI size the title is 22px on 27px, paragraphs
+and lists 15px on 24px within 68ch, and section headings 17px on 23px.
+Read-only task boxes replace the list marker, line up with the first line and
+show a distinct tick when complete. Neighbouring items are 6px apart. Tables
+use 14px on 21px with stronger column headings and scroll horizontally inside
+the reader. Type follows the person's UI size.
 
 Each pull request has one hover and selection surface. Its state glyph,
 medium title and number share the full width, with up to two lines for the
-title on the page and one in the dock. The repository, author, age and any
+title on the page and one in the dock. The title uses 14px on 19px at the
+default size, the number aligns with its first line and metadata uses 13px.
+The repository, author, age and any
 link and stack marks follow. Controls take the bottom line, with checks and
 any separate blocker at the start and Pin, watch and More at the end where
 available. They wrap before clipping. Inactive actions appear on hover,
 keyboard focus or selection and stay visible on touch and narrow layouts.
 A pinned request or active watch keeps its mark. A checks popover replaces
-the corresponding status, including the success mark. Without individual
+the corresponding status, including the success mark. Checks have their own
+success, progress and error marks, independent of the lifecycle glyph and
+number. Without individual
 runs a passing summary reads **Checks passed**. The status, branches and
 stack position remain available on hover and to the keyboard. Rows carry no avatar or folder mark and
 the filter has no Labels submenu or Closed and Merged status, because the
@@ -1917,10 +1940,13 @@ Timeline and Guide have subtle counts. Actions wrap as a group when the bar
 runs out of room. On Summary the checks and Merge split button live in Merge
 status. On the other tabs they sit in the bar. Below it, the scrollable editorial canvas
 opens with a 24px tinted state capsule (`14%` semantic fill), the `repository #number`
-link to GitHub, the 28px display title, and a single-row metadata strip carrying
-a 20px initial avatar, the author and relative age, inline mono branch names
-(`head → base`), and tabular diff stats (`N files +added −removed`). Markdown in
-descriptions, reviews, and comments strips HTML comments, normalizes line breaks
+link to GitHub, the shared page title, and a metadata strip carrying
+a 20px initial avatar at the default size, the author and relative age,
+inline mono branch names (`head → base`), and tabular diff stats
+(`N files +added −removed`). The
+initial, tabs and action labels grow with the interface text. When a status
+label and value no longer fit side by side, the value sits below its label.
+Markdown in descriptions, reviews, and comments strips HTML comments, normalizes line breaks
 outside code fences, renders `<details><summary>` blocks as native collapsible
 disclosures, preserves Octant's no-auto-fetch privacy rule for remote images
 (surfacing clickable screenshot chips that open a keyboard-navigable zoom
@@ -1952,6 +1978,13 @@ use the request's open green, failing checks its closed red, pending checks the
 in-progress blue, so the page shows one green and one red. In the Mono style open, merged and links fall back to greys and keep
 their glyphs; closed and failures keep red. The snapshot holds no label, so no
 surface draws one.
+
+In a narrow Summary, a fresh, mergeable request with complete passing checks
+and approvals from every reviewer can show its status facts in one wrapping
+row. Failures, missing reviews, stale or loading data and an active merge keep
+the expanded status. The split button names the selected method and keeps
+both halves aligned as the label changes. Its menu aligns to the outside edge.
+Both the menu and inline confirmation show the head and target branches.
 
 **Stacks.** Open pull requests of one repository that each build on the one
 before (its base is the other's head) are shown as one stack (maintainer
@@ -2041,8 +2074,9 @@ lifecycle colour, including in the hover card. Open is green, merged or
 completed purple, closed red, and draft, unknown, cancelled, duplicate or
 not planned neutral. A resolved issue keeps its existing label and uses the
 closure reason or workflow type when the tracker already returned it. The
-card gives a wrapping title its own line with detail leading. Checks and
-reviews keep their own colours below it. An open request with failing checks
+glyph sits alongside the identifier on the text baseline. Hover and keyboard
+focus open the same preview with a stable width for the wrapping title.
+Checks and reviews have separate labels and colours below it. An open request with failing checks
 keeps its green number and shows the failure in red.
 
 **First-frame open and description prose.** Opening a pull request from any list
@@ -2108,7 +2142,9 @@ takes the diff to that file: a 240px left column when the pane is at least 840px
 wide, a short scrolling list above the diffs when narrower (at 760px the column
 squeezed the diff). In both the list and diff headings the folder gives way
 first, cut from its start ("…composer/"). If the name alone is too long, its
-ending stays visible, including suffixes such as `.test.tsx`. The
+ending stays visible, including suffixes such as `.test.tsx`. The list keeps
+counts outside the shortened path and shows the full path on hover or
+keyboard focus. The
 folder keeps its own order (a dot-folder's leading dot stays where it is:
 `.config/` drew as `config/.`). A file's header names its change in words (New
 file, Deleted, Modified, Renamed) and its mode only when it matters
@@ -2119,7 +2155,10 @@ edge of the pane, each file under a sticky header at least 28px high. Below
 colours and line numbers in meta ink. An added and a removed line are tinted
 with one strength (13%) of their own diff inks, so the pair weighs the same in
 both themes; on the general success and danger washes an added line read about
-twice as heavy as a removed one in the light theme. Unified diffs below 520px
+twice as heavy as a removed one in the light theme. In unified diffs adjacent
+removed and added lines in the same hunk pair in order. Stronger emphasis
+marks changed tokens within each pair, retaining the signs, line numbers and
+original text. Unified diffs below 520px
 wrap long lines, preserving indentation and the original line numbers. Every
 visual line in Review, a commit and a pull request's diff uses the same leading,
 `--oct-line-diff` (the body leading on the 12px
@@ -2716,7 +2755,10 @@ browser's own command).
   message at the centre of the focused window (maintainer request, 2026-12-10):
   small, not modal, no buttons, outside the notice stack, and gone after the
   same 1.5 seconds; the second enters the guarded shutdown above
-  unchanged, including its session confirmation. With no window open, the first
+  unchanged, including its session confirmation. The window's notices scroll
+  within the space above this hint, clear of the rail footer and composer.
+  A guarded quit question stands above the notices so each choice stays
+  reachable. With no window open, the first
   press quits directly. Choosing Quit any other way (the pointer, VoiceOver or
   another accessibility press, keyboard navigation of the menu) skips the
   second-press guard, not the unsaved-edits check. Octant tells the ⌘Q key press

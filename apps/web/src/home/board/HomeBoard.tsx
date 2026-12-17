@@ -26,7 +26,7 @@ import { OctantButton } from "../../ui/base/OctantButton";
 import { HomeStatusLine, type HomeThreadCounts } from "../HomeStatusLine";
 import { OctantDialogPresence } from "../../ui/base/OctantDialogPresence";
 import { HomeCanvasBlockTile } from "./HomeCanvasBlockTile";
-import { HomeTile, HomeWholeList } from "./HomeTile";
+import { HomeTile, HomeTileSentence, HomeWholeList } from "./HomeTile";
 import type { HomeActivitySourceChoice, HomeTileArrange } from "./HomeTileArrange";
 import {
   HOME_READ_EMPTY_SENTENCES,
@@ -185,7 +185,7 @@ function emptyOverviewAction(
     issues,
     pulls,
   ]) {
-    if (list?.status === "unavailable") continue;
+    if (list?.status === "unavailable" || list?.status === "failed") continue;
     if (list?.status !== "ready" || list.rows.length > 0 || list.empty !== undefined)
       return undefined;
   }
@@ -243,6 +243,13 @@ export function HomeBoard(props: HomeBoardProps) {
     <ReadingChain readings={NO_READINGS} reads={reads} shared={shared} sources={props.sources}>
       {(readings) => {
         const pullRequests = readings.get("pull-requests");
+        const issues = readings.get("new-issues");
+        const groupNotices =
+          props.overview &&
+          pullRequests &&
+          "sentence" in pullRequests &&
+          issues &&
+          "sentence" in issues;
         const emptyAction = emptyOverviewAction(readings, props);
         // The first placed tile that needs GitHub offers setup. The status
         // line also reads pull requests, even on a board with only checks.
@@ -348,12 +355,40 @@ export function HomeBoard(props: HomeBoardProps) {
                   const { widget } = tile;
                   const { read, view, glyph } = widget.declaration;
                   const reading = tileReading(read);
+                  if (groupNotices && (read === "pull-requests" || read === "new-issues")) {
+                    // With both plugins off the issues notice names both. A failed
+                    // read can involve Linear even while GitHub is signed out.
+                    const bothOff =
+                      !props.pullRequestsPart &&
+                      pullRequests.status === "unavailable" &&
+                      pullRequests.action === undefined &&
+                      issues.status === "unavailable";
+                    return read === "new-issues" ? null : (
+                      <section
+                        key={placement.id}
+                        aria-label="Pull requests and issues"
+                        className="home-overview__notices"
+                      >
+                        <h2 className="oct-section-label">Pull requests and issues</h2>
+                        {bothOff ? null : (
+                          <div className="home-tile__sentence">
+                            <HomeTileSentence {...pullRequests} />
+                          </div>
+                        )}
+                        <div className="home-tile__sentence">
+                          <HomeTileSentence {...issues} />
+                        </div>
+                      </section>
+                    );
+                  }
                   if (
-                    emptyAction !== undefined &&
+                    props.overview &&
                     view.piece === "list" &&
-                    reading.status === "ready"
+                    reading.status === "ready" &&
+                    reading.rows.length === 0 &&
+                    reading.empty === undefined
                   ) {
-                    return read !== "recent-threads" ? null : (
+                    return read !== "recent-threads" || emptyAction === undefined ? null : (
                       <div key={placement.id} className="home-overview__empty">
                         <h2>No recent work</h2>
                         <OctantButton type="button" onClick={emptyAction.onSelect}>
@@ -362,13 +397,6 @@ export function HomeBoard(props: HomeBoardProps) {
                       </div>
                     );
                   }
-                  if (
-                    props.overview &&
-                    read === "working-threads" &&
-                    reading.status === "ready" &&
-                    reading.rows.length === 0
-                  )
-                    return null;
                   const name =
                     props.overview && read === "pull-requests"
                       ? "Pull requests"

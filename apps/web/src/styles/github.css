@@ -8,15 +8,11 @@
   grid-column: 1 / -1;
   width: 100%;
   flex-wrap: nowrap;
-  gap: var(--oct-space-2);
-  padding: var(--oct-space-3) var(--oct-space-4);
-  border-bottom: 1px solid var(--oct-hairline);
+  padding-inline: var(--oct-space-4);
 }
 
 .github-issue-browser__bar .pr-page__list-title.oct-page-title {
   flex: none;
-  font-size: var(--oct-text-sm);
-  letter-spacing: normal;
 }
 
 .github-issue-browser__bar .github-issue-browser__back {
@@ -38,13 +34,7 @@
 }
 
 .github-issue-browser .pr-page__list {
-  gap: var(--oct-space-2);
   padding-top: var(--oct-space-2);
-}
-
-.github-issue-browser .pr-page__list-sub {
-  flex: none;
-  order: initial;
 }
 
 @container pr-page (max-width: 759px) {
@@ -57,7 +47,7 @@
   }
 }
 
-@container pr-page (max-width: 520px) {
+@container pr-page (max-width: max(520px, 37rem)) {
   .github-issue-browser .github-issue-browser__bar.pr-page__list-head {
     gap: var(--oct-space-1);
     padding-inline: var(--oct-space-2);
@@ -136,13 +126,15 @@
 }
 
 .github-issue-browser__start {
+  max-width: 100%;
+  height: auto;
+  min-height: round(1.714rem, 2px);
   margin-inline-start: auto;
+  white-space: normal;
 }
 
 .pr-detail.github-issue-browser__detail .pr-detail__title {
   max-width: 37ch;
-  font-size: var(--oct-text-xl);
-  line-height: 1.23;
 }
 
 .github-issue-browser__detail .pr-detail__meta > span + span::before {
@@ -150,49 +142,8 @@
   margin-inline-end: var(--oct-space-2);
 }
 
-.github-issue-browser__detail .pr-detail__prose {
-  max-width: 74ch;
-  font-size: var(--oct-text-detail);
-  line-height: 1.62;
-}
-
-.github-issue-browser__detail .pr-detail__prose :is(h1, h2) {
-  font-size: var(--oct-text-lg);
-  margin-block: var(--oct-space-6) var(--oct-space-1);
-}
-
-.github-issue-browser__detail .pr-detail__prose h3 {
-  font-size: var(--oct-text-base);
-}
-
-.github-issue-browser__detail .pr-detail__prose :is(h1, h2, h3) + p {
-  margin-top: var(--oct-space-2);
-}
-
-.github-issue-browser__detail .pr-detail__prose :is(ul, ol) {
-  gap: var(--oct-space-2);
-  grid-template-columns: minmax(0, 1fr);
-}
-
-/* The disabled box is the marker. Wrapped lines follow the task text. */
-.github-issue-browser__detail li:has(> input[type="checkbox"], > p > input[type="checkbox"]) {
-  list-style: none;
-}
-
-.github-issue-browser__detail .pr-detail__prose li input[type="checkbox"] {
-  float: inline-start;
-  margin-block-start: 0.3em;
-  margin-inline-start: calc(-1 * var(--oct-space-5));
-  opacity: 1;
-}
-
 .github-issue-browser__detail li:has(> input:checked, > p > input:checked) {
   color: var(--oct-muted);
-}
-
-.github-issue-browser__detail li input:checked {
-  background: var(--oct-success-fg);
-  border-color: var(--oct-success-fg);
 }
 
 .github-issue-browser__detail .pr-detail__timeline {
@@ -265,6 +216,7 @@
 .github-issue-browser__labels {
   display: flex;
   flex-wrap: wrap;
+  min-width: 0;
   gap: var(--oct-space-1);
   margin: 0 0 0 auto;
   padding: 0;
@@ -274,6 +226,14 @@
 .github-issue-browser__labels li,
 .github-issue-browser__labels [data-slot="badge"] {
   max-width: 100%;
+}
+
+.github-issue-browser__labels [data-slot="badge"] {
+  height: auto;
+  min-height: round(1.143rem, 2px);
+  line-height: 1.2;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .github-issue-browser__comments-section {

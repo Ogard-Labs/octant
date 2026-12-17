@@ -38,11 +38,11 @@ const SUMMARY = "Saved drafts now keep every title.";
 const PR_BRIEF = "Push the branch and open a draft pull request.";
 const PR_REPLY = "Opened draft pull request 7.";
 
-function exampleSource(): string {
+function exampleSource(name = "reviewed-fix"): string {
   const recipe = recipesOf(writingWorkflowsSkillContent()).find(
-    (candidate) => candidate.name === "reviewed-fix",
+    (candidate) => candidate.name === name,
   );
-  if (recipe === undefined) throw new Error("the skill ships no reviewed-fix recipe");
+  if (recipe === undefined) throw new Error(`the skill ships no ${name} recipe`);
   return recipe.source;
 }
 
@@ -74,7 +74,7 @@ function ended(host: RealWorkflowHost, runId: string) {
     ?.payload;
 }
 
-withWorker("the reviewed-fix example", () => {
+withWorker("the workflow skill's examples", () => {
   let directory = "";
   let workerEntryPoint = "";
   const hosts: RealWorkflowHost[] = [];
@@ -136,10 +136,39 @@ withWorker("the reviewed-fix example", () => {
 
     expect(checked).toMatchObject({
       status: "valid",
-      callSites: { agent: 2, ask: 1, wait: 0, start: 0 },
+      callSites: { agent: 2, command: 0, ask: 1, wait: 0, start: 0 },
       input: true,
     });
     expect(workflows.describeCalls).toEqual([exampleSource()]);
+  }, 60_000);
+
+  it("an agent can validate the command recipe without starting a run", async () => {
+    const { host, workflows } = await exampleHost();
+    const name = "check-tests";
+    await workflows.write(name, exampleSource(name));
+    host.provider.respond = (request) =>
+      request.toolResults.length === 0
+        ? {
+            kind: "tool",
+            name: "octant_workflows",
+            arguments: { operation: "validate", file: name },
+          }
+        : { kind: "text", text: "Checked." };
+    const thread = await host.createWorkThread();
+    const turn = await host.startWorkTurnAs(
+      "window",
+      thread,
+      "[fx:check-tests] Check the workflow.",
+    );
+    await expect.poll(() => host.turn(turn)?.status, WAIT).toBe("completed");
+    const answer = host.provider.requestsMarked(name).at(-1)?.toolResults[0];
+    expect(JSON.parse(answer ?? "{}")).toMatchObject({
+      valid: true,
+      workflow: name,
+      callSites: { agent: 0, command: 1 },
+    });
+    expect(workflows.describeCalls).toEqual([exampleSource(name)]);
+    expect(host.engine.store.projection.runIds()).toEqual([]);
   }, 60_000);
 
   it("the example runs end to end: the fix turn submits its summary, the person answers Open, the pull-request turn runs on the same thread, and the run completes with the summary and the reply", async () => {

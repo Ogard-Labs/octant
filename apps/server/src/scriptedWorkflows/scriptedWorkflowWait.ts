@@ -113,6 +113,25 @@ export function openScriptedWorkflowQuestion(
 ): ScriptedWorkflowOpenQuestion | undefined {
   if (run.ended !== undefined || run.cancel !== undefined) return undefined;
   const open = openScriptedWorkflowStep(run);
+  if (open?.step.kind === "command") {
+    const record = open.attempt.command;
+    if (record?.progress.stage !== "confirmation") return undefined;
+    return {
+      ...open,
+      requestId: `scripted-workflow-command:${record.operationId}`,
+      request: {
+        title:
+          typeof open.step.request === "object" &&
+          open.step.request !== null &&
+          "key" in open.step.request &&
+          typeof open.step.request.key === "string"
+            ? `Run command ${open.step.request.key}?`
+            : "Run this reviewed command?",
+        detail: record.progress.detail,
+        choices: [{ value: "Run" }, { value: "Skip" }],
+      },
+    };
+  }
   if (open === undefined || open.step.kind !== "ask") return undefined;
   if (hasScriptedWorkflowDeadlinePassed(now, open.attempt.deadline)) return undefined;
   let request: ScriptedWorkflowAskRequest;

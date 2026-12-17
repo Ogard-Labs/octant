@@ -218,6 +218,7 @@ import { ProjectHookResultsPanel } from "../transcript/ProjectHookResultsPanel";
 import { TurnActivityRows } from "../transcript/TurnActivityRows";
 import {
   NO_TURN_ACTIVITY,
+  runningCommand,
   runningStepTitle,
   settledTurnFoldsActivity,
 } from "../transcript/turnActivity";
@@ -2911,6 +2912,10 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                       : undefined;
                   const split = recorded === undefined ? undefined : splitTurnTasks(recorded);
                   const activity = split?.activity;
+                  const liveCommand =
+                    message.role === "assistant" && message.status === "incomplete"
+                      ? runningCommand(activity, message.startedAt)
+                      : undefined;
                   const stepsOperationId = message.operationId;
                   // An inherited turn's steps are journaled under the thread it came
                   // from; read through the fork, the host does not find the turn.
@@ -3298,6 +3303,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                                 // A turn whose subagents left no tool row still
                                 // lists them, at its level.
                                 activity={activity ?? NO_TURN_ACTIVITY}
+                                liveCommand={liveCommand}
                                 {...(workedForInFold && workedFor !== undefined
                                   ? { workedFor }
                                   : {})}
@@ -3371,6 +3377,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                               {/* Only an incomplete turn is live; a waiting one keeps its
                             status in the header. */}
                               <TurnLiveLine
+                                liveCommand={liveCommand}
                                 outcome={turnHeaderOutcome(message.status)}
                                 {...(message.startedAt === undefined
                                   ? {}

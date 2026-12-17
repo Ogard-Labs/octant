@@ -143,7 +143,11 @@ import {
   WindowNoticeStackContext,
   type WindowNotice,
 } from "./shell/windowNotice";
-import { ThreadNoticeProvider, useThreadNoticeStore } from "./shell/threadNotices";
+import {
+  browserFallbackNotice,
+  ThreadNoticeProvider,
+  useThreadNoticeStore,
+} from "./shell/threadNotices";
 import { HostConnectionNotice, useHostConnectionReports } from "./host/HostConnectionNotice";
 import { WindowConnectionContext } from "./transcript/ThreadConnectionNotice";
 import type {
@@ -790,6 +794,9 @@ import { createPairedComputerFetch } from "./host/pairedComputerFetch";
 import { createRefreshTicks, usePairedComputerReads } from "./host/usePairedComputerReads";
 import {
   AddRepositoryToComputerContext,
+  CodeDraftComputerContext,
+  type CodeDraftComputers,
+  type PairedProjectRequest,
   type OpenRepositoryBootstrap,
 } from "./projects/addRepositoryToComputerContext";
 import {
@@ -1496,6 +1503,7 @@ function LaunchedShell(
     const scope = newThreadDraftScope(mode);
     const clearCodeDraftState = () => {
       if (mode === "code") {
+        setPairedProject((previous) => (previous?.fromDraft ? undefined : previous));
         setDraftPermissionMode(undefined);
         setDraftPermissionPersistence(undefined);
         setPendingDraftBranch(undefined);
@@ -3512,7 +3520,11 @@ function LaunchedShell(
     const filtered = createHostViewScope.kind === "host-filter";
     // A reconnect can update the host list while the person is typing.
     // Never redirect a placed draft to the last healthy computer.
-    if (placedCreateHost.current !== undefined && !filtered) return;
+    if (
+      placedCreateHost.current !== undefined &&
+      (!filtered || manualCreateHost.current === placedCreateHost.current)
+    )
+      return;
     placedCreateHost.current = undefined;
     const keptFromFilter = createHostFromFilter.current && !filtered;
     createHostFromFilter.current = filtered;
@@ -3535,6 +3547,9 @@ function LaunchedShell(
   function handleSelectCreateHost(hostId: HostId) {
     placedCreateHost.current = undefined;
     manualCreateHost.current = undefined;
+    setPairedProject((previous) =>
+      previous?.fromDraft && previous.hostId !== hostId ? undefined : previous,
+    );
     createHostFromFilter.current = false;
     setCreateHostId(hostId);
     const host = hosts.find((candidate) => candidate.hostId === hostId);
@@ -3545,6 +3560,7 @@ function LaunchedShell(
   function chooseDraftComputer(hostId: HostId) {
     handleSelectCreateHost(hostId);
     manualCreateHost.current = hostId;
+    if (pairedProject?.fromDraft) placedCreateHost.current = hostId;
   }
   // When the Code picker names a paired computer whose session is ready, the
   // start screen is that computer's own: its Projects, models and threads over
@@ -3612,7 +3628,7 @@ function LaunchedShell(
     | undefined
   >(undefined);
   const [pairedProject, setPairedProject] = useState<
-    { readonly hostId: HostId; readonly projectId: string; readonly sequence: number } | undefined
+    ({ readonly hostId: HostId } & PairedProjectRequest) | undefined
   >(undefined);
   const [openBootstrap, setOpenBootstrap] = useState<OpenRepositoryBootstrap | undefined>(
     undefined,
@@ -3713,6 +3729,40 @@ function LaunchedShell(
     pairedComputerFetch,
   ]);
   const pairedComputersBridge = pairedComputersOf(props.hostBridge);
+  const draftComputers: CodeDraftComputers | undefined =
+    pairedComputersBridge === undefined || federation === undefined
+      ? undefined
+      : {
+          pairing: pairedComputersBridge,
+          select(hostId, projectId) {
+            const slot = federation.transports.get(hostId);
+            if (
+              slot?.kind !== "remote" ||
+              slot.state.kind !== "ready" ||
+              !slot.bridge?.connection() ||
+              !federation.lifecycle.mutationDecision(hostId, "code.create-thread").allowed ||
+              !federation.lifecycle
+                .toHostIdentities()
+                .some((host) => host.hostId === hostId && host.capabilities.includes("code"))
+            ) {
+              setWindowNotice(
+                couldNotDo(
+                  "That computer is no longer available for Code. Reconnect and try again.",
+                ),
+              );
+              return;
+            }
+            chooseDraftComputer(hostId);
+            placedCreateHost.current = hostId;
+            setPairedThreadToOpen(undefined);
+            setPairedProject((previous) => ({
+              hostId,
+              ...(projectId === undefined ? {} : { projectId }),
+              sequence: (previous?.sequence ?? 0) + 1,
+              fromDraft: true,
+            }));
+          },
+        };
   const renderPairedComputerCodeStart =
     pairedComputerCodeBridge === undefined
       ? undefined
@@ -6782,18 +6832,12 @@ function LaunchedShell(
       );
       if (adopted) return;
       await releaseBrowserContext(client, threadId, contextId);
-      throw new Error("No Browser tab adopted the context opened for this link.");
-    } catch (error) {
-      const reason = error instanceof Error ? error.message : "unknown error";
-      threadNotices.say(threadId, {
-        tone: "warning",
-        text:
-          "The link could not open in Octant (" +
-          reason +
-          "); it opened in the external browser instead.",
-      });
-      openExternalUrl(props.hostBridge, request.url);
+    } catch {
+      // Opening a context failed. Use the same fallback as an unclaimed tab.
     }
+    const openInBrowser = () => openExternalUrl(props.hostBridge, request.url);
+    threadNotices.say(threadId, browserFallbackNotice(openInBrowser));
+    openInBrowser();
   }
   /**
    * Shows a running service's page. A service attributed to a thread's own
@@ -13129,7 +13173,11 @@ function LaunchedShell(
               hosts={hosts}
               onCompleted={(selection) => {
                 handleSelectCreateHost(selection.hostId);
-                setPairedProject(selection);
+                setPairedThreadToOpen(undefined);
+                setPairedProject((previous) => ({
+                  ...selection,
+                  sequence: (previous?.sequence ?? 0) + 1,
+                }));
                 closeWorkspaceReaders();
                 void controller.openDraftThread("code");
               }}
@@ -13878,9 +13926,15 @@ function LaunchedShell(
                                                                                                         prepareShutdown
                                                                                                       }
                                                                                                     >
-                                                                                                      {
-                                                                                                        shell
-                                                                                                      }
+                                                                                                      <CodeDraftComputerContext.Provider
+                                                                                                        value={
+                                                                                                          draftComputers
+                                                                                                        }
+                                                                                                      >
+                                                                                                        {
+                                                                                                          shell
+                                                                                                        }
+                                                                                                      </CodeDraftComputerContext.Provider>
                                                                                                     </PrepareShutdownContext.Provider>
                                                                                                   </ThreadPlacementContext.Provider>
                                                                                                 </TerminalOpenerInputsContext>

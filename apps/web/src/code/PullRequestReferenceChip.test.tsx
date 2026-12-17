@@ -104,9 +104,10 @@ describe("pull request references in thread text", () => {
     expect(preview).toHaveTextContent("Ogard-Labs/octant #3101");
     expect(preview).toHaveTextContent("Move the phone app to the new tab bar");
     expect(preview).toHaveTextContent("Open");
-    expect(preview).toHaveTextContent("Checks passing");
+    expect(preview).toHaveTextContent("Checks");
+    expect(preview).toHaveTextContent("Review");
     expect(preview).toHaveTextContent("Approved");
-    expect(preview.querySelector('[data-checks="passing"]')).toHaveTextContent("Checks passing");
+    expect(preview.querySelector('[data-checks="passing"]')).toHaveTextContent("Passing");
     expect(preview.querySelector('[data-review="approved"]')).toHaveTextContent("Approved");
 
     // Click opens in side panel.
@@ -157,14 +158,21 @@ describe("pull request references in thread text", () => {
     expect(chip).toHaveAttribute("data-forge-state", "open");
     expect(chip).toHaveAttribute("data-checks", "failing");
     const reference = screen.getByRole("button", { name: /Pull request #3101/ });
-    await user.hover(reference);
+    await user.tab();
+    expect(reference).toHaveFocus();
     const preview = await screen.findByRole("group", { name: "Pull request #3101" });
     expect(preview.querySelector(".pr-state-pill")).toHaveAttribute("data-forge-state", "open");
     expect(preview.querySelector(".pr-preview-card__head [data-forge-state]")).toHaveTextContent(
       "#3101",
     );
-    expect(preview.querySelector('[data-checks="failing"]')).toHaveTextContent("Checks failing");
-    expect(preview).toHaveTextContent("Checks failing · Changes requested");
+    expect(preview.querySelector('[data-checks="failing"]')).toHaveTextContent("Failing");
+    expect(preview.querySelector('[data-review="changes-requested"]')).toHaveTextContent(
+      "Changes requested",
+    );
+    expect(screen.getAllByRole("term").map((term) => term.textContent)).toEqual([
+      "Checks",
+      "Review",
+    ]);
   });
 
   it("omits Unlink from thread on a mentioned pull request that is not linked to the thread in view", async () => {

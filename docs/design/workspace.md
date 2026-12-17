@@ -1990,8 +1990,9 @@ and reads are specified in [Start screen](start-screen.md).
   page, and first-run setup, stay as they are. A person who presses or types
   while the thread lists still load keeps what they are using.
 - **The board.** Needs you precedes active work, Recent work, pull requests and
-  issues, with usage and activity alongside or below them. The overview leaves
-  out the Working now list when it is empty. Today marks the current hour.
+  issues, with usage and activity alongside or below them. The overview omits
+  confirmed empty work lists and offers a next step when no work is listed.
+  Today marks the current hour.
   New thread uses the existing draft flow.
   Customized boards and the arrangement view keep their fixed Small, Wide and
   Large tiles in the chosen order. Reset restores the overview.
@@ -2151,9 +2152,13 @@ thread and question. Opening one folds the previous one. A single open
 decision shows its Project beside the thread title in place of a repeated
 group heading. The title opens the thread.
 
-- The open question wraps in full, up to 62 characters wide. Each choice
-  starts with its number key and selection mark beside the answer, with the
-  explanation underneath. A click or a number key while the request has focus selects an option.
+- The open question wraps in full, up to 62 characters wide. The origin,
+  choices and reply controls share the same edges. Each choice starts with its
+  number key and selection mark on the answer's first line, with the explanation
+  underneath. Up and Down move focus between choices. Home and End reach the
+  first and last. Moving focus keeps the current selection. A click selects an
+  option. Number keys 1 to 9 focus and select the corresponding choice while
+  the request has focus, leaving digits in a note alone.
   **Reply** becomes available with a selection and sends it through the
   request's existing command. The recommendation, reasons, second opinion
   and optional decision note stay with that request. Switching source tabs
@@ -2539,8 +2544,10 @@ under the cursor. Only placement is held: each held slot shows the card's newest
 content, a card the host no longer lists keeps its slot with its last content,
 and a newly listed card joins the end of its column. Leaving the board applies
 the host's placement. Touch and keyboard use never hold, because neither hovers.
-An empty board says so once, above its columns ("No Code threads yet"); the
-columns stay. In side-by-side columns an empty lane beside a filled one has a
+An empty board says so once above its columns ("No Code threads yet"). The
+columns stay. A ready, unfiltered Code board offers **New thread** when the
+window can open the usual draft. It sends nothing. A filtered board offers
+**Clear filters** instead. In side-by-side columns an empty lane beside a filled one has a
 quiet minus and names the empty state for assistive technology. In a tight
 pane Focus groups the empty statuses in one summary. See [Board presentation](workspace-presentation.md#board).
 

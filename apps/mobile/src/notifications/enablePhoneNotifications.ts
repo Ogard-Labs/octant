@@ -257,17 +257,40 @@ export async function rotatePhoneNotifications(input: {
       ? transport
       : undefined;
   };
+  const withdraw = async (snapshot: PushRegistrationRecord) => {
+    const { hostId, deviceId } = snapshot;
+    // A retry must wait for a newer opt-in, never cancel it or delete its token.
+    if (!snapshot.forgetPending) input.book.lifecycle.cancel(hostId);
+    const outcome = await input.book.lifecycle.run(
+      hostId,
+      async (isCancelled): Promise<PhoneNotificationRotationOutcome> => {
+        const current = (await input.book.list()).find((entry) => entry.hostId === hostId);
+        if (current?.deviceId !== deviceId || current.forgetPending !== snapshot.forgetPending) {
+          return "forgotten";
+        }
+        const transport = input.transportForHost(hostId);
+        const samePairing = (await input.deviceIdForHost(hostId)) === deviceId;
+        if (isCancelled()) return "forgotten";
+        const connected = samePairing && input.transportForHost(hostId) === transport;
+        const result = await clearNotifications({
+          hostId,
+          permission: input.permission,
+          book: input.book,
+          transport: connected ? transport : undefined,
+          retryOnReconnect: samePairing,
+        });
+        if (!result.localCleared) return "cleanup-failed";
+        if (samePairing && !result.clearedOnComputer) {
+          return connected && transport ? "failed" : "not-connected";
+        }
+        return snapshot.forgetPending ? "forgotten" : "permission-withdrawn";
+      },
+      snapshot.forgetPending ? undefined : IN_FLIGHT_WAIT_MS,
+    );
+    hosts.push({ hostId, outcome });
+  };
   for (const record of all.filter((entry) => entry.forgetPending === true)) {
-    const forgotten = await forgetPhoneNotificationsForHost({
-      hostId: record.hostId,
-      permission: input.permission,
-      book: input.book,
-      transport: await pairedTransport(record),
-    });
-    hosts.push({
-      hostId: record.hostId,
-      outcome: forgotten.localCleared ? "forgotten" : "cleanup-failed",
-    });
+    await withdraw(record);
   }
   const records = all.filter((entry) => entry.forgetPending !== true);
   if (records.length === 0) return { status: "checked", hosts };
@@ -276,18 +299,7 @@ export async function rotatePhoneNotifications(input: {
   const permission = await input.permission.getStatus();
   if (permission === "undetermined") return { status: "unavailable", hosts };
   if (permission === "denied") {
-    for (const record of records) {
-      const forgotten = await forgetPhoneNotificationsForHost({
-        hostId: record.hostId,
-        permission: input.permission,
-        book: input.book,
-        transport: await pairedTransport(record),
-      });
-      hosts.push({
-        hostId: record.hostId,
-        outcome: forgotten.localCleared ? "permission-withdrawn" : "cleanup-failed",
-      });
-    }
+    for (const record of records) await withdraw(record);
     return { status: "checked", hosts };
   }
 
@@ -353,68 +365,66 @@ const HOST_CLEAR_WAIT_MS = 3_000;
 /** Longest forgetting waits for an enable or rotation already under way on the computer. */
 const IN_FLIGHT_WAIT_MS = 5_000;
 
-/**
- * Forgets one computer's notifications on this phone: the host is asked to drop
- * its registration, delivered notifications for it are cleared and the host is
- * marked forgotten (so late alerts are hidden on iOS and dropped on Android),
- * and the local registration record is removed.
- */
-export async function forgetPhoneNotificationsForHost(input: {
+interface ForgetPhoneNotificationsInput {
   readonly hostId: string;
   readonly permission: MobileNotificationPermissionPort;
   readonly book: PushRegistrationBook;
   readonly liveStatusPreferences?: LiveStatusPreferencesStore | undefined;
-  /** The live connection to the computer, when there is one. */
   readonly transport?: MobileRemoteTransport | undefined;
+  /** An unpaired or obsolete computer cannot acknowledge a future retry. */
+  readonly retryOnReconnect?: boolean;
   readonly waitMs?: number;
-}): Promise<{ readonly clearedOnComputer: boolean; readonly localCleared: boolean }> {
+}
+
+export async function forgetPhoneNotificationsForHost(input: ForgetPhoneNotificationsInput) {
   input.book.lifecycle.cancel(input.hostId);
-  return input.book.lifecycle.run(
-    input.hostId,
-    async () => {
-      let clearedOnComputer = false;
-      if (input.transport !== undefined) {
-        let timer: ReturnType<typeof setTimeout> | undefined;
-        try {
-          const [receipt] = await Promise.race([
-            Promise.all([
-              clearMobilePushToken(input.transport),
-              clearMobileLiveStatusToken(input.transport).catch(() => undefined),
-            ]),
-            new Promise<readonly [undefined, undefined]>((resolve) => {
-              timer = setTimeout(
-                () => resolve([undefined, undefined]),
-                input.waitMs ?? HOST_CLEAR_WAIT_MS,
-              );
-            }),
-          ]);
-          clearedOnComputer =
-            receipt?.result === "cleared" || receipt?.result === "already-cleared";
-        } catch {
-          clearedOnComputer = false;
-        } finally {
-          if (timer !== undefined) clearTimeout(timer);
-        }
-      }
-      let localCleared = true;
-      try {
-        await input.permission.endLiveStatus?.(input.hostId);
-        await input.permission.removeWidgetHost?.(input.hostId);
-        await input.permission.forgetHost(input.hostId);
-      } catch {
-        localCleared = false;
-      }
-      await input.liveStatusPreferences?.remove(input.hostId).catch(() => undefined);
-      if (localCleared) {
-        await input.book.remove(input.hostId);
-      } else {
-        const record = (await input.book.list()).find((entry) => entry.hostId === input.hostId);
-        if (record !== undefined) await input.book.record({ ...record, forgetPending: true });
-      }
-      return { clearedOnComputer, localCleared };
-    },
-    IN_FLIGHT_WAIT_MS,
-  );
+  return input.book.lifecycle.run(input.hostId, () => clearNotifications(input), IN_FLIGHT_WAIT_MS);
+}
+
+// Called only within the per-computer lifecycle, including on reconnect.
+async function clearNotifications(input: ForgetPhoneNotificationsInput) {
+  let clearedOnComputer = false;
+  if (input.transport !== undefined) {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const [receipt] = await Promise.race([
+        Promise.all([
+          clearMobilePushToken(input.transport),
+          clearMobileLiveStatusToken(input.transport).catch(() => undefined),
+        ]),
+        new Promise<readonly [undefined, undefined]>((resolve) => {
+          timer = setTimeout(
+            () => resolve([undefined, undefined]),
+            input.waitMs ?? HOST_CLEAR_WAIT_MS,
+          );
+        }),
+      ]);
+      clearedOnComputer = receipt?.result === "cleared" || receipt?.result === "already-cleared";
+    } catch {
+      clearedOnComputer = false;
+    } finally {
+      if (timer !== undefined) clearTimeout(timer);
+    }
+  }
+  let localCleared = true;
+  try {
+    await input.permission.endLiveStatus?.(input.hostId);
+    await input.permission.removeWidgetHost?.(input.hostId);
+    await input.permission.forgetHost(input.hostId);
+  } catch {
+    localCleared = false;
+  }
+  await input.liveStatusPreferences?.remove(input.hostId).catch(() => undefined);
+  if (localCleared && (clearedOnComputer || input.retryOnReconnect === false)) {
+    await input.book.remove(input.hostId);
+  } else {
+    const record = (await input.book.list()).find((entry) => entry.hostId === input.hostId);
+    if (record && !record.forgetPending) {
+      const { hostId, deviceId, tokenDigest } = record;
+      await input.book.record({ hostId, deviceId, tokenDigest, forgetPending: true });
+    }
+  }
+  return { clearedOnComputer, localCleared };
 }
 
 export function formatEnableRefusal(
