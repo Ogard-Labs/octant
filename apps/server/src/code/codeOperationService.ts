@@ -8384,8 +8384,7 @@ export class CodeOperationService {
    * Create, update or comment on a Project whose merge requests live on
    * GitLab, through the Project's own GitLab authority; undefined on any
    * other Project, which keeps GitHub's path. The authority reads the
-   * thread's posture and the comment claim again. It writes no link: a merge
-   * request opened here is not tied to its thread yet. A server Project's
+   * thread's posture and the comment claim again. A server Project's
    * pull requests run `gh` on its server and are not asked about GitLab.
    */
   async #gitlabPullRequest(
@@ -8426,6 +8425,16 @@ export class CodeOperationService {
       );
       if (!("number" in created))
         return this.#gitlabRefusal(operationId, gitlabRefusalOf(created) ?? UNOBSERVED);
+      this.#options.pullRequestLinks?.recordGitlabLink?.({
+        projectId: thread.projectId,
+        threadId: thread.id,
+        host: created.host,
+        path: created.path,
+        number: created.number,
+        url: created.url,
+        headBranch,
+        baseBranch: created.baseBranch ?? baseBranch,
+      });
       return gitlabPullRequestState(operationId, created.status, {
         number: created.number,
         url: created.url,

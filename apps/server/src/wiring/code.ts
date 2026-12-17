@@ -108,6 +108,7 @@ import type { InactiveSettleInput } from "../inactiveThreadSettleSweep";
 import { readCodeThreadActivityTime, readCodeThreadActivityTimes } from "../inactiveThreadActivity";
 import {
   pullRequestIdentitiesFromHistory,
+  gitlabCreatesFromHistory,
   touchedIssuesFromHistory,
   type CodeThreadKnownPullRequest,
 } from "../code/codeThreadMetadataService";
@@ -2130,7 +2131,30 @@ export function wireCode(deps: CodeDependencies) {
       threads: {
         list: () => listProjectPullRequestThreadFacts(),
       },
-      gitlab: new GitlabProjectMergeRequests({ reads: gitlabMergeRequestReads }),
+      gitlab: new GitlabProjectMergeRequests({
+        reads: gitlabMergeRequestReads,
+        threadLinks: {
+          registry: pullRequestLinkService,
+          readThread: (id) => persistence.readCodeThread(id),
+          created: (projectId) => {
+            const threads = persistence
+              .readCodeThreads()
+              .filter((thread) => String(thread.projectId) === String(projectId));
+            const histories = codeBoardEventStore.summariesForThreads(
+              threads.map((thread) => thread.id),
+            );
+            return threads.flatMap((thread) => {
+              const history = histories.get(String(thread.id));
+              return history === undefined
+                ? []
+                : gitlabCreatesFromHistory(history).map((reference) => ({
+                    ...reference,
+                    threadId: thread.id,
+                  }));
+            });
+          },
+        },
+      }),
       // GitLab's merge controls are read through the Project's own GitLab
       // authority, composed just below; a detail refresh runs only after it.
       gitlabMergeOptions: (windowId, target, signal) =>

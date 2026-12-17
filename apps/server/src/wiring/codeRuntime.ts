@@ -3328,7 +3328,9 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
               head: `${github.owner}:${headBranch}`,
             };
           }
-          const allThreadLinks = pullRequestLinkService.listForThread(threadId);
+          const allThreadLinks = pullRequestLinkService
+            .listForThread(threadId)
+            .filter((link) => link.forge === "github");
           let threadLinks = allThreadLinks;
           if (thread.linkedCheckouts !== undefined && thread.linkedCheckouts.length > 0) {
             const primaryCheckout = persistence.readCodeCheckout(thread.checkoutId);

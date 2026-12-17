@@ -197,7 +197,8 @@ type ActionRefusal = Extract<
 export type GitlabAgentCreated = Extract<
   ForgeCreateAnswer,
   { readonly status: "created" | "existing" }
-> & { readonly path: string };
+> &
+  GitlabProjectRepository;
 
 /** An agent write that did not happen, or whose result is not known. */
 export type GitlabAgentRefusal =
@@ -713,7 +714,9 @@ export class GitlabMergeRequestActions {
         },
         signal,
       );
-      return "number" in created ? { ...created, path: String(repository.path) } : created;
+      return "number" in created
+        ? { ...created, host: repository.host, path: repository.path }
+        : created;
     }
     const target = targetOf(repository, write.number);
     switch (write.kind) {

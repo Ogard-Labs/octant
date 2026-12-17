@@ -1425,6 +1425,7 @@ function activeLinksForThread(
     .listForThread(thread.id)
     .filter(
       (entry) =>
+        entry.forge === "github" &&
         !unlinked.some(
           (removed) =>
             removed.number === entry.number &&

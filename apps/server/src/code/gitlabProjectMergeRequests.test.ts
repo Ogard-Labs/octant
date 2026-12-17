@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   decodeProjectId,
+  decodeCodeThreadId,
   decodeWindowId,
   type CodeProjectPullRequestView,
 } from "@octant/contracts";
@@ -23,7 +24,12 @@ import type {
   ForgeActivePullRequestRow,
   ForgePullRequestReviewResult,
 } from "./forgePullRequestPorts";
-import type { PullRequestLinkOwner } from "./pullRequestLinkService";
+import { randomUUID } from "node:crypto";
+import { Journal } from "../persistence/journal";
+import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
+import { createPhase1RuntimeRegistries } from "../persistence/runtimeRegistry";
+import { openSqlite } from "../persistence/sqlitePort";
+import { PullRequestLinkService, type PullRequestLinkOwner } from "./pullRequestLinkService";
 import {
   GitlabProjectMergeRequests,
   type GitlabMergeRequestReads,
@@ -149,6 +155,9 @@ function fixture(
     readonly effective?: () => boolean;
     readonly githubHosts?: ReadonlySet<string>;
     readonly links?: boolean;
+    readonly threadLinks?: ConstructorParameters<
+      typeof GitlabProjectMergeRequests
+    >[0]["threadLinks"];
     readonly clock?: () => string;
     readonly mergeOptions?: ConstructorParameters<
       typeof CodeProjectPullRequestService
@@ -218,6 +227,7 @@ function fixture(
     recordRepositoryAlias: touched("recordRepositoryAlias", undefined),
   };
   const gitlab = new GitlabProjectMergeRequests({
+    ...(options.threadLinks === undefined ? {} : { threadLinks: options.threadLinks }),
     reads: {
       isEffective: options.effective ?? (() => true),
       remoteRepository,
@@ -274,6 +284,67 @@ const gitlabTarget = {
 } as const;
 
 describe("GitLab merge requests on the Pull requests views", () => {
+  it("links a glab create only after a matching GitLab read and shows it on the thread, row and detail", async () => {
+    const connection = openSqlite(":memory:");
+    try {
+      const clock = () => now;
+      applyMigrations(connection, MIGRATIONS, clock);
+      const runtime = createPhase1RuntimeRegistries();
+      const journal = new Journal({
+        connection,
+        registry: runtime.events,
+        projections: runtime.projections,
+        clock,
+      });
+      const registry = new PullRequestLinkService({ journal, uuid: randomUUID, clock });
+      const threadId = decodeCodeThreadId("20000000-0000-4000-8000-000000000001");
+      const other = decodeCodeThreadId("20000000-0000-4000-8000-000000000002");
+      const reference = {
+        forge: "gitlab",
+        kind: "merge-request",
+        action: "created",
+        host: "gitlab.com",
+        path: "acme/platform/app",
+        number: 12,
+      };
+      const { service } = fixture({
+        threadLinks: {
+          registry,
+          readThread: (id) => ({ id, projectId: gitlabProject, title: "Add search" }),
+          created: (projectId) =>
+            String(projectId) !== String(gitlabProject)
+              ? []
+              : [
+                  { ...reference, threadId },
+                  { ...reference, threadId: other, host: "gitlab.com.example.org" },
+                  { ...reference, threadId: other, path: "another/platform/app" },
+                  { ...reference, threadId: other, number: 13 },
+                ],
+        },
+      });
+      await service.query(windowId, withGitlab);
+      expect(registry.listActive()).toEqual([]);
+      const view = await service.refresh(windowId, refreshAllWithGitlab, signal);
+      const linkedThreads = [{ threadId, title: "Add search" }];
+      expect(view.rows[0]?.linkedThreads).toEqual(linkedThreads);
+      expect(registry.listForThread(other)).toEqual([]);
+      expect((await service.query(windowId, { ...withGitlab, threadId })).rows).toMatchObject([
+        { number: 12, linkedThreads },
+      ]);
+      expect((await service.query(windowId, { ...withGitlab, threadId: other })).rows).toEqual([]);
+      expect((await service.refreshDetail(windowId, gitlabTarget, signal)).linkedThreads).toEqual(
+        linkedThreads,
+      );
+      expect((await service.queryDetail(windowId, gitlabTarget)).linkedThreads).toEqual(
+        linkedThreads,
+      );
+      await service.refreshDetail(windowId, { ...gitlabTarget, number: 13 }, signal);
+      expect(registry.listForThread(other)).toMatchObject([{ number: 13, forge: "gitlab" }]);
+    } finally {
+      connection.close();
+    }
+  });
+
   it("a GitLab merge request lists with its pipeline state, review decision and mergeability", async () => {
     const { service, gitlabList, githubList, gitlabDetail, githubDetail } = fixture();
 

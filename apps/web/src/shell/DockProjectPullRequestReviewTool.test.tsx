@@ -787,6 +787,26 @@ describe("a GitLab merge request in the review", () => {
     });
   }
 
+  it("opens the thread linked to a GitLab merge request", async () => {
+    const thread = {
+      threadId: decodeCodeThreadId("20000000-0000-4000-8000-000000000001"),
+      title: "Add search",
+    };
+    const view = { ...gitlabDetail(), linkedThreads: [thread] };
+    const open = vi.fn();
+    render(
+      <DockProjectPullRequestReviewTool
+        layout="page"
+        query={gitlabQuery}
+        load={async () => view}
+        refresh={async () => view}
+        onOpenLinkedThread={open}
+      />,
+    );
+    await userEvent.setup().click(await screen.findByRole("button", { name: "Add search" }));
+    expect(open).toHaveBeenCalledWith(thread);
+  });
+
   it("comments, reviews and closes a nested-group merge request on its own forge and path", async () => {
     const user = userEvent.setup();
     // The Guide and the reviewer would read through this; neither may be asked.

@@ -1645,8 +1645,6 @@ async function pullRequestCreateTool(
       baseBranch: result.baseBranch,
       headBranch: result.headBranch,
       ...(result.draft === undefined ? {} : { draft: result.draft }),
-      // GitLab names a merge request !12, and Octant does not link it to the
-      // thread yet, so it is told here rather than in the shared description.
       ...(result.forge === "gitlab" ? { forge: "gitlab", reference: `!${result.number}` } : {}),
       pushed,
       ...(labelOutcome === undefined ? {} : { labels: labelOutcome }),

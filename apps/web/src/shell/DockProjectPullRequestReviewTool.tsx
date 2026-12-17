@@ -319,6 +319,9 @@ function gitlabWithoutUnsupported(
     ...(props.loadActionContext === undefined
       ? {}
       : { loadActionContext: props.loadActionContext }),
+    ...(props.onOpenLinkedThread === undefined
+      ? {}
+      : { onOpenLinkedThread: props.onOpenLinkedThread }),
     ...(props.onMerge === undefined ? {} : { onMerge: props.onMerge }),
     ...(props.loadPullRequests === undefined ? {} : { loadPullRequests: props.loadPullRequests }),
     ...(props.mergeStack === undefined ? {} : { mergeStack: props.mergeStack }),

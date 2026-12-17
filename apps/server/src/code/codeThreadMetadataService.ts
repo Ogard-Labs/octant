@@ -13,6 +13,7 @@ import {
   type CodeThreadChildAgentSummary,
   type CodeThreadId,
   type CodeThreadLinkedPullRequest,
+  type ThreadGitlabForgeReference,
   type CodeThreadMetadataRecovery,
   type CodeThreadMetadataRecoveryReason,
   type CodeThreadOperationalMetadata,
@@ -657,6 +658,21 @@ export interface CodeThreadKnownPullRequest {
   };
   /** Set when every record of the pull request in the journal is a read. */
   readonly viewedOnly?: true;
+}
+
+/** A write to someone else's merge request must never claim it for the thread. */
+export function gitlabCreatesFromHistory(
+  history: CodeThreadOperationHistory,
+): ReadonlyArray<ThreadGitlabForgeReference> {
+  if (history.status !== "ok") return [];
+  return history.frames.flatMap(({ event }) =>
+    event.kind !== "tool-activity" || event.state !== "completed"
+      ? []
+      : (event.forgeReferences ?? []).filter(
+          (reference): reference is ThreadGitlabForgeReference =>
+            reference.forge === "gitlab" && reference.action === "created",
+        ),
+  );
 }
 
 /**

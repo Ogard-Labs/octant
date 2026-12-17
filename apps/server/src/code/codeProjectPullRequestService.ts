@@ -696,12 +696,15 @@ export class CodeProjectPullRequestService {
     const gitlab = this.#gitlabFor(query.forges);
     if (gitlab === undefined) return view;
     const overlay = await gitlab.overlay(await this.#gitlabCandidates(windowId, projects), {
-      // A thread's rows are the pull requests it is linked to; no GitLab
-      // merge request is linked to a thread yet.
-      includeRows: query.threadId === undefined,
+      includeRows: true,
       signal: AbortSignal.timeout(GITLAB_RESOLVE_DEADLINE_MS),
     });
-    return this.#withGitlab(view, overlay);
+    return this.#withGitlab(
+      view,
+      query.threadId === undefined
+        ? overlay
+        : { ...overlay, rows: openRowsForThread(overlay.rows, query.threadId) },
+    );
   }
 
   /**
@@ -1593,8 +1596,7 @@ export class CodeProjectPullRequestService {
   }
 
   /**
-   * One GitLab merge request's detail. It never reaches GitHub, links no
-   * thread and journals nothing; a target that does not name the Project's
+   * One GitLab merge request's detail. A target that does not name the Project's
    * own GitLab repository reads as empty, as an unauthorized one always has.
    */
   async #gitlabDetail(
@@ -1641,7 +1643,7 @@ export class CodeProjectPullRequestService {
               ...(mergeOptions === undefined ? {} : { mergeOptions }),
             },
       freshness: read.freshness,
-      linkedThreads: [],
+      linkedThreads: read.linkedThreads,
     });
   }
 
@@ -2590,6 +2592,7 @@ export class CodeProjectPullRequestService {
     for (const project of projects) {
       if (project.kind !== "connected") continue;
       for (const link of this.#pullRequestLinks?.listForProject?.(project.projectId) ?? []) {
+        if (link.forge !== "github") continue;
         if (
           !this.#areSameRepository(
             project.projectId,

@@ -7,8 +7,8 @@
  * snapshot or link ever sees it. This module resolves those Projects through
  * the GitLab host (glab's login, never a token of Octant's), lists and opens
  * their merge requests through the forge router, and keeps what it read in
- * memory only: nothing is journaled, and a restart shows GitLab Projects
- * unchecked until the next refresh.
+ * memory only. A successful read can confirm a thread link from glab.
+ * Only that link persists across a restart.
  *
  * Every router call names the Project's resolved address and path, never a
  * caller's strings. A failure marks only that Project stale: GitLab has no
@@ -17,6 +17,9 @@
  */
 import type {
   CodeProjectPullRequestConnection,
+  CodeProjectPullRequestLinkedThread,
+  CodeThread,
+  CodeThreadId,
   CodeProjectPullRequestDetailQuery,
   CodeProjectPullRequestFreshness,
   CodeProjectPullRequestRow,
@@ -26,6 +29,7 @@ import type {
 } from "@octant/contracts";
 import {
   decodeCodeProjectPullRequestRow,
+  MAX_CODE_PROJECT_PULL_REQUEST_LINKED_THREADS,
   MAX_CODE_PROJECT_PULL_REQUEST_DETAIL_DIFF_BYTES,
   MAX_PULL_REQUEST_CHECK_RUNS,
   UtcTimestamp as UtcTimestampSchema,
@@ -34,7 +38,8 @@ import {
   decodeForgeRepositoryPath,
   type ForgeRepositoryPath,
 } from "@octant/contracts/forge-identity";
-import { asciiLowerCase } from "@octant/domain/forge-remote-identity";
+import type { PullRequestLinkService } from "./pullRequestLinkService";
+import { asciiLowerCase, sameForgeRepository } from "@octant/domain/forge-remote-identity";
 import {
   gitlabRemoteLocation,
   isRecognisedGitlabHost,
@@ -138,6 +143,7 @@ export type GitlabDetailRead =
   | { readonly status: "refused" }
   | {
       readonly status: "read";
+      readonly linkedThreads: ReadonlyArray<CodeProjectPullRequestLinkedThread>;
       readonly observed?: GitlabObservedReview;
       readonly freshness: CodeProjectPullRequestFreshness;
     };
@@ -177,7 +183,21 @@ interface Started {
   readonly sequence: number;
 }
 
+interface GitlabThreadLinks {
+  readonly registry: Pick<PullRequestLinkService, "recordGitlabLink" | "listForProject">;
+  readonly readThread: (
+    id: CodeThreadId,
+  ) => Pick<CodeThread, "id" | "projectId" | "title"> | undefined;
+  readonly created: (projectId: ProjectId) => ReadonlyArray<{
+    readonly host: string;
+    readonly path: string;
+    readonly number: number;
+    readonly threadId: CodeThreadId;
+  }>;
+}
+
 export class GitlabProjectMergeRequests {
+  readonly #threadLinks: GitlabThreadLinks | undefined;
   readonly #reads: GitlabMergeRequestReads;
   readonly #clock: () => string;
   readonly #resolutions = new Map<string, Remembered>();
@@ -191,7 +211,12 @@ export class GitlabProjectMergeRequests {
   readonly #committed = new Map<string, number>();
   #started = 0;
 
-  constructor(options: { readonly reads: GitlabMergeRequestReads; readonly clock?: () => string }) {
+  constructor(options: {
+    readonly threadLinks?: GitlabThreadLinks;
+    readonly reads: GitlabMergeRequestReads;
+    readonly clock?: () => string;
+  }) {
+    this.#threadLinks = options.threadLinks;
     this.#reads = options.reads;
     this.#clock = options.clock ?? (() => new Date().toISOString());
   }
@@ -296,11 +321,11 @@ export class GitlabProjectMergeRequests {
   ): Promise<GitlabDetailRead> {
     const resolution = await this.#resolve(candidate, "remembered", signal);
     const repository = authorizedRepository(resolution, target);
-    if (repository === undefined) return { status: "refused" };
+    if (repository === undefined || resolution.kind !== "resolved") return { status: "refused" };
     const held = this.#details.get(detailKey(candidate.projectId, repository, target.number));
     return held === undefined
-      ? { status: "read", freshness: { status: "empty" } }
-      : { status: "read", ...held };
+      ? { status: "read", freshness: { status: "empty" }, linkedThreads: [] }
+      : this.#detail(candidate, resolution, target.number, held);
   }
 
   /** Reads one merge request's detail from GitLab, at the Project's own address and path. */
@@ -329,7 +354,8 @@ export class GitlabProjectMergeRequests {
       .catch((): ForgePullRequestReviewResult => ({ status: "unavailable" }));
     const previous = this.#details.get(key);
     // A later read of the same merge request landed first: it is the newer answer.
-    if (!this.#commits(started) && previous !== undefined) return { status: "read", ...previous };
+    if (!this.#commits(started) && previous !== undefined)
+      return this.#detail(candidate, resolution, target.number, previous);
     const now = decodeUtcTimestamp(this.#clock());
     // A read with sections GitLab did not answer still opens: the router
     // names them in `staleSections` (a cut diff leaves `files` stale), and the
@@ -344,14 +370,90 @@ export class GitlabProjectMergeRequests {
         freshness: staleFreshness("refresh-failed", previous?.freshness, undefined),
       };
       this.#details.set(key, held);
-      return { status: "read", ...held };
+      return this.#detail(candidate, resolution, target.number, held);
     }
+    this.#confirmCreates(candidate.projectId, resolution, [observed.pullRequest]);
     const held: HeldDetail = {
       observed,
       freshness: { status: "fresh", lastSuccessfulRefreshAt: now },
     };
     this.#details.set(key, held);
-    return { status: "read", ...held };
+    return this.#detail(candidate, resolution, target.number, held);
+  }
+
+  #detail(
+    candidate: GitlabProjectCandidate,
+    repository: GitlabProjectRepository,
+    number: number,
+    held: HeldDetail,
+  ): GitlabDetailRead {
+    const linkedThreads =
+      held.observed === undefined
+        ? []
+        : (this.#linkedThreads(candidate.projectId, repository).get(number) ?? []);
+    return { status: "read", ...held, linkedThreads };
+  }
+
+  // Only the successful response can confirm a shell create. A stale row or
+  // a matching branch name could otherwise attach a thread permanently.
+  #confirmCreates(
+    projectId: ProjectId,
+    repository: GitlabProjectRepository,
+    observed: ReadonlyArray<
+      Pick<ForgeActivePullRequestRow, "number" | "url" | "baseBranch" | "headBranch">
+    >,
+  ): void {
+    const links = this.#threadLinks;
+    if (links === undefined || observed.length === 0) return;
+    const byNumber = new Map(observed.map((row) => [row.number, row]));
+    for (const created of links.created(projectId)) {
+      const row = byNumber.get(created.number);
+      if (
+        row === undefined ||
+        !sameForgeRepository(
+          { forge: "gitlab", ...repository },
+          { forge: "gitlab", host: created.host, path: created.path },
+        )
+      )
+        continue;
+      links.registry.recordGitlabLink({
+        projectId,
+        threadId: created.threadId,
+        host: repository.host,
+        path: repository.path,
+        number: row.number,
+        url: row.url,
+        headBranch: row.headBranch,
+        baseBranch: row.baseBranch,
+      });
+    }
+  }
+
+  #linkedThreads(projectId: ProjectId, repository: GitlabProjectRepository) {
+    const byNumber = new Map<number, ReadonlyArray<CodeProjectPullRequestLinkedThread>>();
+    const links = this.#threadLinks;
+    if (links === undefined) return byNumber;
+    for (const link of links.registry.listForProject(projectId)) {
+      if (
+        !sameForgeRepository(
+          { forge: "gitlab", ...repository },
+          { forge: link.forge, host: link.host, path: link.repositoryPath },
+        )
+      )
+        continue;
+      byNumber.set(
+        link.number,
+        link.threadIds
+          .flatMap((threadId) => {
+            const thread = links.readThread(threadId);
+            return thread === undefined || String(thread.projectId) !== String(projectId)
+              ? []
+              : [{ threadId, title: thread.title }];
+          })
+          .slice(0, MAX_CODE_PROJECT_PULL_REQUEST_LINKED_THREADS),
+      );
+    }
+    return byNumber;
   }
 
   async #resolveAll(
@@ -485,7 +587,9 @@ export class GitlabProjectMergeRequests {
       });
       return;
     }
-    const rows = listed.rows.slice(0, LIST_LIMIT).flatMap((row) => {
+    const observed = listed.rows.slice(0, LIST_LIMIT);
+    this.#confirmCreates(candidate.projectId, resolution, observed);
+    const rows = observed.flatMap((row) => {
       const built = mergeRequestRow(candidate, split, row);
       return built === undefined ? [] : [built];
     });
@@ -546,7 +650,9 @@ export class GitlabProjectMergeRequests {
       }
       freshness.set(key, current.freshness);
       if (includeRows) {
-        rows.push(...current.rows);
+        const links = this.#linkedThreads(candidate.projectId, resolution);
+        for (const row of current.rows)
+          rows.push({ ...row, linkedThreads: links.get(row.number) ?? [] });
         truncated ||= current.truncated;
       }
     }

@@ -47,6 +47,7 @@ import {
   listPullRequestDisplayAliases,
   missingPullRequestForgeIds,
   pullRequestLinkEventFromV1,
+  pullRequestLinkJournalEntry,
   pullRequestDisplayFieldsChanged,
   projectLinkHost,
   pullRequestDisplayLookupKey,
@@ -60,6 +61,7 @@ import {
   type PullRequestLinkRegistryState,
   type PullRequestLinkV1JournalEvent,
 } from "@octant/domain/pull-request-identity-policy";
+import { sameForgeRepository } from "@octant/domain/forge-remote-identity";
 import { Schema } from "effect";
 import type { Journal } from "../persistence/journal";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
@@ -172,7 +174,19 @@ export type PullRequestLinkObservationResult =
   | { readonly status: "unchanged"; readonly link: PullRequestLinkRecord }
   | { readonly status: "ignored" };
 
+interface GitlabLink {
+  readonly projectId: ProjectId;
+  readonly threadId: CodeThreadId;
+  readonly host: string;
+  readonly path: string;
+  readonly number: number;
+  readonly url: string;
+  readonly headBranch: string;
+  readonly baseBranch: string;
+}
+
 export interface PullRequestLinkRecorder {
+  recordGitlabLink?(input: GitlabLink): void;
   recordObservation(
     input: PullRequestLinkObservationInput,
     signal?: AbortSignal,
@@ -376,6 +390,7 @@ export class PullRequestLinkService implements PullRequestLinkOwner {
     for (const link of this.#state.byId.values()) {
       if (
         link.status === "active" &&
+        link.forge === "github" &&
         pullRequestDisplayLookupKey(
           link.projectId,
           link.repositoryOwner,
@@ -403,7 +418,7 @@ export class PullRequestLinkService implements PullRequestLinkOwner {
   resolveLink(lookup: PullRequestLinkLookupQuery): PullRequestLinkRecord | undefined {
     const query = this.#withProjectHost(lookup);
     const direct = resolvePullRequestLink(this.#state, query);
-    if (direct !== undefined) return direct;
+    if (direct?.forge === "github") return direct;
     if (
       query.repositoryOwner === undefined ||
       query.repositoryName === undefined ||
@@ -429,13 +444,14 @@ export class PullRequestLinkService implements PullRequestLinkOwner {
           ? {}
           : { baseRepositoryNodeId: query.baseRepositoryNodeId }),
       });
-      if (byCanonical !== undefined) return byCanonical;
+      if (byCanonical?.forge === "github") return byCanonical;
     }
     // Also check active links still displaying a pre-rename repository name
     // that has now been proven via baseRepositoryNodeId to be the same repo.
     for (const link of this.#state.byId.values()) {
       if (
         link.status !== "active" ||
+        link.forge !== "github" ||
         String(link.projectId) !== String(query.projectId) ||
         link.host !== (query.host ?? "github.com") ||
         link.number !== query.number
@@ -621,6 +637,39 @@ export class PullRequestLinkService implements PullRequestLinkOwner {
         link.status === "active" &&
         link.threadIds.some((existing) => String(existing) === String(threadId)),
     );
+  }
+
+  /** GitLab creates have a confirmed address and never enter GitHub's alias or backfill paths. */
+  recordGitlabLink(input: GitlabLink): void {
+    const { projectId, threadId, host, path, number, url, baseBranch, headBranch } = input;
+    const repository = { forge: "gitlab", host, path };
+    const existing = this.listForProject(projectId).find(
+      (link) =>
+        link.number === number &&
+        sameForgeRepository(repository, {
+          forge: link.forge,
+          host: link.host,
+          path: link.repositoryPath,
+        }),
+    );
+    if (existing !== undefined) {
+      this.#attachThreads(existing, [threadId], systemActor());
+      return;
+    }
+    const linkId = decodePullRequestLinkId(this.#uuid());
+    const payload = decodeCodePullRequestLinkCreatedV2({
+      linkId,
+      projectId,
+      threadIds: [threadId],
+      repository,
+      changeRequest: { number },
+      url,
+      baseBranch,
+      headBranch,
+      linkedAt: this.#clock(),
+    });
+    const event = { kind: "created", payload } as const;
+    this.#appendLink(linkId, pullRequestLinkJournalEntry(event, repository), event, systemActor());
   }
 
   recordObservation(
@@ -874,9 +923,18 @@ export class PullRequestLinkService implements PullRequestLinkOwner {
       displayUpdated = true;
     }
 
+    const threadsAttached = this.#attachThreads(current, normalized.threadIds, actor);
+    return { backfilled, displayUpdated, threadsAttached };
+  }
+
+  #attachThreads(
+    current: PullRequestLinkRecord,
+    threadIds: ReadonlyArray<CodeThreadId>,
+    actor: EventActor,
+  ): boolean {
     let threadsAttached = false;
     const knownThreads = new Set(current.threadIds.map((id) => String(id)));
-    for (const threadId of normalized.threadIds) {
+    for (const threadId of threadIds) {
       if (knownThreads.size >= MAX_CODE_PULL_REQUEST_LINK_THREADS) break;
       const key = String(threadId);
       if (knownThreads.has(key)) continue;
@@ -894,7 +952,7 @@ export class PullRequestLinkService implements PullRequestLinkOwner {
       threadsAttached = true;
     }
 
-    return { backfilled, displayUpdated, threadsAttached };
+    return threadsAttached;
   }
 
   #findMatchingActiveLinks(
@@ -909,7 +967,13 @@ export class PullRequestLinkService implements PullRequestLinkOwner {
         link.baseRepositoryNodeId !== undefined &&
         link.baseRepositoryNodeId !== normalized.baseRepositoryNodeId);
     const add = (link: PullRequestLinkRecord | undefined) => {
-      if (link === undefined || link.status !== "active" || link.host !== normalized.host) return;
+      if (
+        link === undefined ||
+        link.status !== "active" ||
+        link.forge !== "github" ||
+        link.host !== normalized.host
+      )
+        return;
       // Never match or merge a link whose recorded pull-request or base-repository
       // node ID differs from the observed one (for example if an old repository
       // name was reused by a different repository with the same PR number).
@@ -1052,6 +1116,7 @@ export class PullRequestLinkService implements PullRequestLinkOwner {
 
   #recordKnownDisplayKey(event: PullRequestLinkJournalEvent): void {
     if (event.kind === "created") {
+      if (event.payload.repository.forge !== "github") return;
       this.#knownDisplayKeys.add(
         pullRequestPathLookupKey(
           event.payload.projectId,
@@ -1081,6 +1146,20 @@ export class PullRequestLinkService implements PullRequestLinkOwner {
     event: PullRequestLinkV1JournalEvent,
     actor: EventActor,
   ): void {
+    this.#appendLink(
+      linkId,
+      { eventName, payload: event.payload },
+      pullRequestLinkEventFromV1(event),
+      actor,
+    );
+  }
+
+  #appendLink(
+    linkId: PullRequestLinkId,
+    entry: ReturnType<typeof pullRequestLinkJournalEntry>,
+    neutral: PullRequestLinkJournalEvent,
+    actor: EventActor,
+  ): void {
     const key = String(linkId);
     const expectedVersion = this.#versions.get(key) ?? 0;
     const occurredAt = this.#clock();
@@ -1093,19 +1172,18 @@ export class PullRequestLinkService implements PullRequestLinkOwner {
       events: [
         {
           eventId: this.#uuid(),
-          eventName,
+          eventName: entry.eventName,
           eventVersion: 1,
           correlationId: this.#uuid(),
           actor,
           occurredAt,
-          payload: event.payload,
+          payload: entry.payload,
         },
       ],
     });
     const envelope = committed.events[0];
     this.#versions.set(key, envelope?.aggregateVersion ?? expectedVersion + 1);
     this.#sequence = envelope?.globalSequence ?? this.#sequence + 1;
-    const neutral = pullRequestLinkEventFromV1(event);
     this.#recordKnownDisplayKey(neutral);
     this.#state = applyPullRequestLinkEvent(this.#state, neutral, this.#sequence);
   }
