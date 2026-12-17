@@ -487,6 +487,10 @@ export class CodeProjectPullRequestActionService {
         merged.push(item.number);
         continue;
       }
+      // A merge train holds it: it has not landed, so the next layer waits.
+      if (outcome.status === "queued") {
+        return { ...stopped, merged, outcome: { status: "not-landed" } };
+      }
       // The owner unlock is checked once for the whole stack, on its route,
       // before this runs; a single merge here never asks for it.
       if (outcome.status === "owner-unlock-required") {

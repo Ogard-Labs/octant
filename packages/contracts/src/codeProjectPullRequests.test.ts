@@ -12,6 +12,7 @@ import {
   decodeCodeProjectPullRequestMergeCommand,
   decodeCodeProjectPullRequestMergeOutcome,
   decodeCodeProjectPullRequestMergeRecorded,
+  decodeCodeProjectPullRequestMergeRecordedV2,
   decodeCodeProjectPullRequestQuery,
   decodeCodeProjectPullRequestRefreshCommand,
   decodeCodeProjectPullRequestView,
@@ -952,5 +953,192 @@ describe("pull-request action contracts", () => {
         crossRepository: true,
       }),
     ).toMatchObject({ status: "created", crossRepository: true });
+  });
+});
+
+describe("GitLab merges in the pull-request contracts", () => {
+  const github = {
+    projectId,
+    repositoryOwner: "octant",
+    repositoryName: "octant",
+  } as const;
+  const gitlab = {
+    projectId,
+    forge: "gitlab",
+    repositoryOwner: "acme/platform",
+    repositoryName: "app.web",
+  } as const;
+  const headSha = "a".repeat(40);
+
+  it("a merge command without forge decodes as GitHub and refuses a nested owner", () => {
+    const command = { ...github, number: 12, method: "squash", headSha } as const;
+    expect(decodeCodeProjectPullRequestMergeCommand(command)).toEqual(command);
+    const stack = {
+      ...github,
+      method: "merge",
+      confirmed: true,
+      items: [{ number: 12, headSha }],
+    } as const;
+    expect(decodeCodeProjectPullRequestStackMergeCommand(stack)).toEqual(stack);
+    for (const repositoryOwner of ["acme/platform", "acme.io"]) {
+      expect(() =>
+        decodeCodeProjectPullRequestMergeCommand({ ...command, repositoryOwner }),
+      ).toThrow();
+      expect(() =>
+        decodeCodeProjectPullRequestStackMergeCommand({ ...stack, repositoryOwner }),
+      ).toThrow();
+    }
+  });
+
+  it("a merge or stack merge command may name a GitLab merge request by its nested path", () => {
+    const command = {
+      ...gitlab,
+      number: 12,
+      method: "rebase",
+      headSha,
+      baseBranch: "main",
+    } as const;
+    expect(decodeCodeProjectPullRequestMergeCommand(command)).toEqual(command);
+    const stack = {
+      ...gitlab,
+      method: "squash",
+      confirmed: true,
+      items: [
+        { number: 12, headSha },
+        { number: 13, headSha: "b".repeat(40) },
+      ],
+    } as const;
+    expect(decodeCodeProjectPullRequestStackMergeCommand(stack)).toEqual(stack);
+    for (const bad of [
+      { repositoryOwner: "acme/../platform" },
+      { repositoryName: "a/b" },
+      { forge: "github" },
+      { forge: "bitbucket" },
+    ]) {
+      expect(() => decodeCodeProjectPullRequestMergeCommand({ ...command, ...bad })).toThrow();
+      expect(() => decodeCodeProjectPullRequestStackMergeCommand({ ...stack, ...bad })).toThrow();
+    }
+  });
+
+  it("a merge a merge train holds answers queued with its number", () => {
+    expect(decodeCodeProjectPullRequestMergeOutcome({ status: "queued", number: 12 })).toEqual({
+      status: "queued",
+      number: 12,
+    });
+    expect(() =>
+      decodeCodeProjectPullRequestMergeOutcome({ status: "queued", number: 12, position: 3 }),
+    ).toThrow();
+  });
+
+  it("the first version of the merge record refuses the fields only GitLab writes", () => {
+    const record = {
+      ...github,
+      number: 12,
+      method: "squash",
+      headSha,
+      result: { status: "merged" },
+    } as const;
+    expect(decodeCodeProjectPullRequestMergeRecorded(record)).toEqual(record);
+    for (const extra of [
+      { allowedBy: "person" },
+      { rebasedHeadSha: "b".repeat(40) },
+      { caller: "agent" },
+      { result: { status: "queued" } },
+    ]) {
+      expect(() => decodeCodeProjectPullRequestMergeRecorded({ ...record, ...extra })).toThrow();
+    }
+  });
+
+  it("the second version of the merge record says who allowed a GitLab merge and the head Octant rebased", () => {
+    const record = {
+      projectId,
+      repository: { forge: "gitlab", host: "code.acme.io", path: "acme/platform/app.web" },
+      number: 12,
+      method: "merge",
+      headSha,
+      caller: "agent",
+      allowedBy: "agents-may-merge",
+      rebasedHeadSha: "b".repeat(40),
+      result: { status: "refused", reason: "stale" },
+    } as const;
+    expect(decodeCodeProjectPullRequestMergeRecordedV2(record)).toEqual(record);
+    expect(
+      decodeCodeProjectPullRequestMergeRecordedV2({
+        ...record,
+        caller: undefined,
+        allowedBy: "person",
+        rebasedHeadSha: undefined,
+        result: { status: "queued" },
+      }),
+    ).toMatchObject({ allowedBy: "person", result: { status: "queued" } });
+    // A `@2` record written before these fields existed still decodes.
+    const { caller: _caller, allowedBy: _allowedBy, rebasedHeadSha: _rebased, ...plain } = record;
+    expect(decodeCodeProjectPullRequestMergeRecordedV2(plain)).toEqual(plain);
+    for (const bad of [
+      { allowedBy: "full-access" },
+      { caller: "routine" },
+      { rebasedHeadSha: "" },
+      { result: { status: "queued", position: 1 } },
+    ]) {
+      expect(() => decodeCodeProjectPullRequestMergeRecordedV2({ ...record, ...bad })).toThrow();
+    }
+  });
+
+  it("a GitLab detail may carry the merge methods its project allows and what the viewer may do", () => {
+    const view = {
+      version: 1,
+      query: { ...gitlab, number: 12 },
+      detail: {
+        state: "observed",
+        freshness: "fresh",
+        ambiguous: false,
+        staleSections: [],
+        number: 12,
+        url: "https://code.acme.io/acme/platform/app.web/-/merge_requests/12",
+        title: "Merge trains",
+        pullRequestState: "open",
+        baseRepository: "acme/platform/app.web",
+        baseBranch: "main",
+        headRepository: "acme/platform/app.web",
+        headBranch: "feature/trains",
+        headSha,
+        author: "ada",
+        matchesDeliveryBranch: false,
+        description: "",
+        diff: "",
+        diffTruncated: false,
+        commits: [],
+        files: [],
+        checks: [],
+        reviews: [],
+        comments: [],
+        mergeOptions: {
+          methods: ["squash", "merge"],
+          viewerMayMerge: false,
+          viewerMayCancelAutoMerge: true,
+          autoMerge: true,
+          train: true,
+        },
+      },
+      freshness: { status: "fresh", lastSuccessfulRefreshAt: generatedAt },
+      linkedThreads: [],
+      generatedAt,
+    } as const;
+    expect(decodeCodeProjectPullRequestDetailView(view).detail).toMatchObject({
+      mergeOptions: { methods: ["squash", "merge"], viewerMayMerge: false, train: true },
+    });
+    for (const mergeOptions of [
+      { methods: [] },
+      { methods: ["squash", "squash"] },
+      { methods: ["fast-forward"] },
+      { methods: ["merge"], pushToHead: true },
+    ]) {
+      expect(() =>
+        decodeCodeProjectPullRequestDetailView({
+          ...view,
+          detail: { ...view.detail, mergeOptions },
+        }),
+      ).toThrow();
+    }
   });
 });

@@ -110,12 +110,20 @@ interface GithubIdentity {
 }
 
 function identityKey(identity: {
+  readonly forge?: string;
   readonly kind: string;
+  readonly host?: string | undefined;
+  readonly path?: string;
   readonly owner?: string;
   readonly repository?: string;
   readonly number?: number;
   readonly identifier?: string;
 }): string {
+  // A GitLab merge request is named by its host and whole path: the same path
+  // on another GitLab is another merge request.
+  if (identity.forge === "gitlab") {
+    return `${identity.kind}:${identity.host ?? ""}/${identity.path ?? ""}#${String(identity.number ?? 0)}`.toLowerCase();
+  }
   return (
     identity.identifier ??
     `${identity.kind}:${identity.owner ?? ""}/${identity.repository ?? ""}#${String(identity.number ?? 0)}`.toLowerCase()
@@ -1041,7 +1049,13 @@ export function forgeReferencesFromToolCall(
     if (reference.action === "viewed" && earlier !== undefined && earlier.action !== "viewed") {
       continue;
     }
-    const described = earlier?.kind === "pull-request-number" ? undefined : earlier;
+    // A GitLab reference carries no title or state to keep.
+    if (reference.forge === "gitlab") {
+      unique.set(key, reference);
+      continue;
+    }
+    const described =
+      earlier?.kind === "pull-request-number" || earlier?.forge === "gitlab" ? undefined : earlier;
     // One call can write to the same thing twice (comment, then close). The
     // last write stands, with the state and title it did not report itself.
     const state = reference.state ?? described?.state;

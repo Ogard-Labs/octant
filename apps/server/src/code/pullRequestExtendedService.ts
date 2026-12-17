@@ -954,6 +954,7 @@ export function createPullRequestExtendedPort(
         },
         activeSignal,
       );
+      if (merged.status === "queued") return fail("pull-request-merge-queued");
       if (merged.status !== "merged") {
         return fail(`pull-request-merge-${merged.reason}`);
       }

@@ -1,9 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
+  CODE_PROJECT_GITLAB_MERGE_WHEN_READY_AGGREGATE,
+  CODE_PROJECT_PULL_REQUEST_SWITCHES_AGGREGATE,
   decodeCodeProjectPullRequestAutoFixCommand,
   decodeCodeProjectPullRequestAutoFixRecorded,
   decodeCodeProjectPullRequestMergeWhenReadyCommand,
+  decodeCodeProjectPullRequestMergeWhenReadyRecorded,
+  decodeCodeProjectPullRequestMergeWhenReadyRecordedV2,
   decodeCodeProjectPullRequestSwitchOutcome,
+  decodeCodeProjectPullRequestSwitchesView,
   decodeCodeProjectPullRequestWatchRecorded,
   decodeCodeThreadPullRequestWaits,
   decodeStopCodeThreadPullRequestWait,
@@ -219,5 +224,112 @@ describe("pull-request switch contracts", () => {
         windowId: "00000000-0000-4000-8000-000000000901",
       }),
     ).toThrow();
+  });
+});
+
+describe("GitLab's Merge when ready in the switch contracts", () => {
+  const gitlabTarget = {
+    ...target,
+    forge: "gitlab",
+    repositoryOwner: "acme/platform",
+    repositoryName: "app.web",
+  } as const;
+  const generatedAt = "2026-12-17T08:00:00.000Z";
+
+  it("turns Merge when ready on and off for a GitLab merge request named by its nested path", () => {
+    const enable = {
+      kind: "enable",
+      target: gitlabTarget,
+      headSha: "a1",
+      method: "squash",
+    } as const;
+    expect(decodeCodeProjectPullRequestMergeWhenReadyCommand(enable)).toEqual(enable);
+    expect(
+      decodeCodeProjectPullRequestMergeWhenReadyCommand({ kind: "disable", target: gitlabTarget }),
+    ).toEqual({ kind: "disable", target: gitlabTarget });
+    for (const bad of [
+      { repositoryOwner: "acme/../platform" },
+      { repositoryName: "a/b" },
+      { forge: "github" },
+    ]) {
+      expect(() =>
+        decodeCodeProjectPullRequestMergeWhenReadyCommand({
+          ...enable,
+          target: { ...gitlabTarget, ...bad },
+        }),
+      ).toThrow();
+    }
+    // Without forge the target is GitHub's, held to GitHub's owner pattern.
+    expect(() =>
+      decodeCodeProjectPullRequestMergeWhenReadyCommand({
+        ...enable,
+        target: { ...target, repositoryOwner: "acme/platform" },
+      }),
+    ).toThrow();
+  });
+
+  it("answers a GitLab switch with a view of that merge request", () => {
+    const view = {
+      version: 1,
+      target: gitlabTarget,
+      mergeWhenReady: { status: "on", method: "merge", enabledAt: generatedAt, waitingOn: [] },
+      autoFix: { status: "off" },
+      generatedAt,
+    } as const;
+    expect(decodeCodeProjectPullRequestSwitchesView(view)).toEqual(view);
+    expect(decodeCodeProjectPullRequestSwitchOutcome({ status: "applied", view })).toEqual({
+      status: "applied",
+      view,
+    });
+  });
+
+  it("the first version of the Merge-when-ready record refuses who allowed it, and a GitHub target stays GitHub's", () => {
+    const record = {
+      target,
+      change: { kind: "enabled", method: "squash", headSha: "a1" },
+    } as const;
+    expect(decodeCodeProjectPullRequestMergeWhenReadyRecorded(record)).toEqual(record);
+    expect(() =>
+      decodeCodeProjectPullRequestMergeWhenReadyRecorded({
+        ...record,
+        change: { ...record.change, allowedBy: "agents-may-merge" },
+      }),
+    ).toThrow();
+    expect(() =>
+      decodeCodeProjectPullRequestMergeWhenReadyRecorded({ ...record, target: gitlabTarget }),
+    ).toThrow();
+  });
+
+  it("the second version of the Merge-when-ready record says who turned it on, on GitLab's own aggregate", () => {
+    const record = {
+      target: { projectId: target.projectId, repositoryPath: "acme/platform/app.web", number: 12 },
+      change: {
+        kind: "enabled",
+        method: "merge",
+        headSha: "a1",
+        allowedBy: "routine",
+      },
+    } as const;
+    expect(decodeCodeProjectPullRequestMergeWhenReadyRecordedV2(record)).toEqual(record);
+    for (const kind of ["disabled", "merged", "turned-off-by-forge"] as const) {
+      expect(
+        decodeCodeProjectPullRequestMergeWhenReadyRecordedV2({ ...record, change: { kind } }),
+      ).toEqual({ ...record, change: { kind } });
+      expect(() =>
+        decodeCodeProjectPullRequestMergeWhenReadyRecordedV2({
+          ...record,
+          change: { kind, allowedBy: "person" },
+        }),
+      ).toThrow();
+    }
+    expect(() =>
+      decodeCodeProjectPullRequestMergeWhenReadyRecordedV2({
+        ...record,
+        change: { ...record.change, allowedBy: "full-access" },
+      }),
+    ).toThrow();
+    expect(CODE_PROJECT_GITLAB_MERGE_WHEN_READY_AGGREGATE).not.toBe(
+      CODE_PROJECT_PULL_REQUEST_SWITCHES_AGGREGATE,
+    );
   });
 });

@@ -268,8 +268,10 @@ export type CodeProjectPullRequestDirectMergeMethod =
 
 export const CodeProjectPullRequestMergeCommand = Schema.Struct({
   projectId: ProjectId,
-  repositoryOwner: GithubRepositoryOwner,
-  repositoryName: GithubRepositoryName,
+  /** Set for a GitLab merge request; absent means a GitHub pull request. */
+  forge: Schema.optional(CodeProjectPullRequestForge),
+  repositoryOwner: Schema.String,
+  repositoryName: Schema.String,
   number: PositiveInt,
   method: CodeProjectPullRequestDirectMergeMethod,
   /**
@@ -291,7 +293,7 @@ export const CodeProjectPullRequestMergeCommand = Schema.Struct({
    * the caller confirmed a head alone.
    */
   baseBranch: Schema.optional(branchName),
-});
+}).check(RepositoryFitsForge);
 export type CodeProjectPullRequestMergeCommand = typeof CodeProjectPullRequestMergeCommand.Type;
 
 const CodeProjectPullRequestMergeRefusal = Schema.Literals([
@@ -365,6 +367,14 @@ export const CodeProjectPullRequestMergeOutcome = Schema.Union([
     method: CodeProjectPullRequestDirectMergeMethod,
     mergedAt: UtcTimestamp,
   }),
+  /**
+   * GitLab accepted the merge but holds it in a merge train; it lands when
+   * the train reaches it. Only a GitLab merge request answers this.
+   */
+  Schema.Struct({
+    status: Schema.Literal("queued"),
+    number: PositiveInt,
+  }),
   Schema.Struct({
     status: Schema.Literal("refused"),
     reason: CodeProjectPullRequestMergeRefusal,
@@ -428,15 +438,50 @@ export const decodeCodeProjectPullRequestMergeRecorded = Schema.decodeUnknownSyn
 
 export const CODE_PROJECT_PULL_REQUEST_MERGE_RECORDED_V2 =
   "code.project-pull-request-merge-recorded@2";
-/** `@2` of {@link CodeProjectPullRequestMergeRecorded}. */
+/**
+ * Who allowed a merge or auto-merge: the person in their own window, the
+ * person answering the agent's ask for that one act, the Project's Agents may
+ * merge switch, or a routine that allows merging.
+ */
+export const CodeProjectPullRequestMergeAllowedBy = Schema.Literals([
+  "person",
+  "approved",
+  "agents-may-merge",
+  "routine",
+]);
+export type CodeProjectPullRequestMergeAllowedBy = typeof CodeProjectPullRequestMergeAllowedBy.Type;
+
+/**
+ * `@2` of {@link CodeProjectPullRequestMergeRecorded}. Only `@2` holds what a
+ * GitLab merge records besides `@1`'s fields, so `@1`'s decoder keeps refusing
+ * them and GitHub keeps writing `@1` exactly as before.
+ */
 export const CodeProjectPullRequestMergeRecordedV2 = Schema.Struct({
   ...CodeProjectPullRequestMergeRecorded.mapFields(
-    Struct.omit(["repositoryHost", "repositoryOwner", "repositoryName"]),
+    Struct.omit(["repositoryHost", "repositoryOwner", "repositoryName", "caller", "result"]),
   ).fields,
   repository: ForgeRepositoryCoordinates,
+  /** Absent for the local window, as in `@1`; `agent` for an agent's merge. */
+  caller: Schema.optional(Schema.Literals(["local-window", "remote-device", "agent"])),
+  allowedBy: Schema.optional(CodeProjectPullRequestMergeAllowedBy),
+  /**
+   * The head GitLab showed after Octant rebased the branch for this merge.
+   * Present only when Octant ran that rebase, a force-push of the branch,
+   * which `allowedBy` covers too.
+   */
+  rebasedHeadSha: Schema.optional(boundedNonEmptyText(64)),
+  result: Schema.Union([
+    ...CodeProjectPullRequestMergeRecorded.fields.result.members,
+    /** GitLab holds the merge in a merge train. */
+    Schema.Struct({ status: Schema.Literal("queued") }),
+  ]),
 });
 export type CodeProjectPullRequestMergeRecordedV2 =
   typeof CodeProjectPullRequestMergeRecordedV2.Type;
+export const decodeCodeProjectPullRequestMergeRecordedV2 = Schema.decodeUnknownSync(
+  CodeProjectPullRequestMergeRecordedV2,
+  STRICT_DECODE_OPTIONS,
+);
 
 export const MAX_CODE_PROJECT_PULL_REQUEST_STACK_MERGE = 10;
 
@@ -448,8 +493,10 @@ export const MAX_CODE_PROJECT_PULL_REQUEST_STACK_MERGE = 10;
  */
 export const CodeProjectPullRequestStackMergeCommand = Schema.Struct({
   projectId: ProjectId,
-  repositoryOwner: GithubRepositoryOwner,
-  repositoryName: GithubRepositoryName,
+  /** Set for a stack of GitLab merge requests; absent means GitHub. */
+  forge: Schema.optional(CodeProjectPullRequestForge),
+  repositoryOwner: Schema.String,
+  repositoryName: Schema.String,
   method: CodeProjectPullRequestMergeMethod,
   confirmed: Schema.Literal(true),
   /** The branch the person confirmed the whole stack lands on. */
@@ -460,7 +507,7 @@ export const CodeProjectPullRequestStackMergeCommand = Schema.Struct({
       headSha: boundedNonEmptyText(64),
     }),
   ).check(Schema.isMinLength(1), Schema.isMaxLength(MAX_CODE_PROJECT_PULL_REQUEST_STACK_MERGE)),
-});
+}).check(RepositoryFitsForge);
 export type CodeProjectPullRequestStackMergeCommand =
   typeof CodeProjectPullRequestStackMergeCommand.Type;
 
@@ -689,6 +736,16 @@ const CodeProjectPullRequestActionTarget = {
   repositoryName: Schema.String,
   number: PositiveInt,
 } as const;
+
+/**
+ * A pull request or GitLab merge request by itself, as a Merge when ready
+ * command and the switches view name it. Without `forge` it is held to
+ * GitHub's patterns exactly as the GitHub-only switch target is.
+ */
+export const CodeProjectPullRequestForgeTarget = Schema.Struct({
+  ...CodeProjectPullRequestActionTarget,
+}).check(RepositoryFitsForge);
+export type CodeProjectPullRequestForgeTarget = typeof CodeProjectPullRequestForgeTarget.Type;
 
 export const CodeProjectPullRequestLabel = Schema.String.check(
   Schema.makeFilter(
@@ -1326,6 +1383,23 @@ export const CodeProjectPullRequestDetailObserved = Schema.Struct({
    */
   reviewDecision: Schema.optional(
     Schema.Literals(["none", "pending", "approved", "changes-requested"]),
+  ),
+  /**
+   * How a GitLab merge request may be merged, read with the detail: the
+   * methods its project allows for it, whether the viewer may merge it or
+   * turn its Merge when ready off (its author may, without merge rights),
+   * whether auto-merge is on, and whether the project merges through a merge
+   * train. A viewer field is absent when that read failed. Absent for a
+   * GitHub pull request.
+   */
+  mergeOptions: Schema.optional(
+    Schema.Struct({
+      methods: uniqueArray(CodeProjectPullRequestMergeMethod, 3).check(Schema.isMinLength(1)),
+      viewerMayMerge: Schema.optional(Schema.Boolean),
+      viewerMayCancelAutoMerge: Schema.optional(Schema.Boolean),
+      autoMerge: Schema.optional(Schema.Boolean),
+      train: Schema.optional(Schema.Boolean),
+    }),
   ),
 });
 export type CodeProjectPullRequestDetailObserved = typeof CodeProjectPullRequestDetailObserved.Type;

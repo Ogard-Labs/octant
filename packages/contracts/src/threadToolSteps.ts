@@ -1,4 +1,5 @@
 import { Schema } from "effect";
+import { ForgeHost, ForgeRepositoryPath } from "./forgeIdentity";
 import { GithubRepositoryName, GithubRepositoryOwner } from "./githubCatalogue";
 import { GithubRepositoryHost } from "./githubOnboarding";
 import { LinearIssueIdentifier, LinearIssueUrl } from "./linearIssues";
@@ -194,10 +195,27 @@ export const ThreadGithubPullRequestNumberReference = Schema.Struct({
 export type ThreadGithubPullRequestNumberReference =
   typeof ThreadGithubPullRequestNumberReference.Type;
 
+/**
+ * A GitLab merge request a finished `glab` call wrote to, named by its
+ * address: the host and the project's whole path (nested groups included)
+ * are exact identity. It carries no title or state, since glab prints a title
+ * only on a terminal. Consumers that read `pull-request` references skip it.
+ */
+export const ThreadGitlabForgeReference = Schema.Struct({
+  forge: Schema.Literal("gitlab"),
+  kind: Schema.Literal("merge-request"),
+  action: ThreadForgeAction,
+  host: ForgeHost,
+  path: ForgeRepositoryPath,
+  number: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 999_999_999 })),
+});
+export type ThreadGitlabForgeReference = typeof ThreadGitlabForgeReference.Type;
+
 export const ThreadForgeReference = Schema.Union([
   ThreadGithubForgeReference,
   ThreadGithubPullRequestNumberReference,
   ThreadLinearForgeReference,
+  ThreadGitlabForgeReference,
 ]);
 export type ThreadForgeReference = typeof ThreadForgeReference.Type;
 

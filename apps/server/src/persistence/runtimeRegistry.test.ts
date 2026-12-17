@@ -356,6 +356,32 @@ describe("createPhase1RuntimeRegistries", () => {
     ).toThrow(EventPayloadInvalid);
   });
 
+  it("decodes a shell forge-change record of either version, so records written before the second replay unchanged", () => {
+    const registry = createPhase1RuntimeRegistries().events;
+    const first = {
+      threadId: "11111111-1111-4111-8111-111111111111",
+      via: "octant-harness",
+      changes: ["merge"],
+      unreadable: false,
+      outcome: "ran",
+      command: "gh pr merge 12 --squash",
+      exitCode: 0,
+      recordedAt: "2026-12-17T08:00:00.000Z",
+    } as const;
+    const second = {
+      ...first,
+      forge: "gitlab",
+      changes: ["merge", "auto-merge"],
+      command: "glab mr merge 12",
+      allowedBy: "agents-may-merge",
+    } as const;
+    expect(registry.decode("shield-forge-changes.observed@1", 1, first)).toEqual(first);
+    expect(registry.decode("shield-forge-changes.observed@2", 1, second)).toEqual(second);
+    expect(() => registry.decode("shield-forge-changes.observed@1", 1, second)).toThrow(
+      EventPayloadInvalid,
+    );
+  });
+
   it("still decodes every retired event name, so an older journal replays without quarantine", () => {
     const registry = createPhase1RuntimeRegistries();
     for (const eventName of RETIRED_EVENT_NAMES) {

@@ -461,6 +461,9 @@ export function mergeOutcomeCopy(
   if (outcome.status === "merged") {
     return `Merged pull request #${outcome.number}. Refreshing its review state.`;
   }
+  if (outcome.status === "queued") {
+    return `GitLab added !${outcome.number} to its merge train. It lands when the train reaches it.`;
+  }
   if (outcome.status === "owner-unlock-required" || outcome.status === "owner-unlock-not-given") {
     return ownerMergeUnlockCopy(outcome);
   }
