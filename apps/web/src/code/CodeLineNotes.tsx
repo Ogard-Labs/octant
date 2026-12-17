@@ -89,6 +89,11 @@ export function CodeLineNotes(props: {
   readonly onSend?: (message: string) => Promise<CodeLineNotesSendResult>;
   /** Why sending is not possible right now; the notes stay either way. */
   readonly sendUnavailable?: string;
+  /**
+   * False where a note can never go to a thread (a GitLab merge request), so
+   * the hint beside the forge comment does not offer one.
+   */
+  readonly notesReachThreads?: false;
   /** Optional compact control rendered directly under the Send notes button. */
   readonly sendFooter?: ReactNode;
   /**
@@ -342,9 +347,15 @@ export function CodeLineNotes(props: {
             <p className="code-line-notes__hint" role="status">
               {props.commentOnGitHubUnavailable ??
                 (throughOutsideHunk
-                  ? `${forgeName} only takes lines inside this hunk, up to ${String(githubLimit)}. Add note still keeps it for a thread.`
+                  ? `${forgeName} only takes lines inside this hunk, up to ${String(githubLimit)}.${
+                      props.notesReachThreads === false
+                        ? ""
+                        : " Add note still keeps it for a thread."
+                    }`
                   : null) ??
-                `Add note keeps it for a thread. Comment on ${forgeName} drafts it for your review.`}
+                (props.notesReachThreads === false
+                  ? `Comment on ${forgeName} drafts it for your review.`
+                  : `Add note keeps it for a thread. Comment on ${forgeName} drafts it for your review.`)}
             </p>
           )}
         </div>

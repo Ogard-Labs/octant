@@ -1516,6 +1516,33 @@ describe("line comments on a GitLab merge request", () => {
     });
   });
 
+  it("line notes on a GitLab merge request say they cannot go to a thread", async () => {
+    const user = userEvent.setup();
+    const view = gitlabView();
+    renderPage({
+      query: gitlabQuery,
+      load: async () => view,
+      refresh: async () => view,
+      act: async () => ({ status: "done" as const }),
+      loadActionContext: actionContext,
+    });
+
+    await user.click(await screen.findByRole("tab", { name: /Changes/ }));
+    const notes = screen.getByRole("region", { name: "Line notes" });
+    await user.click(
+      screen.getByRole("button", { name: "Comment on src/refresh.ts modified line 12" }),
+    );
+    expect(within(notes).getByText("Comment on GitLab drafts it for your review.")).toBeVisible();
+    expect(within(notes).queryByText(/keeps it for a thread/)).toBeNull();
+
+    await user.type(within(notes).getByLabelText("Note"), "Why 42?");
+    await user.click(within(notes).getByRole("button", { name: "Add note" }));
+    expect(
+      within(notes).getByText("Line notes from a GitLab merge request are not available yet."),
+    ).toBeVisible();
+    expect(within(notes).queryByText(/Link a Code thread/)).toBeNull();
+  });
+
   it("GitHub and GitLab line drafts with the same number do not share a draft", async () => {
     const user = userEvent.setup();
     const githubKey = pullRequestLineDraftsKey("acme/platform/app", 12);

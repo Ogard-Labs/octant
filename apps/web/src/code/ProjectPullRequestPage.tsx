@@ -1023,6 +1023,7 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
                     emptyClassName="pr-detail__quiet"
                     linkedThreads={props.linkedThreads}
                     noticeClassName="pr-detail__quiet"
+                    {...(props.forge === undefined ? {} : { forge: props.forge })}
                     {...(props.onAct === undefined ||
                     detail.pullRequestState === "closed" ||
                     detail.pullRequestState === "merged" ||
