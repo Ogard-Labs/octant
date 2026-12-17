@@ -1670,7 +1670,11 @@ float follows [Translucency](#translucency).
   by height.
 - **States.** Hover fills (ghost and outline take `--muted`), press darkens and
   moves nothing, `aria-expanded` and keyboard focus fill ghost and outline,
-  disabled 0.75, `aria-invalid` danger border. Glass: secondary and ghost fills
+  `aria-invalid` danger border. Disabled is the shared 0.75 opacity
+  (`--oct-disabled-opacity`). The primary (`default`, `solid`) held back is
+  never the heaviest thing on the page: it also drops its ink fill for
+  `--oct-fill-2` with the secondary ink, quiet, its label still 3:1 or more and
+  the button still a shape on its ground, in light and dark. Glass: secondary and ghost fills
   are ink washes; outline rests on the card step; default and solid keep their
   fills.
 - **Keyboard and accessibility.** A native button; an icon-only button always

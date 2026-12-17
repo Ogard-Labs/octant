@@ -35,10 +35,15 @@ const buttonVariants = cva(
         // draw the edge in the page colour. It is a class, not the variant
         // attribute, because a menu trigger that wears these classes is not a
         // button element with that attribute: its edge was ink on ink.
+        //
+        // Held back, the primary steps down to a quiet ink wash with the
+        // secondary ink, under the shared disabled opacity like every other
+        // button. Faded alone, the ink fill stayed the darkest thing in a
+        // dialog whose answer could not yet be given.
         default:
-          "octant-button-ink bg-(--oct-fg-strong) text-background hover:bg-(--oct-fg-strong)/85 active:bg-(--oct-fg-strong)/75",
+          "octant-button-ink bg-(--oct-fg-strong) text-background hover:bg-(--oct-fg-strong)/85 active:bg-(--oct-fg-strong)/75 disabled:bg-(--oct-fill-2) disabled:text-(--oct-fg-2)",
         solid:
-          "octant-button-ink bg-(--oct-fg-strong) text-background hover:bg-(--oct-fg-strong)/85 active:bg-(--oct-fg-strong)/75",
+          "octant-button-ink bg-(--oct-fg-strong) text-background hover:bg-(--oct-fg-strong)/85 active:bg-(--oct-fg-strong)/75 disabled:bg-(--oct-fill-2) disabled:text-(--oct-fg-2)",
         destructive:
           "bg-destructive/10 text-destructive hover:bg-destructive/20 active:bg-destructive/25",
         outline:
