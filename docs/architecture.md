@@ -589,7 +589,11 @@ detail, on the Pull requests pages and Home). It declares the create, edit,
 comment, resolve, review, request-changes, line-comment, unapprove and
 reviewer capabilities. It also supports merging, auto-merge, merge trains
 and retargeting a stack layer. The host observes active watches and merge
-waits through the adapter. It scopes trace reads and retries to the linked
+waits through the adapter. A routine may follow newly opened merge requests
+in an active Code Project. A phone paired by the host's own person at Full
+can review and merge through the same host authority. The phone can read
+account names for review filters while credentials stay on the host.
+The host scopes trace reads and retries to the linked
 merge request’s current pipeline and admits each write through a
 server-private router surface scoped to that action. The host owns thread
 links and checks merge authority, including for an agent's own `glab` commands
@@ -819,7 +823,7 @@ Windows:
   Chat); Ship `git-branch` delivery; Git and pull-request workflows (push,
   draft/ready/stacked PRs, merge/auto-merge/stack merge, Babysit; GitLab merge
   requests with thread links, merge, auto-merge, stacks, trains, watches,
-  Auto-fix, Babysit, job logs and retries), and
+  Auto-fix, Babysit, job logs, retries, event routines and phone review), and
   Navigator as the built-in lead bot.
 - **Workspace, Canvas, and media:** Home board with custom widgets, rendered
   file previews (HTML, Markdown, images) with clickable citations across modes,

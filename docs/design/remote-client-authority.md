@@ -405,7 +405,13 @@
     provider sign-in, and stores, replaces, or removes a provider key
     ([Provider credentials](credentials.md#provider-keys-and-the-credential-broker)); navigates and types in the host's agent Browser and reviews its session, upload, and download permissions, for every active Work or Code Project, since no workspace on the host is bound for a device; takes a Browser page over from the agent and hands it back (`/api/browser/contexts/take-over`, `hand-back`, `/api/browser/remote-control/`), watches a headless page live without holding it (`/api/browser/remote-control/watch`; a device below Full, a hub-introduced device, an agent grant and a caller with no session are refused `remote-control-not-person`), reads a signed-in profile's page, reads and takes captures, chooses a task profile, manages Browser profiles and extensions, and lists, runs, and deletes flows, an agent saving one on its turn; writes to a thread terminal and lists, reads, and starts a
     thread from a terminal session; merges a pull request or a stack, acts on
-    a pull request, and switches Merge when ready and Auto-fix; approves or
+    a pull request, and switches Merge when ready, Auto-fix and Babysit.
+    These actions include supported GitLab merge requests under the same
+    [host checks](pull-requests.md#git-and-pull-requests).
+    `GET /api/code/forge-accounts` returns only forge, host and login for
+    review matching. A device below Full, a hub-introduced device and an
+    agent grant cannot read that account list. GitLab sign-in and its
+    connection diagnostics stay local. The person also approves or
     declines a coordinator's proposed worker; reads a coordinator's playbook
     runs and its Project's playbooks, answers, withdraws and stops them,
     deletes a playbook and changes the three playbook limits, journaled as the
