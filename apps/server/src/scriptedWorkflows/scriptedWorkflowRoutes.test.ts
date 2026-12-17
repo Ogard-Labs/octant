@@ -46,6 +46,8 @@ class Fixture {
   readonly windows = new WindowAuthorityStore();
   readonly service: ScriptedWorkflowService;
   readonly route: ReturnType<typeof createScriptedWorkflowRouteHandler>;
+  /** The provider instances the host's definition answers name as refusing unattended turns. */
+  unattended: ReadonlyArray<string> = [];
 
   constructor() {
     mkdirSync(join(this.root, ".octant", "workflows"), { recursive: true });
@@ -83,6 +85,7 @@ class Fixture {
       windowHoldsProject: (windowId, projectId) =>
         windowId === String(WINDOW_ID) && projectId === PROJECT_ID,
       switchedOn: () => this.harness.policy.on,
+      refusesUnattended: () => this.unattended,
     });
     this.route = createScriptedWorkflowRouteHandler({
       windowAuthorityStore: this.windows,
@@ -904,6 +907,54 @@ describe("workflow routes", () => {
 
       expect(response).toMatchObject({ status: 200, body: { status: "done" } });
       expect(f.harness.names(waiting.runId).at(-1)).toBe("step-settled");
+    });
+  });
+
+  it("answers turn-owner for a Work turn a run claimed and refuses a malformed query", async () => {
+    const f = newFixture();
+    const definitionId = f.harness.enable("triage");
+    const runId = await f.harness.start(definitionId, "start-1");
+    f.harness.receiver.plan({ reply: "All good." });
+    f.harness.script(runId).agent("triage", { brief: "Triage it." });
+    await f.harness.settle(runId);
+    const turn = f.harness.receiver.runningTurns()[0];
+    if (turn === undefined) throw new Error("the agent step has no running turn");
+
+    const owned = await f.route(
+      windowRequest(`turn-owner?mode=work&threadId=${turn.threadId}&turnId=${turn.turnId}`),
+    );
+    const other = await f.route(
+      windowRequest(`turn-owner?mode=work&threadId=${turn.threadId}&turnId=another`),
+    );
+    const malformed = await f.route(
+      windowRequest(`turn-owner?mode=work&threadId=${turn.threadId}`),
+    );
+
+    expect(owned?.status).toBe(200);
+    expect(decodeAnswer.turnOwner(await answerOf(owned))).toEqual({
+      status: "owned",
+      runId,
+      workflow: "triage",
+      projectId: PROJECT_ID,
+    });
+    expect(decodeAnswer.turnOwner(await answerOf(other))).toEqual({ status: "not-owned" });
+    expect(malformed?.status).toBe(400);
+    expect(decodeAnswer.refusal(await answerOf(malformed))).toMatchObject({ reason: "malformed" });
+  });
+
+  it("the definition answer names the providers that refuse unattended turns", async () => {
+    const f = newFixture();
+    f.unattended = ["provider-one", "provider-two"];
+
+    const sheet = decodeAnswer.definition(
+      await answerOf(
+        await f.route(windowRequest(`definition?projectId=${PROJECT_ID}&name=triage`)),
+      ),
+    );
+
+    expect(sheet).toMatchObject({
+      status: "found",
+      refusesUnattended: ["provider-one", "provider-two"],
     });
   });
 

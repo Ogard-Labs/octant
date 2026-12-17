@@ -1,0 +1,584 @@
+import "../../styles/workflows.css";
+import type { ScriptedWorkflowClient } from "@octant/client-runtime/scripted-workflow-client";
+import {
+  decodeScriptedWorkflowRouteCommand,
+  SCRIPTED_WORKFLOW_RUN_STATUSES,
+  type ScriptedWorkflowRouteButton,
+  type ScriptedWorkflowRouteChoices,
+  type ScriptedWorkflowRouteDefinitionAnswer,
+  type ScriptedWorkflowRouteRevisionAnswer,
+  type ScriptedWorkflowRouteRunStatus,
+} from "@octant/contracts/scripted-workflow-routes";
+import type { HostPlatform } from "@octant/contracts/host";
+import type { ShellSettings } from "@octant/contracts";
+import { useEffect, useRef, useState } from "react";
+import { OctantAlert } from "../../ui/base/OctantAlert";
+import { OctantButton } from "../../ui/base/OctantButton";
+import { OctantEmpty } from "../../ui/base/OctantEmpty";
+import { OctantSelectField } from "../../ui/base/OctantSelect";
+import { OctantToggleGroup, OctantToggleGroupItem } from "../../ui/base/OctantToggleGroup";
+import type { AutomationThreadTarget } from "../automationCenterModel";
+import { useWorkflowsController, type WorkflowsCommandDraft } from "./useWorkflowsController";
+import { WorkflowDefinitions } from "./WorkflowDefinitions";
+import type {
+  WorkflowCommandOutcome,
+  WorkflowFoundRun,
+  WorkflowOfferedModel,
+  WorkflowsLoad,
+} from "./workflowLoads";
+import type { WorkflowRunTarget } from "./workflowRunsAccess";
+import { WorkflowReauthorizeSheet } from "./WorkflowReauthorizeSheet";
+import { WorkflowReviewSheet } from "./WorkflowReviewSheet";
+import { WorkflowRunDetail } from "./WorkflowRunDetail";
+import { WorkflowRunList } from "./WorkflowRunList";
+import { WorkflowStartDialog } from "./WorkflowStartDialog";
+
+/**
+ * The Workflows page: a Project's runs and its workflow files. Everything the
+ * page sends goes through the controller; buttons come from what the host
+ * says a run admits, and the sheets send the digests they showed.
+ */
+
+export interface WorkflowsViewProject {
+  readonly projectId: string;
+  readonly name: string;
+  readonly mode: "work" | "code";
+}
+
+export interface WorkflowsViewProps {
+  readonly client: ScriptedWorkflowClient;
+  readonly projects: ReadonlyArray<WorkflowsViewProject>;
+  readonly offered: ReadonlyArray<WorkflowOfferedModel>;
+  readonly settings: Pick<ShellSettings, "workflowsEnabled" | "workflowAgentTurnsPerRunLimit">;
+  readonly platform: HostPlatform | undefined;
+  /** Keys `${mode}:${threadId}` of threads with a request waiting for the person. */
+  readonly threadsAwaitingPerson: ReadonlySet<string>;
+  readonly focusRun?: WorkflowRunTarget;
+  readonly onOpenThread: (target: AutomationThreadTarget & { readonly title: string }) => void;
+  readonly onOpenSettings: (target: "workflows-switch" | "workflow-limits") => void;
+  readonly narrow?: boolean;
+  readonly now?: () => number;
+  readonly generateId?: () => string;
+}
+
+type Tab = "runs" | "definitions";
+
+const INVALID_COMMAND: WorkflowCommandOutcome = { status: "refused", reason: "invalid-command" };
+const DONE: WorkflowCommandOutcome = { status: "done" };
+
+/**
+ * Brands the ids of a command the page builds from the host's own answers.
+ * A value the host would refuse as malformed never leaves the page.
+ */
+function commandDraft(input: Readonly<Record<string, unknown>>): WorkflowsCommandDraft | undefined {
+  try {
+    const decoded = decodeScriptedWorkflowRouteCommand({ ...input, commandId: "draft" });
+    if (decoded.kind === "signal" || decoded.kind === "validate") return undefined;
+    const { commandId: _commandId, ...draft } = decoded;
+    return draft;
+  } catch {
+    return undefined;
+  }
+}
+
+export function WorkflowsView(props: WorkflowsViewProps) {
+  if (props.platform === "win32") {
+    return (
+      <div className="workflows">
+        <OctantEmpty
+          message="Workflows run on macOS and Linux for now."
+          title="Workflows are not supported on Windows yet."
+        />
+      </div>
+    );
+  }
+  return <WorkflowsPage {...props} />;
+}
+
+function WorkflowsPage(props: WorkflowsViewProps) {
+  const now = props.now?.() ?? Date.now();
+  const [projectId, setProjectId] = useState<string | undefined>(
+    props.focusRun?.projectId ?? props.projects[0]?.projectId,
+  );
+  const [tab, setTab] = useState<Tab>("runs");
+  const controller = useWorkflowsController({
+    client: props.client,
+    projectId,
+    ...(props.generateId === undefined ? {} : { generateId: props.generateId }),
+  });
+  const { selectRun } = controller;
+
+  // A run the shell asks for opens once per request, on its own Project.
+  const focusKey =
+    props.focusRun === undefined
+      ? undefined
+      : `${props.focusRun.projectId}:${props.focusRun.runId}`;
+  const focused = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (props.focusRun === undefined || focusKey === focused.current) return;
+    focused.current = focusKey;
+    setProjectId(props.focusRun.projectId);
+    setTab("runs");
+    selectRun(props.focusRun.runId);
+  }, [focusKey, props.focusRun, selectRun]);
+
+  const [review, setReview] = useState<
+    | {
+        readonly name: string;
+        readonly choices: ScriptedWorkflowRouteChoices | undefined;
+        readonly read: WorkflowsLoad<ScriptedWorkflowRouteDefinitionAnswer>;
+      }
+    | undefined
+  >(undefined);
+  const reviewSeq = useRef(0);
+  const [start, setStart] = useState<
+    { readonly name: string; readonly inputSchema: unknown } | undefined
+  >(undefined);
+  const [reauthorize, setReauthorize] = useState<
+    | {
+        readonly runId: string;
+        readonly read: WorkflowsLoad<ScriptedWorkflowRouteRevisionAnswer>;
+      }
+    | undefined
+  >(undefined);
+
+  const projectNames = new Map(props.projects.map((project) => [project.projectId, project.name]));
+  const found = controller.run?.status === "ready" ? controller.run.value : undefined;
+
+  const send = (input: Readonly<Record<string, unknown>>): Promise<WorkflowCommandOutcome> => {
+    const draft = commandDraft(input);
+    return draft === undefined ? Promise.resolve(INVALID_COMMAND) : controller.command(draft);
+  };
+
+  const changeProject = (next: string) => {
+    if (next === projectId) return;
+    setProjectId(next);
+    selectRun(undefined);
+    controller.setRunFilter({});
+    setReview(undefined);
+  };
+
+  const readReview = (name: string, choices: ScriptedWorkflowRouteChoices | undefined): void => {
+    reviewSeq.current += 1;
+    const seq = reviewSeq.current;
+    setReview({ name, choices, read: { status: "loading" } });
+    void controller.readDefinition(name, choices).then((read) => {
+      // A read a newer one replaced answers nothing; the newer one is awaited.
+      if (seq !== reviewSeq.current || read.status === "loading") return;
+      setReview((current) => (current?.name === name ? { ...current, read } : current));
+    });
+  };
+
+  const closeReview = () => {
+    reviewSeq.current += 1;
+    setReview(undefined);
+  };
+
+  const enable = async (reviewed: {
+    readonly sourceDigest: string;
+    readonly declarationDigest: string;
+    readonly factsDigest: string;
+  }): Promise<WorkflowCommandOutcome> => {
+    if (review === undefined || review.choices === undefined || projectId === undefined) {
+      return INVALID_COMMAND;
+    }
+    const outcome = await send({
+      kind: "enable",
+      projectId,
+      name: review.name,
+      ...reviewed,
+      choices: review.choices,
+    });
+    if (outcome.status === "done") closeReview();
+    return outcome;
+  };
+
+  const openStart = async (name: string): Promise<void> => {
+    const read = await controller.readDefinition(name);
+    const answer = read.status === "ready" ? read.value : undefined;
+    const declaration =
+      answer?.status === "found" && answer.declaration.status === "described"
+        ? answer.declaration.declaration
+        : undefined;
+    const inputSchema =
+      typeof declaration === "object" && declaration !== null && "input" in declaration
+        ? declaration.input
+        : undefined;
+    setStart({ name, inputSchema });
+  };
+
+  const openReauthorize = (runId: string) => {
+    setReauthorize({ runId, read: { status: "loading" } });
+    void controller.readRevision(runId).then((read) => {
+      setReauthorize((current) => (current?.runId === runId ? { runId, read } : current));
+    });
+  };
+
+  const onButton = async (button: ScriptedWorkflowRouteButton): Promise<WorkflowCommandOutcome> => {
+    if (found === undefined) return INVALID_COMMAND;
+    const { run } = found;
+    if (button === "reauthorize") {
+      openReauthorize(run.runId);
+      return DONE;
+    }
+    if (button === "cancel") return send({ kind: "cancel", runId: run.runId });
+    // The pause the person saw: a button answers that pause or none.
+    if (run.pause === undefined) return { status: "refused", reason: "stale-pause" };
+    return send({ kind: button, runId: run.runId, pausedAt: run.pause.version });
+  };
+
+  const reauthorizeRun = async (reviewed: {
+    readonly revisionId: string;
+    readonly factsDigest: string;
+  }): Promise<WorkflowCommandOutcome> => {
+    if (found === undefined) return INVALID_COMMAND;
+    const { run } = found;
+    // The host fences a reauthorize on the pause unless the run is revoked.
+    const pausedAt =
+      run.overlay !== "revoked" && run.pause !== undefined ? run.pause.version : undefined;
+    const outcome = await send({
+      kind: "reauthorize",
+      runId: run.runId,
+      ...reviewed,
+      ...(pausedAt === undefined ? {} : { pausedAt }),
+    });
+    if (outcome.status === "done") setReauthorize(undefined);
+    return outcome;
+  };
+
+  const refusedUnavailable =
+    (controller.runs.status === "refused" && controller.runs.reason === "workflows-unavailable") ||
+    (controller.definitions.status === "refused" &&
+      controller.definitions.reason === "workflows-unavailable");
+  const noProjects = props.projects.length === 0;
+  const runsEmpty =
+    controller.runs.status === "ready" &&
+    controller.runs.value.items.length === 0 &&
+    controller.runsLeftOut === undefined;
+  const filtered =
+    controller.runFilter.workflow !== undefined || controller.runFilter.status !== undefined;
+  const filesEmpty =
+    controller.definitions.status === "ready" &&
+    controller.definitionsLeftOut === undefined &&
+    (controller.definitions.value.status !== "page" ||
+      controller.definitions.value.items.length === 0);
+  const nothingYet = runsEmpty && !filtered && filesEmpty;
+
+  const hasMoreDefinitions =
+    controller.definitions.status === "ready" &&
+    controller.definitions.value.status === "page" &&
+    controller.definitions.value.next !== undefined;
+
+  const runItems = controller.runs.status === "ready" ? controller.runs.value.items : [];
+  const workflowNames = [...new Set(runItems.map((run) => run.workflow))];
+  if (
+    controller.runFilter.workflow !== undefined &&
+    !workflowNames.includes(controller.runFilter.workflow)
+  ) {
+    workflowNames.push(controller.runFilter.workflow);
+  }
+
+  return (
+    <div
+      className="workflows"
+      // The visual check waits for this: the first reads of the runs and the
+      // files have landed, so a picture shows rows or an empty state.
+      data-ready={
+        controller.runs.status !== "loading" && controller.definitions.status !== "loading"
+      }
+      data-narrow={props.narrow === true}
+    >
+      {props.settings.workflowsEnabled ? null : (
+        <OctantAlert
+          action={
+            <OctantButton
+              onClick={() => props.onOpenSettings("workflows-switch")}
+              size="sm"
+              type="button"
+              variant="outline"
+            >
+              Open Settings
+            </OctantButton>
+          }
+          tone="warning"
+        >
+          Workflows is off. Runs stay readable, and running ones show Suspended until you turn it on
+          in Settings.
+        </OctantAlert>
+      )}
+
+      {noProjects ? (
+        <OctantEmpty
+          message="Workflows belong to a Work or Code Project. Add one first."
+          title="No Projects"
+        />
+      ) : refusedUnavailable ? (
+        <OctantEmpty
+          message="This computer has not started the workflow runtime. Try again in a moment."
+          title="Workflows is not running yet."
+        />
+      ) : (
+        <>
+          <div className="workflows__toolbar">
+            <OctantSelectField
+              aria-label="Project"
+              onValueChange={changeProject}
+              options={props.projects.map((project) => ({
+                id: project.projectId,
+                label: project.name,
+              }))}
+              {...(projectId === undefined ? {} : { value: projectId })}
+            />
+            <OctantToggleGroup<Tab>
+              aria-label="Choose a page"
+              className="segmented"
+              onValueChange={(value) => {
+                const next = value[0];
+                if (next !== undefined) setTab(next);
+              }}
+              value={[tab]}
+            >
+              <OctantToggleGroupItem className="segment" value="runs">
+                Runs
+              </OctantToggleGroupItem>
+              <OctantToggleGroupItem className="segment" value="definitions">
+                Definitions
+              </OctantToggleGroupItem>
+            </OctantToggleGroup>
+          </div>
+
+          {nothingYet ? (
+            <OctantEmpty
+              message="Put a workflow file in .octant/workflows/ in the Project's folder and it will be listed under Definitions."
+              title="No workflows yet"
+            />
+          ) : tab === "runs" ? (
+            <RunsTab
+              controller={controller}
+              found={found}
+              narrow={props.narrow === true}
+              now={now}
+              onButton={onButton}
+              onOpenLimits={() => props.onOpenSettings("workflow-limits")}
+              onOpenThread={props.onOpenThread}
+              projectNames={projectNames}
+              threadsAwaitingPerson={props.threadsAwaitingPerson}
+              workflowNames={workflowNames}
+              send={send}
+            />
+          ) : controller.definitions.status === "ready" ? (
+            <WorkflowDefinitions
+              answer={controller.definitions.value}
+              hasMore={hasMoreDefinitions}
+              loadingMore={controller.loadingMoreDefinitions}
+              loadMoreFailure={controller.loadMoreDefinitionsFailure}
+              leftOut={controller.definitionsLeftOut}
+              onDisable={(name) => send({ kind: "disable", projectId, name })}
+              onLoadMore={controller.loadMoreDefinitions}
+              onReview={(name) => readReview(name, undefined)}
+              onStart={(name) => void openStart(name)}
+            />
+          ) : (
+            <LoadNote load={controller.definitions} what="the workflow files" />
+          )}
+        </>
+      )}
+
+      <WorkflowReviewSheet
+        agentTurnLimit={props.settings.workflowAgentTurnsPerRunLimit}
+        choices={review?.choices}
+        offered={props.offered.filter((model) => model.projectId === projectId)}
+        onChoicesChange={(choices) => {
+          if (review !== undefined) readReview(review.name, choices);
+        }}
+        onClose={closeReview}
+        onEnable={enable}
+        open={review !== undefined}
+        read={review?.read ?? { status: "loading" }}
+      />
+      <WorkflowReauthorizeSheet
+        onClose={() => setReauthorize(undefined)}
+        onReauthorize={reauthorizeRun}
+        open={reauthorize !== undefined}
+        read={reauthorize?.read ?? { status: "loading" }}
+      />
+      {start === undefined ? null : (
+        <WorkflowStartDialog
+          inputSchema={start.inputSchema}
+          name={start.name}
+          onClose={() => setStart(undefined)}
+          onStart={(input) => send({ kind: "start", projectId, name: start.name, input })}
+          open
+        />
+      )}
+    </div>
+  );
+}
+
+function LoadNote(props: { readonly load: WorkflowsLoad<unknown>; readonly what: string }) {
+  const { load } = props;
+  if (load.status === "loading") {
+    return (
+      <p className="workflows__note" role="status">
+        {`Reading ${props.what}.`}
+      </p>
+    );
+  }
+  if (load.status === "refused") {
+    return (
+      <OctantAlert tone="warning">
+        {load.message ?? `This computer refused (${load.reason}).`}
+      </OctantAlert>
+    );
+  }
+  if (load.status === "failed") return <OctantAlert tone="danger">{load.message}</OctantAlert>;
+  return null;
+}
+
+type Controller = ReturnType<typeof useWorkflowsController>;
+
+function RunsTab(props: {
+  readonly controller: Controller;
+  readonly found: WorkflowFoundRun | undefined;
+  readonly narrow: boolean;
+  readonly now: number;
+  readonly projectNames: ReadonlyMap<string, string>;
+  readonly threadsAwaitingPerson: ReadonlySet<string>;
+  readonly workflowNames: ReadonlyArray<string>;
+  readonly onButton: (button: ScriptedWorkflowRouteButton) => Promise<WorkflowCommandOutcome>;
+  readonly onOpenLimits: () => void;
+  readonly onOpenThread: WorkflowsViewProps["onOpenThread"];
+  readonly send: (input: Readonly<Record<string, unknown>>) => Promise<WorkflowCommandOutcome>;
+}) {
+  const { controller, found } = props;
+  const detailOpen = controller.selectedRunId !== undefined;
+  const hideList = props.narrow && detailOpen;
+  return (
+    <div className="workflows__body" data-detail-open={detailOpen} data-narrow={props.narrow}>
+      {hideList ? null : (
+        <div className="workflows__list-pane">
+          <div className="workflows__filters">
+            <OctantSelectField
+              aria-label="Workflow"
+              onValueChange={(workflow) => {
+                const { status } = controller.runFilter;
+                controller.setRunFilter({
+                  ...(workflow === "" ? {} : { workflow }),
+                  ...(status === undefined ? {} : { status }),
+                });
+              }}
+              options={[
+                { id: "", label: "All workflows" },
+                ...props.workflowNames.map((name) => ({ id: name, label: name })),
+              ]}
+              value={controller.runFilter.workflow ?? ""}
+            />
+            <OctantSelectField
+              aria-label="Status"
+              onValueChange={(status) => {
+                const next = SCRIPTED_WORKFLOW_RUN_STATUSES.find((value) => value === status);
+                const { workflow } = controller.runFilter;
+                controller.setRunFilter({
+                  ...(workflow === undefined ? {} : { workflow }),
+                  ...(next === undefined ? {} : { status: next }),
+                });
+              }}
+              options={[
+                { id: "", label: "Any status" },
+                ...SCRIPTED_WORKFLOW_RUN_STATUSES.map((status) => ({
+                  id: status,
+                  label: STATUS_FILTER_LABELS[status],
+                })),
+              ]}
+              value={controller.runFilter.status ?? ""}
+            />
+          </div>
+          {controller.runs.status === "ready" ? (
+            controller.runs.value.items.length === 0 && controller.runsLeftOut === undefined ? (
+              <OctantEmpty
+                message="Nothing matches. Start a workflow from Definitions."
+                title="No runs"
+              />
+            ) : (
+              <WorkflowRunList
+                hasMore={controller.runs.value.next !== undefined}
+                loadingMore={controller.loadingMoreRuns}
+                loadMoreFailure={controller.loadMoreRunsFailure}
+                leftOut={controller.runsLeftOut}
+                now={props.now}
+                onLoadMore={controller.loadMoreRuns}
+                onSelect={controller.selectRun}
+                projectNames={props.projectNames}
+                runs={controller.runs.value.items}
+                threadsAwaitingPerson={props.threadsAwaitingPerson}
+                {...(controller.selectedRunId === undefined
+                  ? {}
+                  : { selectedRunId: controller.selectedRunId })}
+              />
+            )
+          ) : (
+            <LoadNote load={controller.runs} what="the runs" />
+          )}
+        </div>
+      )}
+      {detailOpen ? (
+        <div className="workflows__detail-pane">
+          {found !== undefined ? (
+            <WorkflowRunDetail
+              answer={found}
+              hasMoreSteps={found.steps.next !== undefined}
+              loadingMoreSteps={controller.loadingMoreSteps}
+              loadMoreStepsFailure={controller.loadMoreStepsFailure}
+              stepsLeftOut={controller.stepsLeftOut}
+              now={props.now}
+              onAnswer={(question, choice, reason) =>
+                props.send({
+                  kind: "answer",
+                  runId: found.run.runId,
+                  requestId: question.requestId,
+                  attempt: question.attempt,
+                  choice,
+                  ...(reason === undefined ? {} : { reason }),
+                })
+              }
+              onButton={props.onButton}
+              onExpandStep={controller.expandStep}
+              onLoadMoreSteps={controller.loadMoreSteps}
+              onOpenLimits={props.onOpenLimits}
+              onOpenThread={props.onOpenThread}
+              onSignal={(wait, value) =>
+                controller.signal({ runId: found.run.runId, waitId: wait.waitId, value })
+              }
+              steps={controller.steps}
+              threadsAwaitingPerson={props.threadsAwaitingPerson}
+              {...(props.narrow ? { onBack: () => controller.selectRun(undefined) } : {})}
+            />
+          ) : controller.run === undefined ? null : (
+            <>
+              {props.narrow ? (
+                <OctantButton
+                  onClick={() => controller.selectRun(undefined)}
+                  type="button"
+                  variant="outline"
+                >
+                  Back to runs
+                </OctantButton>
+              ) : null}
+              <LoadNote load={controller.run} what="the run" />
+            </>
+          )}
+        </div>
+      ) : props.narrow ? null : (
+        <p className="workflows__note">Choose a run to see where it stands.</p>
+      )}
+    </div>
+  );
+}
+
+const STATUS_FILTER_LABELS: Readonly<Record<ScriptedWorkflowRouteRunStatus, string>> = {
+  queued: "Queued",
+  running: "Running",
+  paused: "Paused",
+  cancelling: "Cancelling",
+  ended: "Ended",
+};

@@ -532,7 +532,17 @@ describe("RemoteAccessSettingsSection", () => {
     expect(pause).not.toBeChecked();
     await user.click(pause);
     await waitFor(() => expect(host.setRemoteAccessPaused).toHaveBeenCalledWith(true));
-    await waitFor(() => expect(pause).toBeChecked());
+    const resume = await screen.findByRole("button", { name: "Resume remote access" });
+    expect(pause).toBeChecked();
+    expect(screen.getByText("Remote access is paused")).toBeVisible();
+    expect(
+      resume.compareDocumentPosition(screen.getByText("Pair a device")) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    await user.click(resume);
+    expect(host.setRemoteAccessPaused).toHaveBeenLastCalledWith(false);
+    await waitFor(() => expect(pause).not.toBeChecked());
+    expect(screen.queryByRole("button", { name: "Resume remote access" })).toBeNull();
   });
 
   it("lets the person choose how long a paired device stays paired, saying Never leaves only Revoke", async () => {
@@ -593,7 +603,12 @@ describe("RemoteAccessSettingsSection", () => {
     expect(host.mintRemotePairingTicket).toHaveBeenCalledWith("lan-private");
 
     const requests = screen.getByRole("list", { name: "Pairing requests" });
-    expect(within(requests).getByText("482913")).toBeInTheDocument();
+    expect(within(requests).getByText("482 913")).toBeVisible();
+    expect(within(requests).getByText(pending.origin, { exact: false })).toBeVisible();
+    const fingerprint = within(requests).getByText(pending.deviceKeyFingerprint);
+    expect(fingerprint).not.toBeVisible();
+    await user.click(within(requests).getByText("Device key fingerprint"));
+    expect(fingerprint).toBeVisible();
     await user.click(within(requests).getByRole("button", { name: "Approve Safari on iPad" }));
     await waitFor(() =>
       expect(host.approveRemotePairingRequest).toHaveBeenCalledWith(ticketId, "full"),

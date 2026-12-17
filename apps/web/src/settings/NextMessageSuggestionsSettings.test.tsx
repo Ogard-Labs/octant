@@ -80,6 +80,7 @@ describe("Suggest my next message setting", () => {
     expect(source).toHaveTextContent("Off");
     expect(source).toHaveAccessibleDescription(/Prefer provider.*plan or API usage/);
     expect(screen.getByText(/plan or API usage/)).toBeVisible();
+    expect(screen.getAllByText("Turn on suggestions first.")).toHaveLength(3);
     // Base UI marks a disabled switch with aria-disabled rather than the attribute.
     expect(screen.getByRole("switch", { name: "Suggest my next message in code" })).toHaveAttribute(
       "aria-disabled",

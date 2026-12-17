@@ -1,5 +1,5 @@
 import { decodeThreadPendingRequest, decodeUtcTimestamp } from "@octant/contracts";
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -12,7 +12,13 @@ import {
   workLeadApproval,
   workLeadQuestion,
 } from "../palette/pendingRequests.test-fixtures";
+import {
+  WorkflowRunsContext,
+  type WorkflowRunsAccess,
+} from "../automation/workflows/workflowRunsAccess";
+import { workflowQuestionFixture } from "../automation/workflows/workflowTestFixtures";
 import { PendingRequestRow } from "./PendingRequestRow";
+import { WorkflowQuestionRow } from "./WorkflowQuestionRow";
 import { answerPendingRequest } from "./pendingRequests";
 
 const NOW = Date.parse("2026-10-06T08:10:00.000Z");
@@ -862,5 +868,140 @@ describe("a waiting request in a Home slot", () => {
     const row = screen.getByRole("group");
     expect(within(row).getByRole("status")).toHaveTextContent("No longer waiting");
     expect(answers(row)).toEqual([]);
+  });
+});
+
+describe("a workflow question row", () => {
+  const question = workflowQuestionFixture();
+  const NOW_WORKFLOW = Date.parse("2026-12-14T12:00:00.000Z");
+
+  function renderRow(access: Partial<WorkflowRunsAccess>, extra: { presentation?: "slot" } = {}) {
+    const full: WorkflowRunsAccess = {
+      readTurnOwner: vi.fn(async () => ({ status: "not-owned" as const })),
+      answerQuestion: vi.fn(async () => ({ status: "answered" as const })),
+      openRun: vi.fn(),
+      ...access,
+    };
+    render(
+      <WorkflowRunsContext.Provider value={full}>
+        <WorkflowQuestionRow
+          now={NOW_WORKFLOW}
+          projectName="octant"
+          question={question}
+          {...extra}
+        />
+      </WorkflowRunsContext.Provider>,
+    );
+    return full;
+  }
+
+  it("opens the run from a workflow question", async () => {
+    const user = userEvent.setup();
+    const full = renderRow({});
+    const row = screen.getByRole("group", { name: "triage asks: Send the reply?" });
+    expect(within(row).getByText("octant")).toBeInTheDocument();
+    expect(within(row).getByText("Waiting 30m")).toBeInTheDocument();
+    await user.click(within(row).getByRole("button", { name: "Open run" }));
+    expect(full.openRun).toHaveBeenCalledExactlyOnceWith({
+      runId: String(question.runId),
+      projectId: String(question.projectId),
+    });
+  });
+
+  it("answers a workflow question with one of its choices and reuses the command id on a retry", async () => {
+    const user = userEvent.setup();
+    const answerQuestion = vi
+      .fn<WorkflowRunsAccess["answerQuestion"]>()
+      .mockResolvedValueOnce({ status: "not-delivered" })
+      .mockResolvedValueOnce({ status: "answered" });
+    const onAnswered = vi.fn();
+    render(
+      <WorkflowRunsContext.Provider
+        value={{ readTurnOwner: vi.fn(), answerQuestion, openRun: vi.fn() }}
+      >
+        <WorkflowQuestionRow now={NOW_WORKFLOW} onAnswered={onAnswered} question={question} />
+      </WorkflowRunsContext.Provider>,
+    );
+    await user.click(screen.getByRole("button", { name: "Send" }));
+    expect(await screen.findByRole("status")).toHaveTextContent(/could not send/i);
+    expect(onAnswered).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(onAnswered).toHaveBeenCalledOnce());
+    const [first, second] = answerQuestion.mock.calls;
+    expect(first?.[1].choice).toBe("send");
+    expect(second?.[1].commandId).toBe(first?.[1].commandId);
+  });
+
+  it("offers only the choice whose reply was lost until it is resent", async () => {
+    const user = userEvent.setup();
+    const answerQuestion = vi
+      .fn<WorkflowRunsAccess["answerQuestion"]>()
+      .mockResolvedValueOnce({ status: "not-delivered" })
+      .mockResolvedValueOnce({ status: "answered" });
+    const twoChoices = workflowQuestionFixture({
+      choices: [
+        { value: "open", label: "Open" },
+        { value: "hold", label: "Hold" },
+      ],
+    });
+    render(
+      <WorkflowRunsContext.Provider
+        value={{ readTurnOwner: vi.fn(), answerQuestion, openRun: vi.fn() }}
+      >
+        <WorkflowQuestionRow now={NOW_WORKFLOW} question={twoChoices} />
+      </WorkflowRunsContext.Provider>,
+    );
+    await user.click(screen.getByRole("button", { name: "Open" }));
+    expect(await screen.findByRole("status")).toHaveTextContent(/could not send/i);
+    expect(screen.queryByRole("button", { name: "Hold" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Open" }));
+    await waitFor(() => expect(answerQuestion).toHaveBeenCalledTimes(2));
+    expect(answerQuestion.mock.calls[1]?.[1].choice).toBe("open");
+  });
+
+  it("says why the host refused an answer", async () => {
+    const user = userEvent.setup();
+    renderRow({
+      answerQuestion: async () => ({
+        status: "refused",
+        reason: "request-closed",
+        message: "That question is closed.",
+      }),
+    });
+    await user.click(screen.getByRole("button", { name: "Send" }));
+    expect(await screen.findByRole("status")).toHaveTextContent("That question is closed.");
+  });
+
+  it("a choice that needs a reason is answered from the run, not the row", () => {
+    renderRow({});
+    expect(screen.queryByRole("button", { name: "Hold" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Open run" })).toBeInTheDocument();
+  });
+
+  it("offers no answers without a workflow access and keeps the line", () => {
+    render(<WorkflowQuestionRow now={NOW_WORKFLOW} question={question} />);
+    expect(screen.queryByRole("button", { name: "Send" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Open run" })).not.toBeInTheDocument();
+  });
+
+  it("shows at most two choices in a slot, else Answer…, which opens the run", async () => {
+    const user = userEvent.setup();
+    const many = workflowQuestionFixture({
+      choices: [{ value: "a" }, { value: "b" }, { value: "c" }],
+    });
+    const openRun = vi.fn();
+    render(
+      <WorkflowRunsContext.Provider
+        value={{ readTurnOwner: vi.fn(), answerQuestion: vi.fn(), openRun }}
+      >
+        <WorkflowQuestionRow now={NOW_WORKFLOW} presentation="slot" question={many} />
+      </WorkflowRunsContext.Provider>,
+    );
+    expect(screen.queryByRole("button", { name: "a" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Answer…" }));
+    expect(openRun).toHaveBeenCalledExactlyOnceWith({
+      runId: String(many.runId),
+      projectId: String(many.projectId),
+    });
   });
 });

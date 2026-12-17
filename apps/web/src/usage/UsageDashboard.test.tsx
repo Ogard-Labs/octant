@@ -245,6 +245,35 @@ describe("UsageDashboard", () => {
     ).toBeInTheDocument();
   });
 
+  it("leaves a calendar slot for a missing day and draws a zero only for a reported zero", async () => {
+    const base = seededResponse();
+    const byDay = base.byDay.flatMap((row) => [
+      { ...row, bucketStart: "2026-07-21T00:00:00.000Z" as UtcTimestamp },
+      {
+        ...row,
+        bucketStart: "2026-07-22T00:00:00.000Z" as UtcTimestamp,
+        inputTokens: 0,
+        outputTokens: 0,
+      },
+      row,
+    ]);
+    const { container } = render(<UsageDashboard client={createMockClient({ ...base, byDay })} />);
+    await screen.findByLabelText("daily activity");
+    const chart = container.querySelector(".usage-activity-chart");
+    expect(chart).toHaveTextContent("No report");
+    expect(chart).toHaveTextContent("Jul 23");
+    expect(
+      Array.from(
+        chart?.querySelectorAll<HTMLElement>(".usage-activity-chart__axis > span") ?? [],
+      ).map((tick) => tick.style.left),
+    ).toEqual(["12.5%", "37.5%", "62.5%", "87.5%"]);
+    const bars = Array.from(chart?.querySelectorAll("rect.usage-activity-chart__bar") ?? []);
+    expect(
+      bars.map((bar) => Number(bar.getAttribute("x")) + Number(bar.getAttribute("width")) / 2),
+    ).toEqual([60, 180, 420]);
+    expect(bars[1]).toHaveClass("usage-activity-chart__bar--empty");
+  });
+
   it("renders daily, weekly, and cumulative activity views with an activity bar chart", async () => {
     const user = userEvent.setup();
     const client = createMockClient(seededResponse());

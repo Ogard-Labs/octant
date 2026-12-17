@@ -73,6 +73,8 @@ export interface HostSettingsSectionProps {
    * person changes, ahead of the facts about the service they only read.
    */
   readonly resources?: ReactNode;
+  /** The Workflows switch, first on the page. */
+  readonly workflows?: ReactNode;
   /** Layout resets and diagnostics export, which close the Host page. */
   readonly maintenance?: ReactNode;
   readonly focusedSetting?: string | undefined;
@@ -137,6 +139,7 @@ export function HostSettingsSection({
   hostFederationLifecycle,
   maintenance,
   resources,
+  workflows,
   focusedSetting,
 }: HostSettingsSectionProps) {
   const [statusState, setStatusState] = useState<StatusState>({ kind: "loading" });
@@ -201,6 +204,7 @@ export function HostSettingsSection({
   if (statusState.kind === "loading") {
     return (
       <section aria-label="This computer" className="host-settings" id="settings-host">
+        <Fragment key="workflows">{workflows}</Fragment>
         <Fragment key="resources">{resources}</Fragment>
         <SettingsState kind="loading">Loading status…</SettingsState>
         {/* A status read that never settles is itself a sign of a host in
@@ -213,6 +217,7 @@ export function HostSettingsSection({
   if (statusState.kind === "error") {
     return (
       <section aria-label="This computer" className="host-settings" id="settings-host">
+        <Fragment key="workflows">{workflows}</Fragment>
         <Fragment key="resources">{resources}</Fragment>
         <SettingsState kind="error">{statusState.message}</SettingsState>
         <OctantButton
@@ -253,6 +258,7 @@ export function HostSettingsSection({
       {/* Keyed, like the maintenance controls below, so a limit being typed is
           not remounted when the host's status arrives. After the feedback slot,
           which is placed as the page's first child. */}
+      <Fragment key="workflows">{workflows}</Fragment>
       <Fragment key="resources">{resources}</Fragment>
       <SettingsSection
         actions={

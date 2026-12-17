@@ -306,6 +306,7 @@ describe("octantSettingsRegistry", () => {
     const ids = (id: string) => section(id)?.settings.map((setting) => setting.id);
     expect(section("host")?.scope).toBe("host");
     expect(ids("host")).toEqual([
+      "workflows",
       "resource-limits",
       "resource-maxCommands",
       "resource-maxWorkers",
@@ -396,6 +397,9 @@ describe("octantSettingsRegistry", () => {
       "shield-denials-in-a-row",
       "shield-denials-per-thread",
       "follow-up-lateness-limit",
+      "workflow-steps-per-run",
+      "workflow-agent-turns-per-run",
+      "workflow-script-seconds",
       "tooling-command-confirm",
       "agent-routines-start-active",
       "agent-in-thread-routines-card",

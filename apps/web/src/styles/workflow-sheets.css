@@ -1,0 +1,147 @@
+/* The review and Reauthorize sheets: a head, a scrolling body and a foot, laid
+   out inside the sheet's own frame. Paint comes from the design tokens; type
+   sizes are tokens, never px, so the sheet scales with the interface size. */
+.workflow-sheet {
+  display: flex;
+  flex-direction: column;
+}
+
+.workflow-sheet__head,
+.workflow-sheet__foot {
+  flex: none;
+  padding: var(--oct-space-4) var(--oct-space-6);
+}
+
+.workflow-sheet__head {
+  border-bottom: 1px solid var(--oct-hairline);
+}
+
+.workflow-sheet__foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--oct-space-2);
+  border-top: 1px solid var(--oct-hairline);
+}
+
+.workflow-sheet__title {
+  margin: 0;
+  font-size: var(--oct-text-lg);
+  font-weight: 600;
+  color: var(--oct-fg);
+}
+
+.workflow-sheet__subtitle {
+  margin: var(--oct-space-1) 0 0;
+  color: var(--oct-muted);
+  font-size: var(--oct-text-detail);
+  overflow-wrap: anywhere;
+}
+
+.workflow-sheet__body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--oct-space-4);
+  min-height: 0;
+  padding: var(--oct-space-4) var(--oct-space-6);
+  overflow: auto;
+}
+
+.workflow-sheet__section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--oct-space-2);
+  min-width: 0;
+}
+
+.workflow-sheet__section > h3 {
+  margin: 0;
+  color: var(--oct-fg);
+  font-size: var(--oct-text-sm);
+  font-weight: 600;
+}
+
+.workflow-sheet__note,
+.workflow-sheet__digest {
+  margin: 0;
+  color: var(--oct-muted);
+  font-size: var(--oct-text-detail);
+  overflow-wrap: anywhere;
+}
+
+.workflow-sheet__list {
+  margin: 0;
+  padding-left: var(--oct-space-4);
+  font-size: var(--oct-text-detail);
+}
+
+.workflow-sheet__code {
+  margin: 0;
+  max-height: 22rem;
+  padding: var(--oct-space-3);
+  overflow: auto;
+  border: 1px solid var(--oct-hairline);
+  border-radius: var(--oct-radius-sm);
+  background: var(--oct-surface-warm);
+  color: var(--oct-fg);
+  font-family: var(--oct-font-mono);
+  font-size: var(--oct-text-xs);
+  white-space: pre;
+}
+
+.workflow-sheet__code--removed {
+  background: var(--oct-danger-soft);
+}
+
+.workflow-sheet__code--added {
+  background: var(--oct-success-soft);
+}
+
+.workflow-sheet__diff,
+.workflow-sheet__declaration {
+  display: flex;
+  flex-direction: column;
+  gap: var(--oct-space-2);
+}
+
+.workflow-sheet__pickers {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: var(--oct-space-3);
+}
+
+.workflow-sheet__picker {
+  display: flex;
+  flex-direction: column;
+  gap: var(--oct-space-1);
+  font-size: var(--oct-text-detail);
+  color: var(--oct-muted);
+}
+
+.workflow-sheet__pairs {
+  display: grid;
+  gap: var(--oct-space-1);
+  margin: 0;
+}
+
+.workflow-sheet__pair {
+  display: grid;
+  grid-template-columns: minmax(8rem, 12rem) minmax(0, 1fr);
+  gap: var(--oct-space-3);
+  font-size: var(--oct-text-detail);
+}
+
+.workflow-sheet__pair > dt {
+  color: var(--oct-muted);
+}
+
+.workflow-sheet__pair > dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.workflow-sheet__columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr));
+  gap: var(--oct-space-4);
+}

@@ -269,8 +269,9 @@ export const FirstRunProviderStep = forwardRef<HTMLButtonElement, FirstRunProvid
             <span className="first-run__summary-detail">{readiness.detail}</span>
           </p>
 
-          <div className="first-run__button-row">
+          <div className="first-run__button-row" data-foldable={folded > 0 || undefined}>
             <OctantButton
+              aria-label="Set up a provider"
               disabled={setup?.busy || waiting !== undefined}
               onClick={
                 setup === undefined
@@ -285,9 +286,38 @@ export const FirstRunProviderStep = forwardRef<HTMLButtonElement, FirstRunProvid
               type="button"
               variant="secondary"
             >
-              <Plus aria-hidden="true" size={16} /> Set up a provider
+              <Plus aria-hidden="true" size={16} />{" "}
+              <span>
+                Set up<span className="first-run__long-label"> a provider</span>
+              </span>
             </OctantButton>
+            {folded > 0 ? (
+              <OctantButton
+                aria-expanded={showAll}
+                disabled={showAll && waiting !== undefined}
+                aria-label={
+                  showAll
+                    ? "Fewer providers"
+                    : `${String(folded)} more ${folded === 1 ? "provider" : "providers"}`
+                }
+                onClick={() => setShowAll((current) => !current)}
+                size="sm"
+                type="button"
+                variant="ghost"
+              >
+                <span>
+                  {showAll ? "Fewer" : `${String(folded)} more`}
+                  <span className="first-run__long-label">
+                    {" "}
+                    {showAll || folded !== 1 ? "providers" : "provider"}
+                  </span>
+                </span>
+                <FoldIcon aria-hidden="true" size={16} />
+              </OctantButton>
+            ) : null}
             <OctantButton
+              className="first-run__rescan"
+              aria-label={props.scanning ? "Checking…" : "Check again"}
               title={props.scanning ? undefined : `Check ${computer} again`}
               disabled={props.scanning || waiting !== undefined}
               onClick={props.onRescan}
@@ -296,24 +326,10 @@ export const FirstRunProviderStep = forwardRef<HTMLButtonElement, FirstRunProvid
               variant="secondary"
             >
               <RefreshCw aria-hidden="true" size={16} />
-              {props.scanning ? "Checking…" : "Check again"}
+              <span className="first-run__long-label">
+                {props.scanning ? "Checking…" : "Check again"}
+              </span>
             </OctantButton>
-            {folded > 0 ? (
-              <OctantButton
-                aria-expanded={showAll}
-                disabled={showAll && waiting !== undefined}
-                className="first-run__fold"
-                onClick={() => setShowAll((current) => !current)}
-                size="sm"
-                type="button"
-                variant="ghost"
-              >
-                {showAll
-                  ? "Fewer providers"
-                  : `${String(folded)} more ${folded === 1 ? "provider" : "providers"}`}
-                <FoldIcon aria-hidden="true" size={16} />
-              </OctantButton>
-            ) : null}
           </div>
 
           {ordered.length > 0 ? (
@@ -347,6 +363,27 @@ export const FirstRunProviderStep = forwardRef<HTMLButtonElement, FirstRunProvid
                   version !== undefined &&
                   isNewerProviderRelease(latest, version);
                 const holdRows = () => setHeldOrder(ordered.map((row) => String(row.instanceId)));
+                const manage = canManage ? (
+                  <OctantButton
+                    aria-expanded={expanded}
+                    aria-label={`Manage ${provider.displayName}`}
+                    className="first-run__manage"
+                    onClick={() => {
+                      holdRows();
+                      setManaging(expanded ? undefined : id);
+                    }}
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                  >
+                    Manage
+                    {expanded ? (
+                      <ChevronUp aria-hidden="true" size={16} />
+                    ) : (
+                      <ChevronDown aria-hidden="true" size={16} />
+                    )}
+                  </OctantButton>
+                ) : null;
                 const installable =
                   provider.installation === "not-installed"
                     ? installableDriverKind(provider.driverKind)
@@ -382,27 +419,7 @@ export const FirstRunProviderStep = forwardRef<HTMLButtonElement, FirstRunProvid
                         {provider.label}
                       </span>
                       {update && !expanded && !signIn ? <span> · Update available</span> : null}
-                      {canManage ? (
-                        <OctantButton
-                          aria-expanded={expanded}
-                          aria-label={`Manage ${provider.displayName}`}
-                          className="first-run__manage"
-                          onClick={() => {
-                            holdRows();
-                            setManaging(expanded ? undefined : id);
-                          }}
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                        >
-                          Manage
-                          {expanded ? (
-                            <ChevronUp aria-hidden="true" size={16} />
-                          ) : (
-                            <ChevronDown aria-hidden="true" size={16} />
-                          )}
-                        </OctantButton>
-                      ) : null}
+                      {signIn ? null : manage}
                       {settingsAction === undefined ? null : (
                         <>
                           {" "}
@@ -436,6 +453,7 @@ export const FirstRunProviderStep = forwardRef<HTMLButtonElement, FirstRunProvid
                             ? {}
                             : { onOpenExternalUrl: setup.onOpenExternalUrl })}
                         />
+                        {manage}
                       </div>
                     ) : null}
                     {canManage && expanded ? (

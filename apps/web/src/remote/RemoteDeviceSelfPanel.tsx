@@ -142,8 +142,7 @@ export function RemoteDeviceSelfPanel(props: RemoteDeviceSelfPanelProps) {
     <section aria-label="This browser device" className="remote-shell__device-panel" role="region">
       <h2 className="remote-shell__section-title">This browser device</h2>
       <p className="remote-shell__device-copy">
-        View metadata for this paired browser only. Remote browsers cannot manage other devices or
-        that computer's listener policy.
+        These actions affect only this browser. Other devices stay paired.
       </p>
       {metadata === undefined ? (
         <p className="remote-shell__device-muted">

@@ -221,40 +221,74 @@ describe("Local provider usage history", () => {
     expect(await screen.findByText(/sessions so far/)).toBeVisible();
   });
 
-  it("draws a smooth filled area for each provider over round tick values", async () => {
+  it("plots only reported days and distinguishes a missing report from a measured zero on focus", async () => {
     const base = history();
     const days = base.days.flatMap((row) => [
-      { ...row, day: "2026-09-07" },
+      { ...row, day: "2026-09-07", cost: { ...row.cost, apiEstimateUsd: 0 } },
       { ...row, day: "2026-09-09" },
     ]);
     const { container } = render(
       <ProviderUsageHistoryWorkspace client={{ load: async () => ({ ...base, days }) }} />,
     );
 
-    await waitFor(() =>
-      expect(container.querySelector(".provider-history__area")).toHaveAttribute(
-        "d",
-        expect.stringContaining("C"),
-      ),
-    );
+    expect(await screen.findByText("2 days reported · Sep 7 – Sep 9")).toBeVisible();
+    expect(container.querySelectorAll(".provider-history__point")).toHaveLength(2);
+    expect(container.querySelector(".provider-history__area")).toBeNull();
+    const latest = screen.getByRole("img", { name: /Sep 9.*Codex \$1\.25/ });
+    act(() => latest.focus());
+    await userEvent.keyboard("{ArrowLeft}");
+    expect(screen.getByRole("img", { name: /Sep 8.*No report/ })).toHaveFocus();
+    expect(container.querySelector(".provider-history__readout")).toHaveTextContent("No report");
+    await userEvent.keyboard("{ArrowLeft}");
+    expect(screen.getByRole("img", { name: /Sep 7.*Codex \$0\.00/ })).toHaveFocus();
     const ticks = [...container.querySelectorAll(".provider-history__tick")].map(
       (tick) => tick.textContent,
     );
     expect(ticks).toEqual(["$0", "$0.50", "$1", "$1.50"]);
   });
 
-  it("leaves a gap rather than a zero where a day's cost is unknown", async () => {
+  it("marks the edges of the requested range in the reporting time zone", async () => {
+    const data = decodeLocalUsageHistoryResponse({
+      ...history(),
+      timeZone: "America/Los_Angeles",
+      from: "2026-09-09T06:00:00.000Z",
+      to: "2026-09-11T06:00:00.000Z",
+    });
+    render(<ProviderUsageHistoryWorkspace client={{ load: async () => data }} />);
+    expect(await screen.findByText("1 day reported · Sep 9")).toBeVisible();
+    expect(screen.getByRole("img", { name: /Sep 8.*No report/ })).toBeVisible();
+    expect(screen.getByRole("img", { name: /Sep 10.*No report/ })).toBeVisible();
+    expect(screen.queryByRole("img", { name: /Sep 11/ })).toBeNull();
+    expect(screen.getByRole("img", { name: /Sep 9.*Codex/ })).toHaveAttribute("tabindex", "0");
+  });
+
+  it("distinguishes an unpriced report from a missing provider on the same date", async () => {
     const base = history();
     const row = base.days[0];
-    if (row === undefined) throw new Error("Expected a fixture day");
+    const provider = base.providers[0];
+    if (row === undefined || provider === undefined) throw new Error("Expected a fixture day");
+    const providers = [
+      provider,
+      { ...provider, key: "claude-code", label: "Claude Code", providerKey: "claude-code" },
+    ];
     const days = [
       { ...row, day: "2026-09-08", cost: { pricedRecordCount: 0, unpricedRecordCount: 1 } },
       { ...row, day: "2026-09-09" },
+      { ...row, day: "2026-09-09", providerKey: "claude-code" },
     ];
-    render(<ProviderUsageHistoryWorkspace client={{ load: async () => ({ ...base, days }) }} />);
-
-    expect(await screen.findByRole("img", { name: /Sep 8.*Codex Unavailable/ })).toBeVisible();
+    render(
+      <ProviderUsageHistoryWorkspace
+        client={{ load: async () => ({ ...base, days, providers }) }}
+      />,
+    );
+    expect(
+      await screen.findByRole("img", { name: /Sep 8.*Codex Unavailable.*Claude Code No report/ }),
+    ).toBeVisible();
     expect(screen.getByRole("img", { name: /Sep 9.*Codex \$1\.25/ })).toBeVisible();
+    await showTokens();
+    expect(
+      screen.getByRole("img", { name: /Sep 8.*Codex 1,200.*Claude Code No report/ }),
+    ).toBeVisible();
   });
 
   it("the chart's per-day readout is reachable by keyboard", async () => {
@@ -663,17 +697,15 @@ describe("Provider usage history chart layout", () => {
     expect(css).toMatch(/\.provider-history__chart > svg \{\s*width: 100%;\s*height: 240px;/);
   });
 
-  it("gives every provider its own line and swatch pattern under Mono", () => {
+  it("distinguishes the providers' points and matching swatches by shape under Mono", () => {
     const css = readFileSync(resolve(import.meta.dirname, "providerUsageHistory.css"), "utf8");
-    const mono = (series: number, property: string) =>
-      new RegExp(
-        `:root\\[data-octant-style="mono"\\][^{]*\\[data-series="${series}"\\][^{]*\\{[^}]*${property}: ([^;]+);`,
-      ).exec(css)?.[1];
-    // Series 0 is the one solid line and round swatch; the rest differ in pattern.
-    for (const property of ["stroke-dasharray", "background"]) {
-      const patterns = [1, 2, 3, 4, 5].map((series) => mono(series, property));
-      expect(patterns).not.toContain(undefined);
-      expect(new Set(patterns).size).toBe(5);
+    // The first provider keeps the round mark. Each later provider gets a different shape.
+    const shapes = [...css.matchAll(/--usage-marker:\s*([^;]+);/g)].map((match) => match[1]);
+    expect(new Set(shapes).size).toBe(5);
+    for (const part of ["point", "swatch"]) {
+      expect(css).toMatch(
+        new RegExp(`\\.provider-history__${part} \\{[^}]*clip-path: var\\(--usage-marker,`),
+      );
     }
   });
 });

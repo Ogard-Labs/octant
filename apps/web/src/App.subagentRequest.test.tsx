@@ -9,7 +9,7 @@ import {
 import { decodeWorkThread } from "@octant/contracts/work-threads";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import {
   client,
@@ -37,6 +37,7 @@ import {
 const runId = decodeAgentRunId("30000000-0000-4000-8000-000000000003");
 const lateCodeThreadId = decodeCodeThreadId("00000000-0000-4000-8000-0000000008f1");
 const requestedAt = "2026-10-12T09:00:00.000Z";
+const dockWait = { timeout: 5_000 };
 
 function childRequest(input: {
   readonly mode: "code" | "work";
@@ -158,6 +159,18 @@ function shell(input: {
   );
 }
 
+// Review request opens the side panel and its Agents tab, two chunks the shell
+// loads lazily. Their first load used to happen inside the first test's waits:
+// on a loaded machine the Agents tab took longer than Testing Library's default
+// second to appear, and Node 26 CI runners have taken several seconds for a
+// cold chunk (see App.threadRest.test.tsx). Loading them here keeps that cost
+// out of the tests; both still render through their lazy boundaries.
+// The hook gets more than its default 10 s, which a cold import of both chunks
+// on a busy runner can approach.
+beforeAll(async () => {
+  await Promise.all([import("./shell/RightUtilityDock"), import("./dockModules/AgentsModule")]);
+}, 30_000);
+
 afterEach(() => {
   vi.unstubAllGlobals();
 });
@@ -183,8 +196,9 @@ describe("Review request on a waiting subagent", () => {
 
     await reviewRequestFromPalette(user);
 
-    const dock = await screen.findByRole("complementary", { name: "Side panel" });
-    expect(await within(dock).findByRole("region", { name: "Agent" })).toBeVisible();
+    // The detail waits on the run list's first read as well as a render.
+    const dock = await screen.findByRole("complementary", { name: "Side panel" }, dockWait);
+    expect(await within(dock).findByRole("region", { name: "Agent" }, dockWait)).toBeVisible();
     // The detail is on screen one commit before the effect that opens its
     // transcript runs, so the read is awaited rather than assumed.
     await waitFor(() => expect(agentRunClient.conversation).toHaveBeenCalledWith(runId));

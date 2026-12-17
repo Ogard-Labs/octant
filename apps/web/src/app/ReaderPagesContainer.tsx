@@ -1,10 +1,13 @@
 import type { OctantMode } from "@octant/contracts/modes";
+import type { WorkflowRunTarget } from "../automation/workflows/workflowRunsAccess";
+import { workflowClientOnDemand } from "../automation/workflows/workflowClientOnDemand";
+import type { PendingRequestRead } from "../pendingRequests/usePendingRequests";
 import { gitlabPullRequestReads } from "../code/gitlabPullRequestReads";
 import type { ProjectId } from "@octant/contracts/projects";
 import { decodeChatThreadId } from "@octant/contracts/chat";
 import { decodeCodeThreadId, type CodeThread } from "@octant/contracts/code";
 import { decodeUtcTimestamp, decodeWorkThreadId, type WorkThread } from "@octant/contracts";
-import { LOCAL_HOST_ID } from "@octant/contracts/host";
+import { LOCAL_HOST_ID, type HostPlatform } from "@octant/contracts/host";
 import { memo, useMemo, useSyncExternalStore } from "react";
 import type { RefreshTicks } from "../host/usePairedComputerReads";
 import type { EnvironmentSelection } from "@octant/client-runtime/environment-selection";
@@ -155,6 +158,11 @@ export interface ReaderPagesContainerProps {
   readonly artifactLibraryOpen: boolean;
   readonly automationCenterVisible: boolean;
   readonly automationCenterFocusId?: string;
+  /** The workflow run the Workflows page opens on, once. */
+  readonly workflowRunFocus?: WorkflowRunTarget;
+  readonly hostPlatform: HostPlatform | undefined;
+  /** The window's pending-request read: the Workflows page marks a step whose thread waits on the person. */
+  readonly windowPendingRequestRead: PendingRequestRead;
   /** Only populated while the Automation center is open. */
   readonly automationCatalogSource?: AutomationCatalogSource;
   readonly availabilityByProject: ProjectController["availabilityByProject"];
@@ -256,6 +264,9 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
     artifactLibraryOpen,
     automationCenterVisible,
     automationCenterFocusId,
+    workflowRunFocus,
+    hostPlatform,
+    windowPendingRequestRead,
     automationCatalogSource,
     availabilityByProject,
     boundCodeProjectId,
@@ -320,10 +331,55 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
     pullRequestReviewClient,
     imageGenerationClient,
     pendingRequestClient,
+    loadScriptedWorkflowClient,
     workRequestClient,
     workThreadClient,
     workTurnClient,
   } = props.clients;
+  // Threads with a request waiting for the person, as `mode:threadId` keys, so
+  // the Workflows page can tell a step's own turn waiting for the person.
+  const workflowThreadsAwaitingPerson = useMemo(
+    () =>
+      new Set(
+        windowPendingRequestRead.status === "ready"
+          ? windowPendingRequestRead.requests.map(
+              (request) => `${request.mode}:${String(request.threadId)}`,
+            )
+          : [],
+      ),
+    [windowPendingRequestRead],
+  );
+  const { workflowsEnabled, workflowAgentTurnsPerRunLimit } = settings;
+  const { openSettings } = actions;
+  const scriptedWorkflowClient = useMemo(
+    () => workflowClientOnDemand(loadScriptedWorkflowClient),
+    [loadScriptedWorkflowClient],
+  );
+  const automationWorkflows = useMemo(
+    () => ({
+      client: scriptedWorkflowClient,
+      settings: { workflowsEnabled, workflowAgentTurnsPerRunLimit },
+      platform: hostPlatform,
+      threadsAwaitingPerson: workflowThreadsAwaitingPerson,
+      ...(workflowRunFocus === undefined ? {} : { focusRun: workflowRunFocus }),
+      onOpenSettings: (target: "workflows-switch" | "workflow-limits") => {
+        void openSettings(
+          target === "workflows-switch"
+            ? { section: "host", setting: "workflows" }
+            : { section: "limits", setting: "workflow-steps-per-run" },
+        );
+      },
+    }),
+    [
+      hostPlatform,
+      openSettings,
+      scriptedWorkflowClient,
+      workflowAgentTurnsPerRunLimit,
+      workflowRunFocus,
+      workflowThreadsAwaitingPerson,
+      workflowsEnabled,
+    ],
+  );
   const answerClients = useMemo(
     () => ({ chatClient, codeClient, workRequestClient, workTurnClient }),
     [chatClient, codeClient, workRequestClient, workTurnClient],
@@ -1106,6 +1162,7 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
         windowCapability={windowCapability}
         automationCenterVisible={automationCenterVisible}
         {...(automationCenterFocusId === undefined ? {} : { automationCenterFocusId })}
+        automationWorkflows={automationWorkflows}
         {...(automationEditorCatalog === undefined ? {} : { automationEditorCatalog })}
         automationClient={automationClient}
         environmentNames={environmentNames}

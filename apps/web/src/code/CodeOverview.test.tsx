@@ -1332,6 +1332,7 @@ function controller(): CodeController {
     turnStatus: "idle",
     turnUsageLimit: undefined,
     latestProviderTurnOperationId: undefined,
+    restartCutOffTurnOperationId: undefined,
     updateSettings: vi.fn(),
   };
 }

@@ -123,7 +123,8 @@ export function RemoteShellView(props: RemoteShellViewProps) {
   }, [state.kind]);
   // The host can change device access without replacing the session.
   const connection = props.bridge.connection();
-  const sessionId = state.kind === "ready" ? connection?.session()?.sessionId : undefined;
+  const session = state.kind === "ready" ? connection?.session() : undefined;
+  const sessionId = session?.sessionId;
   const [standingRead, setStandingRead] = useState<{
     readonly connection: NonNullable<typeof connection>;
     readonly sessionId: string;
@@ -525,6 +526,7 @@ export function RemoteShellView(props: RemoteShellViewProps) {
 
       <RemoteHostSettings
         agentGrants={agentGrants}
+        currentDeviceId={session?.deviceId}
         codeClient={clients.code}
         {...(clients.desktop === undefined ? {} : { desktopClient: clients.desktop })}
         diagnosticsClient={diagnosticsClient}

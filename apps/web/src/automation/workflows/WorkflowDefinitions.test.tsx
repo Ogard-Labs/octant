@@ -1,0 +1,168 @@
+import type { ScriptedWorkflowRouteDefinitionsAnswer } from "@octant/contracts/scripted-workflow-routes";
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
+import { WorkflowDefinitions } from "./WorkflowDefinitions";
+import { WorkflowStartDialog } from "./WorkflowStartDialog";
+import type { WorkflowCommandOutcome } from "./workflowLoads";
+import { workflowDefinitionsPageFixture } from "./workflowTestFixtures";
+
+function baseItems() {
+  const page = workflowDefinitionsPageFixture();
+  return page.status === "page" ? page.items : [];
+}
+
+const done = (): Promise<WorkflowCommandOutcome> => Promise.resolve({ status: "done" });
+
+function renderDefinitions(
+  answer: ScriptedWorkflowRouteDefinitionsAnswer = workflowDefinitionsPageFixture(),
+) {
+  const props = {
+    answer,
+    hasMore: false,
+    onLoadMore: vi.fn(),
+    onReview: vi.fn(),
+    onStart: vi.fn(),
+    onDisable: vi.fn(done),
+  };
+  render(<WorkflowDefinitions {...props} />);
+  return props;
+}
+
+describe("the workflow definitions list", () => {
+  it("lists each file as Needs review, Enabled, Changed since review, Disabled or Invalid", () => {
+    renderDefinitions({
+      status: "page",
+      items: [
+        ...baseItems(),
+        {
+          name: "paused-one",
+          file: { status: "present", digest: `sha256:${"a".repeat(64)}`, bytes: 10 },
+          state: "disabled",
+        },
+        { name: "linked", file: { status: "link" } },
+      ],
+    });
+    const rowText = (name: string): string =>
+      screen.getByRole("listitem", { name }).textContent ?? "";
+    expect(rowText("triage")).toContain("Enabled");
+    expect(rowText("release-notes")).toContain("Needs review");
+    expect(rowText("nightly")).toContain("Changed since review");
+    expect(rowText("paused-one")).toContain("Disabled");
+    expect(rowText("broken")).toContain("Invalid");
+    expect(rowText("linked")).toContain("Invalid");
+    expect(rowText("linked")).toMatch(/link/i);
+  });
+
+  it("offers the action each state allows", async () => {
+    const user = userEvent.setup();
+    const props = renderDefinitions();
+    await user.click(
+      within(screen.getByRole("listitem", { name: "release-notes" })).getByRole("button", {
+        name: "Review",
+      }),
+    );
+    expect(props.onReview).toHaveBeenCalledWith("release-notes");
+    await user.click(
+      within(screen.getByRole("listitem", { name: "triage" })).getByRole("button", {
+        name: "Start",
+      }),
+    );
+    expect(props.onStart).toHaveBeenCalledWith("triage");
+  });
+
+  it("says why a Project's folder lists nothing", () => {
+    renderDefinitions({ status: "no-folder" });
+    expect(screen.getByText(/\.octant\/workflows\//)).toBeTruthy();
+  });
+
+  it("Disable says active runs become Revoked before it sends", async () => {
+    const user = userEvent.setup();
+    const props = renderDefinitions();
+    await user.click(
+      within(screen.getByRole("listitem", { name: "triage" })).getByRole("button", {
+        name: "Disable",
+      }),
+    );
+    expect(props.onDisable).not.toHaveBeenCalled();
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByText(/active runs become Revoked/i)).toBeTruthy();
+    await user.click(within(dialog).getByRole("button", { name: "Disable" }));
+    expect(props.onDisable).toHaveBeenCalledWith("triage");
+  });
+
+  it("keeps Disable for an enabled workflow whose file changed or disappeared", () => {
+    const active = baseItems()[0]?.enabled;
+    const present = { status: "present", digest: `sha256:${"a".repeat(64)}`, bytes: 10 } as const;
+    renderDefinitions({
+      status: "page",
+      items: [
+        { name: "edited", file: present, state: "changed-since-review", enabled: active },
+        { name: "deleted", file: { status: "missing" }, enabled: active },
+        { name: "retired", file: present, state: "disabled" },
+      ],
+    });
+    const button = (name: string, label: string) =>
+      within(screen.getByRole("listitem", { name })).queryByRole("button", { name: label });
+    expect(button("edited", "Disable")).not.toBeNull();
+    expect(button("deleted", "Disable")).not.toBeNull();
+    expect(button("retired", "Disable")).toBeNull();
+    expect(button("edited", "Start")).toBeNull();
+    expect(button("deleted", "Start")).toBeNull();
+  });
+});
+
+describe("the workflow start dialog", () => {
+  const schema = {
+    type: "object",
+    required: ["count"],
+    properties: { count: { type: "number" } },
+  };
+
+  it("checks the input against the workflow's input schema before sending", async () => {
+    const user = userEvent.setup();
+    const onStart = vi.fn(done);
+    render(
+      <WorkflowStartDialog
+        open
+        name="triage"
+        inputSchema={schema}
+        onStart={onStart}
+        onClose={vi.fn()}
+      />,
+    );
+    const field = screen.getByRole("textbox", { name: "Input (JSON)" });
+    fireEvent.change(field, { target: { value: "{nope" } });
+    await user.click(screen.getByRole("button", { name: "Start" }));
+    expect(screen.getByText(/not valid JSON/i)).toBeTruthy();
+    fireEvent.change(field, { target: { value: '{"count":"x"}' } });
+    await user.click(screen.getByRole("button", { name: "Start" }));
+    expect(screen.getByRole("alert").textContent).toContain("$.count");
+    expect(onStart).not.toHaveBeenCalled();
+    fireEvent.change(field, { target: { value: '{"count":2}' } });
+    await user.click(screen.getByRole("button", { name: "Start" }));
+    expect(onStart).toHaveBeenCalledWith({ count: 2 });
+  });
+
+  it("shows the host's words when it refuses the start", async () => {
+    const user = userEvent.setup();
+    const onStart = vi.fn(
+      (): Promise<WorkflowCommandOutcome> =>
+        Promise.resolve({ status: "refused", reason: "changed-since-review" }),
+    );
+    render(
+      <WorkflowStartDialog
+        open
+        name="triage"
+        inputSchema={undefined}
+        onStart={onStart}
+        onClose={vi.fn()}
+      />,
+    );
+    fireEvent.change(screen.getByRole("textbox", { name: "Input (JSON)" }), {
+      target: { value: "{}" },
+    });
+    await user.click(screen.getByRole("button", { name: "Start" }));
+    expect(await screen.findByText(/changed since you reviewed it/i)).toBeTruthy();
+  });
+});

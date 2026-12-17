@@ -110,6 +110,7 @@
   color: var(--oct-fg);
   font-size: var(--oct-text-sm);
   font-variant-numeric: tabular-nums;
+  text-align: end;
   overflow-wrap: anywhere;
 }
 
@@ -183,13 +184,16 @@
 
 .usage-activity-chart__meta {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
   gap: var(--oct-space-2);
+  font-variant-numeric: tabular-nums;
 }
 
-.usage-activity-chart__peak {
-  font-variant-numeric: tabular-nums;
+/* Leave half a date on each side when the outer slots are too narrow. */
+.usage-activity-chart__plot[data-dense="true"] {
+  padding-inline: 2em;
 }
 
 .usage-activity-chart__svg {
@@ -211,23 +215,31 @@
 }
 
 .usage-activity-chart__bar--empty {
-  fill: var(--oct-hairline);
+  fill: var(--oct-meta);
 }
 
 .usage-activity-chart__axis {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  position: relative;
+  height: 1lh;
+  margin-top: var(--oct-space-2);
   color: var(--oct-meta);
-  font-size: var(--oct-text-2xs);
+  font-size: var(--oct-type-meta);
   font-variant-numeric: tabular-nums;
 }
 
-.usage-activity-chart__axis > :nth-child(2) {
+.usage-activity-chart__axis > span {
+  position: absolute;
+  transform: translateX(-50%);
   text-align: center;
+  white-space: nowrap;
 }
 
-.usage-activity-chart__axis > :last-child {
-  text-align: end;
+.usage-activity-chart__axis small {
+  position: absolute;
+  bottom: calc(100% + var(--oct-space-2));
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: var(--oct-type-section-head);
 }
 
 /* Latency is shared with the standalone Usage route and carries its own
@@ -276,7 +288,8 @@
   table-layout: fixed;
   border-collapse: collapse;
   color: var(--oct-fg-2);
-  font-size: var(--oct-text-detail);
+  font-size: var(--oct-type-row-label);
+  font-variant-numeric: tabular-nums;
 }
 
 .usage-dashboard__table th,
@@ -289,8 +302,15 @@
 
 .usage-dashboard__table th {
   color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
+  font-size: var(--oct-type-meta);
   font-weight: var(--oct-weight-medium);
+}
+
+.usage-dashboard__table:not(.usage-thread-metrics, .usage-dashboard__table--two-labels)
+  tr
+  > :not(:first-child),
+.usage-dashboard__table--two-labels tr > :nth-child(n + 3) {
+  text-align: end;
 }
 
 .usage-dashboard__table tbody tr {

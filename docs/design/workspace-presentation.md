@@ -2399,6 +2399,12 @@ listed last, so a chord already saved on another action stays with that action
 
 The command palette groups results and shows a shortcut badge when a row maps to a user-bindable chord.
 
+A scripted workflow's question is a row in **Needs you** titled "<workflow>
+asks: <title>", with the mode and how long it has waited, and it opens the run.
+Each of its choices that asks for no reason is a command of its own, "<choice>:
+<workflow> asks: <title>", which answers it through the run's route. A choice
+that asks for a reason has no command: it is reached through the row.
+
 The Project browser's agent-page strip is one `OctantTabs` rail whose tabs hold
 two lines (the page, then the thread that owns it, with an "Agent active"
 badge). In a narrow dock it wraps onto further rows rather than scrolling, so

@@ -8,6 +8,9 @@ import {
 } from "../../../pendingRequests/pendingRequests";
 import { usePendingRequestRows } from "../../../pendingRequests/usePendingRequestRows";
 import { OFFER_RESTART_NOTICE, WaitingAskRow } from "../../../pendingRequests/WaitingAskRow";
+import { WorkflowQuestionRow } from "../../../pendingRequests/WorkflowQuestionRow";
+import { workflowQuestionsForModes } from "../../../pendingRequests/workflowQuestionsForModes";
+import { workflowQuestionHeadline } from "../../../palette/workflowQuestionCommands";
 import { useMinuteNow } from "../../../polling/useMinuteTick";
 import { OctantButton } from "../../../ui/base/OctantButton";
 import { threadListId } from "../../homeListRows";
@@ -27,8 +30,16 @@ export function useWaitingRequestsReading(
 ): HomeWidgetReading {
   const source = sources.needsYou;
   const now = useMinuteNow(sources.now);
-  const { rows, answer, defer, asks, answerAsk, offerLostInRestart, refresh } =
-    usePendingRequestRows(source);
+  const {
+    rows,
+    answer,
+    defer,
+    asks,
+    workflowQuestionRead,
+    answerAsk,
+    offerLostInRestart,
+    refresh,
+  } = usePendingRequestRows(source);
   // A Refresh asks the host again; the rows drawn stay until it answers.
   const refreshRef = useRef(refresh);
   refreshRef.current = refresh;
@@ -82,6 +93,25 @@ export function useWaitingRequestsReading(
       ),
     };
   });
+  const workflowRows = workflowQuestionsForModes(workflowQuestionRead, source?.modes).map(
+    (question): HomeBoardRow => ({
+      id: `workflow-question:${String(question.runId)}:${question.requestId}:${String(question.attempt)}`,
+      glyph: "ask",
+      tone: "held",
+      label: "Waiting for you",
+      title: workflowQuestionHeadline(question),
+      meta: [],
+      custom: () => (
+        <WorkflowQuestionRow
+          now={now}
+          onAnswered={refresh}
+          presentation="slot"
+          projectName={source.projectNames.get(String(question.projectId))}
+          question={question}
+        />
+      ),
+    }),
+  );
   const askRows = asks.map(
     (ask): HomeBoardRow => ({
       id: waitingAskKey(ask),
@@ -142,6 +172,7 @@ export function useWaitingRequestsReading(
   });
   return readyReading([
     ...requestRows,
+    ...workflowRows,
     ...askRows,
     ...(offerLostInRestart
       ? [

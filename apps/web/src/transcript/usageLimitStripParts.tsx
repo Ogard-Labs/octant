@@ -60,6 +60,8 @@ export function usageLimitStripText(input: {
   readonly limit: ProviderUsageLimit;
   readonly provider: string;
   readonly usageResume?: UsageResumeThreadState | undefined;
+  /** The workflow run that owns the stopped turn, when one does. */
+  readonly workflow?: string | undefined;
   readonly now: number;
 }): string {
   const parts = [input.provider, KIND_LABEL[input.limit.kind]];
@@ -81,6 +83,9 @@ export function usageLimitStripText(input: {
     }
     const detail = resume === undefined ? undefined : settledDetail(resume);
     if (detail !== undefined) parts.push(detail);
+  }
+  if (input.workflow !== undefined) {
+    parts.push(`This turn belongs to the workflow run ${input.workflow}`);
   }
   return parts.join(" · ");
 }
@@ -118,6 +123,7 @@ export function UsageLimitStripLine(props: {
   readonly limit: ProviderUsageLimit;
   readonly provider: string;
   readonly usageResume?: UsageResumeThreadState | undefined;
+  readonly workflow?: string | undefined;
   readonly now?: number | undefined;
 }) {
   const now = useStripNow(props.now, clockedReset(props.limit));
@@ -127,6 +133,7 @@ export function UsageLimitStripLine(props: {
         limit: props.limit,
         provider: props.provider,
         usageResume: props.usageResume,
+        workflow: props.workflow,
         now,
       })}
     </span>
@@ -140,10 +147,27 @@ export function UsageLimitStripLine(props: {
 export function UsageLimitStripActions(props: { readonly input: UsageLimitStripInput }) {
   const input = props.input;
   const now = useStripNow(input.now, clockedReset(input.limit));
-  // A billing stop offers nothing: no clock clears it, and nothing to resume.
-  if (input.limit.kind === "billing") return null;
+  if (input.ownerPending === true) return null;
   const resume = input.usageResume;
   const ahead = resetIsAhead(input.limit, now);
+  if (input.onOpenRun !== undefined) {
+    // The run owns the turn: the person continues it from the run, never with
+    // a resume of their own, which the host refuses or which would supersede it.
+    return (
+      <span className="usage-limit-strip__actions">
+        <OctantButton onClick={input.onOpenRun} size="sm" type="button">
+          Open run
+        </OctantButton>
+        {ahead && input.onSnoozeAtReset !== undefined ? (
+          <OctantButton onClick={input.onSnoozeAtReset} size="sm" type="button">
+            Snooze until reset
+          </OctantButton>
+        ) : null}
+      </span>
+    );
+  }
+  // A billing stop offers nothing: no clock clears it, and nothing to resume.
+  if (input.limit.kind === "billing") return null;
   const scheduled = resume?.status === "scheduled";
   const dispatched = resume?.status === "dispatched";
   const actions = [

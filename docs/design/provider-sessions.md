@@ -156,7 +156,10 @@ start-up the scheduler settles a pending record for such a turn as `invalidated`
 before it arms any timer, and its inspection at the reset answers invalid. The
 person's Resume at reset on that turn is refused with a message naming the
 workflow. Resume now still sends an ordinary turn, which supersedes the run's own
-continuation. The run reads whether a reset is valid by the defaults' own rule:
+continuation. The thread therefore shows **Open run** in place of Resume now and
+Resume at reset for a turn a run owns, and no resume at all while that
+ownership is being read; a read that fails leaves the thread's own controls,
+since the host still refuses the one that would be sent twice. The run reads whether a reset is valid by the defaults' own rule:
 not a billing stop, a reset still ahead, not left to an account handoff, and an
 account that takes host continuations.
 

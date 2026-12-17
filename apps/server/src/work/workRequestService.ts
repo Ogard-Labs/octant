@@ -894,11 +894,10 @@ export class WorkRequestService {
   }
 
   /** Pending requests for a Project, most recently requested first. */
-  listPending(projectId: ProjectId): ReadonlyArray<WorkRequest> {
-    if (!this.#projects.isActiveWorkProject(projectId)) return [];
-    return this.#projection
-      .listPending(projectId)
-      .filter((request) => !this.#providerAuthorityDenied(request));
+  listPending(projectId: ProjectId, threadId?: WorkThreadId): ReadonlyArray<WorkRequest> {
+    const pending = this.#projection.listPending(projectId, threadId);
+    if (pending.length === 0 || !this.#projects.isActiveWorkProject(projectId)) return [];
+    return pending.filter((request) => !this.#providerAuthorityDenied(request));
   }
 
   /** All requests (pending or settled) for one Project-scoped Work thread. */

@@ -67,6 +67,7 @@ export function NextMessageSuggestionsSettings(props: NextMessageSuggestionsSett
       </SettingRow>
       {MODE_ROWS.map((row) => (
         <SettingRow
+          description={setting.enabled ? undefined : "Turn on suggestions first."}
           focused={props.focusedSetting === row.settingId}
           key={row.mode}
           label={row.label}
@@ -76,7 +77,7 @@ export function NextMessageSuggestionsSettings(props: NextMessageSuggestionsSett
           <OctantSwitch
             checked={setting.modes.includes(row.mode)}
             disabled={!setting.enabled}
-            disabledReason="Turn on suggestions first."
+            {...(setting.enabled ? {} : { describedBy: `${row.settingId}-description` })}
             label={`Suggest my next message ${row.label.toLowerCase()}`}
             onCheckedChange={(on) => setMode(row.mode, on)}
           />

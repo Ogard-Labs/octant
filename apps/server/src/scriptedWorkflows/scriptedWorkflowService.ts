@@ -1,6 +1,10 @@
 import type { PlatformToolConfirmOutcome } from "@octant/plugin-api/platform-tools";
 import type { UtcTimestamp, WorkflowQuestionPendingRequest } from "@octant/contracts";
-import type { ScriptedWorkflowRouteWait } from "@octant/contracts/scripted-workflow-routes";
+import type {
+  ScriptedWorkflowRouteQuestion,
+  ScriptedWorkflowRouteTurnOwnerQuery,
+  ScriptedWorkflowRouteWait,
+} from "@octant/contracts/scripted-workflow-routes";
 import {
   MAX_SCRIPTED_WORKFLOW_KEY_BYTES,
   type ScriptedWorkflowApprovalSnapshot,
@@ -11,7 +15,10 @@ import {
 import { canonicalizeScriptedWorkflowJson } from "@octant/domain/scripted-workflow-canonical-json";
 import {
   compareScriptedWorkflowLevels,
+  openScriptedWorkflowStep,
+  scriptedWorkflowLimitOfPause,
   scriptedWorkflowRunStatus,
+  type ScriptedWorkflowButton,
   type ScriptedWorkflowFoldedRun,
   type ScriptedWorkflowFoldedStep,
   type ScriptedWorkflowRunStatus,
@@ -40,9 +47,11 @@ import {
 } from "./scriptedWorkflowDefinitions";
 import type { ScriptedWorkflowChildApprovalAnswer } from "./scriptedWorkflowChildRun";
 import {
+  scriptedWorkflowAttemptThreadId,
   scriptedWorkflowReceiptId,
   type ScriptedWorkflowEventStore,
 } from "./scriptedWorkflowEventStore";
+import { scriptedWorkflowTurnOwner } from "./scriptedWorkflowOwnership";
 import { scriptedWorkflowTextHoldsSecret } from "./scriptedWorkflowRedaction";
 import {
   openScriptedWorkflowQuestion,
@@ -279,7 +288,7 @@ export interface ScriptedWorkflowServiceOptions {
   readonly store: Pick<ScriptedWorkflowEventStore, "projection" | "readRun" | "now">;
   readonly driver: Pick<
     ScriptedWorkflowRunDriver,
-    "startRun" | "command" | "agentCancel" | "overlay" | "signal"
+    "startRun" | "command" | "agentCancel" | "overlay" | "signal" | "admits"
   >;
   readonly definitions: Pick<
     ScriptedWorkflowDefinitions,
@@ -294,6 +303,8 @@ export interface ScriptedWorkflowServiceOptions {
   readonly logLines?: (runId: string) => ReadonlyArray<string>;
   /** Defaults to 2 MiB; a test sets a smaller bound to reach a page's end. */
   readonly answerBytes?: number;
+  /** The provider instances whose sign-in refuses unattended turns, named in a definition's review. */
+  readonly refusesUnattended?: () => ReadonlyArray<string>;
 }
 
 // ---------------------------------------------------------------------------
@@ -470,10 +481,32 @@ export interface ScriptedWorkflowRunSummary {
   readonly level: ScriptedWorkflowLevel;
   readonly origin: string;
   readonly by?: { readonly kind: "agent" };
+  readonly projectId: string;
   readonly startedAt: string;
   readonly steps: number;
-  readonly pause?: { readonly reason: string; readonly version: number };
+  readonly agentTurns: number;
+  readonly pause?: {
+    readonly reason: string;
+    readonly version: number;
+    readonly seq?: number;
+    readonly message: string;
+    readonly occurredAt: string;
+    readonly resetAt?: string;
+    readonly scheduledAt?: string;
+    readonly limit?: "steps" | "agent-turns";
+  };
   readonly outcome?: string;
+  /** What a running run waits on; absent when it waits on nothing outside itself. */
+  readonly waiting?: {
+    readonly on: "time" | "signal" | "thread" | "child" | "question" | "turn" | "evidence";
+    readonly since?: string;
+    readonly until?: string;
+    readonly threadId?: string;
+    /** The mode of `threadId`: the run's Project type. Absent for a wait that names no thread. */
+    readonly mode?: "work" | "code";
+  };
+  /** The buttons the command rule admits now, computed by the driver. */
+  readonly admits: ReadonlyArray<ScriptedWorkflowButton>;
   readonly label: ScriptedWorkflowFoldedRun["label"];
 }
 
@@ -489,6 +522,13 @@ export interface ScriptedWorkflowStepSummary {
   readonly name: string;
   readonly attempts: number;
   readonly outcome?: string;
+  readonly requestedAt?: string;
+  readonly settledAt?: string;
+  readonly agent?: {
+    readonly position: "created" | "sent" | "running" | "ended";
+    readonly since?: string;
+    readonly thread?: { readonly mode: "work" | "code"; readonly threadId: string };
+  };
 }
 
 export type ScriptedWorkflowRunRead =
@@ -496,6 +536,8 @@ export type ScriptedWorkflowRunRead =
       readonly status: "found";
       readonly run: ScriptedWorkflowRunSummary;
       readonly steps: ScriptedWorkflowPage<ScriptedWorkflowStepSummary>;
+      /** The open question, for a person reader only: an agent is never handed one here. */
+      readonly question?: ScriptedWorkflowRouteQuestion;
       /** The run's open signal and thread waits, with the `waitId` a signal names. */
       readonly waits: ReadonlyArray<ScriptedWorkflowRouteWait>;
       readonly log: ReadonlyArray<string>;
@@ -530,6 +572,8 @@ export type ScriptedWorkflowDefinitionRead =
   | {
       readonly status: "found";
       readonly review: Extract<ScriptedWorkflowReview, { status: "reviewed" }>;
+      /** The provider instances whose sign-in refuses unattended turns. */
+      readonly refusesUnattended: ReadonlyArray<string>;
       /** The enabled revision as journaled, so the sheet can diff it against the file. */
       readonly enabledRevision?: {
         readonly source: string;
@@ -1161,6 +1205,7 @@ export class ScriptedWorkflowService {
     return {
       status: "found",
       review,
+      refusesUnattended: this.#options.refusesUnattended?.() ?? [],
       ...(revision === undefined
         ? {}
         : {
@@ -1299,10 +1344,15 @@ export class ScriptedWorkflowService {
     const refusal = this.#readGate(reader, String(run.started.projectId));
     if (refusal !== undefined) return refusal;
     const bounds = this.#bounds(reader, SCRIPTED_WORKFLOW_STEPS_PAGE);
-    const summary = this.#summaryOf(run);
+    const times = this.#versionTimes(runId);
+    const summary = this.#summaryOf(run, times);
     const log = this.#logWithin(runId, bounds.logBytes);
     const steps = run.steps.map((step): ScriptedWorkflowStepSummary => {
-      const outcome = step.attempts.at(-1)?.settled?.payload.outcome;
+      const attempt = step.attempts.at(-1);
+      const outcome = attempt?.settled?.payload.outcome;
+      const requestedAt = times().get(step.requestedVersion);
+      const settledAt = attempt?.settled?.occurredAt;
+      const agent = step.kind === "agent" ? this.#agentOf(run, step, times()) : undefined;
       return {
         seq: step.seq,
         kind: step.kind,
@@ -1310,22 +1360,40 @@ export class ScriptedWorkflowService {
         name: step.name,
         attempts: step.attempts.length,
         ...(outcome === undefined ? {} : { outcome }),
+        ...(requestedAt === undefined ? {} : { requestedAt }),
+        ...(settledAt === undefined ? {} : { settledAt }),
+        ...(agent === undefined ? {} : { agent }),
       };
     });
     const start = this.#startAfter(steps, (item) => String(item.seq), cursor);
     if (start === "bad-cursor") return { status: "refused", reason: "bad-cursor" };
-    const budget = Math.max(
-      0,
-      bounds.answerBytes -
-        Math.min(RUN_HEADER_BYTES, Math.floor(bounds.answerBytes / 4)) -
-        scriptedWorkflowJsonBytes(summary) -
-        scriptedWorkflowJsonBytes(log),
-    );
+    const question = reader.kind === "person" ? this.#questionOf(run) : undefined;
+    const stepsBudget =
+      bounds.answerBytes - Math.min(RUN_HEADER_BYTES, Math.floor(bounds.answerBytes / 4));
+    const recordBytes =
+      scriptedWorkflowJsonBytes(summary) +
+      scriptedWorkflowJsonBytes(log) +
+      (question === undefined ? 0 : scriptedWorkflowJsonBytes(question));
+    const budget = Math.max(0, stepsBudget - recordBytes);
     const page = this.#fit(steps, start, bounds.pageItems, budget, (item) => String(item.seq));
-    if (page.status === "item-too-large") return page;
+    if (page.status === "item-too-large") {
+      // A step that would fit an answer by itself is refused only because the
+      // run's own record left no room. Naming the step, with a skip, sent the
+      // client one request per step before it learned the run cannot be shown;
+      // naming the run says so in one answer.
+      const fitsAlone = 2 + page.bytes <= stepsBudget;
+      return fitsAlone ? { status: "item-too-large", item: runId, bytes: recordBytes } : page;
+    }
     const open = openScriptedWorkflowWait(run);
     const waits = open === undefined ? [] : [scriptedWorkflowRouteWait(open)];
-    return { status: "found", run: summary, steps: page.page, waits, log };
+    return {
+      status: "found",
+      run: summary,
+      steps: page.page,
+      ...(question === undefined ? {} : { question }),
+      waits,
+      log,
+    };
   }
 
   /** One step's request, values and outcome, whole or named as too large. */
@@ -1469,6 +1537,44 @@ export class ScriptedWorkflowService {
     };
   }
 
+  /**
+   * The run that owns a turn, for the thread that shows Open run in place of
+   * its own continue buttons. The reader must hold the owning run's Project,
+   * and a released turn reads as not owned.
+   */
+  turnOwner(
+    reader: ScriptedWorkflowReader,
+    query: ScriptedWorkflowRouteTurnOwnerQuery,
+  ):
+    | {
+        readonly status: "owned";
+        readonly runId: string;
+        readonly workflow: string;
+        readonly projectId: string;
+      }
+    | { readonly status: "not-owned" }
+    | ScriptedWorkflowReadRefusal {
+    const { projection } = this.#options.store;
+    const owner = scriptedWorkflowTurnOwner(
+      projection,
+      query.mode === "work"
+        ? { mode: "work", turnId: query.turnId }
+        : { mode: "code", operationId: query.operationId },
+      query.threadId,
+    );
+    if (owner.status !== "owned") return { status: "not-owned" };
+    const projectId = projection.run(owner.runId)?.started.projectId;
+    if (projectId === undefined) return { status: "not-owned" };
+    const refusal = this.#readGate(reader, String(projectId));
+    if (refusal !== undefined) return refusal;
+    return {
+      status: "owned",
+      runId: owner.runId,
+      workflow: owner.workflow,
+      projectId: String(projectId),
+    };
+  }
+
   // -------------------------------------------------------------------------
   // Helpers
 
@@ -1478,24 +1584,190 @@ export class ScriptedWorkflowService {
       : { kind: "remote-device", deviceId: String(principal.deviceId) };
   }
 
-  #summaryOf(run: ScriptedWorkflowFoldedRun): ScriptedWorkflowRunSummary {
+  /**
+   * The run's event times by version, built once on first use: a read that
+   * needs a few of them does not scan the journal for each.
+   */
+  #versionTimes(runId: string): () => ReadonlyMap<number, string> {
+    let times: Map<number, string> | undefined;
+    return () => {
+      if (times === undefined) {
+        times = new Map();
+        for (const event of this.#options.store.projection.runEvents(runId)) {
+          times.set(event.version, event.occurredAt);
+        }
+      }
+      return times;
+    };
+  }
+
+  #summaryOf(
+    run: ScriptedWorkflowFoldedRun,
+    times: () => ReadonlyMap<number, string> = this.#versionTimes(run.runId),
+  ): ScriptedWorkflowRunSummary {
+    const overlay = this.#options.driver.overlay(run);
+    const status = scriptedWorkflowRunStatus(run);
+    const pause = run.pause;
+    const waiting =
+      status === "running" && pause === undefined && overlay === "none"
+        ? this.#waitingOf(run, times)
+        : undefined;
     return {
       runId: run.runId,
       workflow: run.started.workflow,
       definitionId: String(run.started.definitionId),
       revisionId: String(run.started.revisionId),
-      status: scriptedWorkflowRunStatus(run),
-      overlay: this.#options.driver.overlay(run),
+      status,
+      overlay,
       level: run.started.runLevel,
       origin: run.started.origin,
       ...(run.started.by === undefined ? {} : { by: run.started.by }),
+      projectId: String(run.started.projectId),
       startedAt: run.startedAt,
       steps: run.steps.length,
-      ...(run.pause === undefined
+      agentTurns: run.agentTurnsReserved,
+      ...(pause === undefined
         ? {}
-        : { pause: { reason: run.pause.payload.reason, version: run.pause.version } }),
+        : {
+            pause: {
+              reason: pause.payload.reason,
+              version: pause.version,
+              ...(pause.payload.seq === undefined ? {} : { seq: pause.payload.seq }),
+              message: pause.payload.message,
+              occurredAt: pause.occurredAt,
+              ...(pause.payload.resetAt === undefined ? {} : { resetAt: pause.payload.resetAt }),
+              ...(pause.scheduled === undefined ? {} : { scheduledAt: pause.scheduled.at }),
+              ...(pause.payload.reason === "limit"
+                ? { limit: scriptedWorkflowLimitOfPause(pause.payload) }
+                : {}),
+            },
+          }),
       ...(run.ended === undefined ? {} : { outcome: run.ended.payload.outcome }),
+      ...(waiting === undefined ? {} : { waiting }),
+      admits: this.#options.driver.admits(run),
       label: run.label,
+    };
+  }
+
+  /** What a running run with no pause waits on, from its open step. */
+  #waitingOf(
+    run: ScriptedWorkflowFoldedRun,
+    times: () => ReadonlyMap<number, string>,
+  ): ScriptedWorkflowRunSummary["waiting"] {
+    const open = openScriptedWorkflowStep(run);
+    if (open === undefined) return undefined;
+    const until = open.attempt.deadline === undefined ? {} : { until: open.attempt.deadline };
+    switch (open.step.kind) {
+      case "sleep":
+        return { on: "time", ...until };
+      case "wait": {
+        const wait = openScriptedWorkflowWait(run);
+        return wait === undefined
+          ? undefined
+          : { on: scriptedWorkflowRouteWait(wait).kind, ...until };
+      }
+      case "start":
+        return { on: "child", ...until };
+      case "ask":
+        return { on: "question", ...until };
+      case "agent": {
+        const claim = open.attempt.claims.at(-1);
+        if (claim === undefined) return undefined;
+        if (claim.accepted !== undefined) {
+          if (claim.ended !== undefined) return undefined;
+          const threadId = scriptedWorkflowAttemptThreadId(
+            this.#options.store.projection,
+            run.runId,
+            open.step.seq,
+            open.attempt.attempt,
+          );
+          if (threadId === undefined) return { on: "turn", since: claim.accepted.acceptedAt };
+          const projectType = this.#options.facts.readProject(String(run.started.projectId))?.type;
+          return {
+            on: "turn",
+            since: claim.accepted.acceptedAt,
+            threadId,
+            // The page keys its pending requests by mode, so a Code wait must say it is one.
+            ...(projectType === "work" || projectType === "code" ? { mode: projectType } : {}),
+          };
+        }
+        if (
+          claim.unsent !== undefined ||
+          claim.uncertain !== undefined ||
+          claim.refused !== undefined
+        ) {
+          return undefined;
+        }
+        const since = times().get(claim.claimedVersion);
+        return { on: "evidence", ...(since === undefined ? {} : { since }) };
+      }
+      default:
+        return undefined;
+    }
+  }
+
+  /** Where an agent step's latest turn stands, and its thread once that exists. */
+  #agentOf(
+    run: ScriptedWorkflowFoldedRun,
+    step: ScriptedWorkflowFoldedStep,
+    times: ReadonlyMap<number, string>,
+  ): ScriptedWorkflowStepSummary["agent"] {
+    const attempt = step.attempts.at(-1);
+    const claim = attempt?.claims.at(-1);
+    if (attempt === undefined || claim === undefined) return undefined;
+    const { facts, store } = this.#options;
+    // The derived id exists before the thread does, so the thread is named only once it is there.
+    const threadId = scriptedWorkflowAttemptThreadId(
+      store.projection,
+      run.runId,
+      step.seq,
+      attempt.attempt,
+    );
+    const projectType = facts.readProject(String(run.started.projectId))?.type;
+    const thread =
+      threadId === undefined
+        ? undefined
+        : projectType === "work" && facts.readThread(threadId) !== undefined
+          ? { mode: "work" as const, threadId }
+          : projectType === "code" && facts.readCodeThread?.(threadId) !== undefined
+            ? { mode: "code" as const, threadId }
+            : undefined;
+    let position: "created" | "sent" | "running" | "ended";
+    let since: string | undefined;
+    if (claim.ended !== undefined) {
+      position = "ended";
+      since = times.get(claim.ended.version);
+    } else if (claim.accepted !== undefined) {
+      position = "running";
+      since = claim.accepted.acceptedAt;
+    } else if (claim.uncertain !== undefined) {
+      position = "sent";
+    } else if (claim.unsent !== undefined || claim.refused !== undefined) {
+      if (thread === undefined) return undefined;
+      position = "created";
+    } else {
+      position = "sent";
+    }
+    return {
+      position,
+      ...(since === undefined ? {} : { since }),
+      ...(thread === undefined ? {} : { thread }),
+    };
+  }
+
+  /** The question the run holds open, in the form the page answers it. */
+  #questionOf(run: ScriptedWorkflowFoldedRun): ScriptedWorkflowRouteQuestion | undefined {
+    const open = openScriptedWorkflowQuestion(run, this.#options.store.now());
+    if (open === undefined) return undefined;
+    return {
+      requestId: open.requestId,
+      attempt: open.attempt.attempt,
+      step: open.step.name,
+      title: open.request.title,
+      ...(open.request.detail === undefined ? {} : { detail: open.request.detail }),
+      choices: open.request.choices,
+      ...(open.request.links === undefined ? {} : { links: open.request.links }),
+      ...(open.attempt.deadline === undefined ? {} : { deadline: open.attempt.deadline }),
     };
   }
 

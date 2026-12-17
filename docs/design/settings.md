@@ -39,14 +39,19 @@ beside the pair.
 
 ## Groups and pages
 
-Settings is a full-canvas two-column studio: a 232px left navigation rail parted
-by one vertical hairline from a centered 760px reading column without an inset
-outer workspace box (maintainer redesign, 2026-12-11). Appearance opens with
-a live workspace preview at the current interface and reading sizes. It shows
+Settings fills the window. A vertical hairline separates the navigation rail
+from a centered reading column up to 760px wide. The rail starts at 232px
+and expands to at least 11em at larger text sizes. The loading outline uses
+the same width. Long section names wrap. Appearance opens with
+a live workspace preview at the current interface and reading sizes. New
+interfaces start at 14px. Keep saved sizes, weights, density and font choices,
+including a saved 13px size. Editor, terminal and transcript sizes stay independent. The preview shows
 project rows, conversation text, a request, the composer and an inspector with
 a selected tool. Light, Dark, Opaque, Glass and the preview opacity slider
-affect only the sample. Reduced transparency and increased contrast keep it
-opaque. In a narrow preview the selected row sits above the conversation.
+sit under **Preview only**. Reduced transparency and increased contrast keep
+the sample opaque. At preview widths up to 680px or 48em, whichever is wider, start with
+the conversation so the saved controls are in reach. **Full preview** expands
+the sample without saving a preference. **Compact preview** folds it back.
 **Theme** offers System, Light and Dark in one segmented control.
 **Accent** shows six swatches and keeps any other selected swatch visible.
 **Theme accent** shows and restores the preset's own colour. **More** reveals
@@ -56,6 +61,10 @@ and macOS **Smooth text** controls under **Fonts** stay in sync with Settings �
 Text. The Start-screen backdrop still takes one click to toggle. Sidebar's
 Thread rows editor surfaces Compact/Default/Detailed presets beside the live
 preview and keeps custom field zones behind a Customize fields disclosure.
+The preview shares the sidebar row, typography and density. Its rows keep their
+natural height and scroll when they need more room. The height choices use
+plain labels with this preview. A disabled suggestion switch names the setting
+that enables it in the same row, including for keyboard and touch users.
 The rail names each group of pages with a quiet label and
 draws no hairline between groups. When the page list is taller than the rail, it
 fades over 24px at the bottom edge while more lies below, and at the top edge
@@ -134,7 +143,10 @@ that computer's own windows only. It has no sign-in or log-out button and never 
 login`: the login belongs to `glab`, whose flows prompt in a terminal. The
 states and their rules are in
 [Pull requests](pull-requests.md#local-actions). **Limits** holds Tool
-steps and Octant's own limits (see below). **Data & storage** opens on
+steps and Octant's own limits (see below), among them a **Workflows** section
+with the four workflow limits (see [Workflows](workflows.md#settings)). Four
+search entries would have put the page past thirty settings, so the runs-at-once
+row is found through the steps row's search words. **Data & storage** opens on
 **Data folder** in Octant's desktop app on macOS and Linux: where this
 computer's Octant keeps its data, with **Move…**, a line while a move waits
 for the next launch (**Don't move**, **Relaunch now**), and after a move
@@ -146,7 +158,7 @@ the command of a page it took in, typed whole ("Settings: GitHub") or by name;
 it does not offer the name of a switched-off plugin's page. Web search's rules are in
 [Web search backends](web-search-backends.md#settings). An earlier Privacy & data
 group had grown to seven pages answering three different questions, Modes stood
-apart from the models its pages choose, and Advanced held two pages. This computer opens on Computer resources (automatic or manual local-work limits,
+apart from the models its pages choose, and Advanced held two pages. This computer opens on its own **Workflows** section, marked Experimental, with one card holding the **Workflows** switch (off by default, and not supported on Windows yet; the rules are in [Workflows](workflows.md#settings)), then Computer resources (automatic or manual local-work limits,
 Pause new work, and **Keep the computer awake while agents work** — `Always`
 by default, `While on power`, or `Never`, with a quiet counts-only status line
 that reports held, idle, or unavailable and never shows thread titles: live on
@@ -404,17 +416,21 @@ devices. **Serve the public entrance** applies to previous standby setups.
 A paired browser keeps the rows with the reason they are unavailable. Links to the entrance or Funnel on Remote access open this
 page. The page loads as its own chunk.
 
-**Paired devices** on Settings › Remote access is Settings rows, not a form
-(maintainer request, 2026-11-29): Pause remote access is a row in a card of
-its own, then one card with a row per device (its name, then where it connects
-from and "Last seen 2h ago" in the meta ink, with its access select at the
-width of its longest level, Rename and Revoke trailing), and Revoke all in a
-last card of its own. A pairing request above is a row with its comparison
-code and key fingerprint in the code face and Access, Approve and Deny
-trailing. A device's name is said once; the controls repeat it only in their
-accessible names ("Revoke Living room laptop"). A paired browser's Computer
-settings draws the same rows, with a New device row (network and Pair another
-device) and an Every device row (revoke all, sign out the others, pause) last.
+**Paired devices** on Settings › Remote access uses Settings rows. Pause remote
+access has its own card. While paused, the host leads with **Remote access is
+paused** and **Resume** above the pairing instructions. Each device leads with
+its name, then its host address and last seen time. The full access level stays
+visible, taking a row above the actions when space is short. Rename and the
+destructive Revoke are separate from the level. Revoke all has its own last card.
+Each pairing request groups the device and host with the comparison code in
+two groups of three digits. **Device key fingerprint** reveals the full
+fingerprint. The device name repeats only in controls' accessible names.
+
+A paired browser's Computer settings uses the same rows, followed by New
+device and Every device. **Sign out all other devices** and its confirmation
+say which browser stays paired. When the current session matches an active
+device in the inventory, mark it and count the other active devices. The
+host decides [which devices to revoke](remote-client-authority.md).
 
 **Agent access** on Settings › Remote access has, on each grant, **Sign in an
 app** (also offered as the last step after making a grant) for a window or a
@@ -699,8 +715,10 @@ filesystem paths, qualified identifiers, hashes, requested/effective
 breakdowns, and content size live behind Details. Usage opens on requests,
 input, output, and measurement quality. When activity rows exist, the Activity
 section draws a compact accent SVG bar chart directly above the daily, weekly,
-or cumulative breakdown table (matching Home › Today's visual language without
-a card frame). Its thread table shares readings with Thread info. Input cache
+or cumulative breakdown table. Centre dates beneath their calendar slots.
+A missing report leaves a gap marked **No report**. A reported zero keeps
+its baseline mark. Comparable figures use tabular digits and align to the
+end of their columns. Its thread table shares readings with Thread info. Input cache
 hit, speed, and first token are columns when measured. On narrow screens the
 readings follow the thread name in two columns, with **Show turns** beside the
 name. Opening a row lists that thread's turns. Hairlines separate the rows.
@@ -1141,7 +1159,23 @@ Turn costs distinguish estimates from provider reports.
 
 **Provider limits** lives as the third view (`Limits`) beside `Cost` and `Tokens` in the Spending toolbar (hiding the history period picker while active) and pools a provider's accounts across this computer and directly paired computers that share their readings with this window. The **Environments** menu chooses which computers to show. Each provider section groups its quota windows into full-width horizontal capacity bar cards: the left column states the window name, remaining share, pace trend, and forecast, while the right column renders a tall rounded bar track with a diagonal-hatched empty track, provider- or account-tinted filled segments, a vertical even-pace marker, and inline account/countdown chips. Each account's full reading remains one disclosure (`Each account`) away. The same sign-in on two computers counts twice because Octant does not match account identities across computers. A disconnected computer keeps its last reading marked **Stale** while the view is open. A missing reading is **Unavailable**. Refused access clears the computer's reading.
 
-The page reads like a calm dashboard (maintainer decisions, 2026-11-26 and 2026-12-07). Settings › Usage leads directly with the Spending dashboard and places Usage preferences in a **Preferences** section below it. History leads with the total and provider list (each row showing its colour swatch, provider glyph, sessions count, primary reading, and a second line with its share and the other measure, e.g. `"63% of cost · 5.17B tokens"`, or `Share unavailable`) beside a daily chart. The chart draws one smooth filled area per provider in that provider's colour (ink under Mono, where each line and its legend swatch carry their own pattern), over round tick values from zero, with start, midpoint, and end date ticks. A tick or cost under a cent keeps enough digits not to read as zero. The curve never leaves the range between two neighbouring days. A day with no record is zero; a record with no price is unknown and leaves a gap, and a provider with no priced record is not drawn under Cost. Pointing at a day shows its readings in a line above the plot; the plot is one tab stop, the arrow keys, Home and End move between days, Escape closes the readout, and each day's mark is named with its readings.
+Settings › Usage leads with Spending and places Usage preferences in a
+**Preferences** section below it. History leads with the total and provider
+list beside a daily chart. Keep the estimate label and info mark together.
+Each row shows the swatch, provider glyph and full name, with the primary
+reading aligned at the end. The session count, share and other measure sit
+below the name.
+
+Show how many distinct days have reports and the first and last such dates.
+The plot reserves each calendar day of the returned range in its viewing
+time zone. Mark gaps with **No report**. A reported zero is a reading, and
+an unpriced record reads **Unavailable** under Cost. Sparse series show the
+measured points in the provider's colour, with distinct marks under Mono.
+Round ticks start at zero. A tick or cost under a cent keeps enough digits
+to distinguish it from zero. Pointing at a day or focusing it shows its
+readings above the plot. The plot is one tab stop. The arrow keys, Home and
+End move between days, Escape closes the readout, and each day's mark is
+named with its readings.
 
 Totals follow in one horizontal stat strip: processed tokens, cached input, uncached input, output, input cache hit rate, and estimated cache savings above **Tokens by type**, one stacked bar of input, cache read, cache write and output, with a legend of each. Input already includes cache reads and writes, so input no request measured by type is its own part (Input not broken down); a type nobody measured reads Unavailable, and a partly measured one says how many requests measured it. The bar carries no cost split: the history has one cost per request, not one per token type.
 

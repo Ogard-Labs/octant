@@ -4,6 +4,7 @@ import type {
   ThreadPendingRequest,
   PendingRequestList,
   WaitingAsk,
+  WorkflowQuestionPendingRequest,
 } from "@octant/contracts/pending-requests";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { samePollingData } from "../polling/samePollingData";
@@ -44,6 +45,8 @@ export type PendingRequestRead =
   | {
       readonly status: "ready";
       readonly requests: ReadonlyArray<ThreadPendingRequest>;
+      /** The scripted workflow questions waiting on the person; empty from a host that lists none. */
+      readonly workflowQuestions: ReadonlyArray<WorkflowQuestionPendingRequest>;
       /** Every other waiting ask; empty from a host that lists none. */
       readonly asks: ReadonlyArray<WaitingAsk>;
       readonly lostOfferModes: ReadonlySet<WaitingAsk["mode"]>;
@@ -110,8 +113,11 @@ export function usePendingRequests(
               ),
             };
       const nextAsks = list.asks ?? EMPTY_WAITING_ASKS;
-      // A workflow question has no row here until a later release renders it.
       const requests = list.requests.filter(isThreadPendingRequest);
+      const workflowQuestions = list.requests.filter(
+        (request): request is WorkflowQuestionPendingRequest =>
+          request.kind === "workflow-question",
+      );
       setRead((current) => {
         const nextLost =
           lost ?? (current.status === "ready" ? current.lostOfferModes : EMPTY_LOST_OFFER_MODES);
@@ -122,6 +128,7 @@ export function usePendingRequests(
           !explicitRefresh &&
           current.status === "ready" &&
           samePollingData(current.requests, requests) &&
+          samePollingData(current.workflowQuestions, workflowQuestions) &&
           samePollingData(current.asks, nextAsks) &&
           sameModeSet(current.lostOfferModes, nextLost)
         ) {
@@ -130,6 +137,7 @@ export function usePendingRequests(
         return {
           status: "ready",
           requests,
+          workflowQuestions,
           asks: nextAsks,
           lostOfferModes: nextLost,
           read: current.status === "ready" ? current.read + 1 : 1,

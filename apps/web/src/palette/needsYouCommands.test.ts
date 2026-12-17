@@ -1,7 +1,9 @@
 import { decodeThreadPendingRequest } from "@octant/contracts";
+import { workflowQuestionFixture } from "../automation/workflows/workflowTestFixtures";
 import { describe, expect, it, vi } from "vitest";
 import { filterOctantCommands, groupOctantCommands, type OctantCommand } from "./commandModel";
 import { buildNeedsYouCommands, type NeedsYouSources } from "./needsYouCommands";
+import { workflowQuestionCommands } from "./workflowQuestionCommands";
 import {
   chatQuestion,
   codeApproval,
@@ -50,6 +52,39 @@ describe("the Needs you commands", () => {
       ["Trip plan", "Chat · waiting on your answer · 1m"],
     ]);
     expect(commands.every((command) => command.group === "Needs you")).toBe(true);
+  });
+
+  it("lists a workflow question as '<workflow> asks: <title>' with its choices and Open run", async () => {
+    const openRun = vi.fn();
+    const answerQuestion = vi.fn(async () => ({ status: "answered" as const }));
+    const refresh = vi.fn();
+    const question = workflowQuestionFixture();
+    const commands = buildNeedsYouCommands(
+      sources({
+        workflowQuestions: { questions: [question], commands: workflowQuestionCommands },
+        nowMs: Date.parse("2026-12-14T12:00:00.000Z"),
+        workflowRuns: { openRun, answerQuestion },
+        refresh,
+      }),
+    );
+
+    // "Hold" asks why, so only the run answers it.
+    expect(commands.map((command) => command.title)).toEqual([
+      "triage asks: Send the reply?",
+      "Send: triage asks: Send the reply?",
+    ]);
+    expect(commands[0]?.detail).toBe("Work · 30m");
+    run(commands[0]);
+    expect(openRun).toHaveBeenCalledExactlyOnceWith({
+      runId: String(question.runId),
+      projectId: String(question.projectId),
+    });
+    run(commands[1]);
+    expect(answerQuestion).toHaveBeenCalledExactlyOnceWith(
+      question,
+      expect.objectContaining({ choice: "send" }),
+    );
+    await vi.waitFor(() => expect(refresh).toHaveBeenCalledOnce());
   });
 
   it("opens the waiting thread with its own Project", () => {

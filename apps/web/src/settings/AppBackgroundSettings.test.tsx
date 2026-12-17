@@ -757,6 +757,7 @@ describe("AppBackgroundSettings", () => {
       const field = screen.getByRole("textbox", { name: "Characters" });
       await user.clear(field);
       await user.type(field, "01");
+      expect(screen.getByRole("img", { name: "Character preview" })).toHaveTextContent("01");
       expect(onChange).toHaveBeenLastCalledWith(
         expect.objectContaining({ kind: "characters", characterSet: "01" }),
       );

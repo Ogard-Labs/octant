@@ -138,7 +138,7 @@
      (`--oct-text-title`, 30) in surface.css. Feature CSS reads a token and
      never authors `calc(N * step)`, which would put its size back on a
      fraction and give the scale a second edit point. */
-  --oct-text-step: calc(var(--octant-ui-font-size, 13px) / 13);
+  --oct-text-step: calc(var(--octant-ui-font-size, 14px) / 13);
   --oct-text-2xs: round(calc(11 * var(--oct-text-step)), 1px);
   --oct-text-xs: round(calc(12 * var(--oct-text-step)), 1px);
   --oct-text-sm: round(calc(14 * var(--oct-text-step)), 1px);

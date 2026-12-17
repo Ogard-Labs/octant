@@ -121,7 +121,7 @@ one decorative thing is the [application ground](docs/design/application-ground.
 
 ## Foundations
 
-Sizes are written at the 13px default interface size (maintainer request 2026-12-11: tighten default UI density and restore crisp contrast), so `--oct-text-step` is `1` at the default and every type token scales smoothly and rounds to a whole pixel ([Type](#type)). Type and control heights scale
+The default interface size is 14px. The ladder uses a 13px reference, so `--oct-text-step` is `14/13` at the default. Each type token scales smoothly and rounds to a whole pixel ([Type](#type)). Type and control heights scale
 with the Appearance interface size; spacing, icons and radii do not.
 
 ### Colour roles and surfaces
@@ -778,7 +778,7 @@ interface size.
 - **Chrome roles** (`octant.css`, beside the scale): three names for the text
   that repeats through chrome, so one surface cannot drift a pixel from the
   next. `--oct-type-section-head` (12px, 500, the meta ink) heads a group of
-  rows; `--oct-type-row-label` (14px, 400, the primary ink) names a row;
+  rows; `--oct-type-row-label` (14px, 400, the primary ink) names a row. Settings labels use medium weight with secondary ink for explanations.
   `--oct-type-meta` (13px, 400, the meta ink) is the line under or beside it.
   Environment pairs each group caption with its reading at the meta size,
   distinguishing the caption by weight (500). Nested headings use the section
@@ -1193,7 +1193,7 @@ keeps the last valid palette and shows the failing pair in Settings.
 | Accent                | Theme accent, colour swatches and Mono                                       | `--octant-accent`, `-foreground`, `--octant-primary-foreground` |
 | Glass                 | Off, Subtle, Strong; Tint                                                    | [Translucency](#translucency)                                   |
 | Density               | Comfortable (default), Compact, Spacious                                     | Below                                                           |
-| Interface font        | System (default), Geist, a custom stack; size 8 to 32 px, 13 by default      | `--octant-ui-font-*`, `--oct-text-step`                         |
+| Interface font        | System (default), Geist, a custom stack; size 8 to 32 px, 14 by default      | `--octant-ui-font-*`, `--oct-text-step`                         |
 | Smooth text           | On (default), off; hidden off a Mac                                          | `data-octant-font-smoothing`; grayscale smoothing only when on  |
 | Timestamp format      | Optional `12h` or `24h` in saved/imported themes (unset uses locale default) | `data-octant-timestamp-format`; shared clock/date-time format   |
 | Transcript            | Small, Medium, Large; Narrow, Medium, Wide                                   | `--oct-transcript-font-size`; the column measure                |
@@ -2077,9 +2077,10 @@ is costly to render mounts only while open.
   windows step `--oct-accent` and `--oct-accent-on` back to neutral automatically.
   Disabled switches dim once and keep their saved position. When checked,
   they use the theme's secondary text colour for the track and edge and
-  the workspace colour for the thumb. The reason stays in the accessible
-  description and opens beside the switch on hover. It prefers the left
-  and wraps in narrow windows to keep the next control visible.
+  the workspace colour for the thumb. Keep the reason in the accessible
+  description. Show the prerequisite in the row for settings that depend
+  on another selection. Where a switch has no room for a hint, its tooltip
+  prefers the left and wraps to keep the next control visible.
   On glass, the off track uses 15%
   strong ink and the thumb stays solid.
   Forced colours draw the thumb in `CanvasText`, and on, the track in

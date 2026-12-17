@@ -478,12 +478,14 @@ function SectionList(props: {
           )}
         </SettingsState>
       ) : section.status === "unreadable" ? (
-        <SettingsState kind="empty">
-          Octant could not read how {props.product} answered, so it shows the answer as it came:
+        <>
+          <SettingsState kind="empty">
+            Octant could not read the response from {props.product}.
+          </SettingsState>
           <SettingsOutputWell summary="Show the answer as it came">
             {section.lines.join("\n")}
           </SettingsOutputWell>
-        </SettingsState>
+        </>
       ) : section.entries.length === 0 ? (
         <SettingsState kind="empty">None added yet.</SettingsState>
       ) : (

@@ -532,26 +532,26 @@ export function AgentAccessSettingsSection(props: {
           <OctantConfirmDialog
             cancelLabel="Keep it"
             confirmLabel="Revoke grant"
+            details={
+              canStopTurns ? (
+                <label className="host-settings__controls">
+                  <OctantCheckbox
+                    checked={stopTurns}
+                    onChange={(event) => setStopTurns(event.currentTarget.checked)}
+                  />
+                  Also stop its running turns
+                </label>
+              ) : undefined
+            }
             destructive
             onCancel={() => setRevoking(undefined)}
             onConfirm={() => void revoke(revoking)}
             restoreFocus={revokeOpener}
             title={`Revoke ${revoking.grant.name}?`}
           >
-            <p>
-              {canStopTurns
-                ? "Its keys stop working at once and its open connections end. The threads it started stay yours, and turns already running keep running unless you stop them."
-                : "Its keys stop working at once and its open connections end. The threads it started stay yours, and turns already running keep running: this device is Read only, so stop them from a device that can."}
-            </p>
-            {canStopTurns ? (
-              <label className="host-settings__controls">
-                <OctantCheckbox
-                  checked={stopTurns}
-                  onChange={(event) => setStopTurns(event.currentTarget.checked)}
-                />
-                Also stop its running turns
-              </label>
-            ) : null}
+            {canStopTurns
+              ? "Its keys stop working at once and its open connections end. The threads it started stay yours, and turns already running keep running unless you stop them."
+              : "Its keys stop working at once and its open connections end. The threads it started stay yours, and turns already running keep running: this device is Read only, so stop them from a device that can."}
           </OctantConfirmDialog>
         )}
       </OctantDialogPresence>

@@ -2847,6 +2847,54 @@ describe("useCodeController", () => {
     unmount();
   });
 
+  it.each([
+    { cause: "restart" as const, named: true },
+    { cause: undefined, named: false },
+  ])(
+    "names the tail turn a host restart cut off when the thread reopens (cause $cause)",
+    async ({ cause, named }) => {
+      const promptId = "60000000-0000-4000-8000-000000000054";
+      const operationId = "70000000-0000-4000-8000-000000000054";
+      const client = fakeClient({
+        conversation: vi.fn(async () => ({
+          version: 3 as const,
+          threadId: ids.thread,
+          turns: [
+            {
+              operationId,
+              providerInstanceId: ids.provider,
+              modelId: "model-a",
+              sessionId: "80000000-0000-4000-8000-000000000054",
+              prompt: { contentId: promptId, digest: "a".repeat(64), byteLength: 13 },
+              assistant: [],
+              status: "interrupted" as const,
+              failure: {
+                category: "failed" as const,
+                message: "Octant restarted while this turn was running, so it did not finish.",
+                ...(cause === undefined ? {} : { cause }),
+              },
+              startedAt: now,
+              updatedAt: now,
+            },
+          ],
+          nextCursor: 1,
+          hasMore: false,
+        })) as never,
+        operationContent: vi.fn(async () => new TextEncoder().encode("Fix the build")),
+      });
+      const { result, unmount } = renderHook(() =>
+        useCodeController({ activeThreadId: ids.thread, client, reconnectDelayMs: 60_000 }),
+      );
+
+      await waitFor(() => expect(result.current.conversation.length).toBeGreaterThan(0));
+      expect(result.current.restartCutOffTurnOperationId).toBe(named ? operationId : undefined);
+      // The resume opt-in stays bound to a usage-limited turn alone.
+      expect(result.current.latestProviderTurnOperationId).toBeUndefined();
+
+      unmount();
+    },
+  );
+
   it("shows source history through the chosen response in a fork", async () => {
     const promptId = "60000000-0000-4000-8000-000000000010";
     const replyId = "60000000-0000-4000-8000-000000000011";

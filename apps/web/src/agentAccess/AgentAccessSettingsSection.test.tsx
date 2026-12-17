@@ -259,6 +259,9 @@ describe("Settings › Agent access", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Revoke Home bot" }));
     expect(screen.queryByRole("button", { name: "New agent grant…" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Confirm key" })).toBeNull();
+    expect(screen.getByRole("dialog", { name: "Revoke Home bot?" })).toHaveAccessibleDescription(
+      /keep running unless you stop them\.$/,
+    );
     await userEvent.click(screen.getByRole("checkbox", { name: "Also stop its running turns" }));
     await userEvent.click(screen.getByRole("button", { name: "Revoke grant" }));
     await waitFor(() => expect(revoke).toHaveBeenCalledWith({ grantId, stopRunningTurns: true }));

@@ -98,6 +98,7 @@ export interface RemoteHostSettingsProps {
   /** Stores, replaces and clears a provider key in the host's credential store. */
   readonly providerKeys: ProviderKeyHost;
   readonly pairedDevices: PairedDeviceAdministrationClient;
+  readonly currentDeviceId?: string | undefined;
   /** Outside agents' grants, made, changed and revoked over the session. */
   readonly agentGrants: AgentGrantClient;
   /** The diagnostics bundle, failure report and journal growth over the session. */
@@ -217,7 +218,11 @@ export function RemoteHostSettings(props: RemoteHostSettingsProps) {
         />
       ) : null}
       {activeOpen === "devices" ? (
-        <RemotePairedDevices client={props.pairedDevices} origin={props.origin} />
+        <RemotePairedDevices
+          client={props.pairedDevices}
+          currentDeviceId={props.currentDeviceId}
+          origin={props.origin}
+        />
       ) : null}
       {activeOpen === "agents" ? (
         props.reachable.has("agent-access") ? (
