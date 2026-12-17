@@ -27,11 +27,10 @@ function Board(props: { readonly cards: ReadonlyArray<Card> }) {
     <div data-board-scroller="" style={{ height: "600px", overflowY: "auto" }}>
       <ThreadBoardBody<Card, Column, ReadonlyArray<Card>>
         activeFilterSummary={undefined}
-        allColumns={false}
+        columnMode="focus"
         board={{ status: "ready", view: props.cards }}
         cardsOf={(view) => view}
         copy={{ eyebrow: "Board", emptyDetail: "", emptyFilteredTitle: "", emptyTitle: "Empty" }}
-        emptyGroupsInNarrowList="hidden"
         groupCards={(all) => [
           { key: "waiting", label: "Waiting", kind: "status", status: "waiting", cards: all },
         ]}

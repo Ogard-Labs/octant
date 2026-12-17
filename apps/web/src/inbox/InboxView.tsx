@@ -45,6 +45,7 @@ import {
   inboxWaitingItems,
   linearIssueSeenKey,
   matchesInboxFilter,
+  unseenAssignedItemCount,
   type InboxAttentionItem,
   type InboxFilter,
   type InboxWaitingItem,
@@ -122,10 +123,9 @@ export function InboxView(props: InboxViewProps) {
     (tab === "GitHub" && loadGithub === undefined) || (tab === "Linear" && loadLinear === undefined)
       ? "Needs you"
       : tab;
-  const githubUnseen =
-    "page" in github && github.page.items.some((item) => !seenKeys.has(assignedWorkSeenKey(item)));
+  const githubUnseen = "page" in github ? unseenGithubSummary(github.page, seenKeys) : undefined;
   const linearUnseen =
-    "page" in linear && linear.page.rows.some((row) => !seenKeys.has(linearIssueSeenKey(row)));
+    "page" in linear ? unseenAssignedItemCount([], linear.page.rows, seenKeys) : 0;
 
   useEffect(() => {
     if (loadGithub === undefined) return;
@@ -341,7 +341,14 @@ export function InboxView(props: InboxViewProps) {
               <InboxSourceTab label="GitHub" unseen={githubUnseen} />
             )}
             {loadLinear === undefined ? null : (
-              <InboxSourceTab label="Linear" unseen={linearUnseen} />
+              <InboxSourceTab
+                label="Linear"
+                unseen={
+                  linearUnseen === 0
+                    ? undefined
+                    : `${linearUnseen} unseen assigned ${linearUnseen === 1 ? "issue" : "issues"}`
+                }
+              />
             )}
           </OctantTabsList>
           {activeTab !== "Needs you" ? null : (
@@ -684,17 +691,38 @@ function InboxSkeletonRow(props: { readonly label: string }) {
   );
 }
 
-function InboxSourceTab(props: { readonly label: string; readonly unseen: boolean }) {
+function unseenGithubSummary(
+  page: GithubAssignedWorkPage,
+  seen: ReadonlySet<string>,
+): string | undefined {
+  const unseen = page.items.filter((item) => !seen.has(assignedWorkSeenKey(item)));
+  if (unseen.length === 0) return undefined;
+  // GitHub's pull-request category includes authored work as well as assignments.
+  const categories = [
+    ["review-request", "review request"],
+    ["issue", "assigned issue"],
+    ["pull-request", "pull request update"],
+  ] as const;
+  const reasons = categories.flatMap(([category, label]) => {
+    const count = unseen.filter((item) => item.category === category).length;
+    return count === 0 ? [] : [`${count} ${label}${count === 1 ? "" : "s"}`];
+  });
+  return `${unseen.length} unseen · ${reasons.join(" · ")}`;
+}
+
+function InboxSourceTab(props: { readonly label: string; readonly unseen: string | undefined }) {
   return (
-    <OctantTabsTab data-unseen={props.unseen || undefined} value={props.label}>
-      {props.label}
-      {props.unseen ? (
-        <>
-          <span className="sr-only">Unseen</span>
-          <span aria-hidden="true" className="inbox-view__unseen" />
-        </>
-      ) : null}
-    </OctantTabsTab>
+    <OctantTooltip disabled={props.unseen === undefined} label={props.unseen}>
+      <OctantTabsTab data-unseen={props.unseen !== undefined || undefined} value={props.label}>
+        {props.label}
+        {props.unseen === undefined ? null : (
+          <>
+            <span className="sr-only">{props.unseen}</span>
+            <span aria-hidden="true" className="inbox-view__unseen" />
+          </>
+        )}
+      </OctantTabsTab>
+    </OctantTooltip>
   );
 }
 

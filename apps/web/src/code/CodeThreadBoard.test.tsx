@@ -184,9 +184,14 @@ describe("CodeThreadBoard", () => {
     );
 
     await screen.findByRole("button", { name: "Ready thread" });
-    fireEvent.click(screen.getByRole("button", { name: "All columns" }));
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: /Focus/ }));
+    expect(await screen.findByRole("menuitemradio", { name: "Focus" })).toBeChecked();
+    await user.click(screen.getByRole("menuitemradio", { name: "All columns" }));
     expect(screen.getByRole("region", { name: "Done (1)" })).toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: "Focus view" }));
+    await user.click(screen.getByRole("button", { name: /All columns/ }));
+    expect(await screen.findByRole("menuitemradio", { name: "All columns" })).toBeChecked();
+    await user.click(screen.getByRole("menuitemradio", { name: "Focus" }));
     expect(loadBoard).toHaveBeenCalledTimes(1);
     // The four lanes are the workflow, so every one shows by default.
     const columns = screen.getAllByRole("region", { name: /\(\d+\)$/ });

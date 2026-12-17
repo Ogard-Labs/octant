@@ -526,10 +526,13 @@ describe("InboxView", () => {
 
     const user = userEvent.setup();
     expect(screen.queryByRole("link")).toBeNull();
-    await user.click(screen.getByRole("tab", { name: /GitHub/ }));
+    const github = await screen.findByRole("tab", { name: /GitHub.*1 unseen.*1 assigned issue/ });
+    expect(screen.getByRole("tab", { name: /Needs you/ })).toHaveAttribute("aria-selected", "true");
+    await user.click(github);
     expect(await screen.findByRole("link", { name: /Fix inbox/ })).toBeVisible();
     await user.keyboard("{ArrowRight}");
     expect(screen.getByRole("tab", { name: /Linear/ })).toHaveFocus();
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("1 unseen assigned issue");
     await user.keyboard("{Enter}");
     expect(screen.queryByRole("link", { name: /Fix inbox/ })).toBeNull();
     expect(
@@ -561,7 +564,7 @@ describe("InboxView", () => {
             items: [
               {
                 ...base,
-                category: "pull-request" as const,
+                category: "review-request" as const,
                 number: 9,
                 title: "Colour the list",
                 url: "https://github.com/octant/octant/pull/9",
@@ -590,7 +593,11 @@ describe("InboxView", () => {
       />,
     );
 
-    await userEvent.click(screen.getByRole("tab", { name: /GitHub/ }));
+    await userEvent.click(
+      await screen.findByRole("tab", {
+        name: /GitHub.*3 unseen.*1 review request.*1 assigned issue.*1 pull request update/,
+      }),
+    );
     const draft = await screen.findByRole("link", { name: /Draft pull request.*Sketch the list/ });
     expect(within(draft).getByRole("img")).toHaveAttribute("data-state", "draft");
     const pull = await screen.findByRole("link", { name: /Open pull request.*Colour the list/ });

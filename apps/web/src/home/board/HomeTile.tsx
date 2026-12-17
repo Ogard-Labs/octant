@@ -19,6 +19,8 @@ import {
 } from "react";
 import { pullRequestLabel } from "../../code/pullRequestListView";
 import { absoluteTimeFormatter } from "../../lib/relativeTime";
+import { useMinuteTick } from "../../polling/useMinuteTick";
+import { OctantTooltip } from "../../ui/base/OctantTooltip";
 import { ProviderGlyph } from "../../providers/ProviderGlyph";
 import { OctantStatusChip } from "../../ui/base/OctantStatusChip";
 import { OctantButton } from "../../ui/base/OctantButton";
@@ -114,7 +116,6 @@ function isKindGlyph(glyph: HomeBoardRowGlyph): glyph is HomeBoardKindGlyph {
 export interface HomeTileProps {
   readonly overview?: boolean;
   readonly timeframe?: ReactNode;
-  readonly workingCount?: number | undefined;
   /** The placement's widget id: kept on the tile, so a test or a scene can find it. */
   readonly id: string;
   readonly size: HomeWidgetSize;
@@ -133,7 +134,7 @@ export interface HomeTileProps {
   readonly seeAll?: HomeTileAction | undefined;
   /**
    * Present while the person arranges the board: the head holds the grip,
-   * the sizes and Remove in place of See all, and what the tile holds stays
+   * the sizes and Remove in place of the link, and what the tile holds stays
    * in view but out of reach, so a press or a drag never opens a row.
    */
   readonly arrange?: HomeTileArrange | undefined;
@@ -185,14 +186,14 @@ function tileState(props: HomeTileProps): TileState {
 
 /**
  * One tile of the board. Its box is its size's, whatever it holds: a head of
- * glyph, name, count and See all, then the widget's piece. A list has the
- * size's fixed number of 48px slots: loading puts placeholder bars in every slot,
+ * glyph, linked name and count, then the widget's piece. A list has the
+ * size's fixed number of 40px slots: loading puts placeholder bars in every slot,
  * empty says the read's one sentence in the first slot and leaves the rest
  * blank, and rows fill slots from the top with blank slots after. Figures
  * and a chart draw their places from the first frame and only their values
  * arrive. A read that could not be made says why in one sentence. A list's
  * count is the read's whole total, so a list longer than the slots says how
- * much See all holds.
+ * much the full list holds.
  */
 export function HomeTile(props: HomeTileProps) {
   const nameId = useId();
@@ -214,6 +215,34 @@ export function HomeTile(props: HomeTileProps) {
     reading.status === "ready" &&
     count === 1 &&
     reading.rows[0]?.decision !== undefined;
+  const heading = (
+    <>
+      <span className="home-tile__label" id={nameId}>
+        {props.name === undefined ? (
+          <>
+            <span className="sr-only">A plugin's widget</span>
+            <span aria-hidden="true" className="skeleton home-tile__bar-name" />
+          </>
+        ) : (
+          <>
+            <span className="home-tile__title">{props.name}</span>
+            {props.pluginName === undefined ? null : (
+              <span className="home-tile__plugin">{` · ${props.pluginName}`}</span>
+            )}
+          </>
+        )}
+      </span>
+      {arrange === undefined && count !== undefined && !singleDecision ? (
+        <span
+          className="home-tile__count"
+          id={`${nameId}-count`}
+          data-has-count={count > 0 ? "true" : undefined}
+        >
+          {count}
+        </span>
+      ) : null}
+    </>
+  );
   return (
     <section
       aria-busy={state === "loading" ? "true" : undefined}
@@ -242,43 +271,29 @@ export function HomeTile(props: HomeTileProps) {
           <Glyph aria-hidden="true" className="home-tile__glyph" size={16} />
         )}
         <h2
+          aria-labelledby={nameId}
           className={props.timeframe ? "sr-only" : "home-tile__name"}
-          id={nameId}
           title={props.name}
         >
-          {props.name === undefined ? (
-            <>
-              <span className="sr-only">A plugin's widget</span>
-              <span aria-hidden="true" className="skeleton home-tile__bar-name" />
-            </>
+          {arrange !== undefined || seeAll === undefined || singleDecision ? (
+            heading
           ) : (
-            <>
-              <span className="home-tile__title">{props.name}</span>
-              {props.pluginName === undefined ? null : (
-                <span className="home-tile__plugin">{` · ${props.pluginName}`}</span>
-              )}
-            </>
+            <OctantButton
+              aria-label={`See all of ${arrangeName}${props.pluginName === undefined ? "" : ` · ${props.pluginName}`}`}
+              aria-describedby={count === undefined ? undefined : `${nameId}-count`}
+              className="home-tile__destination"
+              onClick={seeAll.onSelect}
+              type="button"
+              variant="bare"
+            >
+              {heading}
+              <ChevronRight aria-hidden="true" size={16} />
+            </OctantButton>
           )}
         </h2>
         {props.timeframe}
-        {arrange === undefined && count !== undefined && !singleDecision ? (
-          <span className="home-tile__count" data-has-count={count > 0 ? "true" : undefined}>
-            {count}
-          </span>
-        ) : null}
-        {arrange !== undefined ? (
+        {arrange === undefined ? null : (
           <HomeTileArrangeEnd arrange={arrange} name={arrangeName} size={props.size} />
-        ) : seeAll === undefined || singleDecision ? null : (
-          <OctantButton
-            aria-label={`See all of ${props.name ?? "this widget"}`}
-            className="home-tile__see-all window-no-drag"
-            onClick={seeAll.onSelect}
-            size="sm"
-            type="button"
-            variant="link"
-          >
-            {seeAll.label}
-          </OctantButton>
         )}
       </header>
       <div className="home-tile__body" inert={arrange !== undefined}>
@@ -335,12 +350,6 @@ function HomeTileBody(props: HomeTileProps & { readonly state: TileState }) {
               <dt>Turns</dt>
               <dd>{total}</dd>
             </div>
-            {props.workingCount === undefined ? null : (
-              <div>
-                <dt>Working now</dt>
-                <dd>{props.workingCount}</dd>
-              </div>
-            )}
           </dl>
           {total > 1 ? (
             <HomeChartPiece chart={chart} series={view.series} size={props.size} overview />
@@ -525,9 +534,11 @@ function HomeCount(props: {
  */
 function HomeMeter(props: { readonly meter: HomeMeterFigure; readonly overview: boolean }) {
   const { meter } = props;
-  const percent = Math.round(meter.left * 100);
+  const noteId = useId();
+  const percent = meter.level === "spent" ? 0 : Math.round(meter.left * 100);
   return (
     <div
+      aria-describedby={meter.note === undefined ? undefined : noteId}
       aria-label={meter.caption}
       aria-valuemax={100}
       aria-valuemin={0}
@@ -544,15 +555,12 @@ function HomeMeter(props: { readonly meter: HomeMeterFigure; readonly overview: 
         <span className="home-meter__caption" title={meter.caption}>
           {meter.caption}
         </span>
-        {meter.level === "ok" ? (
-          <span className="home-meter__standing">{meter.standing}</span>
-        ) : (
-          <OctantStatusChip
-            className="home-meter__standing"
-            tone={meter.level === "spent" ? "held" : "neutral"}
-          >
+        {meter.level === "near" ? (
+          <OctantStatusChip className="home-meter__standing" tone="neutral">
             {meter.standing}
           </OctantStatusChip>
+        ) : (
+          <span className="home-meter__standing">{meter.standing}</span>
         )}
       </span>
       <span className="home-meter__track">
@@ -565,7 +573,11 @@ function HomeMeter(props: { readonly meter: HomeMeterFigure; readonly overview: 
           />
         )}
       </span>
-      <span className="oct-meta home-meter__note">{meter.note ?? ""}</span>
+      {meter.note === undefined ? null : (
+        <span className="oct-meta home-meter__note" id={noteId}>
+          {meter.note}
+        </span>
+      )}
     </div>
   );
 }
@@ -616,6 +628,8 @@ function HomeChartPiece(props: {
 }) {
   const { chart, series } = props;
   const hourLabel = useMemo(() => new Intl.DateTimeFormat(undefined, { hour: "numeric" }), []);
+  const currentHour = useMinuteTick().getHours();
+  const [focusedHour, setFocusedHour] = useState<number>();
   const values = chart?.hours[series];
   const highest = Math.max(1, ...(values ?? []));
   const total = chart === undefined ? undefined : seriesTotal(chart, series);
@@ -646,14 +660,53 @@ function HomeChartPiece(props: {
                 .join(" · ")}
         </p>
       ) : null}
-      <div aria-hidden="true" className="home-chart__plot">
-        {HOURS.map((hour) => (
-          <span
-            className="home-chart__bar"
-            key={hour}
-            style={{ height: `${String(((values?.[hour] ?? 0) / highest) * 100)}%` }}
-          />
-        ))}
+      <div
+        className="home-chart__plot"
+        onBlur={() => setFocusedHour(undefined)}
+        onKeyDown={(event) => {
+          if (event.altKey || event.ctrlKey || event.metaKey || focusedHour === undefined) return;
+          const next = {
+            ArrowRight: Math.min(23, focusedHour + 1),
+            ArrowLeft: Math.max(0, focusedHour - 1),
+            Home: 0,
+            End: 23,
+          }[event.key];
+          if (next === undefined) return;
+          event.preventDefault();
+          event.currentTarget.querySelector<HTMLElement>(`[data-hour="${next}"]`)?.focus();
+        }}
+      >
+        {HOURS.map((hour) => {
+          const value = values?.[hour] ?? 0;
+          const unit = series === "turns" && value === 1 ? "turn" : SERIES_WORDS[series];
+          const detail = `${hourLabel.format(todayAt(hour))} · ${value} ${unit}`;
+          return (
+            <OctantTooltip
+              disabled={values === undefined}
+              key={hour}
+              label={hour === currentHour ? `Now · ${detail}` : detail}
+              side="top"
+            >
+              <span
+                aria-current={hour === currentHour ? "time" : undefined}
+                aria-hidden={values === undefined || undefined}
+                aria-label={detail}
+                className="home-chart__hour"
+                data-hour={hour}
+                onFocus={() => setFocusedHour(hour)}
+                role="img"
+                tabIndex={
+                  values === undefined ? undefined : hour === (focusedHour ?? currentHour) ? 0 : -1
+                }
+              >
+                <span
+                  className="home-chart__bar"
+                  style={{ height: `${String((value / highest) * 100)}%` }}
+                />
+              </span>
+            </OctantTooltip>
+          );
+        })}
       </div>
       <div aria-hidden="true" className="home-chart__axis">
         {TICKS.map((hour) => (

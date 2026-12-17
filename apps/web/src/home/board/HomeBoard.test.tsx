@@ -1022,7 +1022,13 @@ describe("Home's figures and chart", () => {
   });
 
   it("draws the same remaining percentage that each usage meter announces, even at the limit", async () => {
-    const usage = planUsage([{ name: "Personal", windows: { five_hour: 1, seven_day: 0.35 } }]);
+    const usage = planUsage([
+      {
+        name: "Personal",
+        windows: { five_hour: 1, seven_day: 0.35 },
+        resetsAt: new Date(Date.now() + 3_600_000).toISOString(),
+      },
+    ]);
     render(
       <PlanUsageProvider client={usage.client} instances={usage.instances}>
         <HomeBoard
@@ -1042,6 +1048,7 @@ describe("Home's figures and chart", () => {
     expect(spent).toBeDefined();
     expect(ok).toBeDefined();
     expect(spent?.getAttribute("aria-valuetext")).toBe("limit reached");
+    expect(spent).toHaveAccessibleDescription(/Resets in/);
     expect(spent?.getAttribute("aria-valuenow")).toBe("0");
     expect(spent?.querySelector<HTMLElement>(".home-meter__fill")?.style.width).toBe("0%");
     expect(ok?.getAttribute("aria-valuenow")).toBe("65");
@@ -1077,6 +1084,13 @@ describe("Home's figures and chart", () => {
     expect(rows).toContain(`${hour.format(todayAt(9))}3`);
     expect(rows).toContain(`${hour.format(todayAt(14))}1`);
     expect(rows).toContain(`${hour.format(todayAt(10))}0`);
+    const current = within(tile("today")).getByRole("img", { current: "time" });
+    expect(current).toHaveAttribute("tabindex", "0");
+    const user = userEvent.setup();
+    current.focus();
+    await user.keyboard("{Home}{ArrowRight>9/}");
+    expect(document.activeElement).toHaveAccessibleName(`${hour.format(todayAt(9))} · 3 turns`);
+    expect(await screen.findByRole("tooltip", { name: /3 turns/ })).toBeVisible();
     expect(within(tile("today")).getByText("4", { selector: ".home-chart__total" })).toBeVisible();
     expect(within(tile("today")).getByText("3 finished · 1 failed")).toBeVisible();
   });

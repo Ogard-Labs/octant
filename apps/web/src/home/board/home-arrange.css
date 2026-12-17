@@ -24,9 +24,22 @@
   min-height: 36px;
 }
 
+.home-tile__resize {
+  display: flex;
+  align-items: center;
+  gap: var(--oct-space-2);
+  padding-inline-end: var(--oct-space-3);
+  border-inline-end: 1px solid var(--oct-hairline-strong);
+}
+
+.home-tile__dimensions {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
 /* In a narrow preview the sizes take a line of their own. The Remove
    button stays at the title's end, clear of the size choices. */
-@container home-tile (width < 23rem) {
+@container home-tile (width < max(23rem, 28em)) {
   .home-tile__head:has(.home-tile__sizes) {
     display: grid;
     grid-template-columns: 16px 16px minmax(0, 1fr) 24px;
@@ -34,7 +47,7 @@
     padding-block: var(--oct-space-1) var(--oct-space-2);
   }
 
-  .home-board__grid .home-tile__name {
+  .home-tile[draggable="true"] .home-tile__label {
     display: -webkit-box;
     line-height: var(--oct-line-chrome-sm);
     overflow-wrap: anywhere;
@@ -43,10 +56,13 @@
     -webkit-line-clamp: 2;
   }
 
-  .home-tile__sizes {
-    grid-column: 3 / -1;
+  .home-tile__resize {
+    grid-column: 1 / -1;
     grid-row: 2;
+    flex-wrap: wrap;
     justify-self: start;
+    padding-inline-end: 0;
+    border: 0;
   }
 
   .home-tile__head:has(.home-tile__sizes) .home-tile__remove {
@@ -67,6 +83,7 @@
   display: inline-flex;
   height: 28px;
   flex: none;
+  gap: var(--oct-space-1);
   align-items: center;
   padding: 2px;
   border-radius: var(--oct-radius-sm);
@@ -75,8 +92,8 @@
 
 .home-tile__size {
   display: inline-flex;
-  width: 24px;
-  height: 24px;
+  width: max(24px, 1.6em);
+  height: max(24px, 1.3em);
   min-height: 24px;
   align-items: center;
   justify-content: center;
@@ -199,15 +216,28 @@ html[data-octant-increased-contrast="true"] .home-tile[data-drop-target="true"] 
 
 .home-gallery__row {
   display: flex;
-  min-height: 36px;
+  min-height: 44px;
   align-items: center;
   gap: var(--oct-space-2);
   padding: 0 var(--oct-space-3);
 }
 
-.home-gallery__glyph {
+.home-gallery__preview {
+  display: grid;
+  width: 48px;
+  height: 36px;
+  place-items: center;
   flex: none;
-  color: var(--oct-meta);
+}
+
+.home-gallery__preview > span {
+  display: grid;
+  place-items: center;
+  color: var(--oct-fg-2);
+  background: var(--oct-fg-soft);
+  border-radius: var(--oct-radius-sm);
+  outline: 1px solid var(--oct-hairline-strong);
+  outline-offset: -1px;
 }
 
 .home-gallery__name,

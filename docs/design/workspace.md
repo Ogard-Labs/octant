@@ -1987,7 +1987,7 @@ and reads are specified in [Start screen](start-screen.md).
   while the thread lists still load keeps what they are using.
 - **The board.** Needs you precedes active work, Recent work, pull requests and
   issues, with usage and activity alongside or below them. The overview leaves
-  out the Working now list when it is empty and shows its count under Today.
+  out the Working now list when it is empty. Today marks the current hour.
   New thread uses the existing draft flow.
   Customized boards and the arrangement view keep their fixed Small, Wide and
   Large tiles in the chosen order. Reset restores the overview.
@@ -2119,7 +2119,11 @@ The Inbox opens on **Needs you** in one reading column up to 790px wide.
 The title retains today's date and the waiting and urgent counts when
 anything waits. Refresh sits at the trailing edge when there are connected
 sources. Each connected source (**GitHub**, **Linear**) has a separate tab.
-Its dot and accessible name indicate unseen work. Opening an item marks that
+Its dot indicates unseen work. Hover, keyboard focus and the tab's accessible
+name give the unseen count and reason. GitHub distinguishes review requests,
+assigned issues and pull request updates. Its pull request feed includes both
+assigned and authored work. Linear counts unseen assigned issues on the loaded
+page. Opening an item marks that
 item seen. A source that is loading, empty or unavailable reports its own
 state inside its tab. Refresh keeps the last rows in place.
 Linear issue icons and identifiers use the workflow type for colour, with
@@ -2134,7 +2138,9 @@ thread and question. Opening one folds the previous one. A single open
 decision shows its Project beside the thread title in place of a repeated
 group heading. The title opens the thread.
 
-- A click or a number key while the request has focus selects an option.
+- The open question wraps in full, up to 62 characters wide. Each choice
+  starts with its number key and selection mark beside the answer, with the
+  explanation underneath. A click or a number key while the request has focus selects an option.
   **Reply** becomes available with a selection and sends it through the
   request's existing command. The recommendation, reasons, second opinion
   and optional decision note stay with that request. Switching source tabs
@@ -2465,7 +2471,8 @@ and update age.
 
 **Answering from a Board card.** Work and Code embed the Needs you row
 (`PendingRequestRow`) beneath the thread title. For a question or decision
-with choices, the card shows a two-line summary. **Answer** expands the
+with choices, the question wraps in full above the provider and branch.
+The primary **Answer** button expands the
 numbered choices in place. Number keys apply only while choices are visible.
 **Reply…** opens the thread for a typed answer. Tool-call approvals retain
 **Deny** and **Approve**. Requests that need the thread or an agent's own
@@ -2507,8 +2514,9 @@ content, a card the host no longer lists keeps its slot with its last content,
 and a newly listed card joins the end of its column. Leaving the board applies
 the host's placement. Touch and keyboard use never hold, because neither hovers.
 An empty board says so once, above its columns ("No Code threads yet"); the
-columns stay. An empty lane beside a filled one has a quiet minus and names
-the empty state for assistive technology. See [Board presentation](workspace-presentation.md#board).
+columns stay. In side-by-side columns an empty lane beside a filled one has a
+quiet minus and names the empty state for assistive technology. In a tight
+pane Focus groups the empty statuses in one summary. See [Board presentation](workspace-presentation.md#board).
 
 **GitHub issue browser.** The first-party GitHub plugin contributes a second
 `sidebar.destination` (`github-issues`) that opens a host-scoped, read-only

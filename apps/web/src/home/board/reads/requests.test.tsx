@@ -202,6 +202,37 @@ describe("Needs you on Home", () => {
     expect(access.answerQuestion).toHaveBeenCalledOnce();
   });
 
+  it("offers a connected destination once when all of the overview lists are empty", async () => {
+    const onOpenAll = vi.fn();
+    render(
+      <HomeBoard
+        counts={{ needYou: 0, working: 0 }}
+        generation={0}
+        overview
+        placements={[
+          { id: "needs-you", size: "wide" },
+          { id: "working-now", size: "small" },
+          { id: "recent-work", size: "small" },
+          { id: "pull-requests", size: "wide" },
+          { id: "new-issues", size: "small" },
+        ]}
+        pullRequestsPart
+        sources={boardSources({
+          needsYou: source(),
+          issues: {
+            loadOpenLinearIssues: async () => ({ rows: [] }),
+            onOpenAll,
+            onPickIssue: vi.fn(),
+          },
+        })}
+      />,
+    );
+    await userEvent.click(await screen.findByRole("button", { name: "Browse issues" }));
+    expect(onOpenAll).toHaveBeenCalledOnce();
+    expect(screen.queryByText("Nothing to continue yet.")).toBeNull();
+    expect(screen.queryByText("No new issues.")).toBeNull();
+  });
+
   it("leads the overview with the decision question, with access to the thread and the answers in Inbox", async () => {
     const decision = codeDecision();
     const onOpenInbox = vi.fn();

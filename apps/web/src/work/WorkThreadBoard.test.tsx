@@ -1,6 +1,7 @@
 import type { WorkBoardCard, WorkBoardStatus, WorkBoardView } from "@octant/contracts";
 import type { ProjectId } from "@octant/contracts/projects";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   answerClients,
@@ -199,9 +200,14 @@ describe("WorkThreadBoard", () => {
 
     expect(await screen.findByText("Blocked thread")).toBeVisible();
     expect(screen.getByText("Waiting for a decision or answer.")).toBeVisible();
-    expect(screen.queryByRole("region", { name: "Ready (0)" })?.className).toContain(
-      "code-board__list-group",
-    );
+    expect(screen.queryByRole("region", { name: "Ready (0)" })).toBeNull();
+    expect(screen.getByText("Ready · In progress · Done")).toBeVisible();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: /Focus/ }));
+    await user.click(await screen.findByRole("menuitemradio", { name: "All columns" }));
+    expect(screen.queryByText("Ready · In progress · Done")).toBeNull();
+    expect(screen.getByRole("region", { name: "Ready (0)" })).toHaveClass("code-board__list-group");
+    expect(screen.getByText("Blocked thread")).toBeVisible();
   });
 
   it("preserves the last useful view while refreshing and after a later failure", async () => {

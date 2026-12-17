@@ -22,12 +22,18 @@ import {
 } from "react";
 import { usePluginHomeWidgets } from "../../theme/pluginGrounds";
 import { HomeBoardGrid } from "../HomeBoardGrid";
+import { OctantButton } from "../../ui/base/OctantButton";
 import { HomeStatusLine, type HomeThreadCounts } from "../HomeStatusLine";
 import { OctantDialogPresence } from "../../ui/base/OctantDialogPresence";
 import { HomeCanvasBlockTile } from "./HomeCanvasBlockTile";
 import { HomeTile, HomeWholeList } from "./HomeTile";
 import type { HomeActivitySourceChoice, HomeTileArrange } from "./HomeTileArrange";
-import { HOME_READ_EMPTY_SENTENCES, LOADING, type HomeWidgetReading } from "./reading";
+import {
+  HOME_READ_EMPTY_SENTENCES,
+  LOADING,
+  type HomeTileAction,
+  type HomeWidgetReading,
+} from "./reading";
 import { HOME_READS, homeReadName, homeReadSeeAll, type HomeReadHook } from "./reads";
 import { useHomeSharedReads, type HomeBoardSources, type HomeSharedReads } from "./reads/sources";
 import "./home-board.css";
@@ -42,6 +48,7 @@ export interface HomeBoardProps {
   readonly generation: number;
   readonly overview?: boolean;
   readonly overviewTimeframe?: ReactNode;
+  readonly onNewThread?: (() => void) | undefined;
   readonly counts: HomeThreadCounts;
   /** Whether the status line says how many pull requests are open (GitHub is on). */
   readonly pullRequestsPart: boolean;
@@ -163,6 +170,34 @@ function ReadingStep(props: {
 
 const NO_READINGS: ReadonlyMap<HomeWidgetRead, HomeWidgetReading> = new Map();
 
+function emptyOverviewAction(
+  readings: ReadonlyMap<HomeWidgetRead, HomeWidgetReading>,
+  props: HomeBoardProps,
+): HomeTileAction | undefined {
+  if (!props.overview) return undefined;
+  const issues = readings.get("new-issues");
+  const pulls = readings.get("pull-requests");
+  // Leave a partial or stale result's own explanation and recovery action intact.
+  for (const list of [
+    readings.get("waiting-requests"),
+    readings.get("working-threads"),
+    readings.get("recent-threads"),
+    issues,
+    pulls,
+  ]) {
+    if (list?.status === "unavailable") continue;
+    if (list?.status !== "ready" || list.rows.length > 0 || list.empty !== undefined)
+      return undefined;
+  }
+  if (issues?.status === "ready" && props.sources.issues?.onOpenAll !== undefined)
+    return { label: "Browse issues", onSelect: props.sources.issues.onOpenAll };
+  if (pulls?.status === "ready")
+    return { label: "Open pull requests", onSelect: props.sources.pullRequests.onOpenAll };
+  if (props.onNewThread !== undefined)
+    return { label: "Start a thread", onSelect: props.onNewThread };
+  return undefined;
+}
+
 /**
  * The overview groups the placements by purpose. A saved board keeps its
  * status line, order and sizes. Each read a placed widget names is made once
@@ -208,7 +243,7 @@ export function HomeBoard(props: HomeBoardProps) {
     <ReadingChain readings={NO_READINGS} reads={reads} shared={shared} sources={props.sources}>
       {(readings) => {
         const pullRequests = readings.get("pull-requests");
-        const working = readings.get("working-threads");
+        const emptyAction = emptyOverviewAction(readings, props);
         // The first placed tile that needs GitHub offers setup. The status
         // line also reads pull requests, even on a board with only checks.
         let offeredSetup = false;
@@ -314,6 +349,20 @@ export function HomeBoard(props: HomeBoardProps) {
                   const { read, view, glyph } = widget.declaration;
                   const reading = tileReading(read);
                   if (
+                    emptyAction !== undefined &&
+                    view.piece === "list" &&
+                    reading.status === "ready"
+                  ) {
+                    return read !== "recent-threads" ? null : (
+                      <div key={placement.id} className="home-overview__empty">
+                        <h2>No recent work</h2>
+                        <OctantButton type="button" onClick={emptyAction.onSelect}>
+                          {emptyAction.label}
+                        </OctantButton>
+                      </div>
+                    );
+                  }
+                  if (
                     props.overview &&
                     read === "working-threads" &&
                     reading.status === "ready" &&
@@ -340,11 +389,6 @@ export function HomeBoard(props: HomeBoardProps) {
                       name={name}
                       overview={props.overview === true}
                       timeframe={read === "activity" ? props.overviewTimeframe : undefined}
-                      workingCount={
-                        props.overview && read === "turns-by-hour" && working?.status === "ready"
-                          ? working.rows.length
-                          : undefined
-                      }
                       view={view}
                       reading={reading}
                       seeAll={homeReadSeeAll(read, props.sources, () =>

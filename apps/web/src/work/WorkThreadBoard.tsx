@@ -21,7 +21,7 @@ import {
 import { ThreadBoardCardRequest } from "../threadBoard/ThreadBoardCardRequest";
 import { waitingColumnOldestFirst } from "../threadBoard/threadBoardGrouping";
 import {
-  BoardColumnToggle,
+  BoardColumnMenu,
   BoardRefresh,
   cardViewExtras,
   ThreadBoardBody,
@@ -172,7 +172,7 @@ export function WorkThreadBoard(props: WorkThreadBoardProps) {
     return map;
   }, [props.projects]);
 
-  const canSizeColumns = grouping === "status" && !props.isNarrow;
+  const canSizeColumns = grouping === "status";
   const activeFilters = activeFilterLabels(filters, projectNames);
   const activeAdvancedFilterCount = activeFilters.filter(
     (filter) => filter.kind !== "search",
@@ -188,10 +188,7 @@ export function WorkThreadBoard(props: WorkThreadBoardProps) {
           title="Board"
           actions={
             canSizeColumns ? (
-              <BoardColumnToggle
-                allColumns={allColumns}
-                onToggle={() => setAllColumns(!allColumns)}
-              />
+              <BoardColumnMenu allColumns={allColumns} onChange={setAllColumns} />
             ) : null
           }
           {...(props.onClose === undefined ? {} : { onBack: props.onClose })}
@@ -434,9 +431,8 @@ export function WorkThreadBoard(props: WorkThreadBoardProps) {
             })}
           />
         )}
-        allColumns={allColumns}
+        columnMode={canSizeColumns ? (allColumns ? "all" : "focus") : undefined}
         showEmptyGroups={showEmptyGroups || (canSizeColumns && allColumns)}
-        emptyGroupsInNarrowList="kept"
       />
     </Surface>
   );

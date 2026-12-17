@@ -99,7 +99,13 @@ describe("the Home page", () => {
     });
     expect(boardOrder().slice(0, 3)).toEqual(["needs-you", "working-now", "recent-work"]);
     expect(await within(tileOf("today")).findByText("Turns")).toBeVisible();
-    expect(tileOf("today")).toHaveTextContent(/Turns\s*1\s*Working now\s*1/);
+    expect(tileOf("today")).toHaveTextContent(/Turns\s*1/);
+    expect(within(tileOf("today")).queryByText("Working now")).toBeNull();
+    const working = within(tileOf("working-now")).getByRole("heading", { level: 2 });
+    expect(within(working).getByRole("button", { name: /Working now/ })).toHaveTextContent(
+      /Working now\s*1/,
+    );
+    expect(screen.queryByText("See all")).toBeNull();
     expect(within(tileOf("today")).queryByRole("table")).toBeNull();
     const timeframe = within(tileOf("activity")).getByRole("combobox", {
       name: "Activity timeframe",
@@ -354,6 +360,7 @@ describe("arranging Home", () => {
 
     await user.click(within(tileOf("recent-work")).getByRole("button", { name: "Wide" }));
     expect(tileOf("recent-work")).toHaveAttribute("data-size", "wide");
+    expect(within(tileOf("recent-work")).getByRole("status")).toHaveTextContent("Wide · 2 × 1");
     expect(storedBoard(onCustomizationChange)).toEqual([
       { id: "recent-work", size: "wide" },
       { id: "new-issues", size: "small" },
@@ -450,6 +457,7 @@ describe("Home's widget gallery", () => {
   it("adds a widget at the board's end in the size it starts at, and says which are on Home already", async () => {
     const { onCustomizationChange, user } = renderArranging();
     await customize(user);
+    await user.click(within(tileOf("recent-work")).getByRole("button", { name: "Wide" }));
     const gallery = await openGallery(user);
 
     expect(within(gallery).getByRole("searchbox", { name: "Search widgets" })).toHaveFocus();
@@ -457,6 +465,7 @@ describe("Home's widget gallery", () => {
     const recent = within(octant).getByText("Recent work").closest("li");
     expect(recent).not.toBeNull();
     expect(within(recent as HTMLElement).getByText("On Home")).toBeVisible();
+    expect(within(recent as HTMLElement).getByRole("img", { name: "Wide · 2 × 1" })).toBeVisible();
 
     await user.click(within(octant).getByRole("button", { name: "Add Local servers" }));
 
@@ -540,6 +549,7 @@ describe("Home's widget gallery", () => {
 
     await user.type(within(form).getByLabelText("Title"), "Active work view");
     await user.click(within(form).getByRole("button", { name: "Wide" }));
+    expect(within(form).getByRole("img", { name: "Wide · 2 × 1" })).toBeVisible();
     await user.click(within(form).getByRole("button", { name: "Pin" }));
     await user.click(within(form).getByRole("button", { name: "Create & add" }));
 

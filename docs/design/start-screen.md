@@ -416,10 +416,14 @@ two show the same rows as **Your pull requests** and **New issues** in a saved g
 Usage, Today and the activity timeframe form a flat summary with fine dividers
 beside the work list when the board is at least 608px and 40rem wide, and
 below it otherwise. Reading and keyboard order stay the same. List counts
-sit beside their headings and See all stays on the trailing edge. On narrow
+sit in their headings. Each heading with a destination opens it, with a
+chevron and the full section name on the button. On narrow
 tiles a pull request's review state and actions move below its title and
 metadata. Other empty lists keep their heading and one sentence without a
-redundant zero count. Unused slots collapse.
+redundant zero count. When the work lists are empty, one next step replaces
+their repeated explanations. Prefer browsing issues on a connected account,
+then pull requests, then starting a thread when available. Keep unavailable,
+stale and failed reads explicit and Customize available. Unused slots collapse.
 
 **Customize and saved boards.** These use a grid of tiles in reading order,
 four columns from 1,080px of
@@ -469,8 +473,8 @@ A saved grid uses the shared [in-page card](../../DESIGN.md#octantcard) with a
 hairline that takes no room, the large radius, no frost and no shadow.
 Its 36px head holds the widget's glyph, name and measured list count. A
 plugin's widget adds " · {plugin}" after its name so its controls never pass
-as Octant's. **See all** opens the place that owns the list and appears
-only when the list has rows. A reason and a useful next step can wrap into
+as Octant's. The heading opens the place that owns the list when it has
+rows. A reason and a useful next step can wrap into
 the empty space below. Usage and Today keep their links to Usage settings
 even without data. A pinned block keeps its link to the source Canvas.
 Branches with work to push opens the whole list in a dialog over Home so
@@ -532,7 +536,7 @@ gallery. A widget's sizes follow from what its rows need. A Small tile is about
 buttons, a review chip, a failing check's two actions, a Clone or Push button
 or a computer's meters, nor for 24 bars or the activity figures.
 
-| Widget                     | Sizes              | See all                       |
+| Widget                     | Sizes              | Heading destination           |
 | -------------------------- | ------------------ | ----------------------------- |
 | Needs you                  | Wide, Large        | Inbox                         |
 | Working now                | Small, Wide, Large | Running                       |
@@ -567,7 +571,7 @@ On the overview an active decision leads with the question. The Project (or
 thread title if the Project is unknown) and wait appear above it. The question
 opens the thread. For a lone decision **Answer** opens the Inbox with the
 choices. When several requests are waiting, **Answer** opens that decision's
-thread and **See all** opens the Inbox. Neither chooses an option. Deferred
+thread and the **Needs you** heading opens the Inbox. Neither chooses an option. Deferred
 and settled decisions retain their status.
 
 In a saved grid and for other requests, a row in a Home slot is the request's
@@ -589,24 +593,27 @@ reason; anything else offers **Answer…**, which opens the run. The slot reuses
 the pending-request row's styles and adds no stylesheet to Home. The head counts
 it with the other requests.
 
-The whole row (`PendingRequestRow`, which the Inbox draws) shows the provider
+The whole row (`PendingRequestRow`) shows the provider
 mark when the shell knows the thread's provider and its mode's glyph when it
 does not, the thread title (which opens the thread), the Project, how long it
 has waited (minute resolution from the shell's once-a-minute clock), and the
-text clamped to two lines. An approval offers **Deny** and then **Approve**,
+text clamped to two lines by default. The [Inbox](workspace.md#inbox-page)
+shows the full question and requires **Reply** to send a selection and any
+note. The [Board](workspace.md#boards-and-integrations) also wraps the
+request in full. An approval offers **Deny** and then **Approve**,
 answered as a card that asks is (maintainer decision, 2026-12-03): Deny has an
 edge, Approve is the ink, each 28px and at least 72px wide. A question offers one numbered button per choice (the matching number key picks
 it while the row has focus) and **Reply…**, which opens the thread so the
 answer is typed in its composer; a question without choices offers Reply…
-alone. A decision is the ask a finished turn closed with: its row shows the ask
-clamped to two lines and, when the agent gave one, the why beneath it. Each
+alone. A decision is the ask a finished turn closed with. Its row shows the ask
+and, when the agent gave one, the why beneath it. Each
 option is one full-width numbered button with the recommended option first
 (first number, first in focus order) and marked "Recommended" in words, and
 with its detail, when given, as a second line. An "Urgent" tag beside the wait
 appears when the agent marked the decision urgent; it is the agent's claim and
-changes no order. **Add note** reveals a short text field: picking an option
-while it has text sends the option's words and the note, and Escape closes it;
-number keys type into the field rather than pick. When the person has chosen a
+changes no order. **Add note** reveals a short text field. The note goes with
+the chosen option when sent, and Escape closes it. Number keys type into
+the field rather than pick. When the person has chosen a
 second-opinion model (Settings › Providers & Models › Automatic model calls,
 off by default), a decision also shows who asked and who reviewed: inside the
 recommended option's button, under its detail, a small muted line with the
@@ -682,15 +689,20 @@ already list.
 
 **Usage** shows the plan's windows as meters, the ones closest to their limit
 first: two in a Small tile and four in a Wide one. A meter is the window, what
-is left of it as one track, and its reset. A window near or at its limit says
-so in the neutral status chip; the amber stays on the track. It reads the window's one plan
+is left of it as one track, and its reset when reported. A low window keeps
+its remaining percentage in a neutral chip. An exhausted window says
+**limit reached** in danger ink above an empty outlined meter. The account
+name stays neutral. It reads the window's one plan
 reading, which the rail's rings already hold, so it asks the host nothing more
 and always agrees with the rings.
 
 The overview shows the provider mark beside each usage window. **Today** shows
-the turn total and the number of rows in Working now, including zero. It adds
+the turn total. Working now keeps its count in its own heading. Today adds
 hourly bars for two or more turns. Grid widgets keep their hourly chart at all
-totals. The chart uses the person's own hours from midnight. It asks the host's
+totals. The chart marks the current local hour. Hover or focus gives the
+time and count, including zero. Tab enters the chart once. Left, Right,
+Home and End move between hours. The chart uses the person's own hours
+from midnight. It asks the host's
 turn diagnostics for today's hours once when the page opens and once per
 Refresh. The host keys each bucket by its UTC hour. In a zone a whole number
 of hours from UTC each bucket is one local hour. With a half-hour offset a
@@ -753,7 +765,7 @@ An unknown state stays neutral. A host that predates the opening date, or
 one that could not read it, leaves an issue undated. It follows the dated
 ones, so no issue is dropped for a date the host did not send. Picking an
 issue starts New thread with it
-attached as the thread's Create from. See all opens the Issues page, or
+attached as the thread's Create from. The heading opens the Issues page, or
 Linear's issues when GitHub is off, since the Issues page cannot show Linear's
 rows. With neither GitHub nor Linear on, both say "GitHub and Linear are
 off." If a source fails, rows from the other source remain available.
@@ -860,8 +872,8 @@ its current Chat and Work or Code navigation. Require a current receive grant
 and the window's current Project access. Omit hidden, completed, snoozed,
 purged and subsequently moved threads. Refresh on request, on a workspace
 change, when the window becomes visible and each minute while visible.
-**See all** opens the matching rows over Home. Outside the desktop app,
-show "Handovers continue in the desktop app." and omit **See all**.
+The heading opens the matching rows over Home. Outside the desktop app,
+show "Handovers continue in the desktop app." and omit the link.
 
 #### Local servers
 
@@ -975,7 +987,7 @@ repository or a completed managed clone operation are left out. Each row shows
 activity age and **Clone**. Pressing **Clone** opens Octant's existing GitHub
 clone dialog directly on the destination or confirmation step for that
 repository (with **Back** returning to the picker); the widget starts no clone
-itself. **See all** opens the bulk Clone repositories dialog. When GitHub is
+itself. The heading opens the bulk Clone repositories dialog. When GitHub is
 off, token storage is insecure or the repository catalogue is unavailable, the
 tile says so in one sentence; when every reachable repository is already local,
 it says "All of your repositories are already on this computer." When only
@@ -994,7 +1006,7 @@ example, "2 commits ahead"), the Project name (and thread title when an active
 Code thread owns that checkout) and **Push**. Pressing **Push** closes Home and
 opens that thread's existing `code-git` Commit/push pane when a thread owns the
 checkout, or opens the Project when none does; Home never pushes on its own.
-**See all** opens every unpushed branch in a dialog over Home. On a remote
+The heading opens every unpushed branch in a dialog over Home. On a remote
 window or a host that refuses or lacks the read, the tile says so in one
 sentence; a failed read says "Octant could not check local branches." and is
 never drawn as empty.
@@ -1008,7 +1020,7 @@ ordered ascending by next run time, showing the local clock time and last run
 outcome. When a Project is active in the window, the list narrows to that
 Project; with no active Project, it lists routines due today across all
 Projects and names each Project alongside the time. A row opens that routine;
-**See all** opens Automations.
+the heading opens Automations.
 
 #### Pinned threads
 
@@ -1017,7 +1029,7 @@ from window memory (excluding archived threads and Project conversations), so
 Home shows the same pinned threads in Chat, Work and Code without reading from
 mode-filtered lists. Each row shows the thread's live state glyph, title,
 Project, branch and last activity age; one press closes Home and opens the
-thread. **See all** returns to the workspace and its sidebar.
+thread. The heading returns to the workspace and its sidebar.
 
 ### Customize Home
 
@@ -1033,14 +1045,15 @@ way in and back to Customize Home on the way out. Each tile's head then holds:
   later**), and This week's menu also holds where its figures come from
   (**History from**: Your GitHub account or Recorded by Octant);
 - the **sizes** the widget offers, as a toggle of S, W and L named Small, Wide
-  and Large, shown only where it offers more than one;
-- **Remove** ("Remove {name}"). After a Remove, focus moves to the next tile's
-  grip, else the previous one's, else Add.
+  and Large, shown only where it offers more than one. Hover and keyboard
+  focus name each size and give its grid span. The current span updates on resize.
+- **Remove** ("Remove {name}") stands apart from the sizes. After removal,
+  focus moves to the next tile's grip, else the previous one's, else Add.
 
 While the board is arranged, what a tile holds stays in view but out of reach,
 so a drag or a press never opens a row, and the count steps aside for the
-controls. Below 23rem of tile width, size choices get their own row beneath
-the title. The inert preview gives up one list slot to keep the tile's span
+controls. Below the larger of 23rem and 28em, size choices get their own
+row beneath the title. The inert preview gives up one list slot to keep the tile's span
 and height. **Add a widget** opens or closes the gallery beside its header
 control without requiring a trip to the bottom of the board. Every change is stored as the board at once, starting from
 the person's last change rather than from settings that have not come back
@@ -1059,10 +1072,12 @@ field ("Search widgets", focused when the gallery opens), and a body that
 scrolls under them. Escape closes it and focus returns to Add. Its sections are
 **Yours**, the person's own widgets and pinned Canvas blocks with **Make a
 widget**, **Octant**, Octant's eighteen widgets, and **From plugins**, the
-widgets enabled plugins offer, each row its glyph, its name, the source or
-plugin's name, and **Add** or "On Home" when it is placed already (with
-**Delete** on rows in Yours to remove a personal widget from Yours and from
-the board). Search matches a widget's name, read label, source or plugin's
+widgets enabled plugins offer. Each row shows the glyph in a miniature of
+the placed or starting size, the name, the source or plugin's name, and
+**Add** or "On Home" when placed. **Delete** in Yours removes a personal
+widget from Yours and from the board. Make a widget previews the chosen
+size as it changes.
+Search matches a widget's name, read label, source or plugin's
 name; with no match it says "No widget matches “{text}”." Until the host has
 said which plugins are on, From plugins says "Looking for plugins' widgets…";
 with none, "No plugin you have on offers a widget." **Add** places the widget

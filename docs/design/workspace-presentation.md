@@ -1710,11 +1710,12 @@ page](browser-agent-tool.md#a-paired-device-holds-the-page).
 ## Board
 
 Work and Code share four server-authoritative statuses, Ready, In progress,
-Waiting and Done. In **Focus view** each occupied lane takes 2.25 shares of
+Waiting and Done. In **Focus** each occupied lane takes 2.25 shares of
 the available width and an empty lane takes one. **All columns** gives all
 four equal room, including any empty lanes hidden in View. Switching back
-restores the saved preference. The switch applies only to the open status
-board. Project grouping and Code's List layout keep their own presentation.
+restores the saved preference. The header shows the current choice and its
+menu checks that choice. It applies only to the open status board, including
+its narrow layout. Project grouping and Code's List layout keep their own presentation.
 Search, Filters, View and Refresh stay on one compact toolbar where space
 allows. View holds grouping, the empty-group preference and Code's layout.
 
@@ -1723,9 +1724,11 @@ In progress a clock that turns into a spinner while a thread executes, Waiting
 a question mark and Done a check in a circle. Under Colour the last three use
 blue, purple and green. Lanes stand 16px apart on the page. An empty lane
 beside a filled one shows a short dashed outline with a minus. This is a
-reading surface and cards cannot be dragged. In a tight pane, stacked lanes
-put occupied lanes first in Focus view and leave only the empty headings.
-Narrow windows keep the grouped list.
+reading surface and cards cannot be dragged. The lanes stack when four readable
+columns and their gaps no longer fit at the pane's interface text size. In
+stacked lanes and the narrow grouped list, Focus puts work first and names
+the remaining empty statuses together below it when empty groups are enabled.
+All columns keeps every heading in workflow order.
 
 The card uses the shared depth shadow and sheen, a hairline, `--oct-radius-md`
 and 12px of padding. Its first line pairs the Project mark and name with the

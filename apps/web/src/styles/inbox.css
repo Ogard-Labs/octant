@@ -230,6 +230,7 @@
 
 .inbox-card .pending-request__origin {
   overflow: hidden;
+  font-size: var(--octant-ui-font-size);
   font-weight: var(--oct-weight-medium);
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -241,15 +242,23 @@
   font-weight: var(--oct-weight-regular);
 }
 
-.inbox-card [data-confirm-choice] .pending-request__text {
+.inbox-card
+  .pending-request:is([data-kind$="question"], [data-kind="decision"])
+  .pending-request__text {
   display: block;
+  overflow: visible;
+  -webkit-line-clamp: unset;
+  max-width: 62ch;
+  text-wrap: pretty;
+}
+
+.inbox-card [data-confirm-choice] .pending-request__text {
   margin-top: var(--oct-space-2);
-  max-width: 46ch;
   font-size: var(--oct-text-lg);
-  line-height: var(--oct-leading-label);
+  line-height: var(--oct-line-meta);
+  letter-spacing: -0.02em;
   font-weight: var(--oct-weight-strong);
   color: var(--oct-fg-strong);
-  text-wrap: balance;
 }
 
 .inbox-card [data-confirm-choice] .pending-request__why {
@@ -259,6 +268,7 @@
 }
 
 .inbox-card [data-confirm-choice] .pending-request__actions {
+  max-width: 40em;
   align-items: center;
   gap: 2px var(--oct-space-2);
 }
@@ -270,16 +280,24 @@
   justify-content: flex-start;
   gap: var(--oct-space-3);
   padding: var(--oct-space-3) var(--oct-space-2);
-  font-size: var(--octant-ui-font-size);
-  line-height: var(--oct-leading-body);
+  font-size: var(--oct-text-sm);
+  font-weight: var(--oct-weight-medium);
+  line-height: var(--oct-line-meta);
   text-align: start;
   white-space: normal;
   overflow-wrap: anywhere;
 }
 
-.inbox-card .pending-request__number {
-  order: 1;
-  margin-left: auto;
+.inbox-card [data-confirm-choice] .pending-request__number {
+  order: -1;
+  margin: 0;
+  align-self: center;
+}
+
+.inbox-card [data-confirm-choice] .pending-request__choice-detail {
+  color: var(--oct-fg-2);
+  font-weight: var(--oct-weight-regular);
+  line-height: var(--oct-line-meta);
 }
 
 .inbox-card .pending-request__choice-line {

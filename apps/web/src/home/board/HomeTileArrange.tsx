@@ -1,5 +1,6 @@
 import type { ActivityCardSource } from "@octant/contracts/code-home-activity";
 import type { HomeWidgetSize } from "@octant/contracts/home-widgets";
+import { HOME_TILE_GEOMETRY } from "@octant/domain/home-board";
 import type { DragEvent } from "react";
 import { IconButton } from "../../shell/IconButton";
 import {
@@ -16,6 +17,7 @@ import {
   OctantMenuTrigger,
 } from "../../ui/base/OctantMenu";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../../ui/base/OctantToggleGroup";
+import { OctantTooltip } from "../../ui/base/OctantTooltip";
 import { GripVertical, X } from "../../ui/icons";
 import "./home-arrange.css";
 
@@ -50,11 +52,16 @@ export interface HomeTileDrag {
   readonly onDragEnd: () => void;
 }
 
-const SIZE_NAMES: { readonly [Size in HomeWidgetSize]: string } = {
+export const SIZE_NAMES: { readonly [Size in HomeWidgetSize]: string } = {
   small: "Small",
   wide: "Wide",
   large: "Large",
 };
+
+export function widgetSizeLabel(size: HomeWidgetSize) {
+  const { columns, rows } = HOME_TILE_GEOMETRY[size];
+  return `${SIZE_NAMES[size]} · ${columns} × ${rows}`;
+}
 
 const SIZE_LETTERS: { readonly [Size in HomeWidgetSize]: string } = {
   small: "S",
@@ -144,27 +151,30 @@ export function HomeTileArrangeEnd(props: {
   return (
     <>
       {sizes.length < 2 ? null : (
-        <OctantToggleGroup<HomeWidgetSize>
-          aria-label={`Size of ${props.name}`}
-          className="home-tile__sizes"
-          onValueChange={(next) => {
-            const chosen = next[0];
-            if (chosen !== undefined && chosen !== props.size) arrange.onResize(chosen);
-          }}
-          value={[props.size]}
-        >
-          {sizes.map((size) => (
-            <OctantToggleGroupItem
-              aria-label={SIZE_NAMES[size]}
-              className="home-tile__size"
-              key={size}
-              title={SIZE_NAMES[size]}
-              value={size}
-            >
-              {SIZE_LETTERS[size]}
-            </OctantToggleGroupItem>
-          ))}
-        </OctantToggleGroup>
+        <div className="home-tile__resize">
+          <OctantToggleGroup<HomeWidgetSize>
+            aria-label={`Size of ${props.name}`}
+            className="home-tile__sizes"
+            onValueChange={(next) => {
+              const chosen = next[0];
+              if (chosen !== undefined && chosen !== props.size) arrange.onResize(chosen);
+            }}
+            value={[props.size]}
+          >
+            {sizes.map((size) => (
+              <OctantTooltip key={size} label={widgetSizeLabel(size)}>
+                <OctantToggleGroupItem
+                  aria-label={SIZE_NAMES[size]}
+                  className="home-tile__size"
+                  value={size}
+                >
+                  {SIZE_LETTERS[size]}
+                </OctantToggleGroupItem>
+              </OctantTooltip>
+            ))}
+          </OctantToggleGroup>
+          <output className="home-tile__dimensions oct-meta">{widgetSizeLabel(props.size)}</output>
+        </div>
       )}
       <IconButton
         className="home-tile__remove"
