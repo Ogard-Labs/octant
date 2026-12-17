@@ -5,6 +5,7 @@ import {
   NATIVE_HARNESS_SESSION_EVENT_NAMES,
   THREAD_WAKEUP_AGGREGATE,
   THREAD_WAKEUP_CHANGED,
+  THREAD_WAKEUP_CHANGED_V2,
   USAGE_RESUME_SETTLED,
   UtcTimestamp,
   decodeChatThreadId,
@@ -12,6 +13,7 @@ import {
   decodeNativeHarnessApproval,
   decodeNativeHarnessSession,
   decodeThreadWakeupChanged,
+  decodeThreadWakeupChangedV2,
   decodeWorkThreadId,
 } from "@octant/contracts";
 import { reapsStaleProviderSession } from "@octant/domain";
@@ -347,12 +349,17 @@ function settleWakeups(connection: SqliteConnection, append: Append): number {
   let settled = 0;
   for (const [aggregateId, stream] of streams(connection, THREAD_WAKEUP_AGGREGATE)) {
     const last = stream.at(-1);
-    if (last === undefined || last.event_name !== THREAD_WAKEUP_CHANGED) continue;
-    const { wakeup } = decodeThreadWakeupChanged(JSON.parse(last.payload_json));
+    if (last?.event_name !== THREAD_WAKEUP_CHANGED && last?.event_name !== THREAD_WAKEUP_CHANGED_V2)
+      continue;
+    const decode =
+      last.event_name === THREAD_WAKEUP_CHANGED_V2
+        ? decodeThreadWakeupChangedV2
+        : decodeThreadWakeupChanged;
+    const { wakeup } = decode(JSON.parse(last.payload_json));
     if (wakeup.status !== "pending") continue;
     settled += append(THREAD_WAKEUP_AGGREGATE, aggregateId, headVersion(stream), [
       {
-        eventName: THREAD_WAKEUP_CHANGED,
+        eventName: last.event_name,
         payload: { wakeup: { ...wakeup, status: "missed" }, change: "missed" },
       },
     ]);

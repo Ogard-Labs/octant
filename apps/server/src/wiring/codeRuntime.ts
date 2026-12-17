@@ -3900,8 +3900,9 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
       AbortSignal.any([coordinatorDoneWhenAbort.signal, AbortSignal.timeout(15_000)]);
     const doneWhenProbePath = decodeCodeRelativePath("package.json");
     const pullRequestMergeObserver = createThreadPullRequestMergeObserver({
-      enabled: (mode) =>
-        !projectPullRequestService.connectionRevoked() &&
+      gitlab: gitlabMergeRequestActions,
+      enabled: (mode, forge) =>
+        (forge === "gitlab" || !projectPullRequestService.connectionRevoked()) &&
         enabledModes(persistence.readShellSettings()?.settings ?? defaultShellSettings()).includes(
           mode,
         ),

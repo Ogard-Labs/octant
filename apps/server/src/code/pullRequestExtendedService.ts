@@ -1340,17 +1340,46 @@ export function createPullRequestExtendedPort(
       return ok({ status: "started", results });
     },
 
-    ...(deps.watchPullRequest === undefined
+    ...(deps.watchPullRequest === undefined && deps.mergeWatch === undefined
       ? {}
       : {
           watchExtended: async (input, signal) => {
-            const watchPullRequest = deps.watchPullRequest;
-            if (watchPullRequest === undefined) return fail("pull-request-watch-unavailable");
             const thread = deps.readThread(input.threadId);
             if (thread === undefined) return fail("thread-not-found");
             if (input.prompt !== undefined) {
               if (input.until !== "merged" || deps.mergeWatch === undefined) {
                 return fail("pull-request-merge-follow-up-unavailable");
+              }
+              const followUp = {
+                mode: "code" as const,
+                threadId: thread.id,
+                prompt: input.prompt,
+                ...(input.current === undefined ? {} : { current: input.current }),
+                ...(input.base === undefined ? {} : { baseBranch: input.base }),
+                ...(signal === undefined ? {} : { signal }),
+              };
+              if (await onGitlab(thread.id)) {
+                const outcome = await deps.mergeWatch.schedule({
+                  ...followUp,
+                  forge: "gitlab",
+                  projectId: thread.projectId,
+                  windowId: input.windowId,
+                  ...(input.number === undefined ? {} : { number: input.number }),
+                });
+                if (outcome.status === "refused")
+                  return fail("pull-request-merge-follow-up-refused", outcome.reason);
+                const { schedule } = outcome.wakeup;
+                if (!schedule || !("forge" in schedule))
+                  return fail("pull-request-merge-follow-up-unavailable");
+                return ok({
+                  status: "watching",
+                  forge: schedule.forge,
+                  reference: `!${schedule.number}`,
+                  repository: schedule.repository,
+                  number: schedule.number,
+                  untilMode: "merged",
+                  wakeupId: outcome.wakeup.id,
+                });
               }
               const target = await resolveTarget(
                 thread,
@@ -1360,14 +1389,9 @@ export function createPullRequestExtendedPort(
               if ("error" in target) return fail(target.error, target.message);
               const repository = `${target.owner}/${target.name}`;
               const outcome = await deps.mergeWatch.schedule({
-                mode: "code",
-                threadId: String(thread.id),
+                ...followUp,
                 repository,
                 number: target.number,
-                prompt: input.prompt,
-                ...(input.current === undefined ? {} : { current: input.current }),
-                ...(input.base === undefined ? {} : { baseBranch: input.base }),
-                ...(signal === undefined ? {} : { signal }),
               });
               return outcome.status === "scheduled"
                 ? ok({
@@ -1379,6 +1403,8 @@ export function createPullRequestExtendedPort(
                   })
                 : fail("pull-request-merge-follow-up-refused", outcome.reason);
             }
+            const watchPullRequest = deps.watchPullRequest;
+            if (watchPullRequest === undefined) return fail("pull-request-watch-unavailable");
             let schemaTarget: CodeProjectPullRequestSwitchTarget | undefined;
             const gitlabNumber =
               input.number !== undefined && (await onGitlab(input.threadId))

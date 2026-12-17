@@ -1,5 +1,9 @@
 import {
   decodeWorkThreadId,
+  decodeGitlabMergeWakeupSchedule,
+  type GitlabMergeWakeupSchedule,
+  type WindowId,
+  type CodeThreadId,
   decodeCodeThreadId,
   type CodeThread,
   type WorkThread,
@@ -16,10 +20,69 @@ import {
   type IntegrationPullRequestMergeFact,
 } from "@octant/plugin-api/integration";
 import type { GitObservationPort } from "../code/gitObservationPort";
+import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
+import type { GitlabMergeRequestActions } from "../code/gitlabMergeRequestActions";
 import type { PullRequestMergeObservation } from "./threadWakeupService";
 
+interface GitlabIdentity {
+  readonly host: string;
+  readonly path: string;
+  readonly mergeRequestId?: string;
+}
+
+type GitlabMergeFact = {
+  readonly host: string;
+  readonly path: string;
+  readonly number: number;
+  readonly mergeRequestId: string;
+  readonly baseBranch: string;
+} & (
+  | { readonly status: "open" | "closed" }
+  | { readonly status: "merged"; readonly mergeCommit: string }
+);
+
+type GitlabMergeFailure =
+  | { readonly status: "refused"; readonly reason: string }
+  | {
+      readonly status: "unavailable";
+      readonly reason: string;
+      readonly retryAfterSeconds?: number;
+    };
+
+/**
+ * Resolve this Project afresh under the named scope. Refuse a changed remote
+ * before reading the MR. A numbered assignment needs no thread link.
+ */
+export type ObserveGitlabMerge = (input: {
+  readonly windowId: WindowId;
+  readonly threadId: CodeThreadId;
+  readonly projectId: ProjectId;
+  readonly number: number;
+  readonly expected?: GitlabIdentity;
+  readonly signal: AbortSignal;
+}) => Promise<GitlabMergeFact | GitlabMergeFailure>;
+
+export interface GitlabMergeAssignment {
+  readonly forge: "gitlab";
+  readonly windowId: WindowId;
+  readonly projectId: ProjectId;
+  readonly number?: number;
+  readonly baseBranch?: string;
+  readonly signal?: AbortSignal;
+}
+
+export type ReadGitlabMerge = (
+  threadId: string,
+  request: GitlabMergeAssignment | GitlabMergeWakeupSchedule,
+) => Promise<
+  GitlabMergeFailure | (GitlabMergeFact & { readonly schedule: GitlabMergeWakeupSchedule })
+>;
+
 interface ThreadPullRequestMergeSources {
-  readonly enabled: (mode: ThreadWakeupMode) => boolean;
+  readonly enabled: (mode: ThreadWakeupMode, forge?: "gitlab") => boolean;
+  readonly gitlab?: Pick<GitlabMergeRequestActions, "agentLocate"> & {
+    readonly observeMergeWait?: ObserveGitlabMerge;
+  };
   readonly readWork: (id: WorkThread["id"]) => WorkThread | undefined;
   readonly readCode: (id: CodeThread["id"]) => CodeThread | undefined;
   readonly readProject: (id: ProjectId) => Project | undefined;
@@ -34,8 +97,12 @@ interface ThreadPullRequestMergeSources {
 
 /** A named pull request is readable only through the requesting thread's current Project. */
 export function createThreadPullRequestMergeObserver(sources: ThreadPullRequestMergeSources) {
-  function binding(mode: ThreadWakeupMode, threadId: string) {
-    if (!sources.enabled(mode) || !sources.source()) return undefined;
+  function binding(mode: ThreadWakeupMode, threadId: string, forge?: "gitlab") {
+    if (!sources.enabled(mode, forge)) return undefined;
+    if (
+      forge === "gitlab" ? mode !== "code" || !sources.gitlab?.observeMergeWait : !sources.source()
+    )
+      return undefined;
     const thread =
       mode === "code"
         ? sources.readCode(decodeCodeThreadId(threadId))
@@ -79,8 +146,12 @@ export function createThreadPullRequestMergeObserver(sources: ThreadPullRequestM
     return { key, root, thread };
   }
 
-  const bindingCurrent = (mode: ThreadWakeupMode, threadId: string, key: string) =>
-    binding(mode, threadId)?.key === key;
+  const bindingCurrent = (
+    mode: ThreadWakeupMode,
+    threadId: string,
+    key: string,
+    forge?: "gitlab",
+  ) => binding(mode, threadId, forge)?.key === key;
   async function connectedRepository(
     mode: ThreadWakeupMode,
     threadId: string,
@@ -166,5 +237,94 @@ export function createThreadPullRequestMergeObserver(sources: ThreadPullRequestM
     return { ...observed, bindingKey: current.key };
   }
 
-  return { bindingCurrent, readPullRequest, resolveRepository };
+  const readGitlabMerge: ReadGitlabMerge = async (threadId, request) => {
+    const denied = {
+      status: "refused",
+      reason: "This thread cannot watch that Project merge request.",
+    } as const;
+    const unavailable = {
+      status: "unavailable",
+      reason: "The GitLab merge request could not be checked.",
+    } as const;
+    const current = binding("code", threadId, "gitlab");
+    const gitlab = sources.gitlab;
+    if (
+      !current ||
+      !gitlab?.observeMergeWait ||
+      !("checkoutId" in current.thread) ||
+      current.thread.projectId !== request.projectId ||
+      ("bindingKey" in request && request.bindingKey !== current.key)
+    )
+      return denied;
+    const stillBound = () => bindingCurrent("code", threadId, current.key, "gitlab");
+    // Only the initial lookup uses the calling window. A replay never borrows
+    // a new window or resolves the thread's branch a second time.
+    const windowId = "windowId" in request ? request.windowId : ROUTINE_HOST_SCOPE_ID;
+    const signal =
+      "signal" in request && request.signal
+        ? AbortSignal.any([request.signal, sources.signal()])
+        : sources.signal();
+    if (signal.aborted) return unavailable;
+    const checkout = await sources.checkoutRoot(current.thread, signal);
+    if (signal.aborted) return unavailable;
+    if (checkout === undefined || !stillBound()) return denied;
+    let number = request.number;
+    let expected: GitlabIdentity | undefined =
+      "bindingKey" in request
+        ? { host: request.host, path: request.repository, mergeRequestId: request.mergeRequestId }
+        : undefined;
+    if (number === undefined) {
+      const located = await gitlab.agentLocate(windowId, current.thread.id, signal);
+      if (!stillBound()) return denied;
+      if (signal.aborted || located.status === "unavailable") return unavailable;
+      if (located.status !== "found")
+        return {
+          status: "refused",
+          reason: "This branch has no single open merge request. Give its number.",
+        };
+      number = located.number;
+      expected = { host: new URL(located.url).host, path: located.path };
+    }
+    if (!Number.isSafeInteger(number) || number < 1) return denied;
+    const observed = await gitlab.observeMergeWait({
+      windowId,
+      threadId: current.thread.id,
+      projectId: request.projectId,
+      number,
+      signal,
+      ...(expected === undefined ? {} : { expected }),
+    });
+    if (!stillBound()) return denied;
+    if (signal.aborted) return unavailable;
+    if ("reason" in observed) return observed;
+    if (
+      observed.number !== number ||
+      (expected &&
+        (expected.host.toLowerCase() !== observed.host.toLowerCase() ||
+          expected.path.toLowerCase() !== observed.path.toLowerCase() ||
+          (expected.mergeRequestId !== undefined &&
+            expected.mergeRequestId !== observed.mergeRequestId)))
+    )
+      return denied;
+    if (
+      observed.status === "merged" &&
+      (!/^[0-9a-f]{40}(?:[0-9a-f]{24})?$/i.test(observed.mergeCommit) ||
+        !observed.baseBranch?.trim())
+    )
+      return unavailable;
+    const schedule = decodeGitlabMergeWakeupSchedule({
+      kind: "pull-request-merged",
+      forge: "gitlab",
+      projectId: request.projectId,
+      host: observed.host,
+      repository: observed.path,
+      number,
+      mergeRequestId: observed.mergeRequestId,
+      bindingKey: current.key,
+      ...(request.baseBranch === undefined ? {} : { baseBranch: request.baseBranch }),
+    });
+    return { ...observed, schedule };
+  };
+
+  return { bindingCurrent, readPullRequest, readGitlabMerge, resolveRepository };
 }

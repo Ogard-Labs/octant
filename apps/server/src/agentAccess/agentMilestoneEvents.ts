@@ -1,6 +1,12 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
-import { ReplayCursor, type EventEnvelope } from "@octant/contracts";
+import {
+  ReplayCursor,
+  THREAD_WAKEUP_CHANGED,
+  THREAD_WAKEUP_CHANGED_V2,
+  ThreadWakeupChangedV2,
+  type EventEnvelope,
+} from "@octant/contracts";
 import { Option, Schema } from "effect";
 import type { Journal } from "../persistence/journal";
 import { threadNotificationFactOf } from "../remote/threadNotificationDeliveryService";
@@ -611,7 +617,13 @@ function wakeOf(row: EventEnvelope): ReadonlyArray<Fact> {
       ),
     ];
   }
-  if (row.eventName === "thread-wakeup.changed@1") {
+  if (row.eventName === THREAD_WAKEUP_CHANGED_V2) {
+    const fired = read(ThreadWakeupChangedV2, row.payload);
+    if (fired?.change !== "fired") return [];
+    const { threadId, id, schedule } = fired.wakeup;
+    return [wake(threadId, id, schedule.repository, schedule.number, ["merged"], "!")];
+  }
+  if (row.eventName === THREAD_WAKEUP_CHANGED) {
     const fired = read(WakeupFired, row.payload);
     if (fired === undefined) return [];
     const { wakeup } = fired;
@@ -630,12 +642,18 @@ function wake(
   repository: string,
   number: number,
   signals: ReadonlyArray<WakeSignal>,
+  marker: "#" | "!" = "#",
 ): Fact {
   return {
     name: "thread.pull_request_wake",
     threadId,
     key,
-    data: { repository, number, signals, summary: wakeSummary(repository, number, signals) },
+    data: {
+      repository,
+      number,
+      signals,
+      summary: wakeSummary(repository, number, signals, marker),
+    },
   };
 }
 
@@ -647,6 +665,7 @@ export function wakeSummary(
   repository: string,
   number: number,
   signals: ReadonlyArray<WakeSignal>,
+  marker: "#" | "!" = "#",
 ): string {
   const words = signals.map((signal) => WAKE_SIGNALS[signal]);
   const last = words.pop();
@@ -656,5 +675,5 @@ export function wakeSummary(
       : words.length === 0
         ? last
         : `${words.join(", ")} and ${last}`;
-  return `${repository}#${String(number)}: ${list}.`;
+  return `${repository}${marker}${String(number)}: ${list}.`;
 }

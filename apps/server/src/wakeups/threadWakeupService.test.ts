@@ -1,15 +1,29 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import {
+  decodeCodeThread,
+  decodeProject,
+  decodeThreadWakeupChanged,
+  decodeThreadWakeupList,
+  decodeWindowId,
   THREAD_WAKEUP_AGGREGATE,
   THREAD_WAKEUP_CHANGED,
   THREAD_WAKEUP_TURN_HEADING,
 } from "@octant/contracts";
+import { PullRequestLinkService } from "../code/pullRequestLinkService";
+import { createPullRequestExtendedPort } from "../code/pullRequestExtendedService";
+import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
+import { scheduleMergeOnHost } from "./pullRequestMergeTool";
+import {
+  createThreadPullRequestMergeObserver,
+  type ObserveGitlabMerge,
+} from "./threadPullRequestMerge";
 import { HOST_DRAINING_REFUSAL } from "../hostDrain";
 import { Journal } from "../persistence/journal";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
+import { settleOctantInFlightWork } from "../persistence/octantImportSettle";
 import { createPhase1RuntimeRegistries } from "../persistence/runtimeRegistry";
 import { openSqlite, type SqliteConnection } from "../persistence/sqlitePort";
 import { wakeupTurnOutcome } from "../work/workTurnService";
@@ -818,5 +832,370 @@ describe("thread wake-ups", () => {
     await expect(mine.cancelDelayed()).resolves.toBe(1);
     await expect(mine.cancel(created.wakeup.id)).resolves.toEqual({ status: "cancelled" });
     expect(wakeups.list("code", threadId)).toEqual([]);
+  });
+});
+
+describe("one-shot GitLab merge waits", () => {
+  const windowId = decodeWindowId("83000000-0000-4000-8000-000000000002");
+  const now = new Date(START).toISOString();
+  const binding = { canonicalRoot: "/project" };
+  const revisionId = "83000000-0000-4000-8000-000000000003";
+  const project = decodeProject({
+    id: "83000000-0000-4000-8000-000000000004",
+    type: "code",
+    codeAccessPersistence: "current-session",
+    name: "Release",
+    lifecycle: "active",
+    pinned: false,
+    rank: "0/1",
+    version: 1,
+    createdAt: now,
+    updatedAt: now,
+    binding,
+    bindingHistory: [
+      {
+        revisionId,
+        revision: 1,
+        currentBinding: binding,
+        actor: { kind: "local-user", actorId: threadId },
+        changedAt: now,
+      },
+    ],
+  });
+  const thread = decodeCodeThread({
+    id: threadId,
+    projectId: project.id,
+    bindingRevisionId: revisionId,
+    repositoryId: `repo_${"a".repeat(64)}`,
+    checkoutId: "83000000-0000-4000-8000-000000000005",
+    title: "Release",
+    lifecycle: "active",
+    providerInstanceId: "83000000-0000-4000-8000-000000000006",
+    modelId: "test",
+    executionPolicy: "approval-gated",
+    permissionPersistence: "current-session",
+    deliveryTarget: {
+      branchIntent: "feature/audit",
+      remoteName: "origin",
+      proposedBaseRepository: "team/project",
+      proposedBaseBranch: "main",
+      outcomeKind: "opened-pr",
+      confirmedAt: now,
+    },
+    version: 1,
+    createdAt: now,
+    updatedAt: now,
+  });
+  const open = {
+    status: "open",
+    host: "gitlab.example",
+    path: "team/project",
+    number: 12,
+    mergeRequestId: "547",
+    baseBranch: "main",
+  } as const;
+  const merged = { ...open, status: "merged", mergeCommit: "f".repeat(40) } as const;
+  const input = {
+    threadId: thread.id,
+    windowId,
+    until: "merged",
+    prompt: "Check the release.",
+    base: "main",
+  } as const;
+  function setup() {
+    const time = fakeTime();
+    const { journal, connection } = openJournal(time.now);
+    const code = port();
+    const observeMergeWait = vi.fn<ObserveGitlabMerge>(async () => open);
+    const agentLocate = vi.fn().mockResolvedValue({ status: "refused", reason: "number-required" });
+    const gitlab = { agentLocate, observeMergeWait, agentWrite: vi.fn(), agentMerge: vi.fn() };
+    const github = vi.fn(() => undefined);
+    let currentThread = thread;
+    const observer = createThreadPullRequestMergeObserver({
+      enabled: (_mode, forge) => forge === "gitlab",
+      readCode: () => currentThread,
+      readWork: () => undefined,
+      readProject: () => project,
+      folderIdentity: () => "1:123",
+      checkoutRoot: async () => "/worktree",
+      source: github,
+      remotes: vi.fn(),
+      gitlab,
+      signal: () => new AbortController().signal,
+    });
+    const service = new ThreadWakeupService({
+      journal,
+      clock: () => new Date(time.now()),
+      uuid: () => crypto.randomUUID(),
+      ports: { code, work: port() },
+      schedule: time.schedule,
+      unschedule: time.unschedule,
+      readPullRequest: observer.readPullRequest,
+      bindingCurrent: observer.bindingCurrent,
+      readGitlabMerge: observer.readGitlabMerge,
+    });
+    service.start();
+    onTestFinished(() => {
+      service.stop();
+      connection.close();
+    });
+    const watchPullRequest = vi.fn();
+    const tool = createPullRequestExtendedPort({
+      readThread: () => currentThread,
+      resolveRepository: vi.fn(),
+      refreshBoard: vi.fn(),
+      refreshDetail: vi.fn(),
+      mergePullRequest: vi.fn(),
+      mergeStack: vi.fn(),
+      setMergeWhenReady: vi.fn(),
+      actions: undefined,
+      gitlab: { forge: async () => "gitlab", actions: gitlab },
+      links: new PullRequestLinkService({ journal, uuid: () => crypto.randomUUID() }),
+      unlinkFromThread: vi.fn(),
+      guides: () => undefined,
+      watchPullRequest,
+      mergeWatch: { resolveRepository: vi.fn(), schedule: scheduleMergeOnHost({ service }) },
+    });
+    const arm = async () => {
+      const result = await tool.watchExtended?.({ ...input, number: 12 });
+      expect(result).toMatchObject({
+        isError: false,
+        result: {
+          status: "watching",
+          forge: "gitlab",
+          reference: "!12",
+          wakeupId: expect.any(String),
+        },
+      });
+      const wakeup = service.list("code", threadId)[0];
+      if (!wakeup) throw new Error("Expected a recorded wait");
+      return wakeup;
+    };
+    const events = () =>
+      journal.replayAggregateType({
+        aggregateType: THREAD_WAKEUP_AGGREGATE,
+        afterSequence: 0,
+        limit: 100,
+      });
+    return {
+      time,
+      connection,
+      code,
+      service,
+      observeMergeWait,
+      agentLocate,
+      github,
+      watchPullRequest,
+      tool,
+      arm,
+      events,
+      revoke: () => {
+        currentThread = { ...thread, executionPolicy: "plan" };
+      },
+    };
+  }
+
+  it("resumes a numbered GitLab merge request once across restart without gh or a link, preserving the whole path", async () => {
+    const {
+      time,
+      service,
+      code,
+      arm,
+      observeMergeWait,
+      agentLocate,
+      github,
+      watchPullRequest,
+      events,
+    } = setup();
+    const fullPath = ["a".repeat(254), "b".repeat(255), "c".repeat(255), "d".repeat(255), "e"].join(
+      "/",
+    );
+    observeMergeWait.mockResolvedValue({ ...open, path: fullPath });
+    const wait = await arm();
+    expect(wait.schedule).toMatchObject({
+      forge: "gitlab",
+      host: open.host,
+      projectId: project.id,
+      repository: fullPath,
+      mergeRequestId: "547",
+      number: 12,
+      baseBranch: "main",
+    });
+    expect(wait.humanSchedule).toContain("!12");
+    expect(decodeThreadWakeupList({ wakeups: [wait] }).wakeups).toEqual([wait]);
+    expect(() => decodeThreadWakeupChanged(events()[0]?.payload)).toThrow();
+    expect((await arm()).id).toBe(wait.id);
+    expect(observeMergeWait).toHaveBeenCalledWith(
+      expect.objectContaining({ windowId, projectId: project.id, threadId, number: 12 }),
+    );
+    expect(agentLocate).not.toHaveBeenCalled();
+    expect(watchPullRequest).not.toHaveBeenCalled();
+    expect(github).not.toHaveBeenCalled();
+    await service.forSession("code", threadId).schedule({
+      kind: "delay",
+      delaySeconds: 600,
+      providerToolName: "ScheduleWakeup",
+      prompt: "Another task.",
+    });
+    service.stop();
+    service.start();
+    expect(service.list("code", threadId)).toHaveLength(2);
+    observeMergeWait.mockResolvedValue({ ...merged, path: fullPath });
+    await time.advanceTo(START + 59_999);
+    expect(code.startTurn).not.toHaveBeenCalled();
+    await time.advanceTo(START + 60_000);
+    expect(observeMergeWait).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        windowId: ROUTINE_HOST_SCOPE_ID,
+        expected: { host: open.host, path: fullPath, mergeRequestId: "547" },
+      }),
+    );
+    expect(code.startTurn).toHaveBeenCalledWith(
+      threadId,
+      expect.stringContaining(merged.mergeCommit),
+      wait.id,
+      expect.any(Function),
+    );
+    expect(code.startTurn).toHaveBeenCalledWith(
+      threadId,
+      expect.stringContaining(input.prompt),
+      wait.id,
+      expect.any(Function),
+    );
+    service.stop();
+    service.start();
+    await time.advanceTo(START + 120_000);
+    expect(code.startTurn).toHaveBeenCalledOnce();
+    expect(events().at(-1)?.payload).toMatchObject({
+      wakeup: { detail: expect.stringContaining(`!12 merged at commit ${merged.mergeCommit}.`) },
+    });
+    expect(events().map((event) => event.eventName)).toEqual([
+      "thread-wakeup.changed@2",
+      THREAD_WAKEUP_CHANGED,
+      "thread-wakeup.changed@2",
+    ]);
+    service.stop();
+  });
+
+  it("requires a single branch merge request when the number is omitted", async () => {
+    const { tool, agentLocate, observeMergeWait } = setup();
+    expect(await tool.watchExtended?.(input)).toMatchObject({ isError: true });
+    expect(observeMergeWait).not.toHaveBeenCalled();
+    agentLocate.mockResolvedValue({
+      status: "found",
+      number: 12,
+      path: open.path,
+      url: "https://gitlab.example/team/project/-/merge_requests/12",
+      headBranch: "feature/audit",
+    });
+    expect(await tool.watchExtended?.(input)).toMatchObject({
+      isError: false,
+      result: { number: 12, repository: open.path },
+    });
+    expect(observeMergeWait).toHaveBeenCalledWith(
+      expect.objectContaining({ number: 12, expected: { host: open.host, path: open.path } }),
+    );
+  });
+
+  it.each([
+    { host: "other.example" },
+    { path: "other/project" },
+    { number: 13 },
+    { mergeRequestId: "548" },
+    { baseBranch: "release" },
+    { status: "closed" as const },
+  ])("ends without a turn when the observed merge no longer matches %o", async (change) => {
+    const { arm, observeMergeWait, code, time, service } = setup();
+    await arm();
+    observeMergeWait.mockResolvedValue({ ...merged, ...change });
+    await time.advanceTo(START + 60_000);
+    expect(code.startTurn).not.toHaveBeenCalled();
+    expect(service.list("code", threadId)).toEqual([]);
+    expect(time.pendingTimers()).toBe(0);
+  });
+
+  it("waits for real merge evidence and checks again when the thread was busy", async () => {
+    const { arm, code, observeMergeWait, time, service } = setup();
+    const wait = await arm();
+    observeMergeWait
+      .mockResolvedValueOnce({ ...merged, mergeCommit: "missing" })
+      .mockResolvedValue(merged);
+    const startTurn = vi.mocked(code.startTurn);
+    startTurn.mockResolvedValueOnce({ status: "busy" });
+    await time.advanceTo(START + 60_000);
+    expect(startTurn).not.toHaveBeenCalled();
+    await time.advanceTo(START + 120_000);
+    await time.advanceTo(START + 135_000);
+    expect(startTurn).toHaveBeenCalledOnce();
+    await time.advanceTo(START + 180_000);
+    expect(startTurn.mock.calls.map((call) => call[2])).toEqual([wait.id, wait.id]);
+    expect(service.list("code", threadId)).toHaveLength(0);
+  });
+
+  it("backs off while rate limited and ignores a late merge after Stop", async () => {
+    const { arm, service, observeMergeWait, code, time } = setup();
+    const wait = await arm();
+    const pending = Promise.withResolvers<typeof merged>();
+    observeMergeWait
+      .mockResolvedValueOnce({
+        status: "unavailable",
+        reason: "rate-limited",
+        retryAfterSeconds: 120,
+      })
+      .mockImplementation(() => pending.promise);
+    await time.advanceTo(START + 60_000);
+    await time.advanceTo(START + 120_000);
+    expect(observeMergeWait).toHaveBeenCalledTimes(2);
+    await time.advanceTo(START + 180_000);
+    expect(observeMergeWait).toHaveBeenCalledTimes(3);
+    service.cancel(wait.id);
+    pending.resolve(merged);
+    await flush();
+    service.stop();
+    service.start();
+    expect(code.startTurn).not.toHaveBeenCalled();
+    expect(time.pendingTimers()).toBe(0);
+  });
+
+  it("leaves an imported merge wait missed until Run now verifies the merge", async () => {
+    const { arm, service, observeMergeWait, connection, events, time, code } = setup();
+    const wait = await arm();
+    service.stop();
+    expect(
+      settleOctantInFlightWork({
+        connection,
+        registry: createPhase1RuntimeRegistries().events,
+        clock: () => now,
+        uuid: () => crypto.randomUUID(),
+        importId: crypto.randomUUID(),
+      }),
+    ).toBe(1);
+    service.start();
+    expect(service.read(wait.id)?.status).toBe("missed");
+    await time.advanceTo(START + 60_000);
+    expect(observeMergeWait).toHaveBeenCalledOnce();
+    expect(await service.runMissed(wait.id)).toMatchObject({ kind: "thread-wakeup-refused" });
+    expect(observeMergeWait).toHaveBeenCalledTimes(2);
+    expect(code.startTurn).not.toHaveBeenCalled();
+    expect(time.pendingTimers()).toBe(0);
+    observeMergeWait.mockResolvedValue(merged);
+    expect(await service.runMissed(wait.id)).toMatchObject({
+      kind: "thread-wakeup-updated",
+      wakeup: { endedReason: "fired" },
+    });
+    expect(code.startTurn).toHaveBeenCalledOnce();
+    expect(events().every((event) => event.eventName === "thread-wakeup.changed@2")).toBe(true);
+  });
+
+  it("drops a merge returned after the thread loses access", async () => {
+    const { arm, revoke, observeMergeWait, code, time } = setup();
+    await arm();
+    observeMergeWait.mockImplementation(async () => {
+      revoke();
+      return merged;
+    });
+    await time.advanceTo(START + 60_000);
+    expect(code.startTurn).not.toHaveBeenCalled();
+    expect(time.pendingTimers()).toBe(0);
   });
 });
