@@ -3,6 +3,7 @@ import {
   AutomationSummary,
   decodeCodeBranchesToPushView,
   decodeCodeProjectPullRequestDetailView,
+  decodeCodeProjectPullRequestSwitchesView,
   decodeCodeProjectPullRequestView,
   decodeFinishedReceiptId,
   decodeHostAnswer,
@@ -10,6 +11,7 @@ import {
   decodeThreadMessageQueueSnapshot,
   decodeTurnMetricsRecord,
   decodeUtcTimestamp,
+  type CodeProjectPullRequestSwitchesView,
   type CodeProjectPullRequestView,
   type GithubRepositoryRow,
   type ThreadFinishedReceipt,
@@ -1643,7 +1645,7 @@ const GITLAB_DETAIL_VIEW = decodeCodeProjectPullRequestDetailView({
     headBranch: "feature/read",
     headSha: "9".repeat(40),
     author: "grace",
-    mergeability: "conflicting",
+    mergeability: "mergeable",
     matchesDeliveryBranch: false,
     description: "Reads the merge requests of a Project in a nested GitLab group.",
     diff: "",
@@ -1657,18 +1659,49 @@ const GITLAB_DETAIL_VIEW = decodeCodeProjectPullRequestDetailView({
     reviews: [],
     comments: [],
     reviewDecision: "changes-requested",
+    mergeOptions: {
+      methods: ["merge", "squash"],
+      viewerMayMerge: true,
+      autoMerge: false,
+      train: false,
+    },
   },
   freshness: { status: "fresh", lastSuccessfulRefreshAt: VISUAL_NOW },
   linkedThreads: [],
   generatedAt: VISUAL_NOW,
 });
 
+/** The same merge request on a project that merges through a train, waiting in it. */
+const GITLAB_TRAIN_VIEW = decodeCodeProjectPullRequestDetailView({
+  ...GITLAB_DETAIL_VIEW,
+  detail: {
+    ...GITLAB_DETAIL_VIEW.detail,
+    checks: [
+      { name: "test", state: "pending" },
+      { name: "lint", state: "success" },
+    ],
+    reviewDecision: "approved",
+    mergeOptions: { methods: ["merge"], viewerMayMerge: true, autoMerge: true, train: true },
+  },
+});
+
+const gitlabSwitches = (
+  mergeWhenReady: CodeProjectPullRequestSwitchesView["mergeWhenReady"],
+): CodeProjectPullRequestSwitchesView =>
+  decodeCodeProjectPullRequestSwitchesView({
+    version: 1,
+    target: GITLAB_DETAIL_QUERY,
+    mergeWhenReady,
+    autoFix: { status: "off" },
+    generatedAt: VISUAL_NOW,
+  });
+
 /**
- * A GitLab merge request's page: its pipeline and review decision, the line
- * that says merging, the reviewer and the Guide are not here yet, Open on
- * GitLab, and the menu that closes it. The person's comment and review forms
- * read one open discussion; the tool strips every other write before the page
- * sees it.
+ * A GitLab merge request's page: its pipeline and review decision, Merge with
+ * the two methods its project allows, Merge when ready off, the line that says
+ * the reviewer and the Guide are not here, Open on GitLab, and the menu that
+ * closes it. The person's comment and review forms read one open discussion;
+ * the tool strips every other write before the page sees it.
  */
 function GitlabPullRequestDetailScene() {
   return (
@@ -1677,6 +1710,12 @@ function GitlabPullRequestDetailScene() {
         act={async () => ({ status: "done" })}
         layout="page"
         load={async () => GITLAB_DETAIL_VIEW}
+        loadSwitches={async () => gitlabSwitches({ status: "off" })}
+        onMerge={async () => ({ status: "queued", number: 12 })}
+        setMergeWhenReady={async () => ({
+          status: "applied",
+          view: gitlabSwitches({ status: "off" }),
+        })}
         loadActionContext={async () => ({
           status: "read",
           labels: [],
@@ -1694,6 +1733,37 @@ function GitlabPullRequestDetailScene() {
         })}
         query={GITLAB_DETAIL_QUERY}
         refresh={async () => GITLAB_DETAIL_VIEW}
+      />
+    </div>
+  );
+}
+
+/**
+ * A GitLab merge request waiting in its project's merge train: Merge when
+ * ready is on and says the train holds it, and Merge offers the one method
+ * the project allows.
+ */
+function GitlabMergeTrainScene() {
+  return (
+    <div className="visual-check__pane">
+      <DockProjectPullRequestReviewTool
+        layout="page"
+        load={async () => GITLAB_TRAIN_VIEW}
+        loadSwitches={async () =>
+          gitlabSwitches({
+            status: "on",
+            method: "merge",
+            enabledAt: decodeUtcTimestamp(VISUAL_NOW),
+            waitingOn: [],
+          })
+        }
+        onMerge={async () => ({ status: "queued", number: 12 })}
+        setMergeWhenReady={async () => ({
+          status: "applied",
+          view: gitlabSwitches({ status: "off" }),
+        })}
+        query={GITLAB_DETAIL_QUERY}
+        refresh={async () => GITLAB_TRAIN_VIEW}
       />
     </div>
   );
@@ -1848,6 +1918,11 @@ export const SURFACE_RENDERERS: ReadonlyArray<SurfaceRenderer> = [
     id: "pull-request-gitlab-detail",
     render: () => <GitlabPullRequestDetailScene />,
     settled: drawn('a[aria-label="Open on GitLab"]'),
+  },
+  {
+    id: "pull-request-gitlab-merge-train",
+    render: () => <GitlabMergeTrainScene />,
+    settled: drawn('[aria-label="Automatic actions"] button[role="switch"]'),
   },
   {
     id: "browser-pane",

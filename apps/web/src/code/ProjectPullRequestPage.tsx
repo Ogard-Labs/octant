@@ -90,6 +90,10 @@ import "./pull-request-page.css";
 
 /** The merge flow the pane owns, handed to the page so both draw one confirmation. */
 export interface ProjectPullRequestMergeFlow {
+  /** Whether Merge is drawn at all: GitLab hides it from a viewer it will not let merge. */
+  readonly offered: boolean;
+  /** The methods offered, in the order the menu lists them. */
+  readonly methods: ReadonlyArray<CodeProjectPullRequestMergeMethod>;
   readonly available: boolean;
   readonly pending: boolean;
   readonly method: CodeProjectPullRequestMergeMethod;
@@ -341,44 +345,46 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
       </div>
     );
 
-  const mergeAction =
-    props.onMerge === undefined ? null : (
-      <div className="pr-detail__split">
-        <OctantButton
-          disabled={!merge.available || merge.pending}
-          onClick={merge.open}
-          ref={merge.openerRef}
-          size="sm"
-          title={
-            merge.available
-              ? "Merge this pull request after confirming the selected method."
+  const mergeAction = !merge.offered ? null : (
+    <div className="pr-detail__split">
+      <OctantButton
+        disabled={!merge.available || merge.pending}
+        onClick={merge.open}
+        ref={merge.openerRef}
+        size="sm"
+        title={
+          merge.available
+            ? `Merge this ${noun} after confirming the selected method.`
+            : gitlab
+              ? "Merge is available after a fresh read of a mergeable merge request."
               : "Merge is available after a fresh, mergeable pull-request observation."
-          }
-          type="button"
-          variant="default"
+        }
+        type="button"
+        variant="default"
+      >
+        {merge.pending ? "Merging…" : "Merge"}
+      </OctantButton>
+      <OctantMenuRoot>
+        <OctantMenuTrigger
+          aria-label="Merge method"
+          className={octantButtonClassName({ variant: "default", size: "icon-sm" })}
+          disabled={!merge.available || merge.pending}
         >
-          {merge.pending ? "Merging…" : "Merge"}
-        </OctantButton>
-        <OctantMenuRoot>
-          <OctantMenuTrigger
-            aria-label="Merge method"
-            className={octantButtonClassName({ variant: "default", size: "icon-sm" })}
-            disabled={!merge.available || merge.pending}
-          >
-            <ChevronDown aria-hidden="true" size={16} />
-          </OctantMenuTrigger>
-          <OctantMenuPortal>
-            <OctantMenuPositioner align="end">
-              <OctantMenuPopup aria-label="Merge method" className="min-w-[13rem]">
-                <OctantMenuRadioGroup
-                  onValueChange={(value) => {
-                    if (typeof value === "string" && isMergeMethod(value)) {
-                      merge.setMethod(value);
-                    }
-                  }}
-                  value={merge.method}
-                >
-                  {MERGE_METHODS.map((method) => (
+          <ChevronDown aria-hidden="true" size={16} />
+        </OctantMenuTrigger>
+        <OctantMenuPortal>
+          <OctantMenuPositioner align="end">
+            <OctantMenuPopup aria-label="Merge method" className="min-w-[13rem]">
+              <OctantMenuRadioGroup
+                onValueChange={(value) => {
+                  if (typeof value === "string" && isMergeMethod(value)) {
+                    merge.setMethod(value);
+                  }
+                }}
+                value={merge.method}
+              >
+                {MERGE_METHODS.filter((method) => merge.methods.includes(method.value)).map(
+                  (method) => (
                     <OctantMenuRadioItem
                       closeOnClick
                       key={method.value}
@@ -387,14 +393,15 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
                     >
                       {method.label}
                     </OctantMenuRadioItem>
-                  ))}
-                </OctantMenuRadioGroup>
-              </OctantMenuPopup>
-            </OctantMenuPositioner>
-          </OctantMenuPortal>
-        </OctantMenuRoot>
-      </div>
-    );
+                  ),
+                )}
+              </OctantMenuRadioGroup>
+            </OctantMenuPopup>
+          </OctantMenuPositioner>
+        </OctantMenuPortal>
+      </OctantMenuRoot>
+    </div>
+  );
 
   return (
     <PullRequestImageGalleryProvider images={galleryImages}>
@@ -584,7 +591,7 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
 
           {merge.confirmationOpen ? (
             <div
-              aria-label="Confirm pull-request merge"
+              aria-label={gitlab ? "Confirm merge request merge" : "Confirm pull-request merge"}
               className="code-pr-review__merge-confirmation octant-card pr-detail__notice"
               role="region"
               onKeyDown={(event) => {
@@ -595,16 +602,19 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
                 }
               }}
             >
-              <strong>Merge pull request #{detail.number}?</strong>
+              <strong>
+                {gitlab
+                  ? `Merge merge request ${reference}?`
+                  : `Merge pull request #${String(detail.number)}?`}
+              </strong>
               {merge.available ? (
                 <p>
                   This merges the head you reviewed ({detail.headSha.slice(0, 7)}). Octant refuses
-                  if the pull request changed since then.
+                  if the {noun} changed since then.
                 </p>
               ) : (
                 <p>
-                  This pull request changed or is no longer mergeable. Refresh the detail before
-                  merging.
+                  This {noun} changed or is no longer mergeable. Refresh the detail before merging.
                 </p>
               )}
               {props.mergeNote === undefined ? null : <p>{props.mergeNote}</p>}
@@ -634,12 +644,16 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
           {merge.outcome === undefined ? null : (
             /* ui-boundary-exception: compact-status */
             <p
-              className={`code-pr-review__merge-result code-pr-review__merge-result--${merge.outcome.status} pr-detail__notice`}
+              className={`code-pr-review__merge-result code-pr-review__merge-result--${merge.outcome.status === "queued" ? "merged" : merge.outcome.status} pr-detail__notice`}
               ref={merge.resultRef}
-              role={merge.outcome.status === "merged" ? "status" : "alert"}
+              role={
+                merge.outcome.status === "merged" || merge.outcome.status === "queued"
+                  ? "status"
+                  : "alert"
+              }
               tabIndex={-1}
             >
-              {mergeOutcomeCopy(merge.outcome)}
+              {mergeOutcomeCopy(merge.outcome, gitlab ? { number: detail.number } : undefined)}
             </p>
           )}
           {notice === undefined ? null : (
@@ -906,6 +920,7 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
                 <PullRequestSwitches
                   compact
                   detail={detail}
+                  {...(gitlab ? { forge: "gitlab" as const } : {})}
                   linkedThreads={props.linkedThreads}
                   mergeMethod={merge.method}
                   switches={props.switches}
@@ -1173,8 +1188,7 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
   );
 }
 
-const GITLAB_READ_ONLY =
-  "Merging GitLab merge requests is not available in Octant yet. The reviewer and the Guide do not run on GitLab.";
+const GITLAB_READ_ONLY = "The reviewer and the Guide do not run on GitLab.";
 
 /**
  * A GitLab merge request's line drafts are kept apart from a GitHub pull

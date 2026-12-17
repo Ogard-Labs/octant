@@ -3,6 +3,7 @@ import type { OwnerUnlockNotGiven } from "@octant/client-runtime";
 import {
   MAX_CODE_PROJECT_PULL_REQUEST_STACK_MERGE,
   type CodeProjectPullRequestDetailView,
+  type CodeProjectPullRequestForge,
   type CodeProjectPullRequestMergeMethod,
   type CodeProjectPullRequestRow,
   type CodeProjectPullRequestStackMergeOutcome,
@@ -72,6 +73,8 @@ export interface ProjectPullRequestStackProps {
    * is read again, so the result is the review's to show, not this section's.
    */
   readonly onSettled: (result: StackMergeResult) => void;
+  /** Set for a stack of GitLab merge requests, each written `!12`. */
+  readonly forge?: CodeProjectPullRequestForge;
 }
 
 type StackAction = "merge" | "rebase";
@@ -101,6 +104,9 @@ export function ProjectPullRequestStack(props: ProjectPullRequestStackProps) {
   const bottom = layers[0];
   const isBottom = bottom?.number === props.number;
   const tooLong = layers.length > MAX_CODE_PROJECT_PULL_REQUEST_STACK_MERGE;
+  const gitlab = props.forge === "gitlab";
+  const sign = gitlab ? "!" : "#";
+  const noun = gitlab ? "merge requests" : "pull requests";
 
   useEffect(() => {
     if (state.step === "reviewed") cancelButton.current?.focus();
@@ -112,12 +118,17 @@ export function ProjectPullRequestStack(props: ProjectPullRequestStackProps) {
     setState({ step: "reading", action });
     try {
       const views = await Promise.all(layers.map((layer) => props.readLayer(layer)));
-      setState({ step: "reviewed", action, stack: reviewStack(views, action) });
+      setState({ step: "reviewed", action, stack: reviewStack(views, action, props.forge) });
     } catch {
       setState({
         step: "reviewed",
         action,
-        stack: { status: "blocked", reason: "The stack could not be read from GitHub." },
+        stack: {
+          status: "blocked",
+          reason: gitlab
+            ? "The stack could not be read from GitLab."
+            : "The stack could not be read from GitHub.",
+        },
       });
     }
   }
@@ -157,7 +168,10 @@ export function ProjectPullRequestStack(props: ProjectPullRequestStackProps) {
     setState({ step: "merging", action, method, stack });
     try {
       const outcome = await props.onMergeStack(method, stack);
-      result = { text: stackMergeOutcomeCopy(outcome), merged: outcome.status === "merged" };
+      result = {
+        text: stackMergeOutcomeCopy(outcome, props.forge),
+        merged: outcome.status === "merged",
+      };
     } catch {
       // The request may have reached the host, so it is not said that nothing merged.
       result = {
@@ -205,7 +219,8 @@ export function ProjectPullRequestStack(props: ProjectPullRequestStackProps) {
                 <mark.Icon aria-hidden="true" size={16} />
               </span>
               <span className="code-pr-stack__number" data-forge-state={mark.tone}>
-                #{layer.number}
+                {sign}
+                {layer.number}
               </span>
               <span className="code-pr-stack__title" title={layer.title}>
                 {layer.title}
@@ -220,7 +235,10 @@ export function ProjectPullRequestStack(props: ProjectPullRequestStackProps) {
         </p>
       ) : null}
       {props.onMergeStack === undefined ? null : !isBottom ? (
-        <p className="code-pr-stack__note">Merge the stack from its bottom, #{bottom.number}.</p>
+        <p className="code-pr-stack__note">
+          Merge the stack from its bottom, {sign}
+          {bottom.number}.
+        </p>
       ) : tooLong ? (
         <p className="code-pr-stack__note">
           A stack merges up to {MAX_CODE_PROJECT_PULL_REQUEST_STACK_MERGE} layers in one step.
@@ -320,12 +338,13 @@ export function ProjectPullRequestStack(props: ProjectPullRequestStackProps) {
           ) : (
             <>
               <strong>
-                Merge {open.layers.length} pull requests into {open.destination}?
+                Merge {open.layers.length} {noun} into {open.destination}?
               </strong>
               <ol className="code-pr-stack__heads">
                 {open.layers.map((layer) => (
                   <li key={layer.number}>
-                    #{layer.number} <code>{layer.headSha.slice(0, 7)}</code>
+                    {sign}
+                    {layer.number} <code>{layer.headSha.slice(0, 7)}</code>
                   </li>
                 ))}
               </ol>
