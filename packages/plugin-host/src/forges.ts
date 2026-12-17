@@ -36,6 +36,7 @@ export const FORGE_CAPABILITY_METHODS: Readonly<
   review: ["review"],
   "review.request-changes": ["review"],
   "review.line-comments": ["review"],
+  "review.unapprove": ["unapprove"],
   reviewers: ["requestReviewers"],
   merge: ["merge"],
   "merge.auto": ["setAutoMerge"],

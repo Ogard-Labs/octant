@@ -50,6 +50,18 @@ describe("forge adapters", () => {
     ).toEqual([]);
   });
 
+  it("lets a forge declare unapprove only with its unapprove method", () => {
+    expect(
+      forgeAdapterDeclarationProblems(adapter("gitlab", { capabilities: ["review.unapprove"] })),
+    ).toEqual(["missing-method:review.unapprove"]);
+    const withUnapprove = adapter("gitlab", {
+      capabilities: ["review.unapprove"],
+      unapprove: unused,
+    });
+    expect(forgeAdapterDeclarationProblems(withUnapprove)).toEqual([]);
+    expect([...declaredForgeCapabilities(withUnapprove)]).toEqual(["review.unapprove"]);
+  });
+
   it("refuses a malformed forge token and paths outside 2 to 22 segments", () => {
     expect(forgeAdapterDeclarationProblems(adapter("GitLab"))).toEqual(["bad-forge"]);
     expect(
