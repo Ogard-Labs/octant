@@ -87,7 +87,7 @@
 }
 .thread-message-queue__state[data-held="true"] {
   gap: var(--oct-space-2) var(--oct-space-6);
-  padding: var(--oct-space-3) 14px;
+  padding: var(--oct-space-3) var(--oct-space-4);
   border: 1px solid var(--oct-hairline);
   border-radius: var(--oct-radius-md);
   background: var(--octant-card);
@@ -97,7 +97,7 @@
 }
 .thread-message-queue__state[data-held="true"] strong {
   display: block;
-  margin-bottom: 3px;
+  margin-bottom: var(--oct-space-1);
   font-size: var(--oct-text-sm);
   font-weight: var(--oct-weight-strong);
   line-height: 1.3;
