@@ -1171,6 +1171,23 @@ describe("ProjectThreadRows", () => {
     expect(card).not.toHaveTextContent("Completed");
   });
 
+  it("names one live state in the info card: a running turn is Working, not also Ready for review", async () => {
+    const user = userEvent.setup();
+    const twoMinutesAgo = new Date(Date.now() - 2 * 60_000).toISOString();
+    render(
+      <ProjectThreadRows
+        onSelectThread={vi.fn()}
+        threads={[{ ...thread, activity: "working", unread: true, turnStartedAt: twoMinutesAgo }]}
+      />,
+    );
+
+    await user.hover(screen.getByRole("button", { name: /Controller foundation/ }));
+
+    const card = await findThreadDetails();
+    expect(card).toHaveTextContent("Working");
+    expect(card).not.toHaveTextContent("Ready for review");
+  });
+
   it("lets keyboard users reach and activate the pin action", async () => {
     const onPinThread = vi.fn();
     render(
