@@ -23,6 +23,7 @@ import { ProjectMark } from "../projects/ProjectMark";
 import { WorkerMark } from "../projects/coordinatorMarks";
 import { OctantKbd } from "../ui/base/OctantKbd";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
+import { choiceIndexForKey } from "./choiceKey";
 import {
   approvedOnlyInThread,
   childRequestHeadline,
@@ -215,11 +216,9 @@ export function PendingRequestRow(props: PendingRequestRowProps) {
   /** Number keys 1 to 9 pick a choice; a tenth choice is a click away. */
   function pickByNumber(event: KeyboardEvent<HTMLDivElement>) {
     if (collapsed || busy || deferred || !open) return;
-    if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
-    if (!/^[1-9]$/.test(event.key)) return;
-    // Digits typed into the note are text, not a pick.
-    if (event.target instanceof HTMLTextAreaElement) return;
-    const choice = choices[Number(event.key) - 1];
+    const index = choiceIndexForKey(event, confirmChoice);
+    if (index === undefined) return;
+    const choice = choices[index];
     if (choice === undefined) return;
     event.preventDefault();
     pick(choice.label);
@@ -578,6 +577,7 @@ export function PendingRequestRow(props: PendingRequestRowProps) {
                 const ChoiceMark = selectedChoice ? CircleDot : Circle;
                 return (
                   <OctantButton
+                    aria-keyshortcuts={confirmChoice && index < 9 ? String(index + 1) : undefined}
                     aria-pressed={confirmChoice ? selectedChoice : undefined}
                     className="pending-request__choice"
                     disabled={busy}

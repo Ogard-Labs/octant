@@ -708,6 +708,32 @@ describe("CodeThreadBoard", () => {
     expect(idleColumn.querySelector(".board-status-mark svg.octant-icon-clock")).not.toBeNull();
   });
 
+  it("opens a draft only from a ready, unfiltered empty board", async () => {
+    const user = userEvent.setup();
+    const onStartThread = vi.fn();
+    const loadBoard = vi.fn(async (query: CodeBoardQuery) => ({ ...view([]), query }));
+    render(
+      <CodeThreadBoard
+        loadBoard={loadBoard}
+        onStartThread={onStartThread}
+        projects={projects}
+        storage={memoryStorage()}
+      />,
+    );
+    const start = await screen.findByRole("button", { name: "New thread" });
+    start.focus();
+    await user.keyboard("{Enter}");
+    expect(onStartThread).toHaveBeenCalledOnce();
+    const search = screen.getByRole("searchbox", { name: "Search threads" });
+    await user.type(search, "parser");
+    await waitFor(() => expect(loadBoard).toHaveBeenCalledWith({ version: 1, text: "parser" }));
+    expect(screen.getByRole("button", { name: "Clear filters" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "New thread" })).toBeNull();
+    await user.clear(search);
+    expect(screen.queryByRole("button", { name: "New thread" })).toBeNull();
+    expect(await screen.findByRole("button", { name: "New thread" })).toBeVisible();
+  });
+
   it("keeps every column on an empty board and says it is empty once, with a quiet line instead of a raised card", async () => {
     const loadBoard = vi.fn(async () => view([]));
     render(<CodeThreadBoard loadBoard={loadBoard} projects={projects} storage={memoryStorage()} />);

@@ -351,10 +351,13 @@ width the person chose,
 and end on the same edge as the divider, the bubble and the composer (a 72ch cap
 on prose stopped paragraphs at about 635px at every width past Narrow, so the
 setting only ever moved tables); markdown headings inside it are headings on
-the type scale (20/17/15/14 at weight 600, 24px above and 12px below), lists
-sit 4px apart, and a fenced block is a
-`CodeBlock`: a 28px header strip naming the language with a ghost copy control,
-then detail-size mono on the application ground, in the Files editor's syntax
+the reading scale (22/18/16/15 at the default transcript size, weight 600,
+24px above and 12px below). Lists sit 4px apart. Table headers use strong
+ink and semibold type. The first and last cells align with the text column.
+Inline issue state and fenced code follow the transcript size even when
+interface text is enlarged. A fenced block has a header at least 32px tall
+naming the language with a ghost copy control that grows with its label,
+then mono one step below the reply on the application ground, in the Files editor's syntax
 colours: the block draws plain, and colours once the editor's engine has
 loaded, which it does on the first fenced block with a language and never with
 the window; a language the editor does not know, or an engine that fails to

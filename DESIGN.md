@@ -1567,7 +1567,7 @@ only; the row's other facts keep the ink roles. A Project's mark takes a hue
 derived from the Project, the same on every row and across launches, and never
 one in the amber and yellow band, which means held: a hue that falls there
 moves to the reds or greens beside it. Under Mono the mark is grey. The default feed gives the Project and machine
-13px type on 18px, keeps 2px between lines and uses 7px top and bottom
+13px type on 18px, keeps 2px between lines and uses 8px top and bottom
 insets (4px and tighter leading in Compact). Lines grow with the type.
 Keep a larger gap before the stack count than between a pull request and
 its related count. The **Active** shelf groups running and waiting threads
@@ -2671,7 +2671,7 @@ The kit is `settings/primitives.tsx`; contents are in
   it is in the menu. The row adapts to text and window size. Its slot is a fixed
   28px on those pages, so chips arriving as sections mount move nothing. Other
   pages, and any page whose sections change with a sub-tab, have no row.
-- **Section**: a heading (13/600 primary, so it never reads as the 12px
+- **Section**: a heading (15/600 primary, so it never reads as the 13px
   secondary description under it), an optional one-line note, then one
   group: `--oct-radius-md`, `--oct-settings-card-fill` (ink 2%), one hairline
   outline inside the box, `overflow: visible` (the first and last rows round
@@ -3040,7 +3040,7 @@ glyph at its start, and sits under a group heading in the navigation group
 role (12px muted, the count at the right edge). A section's heading on a page
 or in a card (Settings, Inbox, Automations, a Project's Threads and its cards)
 is always the section label (14/600 secondary), never the primary ink or a
-lighter weight; Settings' own section heading is the exception (13/600 primary). An empty page or section is one line and at most one outline
+lighter weight; Settings' own section heading is the exception (15/600 primary). An empty page or section is one line and at most one outline
 button. Chips above a composer are 24px; New thread's suggestions
 are the one borderless 28px chip (see Start screen).
 

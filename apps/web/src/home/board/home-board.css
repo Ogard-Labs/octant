@@ -380,8 +380,18 @@
   font-weight: var(--oct-weight-strong);
 }
 
-.home-overview .home-tile[data-state="empty"] .home-tile__count {
-  display: none;
+.home-overview__notices {
+  display: grid;
+  gap: var(--oct-space-2);
+  border-top: 1px solid var(--oct-border-faint);
+  padding-top: var(--oct-space-4);
+}
+
+.home-overview__notices .home-tile__sentence {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--oct-space-2);
 }
 
 .home-overview .pending-request__title {

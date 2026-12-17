@@ -83,8 +83,11 @@ export function WorkflowRunList(props: WorkflowRunListProps) {
                   />
                   <span>{status}</span>
                 </span>
-                <span className="oct-meta">{formatAutomationInstant(run.startedAt)}</span>
-                <span className="oct-meta">{origin}</span>
+                <span className="workflow-runs__started oct-meta">
+                  <time dateTime={run.startedAt}>{formatAutomationInstant(run.startedAt)}</time>
+                  <span title={run.runId}>#{run.runId.slice(-6)}</span>
+                </span>
+                <span className="workflow-runs__origin oct-meta">{origin}</span>
               </OctantButton>
               {subject === undefined ? null : (
                 <a
