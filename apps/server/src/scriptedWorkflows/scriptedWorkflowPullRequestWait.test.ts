@@ -160,6 +160,7 @@ describe("pull request wait conditions", () => {
     );
     const cursor = restarted(evaluate("review", observation, armedAt));
     if (cursor?.kind !== "history") throw new Error("Expected a review cursor");
+    expect(evaluate("review", observation, observedAt, cursor)).toBeUndefined();
     expect(Buffer.byteLength(JSON.stringify(cursor), "utf8")).toBeLessThan(
       MAX_SCRIPTED_WORKFLOW_EVENT_BYTES,
     );
@@ -269,7 +270,7 @@ describe("pull request wait conditions", () => {
       }),
     ).toEqual({
       outcome: "done",
-      value: { until: "merged", at: "2026-12-17T08:59:00.000Z" },
+      value: { signal: "merged", at: "2026-12-17T08:59:00.000Z" },
     });
     expect(evaluate("merged", merged, later, undefined, observedAt)).toBeUndefined();
     const tooLate = restarted(evaluate("merged", merged, later));

@@ -148,6 +148,14 @@ function evaluateHistory(
   };
   if (previous === undefined) return cursor;
 
+  if (
+    totalCount === previous.totalCount &&
+    cursor.ids.length === previous.ids.length &&
+    cursor.ids.every((id, index) => id === previous.ids[index]) &&
+    cursor.eligibleIds.length === previous.eligibleIds.length &&
+    cursor.eligibleIds.every((id, index) => id === previous.eligibleIds[index])
+  )
+    return undefined;
   const priorIds = new Set(previous.ids);
   const priorEligible = new Set(previous.eligibleIds);
   const firstOverlap = cursor.ids.findIndex((id) => priorIds.has(id));
@@ -263,7 +271,13 @@ export function evaluateScriptedWorkflowPullRequestObservation(input: {
 export type ScriptedWorkflowPullRequestWaitDecision =
   | { readonly outcome: "waiting" | "timed-out" }
   | { readonly outcome: "failed"; readonly reason: string }
-  | { readonly outcome: "done"; readonly value: Pick<Matched, "until" | "at"> };
+  | {
+      readonly outcome: "done";
+      readonly value: {
+        readonly signal: ScriptedWorkflowPullRequestCondition;
+        readonly at: UtcTimestamp;
+      };
+    };
 
 /** Use committed evidence so recovery after the deadline can still settle an on-time match. */
 export function settleScriptedWorkflowPullRequestWait(input: {
@@ -274,7 +288,7 @@ export function settleScriptedWorkflowPullRequestWait(input: {
   const { evidence, now, deadline } = input;
   if (evidence !== undefined && isScriptedWorkflowAtOrBefore(evidence.observedAt, deadline)) {
     if (evidence.kind === "matched")
-      return { outcome: "done", value: { until: evidence.until, at: evidence.at } };
+      return { outcome: "done", value: { signal: evidence.until, at: evidence.at } };
     if (evidence.kind === "observation-gap") {
       return {
         outcome: "failed",

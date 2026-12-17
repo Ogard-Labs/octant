@@ -739,6 +739,62 @@ describe("forge switch port", () => {
     expect(moved.evidence?.queueRemovals?.totalCount).toBe(3);
   });
 
+  it("retains qualifying queue removals after merge only for a wait that needs history", async () => {
+    const history = standing();
+    const timeline = history.data.repository.pullRequest.timelineItems;
+    timeline.nodes.push({
+      id: "RFMQE_merge",
+      createdAt: "2026-11-01T12:00:00Z",
+      reason: "merged",
+      actor: { login: "github-merge-queue" },
+    });
+    timeline.filteredCount = timeline.nodes.length;
+    const { run, port: forge } = port((args) => {
+      if (args[1] === "view")
+        return { exitCode: 0, stdout: JSON.stringify({ ...openView({}), state: "MERGED" }) };
+      if (args.some((arg) => arg.includes("reviews(last:")))
+        return { exitCode: 0, stdout: JSON.stringify({ reviews: [], comments: [] }) };
+      return { exitCode: 0, stdout: JSON.stringify(history) };
+    });
+    const reads = { failures: false, activity: true };
+    await forge.observe(request, signal, reads);
+    expect(run).toHaveBeenCalledTimes(2);
+    const observed = await forge.observe(request, signal, { ...reads, waitEvidence: true });
+    if (observed.status !== "observed") throw new Error("Expected a terminal observation.");
+    expect(observed.evidence?.queueRemovals?.totalCount).toBe(4);
+    expect(observed.activity?.queueRemovals?.map((row) => row.id)).toEqual([
+      "RFMQE_queue",
+      "RFMQE_gone",
+    ]);
+    expect(observed.evidence?.workflowApprovals).toBeUndefined();
+  });
+
+  it("keeps check waits pending if any rollup row is unreadable", async () => {
+    for (const statusCheckRollup of [
+      [null],
+      [{ name: "tests", status: "COMPLETED", conclusion: "SUCCESS" }, null],
+    ]) {
+      const { port: forge } = port((args) => ({
+        exitCode: 0,
+        stdout: JSON.stringify(
+          args[1] === "view"
+            ? { ...openView({}), statusCheckRollup }
+            : { reviews: [], comments: [] },
+        ),
+      }));
+      expect(
+        await forge.observe(request, signal, {
+          failures: false,
+          activity: true,
+          waitEvidence: true,
+        }),
+      ).toMatchObject({
+        status: "observed",
+        activity: { checks: "pending" },
+      });
+    }
+  });
+
   it("reads the terminal time for a state wait without reading discussion or checks", async () => {
     const { run, port: forge } = port(() => ({
       exitCode: 0,

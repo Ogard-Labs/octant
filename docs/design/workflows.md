@@ -687,7 +687,8 @@ owns the shared tick and forge capabilities.
   match after the first readable history. The host records the newest bounded
   window with stable IDs before filtering so a draft review or a removal by
   the host can still prove continuity. A review can qualify when its draft is
-  submitted. A new identity after a complete baseline, a new identity in the
+  submitted. Queue history remains readable after a close or merge. Unchanged
+  windows need no new journal entry. A new identity after a complete baseline, a new identity in the
   covered suffix, or a forge time in the interval between observations can
   prove new activity. Missing history leaves the previous cursor in place.
   A disjoint window that grew by more than the
@@ -702,7 +703,8 @@ owns the shared tick and forge capabilities.
 - **Settlement.** The journal keeps the cursor and terminal evidence without
   review bodies, check names, workflow names, or removal reasons. The host
   compares the evidence's observation time to the absolute deadline, including
-  after restart. An observation at the deadline can win. The result's time
+  after restart. An observation at the deadline can win. The result is
+  `{ signal, at }`, where `signal` names the condition that matched. Its time
   comes from the forge when it is known and from the observation otherwise.
 
 ## Recovery

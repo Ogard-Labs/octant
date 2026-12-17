@@ -285,11 +285,16 @@ export class GhPullRequestSwitchPort implements ForgePullRequestSwitchPort {
       ) {
         return { status: "unavailable" };
       }
-      activity = pullRequestActivity(pullRequest, discussion, conflicting);
+      activity = pullRequestActivity(pullRequest, discussion, conflicting, waitEvidence);
       if (reads.activity) {
         const standing =
-          state === "open"
-            ? await this.#branchStanding(request, headSha, signal, waitEvidence)
+          state === "open" || waitEvidence
+            ? await this.#branchStanding(
+                request,
+                state === "open" ? headSha : undefined,
+                signal,
+                waitEvidence,
+              )
             : undefined;
         activity = {
           ...activity,
@@ -1141,7 +1146,7 @@ export class GhPullRequestSwitchPort implements ForgePullRequestSwitchPort {
    */
   async #branchStanding(
     request: ForgePullRequestSwitchRequest,
-    headSha: string,
+    headSha: string | undefined,
     signal: AbortSignal,
     waitEvidence: boolean,
   ): Promise<
@@ -1178,7 +1183,8 @@ export class GhPullRequestSwitchPort implements ForgePullRequestSwitchPort {
     if (typeof viewer !== "string" || viewer === "" || !isRecord(pullRequest)) return undefined;
     const removals = readPath(pullRequest, ["timelineItems", "nodes"]);
     const commits = readPath(pullRequest, ["commits", "nodes"]);
-    if (!Array.isArray(removals) || !Array.isArray(commits)) return undefined;
+    if (!Array.isArray(removals) || (headSha !== undefined && !Array.isArray(commits)))
+      return undefined;
     const queueRemovals = removals.filter(isRecord).flatMap((removal) =>
       typeof removal.id !== "string" ||
       removal.id === "" ||
@@ -1200,6 +1206,20 @@ export class GhPullRequestSwitchPort implements ForgePullRequestSwitchPort {
           ],
     );
     // Suites of a commit the head has since moved past say nothing about it.
+    const window = historyWindow(
+      removals,
+      readPath(pullRequest, ["timelineItems", "filteredCount"]),
+      MAX_QUEUE_REMOVALS,
+      "createdAt",
+    );
+    // A queue removal can predate the merge or close. Retain the timeline
+    // across downtime without treating the terminal head as awaiting approval.
+    if (headSha === undefined || !Array.isArray(commits)) {
+      return {
+        activity: { queueRemovals: queueRemovals.slice(-MAX_QUEUE_REMOVALS) },
+        ...(window === undefined ? {} : { evidence: { queueRemovals: window } }),
+      };
+    }
     const head = commits.filter(isRecord).map((node) => node.commit)[0];
     const checkSuites = isRecord(head) && head.oid === headSha ? head.checkSuites : undefined;
     const suites = readPath(checkSuites, ["nodes"]);
@@ -1228,12 +1248,6 @@ export class GhPullRequestSwitchPort implements ForgePullRequestSwitchPort {
       queueRemovals: queueRemovals.slice(-MAX_QUEUE_REMOVALS),
     };
     if (!waitEvidence) return { activity };
-    const window = historyWindow(
-      removals,
-      readPath(pullRequest, ["timelineItems", "filteredCount"]),
-      MAX_QUEUE_REMOVALS,
-      "createdAt",
-    );
     const workflowApprovals =
       Array.isArray(suites) && suites.every(isRecord)
         ? unnamed <= 0 && readPath(checkSuites, ["totalCount"]) === suites.length
@@ -1896,13 +1910,18 @@ function pullRequestActivity(
   pullRequest: Record<string, unknown>,
   discussion: Record<string, unknown>,
   conflicting: boolean,
+  waitEvidence: boolean,
 ): ForgePullRequestActivity {
   let pending = false;
   const failedChecks: string[] = [];
   const rollup = Array.isArray(pullRequest.statusCheckRollup) ? pullRequest.statusCheckRollup : [];
   // A rollup entry is either a check run (status, then conclusion) or a
   // commit status (one state); both name what they report on the head.
-  for (const entry of rollup.filter(isRecord)) {
+  for (const entry of rollup) {
+    if (!isRecord(entry)) {
+      if (waitEvidence) pending = true;
+      continue;
+    }
     const name =
       typeof entry.name === "string"
         ? entry.name
