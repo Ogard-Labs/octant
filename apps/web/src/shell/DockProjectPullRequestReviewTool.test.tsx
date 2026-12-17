@@ -817,7 +817,10 @@ describe("a GitLab merge request in the review", () => {
     await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
     expect(load).toHaveBeenCalledWith(gitlabQuery);
     expect(refresh).toHaveBeenCalledWith(gitlabQuery);
-    expect(await screen.findByText("acme/platform/app !12")).toBeVisible();
+    // The number sits in its own state-colored span beside the repository path.
+    const reference = await screen.findByText("!12");
+    expect(reference).toBeVisible();
+    expect(reference.parentElement).toHaveTextContent("acme/platform/app !12");
     expect(screen.getByText("Changes requested")).toBeVisible();
     expect(
       screen.getByText(/Merging, commenting and reviewing GitLab merge requests are not available/),
