@@ -1,8 +1,10 @@
 import type {
   CodeProjectPullRequestActionContext,
   CodeProjectPullRequestActionOutcome,
+  CodeProjectPullRequestForge,
   CodeProjectPullRequestReviewLineComment,
 } from "@octant/contracts";
+import { hasGitlabQuickActionLine } from "@octant/domain/gitlab-quick-actions";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
 import { X } from "../ui/icons";
@@ -41,6 +43,8 @@ export type ProjectPullRequestPersonAction =
   | { readonly kind: "reopen" };
 
 export interface ProjectPullRequestActionsProps {
+  /** Set for a GitLab merge request; absent means a GitHub pull request. */
+  readonly forge?: CodeProjectPullRequestForge;
   readonly pullRequestState: "open" | "draft" | "merged" | "closed";
   /** The head the person is reading; a review is recorded on it and refused if it moves. */
   readonly headSha: string;
@@ -95,6 +99,9 @@ export function ProjectPullRequestActions(props: ProjectPullRequestActionsProps)
   const { loadContext } = props;
   const closed = props.pullRequestState === "closed";
   const merged = props.pullRequestState === "merged";
+  const gitlab = props.forge === "gitlab";
+  const noun = gitlab ? "merge request" : "pull request";
+  const forgeName = gitlab ? "GitLab" : "GitHub";
 
   const reload = useCallback(async () => {
     // Only the newest read may land, so a slow older answer never replaces it.
@@ -107,7 +114,7 @@ export function ProjectPullRequestActions(props: ProjectPullRequestActionsProps)
         setLoadFailure(undefined);
       } else {
         setContext(undefined);
-        setLoadFailure(contextFailureCopy(next));
+        setLoadFailure(contextFailureCopy(next, props.forge));
       }
     } catch (error) {
       setContext(undefined);
@@ -115,7 +122,7 @@ export function ProjectPullRequestActions(props: ProjectPullRequestActionsProps)
         isUnauthorized(error) ? DESKTOP_ONLY : "Labels and review threads could not be read.",
       );
     }
-  }, [loadContext]);
+  }, [loadContext, props.forge]);
 
   useEffect(() => {
     void reload();
@@ -126,6 +133,13 @@ export function ProjectPullRequestActions(props: ProjectPullRequestActionsProps)
     done: string,
     after?: () => void,
   ): Promise<void> {
+    // GitLab runs such a line as the person's own command (a merge or an
+    // approval), so it is never sent; the person's text stays for rewording.
+    if (gitlab && actionTexts(action).some(hasGitlabQuickActionLine)) {
+      setNotice({ tone: "refused", text: GITLAB_QUICK_ACTION });
+      queueMicrotask(() => noticeRef.current?.focus());
+      return;
+    }
     setPending(true);
     setNotice(undefined);
     try {
@@ -136,7 +150,7 @@ export function ProjectPullRequestActions(props: ProjectPullRequestActionsProps)
         await reload();
         props.onChanged?.();
       } else {
-        setNotice({ tone: "refused", text: actionRefusalCopy(outcome) });
+        setNotice({ tone: "refused", text: actionRefusalCopy(outcome, props.forge) });
       }
     } catch (error) {
       setNotice({
@@ -185,83 +199,89 @@ export function ProjectPullRequestActions(props: ProjectPullRequestActionsProps)
         </p>
       )}
 
-      <div className="code-pr-actions__group" role="group" aria-label="Labels">
-        <strong>Labels</strong>
-        {context === undefined ? (
-          loadFailure === undefined ? (
-            // The row of chips keeps its place until the read lands, so the
-            // comment box under it does not move.
-            <div aria-busy="true" className="code-pr-actions__labels-skeleton" role="status">
-              <span className="sr-only">Loading labels</span>
-              <span aria-hidden="true" className="skeleton code-pr-actions__labels-skeleton-chip" />
-            </div>
-          ) : null
-        ) : context.labels.length === 0 && available.length === 0 ? (
-          <p className="code-pr-actions__note">This repository has no labels yet.</p>
-        ) : (
-          <>
-            {context.labels.length === 0 ? (
-              <p className="code-pr-actions__note">No labels on this pull request.</p>
-            ) : (
-              <ul className="code-pr-actions__labels">
-                {context.labels.map((label) => (
-                  <li key={`on-${label}`}>
-                    <OctantButton
-                      aria-label={`Remove label ${label}`}
-                      aria-pressed="true"
-                      disabled={pending || merged}
-                      onClick={() =>
-                        void run(
-                          { kind: "labels", add: [], remove: [label] },
-                          `Removed label ${label}.`,
-                        )
-                      }
-                      size="sm"
-                      type="button"
-                      variant="secondary"
-                    >
-                      {label}
-                      <X aria-hidden="true" size={16} />
-                    </OctantButton>
-                  </li>
-                ))}
-              </ul>
-            )}
-            {available.length === 0 ? null : (
-              <OctantCollapsible
-                className="code-pr-actions__more-labels"
-                summary={`Add a label (${available.length})`}
-              >
+      {/* GitLab declares no labels here, so the host would refuse every change. */}
+      {gitlab ? null : (
+        <div className="code-pr-actions__group" role="group" aria-label="Labels">
+          <strong>Labels</strong>
+          {context === undefined ? (
+            loadFailure === undefined ? (
+              // The row of chips keeps its place until the read lands, so the
+              // comment box under it does not move.
+              <div aria-busy="true" className="code-pr-actions__labels-skeleton" role="status">
+                <span className="sr-only">Loading labels</span>
+                <span
+                  aria-hidden="true"
+                  className="skeleton code-pr-actions__labels-skeleton-chip"
+                />
+              </div>
+            ) : null
+          ) : context.labels.length === 0 && available.length === 0 ? (
+            <p className="code-pr-actions__note">This repository has no labels yet.</p>
+          ) : (
+            <>
+              {context.labels.length === 0 ? (
+                <p className="code-pr-actions__note">No labels on this pull request.</p>
+              ) : (
                 <ul className="code-pr-actions__labels">
-                  {available.map((label) => (
-                    <li key={`off-${label}`}>
+                  {context.labels.map((label) => (
+                    <li key={`on-${label}`}>
                       <OctantButton
-                        aria-label={`Add label ${label}`}
-                        aria-pressed="false"
+                        aria-label={`Remove label ${label}`}
+                        aria-pressed="true"
                         disabled={pending || merged}
                         onClick={() =>
                           void run(
-                            { kind: "labels", add: [label], remove: [] },
-                            `Added label ${label}.`,
+                            { kind: "labels", add: [], remove: [label] },
+                            `Removed label ${label}.`,
                           )
                         }
                         size="sm"
                         type="button"
-                        variant="ghost"
+                        variant="secondary"
                       >
-                        + {label}
+                        {label}
+                        <X aria-hidden="true" size={16} />
                       </OctantButton>
                     </li>
                   ))}
                 </ul>
-              </OctantCollapsible>
-            )}
-          </>
-        )}
-      </div>
+              )}
+              {available.length === 0 ? null : (
+                <OctantCollapsible
+                  className="code-pr-actions__more-labels"
+                  summary={`Add a label (${available.length})`}
+                >
+                  <ul className="code-pr-actions__labels">
+                    {available.map((label) => (
+                      <li key={`off-${label}`}>
+                        <OctantButton
+                          aria-label={`Add label ${label}`}
+                          aria-pressed="false"
+                          disabled={pending || merged}
+                          onClick={() =>
+                            void run(
+                              { kind: "labels", add: [label], remove: [] },
+                              `Added label ${label}.`,
+                            )
+                          }
+                          size="sm"
+                          type="button"
+                          variant="ghost"
+                        >
+                          + {label}
+                        </OctantButton>
+                      </li>
+                    ))}
+                  </ul>
+                </OctantCollapsible>
+              )}
+            </>
+          )}
+        </div>
+      )}
 
       <form
-        aria-label="Comment on this pull request"
+        aria-label={`Comment on this ${noun}`}
         noValidate
         className="code-pr-actions__group"
         onSubmit={(event) => {
@@ -312,7 +332,7 @@ export function ProjectPullRequestActions(props: ProjectPullRequestActionsProps)
                 {replyThread === thread.id ? (
                   <form
                     noValidate
-                    aria-label={`Reply in the thread on ${thread.path === "" ? "the pull request" : thread.path}`}
+                    aria-label={`Reply in the thread on ${thread.path === "" ? `the ${noun}` : thread.path}`}
                     onSubmit={(event) => {
                       event.preventDefault();
                       if (reply.trim() === "") return;
@@ -379,7 +399,7 @@ export function ProjectPullRequestActions(props: ProjectPullRequestActionsProps)
 
       {merged || closed || props.headSha === "" ? null : (
         <form
-          aria-label="Review this pull request"
+          aria-label={`Review this ${noun}`}
           noValidate
           className="code-pr-actions__group"
           onSubmit={(event) => event.preventDefault()}
@@ -400,8 +420,8 @@ export function ProjectPullRequestActions(props: ProjectPullRequestActionsProps)
                 <div className="code-pr-actions__draft-group">
                   <p className="code-pr-actions__note">
                     {currentDrafts.length === 1
-                      ? "1 line comment for GitHub"
-                      : `${currentDrafts.length} line comments for GitHub`}
+                      ? `1 line comment for ${forgeName}`
+                      : `${currentDrafts.length} line comments for ${forgeName}`}
                   </p>
                   <ul className="code-pr-actions__threads">
                     {currentDrafts.map((draft) => (
@@ -434,8 +454,9 @@ export function ProjectPullRequestActions(props: ProjectPullRequestActionsProps)
           )}
           <div className="code-pr-actions__row">
             <span className="code-pr-actions__note">
-              Recorded under your name on {props.headSha.slice(0, 7)}. GitHub does not let you
-              approve your own pull request.
+              {gitlab
+                ? `Recorded under your name on ${props.headSha.slice(0, 7)}. GitLab's approval rules decide who may approve.`
+                : `Recorded under your name on ${props.headSha.slice(0, 7)}. GitHub does not let you approve your own pull request.`}
             </span>
             <div className="code-pr-actions__buttons">
               {lineComments.length === 0 ? null : (
@@ -470,7 +491,7 @@ export function ProjectPullRequestActions(props: ProjectPullRequestActionsProps)
                       ...(reviewNote.trim() === "" ? {} : { body: reviewNote }),
                       ...carried,
                     },
-                    "Approved the pull request.",
+                    `Approved the ${noun}.`,
                     reviewSent,
                   )
                 }
@@ -517,14 +538,14 @@ export function ProjectPullRequestActions(props: ProjectPullRequestActionsProps)
             onClick={() =>
               void run(
                 closed ? { kind: "reopen" } : { kind: "close" },
-                closed ? "Reopened the pull request." : "Closed the pull request.",
+                closed ? `Reopened the ${noun}.` : `Closed the ${noun}.`,
               )
             }
             size="sm"
             type="button"
             variant="secondary"
           >
-            {closed ? "Reopen pull request" : "Close pull request"}
+            {closed ? `Reopen ${noun}` : `Close ${noun}`}
           </OctantButton>
         </div>
       )}
@@ -579,11 +600,40 @@ export function isUnauthorized(error: unknown): boolean {
   );
 }
 
+/** What the window says instead of sending text GitLab would run as a quick action. */
+export const GITLAB_QUICK_ACTION =
+  "That was not sent: a line that starts with / would run a GitLab quick action. Reword that line.";
+
+/** Every text an action would send, for the quick-action check. */
+export function actionTexts(action: ProjectPullRequestPersonAction): ReadonlyArray<string> {
+  switch (action.kind) {
+    case "comment":
+    case "reply":
+      return [action.body];
+    case "approve":
+    case "request-changes":
+    case "review-comment":
+      return [action.body ?? "", ...(action.comments ?? []).map((comment) => comment.body)];
+    case "labels":
+    case "close":
+    case "reopen":
+      return [];
+  }
+}
+
 function contextFailureCopy(
   context: Exclude<CodeProjectPullRequestActionContext, { status: "read" }>,
+  forge: CodeProjectPullRequestForge | undefined,
 ): string {
   if (context.status === "refused") {
     return "This Project is not connected to that repository, so these actions are off.";
+  }
+  if (forge === "gitlab") {
+    return context.reason === "unauthenticated"
+      ? "GitLab sign-in is unavailable, so discussions could not be read."
+      : context.reason === "disconnected"
+        ? "GitLab could not be reached, so discussions could not be read."
+        : "Discussions could not be read.";
   }
   return context.reason === "unauthenticated"
     ? "GitHub authentication is unavailable, so labels and review threads could not be read."
@@ -594,7 +644,9 @@ function contextFailureCopy(
 
 export function actionRefusalCopy(
   outcome: Exclude<CodeProjectPullRequestActionOutcome, { status: "done" }>,
+  forge?: CodeProjectPullRequestForge,
 ): string {
+  if (forge === "gitlab") return gitlabRefusalCopy(outcome);
   if (outcome.status === "unavailable") {
     return outcome.reason === "unauthenticated"
       ? "That did not go through: GitHub authentication is unavailable."
@@ -620,5 +672,42 @@ export function actionRefusalCopy(
                   : outcome.reason === "invalid"
                     ? "GitHub did not accept that text or thread"
                     : "GitHub rejected it";
+  return `That did not go through: ${reason}.`;
+}
+
+/**
+ * The same refusals in GitLab's words. The outcome carries no message, so
+ * "invalid" covers every text, line or discussion GitLab would not take,
+ * pending GitLab comments included, and "failed" covers a refusal and a
+ * review GitLab did not record in full.
+ */
+function gitlabRefusalCopy(
+  outcome: Exclude<CodeProjectPullRequestActionOutcome, { status: "done" }>,
+): string {
+  if (outcome.status === "unavailable") {
+    return outcome.reason === "unauthenticated"
+      ? "That did not go through: GitLab sign-in is unavailable."
+      : outcome.reason === "disconnected"
+        ? "That did not go through: GitLab could not be reached."
+        : "That did not go through: Octant does not offer this on GitLab merge requests yet.";
+  }
+  const reason =
+    outcome.reason === "not-authorized"
+      ? "only the desktop window with this Project connected can do this"
+      : outcome.reason === "not-open"
+        ? "the merge request is not open"
+        : outcome.reason === "not-closed"
+          ? "the merge request is not closed"
+          : outcome.reason === "merged"
+            ? "the merge request is already merged"
+            : outcome.reason === "stale"
+              ? "the merge request has a newer commit than the one you read (a review already sent stays on the older commit); refresh and check it"
+              : outcome.reason === "own-pull-request"
+                ? "GitLab does not let you review your own merge request"
+                : outcome.reason === "invalid"
+                  ? "GitLab did not accept that text, line or discussion. If you have pending GitLab comments on this merge request, submit or discard them first"
+                  : outcome.reason === "label-not-found" || outcome.reason === "reviewer-not-found"
+                    ? "GitLab does not know that name"
+                    : "GitLab refused it or did not record all of it; refresh to see what was posted";
   return `That did not go through: ${reason}.`;
 }

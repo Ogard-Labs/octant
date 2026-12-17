@@ -1560,9 +1560,11 @@ function ProjectSettingsItems(props: {
   readonly agentForgeChoices?: AgentForgeChoices;
 }) {
   const { project } = props;
-  // Auto-refresh and the agent permissions act on GitHub; a GitLab Project is
-  // refreshed by hand.
+  // Auto-refresh and most agent permissions act on GitHub; a GitLab Project is
+  // refreshed by hand. Agents may comment holds on GitLab too, and it is on
+  // until the person turns it off, so it is offered there.
   const github = project.forge === undefined;
+  const noun = github ? "pull requests" : "merge requests";
   return (
     <>
       {props.backgroundRefresh === undefined || !github ? null : (
@@ -1611,19 +1613,19 @@ function ProjectSettingsItems(props: {
           Agents may push to the default branch
         </OctantMenuCheckboxItem>
       )}
-      {props.agentForgeChoices === undefined || !github ? null : (
+      {props.agentForgeChoices === undefined ? null : (
         <OctantMenuCheckboxItem
-          aria-label={`Let agents comment on ${project.projectName} pull requests`}
+          aria-label={`Let agents comment on ${project.projectName} ${noun}`}
           checked={props.agentForgeChoices.comments.enabledFor(project.projectId)}
           // An authority closes on one activation, as Agents may merge does.
           closeOnClick
           disabled={props.busy}
-          label="Agents may comment on pull requests"
+          label={`Agents may comment on ${noun}`}
           onCheckedChange={(enabled) =>
             void props.agentForgeChoices?.comments.setEnabled(project.projectId, enabled)
           }
         >
-          Agents may comment on pull requests
+          {`Agents may comment on ${noun}`}
         </OctantMenuCheckboxItem>
       )}
       {props.agentForgeChoices?.keepLinkedIssuesCurrent === undefined || !github ? null : (

@@ -308,6 +308,44 @@ describe("CodePullRequestPane", () => {
     );
   });
 
+  it("a created GitLab merge request reads Open merge request !N", async () => {
+    const client = codeClient();
+    client.executeOperation = vi.fn(
+      async () =>
+        ({
+          kind: "pull-request-state",
+          operationId: ids.operation,
+          state: "created",
+          number: 12,
+          url: "https://code.acme.io/acme/platform/app/-/merge_requests/12",
+          headRepository: "acme/platform/app",
+          headBranch: "feature/read",
+          baseRepository: "acme/platform/app",
+          baseBranch: "main",
+          forge: "gitlab",
+        }) as never,
+    );
+    render(
+      <CodePullRequestPane
+        client={client}
+        createOperationId={() => ids.operation as never}
+        executionPolicy="full-access"
+        scope={scope}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText("Pull request title"), {
+      target: { value: "Read merge requests" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Create pull request" }));
+
+    expect(await screen.findByRole("link", { name: "Open merge request !12" })).toHaveAttribute(
+      "href",
+      "https://code.acme.io/acme/platform/app/-/merge_requests/12",
+    );
+    expect(screen.getByText("Merge request created")).toBeVisible();
+    expect(screen.queryByText(/pull request #12/)).toBeNull();
+  });
+
   it("keeps Plan metadata read-only", () => {
     render(
       <CodePullRequestPane

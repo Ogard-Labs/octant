@@ -792,13 +792,21 @@ function CreatePullRequest(
       {result !== undefined && (result.state === "created" || result.state === "existing") ? (
         <div className="code-pr-pane__result">
           <strong>
-            {result.state === "existing" ? "Existing pull request" : "Pull request created"}
+            {result.forge === "gitlab"
+              ? result.state === "existing"
+                ? "Existing merge request"
+                : "Merge request created"
+              : result.state === "existing"
+                ? "Existing pull request"
+                : "Pull request created"}
           </strong>
           <span>
             {result.headBranch} → {result.baseBranch}
           </span>
           <a href={result.url} rel="noreferrer" target="_blank">
-            Open pull request #{result.number}
+            {result.forge === "gitlab"
+              ? `Open merge request !${String(result.number)}`
+              : `Open pull request #${String(result.number)}`}
           </a>
         </div>
       ) : null}

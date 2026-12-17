@@ -48,6 +48,8 @@ export interface PullRequestDiffWithNotesProps {
    * review (no actions, or the pull request is closed or merged).
    */
   readonly githubDrafts?: {
+    /** Set for a GitLab merge request, so the copy names GitLab. */
+    readonly forge?: "gitlab";
     readonly headSha: string;
     readonly count: number;
     readonly onAdd: (draft: PullRequestLineDraft) => void;
@@ -130,6 +132,7 @@ export function PullRequestDiffWithNotes(props: PullRequestDiffWithNotesProps) {
         {...(githubDrafts === undefined
           ? {}
           : {
+              ...(githubDrafts.forge === undefined ? {} : { forgeName: "GitLab" as const }),
               githubThroughLimit: (anchor) => lastLineInHunk(files, anchor),
               onCommentOnGitHub: (note) =>
                 githubDrafts.onAdd({

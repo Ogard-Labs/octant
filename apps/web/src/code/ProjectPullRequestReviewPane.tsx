@@ -89,8 +89,8 @@ export interface ProjectPullRequestReviewPaneProps {
   readonly pullRequestReviewClient?: PullRequestReviewClient;
   readonly pullRequestTarget?: PullRequestReviewTarget;
   /**
-   * Set for a GitLab merge request, which is read only: it is written `!12`,
-   * opens on GitLab, and offers none of GitHub's actions.
+   * Set for a GitLab merge request: it is written `!12`, opens on GitLab, and
+   * offers only the person's comment, review, close and reopen.
    */
   readonly forge?: CodeProjectPullRequestForge;
   /**
@@ -610,6 +610,7 @@ export function ProjectPullRequestReviewPane(props: ProjectPullRequestReviewPane
 
       {props.onLoadActionContext === undefined || props.onAct === undefined ? null : (
         <ProjectPullRequestActions
+          {...(props.forge === undefined ? {} : { forge: props.forge })}
           loadContext={props.onLoadActionContext}
           onAct={props.onAct}
           pullRequestState={detail.pullRequestState}

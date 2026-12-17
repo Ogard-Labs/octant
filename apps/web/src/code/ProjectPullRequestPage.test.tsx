@@ -1445,3 +1445,113 @@ describe("a pull request that is a layer of a stack", () => {
     expect(input).toHaveValue("");
   });
 });
+
+describe("line comments on a GitLab merge request", () => {
+  const gitlabQuery: CodeProjectPullRequestDetailQuery = {
+    projectId: query.projectId,
+    forge: "gitlab",
+    repositoryOwner: "acme/platform",
+    repositoryName: "app",
+    number: 12,
+  };
+  const gitlabView = () =>
+    decodeCodeProjectPullRequestDetailView({
+      ...detailView("Reads merge requests.", { diff: sampleDiff }),
+      query: gitlabQuery,
+      detail: {
+        ...detailView("Reads merge requests.", { diff: sampleDiff }).detail,
+        url: "https://code.acme.io/acme/platform/app/-/merge_requests/12",
+        baseRepository: "acme/platform/app",
+        headRepository: "acme/platform/app",
+      },
+    });
+
+  it("line comments on a GitLab merge request are sent as one review on the head the person read", async () => {
+    const user = userEvent.setup();
+    const view = gitlabView();
+    const act = vi.fn(async (_command: CodeProjectPullRequestActionCommand) => ({
+      status: "done" as const,
+    }));
+    renderPage({
+      query: gitlabQuery,
+      load: async () => view,
+      refresh: async () => view,
+      act,
+      loadActionContext: actionContext,
+    });
+
+    await user.click(await screen.findByRole("tab", { name: /Changes/ }));
+    const notes = screen.getByRole("region", { name: "Line notes" });
+    await user.click(
+      screen.getByRole("button", { name: "Comment on src/refresh.ts modified line 12" }),
+    );
+    await user.type(within(notes).getByLabelText("Note"), "Why 42?");
+    await user.click(within(notes).getByRole("button", { name: "Comment on GitLab" }));
+    expect(
+      within(notes).getByText(
+        "Drafted for GitLab. Submit your review comments from the Timeline tab.",
+      ),
+    ).toBeVisible();
+    await user.click(
+      screen.getByRole("button", { name: "Comment on src/refresh.ts original line 11" }),
+    );
+    await user.type(within(notes).getByLabelText("Note"), "Keep oldValue named.");
+    await user.click(within(notes).getByRole("button", { name: "Comment on GitLab" }));
+    expect(act).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("tab", { name: "Timeline" }));
+    const review = await screen.findByRole("form", { name: "Review this merge request" });
+    expect(within(review).getByText("2 line comments for GitLab")).toBeVisible();
+    await user.click(within(review).getByRole("button", { name: "Submit review comments" }));
+
+    await waitFor(() => expect(act).toHaveBeenCalledTimes(1));
+    expect(act).toHaveBeenCalledWith({
+      kind: "review-comment",
+      ...gitlabQuery,
+      headSha: "9".repeat(40),
+      comments: [
+        { path: "src/refresh.ts", side: "RIGHT", line: 12, body: "Why 42?" },
+        { path: "src/refresh.ts", side: "LEFT", line: 11, body: "Keep oldValue named." },
+      ],
+    });
+  });
+
+  it("GitHub and GitLab line drafts with the same number do not share a draft", async () => {
+    const user = userEvent.setup();
+    const githubKey = pullRequestLineDraftsKey("acme/platform/app", 12);
+    const githubDrafts = JSON.stringify([
+      {
+        id: "github-draft",
+        headSha: "9".repeat(40),
+        path: "src/refresh.ts",
+        side: "RIGHT",
+        line: 12,
+        excerpt: "const answer = 42;",
+        body: "Drafted for the GitHub pull request",
+      },
+    ]);
+    globalThis.sessionStorage.setItem(githubKey, githubDrafts);
+    const view = gitlabView();
+    renderPage({
+      query: gitlabQuery,
+      load: async () => view,
+      refresh: async () => view,
+      act: async () => ({ status: "done" as const }),
+      loadActionContext: actionContext,
+    });
+
+    await user.click(await screen.findByRole("tab", { name: "Timeline" }));
+    const review = await screen.findByRole("form", { name: "Review this merge request" });
+    expect(within(review).queryByText(/line comments? for/)).toBeNull();
+
+    await user.click(screen.getByRole("tab", { name: /Changes/ }));
+    const notes = screen.getByRole("region", { name: "Line notes" });
+    await user.click(
+      screen.getByRole("button", { name: "Comment on src/refresh.ts modified line 12" }),
+    );
+    await user.type(within(notes).getByLabelText("Note"), "Why 42?");
+    await user.click(within(notes).getByRole("button", { name: "Comment on GitLab" }));
+    expect(globalThis.sessionStorage.getItem(githubKey)).toBe(githubDrafts);
+    globalThis.sessionStorage.removeItem(githubKey);
+  });
+});
