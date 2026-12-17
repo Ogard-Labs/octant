@@ -8856,12 +8856,12 @@ class RuntimeTurnController implements CodeOperationTurnPort {
         // Settling the spend writes to the journal. A journal that refuses
         // that write at shutdown (one already closing, or a full disk) must
         // not leave this provider session or the terminals running: the
-        // throw used to end the close before either was stopped. The turn's
-        // record stays running, so the next start settles it as cut off.
+        // throw used to end the close before either was stopped.
         try {
           this.settleSpendReservation(active.operationId);
         } catch {
-          // The write is lost as a crash would lose it.
+          // The turn's spend record is lost, as a crash would lose it; the
+          // turn's operation record is left as a crash leaves it.
         }
         active.abort.abort();
         if (active.connection === undefined) return;
