@@ -45,7 +45,6 @@
   font-size: var(--oct-text-base);
   font-weight: var(--oct-weight-strong);
   line-height: var(--oct-line-snug);
-  letter-spacing: -0.012em;
 }
 
 .home-tile__label {
@@ -166,7 +165,6 @@
   font-size: var(--oct-text-sm);
   font-weight: var(--oct-weight-medium);
   line-height: var(--oct-line-meta);
-  letter-spacing: -0.008em;
 }
 
 .home-tile__row-meta.oct-meta {
@@ -452,7 +450,6 @@
   color: var(--oct-fg-strong);
   font-size: var(--oct-text-lg);
   font-weight: var(--oct-weight-medium);
-  letter-spacing: -0.01em;
   line-height: 1.45;
   text-align: start;
   white-space: normal;

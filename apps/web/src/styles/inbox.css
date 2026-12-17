@@ -256,7 +256,6 @@
   margin-top: var(--oct-space-2);
   font-size: var(--oct-text-lg);
   line-height: var(--oct-line-meta);
-  letter-spacing: -0.02em;
   font-weight: var(--oct-weight-strong);
   color: var(--oct-fg-strong);
 }

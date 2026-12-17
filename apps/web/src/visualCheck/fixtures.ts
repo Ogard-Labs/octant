@@ -182,7 +182,11 @@ const AUTOMATION_IDS = [
 
 export function automationClient(): AutomationClient {
   const items = [
-    automationSummaryFixture({ id: AUTOMATION_IDS[0], displayName: "Weekly summary" } as never),
+    automationSummaryFixture({
+      id: AUTOMATION_IDS[0],
+      displayName: "Weekly summary",
+      nextDueAt: "2026-08-24T09:00:00.000Z",
+    } as never),
     automationSummaryFixture({
       id: AUTOMATION_IDS[1],
       displayName: "Nightly build check",

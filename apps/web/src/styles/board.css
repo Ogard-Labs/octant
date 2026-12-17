@@ -519,8 +519,8 @@ ul.board-col-body {
 
 .code-board .code-board__search {
   flex: 0 1 32%;
-  min-width: min(160px, 100%);
-  max-width: 266px;
+  min-width: min(100%, max(160px, 10em));
+  max-width: max(266px, 10em);
 }
 
 .code-board__filters {
@@ -760,6 +760,13 @@ ul.board-col-body {
   overflow-x: auto;
   overflow-y: auto;
   scrollbar-width: thin;
+}
+
+/* Leave the same space on the outside edges as the shadow inset in each
+   lane. Otherwise the last lane alone makes the whole board scroll sideways. */
+.code-board__body[data-grouping="status"]:not([data-layout="list"]) {
+  margin-inline: calc(-1 * var(--oct-space-1));
+  padding-inline: var(--oct-space-1);
 }
 
 .code-board__body[data-grouping="project"] {

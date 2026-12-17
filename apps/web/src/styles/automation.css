@@ -193,6 +193,7 @@
 
 .automation-row__kind {
   display: inline-flex;
+  flex: none;
   align-items: center;
   justify-content: center;
   width: 2rem;
@@ -312,7 +313,7 @@
 
 /* In a narrow pane the runs give way first, then the time and state share
    one column. Keep the reason when there is no scheduled time. */
-@container (max-width: 48rem) {
+@container (max-width: 56rem) {
   .automation-center__groups {
     --surface-table-columns: minmax(0, 1fr) 7rem 9rem 2.75rem 2rem;
   }
