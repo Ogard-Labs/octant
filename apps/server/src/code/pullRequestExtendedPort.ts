@@ -1,5 +1,5 @@
 import type { CodeThreadId, WindowId } from "@octant/contracts";
-import type { GitlabCommentClaim } from "./gitlabMergeRequestActions";
+import type { GitlabCommentClaim, GitlabMergeClaim } from "./gitlabMergeRequestActions";
 
 export type PullRequestIncludeSection = "body" | "checks" | "threads" | "comments" | "diff";
 
@@ -159,6 +159,12 @@ export interface CodePullRequestExtendedPort {
       readonly headSha: string;
       readonly auto?: boolean;
       readonly stack?: boolean;
+      /**
+       * Why the merge may go ahead, as the tool decided it. GitLab's own
+       * authority holds a stored choice to the host's reading again; GitHub's
+       * extended merge does not read it.
+       */
+      readonly claim?: GitlabMergeClaim;
     },
     signal?: AbortSignal,
   ) => Promise<PullRequestExtendedOutcome>;

@@ -6119,7 +6119,7 @@ export class CodeOperationService {
           personActor,
         });
       case "merge-pull-request":
-        return this.#mergePullRequest(command, thread, root.checkoutRoot, git);
+        return this.#mergePullRequest(command, thread, root.checkoutRoot, git, checkout);
       case "observe-pull-request":
         await this.#settlementsInFlight.get(String(thread.id));
         await this.#settleLostPullRequestSteps(thread);
@@ -8007,6 +8007,7 @@ export class CodeOperationService {
     thread: CodeThread,
     checkoutRoot: string,
     git: CodeOperationGitPort | undefined,
+    checkout: CodeCheckoutIdentity,
   ): Promise<CodeOperationResult> {
     // A merge cannot be taken back. It happens on the person's say: an approval
     // for this act, which names the head they saw and the method, or a stored
@@ -8032,6 +8033,13 @@ export class CodeOperationService {
         );
       }
     }
+    // A GitLab merge goes through the tool's own GitLab path, which asks and
+    // journals it there; this result cannot name a merged GitLab merge request.
+    if (
+      checkout.kind !== "remote-root" &&
+      (await this.#options.projectForge?.(thread.projectId).catch(() => undefined)) === "gitlab"
+    )
+      return this.#failed(command.operationId, "unsupported", GITLAB_MERGE_THROUGH_TOOL);
     if ((await this.#hasGitHubRemote(checkoutRoot, git)) === false)
       return this.#pullRequestUnavailable(command.operationId, "no-remote");
     const actions = this.#options.pullRequests.actions;
@@ -10287,6 +10295,8 @@ const GITLAB_ON_SERVER =
   "GitLab merge requests in a Project on a server are not available in Octant yet. Nothing reached GitLab.";
 const GITLAB_LINKED_CHECKOUT =
   "On GitLab, Octant acts only on the merge request of the thread's own checkout. Nothing reached GitLab.";
+const GITLAB_MERGE_THROUGH_TOOL =
+  "On GitLab, an agent merges with octant_pull_request's merge, which takes GitLab's own path. Nothing reached GitLab.";
 const GITLAB_QUICK_ACTION =
   "A line that starts with / would run a GitLab quick action. Octant does not send it: indent the line or put it in a code block. Nothing reached GitLab.";
 const UNOBSERVED = { status: "unobserved" } as const;

@@ -20,6 +20,7 @@ import type { ForgeRequestCredential } from "../forges/forgeHostPort";
 import {
   createForgeRouter,
   type ForgeAutoMergeAnswer,
+  type ForgeLocateAnswer,
   type ForgeMergeAnswer,
   type ForgeMergeOptionsAnswer,
   type ForgeObserveAnswer,
@@ -569,6 +570,8 @@ function mergeFixture(
     readonly autoMerge?: ForgeAutoMergeAnswer;
     readonly observe?: ForgeObserveAnswer;
     readonly history?: ReadonlyArray<GitlabMergeWhenReadyEntry>;
+    /** The open merge request of a branch; absent, no branch has one. */
+    readonly locate?: (headBranch: string) => ForgeLocateAnswer;
   } = {},
 ) {
   const calls: Array<{ readonly method: string; readonly request: unknown }> = [];
@@ -605,7 +608,7 @@ function mergeFixture(
     observe: call("observe", () => options.observe ?? ({ status: "unavailable" } as const)),
     locateByHead: async (request) => {
       calls.push({ method: "locateByHead", request });
-      return { status: "none" } as const;
+      return options.locate?.(request.headBranch) ?? ({ status: "none" } as const);
     },
     retarget: call("retarget", ({ number }) => {
       retargeted.add(number);
@@ -1162,6 +1165,48 @@ describe("GitLab merges through the Project's authority", () => {
       number: 13,
       baseBranch: "main",
     });
+  });
+
+  it("an agent's stack merge finds the layers below the merge request it names and merges from the bottom", async () => {
+    const { actions, calls, merges } = mergeFixture({
+      locate: (headBranch) =>
+        headBranch === "search"
+          ? { status: "found", number: 12, url: "https://gitlab.example/x/-/merge_requests/12" }
+          : { status: "none" },
+      options: (number) => mergeOptions({ headSha: number === 12 ? headSha : movedSha }),
+    });
+    await expect(
+      actions.agentMerge(
+        windowId,
+        threadId,
+        { kind: "stack-up-to", number: 13, method: "merge", headSha: movedSha, claim: "asked" },
+        signal,
+      ),
+    ).resolves.toEqual({ status: "merged", merged: [12, 13] });
+    expect(
+      calls
+        .filter((entry) => entry.method === "locateByHead")
+        .map(({ request }) => (request as { readonly headBranch: string }).headBranch),
+    ).toEqual(["search", "main"]);
+    expect(merges.map(({ record }) => [record.number, record.caller, record.allowedBy])).toEqual([
+      [12, "agent", "approved"],
+      [13, "agent", "approved"],
+    ]);
+  });
+
+  it("an agent's stack merge whose branch below has two open merge requests merges nothing", async () => {
+    const { actions, sent } = mergeFixture({
+      locate: () => ({ status: "ambiguous" }),
+    });
+    await expect(
+      actions.agentMerge(
+        windowId,
+        threadId,
+        { kind: "stack-up-to", number: 13, method: "merge", headSha: movedSha, claim: "asked" },
+        signal,
+      ),
+    ).resolves.toEqual({ status: "refused", reason: "unreadable" });
+    expect(sent().filter((entry) => entry.method !== "locateByHead")).toEqual([]);
   });
 
   it("a stack layer with a pending pipeline stops the stack", async () => {

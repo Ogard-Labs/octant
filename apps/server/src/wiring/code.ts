@@ -122,9 +122,13 @@ import {
 import { CodeCheckoutFetchCadence } from "../code/codeCheckoutFetchCadence";
 import {
   GitlabMergeRequestActions,
+  journalGitlabMerge,
+  journalGitlabMergeWhenReady,
   journalPullRequestActionV2,
+  replayGitlabMergeWhenReady,
   type GitlabAgentStanding,
 } from "../code/gitlabMergeRequestActions";
+import { standingMergeAllowanceFor } from "../code/standingMergeAllowance";
 import { GitlabProjectMergeRequests } from "../code/gitlabProjectMergeRequests";
 import { CodeProjectPullRequestCadence } from "../code/codeProjectPullRequestCadence";
 import { CodeProjectPullRequestSnapshotStore } from "../code/codeProjectPullRequestSnapshotStore";
@@ -2154,6 +2158,34 @@ export function wireCode(deps: CodeDependencies) {
           ...(actor === undefined ? {} : { actor }),
         }),
       agentStanding: async (threadId, windowId) => gitlabAgentStanding?.(threadId, windowId),
+      recordMerge: (record, actor) =>
+        journalGitlabMerge(persistence.journal, record, {
+          uuid: randomUUID,
+          clock: () => new Date().toISOString(),
+          ...(actor === undefined ? {} : { actor }),
+        }),
+      recordMergeWhenReady: (entry, actor) =>
+        journalGitlabMergeWhenReady(persistence.journal, entry, {
+          uuid: randomUUID,
+          ...(actor === undefined ? {} : { actor }),
+        }),
+      mergeWhenReady: replayGitlabMergeWhenReady(persistence.journal),
+      // Read again at every agent merge, as the operation path reads it, so a
+      // choice switched off stops the next merge.
+      standingMergeAllowance: (threadId) => {
+        const thread = persistence.readCodeThread(threadId);
+        if (thread === undefined) return [];
+        const run = persistence.automationProjection.runForThread(String(threadId));
+        return standingMergeAllowanceFor({
+          thread,
+          project: persistence.readProject(thread.projectId),
+          run,
+          routine:
+            run === undefined
+              ? undefined
+              : persistence.automationProjection.getDefinition(run.automationId),
+        });
+      },
     });
     const projectPullRequestActionService = new CodeProjectPullRequestActionService({
       authority: projectPullRequestService,

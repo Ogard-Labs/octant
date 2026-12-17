@@ -21,6 +21,7 @@ import { Schema } from "effect";
 import type { PullRequestGuideService } from "../pullRequestGuides/pullRequestGuideService";
 import type { ForgePullRequestActionPort } from "./forgePullRequestPorts";
 import {
+  gitlabMerge,
   gitlabRespond,
   gitlabReview,
   gitlabUpdate,
@@ -823,6 +824,10 @@ export function createPullRequestExtendedPort(
     },
 
     mergeExtended: async (input, signal) => {
+      const gitlab = await onGitlab(input.threadId);
+      if (gitlab !== undefined) {
+        return gitlabMerge(gitlab, input, signal ?? new AbortController().signal);
+      }
       const thread = deps.readThread(input.threadId);
       if (thread === undefined) return fail("thread-not-found");
       const target = await resolveTarget(thread, input.number);

@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  decodeCodeProjectPullRequestMergeWhenReadyCommand,
   decodeCodeProjectPullRequestSwitchTarget,
   decodeCodeProjectPullRequestView,
   decodeEventActor,
@@ -718,6 +719,52 @@ describe("Babysit from a Code thread", () => {
 });
 
 describe("Merge when ready", () => {
+  it("a GitLab Merge when ready is answered by the GitLab path before GitHub's forge or its switch record", async () => {
+    const f = fixture();
+    const authorizePullRequest = vi.fn<PullRequestSwitchAuthority["authorizePullRequest"]>();
+    const setMergeWhenReady = vi.fn(
+      async () => ({ status: "refused", reason: "not-authorized" }) as const,
+    );
+    const service = new CodeProjectPullRequestSwitchService({
+      authority: {
+        authorizePullRequest,
+        linkedPullRequests: async () => [],
+        connectionRevoked: () => false,
+      },
+      forge: f.forge,
+      threads: f.threads,
+      journal: f.journal,
+      uuid: randomUUID,
+      gitlab: { setMergeWhenReady },
+    });
+    const command = decodeCodeProjectPullRequestMergeWhenReadyCommand({
+      kind: "enable",
+      target: {
+        projectId: target.projectId,
+        forge: "gitlab",
+        repositoryOwner: "group/sub",
+        repositoryName: "app",
+        number: 12,
+      },
+      headSha: "a1",
+      confirmed: true,
+    });
+    await expect(
+      service.setMergeWhenReady(windowId, command, "remote-device", signal),
+    ).resolves.toEqual({ status: "refused", reason: "not-authorized" });
+    expect(setMergeWhenReady).toHaveBeenCalledWith(
+      windowId,
+      command,
+      "remote-device",
+      signal,
+      expect.objectContaining({ kind: "local-user" }),
+    );
+    expect(authorizePullRequest).not.toHaveBeenCalled();
+    expect(f.forge.readAutoMergeSettings).not.toHaveBeenCalled();
+    expect(f.forge.enableAutoMerge).not.toHaveBeenCalled();
+    expect(f.recorded(MERGE_WHEN_READY)).toHaveLength(0);
+  });
+
   it("refuses a paired device that did not confirm the head before reaching the forge", async () => {
     const f = fixture();
     const outcome = await f.service.setMergeWhenReady(

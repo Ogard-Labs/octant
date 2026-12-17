@@ -1030,6 +1030,120 @@ describe("project pull-request actions on GitLab", () => {
     expect(record).not.toHaveBeenCalled();
   });
 
+  it("a GitLab merge and stack merge are answered by the GitLab path before any GitHub merge, authorization or record", async () => {
+    const merge = vi.fn(async () => ({ status: "queued", number: 12 }) as const);
+    const mergeStack = vi.fn(
+      async () =>
+        ({
+          status: "stopped",
+          merged: [],
+          stoppedAt: 12,
+          outcome: { status: "not-landed" },
+        }) as const,
+    );
+    const fixtureWithGitlab = gitlabFixture({
+      act: vi.fn(),
+      readContext: vi.fn(),
+      merge,
+      mergeStack,
+    });
+    const { service, record, authority, forge } = fixtureWithGitlab;
+    const mergeCommand = {
+      ...gitlabTarget,
+      method: "squash",
+      headSha: "a".repeat(40),
+    } as const;
+    const stackCommand = {
+      projectId,
+      forge: "gitlab",
+      repositoryOwner: "group/sub",
+      repositoryName: "app",
+      method: "merge",
+      confirmed: true,
+      items: [{ number: 12, headSha: "a".repeat(40) }],
+    } as const;
+    await expect(service.merge(windowId, mergeCommand, signal(), "local-window")).resolves.toEqual({
+      status: "queued",
+      number: 12,
+    });
+    await expect(
+      service.mergeStack(windowId, stackCommand, signal(), "local-window"),
+    ).resolves.toEqual({
+      status: "stopped",
+      merged: [],
+      stoppedAt: 12,
+      outcome: { status: "not-landed" },
+    });
+    expect(merge).toHaveBeenCalledWith(
+      windowId,
+      mergeCommand,
+      expect.anything(),
+      "local-window",
+      undefined,
+    );
+    expect(mergeStack).toHaveBeenCalledWith(
+      windowId,
+      stackCommand,
+      expect.anything(),
+      "local-window",
+      undefined,
+    );
+    expect(fixtureWithGitlab.merge).not.toHaveBeenCalled();
+    expect(authority.authorizePullRequest).not.toHaveBeenCalled();
+    expect(forge.summary).not.toHaveBeenCalled();
+    expect(record).not.toHaveBeenCalled();
+  });
+
+  it("a GitHub merge through the same path reaches GitHub's merge unchanged", async () => {
+    const gitlabMerge = vi.fn();
+    const { service, merge } = gitlabFixture({
+      act: vi.fn(),
+      readContext: vi.fn(),
+      merge: gitlabMerge,
+    });
+    const command = {
+      projectId,
+      repositoryOwner: "octo",
+      repositoryName: "app",
+      number: 7,
+      method: "squash",
+      headSha: "a".repeat(40),
+    } as const;
+    await service.merge(windowId, command, signal(), "remote-device");
+    expect(merge).toHaveBeenCalledWith(
+      windowId,
+      command,
+      expect.anything(),
+      "remote-device",
+      undefined,
+    );
+    expect(gitlabMerge).not.toHaveBeenCalled();
+  });
+
+  it("a GitLab merge Octant rebased answers the person stale in the contract's own fields", async () => {
+    const { service } = gitlabFixture({
+      act: vi.fn(),
+      readContext: vi.fn(),
+      merge: vi.fn(
+        async () =>
+          ({
+            status: "refused",
+            reason: "stale",
+            currentHeadSha: "b".repeat(40),
+            rebased: true,
+          }) as const,
+      ),
+    });
+    await expect(
+      service.merge(
+        windowId,
+        { ...gitlabTarget, method: "merge", headSha: "a".repeat(40) },
+        signal(),
+        "local-window",
+      ),
+    ).resolves.toStrictEqual({ status: "refused", reason: "stale" });
+  });
+
   it("a GitLab action on a host without the GitLab path is refused and never recorded as GitHub's", async () => {
     const { service, record, authority } = gitlabFixture();
     await expect(

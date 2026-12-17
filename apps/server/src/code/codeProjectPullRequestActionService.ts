@@ -9,6 +9,7 @@ import {
   type CodeProjectPullRequestDetailQuery,
   type CodeProjectPullRequestMergeCommand,
   type CodeProjectPullRequestMergeOutcome,
+  type CodeProjectPullRequestMergeRefusal,
   type CodeProjectPullRequestReviewLineComment,
   type CodeProjectPullRequestStackMergeCommand,
   type CodeProjectPullRequestStackMergeOutcome,
@@ -167,6 +168,28 @@ export interface CodeProjectPullRequestGitlabActions {
     signal: AbortSignal,
     caller: CodeProjectPullRequestCaller,
   ): Promise<CodeProjectPullRequestActionContext>;
+  /**
+   * Absent where GitLab merges are not wired: a GitLab merge is then refused.
+   * A stale answer may name the head GitLab has now, which the person's
+   * outcome does not carry.
+   */
+  merge?(
+    windowId: WindowId,
+    command: CodeProjectPullRequestMergeCommand,
+    signal: AbortSignal,
+    caller: CodeProjectPullRequestCaller,
+    actor?: EventActor,
+  ): Promise<
+    | Exclude<CodeProjectPullRequestMergeOutcome, { readonly status: "refused" }>
+    | { readonly status: "refused"; readonly reason: CodeProjectPullRequestMergeRefusal }
+  >;
+  mergeStack?(
+    windowId: WindowId,
+    command: CodeProjectPullRequestStackMergeCommand,
+    signal: AbortSignal,
+    caller: CodeProjectPullRequestCaller,
+    actor?: EventActor,
+  ): Promise<CodeProjectPullRequestStackMergeOutcome>;
 }
 
 /**
@@ -367,6 +390,27 @@ export class CodeProjectPullRequestActionService {
     );
   }
 
+  /**
+   * The person's merge of one pull request. A GitLab merge request leaves
+   * here for GitLab's own path before GitHub's merge, whose record can only
+   * name a GitHub owner and would file it under github.com.
+   */
+  async merge(
+    windowId: WindowId,
+    command: CodeProjectPullRequestMergeCommand,
+    signal: AbortSignal,
+    caller: CodeProjectPullRequestCaller,
+    actor?: EventActor,
+  ): Promise<CodeProjectPullRequestMergeOutcome> {
+    if (command.forge !== "gitlab") return this.#merge(windowId, command, signal, caller, actor);
+    const gitlab = this.#gitlab;
+    if (gitlab?.merge === undefined) return { status: "refused", reason: "not-authorized" };
+    const outcome = await gitlab.merge(windowId, command, signal, caller, actor);
+    // The head GitLab has now, and whether Octant rebased to get it, stay on
+    // the server: the person reads the new head on the next refresh.
+    return outcome.status === "refused" ? { status: "refused", reason: outcome.reason } : outcome;
+  }
+
   async mergeStack(
     windowId: WindowId,
     command: CodeProjectPullRequestStackMergeCommand,
@@ -374,6 +418,11 @@ export class CodeProjectPullRequestActionService {
     caller: CodeProjectPullRequestCaller,
     actor?: EventActor,
   ): Promise<CodeProjectPullRequestStackMergeOutcome> {
+    if (command.forge === "gitlab") {
+      return this.#gitlab?.mergeStack === undefined
+        ? { status: "refused", reason: "not-authorized" }
+        : this.#gitlab.mergeStack(windowId, command, signal, caller, actor);
+    }
     const target = (number: number): CodeProjectPullRequestDetailQuery => ({
       projectId: command.projectId,
       repositoryOwner: command.repositoryOwner,

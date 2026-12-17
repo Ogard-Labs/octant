@@ -4775,6 +4775,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
         };
       },
       authority: projectPullRequestService,
+      gitlab: gitlabMergeRequestActions,
       pullRequestLinks: pullRequestLinkService,
       forge: pullRequestSwitchForge ?? {
         readAutoMergeSettings: async () => ({ status: "unavailable", reason: "unavailable" }),
@@ -5032,8 +5033,10 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
       // A paired phone or web client merges under the same head and
       // required-check rules as the desktop window; it must also carry the
       // person's confirmation, which the service enforces.
+      // A GitLab merge request leaves for GitLab's own path there; a paired
+      // device is refused on it.
       mergeProjectPullRequest: (windowId, command, signal, caller, actor) =>
-        projectPullRequestService.merge(
+        projectPullRequestActionService.merge(
           windowId,
           command,
           signal ?? new AbortController().signal,

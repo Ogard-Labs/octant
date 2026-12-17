@@ -3887,6 +3887,7 @@ describe("CodeOperationService", () => {
         pullRequestLinks: { record, resolveLink: vi.fn() } as never,
         projectForge: async () => "gitlab",
         gitlabMergeRequests: { agentLocate, agentWrite },
+        standingMergeAllowance: () => ["project"],
         projectForgeChoices: () => ({ defaultBranchPush: false, comments: true }) as never,
         threadReadOutsideContent: () => false,
         thread: decodeCodeThread({
@@ -3987,6 +3988,31 @@ describe("CodeOperationService", () => {
       });
       expect(fixture.agentWrite).not.toHaveBeenCalled();
       expect(fixture.agentLocate).not.toHaveBeenCalled();
+    });
+
+    it("a merge operation on a GitLab checkout names GitLab's merge path, never a missing GitHub remote", async () => {
+      const fixture = gitlabFixture();
+      expect(
+        await fixture.service.execute(ids.window, {
+          kind: "merge-pull-request",
+          operationId: decodeCodeOperationId("74747474-7474-4747-8747-747474747474"),
+          threadId: ids.thread,
+          checkoutId: ids.checkout,
+          method: "squash",
+          headSha: "a".repeat(40),
+          authorization: { kind: "standing", allowedBy: "project" },
+        }),
+      ).toMatchObject({
+        kind: "operation-failed",
+        failure: {
+          category: "unsupported",
+          message:
+            "On GitLab, an agent merges with octant_pull_request's merge, which takes GitLab's own path. Nothing reached GitLab.",
+        },
+      });
+      expect(fixture.observeRemotes).not.toHaveBeenCalled();
+      expect(fixture.agentLocate).not.toHaveBeenCalled();
+      expect(fixture.agentWrite).not.toHaveBeenCalled();
     });
 
     it("a GitLab update with labels is refused before anything is sent", async () => {
@@ -5361,6 +5387,7 @@ function providerTurnFixture(
       | "projectForge"
       | "gitlabMergeRequests"
       | "threadReadOutsideContent"
+      | "standingMergeAllowance"
     >
   > & {
     readonly thread?: CodeThread;

@@ -50,6 +50,7 @@ import {
   CODE_PROJECT_PULL_REQUEST_ACTION_RECORDED_V2,
   CODE_PROJECT_PULL_REQUEST_MERGE_RECORDED_V2,
   CODE_PROJECT_PULL_REQUEST_MERGE_WHEN_READY_RECORDED_V2,
+  MAX_CODE_PROJECT_PULL_REQUEST_STACK_MERGE,
   decodeCodeProjectPullRequestMergeWhenReadyRecordedV2,
   decodeUtcTimestamp,
   type CodeMergeStandingSource,
@@ -262,6 +263,19 @@ export type GitlabAgentMerge =
       readonly kind: "stack";
       readonly method: CodeProjectPullRequestMergeMethod;
       readonly items: ReadonlyArray<{ readonly number: number; readonly headSha: string }>;
+      readonly claim: GitlabMergeClaim;
+    }
+  | {
+      /**
+       * The stack this merge request tops, from its bottom layer: the agent
+       * names the top and the head it read there, and the host finds the
+       * layers below, as GitHub's stack merge for an agent does.
+       */
+      readonly kind: "stack-up-to";
+      /** Absent: the open merge request of the thread's own branch. */
+      readonly number?: number;
+      readonly method: CodeProjectPullRequestMergeMethod;
+      readonly headSha: string;
       readonly claim: GitlabMergeClaim;
     };
 
@@ -1007,6 +1021,17 @@ export class GitlabMergeRequestActions {
     }
     const repository = await this.#repository(windowId, standing.projectId, "fresh", signal);
     if (repository === undefined) return NOT_AUTHORIZED;
+    if (merge.kind === "stack-up-to") {
+      const items = await this.#stackUpTo(repository, number, merge.headSha, signal);
+      if (items === "unreadable") return { status: "refused", reason: "unreadable" };
+      return this.#mergeStack(
+        repository,
+        { method: merge.method, items },
+        journal,
+        checksCaller,
+        signal,
+      );
+    }
     if (merge.kind === "merge") {
       return this.#mergeOne(
         repository,
@@ -1019,6 +1044,39 @@ export class GitlabMergeRequestActions {
   }
 
   /**
+   * The layers of the stack `top` closes, bottom first. Each layer below is
+   * the one open merge request whose branch the layer above merges into,
+   * named with the head GitLab shows for it now; the top keeps the head the
+   * agent read. A branch with more than one open merge request, or a layer
+   * that cannot be read, leaves the stack unread rather than guessed.
+   */
+  async #stackUpTo(
+    repository: GitlabProjectRepository,
+    top: number,
+    headSha: string,
+    signal: AbortSignal,
+  ): Promise<ReadonlyArray<{ readonly number: number; readonly headSha: string }> | "unreadable"> {
+    const read = await this.#writes.summary(targetOf(repository, top), signal);
+    if (read.status !== "read") return "unreadable";
+    const layers = [{ number: top, headSha }];
+    let baseBranch = read.baseBranch;
+    while (layers.length < MAX_CODE_PROJECT_PULL_REQUEST_STACK_MERGE) {
+      const below = await this.#writes.locateByHead(
+        { host: String(repository.host), path: String(repository.path), headBranch: baseBranch },
+        signal,
+      );
+      if (below.status === "none") break;
+      if (below.status !== "found") return "unreadable";
+      if (layers.some((layer) => layer.number === below.number)) break;
+      const summary = await this.#writes.summary(targetOf(repository, below.number), signal);
+      if (summary.status !== "read") return "unreadable";
+      layers.push({ number: below.number, headSha: summary.headSha });
+      baseBranch = summary.baseBranch;
+    }
+    return layers.reverse();
+  }
+
+  /**
    * An agent turns GitLab's auto-merge on. It is not held to the required
    * checks, as on GitHub: GitLab's auto-merge waits for the pipeline at the
    * head it names, and the head is the one the agent read.
@@ -1026,7 +1084,7 @@ export class GitlabMergeRequestActions {
   async #agentAutoMerge(
     repository: GitlabProjectRepository,
     number: number,
-    merge: Exclude<GitlabAgentMerge, { readonly kind: "stack" }>,
+    merge: Exclude<GitlabAgentMerge, { readonly kind: "stack" | "stack-up-to" }>,
     journal: MergeJournal,
     signal: AbortSignal,
   ): Promise<GitlabAgentMergeOutcome> {
