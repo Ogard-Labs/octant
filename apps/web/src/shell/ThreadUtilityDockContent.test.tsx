@@ -1,4 +1,4 @@
-import { configure, render, screen } from "@testing-library/react";
+import { act, configure, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { decodeCodeProjectPullRequestView } from "@octant/contracts";
 import { createCodeClient } from "@octant/client-runtime/code-client";
@@ -93,6 +93,9 @@ describe("thread utility dock content", () => {
         />
       </ServerCodeProjectsContext.Provider>,
     );
+    // A cold Files import can outlast the row lookup under load. Wait for
+    // the actual module before checking the asynchronous directory listing.
+    await act(() => vi.dynamicImportSettled());
     expect(await screen.findByTitle("server.md")).toBeVisible();
     expect(screen.getByText(/Files on notes:\/srv\/notes/)).toBeVisible();
     expect(screen.queryByRole("button", { name: /server.md/ })).toBeNull();
