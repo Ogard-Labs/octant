@@ -426,7 +426,7 @@
 /* Keep the footer in one place across steps. Give a short list more of
    the available height without stretching an expanded list. */
 @media (min-height: 680px) {
-  @container first-run (width >= 46rem) {
+  @container first-run (width >= 54rem) {
     .first-run__readiness {
       gap: var(--oct-space-4);
     }
@@ -456,6 +456,14 @@
 
 @container first-run (width < 37em) {
   .first-run__long-label {
+    display: none;
+  }
+}
+
+/* When the rail first moves beside the list, keep all three actions on
+   one line without losing the label for Check again. */
+@container first-run (46rem <= width < 54rem) {
+  .first-run__button-row[data-foldable] > button:not(.first-run__rescan) .first-run__long-label {
     display: none;
   }
 }
