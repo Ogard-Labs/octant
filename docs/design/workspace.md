@@ -400,8 +400,9 @@ a column of its own (semantic tokens under Colour: `--oct-success` for ready,
 `--oct-in-progress` for in progress, `--octant-warning-text` for waiting,
 `--octant-danger-text` for interrupted, and hollow meta ring for quiet/done,
 falling back to neutral ink in Mono). A request reads **Input** for an
-answer or **Permission** for an approval. Group both under **Needs you**
-in the count above the list. A dependency reads **Waiting** and counts
+answer or **Permission** for an approval. When only Board reports a request
+and does not specify its kind, use **Needs you**. Count all three under
+**Needs you** above the list. A dependency reads **Waiting** and counts
 separately. **Recovering** and **Interrupted** describe the run and count
 in neither group. Then comes the age in its short form (`2m`, `1d`).
 The date and time are Last activity in Details. **Pin** takes the age's place while the pointer is on the

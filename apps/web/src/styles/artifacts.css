@@ -162,7 +162,7 @@
 @container (max-width: 800px) or (max-width: 52rem) {
   .artifact-table__head,
   .artifact-table-row {
-    --surface-table-columns: minmax(0, 1fr) 8rem 5.5rem 11rem;
+    --surface-table-columns: minmax(0, 1fr) clamp(8rem, 20cqi, 10rem) 5.5rem 11rem;
   }
 
   .artifact-table__head > :nth-child(4),

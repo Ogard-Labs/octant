@@ -378,7 +378,9 @@ An older host that omits the kind only reports approvals. Needs you groups
 these rows. Waiting describes a dependency. Done describes
 an unread finished turn, whose accessible name says Ready for review. It does
 not change the thread's completion state. The default feed keeps ages for requests and unread results in
-the accessible name. It shows time beside Working, Waiting and Limited.
+the accessible name. It shows time beside Working, Waiting and Limited
+when the line has room. On lines narrower than 11em, the state takes
+priority and the time remains in the tooltip and accessible name.
 Idle rows show only their age. The row draws no second mark for the state
 (maintainer decision, 2026-12-07: a word on one line and a mark on another read
 as two states). The tooltip carries the longer words ("Working 9m", "Limited

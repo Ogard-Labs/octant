@@ -93,7 +93,6 @@ html[data-octant-density="compact"] :is(.sidebar-search-result, .sidebar-search-
   color: var(--oct-fg);
   font-size: var(--oct-type-row-label);
   line-height: var(--oct-line-label);
-  letter-spacing: var(--oct-tracking-snug);
 }
 
 .sidebar-search-result[data-open="true"] .sidebar-search-result__title {

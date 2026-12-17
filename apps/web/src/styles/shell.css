@@ -1932,8 +1932,8 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
   line-height: 1;
 }
 
-/* Two capitals inside a 16px square need about 10px of type, which the scale
-   has no step for; the letters are drawn at the scale's 12px and drawn smaller. */
+/* The initials are part of a fixed-size icon. Scaling them with the text
+   would let them overlap the Project name at larger interface sizes. */
 .project-mark__letters {
   display: block;
   scale: 0.84;
@@ -2174,9 +2174,31 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
 }
 
 .project-nav[data-activity-feed] .sidebar-navigation__thread-main {
+  container: feed-line / inline-size;
   color: var(--oct-meta);
   font-size: var(--oct-type-meta);
   line-height: var(--feed-caption-h);
+}
+
+/* Keep the project mark and state in the shelf at large text sizes. The
+   tooltip and accessible name still include the time. */
+@container feed-line (width < 11em) {
+  .sidebar-navigation__thread-state-time {
+    display: none;
+  }
+
+  .sidebar-navigation__thread-state {
+    max-width: calc(100% - 28px);
+  }
+
+  .sidebar-navigation__thread-state-word {
+    min-width: 0;
+  }
+
+  .sidebar-navigation__thread-state-word > span:last-child {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
 }
 
 .project-nav[data-activity-feed]
@@ -2226,7 +2248,6 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
 
 .project-nav[data-activity-feed] .sidebar-navigation__thread-title {
   font-weight: var(--oct-weight-medium);
-  letter-spacing: var(--oct-tracking-snug);
 }
 
 .project-nav[data-activity-feed]

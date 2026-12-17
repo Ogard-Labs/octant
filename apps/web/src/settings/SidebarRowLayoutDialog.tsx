@@ -1057,8 +1057,8 @@ export function SidebarRowLayoutEditor(props: SidebarRowLayoutEditorProps) {
       </div>
 
       <p className="sidebar-row-layout-note">
-        A thread&apos;s status, such as Working or Needs you, shows in place of its time. With the
-        time hidden, the status stays at the end of the top line.
+        A thread&apos;s status, such as Working or Input, shows in place of its time. With the time
+        hidden, the status stays at the end of the top line.
       </p>
     </>
   );

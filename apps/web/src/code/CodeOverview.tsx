@@ -724,9 +724,12 @@ function threadState({ card, thread }: ThreadRowModel):
       case "awaiting-input":
       case "decision-pending":
         return {
-          label: threadRowAwaitsWord(
-            card.statusReason === "decision-pending" ? "user-input" : thread?.awaitingKind,
-          ),
+          label:
+            card.statusReason === "decision-pending"
+              ? threadRowAwaitsWord("user-input")
+              : thread?.awaitingInput
+                ? threadRowAwaitsWord(thread.awaitingKind)
+                : "Needs you",
           tone: "attention",
           wait: "request",
         };

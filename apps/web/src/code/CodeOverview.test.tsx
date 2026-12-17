@@ -775,6 +775,13 @@ describe("CodeOverview", () => {
             executing: false,
           }),
           boardCard({
+            threadId: "10000000-0000-4000-8000-000000000006" as never,
+            title: "Check the plan",
+            status: "waiting",
+            statusReason: "awaiting-input",
+            executing: false,
+          }),
+          boardCard({
             threadId: "10000000-0000-4000-8000-000000000005" as never,
             title: "Restore interrupted run",
             status: "waiting",
@@ -793,9 +800,10 @@ describe("CodeOverview", () => {
       />,
     );
 
-    expect(await screen.findByText("5 threads · Needs you 2 · 1 waiting")).toBeVisible();
+    expect(await screen.findByText("6 threads · Needs you 3 · 1 waiting")).toBeVisible();
     expect(screen.getByText("Controller foundation").closest("article")).toHaveTextContent("Input");
     expect(screen.getByText("Second thread").closest("article")).toHaveTextContent("Permission");
+    expect(screen.getByText("Check the plan").closest("article")).toHaveTextContent("Needs you");
     expect(screen.getByText("Wait for checks").closest("article")).toHaveTextContent("Waiting");
     expect(screen.getByText("Reconnect session").closest("article")).toHaveTextContent(
       "Recovering",
