@@ -406,6 +406,27 @@ tool servers on they start as the account's own servers. The decoder tolerates t
 (the runtime may drop a requested tool, never add one the launch does not
 allow), so a launch that lacks a requested tool still runs.
 
+### GitLab merge request references
+
+Only `glab mr create` (alias `new`) can link a GitLab merge request from a
+shell command. Claude Code and Codex use the same provider SDK reader. A
+successful create must identify the merge request by the HTTPS address
+glab prints on its own line, `https://HOST/PATH/-/merge_requests/N`.
+The `merge-request` reference carries `forge: "gitlab"`, action `created`,
+the normalised host including a non-default port, the entire path including
+nested groups and the number. It carries no title or state. A bare number,
+`-R`, `GITLAB_REPO`, a read, another write or a connector call never
+establishes the link. A repository override must agree with the address.
+
+The reader skips ambiguous output, including two addresses for one create,
+more addresses than creates, a script that also runs `glab api` or
+another `glab mr` action such as `list`, and a number already named in
+the command. The host requires a
+[confirming GitLab read](pull-requests.md#local-actions) on the Project's
+own host and path before linking, so another repository or a look-alike
+host links nothing. The shell merge and journal rules apply independently
+of the reference, including on runtimes without shell linking.
+
 ## Full built-in tool set
 
 Decided under [the provider's own permission system decides](approvals.md#approval-policies)

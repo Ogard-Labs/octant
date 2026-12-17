@@ -149,10 +149,10 @@ mechanisms are:
     OS sandbox, and Octant answers each of their approval requests allow.
     The network is open. No class still prompts at this level, irreversible
     actions and publishing to an outside target included, apart from the
-    closed list in the Full access rule below. An agent acts on pull requests
-    and pushes because the person asked in the thread, and merges unless the
-    person turned the Project's Agents may merge switch off (maintainer
-    decision, 2026-12-07); that is behavior, journaled, not a prompt.
+    closed list in the Full access rule below. An agent acts on pull
+    requests, merge requests and pushes because the person asked in the
+    thread. The Project's Agents may merge switch applies to GitHub and
+    GitLab alike. The host journals the choice.
   - **The Full access rule.** At Full access, in Work and Code, nothing
     prompts, nothing expires into a refusal, and nothing is refused because
     the thread read outside content, except the closed list below (maintainer
@@ -169,10 +169,9 @@ mechanisms are:
        pull-request tool or Octant Harness, and a merge there while the
        Project's "Agents may merge" switch is off. The switch is on by default,
        and with it on an agent merges with no card (maintainer decision,
-       2026-12-07). A merge through a GitHub connector tool counts as a merge
-       (maintainer decision, 2026-12-15): where the call goes through Octant's
-       own tool transport it is refused while the switch is off, and where a
-       provider runtime makes it with its own connector it is journaled and
+       2026-12-07). A GitHub or GitLab connector merge follows that switch
+       too. Octant's own tool transport refuses the call when the switch
+       is off. A provider runtime's own connector call is journaled and
        flagged as its shell merge is. A provider's own commands are not on the
        list outside Strict ([Octant adds no restrictions of its own unless Strict is on](#approval-policies);
        built for Octant Shield's forge hard lines).
@@ -1026,8 +1025,8 @@ settings sandbox on|off [--work]`. Only a window on this host or a device
   - **Denials.** A denied request goes back to the model, which adjusts, as
     on its own; no count of denials ends a Code turn, in Strict too (built:
     the runtime answers every Deny and the turn keeps running).
-  - **Git and pull requests.** A provider's own `git push`, `gh` writes,
-    merge, force-push and push to the default branch follow its own
+  - **Git and pull requests.** A provider's own `git push`, `gh` and `glab`
+    writes, merges, force-pushes and pushes to the default branch follow its own
     permission mode, and at Full access run unasked; the journal still
     records each one with the hard line it crossed. Octant's own
     pull-request tool and Octant Harness keep the merge rules and the
@@ -1035,7 +1034,15 @@ settings sandbox on|off [--work]`. Only a window on this host or a device
     commands too, as today. Built: Octant Shield's forge hard lines judge a
     provider runtime's call only under Strict, and at Full access a
     provider's command runs unasked and is journaled
-    (`shield-forge-changes.observed@1`) with the hard line it crossed.
+    with any hard line it crossed. A possible merge through GitLab quick
+    actions, push options or an unreadable `glab` alias follows the same
+    [merge authority and journal rules](pull-requests.md#local-actions).
+    `shield-forge-changes.observed@2` records merges, auto-merges and
+    force-pushes on both forges, with `allowedBy` where authority is known.
+    This is `agents-may-merge` for a Code merge at Full access, `full-access`
+    for a Work merge or other change there, and `runtime-ask` with the call
+    id below Full access. A refusal or crossed line names no grant. Other
+    records remain `@1`.
   - **Provider channels.** Marketplace installs follow the person's own
     provider settings. Wherever a provider has a per-launch switch Octant can
     set, telemetry, error reports, `/bug` and `/feedback` stay off unless the

@@ -174,9 +174,9 @@ hold for every action in it:
   already known; a failed read keeps a host the Project already resolved. A remote counts by the host it
   names in any form (credentialed, plain `http`, one label, a trailing dot),
   so one that names any host but `github.com` is never read as `github.com`.
-  Nothing is asked of any forge for such a
-  Project, least of all `github.com`,
-  where a same-named repository is someone else's. Watch, Auto-fix, Merge when
+  If the separate GitLab resolution below also finds no repository, Octant
+  asks no forge. A same-named repository on `github.com` may belong to
+  someone else. Watch, Auto-fix, Merge when
   ready, turning auto-merge off, CI logs and reruns, the reviewer, the
   coordinator's evidence and the agent's pull-request calls answer
   unavailable, and the agent's reads and issue writes refuse with a line that
@@ -296,6 +296,16 @@ hold for every action in it:
   ids, so a journal written before the change replays to the same links,
   lookup keys and switch states.
 
+  GitLab writes link creation, merge and Merge when ready as `@2` even for a
+  two-segment path. Each direct merge attempt, including each stack layer,
+  records the resolved repository, method, reviewed head, result (including
+  `queued`) and `allowedBy` (`person`, `approved`, `agents-may-merge` or
+  `routine`). An agent's merge carries `caller: "agent"`. When Octant rebases,
+  `rebasedHeadSha` records the new head GitLab showed, under the same
+  authority. Merge when ready records `allowedBy` on `enabled` and replays
+  on a GitLab-only aggregate. This keeps a GitLab path that also fits GitHub's
+  owner and name out of GitHub's switch history.
+
 - **Forge router.** Every forge call goes through one router, which answers
   it with the single forge that claims the call's host, by the same rule as
   the remote; a host no forge claims, or two claim, gets the call's
@@ -356,9 +366,9 @@ hold for every action in it:
   `Authorization`, `PRIVATE-TOKEN`, `JOB-TOKEN`, `Cookie`, `Host`,
   `Forwarded`, `X-Forwarded-Host` or `Proxy-Authorization` header and any
   other reference, follows at most three same-origin redirects and sends the
-  credential to none other. On a 401 the login is read again once and the
-  request repeated once (safe for writes, as a 401 means GitLab did nothing); a
-  second 401, or `refresh_failed`, shows the host signed out. The login is
+  credential to none other. Unless a write below treats 401 as a permission
+  refusal, the host reads the login again on a 401 and retries once. A second
+  401, or `refresh_failed`, shows the host signed out. The login is
   attached only to calls of the bundled plugin, never to another plugin that
   names the forge. Octant reads the login only through `glab`'s own commands
   and opens no `glab` file: `config.yml` can hold the token in plain text when
@@ -405,8 +415,9 @@ hold for every action in it:
   requests beside GitHub's, on a separate path that leaves GitHub's state,
   cache, journal, revocation and links untouched (maintainer decision,
   2026-12-16). The person and agents comment on, review, edit, open, close
-  and reopen them ([GitLab actions](#git-and-pull-requests), below); linking,
-  merging and watching arrive in later layers.
+  and reopen them. Merge requests can link to threads, merge individually
+  or in a stack, and use GitLab's auto-merge and merge trains. A GitLab
+  merge request has no watch.
   - **Which Projects.** A Project is read as GitLab only when GitHub's remote
     parser connects nothing for it. Every fetch and push URL must name the same
     host and path (compared ignoring ASCII case) and none may carry
@@ -423,17 +434,18 @@ hold for every action in it:
     `glab` login names no repository, so a `bitbucket.org` remote is never
     offered a GitLab sign-in. A resolution is remembered for 30 seconds and
     served as last known after that, at most four at once.
-  - **When it is read.** Only an explicit Refresh all or Project refresh reads
-    GitLab, and the Pull requests page's first-visit refresh is one of them
-    ([Boards and integrations](workspace.md#boards-and-integrations)). There is
-    no cadence, no background read and no read on navigation, a query or the
-    two-second tick. Every GitLab list read and detail read takes a rising
+  - **When it is read.** Only Refresh all or a Project refresh reads the
+    list from GitLab. This includes the Pull requests page's first-visit
+    refresh ([Boards and integrations](workspace.md#boards-and-integrations)).
+    Detail refreshes, actions and the Merge when ready check below make
+    their own reads on demand. No background tick asks GitLab.
+    Every GitLab list read and detail read takes a rising
     sequence number, and a finished read is kept only when no newer read of the
     same Project (or the same merge request) has already been kept; otherwise
     it is dropped, and a dropped detail read answers the newer detail held.
-    Rows live in memory only: nothing reaches the snapshot
-    store or the journal, so after a restart GitLab Projects read as unchecked
-    until the next refresh. A refresh of one GitLab Project reads GitLab alone
+    Rows live in memory only. Confirmed thread links and Merge when ready
+    changes reach the journal. After a restart GitLab Projects read as
+    unchecked until the next refresh. A single Project refresh reads GitLab
     and skips GitHub's refresh.
   - **Failures stay per Project.** A refused or failed read marks only that
     Project stale and keeps its previous rows. A 403, or a 401 or a refused
@@ -460,7 +472,7 @@ hold for every action in it:
     not empty, and the service keeps the first 100 and records, per Project,
     that more existed. `pullRequestsTruncated` is GitHub's flag, or any
     included GitLab Project's, or a combined list of more than 100 rows. A row carries `forge: "gitlab"`, the namespace as owner (`a/b`), the
-    last path segment as name, no linked threads and `!12` as its number. A row
+    last path segment as name, its linked threads and `!12` as its number. A row
     is kept only when its link is on the sign-in's origin and inside the
     repository, its author is at most 128 bytes, its branches pass the branch
     rule, and its `updatedAt` is a UTC time; any other row is dropped.
@@ -495,7 +507,15 @@ hold for every action in it:
     (system notes skipped, at most five pages, each thread's first note as a
     comment, resolved and outdated kept) and one GraphQL read for the review
     decision (unknown on a `null` list, as in the list) and the head
-    pipeline's id and latest jobs. GraphQL answers at most 100 jobs, trigger
+    pipeline's id and latest jobs. The detail also reads the project's merge
+    settings. Only a pipeline whose `sha` matches the merge request's head
+    can pass required checks. A different commit leaves "Pipeline for the
+    current head" pending, including a merged-results pipeline whose source
+    head REST does not expose. Only an explicit `head_pipeline: null`
+    establishes that there is no pipeline. That means no checks only
+    when the project explicitly permits merging without one. If GitLab
+    withholds `head_pipeline`, the checks are unknown. Every GraphQL job
+    page must match the REST `head_pipeline.id`. GraphQL answers at most 100 jobs, trigger
     jobs included, and the read port admits no cursor, so a pipeline with more
     is read again through REST, 100 a page, for at most six pages in all:
     `pipelines/<id>/jobs` (latest attempts only, as GraphQL's
@@ -523,8 +543,9 @@ hold for every action in it:
     resolved as GitLab whose path equals the request's, and every call names
     the resolved address and path, never the caller's spelling.
   - **Request cost.** A list costs one read plus one per 20 rows plus at most
-    five check reads; a detail costs about five to ten, and up to six more for
-    a pipeline of over 100 jobs. GitLab answers rate limits per Project.
+    five check reads. A detail refresh also reads the permitted methods,
+    viewer permissions and auto-merge state. A pipeline of over 100 jobs
+    costs up to six more reads. GitLab answers rate limits per Project.
     Plain-`http` instances read only where `glab`'s login names `http`; a link
     on plain `http` is never opened (the detail answers unavailable).
   - **The read-only port.** A forge read call gets a host port that admits only
@@ -579,9 +600,10 @@ hold for every action in it:
   - **GitLab actions.** The person's comment, reply, approve, request
     changes, line-comment review, close and reopen, and an agent's create,
     update (title, description, draft, state, reviewers), comment, reply,
-    resolve and review reach GitLab through one server-private authority (maintainer decision,
-    2026-12-17). Each write names the host and path the Project resolved as
-    GitLab's, never the caller's spelling, and the person's login stays on
+    resolve and review use the same server-private authority as Merge,
+    Merge when ready and Merge stack (maintainer decision, 2026-12-17).
+    Each write names the host and path the Project resolved as GitLab's,
+    never the caller's spelling, and the person's login stays on
     the host as for reads. A login whose token lacks the `api` scope reads
     but cannot write; GitLab's 403 answers `refused/failed`.
     - **A separate write path.** The shared pull-request actions reach the
@@ -607,7 +629,7 @@ hold for every action in it:
       draft this call created, and one
       publish: `bulk_publish` (`reviewer_state` only `requested_changes`, only
       for request changes) or `approve` with the head's `sha` and
-      `publish_review: true`. Merge, rebase, approval rules and GraphQL
+      `publish_review: true`. Approval rules, train management and GraphQL
       mutations are never admitted. A write carries no query string and is
       never redirected, method-override headers are refused on every request
       (GitLab keeps Rails' method override), and each write counts once per
@@ -617,6 +639,34 @@ hold for every action in it:
       on a merge request carries its title, state, target branch and
       reviewers, so method and path alone would let a call gated as a comment
       or an edit close, retarget or approve.
+    - **GitLab merge reach.** The host checks [authority before each side
+      effect](../architecture.md#hard-lines). The router fixes the project
+      `P`, merge request `M`, head and method. For a merge call the port
+      checks the JSON it receives in a 200 response to `GET P` or `GET M`
+      in that call. The path must match exactly. A query on `M` is fine.
+      A response from `M/commits` or invalid JSON proves nothing.
+      - **Merge** permits one `PUT M/merge` with `sha` equal to the reviewed
+        head and `squash: true` exactly for squash. It permits
+        `auto_merge: true` only when the router allowed the train and the
+        port saw `merge_trains_enabled: true` on `P`.
+      - **Rebase** can replace that merge only when the router allowed it.
+        The port must have read `P` without trains and seen the expected
+        `sha`, no rebase in progress and equal source and target project
+        ids on `M`. It then allows one bodyless `PUT M/rebase`. One call
+        can never send both writes.
+      - **Auto-merge** permits one `PUT M/merge` with the same head and
+        squash rules and requires `auto_merge: true`. **Cancel** permits
+        one bodyless `POST M/cancel_merge_when_pipeline_succeeds`.
+      - **Retarget** permits one `PUT M` with only `target_branch` equal
+        to the stack destination. This is the only one of these writes
+        that renews the login on a 401. The others treat it as a permission
+        refusal and leave the host signed in.
+
+      No other keys are allowed, including `squash: false`, custom commit
+      messages, `should_remove_source_branch`, `merge_when_pipeline_succeeds`,
+      `skip_merge_train` and `skip_ci`. The port admits no direct write to
+      a merge train.
+
     - **Quick actions.** GitLab runs a line that starts with `/` and a
       command as the person whose login sent it, in a comment, reply, draft
       note or description, so `/merge` or `/approve` would bypass Plan,
@@ -684,8 +734,8 @@ hold for every action in it:
       ready strips every stacked prefix in GitLab's own loop, making one a
       draft adds `Draft: `, and an edit keeps the state the title had.
       Reviewers are named by username within the project and set as one
-      replacement of the whole set; an unknown name is refused. Retarget is
-      refused (only stacked merges use it, a later layer).
+      replacement of the whole set. An unknown name is refused. Only a stack
+      merge can retarget a layer.
     - **Create.** An agent's `create` and the person's Create pane push the
       branch first through the person's own Git, which never receives the
       GitLab login, then read the open merge requests for the branch before
@@ -700,8 +750,18 @@ hold for every action in it:
       when it opens, so on a GitLab Project, signed in or not, a create that
       fails or is unavailable names GitLab and glab rather than GitHub, before
       any result has said which forge answered; a created one reads "Open
-      merge request !12". A created merge request is not linked to its thread
-      yet, and labels on GitLab are refused before anything is pushed.
+      merge request !12". Labels on GitLab are refused before anything is
+      pushed.
+    - **Thread links.** The Create pane and the agent's `create` link
+      a new or existing merge request on the thread's own checkout at
+      once. For a [glab create](runtime-claude.md#gitlab-merge-request-references),
+      the host waits for a GitLab read that confirms the number in the
+      Project's resolved repository. The forge, host and whole path must
+      agree. An existing link gains the thread through `thread-attached@1`.
+      Rows and detail show linked threads, and the thread's pull-request
+      view includes its linked merge requests. A shell review, edit or
+      merge creates no link. Since unlinking is unavailable, only a create
+      establishes that the merge request is the thread's own.
     - **Agents.** GitLab follows GitHub's agent rules exactly (maintainer
       decision, 2026-12-17): Plan refuses every write; comment, reply and
       resolve follow the Agents may comment switch through the same decision
@@ -711,15 +771,22 @@ hold for every action in it:
       Strict below Full access, and is not under Agents may comment; an
       approval needs `expectedHeadSha`. A write that names no number finds the
       open merge request of the thread's own branch, read the same way as
-      Create's. Review, comment and
-      update work on a host without `gh`. A result says "merge request" and
-      `!12`.
+      Create's. These actions and merges work without `gh` and name the
+      merge request as `!12`.
+    - **Agent merges.** The tool routes every GitLab merge here, by branch
+      or number, including `auto` and `stack`. It asks for the one act
+      unless Agents may merge or the routine's merge choice covers it.
+      The host reads Plan and the claimed choice again before any forge
+      call. A missing or revoked choice refuses the merge under the
+      [host authority rule](../architecture.md#hard-lines). Every direct
+      agent merge and each stack layer must pass required checks at the
+      reviewed head. For `auto`, GitLab waits for the checks itself.
     - **The person's window.** Only a local window writes to GitLab; a
       paired device, even one mapped to the window, is refused
       `not-authorized` ("GitLab merge requests are not available on the phone
       yet"; a later layer), as [a phone never exceeds what the person allowed
       on the host](../architecture.md#hard-lines) and this one has no GitLab
-      path yet. Every attempt is journaled as
+      path yet. Each review, comment or state change attempt is journaled as
       `code.project-pull-request-action-recorded@2`, refusals included, with
       the host the Project resolved and no text; a Project whose GitLab host
       cannot be found without asking `glab` again records nothing, since
@@ -732,14 +799,12 @@ hold for every action in it:
       (later layer; the server runs `gh` by name, and the refusal
       [fails closed](../architecture.md#hard-lines) rather than reach
       GitHub).
-  - **What GitLab refuses for now.** Each answers before any forge call. A
-    merge of a GitLab merge request still journals today's refused,
-    `not-authorized` merge record, with no host; the unlink, done-when, line
-    notes, Guide and reviewer refusals journal nothing. Every switch, merge,
-    stack operation and Viewed change on a GitLab Project is
-    `not-authorized`, as for any unconnected Project, and labels and
-    reactions answer `unavailable`, since the forge seam has no capability
-    for them (**no fallback to GitHub**). Unlinking a merge request: "Unlinking
+  - **Unavailable on GitLab.** Watches, Auto-fix, Babysit, CI logs and
+    reruns, labels, reactions, Viewed changes and the separate Rebase stack
+    action remain unavailable. The host [fails closed on unsupported
+    capabilities](../architecture.md#hard-lines) before any write, with no
+    fallback to GitHub. The following refusals journal nothing, even for a
+    linked merge request. Attempting to unlink it answers "Unlinking
     a GitLab merge request is not available in Octant yet." (later layer).
     A done-when condition on a merge request: "A done-when condition cannot
     wait on a GitLab merge request yet." (later layer;
@@ -763,6 +828,37 @@ hold for every action in it:
     Project, such as a self-managed address known only through a `glab`
     login before its first read, behaves as any unconnected Project does and
     gets main's answer.
+  - **Merging on GitLab.** The host checks the merge request is open
+    on the reviewed head and any confirmed base. GitLab checks the head
+    again on the merge itself (`sha`, 409 if stale). The local window's
+    confirmation, every direct agent merge and each stack layer require passing
+    checks on that head. Unsupported methods fail closed under the
+    [capability rule](../architecture.md#hard-lines).
+    - **Methods.** Both `merge` and `rebase_merge` make a merge commit,
+      so both offer `merge`. A project set to `ff` offers `rebase`.
+      The separate `fast-forward` action is GitHub-only. The project's
+      `squash_option` can require or forbid squash. With `default_on`
+      or `default_off` either method is available unless the merge request
+      already has squash set. Then only squash is possible, since GitLab
+      stores that choice and sending false cannot clear it.
+    - **Rebase, then stop.** On `ff` and `rebase_merge` projects without
+      automatic rebase or trains, `need_rebase` means Merge rebases first,
+      even for squash. A fork needs a rebase on GitLab because its branch
+      lies outside the Project's [write authority](../architecture.md#hard-lines).
+      GitLab's rebase accepts no head. A push between the last read and
+      the job can therefore be rebased too. Octant waits up to 40 seconds
+      for the rebase to finish **and** the head to change. It then answers
+      `stale`. The person or agent must review the new head and merge again
+      so the next call pins and checks the head that can land. Failure or
+      timeout also stops the merge.
+    - **Trains and stacks.** Both Merge and Merge when ready join a
+      project's merge train through `auto_merge`. The train handles its
+      own rebase. On these projects an open merge request with auto-merge
+      enabled reads `queued`. Octant claims no position. A stack checks the
+      whole chain and the reviewed heads first, then merges bottom up. Only after a
+      layer has landed may the next be retargeted to the destination and
+      merged. A train hold stops the stack with `not-landed`, and a rebase
+      stops it with `stale`. Neither touches the layers above.
 - **Approval shows the whole text.** Under Strict below Full access, a title
   or body change, a close or a reopen asks the person; outside Strict none
   asks, as Octant's own tools show no card outside Strict (maintainer decision, 2026-12-07). It asks the person in the thread with the exact repository, base, head, draft
@@ -805,7 +901,7 @@ hold for every action in it:
   Auto-merge reaches the forge two ways, and both use the forge's own
   auto-merge on a named head through the same service. The person turns on
   Merge when ready (below) from the pull request's review, from a paired
-  device that sends `confirmed: true` for the head it reviewed, or from the
+  device on GitHub that sends `confirmed: true` for the head it reviewed, or from the
   thread's follow-up offer. An agent's `merge` with `auto: true` follows the
   same rule: no card while the switch is on, and an ask for that one act when it
   is off and no routine's merge choice allows it. Babysitting stops at a ready
@@ -836,12 +932,14 @@ hold for every action in it:
 | Merge, auto-merge, or merge a stack        | Person on any of their windows, phone, or web client; Code thread unless the person turned Agents may merge off | None while the Project's Agents may merge switch is on (the default); otherwise the person's approval for that one merge or a routine's merge choice; reviewed head SHA and required checks                                                                                                                                                                                        | Hub or peer hosts                                                                                                                                                               | Yes: a person merging one pull request or a stack from a window, phone, or web client; Merge when ready from a window, phone, or web client with the same confirmation; an agent's merge with no card under the switch or a routine's merge choice, and with the person's approval of that one merge (`merge-pull-request`) otherwise |
 | Rebase a stack                             | Person on a window or a device paired as the person; not built for agents                                       | The person's Confirm stack rebase for the heads it names; each layer pushed with force-with-lease on that head                                                                                                                                                                                                                                                                     | Agents, other paired devices, hub or peer hosts                                                                                                                                 | Yes: every attempt, with each layer's old and new head and who asked                                                                                                                                                                                                                                                                  |
 | GitLab merge request actions               | Person on a local window; agent                                                                                 | As for the same action on GitHub in the rows above (maintainer decision, 2026-12-17); the GitLab authority reads Plan and Agents may comment again                                                                                                                                                                                                                                 | Plan; a quick-action line; a moved head; a paired device; what [GitLab actions](#git-and-pull-requests) lists                                                                   | Yes: the person's `actions` route; an agent's `create`, `update`, `comment` and `review`                                                                                                                                                                                                                                              |
+| GitLab merge and Merge when ready          | Person in a local window or a Code agent                                                                        | The reviewed head and a permitted method. Agents may merge, a live routine choice or one approval for the agent. The forge waits for checks on auto-merge.                                                                                                                                                                                                                         | Plan, a paired device, a moved head or confirmed base, a rebase on a fork, failed or unknown required checks on a confirmed direct merge                                        | Merge, rebase then stop, join a train, enable auto-merge and let a person cancel it                                                                                                                                                                                                                                                   |
+| GitLab stack merge and retarget            | Person in a local window or a Code agent                                                                        | As for GitLab merge. Read the chain first and check every head.                                                                                                                                                                                                                                                                                                                    | As above. A train hold or rebase stops before touching the next layer.                                                                                                          | Merge bottom up and retarget each higher layer to the destination once the layer below lands                                                                                                                                                                                                                                          |
 
 Which path reaches the forge depends on the thread's
 [guardrail level](approvals.md#guardrail-levels-and-strict):
 
-- **Guarded and Reviewed.** A provider runtime's own `git push` and `gh`
-  writes are an ordinary ask, as they are in the runtime on its own
+- **Guarded and Reviewed.** A provider runtime's own `git push`, `gh` and
+  `glab` writes are an ordinary ask, as they are in the runtime on its own
   (maintainer decision, 2026-11-14): at Guarded and Accept edits the person
   approves the pending command, and at Reviewed Shield decides it, its forge
   hard lines included under Strict (outside Strict a provider runtime's own
@@ -879,30 +977,41 @@ Which path reaches the forge depends on the thread's
   switch is on, as it is by default, the merge runs and is journaled; where the
   person turned it off, Octant refuses the merge before it runs, and the agent
   uses Octant's merge tool, which asks for that one merge. A Work thread has no
-  such switch, so its shell merge runs and is journaled. A merge through a
-  GitHub connector (MCP) tool counts as a merge (maintainer decision,
-  2026-12-15), read from the tool's name in one place
-  (`forgeConnectorToolChanges` in the same module: the GitHub MCP server's
-  `merge_pull_request`, on a server whose name says GitHub). A call that goes
-  through Octant's own tool transport (a connector the person added in
+  such switch, so its shell merge runs and is journaled.
+  A connector (MCP) merge follows the same switch on both forges.
+  `forgeConnectorToolChanges` recognises `merge_pull_request` on a server
+  whose name says GitHub and `accept_merge_request` on a server whose name
+  says GitLab. The GitLab check uses the name alone and links no thread.
+  A call that goes through Octant's own tool transport (a connector added in
   Octant, from any runtime) is refused before it reaches the server while the
   switch is off or cannot be read, at every level, with a message that names
   Octant's merge tool. A call a provider runtime makes with a connector of its
   own is reported only as it starts, so Octant journals it as
-  `shield-forge-changes.observed@1` with the tool's name as its command,
+  `shield-forge-changes.observed@2` with the tool's name as its command,
   `seen-after-start`, and at Full access flags `merge-not-asked` while the
-  switch is off; it cannot stop it. A GitHub tool that does not merge is
-  unaffected. Built: every
-  push, merge, and pull-request change Octant reads in a shell command
-  (`forgeShellChanges` in `packages/domain/src/forgeShellChangePolicy.ts`:
-  `git push` with its branches and force options, `gh pr` and `gh api`
-  writes to a pull request, a merge however it is spelled, inside a nested
-  shell, a compound command, or behind a wrapper such as `timeout` too;
-  a here-document's body is data, not a command) is journaled under the
-  thread as
-  `shield-forge-changes.observed@1` with who ran it (`octant-harness` or
-  `provider-runtime`), the kinds and branches, the command redacted and cut
-  to 2 KB, and what happened. An Octant Harness command is read before it
+  switch is off. It cannot stop a call already running.
+- **Shell record.** `forgeShellChanges` in
+  `packages/domain/src/forgeShellChangePolicy.ts` recognises `git push`,
+  `gh pr`, `gh api` and the GitLab changes below, including in a nested
+  shell, a compound command or behind a wrapper such as `timeout`. A
+  here-document's body is data. Each observed change is journaled under the
+  thread with who ran it (`octant-harness` or `provider-runtime`), kinds,
+  branches, the redacted command cut to 2 KB and what happened.
+  `shield-forge-changes.observed@2` records the forge for any merge,
+  auto-merge or force-push on either forge. Other changes keep `@1` and
+  earlier records replay unchanged. A merge in this record means the
+  command requested a merge. Only the forge can confirm it landed.
+  `gh pr merge --auto` records `auto-merge`. A plain Git force-push uses
+  the Project's forge when known.
+  At Full access a Code thread's merge or auto-merge records
+  `allowedBy: "agents-may-merge"`. Other changes there, including a Work
+  thread's merge, record `full-access`. Below Full access, `runtime-ask`
+  and `toolCallId` identify the call whose approval history shows who
+  answered. A runtime's own reviewer may answer internally. No authority
+  is inferred for a refusal, a crossed line or a runtime ask without a
+  usable call id.
+
+  An Octant Harness command is read before it
   runs: at Full access one that force-pushes plainly, forces or deletes a branch
   other than the thread's own, names another active Code thread's branch in the
   same Project (`--all` and `--mirror` count when there is one), or merges where
@@ -925,6 +1034,53 @@ Which path reaches the forge depends on the thread's
   level. A push to the default branch through the shell is recorded, not
   refused, because only the sentence above names the acts Octant stops
   there.
+
+- **GitLab shell changes.** The same [host authority and journal
+  rules](../architecture.md#hard-lines) apply wherever Octant can read a
+  command. Every possible merge crosses `merge-not-asked` while Agents may
+  merge is off. The Harness refuses it before execution, and below Full
+  access refuses every recognised forge write. Under Strict, Shield asks
+  about a pending merge. A provider's report after start is evidence only.
+  - **Commands.** An unknown top-level `glab` word may be a user alias and
+    counts as an unreadable merge. The reader skips the value of `-R` or
+    `--repo`. Under `glab mr` only `list`/`ls`, `view`/`show`, `diff`,
+    `checkout`, `issues`/`issue`, `approvers`, `note list` and
+    `note draft list` count as reads (`comment` aliases `note`). Every
+    other subcommand counts as a write. `merge`/`accept` counts as both
+    merge and auto-merge because glab can enable auto-merge when a pipeline
+    exists. With `--auto-merge=false` or `--when-pipeline-succeeds=false`
+    it counts only as merge. `create`/`new` with `--auto-merge` enables
+    auto-merge. With `--push`, or `--fill` unless `--push=false`, it also
+    pushes the named source or current branch under the existing branch
+    rules. `glab stack sync` counts as a plain force-push with an unreadable
+    target and a merge-request write. Other stack commands are local.
+  - **API.** A `glab api` call writes with POST, PUT, PATCH or DELETE,
+    or when it supplies fields, a form or an input with no explicit method.
+    On a write the reader fills `--placeholder` values
+    and decodes the endpoint. An unreadable endpoint or unresolved custom
+    placeholder counts as an unreadable merge. Writes under `merge_requests`
+    and `merge_trains` count as merge-request writes. Both
+    `merge_requests/N/merge` and `merge_trains/merge_requests/N` count as
+    merges. In GraphQL, `mergeRequestAccept` merges, other merge-request
+    mutations and note creations or updates write, and an unreadable body
+    counts as an unreadable merge. Other readable mutations are outside
+    this merge-request policy.
+  - **Quick actions and push options.** GitLab can merge from a line such
+    as `/merge`. A quick-action line in note or description text, including
+    on create or in an API write, counts as both merge and auto-merge.
+    Unreadable text from a file, template, editor, stdin or expansion counts
+    as an unreadable merge. The reader cannot see commit text supplied by
+    `--fill` or `--fill-description`. On any forge, `git push` options supplied with `-o`,
+    `--push-option` or `git -c push.pushOption=…` count as writes for
+    `merge_request.*` and `mr.*`. The `auto_merge` and
+    `merge_when_pipeline_succeeds` options count as auto-merge, quick
+    actions in a title or description count as possible merges, and an
+    unreadable option counts as an unreadable merge. The command reader
+    cannot see options already set in Git config or through `GIT_CONFIG_*`
+    environment variables.
+  - **Linking.** Only a [confirmed glab create](runtime-claude.md#gitlab-merge-request-references)
+    can link the thread. Other shell and connector changes remain subject
+    to the merge rules regardless of linking.
 
 At Guarded and Reviewed a known gap remains: a Code agent's shell can
 reach forge credentials today, and an approved command outside Claude's
@@ -957,13 +1113,14 @@ provider paths at Guarded and Reviewed remains unsupported.
 on **Merge when ready** and **Auto-fix** for a Code thread's pull request
 (rules after these). The merge rules:
 
-- **Who.** A person, from any of their windows, phone, or web client, one
-  pull request or a whole stack in one step; or a Code thread when the person
-  allowed it, as above. Built: a `local-window` principal or a paired phone
-  or web client merging one pull request
-  (`POST /api/code/project-pull-requests/merge`), a whole stack in one step
-  (`/merge-stack`), and an agent's merge on the person's request through the
-  pull-request tool. A paired client must send `confirmed: true` for the head
+- **Who.** For GitLab the local window and agent rules above apply.
+  On GitHub a person can merge a single pull request or a whole stack from
+  any of their windows, phone or web client. A Code thread can merge with
+  the person's permission as above. A `local-window` principal or a paired
+  phone or web client can merge one pull request
+  (`POST /api/code/project-pull-requests/merge`) or a whole stack in one
+  step (`/merge-stack`). The agent uses the pull-request tool.
+  A paired client must send `confirmed: true` for the head
   it reviewed, and the server then reads the repository's required checks and
   refuses unless they pass (`checks-not-passing`, or `checks-unknown` when
   they cannot be read). The local window's Confirm merge sends the same
@@ -1030,7 +1187,7 @@ on **Merge when ready** and **Auto-fix** for a Code thread's pull request
   layer below has landed and its old base would strand it. The review's Merge
   stack sends the heads and the branch its confirmation read and named
   ([Workspace](workspace-presentation.md#pull-requests-and-issues)).
-- **Rebase a stack.** **Rebase stack** sits beside Merge stack on every layer
+- **Rebase a stack.** On GitHub **Rebase stack** sits beside Merge stack on every layer
   of a stack's review (`POST /api/code/project-pull-requests/rebase-stack`).
   It reads every layer again and opens an inline confirmation naming each
   head and the branch the bottom is rebased onto; nothing runs until the
@@ -1221,8 +1378,8 @@ comment. A paired phone or web client reads it and uses the same controls
 (maintainer decision, 2026-11-12; not built yet: today the query answers 403 to a
 paired device, which is told that only the desktop window can do these).
 
-**Merge when ready and Auto-fix.** A Code thread's pull request review carries
-two switches (`POST /api/code/project-pull-requests/merge-when-ready` and
+**Merge when ready and Auto-fix.** A Code thread's GitHub pull request review
+carries two switches (`POST /api/code/project-pull-requests/merge-when-ready` and
 `/auto-fix`; `POST /api/code/project-pull-requests/switches` reads them). The
 person's click is the approval; nothing else turns either switch on. An
 agent turns the forge's auto-merge on only through its `merge` tool with
@@ -1232,9 +1389,28 @@ thread's agent may watch its own pull request, which needs no approval
 CI or reviewers should be woken, not left polling; maintainer request,
 2026-11-12, removed the per-watch approval).
 
-- **Who.** Auto-fix: a `local-window` principal or a device the host's own person paired (maintainer decision, 2026-11-12; its route answers 403 to any other device session before decoding). Merge when
-  ready: a `local-window`
-  principal, or a paired phone or web client that sends `confirmed: true` for
+- **GitLab Merge when ready.** Only the local window has the switch. An
+  agent uses `merge` with `auto` under the merge rule above. Both pin the reviewed
+  head and use a permitted method. With none chosen, the switch takes the
+  first available of squash, merge and rebase. GitLab may merge immediately
+  or wait for the pipeline, approvals, resolved discussions, conflicts,
+  changes requested, external checks, blocking requests and the project's
+  title, issue, timing, locked-file and security rules. A draft must be
+  marked ready before enabling auto-merge. Off a train,
+  a required rebase blocks enabling auto-merge because GitLab cannot wait
+  for it. Use Merge first to rebase and review the new head. A successful
+  response must show the merge request merged or auto-merge on. The author
+  and anyone who can merge may cancel. Octant reads the merge request again after cancel and reports
+  failure if GitLab left auto-merge on. On the next switch read, including
+  a detail refresh, Octant checks each switch it believes is on. A merged
+  request records `merged`. If GitLab turned it off without a cancel from
+  Octant, the host records `turned-off-by-forge`. An explicit
+  list refresh checks up to ten enabled requests. GitLab has no background
+  poll.
+- **Who on GitHub.** A `local-window` principal or a device the host's own
+  person paired can turn on Auto-fix. Its route returns 403 to any other
+  device session before decoding. Merge when ready accepts a `local-window`
+  principal or a paired phone or web client that sends `confirmed: true` for
   the head it reviewed on turning it on (without it the service refuses
   `not-authorized` before reaching the forge); turning it off needs no
   confirmation. The forge itself still waits for the required checks and
@@ -1246,9 +1422,9 @@ CI or reviewers should be woken, not left polling; maintainer request,
   under a stored merge choice, goes through the pull-request tool and its rules
   above, and so does its watch, below.)
   Reading the switches needs only that Project check.
-- **Merge when ready** turns on the forge's own auto-merge: `gh pr merge <n>
---auto --<method> --match-head-commit <head the person saw>`. The host first
-  reads the repository's settings; when the repository does not allow
+- **Merge when ready on GitHub** turns on the forge's own auto-merge with
+  `gh pr merge <n> --auto --<method> --match-head-commit <head the person saw>`.
+  The host first reads the repository's settings. If it does not allow
   auto-merge it answers `unsupported` (`auto-merge-not-allowed`) and turns
   nothing on. It never imitates auto-merge with a loop of its own. The method
   is the one the person picked in the review, refused as

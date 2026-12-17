@@ -2343,28 +2343,34 @@ Check Settings › Integrations.", rather than GitHub's disconnected notice; a
 rate limit, timeout or malformed answer only adds to the "could not be
 refreshed" count. A GitLab row's menu holds no
 open-in-a-tab or open-in-browser item and offers no Babysit, and the
-reference catalog and thread chips skip it, since a GitLab merge request has
-no linked thread yet. Opening one offers the person's own actions from a
+`#` reference catalog and thread chips remain GitHub-only. The row and
+detail name linked threads, and the thread's pull-request view includes
+its GitLab merge requests. Opening one offers the person's own actions from a
 local window: Comment, Reply in an open discussion, Approve, Request changes,
 line comments drafted with **Comment on GitLab** and sent as one review on the
 head the person read, and Close or Reopen merge request in the page's **More
 merge request actions** menu
 ([Pull requests: GitLab actions](pull-requests.md#git-and-pull-requests)). It
-offers no Labels group, and a quiet line says that merging GitLab merge
-requests is not available in Octant yet and that the reviewer and the Guide
-do not run on GitLab; no merge, switch, Guide, Viewed, thread line-note or
-unlink control is drawn. Text with a line that starts with `/` and a letter
+offers **Merge**, **Merge stack** and **Merge when ready**. The split button
+keeps its chevron even for one method. Its menu lists only the methods
+GitLab allows. If the methods are missing or GitLab denies merge permission,
+the review hides Merge, Merge stack and the control to turn on Merge when
+ready. The author can still turn it off, with GitLab checking permission. A queued result explains
+that the merge request is waiting in GitLab's merge train. A changed head,
+including one Octant rebased, asks for another review before merging.
+A quiet line says the reviewer and the Guide do not run on GitLab. There
+are no Labels, Auto-fix, watch, Rebase stack, Guide, Viewed, thread
+line-note or unlink controls. Text with a line that starts with `/` and a letter
 is not sent, and the notice says it would run a GitLab quick action. Its
 copy says "merge request", and a refusal names GitLab. A GitLab line draft
 is kept under its address and path, apart from a GitHub pull request with the
 same number. Its review decision line reads from the detail; "Open on GitLab"
-uses the merge request's own link. Project settings offer Refresh and
-**Agents may comment on merge requests** for a GitLab Project (on until the
-person turns it off, so the switch is shown; maintainer decision,
-2026-12-17); the dock's Pull requests tool stays GitHub-only. The Create
-pane's result for a GitLab Project reads **Merge request created** and **Open
-merge request !12**. User-facing copy
-says "address" for a GitLab server and never "host".
+uses the merge request's own link. A GitLab Project's settings offer Refresh,
+**Agents may merge** and **Agents may comment on merge requests**. Both
+permissions are on until turned off. The dock's Pull requests tool stays
+GitHub-only. The Create pane's result for a GitLab Project reads **Merge
+request created** and **Open merge request !12**. User-facing copy says
+"address" for a GitLab server and never "host".
 
 **The Pull requests and Issues lists.** The Pull requests destination is a
 list column and a reading pane, not a full-width list. The list column is
@@ -2455,7 +2461,7 @@ Searching is unchanged and covers the title, author, branches, repository,
 number and linked threads.
 
 With grouping on, each repository has a slim header: its name, the count and a
-"..." menu. That menu holds what the old Project header held: **Auto-refresh**
+"..." menu. GitLab has the settings above. The GitHub menu holds **Auto-refresh**
 and **Agents may merge**, with the same labels and the same setters as before,
 then **Agents may comment on pull requests**, which is on until turned off (maintainer decision, 2026-12-07), closes
 the menu on one activation as Agents may merge does, and shows no chip, and
@@ -2472,9 +2478,9 @@ the same dot as a narrowing filter and its tooltip names those repositories;
 Auto-refresh is not an authority and has no chip, only the check in the menu.
 The server still owns every one of these settings, refuses a
 device that may not set them, and enforces the merge, comment and
-default-branch choices at the act. A
-Project that is not on GitHub is not drawn as an empty block: one quiet line at
-the foot says how many, with their names in a disclosure. A connected Project
+default-branch choices at the act. One quiet line at the foot counts
+Projects on neither supported forge, with their names in a disclosure.
+A connected Project
 never refreshed is named in one line (flat) or keeps its group with the empty
 sentence (grouped). While grouped, every connected repository keeps its header,
 menu and chip even when a search or filter leaves it no rows: the count is 0 and

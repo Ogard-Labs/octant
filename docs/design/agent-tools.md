@@ -209,17 +209,28 @@ app-managed tools, subject to the thread profile's tool constraints.
 On a GitLab Project `octant_pull_request` follows the same rules (maintainer
 decision, 2026-12-17) through the Project's own GitLab authority, which works
 without `gh`: `create`, `update` (title, description, draft, state and
-reviewers by username), `comment` (reply, resolve and reopen a discussion) and
-`review` (`unapprove` included) act on merge requests, while merging, watching, CI and links arrive
-in later layers. Labels refuse before anything is pushed or written. A write
-that names no number finds the open merge request of the thread's own branch.
+reviewers by username), `comment` (reply, resolve and reopen a discussion),
+`review` (`unapprove` included) and `merge` (including `auto` and `stack`)
+act on merge requests. Watches and CI tools are unavailable. Labels refuse
+before anything is pushed or written. A write without a number finds the open
+merge request of the thread's own branch.
 Line comments without `expectedHeadSha` are anchored to the head read at the
 start of the call, and a head that moves before publishing answers stale. The
 authority reads Plan and the Project's Agents may comment choice again for a
 comment, reply or resolve, and refuses a line GitLab would run as a quick
-action. A created merge request's result carries `forge: "gitlab"` and `!12`,
-and GitLab answers say "merge request"
-([Pull requests: GitLab actions](pull-requests.md#git-and-pull-requests)).
+action. Creating on the thread's own checkout links the merge request to
+the thread. The result carries `forge: "gitlab"` and GitLab answers say
+"merge request !12".
+
+For every GitLab merge the host checks Plan and revalidates any stored
+permission. The method must be one the project allows. GitLab's
+fast-forward setting maps to `rebase`, so the separate `fast-forward`
+operation is unavailable. The merge pins `headSha`. Direct and stack merges
+require passing checks on that head, while `auto` leaves waiting to GitLab.
+A train can answer `queued`, which stops a stack before the next layer. If
+Octant rebases, it returns the changed head as stale. Review it and merge
+again. These checks keep the action within the [authority the host
+verified](../architecture.md#hard-lines) for the [GitLab merge](pull-requests.md#local-actions).
 
 ## Threads, agents, and planning
 

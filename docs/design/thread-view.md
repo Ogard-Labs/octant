@@ -1023,10 +1023,11 @@ A ticket key in a mentioned item's title is part of that mention: neither the
 composer nor the sent message looks it up as a reference of its own. Keys
 written outside a mention are looked up as before.
 
-**GitLab merge requests.** A merge request opens in the review dock and on
-the Pull requests pages with the person's comment, review, close and reopen
-actions, so what a thread's review surface offers for a pull request is mostly
-absent for one
+**GitLab merge requests.** A thread's pull-request view includes the merge
+requests it opened through Octant and those confirmed from a
+[`glab mr create`](runtime-claude.md#gitlab-merge-request-references).
+The review dock and Pull requests pages offer comment, review, close,
+reopen, Merge, Merge when ready and Merge stack under GitLab's permissions
 ([Pull requests: GitLab merge requests](pull-requests.md#git-and-pull-requests)).
 The diff's line comments are drafted for GitLab's review, never sent to a
 thread as line notes: the host refuses them with "Line notes from
@@ -1035,8 +1036,8 @@ read of who wrote the thread's code, and a note sends nothing (a later layer).
 The Guide answers "The Guide does not run on GitLab merge requests yet." and
 the reviewer settings "The reviewer does not run on GitLab merge requests
 yet."; neither falls back to GitHub, and neither reads or sends the merge
-request anywhere. A GitLab merge request is not a mention target and a
-thread chip does not name one until linking arrives.
+request anywhere. The `#` mention catalog and pull-request chips remain
+GitHub-only even when the thread has a linked GitLab merge request.
 
 **The sent message** keeps the chip, drawn as a reference in the sentence. The turn stores each mentioned item's kind,
 source, id and URL, each item once, in the order the text shows them, at most
