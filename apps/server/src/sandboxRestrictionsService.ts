@@ -124,6 +124,7 @@ export class SandboxRestrictionsService implements SandboxRestrictionsAuthority 
       readonly projectId: string;
       readonly mode: "code" | "work";
       readonly policyScope: SandboxRestrictionsScope;
+      readonly workflowExecutionPolicy?: ProviderExecutionPolicy;
       readonly strict?: boolean;
       readonly legacy?: boolean;
       readonly launches: SandboxPolicyLaunchDetails[];
@@ -254,7 +255,7 @@ export class SandboxRestrictionsService implements SandboxRestrictionsAuthority 
       (record) => record?.policy !== undefined && (!legacy || record.requiresStrict !== true),
     );
   }
-  #strictPolicy(scope: SandboxRestrictionsScope) {
+  #strictPolicy(scope: SandboxRestrictionsScope, executionPolicy?: ProviderExecutionPolicy) {
     const legacy = this.#records(scope).find(
       (record) => record?.policy !== undefined && record.requiresStrict !== true,
     );
@@ -262,6 +263,7 @@ export class SandboxRestrictionsService implements SandboxRestrictionsAuthority 
       ...(this.#dependencies.strictPreferences?.(scope) ?? {
         executionPolicy: "approval-gated",
       }),
+      ...(executionPolicy === undefined ? {} : { executionPolicy }),
       ...(legacy === undefined
         ? {}
         : {
@@ -282,8 +284,13 @@ export class SandboxRestrictionsService implements SandboxRestrictionsAuthority 
         );
     }
   }
-  #resolvedPolicy(scope: SandboxRestrictionsScope, projectId: string, parentThreadId?: string) {
-    const strictResolution = this.#strictPolicy(scope);
+  #resolvedPolicy(
+    scope: SandboxRestrictionsScope,
+    projectId: string,
+    parentThreadId?: string,
+    executionPolicy?: ProviderExecutionPolicy,
+  ) {
+    const strictResolution = this.#strictPolicy(scope, executionPolicy);
     const parentTurn = parentThreadId === undefined ? undefined : this.#turns.get(parentThreadId);
     const strictEnabled = strictResolution.enabled || parentTurn?.strict === true;
     const legacyStrict =
@@ -447,7 +454,12 @@ export class SandboxRestrictionsService implements SandboxRestrictionsAuthority 
         : {}),
       ...(held?.selection === undefined ? {} : { activePolicy: held.selection.policy }),
       pending: matching.some(([, turn]) => {
-        const desired = this.#resolvedPolicy(turn.policyScope, turn.projectId, turn.parentThreadId);
+        const desired = this.#resolvedPolicy(
+          turn.policyScope,
+          turn.projectId,
+          turn.parentThreadId,
+          turn.workflowExecutionPolicy,
+        );
         return (
           turn.strict !== desired.strictEnabled ||
           turn.legacy !== desired.legacyStrict ||
@@ -659,7 +671,7 @@ export class SandboxRestrictionsService implements SandboxRestrictionsAuthority 
     };
     try {
       policyScope =
-        request.executionRoute === "terminal"
+        request.executionRoute !== undefined
           ? request.parentThreadId === undefined
             ? {
                 kind: "project" as const,
@@ -667,7 +679,12 @@ export class SandboxRestrictionsService implements SandboxRestrictionsAuthority 
               }
             : { kind: "session" as const, threadId: request.parentThreadId }
           : { kind: "session" as const, threadId: request.threadId };
-      const resolved = this.#resolvedPolicy(policyScope, request.projectId, request.parentThreadId);
+      const resolved = this.#resolvedPolicy(
+        policyScope,
+        request.projectId,
+        request.parentThreadId,
+        request.workflowExecutionPolicy,
+      );
       strictEnabled = resolved.strictEnabled;
       legacyStrict = resolved.legacyStrict;
       const { record, parentRecord, selectedPolicy } = resolved;
@@ -693,7 +710,7 @@ export class SandboxRestrictionsService implements SandboxRestrictionsAuthority 
         )
           this.#validate(parentRecord);
         const kind =
-          request.executionRoute === "terminal"
+          request.executionRoute !== undefined
             ? undefined
             : Schema.decodeUnknownSync(ProviderDriverKind)(request.provider);
         const accessTimeBackendReady =
@@ -919,6 +936,9 @@ export class SandboxRestrictionsService implements SandboxRestrictionsAuthority 
       projectId: request.projectId,
       mode: request.mode,
       policyScope,
+      ...(request.workflowExecutionPolicy === undefined
+        ? {}
+        : { workflowExecutionPolicy: request.workflowExecutionPolicy }),
       nonce,
       launches: [],
       strict: strictEnabled,
@@ -937,9 +957,24 @@ export class SandboxRestrictionsService implements SandboxRestrictionsAuthority 
         legacy: legacyStrict,
         ...(selection === undefined ? {} : { selection }),
         summary: selection === undefined ? "" : sandboxPolicySummary(selection),
-        current: () =>
-          this.#turns.get(request.threadId)?.nonce === nonce &&
-          this.#turns.get(request.threadId)?.ending === false,
+        current: () => {
+          const held = this.#turns.get(request.threadId);
+          if (held?.nonce !== nonce || held.ending) return false;
+          // A command can queue after its one-use approval. A saved policy
+          // change during that wait must invalidate the launch too.
+          if (request.executionRoute !== "workflow-command") return true;
+          const desired = this.#resolvedPolicy(
+            policyScope,
+            request.projectId,
+            request.parentThreadId,
+            request.workflowExecutionPolicy,
+          );
+          return (
+            desired.strictEnabled === strictEnabled &&
+            desired.legacyStrict === legacyStrict &&
+            JSON.stringify(desired.selectedPolicy) === JSON.stringify(selection?.policy)
+          );
+        },
         end: () => {
           const held = this.#turns.get(request.threadId);
           if (held?.nonce !== nonce) return;

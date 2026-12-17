@@ -50,6 +50,7 @@ export function createWorkflowRunsAccess(
           requestId: question.requestId,
           attempt: question.attempt,
           choice: answer.choice,
+          ...(answer.commandConfirmation ? { commandConfirmation: true as const } : {}),
           ...(answer.reason === undefined ? {} : { reason: answer.reason }),
           commandId: answer.commandId,
         });

@@ -17,6 +17,7 @@ import {
   providers,
   windowId,
 } from "./App.test-fixtures";
+import { MACHINE_CHANGE_COALESCE_MS } from "./polling/useMachineChangeFeed";
 
 /**
  * Commits per surface, counted by a `Profiler` wrapped around each surface's
@@ -357,6 +358,9 @@ async function renderOverListedThreads() {
   await act(() => vi.dynamicImportSettled());
   answer = listed;
   await readNavigationNotice(api);
+  // Release the warm-up notice before measuring. The next notice reads immediately.
+  // Advancing time after that read also counted the credential refresh in the pane.
+  await act(async () => vi.advanceTimersByTimeAsync(MACHINE_CHANGE_COALESCE_MS));
   // The sidebar holds every listed thread and draws only the rows in view.
   const drawn = container.querySelectorAll("[data-octant-sidebar-content] [role='listitem']");
   expect(drawn.length).toBeGreaterThan(0);
@@ -379,7 +383,6 @@ async function readNavigationNotice(api: CodeClient) {
     machineFeed.notify("code-navigation");
   });
   expect(vi.mocked(api.navigation).mock.calls.length).toBeGreaterThan(reads);
-  await act(async () => vi.advanceTimersByTimeAsync(300));
 }
 
 async function commitsAfterOneNotice(api: CodeClient) {

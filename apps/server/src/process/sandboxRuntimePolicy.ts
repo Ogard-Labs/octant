@@ -5,7 +5,7 @@ import {
   type OwnedPidNamespace,
 } from "./linuxPidNamespaces";
 import type { SandboxPolicyLaunchDetails } from "@octant/contracts/sandbox-policy";
-import type { SafeNetworkPlace } from "@octant/contracts";
+import type { ProviderExecutionPolicy, SafeNetworkPlace } from "@octant/contracts";
 import type { ToolEgressRule } from "@octant/domain/tool-egress-policy";
 import {
   decodeSandboxNetworkDestination,
@@ -16,7 +16,9 @@ import { sandboxLocalServiceAllowed } from "@octant/domain/sandbox-policy";
 import type { SandboxPolicySelection, SandboxPolicyDenial } from "@octant/contracts/sandbox-policy";
 
 export interface SandboxTurnRequest {
-  readonly executionRoute?: "terminal";
+  readonly executionRoute?: "terminal" | "workflow-command";
+  /** A workflow's enabled level is independent of the interactive default. */
+  readonly workflowExecutionPolicy?: ProviderExecutionPolicy;
   readonly threadId: string;
   readonly projectId: string;
   readonly mode: "code" | "work";
@@ -260,6 +262,20 @@ export function configureSandboxToolNetwork(
 }
 export function sandboxNetworkLimitsOn(): boolean {
   return sandboxNetworkSnapshot(toolPolicy.getStore()?.selection)?.limitsOn ?? networkLimitsOn();
+}
+
+/** One reading for shell selection, broker decisions and a person's launch confirmation. */
+export function harnessShellNetwork(selection: SandboxPolicySelection | undefined) {
+  if (selection === undefined) return "rules";
+  const { network, approvedDestinations, localServices, hostServices } = selection.policy;
+  if (network === "deny")
+    return (approvedDestinations?.length ?? 0) + (localServices?.length ?? 0) > 0
+      ? "exceptions"
+      : "none";
+  if (network === "unrestricted") return hostServices === "blocked" ? "public" : "unrestricted";
+  return (sandboxNetworkSnapshot(selection)?.limitsOn ?? sandboxNetworkLimitsOn())
+    ? "rules"
+    : "public";
 }
 export function sandboxToolNetwork(
   expected?: SandboxPolicySelection,

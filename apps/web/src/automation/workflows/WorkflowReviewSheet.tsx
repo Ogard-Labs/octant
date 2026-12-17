@@ -19,6 +19,7 @@ import type {
   WorkflowOfferedModel,
   WorkflowsLoad,
 } from "./workflowLoads";
+import { isRecord } from "./workflowPresentation";
 
 /**
  * The sheet that shows one definition file before the person enables it. It
@@ -40,6 +41,7 @@ export interface WorkflowReviewSheetProps {
   readonly onEnable: (reviewed: {
     readonly sourceDigest: string;
     readonly declarationDigest: string;
+    readonly commandsReviewed?: true;
     readonly factsDigest: string;
   }) => Promise<WorkflowCommandOutcome>;
   readonly onClose: () => void;
@@ -72,10 +74,6 @@ const REFUSAL_WORDS: Readonly<Record<string, string>> = {
   unauthorized: "These choices are not authorized.",
   erasing: "The Project is being erased.",
 };
-
-export function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 /** A sentence for a refusal: the host's own words when it sent some. */
 export function workflowRefusalSentence(
@@ -170,13 +168,55 @@ function describedDeclaration(found: WorkflowFoundDefinition) {
   return found.declaration.status === "described" ? found.declaration : undefined;
 }
 
+interface ReviewedCommand {
+  readonly key: string;
+  readonly run: string;
+  readonly action: string | undefined;
+  readonly location: string;
+  readonly environment: string;
+  readonly timeout: string;
+}
+
+/** A reference alone cannot tell the person what the host resolved at review. */
+function reviewedCommands(declaration: unknown): ReadonlyArray<ReviewedCommand> | undefined {
+  if (!isRecord(declaration) || !("commands" in declaration)) return [];
+  if (!isRecord(declaration.commands)) return undefined;
+  const commands: ReviewedCommand[] = [];
+  for (const [key, entry] of Object.entries(declaration.commands)) {
+    if (!isRecord(entry) || typeof entry.run !== "string" || !entry.run.trim()) return undefined;
+    const { action, env = [], folder = ".", where = "project", timeout = "10 minutes" } = entry;
+    if (
+      (action !== undefined && typeof action !== "string") ||
+      !Array.isArray(env) ||
+      !env.every((name) => typeof name === "string") ||
+      typeof folder !== "string" ||
+      typeof timeout !== "string" ||
+      (where !== "project" && where !== "agent-checkout")
+    )
+      return undefined;
+    commands.push({
+      key,
+      run: entry.run,
+      action,
+      location: `${where === "project" ? "Project" : "Agent checkout"} · ${folder}`,
+      environment: env.length === 0 ? "None declared" : env.join(", "),
+      timeout,
+    });
+  }
+  return commands;
+}
+
 function callSiteLines(callSites: unknown): ReadonlyArray<string> {
   if (!isRecord(callSites)) return [];
   const lines: string[] = [];
-  for (const name of ["agent", "ask", "wait", "start"] as const) {
+  for (const name of ["agent", "command", "ask", "wait", "start"] as const) {
     const count = callSites[name];
     if (typeof count === "number" && Number.isFinite(count)) {
-      lines.push(`${String(count)} ${count === 1 ? "place" : "places"} in the file call ${name}`);
+      lines.push(
+        count === 1
+          ? `1 place in the file calls ${name}`
+          : `${String(count)} places in the file call ${name}`,
+      );
     }
   }
   return lines;
@@ -261,6 +301,9 @@ export function WorkflowReviewSheet(props: WorkflowReviewSheetProps) {
   });
 
   const declaration = found === undefined ? undefined : describedDeclaration(found);
+  const commands = reviewedCommands(declaration?.declaration);
+  const showsCommands = commands !== undefined && commands.length > 0;
+  const permitsCommands = shown?.level === "auto" || shown?.level === "full-access";
   const factsRead = found?.facts.status === "read" ? found.facts : undefined;
   const factsNow =
     current.facts ??
@@ -275,6 +318,8 @@ export function WorkflowReviewSheet(props: WorkflowReviewSheetProps) {
   const canEnable =
     found !== undefined &&
     declaration !== undefined &&
+    commands !== undefined &&
+    (commands.length === 0 || permitsCommands) &&
     !found.redactionChanged &&
     factsNow !== undefined &&
     chosenAvailable &&
@@ -292,6 +337,7 @@ export function WorkflowReviewSheet(props: WorkflowReviewSheetProps) {
     const reviewed = {
       sourceDigest: found.file.digest,
       declarationDigest: declaration.digest,
+      ...(showsCommands ? { commandsReviewed: true as const } : {}),
       factsDigest: factsNow.digest,
     };
     let outcome: WorkflowCommandOutcome;
@@ -385,7 +431,45 @@ export function WorkflowReviewSheet(props: WorkflowReviewSheetProps) {
             <h3>Source</h3>
             <WorkflowCodeBlock label="Source" text={found.source} />
           </section>
-          <DiffSection diff={found.diff} />
+          <DiffSection found={found} />
+          {commands === undefined ? (
+            <OctantAlert tone="danger">
+              Octant could not show every command. Check the declaration and review it again.
+            </OctantAlert>
+          ) : showsCommands ? (
+            <section className="workflow-sheet__section">
+              <h3>Commands</h3>
+              <p className="workflow-sheet__note">
+                Commands run the Project’s current code, which may change after you review it.
+              </p>
+              {commands.map((command) => (
+                <div className="workflow-sheet__declaration" key={command.key}>
+                  <strong className="workflow-sheet__note">{command.key}</strong>
+                  <WorkflowCodeBlock label={`Command ${command.key}`} text={command.run} />
+                  <dl className="workflow-sheet__pairs">
+                    {command.action === undefined ? null : (
+                      <div className="workflow-sheet__pair">
+                        <dt>Saved action</dt>
+                        <dd>{command.action}</dd>
+                      </div>
+                    )}
+                    <div className="workflow-sheet__pair">
+                      <dt>Working folder</dt>
+                      <dd>{command.location}</dd>
+                    </div>
+                    <div className="workflow-sheet__pair">
+                      <dt>Environment names</dt>
+                      <dd>{command.environment}</dd>
+                    </div>
+                    <div className="workflow-sheet__pair">
+                      <dt>Timeout</dt>
+                      <dd>{command.timeout}</dd>
+                    </div>
+                  </dl>
+                </div>
+              ))}
+            </section>
+          ) : null}
           <section className="workflow-sheet__section">
             <h3>Declaration</h3>
             <DeclarationView declaration={found.declaration} />
@@ -406,6 +490,15 @@ export function WorkflowReviewSheet(props: WorkflowReviewSheetProps) {
           </section>
           <section className="workflow-sheet__section">
             <h3>Authority</h3>
+            {showsCommands ? (
+              <p className="workflow-sheet__note">
+                {shown?.level === "auto"
+                  ? "Auto runs reviewed commands unattended until the run receives outside content. Then Octant asks you before each command."
+                  : shown?.level === "full-access"
+                    ? "Full access runs reviewed commands without asking, even after the run receives outside content."
+                    : "Choose Auto or Full access to enable a workflow with commands."}
+              </p>
+            ) : null}
             {available.length === 0 ? (
               <p className="workflow-sheet__note">
                 No model is available: every provider offered refuses unattended turns.
@@ -499,15 +592,21 @@ function ModelPicker(props: {
   );
 }
 
-function DiffSection(props: { readonly diff: WorkflowFoundDefinition["diff"] }) {
-  const { diff } = props;
+function DiffSection(props: { readonly found: WorkflowFoundDefinition }) {
+  const { diff, declaration, enabled } = props.found;
   return (
     <section className="workflow-sheet__section">
       <h3>Changes since the enabled revision</h3>
       {diff.status === "not-enabled" ? (
         <p className="workflow-sheet__note">Not enabled yet, so there is nothing to compare.</p>
       ) : diff.status !== "changed" ? (
-        <p className="workflow-sheet__note">The file is the enabled revision.</p>
+        <p className="workflow-sheet__note">
+          {enabled !== undefined &&
+          declaration.status === "described" &&
+          declaration.digest !== enabled.declarationDigest
+            ? "The file is unchanged, but the declaration changed. Review the resolved details before enabling."
+            : "The file is unchanged."}
+        </p>
       ) : (
         <div className="workflow-sheet__diff">
           <p className="workflow-sheet__note">{`First changed line: ${String(diff.firstLine)}`}</p>

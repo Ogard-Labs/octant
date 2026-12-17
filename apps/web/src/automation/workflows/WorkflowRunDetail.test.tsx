@@ -94,6 +94,37 @@ describe("the workflow run detail", () => {
     expect(filled).toEqual(["Send"]);
   });
 
+  it("identifies a one-time command confirmation by its request, even if a script copies its words", async () => {
+    const user = userEvent.setup();
+    const question = {
+      requestId: "scripted-workflow-command:1:1",
+      attempt: 1,
+      step: "test",
+      title: "Run command tests in /work?",
+      detail: "printf '[a link](https://example.com)'",
+      choices: [{ value: "Run" }, { value: "Skip" }],
+    };
+    const onAnswer = vi.fn<WorkflowRunDetailProps["onAnswer"]>(done);
+    const props = { ...baseProps({ ...workflowRunFixture("needs-you"), question }), onAnswer };
+    const { rerender } = render(<WorkflowRunDetail {...props} />);
+    const region = screen.getByRole("region", { name: "Octant command confirmation" });
+    expect(within(region).getByText(question.detail)).toBeInTheDocument();
+    expect(within(region).queryByRole("link")).toBeNull();
+    within(region).getByRole("button", { name: "Run" }).focus();
+    await user.keyboard("{Enter}");
+    expect(onAnswer).not.toHaveBeenCalled();
+    await user.keyboard(" ");
+    expect(onAnswer).toHaveBeenCalledExactlyOnceWith(question, "Run", undefined);
+    rerender(
+      <WorkflowRunDetail
+        {...props}
+        answer={{ ...props.answer, question: { ...question, requestId: "ask-1" } }}
+      />,
+    );
+    expect(screen.queryByText("Octant command confirmation")).toBeNull();
+    expect(screen.getByRole("region", { name: "Question" })).toBeInTheDocument();
+  });
+
   it("offers Continue at reset only when the host admits it", () => {
     const { unmount } = render(
       <WorkflowRunDetail
@@ -232,6 +263,113 @@ describe("the workflow run detail", () => {
     await user.click(screen.getByRole("button", { name: /Show details for read the files/ }));
     expect(props.onExpandStep).toHaveBeenCalledOnce();
   });
+
+  it("shows the latest command result and warns about cleanup without showing environment values", async () => {
+    const user = userEvent.setup();
+    const step = {
+      seq: 1,
+      kind: "command",
+      name: "test",
+      form: "try",
+      attempts: 2,
+      outcome: "done",
+      cleanupUncertain: true as const,
+    };
+    const value = {
+      termination: "exited",
+      exitCode: 3,
+      output: "final line <div>",
+      truncated: true,
+      durationMs: 1234,
+      cleanupUncertain: true,
+    };
+    const record = {
+      kind: "command",
+      request: { key: "unit-tests", env: { ARG: "hidden input" } },
+      attempts: [
+        { settled: { payload: { value: { ...value, output: "previous output" } } } },
+        { settled: { payload: { value } } },
+      ],
+    };
+    renderDetail(
+      { ...workflowRunFixture("ended"), steps: { items: [step] } },
+      {
+        steps: new Map([[1, { status: "found", step: record }]]),
+      },
+    );
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "The command's processes may not all have stopped.",
+    );
+    await user.click(screen.getByRole("button", { name: "Show details for test" }));
+    const steps = screen.getByRole("region", { name: "Steps" });
+    expect(steps).toHaveTextContent("unit-tests");
+    expect(steps).toHaveTextContent("Exited · Exit code 3 · 1,234 ms");
+    expect(steps).toHaveTextContent("Earlier output was truncated.");
+    expect(within(steps).getByText("final line <div>")).toBeInTheDocument();
+    expect(steps).not.toHaveTextContent(/hidden input|previous output/);
+    expect(within(steps).getAllByRole("alert")).toHaveLength(1);
+  });
+
+  it("refreshes an expanded command when it ends or starts another attempt", async () => {
+    const user = userEvent.setup();
+    const onExpandStep = vi.fn();
+    const view = (attempts: number, outcome?: string) => (
+      <WorkflowRunDetail
+        {...baseProps({
+          ...workflowRunFixture("running"),
+          steps: {
+            items: [
+              {
+                seq: 1,
+                kind: "command",
+                name: "test",
+                form: "try",
+                attempts,
+                ...(outcome === undefined ? {} : { outcome }),
+              },
+            ],
+          },
+        })}
+        onExpandStep={onExpandStep}
+      />
+    );
+    const { rerender } = render(view(1));
+    await user.click(screen.getByRole("button", { name: "Show details for test" }));
+    rerender(view(1));
+    expect(onExpandStep).toHaveBeenCalledOnce();
+    rerender(view(1, "failed"));
+    expect(onExpandStep).toHaveBeenCalledTimes(2);
+    rerender(view(2, "failed"));
+    expect(onExpandStep).toHaveBeenCalledTimes(3);
+  });
+
+  it("shows the reason a command didn't launch without falling back to its raw request", async () => {
+    const user = userEvent.setup();
+    const step = {
+      seq: 1,
+      kind: "command",
+      name: "test",
+      form: "try",
+      attempts: 1,
+      outcome: "failed",
+    };
+    const record = {
+      kind: "command",
+      request: { key: "tests", env: { ARG: "hidden input" } },
+      attempts: [
+        { settled: { payload: { failure: "declined", reason: "You skipped this command." } } },
+      ],
+    };
+    renderDetail(
+      { ...workflowRunFixture("ended"), steps: { items: [step] } },
+      {
+        steps: new Map([[1, { status: "found", step: record }]]),
+      },
+    );
+    await user.click(screen.getByRole("button", { name: "Show details for test" }));
+    expect(screen.getByText("You skipped this command.")).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Steps" })).not.toHaveTextContent("hidden input");
+  });
 });
 
 describe("the workflow run list", () => {
@@ -279,6 +417,7 @@ describe("the workflow run list", () => {
         none,
       );
     expect(status({ on: "question" })).toBe("Needs you");
+    expect(status({ on: "command" })).toBe("Running a command");
     expect(status({ on: "signal" })).toBe("Waiting for a signal");
     expect(status({ on: "child" })).toBe("Waiting for a child workflow");
   });

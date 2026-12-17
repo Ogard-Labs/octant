@@ -6,6 +6,10 @@ import type {
 import { elapsedLabel } from "../../lib/relativeTime";
 import { formatAutomationInstant } from "../automationCenterModel";
 
+export function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
 /**
  * The words the Workflows page uses for a run: why it is paused, what each
  * button does and where it stands. The host decides which buttons a run
@@ -139,6 +143,8 @@ export function workflowWaitingLabel(
       return "Waiting for a thread";
     case "child":
       return "Waiting for a child workflow";
+    case "command":
+      return "Running a command";
     case "question":
       return "Needs you";
     case "evidence":

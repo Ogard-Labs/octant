@@ -489,7 +489,7 @@ export function useWorkflowsController(options: WorkflowsControllerOptions): Wor
   const [generation, setGeneration] = useState(0);
 
   const runKey = useRef<string | undefined>(undefined);
-  const stepAborts = useRef(new Set<AbortController>());
+  const stepAborts = useRef(new Map<number, AbortController>());
   const definitionAbort = useRef<AbortController | undefined>(undefined);
   const lostCommands = useRef(new Map<string, LostCommand>());
   const signalIds = useRef(new Map<string, string>());
@@ -537,7 +537,7 @@ export function useWorkflowsController(options: WorkflowsControllerOptions): Wor
   // A step read of the run left behind must not land in the next run's steps.
   useEffect(() => {
     runKey.current = selectedRunId;
-    for (const stepAbort of stepAborts.current) stepAbort.abort();
+    for (const stepAbort of stepAborts.current.values()) stepAbort.abort();
     setSteps(new Map());
   }, [selectedRunId]);
 
@@ -591,7 +591,8 @@ export function useWorkflowsController(options: WorkflowsControllerOptions): Wor
       if (current?.status !== "ready") return;
       const runId = current.value.run.runId;
       const abort = new AbortController();
-      stepAborts.current.add(abort);
+      stepAborts.current.get(seq)?.abort();
+      stepAborts.current.set(seq, abort);
       setSteps((previous) => new Map(previous).set(seq, { status: "loading" }));
       const settle = (load: WorkflowStepLoad) => {
         if (abort.signal.aborted || String(runKey.current) !== String(runId)) return;
@@ -608,7 +609,9 @@ export function useWorkflowsController(options: WorkflowsControllerOptions): Wor
         .catch((error: unknown) => {
           if (!isAbort(error)) settle({ status: "failed", message: failureMessage(error) });
         })
-        .finally(() => stepAborts.current.delete(abort));
+        .finally(() => {
+          if (stepAborts.current.get(seq) === abort) stepAborts.current.delete(seq);
+        });
     },
     [client],
   );
@@ -797,7 +800,7 @@ export function useWorkflowsController(options: WorkflowsControllerOptions): Wor
   useEffect(() => {
     const stepControllers = stepAborts.current;
     return () => {
-      for (const abort of stepControllers) abort.abort();
+      for (const abort of stepControllers.values()) abort.abort();
       definitionAbort.current?.abort();
     };
   }, []);

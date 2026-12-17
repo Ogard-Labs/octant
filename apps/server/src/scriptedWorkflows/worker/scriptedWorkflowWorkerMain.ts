@@ -25,7 +25,7 @@ import {
   encodeScriptedWorkflowFrames,
 } from "../scriptedWorkflowIpcFrames";
 
-type StepKind = "step" | "agent" | "ask" | "wait" | "sleep" | "start";
+type StepKind = "step" | "agent" | "command" | "ask" | "wait" | "sleep" | "start";
 type Form = "call" | "try";
 
 interface HostMessage {
@@ -418,6 +418,35 @@ function stepFunction(kind: StepKind, argsOf: (...values: unknown[]) => unknown)
   return Object.assign(make("call"), { try: make("try") });
 }
 
+function commandArguments(key: unknown, options: unknown = {}, ...extra: unknown[]) {
+  if (
+    typeof key !== "string" ||
+    options === null ||
+    typeof options !== "object" ||
+    Array.isArray(options) ||
+    extra.length > 0
+  ) {
+    return sendScriptError(
+      "invalid-arguments",
+      "w.command() takes a text key followed by an optional object.",
+    );
+  }
+  // Take one snapshot before merging. Flattening unchecked options could
+  // replace the positional key or erase a malformed value before the host sees it.
+  const prototype: unknown = Object.getPrototypeOf(options);
+  const values = { ...options };
+  if (
+    (prototype !== null && Object.getPrototypeOf(prototype) !== null) ||
+    Reflect.ownKeys(values).some((field) => field !== "env" && field !== "thread")
+  ) {
+    return sendScriptError(
+      "invalid-arguments",
+      "w.command() accepts only env and thread as options.",
+    );
+  }
+  return { key, ...values };
+}
+
 function makeRunContext() {
   const label = (field: "title" | "subject" | "tags", value: unknown) => {
     if (ended) return;
@@ -437,6 +466,7 @@ function makeRunContext() {
   return Object.freeze({
     step: stepFunction("step", () => null),
     agent: stepFunction("agent", (options) => options),
+    command: stepFunction("command", commandArguments),
     ask: stepFunction("ask", (options) => options),
     wait: stepFunction("wait", (options) => options),
     sleep: stepFunction("sleep", (duration) => ({ duration })),

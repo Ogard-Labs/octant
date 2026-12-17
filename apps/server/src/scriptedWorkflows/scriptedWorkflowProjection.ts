@@ -43,6 +43,7 @@ export interface ScriptedWorkflowDefinitionState {
  * revision is enabled.
  */
 export interface ScriptedWorkflowRevisionState {
+  readonly commandsReviewed?: true;
   readonly definitionId: string;
   readonly projectId: string;
   readonly name: string;
@@ -223,6 +224,7 @@ export class ScriptedWorkflowProjection implements Projection {
         projectId: enabled.projectId,
         name: enabled.name,
         source: enabled.source,
+        ...(enabled.commandsReviewed ? { commandsReviewed: true } : {}),
         declaration: enabled.declaration,
         declarationDigest: enabled.declarationDigest,
         snapshot: enabled.snapshot,

@@ -2896,6 +2896,51 @@ describe("native harness tool egress grants and learn mode", () => {
       grants: [{ host: name, port: 443, scope: eightHours }],
     });
 
+  it("keeps a workflow confirmation to one operation and honors live revocation without a reviewer", async () => {
+    const reviewNetwork = vi.fn(async () => true);
+    const host = egressHost({ reviewNetwork });
+    const origin = await tcpFixture();
+    const network = fixtureNetwork(new Map([["93.184.216.10", origin.port]]));
+    const grant = grantThreadRule(host, "registry.example.com");
+    if (grant.kind !== "answered") throw new Error("The test grant was refused.");
+    const launch = launchFor();
+    const started = await host.rules.startWorkflowLaunch({
+      launch,
+      endpoint: { kind: "loopback" },
+      places: [],
+      rules: host.rules.sandboxRules(launch),
+      tainted: true,
+      confirmed: true,
+      resolveAll: network.resolveAll,
+      connect: network.connect,
+    });
+    if (started.status !== "listening") throw new Error("Workflow proxy refused.");
+    const { proxy } = started.launch;
+    const request = async (hostName: string) => {
+      const tunnel = await openTunnel(proxy, hostName + ":443", basicAuthorization(proxy.token));
+      if (tunnel.status === 200) tunnel.socket.destroy();
+      return tunnel.status;
+    };
+    try {
+      expect(await request("registry.example.com")).toBe(200);
+      grantThreadRule(host, "another.example.com");
+      expect(await request("another.example.com")).not.toBe(200);
+      host.rules.revoke({
+        threadId: String(egressThread),
+        principal: person,
+        ruleId: String(grant.ruleIds[0]),
+      });
+      expect(await request("registry.example.com")).not.toBe(200);
+      expect(reviewNetwork).not.toHaveBeenCalled();
+    } finally {
+      expect(await started.launch.finish()).toMatchObject({ status: "summarized" });
+    }
+    expect(host.events(TOOL_EGRESS_PROJECT_AGGREGATE).map((event) => event.eventName)).toContain(
+      TOOL_EGRESS_EVENT_NAMES.launchSummarized,
+    );
+    expect(host.tainted(String(egressThread))).toBe(false);
+  });
+
   it("keeps a block-all policy's exact exception ceiling for both tools and program capsules", async () => {
     const host = egressHost();
     const origin = await tcpFixture();

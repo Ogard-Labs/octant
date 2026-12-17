@@ -1,4 +1,5 @@
 import type { PlatformToolConfirmOutcome } from "@octant/plugin-api/platform-tools";
+import { publicScriptedWorkflowCommandRequest } from "./scriptedWorkflowCommandRequest";
 import type { UtcTimestamp, WorkflowQuestionPendingRequest } from "@octant/contracts";
 import type {
   ScriptedWorkflowRouteQuestion,
@@ -152,6 +153,7 @@ export function createScriptedWorkflowApproval(
         approvalDigest: digestOfJson({
           sourceDigest: scriptedWorkflowDigest(revision.source),
           declarationDigest: revision.declarationDigest,
+          ...(revision.commandsReviewed ? { commandsReviewed: true } : {}),
           snapshot: approved,
         }),
       };
@@ -194,6 +196,7 @@ export function createScriptedWorkflowChildApproval(
         approvalDigest: digestOfJson({
           sourceDigest: scriptedWorkflowDigest(revision.source),
           declarationDigest: revision.declarationDigest,
+          ...(revision.commandsReviewed ? { commandsReviewed: true } : {}),
           snapshot: approved,
         }),
       };
@@ -369,6 +372,7 @@ export type ScriptedWorkflowPersonCommand =
     }
   | {
       readonly kind: "answer";
+      readonly commandConfirmation?: true;
       readonly runId: string;
       readonly commandId: string;
       readonly requestId: string;
@@ -498,7 +502,15 @@ export interface ScriptedWorkflowRunSummary {
   readonly outcome?: string;
   /** What a running run waits on; absent when it waits on nothing outside itself. */
   readonly waiting?: {
-    readonly on: "time" | "signal" | "thread" | "child" | "question" | "turn" | "evidence";
+    readonly on:
+      | "time"
+      | "signal"
+      | "thread"
+      | "child"
+      | "question"
+      | "command"
+      | "turn"
+      | "evidence";
     readonly since?: string;
     readonly until?: string;
     readonly threadId?: string;
@@ -516,6 +528,7 @@ export type ScriptedWorkflowRunsRead =
   | ScriptedWorkflowReadRefusal;
 
 export interface ScriptedWorkflowStepSummary {
+  readonly cleanupUncertain?: true;
   readonly seq: number;
   readonly kind: string;
   readonly form: string;
@@ -752,6 +765,7 @@ export class ScriptedWorkflowService {
       readonly name: string;
       readonly sourceDigest: string;
       readonly declarationDigest: string;
+      readonly commandsReviewed?: true;
       readonly factsDigest: string;
       readonly choices: ScriptedWorkflowEnableChoices;
       readonly commandId: string;
@@ -1363,6 +1377,10 @@ export class ScriptedWorkflowService {
         form: step.form,
         name: step.name,
         attempts: step.attempts.length,
+        ...(attempt?.command?.progress.stage === "ended" &&
+        attempt.command.progress.result.cleanupUncertain
+          ? { cleanupUncertain: true as const }
+          : {}),
         ...(outcome === undefined ? {} : { outcome }),
         ...(requestedAt === undefined ? {} : { requestedAt }),
         ...(settledAt === undefined ? {} : { settledAt }),
@@ -1406,11 +1424,15 @@ export class ScriptedWorkflowService {
     if (opened.status === "refused") return opened;
     const step = opened.run.steps[seq - 1];
     if (step === undefined) return { status: "refused", reason: "not-found" };
-    const bytes = scriptedWorkflowJsonBytes(step);
+    const visible =
+      step.kind === "command"
+        ? { ...step, request: publicScriptedWorkflowCommandRequest(step.request) }
+        : step;
+    const bytes = scriptedWorkflowJsonBytes(visible);
     if (bytes > this.#bounds(reader, 0).answerBytes - RUN_HEADER_BYTES) {
       return { status: "item-too-large", item: String(seq), bytes };
     }
-    return { status: "found", step };
+    return { status: "found", step: visible };
   }
 
   /**
@@ -1672,6 +1694,10 @@ export class ScriptedWorkflowService {
       }
       case "start":
         return { on: "child", ...until };
+      case "command":
+        return {
+          on: open.attempt.command?.progress.stage === "confirmation" ? "question" : "command",
+        };
       case "ask":
         return { on: "question", ...until };
       case "agent": {

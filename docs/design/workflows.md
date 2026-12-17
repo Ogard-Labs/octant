@@ -2,8 +2,8 @@
 
 [Architecture](../architecture.md#modes-chat-work-and-code) states the system boundary.
 
-A Workflow is a script that the host drives step by step: agent turns, plain
-steps, sleeps, questions, waits and child Workflows.
+A Workflow is a script that the host drives step by step: agent turns, reviewed
+commands, plain steps, sleeps, questions, waits and child Workflows.
 Every step is journaled, so a restart continues where the run stopped, and a run
 spends model tokens only in agent steps. A Workflow differs from a
 [Playbook](coordinator-threads.md#playbooks): a Playbook is a saved plan that a
@@ -82,7 +82,7 @@ in `packages/domain/src/scriptedWorkflowPolicy.ts`, and the server engine in
 | `scripted-workflow-released-turn` | derived from the thread id | `scripted-workflow-turn-released@1` (turns a purge released) |
 
 Run events carry the prefix `scripted-workflow-run-`: `started@1`, `admitted@1`,
-`step-requested@1`, `launch-claimed@1`, `launch-refused@1`, `launch-accepted@1`,
+`step-requested@1`, `command-progress@1`, `launch-claimed@1`, `launch-refused@1`, `launch-accepted@1`,
 `launch-unsent@1`, `launch-uncertain@1`, `output-accepted@1`, `turn-ended@1`,
 `step-settled@1`, `outside-content@1`, `labelled@1`, `paused@1`,
 `continue-scheduled@1`, `continued@1`, `reauthorized@1`, `attempt-authorized@1`,
@@ -94,6 +94,8 @@ Run events carry the prefix `scripted-workflow-run-`: `started@1`, `admitted@1`,
   `launch-uncertain`; `launch-refused` when the fence or the spend ceiling refused
   the claim; `output-accepted` when output arrives, which may come before
   `launch-accepted`; `turn-ended` per accepted claim; and `step-settled`.
+  A [command](#command-steps) journals `step-requested`, its `command-progress`
+  records and `step-settled`.
   An `ask` journals `step-requested` with its deadline, when it has a `timeout`,
   and then `step-settled` ([Questions](#questions)). A `wait` journals
   `step-requested` with its deadline, when it has a `timeout`, and for a thread
@@ -1078,6 +1080,10 @@ briefs are framed as untrusted data. The host module is
 
 - **Marks.** A mark is appended in the transaction that makes the value visible
   to the script, before the script sees it. Each source:
+  - `command-output`: the command's end record carries the mark when the
+    harness observed outside bytes through proxied egress. Local output adds
+    no mark. The [harness](native-harness.md) exception for unrestricted
+    `allow` also applies here.
   - `agent-output`: output is accepted from a step whose thread holds outside
     content then. The mark is read inside the acceptance and journaled with the
     output (`output-accepted.outsideContent`). A claim with no thread link to
@@ -1282,7 +1288,8 @@ workflow's name is its file's name (`<name>.ts`).
   describe, validate and Enable are refused as `workflows-off`, and on Windows as
   `unsupported-platform`, with no worker started; Review still reads the file, and
   shows a declaration only if this process described that same file digest
-  before, else `unavailable`.
+  in that Project before, else `unavailable`. Identical files can reference
+  different saved Project actions.
 - **Review** returns the file's digest, the redacted source and whether
   redaction changed it, the call-site counts, the declaration with its digest
   (or Invalid with the worker's message; or withheld as `source-contains-secret`,
@@ -1326,6 +1333,91 @@ workflow's name is its file's name (`<name>.ts`).
   generation rule after an erasure.
 - **Disable** journals `definition-disabled` with a receipt and raises the epoch.
   It is allowed while Workflows is off and refuses `erasing` under a barrier.
+
+### Reviewing commands
+
+A workflow can declare a `commands` map. Each key follows the step name rules.
+A literal entry supplies `run` and an optional `folder` relative to the root.
+An action reference supplies `action`, the exact name of a saved Project action.
+The host resolves the action's command and directory during Review, Validate
+and Enable. A reference cannot override either field. Suggestions in a file
+have to become saved actions before a workflow can use their names.
+
+- Review shows the resolved text, location, environment names and timeout.
+  The declaration digest includes the resolved text and folder. An edit to an
+  action between Review and Enable requires fresh review even if the workflow
+  source is unchanged. Discovery still reads only file names and digests.
+  An enabled revision keeps the command it showed. Project code can change
+  after review, which the sheet explains. Enable checks the saved action again
+  after all folder reads. For a nonempty command map the sheet also sends
+  `commandsReviewed` with the digests. An older client that cannot display the
+  resolved text cannot authorize the launch by echoing those digests alone.
+- The default location is `project` and the default folder is `.`. The folder
+  follows the Project action directory rules. The host checks that it exists
+  under the bound root with no symbolic link on the way. Only Code Projects
+  can declare `where: "agent-checkout"`. For these entries the host validates
+  the relative path at review. The step's actual checkout can be created later.
+- The map holds at most 32 commands, each with at most 8 KiB of shell text and
+  32 distinct `env` names. These bounds limit the work of resolving untrusted
+  declarations. The complete expanded declaration must fit the existing
+  32 KiB journal limit. Environment names follow the process port's rules,
+  including its exclusions for process startup, credentials and library loading.
+  The default timeout is 10 minutes. The port accepts at most one hour.
+  The host refuses secrets in command data before showing or journaling it.
+- Enable requires Auto or Full access. This preserves the
+  [host authority boundary](../architecture.md#hard-lines) for unattended
+  shell execution. The level belongs to the reviewed workflow. At Auto, once
+  the run holds outside content each launch needs a fresh answer from the
+  person even with Strict off. Explicit Full access adds no command question.
+  The sheet explains this before Enable. A declaration alone launches nothing.
+
+## Command steps
+
+`w.command(name, key, { env?, thread? })` selects one entry of the enabled
+revision's [reviewed map](#reviewing-commands). The last argument is optional.
+The host records that commands were reviewed in both the approval digest and
+the Enable event. Earlier revisions can have a field called `commands` that
+was never shown to the person. Such a revision cannot launch a command until
+the person reviews and enables the file again.
+
+- The host checks the run's effective level, including any reduction inherited
+  from a parent. An unknown key, an unreviewed entry, a level below Auto, an
+  undeclared environment name or an invalid checkout reference fails the run
+  even in `w.command.try`. A checkout reference must come from an earlier
+  successful Code agent step of this run. Only a checkout entry takes one.
+  Each value in `env` is a string of up to 4 KiB without NUL. All values
+  together must fit the 96 KiB request limit. The process receives values as
+  environment data. The host never interpolates them into shell text. Step
+  reads show only the names. The launch uses the frozen text and folder.
+- The host prepares the canonical folder and effective
+  [harness policy](native-harness.md) before asking or claiming. Auto in a
+  marked run needs a person's single-use **Run** or **Skip** through
+  [Needs you](#the-workflows-page). This protects the host authority boundary
+  when outside content can steer an unattended process. The host creates the
+  prompt with its own request id, reviewed text, location, timeout, environment
+  names and destinations. The script cannot create or answer this prompt.
+  There is no timeout, automated review, free-text answer or withdrawal.
+  A changed folder, binding or policy invalidates consent. A retry is a new
+  attempt and needs its own consent. Full access and unmarked Auto runs keep
+  authored questions and add no command prompt.
+- One `command-progress` history belongs to one operation on one attempt.
+  It records the confirmation and answer when needed, a claim before sending,
+  the spawn and the end, or proof of no send or uncertainty. Each launch
+  rechecks live authority, erasure, the switch, the outside-content mark and
+  cancellation at the spawn boundary. The timeout runs from spawn. An end
+  records its result and provenance together, before settlement. A recovery
+  with this record replays the result. With a claim and no conclusive record,
+  it pauses as `unknown-outcome`, including in the try form. Only **Run again**
+  can repeat the launch, with a new operation id. Cancel interrupts that
+  operation and wins over any later success. A command never reserves a turn.
+- A normal result has `termination` (`exited`, `timed-out` or `cancelled`),
+  `exitCode` (a number or null), `output`, `truncated`, `durationMs` and
+  `cleanupUncertain`. The output is the newest 16 KiB of combined, redacted
+  stdout and stderr that fits when JSON encoded. The run page warns when
+  cleanup was uncertain. A nonzero exit is a result the script can branch on.
+  A known refusal fails the step with a reason. Skip fails it as `declined`.
+  The try form returns `{ ok: true, value }` or `{ ok: false, outcome, reason }`
+  for a known outcome. The ordinary form pauses on failure.
 
 ## Authority
 
@@ -1574,15 +1666,19 @@ workflow client over `/api/workflows`.
   reads), "Invalid: file unreadable" and "Invalid: file is not text". A folder
   that cannot be listed says why in the empty state instead. The page shows no
   further line for a file, so these words are the whole message. Each file shows its state and the action it allows: Review for
-  a file that needs review or changed since review, Start and Disable for an
-  enabled one. Review opens a sheet with the file, its digest, the declaration,
+  a file that needs review or changed since review, and Start, Review and
+  Disable for an enabled one. Review stays available so the person can pick up
+  an edited Project action without revoking active runs. Review opens a sheet
+  with the file, its digest, the declaration,
   the call sites as counts (places in the file, not a limit on how often each
   runs), the level and models to choose, and the facts. It re-reads the facts for
   each change of choice and keeps only the newest read. Enable sends exactly the
   source, declaration and facts digests the sheet showed, and never reads again
   first; a `facts-changed` refusal replaces the sheet's facts with the ones it
   carries, so the next Enable binds what the person then sees. Start asks for
-  the input against the declared schema and sends `start`. Disable asks first
+  the input against the enabled revision's schema and sends `start`. A saved
+  action that has since disappeared cannot change that schema. The host still
+  checks the file's digest on Start. Disable asks first
   and leaves its runs Revoked. A person can always Disable a definition that is
   active, even when its file changed or is gone, so Disable follows the active
   definition and Start follows the file's Enabled state.
@@ -1593,7 +1689,14 @@ workflow client over `/api/workflows`.
   palette, with its choices and Open run. A choice that needs no reason is
   answered from the row through the run's own command (the
   [Inbox page](workspace.md#inbox-page) says how it is chosen there); one that needs a reason is
-  answered in the run, which Open run shows.
+  answered in the run, which Open run shows. A host command confirmation
+  shows the complete launch as plain text in the Inbox and the run. Home
+  and the palette open the run for this choice. Enter never approves a launch.
+  A focused button can be activated with Space. The answer carries
+  `commandConfirmation` so an older client's generic question shortcut cannot
+  grant shell access. Neither acknowledgement requires another click.
+  The run shows uncertain cleanup before expansion and refreshes an expanded
+  step when its outcome or attempt changes.
 - **Open run on a thread.** One turn-owner read (`mode` with a Work turn's id or
   a Code turn's operation id) tells a Work or Code thread whether a run owns its
   turn. While it is read, the thread offers no resume, so a quick Resume now
@@ -1748,8 +1851,8 @@ check it and hand it to the person. It follows the bundled-skill rules in
   `.octant/workflows/workflow-api.d.ts`, which the folder ignores as a workflow,
   and `bundledSkills.ts` exports it as `WRITING_WORKFLOWS_API_DTS` for the
   page's own copy of it.
-- **Recipes.** Three complete files, `reviewed-fix`, `wait-for-signal` and
-  `two-children`. A process test
+- **Recipes.** Four complete files, `reviewed-fix`, `wait-for-signal`,
+  `two-children` and `check-tests`. A process test
   (`writingWorkflowsSkill.process.test.ts`) describes each one with the real
   worker the way Review and `validate` do, and checks the call-site counts the
   recipe states, so a rule that changes here fails a recipe before it reaches an
@@ -1940,7 +2043,7 @@ activation of one run, then exits.
   answering. A script error, or a file still running after `workflowScriptSeconds`
   (default 30, 1–600), makes it Invalid with its message.
 - **Static call-site counts** are not part of the declaration. The definition
-  service counts the `agent`, `ask`, `wait` and `start` call sites in the code
+  service counts the `agent`, `command`, `ask`, `wait` and `start` call sites in the code
   runs of the raw source (the lexer of the secret rule, so a name inside a
   comment or string is not a call); the source digest already pins them, so replay
   compares only the described declaration. Review shows the counts.
@@ -1959,7 +2062,9 @@ live. Anything else, a protocol break or an exit pauses the run as
 and so does the host, so an idle report names how many answers the worker read.
 
 - **Execute.** After `ready`, the host sends `load { mode: "execute" }` with the
-  revision's source, the run's input and its origin. A `described` declaration
+  revision's source, the run's input and its origin. For a saved action reference
+  the host restores the text and folder from the reviewed entry before comparing
+  digests. Replay never consults the current action. A `described` declaration
   whose digest differs from the revision's pauses the run as `diverged`
   (`declaration-changed`); otherwise the host answers `begin` and the script's
   `run` starts. Calls then follow Replay, below.
@@ -2085,7 +2190,7 @@ engine reads them when it decides, never from a copy.
 
 - **Off** means no workflow file is described, validated or enabled, and no
   worker starts and no run is admitted. Review still reads the file and shows a
-  declaration only if this process described that file's digest before. Disable,
+  declaration only if this process described that file's digest in the same Project before. Disable,
   Cancel and the commands that answer a pause journal while off (see Pauses,
   buttons and commands), reads answer, and an agent step's deadline still
   interrupts its turn. Nothing else new starts.
