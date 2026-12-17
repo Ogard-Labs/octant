@@ -621,7 +621,10 @@ describe("ids and keys", () => {
   });
 });
 
-describe("the largest route answers", () => {
+// Each test journals records at their byte limits and reads the answers back.
+// Alone, one took 6 to 7.5 s on a loaded machine and another timed out, past
+// Vitest's 5 s default, so the block carries its own budget.
+describe("the largest route answers", { timeout: 30_000 }, () => {
   const harnesses: ScriptedTestHarness[] = [];
   afterEach(() => {
     for (const h of harnesses.splice(0)) h.close();
@@ -629,9 +632,6 @@ describe("the largest route answers", () => {
   const windowId = "00000000-0000-4000-8000-0000000000f0" as WindowId;
   const capability = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 
-  // It journals revisions, a run and steps at their byte limits and reads each
-  // answer back. Alone that took 6 to 7.5 s on a loaded machine, past Vitest's
-  // 5 s default, so it carries its own budget.
   it("the largest definition, run, step and revision answers stay under 2 MiB", async () => {
     const h = new ScriptedTestHarness();
     harnesses.push(h);
@@ -757,7 +757,7 @@ describe("the largest route answers", () => {
       expect(answer.bytes).toBeGreaterThan(32 * KIB);
       expect(answer.bytes).toBeLessThan(SCRIPTED_WORKFLOW_ROUTE_ANSWER_BYTES);
     }
-  }, 30_000);
+  });
 
   it("the largest run answer with an open question and step positions stays under 2 MiB", async () => {
     const h = new ScriptedTestHarness();

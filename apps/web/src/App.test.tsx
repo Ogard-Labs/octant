@@ -270,7 +270,8 @@ beforeAll(async () => {
     import("./shell/ThreadSearchOverlay"),
     import("./work/WorkThreadWorkspace"),
   ]);
-});
+  // Five cold chunks on a busy runner can near the 10 s hook default.
+}, 30_000);
 
 afterEach(() => {
   automationGate.enabled = false;
