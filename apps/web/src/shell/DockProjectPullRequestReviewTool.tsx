@@ -463,10 +463,12 @@ function PullRequestReviewTool(props: DockProjectPullRequestReviewToolProps) {
     const load = loadPullRequestsRef.current;
     if (load === undefined) return;
     let active = true;
-    load({ version: 1 }).then(
+    load(forge === undefined ? { version: 1 } : { version: 1, forges: [forge] }).then(
       (view) => {
         if (!active) return;
         setSnapshot(view);
+        // Only GitHub has enough information here to build a provisional link.
+        if (forge !== undefined) return;
         const row = matchingSnapshotRow(view.rows, {
           projectId,
           repositoryOwner,
@@ -498,7 +500,7 @@ function PullRequestReviewTool(props: DockProjectPullRequestReviewToolProps) {
     return () => {
       active = false;
     };
-  }, [detailView, number, projectId, repositoryName, repositoryOwner]);
+  }, [detailView, forge, number, projectId, repositoryName, repositoryOwner]);
 
   async function applySwitch(
     run: () => Promise<CodeProjectPullRequestSwitchOutcome | OwnerUnlockNotGiven>,
@@ -676,10 +678,12 @@ function PullRequestReviewTool(props: DockProjectPullRequestReviewToolProps) {
     return <OctantEmpty message={unavailable} state="neutral" title="Review is unavailable" />;
   }
 
-  const layers = stackOf(snapshot?.rows ?? [], props.query, view.detail);
+  // A snapshot that includes GitLab also carries GitHub rows.
+  const rows = snapshot?.rows.filter((row) => row.forge === forge) ?? [];
+  const layers = stackOf(rows, props.query, view.detail);
   const mergeStack = props.mergeStack;
   const rebaseStack = props.rebaseStack;
-  const matchedRow = matchingSnapshotRow(snapshot?.rows, props.query);
+  const matchedRow = matchingSnapshotRow(rows, props.query);
   const updatedAt = props.updatedAt ?? matchedRow?.updatedAt ?? heldFact?.updatedAt;
   const loadingDetails = workspace.status === "refreshing" && detailStateProvisional(workspace);
 
@@ -715,7 +719,7 @@ function PullRequestReviewTool(props: DockProjectPullRequestReviewToolProps) {
           : {
               stack: {
                 layers,
-                outsideChildren: outsideChildrenOf(snapshot?.rows ?? [], layers),
+                outsideChildren: outsideChildrenOf(rows, layers),
                 partial: snapshot?.pullRequestsTruncated === true,
                 readLayer: (layer: CodeProjectPullRequestRow) =>
                   props.refresh({

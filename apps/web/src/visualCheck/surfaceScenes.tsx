@@ -1929,7 +1929,7 @@ export const SURFACE_RENDERERS: ReadonlyArray<SurfaceRenderer> = [
   {
     id: "pull-request-gitlab-merge-train",
     render: () => <GitlabMergeTrainScene />,
-    settled: drawn('[aria-label="Automatic actions"] button[role="switch"]'),
+    settled: drawn('[aria-label="Automatic actions"] [role="switch"]'),
   },
   {
     id: "browser-pane",

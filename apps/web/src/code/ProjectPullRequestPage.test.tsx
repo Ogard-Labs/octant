@@ -1745,9 +1745,34 @@ describe("merging a GitLab merge request", () => {
     expect(screen.getByText("On. GitLab merges it once its pipeline passes.")).toBeVisible();
     await user.click(merging);
     expect(setMergeWhenReady).toHaveBeenCalledWith({ kind: "disable", target: gitlabQuery });
+    // Without merge rights the author can cancel, but cannot turn it back on.
+    await waitFor(() =>
+      expect(screen.queryByRole("switch", { name: "Merge when ready" })).toBeNull(),
+    );
     expect(
       screen.queryByRole("button", { name: /^(Merge commit|Squash and merge|Rebase and merge)$/ }),
     ).toBeNull();
+  });
+
+  it("shows a confirmed cancellation until a fresh read finds auto-merge back on in GitLab", async () => {
+    const user = userEvent.setup();
+    const options: MergeOptions = {
+      methods: ["merge"],
+      viewerMayMerge: true,
+      autoMerge: true,
+      train: false,
+    };
+    renderGitlab(options, {
+      refresh: async () => gitlabView(options),
+      loadSwitches: async () => switchesView(),
+      setMergeWhenReady: async () => ({ status: "applied", view: switchesView() }),
+    });
+    const merging = await screen.findByRole("switch", { name: "Merge when ready" });
+    expect(merging).toBeChecked();
+    await user.click(merging);
+    await waitFor(() => expect(merging).not.toBeChecked());
+    await user.click(screen.getByRole("button", { name: "Refresh detail" }));
+    await waitFor(() => expect(merging).toBeChecked());
   });
 
   it("turns Merge when ready on for the head and method the person saw, and says when GitLab turned it off", async () => {
@@ -1875,12 +1900,14 @@ describe("merging a GitLab merge request", () => {
       <DockProjectPullRequestReviewTool
         layout="page"
         load={async () => layerView(11, "a", "main")}
-        loadPullRequests={async () =>
+        loadPullRequests={async (request) =>
           decodeCodeProjectPullRequestView({
             version: 1,
-            query: { version: 1, forges: ["gitlab"] },
+            query: request,
             projects: [],
-            rows: [layerRow(12, "b", "a"), layerRow(11, "a", "main")],
+            rows: request.forges?.includes("gitlab")
+              ? [layerRow(12, "b", "a"), layerRow(11, "a", "main")]
+              : [],
             repositoriesTruncated: false,
             pullRequestsTruncated: false,
             freshness: { status: "fresh", lastSuccessfulRefreshAt: "2026-08-22T08:00:00.000Z" },

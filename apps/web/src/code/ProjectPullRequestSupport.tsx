@@ -80,6 +80,8 @@ export function PullRequestSwitches(props: {
   const gitlab = props.forge === "gitlab";
   const [pending, setPending] = useState<"merge-when-ready" | "auto-fix">();
   const [confirmingMergeWhenReady, setConfirmingMergeWhenReady] = useState(false);
+  const [cancelledOptions, setCancelledOptions] =
+    useState<CodeProjectPullRequestDetailObserved["mergeOptions"]>();
   const [refusal, setRefusal] = useState<{
     readonly switch: "merge-when-ready" | "auto-fix";
     readonly outcome: Exclude<
@@ -97,9 +99,13 @@ export function PullRequestSwitches(props: {
         );
   const open = detail.pullRequestState === "open" || detail.pullRequestState === "draft";
   // GitLab's own auto-merge may be on without Octant having turned it on.
+  // A confirmed cancellation supersedes that reading until the next detail.
   const mergeWhenReadyOn =
     switches.mergeWhenReady.status === "on" ||
-    (gitlab && switches.mergeWhenReady.status === "off" && detail.mergeOptions?.autoMerge === true);
+    (gitlab &&
+      switches.mergeWhenReady.status === "off" &&
+      detail.mergeOptions?.autoMerge === true &&
+      detail.mergeOptions !== cancelledOptions);
   // GitLab says who may merge: turning it on needs merge rights, and turning
   // it off is also open to the author, whom only GitLab's own answer names.
   const mergeWhenReadyShown =
@@ -137,7 +143,11 @@ export function PullRequestSwitches(props: {
     setRefusal(undefined);
     try {
       const outcome = await run();
-      if (outcome.status !== "applied") setRefusal({ switch: which, outcome });
+      if (outcome.status !== "applied") {
+        setRefusal({ switch: which, outcome });
+      } else if (gitlab && outcome.view.mergeWhenReady.status === "off") {
+        setCancelledOptions(detail.mergeOptions);
+      }
     } catch {
       setRefusal({ switch: which, outcome: { status: "unavailable", reason: "unavailable" } });
     } finally {
