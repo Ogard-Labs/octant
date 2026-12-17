@@ -8695,6 +8695,7 @@ export class ChatService {
       readonly content: PreparedChatContent | undefined;
     }> = [];
     let appendedBatchStartedAtMs: number | undefined;
+    let appendedBatchTimer: ReturnType<typeof setTimeout> | undefined;
     const appendedEvent = (attempt: ChatAttempt, responseRef: ChatContentReference) =>
       this.#pending("chat.attempt-response-appended@1", {
         kind: "attempt-response-appended",
@@ -8705,13 +8706,15 @@ export class ChatService {
         updatedAt: attempt.updatedAt,
       });
     const takeAppendedBatch = () => {
+      clearTimeout(appendedBatchTimer);
+      appendedBatchTimer = undefined;
       const batch = [...appendedBatch];
       appendedBatch.length = 0;
       appendedBatchStartedAtMs = undefined;
       return batch;
     };
     const journalAppendedBatch = () => {
-      const batch = takeAppendedBatch();
+      const batch = appendedBatch;
       if (batch.length === 0) return;
       this.#persistence.journal.append(
         {
@@ -8733,7 +8736,7 @@ export class ChatService {
               },
             },
       );
-      for (const { content } of batch) {
+      for (const { content } of takeAppendedBatch()) {
         if (content !== undefined) {
           pendingContent.delete(String(content.reference.contentId));
         }
@@ -8893,9 +8896,22 @@ export class ChatService {
       const nowMs = Date.parse(this.#clock());
       if (appendedBatchStartedAtMs === undefined) {
         appendedBatchStartedAtMs = nowMs;
+        // A provider may pause here without sending another delta to check
+        // the clock. Give the open burst its own deadline.
+        appendedBatchTimer = setTimeout(() => {
+          try {
+            journalAppendedBatch();
+          } catch {
+            // The append rolled back. Keep both events and bodies for the
+            // next runner write, which can report a persistence failure.
+            appendedBatchTimer = undefined;
+          }
+        }, STREAMED_DELTA_BATCH_WINDOW_MS);
+        appendedBatchTimer.unref?.();
         return;
       }
       if (
+        appendedBatchTimer !== undefined &&
         nowMs - appendedBatchStartedAtMs < STREAMED_DELTA_BATCH_WINDOW_MS &&
         appendedBatch.length < STREAMED_DELTA_BATCH_MAX_DELTAS
       )

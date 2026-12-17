@@ -45,6 +45,7 @@ import {
 import type { ComposerThreadDraftStore } from "../composer/composerThreadDraftStore";
 import { failureMessage } from "../lib/failureMessage";
 import { waitForReconnect } from "../lib/waitForReconnect";
+import { replyBeatDelay } from "../transcript/replyBeat";
 import {
   buildChatThreadNavigation,
   sameLiveTurn,
@@ -77,12 +78,6 @@ const MAX_RECONNECT_DELAY_MS = 10_000;
 
 /** The first wait after a failed catch-up, before the delay starts doubling. */
 const MIN_RECONNECT_BACKOFF_MS = 100;
-/**
- * Coalesce streamed reply delta commits so rapid token bursts paint on a 50 ms
- * beat. A reply's first text is the exception: it commits at once
- * (`startsReply`), so words start to show as soon as they arrive.
- */
-const STREAM_REPLY_BEAT_MS = 50;
 const CHAT_UNAVAILABLE = "Octant Chat service is unavailable.";
 const MAX_RECENT_CHAT_THREADS = 8;
 
@@ -106,6 +101,11 @@ function readRecentChatThread(client: ChatClient, threadId: string): CachedChatT
 /** Whether `frame` gave its reply the first text `view` now holds for it. */
 function startsReply(view: ChatThreadView, frame: ChatEventFrame): boolean {
   const event = frame.event;
+  // The queued-to-streaming transition carries the first reference on the
+  // whole attempt. A reply already streaming can start with an append.
+  if (event.kind === "attempt-updated") {
+    return event.attempt.outcome === "streaming" && event.attempt.responseRefs.length === 1;
+  }
   return (
     event.kind === "attempt-response-appended" &&
     view.turns
@@ -397,6 +397,7 @@ export function useChatController(options: ChatControllerOptions) {
   const threadGeneration = useRef(0);
   const replyBeatTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const replyBeatPending = useRef(false);
+  const lastReplyCommit = useRef<number | undefined>(undefined);
   const streamAbort = useRef<AbortController | undefined>(undefined);
   const streamOpenRef = useRef(false);
   const pendingSubmissionIds = useRef(new Map<string, ChatSubmissionId>());
@@ -681,6 +682,7 @@ export function useChatController(options: ChatControllerOptions) {
         return;
       }
       recordSequence(view.thread.id, view.lastSequence);
+      lastReplyCommit.current = performance.now();
       setActiveView(view);
       readCursorStore.markDeferred(view.thread.id, view.lastSequence);
     },
@@ -698,7 +700,7 @@ export function useChatController(options: ChatControllerOptions) {
       replyBeatTimer.current = setTimeout(() => {
         replyBeatTimer.current = undefined;
         flushReplyBeat(request);
-      }, STREAM_REPLY_BEAT_MS);
+      }, replyBeatDelay(lastReplyCommit.current));
     },
     [flushReplyBeat],
   );
@@ -903,6 +905,7 @@ export function useChatController(options: ChatControllerOptions) {
     async (threadId: ChatThreadId) => {
       const request = ++threadGeneration.current;
       cancelReplyBeat();
+      lastReplyCommit.current = undefined;
       streamAbort.current?.abort();
       streamAbort.current = undefined;
       setErrorMessage(undefined);
@@ -969,6 +972,7 @@ export function useChatController(options: ChatControllerOptions) {
           }
           try {
             let endedCleanly = true;
+            const before = cursor;
             const frames = openChatEventStream(client, threadId, cursor, signal);
             streamOpenRef.current = true;
             try {
@@ -1020,7 +1024,9 @@ export function useChatController(options: ChatControllerOptions) {
               if ((await resume()) === "stop") return;
               continue;
             }
-            await waitForReconnect(signal, reconnectDelayMs);
+            // A clean close can be the end of a full replay page. Keep
+            // reading while the cursor advances, backing off only on idle.
+            if (cursor <= before) await waitForReconnect(signal, reconnectDelayMs);
           } catch {
             flushReplyBeat(request);
             if (!mounted.current || request !== threadGeneration.current || signal.aborted) {

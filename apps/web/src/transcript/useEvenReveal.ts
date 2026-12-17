@@ -1,31 +1,15 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
-// Above this length every reveal step re-parses a large Markdown document, so
-// the steps come less often.
-const LONG_ANSWER_LENGTH = 16_000;
+// Spread a burst over a few frames. A pause from the provider must never
+// slow down the text already here.
+const REVEAL_MS = 80;
 const STEP_MS = 16;
-const LONG_STEP_MS = 80;
-// How much arrived text the reveal holds back, in arrival intervals, bounded so
-// a slow provider adds no visible lag and a bursty one still has text to pace.
-const MIN_BUFFER_MS = 50;
-const MAX_BUFFER_MS = 400;
-// Past this far behind the arrival (a reconnect, a large paste) the reveal
-// jumps ahead rather than spend seconds catching up.
-const SKIP_AHEAD_MS = 1_200;
-// The skip threshold never assumes a rate below this, so a modest burst after a
-// long pause is paced rather than jumped.
-const SKIP_FLOOR_RATE = 0.05;
-// The finished answer drains over this long instead of snapping.
-const DRAIN_MS = 100;
-// A backlog beyond the buffer is closed over this long, so the speed-up is
-// gentle.
-const CATCH_UP_MS = 300;
-// A word that ends within this many characters is revealed whole.
+// Re-parsing a long answer on every frame crowds out input and scrolling.
+const LONG_ANSWER_LENGTH = 16_000;
+// A replay can deliver pages of text together. Avoid parsing intermediate
+// copies of a backlog larger than the previous reveal's skip threshold.
+const MAX_PACED_CHARS = 600;
 const WORD_REACH = 12;
-const DEFAULT_RATE = 0.05;
-const DEFAULT_INTERVAL_MS = 100;
-const MAX_RATE = 0.5;
-const SMOOTHING = 0.25;
 
 const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
 
@@ -103,36 +87,10 @@ function settleOnWord(text: string, position: number, available: number): number
   return end;
 }
 
-interface PaceState {
-  rate: number;
-  interval: number;
-  lastArrival: number;
-  lastLength: number;
-  position: number;
-  lastStep: number;
-  lastFrame: number;
-  drainBy: number | undefined;
-}
-
-function freshPace(length: number, now: number): PaceState {
-  return {
-    rate: DEFAULT_RATE,
-    interval: DEFAULT_INTERVAL_MS,
-    lastArrival: now,
-    lastLength: length,
-    position: length,
-    lastStep: 0,
-    lastFrame: now,
-    drainBy: undefined,
-  };
-}
-
 /**
- * The part of a streaming answer to show: text that arrives in bursts is
- * revealed at the pace it arrives, so it reads as steady typing.
- *
- * The first content, a replacement, text opened mid-stream and every answer
- * under reduced motion show whole. The finished answer drains within 100 ms.
+ * Only appends to a visible, running reply are paced. A snapshot, correction
+ * or final answer is current in the render that receives it, even without
+ * animation frames (for example in a background window).
  */
 export function useEvenReveal(body: string, streaming: boolean): string {
   const reducedMotion = useSyncExternalStore(
@@ -141,146 +99,73 @@ export function useEvenReveal(body: string, streaming: boolean): string {
     () => false,
   );
   const [shown, setShown] = useState(body);
-  const shownRef = useRef(body);
-  const bodyRef = useRef(body);
-  const pace = useRef<PaceState | undefined>(undefined);
+  const pace = useRef({
+    body,
+    position: body.length,
+    rate: 0,
+    lastFrame: 0,
+    lastStep: 0,
+  });
   const frame = useRef<number | undefined>(undefined);
-  // True while the answer streams and until its drain has finished.
-  const live = useRef(streaming);
-  // Animation frames pause in a hidden tab, so a finished answer also drains on
-  // a timer.
-  const drainTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-
-  // A replacement or a first answer is current in this render, before the
-  // effect has run.
   const immediate =
-    reducedMotion || (!streaming && !live.current) || shown.length === 0 || !body.startsWith(shown);
+    !streaming ||
+    reducedMotion ||
+    pace.current.body.length === 0 ||
+    body.length - shown.length > MAX_PACED_CHARS ||
+    !body.startsWith(pace.current.body);
 
   useEffect(() => {
-    const now = performance.now();
-    const state = (pace.current ??= freshPace(body.length, now));
-    const cancel = () => {
+    const state = pace.current;
+    state.body = body;
+    if (immediate || document.hidden) {
       if (frame.current !== undefined) cancelAnimationFrame(frame.current);
       frame.current = undefined;
-      if (drainTimer.current !== undefined) clearTimeout(drainTimer.current);
-      drainTimer.current = undefined;
-    };
-    const tick = () => {
-      frame.current = undefined;
-      const at = performance.now();
-      const text = bodyRef.current;
-      const available = text.length;
-      const elapsed = Math.min(at - state.lastFrame, 100);
-      state.lastFrame = at;
-      const backlog = available - state.position;
-      const bufferChars = Math.max(
-        1,
-        Math.min(Math.max(state.interval, MIN_BUFFER_MS), MAX_BUFFER_MS) * state.rate,
-      );
-      if (backlog <= 0) {
-        // Caught up; only the publish interval can still hold text back.
-      } else if (state.drainBy !== undefined) {
-        const remaining = state.drainBy - at;
-        state.position =
-          remaining <= 0
-            ? available
-            : Math.min(
-                available,
-                state.position + (backlog * elapsed) / Math.max(remaining, elapsed),
-              );
-      } else if (backlog > Math.max(state.rate, SKIP_FLOOR_RATE) * SKIP_AHEAD_MS) {
-        state.position = available - bufferChars;
-      } else {
-        const speed =
-          state.rate * Math.min(1, Math.max(0.25, backlog / bufferChars)) +
-          Math.max(0, backlog - bufferChars) / CATCH_UP_MS;
-        state.position = Math.min(available, state.position + speed * elapsed);
-      }
-      const target =
-        state.position >= available
-          ? available
-          : settleOnWord(text, Math.floor(state.position), available);
-      // The pacing position stays fractional: rounding it up to a word end would
-      // credit later frames with text the arrival rate has not earned.
-      const stepMs = available >= LONG_ANSWER_LENGTH ? LONG_STEP_MS : STEP_MS;
-      if (
-        target > shownRef.current.length &&
-        ((target >= available && state.drainBy !== undefined) || at - state.lastStep >= stepMs)
-      ) {
-        state.lastStep = at;
-        const next = text.slice(0, target);
-        shownRef.current = next;
-        setShown(next);
-      }
-      if (state.position < available || shownRef.current.length < available) {
-        frame.current = requestAnimationFrame(tick);
-      } else if (state.drainBy !== undefined) {
-        state.drainBy = undefined;
-        live.current = false;
-      }
-    };
-
-    const previous = bodyRef.current;
-    bodyRef.current = body;
-    const wasLive = live.current;
-    live.current = streaming || (wasLive && shownRef.current.length < body.length);
-    const replaced =
-      reducedMotion ||
-      // Nobody watches a hidden tab, and its frames do not run.
-      document.hidden ||
-      (!streaming && !wasLive) ||
-      shownRef.current.length === 0 ||
-      !body.startsWith(shownRef.current) ||
-      body.length < previous.length;
-    if (replaced) {
-      cancel();
-      pace.current = freshPace(body.length, now);
-      live.current = streaming;
-      shownRef.current = body;
+      state.position = body.length;
+      state.lastStep = performance.now();
       setShown(body);
       return;
     }
-    if (body.length > state.lastLength) {
-      const gap = Math.max(now - state.lastArrival, 10);
-      const sample = Math.min((body.length - state.lastLength) / gap, MAX_RATE);
-      state.rate = Math.max(0.005, state.rate + (sample - state.rate) * SMOOTHING);
-      state.interval += (Math.min(gap, 2_000) - state.interval) * SMOOTHING;
-      state.lastArrival = now;
-      state.lastLength = body.length;
+    if (body.length <= state.position) return;
+
+    // Set the speed on arrival, never from the shrinking remainder on each
+    // frame. An overlapping burst can speed up the earlier one but cannot
+    // push its finish further away.
+    const rate = Math.max(1 / STEP_MS, (body.length - state.position) / REVEAL_MS);
+    if (frame.current !== undefined) {
+      state.rate = Math.max(state.rate, rate);
+      return;
     }
-    if (streaming) {
-      state.drainBy = undefined;
-      if (drainTimer.current !== undefined) clearTimeout(drainTimer.current);
-      drainTimer.current = undefined;
-    } else if (state.drainBy === undefined && shownRef.current.length < body.length) {
-      state.drainBy = now + DRAIN_MS;
-      drainTimer.current = setTimeout(() => {
-        drainTimer.current = undefined;
-        if (frame.current !== undefined) cancelAnimationFrame(frame.current);
-        frame.current = undefined;
-        state.drainBy = undefined;
-        state.position = bodyRef.current.length;
-        live.current = false;
-        shownRef.current = bodyRef.current;
-        setShown(bodyRef.current);
-      }, DRAIN_MS + 50);
-    }
-    // A frame already waiting keeps its start, so a delta never costs the
-    // reveal the time since the last frame.
-    if (shownRef.current.length < body.length && frame.current === undefined) {
+    state.rate = rate;
+    state.lastFrame = performance.now();
+    const tick = () => {
+      const now = performance.now();
+      const text = state.body;
+      const elapsed = now - state.lastFrame;
       state.lastFrame = now;
+      state.position = Math.min(text.length, state.position + elapsed * state.rate);
+      const long = text.length >= LONG_ANSWER_LENGTH;
+      if (now - state.lastStep >= (long ? REVEAL_MS : STEP_MS)) {
+        // Long answers show the whole burst on the less frequent step.
+        if (long) state.position = text.length;
+        const end = settleOnWord(text, Math.floor(state.position), text.length);
+        state.lastStep = now;
+        setShown(text.slice(0, end));
+        if (end === text.length) {
+          frame.current = undefined;
+          return;
+        }
+      }
       frame.current = requestAnimationFrame(tick);
-    }
-  }, [body, streaming, reducedMotion]);
-  useEffect(
-    () => () => {
+    };
+    frame.current = requestAnimationFrame(tick);
+  }, [body, immediate]);
+
+  useEffect(() => {
+    return () => {
       if (frame.current !== undefined) cancelAnimationFrame(frame.current);
       frame.current = undefined;
-      if (drainTimer.current !== undefined) clearTimeout(drainTimer.current);
-      drainTimer.current = undefined;
-    },
-    [],
-  );
+    };
+  }, []);
 
   return immediate ? body : shown;
 }

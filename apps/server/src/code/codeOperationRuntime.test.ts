@@ -25841,15 +25841,20 @@ describe("streamed reply text in a Code turn", () => {
     };
   }
 
-  it("commits 50 chunks inside one window as one journal event and one evidence row", async () => {
+  it("commits the first 50 chunks together within one frame and keeps batching later text", async () => {
     const turn = await streamingTurn(301);
     try {
       const chunks = Array.from({ length: 50 }, (_, index) => `c${index} `);
       await turn.offer(...chunks.map((text) => ({ kind: "text-delta" as const, text })));
       expect(turn.kinds().filter((kind) => kind === "provider-content")).toHaveLength(0);
-      await vi.advanceTimersByTimeAsync(100);
+      await vi.advanceTimersByTimeAsync(16);
       expect(turn.texts()).toEqual([`message:${chunks.join("")}`]);
       expect(turn.evidenceRows()).toBe(1);
+      await turn.offer({ kind: "text-delta", text: "next" });
+      await vi.advanceTimersByTimeAsync(50);
+      expect(turn.evidenceRows()).toBe(1);
+      await vi.advanceTimersByTimeAsync(50);
+      expect(turn.texts().at(-1)).toBe("message:next");
     } finally {
       await turn.finish();
     }
@@ -26215,7 +26220,10 @@ describe("streamed reply text in a Code turn", () => {
         threadId,
         checkoutId,
       });
-      await vi.waitFor(() => expect(turn.connection.interrupt).toHaveBeenCalled());
+      // Drain the cancellation without advancing the fake clock past the
+      // first burst. A timer failure before Stop is a different outcome.
+      await turn.offer();
+      expect(turn.connection.interrupt).toHaveBeenCalled();
       const result = await turn.fixture.runtime.execute(windowId, {
         kind: "force-stop-provider-turn",
         operationId: operationId(397),

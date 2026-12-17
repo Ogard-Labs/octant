@@ -965,7 +965,7 @@ describe("useChatController", () => {
     expect(result.current.activeView?.turns).toEqual([]);
   });
 
-  it("moves past a compaction outcome without re-reading the thread", async () => {
+  it("continues a clean replay that advanced the cursor without an idle wait or snapshot", async () => {
     const subscribe = vi
       .fn()
       .mockImplementationOnce(async function* () {
@@ -1003,7 +1003,7 @@ describe("useChatController", () => {
       useChatController({
         activeThreadId: threadId,
         client,
-        reconnectDelayMs: 0,
+        reconnectDelayMs: 60_000,
         serverUrl: "http://127.0.0.1",
         windowCapability: capability,
       }),
@@ -2673,7 +2673,8 @@ describe("useChatController streaming", () => {
     unmount();
   });
 
-  it("the first text of a reply reaches the transcript without waiting for the batch", async () => {
+  const firstFrames = ["attempt-updated", "attempt-response-appended"];
+  it.each(firstFrames)("shows first words from %s immediately", async (kind) => {
     try {
       const turnId = "00000000-0000-4000-8000-000000000961";
       const attemptId = "00000000-0000-4000-8000-000000000963";
@@ -2751,6 +2752,8 @@ describe("useChatController streaming", () => {
       const firstSent = deferred<void>();
       const sendRest = deferred<void>();
       const restSent = deferred<void>();
+      const afterPause = deferred<void>();
+      const lastSent = deferred<void>();
       const holdOpen = deferred<void>();
       const subscribe = vi.fn(async function* (_threadId, _cursor, signal: AbortSignal) {
         signal.addEventListener(
@@ -2758,18 +2761,34 @@ describe("useChatController streaming", () => {
           () => {
             sendFirst.resolve();
             sendRest.resolve();
+            afterPause.resolve();
             holdOpen.resolve();
           },
           { once: true },
         );
         streamReady.resolve();
         await sendFirst.promise;
-        yield appended(1, "First words");
+        const first = content(1, "First words");
+        yield kind === "attempt-updated"
+          ? decodeChatEventFrame({
+              threadId,
+              sequence: 2,
+              event: {
+                kind,
+                attempt: { ...snapshot.turns[0]?.attempts[0], responseRefs: [reference(first)] },
+              },
+              contents: [first],
+            })
+          : appended(1, first.body);
         firstSent.resolve();
         await sendRest.promise;
         yield appended(2, " and");
         yield appended(3, " more");
         restSent.resolve();
+        await afterPause.promise;
+        yield appended(4, " after");
+        yield appended(5, " a pause");
+        lastSent.resolve();
         await holdOpen.promise;
       });
       const client = createMockClient({
@@ -2811,6 +2830,15 @@ describe("useChatController streaming", () => {
       expect(responseRefs()).toHaveLength(1);
       await act(async () => vi.advanceTimersByTimeAsync(50));
       expect(responseRefs()).toHaveLength(3);
+      // The host already spaced this burst. Keep it together without waiting
+      // another 50 ms to publish it.
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(100);
+        afterPause.resolve();
+        await lastSent.promise;
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(responseRefs()).toHaveLength(5);
       unmount();
     } finally {
       vi.useRealTimers();

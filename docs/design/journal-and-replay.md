@@ -128,13 +128,17 @@ flowchart LR
   bursts are joined with a window function, which SQLite 3.43.2 parses.
   Journal, migration, and projection code depend only on
   the port. Both adapters run the store in WAL mode with `synchronous = NORMAL`,
-  a 64 MiB `journal_size_limit` and a 256 MiB `mmap_size`: a Chat reply's and a
-  Code turn's streamed deltas batch into one journal commit per short burst (a
-  Code burst also flushes before any other event of its turn and when the turn
-  ends), so the journal commits a bounded number of times per second instead
-  of once per token. Every commit survives a crash of the server process; an OS
-  crash or power loss may lose the commits since the last WAL checkpoint, never
-  leaves a torn or half-applied one, and the journal stays consistent.
+  a 64 MiB `journal_size_limit` and a 256 MiB `mmap_size`. Chat and Code
+  group streamed deltas into one journal commit per short burst.
+  Chat commits the first delta immediately. Code gathers the first message
+  burst for up to 16 ms, even if reasoning came first. Subsequent bursts have
+  a 100 ms timer from their first delta, so a pause by the provider cannot
+  strand the last words. A Code burst also flushes before any other event of
+  its turn and when the turn ends. A failed timed Chat write leaves its
+  events and bodies together for the next attempt write. Every commit survives
+  a crash of the server process. An OS crash or power loss may lose the commits
+  since the last WAL checkpoint but leaves the journal consistent, with no
+  torn or half-applied commits.
   Rationale (maintainer decision, 2026-11-14): `FULL` fsynced the WAL on every
   commit, a full barrier on macOS that held the single-threaded control plane
   2–15 ms per append, dozens of times a second with concurrent turns; the
@@ -1205,10 +1209,10 @@ ls-remote` against the thread's remote and the GitHub reads they already
   contiguous run of whole turns, bounded by count and by text, and the
   journal and projection stay complete ([thread windows](host-reads-and-commands.md#thread-windows)).
   Chat folds live reply deltas into its current view immediately but publishes
-  them to React and its read cursor on a 50 ms beat. Stream completion flushes
-  pending text; switching threads, replacing the authoritative view, or closing
-  the controller cancels the old beat. An old stream's teardown cannot cancel
-  a new thread's pending update.
+  them to React and its read cursor [in batches](thread-view.md#streaming-and-earlier-messages).
+  Stream completion flushes pending text. Switching threads, replacing the
+  authoritative view or closing the controller cancels the pending update.
+  An old stream's teardown cannot cancel a new thread's pending update.
   Chat pages over the active conversation only and counts the turns edits
   superseded or rewinds removed, so nothing derived from the whole thread goes partial; the
   Markdown copy and the thread's totals read the whole thread first. A Code

@@ -4698,6 +4698,7 @@ interface ActiveTurn {
   readonly harnessQuestions: Set<string>;
   connection?: ProviderConnection;
   cursor: number;
+  firstMessageJournaled?: boolean;
   /** Streamed text of one channel not yet journaled; see `#bufferDelta`. */
   deltaBurst?: {
     readonly channel: "message" | "reasoning";
@@ -10449,15 +10450,19 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     if (active.deltaBurst !== undefined && active.deltaBurst.channel !== channel)
       this.#flushDelta(active);
     if (active.deltaBurst === undefined) {
-      const timer = setTimeout(() => {
-        try {
-          this.#flushDelta(active);
-        } catch (error) {
-          // No runner call is on the stack to receive the throw, so the turn
-          // fails here, as it would have on the chunk that overflowed.
-          void this.#failOnTimedFlush(active, error);
-        }
-      }, STREAMED_DELTA_BATCH_WINDOW_MS);
+      const firstWords = channel === "message" && !active.firstMessageJournaled;
+      const timer = setTimeout(
+        () => {
+          try {
+            this.#flushDelta(active);
+          } catch (error) {
+            // No runner call is on the stack to receive the throw, so the turn
+            // fails here, as it would have on the chunk that overflowed.
+            void this.#failOnTimedFlush(active, error);
+          }
+        },
+        firstWords ? FIRST_MESSAGE_BATCH_MS : STREAMED_DELTA_BATCH_WINDOW_MS,
+      );
       timer.unref?.();
       active.deltaBurst = { channel, parts: [], bytes: 0, timer };
     }
@@ -10548,6 +10553,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       event: operationEvent,
     });
     active.cursor = frame.cursor;
+    if (burst.channel === "message") active.firstMessageJournaled = true;
     this.#abandonBurst(active);
   }
 
@@ -11185,7 +11191,8 @@ async function settlesWithin(work: Promise<unknown>, ms: number): Promise<boolea
   }
 }
 
-/** Streamed text of one channel is journaled at most this often. */
+/** Collect the opening words for one frame, then keep the usual write cadence. */
+const FIRST_MESSAGE_BATCH_MS = 16;
 const STREAMED_DELTA_BATCH_WINDOW_MS = 100;
 /** A burst this long flushes early, well under the evidence bound. */
 const STREAMED_DELTA_BATCH_MAX_CHARS = 256 * 1024;
