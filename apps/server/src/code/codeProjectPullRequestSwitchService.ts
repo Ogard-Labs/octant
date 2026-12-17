@@ -278,7 +278,11 @@ export interface PullRequestAutoFixThreads {
     sourceLabel: string,
   ): boolean;
   /** Starts one turn carrying the text; true when the thread admitted it. */
-  startTurn(threadId: CodeThreadId, text: string): Promise<boolean>;
+  startTurn(
+    threadId: CodeThreadId,
+    text: string,
+    admissionCurrent: () => boolean,
+  ): Promise<boolean>;
   readFollowUp?(
     threadId: CodeThreadId,
   ): Pick<CodeThreadFollowUp, "state" | "origin" | "reason"> | undefined;
@@ -1670,6 +1674,7 @@ export class CodeProjectPullRequestSwitchService
       const gitlab = new Map<
         string,
         Array<{
+          readonly current: () => boolean;
           readonly read: () => Promise<ForgePullRequestSwitchObservation>;
           readonly deliver: (observation: ForgePullRequestSwitchObservation) => Promise<void>;
         }>
@@ -1795,6 +1800,15 @@ export class CodeProjectPullRequestSwitchService
           ]);
           const group = gitlab.get(key) ?? [];
           group.push({
+            current: () => {
+              const latest = this.#fold(queryTarget);
+              return (
+                (mayAct.watch && current.watch === latest.watch) ||
+                (mayAct.autoFix &&
+                  current.autoFix === latest.autoFix &&
+                  this.#babysitScopes.get(resolved.key)?.deviceCurrent?.() !== false)
+              );
+            },
             read: () =>
               this.#observe(queryTarget, host, signal, {
                 failures,
@@ -1886,9 +1900,10 @@ export class CodeProjectPullRequestSwitchService
       // so they share the in-flight GitLab response, then deliver in order.
       for (const group of gitlab.values()) {
         if (signal.aborted) return;
-        const observations = await Promise.all(group.map((plan) => plan.read()));
+        const active = group.filter((plan) => plan.current());
+        const observations = await Promise.all(active.map((plan) => plan.read()));
         for (const [index, observation] of observations.entries())
-          await group[index]?.deliver(observation);
+          await active[index]?.deliver(observation);
       }
       for (const entry of pendingMerges) {
         if (signal.aborted) return;
@@ -2172,7 +2187,9 @@ export class CodeProjectPullRequestSwitchService
         decision.attempt,
         this.#limits().autoFixAttempts,
       );
-      result = (await this.#threads.startTurn(threadId, text).catch(() => false))
+      const admitted = () =>
+        this.#fold(canonicalTarget).autoFix === fold && deviceCurrent?.() !== false;
+      result = (await this.#threads.startTurn(threadId, text, admitted).catch(() => false))
         ? "started"
         : "refused";
     }
@@ -2257,7 +2274,9 @@ export class CodeProjectPullRequestSwitchService
         decision.wake,
         this.#limits().watchWakes,
       );
-      result = (await this.#threads.startTurn(threadId, text).catch(() => false))
+      result = (await this.#threads
+        .startTurn(threadId, text, () => this.#fold(target).watch === fold)
+        .catch(() => false))
         ? "started"
         : "refused";
     }

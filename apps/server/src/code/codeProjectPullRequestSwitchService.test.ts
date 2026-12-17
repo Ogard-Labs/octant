@@ -2132,6 +2132,49 @@ describe("GitLab switches on a linked merge request", () => {
     expect(f.restart().threadWaits(threadId)).toEqual([]);
   });
 
+  it("does not fetch GitLab activity if the thread stops while another forge is being read", async () => {
+    const f = linked();
+    await f.service.watch(input);
+    f.service.demand({
+      key: "workflow",
+      target: { host: "github.com", owner: "octant", name: "octant", number: 12 },
+      authorize: async () => true,
+      onObservation: vi.fn(),
+    });
+    f.forge.observe.mockImplementationOnce(async () => {
+      await f.service.unwatch({ ...input, gitlabNumber: mr.number });
+      return observed();
+    });
+    await f.service.tick(signal);
+    expect(f.observeSwitch).toHaveBeenCalledOnce();
+    expect(f.service.watching).toBe(true);
+    f.service.release("workflow");
+    expect(f.service.watching).toBe(false);
+  });
+
+  it("withdraws turn admission when a paired Babysit session expires during staging", async () => {
+    const f = linked();
+    let current = true;
+    await f.service.setAutoFix(
+      windowId,
+      { kind: "enable", target: mr, threadId, babysit: { checks: "required" } },
+      "user",
+      undefined,
+      () => current,
+    );
+    f.observeSwitch.mockResolvedValue(observed({ activity: pending, failures: [lint] }));
+    f.threads.startTurn.mockImplementationOnce(async (_id, _text, admitted) => {
+      current = false;
+      return admitted();
+    });
+    await f.service.tick(signal);
+    expect(f.threads.startTurn).toHaveBeenCalledOnce();
+    expect(f.threads.startTurn.mock.calls[0]?.[2]).toBeTypeOf("function");
+    expect((await f.service.query(windowId, mr)).autoFix).toMatchObject({
+      lastWake: { result: "refused" },
+    });
+  });
+
   it("keeps workflow reads on GitHub while the same request number is watched on GitLab", async () => {
     const f = linked();
     await f.service.watch(input);

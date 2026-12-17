@@ -4834,20 +4834,25 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
         },
         // The same host path a routine's follow-up and a child's result take:
         // the thread's own access level and approvals apply to the turn.
-        startTurn: async (threadId, text) => {
+        startTurn: async (threadId, text, admissionCurrent) => {
           const thread = persistence.readCodeThread(threadId);
           const stage = boardRouteCodeService.stageEvidence;
           const execute = boardRouteCodeService.executeOperation;
           if (thread === undefined || stage === undefined || execute === undefined) return false;
           const prompt = await stage(ROUTINE_HOST_SCOPE_ID, threadId, text);
-          const result = await execute(ROUTINE_HOST_SCOPE_ID, {
-            kind: "start-provider-turn",
-            operationId: decodeCodeOperationId(randomUUID()),
-            threadId,
-            checkoutId: thread.checkoutId,
-            sessionId: decodeProviderSessionId(randomUUID()),
-            prompt,
-          });
+          if (!admissionCurrent()) return false;
+          const result = await execute(
+            ROUTINE_HOST_SCOPE_ID,
+            {
+              kind: "start-provider-turn",
+              operationId: decodeCodeOperationId(randomUUID()),
+              threadId,
+              checkoutId: thread.checkoutId,
+              sessionId: decodeProviderSessionId(randomUUID()),
+              prompt,
+            },
+            { admissionCurrent },
+          );
           return (
             result.kind === "provider-turn-state" &&
             (result.state === "running" ||
