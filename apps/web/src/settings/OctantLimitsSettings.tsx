@@ -39,6 +39,15 @@ import {
   MAX_SIBLING_THREAD_READS_PER_TURN_SETTING,
   MAX_SIBLING_THREAD_WAITS_PER_TURN_SETTING,
   MAX_THREAD_MESSAGES_PER_TURN_SETTING,
+  DEFAULT_WORKFLOW_AGENT_TURNS_PER_RUN,
+  DEFAULT_WORKFLOW_RUNS_ACTIVE,
+  DEFAULT_WORKFLOW_SCRIPT_SECONDS,
+  DEFAULT_WORKFLOW_STEPS_PER_RUN,
+  MAX_WORKFLOW_AGENT_TURNS_PER_RUN_SETTING,
+  MAX_WORKFLOW_RUNS_ACTIVE_SETTING,
+  MAX_WORKFLOW_SCRIPT_SECONDS_SETTING,
+  MAX_WORKFLOW_STEPS_PER_RUN_SETTING,
+  MIN_WORKFLOW_STEPS_PER_RUN_SETTING,
   type ShellSettings,
 } from "@octant/contracts/shell";
 import {
@@ -72,7 +81,11 @@ type LimitKey =
   | "shieldDenialsInARow"
   | "shieldDenialsPerThread"
   | "followUpLatenessLimitHours"
-  | "toolingCommandConfirmMinutes";
+  | "toolingCommandConfirmMinutes"
+  | "workflowRunsActiveLimit"
+  | "workflowStepsPerRunLimit"
+  | "workflowAgentTurnsPerRunLimit"
+  | "workflowScriptSeconds";
 
 interface LimitRow {
   readonly key: LimitKey;
@@ -84,6 +97,7 @@ interface LimitRow {
   readonly more?: string;
   readonly suffix?: string;
   readonly defaultValue: number;
+  readonly min?: number;
   readonly max: number;
 }
 
@@ -292,6 +306,48 @@ const SECTIONS: ReadonlyArray<{ readonly title: string; readonly rows: ReadonlyA
       ],
     },
     {
+      title: "Workflows",
+      rows: [
+        {
+          key: "workflowRunsActiveLimit",
+          id: "workflow-runs-active",
+          label: "Workflow runs at once",
+          description: "A new workflow run waits in line until one of the running ones ends.",
+          defaultValue: DEFAULT_WORKFLOW_RUNS_ACTIVE,
+          max: MAX_WORKFLOW_RUNS_ACTIVE_SETTING,
+        },
+        {
+          key: "workflowStepsPerRunLimit",
+          id: "workflow-steps-per-run",
+          label: "Steps per workflow run",
+          description: "A run that reaches this many steps pauses until you continue it.",
+          more: "Continue resumes a run paused at this limit once it is raised. At the top of the range only Cancel is left.",
+          defaultValue: DEFAULT_WORKFLOW_STEPS_PER_RUN,
+          min: MIN_WORKFLOW_STEPS_PER_RUN_SETTING,
+          max: MAX_WORKFLOW_STEPS_PER_RUN_SETTING,
+        },
+        {
+          key: "workflowAgentTurnsPerRunLimit",
+          id: "workflow-agent-turns-per-run",
+          label: "Agent turns per workflow run",
+          description:
+            "A run that has started this many agent turns, counting those of the runs it starts, pauses.",
+          defaultValue: DEFAULT_WORKFLOW_AGENT_TURNS_PER_RUN,
+          max: MAX_WORKFLOW_AGENT_TURNS_PER_RUN_SETTING,
+        },
+        {
+          key: "workflowScriptSeconds",
+          id: "workflow-script-seconds",
+          label: "Seconds a workflow script may run",
+          description:
+            "A workflow script that takes longer than this is stopped, and its run fails.",
+          suffix: "s",
+          defaultValue: DEFAULT_WORKFLOW_SCRIPT_SECONDS,
+          max: MAX_WORKFLOW_SCRIPT_SECONDS_SETTING,
+        },
+      ],
+    },
+    {
       title: "Pick element",
       rows: [
         {
@@ -350,7 +406,7 @@ export function OctantLimitsSettings(props: {
                   field
                   label={row.label}
                   max={row.max}
-                  min={1}
+                  min={row.min ?? 1}
                   onChange={(value) => props.onSettingsChange(limitPatch(row.key, value))}
                   {...(row.suffix === undefined ? {} : { suffix: row.suffix })}
                   value={props.settings[row.key]}

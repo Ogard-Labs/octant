@@ -1,6 +1,9 @@
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { PendingRequestClient } from "@octant/client-runtime/pending-request-client";
+import type { PendingRequestList } from "@octant/contracts/pending-requests";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { workflowQuestionFixture } from "../automation/workflows/workflowTestFixtures";
 import { CommandPalette } from "./CommandPalette";
 import {
   NeedsYouProvider,
@@ -15,6 +18,7 @@ import {
   codeQuestion,
   pendingIds,
 } from "./pendingRequests.test-fixtures";
+import { usePendingRequests } from "./usePendingRequests";
 
 function harness(commands: ReadonlyArray<OctantCommand>, needsYou?: NeedsYouSource) {
   return render(
@@ -51,6 +55,32 @@ function hostCommands(): ReadonlyArray<OctantCommand> {
       action: { kind: "address", reference: "$writing" },
     },
   ];
+}
+
+/** The palette fed by the live pending list, as the shell wires it. */
+function LivePendingPalette(props: {
+  readonly client: PendingRequestClient;
+  readonly openRun: NonNullable<NeedsYouSource["workflowRuns"]>["openRun"];
+}) {
+  const pending = usePendingRequests(props.client);
+  return (
+    <OctantCommandProvider commands={hostCommands()}>
+      <NeedsYouProvider
+        source={{
+          requests: pending.requests,
+          workflowQuestions: pending.workflowQuestions,
+          refresh: pending.refresh,
+          onOpenThread: vi.fn(),
+          onAnswerApproval: vi.fn(),
+          onAnswerDecision: vi.fn(),
+          onOpenSubagentRequest: vi.fn(),
+          workflowRuns: { openRun: props.openRun, answerQuestion: vi.fn() },
+        }}
+      >
+        <CommandPalette />
+      </NeedsYouProvider>
+    </OctantCommandProvider>
+  );
 }
 
 /**
@@ -383,6 +413,56 @@ describe("CommandPalette", () => {
     harness(hostCommands());
     await openPalette(user);
     expect(screen.queryByRole("group", { name: "Needs you" })).not.toBeInTheDocument();
+  });
+
+  it("opens at once while the waiting list loads, then lists a workflow question that opens its run", async () => {
+    const user = userEvent.setup();
+    let answer: (list: PendingRequestList) => void = () => undefined;
+    const client: PendingRequestClient = {
+      list: () =>
+        new Promise((resolve) => {
+          answer = resolve;
+        }),
+    };
+    const openRun = vi.fn();
+    const question = workflowQuestionFixture();
+    render(<LivePendingPalette client={client} openRun={openRun} />);
+
+    await openPalette(user);
+    expect(screen.queryByRole("group", { name: "Needs you" })).not.toBeInTheDocument();
+
+    act(() => answer({ requests: [codeApproval(), question], truncated: false }));
+    const row = await screen.findByRole("option", { name: /^triage asks: Send the reply\?/ });
+    expect(screen.getByRole("option", { name: /^Fix the parser/ })).toBeInTheDocument();
+
+    await user.click(row);
+    expect(openRun).toHaveBeenCalledWith({
+      runId: String(question.runId),
+      projectId: String(question.projectId),
+    });
+  });
+
+  it("still lists a thread's approval under Needs you when the workflow question code cannot load", async () => {
+    const user = userEvent.setup();
+    vi.doMock("./workflowQuestionCommands", () => {
+      throw new Error("chunk failed to load");
+    });
+    try {
+      const client: PendingRequestClient = {
+        list: async () => ({
+          requests: [codeApproval(), workflowQuestionFixture()],
+          truncated: false,
+        }),
+      };
+      render(<LivePendingPalette client={client} openRun={vi.fn()} />);
+
+      await openPalette(user);
+      expect(await screen.findByRole("option", { name: /^Fix the parser/ })).toBeInTheDocument();
+      expect(screen.getByRole("group", { name: "Needs you" })).toBeInTheDocument();
+      expect(screen.queryByRole("option", { name: /^triage asks:/ })).not.toBeInTheDocument();
+    } finally {
+      vi.doUnmock("./workflowQuestionCommands");
+    }
   });
 
   it("keeps the published command array reference stable across re-renders while running the latest closure", () => {

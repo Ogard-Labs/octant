@@ -1,5 +1,11 @@
 import type { OctantMode } from "@octant/contracts/modes";
-import type { ThreadPendingRequest } from "@octant/contracts/pending-requests";
+import type {
+  ThreadPendingRequest,
+  WorkflowQuestionPendingRequest,
+} from "@octant/contracts/pending-requests";
+import type { WindowNotice } from "../shell/windowNotice";
+import type { WorkflowRunsAccess } from "../automation/workflows/workflowRunsAccess";
+import type { workflowQuestionCommands } from "./workflowQuestionCommands";
 import type { CommandThread } from "./buildOctantCommands";
 import {
   approvedOnlyInThread,
@@ -31,9 +37,31 @@ export interface NeedsYouSources {
    * request is answered there and nowhere else, so it has no answer command.
    */
   readonly onOpenSubagentRequest: (request: ChildPendingRequest) => void;
+  /**
+   * The scripted workflow questions waiting on the person. A host or window
+   * that cannot answer them passes none, and the group shows only threads.
+   */
+  readonly workflowQuestions?: NeedsYouWorkflowQuestions | undefined;
+  /**
+   * Opens a workflow run and answers a question through the run's own route.
+   * A refused answer reaches `onNotice`, and `refresh` reads
+   * the list again once one settles.
+   */
+  readonly workflowRuns?: Pick<WorkflowRunsAccess, "openRun" | "answerQuestion"> | undefined;
+  readonly onNotice?: ((notice: WindowNotice) => void) | undefined;
+  readonly refresh?: (() => void) | undefined;
 }
 
-const MODE_LABEL: Record<OctantMode, string> = { chat: "Chat", work: "Work", code: "Code" };
+/**
+ * Workflow questions arrive with the code that words their commands, loaded
+ * only once a question waits, so no row arrives before its commands can.
+ */
+export interface NeedsYouWorkflowQuestions {
+  readonly questions: ReadonlyArray<WorkflowQuestionPendingRequest>;
+  readonly commands: typeof workflowQuestionCommands;
+}
+
+export const MODE_LABEL: Record<OctantMode, string> = { chat: "Chat", work: "Work", code: "Code" };
 
 /** A palette row is one line; the full request stays in the thread. */
 const MAX_TEXT_CHARACTERS = 64;
@@ -153,6 +181,11 @@ export function buildNeedsYouCommands(sources: NeedsYouSources): ReadonlyArray<O
       }
     }
   }
+  const workflow = sources.workflowQuestions;
+  if (workflow !== undefined) {
+    for (const question of workflow.questions)
+      commands.push(...workflow.commands(question, sources));
+  }
   return commands;
 }
 
@@ -177,7 +210,7 @@ function waitingOn(requests: ReadonlyArray<ThreadPendingRequest>): string {
   return subagent ? `${text} and an agent` : text;
 }
 
-function waited(elapsedMs: number): string {
+export function waited(elapsedMs: number): string {
   const minutes = Math.floor(Math.max(0, elapsedMs) / 60_000);
   if (minutes < 1) return "<1m";
   if (minutes < 60) return `${String(minutes)}m`;

@@ -43,6 +43,7 @@ function renderStrip(input: UsageLimitStripInput) {
         limit={input.limit}
         provider={input.provider}
         usageResume={input.usageResume}
+        workflow={input.workflow}
         now={input.now}
       />
       <UsageLimitStripActions input={input} />
@@ -180,5 +181,55 @@ describe("the usage-limit strip", () => {
       screen.getByText(/The scheduled resume could not start: Work is turned off on this host\./),
     ).toBeDefined();
     expect(screen.getByRole("button", { name: "Resume at reset" })).toBeDefined();
+  });
+
+  it("with Open run the strip offers it instead of Resume now and Resume at reset, also on a billing stop", () => {
+    const set = handlers();
+    const onOpenRun = vi.fn();
+    const { unmount } = renderStrip({
+      limit: { kind: "exhausted", resetsAt: IN_42_MIN },
+      provider: "Codex",
+      workflow: "triage",
+      now: NOW,
+      onOpenRun,
+      onSnoozeAtReset: set.onSnoozeAtReset,
+    });
+    expect(screen.getByText(/This turn belongs to the workflow run triage$/)).toBeDefined();
+    expect(screen.queryByRole("button", { name: "Resume now" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Resume at reset" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Snooze until reset" })).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Open run" }));
+    expect(onOpenRun).toHaveBeenCalledTimes(1);
+    unmount();
+
+    const billing = usageLimitStripNotice({
+      limit: { kind: "billing" },
+      provider: "Codex",
+      workflow: "triage",
+      onOpenRun,
+    });
+    expect(billing.action).toBeDefined();
+    expect(
+      usageLimitStripNotice({ limit: { kind: "billing" }, provider: "Codex" }).action,
+    ).toBeUndefined();
+  });
+
+  it("while ownership is being read the strip offers no resume", () => {
+    const notice = usageLimitStripNotice({
+      limit: { kind: "exhausted", resetsAt: IN_42_MIN },
+      provider: "Codex",
+      now: NOW,
+      ownerPending: true,
+      ...handlers(),
+    });
+    expect(notice.action).toBeUndefined();
+    renderStrip({
+      limit: { kind: "exhausted", resetsAt: IN_42_MIN },
+      provider: "Codex",
+      now: NOW,
+      ownerPending: true,
+      ...handlers(),
+    });
+    expect(screen.queryByRole("button")).toBeNull();
   });
 });

@@ -51,7 +51,7 @@ import { RoutineCalendar } from "./RoutineCalendar";
 import { RoutineComposer } from "./RoutineComposer";
 import { ROUTINE_REQUEST_SUGGESTIONS, type RoutineRequestDraft } from "./routineRequestDraft";
 import { routineHasCompleted, routineScheduleLabel } from "./routinePresentation";
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { FilterMenu, FilterMenuGroup } from "../surface/FilterMenu";
 import { Surface, SurfaceHeader, SurfaceSection } from "../surface/SurfaceHeader";
 import { OctantButton, octantButtonClassName } from "../ui/base/OctantButton";
@@ -97,6 +97,7 @@ import {
   type AutomationCenterFilter,
 } from "./useAutomationCenterController";
 import { OctantAlert } from "../ui/base/OctantAlert";
+import type { WorkflowsViewProps } from "./workflows/WorkflowsView";
 import { OctantStatusDot } from "../ui/base/OctantStatusDot";
 
 /**
@@ -106,6 +107,14 @@ import { OctantStatusDot } from "../ui/base/OctantStatusDot";
  * and detail disclosure. Waiting/failure/completion rows navigate to the
  * ordinary thread once a thread-creation receipt exists.
  */
+// The Workflows page loads when the person first opens it, so the shell's
+// start-up bundle does not carry it.
+const WorkflowsView = lazy(() =>
+  import("./workflows/WorkflowsView").then((module) => ({ default: module.WorkflowsView })),
+);
+
+type AutomationSection = "routines" | "workflows";
+
 export interface AutomationCenterProps {
   readonly client: AutomationClient;
   readonly catalog: AutomationEditorCatalog;
@@ -129,6 +138,15 @@ export interface AutomationCenterProps {
   readonly localHostId?: string;
   /** A routine to open when the center is shown, e.g. from a thread's Environment. */
   readonly focusAutomationId?: string;
+  /**
+   * The Workflows page. Without it the center shows routines only and has no
+   * Routines / Workflows switch.
+   */
+  readonly workflows?: Omit<
+    WorkflowsViewProps,
+    "projects" | "offered" | "narrow" | "now" | "generateId" | "onOpenThread"
+  >;
+  readonly initialSection?: AutomationSection;
 }
 
 type EditorState =
@@ -170,6 +188,18 @@ const FILTERS: readonly { readonly value: AutomationCenterFilter; readonly label
 export function AutomationCenter(props: AutomationCenterProps) {
   const controller = useAutomationCenterController({ client: props.client });
   const [editor, setEditor] = useState<EditorState>({ kind: "closed" });
+  const [section, setSection] = useState<AutomationSection>(
+    props.workflows === undefined
+      ? "routines"
+      : (props.initialSection ??
+          (props.workflows.focusRun === undefined ? "routines" : "workflows")),
+  );
+  // A run the shell asks to open switches to the page that shows it.
+  const focusedRun = props.workflows?.focusRun;
+  useEffect(() => {
+    if (focusedRun !== undefined) setSection("workflows");
+  }, [focusedRun]);
+  const showingWorkflows = section === "workflows" && props.workflows !== undefined;
   const [eventSources, setEventSources] = useState<ReadonlyArray<AutomationEventSourceChoice>>([]);
   useEffect(() => {
     if (editor.kind === "closed" || props.client.eventSources === undefined) return;
@@ -341,6 +371,17 @@ export function AutomationCenter(props: AutomationCenterProps) {
     return "The automation was not saved.";
   }
 
+  const workflowProjects = props.catalog.projects.flatMap((project) =>
+    project.mode === "work" || project.mode === "code"
+      ? [{ projectId: String(project.projectId), name: project.name, mode: project.mode }]
+      : [],
+  );
+  const workflowOffered = props.catalog.executionProfiles.map((profile) => ({
+    projectId: String(profile.receipt.projectId),
+    providerInstanceId: String(profile.receipt.providerInstanceId),
+    modelId: String(profile.receipt.modelId),
+    label: profile.label,
+  }));
   const listTotals =
     controller.list.status === "ready" || controller.list.status === "refreshing"
       ? controller.list.totals
@@ -353,284 +394,339 @@ export function AutomationCenter(props: AutomationCenterProps) {
       header={
         <SurfaceHeader
           actions={
-            <OctantMenu
-              items={[
-                {
-                  value: "describe",
-                  label: "Describe with Octant",
-                  description: "Start with the work and schedule in your own words.",
-                  icon: <Sparkles aria-hidden="true" size={16} />,
-                },
-                {
-                  value: "manual",
-                  label: "Create manually",
-                  description: "Configure the trigger, task, environment, and approval policy.",
-                  icon: <Pencil aria-hidden="true" size={16} />,
-                },
-              ]}
-              onValueChange={(value) => {
-                if (value === "describe") {
-                  setDescribeRequest("");
-                  return;
-                }
-                controller.select(undefined);
-                setEditor({ kind: "create" });
-              }}
-              selectionMode="action"
-              trigger={
-                <>
-                  <Plus aria-hidden="true" size={16} />
-                  New automation
-                </>
-              }
-              triggerClassName={octantButtonClassName({ variant: "default", size: "sm" })}
-              triggerLabel="New automation"
-              value=""
-            />
+            <>
+              {props.workflows === undefined ? null : (
+                <OctantToggleGroup<AutomationSection>
+                  aria-label="Choose a page"
+                  className="automation-center__sections segmented"
+                  onValueChange={(value) => {
+                    const next = value[0];
+                    if (next !== undefined) setSection(next);
+                  }}
+                  value={[section]}
+                >
+                  <OctantToggleGroupItem
+                    className="automation-center__section segment"
+                    value="routines"
+                  >
+                    Automations
+                  </OctantToggleGroupItem>
+                  <OctantToggleGroupItem
+                    className="automation-center__section segment"
+                    value="workflows"
+                  >
+                    Workflows
+                  </OctantToggleGroupItem>
+                </OctantToggleGroup>
+              )}
+              {showingWorkflows ? null : (
+                <OctantMenu
+                  items={[
+                    {
+                      value: "describe",
+                      label: "Describe with Octant",
+                      description: "Start with the work and schedule in your own words.",
+                      icon: <Sparkles aria-hidden="true" size={16} />,
+                    },
+                    {
+                      value: "manual",
+                      label: "Create manually",
+                      description: "Configure the trigger, task, environment, and approval policy.",
+                      icon: <Pencil aria-hidden="true" size={16} />,
+                    },
+                  ]}
+                  onValueChange={(value) => {
+                    if (value === "describe") {
+                      setDescribeRequest("");
+                      return;
+                    }
+                    controller.select(undefined);
+                    setEditor({ kind: "create" });
+                  }}
+                  selectionMode="action"
+                  trigger={
+                    <>
+                      <Plus aria-hidden="true" size={16} />
+                      New automation
+                    </>
+                  }
+                  triggerClassName={octantButtonClassName({ variant: "default", size: "sm" })}
+                  triggerLabel="New automation"
+                  value=""
+                />
+              )}
+            </>
           }
           title="Automations"
           {...(props.onClose === undefined ? {} : { onBack: props.onClose })}
         />
       }
     >
-      {controller.notice === undefined ? null : (
-        <div className="automation-center__notice" role="status">
-          <span>{controller.notice}</span>
-          <OctantButton onClick={controller.clearNotice} type="button" variant="ghost">
-            Dismiss
-          </OctantButton>
-        </div>
-      )}
+      {showingWorkflows && props.workflows !== undefined ? (
+        <Suspense
+          fallback={<OctantEmpty eyebrow="Workflows" state="loading" title="Loading workflows" />}
+        >
+          <WorkflowsView
+            {...props.workflows}
+            generateId={generateId}
+            now={() => Date.parse(nowInstant)}
+            offered={workflowOffered}
+            onOpenThread={(target) => props.onOpenThread?.(target)}
+            projects={workflowProjects}
+            {...(props.narrow === undefined ? {} : { narrow: props.narrow })}
+          />
+        </Suspense>
+      ) : (
+        <>
+          {controller.notice === undefined ? null : (
+            <div className="automation-center__notice" role="status">
+              <span>{controller.notice}</span>
+              <OctantButton onClick={controller.clearNotice} type="button" variant="ghost">
+                Dismiss
+              </OctantButton>
+            </div>
+          )}
 
-      <div
-        className="automation-center__body"
-        data-detail-open={detailOpen ? "true" : "false"}
-        data-narrow={props.narrow === true}
-      >
-        {hideListForNarrow ? null : (
-          <div className="automation-center__list-pane">
-            {describeRequest === undefined ? null : (
-              <RoutineComposer
-                initialRequest={describeRequest}
-                key={describeRequest}
-                now={nowInstant}
-                onCancel={() => setDescribeRequest(undefined)}
-                onConfirm={(requestDraft) => {
-                  controller.select(undefined);
-                  setDescribeRequest(undefined);
-                  setEditor({ kind: "create", requestDraft });
-                }}
-                timeZone={props.displayTimeZone ?? "UTC"}
-              />
-            )}
-
-            {controller.list.status === "ready" &&
-            controller.list.items.length === 0 &&
-            !hasActiveFilters &&
-            describeRequest === undefined ? (
-              <SurfaceSection label="Suggested automations">
-                <div className="automation-center__suggestion-grid">
-                  {ROUTINE_REQUEST_SUGGESTIONS.map((suggestion) => (
-                    <OctantButton
-                      className="automation-center__suggestion"
-                      key={suggestion.label}
-                      onClick={() => setDescribeRequest(suggestion.request)}
-                      type="button"
-                      variant="bare"
-                    >
-                      <strong>{suggestion.label}</strong>
-                      <span>{suggestion.request}</span>
-                    </OctantButton>
-                  ))}
-                </div>
-              </SurfaceSection>
-            ) : null}
-            {controller.list.status === "ready" &&
-            controller.list.items.length === 0 &&
-            !hasActiveFilters ? null : (
-              <div
-                aria-label="Automation controls"
-                className="surface-toolbar surface-toolbar--table"
-                role="group"
-              >
-                <label className="surface-toolbar__search automation-center__search">
-                  <span className="sr-only">Search automations</span>
-                  <Search aria-hidden="true" size={16} />
-                  <OctantInput
-                    onChange={(event) => controller.setSearch(event.target.value)}
-                    placeholder="Search automations"
-                    type="search"
-                    value={controller.search}
+          <div
+            className="automation-center__body"
+            data-detail-open={detailOpen ? "true" : "false"}
+            data-narrow={props.narrow === true}
+          >
+            {hideListForNarrow ? null : (
+              <div className="automation-center__list-pane">
+                {describeRequest === undefined ? null : (
+                  <RoutineComposer
+                    initialRequest={describeRequest}
+                    key={describeRequest}
+                    now={nowInstant}
+                    onCancel={() => setDescribeRequest(undefined)}
+                    onConfirm={(requestDraft) => {
+                      controller.select(undefined);
+                      setDescribeRequest(undefined);
+                      setEditor({ kind: "create", requestDraft });
+                    }}
+                    timeZone={props.displayTimeZone ?? "UTC"}
                   />
-                </label>
-                {listTotals === undefined ? null : (
-                  <span className="oct-meta automation-center__totals">
-                    {automationTotalsLine(listTotals)}
-                  </span>
                 )}
-                <FilterMenu count={filterCount} onReset={resetFilters}>
-                  <FilterMenuGroup<ListStatusFilter>
-                    label="Status"
-                    onChange={(status) => setArrangement({ ...arrangement, status })}
-                    options={STATUS_OPTIONS}
-                    value={arrangement.status}
-                  />
-                  <FilterMenuGroup<ListGrouping>
-                    label="Group"
-                    onChange={(grouping) => setArrangement({ ...arrangement, grouping })}
-                    options={GROUPING_OPTIONS}
-                    separated
-                    value={arrangement.grouping}
-                  />
-                  <FilterMenuGroup<ListSort>
-                    label="Sort"
-                    onChange={(sort) => setArrangement({ ...arrangement, sort })}
-                    options={SORT_OPTIONS}
-                    separated
-                    value={arrangement.sort}
-                  />
-                  <FilterMenuGroup<AutomationCenterFilter>
-                    label="Mode"
-                    onChange={controller.setFilter}
-                    options={FILTERS}
-                    separated
-                    value={controller.filter}
-                  />
-                  <OctantMenuSeparator />
-                  <OctantMenuCheckboxItem
-                    checked={includeCompleted}
-                    closeOnClick={false}
-                    label="Show completed"
-                    onCheckedChange={setIncludeCompleted}
+
+                {controller.list.status === "ready" &&
+                controller.list.items.length === 0 &&
+                !hasActiveFilters &&
+                describeRequest === undefined ? (
+                  <SurfaceSection label="Suggested automations">
+                    <div className="automation-center__suggestion-grid">
+                      {ROUTINE_REQUEST_SUGGESTIONS.map((suggestion) => (
+                        <OctantButton
+                          className="automation-center__suggestion"
+                          key={suggestion.label}
+                          onClick={() => setDescribeRequest(suggestion.request)}
+                          type="button"
+                          variant="bare"
+                        >
+                          <strong>{suggestion.label}</strong>
+                          <span>{suggestion.request}</span>
+                        </OctantButton>
+                      ))}
+                    </div>
+                  </SurfaceSection>
+                ) : null}
+                {controller.list.status === "ready" &&
+                controller.list.items.length === 0 &&
+                !hasActiveFilters ? null : (
+                  <div
+                    aria-label="Automation controls"
+                    className="surface-toolbar surface-toolbar--table"
+                    role="group"
                   >
-                    Show completed
-                  </OctantMenuCheckboxItem>
-                </FilterMenu>
-                <OctantToggleGroup<typeof view>
-                  aria-label="Choose a view"
-                  className="automation-center__views segmented"
-                  onValueChange={(value) => {
-                    const next = value[0];
-                    if (next !== undefined) setView(next);
-                  }}
-                  value={[view]}
-                >
-                  <OctantToggleGroupItem className="automation-center__view segment" value="list">
-                    List
-                  </OctantToggleGroupItem>
-                  <OctantToggleGroupItem
-                    className="automation-center__view segment"
-                    value="calendar"
-                  >
-                    Calendar
-                  </OctantToggleGroupItem>
-                </OctantToggleGroup>
+                    <label className="surface-toolbar__search automation-center__search">
+                      <span className="sr-only">Search automations</span>
+                      <Search aria-hidden="true" size={16} />
+                      <OctantInput
+                        onChange={(event) => controller.setSearch(event.target.value)}
+                        placeholder="Search automations"
+                        type="search"
+                        value={controller.search}
+                      />
+                    </label>
+                    {listTotals === undefined ? null : (
+                      <span className="oct-meta automation-center__totals">
+                        {automationTotalsLine(listTotals)}
+                      </span>
+                    )}
+                    <FilterMenu count={filterCount} onReset={resetFilters}>
+                      <FilterMenuGroup<ListStatusFilter>
+                        label="Status"
+                        onChange={(status) => setArrangement({ ...arrangement, status })}
+                        options={STATUS_OPTIONS}
+                        value={arrangement.status}
+                      />
+                      <FilterMenuGroup<ListGrouping>
+                        label="Group"
+                        onChange={(grouping) => setArrangement({ ...arrangement, grouping })}
+                        options={GROUPING_OPTIONS}
+                        separated
+                        value={arrangement.grouping}
+                      />
+                      <FilterMenuGroup<ListSort>
+                        label="Sort"
+                        onChange={(sort) => setArrangement({ ...arrangement, sort })}
+                        options={SORT_OPTIONS}
+                        separated
+                        value={arrangement.sort}
+                      />
+                      <FilterMenuGroup<AutomationCenterFilter>
+                        label="Mode"
+                        onChange={controller.setFilter}
+                        options={FILTERS}
+                        separated
+                        value={controller.filter}
+                      />
+                      <OctantMenuSeparator />
+                      <OctantMenuCheckboxItem
+                        checked={includeCompleted}
+                        closeOnClick={false}
+                        label="Show completed"
+                        onCheckedChange={setIncludeCompleted}
+                      >
+                        Show completed
+                      </OctantMenuCheckboxItem>
+                    </FilterMenu>
+                    <OctantToggleGroup<typeof view>
+                      aria-label="Choose a view"
+                      className="automation-center__views segmented"
+                      onValueChange={(value) => {
+                        const next = value[0];
+                        if (next !== undefined) setView(next);
+                      }}
+                      value={[view]}
+                    >
+                      <OctantToggleGroupItem
+                        className="automation-center__view segment"
+                        value="list"
+                      >
+                        List
+                      </OctantToggleGroupItem>
+                      <OctantToggleGroupItem
+                        className="automation-center__view segment"
+                        value="calendar"
+                      >
+                        Calendar
+                      </OctantToggleGroupItem>
+                    </OctantToggleGroup>
+                  </div>
+                )}
+
+                {controller.list.status === "ready" &&
+                controller.list.items.length === 0 &&
+                !hasActiveFilters ? null : view === "calendar" &&
+                  (controller.list.status === "ready" ||
+                    controller.list.status === "refreshing") ? (
+                  <RoutineCalendar
+                    month={calendarMonth ?? nowInstant}
+                    now={nowInstant}
+                    onMonthChange={setCalendarMonth}
+                    onSelect={selectRow}
+                    // The calendar draws what the list would draw: the same search,
+                    // the same filters, the same status, the same completed rows
+                    // hidden or shown. Two views of one set that disagreed about
+                    // which routines exist would be two answers to one question.
+                    routines={controller.list.items.filter(
+                      (summary) =>
+                        (includeCompleted ||
+                          !routineHasCompleted(summary.trigger, summary.nextDueAt)) &&
+                        matchesListStatus(
+                          arrangeableRoutine(summary, undefined),
+                          arrangement.status,
+                        ),
+                    )}
+                    timeZone={props.displayTimeZone ?? "UTC"}
+                  />
+                ) : (
+                  <AutomationListBody
+                    arrangement={arrangement}
+                    controller={controller}
+                    format={format}
+                    listRef={listRef}
+                    onResetFilters={() => {
+                      resetFilters();
+                      controller.setSearch("");
+                    }}
+                    onRunCommand={runSummaryCommand}
+                    onSelect={selectRow}
+                    projectNames={projectNames}
+                    environmentLabel={environmentLabel}
+                    {...(props.localHostId === undefined ? {} : { localHostId: props.localHostId })}
+                    now={nowInstant}
+                    includeCompleted={includeCompleted}
+                    generateId={generateId}
+                  />
+                )}
               </div>
             )}
 
-            {controller.list.status === "ready" &&
-            controller.list.items.length === 0 &&
-            !hasActiveFilters ? null : view === "calendar" &&
-              (controller.list.status === "ready" || controller.list.status === "refreshing") ? (
-              <RoutineCalendar
-                month={calendarMonth ?? nowInstant}
-                now={nowInstant}
-                onMonthChange={setCalendarMonth}
-                onSelect={selectRow}
-                // The calendar draws what the list would draw: the same search,
-                // the same filters, the same status, the same completed rows
-                // hidden or shown. Two views of one set that disagreed about
-                // which routines exist would be two answers to one question.
-                routines={controller.list.items.filter(
-                  (summary) =>
-                    (includeCompleted ||
-                      !routineHasCompleted(summary.trigger, summary.nextDueAt)) &&
-                    matchesListStatus(arrangeableRoutine(summary, undefined), arrangement.status),
-                )}
-                timeZone={props.displayTimeZone ?? "UTC"}
-              />
-            ) : (
-              <AutomationListBody
-                arrangement={arrangement}
-                controller={controller}
-                format={format}
-                listRef={listRef}
-                onResetFilters={() => {
-                  resetFilters();
-                  controller.setSearch("");
-                }}
-                onRunCommand={runSummaryCommand}
-                onSelect={selectRow}
-                projectNames={projectNames}
-                environmentLabel={environmentLabel}
-                {...(props.localHostId === undefined ? {} : { localHostId: props.localHostId })}
-                now={nowInstant}
-                includeCompleted={includeCompleted}
-                generateId={generateId}
-              />
+            {editor.kind === "create" ? (
+              <div className="automation-center__detail-pane">
+                <AutomationDefinitionEditor
+                  catalog={{ ...props.catalog, eventSources }}
+                  {...(editor.requestDraft === undefined
+                    ? {}
+                    : { initialRequestDraft: editor.requestDraft })}
+                  {...(props.localHostId === undefined ? {} : { localHostId: props.localHostId })}
+                  onCancel={() => setEditor({ kind: "closed" })}
+                  onSubmit={submitEditor}
+                  {...(props.now === undefined ? {} : { now: props.now })}
+                  {...(props.generateId === undefined ? {} : { generateId: props.generateId })}
+                />
+              </div>
+            ) : editor.kind === "edit" && controller.detail.status === "ready" ? (
+              <div className="automation-center__detail-pane">
+                <AutomationDefinitionEditor
+                  catalog={{ ...props.catalog, eventSources }}
+                  {...(props.localHostId === undefined ? {} : { localHostId: props.localHostId })}
+                  initial={controller.detail.automation}
+                  onCancel={() => setEditor({ kind: "closed" })}
+                  onSubmit={submitEditor}
+                  {...(props.now === undefined ? {} : { now: props.now })}
+                  {...(props.generateId === undefined ? {} : { generateId: props.generateId })}
+                />
+              </div>
+            ) : controller.selectedId === undefined ? null : (
+              <div className="automation-center__detail-pane">
+                <AutomationDetail
+                  controller={controller}
+                  {...(props.client.webhookDeliveries === undefined
+                    ? {}
+                    : { webhookDeliveries: props.client.webhookDeliveries })}
+                  format={format}
+                  generateId={generateId}
+                  narrow={props.narrow === true}
+                  onBack={backToList}
+                  onEdit={() => setEditor({ kind: "edit" })}
+                  {...(props.notificationClient === undefined
+                    ? {}
+                    : { notificationClient: props.notificationClient })}
+                  {...(props.onOpenThread === undefined
+                    ? {}
+                    : { onOpenThread: props.onOpenThread })}
+                  projectNames={projectNames}
+                />
+              </div>
             )}
           </div>
-        )}
-
-        {editor.kind === "create" ? (
-          <div className="automation-center__detail-pane">
-            <AutomationDefinitionEditor
-              catalog={{ ...props.catalog, eventSources }}
-              {...(editor.requestDraft === undefined
-                ? {}
-                : { initialRequestDraft: editor.requestDraft })}
-              {...(props.localHostId === undefined ? {} : { localHostId: props.localHostId })}
-              onCancel={() => setEditor({ kind: "closed" })}
-              onSubmit={submitEditor}
-              {...(props.now === undefined ? {} : { now: props.now })}
-              {...(props.generateId === undefined ? {} : { generateId: props.generateId })}
-            />
-          </div>
-        ) : editor.kind === "edit" && controller.detail.status === "ready" ? (
-          <div className="automation-center__detail-pane">
-            <AutomationDefinitionEditor
-              catalog={{ ...props.catalog, eventSources }}
-              {...(props.localHostId === undefined ? {} : { localHostId: props.localHostId })}
-              initial={controller.detail.automation}
-              onCancel={() => setEditor({ kind: "closed" })}
-              onSubmit={submitEditor}
-              {...(props.now === undefined ? {} : { now: props.now })}
-              {...(props.generateId === undefined ? {} : { generateId: props.generateId })}
-            />
-          </div>
-        ) : controller.selectedId === undefined ? null : (
-          <div className="automation-center__detail-pane">
-            <AutomationDetail
-              controller={controller}
-              {...(props.client.webhookDeliveries === undefined
-                ? {}
-                : { webhookDeliveries: props.client.webhookDeliveries })}
-              format={format}
-              generateId={generateId}
-              narrow={props.narrow === true}
-              onBack={backToList}
-              onEdit={() => setEditor({ kind: "edit" })}
-              {...(props.notificationClient === undefined
-                ? {}
-                : { notificationClient: props.notificationClient })}
-              {...(props.onOpenThread === undefined ? {} : { onOpenThread: props.onOpenThread })}
-              projectNames={projectNames}
-            />
-          </div>
-        )}
-      </div>
-      {deliveryStatus === undefined ? null : (
-        <p
-          className="oct-meta automation-center__delivery"
-          data-delivery-enabled={deliveryStatus.deliveryEnabled ? "true" : "false"}
-          role="status"
-        >
-          {deliveryStatus.providerDelivery === "unavailable"
-            ? "Notifications need push credentials. Add them to turn this on."
-            : deliveryStatus.deliveryEnabled
-              ? "Notification delivery is enabled for this computer."
-              : "Notification delivery is currently unavailable."}
-        </p>
+          {deliveryStatus === undefined ? null : (
+            <p
+              className="oct-meta automation-center__delivery"
+              data-delivery-enabled={deliveryStatus.deliveryEnabled ? "true" : "false"}
+              role="status"
+            >
+              {deliveryStatus.providerDelivery === "unavailable"
+                ? "Notifications need push credentials. Add them to turn this on."
+                : deliveryStatus.deliveryEnabled
+                  ? "Notification delivery is enabled for this computer."
+                  : "Notification delivery is currently unavailable."}
+            </p>
+          )}
+        </>
       )}
     </Surface>
   );

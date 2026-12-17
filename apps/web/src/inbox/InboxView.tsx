@@ -10,6 +10,10 @@ import { useEffect, useId, useState, type ReactNode } from "react";
 import type { ThreadAttentionSignal } from "../notifications/threadAttention";
 import { PendingRequestRow } from "../pendingRequests/PendingRequestRow";
 import { OFFER_RESTART_NOTICE, WaitingAskRow } from "../pendingRequests/WaitingAskRow";
+import { WorkflowQuestionRow } from "../pendingRequests/WorkflowQuestionRow";
+import { workflowQuestionsForModes } from "../pendingRequests/workflowQuestionsForModes";
+import { useWorkflowRunsAccess } from "../automation/workflows/workflowRunsAccess";
+import { workflowQuestionChoices } from "../palette/workflowQuestionCommands";
 import {
   canAnswerWaitingAsk,
   isFindOnlyPendingRequest,
@@ -43,6 +47,7 @@ import {
   matchesInboxFilter,
   type InboxAttentionItem,
   type InboxFilter,
+  type InboxWaitingItem,
 } from "./inboxModel";
 import { markInboxKeySeen, useSeenInboxKeys } from "./inboxSeen";
 import { ProjectIcon } from "../projects/ProjectIcon";
@@ -197,9 +202,12 @@ export function InboxView(props: InboxViewProps) {
     answer,
     defer,
     asks,
+    workflowQuestionRead,
     answerAsk,
     offerLostInRestart,
+    refresh,
   } = usePendingRequestRows(decisions);
+  const workflowRuns = useWorkflowRunsAccess();
   // Questions use their exact pending request so attention deferral does not
   // hide an execution approval or create a duplicate thread attention row.
   const decisionRows = (requestRows ?? []).filter(
@@ -225,12 +233,27 @@ export function InboxView(props: InboxViewProps) {
       !(item.signal.reason === "turn-finished" && deciding.has(item.signal.threadId)),
   );
 
-  const waiting = inboxWaitingItems(
-    decisions === undefined ? [] : decisionRows,
-    attentionItems,
-    decisions?.now ?? 0,
-    decisions === undefined ? [] : asks,
-  );
+  const waiting = [
+    // Built here rather than in the shared Inbox model, so the workflow rows'
+    // code loads with this view and not at start-up.
+    ...workflowQuestionsForModes(workflowQuestionRead, decisions?.modes).map(
+      (question): InboxWaitingItem => ({
+        kind: "workflow",
+        question,
+        key: `workflow:${String(question.runId)}:${question.requestId}:${String(question.attempt)}`,
+        projectKey: String(question.projectId),
+        urgent: false,
+        deferred: false,
+        since: Date.parse(question.requestedAt),
+      }),
+    ),
+    ...inboxWaitingItems(
+      decisions === undefined ? [] : decisionRows,
+      attentionItems,
+      decisions?.now ?? 0,
+      decisions === undefined ? [] : asks,
+    ),
+  ];
   const counts = inboxFilterCounts(waiting);
   const projectNames = new Map([
     ...attentionItems.flatMap((item) =>
@@ -247,12 +270,16 @@ export function InboxView(props: InboxViewProps) {
   const choices = new Set(
     groups
       .flatMap((group) => group.items)
-      .filter(
-        (item) =>
-          item.kind === "request" &&
-          !item.deferred &&
-          !item.entry.unlisted &&
-          pendingRequestChoices(item.entry.request).length > 0,
+      .filter((item) =>
+        item.kind === "workflow"
+          ? // A workflow question opens like a thread's question when the row
+            // can answer one of its choices itself.
+            workflowRuns !== undefined &&
+            workflowQuestionChoices(item.question).some((choice) => !choice.requireReason)
+          : item.kind === "request" &&
+            !item.deferred &&
+            !item.entry.unlisted &&
+            pendingRequestChoices(item.entry.request).length > 0,
       )
       .map((item) => item.key),
   );
@@ -433,6 +460,21 @@ export function InboxView(props: InboxViewProps) {
                           )}
                           request={item.entry.request}
                           settled={item.entry.unlisted}
+                        />
+                      </li>
+                    ) : item.kind === "workflow" ? (
+                      <li className="surface-row inbox-row" key={item.key}>
+                        <WorkflowQuestionRow
+                          now={decisions?.now ?? 0}
+                          onAnswered={refresh}
+                          onShowChoices={
+                            item.key !== current && choices.has(item.key)
+                              ? () => setChosenRequest(item.key)
+                              : undefined
+                          }
+                          presentation="inbox"
+                          projectName={decisions?.projectNames.get(String(item.question.projectId))}
+                          question={item.question}
                         />
                       </li>
                     ) : item.kind === "ask" ? (

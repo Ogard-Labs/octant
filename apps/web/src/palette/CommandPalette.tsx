@@ -103,14 +103,7 @@ export function CommandPalette() {
     () =>
       !open || needsYou === undefined
         ? []
-        : buildNeedsYouCommands({
-            requests: needsYou.requests,
-            nowMs: Date.now(),
-            onOpenThread: needsYou.onOpenThread,
-            onAnswerApproval: needsYou.onAnswerApproval,
-            onAnswerDecision: needsYou.onAnswerDecision,
-            onOpenSubagentRequest: needsYou.onOpenSubagentRequest,
-          }),
+        : buildNeedsYouCommands({ ...needsYou, nowMs: Date.now() }),
     [needsYou, open],
   );
 

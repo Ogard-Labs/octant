@@ -707,7 +707,14 @@ describe("Home's board", () => {
           pendingRequestClient: { list: vi.fn() },
           answerClients: { workRequestClient: { execute } },
           shared: {
-            read: { status: "ready", requests, asks: [], lostOfferModes: new Set(), read },
+            read: {
+              status: "ready",
+              requests,
+              workflowQuestions: [],
+              asks: [],
+              lostOfferModes: new Set(),
+              read,
+            },
             refresh: vi.fn(),
           },
           feedRevision: 0,

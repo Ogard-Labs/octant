@@ -24,7 +24,7 @@ export const NO_LONGER_WAITING = "No longer waiting";
  * row's end only when the whole label shows: a cut label would be a choice
  * the person could not read before making it.
  */
-const SLOT_CHOICE_LENGTH = 12;
+export const SLOT_CHOICE_LENGTH = 12;
 
 /**
  * What a request in a slot offers. Only a tool call's approval and a plain

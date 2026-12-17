@@ -201,6 +201,19 @@ export const SCRIPTED_WORKFLOW_REFUSAL_REASONS = [
 export const ScriptedWorkflowRefusalReason = Schema.Literals(SCRIPTED_WORKFLOW_REFUSAL_REASONS);
 export type ScriptedWorkflowRefusalReason = typeof ScriptedWorkflowRefusalReason.Type;
 
+/**
+ * The buttons a paused or revoked run can show. The host's command rule picks
+ * which of them a run admits; this list is the one place their names live.
+ */
+export const SCRIPTED_WORKFLOW_BUTTONS = [
+  "continue",
+  "continue-at-reset",
+  "retry",
+  "run-again",
+  "reauthorize",
+  "cancel",
+] as const;
+
 export const SCRIPTED_WORKFLOW_PAUSE_REASONS = [
   "step-failed",
   "unknown-outcome",

@@ -2,7 +2,11 @@ import type { GithubAssignedWorkItem } from "@octant/contracts";
 import type { LinearIssueRow } from "@octant/contracts/linear-issues";
 import { decodeProjectId, type ProjectId } from "@octant/contracts/projects";
 import type { ThreadAttentionSignal } from "../notifications/threadAttention";
-import type { ThreadPendingRequest, WaitingAsk } from "@octant/contracts/pending-requests";
+import type {
+  ThreadPendingRequest,
+  WaitingAsk,
+  WorkflowQuestionPendingRequest,
+} from "@octant/contracts/pending-requests";
 import type { PendingRequestRowEntry } from "../pendingRequests/usePendingRequestRows";
 import {
   isFindOnlyPendingRequest,
@@ -190,6 +194,8 @@ export type InboxWaitingItem = {
   | { readonly kind: "request"; readonly entry: PendingRequestRowEntry }
   /** An ask a host service holds: a tool approval, a proposal, an offer, a Browser ask. */
   | { readonly kind: "ask"; readonly ask: WaitingAsk }
+  /** A scripted workflow waiting on the person's choice; it belongs to a run, not a thread. */
+  | { readonly kind: "workflow"; readonly question: WorkflowQuestionPendingRequest }
   | { readonly kind: "attention"; readonly item: InboxAttentionItem }
 );
 
@@ -242,7 +248,8 @@ export function inboxWaitingItems(
  * next, so only its own filter lists it. Stuck is every wait that is not a
  * decision: approvals, questions, waiting subagents, and the asks a host
  * service holds other than a proposal. A memory or routine proposal is a
- * decision the person makes, so Decide lists it.
+ * decision the person makes, so Decide lists it, and so is a scripted
+ * workflow's question: it asks the person to choose how a run goes on.
  */
 export function matchesInboxFilter(item: InboxWaitingItem, filter: InboxFilter): boolean {
   const finished = item.kind === "attention" && item.item.signal.reason === "turn-finished";
@@ -253,9 +260,11 @@ export function matchesInboxFilter(item: InboxWaitingItem, filter: InboxFilter):
       return item.urgent;
     case "decide":
       if (item.kind === "ask") return isProposalAsk(item.ask);
+      if (item.kind === "workflow") return true;
       return item.kind === "request" && item.entry.request.kind === "decision";
     case "stuck":
       if (item.kind === "ask") return !isProposalAsk(item.ask);
+      if (item.kind === "workflow") return false;
       return item.kind === "request"
         ? item.entry.request.kind !== "decision"
         : item.item.signal.reason === "approval-required" ||

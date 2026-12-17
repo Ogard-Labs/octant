@@ -582,6 +582,13 @@ agent's own harness approval, a Work agent's own question and a question that
 asks for a secret offer **Review request**, which opens the thread where it is
 answered.
 
+A scripted workflow's question takes one slot of its own, titled "<workflow>
+asks: <title>", with the Project and what it asks on the line. It offers at
+most two choices, each short enough to read whole, and none that asks for a
+reason; anything else offers **Answer…**, which opens the run. The slot reuses
+the pending-request row's styles and adds no stylesheet to Home. The head counts
+it with the other requests.
+
 The whole row (`PendingRequestRow`, which the Inbox draws) shows the provider
 mark when the shell knows the thread's provider and its mode's glyph when it
 does not, the thread title (which opens the thread), the Project, how long it
@@ -1097,13 +1104,19 @@ changes the level the thread's later turns run at and, leaving Plan, accepts a
 plan only the thread's approval card shows, so its row offers **Review
 request**, which opens the thread, and so does an approval from a host that
 does not say. An answered or ended request is gone
-from the host's next list. The [Inbox](workspace.md#inbox-page) lists each
+from the host's next list. A scripted workflow's question is listed on each of these surfaces as a row
+of its own ("<workflow> asks: <title>"), because it belongs to a run and has no
+thread; the [Inbox page](workspace.md#inbox-page) says how it opens and folds
+there. A choice that asks for a reason is reached through **Open run**. A row, a
+slot and a palette command answer through the shell's workflow access and
+never name a thread.
+The [Inbox](workspace.md#inbox-page) lists each
 decision, waiting subagent and agent's own harness approval once. Subagent
 requests open in Agents and agent approvals in their thread. The **Needs you**
 tab opens one set of choices at a time. Choosing an option previews it until
 **Reply** sends it. The filters (**All**, **Urgent**, **Decide**, **Stuck**,
-**Finished**, each with its count) narrow that tab. Urgent is the decisions marked urgent, Decide every decision
-and proposal, Stuck every approval, question and waiting subagent, and Finished the threads
+**Finished**, each with its count) narrow that tab. Urgent is the decisions marked urgent, Decide every decision,
+proposal and workflow question, Stuck every other approval, question and waiting subagent, and Finished the threads
 whose turn ended and wait for what is next. A chip with nothing stays in place
 with a count of 0, and its list says so in one line. Assigned GitHub and
 Linear work have their own tabs. A due follow-up shows under All only. The

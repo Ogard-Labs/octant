@@ -697,6 +697,12 @@ export function useCodeController(options: CodeControllerOptions) {
   // `turnUsageLimit`: a resume opt-in names exactly this operation.
   const [latestProviderTurnOperationId, setLatestProviderTurnOperationId] =
     useState<CodeOperationId>();
+  // The conversation-tail turn a host restart cut off, as the journal records
+  // it on reopen. A window that was closed across the restart never watches
+  // that turn end, so `turnStatus` cannot say it; the workspace asks whether a
+  // workflow run owns this turn. Kept apart from the resume opt-in's id.
+  const [restartCutOffTurnOperationId, setRestartCutOffTurnOperationId] =
+    useState<CodeOperationId>();
   /**
    * Whether the current failure already reads in the transcript. A turn the
    * host projected as failed carries its reason in its own assistant row; a
@@ -1454,6 +1460,12 @@ export function useCodeController(options: CodeControllerOptions) {
       setLatestProviderTurnOperationId(
         latestTurn?.failure?.usageLimit === undefined ? undefined : latestTurn.operationId,
       );
+      // Only `restart` marks a cut-off; a person's Stop also reads interrupted.
+      setRestartCutOffTurnOperationId(
+        latestTurn?.status === "interrupted" && latestTurn.failure?.cause === "restart"
+          ? latestTurn.operationId
+          : undefined,
+      );
       const incomplete = latestTurn?.status === "incomplete";
       const waiting = latestTurn?.status === "waiting";
       if (latestTurn !== undefined && (incomplete || waiting)) {
@@ -2190,6 +2202,7 @@ export function useCodeController(options: CodeControllerOptions) {
                       if (!isActive(request, threadGeneration, mounted)) return;
                       setTurnUsageLimit(terminalUsageLimit);
                       setLatestProviderTurnOperationId(terminalProviderTurnOperationId);
+                      setRestartCutOffTurnOperationId(undefined);
                       if (terminalState === "completed") {
                         if (hydrated?.incomplete !== true) {
                           setTurnStatus("idle");
@@ -2710,6 +2723,7 @@ export function useCodeController(options: CodeControllerOptions) {
     installedCheckout.current = undefined;
     setTurnUsageLimit(undefined);
     setLatestProviderTurnOperationId(undefined);
+    setRestartCutOffTurnOperationId(undefined);
     if (firstTurnFailure !== undefined) {
       setPendingDraft(firstTurnFailure.prompt);
       firstTurnFailures.current.delete(String(options.activeThreadId));
@@ -3290,6 +3304,7 @@ export function useCodeController(options: CodeControllerOptions) {
       setTurnError(undefined);
       setTurnUsageLimit(undefined);
       setLatestProviderTurnOperationId(undefined);
+      setRestartCutOffTurnOperationId(undefined);
       setTurnStatus("sending");
       const failFirstTurn = (message: string) => {
         firstTurnFailures.current.set(String(input.threadId), { prompt, message });
@@ -3911,6 +3926,7 @@ export function useCodeController(options: CodeControllerOptions) {
       setTurnError(undefined);
       setTurnUsageLimit(undefined);
       setLatestProviderTurnOperationId(undefined);
+      setRestartCutOffTurnOperationId(undefined);
       setTurnStatus("sending");
       const sendingThreadId = String(view.thread.id);
       const draftRevisionAtDispatch =
@@ -4791,6 +4807,7 @@ export function useCodeController(options: CodeControllerOptions) {
     turnStatus,
     turnUsageLimit,
     latestProviderTurnOperationId,
+    restartCutOffTurnOperationId,
     updateSettings,
   });
 }

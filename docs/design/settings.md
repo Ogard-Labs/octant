@@ -134,7 +134,10 @@ that computer's own windows only. It has no sign-in or log-out button and never 
 login`: the login belongs to `glab`, whose flows prompt in a terminal. The
 states and their rules are in
 [Pull requests](pull-requests.md#local-actions). **Limits** holds Tool
-steps and Octant's own limits (see below). **Data & storage** opens on
+steps and Octant's own limits (see below), among them a **Workflows** section
+with the four workflow limits (see [Workflows](workflows.md#settings)). Four
+search entries would have put the page past thirty settings, so the runs-at-once
+row is found through the steps row's search words. **Data & storage** opens on
 **Data folder** in Octant's desktop app on macOS and Linux: where this
 computer's Octant keeps its data, with **Move…**, a line while a move waits
 for the next launch (**Don't move**, **Relaunch now**), and after a move
@@ -146,7 +149,7 @@ the command of a page it took in, typed whole ("Settings: GitHub") or by name;
 it does not offer the name of a switched-off plugin's page. Web search's rules are in
 [Web search backends](web-search-backends.md#settings). An earlier Privacy & data
 group had grown to seven pages answering three different questions, Modes stood
-apart from the models its pages choose, and Advanced held two pages. This computer opens on Computer resources (automatic or manual local-work limits,
+apart from the models its pages choose, and Advanced held two pages. This computer opens on its own **Workflows** section, marked Experimental, with one card holding the **Workflows** switch (off by default, and not supported on Windows yet; the rules are in [Workflows](workflows.md#settings)), then Computer resources (automatic or manual local-work limits,
 Pause new work, and **Keep the computer awake while agents work** — `Always`
 by default, `While on power`, or `Never`, with a quiet counts-only status line
 that reports held, idle, or unavailable and never shows thread titles: live on

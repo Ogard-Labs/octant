@@ -27,7 +27,14 @@ const openNothing = () => undefined;
 const hostResourceClient = { read: async () => ({ status: "refused" as const }) } as never;
 const loadHomePullRequests = (async () => undefined) as never;
 const nothingWaiting: SharedPendingRequestRead = {
-  read: { status: "ready", requests: [], asks: [], lostOfferModes: new Set(), read: 1 },
+  read: {
+    status: "ready",
+    requests: [],
+    workflowQuestions: [],
+    asks: [],
+    lostOfferModes: new Set(),
+    read: 1,
+  },
   refresh: () => undefined,
 };
 
@@ -123,6 +130,7 @@ describe("Home's board sources", () => {
       read: {
         status: "ready",
         requests: [workApproval()],
+        workflowQuestions: [],
         asks: [],
         lostOfferModes: new Set(),
         read: 1,

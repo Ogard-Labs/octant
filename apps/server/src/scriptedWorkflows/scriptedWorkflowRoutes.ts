@@ -25,6 +25,7 @@ export type ScriptedWorkflowRouteService = Pick<
   | "run"
   | "step"
   | "revision"
+  | "turnOwner"
   | "validate"
   | "enable"
   | "disable"
@@ -346,6 +347,7 @@ export function createScriptedWorkflowRouteHandler(
             state: review.state,
             declaration,
             facts: review.facts,
+            refusesUnattended: read.refusesUnattended,
             ...(review.enabled === undefined || enabledRevision === undefined
               ? {}
               : { enabled: { ...review.enabled, ...enabledRevision } }),
@@ -385,6 +387,11 @@ export function createScriptedWorkflowRouteHandler(
         const input = decode(decodeScriptedWorkflowRouteQuery.revision);
         if (input === undefined) return malformed();
         return answer(service.revision(principal, String(input.runId)));
+      }
+      case "turn-owner": {
+        const input = decode(decodeScriptedWorkflowRouteQuery.turnOwner);
+        if (input === undefined) return malformed();
+        return answer(service.turnOwner(reader, input));
       }
       default:
         return refused(

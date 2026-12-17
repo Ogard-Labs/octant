@@ -38,6 +38,7 @@ import type {
   AutomationClient,
   AutomationClientOptions,
 } from "@octant/client-runtime/automation-client";
+import type { ScriptedWorkflowClient } from "@octant/client-runtime/scripted-workflow-client";
 import { createAgentRunClient, type AgentRunClient } from "@octant/client-runtime/agent-run-client";
 import type {
   ProtectedFilesClient,
@@ -256,6 +257,11 @@ export interface LaunchedShellClients {
   readonly androidToolchainClient: AndroidToolchainClient;
   readonly automationClient: AutomationClient;
   readonly automationNotificationClient: AutomationNotificationClient;
+  /**
+   * Loads the workflow client and its schemas on the first workflow read, so
+   * the shell's start-up chunk carries none of them.
+   */
+  readonly loadScriptedWorkflowClient: () => Promise<ScriptedWorkflowClient>;
   readonly browserAutomationClient: BrowserAutomationClient;
   readonly canvasClient: CanvasClient;
   /** Absent where the base URL is one the client refuses; the spend cap is local-window only. */
@@ -459,6 +465,11 @@ export function createLaunchedShellClients(
       options.androidToolchainClient ?? createLazyAndroidToolchainClient(port),
     automationClient: options.automationClient ?? createLazyAutomationClient(port),
     automationNotificationClient: createLazyAutomationNotificationClient(port),
+    loadScriptedWorkflowClient: lazyClientLoader(() =>
+      import("@octant/client-runtime/scripted-workflow-client").then(
+        ({ createScriptedWorkflowClient }) => createScriptedWorkflowClient(port),
+      ),
+    ),
     browserAutomationClient: options.browserAutomationClient ?? createBrowserAutomationClient(port),
     canvasClient: options.canvasClient ?? createLazyCanvasClient(port),
     desktopPaneClient,

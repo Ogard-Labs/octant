@@ -7,6 +7,7 @@ import { SandboxRestrictionsSettings } from "../settings/SandboxRestrictionsSett
 import type { SandboxRestrictionsClient } from "@octant/client-runtime/sandbox-restrictions-client";
 import type { SandboxSettingsScope } from "../settings/SandboxRestrictionsSettings";
 import { HostResourceSettings } from "../settings/HostResourceSettings";
+import { WorkflowsSwitchRow } from "../settings/WorkflowsSettings";
 import {
   lazy,
   Suspense,
@@ -1899,6 +1900,13 @@ function ActiveSectionContent({
       );
     }
     case "host": {
+      const workflows = (
+        <WorkflowsSwitchRow
+          focused={focusedSetting === settingId("workflows")}
+          onSettingsChange={props.onSettingsChange}
+          settings={props.settings}
+        />
+      );
       const resources =
         props.agentRunSettingsClient === undefined ? undefined : (
           <HostResourceSettings
@@ -1925,10 +1933,12 @@ function ActiveSectionContent({
             : { hostFederationLifecycle: props.hostFederationLifecycle })}
           maintenance={maintenance}
           {...(resources === undefined ? {} : { resources })}
+          workflows={workflows}
           {...(focusedSetting === undefined ? {} : { focusedSetting })}
         />
       ) : (
         <section aria-label="This computer" className="settings-section-stack" id="settings-host">
+          {workflows}
           {resources}
           <p>Background service controls are available on the computer running Octant only.</p>
           {props.hostFederationLifecycle === undefined ? null : (

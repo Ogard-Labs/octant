@@ -105,6 +105,7 @@ export interface ScriptedWorkflowEngineDependencies {
     | "readProjects"
     | "readProviderInstance"
     | "readProviderCatalog"
+    | "readProviderInstances"
     | "readShellSettings"
   >;
   readonly personDevices: Pick<PersonDevices, "ownerDeviceActsAsPerson">;
@@ -512,6 +513,11 @@ export function createScriptedWorkflowEngine(
       ),
     switchedOn: () => settings().switchedOn,
     logLines: (runId) => activations.log(runId),
+    refusesUnattended: () =>
+      persistence
+        .readProviderInstances()
+        .map((instance) => String(instance.id))
+        .filter(providerRefusesUnattended),
   });
 
   const recovery = gateScriptedWorkflowRecovery(() => running.recoverAll());

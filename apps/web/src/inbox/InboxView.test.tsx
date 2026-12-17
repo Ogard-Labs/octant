@@ -21,6 +21,8 @@ import {
 } from "../palette/pendingRequests.test-fixtures";
 import type { AssignedLinearIssuesList } from "./loadAssignedLinearIssues";
 import { decodeThreadPendingRequest } from "@octant/contracts/pending-requests";
+import { WorkflowRunsContext } from "../automation/workflows/workflowRunsAccess";
+import { workflowQuestionFixture } from "../automation/workflows/workflowTestFixtures";
 import { ProjectIconContext } from "../projects/ProjectIcon";
 import { iconSourceFor } from "../projects/projectIcon.test-support";
 import { InboxView, type InboxDecisionSource } from "./InboxView";
@@ -190,6 +192,63 @@ describe("InboxView decisions", () => {
     expect(
       screen.queryByText("Threads that need an answer, an approval or a look show up here."),
     ).not.toBeInTheDocument();
+  });
+});
+
+describe("InboxView workflow questions", () => {
+  it("opens a workflow question like a thread's question and sends the chosen answer with Reply", async () => {
+    const user = userEvent.setup();
+    const question = workflowQuestionFixture();
+    const openRun = vi.fn();
+    const answerQuestion = vi.fn(async () => ({ status: "answered" as const }));
+    const source: InboxDecisionSource = {
+      ...decisionSource(decisionClients(), [codeDecision()]),
+      pendingRequestClient: {
+        list: vi.fn(async () => ({ requests: [codeDecision(), question], truncated: false })),
+      },
+      projectNames: new Map([
+        [pendingIds.project, "octant"],
+        [String(question.projectId), "mail"],
+      ]),
+      now: Date.parse("2026-12-14T12:00:00.000Z"),
+    };
+    render(
+      <WorkflowRunsContext.Provider value={{ readTurnOwner: vi.fn(), answerQuestion, openRun }}>
+        <InboxView
+          attentionItems={[]}
+          decisions={source}
+          onClose={vi.fn()}
+          onOpenThread={vi.fn()}
+        />
+      </WorkflowRunsContext.Provider>,
+    );
+
+    // One set of choices is open at a time: the decision leads, the question folds.
+    await screen.findByRole("group", { name: "Fix the parser asks you to decide" });
+    expect(screen.getByRole("tab", { name: /Needs you/ })).toHaveTextContent("2");
+    await user.click(screen.getByRole("button", { name: "Inbox filters" }));
+    expect(screen.getByRole("button", { name: /^All/ })).toHaveTextContent("2");
+    expect(screen.getByRole("button", { name: /Decide/ })).toHaveTextContent("2");
+    await user.click(screen.getByRole("button", { name: /triage.*Send the reply\?/ }));
+
+    const row = screen.getByRole("group", { name: "triage asks: Send the reply?" });
+    expect(screen.queryByRole("group", { name: "Fix the parser asks you to decide" })).toBeNull();
+    // A choice that asks for a reason is reached through the run.
+    expect(within(row).queryByRole("button", { name: /Hold/ })).toBeNull();
+    const reply = within(row).getByRole("button", { name: "Reply" });
+    expect(reply).toBeDisabled();
+    await user.click(within(row).getByRole("button", { name: /Send/ }));
+    expect(answerQuestion).not.toHaveBeenCalled();
+    await user.click(reply);
+    expect(answerQuestion).toHaveBeenCalledExactlyOnceWith(
+      question,
+      expect.objectContaining({ choice: "send" }),
+    );
+    await user.click(within(row).getByRole("button", { name: "Open run" }));
+    expect(openRun).toHaveBeenCalledExactlyOnceWith({
+      runId: String(question.runId),
+      projectId: String(question.projectId),
+    });
   });
 });
 

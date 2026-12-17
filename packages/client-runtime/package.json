@@ -11,6 +11,7 @@
     "./host-resource-budget-client": "./src/hostResourceBudgetClient.ts",
     "./agent-message-client": "./src/agentMessageClient.ts",
     "./automation-client": "./src/automationClient.ts",
+    "./scripted-workflow-client": "./src/scriptedWorkflowClient.ts",
     "./automation-notification-client": "./src/automationNotificationClient.ts",
     "./apple-toolchain-client": "./src/appleToolchainClient.ts",
     "./android-toolchain-client": "./src/androidToolchainClient.ts",

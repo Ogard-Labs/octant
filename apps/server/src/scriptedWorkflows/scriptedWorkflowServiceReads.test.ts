@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { scriptedWorkflowJsonBytes } from "@octant/contracts/scripted-workflows";
+import type { UtcTimestamp } from "@octant/contracts";
 import type { ClientPrincipal } from "../clientPrincipal";
 import {
   ScriptedWorkflowService,
@@ -8,8 +9,9 @@ import {
   type ScriptedWorkflowReader,
   type ScriptedWorkflowServiceOptions,
 } from "./scriptedWorkflowService";
+import { Gate, PROJECT_ID, ScriptedTestHarness } from "./scriptedTestScript.test-support";
+import { scriptedWorkflowThreadLinkId } from "./scriptedWorkflowEventStore";
 import { scriptedWorkflowQuestionRequestId } from "./scriptedWorkflowWait";
-import { PROJECT_ID, ScriptedTestHarness } from "./scriptedTestScript.test-support";
 
 /*
  * The reads the routes answer with, on the layer A test host: pages that stop
@@ -261,6 +263,33 @@ describe("the workflow service's reads", () => {
     expect(serviceOn(h).step(PERSON, runId, 9)).toEqual({ status: "refused", reason: "not-found" });
   });
 
+  it("a run whose own record fills the answer names the run in one answer, and a step too large by itself is still named with its skip", async () => {
+    const h = newHarness();
+    const [runId] = await startRuns(h, 1);
+    if (runId === undefined) throw new Error("no run");
+    const script = h.script(runId);
+    for (let index = 0; index < 3; index += 1) script.step(`step-${index}`, index, index);
+    await h.settle(runId);
+    const whole = serviceOn(h).run(agentReader(), runId);
+    if (whole.status !== "found") throw new Error(`the read answered ${whole.status}`);
+    const recordBytes = scriptedWorkflowJsonBytes(whole.run) + scriptedWorkflowJsonBytes(whole.log);
+    const stepBytes = scriptedWorkflowJsonBytes(whole.steps.items[0]) + 1;
+    // The smallest bound whose share beside the header holds the record and
+    // the page's brackets, and so no step beside them; any step alone fits it.
+    let answerBytes = recordBytes;
+    while (answerBytes - Math.floor(answerBytes / 4) < recordBytes + 2) answerBytes += 1;
+    expect(2 + stepBytes).toBeLessThan(answerBytes - Math.floor(answerBytes / 4));
+
+    const crowded = serviceOn(h).run(agentReader({ ...AGENT_BOUNDS, answerBytes }), runId);
+
+    expect(crowded).toEqual({ status: "item-too-large", item: runId, bytes: recordBytes });
+
+    // A bound too small for the first step by itself names that step and goes on past it.
+    const tiny = serviceOn(h).run(agentReader({ ...AGENT_BOUNDS, answerBytes: stepBytes }), runId);
+    expect(tiny).toMatchObject({ status: "item-too-large", item: "1" });
+    expect(tiny.status === "item-too-large" && tiny.skip).toBeTruthy();
+  });
+
   it("a person who is not the host's person reads nothing", async () => {
     const h = newHarness();
     await startRuns(h, 1);
@@ -282,6 +311,287 @@ describe("the workflow service's reads", () => {
       status: "refused",
       reason: "not-the-person",
     });
+  });
+});
+
+const HOUR = 60 * 60 * 1_000;
+const BRIEF = { brief: "Do the thing." };
+
+function foundRun(
+  service: ScriptedWorkflowService,
+  runId: string,
+  reader: ScriptedWorkflowReader = PERSON,
+) {
+  const read = service.run(reader, runId);
+  if (read.status !== "found") throw new Error(`the read answered ${read.status}`);
+  return read;
+}
+
+/** An agent step that sent and is still running its turn. */
+async function runningAgentStep(h: ScriptedTestHarness) {
+  const runId = await h.start(h.enable("triage"), "start-agent");
+  h.receiver.plan({ reply: "All good." });
+  h.script(runId).agent("triage", BRIEF);
+  await h.settle(runId);
+  const turn = h.receiver.runningTurns()[0];
+  if (turn === undefined) throw new Error("the agent step has no running turn");
+  return { runId, turn };
+}
+
+function stamp(h: ScriptedTestHarness, afterNow: number): UtcTimestamp {
+  return new Date(Date.parse(h.clock.now()) + afterNow).toISOString() as UtcTimestamp;
+}
+
+describe("the buttons and waits a run answer carries", () => {
+  it("a usage-limited run with a valid reset admits Continue, Continue at reset, Retry and Cancel, and one with a past reset admits no Continue at reset", async () => {
+    for (const [resetIn, admits] of [
+      [HOUR, ["continue", "continue-at-reset", "retry", "cancel"]],
+      [-HOUR, ["continue", "retry", "cancel"]],
+    ] as const) {
+      const h = newHarness();
+      const { runId, turn } = await runningAgentStep(h);
+      h.receiver.end(turn.requestId, {
+        kind: "usage-limited",
+        resetAt: stamp(h, resetIn),
+        resetValid: true,
+      });
+      await h.settle(runId);
+
+      const { run } = foundRun(serviceOn(h), runId);
+
+      expect(run.status).toBe("paused");
+      expect(run.admits).toEqual(admits);
+      expect(run.pause).toMatchObject({ reason: "usage-limited", version: expect.any(Number) });
+      expect(run.pause?.message).toEqual(expect.any(String));
+      expect(run.pause?.occurredAt).toEqual(expect.any(String));
+      if (resetIn > 0) expect(run.pause?.resetAt).toBe(stamp(h, resetIn));
+    }
+  });
+
+  it("a limit pause admits Continue below the setting's maximum and Cancel alone at it, and names the limit it reached", async () => {
+    for (const [stepsMaximum, admits] of [
+      [1_000, ["continue", "cancel"]],
+      [2, ["cancel"]],
+    ] as const) {
+      const stepsPerRun = 2;
+      const h = newHarness();
+      h.policy.stepsPerRun = stepsPerRun;
+      h.policy.stepsMaximum = stepsMaximum;
+      const runId = await h.start(h.enable("triage"), "start-limit");
+      const script = h.script(runId);
+      for (let step = 1; step <= stepsPerRun; step += 1) script.step(`step-${step}`, step);
+      script.step("one-too-many", 0);
+      await h.settle(runId);
+      expect(h.run(runId).pause?.payload.reason).toBe("limit");
+
+      const { run } = foundRun(serviceOn(h), runId);
+
+      expect(run.admits).toEqual(admits);
+      expect(run.pause?.limit).toBe("steps");
+    }
+  });
+
+  it("an agent-turn limit pause names the agent-turns limit", async () => {
+    const h = newHarness();
+    h.policy.agentTurnsPerRun = 1;
+    const runId = await h.start(h.enable("triage"), "start-turns");
+    h.receiver.plan({ endsWith: { kind: "completed" } });
+    h.script(runId).agent("first", BRIEF);
+    await h.settle(runId);
+    const replay = h.script(runId);
+    replay.agent("first", BRIEF);
+    replay.agent("second", BRIEF);
+    await h.settle(runId);
+
+    const { run } = foundRun(serviceOn(h), runId);
+
+    expect(run.agentTurns).toBe(1);
+    expect(run.pause).toMatchObject({ reason: "limit", limit: "agent-turns" });
+  });
+
+  it("a revoked run admits Reauthorize and Cancel and keeps its pause underneath", async () => {
+    const h = newHarness();
+    const definitionId = h.enable("triage");
+    const runId = await h.start(definitionId, "start-revoked");
+    h.script(runId).step("one", 1);
+    h.store.appendRun(h.run(runId), [
+      { name: "paused", payload: { reason: "authority-changed", message: "Authority changed." } },
+    ]);
+    h.disable(definitionId);
+
+    const { run } = foundRun(serviceOn(h), runId);
+
+    expect(run.overlay).toBe("revoked");
+    expect(run.pause?.reason).toBe("authority-changed");
+    expect(run.admits).toEqual(["reauthorize", "cancel"]);
+  });
+
+  it("a run waiting on a question says so and carries the open question for the person, and not for an agent", async () => {
+    const h = newHarness();
+    const runId = await h.start(h.enable("triage"), "start-ask");
+    h.script(runId).ask("open-pr", {
+      title: "Open a pull request?",
+      choices: ["Open", "Hold"],
+      timeout: "10 minutes",
+    });
+    await h.settle(runId);
+    const service = serviceOn(h);
+
+    const person = foundRun(service, runId);
+    const agent = foundRun(service, runId, {
+      kind: "agent",
+      caller: {
+        threadId: "thread-1",
+        projectId: PROJECT_ID,
+        liveLevel: () => "auto",
+        inPlan: () => false,
+        fullAccess: () => false,
+        strict: () => true,
+        threadExists: () => true,
+        allowed: () => true,
+      },
+    });
+
+    expect(person.run.waiting).toMatchObject({ on: "question" });
+    expect(person.question).toMatchObject({
+      requestId: scriptedWorkflowQuestionRequestId(runId, 1, 1),
+      attempt: 1,
+      step: "open-pr",
+      title: "Open a pull request?",
+      choices: [{ value: "Open" }, { value: "Hold" }],
+    });
+    expect(agent.run.waiting).toMatchObject({ on: "question" });
+    expect(agent.question).toBeUndefined();
+  });
+
+  it("an agent step says where its turn is and names its thread only once the thread exists", async () => {
+    const h = newHarness();
+    const runId = await h.start(h.enable("triage"), "start-position");
+    h.receiver.plan({ reply: "All good." });
+    h.script(runId).agent("triage", BRIEF);
+    const threadOf = () =>
+      h.store.projection.link(scriptedWorkflowThreadLinkId(runId, 1, 1))?.workflowLinkedThreadId;
+    let threadExists = false;
+    const service = serviceOn(h, {
+      facts: {
+        hostId: () => "host-1",
+        readProject: () => ({ type: "work" }) as never,
+        readProviderInstance: () => undefined,
+        offeredModelIds: () => undefined,
+        readThread: (id) =>
+          threadExists && id === threadOf()
+            ? { access: "approval", providerInstanceId: "p", modelId: "m" }
+            : undefined,
+      },
+    });
+
+    await h.settle(runId);
+    const turn = h.receiver.runningTurns()[0];
+    if (turn === undefined) throw new Error("no running turn");
+    expect(foundRun(service, runId).steps.items[0]?.agent).toMatchObject({ position: "running" });
+    expect(foundRun(service, runId).steps.items[0]?.agent?.thread).toBeUndefined();
+
+    threadExists = true;
+    const running = foundRun(service, runId).steps.items[0]?.agent;
+    expect(running?.thread).toEqual({ mode: "work", threadId: turn.threadId });
+
+    h.receiver.end(turn.requestId, { kind: "completed" });
+    await h.settle(runId);
+    expect(foundRun(service, runId).steps.items[0]?.agent).toMatchObject({ position: "ended" });
+  });
+
+  it("a Code Project's agent step names its Code thread once it exists and its turn wait carries the Code mode", async () => {
+    const h = newHarness();
+    const runId = await h.start(h.enable("triage"), "start-code-position");
+    h.receiver.plan({ reply: "All good." });
+    h.script(runId).agent("triage", BRIEF);
+    const threadOf = () =>
+      h.store.projection.link(scriptedWorkflowThreadLinkId(runId, 1, 1))?.workflowLinkedThreadId;
+    let threadExists = false;
+    const service = serviceOn(h, {
+      facts: {
+        hostId: () => "host-1",
+        readProject: () => ({ type: "code" }) as never,
+        readProviderInstance: () => undefined,
+        offeredModelIds: () => undefined,
+        readThread: () => undefined,
+        readCodeThread: (id) =>
+          threadExists && id === threadOf()
+            ? { access: "approval", providerInstanceId: "p", modelId: "m" }
+            : undefined,
+      },
+    });
+
+    await h.settle(runId);
+    const turn = h.receiver.runningTurns()[0];
+    if (turn === undefined) throw new Error("no running turn");
+    expect(foundRun(service, runId).steps.items[0]?.agent?.thread).toBeUndefined();
+
+    threadExists = true;
+    expect(foundRun(service, runId).steps.items[0]?.agent?.thread).toEqual({
+      mode: "code",
+      threadId: turn.threadId,
+    });
+    expect(foundRun(service, runId).run.waiting).toMatchObject({
+      on: "turn",
+      threadId: turn.threadId,
+      mode: "code",
+    });
+
+    h.receiver.end(turn.requestId, { kind: "completed" });
+    await h.settle(runId);
+  });
+
+  it("a running agent turn reads as waiting on its turn in its thread, and a claim with no evidence as waiting on evidence since the claim", async () => {
+    const h = newHarness();
+    const { runId, turn } = await runningAgentStep(h);
+
+    const running = foundRun(serviceOn(h), runId).run.waiting;
+
+    expect(running).toEqual({ on: "turn", threadId: turn.threadId, since: turn.acceptedAt });
+
+    const second = newHarness();
+    const claimed = await second.start(second.enable("triage"), "start-evidence");
+    const gate = new Gate();
+    second.receiver.plan({ answer: gate });
+    second.script(claimed).agent("triage", BRIEF);
+    for (let tries = 0; tries < 500 && second.receiver.turns.size === 0; tries += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 2));
+    }
+    const claim = second.run(claimed).steps[0]?.attempts[0]?.claims[0];
+    const claimedAt = second.store.projection
+      .runEvents(claimed)
+      .find((event) => event.version === claim?.claimedVersion)?.occurredAt;
+
+    // The receiver holds the turn, but its acceptance is not on the journal yet.
+    expect(claim?.accepted).toBeUndefined();
+    expect(foundRun(serviceOn(second), claimed).run.waiting).toEqual({
+      on: "evidence",
+      since: claimedAt,
+    });
+
+    gate.open();
+    await second.settle(claimed);
+  });
+
+  it("names the run that owns a Work turn and reads a released turn as not owned", async () => {
+    const h = newHarness();
+    const { runId, turn } = await runningAgentStep(h);
+    const service = serviceOn(h);
+
+    expect(
+      service.turnOwner(PERSON, { mode: "work", threadId: turn.threadId, turnId: turn.turnId }),
+    ).toEqual({ status: "owned", runId, workflow: "triage", projectId: PROJECT_ID });
+    expect(
+      service.turnOwner(PERSON, { mode: "work", threadId: turn.threadId, turnId: "someone-else" }),
+    ).toEqual({ status: "not-owned" });
+    expect(
+      serviceOn(h, { windowHoldsProject: () => false }).turnOwner(PERSON, {
+        mode: "work",
+        threadId: turn.threadId,
+        turnId: turn.turnId,
+      }),
+    ).toEqual({ status: "refused", reason: "not-held" });
   });
 });
 

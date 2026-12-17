@@ -1,0 +1,378 @@
+import type { ScriptedWorkflowClient } from "@octant/client-runtime/scripted-workflow-client";
+import type {
+  ScriptedWorkflowRouteCommand,
+  ScriptedWorkflowRouteRunsAnswer,
+  ScriptedWorkflowRouteRunSummary,
+} from "@octant/contracts/scripted-workflow-routes";
+import { SCRIPTED_WORKFLOW_PAUSE_REASONS } from "@octant/contracts/scripted-workflows";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi, type Mock } from "vitest";
+import { WorkflowsView, type WorkflowsViewProps } from "./WorkflowsView";
+import { WORKFLOW_BUTTON_WORDS } from "./workflowPresentation";
+import {
+  WORKFLOW_FIXTURE_NOW,
+  workflowDefinitionFixture,
+  workflowDefinitionsPageFixture,
+  workflowPausedRunFixture,
+  workflowRevisionFixture,
+  workflowRunFixture,
+  workflowRunSummaryFixture,
+} from "./workflowTestFixtures";
+
+const PROJECT_ID = "1c7a4b63-6e1f-4d9f-8e6f-2a3b4c5d6e7f";
+const OTHER_PROJECT_ID = "9a7a4b63-6e1f-4d9f-8e6f-2a3b4c5d6e7f";
+const NOW = Date.parse(WORKFLOW_FIXTURE_NOW);
+
+const COMMAND_DONE = {
+  status: "done" as const,
+  repeated: false,
+  outcome: { aggregateType: "run", aggregateId: "a", aggregateVersion: 1 },
+};
+
+function runsPage(items: ReadonlyArray<ScriptedWorkflowRouteRunSummary>) {
+  return { status: "page", items } satisfies ScriptedWorkflowRouteRunsAnswer;
+}
+
+type FakeClient = {
+  readonly [K in keyof ScriptedWorkflowClient]: Mock<ScriptedWorkflowClient[K]>;
+};
+
+function fakeClient(overrides: Partial<ScriptedWorkflowClient> = {}): FakeClient {
+  const defaults: ScriptedWorkflowClient = {
+    definitions: async () => workflowDefinitionsPageFixture(),
+    definition: async () => workflowDefinitionFixture("needs-review"),
+    runs: async () => runsPage([workflowRunSummaryFixture()]),
+    run: async () => workflowRunFixture("running"),
+    step: async () => ({ status: "found", step: {} }),
+    revision: async () => workflowRevisionFixture(),
+    turnOwner: async () => ({ status: "not-owned" }),
+    command: async () => COMMAND_DONE,
+  };
+  const impl = { ...defaults, ...overrides };
+  return {
+    definitions: vi.fn(impl.definitions),
+    definition: vi.fn(impl.definition),
+    runs: vi.fn(impl.runs),
+    run: vi.fn(impl.run),
+    step: vi.fn(impl.step),
+    revision: vi.fn(impl.revision),
+    turnOwner: vi.fn(impl.turnOwner),
+    command: vi.fn(impl.command),
+  };
+}
+
+function commandsOf(client: FakeClient) {
+  return client.command.mock.calls.map(([command]) => command);
+}
+
+function renderView(client: FakeClient, overrides: Partial<WorkflowsViewProps> = {}) {
+  let counter = 0;
+  const props: WorkflowsViewProps = {
+    client,
+    projects: [
+      { projectId: PROJECT_ID, name: "Docs Project", mode: "work" },
+      { projectId: OTHER_PROJECT_ID, name: "Build Project", mode: "code" },
+    ],
+    offered: [
+      {
+        projectId: PROJECT_ID,
+        providerInstanceId: "provider-1",
+        modelId: "model-1",
+        label: "Model One",
+      },
+    ],
+    settings: { workflowsEnabled: true, workflowAgentTurnsPerRunLimit: 50 },
+    platform: "darwin",
+    threadsAwaitingPerson: new Set<string>(),
+    onOpenThread: vi.fn(),
+    onOpenSettings: vi.fn(),
+    now: () => NOW,
+    generateId: () => `id-${String((counter += 1))}`,
+    ...overrides,
+  };
+  render(<WorkflowsView {...props} />);
+  return props;
+}
+
+async function openRun(user: ReturnType<typeof userEvent.setup>) {
+  const list = await screen.findByRole("list", { name: "Workflow runs" });
+  await user.click(within(list).getAllByRole("button")[0] as HTMLElement);
+}
+
+describe("the Workflows page", () => {
+  it("enables a reviewed workflow and shows its digest", async () => {
+    const user = userEvent.setup();
+    const client = fakeClient();
+    renderView(client);
+    await user.click(screen.getByRole("button", { name: "Definitions" }));
+    const row = await screen.findByRole("listitem", { name: "release-notes" });
+    await user.click(within(row).getByRole("button", { name: "Review" }));
+    const dialog = await screen.findByRole("dialog", { name: /Review/ });
+    const read = workflowDefinitionFixture("needs-review");
+    await waitFor(() => {
+      expect(within(dialog).getAllByText(read.file.digest).length).toBeGreaterThan(0);
+    });
+    const enable = within(dialog).getByRole("button", { name: "Enable" });
+    await waitFor(() => expect((enable as HTMLButtonElement).disabled).toBe(false));
+    const readsBefore = client.definition.mock.calls.length;
+    await user.click(enable);
+    await waitFor(() => expect(client.command).toHaveBeenCalledTimes(1));
+    const [command] = commandsOf(client);
+    expect(command).toMatchObject({
+      kind: "enable",
+      projectId: PROJECT_ID,
+      name: "release-notes",
+      sourceDigest: read.file.digest,
+      declarationDigest: "sha256:" + "b".repeat(64),
+      factsDigest: "sha256:" + "c".repeat(64),
+    });
+    expect(client.definition.mock.calls.length).toBe(readsBefore);
+  });
+
+  it("shows call sites as a count, not a limit", async () => {
+    const user = userEvent.setup();
+    const client = fakeClient({
+      definition: vi.fn(async () => ({
+        ...workflowDefinitionFixture("needs-review"),
+        callSites: { agent: 2, ask: 1 },
+      })),
+    });
+    renderView(client);
+    await user.click(screen.getByRole("button", { name: "Definitions" }));
+    const row = await screen.findByRole("listitem", { name: "release-notes" });
+    await user.click(within(row).getByRole("button", { name: "Review" }));
+    const dialog = await screen.findByRole("dialog", { name: /Review/ });
+    expect(await within(dialog).findByText("2 places in the file call agent")).toBeTruthy();
+    expect(within(dialog).getByText(/count places in the file, not a limit/)).toBeTruthy();
+  });
+
+  it("answers a question in place", async () => {
+    const user = userEvent.setup();
+    const client = fakeClient({
+      runs: vi.fn(async () => runsPage([workflowRunFixture("needs-you").run])),
+      run: vi.fn(async () => workflowRunFixture("needs-you")),
+    });
+    renderView(client);
+    await openRun(user);
+    await user.click(await screen.findByRole("button", { name: "Send" }));
+    await waitFor(() => expect(client.command).toHaveBeenCalled());
+    expect(commandsOf(client)[0]).toMatchObject({
+      kind: "answer",
+      requestId: "ask-1",
+      attempt: 1,
+      choice: "send",
+    });
+  });
+
+  it("sends a signal, reloads after a lost answer and shows an expired wait", async () => {
+    const user = userEvent.setup();
+    const open = workflowRunFixture("signal-open");
+    const sent: string[] = [];
+    let failures = 1;
+    const client = fakeClient({
+      runs: vi.fn(async () => runsPage([open.run])),
+      run: vi.fn(async () => open),
+      command: vi.fn(async (command: ScriptedWorkflowRouteCommand) => {
+        if (command.kind === "signal") sent.push(command.signalId);
+        if (failures > 0) {
+          failures -= 1;
+          const { ScriptedWorkflowClientFailure } =
+            await import("@octant/client-runtime/scripted-workflow-client");
+          throw new ScriptedWorkflowClientFailure("network", "offline");
+        }
+        return COMMAND_DONE;
+      }),
+    });
+    renderView(client);
+    await openRun(user);
+    const send = await screen.findByRole("button", { name: /Send/ });
+    await user.type(screen.getByRole("textbox"), '"go"');
+    const runReads = client.run.mock.calls.length;
+    await user.click(send);
+    await waitFor(() => expect(client.run.mock.calls.length).toBeGreaterThan(runReads));
+    await user.click(await screen.findByRole("button", { name: /Send/ }));
+    await waitFor(() => expect(sent.length).toBe(2));
+    expect(sent[1]).toBe(sent[0]);
+  });
+
+  it("shows an expired signal wait as Expired", async () => {
+    const user = userEvent.setup();
+    const expired = workflowRunFixture("signal-expired");
+    const client = fakeClient({
+      runs: vi.fn(async () => runsPage([expired.run])),
+      run: vi.fn(async () => expired),
+    });
+    renderView(client);
+    await openRun(user);
+    expect(await screen.findByText(/Expired/)).toBeTruthy();
+  });
+
+  it.each(SCRIPTED_WORKFLOW_PAUSE_REASONS)(
+    "a %s pause offers its buttons and each sends the pause it answers",
+    async (reason) => {
+      const user = userEvent.setup();
+      const paused = workflowPausedRunFixture(reason, { validReset: true });
+      const client = fakeClient({
+        runs: vi.fn(async () => runsPage([paused.run])),
+        run: vi.fn(async () => paused),
+      });
+      renderView(client);
+      await openRun(user);
+      const group = await screen.findByRole("group", { name: "Run actions" });
+      const names = within(group)
+        .getAllByRole("button")
+        .map((button) => button.textContent);
+      expect(names).toEqual((paused.run.admits ?? []).map((b) => WORKFLOW_BUTTON_WORDS[b].label));
+      const version = paused.run.pause?.version;
+      for (const button of paused.run.admits ?? []) {
+        if (button === "reauthorize" || button === "run-again") continue;
+        client.command.mockClear();
+        await user.click(
+          within(screen.getByRole("group", { name: "Run actions" })).getByRole("button", {
+            name: WORKFLOW_BUTTON_WORDS[button].label,
+          }),
+        );
+        if (button === "retry" && reason === "cut-off") {
+          await user.click(await screen.findByRole("button", { name: "Retry" }));
+        }
+        await waitFor(() => expect(client.command).toHaveBeenCalled());
+        const [command] = commandsOf(client);
+        expect(command?.kind).toBe(button);
+        if (button === "cancel") expect(command).not.toHaveProperty("pausedAt");
+        else expect(command).toMatchObject({ pausedAt: version });
+      }
+    },
+  );
+
+  it("offers continue at reset only for a valid reset", async () => {
+    const withReset = workflowPausedRunFixture("usage-limited", { validReset: true });
+    const without = workflowPausedRunFixture("usage-limited", { validReset: false });
+    expect(withReset.run.admits).toContain("continue-at-reset");
+    expect(without.run.admits).not.toContain("continue-at-reset");
+    const user = userEvent.setup();
+    const client = fakeClient({
+      runs: vi.fn(async () => runsPage([without.run])),
+      run: vi.fn(async () => without),
+    });
+    renderView(client);
+    await openRun(user);
+    await screen.findByRole("group", { name: "Run actions" });
+    expect(screen.queryByRole("button", { name: "Continue at reset" })).toBeNull();
+  });
+
+  it("reauthorizes a revoked run from its own revision", async () => {
+    const user = userEvent.setup();
+    const revoked = workflowRunFixture("revoked");
+    const client = fakeClient({
+      runs: vi.fn(async () => runsPage([revoked.run])),
+      run: vi.fn(async () => revoked),
+    });
+    renderView(client);
+    await openRun(user);
+    await user.click(await screen.findByRole("button", { name: "Reauthorize" }));
+    const dialog = await screen.findByRole("dialog");
+    const revision = workflowRevisionFixture();
+    await waitFor(() => expect(client.revision).toHaveBeenCalledWith({ runId: revoked.run.runId }));
+    const confirm = await within(dialog).findByRole("button", { name: "Reauthorize" });
+    await waitFor(() => expect((confirm as HTMLButtonElement).disabled).toBe(false));
+    await user.click(confirm);
+    await waitFor(() => expect(client.command).toHaveBeenCalled());
+    const [command] = commandsOf(client);
+    expect(command).toMatchObject({
+      kind: "reauthorize",
+      runId: revoked.run.runId,
+      revisionId: revision.revisionId,
+      factsDigest: "sha256:" + "d".repeat(64),
+    });
+    expect(command).not.toHaveProperty("pausedAt");
+  });
+
+  it("shows a suspended run while Workflows is off and a revoked run after Disable", async () => {
+    const user = userEvent.setup();
+    const suspended = workflowRunFixture("suspended");
+    const revoked = workflowRunFixture("revoked");
+    let disabled = false;
+    const client = fakeClient({
+      runs: vi.fn(async () => runsPage([disabled ? revoked.run : suspended.run])),
+      run: vi.fn(async () => (disabled ? revoked : suspended)),
+      command: vi.fn(async () => {
+        disabled = true;
+        return COMMAND_DONE;
+      }),
+    });
+    const props = renderView(client, {
+      settings: { workflowsEnabled: false, workflowAgentTurnsPerRunLimit: 50 },
+    });
+    expect(screen.getByText(/Workflows is off/)).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Open Settings" }));
+    expect(props.onOpenSettings).toHaveBeenCalledWith("workflows-switch");
+    const list = await screen.findByRole("list", { name: "Workflow runs" });
+    expect(within(list).getByText("Suspended")).toBeTruthy();
+
+    await user.click(screen.getByRole("button", { name: "Definitions" }));
+    const row = await screen.findByRole("listitem", { name: "triage" });
+    await user.click(within(row).getByRole("button", { name: "Disable" }));
+    await user.click(await screen.findByRole("button", { name: "Disable", hidden: false }));
+    await waitFor(() => expect(client.command).toHaveBeenCalled());
+    expect(commandsOf(client)[0]).toMatchObject({
+      kind: "disable",
+      projectId: PROJECT_ID,
+      name: "triage",
+    });
+    await user.click(screen.getByRole("button", { name: "Runs" }));
+    expect(await screen.findByText("Revoked")).toBeTruthy();
+  });
+
+  it("says Workflows is not running yet when the host refuses with workflows-unavailable", async () => {
+    const refused = { status: "refused" as const, reason: "workflows-unavailable" };
+    const client = fakeClient({
+      runs: vi.fn(async () => refused),
+      definitions: vi.fn(async () => refused),
+    });
+    renderView(client);
+    expect(await screen.findByText("Workflows is not running yet.")).toBeTruthy();
+  });
+
+  it("notes a workflow file too large to list instead of saying there are no workflows", async () => {
+    const user = userEvent.setup();
+    const client = fakeClient({
+      runs: vi.fn(async () => runsPage([])),
+      definitions: vi.fn(async () => ({
+        status: "item-too-large" as const,
+        item: "huge.ts",
+        bytes: 9_000_000,
+      })),
+    });
+    renderView(client);
+    await user.click(await screen.findByRole("button", { name: "Definitions" }));
+    expect(
+      await screen.findByText("1 workflow file is too large to show here and is left out."),
+    ).toBeTruthy();
+    expect(screen.queryByText("No workflows yet")).toBeNull();
+  });
+
+  it("on Windows the page says workflows are not supported yet", () => {
+    const client = fakeClient();
+    renderView(client, { platform: "win32" });
+    expect(screen.getByText("Workflows are not supported on Windows yet.")).toBeTruthy();
+    expect(client.runs).not.toHaveBeenCalled();
+  });
+
+  it("opens the run it was asked to focus", async () => {
+    const focused = workflowRunFixture("needs-you");
+    const client = fakeClient({
+      runs: vi.fn(async () => runsPage([focused.run])),
+      run: vi.fn(async () => focused),
+    });
+    renderView(client, { focusRun: { runId: focused.run.runId, projectId: OTHER_PROJECT_ID } });
+    await waitFor(() =>
+      expect(client.run).toHaveBeenCalledWith({ runId: focused.run.runId }, expect.anything()),
+    );
+    expect(client.runs).toHaveBeenCalledWith(
+      expect.objectContaining({ projectId: OTHER_PROJECT_ID }),
+      expect.anything(),
+    );
+    expect(await screen.findByRole("button", { name: "Send" })).toBeTruthy();
+  });
+});
