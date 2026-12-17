@@ -131,6 +131,8 @@ jobs:
           src/environment/personalCodeMoves.integration.test.ts
           src/scriptedWorkflows/scriptedWorkflowWorker.process.test.ts
           src/scriptedWorkflows/scriptedWorkflowIpc.test.ts
+          src/scriptedWorkflows/scriptedWorkflowExample.test.ts
+          src/scriptedWorkflows/writingWorkflowsSkill.process.test.ts
 
   # How many steps a workflow run may hold follows from this benchmark: the
   # last activation of a run that replays after every step must finish within
