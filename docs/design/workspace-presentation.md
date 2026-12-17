@@ -325,6 +325,9 @@ including in Active, Snoozed and Settled.
 3. The computer starts the last line. Show its reported name beside a monitor,
    falling back to **This computer** when unavailable. A server Project uses
    the server’s alias. Let the name shorten before dropping a reference.
+   If fewer than five characters fit and the local name would be truncated,
+   show just the monitor. Keep its name on hover and in the accessible name.
+   A remote computer keeps its label.
    Show the running agent count, pull request, issue and provider mark at
    the trailing edge when present and enabled. A branch explicitly enabled
    in older preferences stays beside the computer.
@@ -348,7 +351,8 @@ the state if it fits clear of the wake label. Reserve the action space on
 the title line even before hover or focus. Keep the three lines in
 Status and Activity and any explicitly positioned fields in place.
 Long single-line titles lose text in the middle so
-that similar titles retain their different endings. The accessible name keeps
+that similar titles retain their different endings. When the ending is
+too wide, show its last full line without cutting a letter. The accessible name keeps
 the entire title. Activity and Status share a saved layout. Custom arrangements
 keep their fields and lines.
 Changing Projects or hiding provider icons leaves the default feed intact.

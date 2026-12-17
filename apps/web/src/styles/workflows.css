@@ -45,6 +45,10 @@
   grid-template-columns: minmax(0, 1fr);
 }
 
+.workflows__back {
+  align-self: flex-start;
+}
+
 .workflows__list-pane,
 .workflows__detail-pane {
   display: flex;
@@ -52,12 +56,6 @@
   gap: var(--oct-space-3);
   min-width: 0;
   min-height: 0;
-}
-
-/* The list's own width decides whether the table keeps its columns, as in
-   the routines list, so a narrow pane beside the detail stays readable. */
-.workflows__list-pane {
-  container-type: inline-size;
 }
 
 .workflows__note {

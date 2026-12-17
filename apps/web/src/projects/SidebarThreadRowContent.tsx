@@ -713,6 +713,7 @@ export function SidebarThreadRowContent(props: {
             <span
               aria-label={display === "icon-only" ? props.environment.label : undefined}
               className="sidebar-navigation__thread-environment"
+              data-kind={props.environment.kind}
               data-display={display}
               {...nameFloor(display === "icon-only" ? undefined : props.environment.label)}
               key={key}

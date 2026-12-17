@@ -301,10 +301,9 @@ class EventLog {
     predicate: (event: HarnessEvent) => boolean,
     after: number,
     ms: number,
+    description = `A harness event after mark ${after}`,
   ): Promise<HarnessEvent> {
-    return waitFor(`A harness event after mark ${after}`, ms, () =>
-      this.#events.slice(after).find(predicate),
-    );
+    return waitFor(description, ms, () => this.#events.slice(after).find(predicate));
   }
 }
 
@@ -1146,13 +1145,25 @@ try {
         await waitFor("Native directional presses and releases", 15_000, () =>
           reported(`arrows=${arrowEvents.join(",")}`),
         );
+        // Frames and keys can arrive before the popup watcher starts. A select
+        // press expires in 1.5s, so wait for a real poll before pressing once.
+        await stableA.events.next(
+          (event) => event.event === "popup-poll-ready" && event.presentationId === presentationId,
+          stableA.events.mark(),
+          15_000,
+          "An idle Browser popup poll",
+        );
         const menuMark = nightly.events.mark();
         await nextFrame();
         // Nightly releases held page buttons before AppKit opens a menu.
         // Wait for that real transition: a later physical release is a
         // duplicate, correctly refused rather than delivered to the page twice.
         await input({ type: "mouseDown", x: 120, y: 120, button: "left", clickCount: 1 });
-        const menu = await nightly.events.next((event) => event.event === "menu", menuMark, 15_000);
+        const menu = await nightly.events
+          .next((event) => event.event === "menu", menuMark, 15_000, "The native select menu")
+          .catch((error: unknown) => {
+            throw new Error(`${String(error)} Last page report: ${lastReport()}`);
+          });
         await waitFor("The popup's page-button release", 15_000, () =>
           pageFixture.reports.some((report) => report.endsWith(";releases=2")) ? true : undefined,
         );

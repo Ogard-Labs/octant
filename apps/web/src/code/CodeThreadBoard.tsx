@@ -221,6 +221,7 @@ export function CodeThreadBoard(props: CodeThreadBoardProps) {
   // the query on that identity dropped the board back to "Loading" each time and
   // it never settled. The callback is held here instead: a fresh function is not
   // a new question about the board.
+  const searchRef = useRef<HTMLInputElement>(null);
   const loadBoardRef = useRef(props.loadBoard);
   useEffect(() => {
     loadBoardRef.current = props.loadBoard;
@@ -298,6 +299,7 @@ export function CodeThreadBoard(props: CodeThreadBoardProps) {
           <OctantInput
             onChange={(event) => setFilters((prev) => ({ ...prev, text: event.target.value }))}
             placeholder="Search threads"
+            ref={searchRef}
             type="search"
             value={filters.text}
           />
@@ -580,7 +582,10 @@ export function CodeThreadBoard(props: CodeThreadBoardProps) {
         grouping={grouping}
         isNarrow={props.isNarrow === true || layout === "list"}
         layout={props.isNarrow === true || layout === "list" ? "list" : "columns"}
-        onClearFilters={() => setFilters(DEFAULT_FILTERS)}
+        onClearFilters={() => {
+          setFilters(DEFAULT_FILTERS);
+          searchRef.current?.focus();
+        }}
         renderCard={(card, presentation) => (
           <CodeBoardCardView
             card={card}

@@ -104,14 +104,64 @@ async function openRun(user: ReturnType<typeof userEvent.setup>) {
 describe("the Workflows page", () => {
   it("distinguishes runs of the same revision started in the same minute", async () => {
     const first = workflowRunSummaryFixture();
-    const second = { ...first, runId: "0b6f3a52-5d0e-4c8e-9d5e-1f2a3b4c5d6f" };
+    const second = workflowRunSummaryFixture({
+      runId: "0b6f3a52-5d0e-4c8e-9d5e-1f2a3b4c5d6f",
+      label: { title: "Sort new reports" },
+    });
     renderView(fakeClient({ runs: async () => runsPage([first, second]) }), { narrow: true });
 
     const list = await screen.findByRole("list", { name: "Workflow runs" });
     for (const run of [first, second]) {
       const row = within(list).getByRole("button", { name: new RegExp(run.runId.slice(-6)) });
       expect(within(row).getByText(formatAutomationInstant(run.startedAt))).toBeVisible();
+      expect(within(row).getAllByText(/triage/)).toHaveLength(1);
     }
+    expect(within(list).getByText("Sort new reports")).toBeVisible();
+  });
+
+  it("returns to the workflow filter when a linked run is outside the list", async () => {
+    const user = userEvent.setup();
+    const runId = workflowRunSummaryFixture().runId;
+    renderView(fakeClient({ runs: async () => runsPage([]) }), {
+      narrow: true,
+      focusRun: { projectId: PROJECT_ID, runId },
+    });
+    expect(await screen.findByRole("article")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Back to runs" }));
+    expect(screen.getByRole("combobox", { name: "Workflow" })).toHaveFocus();
+  });
+
+  it("keeps Back focused while a narrow run loads and returns to the run that opened it", async () => {
+    const user = userEvent.setup();
+    const first = workflowRunSummaryFixture();
+    const second = workflowRunSummaryFixture({ runId: "0b6f3a52-5d0e-4c8e-9d5e-1f2a3b4c5d6f" });
+    const pending = Promise.withResolvers<ReturnType<typeof workflowRunFixture>>();
+    renderView(
+      fakeClient({ runs: async () => runsPage([first, second]), run: () => pending.promise }),
+      { narrow: true },
+    );
+    const row = { name: /#4c5d6f/ };
+    (await screen.findByRole("button", row)).focus();
+    await user.keyboard("{Enter}");
+    expect(await screen.findByText("Reading the run.")).toBeVisible();
+    const back = screen.getByRole("button", { name: "Back to runs" });
+    expect(back).toHaveFocus();
+    pending.resolve({ ...workflowRunFixture("running"), run: second });
+    expect(await screen.findByRole("article")).toBeVisible();
+    expect(back).toHaveFocus();
+    await user.keyboard("{Enter}");
+    expect(await screen.findByRole("button", row)).toHaveFocus();
+  });
+
+  it("leaves focus on the selected run while both panes are visible", async () => {
+    const user = userEvent.setup();
+    renderView(fakeClient());
+    const list = await screen.findByRole("list", { name: "Workflow runs" });
+    const row = within(list).getByRole("button");
+    row.focus();
+    await user.keyboard("{Enter}");
+    expect(await screen.findByRole("article")).toBeVisible();
+    expect(row).toHaveFocus();
   });
 
   it("uses the enabled input schema even when a saved action is no longer available for review", async () => {

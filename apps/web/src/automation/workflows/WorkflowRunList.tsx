@@ -76,7 +76,7 @@ export function WorkflowRunList(props: WorkflowRunListProps) {
                   <span className="oct-row-label surface-table__label">{title}</span>
                   <span className="oct-meta surface-table__meta">
                     {[
-                      run.workflow,
+                      ...(title === run.workflow ? [] : [run.workflow]),
                       run.revisionId.slice(0, 8),
                       ...(projectName === undefined ? [] : [projectName]),
                       ...(run.agentTurns === undefined

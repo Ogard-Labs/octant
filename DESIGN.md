@@ -2637,7 +2637,8 @@ Surface (measure 880px, or wide)
   - The page tables (Agents, Artifacts, Automations, Projects) share one
     toolbar: the search field 20rem wide on the left edge and the rest ending
     on the right edge, so the search ends at one x on all four, and each view
-    switch is in words.
+    switch is in words. On hovered and selected table rows, mix secondary
+    ink with 20% primary for metadata so it keeps at least 4.5∶1 contrast.
   - Sibling destinations end their content on the same right edge, so the
     Inbox and To-dos open to the same width, and a list page whose header holds
     an icon cluster ends it on the search field's right edge (Issues as Pull

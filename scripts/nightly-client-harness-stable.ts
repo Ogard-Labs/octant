@@ -125,7 +125,18 @@ async function main(): Promise<void> {
     sessionFor: (partition) => session.fromPartition(partition),
     closeProfilePages: (profile) => surfaceHost.closeProfileContexts(profile),
   });
-  const browserBroker = await startBrowserRuntimeBroker(surfaceHost, profileStore);
+  const browserBroker = await startBrowserRuntimeBroker(
+    {
+      ...surfaceHost,
+      async humanPresentation(request, windowId, signal) {
+        const result = await surfaceHost.humanPresentation(request, windowId, signal);
+        if (request.kind === "popup" && result.status === "idle")
+          emit("popup-poll-ready", { presentationId: request.presentationId });
+        return result;
+      },
+    },
+    profileStore,
+  );
 
   async function startHost(): Promise<void> {
     const nextInstance = randomUUID();

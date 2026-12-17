@@ -299,7 +299,22 @@ export function HomeBoard(props: HomeBoardProps) {
               />
             )}
             <section aria-label="Home board" className="home-board">
-              <HomeBoardGrid overview={props.overview} placements={props.placements}>
+              <HomeBoardGrid
+                overview={props.overview}
+                placements={props.placements}
+                nextStep={
+                  emptyAction === undefined ? null : (
+                    <div className="home-overview__empty">
+                      {readings.get("recent-threads")?.status === "ready" ? (
+                        <h2>No recent work</h2>
+                      ) : null}
+                      <OctantButton type="button" onClick={emptyAction.onSelect}>
+                        {emptyAction.label}
+                      </OctantButton>
+                    </div>
+                  )
+                }
+              >
                 {tiles.map(({ placement, tile }, index) => {
                   if (tile.kind === "canvas-block") {
                     return (
@@ -388,14 +403,7 @@ export function HomeBoard(props: HomeBoardProps) {
                     reading.rows.length === 0 &&
                     reading.empty === undefined
                   ) {
-                    return read !== "recent-threads" || emptyAction === undefined ? null : (
-                      <div key={placement.id} className="home-overview__empty">
-                        <h2>No recent work</h2>
-                        <OctantButton type="button" onClick={emptyAction.onSelect}>
-                          {emptyAction.label}
-                        </OctantButton>
-                      </div>
-                    );
+                    return null;
                   }
                   const name =
                     props.overview && read === "pull-requests"

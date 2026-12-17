@@ -130,6 +130,7 @@ export function WorkThreadBoard(props: WorkThreadBoardProps) {
     setRefreshNonce((nonce) => nonce + 1),
   );
 
+  const searchRef = useRef<HTMLInputElement>(null);
   const loadBoardRef = useRef(props.loadBoard);
   useEffect(() => {
     loadBoardRef.current = props.loadBoard;
@@ -202,6 +203,7 @@ export function WorkThreadBoard(props: WorkThreadBoardProps) {
           <OctantInput
             onChange={(event) => setFilters((prev) => ({ ...prev, text: event.target.value }))}
             placeholder="Search threads"
+            ref={searchRef}
             type="search"
             value={filters.text}
           />
@@ -410,7 +412,10 @@ export function WorkThreadBoard(props: WorkThreadBoardProps) {
         grouping={grouping}
         isNarrow={props.isNarrow === true}
         layout={props.isNarrow === true ? "list" : "columns"}
-        onClearFilters={() => setFilters(DEFAULT_FILTERS)}
+        onClearFilters={() => {
+          setFilters(DEFAULT_FILTERS);
+          searchRef.current?.focus();
+        }}
         renderCard={(card, presentation) => (
           <WorkBoardCardView
             card={card}
