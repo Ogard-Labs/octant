@@ -1892,6 +1892,10 @@ separates those facts from the description. Comments are quiet rows with
 author and age.
 
 Issues and Pull requests align their list titles, search fields and filters.
+At larger interface sizes, keep the search hint short enough for the list.
+Let the actions and row metadata wrap. On the selected row, the author and
+age use secondary ink with 20% primary ink to keep at least 4.5:1 contrast
+on both selection fills across the built-in presets.
 Both readers share the lifecycle pill's height and padding and a semibold
 page title. At the default UI size the title is 22px on 27px, paragraphs
 and lists 15px on 24px within 68ch, and section headings 17px on 23px.
@@ -1936,9 +1940,12 @@ runs out of room. On Summary the checks and Merge split button live in Merge
 status. On the other tabs they sit in the bar. Below it, the scrollable editorial canvas
 opens with a 24px tinted state capsule (`14%` semantic fill), the `repository #number`
 link to GitHub, the shared page title, and a metadata strip carrying
-a 20px initial avatar, the author and relative age, inline mono branch names
-(`head → base`), and tabular diff stats (`N files +added −removed`). Markdown in
-descriptions, reviews, and comments strips HTML comments, normalizes line breaks
+a 20px initial avatar at the default size, the author and relative age,
+inline mono branch names (`head → base`), and tabular diff stats
+(`N files +added −removed`). The
+initial, tabs and action labels grow with the interface text. When a status
+label and value no longer fit side by side, the value sits below its label.
+Markdown in descriptions, reviews, and comments strips HTML comments, normalizes line breaks
 outside code fences, renders `<details><summary>` blocks as native collapsible
 disclosures, preserves Octant's no-auto-fetch privacy rule for remote images
 (surfacing clickable screenshot chips that open a keyboard-navigable zoom

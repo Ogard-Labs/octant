@@ -680,7 +680,7 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
       <OctantInput
         aria-label="Search pull requests"
         onChange={(event) => setSearch(event.currentTarget.value)}
-        placeholder={dock ? "Search pull requests" : "Search or paste a pull request link"}
+        placeholder={dock ? "Search pull requests" : "Search or paste link"}
         ref={searchInput}
         type="search"
         value={search}

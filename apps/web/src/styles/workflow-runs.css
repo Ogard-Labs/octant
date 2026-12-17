@@ -52,6 +52,15 @@
 
 .workflow-runs__open {
   grid-column: 1 / -1;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.workflow-runs__started {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--oct-space-2);
+  font-variant-numeric: tabular-nums;
 }
 
 .workflow-runs__subject {
@@ -166,11 +175,24 @@
   padding-inline-start: var(--oct-space-4);
 }
 
-@media (max-width: 760px) {
+/* The list can be narrow beside an open run even in a wide window. Keep
+   the timestamp and short run ID together below the two cells. */
+@container (max-width: 54rem) {
   .workflow-runs {
-    --surface-table-columns: minmax(0, 1fr) auto;
+    --surface-table-columns: minmax(0, 1fr) fit-content(45%);
   }
 
+  .workflow-runs__head > :nth-child(n + 3),
+  .workflow-runs__origin {
+    display: none;
+  }
+
+  .workflow-runs__started {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 760px) {
   .workflow-definitions {
     --surface-table-columns: minmax(0, 1fr);
   }
@@ -182,13 +204,5 @@
 
   .workflow-definitions__actions {
     justify-content: flex-start;
-  }
-
-  .workflow-runs__head > :nth-child(n + 3) {
-    display: none;
-  }
-
-  .workflow-runs__open > :nth-child(n + 3) {
-    display: none;
   }
 }

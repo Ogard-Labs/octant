@@ -8,6 +8,7 @@ import { SCRIPTED_WORKFLOW_PAUSE_REASONS } from "@octant/contracts/scripted-work
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi, type Mock } from "vitest";
+import { formatAutomationInstant } from "../automationCenterModel";
 import { WorkflowsView, type WorkflowsViewProps } from "./WorkflowsView";
 import { WORKFLOW_BUTTON_WORDS } from "./workflowPresentation";
 import {
@@ -101,6 +102,18 @@ async function openRun(user: ReturnType<typeof userEvent.setup>) {
 }
 
 describe("the Workflows page", () => {
+  it("distinguishes runs of the same revision started in the same minute", async () => {
+    const first = workflowRunSummaryFixture();
+    const second = { ...first, runId: "0b6f3a52-5d0e-4c8e-9d5e-1f2a3b4c5d6f" };
+    renderView(fakeClient({ runs: async () => runsPage([first, second]) }), { narrow: true });
+
+    const list = await screen.findByRole("list", { name: "Workflow runs" });
+    for (const run of [first, second]) {
+      const row = within(list).getByRole("button", { name: new RegExp(run.runId.slice(-6)) });
+      expect(within(row).getByText(formatAutomationInstant(run.startedAt))).toBeVisible();
+    }
+  });
+
   it("enables a reviewed workflow and shows its digest", async () => {
     const user = userEvent.setup();
     const client = fakeClient();

@@ -1004,7 +1004,7 @@ function IssueReader(props: GitHubIssueBrowserProps) {
                   <OctantInput
                     aria-label="Search GitHub issues"
                     onChange={(event) => setSearch(event.target.value)}
-                    placeholder="Search title, #number, or author"
+                    placeholder="Title, # or author"
                     type="search"
                     value={search}
                   />
