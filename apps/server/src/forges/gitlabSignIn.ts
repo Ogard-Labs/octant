@@ -15,7 +15,8 @@ import type {
   GitlabTokenKind,
 } from "@octant/contracts/gitlab-connection";
 import { decodeForgeHost } from "@octant/contracts/forge-identity";
-import { isForgeRepositoryPath } from "@octant/domain/forge-remote-identity";
+import { asciiLowerCase, isForgeRepositoryPath } from "@octant/domain/forge-remote-identity";
+import { hasGitlabQuickActionLine } from "@octant/domain/gitlab-quick-actions";
 import {
   canonicalGitlabHost,
   gitlabInstanceRepositoryPath,
@@ -26,6 +27,9 @@ import type { ForgeHost } from "@octant/plugin-api/forge";
 import type { ForgeCallSignIn } from "./forgeRouter";
 import type {
   ForgeRequestCredential,
+  ForgeWriteAdmission,
+  ForgeWriteAttempt,
+  ForgeWriteRules,
   GraphqlReadAllowlist,
   GraphqlReadField,
 } from "./forgeHostPort";
@@ -103,6 +107,223 @@ export const GITLAB_GRAPHQL_READS: GraphqlReadAllowlist = {
   },
   variableTypes: ["ID", "String"],
 };
+/**
+ * A discussion id that can only name a discussion: letters and digits, so no
+ * separator or dot segment can turn a reply into another endpoint. GitLab's
+ * own ids are 40 hex characters.
+ */
+const DISCUSSION_ID = /^[0-9A-Za-z]{1,64}$/;
+/** The fields GitLab reads quick actions from: notes, draft notes, a review summary, a description. */
+const QUICK_ACTION_FIELDS = ["body", "note", "description"] as const;
+
+type WriteAnswer = ForgeWriteAdmission | { readonly status: "refused"; readonly reason: string };
+
+const OWN_ACTION = "a write reaches only its own action";
+
+function admitted(
+  endpoint: string,
+  options: {
+    readonly limit?: number;
+    readonly learnsCreatedId?: boolean;
+    readonly renewsSignIn?: boolean;
+  } = {},
+): WriteAnswer {
+  return {
+    status: "admitted",
+    endpoint,
+    limit: options.limit ?? 1,
+    learnsCreatedId: options.learnsCreatedId ?? false,
+    renewsSignIn: options.renewsSignIn ?? true,
+  };
+}
+
+function refusedWrite(reason: string = OWN_ACTION): WriteAnswer {
+  return { status: "refused", reason };
+}
+
+/** Whether a body holds every required key, and nothing outside required and optional. */
+function hasKeys(
+  body: Readonly<Record<string, unknown>> | undefined,
+  required: ReadonlyArray<string>,
+  optional: ReadonlyArray<string> = [],
+): body is Readonly<Record<string, unknown>> {
+  if (body === undefined) return false;
+  const keys = Object.keys(body);
+  return (
+    required.every((key) => Object.hasOwn(body, key)) &&
+    keys.every((key) => required.includes(key) || optional.includes(key))
+  );
+}
+
+function stringsOnly(body: Readonly<Record<string, unknown>>): boolean {
+  return Object.values(body).every((value) => typeof value === "string");
+}
+
+/**
+ * The one write a GitLab write call may send for its reach, by method, path
+ * and a closed set of JSON keys whose values the router fixed. One `PUT` on a
+ * merge request carries its title, state, target branch, reviewers and more,
+ * so method and path alone could let a call gated as a comment or an edit
+ * close, retarget or approve; only the key rule keeps them apart. Merge,
+ * rebase, approval rules and GraphQL mutations are never admitted.
+ */
+function admitGitlabWrite(attempt: ForgeWriteAttempt): WriteAnswer {
+  const { reach, method, body } = attempt;
+  if (method === "GET" || method === "HEAD") {
+    return refusedWrite("a read reaches only its own project");
+  }
+  for (const field of QUICK_ACTION_FIELDS) {
+    const text = body?.[field];
+    if (typeof text === "string" && hasGitlabQuickActionLine(text)) {
+      return refusedWrite("a line that starts with / would run a GitLab quick action");
+    }
+  }
+  const project = asciiLowerCase(`/api/v4/projects/${encodeURIComponent(attempt.repositoryPath)}`);
+  if (asciiLowerCase(attempt.path.slice(0, project.length)) !== project) return refusedWrite();
+  const rest = attempt.path.slice(project.length);
+  if (reach.action === "create") {
+    return method === "POST" &&
+      rest === "/merge_requests" &&
+      hasKeys(body, ["source_branch", "target_branch", "title"], ["description"]) &&
+      stringsOnly(body) &&
+      body.source_branch === reach.head &&
+      body.target_branch === reach.base
+      ? admitted("create")
+      : refusedWrite();
+  }
+  const mergeRequest = `/merge_requests/${reach.number}`;
+  switch (reach.action) {
+    case "edit":
+      return method === "PUT" &&
+        rest === mergeRequest &&
+        hasKeys(body, [], ["title", "description"]) &&
+        Object.keys(body).length > 0 &&
+        stringsOnly(body)
+        ? admitted("update")
+        : refusedWrite();
+    case "draft":
+      return method === "PUT" &&
+        rest === mergeRequest &&
+        hasKeys(body, ["title"]) &&
+        stringsOnly(body)
+        ? admitted("update")
+        : refusedWrite();
+    case "state":
+      return method === "PUT" &&
+        rest === mergeRequest &&
+        hasKeys(body, ["state_event"]) &&
+        body.state_event === (reach.state === "closed" ? "close" : "reopen")
+        ? admitted("update")
+        : refusedWrite();
+    case "reviewers":
+      return method === "PUT" &&
+        rest === mergeRequest &&
+        hasKeys(body, ["reviewer_ids"]) &&
+        Array.isArray(body.reviewer_ids) &&
+        (body.reviewer_ids as ReadonlyArray<unknown>).every(
+          (id) => typeof id === "number" && Number.isSafeInteger(id) && id > 0,
+        )
+        ? admitted("update")
+        : refusedWrite();
+    case "comment":
+      return method === "POST" &&
+        rest === `${mergeRequest}/notes` &&
+        hasKeys(body, ["body"]) &&
+        stringsOnly(body)
+        ? admitted("note")
+        : refusedWrite();
+    case "reply":
+      return DISCUSSION_ID.test(reach.threadId) &&
+        method === "POST" &&
+        rest === `${mergeRequest}/discussions/${reach.threadId}/notes` &&
+        hasKeys(body, ["body"]) &&
+        stringsOnly(body)
+        ? admitted("note")
+        : refusedWrite();
+    case "resolve":
+      return DISCUSSION_ID.test(reach.threadId) &&
+        method === "PUT" &&
+        rest === `${mergeRequest}/discussions/${reach.threadId}` &&
+        hasKeys(body, ["resolved"]) &&
+        body.resolved === reach.resolved
+        ? admitted("resolve")
+        : refusedWrite();
+    case "unapprove":
+      // GitLab answers 401 to a person it will not let unapprove, so that
+      // answer must not sign the host out.
+      return method === "POST" && rest === `${mergeRequest}/unapprove` && body === undefined
+        ? admitted("unapprove", { renewsSignIn: false })
+        : refusedWrite();
+    case "review":
+      return rest.startsWith(`${mergeRequest}/`)
+        ? admitGitlabReview(reach, method, rest.slice(mergeRequest.length), body, attempt.created)
+        : refusedWrite();
+  }
+}
+
+/**
+ * A review's writes: its drafts, each anchored to the reviewed head; deleting
+ * only drafts this call created; then one publish, or for an approval one
+ * approve that GitLab checks against the head before it publishes anything.
+ * A comment's publish never sends `reviewer_state`: GitLab's `reviewed` would
+ * lift the person's own earlier request for changes.
+ */
+function admitGitlabReview(
+  reach: Extract<ForgeWriteAttempt["reach"], { readonly action: "review" }>,
+  method: string,
+  below: string,
+  body: Readonly<Record<string, unknown>> | undefined,
+  created: ReadonlySet<string>,
+): WriteAnswer {
+  if (method === "POST" && below === "/draft_notes") {
+    if (!hasKeys(body, ["note"], ["position"]) || typeof body.note !== "string") {
+      return refusedWrite();
+    }
+    const position = body.position;
+    if (position === undefined) {
+      return admitted("general-draft", {
+        limit: reach.event === "approve" && reach.approveBody ? 1 : 0,
+        learnsCreatedId: true,
+      });
+    }
+    return typeof position === "object" &&
+      position !== null &&
+      !Array.isArray(position) &&
+      (position as Readonly<Record<string, unknown>>).head_sha === reach.headSha
+      ? admitted("line-draft", { limit: reach.lineComments, learnsCreatedId: true })
+      : refusedWrite();
+  }
+  const draft = /^\/draft_notes\/(\d{1,20})$/.exec(below)?.[1];
+  if (method === "DELETE" && draft !== undefined) {
+    return created.has(draft) && body === undefined
+      ? admitted(`delete-draft:${draft}`)
+      : refusedWrite();
+  }
+  if (method === "POST" && below === "/draft_notes/bulk_publish") {
+    return reach.event !== "approve" &&
+      hasKeys(body ?? {}, [], ["note", "reviewer_state"]) &&
+      (body?.note === undefined || typeof body.note === "string") &&
+      (body?.reviewer_state === undefined ||
+        (reach.event === "request-changes" && body.reviewer_state === "requested_changes"))
+      ? admitted("publish")
+      : refusedWrite();
+  }
+  if (method === "POST" && below === "/approve") {
+    // GitLab answers 401 to a person it will not let approve, such as the
+    // merge request's author, so that answer must not sign the host out.
+    return reach.event === "approve" &&
+      hasKeys(body, ["sha"], ["publish_review"]) &&
+      body.sha === reach.headSha &&
+      (body.publish_review === undefined || body.publish_review === true)
+      ? admitted("approve", { renewsSignIn: false })
+      : refusedWrite();
+  }
+  return refusedWrite();
+}
+
+/** GitLab's write rules for the person's login, held beside its API paths and GraphQL reads. */
+export const GITLAB_WRITES: ForgeWriteRules = { admit: admitGitlabWrite };
+
 const MAX_ERROR_BODY_BYTES = 16 * 1024;
 /** GitLab's error codes for a token that lacks the scope or permission a call needs. */
 const SCOPE_ERRORS: ReadonlySet<string> = new Set([
@@ -513,6 +734,7 @@ export class GitlabSignIn {
       prefix: prepared.prefix,
       apiPaths: API_PATHS,
       graphqlReads: GITLAB_GRAPHQL_READS,
+      writes: GITLAB_WRITES,
       authorization: () => `Bearer ${current.token}`,
       renew: async () => {
         const again = await this.#login.readCredential(prepared.host, path, signal);

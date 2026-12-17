@@ -22,6 +22,19 @@ const HOST_ONLY_HEADERS = [
   "proxy-authorization",
 ] as const;
 
+/**
+ * Headers that ask the forge to treat a request as another method. GitLab
+ * keeps Rails' default `Rack::MethodOverride` (its `config/application.rb` at
+ * v19.4 does not remove it), so a POST the port admitted as a comment could
+ * otherwise reach the forge as a PUT or DELETE. They are refused on every
+ * request, read or write.
+ */
+const METHOD_OVERRIDE_HEADERS = [
+  "x-http-method-override",
+  "x-http-method",
+  "x-method-override",
+] as const;
+
 function refused(reason: string): TypeError {
   return new TypeError(`Forge request refused: ${reason}`);
 }
@@ -37,6 +50,79 @@ function refused(reason: string): TypeError {
  */
 export interface ForgeReadScope {
   readonly repositoryPath: string;
+}
+
+/**
+ * A write call's reach, fixed by the router method that makes the call and
+ * never by the adapter: the one action the call performs on the Project's own
+ * repository and, except for a create, on the one change request it names.
+ * A write call also keeps every read rule, so the adapter can read what the
+ * action needs first.
+ */
+export type ForgeWriteReach =
+  | { readonly action: "create"; readonly head: string; readonly base: string }
+  | { readonly action: "edit"; readonly number: number }
+  | { readonly action: "draft"; readonly number: number }
+  | { readonly action: "state"; readonly number: number; readonly state: "open" | "closed" }
+  | { readonly action: "comment"; readonly number: number }
+  | { readonly action: "reply"; readonly number: number; readonly threadId: string }
+  | {
+      readonly action: "resolve";
+      readonly number: number;
+      readonly threadId: string;
+      readonly resolved: boolean;
+    }
+  | {
+      readonly action: "review";
+      readonly number: number;
+      readonly event: "comment" | "approve" | "request-changes";
+      /** The head the review is anchored to; every draft and the approval name it. */
+      readonly headSha: string;
+      readonly lineComments: number;
+      /** An approval's body, posted as one general draft before approving. */
+      readonly approveBody: boolean;
+    }
+  | { readonly action: "unapprove"; readonly number: number }
+  | { readonly action: "reviewers"; readonly number: number };
+
+/** One write request, as the port hands it to the sign-in's write rules. */
+export interface ForgeWriteAttempt {
+  readonly reach: ForgeWriteReach;
+  readonly repositoryPath: string;
+  readonly method: string;
+  /** The path below the sign-in's subfolder, after URL parsing resolved any `..`. */
+  readonly path: string;
+  /** The JSON object the request sends; undefined when it sends no body. */
+  readonly body: Readonly<Record<string, unknown>> | undefined;
+  /** Ids the forge answered this call's own creations with. */
+  readonly created: ReadonlySet<string>;
+}
+
+/** What one admitted write is, so the port can count it and handle its answer. */
+export interface ForgeWriteAdmission {
+  readonly status: "admitted";
+  /** The thing counted: at most `limit` sends of it in one call. */
+  readonly endpoint: string;
+  readonly limit: number;
+  /** Whether a 201 answer's `id` names something this call created. */
+  readonly learnsCreatedId: boolean;
+  /**
+   * Whether a 401 reads the login again and retries. False where the forge
+   * answers 401 to a person it will not let act, so the answer is not a
+   * signed-out login.
+   */
+  readonly renewsSignIn: boolean;
+}
+
+/**
+ * The writes one forge's sign-in admits for each reach, held by the host
+ * beside its API paths. A request it refuses is never sent, and the login is
+ * never attached to it.
+ */
+export interface ForgeWriteRules {
+  readonly admit: (
+    attempt: ForgeWriteAttempt,
+  ) => ForgeWriteAdmission | { readonly status: "refused"; readonly reason: string };
 }
 
 /**
@@ -282,6 +368,19 @@ function namesJson(contentType: string | null): boolean {
   return asciiLowerCase(mediaType.trim()) === "application/json";
 }
 
+/** A body as a JSON object, or undefined when it is not UTF-8 JSON holding an object. */
+function jsonObject(body: ArrayBuffer): Readonly<Record<string, unknown>> | undefined {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(body));
+  } catch {
+    return undefined;
+  }
+  return typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)
+    ? (parsed as Readonly<Record<string, unknown>>)
+    : undefined;
+}
+
 /**
  * A GraphQL body a read call may send: JSON `{query, variables}` whose query
  * passes `isProjectQuery` and whose every string variable is the project's
@@ -332,6 +431,8 @@ export interface ForgeRequestCredential {
    * call sends no GraphQL at all.
    */
   readonly graphqlReads?: GraphqlReadAllowlist;
+  /** The writes a write call may send with this login. Without it, none. */
+  readonly writes?: ForgeWriteRules;
   readonly authorization: () => string;
   /** Reads the login again after a refusal; false when no login remains. */
   readonly renew: () => Promise<boolean>;
@@ -366,10 +467,21 @@ export function createForgeHostPort(options: {
   readonly signal?: AbortSignal;
   /** Set for a read call: only reads of this one project are admitted. */
   readonly readScope?: ForgeReadScope;
+  /**
+   * Set for a write call, with `readScope`: besides the reads, only this
+   * action's writes, as the sign-in's write rules admit them.
+   */
+  readonly write?: ForgeWriteReach;
 }): { readonly port: ForgeHostPort; readonly settle: () => void } {
+  if (options.write !== undefined && options.readScope === undefined) {
+    throw new TypeError("A forge write call needs the repository it writes to");
+  }
   let settled = false;
   let renewed = false;
   const credential = options.credential;
+  const write = options.write;
+  const writeCounts = new Map<string, number>();
+  const created = new Set<string>();
   const reference = credential === undefined ? undefined : randomUUID();
   const portOrigin = `https://${String(options.host)}`;
   const targetOrigin = credential?.origin ?? portOrigin;
@@ -418,20 +530,83 @@ export function createForgeHostPort(options: {
     const lowered = asciiLowerCase(rest);
     return lowered === projectApi || lowered.startsWith(`${projectApi}/`);
   };
+  /**
+   * A write call's request that is not a read: a JSON object (or no body)
+   * with no query string, which the sign-in's write rules admit for this
+   * call's reach. GitLab reads a query parameter as an attribute too, so a
+   * query string could add a key the body rule never saw.
+   */
+  const admitWrite = (
+    url: URL,
+    method: string,
+    headers: Headers,
+    body: ArrayBuffer | undefined,
+  ): ForgeWriteAdmission => {
+    const rules = credential?.writes;
+    if (write === undefined || readScope === undefined || rules === undefined) {
+      throw refused("a read reaches only its own project");
+    }
+    if (prefix !== "" && !url.pathname.startsWith(`${prefix}/`)) {
+      throw refused("a write reaches only its own action");
+    }
+    if (url.search !== "") throw refused("a write sends no query string");
+    let parsed: Readonly<Record<string, unknown>> | undefined;
+    if (body !== undefined && body.byteLength > 0) {
+      if (!namesJson(headers.get("content-type")) || headers.has("content-encoding")) {
+        throw refused("a write sends only plain JSON");
+      }
+      const value = jsonObject(body);
+      if (value === undefined) throw refused("a write sends only a JSON object");
+      parsed = value;
+    }
+    const admission = rules.admit({
+      reach: write,
+      repositoryPath: readScope.repositoryPath,
+      method,
+      path: url.pathname.slice(prefix.length),
+      body: parsed,
+      created,
+    });
+    if (admission.status === "refused") throw refused(admission.reason);
+    return admission;
+  };
+  /** Checks a request's target; a write's admission comes back so it can be counted. */
   const admitTarget = (
     url: URL,
     method: string,
     headers: Headers,
     body: ArrayBuffer | undefined,
-  ): void => {
+  ): ForgeWriteAdmission | undefined => {
     if (settled) throw refused("the call has settled");
     if (!options.effective()) throw refused("the forge plugin is not effective");
     if (url.origin !== targetOrigin || url.username !== "" || url.password !== "") {
       throw refused("only the request's forge host is reachable");
     }
     if (!onApiPath(url.pathname)) throw refused("only the forge's API is reachable");
-    if (!admitRead(url, method, headers, body)) {
-      throw refused("a read reaches only its own project");
+    if (admitRead(url, method, headers, body)) return undefined;
+    return admitWrite(url, method, headers, body);
+  };
+  /**
+   * Counts a write once per `send`, so the one retry after a renewed login
+   * repeats it rather than spending another.
+   */
+  const charge = (admission: ForgeWriteAdmission): void => {
+    const used = writeCounts.get(admission.endpoint) ?? 0;
+    if (used >= admission.limit) throw refused("a write reaches only its own action");
+    writeCounts.set(admission.endpoint, used + 1);
+  };
+  /** Keeps the id the forge gave something this call created, so the call may delete it. */
+  const learn = async (response: Response): Promise<void> => {
+    if (response.status !== 201) return;
+    try {
+      const answer: unknown = await response.clone().json();
+      const id =
+        typeof answer === "object" && answer !== null && !Array.isArray(answer)
+          ? (answer as Readonly<Record<string, unknown>>).id
+          : undefined;
+      if (typeof id === "number" && Number.isSafeInteger(id) && id > 0) created.add(String(id));
+    } catch {
+      // An answer without a readable id leaves nothing this call may delete.
     }
   };
 
@@ -442,6 +617,9 @@ export function createForgeHostPort(options: {
     }
     for (const name of HOST_ONLY_HEADERS) {
       if (input.headers.has(name)) throw refused(`the host sets ${name}`);
+    }
+    for (const name of METHOD_OVERRIDE_HEADERS) {
+      if (input.headers.has(name)) throw refused(`a request does not send ${name}`);
     }
     const named = input.headers.get(INTEGRATION_CREDENTIAL_REF_HEADER);
     if (named !== null && named !== reference) throw refused("an unknown sign-in reference");
@@ -467,20 +645,26 @@ export function createForgeHostPort(options: {
       });
     };
     for (let redirects = 0; ; redirects += 1) {
-      admitTarget(url, method, input.headers, body);
+      const admission = admitTarget(url, method, input.headers, body);
+      if (admission !== undefined) charge(admission);
       let response = await options.fetch(outgoing());
-      if (response.status === 401 && signed !== undefined && !renewed) {
+      const renews = admission?.renewsSignIn ?? true;
+      if (response.status === 401 && signed !== undefined && renews && !renewed) {
         renewed = true;
         if (await signed.renew()) {
           admitTarget(url, method, input.headers, body);
           response = await options.fetch(outgoing());
           if (response.status === 401) signed.refusedAgain?.();
         }
-      } else if (response.status === 401 && signed !== undefined) {
+      } else if (response.status === 401 && signed !== undefined && renews) {
         signed.refusedAgain?.();
       }
+      if (admission?.learnsCreatedId === true) await learn(response);
       const location = response.headers.get("location");
       if (response.status < 300 || response.status >= 400 || location === null) return response;
+      // The forge did something it now points elsewhere for; following it
+      // could repeat or move a write the rules admitted at this address.
+      if (admission !== undefined) throw refused("a write is not redirected");
       if (redirects === MAX_REDIRECTS) throw refused("too many redirects");
       const next = new URL(location, url);
       if (next.origin !== targetOrigin) throw refused("a redirect left the forge host");
