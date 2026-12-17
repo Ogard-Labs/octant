@@ -150,6 +150,9 @@ function fixture(
     readonly githubHosts?: ReadonlySet<string>;
     readonly links?: boolean;
     readonly clock?: () => string;
+    readonly mergeOptions?: ConstructorParameters<
+      typeof CodeProjectPullRequestService
+    >[0]["gitlabMergeOptions"];
   } = {},
 ) {
   const remotes = options.remotes ?? {
@@ -243,6 +246,7 @@ function fixture(
     threads: { list: async () => [] },
     clock: options.clock ?? (() => now),
     gitlab,
+    ...(options.mergeOptions === undefined ? {} : { gitlabMergeOptions: options.mergeOptions }),
   });
   return {
     service,
@@ -554,6 +558,27 @@ describe("GitLab merge requests on the Pull requests views", () => {
       owner: "acme/platform",
       name: "app",
     });
+  });
+
+  it("a refreshed GitLab detail says how the person may merge it, and a cached read asks GitLab nothing", async () => {
+    const mergeOptions = vi.fn(async () => ({
+      methods: ["squash" as const],
+      viewerMayMerge: false,
+      train: true,
+    }));
+    const { service } = fixture({ mergeOptions });
+
+    const refreshed = await service.refreshDetail(windowId, gitlabTarget, signal);
+    expect(refreshed.detail).toMatchObject({
+      state: "observed",
+      mergeOptions: { methods: ["squash"], viewerMayMerge: false, train: true },
+    });
+    expect(mergeOptions).toHaveBeenCalledWith(windowId, gitlabTarget, signal);
+
+    const cached = await service.queryDetail(windowId, gitlabTarget);
+    expect(cached.detail).toMatchObject({ state: "observed" });
+    expect(cached.detail).not.toHaveProperty("mergeOptions");
+    expect(mergeOptions).toHaveBeenCalledTimes(1);
   });
 
   it("a GitLab write names the Project's resolved project, and a GitHub Project has none", async () => {

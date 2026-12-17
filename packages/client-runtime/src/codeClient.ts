@@ -60,6 +60,7 @@ import {
   type CodeProjectPullRequestMergeWhenReadyCommand,
   type CodeProjectPullRequestSwitchOutcome,
   type CodeProjectPullRequestSwitchTarget,
+  type CodeProjectPullRequestForgeTarget,
   type CodeProjectPullRequestSwitchesView,
   CodeBootstrap,
   CodeArchivedThreads,
@@ -302,7 +303,7 @@ export interface CodeClient extends Partial<ProjectHookClient> {
   ): Promise<CodeProjectPullRequestActionContext>;
   /** A pull request's Merge when ready and Auto-fix switches. */
   queryProjectPullRequestSwitches?(
-    target: CodeProjectPullRequestSwitchTarget,
+    target: CodeProjectPullRequestSwitchTarget | CodeProjectPullRequestForgeTarget,
   ): Promise<CodeProjectPullRequestSwitchesView>;
   setProjectPullRequestMergeWhenReady?(
     command: CodeProjectPullRequestMergeWhenReadyCommand,
@@ -929,11 +930,19 @@ export function createCodeClient(options: CodeClientOptions): CodeClient {
       );
     },
     async queryProjectPullRequestSwitches(target) {
-      const { decodeCodeProjectPullRequestSwitchTarget, CodeProjectPullRequestSwitchesView } =
-        await loadPullRequestSwitchContracts();
-      let validated: CodeProjectPullRequestSwitchTarget;
+      const {
+        decodeCodeProjectPullRequestSwitchTarget,
+        decodeCodeProjectPullRequestMergeWhenReadyCommand,
+        CodeProjectPullRequestSwitchesView,
+      } = await loadPullRequestSwitchContracts();
+      let validated: CodeProjectPullRequestSwitchTarget | CodeProjectPullRequestForgeTarget;
       try {
-        validated = decodeCodeProjectPullRequestSwitchTarget(target);
+        // A GitLab merge request is named as Merge when ready names it, by its
+        // forge and whole path; without a forge the target is GitHub's.
+        validated =
+          "forge" in target
+            ? decodeCodeProjectPullRequestMergeWhenReadyCommand({ kind: "disable", target }).target
+            : decodeCodeProjectPullRequestSwitchTarget(target);
       } catch {
         throw invalidProjectPullRequestSwitch();
       }

@@ -59,6 +59,7 @@ import {
   type CodeProjectPullRequestActionContextQuery,
   type CodeProjectPullRequestActionOutcome,
   type CodeProjectPullRequestActionRecordedV2,
+  type CodeProjectPullRequestDetailObserved,
   type CodeProjectPullRequestDirectMergeMethod,
   type CodeProjectPullRequestForgeTarget,
   type CodeProjectPullRequestMergeAllowedBy,
@@ -324,6 +325,11 @@ const STACK_READ_INTERVAL_MS = 1_500;
 const STACK_MERGEABILITY_WAITS = 40;
 
 /** GitHub's order, used where Merge when ready names no method. */
+/** What the person's merge controls read beside a GitLab merge request's detail. */
+export type CodeProjectPullRequestDetailMergeOptions = NonNullable<
+  CodeProjectPullRequestDetailObserved["mergeOptions"]
+>;
+
 const MERGE_METHOD_PREFERENCE: ReadonlyArray<CodeProjectPullRequestMergeMethod> = [
   "squash",
   "merge",
@@ -933,6 +939,44 @@ export class GitlabMergeRequestActions {
     if (repository === undefined || !namesRepository(target, repository)) return NOT_AUTHORIZED;
     await this.#reconcileMergeWhenReady(repository, target.projectId, target.number, signal);
     return { status: "applied", view: this.#switchesView(repository, target) };
+  }
+
+  /**
+   * How the person may merge one GitLab merge request, read beside its
+   * detail: the methods its project allows, whether GitLab lets this viewer
+   * merge it, whether its auto-merge is on, and whether the project merges
+   * through a train. Undefined when the methods cannot be read, so the window
+   * offers no merge rather than a method GitLab would refuse. GitLab also lets
+   * the merge request's author turn auto-merge off without merge rights; this
+   * read does not name the author, so that is said only for a viewer who may
+   * merge, and GitLab's own refusal answers anyone else who tries.
+   */
+  async detailMergeOptions(
+    windowId: WindowId,
+    target: CodeProjectPullRequestForgeTarget,
+    signal: AbortSignal,
+  ): Promise<CodeProjectPullRequestDetailMergeOptions | undefined> {
+    const repository = await this.#repository(windowId, target.projectId, "remembered", signal);
+    if (repository === undefined || !namesRepository(target, repository)) return undefined;
+    const writeTarget = targetOf(repository, target.number);
+    const [options, viewer, observed] = await Promise.all([
+      this.#writes.mergeOptions(writeTarget, signal),
+      this.#writes.viewerPermissions(writeTarget, signal),
+      this.#writes.observe(writeTarget, signal),
+    ]);
+    const [first, ...rest] = options.status === "read" ? options.methods : [];
+    if (options.status !== "read" || first === undefined) return undefined;
+    return {
+      methods: [first, ...rest],
+      ...(viewer.status === "read"
+        ? {
+            viewerMayMerge: viewer.merge,
+            ...(viewer.merge ? { viewerMayCancelAutoMerge: true } : {}),
+          }
+        : {}),
+      ...(observed.status === "observed" ? { autoMerge: observed.autoMerge } : {}),
+      train: options.train,
+    };
   }
 
   /**

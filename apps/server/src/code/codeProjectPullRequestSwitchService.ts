@@ -26,6 +26,7 @@ import {
   GithubRepositoryOwner,
   MAX_CODE_THREAD_PULL_REQUEST_WAITS,
   type CodeProjectPullRequestAutoFixCommand,
+  type CodeProjectPullRequestForgeTarget,
   type CodeProjectPullRequestWatchRecorded,
   type CodeProjectPullRequestWatchSignal,
   type CodeProjectPullRequestWatchStopReason,
@@ -271,6 +272,15 @@ export function pullRequestAutoFixRoutes(
   };
 }
 
+/** A GitLab merge request as the switches query names it. */
+export type GitlabSwitchTarget = CodeProjectPullRequestForgeTarget & { readonly forge: "gitlab" };
+
+/**
+ * How long a GitLab merge request's switches read may wait on GitLab, which
+ * it asks only when Octant believes Merge when ready is on.
+ */
+const GITLAB_SWITCHES_DEADLINE_MS = 15_000;
+
 /** GitLab's own Merge when ready, which holds the Project's GitLab authority. */
 export interface PullRequestSwitchGitlab {
   setMergeWhenReady(
@@ -279,6 +289,15 @@ export interface PullRequestSwitchGitlab {
     caller: "local-window" | "remote-device",
     signal: AbortSignal,
     actor?: EventActor,
+  ): Promise<CodeProjectPullRequestSwitchOutcome>;
+  /**
+   * Merge when ready as Octant recorded it, checked against GitLab when
+   * Octant believes it on. Absent, a GitLab merge request's switches read off.
+   */
+  mergeWhenReady?(
+    windowId: WindowId,
+    target: GitlabSwitchTarget,
+    signal: AbortSignal,
   ): Promise<CodeProjectPullRequestSwitchOutcome>;
 }
 
@@ -462,9 +481,27 @@ export class CodeProjectPullRequestSwitchService
 
   async query(
     windowId: WindowId,
-    target: CodeProjectPullRequestSwitchTarget,
+    target: CodeProjectPullRequestSwitchTarget | GitlabSwitchTarget,
     deviceCurrent?: () => boolean,
   ): Promise<CodeProjectPullRequestSwitchesView> {
+    // A GitLab merge request leaves before GitHub's authorization and fold,
+    // which would read its path as an owner and name. Auto-fix is off there.
+    if ("forge" in target) {
+      const read = await this.#gitlab?.mergeWhenReady?.(
+        windowId,
+        target,
+        AbortSignal.timeout(GITLAB_SWITCHES_DEADLINE_MS),
+      );
+      return read?.status === "applied"
+        ? read.view
+        : {
+            version: 1,
+            target,
+            mergeWhenReady: { status: "off" },
+            autoFix: { status: "off" },
+            generatedAt: decodeUtcTimestamp(this.#clock()),
+          };
+    }
     const authority = await this.#authority.authorizePullRequest(windowId, target);
     if (authority.status !== "authorized") {
       return this.#view(emptyPullRequestSwitchFold(target));

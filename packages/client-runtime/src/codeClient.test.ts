@@ -815,6 +815,35 @@ describe("code client", () => {
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 
+  it("reads a GitLab merge request's switches by its whole path", async () => {
+    const target = {
+      projectId: decodeProjectId(ids.project),
+      forge: "gitlab",
+      repositoryOwner: "group/sub",
+      repositoryName: "app",
+      number: 12,
+    } as const;
+    const view = {
+      version: 1,
+      target,
+      mergeWhenReady: { status: "off" },
+      autoFix: { status: "off" },
+      generatedAt: "2026-12-17T12:00:00.000Z",
+    } as const;
+    const fetch = vi.fn().mockResolvedValue(Response.json(view));
+    const client = createCodeClient({ baseUrl, fetch, windowCapability: capability });
+
+    await expect(client.queryProjectPullRequestSwitches?.(target)).resolves.toEqual(view);
+    expect(fetch).toHaveBeenCalledWith(
+      `${baseUrl}/api/code/project-pull-requests/switches`,
+      expect.objectContaining({ method: "POST", body: JSON.stringify(target) }),
+    );
+    await expect(
+      client.queryProjectPullRequestSwitches?.({ ...target, forge: undefined } as never),
+    ).rejects.toMatchObject({ category: "invalid" });
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
   it("reports unavailable pull request controls when their modules fail to load", async () => {
     const fetch = vi.fn();
     const client = createCodeClient({ baseUrl, fetch, windowCapability: capability });

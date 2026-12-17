@@ -765,6 +765,59 @@ describe("Merge when ready", () => {
     expect(f.recorded(MERGE_WHEN_READY)).toHaveLength(0);
   });
 
+  it("a GitLab merge request's switches are read from GitLab's own Merge when ready, never GitHub's", async () => {
+    const f = fixture();
+    const authorizePullRequest = vi.fn<PullRequestSwitchAuthority["authorizePullRequest"]>();
+    const gitlabTarget = decodeCodeProjectPullRequestMergeWhenReadyCommand({
+      kind: "disable",
+      target: {
+        projectId: target.projectId,
+        forge: "gitlab",
+        repositoryOwner: "group/sub",
+        repositoryName: "app",
+        number: 12,
+      },
+    }).target;
+    const view = {
+      version: 1,
+      target: gitlabTarget,
+      mergeWhenReady: {
+        status: "turned-off-by-forge",
+        observedAt: decodeUtcTimestamp("2026-12-17T12:00:00.000Z"),
+      },
+      autoFix: { status: "off" },
+      generatedAt: decodeUtcTimestamp("2026-12-17T12:00:00.000Z"),
+    } as const;
+    const mergeWhenReady = vi.fn(async () => ({ status: "applied", view }) as const);
+    const service = new CodeProjectPullRequestSwitchService({
+      authority: {
+        authorizePullRequest,
+        linkedPullRequests: async () => [],
+        connectionRevoked: () => false,
+      },
+      forge: f.forge,
+      threads: f.threads,
+      journal: f.journal,
+      uuid: randomUUID,
+      gitlab: {
+        setMergeWhenReady: async () => ({ status: "refused", reason: "not-authorized" }),
+        mergeWhenReady,
+      },
+    });
+
+    await expect(service.query(windowId, gitlabTarget)).resolves.toEqual(view);
+    expect(mergeWhenReady).toHaveBeenCalledWith(windowId, gitlabTarget, expect.any(AbortSignal));
+    expect(authorizePullRequest).not.toHaveBeenCalled();
+
+    // A GitLab merge request the Project does not own reads as off.
+    mergeWhenReady.mockResolvedValueOnce({ status: "refused", reason: "not-authorized" } as never);
+    await expect(service.query(windowId, gitlabTarget)).resolves.toMatchObject({
+      target: gitlabTarget,
+      mergeWhenReady: { status: "off" },
+      autoFix: { status: "off" },
+    });
+  });
+
   it("refuses a paired device that did not confirm the head before reaching the forge", async () => {
     const f = fixture();
     const outcome = await f.service.setMergeWhenReady(

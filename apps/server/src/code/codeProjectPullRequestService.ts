@@ -363,6 +363,13 @@ export class CodeProjectPullRequestService {
     | undefined;
   readonly #onSnapshotRefreshed: PullRequestSnapshotListener | undefined;
   readonly #gitlab: GitlabProjectMergeRequests | undefined;
+  readonly #gitlabMergeOptions:
+    | ((
+        windowId: WindowId,
+        target: CodeProjectPullRequestDetailQuery,
+        signal: AbortSignal,
+      ) => Promise<CodeProjectPullRequestDetailObserved["mergeOptions"]>)
+    | undefined;
   #cache: CachedSnapshot | undefined;
   readonly #projectFreshness = new Map<string, CodeProjectPullRequestFreshness>();
   readonly #detailCache = new Map<string, CachedDetail>();
@@ -484,6 +491,16 @@ export class CodeProjectPullRequestService {
      * for a client that asks for GitLab, after GitHub's rows are settled.
      */
     readonly gitlab?: GitlabProjectMergeRequests;
+    /**
+     * How the person may merge a GitLab merge request, read with each refresh
+     * of its detail through the Project's own GitLab authority. Absent, the
+     * detail offers no merge.
+     */
+    readonly gitlabMergeOptions?: (
+      windowId: WindowId,
+      target: CodeProjectPullRequestDetailQuery,
+      signal: AbortSignal,
+    ) => Promise<CodeProjectPullRequestDetailObserved["mergeOptions"]>;
   }) {
     this.#projects = options.projects;
     this.#remotes = options.remotes;
@@ -504,6 +521,7 @@ export class CodeProjectPullRequestService {
     this.#pullRequestLinks = options.pullRequestLinks;
     this.#onSnapshotRefreshed = options.onSnapshotRefreshed;
     this.#gitlab = options.gitlab;
+    this.#gitlabMergeOptions = options.gitlabMergeOptions;
     this.#admittedHosts = options.admittedHosts ?? (() => new Set());
     this.#admittedHostsRead = options.admittedHostsRead;
     const restored = this.#snapshotStore?.load();
@@ -1604,6 +1622,12 @@ export class CodeProjectPullRequestService {
           )
         : await gitlab.refreshDetail(candidate, target, signal);
     if (read.status === "refused") return empty;
+    // Only a refresh asks GitLab how it may be merged; a cached read offers
+    // no merge until the person refreshes.
+    const mergeOptions =
+      signal === undefined || read.observed === undefined
+        ? undefined
+        : await this.#gitlabMergeOptions?.(windowId, target, signal);
     return this.#detailView({
       query: target,
       detail:
@@ -1614,6 +1638,7 @@ export class CodeProjectPullRequestService {
               ...(read.observed.reviewDecision === undefined
                 ? {}
                 : { reviewDecision: read.observed.reviewDecision }),
+              ...(mergeOptions === undefined ? {} : { mergeOptions }),
             },
       freshness: read.freshness,
       linkedThreads: [],

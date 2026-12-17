@@ -25,6 +25,7 @@ import {
   type ForgeMergeOptionsAnswer,
   type ForgeObserveAnswer,
   type ForgeRouterWrites,
+  type ForgeViewerPermissionsAnswer,
 } from "../forges/forgeRouter";
 import { GITLAB_GRAPHQL_READS, GITLAB_WRITES } from "../forges/gitlabSignIn";
 import { gitlabForgeAdapter } from "../plugins/gitlab/gitlabForgeAdapter";
@@ -569,6 +570,7 @@ function mergeFixture(
     readonly checks?: RequiredChecksState;
     readonly autoMerge?: ForgeAutoMergeAnswer;
     readonly observe?: ForgeObserveAnswer;
+    readonly viewer?: ForgeViewerPermissionsAnswer;
     readonly history?: ReadonlyArray<GitlabMergeWhenReadyEntry>;
     /** The open merge request of a branch; absent, no branch has one. */
     readonly locate?: (headBranch: string) => ForgeLocateAnswer;
@@ -606,6 +608,10 @@ function mergeFixture(
       () => options.autoMerge ?? ({ status: "enabled" } as ForgeAutoMergeAnswer),
     ),
     observe: call("observe", () => options.observe ?? ({ status: "unavailable" } as const)),
+    viewerPermissions: call(
+      "viewerPermissions",
+      () => options.viewer ?? ({ status: "unavailable" } as const),
+    ),
     locateByHead: async (request) => {
       calls.push({ method: "locateByHead", request });
       return options.locate?.(request.headBranch) ?? ({ status: "none" } as const);
@@ -1362,6 +1368,52 @@ describe("GitLab merges through the Project's authority", () => {
     const never = mergeFixture();
     await never.actions.mergeWhenReady(windowId, switchTarget, signal);
     expect(never.calls).toEqual([]);
+  });
+
+  it("the detail says which methods a GitLab project allows, whether the viewer may merge, and whether auto-merge is on", async () => {
+    const mayMerge = mergeFixture({
+      options: () => mergeOptions({ methods: ["squash"], train: true, queued: true }),
+      viewer: { status: "read", merge: true, approve: false },
+      observe: { status: "observed", state: "open", headSha, autoMerge: true, queued: true },
+    });
+    await expect(
+      mayMerge.actions.detailMergeOptions(windowId, switchTarget, signal),
+    ).resolves.toEqual({
+      methods: ["squash"],
+      viewerMayMerge: true,
+      viewerMayCancelAutoMerge: true,
+      autoMerge: true,
+      train: true,
+    });
+    expect(mayMerge.calls.map(({ request }) => request)).toEqual([
+      { host: "gitlab.example", path: "Group/Sub/App", number: 12 },
+      { host: "gitlab.example", path: "Group/Sub/App", number: 12 },
+      { host: "gitlab.example", path: "Group/Sub/App", number: 12 },
+    ]);
+
+    // GitLab will not let this viewer merge. Its author may still turn
+    // auto-merge off, which this read cannot tell, so that is left unsaid.
+    const mayNot = mergeFixture({
+      viewer: { status: "read", merge: false, approve: true },
+    });
+    await expect(
+      mayNot.actions.detailMergeOptions(windowId, switchTarget, signal),
+    ).resolves.toEqual({ methods: ["merge", "squash"], viewerMayMerge: false, train: false });
+
+    // Without the methods nothing is offered; another repository reads nothing.
+    const unread = mergeFixture({ options: () => ({ status: "unavailable" }) });
+    await expect(
+      unread.actions.detailMergeOptions(windowId, switchTarget, signal),
+    ).resolves.toBeUndefined();
+    const elsewhere = mergeFixture();
+    await expect(
+      elsewhere.actions.detailMergeOptions(
+        windowId,
+        { ...switchTarget, repositoryOwner: "Other" },
+        signal,
+      ),
+    ).resolves.toBeUndefined();
+    expect(elsewhere.calls).toEqual([]);
   });
 
   it("GitLab Merge when ready changes replay from GitLab's own aggregate", () => {
