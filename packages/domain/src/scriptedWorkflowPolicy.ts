@@ -1513,9 +1513,9 @@ function doneValue(
             ...(settled.answer.reason === undefined ? {} : { reason: settled.answer.reason }),
           };
     case "wait":
+      if (attempt.pullRequestPin !== undefined) return settled.value ?? null;
       if (settled.signal !== undefined) return { value: settled.value ?? null };
       if (settled.finishedAt !== undefined) return { at: settled.finishedAt };
-      if (attempt.pullRequestPin !== undefined) return settled.value ?? null;
       return null;
     case "start":
       if (childEnded === undefined) return null;
