@@ -57,7 +57,11 @@ import {
   type RoutineSourceThread,
   type ThreadRoutineDraftInput,
 } from "./threadRoutineDraft";
-import { AUTOMATION_TEST_IDS, automationDefinitionDraftFixture } from "./automationTestFixtures";
+import {
+  AUTOMATION_TEST_IDS,
+  automationDefinitionDraftFixture,
+  automationWorkflowDefinitionFixture,
+} from "./automationTestFixtures";
 
 const NOW = "2026-11-28T12:00:00.000Z" as UtcTimestamp;
 const PROJECT = AUTOMATION_TEST_IDS.project;
@@ -272,7 +276,11 @@ function createHarness(options?: {
   // Registered at the real clock: arming re-reads the window's authority as of
   // now, and a capability issued at the fixed test time would have expired.
   authority.register({ windowId: WINDOW_ID, capability: WINDOW_CAPABILITY, now: Date.now() });
-  const proposals = new RoutineProposalService({ uuid, now: () => Date.parse(clockIso) });
+  const proposals = new RoutineProposalService({
+    uuid,
+    now: () => Date.parse(clockIso),
+    isWorkflowBinding: (id) => projection.getDefinition(id)?.targetPolicy === "workflow-run",
+  });
   const profile = Schema.decodeUnknownSync(AgentProfile)({
     id: PROFILE,
     displayName: "Ask first",
@@ -786,6 +794,43 @@ describe("thread-finished follow-ups and routine waits", () => {
     const listed = await h.requestJson("/api/automations/proposals?reads=thread-finished");
     expect(decodeRoutineProposalList(listed.body).proposals).toEqual([]);
     expect(h.projection.listArmedFinishWaits()).toHaveLength(1);
+  });
+
+  it("refuses a workflow binding before asking for a finish wait or looking up its target", async () => {
+    const h = createHarness();
+    const bound = automationWorkflowDefinitionFixture();
+    h.store.appendDefinitionCreated({ automation: bound });
+    const target = {
+      targetThreadId: TARGET_THREAD,
+      targetMode: "code",
+      targetProjectId: TARGET_PROJECT,
+      condition: "turn-finished",
+    };
+    const proposal = h.tools().execute({
+      name: "octant_propose_routine",
+      inputJson: JSON.stringify({
+        name: "Run the workflow",
+        trigger: "thread-finished",
+        action: "run-routine",
+        targetRoutineId: bound.id,
+        ...target,
+      }),
+    });
+    const listed = await h.requestJson("/api/automations/proposals?reads=thread-finished");
+    expect(decodeRoutineProposalList(listed.body).proposals).toEqual([]);
+    expect(await proposal).toMatchObject({ isError: true });
+    const lookup = vi.spyOn(h.targetFacts, "get");
+    const result = await h.requestJson("/api/automations/follow-ups", {
+      method: "POST",
+      body: {
+        kind: "arm-routine-finish-wait",
+        automationId: bound.id,
+        expectedVersion: 1,
+        ...target,
+      },
+    });
+    expect(result.body).toMatchObject({ kind: "automation-command-failed", reason: "blocked" });
+    expect(lookup).not.toHaveBeenCalled();
   });
 
   it("keeps the card when an Ask first turn arms a routine whose runs take Full access, and arms nothing when declined", async () => {

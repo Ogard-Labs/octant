@@ -37,6 +37,7 @@ import {
   automationDefinitionFixture,
   automationRunForDefinition,
   automationWorkflowDraftFixture,
+  automationWorkflowDefinitionFixture,
 } from "./automationTestFixtures";
 
 const directories: Array<string> = [];
@@ -77,6 +78,7 @@ function openConnection(): SqliteConnection {
 }
 
 interface Harness {
+  readonly store: AutomationEventStore;
   readonly handler: (request: Request) => Promise<Response | undefined>;
   readonly service: AutomationCommandService;
   readonly projection: AutomationProjection;
@@ -159,7 +161,7 @@ function createHarness(
     ...(options.serverProjects === undefined ? {} : { serverProjects: options.serverProjects }),
     now: () => 1,
   });
-  return { handler, service, projection, authority };
+  return { handler, service, store, projection, authority };
 }
 
 const localPrincipal = {
@@ -792,6 +794,24 @@ describe("automation routes", () => {
       reason: "blocked",
     });
     expect(projection.getDefinition(id)).toBeUndefined();
+  });
+
+  it("keeps the owner of a colliding workflow trigger private across Projects", async () => {
+    const { handler, store } = createHarness();
+    const bound = automationWorkflowDefinitionFixture(AUTOMATION_TEST_IDS.otherProject);
+    store.appendDefinitionCreated({ automation: bound });
+    const result = await json(
+      await handler(
+        postCommand({
+          kind: "create-automation",
+          automationId: bound.id,
+          expectedVersion: 0,
+          definition: automationDefinitionDraftFixture(),
+        }),
+      ),
+    );
+    expect(result).toMatchObject({ kind: "automation-command-failed", reason: "unauthorized" });
+    expect(JSON.stringify(result)).not.toContain(automationWorkflowDraftFixture().workflow.name);
   });
 
   it("refuses a workflow trigger on the routine route before preparing its input folder", async () => {

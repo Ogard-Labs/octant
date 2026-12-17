@@ -67,8 +67,12 @@ The server refuses ordinary routine commands that create, edit, convert or
 otherwise change a workflow binding and directs the person to its workflow.
 That check protects the [host authority hard line](../architecture.md#hard-lines):
 only the Workflows service can apply the person's reviewed decision. Routine
-reads omit bindings before counting and pagination. Internal source and
-occurrence records remain available to the host.
+reads omit bindings before counting and pagination. A proposal cannot offer
+a hidden binding as a routine to pause, archive or run when a thread finishes.
+The host checks the target routine before inspecting a local or remote thread
+and checks authority again before committing. A proposed ID that collides with
+a binding in an inaccessible Project reveals no workflow name. Internal source
+and occurrence records remain available to the host.
 
 An occurrence hands off from the pre-thread dispatch lease. The workflow start
 and the routine's completion commit together. An occurrence from a superseded

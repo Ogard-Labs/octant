@@ -40,7 +40,11 @@ import { createAutomationRouteHandler } from "./automationRoutes";
 import { RoutineProposalService, type RoutineProposalOutcome } from "./routineProposalService";
 import { createRoutineProposalTools } from "./routineProposalTools";
 import { createRoutineManagementOperations, createRoutineTools } from "./routineTools";
-import { automationDefinitionFixture, automationRunForDefinition } from "./automationTestFixtures";
+import {
+  automationWorkflowDefinitionFixture,
+  automationDefinitionFixture,
+  automationRunForDefinition,
+} from "./automationTestFixtures";
 import {
   buildThreadRoutineDraft,
   type RoutineSourceThread,
@@ -2155,6 +2159,21 @@ describe("routines a thread's agent can see and ask about", () => {
       expect(outcome.isError).toBe(true);
       expect(JSON.stringify(outcome.result)).not.toContain("invoice folder");
     }
+  });
+
+  it("keeps a workflow binding hidden from pause and archive requests in its own Project", async () => {
+    const h = harness();
+    const bound = automationWorkflowDefinitionFixture(PROJECT);
+    h.store.appendDefinitionCreated({ automation: bound });
+    for (const operation of ["pause", "archive"]) {
+      expect(
+        await routinesCall(h.routines(), { operation, routineId: String(bound.id) }),
+      ).toMatchObject({
+        isError: true,
+        result: { reason: "routine-unavailable" },
+      });
+    }
+    expect(await listed(h.handler)).toEqual([]);
   });
 
   it("treats a routine in another Project as absent", async () => {

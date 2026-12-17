@@ -1973,6 +1973,20 @@ async function armRoutineFinishWait(
       "Automation history could not be loaded, so Automations cannot change.",
     );
   }
+  // Refuse a hidden binding before reading a local or remote target. Check
+  // the principal again after the read, just before the command commits.
+  const allowed = await accessibleProjects(dependencies, context);
+  if (!armerCurrent()) return armerChanged();
+  const issue = authorizeCommandProject(dependencies, request, allowed);
+  if (issue !== undefined) return issue;
+  const binding = dependencies.projection.getDefinition(request.automationId)?.workflow;
+  if (binding !== undefined) {
+    return commandFailure(
+      "blocked",
+      `Change triggers for ${binding.name} from Workflows.`,
+      request.automationId,
+    );
+  }
   const armedAt = new Date(nowMs).toISOString() as UtcTimestamp;
   const expiresAt = request.expiresAt ?? defaultThreadFinishWaitExpiry(armedAt);
   let baselineTurnId: string | undefined;
@@ -1981,9 +1995,7 @@ async function armRoutineFinishWait(
   let targetMemberName: string | undefined;
   let verifiedRemote: VerifiedRemoteFinishWaitTarget | undefined;
   if (request.targetMemberId === undefined) {
-    const accessible = await accessibleProjects(dependencies, context);
-    if (!armerCurrent()) return armerChanged();
-    if (accessible.get(String(request.targetProjectId)) !== request.targetMode) {
+    if (allowed.get(String(request.targetProjectId)) !== request.targetMode) {
       return commandFailure(
         "unauthorized",
         "You can only wait on a thread in a Project you can open.",
@@ -2340,6 +2352,17 @@ function authorizeCommandProject(
         "unauthorized",
         "Automations can only be created in an accessible Project of the matching mode.",
       );
+    }
+    // A caller supplies the ID. A collision must not disclose a workflow
+    // name from another Project through the binding refusal.
+    if (typeof body.automationId === "string") {
+      const existing = dependencies.projection.getDefinition(body.automationId as AutomationId);
+      if (existing !== undefined && !isDefinitionAccessible(existing, accessible)) {
+        return commandFailure(
+          "unauthorized",
+          "Automation mutations require access to the owning Project.",
+        );
+      }
     }
     return undefined;
   }

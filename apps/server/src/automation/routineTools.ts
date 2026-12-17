@@ -940,8 +940,7 @@ export function createRoutineTools(input: {
           if (reason.length > MAX_REASON_LENGTH) {
             return refused("invalid-input", `A reason is at most ${MAX_REASON_LENGTH} characters.`);
           }
-          const id = automationId(fields.get("routineId"));
-          const routine = id === undefined ? undefined : projection.getDefinition(id);
+          const routine = visible(fields.get("routineId"));
           const decision = decideRoutineChangeRequest({
             turn: turn(),
             routine,

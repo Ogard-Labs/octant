@@ -1,4 +1,5 @@
 import {
+  decodeAutomationDefinition,
   decodeAutomationThreadDefinition,
   decodeAutomationThreadRun,
   deriveAutomationOccurrenceKey,
@@ -151,6 +152,26 @@ export function automationWorkflowDraftFixture(): Extract<
       generation: 2,
     },
   };
+}
+
+export function automationWorkflowDefinitionFixture(
+  projectId: string = AUTOMATION_TEST_IDS.project,
+) {
+  const draft = automationWorkflowDraftFixture();
+  return decodeAutomationDefinition({
+    ...draft,
+    projectId,
+    binding: { ...draft.binding, projectId },
+    id: AUTOMATION_TEST_IDS.automation,
+    lifecycle: "enabled",
+    definitionRevision: 1,
+    nextDueAt: draft.trigger.kind === "once" ? draft.trigger.scheduledAt : null,
+    createdBy: automationLocalWindowPrincipal(),
+    updatedBy: automationLocalWindowPrincipal(),
+    version: 1,
+    createdAt: AUTOMATION_TEST_NOW,
+    updatedAt: AUTOMATION_TEST_NOW,
+  });
 }
 
 export function automationDefinitionFixture(
