@@ -734,7 +734,7 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
 
             <aside aria-label="Pull request status" className="pr-detail__status">
               {gitlab ? (
-                <p className="pr-detail__quiet" role="note">
+                <p className="pr-detail__quiet pr-detail__forge-note" role="note">
                   {GITLAB_READ_ONLY}
                 </p>
               ) : null}
