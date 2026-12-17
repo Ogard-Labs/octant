@@ -440,6 +440,8 @@ export const SCRIPTED_WORKFLOW_EVENT_NAMES = {
   runAdmitted: "scripted-workflow-run-admitted@1",
   stepRequested: "scripted-workflow-run-step-requested@1",
   commandProgress: "scripted-workflow-run-command-progress@1",
+  pullRequestWaitArmed: "scripted-workflow-run-pull-request-wait-armed@1",
+  pullRequestWaitObserved: "scripted-workflow-run-pull-request-wait-observed@1",
   launchClaimed: "scripted-workflow-run-launch-claimed@1",
   launchRefused: "scripted-workflow-run-launch-refused@1",
   launchAccepted: "scripted-workflow-run-launch-accepted@1",
@@ -517,6 +519,10 @@ export const ScriptedWorkflowRunStarted = Schema.Struct({
   origin: ScriptedWorkflowOrigin,
   triggerOrigin: Schema.optional(ScriptedWorkflowTriggerOrigin),
   triggerLabel: Schema.optional(boundedText(MAX_SCRIPTED_WORKFLOW_TITLE_BYTES, "A trigger label")),
+  /** Only the host's trigger admission may vouch for a pull request. */
+  triggerPullRequest: Schema.optional(
+    boundedNonEmptyText(MAX_SCRIPTED_WORKFLOW_URL_BYTES, "A trigger pull-request URL"),
+  ),
   by: Schema.optional(ScriptedWorkflowBy),
   key: Schema.optional(ScriptedWorkflowKey),
   input: boundedJson(MAX_SCRIPTED_WORKFLOW_VALUE_BYTES, "A run's input"),
@@ -536,10 +542,15 @@ export const ScriptedWorkflowRunStarted = Schema.Struct({
 }).check(
   Schema.makeFilter((start) => {
     if (start.origin !== "trigger")
-      return start.triggerOrigin === undefined && start.triggerLabel === undefined;
+      return (
+        start.triggerOrigin === undefined &&
+        start.triggerLabel === undefined &&
+        start.triggerPullRequest === undefined
+      );
     const kind = start.triggerOrigin?.trigger;
     return (
       kind !== undefined &&
+      (start.triggerPullRequest === undefined || kind === "integration-event") &&
       start.ownerThreadId === undefined &&
       start.parentRunId === undefined &&
       start.parentSeq === undefined &&
@@ -602,6 +613,115 @@ export const ScriptedWorkflowThreadWaitRequest = Schema.Struct({
   timeoutMs: Schema.optional(ScriptedWorkflowTimeoutMs),
 });
 export type ScriptedWorkflowThreadWaitRequest = typeof ScriptedWorkflowThreadWaitRequest.Type;
+
+const HistoryCondition = Schema.Literals(["review", "merge-queue-removed"]);
+export const ScriptedWorkflowPullRequestCondition = Schema.Literals([
+  "merged",
+  "closed",
+  "checks-passed",
+  "checks-failed",
+  "checks-settled",
+  "behind",
+  "conflict",
+  "review",
+  "merge-queue-removed",
+  "workflow-approval",
+]);
+export type ScriptedWorkflowPullRequestCondition = typeof ScriptedWorkflowPullRequestCondition.Type;
+
+const MAX_HISTORY_IDS = 50;
+const MAX_APPROVAL_NAMES = 10;
+const HistoryIds = Schema.Array(ScriptedWorkflowDigest).check(Schema.isMaxLength(MAX_HISTORY_IDS));
+
+const HistoryEvidence = Schema.Struct({
+  kind: Schema.Literal("history"),
+  until: HistoryCondition,
+  observedAt: UtcTimestamp,
+  totalCount: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+  ids: HistoryIds,
+  eligibleIds: HistoryIds,
+}).check(
+  Schema.makeFilter(({ ids, eligibleIds, totalCount }) => {
+    const rawIds = new Set(ids);
+    return (
+      totalCount >= ids.length &&
+      rawIds.size === ids.length &&
+      new Set(eligibleIds).size === eligibleIds.length &&
+      eligibleIds.every((id) => rawIds.has(id))
+    );
+  }),
+);
+
+export const ScriptedWorkflowPullRequestWaitEvidence = Schema.Union([
+  HistoryEvidence,
+  Schema.Struct({
+    kind: Schema.Literal("approvals"),
+    until: Schema.Literal("workflow-approval"),
+    observedAt: UtcTimestamp,
+    head: ScriptedWorkflowDigest,
+    names: Schema.Array(ScriptedWorkflowDigest).check(Schema.isMaxLength(MAX_APPROVAL_NAMES)),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("matched"),
+    until: ScriptedWorkflowPullRequestCondition,
+    observedAt: UtcTimestamp,
+    at: UtcTimestamp,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("observation-gap"),
+    until: HistoryCondition,
+    observedAt: UtcTimestamp,
+  }),
+]);
+export type ScriptedWorkflowPullRequestWaitEvidence =
+  typeof ScriptedWorkflowPullRequestWaitEvidence.Type;
+
+export const ScriptedWorkflowPullRequestWaitRequest = Schema.Struct({
+  pullRequest: Schema.Union([
+    ScriptedWorkflowThreadRef,
+    PositiveInt.check(Schema.isLessThanOrEqualTo(Number.MAX_SAFE_INTEGER)),
+    boundedNonEmptyText(MAX_SCRIPTED_WORKFLOW_URL_BYTES, "A pull-request URL"),
+  ]),
+  until: ScriptedWorkflowPullRequestCondition,
+  timeoutMs: Schema.optional(ScriptedWorkflowTimeoutMs),
+});
+export type ScriptedWorkflowPullRequestWaitRequest =
+  typeof ScriptedWorkflowPullRequestWaitRequest.Type;
+
+export const ScriptedWorkflowPullRequestPin = Schema.Struct({
+  host: Schema.String.check(
+    Schema.isPattern(/^[a-zA-Z0-9.-]+(?::[0-9]+)?$/),
+    Schema.isMaxLength(260),
+  ),
+  owner: Schema.String.check(Schema.isPattern(/^[a-zA-Z0-9-]{1,39}$/)),
+  name: Schema.String.check(Schema.isPattern(/^[a-zA-Z0-9_.-]{1,100}$/)),
+  number: PositiveInt.check(Schema.isLessThanOrEqualTo(Number.MAX_SAFE_INTEGER)),
+  nodeId: Schema.optional(Schema.String.check(Schema.isPattern(/^[A-Za-z0-9+/=_-]{1,256}$/))),
+});
+export type ScriptedWorkflowPullRequestPin = typeof ScriptedWorkflowPullRequestPin.Type;
+
+export const ScriptedWorkflowPullRequestWaitArmed = Schema.Struct({
+  runId: ScriptedWorkflowRunId,
+  seq: PositiveInt,
+  attempt: PositiveInt,
+  pin: ScriptedWorkflowPullRequestPin,
+});
+export type ScriptedWorkflowPullRequestWaitArmed = typeof ScriptedWorkflowPullRequestWaitArmed.Type;
+
+export const ScriptedWorkflowPullRequestWaitObserved = Schema.Struct({
+  runId: ScriptedWorkflowRunId,
+  seq: PositiveInt,
+  attempt: PositiveInt,
+  observedAt: UtcTimestamp,
+  nodeId: ScriptedWorkflowPullRequestPin.fields.nodeId,
+  evidence: Schema.optional(ScriptedWorkflowPullRequestWaitEvidence),
+}).check(
+  Schema.makeFilter(
+    ({ observedAt, evidence }) => evidence === undefined || evidence.observedAt === observedAt,
+  ),
+);
+export type ScriptedWorkflowPullRequestWaitObserved =
+  typeof ScriptedWorkflowPullRequestWaitObserved.Type;
 
 /** A start step's journaled request: the child's name and its input. */
 export const ScriptedWorkflowStartRequest = Schema.Struct({
@@ -953,6 +1073,13 @@ export const decodeScriptedWorkflowTurnReleased = strict(ScriptedWorkflowTurnRel
 export const decodeScriptedWorkflowAgentRequest = strict(ScriptedWorkflowAgentRequest);
 export const decodeScriptedWorkflowAskRequest = strict(ScriptedWorkflowAskRequest);
 export const decodeScriptedWorkflowSignalWaitRequest = strict(ScriptedWorkflowSignalWaitRequest);
+export const decodeScriptedWorkflowPullRequestWaitRequest = strict(
+  ScriptedWorkflowPullRequestWaitRequest,
+);
+export const decodeScriptedWorkflowPullRequestPin = strict(ScriptedWorkflowPullRequestPin);
+export const decodeScriptedWorkflowPullRequestWaitEvidence = strict(
+  ScriptedWorkflowPullRequestWaitEvidence,
+);
 export const decodeScriptedWorkflowThreadWaitRequest = strict(ScriptedWorkflowThreadWaitRequest);
 export const decodeScriptedWorkflowStartRequest = strict(ScriptedWorkflowStartRequest);
 
@@ -962,6 +1089,8 @@ export const SCRIPTED_WORKFLOW_RUN_EVENTS = {
   [SCRIPTED_WORKFLOW_EVENT_NAMES.runAdmitted]: ScriptedWorkflowRunAdmitted,
   [SCRIPTED_WORKFLOW_EVENT_NAMES.stepRequested]: ScriptedWorkflowStepRequested,
   [SCRIPTED_WORKFLOW_EVENT_NAMES.commandProgress]: ScriptedWorkflowCommandProgress,
+  [SCRIPTED_WORKFLOW_EVENT_NAMES.pullRequestWaitArmed]: ScriptedWorkflowPullRequestWaitArmed,
+  [SCRIPTED_WORKFLOW_EVENT_NAMES.pullRequestWaitObserved]: ScriptedWorkflowPullRequestWaitObserved,
   [SCRIPTED_WORKFLOW_EVENT_NAMES.launchClaimed]: ScriptedWorkflowLaunchClaimed,
   [SCRIPTED_WORKFLOW_EVENT_NAMES.launchRefused]: ScriptedWorkflowLaunchRefused,
   [SCRIPTED_WORKFLOW_EVENT_NAMES.launchAccepted]: ScriptedWorkflowLaunchAccepted,
@@ -991,6 +1120,11 @@ export type ScriptedWorkflowRunEvent =
   | ScriptedWorkflowRunEventOf<"run-admitted", ScriptedWorkflowRunAdmitted>
   | ScriptedWorkflowRunEventOf<"step-requested", ScriptedWorkflowStepRequested>
   | ScriptedWorkflowRunEventOf<"command-progress", ScriptedWorkflowCommandProgress>
+  | ScriptedWorkflowRunEventOf<"pull-request-wait-armed", ScriptedWorkflowPullRequestWaitArmed>
+  | ScriptedWorkflowRunEventOf<
+      "pull-request-wait-observed",
+      ScriptedWorkflowPullRequestWaitObserved
+    >
   | ScriptedWorkflowRunEventOf<"launch-claimed", ScriptedWorkflowLaunchClaimed>
   | ScriptedWorkflowRunEventOf<"launch-refused", ScriptedWorkflowLaunchRefused>
   | ScriptedWorkflowRunEventOf<"launch-accepted", ScriptedWorkflowLaunchAccepted>
@@ -1023,6 +1157,8 @@ export const SCRIPTED_WORKFLOW_RUN_EVENT_SHORT_NAMES: Readonly<
   [SCRIPTED_WORKFLOW_EVENT_NAMES.runAdmitted]: "run-admitted",
   [SCRIPTED_WORKFLOW_EVENT_NAMES.stepRequested]: "step-requested",
   [SCRIPTED_WORKFLOW_EVENT_NAMES.commandProgress]: "command-progress",
+  [SCRIPTED_WORKFLOW_EVENT_NAMES.pullRequestWaitArmed]: "pull-request-wait-armed",
+  [SCRIPTED_WORKFLOW_EVENT_NAMES.pullRequestWaitObserved]: "pull-request-wait-observed",
   [SCRIPTED_WORKFLOW_EVENT_NAMES.launchClaimed]: "launch-claimed",
   [SCRIPTED_WORKFLOW_EVENT_NAMES.launchRefused]: "launch-refused",
   [SCRIPTED_WORKFLOW_EVENT_NAMES.launchAccepted]: "launch-accepted",

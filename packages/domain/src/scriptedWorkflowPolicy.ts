@@ -4,6 +4,7 @@ import {
   SCRIPTED_WORKFLOW_BUTTONS,
   SCRIPTED_WORKFLOW_FENCE_CAUSES,
   SCRIPTED_WORKFLOW_LEVELS,
+  decodeScriptedWorkflowPullRequestWaitRequest,
   type ScriptedWorkflowApprovalSnapshot,
   type ScriptedWorkflowCall,
   type ScriptedWorkflowCancelRequested,
@@ -27,6 +28,8 @@ import {
   type ScriptedWorkflowStepSettled,
   type ScriptedWorkflowThreadRef,
   type ScriptedWorkflowTurnEnded,
+  type ScriptedWorkflowPullRequestPin,
+  type ScriptedWorkflowPullRequestWaitEvidence,
   type ScriptedWorkflowWaitBaseline,
 } from "@octant/contracts/scripted-workflows";
 
@@ -210,6 +213,9 @@ export interface ScriptedWorkflowFoldedAttempt {
   readonly deadline?: string;
   /** A thread wait's baseline, read when this attempt was armed; every attempt keeps its own. */
   readonly baseline?: ScriptedWorkflowWaitBaseline;
+  readonly pullRequestPin?: ScriptedWorkflowPullRequestPin;
+  readonly pullRequestObservedAt?: string;
+  readonly pullRequestEvidence?: ScriptedWorkflowPullRequestWaitEvidence;
   /** The slot claimed next when no live claim holds it. */
   readonly dueSlot: string;
   readonly claims: ReadonlyArray<ScriptedWorkflowFoldedClaim>;
@@ -407,6 +413,49 @@ export function foldScriptedWorkflowRun(
           attempts: [attempt],
           ...(p.baseline === undefined ? {} : { baseline: p.baseline }),
         });
+        break;
+      }
+      case "pull-request-wait-armed": {
+        const { seq, attempt: number, pin } = event.payload;
+        const attempt = attemptOf(seq, number);
+        if (
+          steps[seq - 1]?.kind !== "wait" ||
+          attempt === undefined ||
+          attempt !== openAttempt() ||
+          attempt.settled !== undefined ||
+          attempt.pullRequestPin !== undefined
+        ) {
+          runConflict("a pull request pinned outside an unarmed wait");
+          break;
+        }
+        try {
+          decodeScriptedWorkflowPullRequestWaitRequest(steps[seq - 1]?.request);
+          attempt.pullRequestPin = pin;
+        } catch {
+          runConflict("a pull request pinned for another kind of wait");
+        }
+        break;
+      }
+      case "pull-request-wait-observed": {
+        const { seq, attempt: number, observedAt, evidence, nodeId } = event.payload;
+        const attempt = attemptOf(seq, number);
+        const pin = attempt?.pullRequestPin;
+        if (
+          attempt === undefined ||
+          attempt !== openAttempt() ||
+          pin === undefined ||
+          attempt.settled !== undefined ||
+          (nodeId !== undefined && pin.nodeId !== undefined && nodeId !== pin.nodeId) ||
+          (attempt.pullRequestObservedAt !== undefined &&
+            observedAt < attempt.pullRequestObservedAt)
+        ) {
+          runConflict("an observation outside its pinned pull-request wait");
+          break;
+        }
+        attempt.pullRequestObservedAt = observedAt;
+        if (pin.nodeId === undefined && nodeId !== undefined)
+          attempt.pullRequestPin = { ...pin, nodeId };
+        if (evidence !== undefined) attempt.pullRequestEvidence = evidence;
         break;
       }
       case "attempt-authorized": {
@@ -1466,6 +1515,7 @@ function doneValue(
     case "wait":
       if (settled.signal !== undefined) return { value: settled.value ?? null };
       if (settled.finishedAt !== undefined) return { at: settled.finishedAt };
+      if (attempt.pullRequestPin !== undefined) return settled.value ?? null;
       return null;
     case "start":
       if (childEnded === undefined) return null;

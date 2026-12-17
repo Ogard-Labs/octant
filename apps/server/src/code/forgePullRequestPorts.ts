@@ -467,6 +467,8 @@ export interface ForgePullRequestSwitchReads {
   readonly babysit?: PullRequestBabysitRules;
   /** Keep the timestamps and coverage needed for a Workflow wait. */
   readonly waitEvidence?: true;
+  /** An authorized switch also needs activity when a workflow asks for evidence. */
+  readonly switchActivity?: true;
 }
 
 /** The newest suffix of the forge connection, before local activity filters. */
@@ -482,30 +484,37 @@ export interface ForgePullRequestObservationEvidence {
   readonly workflowApprovals?: "complete" | "partial";
 }
 
+type ForgePullRequestSwitchSnapshot = Readonly<{
+  status: "observed";
+  state: "open" | "merged" | "closed";
+  /** Forge time of the current terminal state, when known. */
+  stateAt?: string;
+  headSha: string;
+  babysitReady?: boolean;
+  babysitBlocker?: PullRequestBabysitStatus;
+  babysitBlockerDetail?: string;
+  headBranch: string;
+  baseBranch: string;
+  autoMergeEnabled: boolean;
+  waitingOn: ReadonlyArray<CodeProjectPullRequestMergeWait>;
+  failures: ReadonlyArray<ForgeAutoFixFailureDetail>;
+  /** GitHub GraphQL node ID of the pull request, when available. */
+  pullRequestNodeId?: string;
+  /** Canonical base repository (`owner/name`) observed from the pull request URL, when available. */
+  baseRepository?: string;
+  /** Present only when the observation was asked for activity. */
+  activity?: ForgePullRequestActivity;
+  evidence?: ForgePullRequestObservationEvidence;
+}>;
+
 export type ForgePullRequestSwitchObservation =
+  | ForgePullRequestSwitchSnapshot
   | Readonly<{
-      status: "observed";
-      state: "open" | "merged" | "closed";
-      /** Forge time of the current terminal state, when known. */
-      stateAt?: string;
-      headSha: string;
-      babysitReady?: boolean;
-      babysitBlocker?: PullRequestBabysitStatus;
-      babysitBlockerDetail?: string;
-      headBranch: string;
-      baseBranch: string;
-      autoMergeEnabled: boolean;
-      waitingOn: ReadonlyArray<CodeProjectPullRequestMergeWait>;
-      failures: ReadonlyArray<ForgeAutoFixFailureDetail>;
-      /** GitHub GraphQL node ID of the pull request, when available. */
-      pullRequestNodeId?: string;
-      /** Canonical base repository (`owner/name`) observed from the pull request URL, when available. */
-      baseRepository?: string;
-      /** Present only when the observation was asked for activity. */
-      activity?: ForgePullRequestActivity;
-      evidence?: ForgePullRequestObservationEvidence;
-    }>
-  | Readonly<{ status: "unavailable" }>;
+      status: "unavailable";
+      waitRefusal?: "unauthenticated" | "no-pull-request" | "unsupported-forge";
+      /** The read-only snapshot can still stand when a switch's supplemental read failed. */
+      waitSnapshot?: ForgePullRequestSwitchSnapshot;
+    }>;
 
 /**
  * Why a check named in a CI read has no log to show. `running` has not

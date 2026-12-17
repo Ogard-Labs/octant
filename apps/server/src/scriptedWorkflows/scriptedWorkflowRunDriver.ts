@@ -2,8 +2,10 @@ import { createHash } from "node:crypto";
 import { Schema } from "effect";
 import {
   ProjectId,
-  decodeEventActor,
   type AutomationRun,
+  decodeCodeThreadId,
+  decodeEventActor,
+  decodeUtcTimestamp,
   type EventActor,
   type UtcTimestamp,
 } from "@octant/contracts";
@@ -37,6 +39,7 @@ import {
   type ScriptedWorkflowLaunchReceipt,
   type ScriptedWorkflowPauseReason,
   type ScriptedWorkflowPrincipal,
+  type ScriptedWorkflowPullRequestWaitRequest,
   type ScriptedWorkflowRefusalReason,
   type ScriptedWorkflowReleasedTurn,
   type ScriptedWorkflowRunEnded,
@@ -94,6 +97,12 @@ import {
   readScriptedWorkflowCommand,
   scriptedWorkflowCommandConfirmation,
 } from "./scriptedWorkflowCommandRequest";
+import type { ForgePullRequestSwitchObservation } from "../code/forgePullRequestPorts";
+import type { ScriptedWorkflowPullRequestPort } from "../code/workflowPullRequestObservation";
+import {
+  evaluateScriptedWorkflowPullRequestObservation,
+  settleScriptedWorkflowPullRequestWait,
+} from "./scriptedWorkflowPullRequestWait";
 import { deterministicUuid } from "../deterministicUuid";
 import { ConcurrencyConflict, DuplicateEventIdentity } from "../persistence/journalErrors";
 import { eventActorForPrincipal } from "../principalEventActor";
@@ -294,6 +303,7 @@ export interface ScriptedWorkflowRunDriverOptions {
   readonly store: ScriptedWorkflowEventStore;
   readonly ownership: ScriptedWorkflowOwnership;
   readonly policy: ScriptedWorkflowPolicy;
+  readonly pullRequests?: ScriptedWorkflowPullRequestPort;
   readonly launch: ScriptedWorkflowAgentLaunchPort;
   readonly activations: ScriptedWorkflowActivationPort;
   readonly uuid: () => string;
@@ -677,6 +687,8 @@ export class ScriptedWorkflowRunDriver {
   readonly #stopping = new Map<string, Set<string>>();
   /** The thread each run's open thread wait watches, so Work's events on it can wake the run. */
   readonly #threadWaits = new Map<string, string>();
+  readonly #pullRequests: ScriptedWorkflowPullRequestPort | undefined;
+  readonly #pullRequestWaits = new Map<string, string>();
   readonly #quiesceTimeoutMs: number;
   readonly #recovered: ScriptedWorkflowRunDriverOptions["recovered"];
   #admission: Promise<unknown> = Promise.resolve();
@@ -688,6 +700,7 @@ export class ScriptedWorkflowRunDriver {
     this.#policy = options.policy;
     this.#commands = options.commands;
     this.#launch = options.launch;
+    this.#pullRequests = options.pullRequests;
     this.#activations = options.activations;
     this.#uuid = options.uuid;
     this.#outsideContent = options.outsideContent;
@@ -707,6 +720,7 @@ export class ScriptedWorkflowRunDriver {
   close(): void {
     this.#closed = true;
     for (const { controller } of this.#activeCommands.values()) controller.abort();
+    for (const runId of this.#pullRequestWaits.keys()) this.#releasePullRequestWait(runId);
     for (const controller of this.#creationAborts.values()) controller.abort();
   }
 
@@ -1286,6 +1300,10 @@ export class ScriptedWorkflowRunDriver {
   async #recoverOnce(runId: string): Promise<ScriptedWorkflowRecovery | "again"> {
     const run = this.#store.readRun(runId);
     this.#threadWaits.delete(runId);
+    const demandKey = this.#pullRequestWaits.get(runId);
+    if (demandKey !== undefined && this.#currentPullRequestWait(runId, demandKey) === undefined) {
+      this.#releasePullRequestWait(runId);
+    }
     if (run === undefined) return { status: "missing", overlay: "none", waiting: [] };
     const now = this.#store.now();
     const status = scriptedWorkflowRunStatus(run);
@@ -1421,7 +1439,7 @@ export class ScriptedWorkflowRunDriver {
           });
           return "again";
         }
-        return this.#driveWait(run, wait, overlay, now, waits) ? "again" : result();
+        return (await this.#driveWait(run, wait, overlay, now, waits)) ? "again" : result();
       }
       case "start": {
         // A claimed child is driven by its own recovery; its end settles this step.
@@ -1671,14 +1689,23 @@ export class ScriptedWorkflowRunDriver {
    * cannot replace it; only the timeout waits until the run can act. Returns
    * whether it settled, so the caller looks again.
    */
-  #driveWait(
+  async #driveWait(
     run: ScriptedWorkflowFoldedRun,
     wait: ScriptedWorkflowOpenWait,
     overlay: ScriptedWorkflowOverlay,
     now: UtcTimestamp,
     waits: Array<{ readonly wait: string; readonly wakeAt?: string }>,
-  ): boolean {
+  ): Promise<boolean> {
     const { attempt, step, request } = wait;
+    if ("pullRequest" in request) {
+      if (
+        overlay !== "none" ||
+        this.#ownership.erasingRun(run) ||
+        this.#pullRequestThreadErasing(run, request)
+      )
+        return false;
+      return this.#drivePullRequestWait(run, wait, request, now, waits);
+    }
     const deadline = attempt.deadline;
     const settle = (settled: SettleFields): true => {
       this.#settle(run.runId, step.seq, attempt.attempt, settled);
@@ -1729,6 +1756,306 @@ export class ScriptedWorkflowRunDriver {
         waits.push({ wait: "thread" });
         if (overlay === "none") arm();
         return false;
+    }
+  }
+
+  #releasePullRequestWait(runId: string): void {
+    const key = this.#pullRequestWaits.get(runId);
+    if (key === undefined) return;
+    this.#pullRequestWaits.delete(runId);
+    this.#pullRequests?.release(key);
+  }
+
+  #currentPullRequestWait(runId: string, key: string) {
+    const run = this.#store.readRun(runId);
+    if (this.#closed || run === undefined || !this.#workerMayAct(run)) return;
+    const wait = openScriptedWorkflowWait(run);
+    if (
+      wait === undefined ||
+      `${runId}:${wait.waitId}` !== key ||
+      !("pullRequest" in wait.request) ||
+      this.#pullRequestThreadErasing(run, wait.request)
+    )
+      return;
+    return { run, wait, request: wait.request };
+  }
+
+  #pullRequestThreadErasing(
+    run: ScriptedWorkflowFoldedRun,
+    request: ScriptedWorkflowPullRequestWaitRequest,
+  ): boolean {
+    if (typeof request.pullRequest !== "object") return false;
+    const id = this.#watchedThread(run, request.pullRequest);
+    return id !== undefined && this.#ownership.isThreadErasing(id);
+  }
+
+  #codeThreadForPullRequest(
+    run: ScriptedWorkflowFoldedRun,
+    request: ScriptedWorkflowPullRequestWaitRequest,
+  ) {
+    if (typeof request.pullRequest !== "object") return undefined;
+    const ref = readScriptedWorkflowThreadRef(request.pullRequest);
+    const attempt = run.steps[ref.seq - 1]?.attempts[ref.attempt - 1];
+    if (!attempt?.claims.some(({ identity }) => identity.mode === "code")) return undefined;
+    const id = this.#watchedThread(run, request.pullRequest);
+    return id === undefined ? undefined : decodeCodeThreadId(id);
+  }
+
+  async #drivePullRequestWait(
+    run: ScriptedWorkflowFoldedRun,
+    wait: ScriptedWorkflowOpenWait,
+    request: ScriptedWorkflowPullRequestWaitRequest,
+    now: UtcTimestamp,
+    waits: Array<{ readonly wait: string; readonly wakeAt?: string }>,
+  ): Promise<boolean> {
+    const { runId } = run;
+    const { step, attempt, waitId } = wait;
+    const { deadline, pullRequestPin: pin } = attempt;
+    const key = `${runId}:${waitId}`;
+    const settle = (fields: SettleFields): true => {
+      this.#releasePullRequestWait(runId);
+      this.#settle(runId, step.seq, attempt.attempt, fields);
+      return true;
+    };
+    const settled = settleScriptedWorkflowPullRequestWait({
+      evidence: attempt.pullRequestEvidence,
+      deadline,
+      now,
+    });
+    if (settled.outcome !== "waiting") return settle(settled);
+    if (this.#policy.liveFacts(run) !== "hold") {
+      this.#releasePullRequestWait(runId);
+      return this.#pause(runId, "authority-changed", "The workflow's approved authority changed.", {
+        seq: step.seq,
+        attempt: attempt.attempt,
+      });
+    }
+    const port = this.#pullRequests;
+    if (port === undefined)
+      return settle({
+        outcome: "failed",
+        reason: "unsupported-forge: Pull-request observation is unavailable on this host.",
+      });
+
+    const projectId = run.started.projectId;
+    const threadId = this.#codeThreadForPullRequest(run, request);
+    const target = request.pullRequest;
+    if (typeof target === "object" && threadId === undefined)
+      return settle({
+        outcome: "failed",
+        reason: "no-pull-request: The wait needs a Code step owned by this run.",
+      });
+
+    if (pin === undefined) {
+      const url = target === "trigger" ? run.started.triggerPullRequest : target;
+      const resolved =
+        threadId !== undefined
+          ? await port.pin(projectId, { threadId })
+          : typeof url === "number"
+            ? await port.pin(projectId, { number: url })
+            : typeof url === "string"
+              ? await port.pin(projectId, { url })
+              : undefined;
+      const current = this.#currentPullRequestWait(runId, key);
+      if (current === undefined || current.wait.attempt.pullRequestPin !== undefined) return true;
+      if (hasScriptedWorkflowDeadlinePassed(this.#store.now(), deadline))
+        return settle({ outcome: "timed-out" });
+      if (this.#policy.liveFacts(current.run) !== "hold") return true;
+      if (resolved?.status !== "pinned")
+        return settle({
+          outcome: "failed",
+          reason:
+            resolved?.reason ??
+            "no-pull-request: The host did not approve a pull request for this trigger.",
+        });
+      this.#appendFresh(runId, () => {
+        const fresh = this.#currentPullRequestWait(runId, key);
+        if (
+          fresh === undefined ||
+          fresh.wait.attempt.pullRequestPin !== undefined ||
+          this.#policy.liveFacts(fresh.run) !== "hold"
+        )
+          return;
+        return [
+          {
+            name: "pull-request-wait-armed",
+            payload: { seq: step.seq, attempt: attempt.attempt, pin: resolved.pin },
+          },
+        ];
+      });
+      return true;
+    }
+
+    if (this.#pullRequestWaits.get(runId) !== key) {
+      const permission = await port.authorize(projectId, pin, threadId);
+      const current = this.#currentPullRequestWait(runId, key);
+      if (current === undefined || this.#policy.liveFacts(current.run) !== "hold") return true;
+      if (hasScriptedWorkflowDeadlinePassed(this.#store.now(), deadline))
+        return settle({ outcome: "timed-out" });
+      if (permission.status === "refused")
+        return settle({ outcome: "failed", reason: permission.reason });
+
+      this.#pullRequestWaits.set(runId, key);
+      port.demand({
+        key,
+        target: { host: pin.host, owner: pin.owner, name: pin.name, number: pin.number },
+        current: () => {
+          if (this.#currentPullRequestWait(runId, key) !== undefined) return true;
+          this.#releasePullRequestWait(runId);
+          return false;
+        },
+        authorize: async (phase) => {
+          const latest = this.#currentPullRequestWait(runId, key);
+          if (latest === undefined) return false;
+          if (
+            phase === "read" &&
+            hasScriptedWorkflowDeadlinePassed(this.#store.now(), latest.wait.attempt.deadline)
+          ) {
+            this.#releasePullRequestWait(runId);
+            this.#wake(runId);
+            return false;
+          }
+          const pin = latest.wait.attempt.pullRequestPin;
+          if (pin === undefined) return false;
+          const currentThread = this.#codeThreadForPullRequest(latest.run, latest.request);
+          if (this.#policy.liveFacts(latest.run) === "hold" && currentThread === threadId) {
+            const permission = await port.authorize(projectId, pin, threadId);
+            const current = this.#currentPullRequestWait(runId, key);
+            if (current === undefined) return false;
+            if (
+              this.#policy.liveFacts(current.run) === "hold" &&
+              this.#codeThreadForPullRequest(current.run, current.request) === threadId
+            ) {
+              if (permission.status === "authorized") return true;
+              this.#recordPullRequestObservation(
+                runId,
+                key,
+                undefined,
+                this.#store.now(),
+                permission.reason,
+              );
+              return false;
+            }
+          }
+          this.#releasePullRequestWait(runId);
+          this.#wake(runId);
+          return false;
+        },
+        onObservation: (observation, observedAt) => {
+          this.#recordPullRequestObservation(
+            runId,
+            key,
+            observation,
+            decodeUtcTimestamp(observedAt),
+          );
+        },
+      });
+    }
+    waits.push({ wait: "pull-request" });
+    if (deadline !== undefined) waits.push({ wait: "timer", wakeAt: addMs(deadline, 1) });
+    return false;
+  }
+
+  #recordPullRequestObservation(
+    runId: string,
+    key: string,
+    observation: ForgePullRequestSwitchObservation | undefined,
+    observedAt: UtcTimestamp,
+    refusal?: string,
+  ): void {
+    let terminal = false;
+    const appended = this.#appendFresh(runId, () => {
+      const current = this.#currentPullRequestWait(runId, key);
+      if (current === undefined || this.#policy.liveFacts(current.run) !== "hold") return;
+      const { step, attempt } = current.wait;
+      const pin = attempt.pullRequestPin;
+      if (
+        pin === undefined ||
+        hasScriptedWorkflowDeadlinePassed(observedAt, attempt.deadline) ||
+        (attempt.pullRequestObservedAt !== undefined && observedAt < attempt.pullRequestObservedAt)
+      )
+        return;
+      let reason = refusal;
+      if (observation?.status === "unavailable") {
+        switch (observation.waitRefusal) {
+          case "unauthenticated":
+            reason = "forge-unauthorized: Sign in to the forge to observe this pull request.";
+            break;
+          case "no-pull-request":
+            reason = "no-pull-request: The forge could not find this pull request.";
+            break;
+          case "unsupported-forge":
+            reason = "unsupported-forge: This forge cannot observe workflow pull-request waits.";
+            break;
+        }
+      }
+      if (
+        observation?.status === "observed" &&
+        ((pin.nodeId !== undefined &&
+          observation.pullRequestNodeId !== undefined &&
+          observation.pullRequestNodeId !== pin.nodeId) ||
+          (observation.baseRepository !== undefined &&
+            observation.baseRepository.toLowerCase() !== `${pin.owner}/${pin.name}`.toLowerCase()))
+      ) {
+        reason =
+          "no-pull-request: The forge no longer returns the pinned pull request in this repository.";
+      }
+      if (reason !== undefined) {
+        terminal = true;
+        return settleDrafts(step, attempt.attempt, { outcome: "failed", reason });
+      }
+      if (
+        observation?.status !== "observed" ||
+        (pin.nodeId !== undefined && observation.pullRequestNodeId === undefined)
+      )
+        return;
+      const evidence = evaluateScriptedWorkflowPullRequestObservation({
+        until: current.request.until,
+        observation,
+        observedAt,
+        previous: attempt.pullRequestEvidence,
+        deadline: attempt.deadline,
+      });
+      const nodeId =
+        pin.nodeId === undefined &&
+        observation.pullRequestNodeId !== undefined &&
+        /^[A-Za-z0-9+/=_-]{1,256}$/.test(observation.pullRequestNodeId)
+          ? observation.pullRequestNodeId
+          : undefined;
+      if (
+        attempt.pullRequestObservedAt !== undefined &&
+        evidence === undefined &&
+        nodeId === undefined
+      )
+        return;
+      const drafts: ScriptedWorkflowRunEventDraft[] = [
+        {
+          name: "pull-request-wait-observed",
+          payload: {
+            seq: step.seq,
+            attempt: attempt.attempt,
+            observedAt,
+            ...(evidence === undefined ? {} : { evidence }),
+            ...(nodeId === undefined ? {} : { nodeId }),
+          },
+        },
+      ];
+      const decision = settleScriptedWorkflowPullRequestWait({
+        evidence,
+        now: observedAt,
+        deadline: attempt.deadline,
+      });
+      terminal = decision.outcome !== "waiting";
+      if (decision.outcome !== "waiting")
+        drafts.push(...settleDrafts(step, attempt.attempt, decision));
+      return drafts;
+    });
+    if (appended !== undefined && terminal) {
+      this.#releasePullRequestWait(runId);
+      this.#wake(runId);
+    } else if (refusal !== undefined) {
+      this.#releasePullRequestWait(runId);
+      this.#wake(runId);
     }
   }
 

@@ -1,7 +1,13 @@
 import { createHash } from "node:crypto";
-import { Schema } from "effect";
-import { UtcTimestamp, decodeUtcTimestamp } from "@octant/contracts";
-import { ScriptedWorkflowDigest } from "@octant/contracts/scripted-workflows";
+import { type UtcTimestamp, decodeUtcTimestamp } from "@octant/contracts";
+import {
+  type ScriptedWorkflowPullRequestCondition,
+  type ScriptedWorkflowPullRequestWaitEvidence,
+} from "@octant/contracts/scripted-workflows";
+export type {
+  ScriptedWorkflowPullRequestCondition,
+  ScriptedWorkflowPullRequestWaitEvidence,
+} from "@octant/contracts/scripted-workflows";
 import {
   hasScriptedWorkflowDeadlinePassed,
   isScriptedWorkflowAtOrBefore,
@@ -11,78 +17,8 @@ import type {
   ForgePullRequestSwitchObservation,
 } from "../code/forgePullRequestPorts";
 
-const HistoryCondition = Schema.Literals(["review", "merge-queue-removed"]);
-const Condition = Schema.Literals([
-  "merged",
-  "closed",
-  "checks-passed",
-  "checks-failed",
-  "checks-settled",
-  "behind",
-  "conflict",
-  "review",
-  "merge-queue-removed",
-  "workflow-approval",
-]);
-export type ScriptedWorkflowPullRequestCondition = typeof Condition.Type;
-
 const MAX_HISTORY_IDS = 50;
 const MAX_APPROVAL_NAMES = 10;
-const HistoryIds = Schema.Array(ScriptedWorkflowDigest).check(Schema.isMaxLength(MAX_HISTORY_IDS));
-
-const HistoryEvidence = Schema.Struct({
-  kind: Schema.Literal("history"),
-  until: HistoryCondition,
-  observedAt: UtcTimestamp,
-  totalCount: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
-  ids: HistoryIds,
-  eligibleIds: HistoryIds,
-}).check(
-  Schema.makeFilter(({ ids, eligibleIds, totalCount }) => {
-    const rawIds = new Set(ids);
-    return (
-      totalCount >= ids.length &&
-      rawIds.size === ids.length &&
-      new Set(eligibleIds).size === eligibleIds.length &&
-      eligibleIds.every((id) => rawIds.has(id))
-    );
-  }),
-);
-
-const WaitEvidence = Schema.Union([
-  HistoryEvidence,
-  Schema.Struct({
-    kind: Schema.Literal("approvals"),
-    until: Schema.Literal("workflow-approval"),
-    observedAt: UtcTimestamp,
-    head: ScriptedWorkflowDigest,
-    names: Schema.Array(ScriptedWorkflowDigest).check(Schema.isMaxLength(MAX_APPROVAL_NAMES)),
-  }),
-  Schema.Struct({
-    kind: Schema.Literal("matched"),
-    until: Condition,
-    observedAt: UtcTimestamp,
-    at: UtcTimestamp,
-  }),
-  Schema.Struct({
-    kind: Schema.Literal("observation-gap"),
-    until: HistoryCondition,
-    observedAt: UtcTimestamp,
-  }),
-]);
-export type ScriptedWorkflowPullRequestWaitEvidence = typeof WaitEvidence.Type;
-
-const decodeEvidence = Schema.decodeUnknownSync(WaitEvidence, { onExcessProperty: "error" });
-
-export function readScriptedWorkflowPullRequestWaitEvidence(
-  value: unknown,
-): ScriptedWorkflowPullRequestWaitEvidence | undefined {
-  try {
-    return decodeEvidence(value);
-  } catch {
-    return undefined;
-  }
-}
 
 function timestamp(value: string | undefined): UtcTimestamp | undefined {
   if (value === undefined) return undefined;
@@ -269,7 +205,8 @@ export function evaluateScriptedWorkflowPullRequestObservation(input: {
 }
 
 export type ScriptedWorkflowPullRequestWaitDecision =
-  | { readonly outcome: "waiting" | "timed-out" }
+  | { readonly outcome: "waiting" }
+  | { readonly outcome: "timed-out" }
   | { readonly outcome: "failed"; readonly reason: string }
   | {
       readonly outcome: "done";

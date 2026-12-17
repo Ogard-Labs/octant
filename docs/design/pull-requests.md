@@ -1424,11 +1424,12 @@ CI or reviewers should be woken, not left polling; maintainer request,
   decision, 2026-12-07). If that call cannot end the watch, the watch stays
   on and the final wake arrives on a later pass. A thread that also has a resume-after-merge wake-up
   gets both turns on a merge.
-- **Workflow waits (not built yet).** An open [Workflow pull-request wait](workflows.md#pull-request-waits-not-built-yet)
+- **Workflow waits.** An open [Workflow pull-request wait](workflows.md#pull-request-waits)
   requests read-only observation through this same tick. The host checks the
   Workflow's authority independently from the switches and observes a canonical
   target once per tick with the fields those authorized readers need. A wait
-  alone needs no failure logs and grants no switch or merge authority. GitHub
+  alone needs no failure logs and grants no switch or merge authority. Ending the
+  last demand for a demand-only read aborts that read. GitHub
   and GitHub Enterprise use the existing forge port. Other forges can take part
   once their link and observation capabilities are available.
 - **Watch limits.** A watch ends when the pull request merges or closes (after

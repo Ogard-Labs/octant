@@ -197,12 +197,13 @@ function openedProvider(
     runs: vi.fn<GithubActionsSource["runs"]>(),
     openedItems,
   }));
-  const provider = githubRoutineEventSources(() => ({
+  const signIns = {
     bindGithubActionsSource: bind,
     githubActionsConnections: async () => [
       { extensionId: "repo-connector", componentId: "repository", label: "CI", account: "42" },
     ],
-  }));
+  };
+  const provider = githubRoutineEventSources(() => signIns);
   return {
     provider,
     bind,
@@ -254,6 +255,36 @@ describe("newly opened issues and pull requests", () => {
         })),
     }));
     expect(await many.choices()).toHaveLength(64);
+  });
+
+  it("vouches only for a journaled pull request from the reviewed GitHub source", async () => {
+    const { provider } = openedProvider(() => [pull(2)]);
+    const signal = new AbortController().signal;
+    const selection = opened({ kind: "pull-requests" });
+    const source = await provider.bind(selection, signal);
+    if (source === undefined) throw new Error("Expected the reviewed source");
+    const result = await source.read(signal);
+    if (result.kind !== "complete" || result.events[0] === undefined)
+      throw new Error("Expected the GitHub pull request event");
+    const [event] = result.events;
+    const approved = { ...selection, sourceIdentity: source.identity };
+    expect(await provider.approvedPullRequest(approved, event, signal)).toBe(
+      "https://github.com/example/project/pull/2",
+    );
+    expect(await provider.approvedPullRequest(selection, event, signal)).toBeUndefined();
+    expect(
+      await provider.approvedPullRequest({ ...approved, sourceId: "endpoint" }, event, signal),
+    ).toBeUndefined();
+    expect(
+      await provider.approvedPullRequest(
+        approved,
+        { ...event, url: "https://github.com/other/project/pull/2" },
+        signal,
+      ),
+    ).toBeUndefined();
+    expect(
+      await provider.approvedPullRequest(approved, { ...event, id: "fake:2" }, signal),
+    ).toBeUndefined();
   });
 
   it("reports each new issue once, never a pull request", async () => {

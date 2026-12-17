@@ -14,6 +14,19 @@ function port(answer: (arguments_: readonly string[]) => GhCommandResult) {
 }
 
 describe("forge switch port", () => {
+  it.each([
+    ["To get started with GitHub CLI, please run: gh auth login", "unauthenticated"],
+    ["GraphQL: Could not resolve to a PullRequest with the number of 12.", "no-pull-request"],
+  ])("tells a workflow why its first forge read was refused", async (stderr, reason) => {
+    const { port: forge } = port(() => ({ exitCode: 1, stdout: "", stderr }));
+    await expect(
+      forge.observe(request, signal, { failures: false, activity: true, waitEvidence: true }),
+    ).resolves.toEqual({ status: "unavailable", waitRefusal: reason });
+    await expect(
+      forge.observe(request, signal, { failures: false, activity: true }),
+    ).resolves.toEqual({ status: "unavailable" });
+  });
+
   it("reads the merged revision, target branch and stable identity for a thread waiting on a merge", async () => {
     const facts = {
       number: request.number,

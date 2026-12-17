@@ -33,6 +33,7 @@ import {
   codeRestartResumability,
   prepareCodeContinuation,
 } from "../code/codeRestartContinuation";
+import type { ScriptedWorkflowPullRequestPort } from "../code/workflowPullRequestObservation";
 import type { CodeService, CodeServiceExecutionContext } from "../code/codeService";
 import type { CodeUnboundCreationRecovery } from "../code/managedCodeThreadCreation";
 import { releaseQueueBehindRestartContinuation } from "../harness/restartContinuation";
@@ -63,6 +64,7 @@ export interface ScriptedWorkflowHost {
   readonly work: ScriptedWorkflowWorkReceiver;
   /** Code as the host itself; absent on a host with no Code service, where Code steps refuse. */
   readonly code?: ScriptedWorkflowCodeReceiver;
+  readonly pullRequests?: ScriptedWorkflowPullRequestPort;
 }
 
 export interface ScriptedWorkflowAttachment {

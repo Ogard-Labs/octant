@@ -18,6 +18,7 @@ import {
   type ScriptedWorkflowReceiverTurnEnd,
   type ScriptedWorkflowThreadWaitFacts,
 } from "@octant/domain/scripted-workflow-policy";
+import type { ScriptedWorkflowPullRequestPort } from "../code/workflowPullRequestObservation";
 import { deterministicUuid } from "../deterministicUuid";
 import { Journal } from "../persistence/journal";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
@@ -598,6 +599,7 @@ export class ScriptedTestHarness {
   readonly #workers:
     | ((store: ScriptedWorkflowEventStore) => ScriptedWorkflowActivations)
     | undefined;
+  readonly #pullRequests: ScriptedWorkflowPullRequestPort | undefined;
   #host: ScriptedTestHost;
   #uuidCounter = 0;
 
@@ -608,11 +610,13 @@ export class ScriptedTestHarness {
       readonly workers?: (store: ScriptedWorkflowEventStore) => ScriptedWorkflowActivations;
       /** The switch and limits are read from the person's settings, as the engine reads them. */
       readonly settings?: () => ScriptedWorkflowSettings;
+      readonly pullRequests?: ScriptedWorkflowPullRequestPort;
     } = {},
   ) {
     this.policy = new ScriptedTestPolicy(options.settings);
     this.#commands = options.commands;
     this.#workers = options.workers;
+    this.#pullRequests = options.pullRequests;
     this.#directory = mkdtempSync(join(tmpdir(), "octant-scripted-workflows-"));
     this.#path = join(this.#directory, "octant.sqlite3");
     this.receiver = new FakeReceiver(this.clock);
@@ -659,6 +663,7 @@ export class ScriptedTestHarness {
       ownership,
       policy: this.policy,
       launch: this.receiver,
+      ...(this.#pullRequests === undefined ? {} : { pullRequests: this.#pullRequests }),
       activations: workers ?? activations,
       uuid: () => deterministicUuid(`test-uuid:${(this.#uuidCounter += 1)}`),
       // No thread here holds outside content; tests mark a run by its own records.
@@ -768,6 +773,7 @@ export class ScriptedTestHarness {
   /** A crash and restart: every in-memory send, hold and activation is lost. */
   restart(): ScriptedTestHost {
     // The dead host's worker processes end with it.
+    this.#host.driver.close();
     void this.#host.workers?.stopAll();
     this.#host.connection.close();
     this.receiver.holds.clear();
@@ -776,6 +782,7 @@ export class ScriptedTestHarness {
   }
 
   close(): void {
+    this.#host.driver.close();
     void this.#host.workers?.stopAll();
     try {
       this.#host.connection.close();

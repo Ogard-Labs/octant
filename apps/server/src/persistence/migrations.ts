@@ -3340,6 +3340,12 @@ CREATE INDEX validation_evidence_authority_idx
     // before replay rather than losing the evidence of a committed handoff.
     sql: "SELECT 1;",
   },
+  {
+    version: 141,
+    name: "accept_workflow_pull_request_waits",
+    // Older readers cannot fold the new wait events.
+    sql: "SELECT 1;",
+  },
 ];
 
 interface AppliedMigrationRow {

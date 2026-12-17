@@ -66,6 +66,7 @@ import type {
   ForgePullRequestReviewSection,
   ForgePullRequestSummaryResult,
   ForgePullRequestSwitchPort,
+  ForgePullRequestSwitchObservation,
   ForgePullRequestViewedPort,
 } from "../code/forgePullRequestPorts";
 import {
@@ -234,6 +235,8 @@ export interface ForgeRouter {
   readonly actions: ForgeRouterActions;
   readonly forgeWrites: ForgeRouterWrites;
   readonly switches: ForgePullRequestSwitchPort;
+  /** Whether this host routes to an adapter that can supply workflow observation evidence. */
+  readonly supportsPullRequestWait: (host: string) => Promise<boolean>;
   readonly viewed: ForgePullRequestViewedPort;
   /** Whether the GitHub bridge has a validated `gh`; GitHub calls answer unavailable without it. */
   readonly githubAvailable: boolean;
@@ -681,8 +684,13 @@ export function createForgeRouter(options: {
         ports.switches.disableAutoMerge(request, signal),
       ),
     observe: (request, signal, reads) =>
-      call(request.host, "watch", UNAVAILABLE, (ports) =>
-        ports.switches.observe(request, signal, reads),
+      call<ForgePullRequestSwitchObservation>(
+        request.host,
+        "watch",
+        reads?.waitEvidence === true
+          ? { status: "unavailable", waitRefusal: "unsupported-forge" }
+          : UNAVAILABLE,
+        (ports) => ports.switches.observe(request, signal, reads),
       ),
     observePullRequestCondition: (request, conditionOptions, signal) =>
       call(request.host, "watch", UNAVAILABLE, (ports) =>
@@ -1070,6 +1078,7 @@ export function createForgeRouter(options: {
     switches,
     viewed,
     githubAvailable: bridge.ports !== undefined,
+    supportsPullRequestWait: async (host) => (await resolve(host))?.kind === "github",
     threadScoped: (resolveTarget) => {
       const ports = bridge.ports;
       if (ports === undefined) return UNAVAILABLE_THREAD_PORT;

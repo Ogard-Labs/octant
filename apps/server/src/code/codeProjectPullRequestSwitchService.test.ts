@@ -1914,3 +1914,133 @@ describe("CI logs and reruns for the thread's own pull request", () => {
     });
   });
 });
+
+describe("workflow observation demand", () => {
+  const request = { host: "github.com", owner: "octant", name: "octant", number: 12 };
+
+  it("polls once for two waits with every switch off, and stops after release", async () => {
+    const f = fixture();
+    const first = vi.fn();
+    const second = vi.fn();
+    expect(f.service.watching).toBe(false);
+    f.service.demand({
+      key: "first",
+      target: request,
+      authorize: async () => true,
+      onObservation: first,
+    });
+    f.service.demand({
+      key: "second",
+      target: request,
+      authorize: async () => true,
+      onObservation: second,
+    });
+    expect(f.service.watching).toBe(true);
+    await f.service.tick(signal);
+    expect(f.forge.observe).toHaveBeenCalledExactlyOnceWith(request, expect.any(AbortSignal), {
+      failures: false,
+      activity: true,
+      waitEvidence: true,
+    });
+    expect(first).toHaveBeenCalledOnce();
+    expect(second).toHaveBeenCalledOnce();
+    expect(f.threads.startTurn).not.toHaveBeenCalled();
+    f.service.release("first");
+    f.service.release("second");
+    expect(f.service.watching).toBe(false);
+    await f.service.tick(signal);
+    expect(f.forge.observe).toHaveBeenCalledOnce();
+  });
+
+  it("shares one read with Auto-fix while each one keeps its own authority", async () => {
+    const f = fixture();
+    await f.service.setAutoFix(windowId, { kind: "enable", target, threadId }, "user");
+    f.observe(observed({ failures: [lint] }));
+    const onObservation = vi.fn();
+    let waitAuthorized = true;
+    f.service.demand({
+      key: "wait",
+      target: request,
+      authorize: async () => waitAuthorized,
+      onObservation,
+    });
+    await f.service.tick(signal);
+    expect(f.forge.observe).toHaveBeenCalledExactlyOnceWith(request, signal, {
+      failures: true,
+      activity: true,
+      waitEvidence: true,
+    });
+    expect(f.threads.startTurn).toHaveBeenCalledOnce();
+    expect(onObservation).toHaveBeenCalledOnce();
+
+    waitAuthorized = false;
+    await f.service.tick(signal);
+    expect(f.forge.observe).toHaveBeenLastCalledWith(request, signal, {
+      failures: true,
+      activity: false,
+    });
+    expect(onObservation).toHaveBeenCalledOnce();
+
+    f.setAuthority("not-authorized");
+    f.service.demand({
+      key: "independent",
+      target: request,
+      authorize: async () => true,
+      onObservation,
+    });
+    await f.service.tick(signal);
+    expect(f.forge.observe).toHaveBeenLastCalledWith(request, expect.any(AbortSignal), {
+      failures: false,
+      activity: true,
+      waitEvidence: true,
+    });
+    expect(f.threads.startTurn).toHaveBeenCalledOnce();
+    expect(onObservation).toHaveBeenCalledTimes(2);
+  });
+
+  it("delivers a usable wait snapshot when the switch's supplemental read fails", async () => {
+    const f = fixture();
+    await f.service.setAutoFix(windowId, { kind: "enable", target, threadId }, "user");
+    const onObservation = vi.fn();
+    const snapshot = observed();
+    if (snapshot.status !== "observed") throw new Error("Expected a PR snapshot");
+    f.observe({ status: "unavailable", waitSnapshot: snapshot });
+    f.service.demand({
+      key: "independent",
+      target: request,
+      authorize: async () => true,
+      onObservation,
+    });
+    await f.service.tick(signal);
+    expect(f.forge.observe).toHaveBeenCalledOnce();
+    expect(onObservation).toHaveBeenCalledWith(snapshot, expect.any(String));
+    expect(f.threads.startTurn).not.toHaveBeenCalled();
+  });
+
+  it("never reads for revoked demand or delivers a read released in flight", async () => {
+    const f = fixture();
+    const onObservation = vi.fn();
+    f.service.demand({
+      key: "revoked",
+      target: request,
+      authorize: async () => false,
+      onObservation,
+    });
+    await f.service.tick(signal);
+    expect(f.forge.observe).not.toHaveBeenCalled();
+    f.service.demand({
+      key: "released",
+      target: request,
+      authorize: async () => true,
+      onObservation,
+    });
+    f.forge.observe.mockImplementationOnce(async (_request, readSignal) => {
+      f.service.release("released");
+      expect(readSignal.aborted).toBe(true);
+      return observed();
+    });
+    await f.service.tick(signal);
+    expect(f.forge.observe).toHaveBeenCalledOnce();
+    expect(onObservation).not.toHaveBeenCalled();
+  });
+});

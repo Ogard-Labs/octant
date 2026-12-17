@@ -190,6 +190,22 @@ export interface PullRequestSwitchAuthority {
   ): Promise<ReadonlyArray<CodeProjectPullRequestSwitchTarget>>;
 }
 
+export interface PullRequestObservationDemand {
+  readonly key: string;
+  readonly target: ForgePullRequestSwitchRequest;
+  /** Revalidate repository and read authority before the read and before delivery. */
+  readonly authorize: (phase: "read" | "deliver") => Promise<boolean>;
+  readonly current?: () => boolean;
+  readonly onObservation: (
+    observation: ForgePullRequestSwitchObservation,
+    observedAt: string,
+  ) => Promise<void> | void;
+}
+
+function observationKey({ host, owner, name, number }: ForgePullRequestSwitchRequest): string {
+  return JSON.stringify([host.toLowerCase(), owner.toLowerCase(), name.toLowerCase(), number]);
+}
+
 export interface PullRequestSwitchForge {
   readAutoMergeSettings(
     request: Pick<ForgePullRequestSwitchRequest, "host" | "owner" | "name">,
@@ -324,6 +340,8 @@ export class CodeProjectPullRequestSwitchService
   readonly #stallCandidates = new WeakMap<PullRequestSwitchFold["autoFix"], string>();
   readonly #localWindows: (() => ReadonlyArray<WindowId>) | undefined;
   readonly #onWaitResumed: (() => void) | undefined;
+  readonly #demands = new Map<string, PullRequestObservationDemand>();
+  #demandRead: { readonly keys: Set<string>; readonly abort: AbortController } | undefined;
   #ticking = false;
   readonly #limits: () => PullRequestSwitchLimits;
 
@@ -393,8 +411,20 @@ export class CodeProjectPullRequestSwitchService
     this.#replay(options.journal);
   }
 
-  /** Whether any switch is on, so an idle host never polls the forge. */
+  demand(demand: PullRequestObservationDemand): void {
+    if (this.#demands.has(demand.key)) this.release(demand.key);
+    this.#demands.set(demand.key, demand);
+  }
+
+  release(key: string): void {
+    this.#demands.delete(key);
+    const read = this.#demandRead;
+    if (read?.keys.delete(key) && read.keys.size === 0) read.abort.abort();
+  }
+
+  /** Whether any switch or wait needs the shared observation pass. */
   get watching(): boolean {
+    if (this.#demands.size > 0) return true;
     for (const fold of this.#folds.values()) {
       if (
         fold.mergeWhenReady.status === "on" ||
@@ -1326,8 +1356,53 @@ export class CodeProjectPullRequestSwitchService
     return { status: "reconciled", disabledSwitches: decision.disabledSwitches };
   }
 
+  #demandIsCurrent(demand: PullRequestObservationDemand): boolean {
+    return this.#demands.get(demand.key) === demand && demand.current?.() !== false;
+  }
+
+  async #authorizedDemands(
+    demands: ReadonlyArray<PullRequestObservationDemand>,
+    phase: "read" | "deliver",
+  ): Promise<ReadonlyArray<PullRequestObservationDemand>> {
+    const results = await Promise.allSettled(
+      demands.map(async (demand) => {
+        if (this.#demandIsCurrent(demand) && (await demand.authorize(phase))) return demand;
+        if (this.#demands.get(demand.key) === demand) this.release(demand.key);
+        return undefined;
+      }),
+    );
+    return results.flatMap((result) =>
+      result.status === "fulfilled" &&
+      result.value !== undefined &&
+      this.#demandIsCurrent(result.value)
+        ? [result.value]
+        : [],
+    );
+  }
+
+  async #deliverDemandObservation(
+    demands: ReadonlyArray<PullRequestObservationDemand>,
+    observation: ForgePullRequestSwitchObservation,
+    signal: AbortSignal,
+  ): Promise<void> {
+    if (signal.aborted || demands.length === 0) return;
+    const observedAt = this.#clock();
+    await Promise.allSettled(
+      (await this.#authorizedDemands(demands, "deliver")).map(async (demand) =>
+        !signal.aborted && this.#demandIsCurrent(demand)
+          ? demand.onObservation(
+              observation.status === "unavailable"
+                ? (observation.waitSnapshot ?? observation)
+                : observation,
+              observedAt,
+            )
+          : undefined,
+      ),
+    );
+  }
+
   /**
-   * One host-local pass over every pull request with a switch on. Passes do
+   * One host-local pass over every pull request with a switch or wait. Passes do
    * not overlap: a slow forge read delays the next pass instead of doubling
    * a wake.
    */
@@ -1336,6 +1411,13 @@ export class CodeProjectPullRequestSwitchService
     this.#ticking = true;
     try {
       this.#forgetOldTyping();
+      const demands = new Map<string, PullRequestObservationDemand[]>();
+      for (const demand of this.#demands.values()) {
+        const key = observationKey(demand.target);
+        const group = demands.get(key);
+        if (group === undefined) demands.set(key, [demand]);
+        else group.push(demand);
+      }
       // Learn each Project's host first, so a pass after a restart matches
       // an Enterprise pull request's link before it reads the forge.
       const projectIds = new Map(
@@ -1386,13 +1468,25 @@ export class CodeProjectPullRequestSwitchService
           if (mayAct.autoFix) this.#markUnreachable("autoFix", resolved.key);
           continue;
         }
+        const key = observationKey(tickRequest);
+        const group = demands.get(key);
+        const authorized = group === undefined ? [] : await this.#authorizedDemands(group, "read");
+        demands.delete(key);
+        if (signal.aborted) return;
         const observation = await this.#forge.observe(tickRequest, signal, {
           failures,
-          activity: mayAct.watch,
+          activity: mayAct.watch || authorized.length > 0,
+          ...(authorized.length === 0
+            ? {}
+            : {
+                waitEvidence: true,
+                ...(mayAct.watch ? { switchActivity: true } : {}),
+              }),
           ...(mayAct.autoFix && current.autoFix.status === "on" && current.autoFix.babysit
             ? { babysit: current.autoFix.babysit }
             : {}),
         });
+        await this.#deliverDemandObservation(authorized, observation, signal);
         if (observation.status !== "observed") {
           if (
             current.autoFix.status === "on" &&
@@ -1426,6 +1520,27 @@ export class CodeProjectPullRequestSwitchService
         }
         // After Auto-fix: a turn it just started holds the watch's wake.
         if (mayAct.watch) await this.#observeWatch(effectiveTarget, observation);
+      }
+      // A switch with no authority to read or act leaves independent waits in this map.
+      for (const group of demands.values()) {
+        if (signal.aborted) return;
+        const authorized = await this.#authorizedDemands(group, "read");
+        const first = authorized[0];
+        if (signal.aborted || first === undefined) continue;
+        const abort = new AbortController();
+        this.#demandRead = { keys: new Set(authorized.map(({ key }) => key)), abort };
+        const readSignal = AbortSignal.any([signal, abort.signal]);
+        let observation: ForgePullRequestSwitchObservation;
+        try {
+          observation = await this.#forge.observe(first.target, readSignal, {
+            failures: false,
+            activity: true,
+            waitEvidence: true,
+          });
+        } finally {
+          this.#demandRead = undefined;
+        }
+        await this.#deliverDemandObservation(authorized, observation, readSignal);
       }
     } finally {
       this.#ticking = false;

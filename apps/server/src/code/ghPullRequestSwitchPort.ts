@@ -264,7 +264,22 @@ export class GhPullRequestSwitchPort implements ForgePullRequestSwitchPort {
       fields,
     ];
     const view = await this.#run(viewArguments, signal);
-    if (view === undefined || view.exitCode !== 0) return { status: "unavailable" };
+    if (view === undefined) return { status: "unavailable" };
+    if (view.exitCode !== 0) {
+      if (waitEvidence) {
+        const failure = classifyFailure(view);
+        if (
+          (failure.status === "unavailable" && failure.reason === "unauthenticated") ||
+          /gh auth login|set the GH_(ENTERPRISE_)?TOKEN environment variable/i.test(
+            view.stderr ?? "",
+          )
+        )
+          return { status: "unavailable", waitRefusal: "unauthenticated" };
+        if (/Could not resolve to a PullRequest with the number of/i.test(view.stderr ?? ""))
+          return { status: "unavailable", waitRefusal: "no-pull-request" };
+      }
+      return { status: "unavailable" };
+    }
     const pullRequest = parseJson(view.stdout);
     if (!isRecord(pullRequest)) return { status: "unavailable" };
     const state = normalizeState(pullRequest.state);
@@ -276,16 +291,17 @@ export class GhPullRequestSwitchPort implements ForgePullRequestSwitchPort {
       pullRequest.reviewDecision === "CHANGES_REQUESTED";
     let activity: ForgePullRequestActivity | undefined;
     let evidence: ForgePullRequestObservationEvidence | undefined;
+    let switchActivityUnavailable = false;
     if (reads.activity || (reads.babysit && state === "open")) {
       const discussion = await this.#recentDiscussion(request, signal, waitEvidence);
-      if (
+      const discussionUnavailable =
         discussion === undefined ||
-        (reads.babysit &&
-          (!Array.isArray(discussion.reviews) || !Array.isArray(discussion.comments)))
-      ) {
-        return { status: "unavailable" };
-      }
-      activity = pullRequestActivity(pullRequest, discussion, conflicting, waitEvidence);
+        (reads.babysit !== undefined &&
+          (!Array.isArray(discussion.reviews) || !Array.isArray(discussion.comments)));
+      if (discussionUnavailable && !waitEvidence) return { status: "unavailable" };
+      switchActivityUnavailable =
+        discussionUnavailable && (reads.switchActivity === true || reads.babysit !== undefined);
+      activity = pullRequestActivity(pullRequest, discussion ?? {}, conflicting, waitEvidence);
       if (reads.activity) {
         const standing =
           state === "open" || waitEvidence
@@ -303,8 +319,8 @@ export class GhPullRequestSwitchPort implements ForgePullRequestSwitchPort {
         };
         if (waitEvidence) {
           const reviews = historyWindow(
-            discussion.reviews,
-            discussion.reviewCount,
+            discussion?.reviews,
+            discussion?.reviewCount,
             MAX_ACTIVITY_ENTRIES,
             "submittedAt",
           );
@@ -345,16 +361,22 @@ export class GhPullRequestSwitchPort implements ForgePullRequestSwitchPort {
       ...(activity === undefined ? {} : { activity }),
       ...(evidence === undefined ? {} : { evidence }),
     };
-    if (state !== "open" || !reads.failures) return { ...base, waitingOn: [], failures: [] };
+    const snapshot = { ...base, waitingOn: [], failures: [] };
+    const unavailable = (keepWaitSnapshot = waitEvidence): ForgePullRequestSwitchObservation => ({
+      status: "unavailable",
+      ...(keepWaitSnapshot ? { waitSnapshot: snapshot } : {}),
+    });
+    if (switchActivityUnavailable) return unavailable();
+    if (state !== "open" || !reads.failures) return snapshot;
 
     const checks = await this.#checks(request, signal, reads.babysit?.checks);
-    if (checks === undefined) return { status: "unavailable" };
+    if (checks === undefined) return unavailable();
     const threads = await this.#unresolvedReviewThreads(
       request,
       signal,
       reads.babysit !== undefined,
     );
-    if (threads === undefined) return { status: "unavailable" };
+    if (threads === undefined) return unavailable();
 
     const failures: ForgeAutoFixFailureDetail[] = [];
     let logged = 0;
@@ -459,7 +481,7 @@ export class GhPullRequestSwitchPort implements ForgePullRequestSwitchPort {
         (label !== undefined &&
           JSON.stringify(finalView.labels) !== JSON.stringify(pullRequest.labels))
       ) {
-        return { status: "unavailable" };
+        return unavailable(false);
       }
     }
     const waitingOn: CodeProjectPullRequestMergeWait[] = [];
@@ -469,7 +491,7 @@ export class GhPullRequestSwitchPort implements ForgePullRequestSwitchPort {
       (checks.pending || checks.failed.length > 0)
         ? await this.#checks(request, signal)
         : checks;
-    if (mergeChecks === undefined) return { status: "unavailable" };
+    if (mergeChecks === undefined) return unavailable();
     if (mergeChecks.pending || mergeChecks.failed.length > 0) waitingOn.push("checks");
     if (reviewsPending || threads.length > 0) waitingOn.push("reviews");
     if (conflicting) waitingOn.push("conflicts");

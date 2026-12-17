@@ -225,6 +225,31 @@ describe("the workflow run detail", () => {
     expect(props.onSignal).not.toHaveBeenCalled();
   });
 
+  it("shows the pinned pull request and condition without a signal form", () => {
+    const answer = workflowRunFixture("signal-open");
+    renderDetail({
+      ...answer,
+      run: { ...answer.run, waiting: { on: "pull-request" } },
+      waits: [
+        {
+          waitId: "1:1",
+          seq: 1,
+          attempt: 1,
+          name: "check-ci",
+          kind: "pull-request",
+          until: "checks-settled",
+          pullRequest: { host: "git.example.org", owner: "octant", name: "octant", number: 12 },
+        },
+      ],
+    });
+    expect(screen.getByRole("heading", { name: /Waiting for a pull request/ })).toBeTruthy();
+    expect(screen.getByText(/checks to settle/)).toBeTruthy();
+    expect(screen.getByRole("link", { name: "octant/octant #12" }).getAttribute("href")).toBe(
+      "https://git.example.org/octant/octant/pull/12",
+    );
+    expect(screen.queryByRole("button", { name: "Send" })).toBeNull();
+  });
+
   it("an expired signal wait says so and offers no Send", () => {
     renderDetail(workflowRunFixture("signal-expired"));
     expect(screen.getByText("Expired")).toBeTruthy();

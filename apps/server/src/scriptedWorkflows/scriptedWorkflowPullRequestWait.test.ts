@@ -1,5 +1,19 @@
-import { describe, expect, it } from "vitest";
-import { MAX_SCRIPTED_WORKFLOW_EVENT_BYTES } from "@octant/contracts/scripted-workflows";
+import { randomUUID } from "node:crypto";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { decodeCodeThreadId, decodeProjectId } from "@octant/contracts";
+import { Schema } from "effect";
+import type { PullRequestObservationDemand } from "../code/codeProjectPullRequestSwitchService";
+import { PullRequestLinkService } from "../code/pullRequestLinkService";
+import {
+  createWorkflowPullRequestObservation,
+  type ScriptedWorkflowPullRequestPort,
+} from "../code/workflowPullRequestObservation";
+import { PROJECT_ID, ScriptedTestHarness } from "./scriptedTestScript.test-support";
+import {
+  MAX_SCRIPTED_WORKFLOW_EVENT_BYTES,
+  ScriptedWorkflowRunId,
+  decodeScriptedWorkflowPullRequestWaitEvidence,
+} from "@octant/contracts/scripted-workflows";
 import type {
   ForgePullRequestActivity,
   ForgePullRequestObservationEvidence,
@@ -7,7 +21,6 @@ import type {
 } from "../code/forgePullRequestPorts";
 import {
   evaluateScriptedWorkflowPullRequestObservation,
-  readScriptedWorkflowPullRequestWaitEvidence,
   settleScriptedWorkflowPullRequestWait,
   type ScriptedWorkflowPullRequestCondition,
   type ScriptedWorkflowPullRequestWaitEvidence,
@@ -81,7 +94,9 @@ function evaluate(
 }
 
 function restarted(evidence: ScriptedWorkflowPullRequestWaitEvidence | undefined) {
-  const decoded = readScriptedWorkflowPullRequestWaitEvidence(JSON.parse(JSON.stringify(evidence)));
+  const decoded = decodeScriptedWorkflowPullRequestWaitEvidence(
+    JSON.parse(JSON.stringify(evidence)),
+  );
   expect(decoded).toEqual(evidence);
   return decoded;
 }
@@ -164,8 +179,8 @@ describe("pull request wait conditions", () => {
     expect(Buffer.byteLength(JSON.stringify(cursor), "utf8")).toBeLessThan(
       MAX_SCRIPTED_WORKFLOW_EVENT_BYTES,
     );
-    expect(readScriptedWorkflowPullRequestWaitEvidence({ ...cursor, ids: [] })).toBeUndefined();
-    expect(readScriptedWorkflowPullRequestWaitEvidence({ ...cursor, reviews })).toBeUndefined();
+    expect(() => decodeScriptedWorkflowPullRequestWaitEvidence({ ...cursor, ids: [] })).toThrow();
+    expect(() => decodeScriptedWorkflowPullRequestWaitEvidence({ ...cursor, reviews })).toThrow();
   });
 
   it("leaves an ambiguous filtered rollover pending and fails only when a later window proves loss", () => {
@@ -284,5 +299,380 @@ describe("pull request wait conditions", () => {
     expect(
       settleScriptedWorkflowPullRequestWait({ now: observedAt, deadline: observedAt }),
     ).toEqual({ outcome: "waiting" });
+  });
+});
+
+describe("a workflow waiting on a pull request", () => {
+  const pin = { host: "github.com", owner: "octant", name: "octant", number: 42 };
+  const harnesses: ScriptedTestHarness[] = [];
+  afterEach(() => {
+    for (const harness of harnesses.splice(0)) harness.close();
+  });
+
+  function host(port: Partial<ScriptedWorkflowPullRequestPort> = {}) {
+    const demands = new Map<string, PullRequestObservationDemand>();
+    const h = new ScriptedTestHarness({
+      pullRequests: {
+        pin: async () => ({ status: "pinned", pin }),
+        authorize: async () => ({ status: "authorized" }),
+        demand: (demand) => demands.set(demand.key, demand),
+        release: (key) => demands.delete(key),
+        ...port,
+      },
+    });
+    harnesses.push(h);
+    return {
+      h,
+      demands,
+      observe: async (observation: ForgePullRequestSwitchObservation, at = h.clock.now()) => {
+        for (const demand of Array.from(demands.values())) {
+          if (await demand.authorize("deliver")) await demand.onObservation(observation, at);
+        }
+        await h.driver.idle();
+      },
+    };
+  }
+
+  it("continues after the first matching snapshot without a model turn", async () => {
+    const { h, demands, observe } = host();
+    const run = await h.start(h.enable("checks"), "checks");
+    const options = { pullRequest: 42, until: "checks-settled" };
+    expect(h.script(run).wait("checks", options)).toMatchObject({ type: "open" });
+    await h.settle(run);
+    expect([...demands.values()].map(({ target }) => target)).toEqual([pin]);
+    await observe(observed({ checks: "passed" }));
+    expect(h.script(run).wait("checks", options)).toMatchObject({
+      type: "recorded",
+      result: { signal: "checks-settled", at: h.clock.now() },
+    });
+    expect(h.receiver.sends).toHaveLength(0);
+    expect(demands.size).toBe(0);
+  });
+
+  it("rebuilds its pinned review cursor on restart and returns new history once", async () => {
+    const { h, demands, observe } = host();
+    const run = await h.start(h.enable("review"), "review");
+    const options = { pullRequest: 42, until: "review" };
+    h.script(run).wait("review", options, "try");
+    await h.settle(run);
+    const baseline = withEvidence(
+      { reviews: [review("old-review", old)] },
+      { reviews: { ids: ["old-review"], totalCount: 1 } },
+    );
+    await observe(baseline);
+    expect(demands.size).toBe(1);
+    h.restart();
+    expect(demands.size).toBe(0);
+    await h.driver.recoverAll();
+    expect(demands.size).toBe(1);
+    await observe(baseline);
+    expect(demands.size).toBe(1);
+    h.clock.advance(60_000);
+    await observe(
+      withEvidence(
+        { reviews: [review("old-review", old), review("new-review", h.clock.now())] },
+        { reviews: { ids: ["old-review", "new-review"], totalCount: 2 } },
+      ),
+    );
+    expect(h.script(run).wait("review", options, "try")).toMatchObject({
+      type: "recorded",
+      result: { ok: true, value: { signal: "review", at: h.clock.now() } },
+    });
+    expect(demands.size).toBe(0);
+  });
+  it("allows an observation at the deadline and gives a late observation no second settlement", async () => {
+    const { h, demands, observe } = host();
+    for (const onTime of [true, false]) {
+      const name = onTime ? "on-time" : "late";
+      const run = await h.start(h.enable(name), name);
+      const options = { pullRequest: 42, until: "merged", timeout: "1 minute" };
+      h.script(run).wait("merge", options);
+      await h.settle(run);
+      h.clock.advance(onTime ? 60_000 : 60_001);
+      await observe(observed(undefined, { state: "merged", stateAt: old }));
+      h.clock.advance(1);
+      await h.settle(run);
+      expect(h.names(run).filter((event) => event === "step-settled")).toHaveLength(1);
+      expect(h.script(run).wait("merge", options)).toMatchObject({
+        type: "recorded",
+        result: onTime ? { signal: "merged", at: "2026-12-17T08:59:00.000Z" } : null,
+      });
+      expect(demands.size).toBe(0);
+    }
+  });
+
+  it("suspends and restores a pin, then releases it on disable, cancel and Project erasure", async () => {
+    const { h, demands } = host();
+    const definitionId = h.enable("pause-pr");
+    const first = await h.start(definitionId, "pause-pr");
+    const options = { pullRequest: 42, until: "merged" };
+    h.script(first).wait("merge", options);
+    await h.settle(first);
+    expect(demands.size).toBe(1);
+    h.policy.on = false;
+    await h.driver.recoverAll();
+    expect(demands.size).toBe(0);
+    h.restart();
+    await h.driver.recoverAll();
+    expect(demands.size).toBe(0);
+    h.policy.on = true;
+    await h.driver.recoverAll();
+    expect(demands.size).toBe(1);
+    h.disable(definitionId);
+    expect([...demands.values()][0]?.current?.()).toBe(false);
+    await h.driver.recoverAll();
+    expect(demands.size).toBe(0);
+
+    for (const erasing of [false, true]) {
+      const name = erasing ? "erase-pr" : "cancel-pr";
+      const run = await h.start(h.enable(name), name);
+      h.script(run).wait("merge", options);
+      await h.settle(run);
+      expect(demands.size).toBe(1);
+      if (erasing) {
+        const erasure = await h.driver.quiesce({ kind: "project", projectId: PROJECT_ID });
+        erasure.end();
+      } else {
+        h.driver.command({
+          kind: "cancel",
+          runId: run,
+          commandId: "cancel",
+          principal: { kind: "local-user" },
+        });
+      }
+      await h.settle(run);
+      expect(demands.size).toBe(0);
+      expect(h.run(run).ended?.payload.outcome).toBe("cancelled");
+    }
+  });
+
+  it("releases observation and pauses when the run's authority changes", async () => {
+    const { h, demands, observe } = host();
+    const run = await h.start(h.enable("authority"), "authority");
+    h.script(run).wait("merge", { pullRequest: 42, until: "merged" }, "try");
+    await h.settle(run);
+    h.policy.facts = "authority";
+    await observe(observed(undefined, { state: "merged" }));
+    expect(h.run(run).pause?.payload.reason).toBe("authority-changed");
+    expect(demands.size).toBe(0);
+    expect(h.names(run)).not.toContain("pull-request-wait-observed");
+  });
+
+  it("holds a Code step's original pin across relinking and rejects a reused forge identity", async () => {
+    let linked = { ...pin, nodeId: "PR_original" };
+    const resolve = vi.fn<ScriptedWorkflowPullRequestPort["pin"]>(async () => ({
+      status: "pinned",
+      pin: linked,
+    }));
+    const { h, demands, observe } = host({ pin: resolve });
+    h.receiver.codeProjects.add(PROJECT_ID);
+    const run = await h.start(h.enable("relink"), "relink");
+    const agent = h.script(run);
+    const brief = { brief: "Open a draft pull request." };
+    h.receiver.plan({ endsWith: { kind: "completed" }, reply: "Opened." });
+    agent.agent("publish", brief);
+    await h.settle(run);
+    const replay = h.script(run);
+    const answer = replay.agent("publish", brief);
+    if (
+      answer.type !== "recorded" ||
+      typeof answer.result !== "object" ||
+      answer.result === null ||
+      !("thread" in answer.result)
+    )
+      throw new Error("The Code step did not return a thread ref.");
+    const options = { pullRequest: answer.result.thread, until: "merged" };
+    replay.wait("merge", options, "try");
+    await h.settle(run);
+    expect(resolve).toHaveBeenCalledOnce();
+    expect([...demands.values()][0]?.target).toEqual(pin);
+    expect(h.run(run).steps[1]?.attempts[0]?.pullRequestPin).toEqual(linked);
+    linked = { ...pin, number: 43, nodeId: "PR_new" };
+    h.restart();
+    await h.driver.recoverAll();
+    expect(resolve).toHaveBeenCalledOnce();
+    expect([...demands.values()][0]?.target).toEqual(pin);
+    expect(h.run(run).steps[1]?.attempts[0]?.pullRequestPin).toEqual({
+      ...pin,
+      nodeId: "PR_original",
+    });
+    await observe(observed(undefined, { state: "merged", pullRequestNodeId: "PR_reused" }));
+    const completed = h.script(run);
+    expect(completed.agent("publish", brief)).toMatchObject({ type: "recorded" });
+    expect(completed.wait("merge", options, "try")).toMatchObject({
+      type: "recorded",
+      result: { ok: false, outcome: "failed", reason: expect.stringMatching(/^no-pull-request:/) },
+    });
+    expect(demands.size).toBe(0);
+  });
+
+  it("reports history loss through try after replay of the bounded review baseline", async () => {
+    const { h, observe } = host();
+    const run = await h.start(h.enable("lost-history"), "lost-history");
+    const options = { pullRequest: 42, until: "review" };
+    h.script(run).wait("reviews", options, "try");
+    await h.settle(run);
+    await observe(withEvidence({}, { reviews: { ids: ["old"], totalCount: 1 } }));
+    h.restart();
+    await h.driver.recoverAll();
+    await observe(withEvidence({}, { reviews: { ids: ["new"], totalCount: 3 } }));
+    expect(h.script(run).wait("reviews", options, "try")).toMatchObject({
+      type: "recorded",
+      result: { ok: false, outcome: "failed", reason: expect.stringMatching(/^observation-gap:/) },
+    });
+  });
+
+  it("reports a missing pull request as a pause or as a try result", async () => {
+    const { h, demands } = host({
+      pin: async () => ({ status: "refused", reason: "no-pull-request: No link." }),
+    });
+    const options = { pullRequest: 42, until: "merged" };
+    for (const form of ["call", "try"] as const) {
+      const run = await h.start(h.enable(form), form);
+      h.script(run).wait("merge", options, form);
+      await h.settle(run);
+      if (form === "call")
+        expect(h.run(run).pause?.payload).toMatchObject({
+          reason: "step-failed",
+          message: "no-pull-request: No link.",
+        });
+      else
+        expect(h.script(run).wait("merge", options, "try")).toMatchObject({
+          type: "recorded",
+          result: { ok: false, outcome: "failed", reason: "no-pull-request: No link." },
+        });
+      expect(demands.size).toBe(0);
+    }
+  });
+
+  it("obtains the trigger target only from a host-approved start record", async () => {
+    const url = "https://github.com/octant/octant/pull/42";
+    const resolve = vi.fn<ScriptedWorkflowPullRequestPort["pin"]>(async () => ({
+      status: "pinned",
+      pin,
+    }));
+    const { h, demands } = host({ pin: resolve });
+    const definition = h.enable("trigger-pr");
+    const manual = await h.start(definition, "manual", { origin: { triggerPullRequest: url } });
+    const options = { pullRequest: "trigger", until: "merged" };
+    h.script(manual).wait("merge", options, "try");
+    await h.settle(manual);
+    expect(resolve).not.toHaveBeenCalled();
+    expect(h.script(manual).wait("merge", options, "try")).toMatchObject({
+      type: "recorded",
+      result: { ok: false, outcome: "failed", reason: expect.stringMatching(/^no-pull-request:/) },
+    });
+
+    const runId = Schema.decodeUnknownSync(ScriptedWorkflowRunId)(randomUUID());
+    const { runId: _runId, ...start } = h.run(manual).started;
+    h.store.appendRun({ runId, version: 0 }, [
+      {
+        name: "run-started",
+        payload: {
+          ...start,
+          rootRunId: runId,
+          origin: "trigger",
+          triggerPullRequest: url,
+          input: {},
+        },
+      },
+      { name: "run-admitted", payload: {} },
+    ]);
+    await h.settle(runId);
+    h.script(runId).wait("merge", options);
+    await h.settle(runId);
+    expect(resolve).toHaveBeenCalledExactlyOnceWith(decodeProjectId(PROJECT_ID), { url });
+    expect(demands.size).toBe(1);
+  });
+
+  it("resolves closed or merged links and explicit Enterprise targets only within the live Project", async () => {
+    const { h } = host();
+    const projectId = decodeProjectId(PROJECT_ID);
+    const otherProject = decodeProjectId(randomUUID());
+    const thread = decodeCodeThreadId(randomUUID());
+    const repository = { host: "git.example.org", owner: "octant", name: "octant" };
+    const links = new PullRequestLinkService({ journal: h.host.journal, uuid: randomUUID });
+    let revoked = false;
+    let cli = true;
+    let canObserve = true;
+    let binding: typeof repository | undefined = repository;
+    const port = createWorkflowPullRequestObservation({
+      repository: async (project) => (project === projectId ? binding : undefined),
+      projectForge: async (project) => (project === otherProject ? "gitlab" : undefined),
+      githubAvailable: () => cli,
+      supportsPullRequestWait: async () => canObserve,
+      connectionRevoked: () => revoked,
+      threadInProject: (id, project) => id === thread && project === projectId,
+      links,
+      poller: { demand: vi.fn(), release: vi.fn() },
+    });
+    const target = { ...repository, number: 42 };
+    for (const explicit of [
+      { number: 42 },
+      { url: "https://git.example.org/octant/octant/pull/42/files" },
+    ]) {
+      expect(await port.pin(projectId, explicit)).toEqual({ status: "pinned", pin: target });
+    }
+    for (const url of [
+      "https://github.com/octant/octant/pull/42",
+      "https://git.example.org/other/octant/pull/42",
+    ]) {
+      expect(await port.pin(projectId, { url })).toMatchObject({
+        status: "refused",
+        reason: expect.stringMatching(/^pull-request-outside-project:/),
+      });
+    }
+    expect(await port.pin(otherProject, { number: 42 })).toMatchObject({
+      status: "refused",
+      reason: expect.stringMatching(/^unsupported-forge:/),
+    });
+    expect(await port.pin(projectId, { threadId: thread })).toMatchObject({
+      status: "refused",
+      reason: expect.stringMatching(/^no-pull-request:/),
+    });
+    const link = (number: number) =>
+      links.recordObservation({
+        projectId,
+        host: repository.host,
+        repositoryOwner: repository.owner,
+        repositoryName: repository.name,
+        number,
+        threadIds: [thread],
+        pullRequestNodeId: `PR_${number}`,
+      });
+    await link(42);
+    expect(await port.pin(projectId, { threadId: thread })).toEqual({
+      status: "pinned",
+      pin: { ...target, nodeId: "PR_42" },
+    });
+    await link(43);
+    expect(await port.pin(projectId, { threadId: thread })).toMatchObject({
+      status: "refused",
+      reason: expect.stringMatching(/^ambiguous-pull-request:/),
+    });
+    expect(await port.authorize(projectId, target, thread)).toEqual({ status: "authorized" });
+    revoked = true;
+    expect(await port.authorize(projectId, target, thread)).toMatchObject({
+      status: "refused",
+      reason: expect.stringMatching(/^forge-unauthorized:/),
+    });
+    revoked = false;
+    cli = false;
+    expect(await port.authorize(projectId, target)).toMatchObject({
+      status: "refused",
+      reason: expect.stringMatching(/^forge-cli-unavailable:/),
+    });
+    cli = true;
+    canObserve = false;
+    expect(await port.authorize(projectId, target)).toMatchObject({
+      status: "refused",
+      reason: expect.stringMatching(/^unsupported-forge:/),
+    });
+    canObserve = true;
+    binding = { ...repository, name: "changed" };
+    expect(await port.authorize(projectId, target)).toMatchObject({
+      status: "refused",
+      reason: expect.stringMatching(/^pull-request-outside-project:/),
+    });
   });
 });

@@ -1,3 +1,4 @@
+import type { ScriptedWorkflowPullRequestPort } from "../code/workflowPullRequestObservation";
 import { execFile } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
 import { once } from "node:events";
@@ -387,6 +388,7 @@ export class RealWorkflowHost {
    * processes, and the service describes files through the same launcher.
    */
   workers: TestWorkers | undefined;
+  pullRequests: ScriptedWorkflowPullRequestPort | undefined;
   #sources: ScriptedWorkflowAuthorityFactSources | undefined;
   #toolService: RealWorkflowService | undefined;
   /** Fires when the host closes, as a paired device's connection would. */
@@ -582,6 +584,7 @@ export class RealWorkflowHost {
         ownership,
         policy,
         launch,
+        ...(this.pullRequests === undefined ? {} : { pullRequests: this.pullRequests }),
         activations: workers ?? activations,
         uuid,
         outsideContent,

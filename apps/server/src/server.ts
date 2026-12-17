@@ -1524,6 +1524,7 @@ export function startOctantServer(
       codeThreadActionsFor,
       codePullRequestWaitPort,
       codePullRequestWaitRoutes,
+      workflowPullRequestObservation,
       codeSessionRoutes,
       outlivingCodeSessions,
       pullRequestReviewRoutes,
@@ -2558,6 +2559,7 @@ export function startOctantServer(
     // The workflow engine recovers its runs after every restart path has
     // decided its cut-off turns, which leave a workflow's own turns to it.
     const scriptedWorkflowHost: ScriptedWorkflowHost = {
+      pullRequests: workflowPullRequestObservation,
       journal: persistence.journal,
       projection: persistence.scriptedWorkflowProjection,
       structuredOutputs,

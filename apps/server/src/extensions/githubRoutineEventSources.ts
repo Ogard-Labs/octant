@@ -14,6 +14,7 @@ import {
   type GithubOpenedItem,
   type GithubOpenedItemKind,
 } from "@octant/host-runtime";
+import { parseGithubPullRequestUrl } from "@octant/domain/tracker-reference-policy";
 import type { GithubActionsSource, McpServerSignIn } from "./mcpServerSignIn";
 
 type GithubSignIns = Pick<McpServerSignIn, "githubActionsConnections" | "bindGithubActionsSource">;
@@ -167,7 +168,9 @@ async function bindOpenedItems(
   signIns: () => GithubSignIns | undefined,
   selection: AutomationIntegrationEventTrigger,
   signal: AbortSignal,
-): Promise<IntegrationEventSource | undefined> {
+): Promise<
+  (IntegrationEventSource & { readonly repository: GithubActionsSource["repository"] }) | undefined
+> {
   const selected = openedSelection(selection.filters);
   if (selected === undefined) return undefined;
   const source = await host?.bindGithubActionsSource(
@@ -195,6 +198,7 @@ async function bindOpenedItems(
     return undefined;
   return {
     identity,
+    repository: source.repository,
     label: `Newly opened ${selected.kind === "issues" ? "issues" : "pull requests"} in ${source.repository.owner}/${source.repository.name}`,
     semantics: "append",
     readsBack: true,
@@ -275,8 +279,35 @@ async function bindOpenedItems(
 /** The integration adapter alone knows the broker's repository/run metadata vocabulary. */
 export function githubRoutineEventSources(
   signIns: () => GithubSignIns | undefined,
-): IntegrationEventSourceProvider {
+): IntegrationEventSourceProvider & {
+  readonly approvedPullRequest: (
+    selection: AutomationIntegrationEventTrigger,
+    event: Pick<AutomationIntegrationEvent, "id" | "url">,
+    signal: AbortSignal,
+  ) => Promise<string | undefined>;
+} {
   return {
+    // Called at bound routine handoff with the source's journaled event.
+    // Content in a webhook or an event body never supplies trigger authority.
+    approvedPullRequest: async (selection, event, signal) => {
+      if (
+        selection.sourceIdentity === undefined ||
+        !selection.sourceId.endsWith(OPENED_SOURCE_SUFFIX) ||
+        selection.filters.kind?.trim() !== "pull-requests" ||
+        event.url === undefined
+      )
+        return undefined;
+      const parsed = parseGithubPullRequestUrl(event.url);
+      if (parsed === undefined) return undefined;
+      const source = await bindOpenedItems(signIns(), signIns, selection, signal);
+      if (source === undefined || !source.current() || signal.aborted) return undefined;
+      const { owner, name, id } = source.repository;
+      return parsed.owner.toLowerCase() === owner.toLowerCase() &&
+        parsed.name.toLowerCase() === name.toLowerCase() &&
+        event.id === `${id}:${parsed.number}`
+        ? `https://github.com/${owner}/${name}/pull/${parsed.number}`
+        : undefined;
+    },
     choices: async () =>
       ((await signIns()?.githubActionsConnections()) ?? [])
         .slice(0, MAX_CONNECTIONS)
