@@ -140,12 +140,24 @@ interface RepositoryTestProcessPortOptions {
   readonly refuseNewSession?: boolean;
 }
 
+interface OwnedCommandLaunch {
+  /** Workflow ownership survives in the process receipt. The run clock starts at spawn. */
+  readonly operationId?: string;
+  /** Rechecks named-command authority after launch preparation, immediately before spawn. */
+  readonly admitStart?: () => boolean | Promise<boolean>;
+  readonly onStarted?: () => void;
+  /** Only an OS spawn error or a child with no pid proves the admitted launch never ran. */
+  readonly onSpawnRefused?: () => void;
+  /** Called before separating the bounded streams, so the caller can redact across writes. */
+  readonly onCombinedOutput?: (bytes: Uint8Array) => void;
+}
+
 /**
  * One harness shell command: a script file the harness wrote in its own
  * subdirectory of the port's script directory, run as `/bin/sh <script>` and
  * nothing else.
  */
-export interface HarnessShellScriptInput {
+export interface HarnessShellScriptInput extends OwnedCommandLaunch {
   readonly sandboxPolicy?: SandboxPolicySelection;
   readonly script: string;
   readonly beforeLaunch?: () => boolean;
@@ -197,7 +209,7 @@ export interface HarnessShellScriptInput {
   };
 }
 
-export interface RepositoryTestProcessInput {
+export interface RepositoryTestProcessInput extends OwnedCommandLaunch {
   readonly sandboxPolicy?: SandboxPolicySelection;
   readonly networkAccess?: "none";
   readonly executionPolicy?: ProviderExecutionPolicy;
@@ -210,10 +222,6 @@ export interface RepositoryTestProcessInput {
   readonly strict?: boolean;
   readonly checkoutRoot?: string;
   readonly beforeLaunch?: () => boolean;
-  /** Rechecks named-command authority after launch preparation, immediately before spawn. */
-  readonly admitStart?: () => boolean | Promise<boolean>;
-  /** Reports an actually created child, before any asynchronous receipt work. */
-  readonly onStarted?: () => void;
   readonly argv: readonly string[];
   readonly cwd: string;
   readonly environment: Readonly<Record<string, string>>;
@@ -532,6 +540,13 @@ export class RepositoryTestProcessPort {
         };
       }
       launchInput = {
+        ...(input.operationId === undefined ? {} : { operationId: input.operationId }),
+        ...(input.admitStart === undefined ? {} : { admitStart: input.admitStart }),
+        ...(input.onStarted === undefined ? {} : { onStarted: input.onStarted }),
+        ...(input.onSpawnRefused === undefined ? {} : { onSpawnRefused: input.onSpawnRefused }),
+        ...(input.onCombinedOutput === undefined
+          ? {}
+          : { onCombinedOutput: input.onCombinedOutput }),
         ...(input.sandboxPolicy === undefined ? {} : { sandboxPolicy: input.sandboxPolicy }),
         ...(input.beforeLaunch === undefined ? {} : { beforeLaunch: input.beforeLaunch }),
         ...(input.outputRetention === undefined ? {} : { outputRetention: input.outputRetention }),
@@ -681,14 +696,20 @@ export class RepositoryTestProcessPort {
     if (this.#resourceBudget === undefined)
       return this.#launchAdmitted(input, validated, signal, proxied, cloudCli);
     const started = Date.now();
-    const lease = await this.#resourceBudget.acquire(signal, input.timeoutMs);
+    const timedFromSpawn = input.operationId !== undefined;
+    const lease = await this.#resourceBudget.acquire(
+      signal,
+      timedFromSpawn ? Infinity : input.timeoutMs,
+    );
     if (lease === undefined) return signal?.aborted ? cancelledBeforeSpawn() : unavailable(false);
     let released = false;
     try {
       const result = await this.#launchAdmitted(
         {
           ...input,
-          timeoutMs: Math.max(1, input.timeoutMs - (Date.now() - started)),
+          timeoutMs: timedFromSpawn
+            ? input.timeoutMs
+            : Math.max(1, input.timeoutMs - (Date.now() - started)),
           environment: {
             ...input.environment,
             VITEST_MAX_WORKERS: String(lease.workers),
@@ -861,12 +882,11 @@ export class RepositoryTestProcessPort {
         if ((typeof admission === "boolean" ? admission : await admission) === false)
           return cancelledBeforeSpawn();
       }
+      if (signal?.aborted) return cancelledBeforeSpawn();
+      if (input.beforeLaunch !== undefined && !input.beforeLaunch()) return unavailable(false);
     } catch {
       return cancelledBeforeSpawn();
     }
-    if (signal?.aborted) return cancelledBeforeSpawn();
-    if (input.beforeLaunch !== undefined && !input.beforeLaunch()) return unavailable(false);
-
     let child: SpawnedProcess;
     try {
       child = this.#spawn(launch.command, launch.args, {
@@ -883,10 +903,15 @@ export class RepositoryTestProcessPort {
         stdio: ["ignore", "pipe", "pipe"],
       });
     } catch {
+      input.onSpawnRefused?.();
       return unavailable(false);
     }
 
-    const output = new CombinedOutputCapture(this.#maxOutputBytes, input.outputRetention);
+    const output = new CombinedOutputCapture(
+      this.#maxOutputBytes,
+      input.outputRetention,
+      input.onCombinedOutput,
+    );
     const forward = (chunk: unknown) => {
       if (input.onOutput === undefined) return;
       input.onOutput(chunk instanceof Uint8Array ? chunk : new TextEncoder().encode(String(chunk)));
@@ -925,7 +950,7 @@ export class RepositoryTestProcessPort {
           : { receiptDirectory: this.#receiptDirectory }),
         ...(this.#processIdentity === undefined ? {} : { processIdentity: this.#processIdentity }),
       },
-      `${input.cwd}:${JSON.stringify(input.argv)}:${child.pid ?? "unknown"}`,
+      `${input.operationId === undefined ? "" : input.operationId + ":"}${input.cwd}:${JSON.stringify(input.argv)}:${child.pid ?? "unknown"}`,
       child.pid ?? -1,
     ).then(async (value) => {
       await value.ready;
@@ -970,7 +995,8 @@ export class RepositoryTestProcessPort {
         // removes the receipt after it can prove the group has exited.
         void this.#removeReceiptAfterProcessExit(receipt, child, closed).catch(() => undefined);
       }
-      if (settledProcess.kind === "error" && child.pid === undefined) return neverStarted(output);
+      if (settledProcess.kind === "error" && child.pid === undefined)
+        return neverStarted(output, input);
       return settledProcess.kind === "closed"
         ? exited(settledProcess.code, output, !groupReleased)
         : unreadExit(!groupReleased, output);
@@ -1007,7 +1033,7 @@ export class RepositoryTestProcessPort {
     }
     if (receiptOutcome.kind === "receipt-error") {
       // A child without a pid never started; its spawn error follows.
-      if (child.pid === undefined) return neverStarted(output);
+      if (child.pid === undefined) return neverStarted(output, input);
       return this.#settleWithoutReceipt(
         child,
         leader,
@@ -1022,7 +1048,7 @@ export class RepositoryTestProcessPort {
 
     const first = await settlement;
     if (first.kind === "error") {
-      if (child.pid === undefined) return neverStarted(output);
+      if (child.pid === undefined) return neverStarted(output, input);
       const groupReleased = await this.#removeReceiptWhenReleased(receipt, child.pid);
       return unreadExit(!groupReleased, output);
     }
@@ -1298,13 +1324,19 @@ export class RepositoryTestProcessPort {
 class CombinedOutputCapture {
   readonly #maximum: number;
   readonly #retention: "first" | "newest";
+  readonly #onCombinedOutput: OwnedCommandLaunch["onCombinedOutput"];
   readonly #chunks: Array<{ readonly target: "stdout" | "stderr"; bytes: Buffer }> = [];
   #retained = 0;
   #cut = false;
 
-  constructor(maximum: number, retention: "first" | "newest" = "first") {
+  constructor(
+    maximum: number,
+    retention: "first" | "newest" = "first",
+    onCombinedOutput?: OwnedCommandLaunch["onCombinedOutput"],
+  ) {
     this.#maximum = maximum + 1;
     this.#retention = retention;
+    this.#onCombinedOutput = onCombinedOutput;
   }
 
   append(target: "stdout" | "stderr", chunk: unknown): void {
@@ -1374,6 +1406,7 @@ class CombinedOutputCapture {
     RepositoryTestProcessResult,
     "stdout" | "stderr" | "parserFailed" | "outputTruncated"
   > {
+    this.#onCombinedOutput?.(Buffer.concat(this.#chunks.map((chunk) => chunk.bytes)));
     const stream = (target: "stdout" | "stderr") =>
       Buffer.concat(
         this.#chunks.filter((chunk) => chunk.target === target).map((chunk) => chunk.bytes),
@@ -1670,7 +1703,11 @@ function exited(
 }
 
 /** A spawn that failed after it returned: no process ran, so there is nothing to clean up. */
-function neverStarted(output: CombinedOutputCapture): RepositoryTestProcessResult {
+function neverStarted(
+  output: CombinedOutputCapture,
+  input: OwnedCommandLaunch,
+): RepositoryTestProcessResult {
+  input.onSpawnRefused?.();
   return unavailable(false, output);
 }
 

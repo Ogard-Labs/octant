@@ -19,6 +19,7 @@ import type {
   WorkflowOfferedModel,
   WorkflowsLoad,
 } from "./workflowLoads";
+import { isRecord } from "./workflowPresentation";
 
 /**
  * The sheet that shows one definition file before the person enables it. It
@@ -40,6 +41,7 @@ export interface WorkflowReviewSheetProps {
   readonly onEnable: (reviewed: {
     readonly sourceDigest: string;
     readonly declarationDigest: string;
+    readonly commandsReviewed?: true;
     readonly factsDigest: string;
   }) => Promise<WorkflowCommandOutcome>;
   readonly onClose: () => void;
@@ -72,10 +74,6 @@ const REFUSAL_WORDS: Readonly<Record<string, string>> = {
   unauthorized: "These choices are not authorized.",
   erasing: "The Project is being erased.",
 };
-
-export function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 /** A sentence for a refusal: the host's own words when it sent some. */
 export function workflowRefusalSentence(
@@ -211,10 +209,14 @@ function reviewedCommands(declaration: unknown): ReadonlyArray<ReviewedCommand> 
 function callSiteLines(callSites: unknown): ReadonlyArray<string> {
   if (!isRecord(callSites)) return [];
   const lines: string[] = [];
-  for (const name of ["agent", "ask", "wait", "start"] as const) {
+  for (const name of ["agent", "command", "ask", "wait", "start"] as const) {
     const count = callSites[name];
     if (typeof count === "number" && Number.isFinite(count)) {
-      lines.push(`${String(count)} ${count === 1 ? "place" : "places"} in the file call ${name}`);
+      lines.push(
+        count === 1
+          ? `1 place in the file calls ${name}`
+          : `${String(count)} places in the file call ${name}`,
+      );
     }
   }
   return lines;
@@ -300,6 +302,7 @@ export function WorkflowReviewSheet(props: WorkflowReviewSheetProps) {
 
   const declaration = found === undefined ? undefined : describedDeclaration(found);
   const commands = reviewedCommands(declaration?.declaration);
+  const showsCommands = commands !== undefined && commands.length > 0;
   const permitsCommands = shown?.level === "auto" || shown?.level === "full-access";
   const factsRead = found?.facts.status === "read" ? found.facts : undefined;
   const factsNow =
@@ -334,6 +337,7 @@ export function WorkflowReviewSheet(props: WorkflowReviewSheetProps) {
     const reviewed = {
       sourceDigest: found.file.digest,
       declarationDigest: declaration.digest,
+      ...(showsCommands ? { commandsReviewed: true as const } : {}),
       factsDigest: factsNow.digest,
     };
     let outcome: WorkflowCommandOutcome;
@@ -432,7 +436,7 @@ export function WorkflowReviewSheet(props: WorkflowReviewSheetProps) {
             <OctantAlert tone="danger">
               Octant could not show every command. Check the declaration and review it again.
             </OctantAlert>
-          ) : commands.length > 0 ? (
+          ) : showsCommands ? (
             <section className="workflow-sheet__section">
               <h3>Commands</h3>
               <p className="workflow-sheet__note">
@@ -486,7 +490,7 @@ export function WorkflowReviewSheet(props: WorkflowReviewSheetProps) {
           </section>
           <section className="workflow-sheet__section">
             <h3>Authority</h3>
-            {commands !== undefined && commands.length > 0 ? (
+            {showsCommands ? (
               <p className="workflow-sheet__note">
                 {shown?.level === "auto"
                   ? "Auto runs reviewed commands unattended until the run receives outside content. Then Octant asks you before each command."

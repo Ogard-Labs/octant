@@ -7,7 +7,7 @@ modes: work, code
 # Writing workflows
 
 A workflow is a TypeScript file in the Project that Octant runs step by step: agent
-turns, plain steps, sleeps, questions, waits and child workflows. Every step is
+turns, reviewed commands, plain steps, sleeps, questions, waits and child workflows. Every step is
 journaled, so a restart continues where the run stopped, and a run spends model
 tokens only in its agent steps. Use this skill to write the file, check it and hand it
 to the person.
@@ -35,7 +35,7 @@ to the person.
 - The file calls `workflow({ ... })` exactly once at top level.
 - The source is at most 128 KiB once JSON-encoded. The declaration, which is the
   `workflow({ ... })` fields except `run`, is at most 32 KiB.
-- Every size in this skill is in UTF-8 bytes of the value's JSON encoding.
+- Sizes count UTF-8 bytes after JSON encoding unless a limit explicitly counts raw text.
 
 ### The `workflow({ ... })` fields
 
@@ -47,6 +47,7 @@ to the person.
 | `output`        | No       | JSON Schema for the result, at most 8 KiB. A result that does not match fails the run.                                                                                        |
 | `concurrency`   | No       | 1 to 16 root runs of this workflow at once, default 1. Later runs queue in order.                                                                                             |
 | `models`        | No       | Up to 8 entries `key: { provider, model, effort? }` that agent steps may name. The person confirms each on Enable. Without `model`, a step uses the default chosen on Enable. |
+| `commands`      | No       | Up to 32 named commands. Each key follows the step name rules. The person reviews each entry before enabling the workflow.                                                    |
 
 ### Globals
 
@@ -73,6 +74,7 @@ to the person.
 | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
 | `w.step(name, fn)`                                                                   | `fn`'s JSON result, at most 64 KiB. `fn` runs in the worker with no I/O. Replay returns the saved value without running it again.                                                                                                                                                                                                     | No           |
 | `w.agent(name, { brief, thread?, output?, corrections?, model?, title?, timeout? })` | `{ value, reply, thread, truncated }`. Starts an ordinary thread in the Project's mode at the run's level, or continues `thread`, a ref from an earlier agent step of this run.                                                                                                                                                       | Yes          |
+| `w.command(name, key, { env?, thread? })`                                            | `{ termination, exitCode, output, truncated, durationMs, cleanupUncertain }`. Runs the reviewed command named by `key`. Omit the options object when the command needs no values.                                                                                                                                                     | No           |
 | `w.ask(name, { title, choices, detail?, links?, timeout? })`                         | `null` on timeout or withdrawal, else `{ choice, reason?, answeredAt }`. `title` at most 512 bytes; `detail` at most 8 KiB of Markdown; 1 to 8 `choices` with unique values, as text or `{ value, label?, description?, requireReason? }`; `links` at most 5 `{ label, url }` with http(s) URLs. No deadline unless `timeout` is set. | No           |
 | `w.wait(name, { signal: true, timeout? })`                                           | `null` on timeout, else `{ value }` (at most 64 KiB). Woken by the person on the page or by `octant_workflows signal`.                                                                                                                                                                                                                | No           |
 | `w.wait(name, { thread, until, timeout? })`                                          | `null` on timeout, else `{ finishedAt }`. `thread` is a ref from an agent step of this run. `until` is `turn-finished` or `done`. Only a turn that finishes after the wait was armed, or Done recorded after it, settles the wait.                                                                                                    | No           |
@@ -99,6 +101,30 @@ to the person.
 - A signal wait has no `.try` form, and neither has `w.ask`: a timeout already returns
   `null`.
 
+### Notes on `w.command`
+
+- A `commands` entry gives either `run` (up to 8 KiB of fixed, raw shell text) and an optional
+  `folder`, or `action` (the exact name of a saved Project action). The person reviews
+  the action's command and folder. Enable freezes those details. Keep the expanded
+  declaration within 32 KiB. The Project's code may still change before the command runs.
+- `where` defaults to `"project"`. For `"agent-checkout"` in a Code Project, pass the
+  `thread` returned by an earlier Code agent step of this run. The folder defaults to
+  `"."` and must stay under the chosen root, with no symbolic links or `..` segments.
+- Declare up to 32 distinct environment names in `env`, matching
+  `^[A-Z_][A-Z0-9_]{0,127}$`. Some names such as `PATH` are reserved. Pass values
+  at the call as strings of at most 4 KiB of raw text each. Keep the whole request
+  within 96 KiB. Never splice input or agent output into shell text. Only `env`
+  and `thread` are call options.
+- Set `timeout` on the entry. It defaults to 10 minutes and cannot exceed 1 hour.
+- Commands need Auto or Full access. At Auto, when the run holds outside content,
+  the person chooses Run or Skip before each launch, even with Strict off. Skip
+  declines the step. Full access adds no confirmation.
+- Check both `termination` and `exitCode`. A nonzero exit is a normal result.
+  `output` keeps up to 16 KiB from the end of the combined, redacted output.
+  If `cleanupUncertain` is true, some processes may still be running.
+- An unknown command, undeclared variable or missing checkout thread fails the run
+  even with `.try`. If launch is uncertain, the person decides whether to run again.
+
 ### What replay promises, and callback purity
 
 - The host never repeats a settled step, and never repeats a launch that was accepted
@@ -113,11 +139,11 @@ to the person.
 
 ### Failure and the `.try` forms
 
-- A failed `step`, `agent`, `start` or thread wait pauses the run as `step-failed`.
-- `w.step.try`, `w.agent.try`, `w.start.try` and `w.wait.try` (thread waits only)
+- A failed `step`, `agent`, `command`, `start` or thread wait pauses the run as `step-failed`.
+- `w.step.try`, `w.agent.try`, `w.command.try`, `w.start.try` and `w.wait.try` (thread waits only)
   return `{ ok: true, value }` or `{ ok: false, outcome, reason }` instead. `outcome` is
-  one of `failed`, `timed-out`, `stopped`, `no-output`, `output-busy`, `thread-purged`
-  or `unattended-refused`.
+  one of `failed`, `timed-out`, `stopped`, `no-output`, `output-busy`, `thread-purged`,
+  `unattended-refused` or `declined`.
 - A question or wait that times out returns `null`, and a child that ends badly returns
   its outcome. Neither is a failure.
 - These end the run as Failed: an exception thrown out of `run`, invalid arguments, a
@@ -150,7 +176,8 @@ type WorkflowFailureOutcome =
   | "no-output"
   | "output-busy"
   | "thread-purged"
-  | "unattended-refused";
+  | "unattended-refused"
+  | "declined";
 
 type WorkflowTried<T> =
   | { readonly ok: true; readonly value: T }
@@ -177,6 +204,28 @@ interface WorkflowAgentResult {
   reply: string;
   thread: WorkflowThreadRef;
   truncated: boolean;
+}
+
+type WorkflowCommand = {
+  env?: ReadonlyArray<string>;
+  timeout?: WorkflowDuration;
+  where?: "project" | "agent-checkout";
+} & (
+  { run: string; folder?: string; action?: never } | { action: string; run?: never; folder?: never }
+);
+
+interface WorkflowCommandOptions {
+  env?: { [name: string]: string };
+  thread?: WorkflowThreadRef;
+}
+
+interface WorkflowCommandResult {
+  termination: "exited" | "timed-out" | "cancelled";
+  exitCode: number | null;
+  output: string;
+  truncated: boolean;
+  durationMs: number;
+  cleanupUncertain: boolean;
 }
 
 type WorkflowChoice =
@@ -224,6 +273,14 @@ interface WorkflowContext {
     (name: string, options: WorkflowAgentOptions): Promise<WorkflowAgentResult>;
     try(name: string, options: WorkflowAgentOptions): Promise<WorkflowTried<WorkflowAgentResult>>;
   };
+  command: {
+    (name: string, key: string, options?: WorkflowCommandOptions): Promise<WorkflowCommandResult>;
+    try(
+      name: string,
+      key: string,
+      options?: WorkflowCommandOptions,
+    ): Promise<WorkflowTried<WorkflowCommandResult>>;
+  };
   ask(name: string, options: WorkflowAskOptions): Promise<WorkflowAnswer | null>;
   wait: {
     (name: string, options: WorkflowSignalWaitOptions): Promise<{ value: WorkflowValue } | null>;
@@ -256,6 +313,7 @@ interface WorkflowDefinition {
   output?: WorkflowJsonSchema;
   concurrency?: number;
   models?: { [key: string]: WorkflowModel };
+  commands?: { [key: string]: WorkflowCommand };
   run(input: WorkflowValue, w: WorkflowContext): Promise<WorkflowValue>;
 }
 
@@ -390,3 +448,34 @@ workflow({
 
 Both children must be enabled in the same Project, and a child runs at the lower of its
 own level and the parent's.
+
+### check-tests
+
+Run the Project's test script without a model turn. Use this example in a Project
+with a `test` script that runs under Bun.
+
+File: .octant/workflows/check-tests.ts
+
+```ts
+/// <reference path="./workflow-api.d.ts" />
+
+workflow({
+  description: "Run tests with CI enabled and report whether they passed.",
+  commands: {
+    tests: { run: "bun run test", env: ["CI"], timeout: "10 minutes" },
+  },
+  async run(input, w) {
+    const result = await w.command("check", "tests", { env: { CI: "1" } });
+    if (result.cleanupUncertain) return w.stop("Test processes may still be running.");
+    return {
+      passed: result.termination === "exited" && result.exitCode === 0,
+      termination: result.termination,
+      exitCode: result.exitCode,
+    };
+  },
+});
+```
+
+Call `octant_workflows` with `{ "operation": "validate", "file": "check-tests" }`.
+Check for `valid: true` and one `command` call site. Validation checks the declaration
+without running tests. Ask the person to review the command and enable the workflow.

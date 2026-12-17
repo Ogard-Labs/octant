@@ -3,27 +3,37 @@ import type {
   ScriptedWorkflowRouteButton,
   ScriptedWorkflowRouteQuestion,
   ScriptedWorkflowRouteRunSummary,
+  ScriptedWorkflowRouteStepSummary,
   ScriptedWorkflowRouteWait,
 } from "@octant/contracts/scripted-workflow-routes";
-import { useRef, useState } from "react";
+import { ScriptedWorkflowCommandResult } from "@octant/contracts/scripted-workflows";
+import { Schema } from "effect";
+import { useEffect, useRef, useState } from "react";
 import { Markdown } from "../../markdown/Markdown";
+import { preventPermissionEnter } from "../../ui/base/AskAnswer";
 import { OctantAlert } from "../../ui/base/OctantAlert";
 import { OctantButton } from "../../ui/base/OctantButton";
 import { OctantConfirmDialog } from "../../ui/base/OctantConfirmDialog";
 import { OctantStatusDot } from "../../ui/base/OctantStatusDot";
 import { OctantTextarea } from "../../ui/base/OctantTextarea";
+import { ShieldQuestionMark } from "../../ui/icons";
 import { formatAutomationInstant } from "../automationCenterModel";
 import type { WorkflowCommandOutcome, WorkflowFoundRun, WorkflowStepLoad } from "./workflowLoads";
 import {
   WORKFLOW_BUTTON_WORDS,
   WORKFLOW_PAUSE_WORDS,
+  isRecord,
   workflowButtonEffect,
   workflowRefusalWords,
   workflowRunStatusLabel,
   workflowRunStatusTone,
   workflowStepDuration,
 } from "./workflowPresentation";
-import { workflowRunLabel } from "./workflowRunLabel";
+import {
+  COMMAND_CONFIRMATION_LABEL,
+  isWorkflowCommandConfirmation,
+  workflowRunLabel,
+} from "./workflowRunLabel";
 import { WorkflowSignalForm } from "./WorkflowSignalForm";
 
 export interface WorkflowRunDetailProps {
@@ -198,7 +208,11 @@ export function WorkflowRunDetail(props: WorkflowRunDetailProps) {
       )}
 
       {props.answer.question === undefined ? null : (
-        <WorkflowQuestionForm onAnswer={props.onAnswer} question={props.answer.question} />
+        <WorkflowQuestionForm
+          key={`${props.answer.question.requestId}:${props.answer.question.attempt}`}
+          onAnswer={props.onAnswer}
+          question={props.answer.question}
+        />
       )}
 
       {props.answer.waits.map((wait) =>
@@ -218,7 +232,7 @@ export function WorkflowRunDetail(props: WorkflowRunDetailProps) {
         ),
       )}
 
-      <WorkflowStepList {...props} />
+      <WorkflowStepList key={run.runId} {...props} />
 
       <section aria-label="Console" className="workflow-detail__log">
         <h3 className="oct-section-label">Console</h3>
@@ -235,7 +249,18 @@ export function WorkflowRunDetail(props: WorkflowRunDetailProps) {
 
 function WorkflowStepList(props: WorkflowRunDetailProps) {
   const [open, setOpen] = useState<ReadonlySet<number>>(new Set());
-  const asked = useRef(new Set<number>());
+  const asked = useRef(new Map<number, ScriptedWorkflowRouteStepSummary>());
+  // An expanded command can finish or retry while the run is polling. A
+  // repeated read of the same summary needs no new full record.
+  useEffect(() => {
+    for (const step of props.answer.steps.items) {
+      if (!open.has(step.seq)) continue;
+      const previous = asked.current.get(step.seq);
+      if (previous?.attempts === step.attempts && previous.outcome === step.outcome) continue;
+      asked.current.set(step.seq, step);
+      props.onExpandStep(step.seq);
+    }
+  }, [open, props.answer.steps.items, props.onExpandStep]);
   const toggle = (seq: number): void => {
     setOpen((current) => {
       const next = new Set(current);
@@ -243,10 +268,6 @@ function WorkflowStepList(props: WorkflowRunDetailProps) {
       else next.add(seq);
       return next;
     });
-    if (!asked.current.has(seq)) {
-      asked.current.add(seq);
-      props.onExpandStep(seq);
-    }
   };
   return (
     <section aria-label="Steps" className="workflow-detail__steps">
@@ -306,7 +327,8 @@ function WorkflowStepList(props: WorkflowRunDetailProps) {
                   {expanded ? "Hide details" : "Show details"}
                 </OctantButton>
               </div>
-              {expanded ? <StepRecord load={load} /> : null}
+              {step.cleanupUncertain ? <CommandCleanupWarning /> : null}
+              {expanded ? <StepRecord load={load} summary={step} /> : null}
             </li>
           );
         })}
@@ -330,7 +352,76 @@ function WorkflowStepList(props: WorkflowRunDetailProps) {
   );
 }
 
-function StepRecord(props: { readonly load: WorkflowStepLoad | undefined }) {
+const isCommandResult = Schema.is(ScriptedWorkflowCommandResult);
+const COMMAND_TERMINATION = {
+  exited: "Exited",
+  "timed-out": "Timed out",
+  cancelled: "Cancelled",
+} as const;
+
+function CommandCleanupWarning() {
+  return (
+    <OctantAlert layout="row" tone="warning">
+      The command's processes may not all have stopped.
+    </OctantAlert>
+  );
+}
+
+/** The request can contain input from outside the Project. Only the key
+ * and the final result belong on screen, never the raw environment. */
+function CommandRecord(props: {
+  readonly record: Readonly<Record<string, unknown>> | undefined;
+  readonly summary: ScriptedWorkflowRouteStepSummary;
+}) {
+  const { record, summary } = props;
+  const request = record?.request;
+  const key = isRecord(request) && typeof request.key === "string" ? request.key : undefined;
+  const attempt: unknown = Array.isArray(record?.attempts) ? record.attempts.at(-1) : undefined;
+  const settled = isRecord(attempt) ? attempt.settled : undefined;
+  const payload = isRecord(settled) && isRecord(settled.payload) ? settled.payload : undefined;
+  const value = payload?.value;
+  const result = isCommandResult(value) ? value : undefined;
+  const reason = typeof payload?.reason === "string" ? payload.reason : undefined;
+  return (
+    <div className="workflow-steps__command">
+      {key === undefined ? null : <span className="oct-row-label">Command · {key}</span>}
+      {reason === undefined ? null : <span className="oct-meta">{reason}</span>}
+      {!summary.cleanupUncertain && result?.cleanupUncertain === true ? (
+        <CommandCleanupWarning />
+      ) : null}
+      {result !== undefined ? (
+        <>
+          <span className="oct-meta">
+            {[
+              COMMAND_TERMINATION[result.termination],
+              result.exitCode === null ? "No exit code" : `Exit code ${String(result.exitCode)}`,
+              `${result.durationMs.toLocaleString("en-US")} ms`,
+            ].join(" · ")}
+          </span>
+          {result.truncated === true ? (
+            <span className="oct-meta">Earlier output was truncated.</span>
+          ) : null}
+          {result.output === "" ? (
+            <span className="oct-meta">No output.</span>
+          ) : (
+            <pre aria-label="Command output" className="workflow-detail__log-lines">
+              {result.output}
+            </pre>
+          )}
+        </>
+      ) : reason === undefined ? (
+        <span className="oct-meta">
+          {summary.outcome === undefined ? "No result yet." : "No command result was recorded."}
+        </span>
+      ) : null}
+    </div>
+  );
+}
+
+function StepRecord(props: {
+  readonly load: WorkflowStepLoad | undefined;
+  readonly summary: ScriptedWorkflowRouteStepSummary;
+}) {
   const load = props.load;
   if (load === undefined || load.status === "loading") return <p className="oct-meta">Loading…</p>;
   if (load.status === "failed") return <OctantAlert tone="danger">{load.message}</OctantAlert>;
@@ -341,10 +432,10 @@ function StepRecord(props: { readonly load: WorkflowStepLoad | undefined }) {
       </p>
     );
   }
-  const record =
-    typeof load.step === "object" && load.step !== null
-      ? (load.step as Readonly<Record<string, unknown>>)
-      : undefined;
+  const record = isRecord(load.step) ? load.step : undefined;
+  if (props.summary.kind === "command" || record?.kind === "command") {
+    return <CommandRecord record={record} summary={props.summary} />;
+  }
   const reply = record?.["reply"];
   return (
     <div className="workflow-steps__record">
@@ -364,6 +455,7 @@ function WorkflowQuestionForm(props: {
   readonly onAnswer: WorkflowRunDetailProps["onAnswer"];
 }) {
   const { question } = props;
+  const confirmation = isWorkflowCommandConfirmation(question.requestId);
   const [reason, setReason] = useState("");
   const [sending, setSending] = useState(false);
   const [lost, setLost] = useState<
@@ -388,9 +480,22 @@ function WorkflowQuestionForm(props: {
   };
 
   return (
-    <section aria-label="Question" className="workflow-question">
+    <section
+      aria-label={confirmation ? COMMAND_CONFIRMATION_LABEL : "Question"}
+      className="workflow-question"
+    >
+      {confirmation ? (
+        <span className="oct-section-label workflow-question__origin">
+          <ShieldQuestionMark aria-hidden="true" size={16} />
+          {COMMAND_CONFIRMATION_LABEL}
+        </span>
+      ) : null}
       <h3 className="workflow-question__title">{question.title}</h3>
-      {question.detail === undefined ? null : <Markdown body={question.detail} skipHtml />}
+      {question.detail === undefined ? null : confirmation ? (
+        <pre className="workflow-detail__log-lines">{question.detail}</pre>
+      ) : (
+        <Markdown body={question.detail} skipHtml />
+      )}
       {question.links === undefined || question.links.length === 0 ? null : (
         <ul className="workflow-question__links">
           {question.links
@@ -422,9 +527,16 @@ function WorkflowQuestionForm(props: {
           const needsReason = choice.requireReason === true;
           return (
             <OctantButton
-              disabled={sending || (needsReason && reason.trim() === "")}
+              disabled={
+                sending ||
+                (confirmation && lost !== undefined) ||
+                (needsReason && reason.trim() === "")
+              }
               key={choice.value}
               onClick={() => void answer(choice.value, needsReason ? reason.trim() : undefined)}
+              onKeyDown={
+                confirmation && choice.value === "Run" ? preventPermissionEnter : undefined
+              }
               title={choice.description}
               type="button"
               variant={index === 0 ? "default" : "outline"}
@@ -440,6 +552,7 @@ function WorkflowQuestionForm(props: {
           <OctantButton
             disabled={sending}
             onClick={() => void answer(lost.choice, lost.reason)}
+            onKeyDown={confirmation && lost.choice === "Run" ? preventPermissionEnter : undefined}
             type="button"
             variant="link"
           >

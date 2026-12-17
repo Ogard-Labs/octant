@@ -32,6 +32,7 @@ export interface WorkflowRunTarget {
 
 export interface WorkflowQuestionAnswer {
   readonly choice: string;
+  readonly commandConfirmation?: true;
   readonly reason?: string;
   readonly commandId: string;
 }

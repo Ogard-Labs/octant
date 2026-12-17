@@ -2,7 +2,7 @@ import type { SandboxPolicySelection } from "@octant/contracts/sandbox-policy";
 import { decideSandboxPublicEgress } from "@octant/domain/safe-network-policy";
 import {
   activeSandboxPolicy,
-  sandboxNetworkLimitsOn,
+  harnessShellNetwork,
   recordSandboxNetworkDenial,
   sandboxNetworkSnapshot,
 } from "../process/sandboxRuntimePolicy";
@@ -325,7 +325,8 @@ function sandboxProxyPolicy(
       ? {}
       : { localServices: selection.policy.localServices }),
   };
-  if (selection.policy.network === "deny")
+  const reach = harnessShellNetwork(selection);
+  if (reach === "none" || reach === "exceptions")
     return {
       ...base,
       decision: {
@@ -339,10 +340,7 @@ function sandboxProxyPolicy(
         privateAddressAllowed: () => false,
       },
     };
-  if (
-    selection.policy.network === "unrestricted" ||
-    !(sandboxNetworkSnapshot(selection)?.limitsOn ?? sandboxNetworkLimitsOn())
-  )
+  if (reach === "public" || reach === "unrestricted")
     return {
       ...base,
       decision: {
@@ -464,6 +462,86 @@ export class ToolEgressRules {
     this.#rechecked.add(proxy);
     return () => {
       this.#rechecked.delete(proxy);
+    };
+  }
+
+  /**
+   * The Project owns the audit. A checkout may contribute its thread's
+   * rules, but the command has no provider turn, reviewer or thread of its
+   * own. Only its durable run receives the provenance of the returned bytes.
+   */
+  async startWorkflowLaunch(
+    input: Pick<ToolEgressProxyOptions, "launch" | "endpoint" | "resolveAll" | "connect"> & {
+      readonly selection?: SandboxPolicySelection;
+      readonly rules: ReadonlyArray<ToolEgressRule>;
+      readonly places: ReadonlyArray<SafeNetworkPlace>;
+      readonly confirmed: boolean;
+      readonly tainted: boolean;
+    },
+  ): Promise<ToolEgressLaunchStart> {
+    const { launch, selection, rules, places, ...options } = input;
+    const projectId = String(launch.projectId);
+    const record = async (
+      key: "launchStarted" | "decisionsRecorded" | "launchSummarized",
+      payload: unknown,
+    ): Promise<ToolEgressRecordAppend> => ({
+      status: this.#append(
+        TOOL_EGRESS_PROJECT_AGGREGATE,
+        projectId,
+        [{ eventName: TOOL_EGRESS_EVENT_NAMES[key], payload }],
+        this.#hostActor,
+      ),
+    });
+    const admitted = new Set(rules.map((rule) => String(rule.id)));
+    const allowedPlaces = new Set(places.map((place) => JSON.stringify(place)));
+    const scope = { kind: "call" as const, threadId: launch.threadId, launchId: launch.launchId };
+    const exceptions = (selection?.policy.approvedDestinations ?? []).map((destination) => ({
+      ...destination,
+      scope,
+      id: decodeRuleId(this.#options.uuid()),
+      expiresAt: "9999-12-31T23:59:59.999Z",
+    }));
+    const started = await startToolEgressProxy({
+      ...options,
+      launch,
+      ...sandboxProxyPolicy(selection),
+      taint: () => ({
+        threadTainted: input.tainted || this.#tainted(String(launch.threadId)),
+        parentTainted: false,
+      }),
+      // A confirmed standing rule is usable only for this call, and only
+      // while that exact grant still exists. Later additions never join it.
+      rules: () => [
+        ...this.#rulesFor(launch)
+          .filter((rule) => rule.scope.kind !== "call" && admitted.has(String(rule.id)))
+          .map((rule) => (input.confirmed ? { ...rule, scope } : rule)),
+        ...exceptions,
+      ],
+      places: () =>
+        (this.#options.places?.(projectId) ?? []).filter((place) =>
+          allowedPlaces.has(JSON.stringify(place)),
+        ),
+      clock: this.#options.clock,
+      records: {
+        launchStarted: (payload) => record("launchStarted", payload),
+        decisionsRecorded: (payload) => record("decisionsRecorded", payload),
+        launchSummarized: (payload) => record("launchSummarized", payload),
+      },
+    });
+    if (started.status === "refused") return started;
+    const leave = this.joinRecheck(started.proxy);
+    return {
+      status: "listening",
+      launch: {
+        proxy: started.proxy,
+        finish: async () => {
+          try {
+            return await started.proxy.close();
+          } finally {
+            leave();
+          }
+        },
+      },
     };
   }
 
@@ -1474,6 +1552,15 @@ export class ToolEgressRules {
       envelope.aggregateVersion,
     );
     const names = TOOL_EGRESS_EVENT_NAMES;
+    // Project commands have their own operation recovery. Never recover their
+    // audit records as open thread launches or mark a synthetic thread.
+    if (
+      envelope.aggregateType === TOOL_EGRESS_PROJECT_AGGREGATE &&
+      (envelope.eventName === names.launchStarted ||
+        envelope.eventName === names.decisionsRecorded ||
+        envelope.eventName === names.launchSummarized)
+    )
+      return;
     const payload = decodePayload(envelope.eventName, envelope.payload);
     const at = envelope.occurredAt;
     switch (envelope.eventName) {

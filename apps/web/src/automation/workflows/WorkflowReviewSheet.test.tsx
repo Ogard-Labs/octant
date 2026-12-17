@@ -86,7 +86,7 @@ describe("WorkflowReviewSheet", () => {
     expect(screen.getByText(/outside content.*each command/i)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Enable" }));
     expect(props.onEnable).toHaveBeenCalledWith(
-      expect.objectContaining({ declarationDigest: digest }),
+      expect.objectContaining({ declarationDigest: digest, commandsReviewed: true }),
     );
     rerender(<WorkflowReviewSheet {...props} choices={{ ...CHOICES, level: "full-access" }} />);
     expect(screen.getByText(/without asking/i)).toBeInTheDocument();
@@ -127,10 +127,11 @@ describe("WorkflowReviewSheet", () => {
   it("shows call sites as a count of places in the file, not a limit", () => {
     const found = {
       ...workflowDefinitionFixture("needs-review"),
-      callSites: { agent: 2, ask: 1, wait: 0, start: 0 },
+      callSites: { agent: 2, command: 1, ask: 1, wait: 0, start: 0 },
     };
     sheet({ read: ready(found) });
     expect(screen.getByText("2 places in the file call agent")).toBeInTheDocument();
+    expect(screen.getByText("1 place in the file calls command")).toBeInTheDocument();
     expect(screen.getByText(/not a limit/i)).toBeInTheDocument();
   });
 

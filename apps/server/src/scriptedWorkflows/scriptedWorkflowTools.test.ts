@@ -284,7 +284,7 @@ describe("the workflows tool", () => {
     r.state.plan = true;
     r.state.check = {
       status: "valid",
-      callSites: { agent: 1, ask: 0, wait: 0, start: 0 },
+      callSites: { agent: 1, command: 0, ask: 0, wait: 0, start: 0 },
       models: [],
       declarationBytes: 12,
       input: false,
@@ -428,7 +428,7 @@ describe("the workflows tool", () => {
     const r = rig({ h, threadId: stepThreadId });
     r.state.check = {
       status: "valid",
-      callSites: { agent: 1, ask: 0, wait: 0, start: 0 },
+      callSites: { agent: 1, command: 0, ask: 0, wait: 0, start: 0 },
       models: [],
       declarationBytes: 2,
       input: false,
@@ -476,7 +476,7 @@ describe("the workflows tool", () => {
 
       r.state.check = {
         status: "valid",
-        callSites: { agent: 2, ask: 1, wait: 0, start: 0 },
+        callSites: { agent: 2, command: 1, ask: 1, wait: 0, start: 0 },
         models: ["fast"],
         declarationBytes: 80,
         input: true,
@@ -486,7 +486,7 @@ describe("the workflows tool", () => {
       expect(valid.result).toEqual({
         valid: true,
         workflow: "triage",
-        callSites: { agent: 2, ask: 1, wait: 0, start: 0 },
+        callSites: { agent: 2, command: 1, ask: 1, wait: 0, start: 0 },
         models: ["fast"],
         declarationBytes: 80,
         input: true,
@@ -646,7 +646,7 @@ describe("the workflows tool", () => {
     const runId = await endedRun(r.h, "triage", { a: 1 }, { done: true });
     r.state.check = {
       status: "valid",
-      callSites: { agent: 0, ask: 0, wait: 0, start: 0 },
+      callSites: { agent: 0, command: 0, ask: 0, wait: 0, start: 0 },
       models: [],
       declarationBytes: 2,
       input: false,

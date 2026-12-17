@@ -27,8 +27,9 @@ import type {
   WorkflowsLoad,
 } from "./workflowLoads";
 import type { WorkflowRunTarget } from "./workflowRunsAccess";
+import { workflowCommandConfirmationAnswer } from "./workflowRunLabel";
 import { WorkflowReauthorizeSheet } from "./WorkflowReauthorizeSheet";
-import { WorkflowReviewSheet } from "./WorkflowReviewSheet";
+import { WorkflowReviewSheet, type WorkflowReviewSheetProps } from "./WorkflowReviewSheet";
 import { WorkflowRunDetail } from "./WorkflowRunDetail";
 import { WorkflowRunList } from "./WorkflowRunList";
 import { WorkflowStartDialog } from "./WorkflowStartDialog";
@@ -174,11 +175,7 @@ function WorkflowsPage(props: WorkflowsViewProps) {
     setReview(undefined);
   };
 
-  const enable = async (reviewed: {
-    readonly sourceDigest: string;
-    readonly declarationDigest: string;
-    readonly factsDigest: string;
-  }): Promise<WorkflowCommandOutcome> => {
+  const enable: WorkflowReviewSheetProps["onEnable"] = async (reviewed) => {
     if (review === undefined || review.choices === undefined || projectId === undefined) {
       return INVALID_COMMAND;
     }
@@ -537,6 +534,7 @@ function RunsTab(props: {
                   requestId: question.requestId,
                   attempt: question.attempt,
                   choice,
+                  ...workflowCommandConfirmationAnswer(question),
                   ...(reason === undefined ? {} : { reason }),
                 })
               }

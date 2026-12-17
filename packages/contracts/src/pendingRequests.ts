@@ -25,6 +25,7 @@ import {
 } from "./workRequests";
 import {
   ScriptedWorkflowAskRequest,
+  ScriptedWorkflowPendingDetail,
   ScriptedWorkflowIdText,
   ScriptedWorkflowName,
   ScriptedWorkflowRunId,
@@ -388,7 +389,7 @@ export const WorkflowQuestionPendingRequest = Schema.Struct({
   mode: Schema.Literals(["chat", "work", "code"]),
   step: ScriptedWorkflowStepName,
   title: ScriptedWorkflowAskRequest.fields.title,
-  detail: ScriptedWorkflowAskRequest.fields.detail,
+  detail: ScriptedWorkflowPendingDetail,
   choices: ScriptedWorkflowAskRequest.fields.choices,
   links: ScriptedWorkflowAskRequest.fields.links,
   requestedAt: UtcTimestamp,

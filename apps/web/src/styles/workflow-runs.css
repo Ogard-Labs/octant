@@ -87,6 +87,7 @@
 
 .workflow-detail__header,
 .workflow-detail__pause,
+.workflow-steps__command,
 .workflow-question,
 .workflow-signal {
   display: flex;
@@ -97,6 +98,22 @@
 .workflow-detail__pause p > [data-slot="button"] {
   display: flex;
   margin-block-start: var(--oct-space-2);
+}
+
+.workflow-steps__command {
+  padding-block-start: var(--oct-space-2);
+}
+
+.workflow-question__title,
+.workflow-steps__line,
+.workflow-steps__command {
+  overflow-wrap: anywhere;
+}
+
+.workflow-question__origin {
+  display: inline-flex;
+  gap: var(--oct-space-2);
+  align-items: center;
 }
 
 .workflow-detail__status {

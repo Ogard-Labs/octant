@@ -246,6 +246,7 @@ export interface ScriptedWorkflowEnableRequest extends ScriptedWorkflowValidateR
   /** What the person reviewed: the file's digest, the declaration's and the facts'. */
   readonly sourceDigest: string;
   readonly declarationDigest: string;
+  readonly commandsReviewed?: true;
   readonly factsDigest: string;
   readonly commandId: string;
   /**
@@ -604,6 +605,10 @@ export class ScriptedWorkflowDefinitions {
       return refused("changed-since-review", { changed: "declaration" });
     }
     const described = prepared.declaration;
+    if (hasCommands(described.declaration) && !request.commandsReviewed)
+      return refused("invalid-choices", {
+        message: "Review the commands in a client that can show their execution details.",
+      });
     const choicesProblem = this.#checkChoices(described.declaration, request.choices);
     if (choicesProblem !== undefined)
       return refused("invalid-choices", { message: choicesProblem });
@@ -629,6 +634,22 @@ export class ScriptedWorkflowDefinitions {
       return refused("facts-changed", { facts: read.facts, factsDigest });
     }
     if (!request.admit()) return refused("unauthorized");
+    // Directory checks await the filesystem. A saved action can change during that read.
+    if (hasCommands(described.declaration)) {
+      const project = this.#options.facts.readProject(request.projectId);
+      if (project === undefined || project.type === "chat")
+        return refused("facts-changed", { message: "The Project is no longer available." });
+      for (const entry of Object.values(described.declaration.commands)) {
+        if (!isRecord(entry) || !("action" in entry)) continue;
+        const current = project.actions?.find((candidate) => candidate.name === entry.action);
+        if (
+          current === undefined ||
+          current.command !== entry.run ||
+          current.directory !== entry.folder
+        )
+          return refused("changed-since-review", { changed: "declaration" });
+      }
+    }
     const repeated = this.#answerEnableFromReceipt(request, receiptId, valueDigest);
     if (repeated !== undefined) return repeated;
 
@@ -1110,13 +1131,7 @@ export class ScriptedWorkflowDefinitions {
   /** A choice for each declared model key and no other, at a level that exists. */
   #checkChoices(declaration: unknown, choices: ScriptedWorkflowEnableChoices): string | undefined {
     if (!SCRIPTED_WORKFLOW_LEVELS.includes(choices.level)) return "That level does not exist.";
-    if (
-      isRecord(declaration) &&
-      isRecord(declaration.commands) &&
-      Object.keys(declaration.commands).length > 0 &&
-      choices.level !== "auto" &&
-      choices.level !== "full-access"
-    ) {
+    if (hasCommands(declaration) && choices.level !== "auto" && choices.level !== "full-access") {
       return "Reviewed commands require Auto or Full access.";
     }
     const declared =
@@ -1181,12 +1196,16 @@ export class ScriptedWorkflowDefinitions {
     if (scriptedWorkflowJsonBytes(snapshot) > MAX_SCRIPTED_WORKFLOW_SNAPSHOT_BYTES) {
       return tooLarge("snapshot");
     }
+    const declaration = input.declaration.declaration;
+    const commandReview = hasCommands(declaration) ? { commandsReviewed: true as const } : {};
     const approvalDigest = digestOfJson({
+      ...commandReview,
       sourceDigest: input.sourceDigest,
       declarationDigest: input.declaration.digest,
       snapshot,
     });
     const payload = {
+      ...commandReview,
       definitionId: input.definitionId,
       projectId: input.projectId,
       name: input.name,
@@ -1260,6 +1279,7 @@ function enableValueDigest(request: ScriptedWorkflowEnableRequest): string {
     name: request.name,
     sourceDigest: request.sourceDigest,
     declarationDigest: request.declarationDigest,
+    ...(request.commandsReviewed ? { commandsReviewed: true } : {}),
     factsDigest: request.factsDigest,
     choices: request.choices,
   });
@@ -1286,6 +1306,16 @@ function isRace(error: unknown): boolean {
 function isMissing(error: unknown): boolean {
   if (typeof error !== "object" || error === null || !("code" in error)) return false;
   return error.code === "ENOENT" || error.code === "ENOTDIR";
+}
+
+function hasCommands(
+  declaration: unknown,
+): declaration is { readonly commands: Readonly<Record<string, unknown>> } {
+  return (
+    isRecord(declaration) &&
+    isRecord(declaration.commands) &&
+    Object.keys(declaration.commands).length > 0
+  );
 }
 
 function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {

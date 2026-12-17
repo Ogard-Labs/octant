@@ -119,6 +119,7 @@ export type ScriptedWorkflowLevel = typeof ScriptedWorkflowLevel.Type;
 export const ScriptedWorkflowStepKind = Schema.Literals([
   "step",
   "agent",
+  "command",
   "ask",
   "wait",
   "sleep",
@@ -263,6 +264,7 @@ export const ScriptedWorkflowTryOutcome = Schema.Literals([
   "output-busy",
   "thread-purged",
   "unattended-refused",
+  "declined",
 ]);
 export type ScriptedWorkflowTryOutcome = typeof ScriptedWorkflowTryOutcome.Type;
 
@@ -325,6 +327,7 @@ export const ScriptedWorkflowOrigin = Schema.Literals(["person", "agent", "paren
 export type ScriptedWorkflowOrigin = typeof ScriptedWorkflowOrigin.Type;
 
 export const ScriptedWorkflowOutsideContentSource = Schema.Literals([
+  "command-output",
   "agent-output",
   "agent-settlement",
   "signal",
@@ -400,6 +403,7 @@ export const SCRIPTED_WORKFLOW_EVENT_NAMES = {
   runStarted: "scripted-workflow-run-started@1",
   runAdmitted: "scripted-workflow-run-admitted@1",
   stepRequested: "scripted-workflow-run-step-requested@1",
+  commandProgress: "scripted-workflow-run-command-progress@1",
   launchClaimed: "scripted-workflow-run-launch-claimed@1",
   launchRefused: "scripted-workflow-run-launch-refused@1",
   launchAccepted: "scripted-workflow-run-launch-accepted@1",
@@ -431,6 +435,8 @@ export const ScriptedWorkflowDefinitionEnabled = Schema.Struct({
   source: boundedText(MAX_SCRIPTED_WORKFLOW_SOURCE_BYTES, "A workflow's source"),
   declaration: boundedJson(MAX_SCRIPTED_WORKFLOW_DECLARATION_BYTES, "A declaration"),
   declarationDigest: ScriptedWorkflowDigest,
+  /** Older revisions could contain inert metadata named commands. */
+  commandsReviewed: Schema.optional(Schema.Literal(true)),
   snapshot: ScriptedWorkflowApprovalSnapshot,
   factsDigest: ScriptedWorkflowDigest,
   approvalDigest: ScriptedWorkflowDigest,
@@ -554,6 +560,49 @@ export const ScriptedWorkflowStepRequested = Schema.Struct({
   baseline: Schema.optional(ScriptedWorkflowWaitBaseline),
 });
 export type ScriptedWorkflowStepRequested = typeof ScriptedWorkflowStepRequested.Type;
+
+export const ScriptedWorkflowCommandResult = Schema.Struct({
+  termination: Schema.Literals(["exited", "timed-out", "cancelled"]),
+  exitCode: Schema.NullOr(Schema.Int),
+  output: boundedText(16 * KIB, "Command output"),
+  truncated: Schema.Boolean,
+  durationMs: NonNegativeInt,
+  cleanupUncertain: Schema.Boolean,
+});
+export type ScriptedWorkflowCommandResult = typeof ScriptedWorkflowCommandResult.Type;
+
+/** A command has one send per attempt and never occupies an agent turn slot. */
+export const ScriptedWorkflowCommandProgress = Schema.Struct({
+  runId: ScriptedWorkflowRunId,
+  seq: PositiveInt,
+  attempt: PositiveInt,
+  operationId: Schema.String.check(Schema.isGUID()),
+  progress: Schema.Union([
+    Schema.Struct({
+      stage: Schema.Literal("confirmation"),
+      bindingDigest: ScriptedWorkflowDigest,
+      detail: boundedText(48 * KIB, "A command confirmation"),
+    }),
+    Schema.Struct({
+      stage: Schema.Literal("answered"),
+      choice: Schema.Literals(["Run", "Skip"]),
+      answeredAt: UtcTimestamp,
+      by: ScriptedWorkflowPrincipal,
+    }),
+    Schema.Struct({ stage: Schema.Literal("claimed"), bindingDigest: ScriptedWorkflowDigest }),
+    Schema.Struct({ stage: Schema.Literal("spawned") }),
+    Schema.Struct({
+      stage: Schema.Literal("ended"),
+      result: ScriptedWorkflowCommandResult,
+      outsideContent: Schema.Boolean,
+    }),
+    Schema.Struct({
+      stage: Schema.Literals(["unsent", "uncertain"]),
+      message: boundedText(MAX_SCRIPTED_WORKFLOW_MESSAGE_BYTES, "A command launch failure"),
+    }),
+  ]),
+});
+export type ScriptedWorkflowCommandProgress = typeof ScriptedWorkflowCommandProgress.Type;
 
 const ClaimFields = {
   runId: ScriptedWorkflowRunId,
@@ -848,6 +897,7 @@ export const SCRIPTED_WORKFLOW_RUN_EVENTS = {
   [SCRIPTED_WORKFLOW_EVENT_NAMES.runStarted]: ScriptedWorkflowRunStarted,
   [SCRIPTED_WORKFLOW_EVENT_NAMES.runAdmitted]: ScriptedWorkflowRunAdmitted,
   [SCRIPTED_WORKFLOW_EVENT_NAMES.stepRequested]: ScriptedWorkflowStepRequested,
+  [SCRIPTED_WORKFLOW_EVENT_NAMES.commandProgress]: ScriptedWorkflowCommandProgress,
   [SCRIPTED_WORKFLOW_EVENT_NAMES.launchClaimed]: ScriptedWorkflowLaunchClaimed,
   [SCRIPTED_WORKFLOW_EVENT_NAMES.launchRefused]: ScriptedWorkflowLaunchRefused,
   [SCRIPTED_WORKFLOW_EVENT_NAMES.launchAccepted]: ScriptedWorkflowLaunchAccepted,
@@ -876,6 +926,7 @@ export type ScriptedWorkflowRunEvent =
   | ScriptedWorkflowRunEventOf<"run-started", ScriptedWorkflowRunStarted>
   | ScriptedWorkflowRunEventOf<"run-admitted", ScriptedWorkflowRunAdmitted>
   | ScriptedWorkflowRunEventOf<"step-requested", ScriptedWorkflowStepRequested>
+  | ScriptedWorkflowRunEventOf<"command-progress", ScriptedWorkflowCommandProgress>
   | ScriptedWorkflowRunEventOf<"launch-claimed", ScriptedWorkflowLaunchClaimed>
   | ScriptedWorkflowRunEventOf<"launch-refused", ScriptedWorkflowLaunchRefused>
   | ScriptedWorkflowRunEventOf<"launch-accepted", ScriptedWorkflowLaunchAccepted>
@@ -907,6 +958,7 @@ export const SCRIPTED_WORKFLOW_RUN_EVENT_SHORT_NAMES: Readonly<
   [SCRIPTED_WORKFLOW_EVENT_NAMES.runStarted]: "run-started",
   [SCRIPTED_WORKFLOW_EVENT_NAMES.runAdmitted]: "run-admitted",
   [SCRIPTED_WORKFLOW_EVENT_NAMES.stepRequested]: "step-requested",
+  [SCRIPTED_WORKFLOW_EVENT_NAMES.commandProgress]: "command-progress",
   [SCRIPTED_WORKFLOW_EVENT_NAMES.launchClaimed]: "launch-claimed",
   [SCRIPTED_WORKFLOW_EVENT_NAMES.launchRefused]: "launch-refused",
   [SCRIPTED_WORKFLOW_EVENT_NAMES.launchAccepted]: "launch-accepted",

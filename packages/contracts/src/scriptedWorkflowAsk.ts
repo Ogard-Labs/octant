@@ -79,6 +79,10 @@ export const ScriptedWorkflowAskChoice = Schema.Struct({
 export type ScriptedWorkflowAskChoice = typeof ScriptedWorkflowAskChoice.Type;
 
 /** A question step's journaled request. Choice values are unique; the host checks that. */
+export const ScriptedWorkflowPendingDetail = Schema.optional(
+  boundedText(48 * KIB, "A workflow prompt"),
+);
+
 export const ScriptedWorkflowAskRequest = Schema.Struct({
   title: boundedNonEmptyText(MAX_SCRIPTED_WORKFLOW_TITLE_BYTES, "A question title"),
   detail: Schema.optional(boundedText(8 * KIB, "A question detail")),

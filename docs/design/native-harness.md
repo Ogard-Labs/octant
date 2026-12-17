@@ -393,6 +393,33 @@ the model at another size.
   refuse private destinations, and connect through a `lookup` that checks
   every address the name resolves to at the moment the socket opens, so a
   name cannot pass the check and then resolve somewhere private.
+- **Reviewed workflow commands.** On macOS and Linux a
+  [workflow command](workflows.md#reviewing-commands) uses this same shell
+  and process group without a model turn. The host resolves the Project or
+  the run's own Code step checkout and checks the canonical folder, directory
+  identities, access, declared environment and network policy again at spawn.
+  A script can supply values for reviewed names. The shell text always comes
+  from the enabled revision.
+
+  Auto uses the confined process port. Full access follows the person's
+  existing sandbox and Strict choices. The same shell configuration supplies
+  registered server access and configured cloud credentials at that level.
+  A missing broker, invalid scope or failed confinement never selects a more
+  permissive shell. A proxied launch uses the Project's rules and any rules
+  of its checkout thread. A [single-use approval](approvals.md) can authorize
+  only the listed destinations for this operation. Revocation still applies.
+  The Project's egress journal holds the audit, and the workflow records
+  receipt of outside bytes before any result becomes visible. A missing
+  summary withholds the result. Local output and open-network `allow` add
+  no mark.
+
+  The process receipt identifies the operation. Queueing for host resources
+  does not spend the command timeout, which starts at spawn. The process
+  port combines stdout and stderr in arrival order for redaction, then the
+  workflow keeps the newest 16 KiB of JSON-encoded output, including quotes
+  and escapes. This bounds replay and keeps the result within the journal
+  and worker message limits. An uncertain cleanup is reported with the result.
+
 - **Egress and hostile content.** Inference and tool egress are separate
   paths. A direct-endpoint request goes from the server process to the
   configured base URL only, carries the credential, and refuses any redirect

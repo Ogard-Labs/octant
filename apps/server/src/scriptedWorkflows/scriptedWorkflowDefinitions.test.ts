@@ -11,6 +11,8 @@ import {
 import type { ScriptedWorkflowAuthorityFactSources } from "./scriptedWorkflowAuthorityFacts";
 import {
   ScriptedWorkflowDefinitions,
+  liveScriptedWorkflowFilePort,
+  type ScriptedWorkflowFilePort,
   type ScriptedWorkflowEnableChoices,
   type ScriptedWorkflowEnableRequest,
   type ScriptedWorkflowReview,
@@ -73,8 +75,11 @@ class Fixture {
   };
 
   /** The service on the harness's current host, as a restarted host builds it again. */
-  service(): ScriptedWorkflowDefinitions {
+  service(
+    files: ScriptedWorkflowFilePort = liveScriptedWorkflowFilePort,
+  ): ScriptedWorkflowDefinitions {
     return new ScriptedWorkflowDefinitions({
+      files,
       store: this.harness.store,
       ownership: this.harness.host.ownership,
       projectRoot: () => this.root,
@@ -167,6 +172,11 @@ function requestFor(
     name: "triage",
     sourceDigest: review.file.digest,
     declarationDigest: review.declaration.digest,
+    ...(typeof review.declaration.declaration === "object" &&
+    review.declaration.declaration !== null &&
+    "commands" in review.declaration.declaration
+      ? { commandsReviewed: true as const }
+      : {}),
     factsDigest: review.facts.factsDigest,
     choices: CHOICES,
     commandId: randomUUID(),
@@ -208,7 +218,7 @@ describe("workflow definitions", () => {
     expect(review.file.digest).toBe(scriptedWorkflowDigest(SOURCE));
     expect(review.source).toBe(SOURCE);
     expect(review.redactionChanged).toBe(false);
-    expect(review.callSites).toEqual({ agent: 1, ask: 0, wait: 0, start: 0 });
+    expect(review.callSites).toEqual({ agent: 1, command: 0, ask: 0, wait: 0, start: 0 });
     expect(review.declaration.status).toBe("described");
     expect(review.facts.status).toBe("read");
     expect(review.enabled).toBeUndefined();
@@ -245,6 +255,50 @@ describe("workflow definitions", () => {
     expect(f.harness.store.projection.definitionIdByName(PROJECT_ID, "triage")).toBeUndefined();
   });
 
+  it("refuses an older review sheet that did not show the command it would enable", async () => {
+    const f = newFixture();
+    f.project = projectWithAction(f, "bun run test");
+    f.declaration = { commands: { tests: { run: "bun run test" } } };
+    const service = f.service();
+    const request = requestFor(await reviewed(service));
+    const { commandsReviewed, ...older } = request;
+    expect(commandsReviewed).toBe(true);
+    expect(await service.enable(older)).toMatchObject({
+      status: "refused",
+      reason: "invalid-choices",
+    });
+    const enabled = await service.enable(request);
+    expect(enabled.status).toBe("enabled");
+    expect(await service.enable(older)).toMatchObject({
+      status: "refused",
+      reason: "command-id-reused",
+    });
+  });
+
+  it("rechecks a saved action that changed while Enable inspected its folder", async () => {
+    const f = newFixture();
+    f.project = projectWithAction(f, "bun run test");
+    f.declaration = { commands: { tests: { action: "Test" } } };
+    const request = requestFor(await reviewed(f.service()));
+    let checkedRoot = false;
+    const service = f.service({
+      ...liveScriptedWorkflowFilePort,
+      stat: async (path) => {
+        const stat = await liveScriptedWorkflowFilePort.stat(path);
+        if (path === f.root) {
+          if (checkedRoot) f.project = projectWithAction(f, "bun run changed");
+          checkedRoot = true;
+        }
+        return stat;
+      },
+    });
+    expect(await service.enable(request)).toMatchObject({
+      status: "refused",
+      reason: "changed-since-review",
+      changed: "declaration",
+    });
+  });
+
   it("binds a saved action to review, then replays the enabled command after the action changes", async () => {
     const f = newFixture();
     const service = f.service();
@@ -269,6 +323,7 @@ describe("workflow definitions", () => {
     f.project = projectWithAction(f, "bun run something-else");
     expect((await reviewed(service)).state).toBe("changed-since-review");
     f.harness.restart();
+    expect(f.harness.store.projection.revision(enabled.revisionId)?.commandsReviewed).toBe(true);
     expect(f.harness.store.projection.revision(enabled.revisionId)?.declaration).toMatchObject({
       commands: { tests: { run: "bun run test:unit", folder: "." } },
     });
@@ -746,7 +801,7 @@ describe("workflow definitions", () => {
 
     expect(check).toEqual({
       status: "valid",
-      callSites: { agent: 1, ask: 0, wait: 0, start: 0 },
+      callSites: { agent: 1, command: 0, ask: 0, wait: 0, start: 0 },
       models: ["fast", "deep"],
       declarationBytes: expect.any(Number),
       input: true,
