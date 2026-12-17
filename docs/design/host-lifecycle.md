@@ -837,9 +837,19 @@ draining, and queued helpers wait until the drain lifts.
 
 Use Node 24 or later with the Bun version pinned in `package.json`. The
 `.node-version` selects Node 24 for local development and CI test jobs. The
-compatibility check runs the web and server unit suites across four parallel
-CI shards on a pinned Node 26 release to catch runtime changes before updating
-the default.
+compatibility check repeats the selected web and server unit suites across
+four parallel CI shards on a pinned Node 26 release to catch runtime changes
+before updating the default.
+
+On a ready pull request, [CI](../../.github/workflows/ci.yml) always runs the
+static checks, typechecks and build. [Test selection](../../scripts/ci-scope.ts)
+compares the proposed merge with its base, counts both sides of a move and
+follows workspace dependencies to consumers. Keep direct file reads across
+workspaces and tests of specification text in the selector alongside their
+tests. Ordinary documentation changes need only the static job. Shared
+tooling, dependency manifests, unknown paths and uncertain diffs select the
+full suite. The required check accepts a skipped suite only when the plan
+omitted it. Merge queue and manual runs always select all suites.
 
 ```sh
 bun install --frozen-lockfile
