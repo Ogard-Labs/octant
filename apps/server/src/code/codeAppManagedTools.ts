@@ -2078,6 +2078,18 @@ async function pullRequestExtendedReviewTool(
   // pull request the card never named.
   const asks = asksUnderStrict(options, posture);
   if (asks) {
+    // GitHub has no unapprove, so the port refuses it without a forge call;
+    // deciding the forge first keeps the person from being asked to allow
+    // something that can never happen.
+    if (
+      input.verdict === "unapprove" &&
+      (await options.projectForge?.().catch(() => undefined)) !== "gitlab"
+    ) {
+      return failure(
+        "pull-request-unapprove-unavailable",
+        "GitHub has no unapprove: an approval stays until a later review replaces it. Nothing reached GitHub.",
+      );
+    }
     if (input.verdict === "approve" && input.number === undefined) {
       return failure(
         "invalid-pull-request-input",

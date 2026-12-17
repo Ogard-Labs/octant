@@ -6248,6 +6248,8 @@ describe("GitLab merge requests as an agent tool", () => {
       readonly tool?: { readonly projectAllowsComments: boolean };
       readonly host?: { readonly projectAllowsComments: boolean };
       readonly gh?: boolean;
+      /** The Project keeps its pull requests on GitHub instead. */
+      readonly github?: boolean;
     } = {},
   ) {
     const router = gitlabWrites();
@@ -6276,7 +6278,10 @@ describe("GitLab merge requests as an agent tool", () => {
       setMergeWhenReady: vi.fn(),
       // A host without `gh` has no GitHub action port.
       actions: options.gh === true ? ({ review: githubReview } as never) : undefined,
-      gitlab: { forge: async () => "gitlab", actions: authority },
+      gitlab: {
+        forge: async () => (options.github === true ? "github" : "gitlab"),
+        actions: authority,
+      },
       links: { listForThread: () => [], recordObservation: vi.fn() } as never,
       unlinkFromThread: vi.fn(),
       guides: () => undefined,
@@ -6314,7 +6319,7 @@ describe("GitLab merge requests as an agent tool", () => {
       pullRequestApproval: { request, requestCreate: vi.fn() },
       pullRequestExtended: extended,
       pullRequestExtendedApproval: { request: askExtended },
-      projectForge: async () => "gitlab",
+      projectForge: async () => (options.github === true ? undefined : "gitlab"),
       strict: () => options.strict === true,
       projectAllowsComments: () => options.tool?.projectAllowsComments ?? true,
       threadReadOutsideContent: () => false,
@@ -6437,6 +6442,21 @@ describe("GitLab merge requests as an agent tool", () => {
     ).toMatchObject({ isError: true });
     expect(strict.askExtended).toHaveBeenCalledOnce();
     expect(strict.router.calls).toEqual([]);
+  });
+
+  it("an unapprove on GitHub under Strict is refused without asking the person", async () => {
+    const { run, router, askExtended, githubReview } = gitlabTools({
+      strict: true,
+      gh: true,
+      github: true,
+    });
+    expect(await run({ operation: "review", number: 12, verdict: "unapprove" })).toMatchObject({
+      isError: true,
+      result: { error: "pull-request-unapprove-unavailable" },
+    });
+    expect(askExtended).not.toHaveBeenCalled();
+    expect(githubReview).not.toHaveBeenCalled();
+    expect(router.calls).toEqual([]);
   });
 
   it("a GitLab merge request on a host with gh is still written through GitLab", async () => {

@@ -678,7 +678,8 @@ hold for every action in it:
       authority under the same rules as every review verdict: Plan refuses
       it, and it asks only under Strict below Full access. On GitHub, which
       has no unapprove, the verdict is refused with that reason before any
-      forge call. No window route offers it.
+      forge call, and under Strict before any card asks. No window route
+      offers it.
     - **Draft and reviewers.** Draft is GitLab's title prefix: making one
       ready strips every stacked prefix in GitLab's own loop, making one a
       draft adds `Draft: `, and an edit keeps the state the title had.
