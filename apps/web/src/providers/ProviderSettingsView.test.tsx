@@ -2219,6 +2219,23 @@ describe("ProviderSettingsView", () => {
     },
   );
 
+  it("says a passed tool check once, as a success notice rather than a warning", async () => {
+    const user = userEvent.setup();
+    const props = fixture({ instance: httpProvider(), observed: observation() });
+    vi.mocked(props.onVerifyModelTools).mockResolvedValue("supported");
+    renderExpanded(<ModelEndpointSettingsView {...props} />);
+
+    const models = screen.getByRole("list", { name: "Private gateway models" });
+    await user.click(within(models).getByRole("button", { name: "Verify tools for Model One" }));
+
+    await waitFor(() =>
+      expect(screen.getAllByText("model-1 can use Octant's tools.")).toHaveLength(1),
+    );
+    const said = screen.getByText("model-1 can use Octant's tools.").closest('[role="status"]');
+    expect(said).toHaveAttribute("data-tone", "success");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   it("says why a model stayed Chat only after a tool check the host ran by itself, and keeps Verify tools", () => {
     const props = fixture({
       instance: httpProvider(),

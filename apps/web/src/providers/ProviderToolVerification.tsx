@@ -1,5 +1,6 @@
 import type { ProviderInstance, ProviderModelId, ProviderObservedState } from "@octant/contracts";
 import { useState } from "react";
+import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import type { ModelToolVerification } from "./useProviderController";
 
@@ -34,6 +35,10 @@ function configuredModelIds(instance: ProviderInstance): ReadonlyArray<ProviderM
  */
 export function ProviderToolVerification(props: ProviderToolVerificationProps) {
   const [verifying, setVerifying] = useState<string>();
+  const [result, setResult] = useState<{
+    readonly tone: "success" | "neutral" | "warning";
+    readonly text: string;
+  }>();
   const verified = props.observed?.verifiedToolModelIds ?? [];
   const modelIds = configuredModelIds(props.instance);
   const noun = props.instance.driverKind === "azure-foundry" ? "deployment" : "model";
@@ -66,9 +71,11 @@ export function ProviderToolVerification(props: ProviderToolVerificationProps) {
                   disabled={props.disabled || verifying !== undefined}
                   onClick={() => {
                     setVerifying(String(modelId));
-                    void props.onVerify(props.instance.id, modelId).finally(() => {
-                      setVerifying(undefined);
-                    });
+                    setResult(undefined);
+                    void props
+                      .onVerify(props.instance.id, modelId)
+                      .then((outcome) => setResult(toolCheckResult(String(modelId), outcome)))
+                      .finally(() => setVerifying(undefined));
                   }}
                   size="sm"
                   type="button"
@@ -81,8 +88,30 @@ export function ProviderToolVerification(props: ProviderToolVerificationProps) {
               </span>
             );
           })}
+          <span aria-live="polite">
+            {result === undefined ? null : (
+              <OctantAlert layout="row" role="status" tone={result.tone}>
+                {result.text}
+              </OctantAlert>
+            )}
+          </span>
         </>
       )}
     </>
   );
+}
+
+function toolCheckResult(
+  modelId: string,
+  outcome: ModelToolVerification,
+): { readonly tone: "success" | "neutral" | "warning"; readonly text: string } {
+  if (outcome === "supported")
+    return { tone: "success", text: `${modelId} can use Octant's tools.` };
+  if (outcome === "unsupported") {
+    return {
+      tone: "neutral",
+      text: `${modelId} answered without calling a tool, so it stays Chat only.`,
+    };
+  }
+  return { tone: "warning", text: `Octant couldn't verify ${modelId}. Try again later.` };
 }

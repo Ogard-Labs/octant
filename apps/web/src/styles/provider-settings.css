@@ -870,8 +870,7 @@
 }
 
 .endpoint-detail__note,
-.endpoint-detail__saved,
-.endpoint-models__status {
+.endpoint-detail__saved {
   margin: 0;
   color: var(--oct-meta);
   font-size: var(--oct-text-xs);
