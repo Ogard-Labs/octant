@@ -48,6 +48,8 @@ export interface PullRequestDiffWithNotesProps {
    * review (no actions, or the pull request is closed or merged).
    */
   readonly githubDrafts?: {
+    /** Set for a GitLab merge request, so the copy names GitLab. */
+    readonly forge?: "gitlab";
     readonly headSha: string;
     readonly count: number;
     readonly onAdd: (draft: PullRequestLineDraft) => void;
@@ -56,6 +58,11 @@ export interface PullRequestDiffWithNotesProps {
   readonly emptyClassName?: string;
   /** A file to scroll to, such as a guide stop's anchor. */
   readonly requestedFile?: { readonly path: string };
+  /**
+   * A GitLab merge request. The server refuses line notes from one, and it
+   * can link no thread, so neither is offered here.
+   */
+  readonly forge?: "gitlab";
 }
 
 /**
@@ -77,8 +84,10 @@ export function PullRequestDiffWithNotes(props: PullRequestDiffWithNotesProps) {
     props.linkedThreads[0];
   const sendLineNotes = props.onSendLineNotes;
   const githubDrafts = props.githubDrafts;
-  const sendUnavailable =
-    props.linkedThreads.length === 0
+  const gitlab = props.forge === "gitlab" || githubDrafts?.forge === "gitlab";
+  const sendUnavailable = gitlab
+    ? "Line notes from a GitLab merge request are not available yet."
+    : props.linkedThreads.length === 0
       ? "Link a Code thread to send notes"
       : sendLineNotes === undefined
         ? "Open this pull request in a Code window to send notes."
@@ -127,9 +136,11 @@ export function PullRequestDiffWithNotes(props: PullRequestDiffWithNotesProps) {
               onSend: (message) => sendLineNotes(selectedThread.threadId, message),
             })}
         {...(sendUnavailable === undefined ? {} : { sendUnavailable })}
+        {...(gitlab ? { notesReachThreads: false } : {})}
         {...(githubDrafts === undefined
           ? {}
           : {
+              ...(githubDrafts.forge === undefined ? {} : { forgeName: "GitLab" as const }),
               githubThroughLimit: (anchor) => lastLineInHunk(files, anchor),
               onCommentOnGitHub: (note) =>
                 githubDrafts.onAdd({

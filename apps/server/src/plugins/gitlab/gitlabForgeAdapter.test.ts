@@ -1,13 +1,24 @@
+import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import {
   decodeForgeHost,
   decodeForgeKind,
   decodeForgeRepositoryPath,
 } from "@octant/contracts/forge-identity";
-import type { ForgeChangeRequestResult, ForgeListResult } from "@octant/plugin-api/forge";
+import type {
+  ForgeChangeRequestResult,
+  ForgeListResult,
+  ForgeReviewRequest,
+  ForgeWriteResult,
+} from "@octant/plugin-api/forge";
 import { INTEGRATION_CREDENTIAL_REF_HEADER } from "@octant/plugin-api/integration";
-import { createForgeHostPort, type ForgeRequestCredential } from "../../forges/forgeHostPort";
-import { GITLAB_GRAPHQL_READS } from "../../forges/gitlabSignIn";
+import { forgeAdapterDeclarationProblems } from "@octant/plugin-host/forges";
+import {
+  createForgeHostPort,
+  type ForgeRequestCredential,
+  type ForgeWriteReach,
+} from "../../forges/forgeHostPort";
+import { GITLAB_GRAPHQL_READS, GITLAB_WRITES } from "../../forges/gitlabSignIn";
 import { gitlabForgeAdapter } from "./gitlabForgeAdapter";
 
 const signal = new AbortController().signal;
@@ -312,6 +323,23 @@ describe("GitLab adapter, merge request lists", () => {
     });
     expect(rows(await list(short.port(), 101))).toHaveLength(40);
     expect(short.fetch.mock.calls.filter(([request]) => request.method === "GET")).toHaveLength(1);
+  });
+
+  it("a list for one head branch asks GitLab for that source branch only", async () => {
+    const { fetch, port } = gitlab({
+      [`${listRoute}?state=opened&order_by=updated_at&per_page=100&source_branch=feature%2Fsearch`]:
+        () => Response.json([listed(12, { source_branch: "feature/search" })]),
+      "POST /api/graphql": () =>
+        Response.json({ data: { project: { mergeRequests: { nodes: [] } } } }),
+    });
+    const result = await gitlabForgeAdapter().listChangeRequests(
+      { repository, state: "open", limit: 100, headBranch: "feature/search" },
+      port(),
+      signal,
+    );
+    expect(rows(result).map((row) => row.number)).toEqual([12]);
+    const listCalls = fetch.mock.calls.filter(([request]) => request.method === "GET");
+    expect(listCalls).toHaveLength(1);
   });
 
   it("a rate-limited list says when to try again", async () => {
@@ -900,5 +928,947 @@ describe("GitLab adapter, one merge request", () => {
         ...(retry === undefined ? {} : { retryAfterSeconds: retry }),
       });
     }
+  });
+});
+
+const HEAD = "a".repeat(40);
+const BASE = "b".repeat(40);
+const START = "c".repeat(40);
+const MOVED = "d".repeat(40);
+const mergeRequestPath = `/api/v4/projects/${encoded}/merge_requests/12`;
+const writeCredential: ForgeRequestCredential = { ...credential, writes: GITLAB_WRITES };
+
+interface Sent {
+  readonly method: string;
+  readonly path: string;
+  readonly body: unknown;
+}
+
+/**
+ * A GitLab that answers `routes` by method and path (search first), through
+ * the real host port of a write call with `reach`, so every write the adapter
+ * sends must pass GitLab's write rules. It records what reached it.
+ */
+function gitlabWrites(reach: ForgeWriteReach, routes: Readonly<Record<string, Route>>) {
+  const sent: Sent[] = [];
+  const fetch = vi.fn(async (request: Request) => {
+    const url = new URL(request.url);
+    const text = request.method === "GET" || request.method === "HEAD" ? "" : await request.text();
+    sent.push({
+      method: request.method,
+      path: `${url.pathname}${url.search}`,
+      body: text === "" ? undefined : JSON.parse(text),
+    });
+    const route =
+      routes[`${request.method} ${url.pathname}${url.search}`] ??
+      routes[`${request.method} ${url.pathname}`];
+    return route === undefined ? new Response(null, { status: 404 }) : route(request, text);
+  });
+  const { port } = createForgeHostPort({
+    host,
+    effective: () => true,
+    fetch,
+    credential: writeCredential,
+    readScope: { repositoryPath: path },
+    write: reach,
+  });
+  const writes = () => sent.filter((item) => item.method !== "GET" && item.method !== "HEAD");
+  return { fetch, port, sent, writes };
+}
+
+/** A GitLab list answered a page at a time: 20 to a page unless the call asks, at most 100. */
+const paged = (request: Request, items: ReadonlyArray<unknown>) => {
+  const params = new URL(request.url).searchParams;
+  const perPage = Math.min(Number(params.get("per_page") ?? "20"), 100);
+  const page = Number(params.get("page") ?? "1");
+  return Response.json(items.slice((page - 1) * perPage, page * perPage), {
+    headers: { "x-next-page": page * perPage < items.length ? String(page + 1) : "" },
+  });
+};
+
+const mergeRequest = (overrides: Record<string, unknown> = {}) =>
+  single({
+    sha: HEAD,
+    diff_refs: { base_sha: BASE, start_sha: START, head_sha: HEAD },
+    ...overrides,
+  });
+
+/**
+ * One file's hunk, with GitLab's line positions:
+ * old 10 / new 10 context, old 11 removed, new 11 and 12 added,
+ * old 12 / new 13 and old 13 / new 14 context.
+ */
+const reviewedFile = (name: string, overrides: Record<string, unknown> = {}) => ({
+  old_path: name,
+  new_path: name,
+  new_file: false,
+  renamed_file: false,
+  deleted_file: false,
+  collapsed: false,
+  too_large: false,
+  diff: "@@ -10,4 +10,5 @@ function search\n context10\n-removed11\n+added11\n+added12\n context12\n context13\n",
+  ...overrides,
+});
+
+const sha1 = (text: string) => createHash("sha1").update(text).digest("hex");
+
+interface ReviewGitlab {
+  /** What each read of the merge request answers, in turn; the last repeats. */
+  readonly heads?: ReadonlyArray<string>;
+  /** Pages of file diffs. */
+  readonly pages?: ReadonlyArray<ReadonlyArray<Record<string, unknown>>>;
+  /** Drafts the person already has, and one that appears at the second listing. */
+  readonly pending?: ReadonlyArray<Record<string, unknown>>;
+  readonly appearing?: Record<string, unknown>;
+  readonly approvals?: Record<string, unknown>;
+  /** The draft (counted from one) GitLab refuses. */
+  readonly failingDraft?: number;
+  readonly approveStatus?: number;
+  readonly reviewersBefore?: ReadonlyArray<Record<string, unknown>>;
+  readonly reviewersAfter?: ReadonlyArray<Record<string, unknown>>;
+  /**
+   * The reviewers once the call made a draft and before it publishes: GitLab
+   * moves the person's own row to `review_started` when they add a draft.
+   */
+  readonly reviewersDrafting?: ReadonlyArray<Record<string, unknown>>;
+  /** Runs after each draft GitLab keeps. */
+  readonly afterDraft?: () => void;
+}
+
+/** A GitLab merge request under review, which keeps the drafts the call makes. */
+function reviewGitlab(reach: ForgeWriteReach, options: ReviewGitlab = {}) {
+  const drafts = new Map<number, Record<string, unknown>>();
+  let heads = options.heads ?? [HEAD];
+  let draftNumber = 0;
+  let listings = 0;
+  let published = false;
+  const pages = options.pages ?? [[reviewedFile("src/search.ts")]];
+  const nextHead = () => {
+    const [head = HEAD, ...rest] = heads;
+    if (rest.length > 0) heads = rest;
+    return head;
+  };
+  return gitlabWrites(reach, {
+    [`GET ${mergeRequestPath}`]: () => Response.json(mergeRequest({ sha: nextHead() })),
+    [`GET ${mergeRequestPath}/diffs`]: (request) => {
+      const page = Number(new URL(request.url).searchParams.get("page") ?? "1");
+      return Response.json(pages[page - 1] ?? [], {
+        headers: { "x-next-page": page < pages.length ? String(page + 1) : "" },
+      });
+    },
+    [`GET ${mergeRequestPath}/draft_notes`]: () => {
+      listings += 1;
+      return Response.json([
+        ...(options.pending ?? []),
+        ...[...drafts.entries()].map(([id, draft]) => ({ id, ...draft })),
+        ...(listings > 1 && options.appearing !== undefined ? [options.appearing] : []),
+      ]);
+    },
+    [`GET ${mergeRequestPath}/approvals`]: () =>
+      Response.json(options.approvals ?? { user_can_approve: true, user_has_approved: false }),
+    [`GET ${mergeRequestPath}/reviewers`]: (request) =>
+      paged(
+        request,
+        (published
+          ? options.reviewersAfter
+          : draftNumber > 0
+            ? options.reviewersDrafting
+            : options.reviewersBefore) ??
+          options.reviewersBefore ??
+          [],
+      ),
+    [`POST ${mergeRequestPath}/draft_notes`]: (_request, text) => {
+      draftNumber += 1;
+      if (draftNumber === options.failingDraft) {
+        return Response.json({ message: "position is invalid" }, { status: 400 });
+      }
+      const id = 700 + draftNumber;
+      const draft = JSON.parse(text) as Record<string, unknown>;
+      drafts.set(id, draft);
+      options.afterDraft?.();
+      return Response.json({ id, author_id: 5, ...draft }, { status: 201 });
+    },
+    ...Object.fromEntries(
+      Array.from({ length: 6 }, (_unused, index) => [
+        `DELETE ${mergeRequestPath}/draft_notes/${701 + index}`,
+        () => {
+          drafts.delete(701 + index);
+          return new Response(null, { status: 204 });
+        },
+      ]),
+    ),
+    [`POST ${mergeRequestPath}/draft_notes/bulk_publish`]: () => {
+      drafts.clear();
+      published = true;
+      return new Response(null, { status: 204 });
+    },
+    [`POST ${mergeRequestPath}/approve`]: () => {
+      const status = options.approveStatus ?? 201;
+      if (status === 201) {
+        drafts.clear();
+        published = true;
+        return Response.json({ approved: true }, { status });
+      }
+      return Response.json({ message: "SHA does not match HEAD of source branch" }, { status });
+    },
+  });
+}
+
+const reviewReach = (
+  event: "comment" | "approve" | "request-changes",
+  lineComments: number,
+  generalDraft = false,
+): ForgeWriteReach => ({
+  action: "review",
+  number: 12,
+  event,
+  headSha: HEAD,
+  lineComments,
+  generalDraft,
+});
+
+async function review(
+  port: ReturnType<typeof gitlabWrites>["port"],
+  request: Omit<ForgeReviewRequest, "repository" | "changeRequest" | "headSha">,
+): Promise<ForgeWriteResult> {
+  const adapter = gitlabForgeAdapter();
+  if (adapter.review === undefined) throw new Error("the GitLab adapter reviews");
+  return adapter.review(
+    { repository, changeRequest: { number: 12 }, headSha: HEAD, ...request },
+    port,
+    signal,
+  );
+}
+
+const draftPosts = (sent: ReadonlyArray<Sent>) =>
+  sent.filter((item) => item.method === "POST" && item.path === `${mergeRequestPath}/draft_notes`);
+
+describe("GitLab adapter, merge request reviews", () => {
+  it("line comments post as one GitLab review anchored to the head the person read", async () => {
+    const gitlab = reviewGitlab(reviewReach("comment", 3));
+    const result = await review(gitlab.port, {
+      event: "comment",
+      body: "A few notes.",
+      comments: [
+        { path: "src/search.ts", side: "right", line: 12, body: "Name this." },
+        { path: "src/search.ts", side: "right", startLine: 13, line: 14, body: "Fold these." },
+        { path: "src/search.ts", side: "left", line: 11, body: "Why remove it?" },
+      ],
+    });
+    expect(result).toEqual({ status: "done" });
+    const file = sha1("src/search.ts");
+    const anchored = { base_sha: BASE, start_sha: START, head_sha: HEAD, position_type: "text" };
+    const paths = { old_path: "src/search.ts", new_path: "src/search.ts" };
+    expect(draftPosts(gitlab.sent).map((item) => item.body)).toEqual([
+      {
+        note: "Name this.",
+        position: {
+          ...anchored,
+          ...paths,
+          new_line: 12,
+          line_range: {
+            start: { line_code: `${file}_12_12`, type: "new", new_line: 12 },
+            end: { line_code: `${file}_12_12`, type: "new", new_line: 12 },
+          },
+        },
+      },
+      {
+        note: "Fold these.",
+        position: {
+          ...anchored,
+          ...paths,
+          old_line: 13,
+          new_line: 14,
+          line_range: {
+            start: { line_code: `${file}_12_13`, old_line: 12, new_line: 13 },
+            end: { line_code: `${file}_13_14`, old_line: 13, new_line: 14 },
+          },
+        },
+      },
+      {
+        note: "Why remove it?",
+        position: {
+          ...anchored,
+          ...paths,
+          old_line: 11,
+          line_range: {
+            start: { line_code: `${file}_11_11`, type: "old", old_line: 11 },
+            end: { line_code: `${file}_11_11`, type: "old", old_line: 11 },
+          },
+        },
+      },
+    ]);
+    const publishes = gitlab.sent.filter((item) => item.path.endsWith("/bulk_publish"));
+    expect(publishes).toEqual([
+      {
+        method: "POST",
+        path: `${mergeRequestPath}/draft_notes/bulk_publish`,
+        body: { note: "A few notes." },
+      },
+    ]);
+    expect(gitlab.sent.some((item) => item.path.endsWith("/notes"))).toBe(false);
+  });
+
+  it("a review on a moved head answers stale", async () => {
+    const comments = [
+      { path: "src/search.ts", side: "right", line: 12, body: "Name this." },
+    ] as const;
+
+    // The head moved before the review began: nothing is written.
+    const before = reviewGitlab(reviewReach("comment", 1), { heads: [MOVED] });
+    await expect(review(before.port, { event: "comment", comments })).resolves.toEqual({
+      status: "stale",
+      currentHeadSha: MOVED,
+    });
+    expect(before.writes()).toEqual([]);
+
+    // The head moved while the drafts were posted: they are deleted, nothing is published.
+    const during = reviewGitlab(reviewReach("comment", 1), { heads: [HEAD, MOVED] });
+    await expect(review(during.port, { event: "comment", comments })).resolves.toEqual({
+      status: "stale",
+      currentHeadSha: MOVED,
+    });
+    expect(during.writes().map((item) => `${item.method} ${item.path}`)).toEqual([
+      `POST ${mergeRequestPath}/draft_notes`,
+      `DELETE ${mergeRequestPath}/draft_notes/701`,
+    ]);
+
+    // GitLab refused the approval for a head that moved after the last read:
+    // it checks the head before it publishes, so the drafts are still there
+    // and are deleted.
+    const approving = reviewGitlab(reviewReach("approve", 1), {
+      heads: [HEAD, HEAD, MOVED],
+      approveStatus: 409,
+    });
+    await expect(review(approving.port, { event: "approve", comments })).resolves.toEqual({
+      status: "stale",
+      currentHeadSha: MOVED,
+    });
+    expect(approving.writes().map((item) => `${item.method} ${item.path}`)).toEqual([
+      `POST ${mergeRequestPath}/draft_notes`,
+      `POST ${mergeRequestPath}/approve`,
+      `DELETE ${mergeRequestPath}/draft_notes/701`,
+    ]);
+  });
+
+  it("a comment review does not lift your earlier change request", async () => {
+    const gitlab = reviewGitlab(reviewReach("comment", 0));
+    await expect(review(gitlab.port, { event: "comment", body: "Looks closer." })).resolves.toEqual(
+      { status: "done" },
+    );
+    expect(gitlab.writes()).toEqual([
+      {
+        method: "POST",
+        path: `${mergeRequestPath}/draft_notes/bulk_publish`,
+        body: { note: "Looks closer." },
+      },
+    ]);
+  });
+
+  it("approving with line comments publishes and approves in one call guarded by the head", async () => {
+    const gitlab = reviewGitlab(reviewReach("approve", 1, true));
+    const result = await review(gitlab.port, {
+      event: "approve",
+      body: "Ship it.",
+      comments: [{ path: "src/search.ts", side: "right", line: 11, body: "Nice." }],
+    });
+    expect(result).toEqual({ status: "done" });
+    expect(gitlab.writes().map((item) => [item.path, item.body])).toEqual([
+      [`${mergeRequestPath}/draft_notes`, expect.objectContaining({ note: "Nice." })],
+      [`${mergeRequestPath}/draft_notes`, { note: "Ship it." }],
+      [`${mergeRequestPath}/approve`, { sha: HEAD, publish_review: true }],
+    ]);
+  });
+
+  it("approving where GitLab does not let you is refused before any draft", async () => {
+    const comments = [{ path: "src/search.ts", side: "right", line: 11, body: "Nice." }] as const;
+    const notAllowed = reviewGitlab(reviewReach("approve", 1), {
+      approvals: { user_can_approve: false, user_has_approved: false },
+    });
+    await expect(review(notAllowed.port, { event: "approve", comments })).resolves.toEqual({
+      status: "refused",
+      reason: "not-allowed",
+    });
+    expect(notAllowed.writes()).toEqual([]);
+
+    const already = reviewGitlab(reviewReach("approve", 0), {
+      approvals: { user_can_approve: true, user_has_approved: true },
+    });
+    await expect(review(already.port, { event: "approve" })).resolves.toEqual({
+      status: "refused",
+      reason: "invalid",
+    });
+    expect(already.writes()).toEqual([]);
+  });
+
+  it("an approval GitLab answers 401 to is refused, not signed out", async () => {
+    const gitlab = reviewGitlab(reviewReach("approve", 0), { approveStatus: 401 });
+    await expect(review(gitlab.port, { event: "approve" })).resolves.toEqual({
+      status: "refused",
+      reason: "not-allowed",
+    });
+    expect(gitlab.writes()).toEqual([
+      { method: "POST", path: `${mergeRequestPath}/approve`, body: { sha: HEAD } },
+    ]);
+  });
+
+  it("a line comment on the 121st file of a merge request posts", async () => {
+    const page = (first: number) =>
+      Array.from({ length: 100 }, (_unused, index) => reviewedFile(`src/file-${first + index}.ts`));
+    const gitlab = reviewGitlab(reviewReach("comment", 1), { pages: [page(1), page(101)] });
+    const result = await review(gitlab.port, {
+      event: "comment",
+      comments: [{ path: "src/file-121.ts", side: "right", line: 12, body: "Here." }],
+    });
+    expect(result).toEqual({ status: "done" });
+    expect(draftPosts(gitlab.sent)).toHaveLength(1);
+    expect(gitlab.sent.filter((item) => item.path.includes("/diffs")).length).toBe(2);
+  });
+
+  it("a line comment on a file GitLab collapsed is refused with a reason", async () => {
+    for (const file of [
+      reviewedFile("src/search.ts", { collapsed: true, diff: "" }),
+      reviewedFile("src/search.ts", { too_large: true, diff: "" }),
+      reviewedFile("src/other.ts"),
+    ]) {
+      const gitlab = reviewGitlab(reviewReach("comment", 1), { pages: [[file]] });
+      await expect(
+        review(gitlab.port, {
+          event: "comment",
+          comments: [{ path: "src/search.ts", side: "right", line: 12, body: "Here." }],
+        }),
+      ).resolves.toEqual({ status: "refused", reason: "invalid" });
+      expect(gitlab.writes()).toEqual([]);
+    }
+  });
+
+  it("a line comment on a line the diff does not show is refused before any draft", async () => {
+    for (const comment of [
+      { path: "src/search.ts", side: "right", line: 40, body: "Here." },
+      { path: "src/search.ts", side: "left", line: 12, startLine: 14, body: "Here." },
+      { path: "src/search.ts", side: "right", line: 11, startLine: 12, body: "Here." },
+    ] as const) {
+      const gitlab = reviewGitlab(reviewReach("comment", 1));
+      await expect(review(gitlab.port, { event: "comment", comments: [comment] })).resolves.toEqual(
+        { status: "refused", reason: "invalid" },
+      );
+      expect(gitlab.writes()).toEqual([]);
+    }
+  });
+
+  it("a review that runs out of time before publishing deletes the drafts it made", async () => {
+    let now = 1_000_000;
+    const clock = vi.spyOn(Date, "now").mockImplementation(() => now);
+    try {
+      const gitlab = reviewGitlab(reviewReach("comment", 2), {
+        afterDraft: () => {
+          now += 41_000;
+        },
+      });
+      const result = await review(gitlab.port, {
+        event: "comment",
+        comments: [
+          { path: "src/search.ts", side: "right", line: 11, body: "One." },
+          { path: "src/search.ts", side: "right", line: 12, body: "Two." },
+        ],
+      });
+      expect(result).toEqual({ status: "unavailable", reason: "timeout" });
+      expect(gitlab.writes().map((item) => `${item.method} ${item.path}`)).toEqual([
+        `POST ${mergeRequestPath}/draft_notes`,
+        `DELETE ${mergeRequestPath}/draft_notes/701`,
+      ]);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  it("a draft that appears during a review stops the publish and removes this call's drafts", async () => {
+    const gitlab = reviewGitlab(reviewReach("comment", 1), {
+      appearing: { id: 99, note: "Written in GitLab" },
+    });
+    const result = await review(gitlab.port, {
+      event: "comment",
+      comments: [{ path: "src/search.ts", side: "right", line: 12, body: "Here." }],
+    });
+    expect(result).toEqual({ status: "refused", reason: "invalid" });
+    expect(gitlab.writes().map((item) => `${item.method} ${item.path}`)).toEqual([
+      `POST ${mergeRequestPath}/draft_notes`,
+      `DELETE ${mergeRequestPath}/draft_notes/701`,
+    ]);
+  });
+
+  it("a review is refused while the person has their own pending drafts on the merge request", async () => {
+    const gitlab = reviewGitlab(reviewReach("comment", 1), {
+      pending: [{ id: 55, note: "Started in GitLab" }],
+    });
+    const result = await review(gitlab.port, {
+      event: "comment",
+      body: "Notes.",
+      comments: [{ path: "src/search.ts", side: "right", line: 12, body: "Here." }],
+    });
+    expect(result).toEqual({ status: "refused", reason: "invalid" });
+    expect(gitlab.writes()).toEqual([]);
+  });
+
+  it("a draft that fails to post removes the drafts this call made", async () => {
+    const gitlab = reviewGitlab(reviewReach("comment", 2), { failingDraft: 2 });
+    const result = await review(gitlab.port, {
+      event: "comment",
+      comments: [
+        { path: "src/search.ts", side: "right", line: 11, body: "One." },
+        { path: "src/search.ts", side: "right", line: 12, body: "Two." },
+      ],
+    });
+    expect(result).toEqual({ status: "refused", reason: "invalid" });
+    expect(gitlab.writes().map((item) => `${item.method} ${item.path}`)).toEqual([
+      `POST ${mergeRequestPath}/draft_notes`,
+      `POST ${mergeRequestPath}/draft_notes`,
+      `DELETE ${mergeRequestPath}/draft_notes/701`,
+    ]);
+  });
+
+  it("a request for changes GitLab records answers done", async () => {
+    const me = { id: 5, username: "grace" };
+    const gitlab = reviewGitlab(reviewReach("request-changes", 0, true), {
+      reviewersBefore: [{ user: me, state: "unreviewed" }],
+      reviewersAfter: [{ user: me, state: "requested_changes" }],
+    });
+    await expect(
+      review(gitlab.port, { event: "request-changes", body: "Please split this." }),
+    ).resolves.toEqual({ status: "done" });
+    expect(gitlab.writes()).toEqual([
+      {
+        method: "POST",
+        path: `${mergeRequestPath}/draft_notes`,
+        body: { note: "Please split this." },
+      },
+      {
+        method: "POST",
+        path: `${mergeRequestPath}/draft_notes/bulk_publish`,
+        body: { reviewer_state: "requested_changes" },
+      },
+    ]);
+  });
+
+  it("a repeated request for changes with only a message is recorded", async () => {
+    const me = { id: 5, username: "grace" };
+    const gitlab = reviewGitlab(reviewReach("request-changes", 0, true), {
+      reviewersBefore: [{ user: me, state: "requested_changes" }],
+      reviewersDrafting: [{ user: me, state: "review_started" }],
+      reviewersAfter: [{ user: me, state: "requested_changes" }],
+    });
+    await expect(
+      review(gitlab.port, { event: "request-changes", body: "Still needs a split." }),
+    ).resolves.toEqual({ status: "done" });
+    expect(gitlab.writes()).toEqual([
+      {
+        method: "POST",
+        path: `${mergeRequestPath}/draft_notes`,
+        body: { note: "Still needs a split." },
+      },
+      {
+        method: "POST",
+        path: `${mergeRequestPath}/draft_notes/bulk_publish`,
+        body: { reviewer_state: "requested_changes" },
+      },
+    ]);
+  });
+
+  it("a request for changes is seen when the person's reviewer row is past GitLab's first page", async () => {
+    const me = { id: 5, username: "grace" };
+    const others = Array.from({ length: 20 }, (_unused, index) => ({
+      user: { id: 100 + index, username: `reviewer${index}` },
+      state: "unreviewed",
+    }));
+    const gitlab = reviewGitlab(reviewReach("request-changes", 0, true), {
+      reviewersBefore: [...others, { user: me, state: "unreviewed" }],
+      reviewersAfter: [...others, { user: me, state: "requested_changes" }],
+    });
+    await expect(
+      review(gitlab.port, { event: "request-changes", body: "Please split this." }),
+    ).resolves.toEqual({ status: "done" });
+  });
+
+  it("a request for changes GitLab records as reviewed answers refused, not done", async () => {
+    const me = { id: 5, username: "grace" };
+    const gitlab = reviewGitlab(reviewReach("request-changes", 0, true), {
+      reviewersBefore: [{ user: me, state: "unreviewed" }],
+      reviewersAfter: [{ user: me, state: "reviewed" }],
+    });
+    await expect(
+      review(gitlab.port, { event: "request-changes", body: "Please split this." }),
+    ).resolves.toEqual({ status: "refused", reason: "not-allowed" });
+  });
+
+  it("a review with a line that would run a GitLab quick action is refused before anything is sent", async () => {
+    const gitlab = reviewGitlab(reviewReach("comment", 1));
+    await expect(
+      review(gitlab.port, {
+        event: "comment",
+        comments: [{ path: "src/search.ts", side: "right", line: 12, body: "ok\r\n/merge" }],
+      }),
+    ).resolves.toEqual({ status: "refused", reason: "invalid" });
+    expect(gitlab.fetch).not.toHaveBeenCalled();
+  });
+});
+
+describe("GitLab adapter, merge request writes", () => {
+  const adapter = gitlabForgeAdapter();
+
+  it("declares the actions it performs, and the host accepts the declaration", () => {
+    expect([...adapter.capabilities].sort()).toEqual(
+      [
+        "change-request.create",
+        "change-request.edit",
+        "comment",
+        "thread.resolve",
+        "review",
+        "review.request-changes",
+        "review.line-comments",
+        "review.unapprove",
+        "reviewers",
+      ].sort(),
+    );
+    expect(forgeAdapterDeclarationProblems(adapter)).toEqual([]);
+  });
+
+  it("creating a draft merge request opens it with the Draft title prefix", async () => {
+    const gitlab = gitlabWrites(
+      { action: "create", head: "search", base: "main" },
+      {
+        [`POST /api/v4/projects/${encoded}/merge_requests`]: () =>
+          Response.json(listed(13), { status: 201 }),
+      },
+    );
+    const result = await adapter.createChangeRequest?.(
+      {
+        repository,
+        baseBranch: "main",
+        headBranch: "search",
+        title: "Add search",
+        body: "Adds search.",
+        draft: true,
+      },
+      gitlab.port,
+      signal,
+    );
+    expect(result).toEqual({ status: "done" });
+    expect(gitlab.writes()).toEqual([
+      {
+        method: "POST",
+        path: `/api/v4/projects/${encoded}/merge_requests`,
+        body: {
+          source_branch: "search",
+          target_branch: "main",
+          title: "Draft: Add search",
+          description: "Adds search.",
+        },
+      },
+    ]);
+  });
+
+  it("creating a merge request for a branch that already has one is refused", async () => {
+    const gitlab = gitlabWrites(
+      { action: "create", head: "search", base: "main" },
+      {
+        [`POST /api/v4/projects/${encoded}/merge_requests`]: () =>
+          Response.json(
+            { message: ["Another open merge request already exists"] },
+            { status: 409 },
+          ),
+      },
+    );
+    const result = await adapter.createChangeRequest?.(
+      {
+        repository,
+        baseBranch: "main",
+        headBranch: "search",
+        title: "Add",
+        body: "",
+        draft: false,
+      },
+      gitlab.port,
+      signal,
+    );
+    expect(result).toEqual({ status: "refused", reason: "invalid" });
+    expect(gitlab.writes().map((item) => item.body)).toEqual([
+      { source_branch: "search", target_branch: "main", title: "Add" },
+    ]);
+  });
+
+  it("turning a draft ready removes every stacked draft prefix", async () => {
+    const gitlab = gitlabWrites(
+      { action: "draft", number: 12 },
+      {
+        [`GET ${mergeRequestPath}`]: () =>
+          Response.json(
+            mergeRequest({ title: "[Draft] (draft) DRAFT:   Add search", draft: true }),
+          ),
+        [`PUT ${mergeRequestPath}`]: () => Response.json(mergeRequest()),
+      },
+    );
+    const result = await adapter.updateChangeRequest?.(
+      { repository, changeRequest: { number: 12 }, change: { kind: "draft", draft: false } },
+      gitlab.port,
+      signal,
+    );
+    expect(result).toEqual({ status: "done" });
+    expect(gitlab.writes()).toEqual([
+      { method: "PUT", path: mergeRequestPath, body: { title: "Add search" } },
+    ]);
+  });
+
+  it("marking a merge request as a draft adds the prefix once", async () => {
+    for (const [title, sent] of [
+      ["Add search", [{ title: "Draft: Add search" }]],
+      ["(Draft) Add search", []],
+    ] as const) {
+      const gitlab = gitlabWrites(
+        { action: "draft", number: 12 },
+        {
+          [`GET ${mergeRequestPath}`]: () => Response.json(mergeRequest({ title })),
+          [`PUT ${mergeRequestPath}`]: () => Response.json(mergeRequest()),
+        },
+      );
+      const result = await adapter.updateChangeRequest?.(
+        { repository, changeRequest: { number: 12 }, change: { kind: "draft", draft: true } },
+        gitlab.port,
+        signal,
+      );
+      expect(result).toEqual({ status: "done" });
+      expect(gitlab.writes().map((item) => item.body)).toEqual(sent);
+    }
+  });
+
+  it("editing a draft's title keeps it a draft", async () => {
+    const gitlab = gitlabWrites(
+      { action: "edit", number: 12 },
+      {
+        [`GET ${mergeRequestPath}`]: () =>
+          Response.json(mergeRequest({ title: "Draft: Old", draft: true })),
+        [`PUT ${mergeRequestPath}`]: () => Response.json(mergeRequest()),
+      },
+    );
+    const result = await adapter.updateChangeRequest?.(
+      {
+        repository,
+        changeRequest: { number: 12 },
+        change: { kind: "edit", title: "New", body: "Body." },
+      },
+      gitlab.port,
+      signal,
+    );
+    expect(result).toEqual({ status: "done" });
+    expect(gitlab.writes()).toEqual([
+      {
+        method: "PUT",
+        path: mergeRequestPath,
+        body: { title: "Draft: New", description: "Body." },
+      },
+    ]);
+  });
+
+  it("closing and reopening a merge request sends its state event", async () => {
+    for (const [state, current, sent] of [
+      ["closed", "opened", "close"],
+      ["open", "closed", "reopen"],
+    ] as const) {
+      const gitlab = gitlabWrites(
+        { action: "state", number: 12, state },
+        {
+          [`GET ${mergeRequestPath}`]: () => Response.json(mergeRequest({ state: current })),
+          [`PUT ${mergeRequestPath}`]: () => Response.json(mergeRequest()),
+        },
+      );
+      const result = await adapter.updateChangeRequest?.(
+        { repository, changeRequest: { number: 12 }, change: { kind: "state", state } },
+        gitlab.port,
+        signal,
+      );
+      expect(result).toEqual({ status: "done" });
+      expect(gitlab.writes().map((item) => item.body)).toEqual([{ state_event: sent }]);
+    }
+  });
+
+  it("retargeting a merge request is refused", async () => {
+    const gitlab = gitlabWrites({ action: "edit", number: 12 }, {});
+    const result = await adapter.updateChangeRequest?.(
+      {
+        repository,
+        changeRequest: { number: 12 },
+        change: { kind: "retarget", baseBranch: "release" },
+      },
+      gitlab.port,
+      signal,
+    );
+    expect(result).toEqual({ status: "refused", reason: "invalid" });
+    expect(gitlab.fetch).not.toHaveBeenCalled();
+  });
+
+  it("a comment, a reply and a resolve each send their one request", async () => {
+    const thread = "f".repeat(40);
+    const comment = gitlabWrites(
+      { action: "comment", number: 12 },
+      { [`POST ${mergeRequestPath}/notes`]: () => Response.json({ id: 1 }, { status: 201 }) },
+    );
+    await expect(
+      adapter.comment?.(
+        { repository, changeRequest: { number: 12 }, body: "Thanks." },
+        comment.port,
+        signal,
+      ),
+    ).resolves.toEqual({ status: "done" });
+    const reply = gitlabWrites(
+      { action: "reply", number: 12, threadId: thread },
+      {
+        [`POST ${mergeRequestPath}/discussions/${thread}/notes`]: () =>
+          Response.json({ id: 2 }, { status: 201 }),
+      },
+    );
+    await expect(
+      adapter.comment?.(
+        { repository, changeRequest: { number: 12 }, body: "Done.", threadId: thread },
+        reply.port,
+        signal,
+      ),
+    ).resolves.toEqual({ status: "done" });
+    const resolve = gitlabWrites(
+      { action: "resolve", number: 12, threadId: thread, resolved: true },
+      { [`PUT ${mergeRequestPath}/discussions/${thread}`]: () => Response.json({ id: thread }) },
+    );
+    await expect(
+      adapter.resolveThread?.(
+        { repository, changeRequest: { number: 12 }, threadId: thread, resolved: true },
+        resolve.port,
+        signal,
+      ),
+    ).resolves.toEqual({ status: "done" });
+    expect([...comment.writes(), ...reply.writes(), ...resolve.writes()]).toEqual([
+      { method: "POST", path: `${mergeRequestPath}/notes`, body: { body: "Thanks." } },
+      {
+        method: "POST",
+        path: `${mergeRequestPath}/discussions/${thread}/notes`,
+        body: { body: "Done." },
+      },
+      {
+        method: "PUT",
+        path: `${mergeRequestPath}/discussions/${thread}`,
+        body: { resolved: true },
+      },
+    ]);
+  });
+
+  it("a comment with a line that would run a GitLab quick action, or a reply to a malformed thread, is refused before it is sent", async () => {
+    const gitlab = gitlabWrites({ action: "comment", number: 12 }, {});
+    await expect(
+      adapter.comment?.(
+        { repository, changeRequest: { number: 12 }, body: "Fine\n\r/approve" },
+        gitlab.port,
+        signal,
+      ),
+    ).resolves.toEqual({ status: "refused", reason: "invalid" });
+    await expect(
+      adapter.comment?.(
+        { repository, changeRequest: { number: 12 }, body: "Done.", threadId: "../../approve" },
+        gitlab.port,
+        signal,
+      ),
+    ).resolves.toEqual({ status: "refused", reason: "invalid" });
+    expect(gitlab.fetch).not.toHaveBeenCalled();
+  });
+
+  it("withdrawing an approval you have not given is refused", async () => {
+    for (const [status, answer] of [
+      [201, { status: "done" }],
+      [404, { status: "refused", reason: "invalid" }],
+      [401, { status: "refused", reason: "not-allowed" }],
+    ] as const) {
+      const gitlab = gitlabWrites(
+        { action: "unapprove", number: 12 },
+        {
+          [`POST ${mergeRequestPath}/unapprove`]: () => Response.json({}, { status }),
+        },
+      );
+      await expect(
+        adapter.unapprove?.({ repository, changeRequest: { number: 12 } }, gitlab.port, signal),
+      ).resolves.toEqual(answer);
+    }
+  });
+
+  const reviewers = (
+    search: ReadonlyArray<Record<string, unknown>>,
+    current: ReadonlyArray<Record<string, unknown>> = [
+      { user: { id: 3, username: "lin" }, state: "unreviewed" },
+      { user: { id: 4, username: "bo" }, state: "reviewed" },
+    ],
+  ) =>
+    gitlabWrites(
+      { action: "reviewers", number: 12 },
+      {
+        [`GET ${mergeRequestPath}/reviewers`]: (request) => paged(request, current),
+        [`GET /api/v4/projects/${encoded}/users`]: () => Response.json(search),
+        [`PUT ${mergeRequestPath}`]: () => Response.json(mergeRequest()),
+      },
+    );
+
+  it("requesting a reviewer by username replaces the set with the union", async () => {
+    const gitlab = reviewers([
+      { id: 9, username: "grace_h" },
+      { id: 8, username: "grace" },
+    ]);
+    const result = await adapter.requestReviewers?.(
+      { repository, changeRequest: { number: 12 }, add: ["Grace"], remove: ["bo"] },
+      gitlab.port,
+      signal,
+    );
+    expect(result).toEqual({ status: "done" });
+    expect(gitlab.writes()).toEqual([
+      { method: "PUT", path: mergeRequestPath, body: { reviewer_ids: [3, 8] } },
+    ]);
+  });
+
+  it("an unknown reviewer is refused", async () => {
+    const gitlab = reviewers([{ id: 9, username: "grace_h" }]);
+    const result = await adapter.requestReviewers?.(
+      { repository, changeRequest: { number: 12 }, add: ["grace"], remove: [] },
+      gitlab.port,
+      signal,
+    );
+    expect(result).toEqual({ status: "refused", reason: "not-found" });
+    expect(gitlab.writes()).toEqual([]);
+  });
+
+  const reviewerRows = (count: number) =>
+    Array.from({ length: count }, (_unused, index) => ({
+      user: { id: index + 1, username: `reviewer${index + 1}` },
+      state: "unreviewed",
+    }));
+
+  it("removing a reviewer keeps every other reviewer, however many pages GitLab lists them on", async () => {
+    const gitlab = reviewers([], reviewerRows(150));
+    const result = await adapter.requestReviewers?.(
+      { repository, changeRequest: { number: 12 }, add: [], remove: ["reviewer1"] },
+      gitlab.port,
+      signal,
+    );
+    expect(result).toEqual({ status: "done" });
+    expect(gitlab.writes()).toEqual([
+      {
+        method: "PUT",
+        path: mergeRequestPath,
+        body: { reviewer_ids: Array.from({ length: 149 }, (_unused, index) => index + 2) },
+      },
+    ]);
+  });
+
+  it("a reviewer list longer than GitLab allows is not written back from part of it", async () => {
+    const gitlab = reviewers([], reviewerRows(301));
+    const result = await adapter.requestReviewers?.(
+      { repository, changeRequest: { number: 12 }, add: [], remove: ["reviewer1"] },
+      gitlab.port,
+      signal,
+    );
+    expect(result).toEqual({ status: "unavailable", reason: "failed" });
+    expect(gitlab.writes()).toEqual([]);
   });
 });

@@ -187,6 +187,13 @@ import type { CodeApprovalValidationPort } from "./codeOperationApprovalStore";
 import { codeRepositoryTestDefinitionsMatch } from "./repositoryTestDiscoveryService";
 import { ReviewFindingServiceError } from "./reviewFindingService";
 import type { ProjectForgeChoices } from "./standingMergeAllowance";
+import {
+  gitlabRefusalOf,
+  type GitlabAgentRefusal,
+  type GitlabAgentWrite,
+  type GitlabCommentClaim,
+  type GitlabMergeRequestActions,
+} from "./gitlabMergeRequestActions";
 
 import {
   ServerTerminalRefusalError,
@@ -1875,6 +1882,12 @@ export interface CodeOperationServiceOptions {
    * read GitHub alone.
    */
   readonly projectForge?: (projectId: ProjectId) => Promise<"gitlab" | undefined>;
+  /**
+   * The GitLab Project's own authority. Create, update and comment on a
+   * Project whose merge requests live on GitLab go there instead of `gh`.
+   * Absent, they are refused with a stated reason.
+   */
+  readonly gitlabMergeRequests?: Pick<GitlabMergeRequestActions, "agentLocate" | "agentWrite">;
   readonly resolvePullRequestLineNotesAuthorship?: (input: {
     readonly projectId: ProjectId;
     readonly source: CodePullRequestLineNotesSource;
@@ -6088,11 +6101,23 @@ export class CodeOperationService {
       case "rewind-code-thread":
         return await this.#rewind(command, thread, checkout, root.checkoutRoot);
       case "create-pull-request":
-        return this.#pullRequest(command, thread, root.checkoutRoot, git);
+        return this.#pullRequest(command, thread, root.checkoutRoot, git, {
+          windowId,
+          checkout,
+          personActor,
+        });
       case "update-pull-request":
-        return this.#updatePullRequest(command, thread, root.checkoutRoot, git);
+        return this.#updatePullRequest(command, thread, root.checkoutRoot, git, {
+          windowId,
+          checkout,
+          personActor,
+        });
       case "comment-pull-request":
-        return this.#commentPullRequest(command, thread, root.checkoutRoot, git);
+        return this.#commentPullRequest(command, thread, root.checkoutRoot, git, {
+          windowId,
+          checkout,
+          personActor,
+        });
       case "merge-pull-request":
         return this.#mergePullRequest(command, thread, root.checkoutRoot, git);
       case "observe-pull-request":
@@ -7697,6 +7722,7 @@ export class CodeOperationService {
     thread: CodeThread,
     checkoutRoot: string,
     git: CodeOperationGitPort | undefined,
+    caller: GitlabPullRequestCaller,
   ): Promise<CodeOperationResult> {
     const head = command.headBranch;
     if (head !== undefined && head !== thread.deliveryTarget.branchIntent) {
@@ -7720,6 +7746,8 @@ export class CodeOperationService {
               : `Where ${head} is checked out could not be read, so no pull request was opened.`,
         );
     }
+    const onGitlab = await this.#gitlabPullRequest(command, thread, caller);
+    if (onGitlab !== undefined) return onGitlab;
     if ((await this.#hasGitHubRemote(checkoutRoot, git)) === false)
       return decodeCodeOperationResult({
         kind: "pull-request-state",
@@ -7761,6 +7789,7 @@ export class CodeOperationService {
     thread: CodeThread,
     checkoutRoot: string,
     git: CodeOperationGitPort | undefined,
+    caller: GitlabPullRequestCaller,
   ): Promise<CodeOperationResult> {
     const pullRequests = this.#options.pullRequests;
     const changesText =
@@ -7774,6 +7803,8 @@ export class CodeOperationService {
         state: "unavailable",
         ...(failureCode === undefined ? {} : { failureCode }),
       });
+    const onGitlab = await this.#gitlabPullRequest(command, thread, caller);
+    if (onGitlab !== undefined) return onGitlab;
     if ((await this.#hasGitHubRemote(checkoutRoot, git)) === false) return unavailable("no-remote");
     const linkedCheckoutId =
       String(command.checkoutId) === String(thread.checkoutId) ? undefined : command.checkoutId;
@@ -7848,6 +7879,7 @@ export class CodeOperationService {
     thread: CodeThread,
     checkoutRoot: string,
     git: CodeOperationGitPort | undefined,
+    caller: GitlabPullRequestCaller,
   ): Promise<CodeOperationResult> {
     // A comment posts under the person's name. It reaches GitHub on an
     // approval for this act, at Full access, or below Full access on the
@@ -7870,6 +7902,8 @@ export class CodeOperationService {
           : "A comment posts under the person's name and needs their approval for this act.",
       );
     }
+    const onGitlab = await this.#gitlabPullRequest(command, thread, caller);
+    if (onGitlab !== undefined) return onGitlab;
     if ((await this.#hasGitHubRemote(checkoutRoot, git)) === false)
       return this.#pullRequestUnavailable(command.operationId, "no-remote");
     const linkedCheckoutId =
@@ -8336,6 +8370,152 @@ export class CodeOperationService {
       parseGithubRemote(url, this.#options.admittedGithubHosts?.() ?? new Set<string>()).status ===
       "resolved"
     );
+  }
+
+  /**
+   * Create, update or comment on a Project whose merge requests live on
+   * GitLab, through the Project's own GitLab authority; undefined on any
+   * other Project, which keeps GitHub's path. The authority reads the
+   * thread's posture and the comment claim again. It writes no link: a merge
+   * request opened here is not tied to its thread yet. A server Project's
+   * pull requests run `gh` on its server and are not asked about GitLab.
+   */
+  async #gitlabPullRequest(
+    command: Extract<
+      CodeOperationCommand,
+      { readonly kind: "create-pull-request" | "update-pull-request" | "comment-pull-request" }
+    >,
+    thread: CodeThread,
+    caller: GitlabPullRequestCaller,
+  ): Promise<CodeOperationResult | undefined> {
+    if (caller.checkout.kind === "remote-root") return undefined;
+    const forge = await this.#options.projectForge?.(thread.projectId).catch(() => undefined);
+    if (forge !== "gitlab") return undefined;
+    const operationId = command.operationId;
+    const gitlab = this.#options.gitlabMergeRequests;
+    if (gitlab === undefined)
+      return this.#failed(operationId, "unavailable", GITLAB_MERGE_REQUESTS_UNAVAILABLE);
+    if (caller.personActor?.kind === "remote-device")
+      return this.#failed(operationId, "unsupported", GITLAB_ON_PAIRED_DEVICE);
+    if (String(command.checkoutId) !== String(thread.checkoutId))
+      return this.#failed(operationId, "unsupported", GITLAB_LINKED_CHECKOUT);
+    const signal = new AbortController().signal;
+    if (command.kind === "create-pull-request") {
+      const headBranch = command.headBranch ?? thread.deliveryTarget.branchIntent;
+      const baseBranch = command.baseBranch ?? thread.deliveryTarget.proposedBaseBranch;
+      const created = await gitlab.agentWrite(
+        caller.windowId,
+        thread.id,
+        {
+          kind: "create",
+          baseBranch,
+          headBranch,
+          title: command.title,
+          body: command.body,
+          draft: command.draft ?? false,
+        },
+        signal,
+      );
+      if (!("number" in created))
+        return this.#gitlabRefusal(operationId, gitlabRefusalOf(created) ?? UNOBSERVED);
+      return gitlabPullRequestState(operationId, created.status, {
+        number: created.number,
+        url: created.url,
+        path: created.path,
+        headBranch,
+        baseBranch: created.baseBranch ?? baseBranch,
+      });
+    }
+    if (
+      command.kind === "update-pull-request" &&
+      ((command.addLabels?.length ?? 0) > 0 || (command.removeLabels?.length ?? 0) > 0)
+    )
+      return this.#failed(operationId, "unsupported", GITLAB_LABELS);
+    // The thread's own merge request, found by its branch, as GitHub's is.
+    const located = await gitlab.agentLocate(caller.windowId, thread.id, signal);
+    if (located.status !== "found") return this.#gitlabRefusal(operationId, located);
+    const number = located.number;
+    const writes: ReadonlyArray<GitlabAgentWrite> =
+      command.kind === "comment-pull-request"
+        ? [
+            command.reviewThreadId === undefined
+              ? {
+                  kind: "comment",
+                  number,
+                  body: command.body,
+                  claim: gitlabCommentClaim(command.authorization),
+                }
+              : {
+                  kind: "reply",
+                  number,
+                  threadId: command.reviewThreadId,
+                  body: command.body,
+                  claim: gitlabCommentClaim(command.authorization),
+                },
+          ]
+        : gitlabUpdateWrites(command, number);
+    for (const write of writes) {
+      const refused = gitlabRefusalOf(
+        await gitlab.agentWrite(caller.windowId, thread.id, write, signal),
+      );
+      if (refused !== undefined) return this.#gitlabRefusal(operationId, refused);
+    }
+    return gitlabPullRequestState(operationId, "existing", {
+      number,
+      url: located.url,
+      path: located.path,
+      headBranch: located.headBranch,
+      baseBranch: located.baseBranch ?? thread.deliveryTarget.proposedBaseBranch,
+      ...(command.kind === "update-pull-request" && command.draft !== undefined
+        ? { draft: command.draft }
+        : {}),
+    });
+  }
+
+  /** What a GitLab write that did not happen answers, in GitHub's codes where they mean the same. */
+  #gitlabRefusal(
+    operationId: CodeOperationCommand["operationId"],
+    outcome: GitlabAgentRefusal,
+  ): CodeOperationResult {
+    if (outcome.status === "unobserved")
+      return this.#failed(operationId, "failed", GITLAB_CREATE_UNOBSERVED);
+    if (outcome.status === "unavailable")
+      return this.#pullRequestUnavailable(
+        operationId,
+        outcome.reason === "unauthenticated" ? "auth" : undefined,
+      );
+    switch (outcome.reason) {
+      case "plan":
+      case "comments-not-allowed":
+      case "not-authorized":
+        return this.#failed(
+          operationId,
+          "unauthorized",
+          outcome.reason === "plan"
+            ? "Plan changes nothing on GitLab."
+            : outcome.reason === "comments-not-allowed"
+              ? "This Project's choice does not cover this comment (it is off, or the thread has read outside content), so the comment needs the person's approval for this act."
+              : "This Project has no GitLab project Octant could resolve. Nothing reached GitLab.",
+        );
+      case "server-project":
+        return this.#failed(operationId, "unsupported", GITLAB_ON_SERVER);
+      case "quick-action":
+        return this.#failed(operationId, "invalid", GITLAB_QUICK_ACTION);
+      case "number-required":
+        return this.#pullRequestUnavailable(operationId, "not-found");
+      case "head-required":
+      case "invalid":
+        return this.#pullRequestUnavailable(operationId, "invalid");
+      case "stale":
+        return this.#pullRequestUnavailable(operationId, "sha-mismatch");
+      case "merged":
+        return this.#pullRequestUnavailable(operationId, "already-merged");
+      case "not-open":
+      case "not-closed":
+        return this.#pullRequestUnavailable(operationId, outcome.reason);
+      default:
+        return this.#pullRequestUnavailable(operationId);
+    }
   }
 
   /** Read with the checkout's own Git: a server thread's runs on its server. */
@@ -10089,6 +10269,104 @@ function pullRequestState(
     ...(pr.baseRepositoryNodeId === undefined
       ? {}
       : { baseRepositoryNodeId: pr.baseRepositoryNodeId }),
+  });
+}
+
+/** Who asked for a pull-request write, for the GitLab path to refuse what it does not serve. */
+interface GitlabPullRequestCaller {
+  readonly windowId: WindowId;
+  readonly checkout: CodeCheckoutIdentity;
+  readonly personActor: EventActor | undefined;
+}
+
+const GITLAB_MERGE_REQUESTS_UNAVAILABLE =
+  "GitLab merge requests are not available on this host. Nothing reached GitLab.";
+const GITLAB_ON_PAIRED_DEVICE =
+  "GitLab merge requests are not available on the phone yet. Nothing reached GitLab.";
+const GITLAB_ON_SERVER =
+  "GitLab merge requests in a Project on a server are not available in Octant yet. Nothing reached GitLab.";
+const GITLAB_LINKED_CHECKOUT =
+  "On GitLab, Octant acts only on the merge request of the thread's own checkout. Nothing reached GitLab.";
+const GITLAB_QUICK_ACTION =
+  "A line that starts with / would run a GitLab quick action. Octant does not send it: indent the line or put it in a code block. Nothing reached GitLab.";
+const UNOBSERVED = { status: "unobserved" } as const;
+const GITLAB_LABELS =
+  "Labels on GitLab merge requests are not available in Octant yet. Nothing reached GitLab.";
+const GITLAB_CREATE_UNOBSERVED =
+  "GitLab took the merge request, but Octant could not find it again. Look for it on GitLab before opening another.";
+
+/**
+ * The claim a comment's authorization makes, which GitLab's authority holds
+ * again: an approval was the person's answer to this post, a standing one is
+ * the Project's choice, and Full access is the level.
+ */
+function gitlabCommentClaim(
+  authorization: Extract<
+    CodeOperationCommand,
+    { readonly kind: "comment-pull-request" }
+  >["authorization"],
+): GitlabCommentClaim {
+  return authorization.kind === "approved"
+    ? "asked"
+    : authorization.kind === "standing"
+      ? "project-choice"
+      : "full-access";
+}
+
+/** An update's writes, in GitHub's order. */
+function gitlabUpdateWrites(
+  command: Extract<CodeOperationCommand, { readonly kind: "update-pull-request" }>,
+  number: number,
+): ReadonlyArray<GitlabAgentWrite> {
+  return [
+    ...(command.state === undefined
+      ? []
+      : [{ kind: "state" as const, number, state: command.state }]),
+    ...(command.title === undefined && command.body === undefined
+      ? []
+      : [
+          {
+            kind: "edit" as const,
+            number,
+            ...(command.title === undefined ? {} : { title: command.title }),
+            ...(command.body === undefined ? {} : { body: command.body }),
+          },
+        ]),
+    ...(command.draft === undefined
+      ? []
+      : [{ kind: "draft" as const, number, draft: command.draft }]),
+  ];
+}
+
+/**
+ * A GitLab merge request's state frame. It says `forge: "gitlab"`, so the
+ * readers that take every such frame for a GitHub pull request skip it; the
+ * repository fields hold the Project's GitLab path.
+ */
+function gitlabPullRequestState(
+  operationId: CodeOperationCommand["operationId"],
+  state: "created" | "existing",
+  merge: {
+    readonly number: number;
+    readonly url: string;
+    readonly path: string;
+    readonly headBranch: string;
+    readonly baseBranch: string;
+    readonly draft?: boolean;
+  },
+): CodeOperationResult {
+  return decodeCodeOperationResult({
+    kind: "pull-request-state",
+    operationId,
+    state,
+    number: merge.number,
+    url: merge.url,
+    headRepository: merge.path,
+    headBranch: merge.headBranch,
+    baseRepository: merge.path,
+    baseBranch: merge.baseBranch,
+    ...(merge.draft === undefined ? {} : { draft: merge.draft }),
+    forge: "gitlab",
   });
 }
 

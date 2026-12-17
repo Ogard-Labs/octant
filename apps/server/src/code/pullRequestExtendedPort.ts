@@ -1,4 +1,5 @@
 import type { CodeThreadId, WindowId } from "@octant/contracts";
+import type { GitlabCommentClaim } from "./gitlabMergeRequestActions";
 
 export type PullRequestIncludeSection = "body" | "checks" | "threads" | "comments" | "diff";
 
@@ -6,7 +7,11 @@ export type PullRequestListState = "all" | "open" | "closed" | "merged";
 
 export type PullRequestInvolvement = "all" | "reviewing" | "authored";
 
-export type PullRequestReviewVerdict = "approve" | "request-changes" | "comment";
+/**
+ * `unapprove` withdraws the agent's own approval where a forge keeps
+ * approvals apart from reviews (GitLab); GitHub has none and refuses it.
+ */
+export type PullRequestReviewVerdict = "approve" | "request-changes" | "comment" | "unapprove";
 
 export type PullRequestWatchUntil = "checks" | "merged";
 
@@ -118,6 +123,12 @@ export interface CodePullRequestExtendedPort {
       readonly reviewThreadId?: string;
       readonly body?: string;
       readonly resolved?: boolean;
+      /**
+       * Why the post may go ahead, as the tool decided it. GitLab's own
+       * authority holds the claim to the Project's choice again; GitHub's
+       * extended calls do not read it.
+       */
+      readonly claim?: GitlabCommentClaim;
     },
     signal?: AbortSignal,
   ) => Promise<PullRequestExtendedOutcome>;

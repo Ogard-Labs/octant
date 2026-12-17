@@ -21,6 +21,12 @@ import { Schema } from "effect";
 import type { PullRequestGuideService } from "../pullRequestGuides/pullRequestGuideService";
 import type { ForgePullRequestActionPort } from "./forgePullRequestPorts";
 import {
+  gitlabRespond,
+  gitlabReview,
+  gitlabUpdate,
+  type PullRequestExtendedGitlab,
+} from "./pullRequestExtendedGitlab";
+import {
   parseGithubPullRequestUrl,
   type CodePullRequestExtendedPort,
   type PullRequestExtendedOutcome,
@@ -83,6 +89,13 @@ export interface PullRequestExtendedServiceDeps {
     signal: AbortSignal,
   ) => Promise<CodeProjectPullRequestSwitchOutcome>;
   readonly actions: ForgePullRequestActionPort | undefined;
+  /**
+   * The GitLab Project's own authority. Review, comment and update on a
+   * GitLab Project go there before anything asks for `gh`, so they work on a
+   * host without it. Absent, a GitLab Project takes GitHub's path, which
+   * finds no GitHub repository.
+   */
+  readonly gitlab?: PullRequestExtendedGitlab;
   readonly links: PullRequestLinkReader & PullRequestLinkRecorder;
   readonly unlinkFromThread: (
     windowId: WindowId,
@@ -107,6 +120,26 @@ export interface PullRequestExtendedServiceDeps {
     readonly providerInstanceId: string;
     readonly target?: CodeProjectPullRequestSwitchTarget;
   }) => Promise<PullRequestWatchOutcome>;
+}
+
+/**
+ * The GitHub owner and name a delivery target's repository names, for the
+ * extended port to resolve. A GitHub repository is exactly owner/name: a
+ * longer path, such as a GitLab project in a subgroup, is none, and keeping
+ * its first two segments would name another repository.
+ */
+export function githubOwnerAndName(
+  repository: string,
+): { readonly owner: string; readonly name: string } | undefined {
+  const [owner, name, ...rest] = repository.split("/");
+  return owner === undefined ||
+    name === undefined ||
+    owner === "" ||
+    name === "" ||
+    rest.length > 0 ||
+    owner === "local"
+    ? undefined
+    : { owner, name };
 }
 
 function fail(error: string, message?: string): PullRequestExtendedOutcome {
@@ -205,6 +238,19 @@ export function createPullRequestExtendedPort(
       number: chosen.number,
       projectId: thread.projectId,
     };
+  };
+
+  /** Whether this thread's Project lives on GitLab; a thread that cannot be read is not. */
+  const onGitlab = async (
+    threadId: CodeThreadId,
+  ): Promise<PullRequestExtendedGitlab | undefined> => {
+    const gitlab = deps.gitlab;
+    if (gitlab === undefined) return undefined;
+    const thread = deps.readThread(threadId);
+    if (thread === undefined) return undefined;
+    return (await gitlab.forge(thread.projectId).catch(() => undefined)) === "gitlab"
+      ? gitlab
+      : undefined;
   };
 
   const toSchemaTarget = (target: {
@@ -559,6 +605,19 @@ export function createPullRequestExtendedPort(
     },
 
     review: async (input, signal) => {
+      const gitlab = await onGitlab(input.threadId);
+      if (gitlab !== undefined) {
+        return gitlabReview(gitlab, input, signal ?? new AbortController().signal);
+      }
+      // GitHub keeps an approval as a review, which only a later review
+      // replaces; there is nothing to withdraw, so nothing is sent.
+      const verdict = input.verdict;
+      if (verdict === "unapprove") {
+        return fail(
+          "pull-request-unapprove-unavailable",
+          "GitHub has no unapprove: an approval stays until a later review replaces it. Nothing reached GitHub.",
+        );
+      }
       if (deps.actions === undefined) {
         return fail("pull-request-unavailable", "GitHub actions are unavailable on this host.");
       }
@@ -613,7 +672,7 @@ export function createPullRequestExtendedPort(
           owner: target.owner,
           name: target.name,
           number: target.number,
-          event: input.verdict,
+          event: verdict,
           headSha: summary.headSha,
           ...(input.body === undefined ? {} : { body: input.body }),
           ...(mappedComments === undefined || mappedComments.length === 0
@@ -635,6 +694,10 @@ export function createPullRequestExtendedPort(
     },
 
     respondThread: async (input, signal) => {
+      const gitlab = await onGitlab(input.threadId);
+      if (gitlab !== undefined) {
+        return gitlabRespond(gitlab, input, signal ?? new AbortController().signal);
+      }
       if (deps.actions === undefined) {
         return fail("pull-request-unavailable", "GitHub actions are unavailable on this host.");
       }
@@ -687,6 +750,10 @@ export function createPullRequestExtendedPort(
     },
 
     updateExtended: async (input, signal) => {
+      const gitlab = await onGitlab(input.threadId);
+      if (gitlab !== undefined) {
+        return gitlabUpdate(gitlab, input, signal ?? new AbortController().signal);
+      }
       if (deps.actions === undefined) {
         return fail("pull-request-unavailable", "GitHub actions are unavailable on this host.");
       }

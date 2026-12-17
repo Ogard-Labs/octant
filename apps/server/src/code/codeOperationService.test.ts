@@ -42,6 +42,7 @@ import {
 } from "./codeOperationService";
 import { requireLinuxConfinement } from "../process/linuxConfinement";
 import { ReviewFindingServiceError } from "./reviewFindingService";
+import type { GitlabAgentOutcome, GitlabAgentWrite } from "./gitlabMergeRequestActions";
 import { TerminalService } from "./terminalService";
 import { Schema } from "effect";
 import { DeviceId, StableHostId, RemoteSessionId } from "@octant/contracts/remote-access";
@@ -3849,6 +3850,162 @@ describe("CodeOperationService", () => {
     expect(ensure).toHaveBeenCalledOnce();
   });
 
+  describe("on a GitLab Project", () => {
+    const mergeRequestUrl = "https://gitlab.example/group/sub/app/-/merge_requests/12";
+    function gitlabFixture(
+      options: {
+        readonly executionPolicy?: CodeThread["executionPolicy"];
+        readonly write?: GitlabAgentOutcome;
+      } = {},
+    ) {
+      const agentLocate = vi.fn(async () => ({
+        status: "found" as const,
+        number: 12,
+        url: mergeRequestUrl,
+        baseBranch: "main",
+        headBranch: "feature/exact",
+        path: "group/sub/app",
+      }));
+      const agentWrite = vi.fn(
+        async (_windowId: WindowId, _threadId: unknown, write: GitlabAgentWrite) =>
+          write.kind === "create"
+            ? ({
+                status: "created",
+                number: 12,
+                url: mergeRequestUrl,
+                baseBranch: "main",
+                path: "group/sub/app",
+              } as const)
+            : (options.write ?? ({ status: "done" } as const)),
+      );
+      const ensure = vi.fn();
+      const observeRemotes = vi.fn(async () => []);
+      const record = vi.fn();
+      const fixture = providerTurnFixture({
+        git: { observeRemotes } as never,
+        pullRequests: { ensure, actions: { comment: vi.fn() } } as never,
+        pullRequestLinks: { record, resolveLink: vi.fn() } as never,
+        projectForge: async () => "gitlab",
+        gitlabMergeRequests: { agentLocate, agentWrite },
+        projectForgeChoices: () => ({ defaultBranchPush: false, comments: true }) as never,
+        threadReadOutsideContent: () => false,
+        thread: decodeCodeThread({
+          ...thread(),
+          executionPolicy: options.executionPolicy ?? "full-access",
+        }),
+      });
+      return { ...fixture, agentLocate, agentWrite, ensure, observeRemotes, record };
+    }
+    const create = {
+      kind: "create-pull-request",
+      operationId: decodeCodeOperationId("71717171-7171-4717-8717-717171717171"),
+      threadId: ids.thread,
+      checkoutId: ids.checkout,
+      title: "Add search",
+      body: "Searches.",
+      draft: true,
+      idempotencyKey: "gitlab-create",
+      authorization: { kind: "full-access" },
+    } as const;
+    const comment = {
+      kind: "comment-pull-request",
+      operationId: decodeCodeOperationId("72727272-7272-4727-8727-727272727272"),
+      threadId: ids.thread,
+      checkoutId: ids.checkout,
+      body: "Done.",
+      authorization: { kind: "standing", allowedBy: "project" },
+    } as const;
+
+    it("a GitLab create opens the merge request through GitLab's authority, says it is GitLab's and links nothing", async () => {
+      const fixture = gitlabFixture();
+      expect(await fixture.service.execute(ids.window, create)).toEqual({
+        kind: "pull-request-state",
+        operationId: create.operationId,
+        state: "created",
+        number: 12,
+        url: mergeRequestUrl,
+        headRepository: "group/sub/app",
+        headBranch: "feature/exact",
+        baseRepository: "group/sub/app",
+        baseBranch: "main",
+        forge: "gitlab",
+      });
+      expect(fixture.agentWrite).toHaveBeenCalledWith(
+        ids.window,
+        ids.thread,
+        {
+          kind: "create",
+          baseBranch: "development",
+          headBranch: "feature/exact",
+          title: "Add search",
+          body: "Searches.",
+          draft: true,
+        },
+        expect.anything(),
+      );
+      expect(fixture.ensure).not.toHaveBeenCalled();
+      expect(fixture.observeRemotes).not.toHaveBeenCalled();
+      expect(fixture.record).not.toHaveBeenCalled();
+    });
+
+    it("a standing comment claim on a GitLab merge request is held again by GitLab's authority", async () => {
+      const fixture = gitlabFixture({
+        executionPolicy: "approval-gated",
+        write: { status: "refused", reason: "comments-not-allowed" },
+      });
+      expect(await fixture.service.execute(ids.window, comment)).toMatchObject({
+        kind: "operation-failed",
+        failure: { category: "unauthorized" },
+      });
+      expect(fixture.agentWrite).toHaveBeenCalledWith(
+        ids.window,
+        ids.thread,
+        { kind: "comment", number: 12, body: "Done.", claim: "project-choice" },
+        expect.anything(),
+      );
+      expect(fixture.ensure).not.toHaveBeenCalled();
+    });
+
+    it("a paired device cannot write to a GitLab merge request", async () => {
+      const fixture = gitlabFixture();
+      expect(
+        await fixture.service.execute(ids.window, create, {
+          initiator: "user",
+          actor: decodeEventActor({
+            kind: "remote-device",
+            actorId: ids.window,
+            deviceId: ids.window,
+          }),
+        }),
+      ).toMatchObject({
+        kind: "operation-failed",
+        failure: {
+          category: "unsupported",
+          message:
+            "GitLab merge requests are not available on the phone yet. Nothing reached GitLab.",
+        },
+      });
+      expect(fixture.agentWrite).not.toHaveBeenCalled();
+      expect(fixture.agentLocate).not.toHaveBeenCalled();
+    });
+
+    it("a GitLab update with labels is refused before anything is sent", async () => {
+      const fixture = gitlabFixture();
+      expect(
+        await fixture.service.execute(ids.window, {
+          kind: "update-pull-request",
+          operationId: decodeCodeOperationId("73737373-7373-4737-8737-737373737373"),
+          threadId: ids.thread,
+          checkoutId: ids.checkout,
+          addLabels: ["bug"],
+          authorization: { kind: "full-access" },
+        }),
+      ).toMatchObject({ kind: "operation-failed", failure: { category: "unsupported" } });
+      expect(fixture.agentLocate).not.toHaveBeenCalled();
+      expect(fixture.agentWrite).not.toHaveBeenCalled();
+    });
+  });
+
   it("opens a pull request from another local branch only when a worktree of the repository holds it", async () => {
     const githubRemote = [
       {
@@ -5202,6 +5359,8 @@ function providerTurnFixture(
       | "recordReviewContent"
       | "resolvePullRequestLineNotesAuthorship"
       | "projectForge"
+      | "gitlabMergeRequests"
+      | "threadReadOutsideContent"
     >
   > & {
     readonly thread?: CodeThread;

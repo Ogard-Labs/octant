@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { decodeForgeHost } from "@octant/contracts/forge-identity";
+import { decodeForgeHost, decodeForgeRepositoryPath } from "@octant/contracts/forge-identity";
 import type {
   ForgeAdapter,
   ForgeChangeRequestResult,
@@ -10,12 +10,19 @@ import type {
 } from "@octant/plugin-api/forge";
 import type { ForgeAdapterEntry } from "@octant/plugin-host/forges";
 import { INTEGRATION_CREDENTIAL_REF_HEADER } from "@octant/plugin-api/integration";
-import { decodeCodeProjectPullRequestRow, type CodeThreadId } from "@octant/contracts";
+import {
+  decodeCodeProjectPullRequestRow,
+  decodeProjectId,
+  decodeWindowId,
+  type CodeThreadId,
+} from "@octant/contracts";
 import type { GhCommandPort } from "../code/ghPullRequestPort";
+import { GitlabMergeRequestActions } from "../code/gitlabMergeRequestActions";
+import { gitlabRespond } from "../code/pullRequestExtendedGitlab";
 import { createGithubForgeBridge, type GithubForgeBridgePorts } from "./githubForgeBridge";
 import type { ForgeRequestCredential } from "./forgeHostPort";
 import { createForgeRouter } from "./forgeRouter";
-import { GITLAB_GRAPHQL_READS } from "./gitlabSignIn";
+import { GITLAB_GRAPHQL_READS, GITLAB_WRITES } from "./gitlabSignIn";
 import { gitlabForgeAdapter } from "../plugins/gitlab/gitlabForgeAdapter";
 
 const signal = new AbortController().signal;
@@ -1234,5 +1241,404 @@ describe("forge router, merge request reads", () => {
     expect(readSignIns).toHaveBeenCalledOnce();
     expect(result).toMatchObject({ status: "observed", pullRequest: { number: 12 } });
     expect(String(readChangeRequest.mock.calls[0]?.[0].repository.host)).toBe("code.acme.io");
+  });
+});
+
+describe("forge router, GitLab writes", () => {
+  const target = { host: "gitlab.example", path: "group/app", number: 12 } as const;
+  const headSha = "a".repeat(40);
+  const mergeRequestUrl = (number: number) =>
+    `https://gitlab.example/group/app/-/merge_requests/${number}`;
+
+  function routerOver(
+    adapter: ForgeAdapter,
+    extra: Partial<Parameters<typeof createForgeRouter>[0]> = {},
+  ) {
+    const entry = plugin(adapter);
+    return createForgeRouter({
+      github: { claims: githubClaims },
+      adapters: () => [entry],
+      ...extra,
+    });
+  }
+
+  it("refuses a write the adapter does not declare even when the adapter has the method, before reading the sign-in", async () => {
+    const fetch = vi.fn(async () => new Response("{}"));
+    const signIn = vi.fn(signedInAt("https://gitlab.example", ""));
+    const review = vi.fn<NonNullable<ForgeAdapter["review"]>>(async () => ({ status: "done" }));
+    const comment = vi.fn<NonNullable<ForgeAdapter["comment"]>>(async () => ({ status: "done" }));
+    const router = routerOver(
+      pluginAdapter({
+        capabilities: ["review", "change-request.edit"],
+        review,
+        comment,
+        updateChangeRequest: vi.fn(unused),
+      }),
+      { fetch, signIn },
+    );
+    const lineComment = { path: "src/a.ts", side: "RIGHT", line: 3, body: "Why?" } as const;
+    for (const request of [
+      { ...target, event: "request-changes", headSha, body: "No." },
+      { ...target, event: "comment", headSha, comments: [lineComment] },
+    ] as const) {
+      await expect(router.forgeWrites.review(request, signal)).resolves.toEqual({
+        status: "unavailable",
+        reason: "unavailable",
+      });
+    }
+    await expect(router.forgeWrites.comment({ ...target, body: "Hi" }, signal)).resolves.toEqual({
+      status: "unavailable",
+      reason: "unavailable",
+    });
+    const requestChangesOnly = routerOver(
+      pluginAdapter({ capabilities: ["review", "review.request-changes"], review }),
+      { fetch, signIn },
+    );
+    await expect(
+      requestChangesOnly.forgeWrites.review(
+        { ...target, event: "request-changes", headSha, comments: [lineComment] },
+        signal,
+      ),
+    ).resolves.toEqual({ status: "unavailable", reason: "unavailable" });
+    expect(review).not.toHaveBeenCalled();
+    expect(comment).not.toHaveBeenCalled();
+    expect(signIn).not.toHaveBeenCalled();
+    expect(fetch).not.toHaveBeenCalled();
+
+    await expect(
+      router.forgeWrites.review({ ...target, event: "approve", headSha }, signal),
+    ).resolves.toEqual({ status: "done" });
+    expect(review).toHaveBeenCalledOnce();
+  });
+
+  it("the shared pull-request actions still refuse a plugin forge that declares every capability", async () => {
+    const fetch = vi.fn(async () => new Response("{}"));
+    const signIn = vi.fn(signedInAt("https://gitlab.example", ""));
+    const done = async () => ({ status: "done" }) as const;
+    const methods = {
+      createChangeRequest: vi.fn(done),
+      updateChangeRequest: vi.fn(done),
+      comment: vi.fn(done),
+      resolveThread: vi.fn(done),
+      review: vi.fn(done),
+      unapprove: vi.fn(done),
+      requestReviewers: vi.fn(done),
+      readChangeRequest: vi.fn(unused),
+    };
+    const { calls, ports } = recordingPorts();
+    const entry = plugin(
+      pluginAdapter({
+        capabilities: [
+          "change-request.create",
+          "change-request.edit",
+          "comment",
+          "thread.resolve",
+          "review",
+          "review.request-changes",
+          "review.line-comments",
+          "review.unapprove",
+          "reviewers",
+        ],
+        ...methods,
+      }),
+    );
+    const router = createForgeRouter({
+      github: { claims: githubClaims, ports },
+      adapters: () => [entry],
+      fetch,
+      signIn,
+    });
+    const change = { ...gitlab, number: 12 };
+    const refused = { status: "unavailable", reason: "unavailable" };
+    await expect(router.actions.comment({ ...change, body: "Hi" }, signal)).resolves.toEqual(
+      refused,
+    );
+    await expect(
+      router.actions.review({ ...change, event: "approve", headSha }, signal),
+    ).resolves.toEqual(refused);
+    await expect(router.actions.setState({ ...change, state: "closed" }, signal)).resolves.toEqual(
+      refused,
+    );
+    await expect(
+      router.actions.replyToReviewThread({ ...change, threadNodeId: "d1", body: "Hi" }, signal),
+    ).resolves.toEqual(refused);
+    await expect(router.actions.summary(change, signal)).resolves.toEqual({
+      status: "unavailable",
+    });
+    const scoped = router.threadScoped(async () => undefined);
+    await expect(scoped.actions?.comment({ ...change, body: "Hi" }, signal)).resolves.toEqual(
+      refused,
+    );
+    for (const method of Object.values(methods)) expect(method).not.toHaveBeenCalled();
+    expect(signIn).not.toHaveBeenCalled();
+    expect(fetch).not.toHaveBeenCalled();
+    expect(calls).toEqual([]);
+  });
+
+  /** The real GitLab adapter over a fake GitLab, signed in with GitLab's write rules. */
+  function gitlabRouter(fetch: (request: Request) => Promise<Response>) {
+    const credential: ForgeRequestCredential = {
+      origin: "https://gitlab.example",
+      prefix: "",
+      apiPaths: ["/api/v4/", "/api/graphql"],
+      graphqlReads: GITLAB_GRAPHQL_READS,
+      writes: GITLAB_WRITES,
+      authorization: () => "Bearer test",
+      renew: async () => false,
+      release: () => undefined,
+    };
+    return routerOver(
+      { ...gitlabForgeAdapter(), hosts: { claims: () => true, segments: { min: 2, max: 22 } } },
+      { fetch, signIn: async () => ({ status: "signed-in", credential }) },
+    );
+  }
+
+  const openMergeRequest = (iid: number, sourceBranch: string) => ({
+    id: 9000 + iid,
+    iid,
+    web_url: mergeRequestUrl(iid),
+    title: `Change ${iid}`,
+    state: "opened",
+    draft: false,
+    author: { username: "ada" },
+    target_branch: "main",
+    source_branch: sourceBranch,
+    source_project_id: 5,
+    target_project_id: 5,
+    updated_at: "2026-12-16T10:00:00.000Z",
+  });
+
+  const createRequest = {
+    host: "gitlab.example",
+    path: "group/app",
+    baseBranch: "main",
+    headBranch: "search",
+    title: "Add search",
+    body: "Adds search.",
+    draft: true,
+  } as const;
+
+  it("a created GitLab merge request is reported by its number and address", async () => {
+    let created = false;
+    const writes: Array<{
+      readonly method: string;
+      readonly path: string;
+      readonly body: unknown;
+    }> = [];
+    const fetch = vi.fn(async (request: Request) => {
+      const url = new URL(request.url);
+      if (
+        request.method === "POST" &&
+        url.pathname === "/api/v4/projects/group%2Fapp/merge_requests"
+      ) {
+        writes.push({ method: request.method, path: url.pathname, body: await request.json() });
+        created = true;
+        return Response.json({ iid: 14 }, { status: 201 });
+      }
+      if (
+        request.method === "GET" &&
+        url.pathname === "/api/v4/projects/group%2Fapp/merge_requests"
+      ) {
+        return Response.json(
+          created
+            ? [openMergeRequest(14, "search"), openMergeRequest(9, "other")]
+            : [openMergeRequest(9, "other")],
+        );
+      }
+      return new Response(null, { status: 404 });
+    });
+    await expect(gitlabRouter(fetch).forgeWrites.create(createRequest, signal)).resolves.toEqual({
+      status: "created",
+      number: 14,
+      url: mergeRequestUrl(14),
+      forgeId: "9014",
+      baseBranch: "main",
+    });
+    expect(writes).toEqual([
+      {
+        method: "POST",
+        path: "/api/v4/projects/group%2Fapp/merge_requests",
+        body: {
+          source_branch: "search",
+          target_branch: "main",
+          title: "Draft: Add search",
+          description: "Adds search.",
+        },
+      },
+    ]);
+  });
+
+  it("an existing open merge request for the branch is reported as existing", async () => {
+    const fetch = vi.fn(async (request: Request) => {
+      const url = new URL(request.url);
+      if (
+        request.method === "GET" &&
+        url.pathname === "/api/v4/projects/group%2Fapp/merge_requests"
+      ) {
+        return Response.json([openMergeRequest(11, "search")]);
+      }
+      return new Response(null, { status: 404 });
+    });
+    await expect(gitlabRouter(fetch).forgeWrites.create(createRequest, signal)).resolves.toEqual({
+      status: "existing",
+      number: 11,
+      url: mergeRequestUrl(11),
+      forgeId: "9011",
+      baseBranch: "main",
+    });
+    expect(
+      fetch.mock.calls.some(
+        ([request]) => request.method === "POST" && !request.url.includes("graphql"),
+      ),
+    ).toBe(false);
+  });
+
+  it("two open merge requests for one branch answer unavailable", async () => {
+    const fetch = vi.fn(async (request: Request) => {
+      const url = new URL(request.url);
+      if (
+        request.method === "GET" &&
+        url.pathname === "/api/v4/projects/group%2Fapp/merge_requests"
+      ) {
+        return Response.json([openMergeRequest(11, "search"), openMergeRequest(13, "search")]);
+      }
+      return new Response(null, { status: 404 });
+    });
+    await expect(gitlabRouter(fetch).forgeWrites.create(createRequest, signal)).resolves.toEqual({
+      status: "unavailable",
+      reason: "unavailable",
+    });
+    expect(
+      fetch.mock.calls.some(
+        ([request]) => request.method === "POST" && !request.url.includes("graphql"),
+      ),
+    ).toBe(false);
+  });
+
+  it("a merge request GitLab says already exists is reported as existing", async () => {
+    let listed = 0;
+    const fetch = vi.fn(async (request: Request) => {
+      const url = new URL(request.url);
+      if (
+        request.method === "POST" &&
+        url.pathname === "/api/v4/projects/group%2Fapp/merge_requests"
+      ) {
+        return Response.json(
+          { message: ["Another open merge request already exists"] },
+          { status: 409 },
+        );
+      }
+      if (
+        request.method === "GET" &&
+        url.pathname === "/api/v4/projects/group%2Fapp/merge_requests"
+      ) {
+        listed += 1;
+        return Response.json(listed === 1 ? [] : [openMergeRequest(11, "search")]);
+      }
+      return new Response(null, { status: 404 });
+    });
+    await expect(gitlabRouter(fetch).forgeWrites.create(createRequest, signal)).resolves.toEqual({
+      status: "existing",
+      number: 11,
+      url: mergeRequestUrl(11),
+      forgeId: "9011",
+      baseBranch: "main",
+    });
+  });
+
+  /**
+   * A GitLab with a hundred open merge requests updated after the one on
+   * `search`, which GitLab lists only when asked for that source branch.
+   */
+  function crowdedGitlab(posted: Array<{ readonly path: string; readonly body: unknown }> = []) {
+    return vi.fn(async (request: Request) => {
+      const url = new URL(request.url);
+      const list = "/api/v4/projects/group%2Fapp/merge_requests";
+      if (request.method === "GET" && url.pathname === list) {
+        return Response.json(
+          url.searchParams.get("source_branch") === "search"
+            ? [openMergeRequest(11, "search")]
+            : Array.from({ length: 100 }, (_unused, index) =>
+                openMergeRequest(100 + index, `newer-${index}`),
+              ),
+        );
+      }
+      if (request.method === "POST" && url.pathname === `${list}/11/notes`) {
+        posted.push({ path: url.pathname, body: await request.json() });
+        return Response.json({ id: 1 }, { status: 201 });
+      }
+      if (request.method === "POST" && url.pathname === list) {
+        return Response.json(
+          { message: ["Another open merge request already exists"] },
+          { status: 409 },
+        );
+      }
+      return new Response(null, { status: 404 });
+    });
+  }
+
+  it("create reports the existing merge request for the branch even when a hundred newer ones are open", async () => {
+    const fetch = crowdedGitlab();
+    await expect(gitlabRouter(fetch).forgeWrites.create(createRequest, signal)).resolves.toEqual({
+      status: "existing",
+      number: 11,
+      url: mergeRequestUrl(11),
+      forgeId: "9011",
+      baseBranch: "main",
+    });
+    expect(
+      fetch.mock.calls.some(
+        ([request]) => request.method === "POST" && !request.url.includes("graphql"),
+      ),
+    ).toBe(false);
+  });
+
+  it("an agent comment without a number finds the thread's merge request beyond the hundred newest", async () => {
+    const posted: Array<{ readonly path: string; readonly body: unknown }> = [];
+    const projectId = decodeProjectId("10000000-0000-4000-8000-000000000001");
+    const windowId = decodeWindowId("00000000-0000-4000-8000-000000000901");
+    const threadId = "thread-1" as CodeThreadId;
+    const actions = new GitlabMergeRequestActions({
+      writes: gitlabRouter(crowdedGitlab(posted)).forgeWrites,
+      repository: async () => ({
+        host: decodeForgeHost("gitlab.example"),
+        path: decodeForgeRepositoryPath("group/app"),
+      }),
+      record: () => undefined,
+      agentStanding: async () => ({
+        projectId,
+        posture: "approval-gated",
+        projectAllowsComments: true,
+        readOutsideContent: false,
+        headBranch: "search",
+      }),
+    });
+    const outcome = await gitlabRespond(
+      { forge: async () => "gitlab", actions },
+      { windowId, threadId, body: "Looks good.", claim: "asked" },
+      signal,
+    );
+    expect(outcome).toEqual({
+      result: { status: "commented", number: 11, forge: "gitlab", reference: "!11" },
+      isError: false,
+    });
+    expect(posted).toEqual([
+      {
+        path: "/api/v4/projects/group%2Fapp/merge_requests/11/notes",
+        body: { body: "Looks good." },
+      },
+    ]);
+  });
+
+  it("a GitLab write on a GitHub host answers unavailable without reaching gh", async () => {
+    const { calls, ports } = recordingPorts();
+    const router = createForgeRouter({ github: { claims: githubClaims, ports } });
+    await expect(
+      router.forgeWrites.comment(
+        { host: "github.com", path: "acme/app", number: 7, body: "Hi" },
+        signal,
+      ),
+    ).resolves.toEqual({ status: "unavailable", reason: "unavailable" });
+    expect(calls).toEqual([]);
   });
 });

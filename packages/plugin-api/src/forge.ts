@@ -37,6 +37,8 @@ export const FORGE_ADAPTER_CONTRIBUTION_KIND = "forge-adapter";
  * when its method is present (see the adapter below); `review.request-changes`
  * and `review.line-comments` widen `review`, and `merge.queue` says the forge
  * reports a merge queue or train on reads and observations.
+ * `review.unapprove` withdraws the caller's own approval, for a forge where an
+ * approval stands apart from a review.
  */
 export const FORGE_CAPABILITIES = [
   "change-request.create",
@@ -47,6 +49,7 @@ export const FORGE_CAPABILITIES = [
   "review",
   "review.request-changes",
   "review.line-comments",
+  "review.unapprove",
   "reviewers",
   "merge",
   "merge.auto",
@@ -100,6 +103,14 @@ export interface ForgeChangeRequestRequest extends ForgeRepositoryRequest {
 export interface ForgeListRequest extends ForgeRepositoryRequest {
   readonly state: "open" | "closed" | "merged" | "all";
   readonly limit: number;
+  /**
+   * When present, only change requests whose head (source) branch is this
+   * branch are listed. The host asks this to find the one change request of a
+   * branch: a list of the most recently updated would miss it in a busy
+   * repository. An adapter still lists change requests from forks with the
+   * same branch name; the host sets those aside itself.
+   */
+  readonly headBranch?: string;
 }
 
 export type ForgeReadSection =
@@ -413,6 +424,7 @@ export interface ForgeAdapter {
   readonly comment?: ForgeCall<ForgeCommentRequest, ForgeWriteResult>;
   readonly resolveThread?: ForgeCall<ForgeResolveThreadRequest, ForgeWriteResult>;
   readonly review?: ForgeCall<ForgeReviewRequest, ForgeWriteResult>;
+  readonly unapprove?: ForgeCall<ForgeChangeRequestRequest, ForgeWriteResult>;
   readonly requestReviewers?: ForgeCall<ForgeReviewersRequest, ForgeWriteResult>;
   readonly merge?: ForgeCall<ForgeMergeRequest, ForgeMergeResult>;
   readonly setAutoMerge?: ForgeCall<ForgeAutoMergeRequest, ForgeAutoMergeResult>;

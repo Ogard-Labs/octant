@@ -34,6 +34,7 @@ import {
 } from "./codeProjectPullRequestSwitchService";
 import {
   cachedGithubObservationFromHistory,
+  ownPullRequestsFromHistory,
   pullRequestIdentitiesFromHistory,
 } from "./codeThreadMetadataService";
 import {
@@ -444,6 +445,48 @@ describe("pull request link identity and backfill", () => {
       baseRepositoryNodeId: "R_kgDOLegacyRepo",
       threadIds: [threadA],
     });
+  });
+
+  it("a GitLab create frame gives no link seed, no own or known pull request and no GitHub observation", () => {
+    const journal = openJournal();
+    const operationStore = new CodeOperationEventStore({
+      journal,
+      uuid: randomUUID,
+      clock: () => "2026-12-17T09:00:00.000Z",
+      actor: { kind: "local-user", actorId: OCTANT_LOCAL_ACTOR_ID },
+    });
+    // A two-segment GitLab path reads like a GitHub owner and name.
+    const created: CodeOperationResult = {
+      kind: "pull-request-state",
+      operationId: decodeCodeOperationId("30000000-0000-4000-8000-000000000071"),
+      state: "created",
+      number: 12,
+      url: "https://gitlab.com/acme/app/-/merge_requests/12",
+      headRepository: "acme/app",
+      headBranch: "feature/gitlab",
+      baseRepository: "acme/app",
+      baseBranch: "main",
+      forge: "gitlab",
+    };
+    operationStore.append({
+      threadId: threadA,
+      operationId: created.operationId,
+      expectedCursor: 0,
+      event: { kind: "operation-result", result: created },
+    });
+    const history = operationStore.summaryForThread(threadA);
+
+    expect(pullRequestIdentitiesFromHistory(history)).toEqual([]);
+    expect(ownPullRequestsFromHistory(history)).toEqual([]);
+    expect(cachedGithubObservationFromHistory(history)).toEqual({ status: "unavailable" });
+    expect(
+      collectLegacyPullRequestLinks({
+        journal,
+        threads: [
+          { threadId: threadA, projectId, frames: history.status === "ok" ? history.frames : [] },
+        ],
+      }),
+    ).toEqual([]);
   });
 
   it("keeps working by owner/name and number when IDs are missing and retries backfill on a later observation", async () => {

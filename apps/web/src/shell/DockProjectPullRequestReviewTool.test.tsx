@@ -786,7 +786,8 @@ describe("a GitLab merge request in the review", () => {
     });
   }
 
-  it("opens a nested-group merge request on its own forge and path, read only", async () => {
+  it("comments, reviews and closes a nested-group merge request on its own forge and path", async () => {
+    const user = userEvent.setup();
     // The Guide and the reviewer would read through this; neither may be asked.
     const pullRequestReviewClient = new Proxy({} as PullRequestReviewClient, {
       get: () => vi.fn(() => Promise.reject(new Error("The review client was asked."))),
@@ -795,15 +796,26 @@ describe("a GitLab merge request in the review", () => {
     const refresh = vi.fn(async (_command: CodeProjectPullRequestDetailRefreshCommand) =>
       gitlabDetail(),
     );
+    const act = vi.fn(
+      async (_command: CodeProjectPullRequestActionCommand) => ({ status: "done" }) as const,
+    );
+    const loadActionContext = vi.fn(
+      async (_query: unknown): Promise<CodeProjectPullRequestActionContext> => ({
+        status: "read",
+        labels: [],
+        repositoryLabels: [],
+        reviewThreads: [],
+      }),
+    );
     const onMerge = vi.fn();
     const onOpenChat = vi.fn();
     const loadSwitches = vi.fn();
     render(
       <DockProjectPullRequestReviewTool
-        act={vi.fn()}
+        act={act}
         layout="page"
         load={load}
-        loadActionContext={vi.fn()}
+        loadActionContext={loadActionContext}
         loadSwitches={loadSwitches}
         onMerge={onMerge}
         onOpenChat={onOpenChat}
@@ -823,18 +835,40 @@ describe("a GitLab merge request in the review", () => {
     expect(reference.parentElement).toHaveTextContent("acme/platform/app !12");
     expect(screen.getByText("Changes requested")).toBeVisible();
     expect(
-      screen.getByText(/Merging, commenting and reviewing GitLab merge requests are not available/),
+      screen.getByText(
+        "Merging GitLab merge requests is not available in Octant yet. The reviewer and the Guide do not run on GitLab.",
+      ),
     ).toBeVisible();
     expect(screen.getByRole("link", { name: "Open on GitLab" })).toHaveAttribute(
       "href",
       "https://code.acme.io/acme/platform/app/-/merge_requests/12",
     );
-    // Nothing that writes, and neither the Guide nor the chat, is offered.
+    // No merge, Guide, chat or copy link is offered.
     expect(screen.queryByRole("button", { name: /^Merge/ })).toBeNull();
     expect(screen.queryByRole("tab", { name: "Guide" })).toBeNull();
     expect(screen.queryByRole("button", { name: /Open chat/ })).toBeNull();
-    expect(screen.queryByRole("button", { name: "More pull request actions" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Copy link" })).toBeNull();
     expect(loadSwitches).not.toHaveBeenCalled();
+
+    // Closing sits in the page's menu, with no unlink beside it.
+    await user.click(screen.getByRole("button", { name: "More merge request actions" }));
+    expect(screen.queryByRole("menuitem", { name: /Unlink/ })).toBeNull();
+    await user.click(await screen.findByRole("menuitem", { name: "Close merge request" }));
+    expect(act).toHaveBeenLastCalledWith({ kind: "close", ...gitlabQuery });
+    expect(await screen.findByText("Closed the merge request.")).toBeVisible();
+
+    // The forms read and write the merge request on its own forge and path.
+    await user.click(screen.getByRole("tab", { name: "Timeline" }));
+    expect(loadActionContext).toHaveBeenCalledWith(gitlabQuery);
+    await user.type(await screen.findByRole("textbox", { name: "Comment" }), "Looks good.");
+    await user.click(screen.getByRole("button", { name: "Post comment" }));
+    expect(act).toHaveBeenLastCalledWith({ kind: "comment", ...gitlabQuery, body: "Looks good." });
+    await user.click(screen.getByRole("button", { name: "Approve" }));
+    expect(act).toHaveBeenLastCalledWith({
+      kind: "approve",
+      ...gitlabQuery,
+      headSha: "9".repeat(40),
+    });
+    expect(screen.queryByRole("group", { name: "Labels" })).toBeNull();
   });
 });

@@ -1664,16 +1664,34 @@ const GITLAB_DETAIL_VIEW = decodeCodeProjectPullRequestDetailView({
 });
 
 /**
- * A GitLab merge request's page, read only: its pipeline and review decision,
- * the line that says merging, commenting and reviewing are not here yet, and
- * Open on GitLab. The tool strips every write before the page sees it.
+ * A GitLab merge request's page: its pipeline and review decision, the line
+ * that says merging, the reviewer and the Guide are not here yet, Open on
+ * GitLab, and the menu that closes it. The person's comment and review forms
+ * read one open discussion; the tool strips every other write before the page
+ * sees it.
  */
 function GitlabPullRequestDetailScene() {
   return (
     <div className="visual-check__pane">
       <DockProjectPullRequestReviewTool
+        act={async () => ({ status: "done" })}
         layout="page"
         load={async () => GITLAB_DETAIL_VIEW}
+        loadActionContext={async () => ({
+          status: "read",
+          labels: [],
+          repositoryLabels: [],
+          reviewThreads: [
+            {
+              id: "6a9c1f0b",
+              resolved: false,
+              outdated: false,
+              path: "src/mergeRequests.ts",
+              author: "grace",
+              excerpt: "Read the nested group's path once.",
+            },
+          ],
+        })}
         query={GITLAB_DETAIL_QUERY}
         refresh={async () => GITLAB_DETAIL_VIEW}
       />

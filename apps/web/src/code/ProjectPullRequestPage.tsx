@@ -197,13 +197,16 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
     readonly text: string;
   }>();
   const lineDrafts = usePullRequestLineDrafts(
-    pullRequestLineDraftsKey(detail.baseRepository, detail.number),
+    props.forge === "gitlab"
+      ? gitlabLineDraftsKey(detail.url, detail.baseRepository, detail.number)
+      : pullRequestLineDraftsKey(detail.baseRepository, detail.number),
   );
   const pullRequestActions = usePullRequestActions();
   const linkActions = useContext(MarkdownLinkActionsContext);
   const sidePanel = props.layout === "side-panel";
   const githubUrl = safeGithubUrl(detail.url);
   const gitlab = props.forge === "gitlab";
+  const noun = gitlab ? "merge request" : "pull request";
   const reference = pullRequestReference({ forge: props.forge, number: detail.number });
   const openLabel = gitlab ? "Open on GitLab" : "Open on GitHub";
   const stale = (section: CodeProjectPullRequestDetailObserved["staleSections"][number]) =>
@@ -253,11 +256,11 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
       if (outcome.status === "done") {
         setNotice({
           tone: "done",
-          text: closed ? "Reopened the pull request." : "Closed the pull request.",
+          text: closed ? `Reopened the ${noun}.` : `Closed the ${noun}.`,
         });
         props.onRefresh?.();
       } else {
-        setNotice({ tone: "refused", text: actionRefusalCopy(outcome) });
+        setNotice({ tone: "refused", text: actionRefusalCopy(outcome, props.forge) });
       }
     } catch (error) {
       setNotice({
@@ -546,9 +549,9 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
                 />
               ) : (act === undefined || merged) && props.onUnlinkFromThread === undefined ? null : (
                 <OctantMenuRoot>
-                  <OctantTooltip label="More pull request actions">
+                  <OctantTooltip label={`More ${noun} actions`}>
                     <OctantMenuTrigger
-                      aria-label="More pull request actions"
+                      aria-label={`More ${noun} actions`}
                       className={octantButtonClassName({ variant: "ghost", size: "icon-sm" })}
                     >
                       <Ellipsis aria-hidden="true" size={16} />
@@ -557,7 +560,7 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
                   <OctantMenuPortal>
                     <OctantMenuPositioner align="end">
                       <OctantMenuPopup
-                        aria-label="More pull request actions"
+                        aria-label={`More ${noun} actions`}
                         className="min-w-[13rem]"
                       >
                         {props.onUnlinkFromThread === undefined ? null : (
@@ -568,7 +571,7 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
                         )}
                         {act === undefined || merged ? null : (
                           <OctantMenuItem disabled={closing} onClick={() => void closeOrReopen()}>
-                            {closed ? "Reopen pull request" : "Close pull request"}
+                            {closed ? `Reopen ${noun}` : `Close ${noun}`}
                           </OctantMenuItem>
                         )}
                       </OctantMenuPopup>
@@ -1020,6 +1023,7 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
                     emptyClassName="pr-detail__quiet"
                     linkedThreads={props.linkedThreads}
                     noticeClassName="pr-detail__quiet"
+                    {...(props.forge === undefined ? {} : { forge: props.forge })}
                     {...(props.onAct === undefined ||
                     detail.pullRequestState === "closed" ||
                     detail.pullRequestState === "merged" ||
@@ -1027,6 +1031,7 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
                       ? {}
                       : {
                           githubDrafts: {
+                            ...(props.forge === undefined ? {} : { forge: props.forge }),
                             headSha: detail.headSha,
                             count: lineDrafts.drafts.filter(
                               (draft) => draft.headSha === detail.headSha,
@@ -1121,6 +1126,7 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
                 )}
                 {props.onLoadActionContext === undefined || props.onAct === undefined ? null : (
                   <ProjectPullRequestActions
+                    {...(props.forge === undefined ? {} : { forge: props.forge })}
                     headSha={detail.headSha}
                     layout="timeline"
                     lineDrafts={{
@@ -1168,7 +1174,22 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
 }
 
 const GITLAB_READ_ONLY =
-  "Merging, commenting and reviewing GitLab merge requests are not available in Octant yet. The reviewer and the Guide do not run on GitLab.";
+  "Merging GitLab merge requests is not available in Octant yet. The reviewer and the Guide do not run on GitLab.";
+
+/**
+ * A GitLab merge request's line drafts are kept apart from a GitHub pull
+ * request's with the same path and number, and from the same path on another
+ * GitLab address, so a draft is never sent to the wrong one.
+ */
+function gitlabLineDraftsKey(url: string, repository: string, number: number): string {
+  let host = "";
+  try {
+    host = new URL(url).host;
+  } catch {
+    host = "";
+  }
+  return pullRequestLineDraftsKey(`gitlab:${host}/${repository}`, number);
+}
 
 /** GitLab's own review decision, in words, as the merge request's reviews stand. */
 function reviewDecisionCopy(

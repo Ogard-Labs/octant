@@ -158,6 +158,7 @@
     "./forge-remote-identity": "./src/forgeRemoteIdentity.ts",
     "./github-remote-identity": "./src/githubRemoteIdentity.ts",
     "./gitlab-remote-identity": "./src/gitlabRemoteIdentity.ts",
+    "./gitlab-quick-actions": "./src/gitlabQuickActions.ts",
     "./tracker-reference-policy": "./src/trackerReferencePolicy.ts",
     "./code-project-pull-request-policy": "./src/codeProjectPullRequestPolicy.ts",
     "./code-pull-request-action-policy": "./src/codePullRequestActionPolicy.ts",

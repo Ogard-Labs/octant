@@ -122,7 +122,10 @@ import {
 } from "@octant/plugin-host/first-party-plugins";
 import { isFirstPartyIntegrationEffective } from "../github/githubIntegrationEffective";
 import type { PullRequestWatchPort } from "../code/pullRequestWatchPort";
-import { createPullRequestExtendedPort } from "../code/pullRequestExtendedService";
+import {
+  createPullRequestExtendedPort,
+  githubOwnerAndName,
+} from "../code/pullRequestExtendedService";
 import type { CodePullRequestExtendedPort } from "../code/pullRequestExtendedPort";
 import type { PullRequestCiPort } from "../code/pullRequestCiPort";
 import { CODE_THREAD_MOVED_TO_WORKTREE, decodeCodeThreadMovedToWorktree } from "@octant/contracts";
@@ -632,6 +635,8 @@ export type CodeRuntimeDependencies = Pick<ServerStart, "options" | "persistence
     | "isCodeProviderModelAllowed"
     | "onPullRequestSnapshotRefreshed"
     | "bindPullRequestSwitchReconciler"
+    | "bindGitlabAgentStanding"
+    | "gitlabMergeRequestActions"
     | "pullRequestLinkService"
     | "ghPullRequestActions"
     | "projectPullRequestActionService"
@@ -813,6 +818,8 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
     onHarnessRecoveryLifted,
     onPullRequestSnapshotRefreshed,
     bindPullRequestSwitchReconciler,
+    bindGitlabAgentStanding,
+    gitlabMergeRequestActions,
     pullRequestLinkService,
     ghPullRequestActions,
     onThreadArchived,
@@ -3185,6 +3192,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
           }),
         recordExternalContentIngestion: (input) => externalContentIngestionStore.record(input),
         projectForge: (projectId) => projectPullRequestService.projectForge(projectId),
+        gitlabMergeRequests: gitlabMergeRequestActions,
         resolvePullRequestLineNotesAuthorship: async ({ projectId, source, signal }) => {
           const pullRequestAuthor = projectPullRequestService.observedAuthor({
             projectId,
@@ -3585,6 +3593,27 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
           .catch(() => undefined);
     });
     onHarnessQuestionSettled((input) => codeOperationRuntime?.withdrawHarnessQuestion?.(input));
+    // What GitLab's authority reads about an agent thread before it writes,
+    // as the tool read it: the thread as its turn's window holds it, at the
+    // posture its turn runs at, the Project's comment choice, and the
+    // outside-content mark, which adds an ask only under Strict.
+    bindGitlabAgentStanding(async (threadId, windowId) => {
+      const stored = persistence.readCodeThread(threadId);
+      if (stored === undefined) return undefined;
+      const session = codeSessionAuthority.effectiveThread(windowId, stored);
+      const thread = codeOperationRuntime?.threadWithActiveTurnPosture?.(session) ?? session;
+      return {
+        projectId: thread.projectId,
+        headBranch: thread.deliveryTarget.branchIntent,
+        onServer: serverProjectStore.codeProject(String(thread.projectId)) !== undefined,
+        posture: thread.executionPolicy,
+        projectAllowsComments:
+          projectForgeChoicesFor(persistence.readProject(thread.projectId)).comments === true,
+        readOutsideContent:
+          readThreadExternalContentTaint(persistence.connection, String(threadId))
+            .externalContentIngested !== false && resolveThreadStrict(String(threadId)),
+      };
+    });
     const baseRouteCodeService: CodeRouteService =
       codeOperationRuntime === undefined
         ? codeService
@@ -4847,10 +4876,8 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
       resolveRepository: async (thread) => {
         const target = await pullRequestTargetOnHost(thread);
         if (target === undefined) return undefined;
-        const [owner, name] = target.repository.split("/");
-        return owner !== undefined && name !== undefined && owner !== "local"
-          ? { host: target.host, owner, name }
-          : undefined;
+        const repository = githubOwnerAndName(target.repository);
+        return repository === undefined ? undefined : { host: target.host, ...repository };
       },
       refreshBoard: (windowId, projectId, signal) =>
         projectPullRequestService.refresh(windowId, { kind: "refresh-project", projectId }, signal),
@@ -4863,6 +4890,10 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
       setMergeWhenReady: (windowId, command, signal) =>
         pullRequestSwitchService.setMergeWhenReady(windowId, command, "local-window", signal),
       actions: ghPullRequestActions,
+      gitlab: {
+        forge: (projectId) => projectPullRequestService.projectForge(projectId),
+        actions: gitlabMergeRequestActions,
+      },
       links: pullRequestLinkService,
       unlinkFromThread: async (windowId, threadId, target) => {
         const thread = persistence.readCodeThread(threadId);

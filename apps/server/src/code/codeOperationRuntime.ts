@@ -1376,6 +1376,7 @@ export interface CodeOperationRuntimeOptions {
   readonly resolveThreadMentionContext?: CodeOperationServiceOptions["resolveThreadMentionContext"];
   readonly resolveSideChatReturns?: CodeOperationServiceOptions["resolveSideChatReturns"];
   readonly projectForge?: CodeOperationServiceOptions["projectForge"];
+  readonly gitlabMergeRequests?: CodeOperationServiceOptions["gitlabMergeRequests"];
   readonly resolvePullRequestLineNotesAuthorship?: CodeOperationServiceOptions["resolvePullRequestLineNotesAuthorship"];
   /** Reads the `@file` mentions a turn names against this thread's bound root. */
   readonly resolveFileMentionContext?: CodeOperationServiceOptions["resolveFileMentionContext"];
@@ -2355,6 +2356,9 @@ export function createCodeOperationRuntime(
       ? {}
       : { resolveSideChatReturns: options.resolveSideChatReturns }),
     ...(options.projectForge === undefined ? {} : { projectForge: options.projectForge }),
+    ...(options.gitlabMergeRequests === undefined
+      ? {}
+      : { gitlabMergeRequests: options.gitlabMergeRequests }),
     ...(options.resolvePullRequestLineNotesAuthorship === undefined
       ? {}
       : { resolvePullRequestLineNotesAuthorship: options.resolvePullRequestLineNotesAuthorship }),
@@ -9053,6 +9057,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
               ? "github.com"
               : await this.#options.repositoryHost(active.thread.projectId),
           onPullRequestCreated: () => this.#options.onPullRequestCreated?.(active.thread.id),
+          projectForge: async () => this.#options.projectForge?.(active.thread.projectId),
           // Under Strict only, as for the operation service above.
           threadReadOutsideContent: () =>
             this.#options.readThreadExternalContentTaint?.(active.thread.id)

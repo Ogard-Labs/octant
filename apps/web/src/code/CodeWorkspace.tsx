@@ -1590,6 +1590,7 @@ function PullRequestWorkspaceSurface(
         client={props.client}
         createOperationId={() => props.nextUuid() as never}
         executionPolicy={policy}
+        {...(activeView === undefined ? {} : { projectId: activeView.thread.projectId })}
         {...(props.onOpenModeMenu === undefined ? {} : { onOpenModeMenu: props.onOpenModeMenu })}
         {...(props.browserAutomationClient === undefined
           ? {}

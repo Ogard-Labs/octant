@@ -18,6 +18,7 @@ import {
   CodeProjectPullRequestActionService,
   journalPullRequestAction,
   type CodeProjectPullRequestActionForge,
+  type CodeProjectPullRequestGitlabActions,
 } from "./codeProjectPullRequestActionService";
 
 const now = "2026-10-31T12:00:00.000Z";
@@ -376,6 +377,28 @@ describe("project pull-request actions", () => {
         closed.store.close();
       }
     });
+  });
+
+  it("a GitHub action still journals the first version byte for byte", async () => {
+    const { service, store } = fixture();
+    try {
+      await service.act(
+        windowId,
+        { kind: "comment", ...target, body: "Thanks." },
+        signal(),
+        "local-window",
+      );
+      const all = store.journal.replay({ afterSequence: 0 as never, limit: 1000 });
+      expect(all.map((event) => event.eventName)).toEqual([
+        "code.project-pull-request-action-recorded@1",
+      ]);
+      // Key order included: a journal written before the GitLab fork reads the same.
+      expect(JSON.stringify(all[0]?.payload)).toBe(
+        '{"projectId":"10000000-0000-4000-8000-000000000001","repositoryOwner":"octant","repositoryName":"octant","number":12,"action":"comment","bodyBytes":7,"result":{"status":"done"}}',
+      );
+    } finally {
+      store.close();
+    }
   });
 
   it("journals a comment's length and never its text", async () => {
@@ -952,5 +975,75 @@ describe("stack merge", () => {
     } finally {
       store.close();
     }
+  });
+});
+
+describe("project pull-request actions on GitLab", () => {
+  const gitlabTarget = {
+    projectId,
+    forge: "gitlab",
+    repositoryOwner: "group/sub",
+    repositoryName: "app",
+    number: 12,
+  } as const;
+
+  function gitlabFixture(gitlab?: CodeProjectPullRequestGitlabActions) {
+    const { service: _unused, store, ...rest } = fixture();
+    const record = vi.fn();
+    const service = new CodeProjectPullRequestActionService({
+      authority: rest.authority,
+      forge: rest.forge,
+      merge: rest.merge,
+      record,
+      ...(gitlab === undefined ? {} : { gitlab }),
+    });
+    store.close();
+    return { service, record, ...rest };
+  }
+
+  it("a GitLab action is answered by the GitLab path before any GitHub authorization or record", async () => {
+    const act = vi.fn(async () => ({ status: "done" }) as const);
+    const readContext = vi.fn(
+      async () => ({ status: "refused", reason: "not-authorized" }) as const,
+    );
+    const { service, record, authority, forge } = gitlabFixture({ act, readContext });
+    const command = { kind: "close", ...gitlabTarget } as const;
+    const query = gitlabTarget;
+    await expect(service.act(windowId, command, signal(), "local-window")).resolves.toEqual({
+      status: "done",
+    });
+    await expect(service.readContext(windowId, query, signal(), "local-window")).resolves.toEqual({
+      status: "refused",
+      reason: "not-authorized",
+    });
+    expect(act).toHaveBeenCalledWith(
+      windowId,
+      command,
+      expect.anything(),
+      "local-window",
+      undefined,
+    );
+    expect(readContext).toHaveBeenCalledWith(windowId, query, expect.anything(), "local-window");
+    expect(authority.authorizePullRequest).not.toHaveBeenCalled();
+    expect(forge.setState).not.toHaveBeenCalled();
+    expect(forge.readContext).not.toHaveBeenCalled();
+    expect(record).not.toHaveBeenCalled();
+  });
+
+  it("a GitLab action on a host without the GitLab path is refused and never recorded as GitHub's", async () => {
+    const { service, record, authority } = gitlabFixture();
+    await expect(
+      service.act(
+        windowId,
+        { kind: "comment", ...gitlabTarget, body: "Hi" },
+        signal(),
+        "local-window",
+      ),
+    ).resolves.toEqual({ status: "refused", reason: "not-authorized" });
+    await expect(
+      service.readContext(windowId, gitlabTarget, signal(), "local-window"),
+    ).resolves.toEqual({ status: "refused", reason: "not-authorized" });
+    expect(authority.authorizePullRequest).not.toHaveBeenCalled();
+    expect(record).not.toHaveBeenCalled();
   });
 });

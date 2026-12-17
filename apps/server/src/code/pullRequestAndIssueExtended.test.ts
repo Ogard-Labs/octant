@@ -17,7 +17,7 @@ import {
 } from "@octant/contracts";
 import { CodeProjectPullRequestService } from "./codeProjectPullRequestService";
 import { GhPullRequestActionPort } from "./ghPullRequestActionPort";
-import { createPullRequestExtendedPort } from "./pullRequestExtendedService";
+import { createPullRequestExtendedPort, githubOwnerAndName } from "./pullRequestExtendedService";
 import { createCodeAppManagedTools, CODE_PULL_REQUEST_TOOL_NAME } from "./codeAppManagedTools";
 import {
   parseGithubPullRequestUrl,
@@ -310,6 +310,13 @@ describe("extended pull-request forge actions", () => {
     await service.updateExtended({ windowId, threadId: thread.id, number: 42, state: "closed" });
     expect(unwatchPullRequest).toHaveBeenCalledTimes(2);
     expect(unwatchPullRequest).toHaveBeenLastCalledWith(expect.objectContaining({ target }));
+  });
+
+  it("an extended pull-request port refuses a repository path with more than two segments", () => {
+    expect(githubOwnerAndName("octant/core")).toEqual({ owner: "octant", name: "core" });
+    expect(githubOwnerAndName("group/sub/app")).toBeUndefined();
+    expect(githubOwnerAndName("octant")).toBeUndefined();
+    expect(githubOwnerAndName("local/core")).toBeUndefined();
   });
 
   it("parses GitHub pull request URLs and rejects invalid URLs", () => {
@@ -808,6 +815,50 @@ describe("extended pull-request forge actions", () => {
       }),
     ).toMatchObject({ isError: true, result: { error: "invalid-pull-request-input" } });
     expect(review).toHaveBeenCalledTimes(1);
+  });
+
+  it("unapprove on a GitHub pull request is refused without a forge call", async () => {
+    const thread = makeThread();
+    const summary = vi.fn();
+    const review = vi.fn();
+    const resolveRepository = vi.fn(async () => ({
+      host: "github.com",
+      owner: "octant",
+      name: "core",
+    }));
+    const service = createPullRequestExtendedPort({
+      readThread: () => thread,
+      resolveRepository,
+      refreshBoard: async () => ({ rows: [] }) as never,
+      refreshDetail: vi.fn(),
+      mergePullRequest: vi.fn(),
+      mergeStack: vi.fn(),
+      setMergeWhenReady: vi.fn(),
+      links: { listForThread: () => [], recordObservation: vi.fn() } as never,
+      unlinkFromThread: vi.fn(),
+      guides: () => undefined,
+      actions: { summary, review } as never,
+    });
+
+    for (const number of [42, undefined]) {
+      expect(
+        await service.review({
+          windowId,
+          threadId: thread.id,
+          ...(number === undefined ? {} : { number }),
+          verdict: "unapprove",
+        }),
+      ).toEqual({
+        isError: true,
+        result: {
+          error: "pull-request-unapprove-unavailable",
+          message: expect.stringContaining("GitHub has no unapprove"),
+        },
+      });
+    }
+    expect(summary).not.toHaveBeenCalled();
+    expect(review).not.toHaveBeenCalled();
+    expect(resolveRepository).not.toHaveBeenCalled();
   });
 
   it("refuses an approval whose head moved since the agent read it, and posts nothing", async () => {

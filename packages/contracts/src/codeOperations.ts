@@ -1803,7 +1803,14 @@ const PullRequestResult = Schema.Union([
     pullRequestNodeId: Schema.optional(GithubPullRequestNodeId),
     /** GitHub GraphQL node ID of the base repository, when available. */
     baseRepositoryNodeId: Schema.optional(GithubRepositoryNodeId),
-  }),
+    /**
+     * Set when the host created or found a GitLab merge request; absent means
+     * a GitHub pull request. Readers that take a frame for a GitHub pull
+     * request skip one that carries it. Spelled here rather than imported
+     * because the pull-request contracts import this module.
+     */
+    forge: Schema.optional(Schema.Literal("gitlab")),
+  }).check(Schema.makeFilter((result) => result.forge === undefined || result.state !== "merged")),
   Schema.Struct({
     kind: Schema.Literal("pull-request-state"),
     operationId: CodeOperationId,

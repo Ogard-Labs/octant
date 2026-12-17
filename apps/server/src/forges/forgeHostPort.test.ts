@@ -7,8 +7,12 @@ import {
   decodeForgeRepositoryPath,
 } from "@octant/contracts/forge-identity";
 import { gitlabForgeAdapter } from "../plugins/gitlab/gitlabForgeAdapter";
-import { createForgeHostPort, type ForgeRequestCredential } from "./forgeHostPort";
-import { GITLAB_GRAPHQL_READS } from "./gitlabSignIn";
+import {
+  createForgeHostPort,
+  type ForgeRequestCredential,
+  type ForgeWriteReach,
+} from "./forgeHostPort";
+import { GITLAB_GRAPHQL_READS, GITLAB_WRITES } from "./gitlabSignIn";
 
 const host = "gitlab.example" as ForgeHost;
 
@@ -588,5 +592,610 @@ describe("forge read call's port", () => {
     expect(
       away.mock.calls.every(([request]) => new URL(request.url).host === "gitlab.example"),
     ).toBe(true);
+  });
+});
+
+describe("forge write call's port", () => {
+  const project = "acme/platform/app";
+  const encoded = encodeURIComponent(project);
+  const api = `https://gitlab.example/api/v4/projects/${encoded}`;
+  const mergeRequest = `${api}/merge_requests/12`;
+  const headSha = "a".repeat(40);
+  const writeCredential = (
+    options: Parameters<typeof credential>[0] = {},
+  ): ReturnType<typeof credential> => ({ ...credential(options), writes: GITLAB_WRITES });
+  const writePort = (
+    write: ForgeWriteReach,
+    fetch: (request: Request) => Promise<Response>,
+    held: ForgeRequestCredential = writeCredential(),
+  ) =>
+    createForgeHostPort({
+      host,
+      effective: () => true,
+      fetch,
+      readScope: { repositoryPath: project },
+      write,
+      credential: held,
+    });
+  const json = (
+    port: { readonly signIn?: string },
+    url: string,
+    method: string,
+    body?: unknown,
+    headers: Record<string, string> = {},
+  ): Request =>
+    signedIn(port, url, {
+      method,
+      headers: { "content-type": "application/json", ...headers },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+  const okFetch = () =>
+    vi.fn(async (request: Request) =>
+      request.method === "POST" && request.url.endsWith("/draft_notes")
+        ? Response.json({ id: 900 + Math.floor(Math.random() * 99) }, { status: 201 })
+        : Response.json({}),
+    );
+  const sent = (fetch: ReturnType<typeof okFetch>) =>
+    fetch.mock.calls.map(([request]) => `${request.method} ${new URL(request.url).pathname}`);
+  const path = (url: string) => new URL(url).pathname;
+
+  it("a write call admits only its own action's requests", async () => {
+    const cases: ReadonlyArray<{
+      readonly reach: ForgeWriteReach;
+      readonly admitted: readonly [string, string, unknown];
+    }> = [
+      {
+        reach: { action: "create", head: "feature/x", base: "main" },
+        admitted: [
+          "POST",
+          `${api}/merge_requests`,
+          { source_branch: "feature/x", target_branch: "main", title: "Add x", description: "" },
+        ],
+      },
+      {
+        reach: { action: "edit", number: 12 },
+        admitted: ["PUT", mergeRequest, { title: "Draft: New", description: "Body" }],
+      },
+      { reach: { action: "draft", number: 12 }, admitted: ["PUT", mergeRequest, { title: "New" }] },
+      {
+        reach: { action: "state", number: 12, state: "closed" },
+        admitted: ["PUT", mergeRequest, { state_event: "close" }],
+      },
+      {
+        reach: { action: "comment", number: 12 },
+        admitted: ["POST", `${mergeRequest}/notes`, { body: "Thanks." }],
+      },
+      {
+        reach: { action: "reply", number: 12, threadId: "abc123" },
+        admitted: ["POST", `${mergeRequest}/discussions/abc123/notes`, { body: "Fixed." }],
+      },
+      {
+        reach: { action: "resolve", number: 12, threadId: "abc123", resolved: true },
+        admitted: ["PUT", `${mergeRequest}/discussions/abc123`, { resolved: true }],
+      },
+      {
+        reach: { action: "unapprove", number: 12 },
+        admitted: ["POST", `${mergeRequest}/unapprove`, undefined],
+      },
+      {
+        reach: { action: "reviewers", number: 12 },
+        admitted: ["PUT", mergeRequest, { reviewer_ids: [4, 7] }],
+      },
+    ];
+    for (const { reach, admitted } of cases) {
+      const fetch = okFetch();
+      const { port } = writePort(reach, fetch);
+      const [method, url, body] = admitted;
+      await port.fetch(json(port, url, method, body));
+      // Reads of the project stay open to every write call.
+      await port.fetch(signedIn(port, `${mergeRequest}/diffs?page=2`));
+      expect(sent(fetch), reach.action).toEqual([
+        `${method} ${path(url)}`,
+        `GET ${path(mergeRequest)}/diffs`,
+      ]);
+      // Every other case's write is refused here, and the same write is sent once.
+      for (const other of cases) {
+        const [otherMethod, otherUrl, otherBody] = other.admitted;
+        await expect(
+          port.fetch(json(port, otherUrl, otherMethod, otherBody)),
+          `${reach.action} sending ${other.reach.action}`,
+        ).rejects.toThrow(/refused/);
+      }
+      expect(fetch, reach.action).toHaveBeenCalledTimes(2);
+    }
+  });
+
+  it("a request-changes review may add one draft without a position and no more", async () => {
+    const position = { position_type: "text", head_sha: headSha, new_path: "a.ts", new_line: 3 };
+    const fetch = okFetch();
+    const { port } = writePort(
+      {
+        action: "review",
+        number: 12,
+        event: "request-changes",
+        headSha,
+        lineComments: 1,
+        generalDraft: true,
+      },
+      fetch,
+    );
+    await port.fetch(json(port, `${mergeRequest}/draft_notes`, "POST", { note: "Needs work" }));
+    await expect(
+      port.fetch(json(port, `${mergeRequest}/draft_notes`, "POST", { note: "And this" })),
+    ).rejects.toThrow(/refused/);
+    await port.fetch(json(port, `${mergeRequest}/draft_notes`, "POST", { note: "a", position }));
+    await port.fetch(
+      json(port, `${mergeRequest}/draft_notes/bulk_publish`, "POST", {
+        reviewer_state: "requested_changes",
+      }),
+    );
+    expect(fetch).toHaveBeenCalledTimes(3);
+  });
+
+  it("a request-changes review with no message cannot add a draft without a position", async () => {
+    const fetch = okFetch();
+    const { port } = writePort(
+      {
+        action: "review",
+        number: 12,
+        event: "request-changes",
+        headSha,
+        lineComments: 0,
+        generalDraft: false,
+      },
+      fetch,
+    );
+    await expect(
+      port.fetch(json(port, `${mergeRequest}/draft_notes`, "POST", { note: "Needs work" })),
+    ).rejects.toThrow(/refused/);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("a comment review cannot add a draft without a position", async () => {
+    const fetch = okFetch();
+    const { port } = writePort(
+      {
+        action: "review",
+        number: 12,
+        event: "comment",
+        headSha,
+        lineComments: 0,
+        generalDraft: false,
+      },
+      fetch,
+    );
+    await expect(
+      port.fetch(json(port, `${mergeRequest}/draft_notes`, "POST", { note: "Looks fine" })),
+    ).rejects.toThrow(/refused/);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("a review call sends its drafts, then one publish or one approval guarded by the head", async () => {
+    const position = { position_type: "text", head_sha: headSha, new_path: "a.ts", new_line: 3 };
+    const commentFetch = okFetch();
+    const commenting = writePort(
+      {
+        action: "review",
+        number: 12,
+        event: "comment",
+        headSha,
+        lineComments: 2,
+        generalDraft: false,
+      },
+      commentFetch,
+    ).port;
+    await commenting.fetch(
+      json(commenting, `${mergeRequest}/draft_notes`, "POST", { note: "a", position }),
+    );
+    await commenting.fetch(
+      json(commenting, `${mergeRequest}/draft_notes`, "POST", { note: "b", position }),
+    );
+    await expect(
+      commenting.fetch(
+        json(commenting, `${mergeRequest}/draft_notes`, "POST", { note: "c", position }),
+      ),
+    ).rejects.toThrow(/refused/);
+    await expect(
+      commenting.fetch(
+        json(commenting, `${mergeRequest}/draft_notes`, "POST", { note: "general" }),
+      ),
+    ).rejects.toThrow(/refused/);
+    await expect(
+      commenting.fetch(
+        json(commenting, `${mergeRequest}/draft_notes/bulk_publish`, "POST", {
+          note: "Summary",
+          reviewer_state: "requested_changes",
+        }),
+      ),
+    ).rejects.toThrow(/refused/);
+    await expect(
+      commenting.fetch(json(commenting, `${mergeRequest}/approve`, "POST", { sha: headSha })),
+    ).rejects.toThrow(/refused/);
+    await commenting.fetch(
+      json(commenting, `${mergeRequest}/draft_notes/bulk_publish`, "POST", { note: "Summary" }),
+    );
+    await expect(
+      commenting.fetch(json(commenting, `${mergeRequest}/draft_notes/bulk_publish`, "POST", {})),
+    ).rejects.toThrow(/refused/);
+    expect(commentFetch).toHaveBeenCalledTimes(3);
+
+    const changesFetch = okFetch();
+    const requesting = writePort(
+      {
+        action: "review",
+        number: 12,
+        event: "request-changes",
+        headSha,
+        lineComments: 0,
+        generalDraft: false,
+      },
+      changesFetch,
+    ).port;
+    await requesting.fetch(
+      json(requesting, `${mergeRequest}/draft_notes/bulk_publish`, "POST", {
+        note: "Needs work",
+        reviewer_state: "requested_changes",
+      }),
+    );
+    expect(changesFetch).toHaveBeenCalledOnce();
+
+    const approveFetch = okFetch();
+    const approving = writePort(
+      {
+        action: "review",
+        number: 12,
+        event: "approve",
+        headSha,
+        lineComments: 1,
+        generalDraft: true,
+      },
+      approveFetch,
+    ).port;
+    await expect(
+      approving.fetch(
+        json(approving, `${mergeRequest}/draft_notes`, "POST", {
+          note: "a",
+          position: { ...position, head_sha: "b".repeat(40) },
+        }),
+      ),
+    ).rejects.toThrow(/refused/);
+    await approving.fetch(
+      json(approving, `${mergeRequest}/draft_notes`, "POST", { note: "a", position }),
+    );
+    await approving.fetch(
+      json(approving, `${mergeRequest}/draft_notes`, "POST", { note: "Approved" }),
+    );
+    await expect(
+      approving.fetch(json(approving, `${mergeRequest}/draft_notes/bulk_publish`, "POST", {})),
+    ).rejects.toThrow(/refused/);
+    for (const body of [
+      { sha: "b".repeat(40), publish_review: true },
+      { sha: headSha, publish_review: false },
+      { sha: headSha, approval_password: "x" },
+      { publish_review: true },
+    ]) {
+      await expect(
+        approving.fetch(json(approving, `${mergeRequest}/approve`, "POST", body)),
+        JSON.stringify(body),
+      ).rejects.toThrow(/refused/);
+    }
+    await approving.fetch(
+      json(approving, `${mergeRequest}/approve`, "POST", { sha: headSha, publish_review: true }),
+    );
+    await expect(
+      approving.fetch(json(approving, `${mergeRequest}/approve`, "POST", { sha: headSha })),
+    ).rejects.toThrow(/refused/);
+    expect(sent(approveFetch)).toEqual([
+      `POST ${path(mergeRequest)}/draft_notes`,
+      `POST ${path(mergeRequest)}/draft_notes`,
+      `POST ${path(mergeRequest)}/approve`,
+    ]);
+  });
+
+  it("a comment call cannot approve, merge, change state or name another project", async () => {
+    const fetch = okFetch();
+    const { port } = writePort({ action: "comment", number: 12 }, fetch);
+    const other = `https://gitlab.example/api/v4/projects/${encodeURIComponent("acme/other")}`;
+    for (const [method, url, body] of [
+      ["POST", `${mergeRequest}/approve`, { sha: headSha }],
+      ["PUT", `${mergeRequest}/merge`, {}],
+      ["POST", `${mergeRequest}/merge`, {}],
+      ["PUT", `${mergeRequest}/rebase`, {}],
+      ["POST", `${mergeRequest}/merge_when_pipeline_succeeds`, {}],
+      ["PUT", mergeRequest, { state_event: "close" }],
+      ["POST", `${api}/merge_requests/13/notes`, { body: "x" }],
+      ["POST", `${other}/merge_requests/12/notes`, { body: "x" }],
+      ["POST", `${api}/approvals`, { approvals_before_merge: 0 }],
+      ["POST", "https://gitlab.example/api/v4/projects/1/merge_requests/12/notes", { body: "x" }],
+      ["POST", `${mergeRequest}/notes/../approve`, { sha: headSha }],
+    ] as const) {
+      await expect(port.fetch(json(port, url, method, body)), `${method} ${url}`).rejects.toThrow(
+        /refused/,
+      );
+    }
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("a write call refuses an extra body key, a query string, a method-override header and a GraphQL mutation before the login is attached", async () => {
+    const fetch = okFetch();
+    const { port } = writePort({ action: "comment", number: 12 }, fetch);
+    const notes = `${mergeRequest}/notes`;
+    const refusedRequests = [
+      json(port, notes, "POST", { body: "x", merge_request_diff_head_sha: headSha }),
+      json(port, notes, "POST", { body: "x", internal: true }),
+      json(port, `${notes}?body=x`, "POST", { body: "x" }),
+      json(port, notes, "POST", { body: "x" }, { "x-http-method-override": "PUT" }),
+      json(port, notes, "POST", { body: "x" }, { "x-http-method": "DELETE" }),
+      json(port, notes, "POST", { body: "x" }, { "x-method-override": "PUT" }),
+      json(port, notes, "POST", { body: "x" }, { "content-encoding": "gzip" }),
+      json(port, notes, "POST", { body: 7 }),
+      json(port, notes, "POST", ["body"]),
+      signedIn(port, notes, {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded" },
+        body: "body=x",
+      }),
+      signedIn(port, notes, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: "{not json",
+      }),
+      json(port, "https://gitlab.example/api/graphql", "POST", {
+        query: `mutation { mergeRequestAccept(input: {projectPath: "${project}", iid: "12"}) { errors } }`,
+        variables: {},
+      }),
+      json(port, `${mergeRequest}/diffs`, "GET", undefined, { "x-http-method-override": "POST" }),
+    ];
+    for (const request of refusedRequests) {
+      await expect(port.fetch(request), `${request.method} ${request.url}`).rejects.toThrow(
+        /refused/,
+      );
+    }
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("a discussion id that is not letters and digits is refused before any request", async () => {
+    for (const threadId of ["../approve", "abc/def", "abc.def", "", "a".repeat(65), "ab%2Fc"]) {
+      const fetch = okFetch();
+      const { port } = writePort({ action: "reply", number: 12, threadId }, fetch);
+      await expect(
+        port.fetch(
+          json(port, `${mergeRequest}/discussions/${threadId}/notes`, "POST", { body: "x" }),
+        ),
+        threadId,
+      ).rejects.toThrow(/refused/);
+      expect(fetch, threadId).not.toHaveBeenCalled();
+    }
+  });
+
+  it("a create, state change or reviewer change sends only the values the router fixed", async () => {
+    const createFetch = okFetch();
+    const creating = writePort(
+      { action: "create", head: "feature/x", base: "main" },
+      createFetch,
+    ).port;
+    for (const body of [
+      { source_branch: "feature/y", target_branch: "main", title: "x" },
+      { source_branch: "feature/x", target_branch: "release", title: "x" },
+      { source_branch: "feature/x", target_branch: "main", title: "x", target_project_id: 9 },
+      { source_branch: "feature/x", target_branch: "main", title: "x", reviewer_ids: [1] },
+      { source_branch: "feature/x", target_branch: "main" },
+    ]) {
+      await expect(
+        creating.fetch(json(creating, `${api}/merge_requests`, "POST", body)),
+        JSON.stringify(body),
+      ).rejects.toThrow(/refused/);
+    }
+    expect(createFetch).not.toHaveBeenCalled();
+
+    const stateFetch = okFetch();
+    const reopening = writePort({ action: "state", number: 12, state: "open" }, stateFetch).port;
+    await expect(
+      reopening.fetch(json(reopening, mergeRequest, "PUT", { state_event: "close" })),
+    ).rejects.toThrow(/refused/);
+    await reopening.fetch(json(reopening, mergeRequest, "PUT", { state_event: "reopen" }));
+    expect(stateFetch).toHaveBeenCalledOnce();
+
+    const reviewersFetch = okFetch();
+    const reviewers = writePort({ action: "reviewers", number: 12 }, reviewersFetch).port;
+    for (const body of [
+      { reviewer_ids: ["4"] },
+      { reviewer_ids: [4.5] },
+      { reviewer_ids: [-1] },
+      { reviewer_ids: [4], title: "x" },
+      { reviewer_ids: 4 },
+    ]) {
+      await expect(
+        reviewers.fetch(json(reviewers, mergeRequest, "PUT", body)),
+        JSON.stringify(body),
+      ).rejects.toThrow(/refused/);
+    }
+    expect(reviewersFetch).not.toHaveBeenCalled();
+
+    const resolveFetch = okFetch();
+    const resolving = writePort(
+      { action: "resolve", number: 12, threadId: "abc123", resolved: false },
+      resolveFetch,
+    ).port;
+    await expect(
+      resolving.fetch(
+        json(resolving, `${mergeRequest}/discussions/abc123`, "PUT", { resolved: true }),
+      ),
+    ).rejects.toThrow(/refused/);
+    expect(resolveFetch).not.toHaveBeenCalled();
+  });
+
+  it("a line that would run a GitLab quick action is refused before it is sent", async () => {
+    const position = { position_type: "text", head_sha: headSha, new_path: "a.ts", new_line: 3 };
+    for (const text of ["/merge", "\r/merge", "x\n\r/approve", "Fine.\n/rebase"]) {
+      const attempts: ReadonlyArray<readonly [ForgeWriteReach, string, string, unknown]> = [
+        [{ action: "comment", number: 12 }, "POST", `${mergeRequest}/notes`, { body: text }],
+        [
+          { action: "reply", number: 12, threadId: "abc123" },
+          "POST",
+          `${mergeRequest}/discussions/abc123/notes`,
+          { body: text },
+        ],
+        [
+          {
+            action: "review",
+            number: 12,
+            event: "comment",
+            headSha,
+            lineComments: 1,
+            generalDraft: false,
+          },
+          "POST",
+          `${mergeRequest}/draft_notes`,
+          { note: text, position },
+        ],
+        [
+          {
+            action: "review",
+            number: 12,
+            event: "approve",
+            headSha,
+            lineComments: 0,
+            generalDraft: true,
+          },
+          "POST",
+          `${mergeRequest}/draft_notes`,
+          { note: text },
+        ],
+        [
+          {
+            action: "review",
+            number: 12,
+            event: "comment",
+            headSha,
+            lineComments: 1,
+            generalDraft: false,
+          },
+          "POST",
+          `${mergeRequest}/draft_notes/bulk_publish`,
+          { note: text },
+        ],
+        [{ action: "edit", number: 12 }, "PUT", mergeRequest, { description: text }],
+        [
+          { action: "create", head: "feature/x", base: "main" },
+          "POST",
+          `${api}/merge_requests`,
+          { source_branch: "feature/x", target_branch: "main", title: "x", description: text },
+        ],
+      ];
+      for (const [reach, method, url, body] of attempts) {
+        const fetch = okFetch();
+        const { port } = writePort(reach, fetch);
+        await expect(
+          port.fetch(json(port, url, method, body)),
+          `${reach.action} ${JSON.stringify(text)}`,
+        ).rejects.toThrow(/quick action/);
+        expect(fetch).not.toHaveBeenCalled();
+      }
+    }
+  });
+
+  it("a redirect of a write is refused", async () => {
+    const fetch = vi.fn(async (_request: Request) =>
+      redirect(`/api/v4/projects/${encoded}/merge_requests/12/notes`, 307),
+    );
+    const { port } = writePort({ action: "comment", number: 12 }, fetch);
+    await expect(
+      port.fetch(json(port, `${mergeRequest}/notes`, "POST", { body: "x" })),
+    ).rejects.toThrow(/refused/);
+    expect(fetch).toHaveBeenCalledOnce();
+  });
+
+  it("a write retried after a renewed sign-in is sent once more", async () => {
+    const answers = [new Response(null, { status: 401 }), Response.json({}, { status: 201 })];
+    const seen: string[] = [];
+    const fetch = vi.fn(async (request: Request) => {
+      seen.push(request.headers.get("authorization") ?? "");
+      return answers.shift() ?? Response.json({});
+    });
+    const held = writeCredential();
+    const { port } = writePort({ action: "comment", number: 12 }, fetch, held);
+    const response = await port.fetch(json(port, `${mergeRequest}/notes`, "POST", { body: "x" }));
+    expect(response.status).toBe(201);
+    expect(seen).toEqual([`Bearer ${TOKEN}`, `Bearer ${RENEWED}`]);
+    expect(held.renewals()).toBe(1);
+    // The retry belonged to the one comment: a second comment is still refused.
+    await expect(
+      port.fetch(json(port, `${mergeRequest}/notes`, "POST", { body: "y" })),
+    ).rejects.toThrow(/refused/);
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("a draft note can be deleted only when this call created it", async () => {
+    let next = 500;
+    const fetch = vi.fn(async (request: Request) =>
+      request.method === "POST"
+        ? Response.json({ id: next++ }, { status: 201 })
+        : new Response(null, { status: 204 }),
+    );
+    const position = { position_type: "text", head_sha: headSha, new_path: "a.ts", new_line: 3 };
+    const { port } = writePort(
+      {
+        action: "review",
+        number: 12,
+        event: "comment",
+        headSha,
+        lineComments: 2,
+        generalDraft: false,
+      },
+      fetch,
+    );
+    await port.fetch(json(port, `${mergeRequest}/draft_notes`, "POST", { note: "a", position }));
+    for (const id of ["499", "501", "500/../../approve", "abc"]) {
+      await expect(
+        port.fetch(signedIn(port, `${mergeRequest}/draft_notes/${id}`, { method: "DELETE" })),
+        id,
+      ).rejects.toThrow(/refused/);
+    }
+    await port.fetch(signedIn(port, `${mergeRequest}/draft_notes/500`, { method: "DELETE" }));
+    await expect(
+      port.fetch(signedIn(port, `${mergeRequest}/draft_notes/500`, { method: "DELETE" })),
+    ).rejects.toThrow(/refused/);
+    expect(sent(fetch)).toEqual([
+      `POST ${path(mergeRequest)}/draft_notes`,
+      `DELETE ${path(mergeRequest)}/draft_notes/500`,
+    ]);
+  });
+
+  it("a refused approval does not sign the host out", async () => {
+    for (const [reach, url, body] of [
+      [
+        {
+          action: "review",
+          number: 12,
+          event: "approve",
+          headSha,
+          lineComments: 0,
+          generalDraft: false,
+        },
+        `${mergeRequest}/approve`,
+        { sha: headSha },
+      ],
+      [{ action: "unapprove", number: 12 }, `${mergeRequest}/unapprove`, undefined],
+    ] as const) {
+      const fetch = vi.fn(async (_request: Request) => new Response(null, { status: 401 }));
+      const refusedAgain = vi.fn();
+      const held = { ...writeCredential(), refusedAgain };
+      const { port } = writePort(reach, fetch, held);
+      const response = await port.fetch(json(port, url, "POST", body));
+      expect(response.status, reach.action).toBe(401);
+      expect(fetch, reach.action).toHaveBeenCalledOnce();
+      expect(held.renewals(), reach.action).toBe(0);
+      expect(refusedAgain, reach.action).not.toHaveBeenCalled();
+    }
+  });
+
+  it("a write call refuses every write without a sign-in that holds GitLab's write rules", async () => {
+    const fetch = okFetch();
+    const { port } = writePort({ action: "comment", number: 12 }, fetch, credential());
+    await expect(
+      port.fetch(json(port, `${mergeRequest}/notes`, "POST", { body: "x" })),
+    ).rejects.toThrow(/refused/);
+    expect(fetch).not.toHaveBeenCalled();
   });
 });

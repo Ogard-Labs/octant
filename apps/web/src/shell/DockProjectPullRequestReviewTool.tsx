@@ -295,22 +295,28 @@ export function DockProjectPullRequestReviewTool(props: DockProjectPullRequestRe
   return props.query.forge === undefined ? (
     <PullRequestReviewTool {...props} />
   ) : (
-    <PullRequestReviewTool {...gitlabReadOnly(props)} />
+    <PullRequestReviewTool {...gitlabWithoutUnsupported(props)} />
   );
 }
 
 /**
- * A GitLab merge request is read, never written: no merge, switch, comment,
- * line note, unlink, chat, Guide or reviewer is bound for it, whatever the
- * caller passed. Its detail is read on its own Project's address and path.
+ * On a GitLab merge request the person comments, replies, reviews and closes
+ * or reopens it; nothing else is bound, whatever the caller passed: no merge,
+ * switch, line note to a thread, unlink, chat, Guide or reviewer, because the
+ * host offers none of them for GitLab yet. Its detail and actions name its own
+ * Project's forge and path.
  */
-function gitlabReadOnly(
+function gitlabWithoutUnsupported(
   props: DockProjectPullRequestReviewToolProps,
 ): DockProjectPullRequestReviewToolProps {
   return {
     query: props.query,
     load: props.load,
     refresh: props.refresh,
+    ...(props.act === undefined ? {} : { act: props.act }),
+    ...(props.loadActionContext === undefined
+      ? {}
+      : { loadActionContext: props.loadActionContext }),
     ...(props.layout === undefined ? {} : { layout: props.layout }),
     ...(props.updatedAt === undefined ? {} : { updatedAt: props.updatedAt }),
   };
@@ -372,8 +378,14 @@ function PullRequestReviewTool(props: DockProjectPullRequestReviewToolProps) {
     const load = loadActionContextRef.current;
     return load === undefined
       ? Promise.resolve({ status: "unavailable", reason: "unavailable" } as const)
-      : load({ projectId, repositoryOwner, repositoryName, number });
-  }, [projectId, repositoryOwner, repositoryName, number]);
+      : load({
+          projectId,
+          ...(forge === undefined ? {} : { forge }),
+          repositoryOwner,
+          repositoryName,
+          number,
+        });
+  }, [forge, projectId, repositoryOwner, repositoryName, number]);
 
   useEffect(() => {
     const load = loadSwitchesRef.current;
@@ -772,7 +784,7 @@ function PullRequestReviewTool(props: DockProjectPullRequestReviewToolProps) {
                 const act = props.act;
                 return act === undefined
                   ? Promise.resolve({ status: "unavailable", reason: "unavailable" } as const)
-                  : act({ ...action, ...target });
+                  : act({ ...action, ...target, ...forgeField });
               },
             })}
         {...(props.setAutoFix === undefined

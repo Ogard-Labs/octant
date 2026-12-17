@@ -29,6 +29,10 @@ import type {
   PullRequestCiRerunOutcome,
   PullRequestCiRerunPlanSummary,
 } from "./pullRequestCiPort";
+import { decodeForgeHost, decodeForgeRepositoryPath } from "@octant/contracts/forge-identity";
+import type { ForgeRouterWrites } from "../forges/forgeRouter";
+import { GitlabMergeRequestActions } from "./gitlabMergeRequestActions";
+import { createPullRequestExtendedPort } from "./pullRequestExtendedService";
 import {
   CODE_BROWSER_TOOL_NAME,
   CODE_PULL_REQUEST_TOOL_NAME,
@@ -6173,3 +6177,406 @@ it.each([undefined, "private"] as const)(
     expect(request).not.toHaveBeenCalled();
   },
 );
+
+describe("GitLab merge requests as an agent tool", () => {
+  const headSha = "a".repeat(40);
+  const resolvedRepository = {
+    host: decodeForgeHost("gitlab.example"),
+    path: decodeForgeRepositoryPath("group/sub/app"),
+  };
+
+  /** The router's GitLab writes, each recorded; reads answer an open merge request on `headSha`. */
+  function gitlabWrites() {
+    const calls: Array<{ readonly method: string; readonly request: unknown }> = [];
+    const done = (method: string) =>
+      vi.fn(async (request: unknown) => {
+        calls.push({ method, request });
+        return { status: "done" } as const;
+      });
+    const writes: ForgeRouterWrites = {
+      summary: vi.fn(async (request) => {
+        calls.push({ method: "summary", request });
+        return {
+          status: "read",
+          state: "open",
+          headBranch: "feature/tools",
+          baseBranch: "development",
+          headSha,
+        } as const;
+      }),
+      readContext: vi.fn(async () => ({ status: "unavailable" }) as never),
+      comment: done("comment"),
+      reply: done("reply"),
+      resolve: done("resolve"),
+      review: done("review"),
+      unapprove: done("unapprove"),
+      requestReviewers: done("requestReviewers"),
+      edit: done("edit"),
+      setDraft: done("setDraft"),
+      setState: done("setState"),
+      create: vi.fn(async (request) => {
+        calls.push({ method: "create", request });
+        return {
+          status: "created",
+          number: 12,
+          url: "https://gitlab.example/x/-/merge_requests/12",
+        } as const;
+      }),
+      locateByHead: vi.fn(async (request) => {
+        calls.push({ method: "locateByHead", request });
+        return {
+          status: "found",
+          number: 12,
+          url: "https://gitlab.example/group/sub/app/-/merge_requests/12",
+          baseBranch: "development",
+        } as const;
+      }),
+    };
+    return { writes, calls };
+  }
+
+  /**
+   * The tool on a GitLab Project, wired through the extended port to the
+   * Project's real GitLab authority over recorded router writes. `tool` is
+   * what the tool reads; `host` is what the authority reads again.
+   */
+  function gitlabTools(
+    options: {
+      readonly posture?: CodeThread["executionPolicy"];
+      readonly strict?: boolean;
+      readonly answer?: "approved" | "denied";
+      readonly tool?: { readonly projectAllowsComments: boolean };
+      readonly host?: { readonly projectAllowsComments: boolean };
+      readonly gh?: boolean;
+      /** The Project keeps its pull requests on GitHub instead. */
+      readonly github?: boolean;
+    } = {},
+  ) {
+    const router = gitlabWrites();
+    const posture = options.posture ?? "approval-gated";
+    const authority = new GitlabMergeRequestActions({
+      writes: router.writes,
+      repository: vi.fn(async () => resolvedRepository),
+      record: vi.fn(),
+      agentStanding: async () => ({
+        projectId: thread().projectId,
+        headBranch: "feature/tools",
+        posture,
+        projectAllowsComments: (options.host ?? options.tool)?.projectAllowsComments ?? true,
+        readOutsideContent: false,
+      }),
+    });
+    const agentWrite = vi.spyOn(authority, "agentWrite");
+    const githubReview = vi.fn(async () => ({ status: "done" }) as const);
+    const extended = createPullRequestExtendedPort({
+      readThread: () => thread({ executionPolicy: posture }),
+      resolveRepository: async () => undefined,
+      refreshBoard: vi.fn(),
+      refreshDetail: vi.fn(),
+      mergePullRequest: vi.fn(),
+      mergeStack: vi.fn(),
+      setMergeWhenReady: vi.fn(),
+      // A host without `gh` has no GitHub action port.
+      actions: options.gh === true ? ({ review: githubReview } as never) : undefined,
+      gitlab: {
+        forge: async () => (options.github === true ? undefined : "gitlab"),
+        actions: authority,
+      },
+      links: { listForThread: () => [], recordObservation: vi.fn() } as never,
+      unlinkFromThread: vi.fn(),
+      guides: () => undefined,
+    });
+    const askExtended = vi.fn(
+      async (): Promise<"approved" | "denied"> => options.answer ?? "approved",
+    );
+    const request = vi.fn(async () =>
+      options.answer === "denied"
+        ? ({ status: "denied" } as const)
+        : ({ status: "approved", approvalId: "d0000000-0000-4000-8000-000000000009" } as never),
+    );
+    const executeOperation = vi.fn(
+      async (_windowId: WindowId, command: CodeOperationCommand): Promise<CodeOperationResult> =>
+        ({
+          kind: "pull-request-state",
+          operationId: command.operationId,
+          state: "existing",
+          number: 12,
+          url: "https://gitlab.example/group/sub/app/-/merge_requests/12",
+          headRepository: "group/sub/app",
+          headBranch: "feature/tools",
+          baseRepository: "group/sub/app",
+          baseBranch: "development",
+          forge: "gitlab",
+        }) as never,
+    );
+    const tools = createCodeAppManagedTools({
+      windowId,
+      thread: thread({ executionPolicy: posture }),
+      readThread: () => thread({ executionPolicy: posture }),
+      uuid: uuidFactory(),
+      executeOperation,
+      terminal: { read: async () => ({}) as never },
+      pullRequestApproval: { request, requestCreate: vi.fn() },
+      pullRequestExtended: extended,
+      pullRequestExtendedApproval: { request: askExtended },
+      projectForge: async () => (options.github === true ? undefined : "gitlab"),
+      strict: () => options.strict === true,
+      projectAllowsComments: () => options.tool?.projectAllowsComments ?? true,
+      threadReadOutsideContent: () => false,
+    });
+    const run = (input: Record<string, unknown>) =>
+      tools.execute({ name: CODE_PULL_REQUEST_TOOL_NAME, inputJson: JSON.stringify(input) });
+    return { run, router, agentWrite, askExtended, request, executeOperation, githubReview };
+  }
+
+  const lineComment = { path: "src/app.ts", line: 4, body: "Check this." };
+
+  it("Plan refuses every GitLab write", async () => {
+    const fetches = vi.spyOn(globalThis, "fetch");
+    const { run, router, agentWrite, askExtended, request, executeOperation } = gitlabTools({
+      posture: "plan",
+    });
+    const writes: ReadonlyArray<Record<string, unknown>> = [
+      { operation: "create", title: "Add search", body: "", draft: true },
+      { operation: "update", number: 12, title: "Add search" },
+      { operation: "update", title: "Add search" },
+      { operation: "update", number: 12, draft: false },
+      { operation: "update", state: "closed" },
+      { operation: "update", number: 12, requestReviewers: ["grace"] },
+      { operation: "comment", number: 12, body: "Done." },
+      { operation: "comment", body: "Done." },
+      { operation: "comment", number: 12, reviewThreadId: "d1", body: "Fixed." },
+      { operation: "comment", number: 12, reviewThreadId: "d1", resolved: true },
+      ...(["approve", "request-changes", "comment"] as const).map((verdict) => ({
+        operation: "review",
+        number: 12,
+        verdict,
+        expectedHeadSha: headSha,
+        comments: [lineComment],
+      })),
+      { operation: "review", number: 12, verdict: "unapprove" },
+      { operation: "review", verdict: "unapprove" },
+    ];
+    for (const input of writes) {
+      expect(await run(input)).toMatchObject({
+        isError: true,
+        result: { error: "plan-mode-read-only" },
+      });
+    }
+    expect(router.calls).toEqual([]);
+    expect(agentWrite).not.toHaveBeenCalled();
+    expect(askExtended).not.toHaveBeenCalled();
+    expect(request).not.toHaveBeenCalled();
+    // No push, no create, no comment: nothing reached the operation service.
+    expect(executeOperation).not.toHaveBeenCalled();
+    expect(fetches).not.toHaveBeenCalled();
+    fetches.mockRestore();
+  });
+
+  it("an agent reviews a GitLab merge request on a host without gh", async () => {
+    const { run, router, githubReview } = gitlabTools({ posture: "full-access" });
+    const answer = await run({
+      operation: "review",
+      number: 12,
+      verdict: "approve",
+      expectedHeadSha: headSha,
+      comments: [{ ...lineComment, side: "old", startLine: 2 }],
+    });
+    expect(answer).toMatchObject({
+      isError: false,
+      result: {
+        status: "reviewed",
+        number: 12,
+        reference: "!12",
+        forge: "gitlab",
+        lineComments: 1,
+      },
+    });
+    expect(router.calls.filter((call) => call.method === "review")).toEqual([
+      {
+        method: "review",
+        request: {
+          host: "gitlab.example",
+          path: "group/sub/app",
+          number: 12,
+          event: "approve",
+          headSha,
+          comments: [
+            { path: "src/app.ts", line: 4, startLine: 2, side: "LEFT", body: "Check this." },
+          ],
+        },
+      },
+    ]);
+    expect(githubReview).not.toHaveBeenCalled();
+  });
+
+  it("an agent unapproves a GitLab merge request", async () => {
+    const { run, router, githubReview } = gitlabTools({ posture: "full-access", gh: true });
+    expect(await run({ operation: "review", number: 12, verdict: "unapprove" })).toEqual({
+      isError: false,
+      result: { status: "unapproved", number: 12, forge: "gitlab", reference: "!12" },
+    });
+    expect(router.calls.filter((call) => call.method === "unapprove")).toEqual([
+      {
+        method: "unapprove",
+        request: { host: "gitlab.example", path: "group/sub/app", number: 12 },
+      },
+    ]);
+    expect(githubReview).not.toHaveBeenCalled();
+
+    // Text an unapprove would not send is refused rather than dropped.
+    expect(
+      await run({ operation: "review", number: 12, verdict: "unapprove", body: "Not yet." }),
+    ).toMatchObject({ isError: true, result: { error: "invalid-pull-request-input" } });
+
+    // Like every review verdict, it asks only under Strict below Full access.
+    const relaxed = gitlabTools();
+    expect(await relaxed.run({ operation: "review", verdict: "unapprove" })).toMatchObject({
+      isError: false,
+      result: { status: "unapproved", number: 12 },
+    });
+    expect(relaxed.askExtended).not.toHaveBeenCalled();
+    const strict = gitlabTools({ strict: true, answer: "denied" });
+    expect(
+      await strict.run({ operation: "review", number: 12, verdict: "unapprove" }),
+    ).toMatchObject({ isError: true });
+    expect(strict.askExtended).toHaveBeenCalledOnce();
+    expect(strict.router.calls).toEqual([]);
+  });
+
+  it("an unapprove on GitHub under Strict is refused without asking the person", async () => {
+    const { run, router, askExtended, githubReview } = gitlabTools({
+      strict: true,
+      gh: true,
+      github: true,
+    });
+    expect(await run({ operation: "review", number: 12, verdict: "unapprove" })).toMatchObject({
+      isError: true,
+      result: { error: "pull-request-unapprove-unavailable" },
+    });
+    expect(askExtended).not.toHaveBeenCalled();
+    expect(githubReview).not.toHaveBeenCalled();
+    expect(router.calls).toEqual([]);
+  });
+
+  it("a GitLab merge request on a host with gh is still written through GitLab", async () => {
+    const { run, router, githubReview } = gitlabTools({ posture: "full-access", gh: true });
+    expect(
+      await run({ operation: "review", number: 12, verdict: "comment", body: "Looks fine" }),
+    ).toMatchObject({ isError: false, result: { reference: "!12" } });
+    expect(router.calls.map((call) => call.method)).toContain("review");
+    expect(githubReview).not.toHaveBeenCalled();
+  });
+
+  it("an agent comment review on a GitLab merge request asks only under Strict, as on GitHub", async () => {
+    // Agents may comment off below Full access: a comment-verdict review is
+    // not under that switch, on either forge.
+    const relaxed = gitlabTools({ tool: { projectAllowsComments: false } });
+    expect(
+      await relaxed.run({ operation: "review", number: 12, verdict: "comment", body: "Fine" }),
+    ).toMatchObject({ isError: false });
+    expect(relaxed.askExtended).not.toHaveBeenCalled();
+    expect(relaxed.router.calls.map((call) => call.method)).toContain("review");
+
+    const strict = gitlabTools({
+      strict: true,
+      answer: "denied",
+      tool: { projectAllowsComments: false },
+    });
+    expect(
+      await strict.run({ operation: "review", number: 12, verdict: "comment", body: "Fine" }),
+    ).toMatchObject({ isError: true });
+    expect(strict.askExtended).toHaveBeenCalledOnce();
+    expect(strict.router.calls).toEqual([]);
+  });
+
+  it("an agent comment on a GitLab merge request asks when the Project turned agent comments off, and a denial sends nothing", async () => {
+    const { run, router, askExtended, request, executeOperation } = gitlabTools({
+      answer: "denied",
+      tool: { projectAllowsComments: false },
+    });
+    // The route that names a number goes to GitLab's authority directly.
+    expect(await run({ operation: "comment", number: 12, body: "Done." })).toMatchObject({
+      isError: true,
+      result: { error: "pull-request-approval-denied" },
+    });
+    expect(askExtended).toHaveBeenCalledOnce();
+    // The thread's own merge request goes through the operation service.
+    expect(await run({ operation: "comment", body: "Done." })).toMatchObject({
+      isError: true,
+      result: { error: "pull-request-approval-denied" },
+    });
+    expect(request).toHaveBeenCalledOnce();
+    expect(router.calls).toEqual([]);
+    expect(executeOperation).not.toHaveBeenCalled();
+  });
+
+  it("an agent comment on a GitLab merge request posts without asking when the Project allows it and the thread read no outside content", async () => {
+    const { run, router, agentWrite, askExtended, request, executeOperation } = gitlabTools();
+    expect(await run({ operation: "comment", number: 12, body: "Done." })).toMatchObject({
+      isError: false,
+      result: { status: "commented", reference: "!12" },
+    });
+    expect(agentWrite).toHaveBeenCalledWith(
+      windowId,
+      threadId,
+      { kind: "comment", number: 12, body: "Done.", claim: "project-choice" },
+      expect.anything(),
+    );
+    expect(router.calls.map((call) => call.method)).toEqual(["comment"]);
+    expect(await run({ operation: "comment", body: "Done." })).toMatchObject({ isError: false });
+    expect(executeOperation).toHaveBeenCalledWith(
+      windowId,
+      expect.objectContaining({
+        kind: "comment-pull-request",
+        authorization: { kind: "standing", allowedBy: "project" },
+      }),
+    );
+    expect(askExtended).not.toHaveBeenCalled();
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  it("a standing comment claim is refused by GitLab's authority when the Project's choice is off on the host", async () => {
+    // The tool read the choice as on; by the time the post is made the host
+    // reads it as off.
+    const { run, router, askExtended } = gitlabTools({
+      tool: { projectAllowsComments: true },
+      host: { projectAllowsComments: false },
+    });
+    for (const input of [
+      { operation: "comment", number: 12, body: "Done." },
+      { operation: "comment", number: 12, reviewThreadId: "d1", body: "Fixed." },
+      { operation: "comment", number: 12, reviewThreadId: "d1", resolved: true },
+    ]) {
+      expect(await run(input)).toMatchObject({
+        isError: true,
+        result: { error: "pull-request-approval-required" },
+      });
+    }
+    expect(askExtended).not.toHaveBeenCalled();
+    expect(router.calls).toEqual([]);
+  });
+
+  it("a GitLab create refuses labels before anything is pushed", async () => {
+    const { run, executeOperation } = gitlabTools({ posture: "full-access" });
+    expect(
+      await run({ operation: "create", title: "Add search", body: "", addLabels: ["bug"] }),
+    ).toMatchObject({
+      isError: true,
+      result: {
+        error: "pull-request-labels-unavailable",
+        message:
+          "Labels on GitLab merge requests are not available in Octant yet. Nothing was pushed.",
+      },
+    });
+    expect(executeOperation).not.toHaveBeenCalled();
+  });
+
+  it("GitLab labels are refused before any part of an update is sent", async () => {
+    const { run, router } = gitlabTools({ posture: "full-access" });
+    expect(
+      await run({ operation: "update", number: 12, title: "New", addLabels: ["bug"] }),
+    ).toMatchObject({ isError: true, result: { error: "pull-request-labels-unavailable" } });
+    expect(router.calls).toEqual([]);
+  });
+});

@@ -2446,6 +2446,10 @@ describe("GitLab merge requests on the Pull requests page", () => {
         typeof CodeProjectPullRequests
       >[0]["readGitlabConnection"];
       readonly onSelectRow?: (row: import("@octant/contracts").CodeProjectPullRequestRow) => void;
+      readonly agentForgeChoices?: Parameters<
+        typeof CodeProjectPullRequests
+      >[0]["agentForgeChoices"];
+      readonly storage?: Pick<Storage, "getItem" | "setItem">;
     } = {},
   ) {
     const cached = options.cached ?? withGitlab();
@@ -2464,7 +2468,10 @@ describe("GitLab merge requests on the Pull requests page", () => {
         forges={["gitlab"]}
         load={load}
         refresh={refresh}
-        storage={memoryStorage()}
+        storage={options.storage ?? memoryStorage()}
+        {...(options.agentForgeChoices === undefined
+          ? {}
+          : { agentForgeChoices: options.agentForgeChoices })}
         {...(options.readGitlabConnection === undefined
           ? {}
           : { readGitlabConnection: options.readGitlabConnection })}
@@ -2568,6 +2575,30 @@ describe("GitLab merge requests on the Pull requests page", () => {
     await screen.findByText("Read merge requests");
     expect(screen.getByRole("button", { name: "Babysit octant/octant#12" })).toBeVisible();
     expect(screen.queryByRole("button", { name: /Babysit acme\/platform/ })).toBeNull();
+  });
+
+  it("a GitLab Project offers Agents may comment, and only that agent permission", async () => {
+    const user = userEvent.setup();
+    const setComments = vi.fn(async (_projectId: unknown, _enabled: boolean) => true);
+    renderGitlab({
+      agentForgeChoices: {
+        comments: { enabledFor: () => true, setEnabled: setComments },
+        defaultBranchPush: { enabledFor: () => false, setEnabled: vi.fn(async () => true) },
+      },
+      storage: memoryStorage({ "octant.code.pull-requests.group-by-repository": "true" }),
+    });
+    await screen.findByText("Read merge requests");
+    await user.click(screen.getByRole("button", { name: "acme/platform/app settings" }));
+    const comments = await screen.findByRole("menuitemcheckbox", {
+      name: "Let agents comment on Platform app merge requests",
+    });
+    expect(comments).toHaveAttribute("aria-checked", "true");
+    expect(comments).toHaveTextContent("Agents may comment on merge requests");
+    expect(
+      screen.queryByRole("menuitemcheckbox", { name: /push to the Platform app default branch/ }),
+    ).toBeNull();
+    await user.click(comments);
+    expect(setComments).toHaveBeenCalledWith(projectB, false);
   });
 
   it("a nested-group project's merge request opens on its own host", async () => {

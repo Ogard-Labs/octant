@@ -89,6 +89,11 @@ export function CodeLineNotes(props: {
   readonly onSend?: (message: string) => Promise<CodeLineNotesSendResult>;
   /** Why sending is not possible right now; the notes stay either way. */
   readonly sendUnavailable?: string;
+  /**
+   * False where a note can never go to a thread (a GitLab merge request), so
+   * the hint beside the forge comment does not offer one.
+   */
+  readonly notesReachThreads?: false;
   /** Optional compact control rendered directly under the Send notes button. */
   readonly sendFooter?: ReactNode;
   /**
@@ -105,7 +110,10 @@ export function CodeLineNotes(props: {
   readonly githubThroughLimit?: (anchor: Draft["anchor"]) => number | undefined;
   /** Why drafting for GitHub is not possible right now, shown beside the button. */
   readonly commentOnGitHubUnavailable?: string;
+  /** Where the drafted comment goes; a GitLab merge request's says GitLab. */
+  readonly forgeName?: "GitHub" | "GitLab";
 }) {
+  const forgeName = props.forgeName ?? "GitHub";
   const [notes, setNotes] = useState<ReadonlyArray<CodeLineNote>>([]);
   const [draft, setDraft] = useState<Draft>();
   const [pendingAnchor, setPendingAnchor] = useState<CodeLineNoteAnchor>();
@@ -188,7 +196,7 @@ export function CodeLineNotes(props: {
     });
     setDraft(undefined);
     setPendingAnchor(undefined);
-    setNotice("Drafted for GitHub. Submit your review comments from the Timeline tab.");
+    setNotice(`Drafted for ${forgeName}. Submit your review comments from the Timeline tab.`);
   }
 
   async function send() {
@@ -331,7 +339,7 @@ export function CodeLineNotes(props: {
                 }
                 onClick={commentOnGitHub}
               >
-                Comment on GitHub
+                {`Comment on ${forgeName}`}
               </OctantButton>
             )}
           </div>
@@ -339,9 +347,15 @@ export function CodeLineNotes(props: {
             <p className="code-line-notes__hint" role="status">
               {props.commentOnGitHubUnavailable ??
                 (throughOutsideHunk
-                  ? `GitHub only takes lines inside this hunk, up to ${String(githubLimit)}. Add note still keeps it for a thread.`
+                  ? `${forgeName} only takes lines inside this hunk, up to ${String(githubLimit)}.${
+                      props.notesReachThreads === false
+                        ? ""
+                        : " Add note still keeps it for a thread."
+                    }`
                   : null) ??
-                "Add note keeps it for a thread. Comment on GitHub drafts it for your review."}
+                (props.notesReachThreads === false
+                  ? `Comment on ${forgeName} drafts it for your review.`
+                  : `Add note keeps it for a thread. Comment on ${forgeName} drafts it for your review.`)}
             </p>
           )}
         </div>

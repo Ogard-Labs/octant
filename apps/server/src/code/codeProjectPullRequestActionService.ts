@@ -149,6 +149,27 @@ export interface CodeProjectPullRequestActionAuthority {
 }
 
 /**
+ * The person's actions on a GitLab merge request, answered on GitLab's own
+ * path: GitHub's authorization, its `@1` record and the shared actions never
+ * see a GitLab repository.
+ */
+export interface CodeProjectPullRequestGitlabActions {
+  act(
+    windowId: WindowId,
+    command: CodeProjectPullRequestActionCommand,
+    signal: AbortSignal,
+    caller: CodeProjectPullRequestCaller,
+    actor?: EventActor,
+  ): Promise<CodeProjectPullRequestActionOutcome>;
+  readContext(
+    windowId: WindowId,
+    query: CodeProjectPullRequestActionContextQuery,
+    signal: AbortSignal,
+    caller: CodeProjectPullRequestCaller,
+  ): Promise<CodeProjectPullRequestActionContext>;
+}
+
+/**
  * Appends one pull-request action as its own single-event aggregate. The local
  * user is the actor: only the person's own window reaches these actions.
  */
@@ -193,6 +214,7 @@ export function journalPullRequestAction(
 export class CodeProjectPullRequestActionService {
   readonly #authority: CodeProjectPullRequestActionAuthority;
   readonly #forge: CodeProjectPullRequestActionForge;
+  readonly #gitlab: CodeProjectPullRequestGitlabActions | undefined;
   readonly #merge: CodeProjectPullRequestMergeAction;
   readonly #record: (record: CodeProjectPullRequestActionRecorded, actor?: EventActor) => void;
   readonly #wait: (milliseconds: number, signal: AbortSignal) => Promise<void>;
@@ -200,12 +222,15 @@ export class CodeProjectPullRequestActionService {
   constructor(options: {
     readonly authority: CodeProjectPullRequestActionAuthority;
     readonly forge: CodeProjectPullRequestActionForge;
+    /** Absent where GitLab is not wired: a GitLab action is then refused. */
+    readonly gitlab?: CodeProjectPullRequestGitlabActions;
     readonly merge: CodeProjectPullRequestMergeAction;
     readonly record: (record: CodeProjectPullRequestActionRecorded, actor?: EventActor) => void;
     readonly wait?: (milliseconds: number, signal: AbortSignal) => Promise<void>;
   }) {
     this.#authority = options.authority;
     this.#forge = options.forge;
+    this.#gitlab = options.gitlab;
     this.#merge = options.merge;
     this.#record = options.record;
     this.#wait = options.wait ?? waitFor;
@@ -218,6 +243,13 @@ export class CodeProjectPullRequestActionService {
     caller: CodeProjectPullRequestCaller,
     actor?: EventActor,
   ): Promise<CodeProjectPullRequestActionOutcome> {
+    // A GitLab merge request leaves here before the GitHub record, which can
+    // only name a GitHub owner and would file it under github.com.
+    if (command.forge === "gitlab") {
+      return this.#gitlab === undefined
+        ? { status: "refused", reason: "not-authorized" }
+        : this.#gitlab.act(windowId, command, signal, caller, actor);
+    }
     const record = (result: CodeProjectPullRequestActionRecorded["result"]) => {
       const reviewLineCount =
         command.kind === "approve" ||
@@ -310,6 +342,11 @@ export class CodeProjectPullRequestActionService {
     signal: AbortSignal,
     caller: CodeProjectPullRequestCaller,
   ): Promise<CodeProjectPullRequestActionContext> {
+    if (query.forge === "gitlab") {
+      return this.#gitlab === undefined
+        ? { status: "refused", reason: "not-authorized" }
+        : this.#gitlab.readContext(windowId, query, signal, caller);
+    }
     if (caller !== "local-window") return { status: "refused", reason: "not-authorized" };
     const authorized = await this.#authority.authorizePullRequest(windowId, query);
     if (authorized.status === "not-authorized") {
