@@ -494,13 +494,20 @@ hold for every action in it:
     (system notes skipped, at most five pages, each thread's first note as a
     comment, resolved and outdated kept) and one GraphQL read for the review
     decision (unknown on a `null` list, as in the list) and the head
-    pipeline's latest jobs. GraphQL answers at most 100 jobs and the read port
-    admits no cursor, so a pipeline with more is read again through REST
-    (`pipelines/<id>/jobs`, 100 a page, latest attempts only, as GraphQL's
-    `retried: false`) for at most five pages; more than 500 jobs or a failed
-    page leaves the checks absent and stale rather than showing the first
-    page as the whole pipeline. Home's failing-job names come from this same
-    read. A job becomes a check: success passes, failed fails when required (not
+    pipeline's id and latest jobs. GraphQL answers at most 100 jobs, trigger
+    jobs included, and the read port admits no cursor, so a pipeline with more
+    is read again through REST, 100 a page, for at most six pages in all:
+    `pipelines/<id>/jobs` (latest attempts only, as GraphQL's
+    `retried: false`), then `pipelines/<id>/bridges`, because the jobs list
+    leaves trigger jobs out and a failed downstream trigger would otherwise
+    vanish. The trigger-jobs list keeps retried attempts, so each name counts
+    once, as its highest-id attempt. The REST read runs only when GraphQL's
+    head pipeline is the merge request's own `head_pipeline` (the same id);
+    after a push between the two reads it would name an older pipeline. A
+    different pipeline, a failed or malformed page, pages left past the cap,
+    or more than 500 checks leaves the checks absent and stale rather than
+    showing part of the pipeline as the whole. Home's failing-job names come
+    from this same read. A job becomes a check: success passes, failed fails when required (not
     allowed to fail) and is neutral otherwise, canceled fails, skipped is
     neutral, manual awaits approval, the rest are pending. A pipeline that
     belongs to a fork is one check named "Pipeline" with the merge request's own
@@ -552,7 +559,7 @@ hold for every action in it:
       no fragment and no repeated argument. An argument is on that field's list
       and takes a declared variable, an integer, `true` or `false`; a leaf takes
       no selection and an object field needs one. The allowlist is the merge
-      request's `iid`; its `headPipeline` status and jobs (`name`, `status`,
+      request's `iid`; its `headPipeline` id, status and jobs (`name`, `status`,
       `allowFailure`, `webPath`, `pageInfo.hasNextPage`); `approvedBy` and
       `reviewers` usernames and review state. No field names another project:
       no group, namespace, `projects`, fork or source or target project, no

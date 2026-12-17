@@ -806,7 +806,7 @@ describe("forge router, merge request reads", () => {
     });
   });
 
-  it("a failing GitLab merge request names a failed job from beyond its pipeline's first hundred", async () => {
+  it("a failing GitLab merge request names failed jobs and trigger jobs from beyond its pipeline's first hundred", async () => {
     const mergeRequest = {
       id: 9012,
       iid: 12,
@@ -844,6 +844,12 @@ describe("forge router, merge request reads", () => {
           { headers: { "x-next-page": page === 1 ? "2" : "" } },
         );
       }
+      if (url.pathname === "/api/v4/projects/group%2Fapp/pipelines/501/bridges") {
+        return Response.json(
+          [{ id: 7001, name: "deploy-downstream", status: "failed", allow_failure: false }],
+          { headers: { "x-next-page": "" } },
+        );
+      }
       if (url.pathname === "/api/graphql") {
         const { query } = (await request.json()) as { query: string };
         const reviewed = { approvedBy: { nodes: [] }, reviewers: { nodes: [] } };
@@ -859,6 +865,7 @@ describe("forge router, merge request reads", () => {
                   mergeRequest: {
                     ...reviewed,
                     headPipeline: {
+                      id: "gid://gitlab/Ci::Pipeline/501",
                       status: "FAILED",
                       jobs: {
                         pageInfo: { hasNextPage: true },
@@ -892,8 +899,11 @@ describe("forge router, merge request reads", () => {
     const result = await exampleRouter.pullRequests.listActive({ ...gitlab, limit: 5 }, signal);
     if (result.status !== "ok") throw new Error(result.status);
     expect(result.rows[0]?.checks).toBe("failing");
-    expect(result.rows[0]?.failingChecks).toEqual([{ name: "job-120" }]);
-    expect(result.rows[0]?.checkCounts).toEqual({ passed: 149, total: 150 });
+    expect(result.rows[0]?.failingChecks).toEqual([
+      { name: "job-120" },
+      { name: "deploy-downstream" },
+    ]);
+    expect(result.rows[0]?.checkCounts).toEqual({ passed: 149, total: 151 });
   });
 
   it("a merge request with a long non-ASCII title lists with its title shortened, and the view still decodes", async () => {

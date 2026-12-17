@@ -61,6 +61,7 @@ const MERGE_REQUEST_READ: Readonly<Record<string, GraphqlReadField>> = {
   iid: {},
   headPipeline: {
     fields: {
+      id: {},
       status: {},
       jobs: {
         arguments: ["retried", "first"],

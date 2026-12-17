@@ -5,6 +5,7 @@
  * swaps for the person's `glab` login. It never sees a token, runs no
  * command and reads no file.
  */
+import { MAX_CODE_PULL_REQUEST_REVIEW_ITEMS } from "@octant/contracts/code-operations";
 import { decodeForgeKind } from "@octant/contracts/forge-identity";
 import { isRecognisedGitlabHost } from "@octant/domain/gitlab-remote-identity";
 import {
@@ -38,10 +39,11 @@ const GRAPHQL_BATCH = 20;
 /** Discussion pages read for one merge request, at 100 a page. */
 const MAX_DISCUSSION_PAGES = 5;
 /**
- * Pipeline job pages read for one merge request, at 100 a page: 500 jobs, the
- * most checks a review carries. A pipeline with more reads as unread checks.
+ * Pipeline job and trigger-job pages read for one merge request, together, at
+ * 100 a page: room for the 500 checks a review carries. A pipeline with more
+ * reads as unread checks.
  */
-const MAX_JOB_PAGES = 5;
+const MAX_JOB_PAGES = 6;
 
 type Answer =
   | { readonly status: "ok"; readonly body: unknown; readonly nextPage: boolean }
@@ -462,6 +464,7 @@ function threadsFrom(
 function detailQuery(withJobs: boolean): string {
   const jobs = withJobs
     ? `headPipeline {
+        id
         status
         jobs(retried: false, first: ${MAX_PAGE}) {
           pageInfo { hasNextPage }
@@ -530,12 +533,34 @@ function restJobCheck(
 }
 
 /**
+ * The trigger jobs GitLab lists, one per name: the attempt with the highest
+ * id. The trigger-jobs listing takes no `include_retried` and does not drop
+ * retried attempts, while GraphQL's `jobs(retried: false)` counts a retried
+ * trigger once, as its latest attempt.
+ */
+function latestAttempts(
+  bridges: ReadonlyArray<Readonly<Record<string, unknown>>>,
+): ReadonlyArray<Readonly<Record<string, unknown>>> {
+  const latest = new Map<unknown, Readonly<Record<string, unknown>>>();
+  const idOf = (bridge: Readonly<Record<string, unknown>>) =>
+    typeof bridge.id === "number" ? bridge.id : -1;
+  for (const bridge of bridges) {
+    const kept = latest.get(bridge.name);
+    if (kept === undefined || idOf(bridge) > idOf(kept)) latest.set(bridge.name, bridge);
+  }
+  return [...latest.values()];
+}
+
+/**
  * Every latest job of a pipeline with more than one GraphQL page of them,
- * read through REST. The host admits no cursor variable in a GraphQL read,
- * and REST lists only each job's latest attempt unless `include_retried` is
- * set, as `jobs(retried: false)` does. A failed page, or jobs left after
- * `MAX_JOB_PAGES`, leaves the checks unread: a first page shown as the whole
- * pipeline could hide a failing job on a later one.
+ * read through REST. The host admits no cursor variable in a GraphQL read.
+ * GraphQL's `jobs` holds trigger jobs too, but REST lists them apart: `jobs`
+ * leaves them out, so `bridges` is read as well, or a failed downstream
+ * trigger would drop out and the checks could read green. REST `jobs` lists
+ * only each job's latest attempt unless `include_retried` is set, as
+ * `jobs(retried: false)` does. A failed page, pages left after
+ * `MAX_JOB_PAGES`, or more checks than a review carries leaves the checks
+ * unread: a part shown as the whole pipeline could hide a failing job.
  */
 async function readPipelineJobs(
   request: ForgeReadRequest,
@@ -544,18 +569,39 @@ async function readPipelineJobs(
   port: ForgeHostPort,
   signal: AbortSignal,
 ): Promise<ReadonlyArray<ForgeCheck> | undefined> {
-  const checks: ForgeCheck[] = [];
-  for (let page = 1; page <= MAX_JOB_PAGES; page += 1) {
-    const answer = await read(
-      port,
-      `${projectPath(request)}/pipelines/${pipelineId}/jobs?per_page=${MAX_PAGE}&page=${page}`,
-      signal,
-    );
-    if (answer.status !== "ok" || !Array.isArray(answer.body)) return undefined;
-    checks.push(...records(answer.body).flatMap((job) => restJobCheck(job, webUrl) ?? []));
-    if (!answer.nextPage) return checks;
-  }
-  return undefined;
+  const pipeline = `${projectPath(request)}/pipelines/${pipelineId}`;
+  let pagesLeft = MAX_JOB_PAGES;
+  const listing = async (
+    kind: "jobs" | "bridges",
+  ): Promise<ReadonlyArray<Readonly<Record<string, unknown>>> | undefined> => {
+    const listed: Array<Readonly<Record<string, unknown>>> = [];
+    for (let page = 1; pagesLeft > 0; page += 1) {
+      pagesLeft -= 1;
+      const answer = await read(
+        port,
+        `${pipeline}/${kind}?per_page=${MAX_PAGE}&page=${page}`,
+        signal,
+      );
+      if (answer.status !== "ok" || !Array.isArray(answer.body)) return undefined;
+      listed.push(...records(answer.body));
+      if (!answer.nextPage) return listed;
+    }
+    return undefined;
+  };
+  const jobs = await listing("jobs");
+  if (jobs === undefined) return undefined;
+  const bridges = await listing("bridges");
+  if (bridges === undefined) return undefined;
+  const checks = [...jobs, ...latestAttempts(bridges)].flatMap(
+    (job) => restJobCheck(job, webUrl) ?? [],
+  );
+  return checks.length > MAX_CODE_PULL_REQUEST_REVIEW_ITEMS ? undefined : checks;
+}
+
+/** The database id at the end of a GraphQL global id (`gid://gitlab/Ci::Pipeline/501`). */
+function globalIdNumber(value: unknown): number | undefined {
+  const digits = typeof value === "string" ? /\/(\d+)$/.exec(value)?.[1] : undefined;
+  return digits === undefined ? undefined : Number(digits);
 }
 
 /**
@@ -563,7 +609,9 @@ async function readPipelineJobs(
  * request comes from is reported as one "Pipeline" check from the merge
  * request's own `head_pipeline`, so no call names the fork; its jobs are not
  * read. A GraphQL answer GitLab rejects leaves both unread. A pipeline with
- * more jobs than one GraphQL page is read again through REST.
+ * more jobs than one GraphQL page is read again through REST, but only when
+ * GraphQL's head pipeline is the one the merge request read named: after a
+ * push between the two reads, the REST id would name an older pipeline.
  */
 async function checksAndReview(
   request: ForgeReadRequest,
@@ -596,11 +644,14 @@ async function checksAndReview(
       { name: "Pipeline", kind: "run", state: checkState(pipeline.status), required: true },
     ];
   } else if (node !== undefined) {
-    const jobs = isRecord(node.headPipeline) ? node.headPipeline.jobs : undefined;
+    const headPipeline = isRecord(node.headPipeline) ? node.headPipeline : undefined;
+    const jobs = headPipeline?.jobs;
     const pageInfo = isRecord(jobs) && isRecord(jobs.pageInfo) ? jobs.pageInfo : undefined;
     if (pageInfo?.hasNextPage === true) {
       checks =
-        pipeline !== undefined && typeof pipeline.id === "number"
+        pipeline !== undefined &&
+        typeof pipeline.id === "number" &&
+        globalIdNumber(headPipeline?.id) === pipeline.id
           ? await readPipelineJobs(request, pipeline.id, webUrl, port, signal)
           : undefined;
     } else {

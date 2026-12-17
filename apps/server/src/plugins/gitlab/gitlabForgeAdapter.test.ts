@@ -346,19 +346,46 @@ const fileDiff = (name: string, lines: number) => ({
   diff: `@@ -1,${lines} +1,${lines} @@\n${Array.from({ length: lines }, (_unused, line) => `+line ${line}`).join("\n")}\n`,
 });
 
+interface PagedPipeline {
+  readonly restCalls?: string[];
+  /** A job page GitLab refuses. */
+  readonly failingPage?: number;
+  /** The pipeline's trigger jobs, as GitLab lists them, retried attempts included. */
+  readonly bridges?: ReadonlyArray<Record<string, unknown>>;
+  /** Whether GitLab refuses the trigger jobs' page. */
+  readonly bridgesFail?: boolean;
+  /** The pipeline GraphQL names as the head, when it differs from REST's 501. */
+  readonly graphqlPipelineId?: string;
+}
+
 /**
- * A merge request whose pipeline has `count` jobs, of which `job-120` fails:
- * GraphQL answers its first hundred and names another page, REST answers
- * every page, except `failingPage`, which GitLab refuses.
+ * A merge request whose pipeline 501 has `count` jobs, of which `job-120`
+ * fails unless `failingJob` names another: GraphQL answers its first hundred
+ * and names another page, REST answers every job page and the trigger jobs.
  */
-function pagedPipeline(count: number, restCalls: string[] = [], failingPage?: number) {
+function pagedPipeline(
+  count: number,
+  {
+    restCalls = [],
+    failingPage,
+    bridges = [],
+    bridgesFail = false,
+    graphqlPipelineId = "gid://gitlab/Ci::Pipeline/501",
+  }: PagedPipeline = {},
+  failingJob = 120,
+) {
   const job = (index: number) => ({
     name: `job-${index}`,
-    status: index === 120 ? "failed" : "success",
+    status: index === failingJob ? "failed" : "success",
     allow_failure: false,
     web_url: `https://code.acme.io/${path}/-/jobs/${index}`,
   });
   const pages = Math.ceil(count / 100);
+  const logged = (request: Request) => {
+    const url = new URL(request.url);
+    restCalls.push(`${url.pathname}${url.search}`);
+    return url;
+  };
   return gitlab({
     [detailRoute]: () => Response.json(single()),
     "POST /api/graphql": () =>
@@ -369,6 +396,7 @@ function pagedPipeline(count: number, restCalls: string[] = [], failingPage?: nu
               approvedBy: { nodes: [] },
               reviewers: { nodes: [] },
               headPipeline: {
+                id: graphqlPipelineId,
                 status: "FAILED",
                 jobs: {
                   pageInfo: { hasNextPage: true },
@@ -384,9 +412,7 @@ function pagedPipeline(count: number, restCalls: string[] = [], failingPage?: nu
         },
       }),
     [`GET /api/v4/projects/${encoded}/pipelines/501/jobs`]: (request) => {
-      const url = new URL(request.url);
-      restCalls.push(`${url.pathname}${url.search}`);
-      const page = Number(url.searchParams.get("page"));
+      const page = Number(logged(request).searchParams.get("page"));
       if (page === failingPage) return new Response(null, { status: 500 });
       const first = (page - 1) * 100 + 1;
       return Response.json(
@@ -395,6 +421,12 @@ function pagedPipeline(count: number, restCalls: string[] = [], failingPage?: nu
         ),
         { headers: { "x-next-page": page < pages ? String(page + 1) : "" } },
       );
+    },
+    [`GET /api/v4/projects/${encoded}/pipelines/501/bridges`]: (request) => {
+      logged(request);
+      return bridgesFail
+        ? new Response(null, { status: 500 })
+        : Response.json(bridges, { headers: { "x-next-page": "" } });
     },
   });
 }
@@ -713,7 +745,7 @@ describe("GitLab adapter, one merge request", () => {
 
   it("a pipeline with more jobs than one GraphQL page reads them all, so a failing job on a later page fails the checks", async () => {
     const restCalls: string[] = [];
-    const { port } = pagedPipeline(150, restCalls);
+    const { port } = pagedPipeline(150, { restCalls });
     const result = await read(port());
     if (result.status !== "read") throw new Error("not read");
     expect(result.checks).toHaveLength(150);
@@ -736,16 +768,98 @@ describe("GitLab adapter, one merge request", () => {
     expect(restCalls).toEqual([
       `/api/v4/projects/${encoded}/pipelines/501/jobs?per_page=100&page=1`,
       `/api/v4/projects/${encoded}/pipelines/501/jobs?per_page=100&page=2`,
+      `/api/v4/projects/${encoded}/pipelines/501/bridges?per_page=100&page=1`,
     ]);
   });
 
-  it("a pipeline with more jobs than a review carries, or a job page that fails, leaves the checks unread", async () => {
+  it("a failed trigger job in a pipeline read through REST fails the checks under its own name", async () => {
+    const restCalls: string[] = [];
+    const { port } = pagedPipeline(
+      150,
+      {
+        restCalls,
+        bridges: [
+          {
+            id: 7001,
+            name: "deploy-downstream",
+            status: "failed",
+            allow_failure: false,
+            web_url: `https://code.acme.io/${path}/-/jobs/7001`,
+          },
+        ],
+      },
+      0,
+    );
+    const result = await read(port());
+    if (result.status !== "read") throw new Error("not read");
+    expect(result.checks).toHaveLength(151);
+    expect(result.checks?.filter((check) => check.state === "failed")).toEqual([
+      {
+        name: "deploy-downstream",
+        kind: "job",
+        state: "failed",
+        required: true,
+        url: `https://code.acme.io/${path}/-/jobs/7001`,
+      },
+    ]);
+  });
+
+  it("a trigger job retried after it failed counts once, as its latest attempt", async () => {
+    const bridge = (id: number, status: string) => ({
+      id,
+      name: "deploy-downstream",
+      status,
+      allow_failure: false,
+    });
+    const { port } = pagedPipeline(
+      150,
+      { bridges: [bridge(7002, "success"), bridge(7001, "failed")] },
+      0,
+    );
+    const result = await read(port());
+    if (result.status !== "read") throw new Error("not read");
+    expect(result.checks).toHaveLength(151);
+    expect(result.checks?.filter((check) => check.name === "deploy-downstream")).toEqual([
+      { name: "deploy-downstream", kind: "job", state: "passed", required: true },
+    ]);
+    expect(result.checks?.some((check) => check.state === "failed")).toBe(false);
+  });
+
+  it("a pipeline whose trigger jobs cannot be read leaves the checks unread", async () => {
+    const result = await read(pagedPipeline(150, { bridgesFail: true }).port());
+    if (result.status !== "read") throw new Error("not read");
+    expect(result.checks).toBeUndefined();
+    expect(result.reviewDecision).toBe("none");
+  });
+
+  it("a GraphQL head pipeline newer than the merge request's read leaves the checks unread without reading its jobs", async () => {
+    const restCalls: string[] = [];
+    const { port } = pagedPipeline(150, {
+      restCalls,
+      graphqlPipelineId: "gid://gitlab/Ci::Pipeline/502",
+    });
+    const result = await read(port());
+    if (result.status !== "read") throw new Error("not read");
+    expect(result.checks).toBeUndefined();
+    expect(restCalls).toEqual([]);
+  });
+
+  it("a pipeline with more jobs and trigger jobs than a review carries, or a job page that fails, leaves the checks unread", async () => {
     const tooMany = await read(pagedPipeline(600).port());
     if (tooMany.status !== "read") throw new Error("not read");
     expect(tooMany.checks).toBeUndefined();
     expect(tooMany.reviewDecision).toBe("none");
 
-    const failed = await read(pagedPipeline(150, [], 2).port());
+    const bridges = Array.from({ length: 51 }, (_unused, index) => ({
+      id: 8000 + index,
+      name: `trigger-${index}`,
+      status: "success",
+    }));
+    const withTriggers = await read(pagedPipeline(450, { bridges }).port());
+    if (withTriggers.status !== "read") throw new Error("not read");
+    expect(withTriggers.checks).toBeUndefined();
+
+    const failed = await read(pagedPipeline(150, { failingPage: 2 }).port());
     if (failed.status !== "read") throw new Error("not read");
     expect(failed.checks).toBeUndefined();
   });

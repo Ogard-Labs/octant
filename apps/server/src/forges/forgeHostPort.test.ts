@@ -421,9 +421,10 @@ describe("forge read call's port", () => {
       readPort(fetch).port,
       callSignal,
     );
-    // The list enrichment, and the detail query with the pipeline's jobs.
+    // The list enrichment, and the detail query with the pipeline's id and jobs.
     expect(graphqlBodies).toHaveLength(2);
-    expect(graphqlBodies[1]).toContain("jobs");
+    const detail = JSON.parse(graphqlBodies[1] ?? "{}") as { readonly query?: string };
+    expect(detail.query).toMatch(/headPipeline \{\s+id\s+status\s+jobs/);
   });
 
   it("a read call's port refuses any GraphQL that leaves the project or the allowlist, before it sends the login", async () => {
