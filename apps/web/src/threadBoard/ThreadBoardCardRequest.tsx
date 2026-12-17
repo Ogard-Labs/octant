@@ -27,6 +27,7 @@ export function ThreadBoardCardRequest(props: {
     <div className="board-card-request">
       <PendingRequestRow
         embedded
+        presentation="board"
         key={pendingRequestKey(entry.request)}
         now={props.request.now}
         onAnswer={props.request.onAnswer}

@@ -51,11 +51,11 @@ export const CHANNEL_TOLERANCE = 24;
 export const GROUND_TOLERANCE = 6;
 
 /**
- * A reader scene is ready once the rail's usage rings and the Inbox's two
- * source cards have their rows: the cards read their sources after mounting.
+ * The source tabs read their assignments after mounting. Wait for the fixture's
+ * unseen marker so the picture includes the loaded state.
  */
 const READER_READY =
-  ".shell-frame:has(.rail-usage-ring):has(.inbox-page__side .inbox-card:nth-child(2) .surface-row)";
+  ".shell-frame:has(.rail-usage-ring):has(.inbox-page [role='tab'][data-unseen='true'])";
 
 export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   {
@@ -304,7 +304,7 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   { id: "shell-collapsed-plain", narrow: true, waitFor: ".rail-usage-ring" },
   { id: "shell-hidden-no-rail", waitFor: ".project-action-buttons" },
   { id: "shell-open-no-rail", waitFor: ".environment-open-in__menu" },
-  // The Inbox reads its sources after it mounts: wait for both cards' rows.
+  // The Inbox reads its sources after it mounts: wait for the unseen source tab.
   { id: "shell-reader", waitFor: READER_READY },
   { id: "shell-navigator", full: true, waitFor: ".rail-usage-ring" },
   {

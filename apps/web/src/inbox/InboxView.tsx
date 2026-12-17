@@ -4,7 +4,7 @@ import type { GithubCatalogueReadResponse } from "@octant/contracts";
 import type { ThreadPendingRequest, WaitingAsk } from "@octant/contracts/pending-requests";
 import type { GithubAssignedWorkPage } from "@octant/contracts";
 import type { AssignedLinearIssuesList } from "./loadAssignedLinearIssues";
-import { Folder, RefreshCw, Ticket } from "../ui/icons";
+import { Filter, Folder, RefreshCw, Ticket } from "../ui/icons";
 import { pullRequestStateMark } from "../code/pullRequestState";
 import { useEffect, useId, useState, type ReactNode } from "react";
 import type { ThreadAttentionSignal } from "../notifications/threadAttention";
@@ -15,6 +15,7 @@ import {
   isFindOnlyPendingRequest,
   isLeadApprovalPendingRequest,
   isLeadQuestionPendingRequest,
+  pendingRequestChoices,
 } from "../pendingRequests/pendingRequests";
 import {
   usePendingRequestRows,
@@ -23,11 +24,13 @@ import {
 } from "../pendingRequests/usePendingRequestRows";
 import { Surface, SurfaceHeader } from "../surface/SurfaceHeader";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
-import { OctantCard } from "../ui/base/OctantCard";
+import { OctantTabs, OctantTabsList, OctantTabsPanel, OctantTabsTab } from "../ui/base/OctantTabs";
+import { OctantStatusDot } from "../ui/base/OctantStatusDot";
 import { OctantTooltip } from "../ui/base/OctantTooltip";
 import { useMinuteTick } from "../polling/useMinuteTick";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
 import {
+  assignedLinearIssueState,
   assignedWorkMeta,
   assignedWorkState,
   INBOX_FILTERS,
@@ -104,9 +107,20 @@ export function InboxView(props: InboxViewProps) {
   const [linear, setLinear] = useState<LinearSection>({ kind: "loading" });
   const [refreshNonce, setRefreshNonce] = useState(0);
   const [filter, setFilter] = useState<InboxFilter>("all");
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [chosenRequest, setChosenRequest] = useState<string>();
+  const [tab, setTab] = useState("Needs you");
   const seenKeys = useSeenInboxKeys();
   const loadGithub = props.loadAssignedGithubWork;
   const loadLinear = props.loadAssignedLinearIssues;
+  const activeTab =
+    (tab === "GitHub" && loadGithub === undefined) || (tab === "Linear" && loadLinear === undefined)
+      ? "Needs you"
+      : tab;
+  const githubUnseen =
+    "page" in github && github.page.items.some((item) => !seenKeys.has(assignedWorkSeenKey(item)));
+  const linearUnseen =
+    "page" in linear && linear.page.rows.some((row) => !seenKeys.has(linearIssueSeenKey(row)));
 
   useEffect(() => {
     if (loadGithub === undefined) return;
@@ -230,6 +244,22 @@ export function InboxView(props: InboxViewProps) {
     waiting.filter((item) => matchesInboxFilter(item, filter)),
     projectNames,
   );
+  const choices = new Set(
+    groups
+      .flatMap((group) => group.items)
+      .filter(
+        (item) =>
+          item.kind === "request" &&
+          !item.deferred &&
+          !item.entry.unlisted &&
+          pendingRequestChoices(item.entry.request).length > 0,
+      )
+      .map((item) => item.key),
+  );
+  const current =
+    chosenRequest !== undefined && choices.has(chosenRequest)
+      ? chosenRequest
+      : choices.values().next().value;
   const activeFilter = INBOX_FILTERS.find((entry) => entry.id === filter);
 
   // A page left open past midnight must change its date, in a remote window
@@ -268,25 +298,60 @@ export function InboxView(props: InboxViewProps) {
         />
       }
     >
-      <div className="inbox-page__cards" data-needs-you={groups.length === 0 ? "empty" : "waiting"}>
+      <OctantTabs
+        className="inbox-page__cards"
+        value={activeTab}
+        onValueChange={(value) => {
+          if (typeof value === "string") setTab(value);
+        }}
+      >
+        <div className="inbox-page__toolbar">
+          <OctantTabsList aria-label="Inbox sections">
+            <OctantTabsTab value="Needs you">
+              Needs you <span className="oct-meta">{counts.all}</span>
+            </OctantTabsTab>
+            {loadGithub === undefined ? null : (
+              <InboxSourceTab label="GitHub" unseen={githubUnseen} />
+            )}
+            {loadLinear === undefined ? null : (
+              <InboxSourceTab label="Linear" unseen={linearUnseen} />
+            )}
+          </OctantTabsList>
+          {activeTab !== "Needs you" ? null : (
+            <OctantIconButton
+              aria-expanded={filtersOpen}
+              className="work-list__icon-button"
+              label="Inbox filters"
+              onClick={() => setFiltersOpen(!filtersOpen)}
+              type="button"
+            >
+              <Filter aria-hidden="true" size={16} />
+              {filter === "all" ? null : (
+                <OctantStatusDot small tone="accent" className="work-list__active-dot" />
+              )}
+            </OctantIconButton>
+          )}
+        </div>
         <InboxCard
           actions={
-            <OctantToggleGroup<InboxFilter>
-              aria-label="Filter the Inbox"
-              className="inbox-card__filters"
-              onValueChange={(value) => {
-                const next = INBOX_FILTERS.find((entry) => entry.id === value[0]);
-                if (next !== undefined) setFilter(next.id);
-              }}
-              value={[filter]}
-            >
-              {INBOX_FILTERS.map((entry) => (
-                <OctantToggleGroupItem key={entry.id} value={entry.id}>
-                  {entry.label}
-                  <span className="oct-meta">{counts[entry.id]}</span>
-                </OctantToggleGroupItem>
-              ))}
-            </OctantToggleGroup>
+            !filtersOpen ? null : (
+              <OctantToggleGroup<InboxFilter>
+                aria-label="Filter the Inbox"
+                className="inbox-card__filters"
+                onValueChange={(value) => {
+                  const next = INBOX_FILTERS.find((entry) => entry.id === value[0]);
+                  if (next !== undefined) setFilter(next.id);
+                }}
+                value={[filter]}
+              >
+                {INBOX_FILTERS.map((entry) => (
+                  <OctantToggleGroupItem key={entry.id} value={entry.id}>
+                    {entry.label}
+                    <span className="oct-meta">{counts[entry.id]}</span>
+                  </OctantToggleGroupItem>
+                ))}
+              </OctantToggleGroup>
+            )
           }
           label="Needs you"
         >
@@ -325,27 +390,37 @@ export function InboxView(props: InboxViewProps) {
                 className="inbox-group"
                 key={group.projectKey === "" ? "no-project" : group.projectKey}
               >
-                <h3 className="inbox-group__head">
-                  {group.projectKey === "" ? (
-                    <Folder aria-hidden="true" className="icon" size={16} />
-                  ) : (
-                    <ProjectIcon
-                      fallback={<Folder aria-hidden="true" className="icon" size={16} />}
-                      projectId={group.projectKey}
-                      size={16}
-                    />
-                  )}
-                  <span className="oct-row-label">{group.name}</span>
-                  <span className="oct-meta">{group.items.length}</span>
-                  {group.urgentCount === 0 ? null : (
-                    <span className="oct-meta inbox-view__urgent">{`${group.urgentCount} urgent`}</span>
-                  )}
-                </h3>
+                {group.items.length === 1 &&
+                group.items[0]?.key === current &&
+                group.projectKey !== "" ? null : (
+                  <h3 className="inbox-group__head">
+                    {group.projectKey === "" ? (
+                      <Folder aria-hidden="true" className="icon" size={16} />
+                    ) : (
+                      <ProjectIcon
+                        fallback={<Folder aria-hidden="true" className="icon" size={16} />}
+                        projectId={group.projectKey}
+                        size={16}
+                      />
+                    )}
+                    <span className="oct-row-label">{group.name}</span>
+                    <span className="oct-meta">{group.items.length}</span>
+                    {group.urgentCount === 0 ? null : (
+                      <span className="oct-meta inbox-view__urgent">{`${group.urgentCount} urgent`}</span>
+                    )}
+                  </h3>
+                )}
                 <ul className="surface-list">
                   {group.items.map((item) =>
                     item.kind === "request" ? (
                       <li className="surface-row inbox-row" key={item.key}>
                         <PendingRequestRow
+                          presentation="inbox"
+                          onShowChoices={
+                            item.key !== current && choices.has(item.key)
+                              ? () => setChosenRequest(item.key)
+                              : undefined
+                          }
                           coordinatorTitle={decisions?.coordinatorTitles?.get(
                             String(item.entry.request.threadId),
                           )}
@@ -445,6 +520,7 @@ export function InboxView(props: InboxViewProps) {
                             <span
                               aria-label={state.label}
                               className="work-list__state"
+                              data-forge-state={state.tone}
                               data-pr-state={state.tone}
                               data-state={state.tone}
                               role="img"
@@ -453,7 +529,10 @@ export function InboxView(props: InboxViewProps) {
                             </span>
                             <span className="surface-row__copy">
                               <span className="oct-row-label">{item.title}</span>
-                              <span className="oct-meta">{assignedWorkMeta(item)}</span>
+                              <span className="oct-meta">
+                                <span data-forge-state={state.tone}>#{item.number}</span> ·{" "}
+                                {assignedWorkMeta(item)}
+                              </span>
                             </span>
                             <span aria-hidden="true" className="inbox-view__unseen" />
                           </a>
@@ -503,6 +582,7 @@ export function InboxView(props: InboxViewProps) {
                   <ul className="surface-list">
                     {linear.page.rows.map((row) => {
                       const key = linearIssueSeenKey(row);
+                      const state = assignedLinearIssueState(row);
                       const rowKey =
                         row.accountRef === undefined ? row.id : `${row.accountRef}:${row.id}`;
                       return (
@@ -516,15 +596,21 @@ export function InboxView(props: InboxViewProps) {
                             target="_blank"
                           >
                             {seenKeys.has(key) ? null : <span className="sr-only">Unseen</span>}
-                            <span aria-hidden="true" className="work-list__state">
+                            <span
+                              aria-hidden="true"
+                              className="work-list__state"
+                              data-forge-state={state}
+                            >
                               <Ticket aria-hidden="true" size={16} />
                             </span>
                             <span className="surface-row__copy">
                               <span className="oct-row-label">{row.title}</span>
                               <span className="oct-meta">
                                 {row.workspaceLabel === undefined
-                                  ? `${row.identifier} · ${row.state.name}`
-                                  : `${row.workspaceLabel} · ${row.identifier} · ${row.state.name}`}
+                                  ? null
+                                  : `${row.workspaceLabel} · `}
+                                <span data-forge-state={state}>{row.identifier}</span> ·{" "}
+                                {row.state.name}
                               </span>
                             </span>
                             <span aria-hidden="true" className="inbox-view__unseen" />
@@ -538,7 +624,7 @@ export function InboxView(props: InboxViewProps) {
             </InboxCard>
           )}
         </div>
-      </div>
+      </OctantTabs>
     </Surface>
   );
 }
@@ -556,10 +642,20 @@ function InboxSkeletonRow(props: { readonly label: string }) {
   );
 }
 
-/**
- * One raised card of the Inbox: its small label at the top in the meta ink,
- * with the card's own controls at the trailing edge of that row.
- */
+function InboxSourceTab(props: { readonly label: string; readonly unseen: boolean }) {
+  return (
+    <OctantTabsTab data-unseen={props.unseen || undefined} value={props.label}>
+      {props.label}
+      {props.unseen ? (
+        <>
+          <span className="sr-only">Unseen</span>
+          <span aria-hidden="true" className="inbox-view__unseen" />
+        </>
+      ) : null}
+    </OctantTabsTab>
+  );
+}
+
 function InboxCard(props: {
   readonly label: string;
   readonly actions?: ReactNode;
@@ -567,15 +663,15 @@ function InboxCard(props: {
 }) {
   const headingId = useId();
   return (
-    <OctantCard aria-labelledby={headingId} className="inbox-card">
-      <div className="inbox-card__head">
-        <h2 className="oct-section-label" id={headingId}>
+    <OctantTabsPanel value={props.label} keepMounted={props.label === "Needs you"}>
+      <section aria-labelledby={headingId} className="inbox-card">
+        <h2 className="sr-only" id={headingId}>
           {props.label}
         </h2>
-        {props.actions}
-      </div>
-      <div className="inbox-card__body">{props.children}</div>
-    </OctantCard>
+        {props.actions ? <div className="inbox-card__head">{props.actions}</div> : null}
+        <div className="inbox-card__body">{props.children}</div>
+      </section>
+    </OctantTabsPanel>
   );
 }
 

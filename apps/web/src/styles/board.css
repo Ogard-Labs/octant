@@ -1,27 +1,129 @@
 /* Board card and list details layered over the static board recipes in
    octant.css. */
+/* The width belongs to the pane. Focus keeps the workflow in view and
+   shares the extra room between occupied lanes, including after a filter. */
+.code-board .surface__body > .surface__inner {
+  container: thread-board / inline-size;
+}
+
+.code-board .board[data-grouping="status"] {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--oct-space-4);
+}
+
+.code-board .board[data-grouping="status"] .board-col {
+  flex: 1 0 0;
+  min-width: 148px;
+  min-height: 0;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: none;
+  overflow: visible;
+}
+
+.code-board .board[data-grouping="status"][data-columns="focus"] .board-col {
+  min-width: 116px;
+}
+
+.code-board .board[data-grouping="status"][data-columns="focus"] .board-col[data-empty="false"] {
+  flex-grow: 2.25;
+  min-width: 182px;
+}
+
+.code-board .board[data-grouping="status"] .board-col-head {
+  position: static;
+  gap: var(--oct-space-1);
+  padding: 0 0 var(--oct-space-3);
+  border-bottom: 1px solid var(--oct-hairline);
+  background: none;
+}
+
+.code-board .board-col-head > .oct-section-label {
+  color: var(--oct-fg);
+  font-size: var(--octant-ui-font-size);
+}
+
+.code-board .board-col .board-col-empty {
+  min-height: 54px;
+  place-items: center;
+  padding: 0;
+  border: 1px dashed var(--oct-hairline-strong);
+  border-radius: var(--oct-radius-sm);
+  color: var(--oct-meta);
+}
+
+/* Stacked status lanes put work first. The empty ones need only a heading. */
+@container thread-board (max-width: 593px) {
+  .code-board .board[data-grouping="status"] {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .code-board .board[data-grouping="status"] .board-col {
+    flex-basis: auto;
+    max-height: none;
+  }
+
+  .code-board .board[data-columns="focus"] .board-col[data-empty="false"] {
+    order: -1;
+  }
+
+  .code-board .board[data-grouping="status"] .board-col[data-empty="true"] .board-col-body {
+    display: none;
+  }
+}
+
 .code-board .board-col {
   max-height: min(calc(100vh - 230px), 720px);
   overflow: hidden;
 }
 
 .code-board .board-col-body {
-  gap: var(--oct-space-2);
+  gap: var(--oct-space-3);
   max-height: 100%;
   padding: 0;
 }
 
+/* Leave room for the card shadow inside each lane's scroll clip. */
+.code-board .board[data-grouping="status"] .board-col-body {
+  padding: var(--oct-space-3) var(--oct-space-1) var(--oct-space-2);
+  margin-inline: calc(-1 * var(--oct-space-1));
+}
+
+.code-board .board-col-body > li {
+  min-width: 0;
+}
+
 .code-board .board-card {
+  gap: var(--oct-space-3);
   padding: var(--oct-space-3);
-  border: 1px solid var(--oct-border-soft);
+  border: 1px solid var(--oct-hairline-strong);
+  border-radius: var(--oct-radius-md);
+  background-image: var(--octant-depth-sheen, none);
+  box-shadow: var(--octant-depth-shadow, none);
   font-family: var(--oct-font-display);
 }
 
 .code-board .board-card:hover {
-  background: var(--oct-fg-soft);
+  border-color: var(--octant-border-strong);
 }
-.code-board .board-card:active:not(:has(:is(button, a, [role="button"]):active)) {
-  background: var(--oct-wash-pressed);
+
+.code-board .board-card-eyebrow {
+  display: flex;
+  align-items: center;
+  gap: var(--oct-space-2);
+}
+
+.board-card-project {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.code-board .board-card-facts:empty {
+  display: none;
 }
 
 .code-board .board-card-top {
@@ -33,7 +135,7 @@
 .code-board .board-card-title {
   -webkit-line-clamp: 2;
   font-family: var(--oct-font-display);
-  font-size: var(--octant-ui-font-size);
+  font-size: var(--oct-text-sm);
   font-weight: var(--oct-weight-medium);
   line-height: var(--oct-leading-snug);
 }
@@ -217,11 +319,7 @@ ul.board-col-body {
   }
 }
 
-/* Column head mark. The shapes differ (hollow ring, turning arc or filled dot,
-   filled dot, check) so the default theme tells the columns apart without a
-   hue; the colour style below tints them. One 16px slot holds every shape, so
-   the dot, the check and the turning mark (drawn at 16 only) share one centre
-   and the title does not shift when a card starts or stops turning. */
+/* The running mark keeps the same slot as the idle clock. */
 .board-status-mark {
   display: inline-flex;
   flex: 0 0 auto;
@@ -241,19 +339,14 @@ ul.board-col-body {
 }
 
 .board-status-mark__dot {
-  width: 8px;
-  height: 8px;
+  width: 12px;
+  height: 12px;
+  border: 1px solid currentColor;
   border-radius: var(--oct-radius-pill);
-  background: currentColor;
-}
-
-.board-status-mark__dot[data-fill="hollow"] {
-  background: transparent;
-  box-shadow: inset 0 0 0 1.5px currentColor;
 }
 
 :root[data-octant-style="colour"] .board-status-mark[data-status="in-progress"] {
-  color: var(--oct-in-progress);
+  color: var(--octant-palette-blue);
 }
 
 :root[data-octant-style="colour"] .board-status-mark[data-status="waiting"] {
@@ -264,7 +357,7 @@ ul.board-col-body {
   color: var(--octant-palette-green);
 }
 
-/* Card footer: provider mark, branch chip, diff size, and age at the end. */
+/* Card footer with the provider mark, branch and signed diff. */
 .board-card-meta {
   display: flex;
   align-items: center;
@@ -288,10 +381,6 @@ ul.board-col-body {
   align-items: center;
   gap: var(--oct-space-1);
   min-width: 0;
-  padding: 0 var(--oct-space-2);
-  border-radius: var(--oct-radius-sm);
-  background: color-mix(in oklab, var(--octant-text-strong) 6%, transparent);
-  font-family: var(--oct-font-mono);
 }
 
 .board-card-meta__branch .icon {
@@ -323,7 +412,7 @@ ul.board-col-body {
   color: var(--oct-danger-fg);
 }
 
-.board-card-meta__age {
+.board-card-eyebrow time {
   flex: 0 0 auto;
   margin-left: auto;
   font-variant-numeric: tabular-nums;
@@ -349,15 +438,24 @@ ul.board-col-body {
   white-space: nowrap;
 }
 
-/* The question a waiting thread is parked on, answered on its card. A hairline
-   sets it apart from the card's facts; the wait and the answers stay neutral
-   ink, so no tinted band marks one card as louder than its neighbours. */
 .board-card-request {
   display: grid;
   min-width: 0;
   gap: var(--oct-space-1);
-  padding-top: var(--oct-space-2);
-  border-top: 1px solid var(--oct-border-soft);
+}
+
+.board-card-request .pending-request[data-compact] {
+  gap: var(--oct-space-3);
+}
+
+.board-card-request .pending-request__text {
+  font-size: var(--octant-ui-font-size);
+  line-height: var(--oct-leading-detail);
+  color: var(--oct-muted);
+}
+
+.board-card-request__answer {
+  justify-self: start;
 }
 
 .board-card-request__more.board-card-request__more {
@@ -380,6 +478,17 @@ ul.board-col-body {
 /* The Board search is the shared toolbar field (surface.css). A second frame
    here zeroed the input's padding, so the magnifier sat on top of the
    placeholder, and drew an accent ring on focus. */
+
+.code-board .surface-toolbar {
+  margin-bottom: var(--oct-space-6);
+  gap: var(--oct-space-2);
+}
+
+.code-board .code-board__search {
+  flex: 0 1 32%;
+  min-width: min(160px, 100%);
+  max-width: 266px;
+}
 
 .code-board__filters {
   display: flex;
@@ -525,6 +634,7 @@ ul.board-col-body {
 }
 
 .code-board__view-options {
+  margin-left: auto;
   display: flex;
   flex-direction: column;
 }
@@ -553,10 +663,6 @@ ul.board-col-body {
 .code-board .surface-toolbar [data-slot="toggle-group-item"] {
   height: calc(var(--oct-rail-button-h) - 4px);
   min-height: 0;
-}
-
-.code-board__view-toggle[aria-expanded="true"] svg {
-  transform: rotate(180deg);
 }
 
 .code-board__card-details summary {
@@ -644,7 +750,8 @@ ul.board-col-body {
 
 /* the whole card title is the click target; the system card supplies all
    chrome, so the button contributes none of its own */
-.code-board__card-open {
+.code-board .code-board__card-open {
+  height: auto;
   flex: 1 1 auto;
   min-width: 0;
   justify-content: flex-start;
@@ -655,6 +762,11 @@ ul.board-col-body {
   font: inherit;
   text-align: left;
   cursor: default;
+}
+
+.code-board__card-open:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 .code-board__card-details {
@@ -763,21 +875,6 @@ ul.board-col-body {
 /* Narrow viewports collapse the board into a vertically-scrolled grouped
    list; wide but zoomed viewports keep the horizontal kanban columns. */
 @media (max-width: 560px) {
-  .code-board__search {
-    order: 1;
-    flex: 1 1 100%;
-    min-width: auto;
-    max-width: none;
-  }
-
-  .code-board__filters {
-    order: 3;
-  }
-
-  .code-board__view-options {
-    order: 4;
-  }
-
   .code-board__filter-fields {
     grid-template-columns: 1fr;
   }

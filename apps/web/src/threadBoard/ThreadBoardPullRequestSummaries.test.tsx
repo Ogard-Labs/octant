@@ -104,6 +104,7 @@ describe("ThreadBoardPullRequestSummaries", () => {
     );
 
     expect(screen.getByText(/GitHub unavailable/i)).toBeInTheDocument();
+    expect(screen.getByText("#12")).toHaveAttribute("data-forge-state", "unknown");
   });
 
   it("shows conflicts and never labels them ready to merge", () => {

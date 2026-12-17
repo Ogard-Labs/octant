@@ -7,7 +7,7 @@ import {
   CalendarClock,
   ChartNoAxesColumn,
   ChevronUp,
-  Compass,
+  BotSparkle,
   Images,
   Layers,
   PanelLeft,
@@ -429,7 +429,7 @@ function AccountMenuPopup(props: SidebarProfileProps & { readonly side: "top" | 
             <OctantMenuGroupLabel>Octant</OctantMenuGroupLabel>
             {props.navigatorAvailable === true ? (
               <ProfileAction
-                icon={Compass}
+                icon={BotSparkle}
                 label="Navigator"
                 onClick={() => props.onOpenNavigator()}
               />

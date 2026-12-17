@@ -43,6 +43,7 @@ describe("SidebarRail", () => {
     expect(home.compareDocumentPosition(quiet) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(quiet.compareDocumentPosition(settings) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(quiet.closest(".sidebar-rail__foot")).not.toBeNull();
+    expect(quiet.querySelector(".octant-icon-bot-sparkle")).toBeInTheDocument();
     expect(quiet).not.toHaveAttribute("aria-current");
     await userEvent.click(quiet);
     expect(onToggle).toHaveBeenCalledTimes(1);
