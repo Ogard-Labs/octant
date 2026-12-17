@@ -84,7 +84,7 @@ export interface ForgePullRequestIdentity {
   readonly baseBranch: string;
   readonly headOwner: string;
   readonly headBranch: string;
-  /** GitHub GraphQL node ID of the pull request, when available. */
+  /** The stable forge ID of the change request, when available. */
   readonly pullRequestNodeId?: string;
   /** GitHub GraphQL node ID of the base repository (never a fork's head repository), when available. */
   readonly baseRepositoryNodeId?: string;
@@ -247,7 +247,7 @@ export interface ForgeActivePullRequestRow {
   readonly checkRunsTruncated?: boolean;
   /** Set only on an open pull request that is on its way in. */
   readonly merging?: PullRequestMerging;
-  /** GitHub GraphQL node ID of the pull request, when available. */
+  /** The stable forge ID of the change request, when available. */
   readonly pullRequestNodeId?: string;
   /** GitHub GraphQL node ID of the base repository, when available. */
   readonly baseRepositoryNodeId?: string;
@@ -465,34 +465,66 @@ export interface ForgePullRequestSwitchReads {
   readonly failures: boolean;
   readonly activity: boolean;
   readonly babysit?: PullRequestBabysitRules;
+  /** Other Projects may have chosen different check scopes or required labels on the same PR. */
+  readonly additionalBabysit?: ReadonlyArray<PullRequestBabysitRules>;
+  /** Keep the timestamps and coverage needed for a Workflow wait. */
+  readonly waitEvidence?: true;
+  /** An authorized switch also needs activity when a workflow asks for evidence. */
+  readonly switchActivity?: true;
 }
 
+/** The newest suffix of the forge connection, before local activity filters. */
+export interface ForgePullRequestHistoryWindow {
+  readonly ids: ReadonlyArray<string>;
+  readonly totalCount: number;
+}
+
+/** Missing fields mean the forge could not establish that evidence. */
+export interface ForgePullRequestObservationEvidence {
+  readonly reviews?: ForgePullRequestHistoryWindow;
+  readonly queueRemovals?: ForgePullRequestHistoryWindow;
+  readonly workflowApprovals?: "complete" | "partial";
+}
+
+type ForgePullRequestSwitchSnapshot = Readonly<{
+  status: "observed";
+  state: "open" | "merged" | "closed";
+  /** Forge time of the current terminal state, when known. */
+  stateAt?: string;
+  headSha: string;
+  /** Extra policies use the same head and discussion, in the order they were requested. */
+  additionalBabysit?: ReadonlyArray<ForgePullRequestSwitchSnapshot>;
+  babysitReady?: boolean;
+  babysitBlocker?: PullRequestBabysitStatus;
+  babysitBlockerDetail?: string;
+  headBranch: string;
+  baseBranch: string;
+  autoMergeEnabled: boolean;
+  waitingOn: ReadonlyArray<CodeProjectPullRequestMergeWait>;
+  failures: ReadonlyArray<ForgeAutoFixFailureDetail>;
+  /** The stable forge ID of the change request, when available. */
+  pullRequestNodeId?: string;
+  /** Canonical base repository (`owner/name`) observed from the pull request URL, when available. */
+  baseRepository?: string;
+  /** Present only when the observation was asked for activity. */
+  activity?: ForgePullRequestActivity;
+  evidence?: ForgePullRequestObservationEvidence;
+  /** Only a confirmed train read can establish a transition out of a queue. */
+  train?: {
+    readonly queued: boolean;
+    readonly enqueues: ReadonlyArray<{ readonly id: string; readonly at: string }>;
+  };
+}>;
+
 export type ForgePullRequestSwitchObservation =
+  | ForgePullRequestSwitchSnapshot
   | Readonly<{
-      status: "observed";
-      state: "open" | "merged" | "closed";
-      headSha: string;
-      babysitReady?: boolean;
-      babysitBlocker?: PullRequestBabysitStatus;
-      babysitBlockerDetail?: string;
-      headBranch: string;
-      baseBranch: string;
-      autoMergeEnabled: boolean;
-      waitingOn: ReadonlyArray<CodeProjectPullRequestMergeWait>;
-      failures: ReadonlyArray<ForgeAutoFixFailureDetail>;
-      /** The stable forge ID of the change request, when available. */
-      pullRequestNodeId?: string;
-      /** Only a confirmed train read can establish a transition out of a queue. */
-      train?: {
-        readonly queued: boolean;
-        readonly enqueues: ReadonlyArray<{ readonly id: string; readonly at: string }>;
-      };
-      /** Canonical base repository (`owner/name`) observed from the pull request URL, when available. */
-      baseRepository?: string;
-      /** Present only when the observation was asked for activity. */
-      activity?: ForgePullRequestActivity;
-    }>
-  | Readonly<{ status: "unavailable"; disconnected?: boolean }>;
+      status: "unavailable";
+      disconnected?: boolean;
+      waitRefusal?: "unauthenticated" | "no-pull-request" | "unsupported-forge";
+      /** The read-only snapshot can still stand when a switch's supplemental read failed. */
+      waitSnapshot?: ForgePullRequestSwitchSnapshot;
+    }>;
 
 /**
  * Why a check named in a CI read has no log to show. `running` has not

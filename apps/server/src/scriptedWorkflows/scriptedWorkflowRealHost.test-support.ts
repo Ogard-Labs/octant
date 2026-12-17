@@ -1,3 +1,4 @@
+import type { ScriptedWorkflowPullRequestPort } from "../code/workflowPullRequestObservation";
 import { execFile } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
 import { once } from "node:events";
@@ -74,6 +75,7 @@ import {
   type ScriptedWorkflowPolicy,
 } from "./scriptedWorkflowOwnership";
 import { createScriptedWorkflowPolicy } from "./scriptedWorkflowPolicy";
+import type { ScriptedWorkflowCommandPort } from "./scriptedWorkflowCommandTypes";
 import { ScriptedWorkflowRunDriver } from "./scriptedWorkflowRunDriver";
 import {
   describeScriptedWorkflow,
@@ -382,11 +384,16 @@ export class RealWorkflowHost {
    * without waiting for it.
    */
   clockOffsetMs = 0;
+  /** A controlled wall clock shared by a test's workflow engine and routine scheduler. */
+  clock: (() => string) | undefined;
+  /** Real command execution for fixtures that supply a process port. */
+  commands: ScriptedWorkflowCommandPort | undefined;
   /**
    * Opt in before `start()`: runs execute their scripts in real worker
    * processes, and the service describes files through the same launcher.
    */
   workers: TestWorkers | undefined;
+  pullRequests: ScriptedWorkflowPullRequestPort | undefined;
   #sources: ScriptedWorkflowAuthorityFactSources | undefined;
   #toolService: RealWorkflowService | undefined;
   /** Fires when the host closes, as a paired device's connection would. */
@@ -460,7 +467,7 @@ export class RealWorkflowHost {
       const store = new ScriptedWorkflowEventStore({
         journal: host.journal,
         projection: host.projection,
-        clock: () => new Date(Date.now() + this.clockOffsetMs).toISOString(),
+        clock: () => this.clock?.() ?? new Date(Date.now() + this.clockOffsetMs).toISOString(),
       });
       // The state machine's test policy, with the predecessor rule read from
       // Work's own turns or Code's operations, by the stopped claim's mode.
@@ -582,6 +589,8 @@ export class RealWorkflowHost {
         ownership,
         policy,
         launch,
+        ...(this.pullRequests === undefined ? {} : { pullRequests: this.pullRequests }),
+        ...(this.commands === undefined ? {} : { commands: this.commands }),
         activations: workers ?? activations,
         uuid,
         outsideContent,
@@ -645,6 +654,7 @@ export class RealWorkflowHost {
       const unsubscribe = () => {
         unsubscribeWork();
         unsubscribeCode();
+        if (this.commands !== undefined) woken.close();
         void workers?.stopAll();
       };
       this.startupLog.push("workflow-attached");

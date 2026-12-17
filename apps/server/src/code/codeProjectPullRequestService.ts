@@ -594,9 +594,13 @@ export class CodeProjectPullRequestService {
    */
   async resolveRepository(
     projectId: ProjectId,
+    options?: { readonly freshRemotes?: boolean },
   ): Promise<{ readonly host: string; readonly owner: string; readonly name: string } | undefined> {
     await this.#admittedHostsRead?.();
-    const [connection] = await this.#resolveProjects(this.#hostReadWindowId, { projectId });
+    const [connection] = await this.#resolveProjects(this.#hostReadWindowId, {
+      projectId,
+      ...options,
+    });
     return connection?.kind === "connected"
       ? {
           host: connection.host ?? "github.com",
@@ -2291,6 +2295,7 @@ export class CodeProjectPullRequestService {
     options?: {
       readonly projectId?: ProjectId;
       readonly allowForgeLookup?: boolean;
+      readonly freshRemotes?: boolean;
       readonly signal?: AbortSignal;
     },
   ): Promise<ReadonlyArray<CodeProjectPullRequestConnection>> {
@@ -2318,7 +2323,9 @@ export class CodeProjectPullRequestService {
             name: project.connectedRepository.repository,
           };
         } else if (project.binding !== undefined) {
-          const read = await this.#rememberedRemotes(project.binding.canonicalRoot);
+          const read = await (options?.freshRemotes === true
+            ? this.#remotes.remotes(project.binding.canonicalRoot)
+            : this.#rememberedRemotes(project.binding.canonicalRoot));
           if (read === undefined) unread = true;
           remotes = read ?? [];
           identity = await this.#resolveRepositoryFromRemotes(project.id, remotes, options);

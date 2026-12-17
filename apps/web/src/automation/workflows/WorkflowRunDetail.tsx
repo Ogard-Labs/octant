@@ -84,6 +84,46 @@ function needsConfirmation(
   return button === "run-again" || (button === "retry" && pause?.reason === "cut-off");
 }
 
+const PULL_REQUEST_CONDITIONS = {
+  merged: "a merge",
+  closed: "closure",
+  "checks-passed": "checks to pass",
+  "checks-failed": "checks to fail",
+  "checks-settled": "checks to settle",
+  behind: "the branch to fall behind",
+  conflict: "a merge conflict",
+  review: "a new review",
+  "workflow-approval": "a new workflow approval request",
+  "merge-queue-removed": "removal from the merge queue",
+} as const;
+
+function PullRequestWait({ wait }: { readonly wait: ScriptedWorkflowRouteWait }) {
+  const pin = wait.pullRequest;
+  const until = wait.until;
+  const condition =
+    until === undefined || until === "done" || until === "turn-finished"
+      ? "pull-request activity"
+      : PULL_REQUEST_CONDITIONS[until];
+  return (
+    <p className="oct-meta">
+      {wait.name}: waiting for {condition}
+      {pin === undefined ? null : (
+        <>
+          {" on "}
+          <a
+            href={`https://${pin.host}/${pin.owner}/${pin.name}/pull/${pin.number}`}
+            rel="noopener noreferrer"
+            target="_blank"
+          >
+            {pin.owner}/{pin.name} #{pin.number}
+          </a>
+        </>
+      )}
+      .
+    </p>
+  );
+}
+
 const LIMIT_WORDS = {
   steps: "the steps per run limit",
   "agent-turns": "the agent turns per run limit",
@@ -223,6 +263,8 @@ export function WorkflowRunDetail(props: WorkflowRunDetailProps) {
             onSend={(value) => props.onSignal(wait, value)}
             wait={wait}
           />
+        ) : wait.kind === "pull-request" ? (
+          <PullRequestWait key={wait.waitId} wait={wait} />
         ) : (
           <p className="oct-meta" key={wait.waitId}>
             {wait.name}: waiting for{" "}

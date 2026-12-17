@@ -14,6 +14,32 @@ function port(answer: (arguments_: readonly string[]) => GhCommandResult) {
 }
 
 describe("forge switch port", () => {
+  it.each([
+    ["To get started with GitHub CLI, please run: gh auth login", "unauthenticated"],
+    ["GraphQL: Resource not accessible by integration", "unauthenticated"],
+    ["GraphQL: Could not resolve to a Repository with the name 'org/missing'.", "no-pull-request"],
+    ["GraphQL: Could not resolve to a PullRequest with the number of 12.", "no-pull-request"],
+  ])("tells a workflow why its first forge read was refused", async (stderr, reason) => {
+    const { port: forge } = port(() => ({ exitCode: 1, stdout: "", stderr }));
+    await expect(
+      forge.observe(request, signal, { failures: false, activity: true, waitEvidence: true }),
+    ).resolves.toEqual({ status: "unavailable", waitRefusal: reason });
+    await expect(
+      forge.observe(request, signal, { failures: false, activity: true }),
+    ).resolves.toEqual({ status: "unavailable" });
+  });
+
+  it("keeps a rate-limited observation pending instead of refusing the wait", async () => {
+    const { port: forge } = port(() => ({
+      exitCode: 1,
+      stdout: "",
+      stderr: "HTTP 403: API rate limit exceeded",
+    }));
+    await expect(
+      forge.observe(request, signal, { failures: false, activity: true, waitEvidence: true }),
+    ).resolves.toEqual({ status: "unavailable" });
+  });
+
   it("reads the merged revision, target branch and stable identity for a thread waiting on a merge", async () => {
     const facts = {
       number: request.number,
@@ -289,6 +315,21 @@ describe("forge switch port", () => {
     pending = true;
     expect(await observe()).toMatchObject({ babysitReady: false });
     expect(await observe("required")).toMatchObject({ babysitReady: true });
+    reads = 0;
+    const combined = await forge.observe(request, signal, {
+      activity: false,
+      failures: true,
+      babysit: { checks: "required", requiredLabel: "qa" },
+      additionalBabysit: [{ checks: "all" }, { checks: "required", requiredLabel: "different" }],
+    });
+    expect(combined).toMatchObject({
+      babysitReady: true,
+      additionalBabysit: [
+        { babysitReady: false, babysitBlocker: "checks" },
+        { babysitReady: false, babysitBlocker: "label" },
+      ],
+    });
+    expect(reads).toBe(2);
     pending = false;
     draft = true;
     expect(await observe()).toMatchObject({ babysitReady: false });
@@ -700,6 +741,127 @@ describe("forge switch port", () => {
         { id: "IC_1", author: "teammate", at: "2026-11-01T10:40:00Z", body: "Looks close." },
       ],
     });
+  });
+
+  it("keeps unfiltered window IDs and omits approval evidence for a different head", async () => {
+    let headMoved = false;
+    const { run, port: forge } = port((args) => {
+      if (args[1] === "view") {
+        return { exitCode: 0, stdout: JSON.stringify(openView({})) };
+      }
+      if (args.some((arg) => arg.includes("reviews(last:"))) {
+        return {
+          exitCode: 0,
+          stdout: JSON.stringify({
+            reviewCount: 1,
+            reviews: [{ id: "PRR_draft", state: "PENDING" }],
+            comments: [],
+          }),
+        };
+      }
+      return { exitCode: 0, stdout: JSON.stringify(standing(headMoved ? "old-head" : undefined)) };
+    });
+    const options = { failures: false, activity: true, waitEvidence: true } as const;
+    expect(await forge.observe(request, signal, options)).toMatchObject({
+      evidence: {
+        reviews: { ids: ["PRR_draft"], totalCount: 1 },
+        queueRemovals: { ids: ["RFMQE_queue", "RFMQE_mine", "RFMQE_gone"], totalCount: 3 },
+        // An ACTION_REQUIRED suite in this window has no workflow name.
+        workflowApprovals: "partial",
+      },
+      activity: { reviews: [], queueRemovals: [{ id: "RFMQE_queue" }, { id: "RFMQE_gone" }] },
+    });
+    expect(run).toHaveBeenCalledTimes(3);
+    expect(run.mock.calls[1]?.[0].join(" ")).toContain("totalCount");
+    expect(run.mock.calls[2]?.[0].join(" ")).toContain("filteredCount");
+    headMoved = true;
+    const moved = await forge.observe(request, signal, options);
+    if (moved.status !== "observed") throw new Error("expected an observation");
+    expect(moved.evidence?.workflowApprovals).toBeUndefined();
+    expect(moved.evidence?.queueRemovals?.totalCount).toBe(3);
+  });
+
+  it("retains qualifying queue removals after merge only for a wait that needs history", async () => {
+    const history = standing();
+    const timeline = history.data.repository.pullRequest.timelineItems;
+    timeline.nodes.push({
+      id: "RFMQE_merge",
+      createdAt: "2026-11-01T12:00:00Z",
+      reason: "merged",
+      actor: { login: "github-merge-queue" },
+    });
+    timeline.filteredCount = timeline.nodes.length;
+    const { run, port: forge } = port((args) => {
+      if (args[1] === "view")
+        return { exitCode: 0, stdout: JSON.stringify({ ...openView({}), state: "MERGED" }) };
+      if (args.some((arg) => arg.includes("reviews(last:")))
+        return { exitCode: 0, stdout: JSON.stringify({ reviews: [], comments: [] }) };
+      return { exitCode: 0, stdout: JSON.stringify(history) };
+    });
+    const reads = { failures: false, activity: true };
+    await forge.observe(request, signal, reads);
+    expect(run).toHaveBeenCalledTimes(2);
+    const observed = await forge.observe(request, signal, { ...reads, waitEvidence: true });
+    if (observed.status !== "observed") throw new Error("Expected a terminal observation.");
+    expect(observed.evidence?.queueRemovals?.totalCount).toBe(4);
+    expect(observed.activity?.queueRemovals?.map((row) => row.id)).toEqual([
+      "RFMQE_queue",
+      "RFMQE_gone",
+    ]);
+    expect(observed.evidence?.workflowApprovals).toBeUndefined();
+  });
+
+  it("keeps check waits pending if any rollup row is unreadable", async () => {
+    for (const statusCheckRollup of [
+      [null],
+      [{ __typename: "StatusContext", context: "deploy" }],
+      [{ status: "COMPLETED", conclusion: null }],
+      [{ status: "COMPLETED" }],
+      [{ status: "COMPLETED", conclusion: "UNRECOGNIZED" }],
+      [{ name: "tests", status: "COMPLETED", conclusion: "SUCCESS" }, null],
+    ]) {
+      const { port: forge } = port((args) => ({
+        exitCode: 0,
+        stdout: JSON.stringify(
+          args[1] === "view"
+            ? { ...openView({}), statusCheckRollup }
+            : { reviews: [], comments: [] },
+        ),
+      }));
+      expect(
+        await forge.observe(request, signal, {
+          failures: false,
+          activity: true,
+          waitEvidence: true,
+        }),
+      ).toMatchObject({
+        status: "observed",
+        activity: { checks: "pending" },
+      });
+    }
+  });
+
+  it("reads the terminal time for a state wait without reading discussion or checks", async () => {
+    const { run, port: forge } = port(() => ({
+      exitCode: 0,
+      stdout: JSON.stringify({
+        state: "MERGED",
+        headRefOid: "a1",
+        mergedAt: "2026-11-01T12:00:00Z",
+      }),
+    }));
+    expect(
+      await forge.observe(request, signal, {
+        failures: false,
+        activity: false,
+        waitEvidence: true,
+      }),
+    ).toMatchObject({
+      state: "merged",
+      stateAt: "2026-11-01T12:00:00Z",
+    });
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(run.mock.calls[0]?.[0].at(-1)).toContain("mergedAt");
   });
 
   it("reads that the branch is behind, which runs await approval and which queue removals happened, in one extra read", async () => {
@@ -2515,7 +2677,7 @@ function openView(overrides: { mergeStateStatus?: string | undefined; mergeable?
 }
 
 /** The extra read's answer: two runs awaiting approval and three queue removals. */
-function standing() {
+function standing(headSha = "h".repeat(40)) {
   const suite = (
     name: string | undefined,
     status: string,
@@ -2529,12 +2691,21 @@ function standing() {
         ? null
         : { workflow: { name }, pendingDeploymentRequests: { totalCount: pending } },
   });
+  const suites = [
+    suite("CI", "COMPLETED", "SUCCESS"),
+    suite("Tests from a fork", "COMPLETED", "ACTION_REQUIRED"),
+    suite("Deploy preview", "WAITING", null, 1),
+    suite("Tests from a fork", "COMPLETED", "ACTION_REQUIRED"),
+    suite(undefined, "COMPLETED", "ACTION_REQUIRED"),
+    suite("Lint", "QUEUED", null),
+  ];
   return {
     data: {
       viewer: { login: "me" },
       repository: {
         pullRequest: {
           timelineItems: {
+            filteredCount: 3,
             nodes: [
               {
                 id: "RFMQE_queue",
@@ -2555,17 +2726,8 @@ function standing() {
             nodes: [
               {
                 commit: {
-                  oid: "h".repeat(40),
-                  checkSuites: {
-                    nodes: [
-                      suite("CI", "COMPLETED", "SUCCESS"),
-                      suite("Tests from a fork", "COMPLETED", "ACTION_REQUIRED"),
-                      suite("Deploy preview", "WAITING", null, 1),
-                      suite("Tests from a fork", "COMPLETED", "ACTION_REQUIRED"),
-                      suite(undefined, "COMPLETED", "ACTION_REQUIRED"),
-                      suite("Lint", "QUEUED", null),
-                    ],
-                  },
+                  oid: headSha,
+                  checkSuites: { nodes: suites, totalCount: suites.length },
                 },
               },
             ],

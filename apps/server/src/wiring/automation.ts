@@ -1476,6 +1476,7 @@ export function wireAutomation(deps: AutomationDependencies) {
       };
       const signal = new AbortController().signal;
       let sourceCurrent: () => boolean = () => true;
+      let triggerPullRequest: string | undefined;
       if (origin.trigger === "file-arrival") {
         const authority = resolveAutomationFileSourceAuthority(
           automationAuthorityDeps,
@@ -1503,9 +1504,21 @@ export function wireAutomation(deps: AutomationDependencies) {
         definition.trigger.kind === "integration-event"
       ) {
         const trigger = definition.trigger;
+        const receipt = automationRunEventSource(run);
         const source = await integrationEventSources.bind(trigger, signal);
-        if (source === undefined || source.identity !== trigger.sourceIdentity)
+        if (
+          source === undefined ||
+          source.identity !== trigger.sourceIdentity ||
+          receipt === undefined ||
+          receipt.checkpoint.sourceIdentity !== source.identity
+        )
           return refused("binding-mismatch", "The workflow's event source changed.");
+        if (
+          definition.mode === "code" &&
+          trigger.integrationId !== AUTOMATION_WEBHOOK_INTEGRATION_ID
+        ) {
+          triggerPullRequest = source.approvedPullRequest?.(receipt.event);
+        }
         sourceCurrent = () =>
           source.current() &&
           persistence.automationProjection.getEventSource(definition.id)?.sourceIdentity ===
@@ -1536,6 +1549,7 @@ export function wireAutomation(deps: AutomationDependencies) {
             input: input.input,
             origin,
             triggerLabel: workflowRunTriggerLabel(run.definitionSnapshot.trigger),
+            ...(triggerPullRequest === undefined ? {} : { triggerPullRequest }),
             complete,
           });
         },

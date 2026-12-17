@@ -141,6 +141,8 @@ export function workflowWaitingLabel(
       return "Waiting for a signal";
     case "thread":
       return "Waiting for a thread";
+    case "pull-request":
+      return "Waiting for a pull request";
     case "child":
       return "Waiting for a child workflow";
     case "command":

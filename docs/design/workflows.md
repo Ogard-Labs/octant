@@ -617,8 +617,9 @@ that goes unanswered returns `null` already, so `w.ask.try` fails the run as
 ## Waits
 
 `w.wait(name, request)` opens a wait the host settles from an outside event. The
-request is exactly one of `{ signal: true, timeout? }` (a signal wait) or
-`{ thread: <thread ref of an agent step>, until: "turn-finished" | "done", timeout? }` (a thread wait). `timeout`
+request can be `{ signal: true, timeout? }`,
+`{ thread: <thread ref of an agent step>, until: "turn-finished" | "done", timeout? }`,
+or `{ pullRequest, until, timeout? }`. `timeout`
 becomes `timeoutMs`; with none, the wait has no deadline. A wait is listed
 under the wait id `<seq>:<attempt>`, which the run answer's `waits` carries for
 every open wait. `w.wait.try` returns `{ ok, value }` like the other steps, but a
@@ -662,6 +663,71 @@ timeout already returns `null`.
   `thread-purged` and offers Cancel only, since no retry could read it. `.try`
   returns `thread-purged` to the script. Once the deadline has passed with no
   qualifying finish, the wait times out instead, whatever happened to the thread.
+
+### Pull-request waits
+
+The host resolves one canonical pull request when a wait arms. It can use a
+Code step's `thread` ref owned by the run, `"trigger"` for a host-approved
+trigger pull request, or an explicit number or URL in the authorized Project.
+Only trigger admission supplies the trusted PR on the run's start record.
+The approved GitHub opened-pull-request source can supply one from its
+journaled event. Webhook payloads, event bodies and workflow input confer
+no trigger authority. The pin includes closed and merged pull requests. An
+ambiguous target is refused, and a later relink leaves the attempt on its pin.
+A wait using a Code step still needs that step's thread in the Project when
+the host observes and settles it. Archiving, moving or deleting the thread
+fails the wait with Retry available. Erasing it gives `thread-purged`, with
+only Cancel available for a plain wait. The same outcomes reach `w.wait.try`.
+
+The host checks the run's current approval, Project repository binding and
+forge access before arming, restoring and observing. It rechecks before
+using a returned observation. A change to the run's approved authority pauses
+it as `authority-changed`. Failures of the target or its forge appear as step
+failures. This holds the [host authority hard line](../architecture.md#hard-lines)
+and grants only the read. [Pull-request observation](pull-requests.md#git-and-pull-requests)
+owns the shared tick and forge capabilities.
+
+- **Snapshots.** The first observation can match `merged`, `closed` (closed
+  without merging), `behind`, `conflict`, `checks-passed`, `checks-failed`,
+  or `checks-settled`. Check conditions use the aggregate of every check on the
+  current head. A head with no checks or any pending check keeps waiting,
+  including a rollup that reports both a pending and a failed check.
+- **History.** A submitted review or a qualifying merge-queue removal can
+  match after the first readable history. The host records the newest bounded
+  window with stable IDs before filtering so a draft review or a removal by
+  the host can still prove continuity. A review can qualify when its draft is
+  submitted. Queue history remains readable after a close or merge. Unchanged
+  windows need no new journal entry. A new identity after a complete baseline, a new identity in the
+  covered suffix, or a forge time in the interval between observations can
+  prove new activity. Missing history leaves the previous cursor in place.
+  A disjoint window that grew by more than the
+  number of rows it contains proves a loss of coverage. If there is no confirmed
+  match, that fails the wait with `outcome: "failed"` and a reason beginning
+  with `observation-gap`. Exact turnover alone does not prove loss.
+- **Approval requests.** The host compares waiting workflow names with the last
+  complete snapshot for the same head. A partial snapshot can confirm a newly
+  present name. Only a complete snapshot can establish absence or arm a new
+  head's baseline. An approval that appeared and cleared between observations,
+  or a check that failed and passed in that time, can be missed.
+- **Persistence.** `pull-request-wait-armed` pins the target per attempt.
+  `pull-request-wait-observed` records the first successful observation, then
+  changed cursors or terminal evidence. When a forge ID becomes known, the wait
+  keeps it and refuses a different identity at the same coordinates. Review
+  bodies, check names, workflow names and removal reasons stay outside the
+  workflow journal. Retry starts a fresh pin and baseline.
+- **Settlement.** Terminal evidence and the step settlement commit together.
+  The host compares the observation time to the absolute deadline. An
+  observation at the deadline can win, and a timeout returns `null`. A match
+  returns `{ signal, at }` with the condition and the forge's time when known,
+  or the host observation time. `no-pull-request` and `observation-gap`
+  pause a plain wait as `step-failed`. In `w.wait.try`, they return
+  `{ ok: false, outcome: "failed", reason }`.
+- **Recovery.** Open waits restore their pin and cursor after the host checks
+  platform, Workflows, deadline and authority. Timeout, settlement, pause,
+  cancel, erasure, revocation, switching Workflows off and host shutdown
+  release the shared observation demand. A suspended or revoked wait can
+  restore its demand when it can act again. Each observation is a host read
+  with no model turn.
 
 ## Recovery
 
@@ -1752,7 +1818,8 @@ workflow client over `/api/workflows`.
   choices, and the first choice is the filled one; a choice that needs a reason asks for it. An open signal wait
   takes a JSON value; a send whose answer was lost reads the run again and
   resends under the same `signalId`, and a wait past its deadline reads Expired.
-  A thread step links to its thread. A `limit` pause links to the limit in
+  A thread step links to its thread. A pull-request wait names its condition and
+  links to its pinned PR when resolved. A `limit` pause links to the limit in
   Settings, and offers Cancel alone at the maximum.
 - **Definitions.** A file Octant cannot use reads Invalid with a short reason on
   one line: "Invalid: file missing", "Invalid: file is a link" (a link, which
@@ -1945,13 +2012,37 @@ check it and hand it to the person. It follows the bundled-skill rules in
   `.octant/workflows/workflow-api.d.ts`, which the folder ignores as a workflow,
   and `bundledSkills.ts` exports it as `WRITING_WORKFLOWS_API_DTS` for the
   page's own copy of it.
-- **Recipes.** Six complete files, `reviewed-fix`, `wait-for-signal`,
-  `two-children`, `check-tests`, `weekday-summary` and `observed-arrival`. A process test
+- **Recipes.** Ten complete files, `reviewed-fix`, `wait-for-signal`,
+  `two-children`, `check-tests`, `weekday-summary`, `observed-arrival`,
+  `weekday-check`, `new-issue`, `webhook-reaction` and `pull-request-to-merge`. A process test
   (`writingWorkflowsSkill.process.test.ts`) describes each one with the real
   worker the way Review and `validate` do, and checks the call-site counts the
   recipe states, so a rule that changes here fails a recipe before it reaches an
   agent. CI sets `OCTANT_REQUIRE_WORKFLOW_WORKER=1`, so a missing worker fails
   there.
+
+### A weekday check that can publish a fix
+
+The bundled `weekday-check` recipe proposes a 07:00 weekday schedule in a Code
+Project. On review, confirm the time zone, the declared test command and the
+workflow's authority. Each occurrence starts one run. The run calls
+`w.command("run-tests", "tests")` and reads its recorded termination and exit
+code. A clean exit with code zero completes the run without a model turn. A
+timeout, cancellation or uncertain cleanup stops that path.
+
+A nonzero exit starts a Code agent with a JSON output schema for its fix
+summary. The script asks **Open a pull request?** and shows that summary.
+Choosing Hold ends the run with the fix on the local branch. Choosing Open
+continues in the fix's own Code thread and asks it to push the branch and open
+a draft. The script gives that step's thread ref to `w.wait` with
+`until: "checks-settled"`. Octant pins the linked PR and uses the shared
+poller while the run waits. The report includes the typed fix summary, the
+publish reply and the observed check settlement, or a timeout.
+
+Each accepted step, the question and its answer, and the PR pin and evidence
+are replayed from the run's journal. Restarting during the question or PR
+wait does not send an extra turn. Restarting during a command or an agent
+step follows that step's own launch and recovery rules.
 
 ## Redaction
 

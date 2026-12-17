@@ -9,6 +9,7 @@ import { textNamesProtectedPath } from "../threadToolCallRecorder";
 import { cleanedUpWorktreeOf } from "../code/cleanedUpWorktrees";
 import { decodeBrowserThreadId, type ProjectId } from "@octant/contracts";
 import { ownPullRequestsFromHistory } from "../code/codeThreadMetadataService";
+import { createWorkflowPullRequestObservation } from "../code/workflowPullRequestObservation";
 import { splitRepositoryName } from "../code/pullRequestLinkService";
 import { MergedThreadPutAway, threadDeliversPullRequest } from "../code/mergedThreadPutAway";
 import { LinkedIssueWriteBack } from "../trackerIssues/linkedIssueWriteBack";
@@ -4874,6 +4875,17 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
       journal: persistence.journal,
       uuid: randomUUID,
     });
+    const workflowPullRequestObservation = createWorkflowPullRequestObservation({
+      poller: pullRequestSwitchService,
+      links: pullRequestLinkService,
+      githubAvailable: () => forgeRouter.githubAvailable,
+      supportsPullRequestWait: forgeRouter.supportsPullRequestWait,
+      repository: (projectId) =>
+        projectPullRequestService.resolveRepository(projectId, { freshRemotes: true }),
+      projectForge: (projectId) => projectPullRequestService.projectForge(projectId),
+      connectionRevoked: (host) => projectPullRequestService.connectionRevoked(host),
+      readThread: persistence.readCodeThread,
+    });
     pullRequestWatchService = pullRequestSwitchService;
     pullRequestCiService = {
       logs: (input) => pullRequestSwitchService.ciLogs(input),
@@ -4946,7 +4958,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
     });
     threadsWaitingSince = () => pullRequestSwitchService.threadsWaitingSince();
     bindPullRequestSwitchReconciler(pullRequestSwitchService);
-    // Host-local and idle-free: the forge is read only while a switch or a watch is on.
+    // Host-local and idle-free: switches and workflow waits share this pass.
     const pullRequestSwitchAbort = new AbortController();
     const pullRequestSwitchTimer = setInterval(() => {
       if (!pullRequestSwitchService.watching) return;
@@ -5407,6 +5419,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
       codeThreadsToolsFor,
       codePullRequestWaitPort,
       codePullRequestWaitRoutes,
+      workflowPullRequestObservation,
       codeSessionRoutes,
       outlivingCodeSessions,
       codeCompletedThreadSource,

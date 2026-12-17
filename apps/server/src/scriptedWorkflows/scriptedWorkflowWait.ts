@@ -1,9 +1,11 @@
 import type { ScriptedWorkflowRouteWait } from "@octant/contracts/scripted-workflow-routes";
 import {
   decodeScriptedWorkflowAskRequest,
+  decodeScriptedWorkflowPullRequestWaitRequest,
   decodeScriptedWorkflowSignalWaitRequest,
   decodeScriptedWorkflowThreadWaitRequest,
   type ScriptedWorkflowAskRequest,
+  type ScriptedWorkflowPullRequestWaitRequest,
   type ScriptedWorkflowSignalWaitRequest,
   type ScriptedWorkflowThreadWaitRequest,
 } from "@octant/contracts/scripted-workflows";
@@ -150,6 +152,7 @@ export function openScriptedWorkflowQuestion(
 
 export type ScriptedWorkflowWaitRequest =
   | ScriptedWorkflowSignalWaitRequest
+  | ScriptedWorkflowPullRequestWaitRequest
   | ScriptedWorkflowThreadWaitRequest;
 
 export type ScriptedWorkflowWaitArguments =
@@ -158,7 +161,7 @@ export type ScriptedWorkflowWaitArguments =
 
 /**
  * `w.wait`'s options as the script wrote them, normalized into the journaled
- * request: either `{ signal: true }` or `{ thread, until }`, with `timeout`
+ * request: a signal, a thread or a pull request, with `timeout`
  * as milliseconds. A signal wait has no `.try` form, because one nobody
  * signals returns null already; the caller passes the form it was called in.
  */
@@ -171,20 +174,21 @@ export function normalizeScriptedWorkflowWait(
     message,
   });
   if (args === null || typeof args !== "object" || Array.isArray(args)) {
-    return refused("w.wait needs an options object with signal or thread.");
+    return refused("w.wait needs an options object with signal, thread or pullRequest.");
   }
   const {
     timeout,
     timeoutMs: own,
     signal,
     thread,
+    pullRequest,
     until,
     ...rest
   } = args as Readonly<Record<string, unknown>>;
   // `timeoutMs` is the journaled form of `timeout`; a script names only the latter.
   if (own !== undefined) return refused("w.wait takes a timeout, not timeoutMs.");
   if (Object.keys(rest).length > 0) {
-    return refused("w.wait takes only signal, thread, until and timeout.");
+    return refused("w.wait takes only signal, thread, pullRequest, until and timeout.");
   }
   let timeoutMs: number | undefined;
   if (timeout !== undefined) {
@@ -195,8 +199,13 @@ export function normalizeScriptedWorkflowWait(
   }
   const bound = timeoutMs === undefined ? {} : { timeoutMs };
   if (signal !== undefined) {
-    if (thread !== undefined || until !== undefined || signal !== true) {
-      return refused("w.wait waits for a signal (signal: true) or for a thread, not both.");
+    if (
+      thread !== undefined ||
+      pullRequest !== undefined ||
+      until !== undefined ||
+      signal !== true
+    ) {
+      return refused("w.wait accepts one target for each wait.");
     }
     if (form === "try") {
       return refused("A signal wait has no try form: one nobody signals returns null.");
@@ -206,7 +215,18 @@ export function normalizeScriptedWorkflowWait(
       request: decodeScriptedWorkflowSignalWaitRequest({ signal, ...bound }),
     };
   }
-  if (thread === undefined) return refused("w.wait needs signal: true or a thread.");
+  if (pullRequest !== undefined) {
+    if (thread !== undefined) return refused("w.wait accepts one target for each wait.");
+    try {
+      return {
+        status: "read",
+        request: decodeScriptedWorkflowPullRequestWaitRequest({ pullRequest, until, ...bound }),
+      };
+    } catch {
+      return refused("w.wait needs a pull-request target and a supported condition.");
+    }
+  }
+  if (thread === undefined) return refused("w.wait needs signal: true, a thread or a pullRequest.");
   try {
     return {
       status: "read",
@@ -231,7 +251,11 @@ export function readScriptedWorkflowWaitRequest(
   try {
     return decodeScriptedWorkflowThreadWaitRequest(request);
   } catch {
-    return undefined;
+    try {
+      return decodeScriptedWorkflowPullRequestWaitRequest(request);
+    } catch {
+      return undefined;
+    }
   }
 }
 
@@ -289,12 +313,24 @@ export function scriptedWorkflowRouteWait(
     name: open.step.name,
     ...(open.attempt.deadline === undefined ? {} : { deadline: open.attempt.deadline }),
   };
-  return "signal" in open.request
-    ? { ...base, kind: "signal" }
-    : {
-        ...base,
-        kind: "thread",
-        thread: open.request.thread.octantWorkflowThread,
-        until: open.request.until,
-      };
+  if ("signal" in open.request) return { ...base, kind: "signal" };
+  if ("pullRequest" in open.request) {
+    const pin = open.attempt.pullRequestPin;
+    return {
+      ...base,
+      kind: "pull-request",
+      until: open.request.until,
+      ...(pin === undefined
+        ? {}
+        : {
+            pullRequest: { host: pin.host, owner: pin.owner, name: pin.name, number: pin.number },
+          }),
+    };
+  }
+  return {
+    ...base,
+    kind: "thread",
+    thread: open.request.thread.octantWorkflowThread,
+    until: open.request.until,
+  };
 }

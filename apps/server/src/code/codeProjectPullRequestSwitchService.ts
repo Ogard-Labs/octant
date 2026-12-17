@@ -67,6 +67,7 @@ import {
   type PullRequestSwitchFold,
   type PullRequestWatchObservation,
 } from "@octant/domain/code-pull-request-switch-policy";
+import { asciiLowerCase } from "@octant/domain/forge-remote-identity";
 import {
   applyPullRequestLinkEvent,
   buildDuplicatePullRequestSwitchNotices,
@@ -202,6 +203,24 @@ export interface PullRequestSwitchAuthority {
     windowId: WindowId,
     threadId: CodeThreadId,
   ): Promise<ReadonlyArray<CodeProjectPullRequestForgeTarget>>;
+}
+
+export interface PullRequestObservationDemand {
+  readonly key: string;
+  readonly target: ForgePullRequestSwitchRequest;
+  /** Revalidate repository and read authority before the read and before delivery. */
+  readonly authorize: (phase: "read" | "deliver") => Promise<boolean>;
+  readonly current?: () => boolean;
+  /** Receipt enters the run's queue before asynchronous authorization can race the deadline. */
+  readonly queueDelivery?: (deliver: () => Promise<void>) => Promise<void>;
+  readonly onObservation: (
+    observation: ForgePullRequestSwitchObservation,
+    observedAt: string,
+  ) => Promise<void> | void;
+}
+
+function observationKey({ host, owner, name, number }: ForgePullRequestSwitchRequest): string {
+  return JSON.stringify([host.toLowerCase(), owner.toLowerCase(), name.toLowerCase(), number]);
 }
 
 export interface PullRequestSwitchForge {
@@ -389,6 +408,8 @@ export class CodeProjectPullRequestSwitchService
   readonly #hostWindowId: WindowId;
   readonly #localWindows: (() => ReadonlyArray<WindowId>) | undefined;
   readonly #onWaitResumed: (() => void) | undefined;
+  readonly #demands = new Map<string, PullRequestObservationDemand>();
+  #demandRead: { readonly keys: Set<string>; readonly abort: AbortController } | undefined;
   #ticking = false;
   readonly #limits: () => PullRequestSwitchLimits;
 
@@ -465,9 +486,21 @@ export class CodeProjectPullRequestSwitchService
     this.#replay(options.journal);
   }
 
-  /** Whether any switch is on, so an idle host never polls the forge. */
+  demand(demand: PullRequestObservationDemand): void {
+    if (this.#demands.has(demand.key)) this.release(demand.key);
+    this.#demands.set(demand.key, demand);
+  }
+
+  release(key: string): void {
+    this.#demands.delete(key);
+    const read = this.#demandRead;
+    if (read?.keys.delete(key) && read.keys.size === 0) read.abort.abort();
+  }
+
+  /** Whether any switch or wait needs the shared observation pass. */
   get watching(): boolean {
     if (this.#gitlab?.pendingMerges?.().length) return true;
+    if (this.#demands.size > 0) return true;
     for (const fold of this.#folds.values()) {
       if (
         fold.mergeWhenReady.status === "on" ||
@@ -1553,14 +1586,76 @@ export class CodeProjectPullRequestSwitchService
       : this.#forge.observe(request, signal, reads);
   }
 
-  /** A slow forge read delays the next pass instead of doubling a wake. */
+  #demandIsCurrent(demand: PullRequestObservationDemand): boolean {
+    return this.#demands.get(demand.key) === demand && demand.current?.() !== false;
+  }
+
+  async #authorizedDemands(
+    demands: ReadonlyArray<PullRequestObservationDemand>,
+  ): Promise<ReadonlyArray<PullRequestObservationDemand>> {
+    const results = await Promise.allSettled(
+      demands.map(async (demand) => {
+        if (this.#demandIsCurrent(demand) && (await demand.authorize("read"))) return demand;
+        if (this.#demands.get(demand.key) === demand) this.release(demand.key);
+        return undefined;
+      }),
+    );
+    return results.flatMap((result) =>
+      result.status === "fulfilled" &&
+      result.value !== undefined &&
+      this.#demandIsCurrent(result.value)
+        ? [result.value]
+        : [],
+    );
+  }
+
+  async #deliverDemandObservation(
+    demands: ReadonlyArray<PullRequestObservationDemand>,
+    observation: ForgePullRequestSwitchObservation,
+    signal: AbortSignal,
+  ): Promise<void> {
+    if (signal.aborted || demands.length === 0) return;
+    const observedAt = this.#clock();
+    const snapshot =
+      observation.status === "unavailable"
+        ? (observation.waitSnapshot ?? observation)
+        : observation;
+    await Promise.allSettled(
+      demands.map(async (demand) => {
+        const deliver = async () => {
+          if (signal.aborted || !this.#demandIsCurrent(demand)) return;
+          if (!(await demand.authorize("deliver"))) {
+            if (this.#demands.get(demand.key) === demand) this.release(demand.key);
+            return;
+          }
+          if (!signal.aborted && this.#demandIsCurrent(demand))
+            await demand.onObservation(snapshot, observedAt);
+        };
+        return demand.queueDelivery === undefined ? deliver() : demand.queueDelivery(deliver);
+      }),
+    );
+  }
+
+  /**
+   * One host-local pass over every pull request with a switch or wait. Passes do
+   * not overlap: a slow forge read delays the next pass instead of doubling
+   * a wake.
+   */
   async tick(signal: AbortSignal): Promise<void> {
     if (this.#ticking) return;
     this.#ticking = true;
+    const deliveries: Promise<void>[] = [];
     try {
       this.#forgetOldTyping();
       const pendingMerges = this.#gitlab?.pendingMerges?.() ?? [];
       const shared = new Map<string, SharedGitlabObservation>();
+      const demands = new Map<string, PullRequestObservationDemand[]>();
+      for (const demand of this.#demands.values()) {
+        const key = observationKey(demand.target);
+        const group = demands.get(key);
+        if (group === undefined) demands.set(key, [demand]);
+        else group.push(demand);
+      }
       // Learn each Project's host first, so a pass after a restart matches
       // an Enterprise pull request's link before it reads the forge.
       const projectIds = new Map(
@@ -1572,6 +1667,25 @@ export class CodeProjectPullRequestSwitchService
         await this.#repositoryHost(projectId).catch(() => undefined);
       }
       this.#canonicalizeFolds();
+      const gitlab = new Map<
+        string,
+        Array<{
+          readonly read: () => Promise<ForgePullRequestSwitchObservation>;
+          readonly deliver: (observation: ForgePullRequestSwitchObservation) => Promise<void>;
+        }>
+      >();
+      const switches = new Map<
+        string,
+        {
+          readonly request: ForgePullRequestSwitchRequest;
+          readonly plans: Array<{
+            readonly failures: boolean;
+            readonly activity: boolean;
+            readonly babysit: ForgePullRequestSwitchReads["babysit"];
+            readonly deliver: (observation: ForgePullRequestSwitchObservation) => Promise<void>;
+          }>;
+        }
+      >();
       for (const fold of Array.from(this.#folds.values())) {
         if (signal.aborted) return;
         const resolved = this.#resolveIdentity(fold.target);
@@ -1603,57 +1717,167 @@ export class CodeProjectPullRequestSwitchService
         if (!failures && !mayAct.watch) continue;
         const queryTarget = mayAct.canonicalTarget ?? resolved.target;
         const expectedPullRequestNodeId = resolved.pullRequestNodeId ?? mayAct.pullRequestNodeId;
-        const observation = await this.#observe(queryTarget, mayAct.host, signal, {
-          failures,
-          activity: mayAct.watch,
-          ...(mayAct.autoFix && current.autoFix.status === "on" && current.autoFix.babysit
-            ? { babysit: current.autoFix.babysit }
-            : {}),
-        });
-        if (queryTarget.forge === "gitlab" && mayAct.host) {
-          shared.set(resolved.key, { host: mayAct.host, observation });
-        }
-        if (observation.status !== "observed") {
-          if (observation.disconnected) this.#gitlabDisconnected.add(resolved.key);
-          if (
-            current.autoFix.status === "on" &&
-            current.autoFix.babysit &&
-            this.#fold(resolved.target).autoFix === current.autoFix
-          )
-            this.#babysitProgress.set(resolved.key, { status: "connection" });
-          // The one read serves both switches, so its failure holds both.
-          this.#markUnreachable("autoFix", resolved.key);
-          this.#markUnreachable("watch", resolved.key);
-          continue;
-        }
-        if (!autoFixHeldQuiet) this.#unreachable.autoFix.delete(resolved.key);
-        if (!watchHeldQuiet) this.#unreachable.watch.delete(resolved.key);
-        if (
-          expectedPullRequestNodeId !== undefined &&
-          observation.pullRequestNodeId !== undefined &&
-          observation.pullRequestNodeId !== expectedPullRequestNodeId
-        ) {
-          // Observation belongs to a different pull request node ID (for
-          // example an old repository name reused by a new repo): never update
-          // Merge when ready or wake Auto-fix / watch against another PR's row.
-          continue;
-        }
-        if (queryTarget.forge === "gitlab") {
+        const babysit =
+          mayAct.autoFix && current.autoFix.status === "on" ? current.autoFix.babysit : undefined;
+        const deliver = async (observation: ForgePullRequestSwitchObservation) => {
           if (signal.aborted) return;
-          const latest = await this.#threadSwitchesMayAct(current, resolved.key);
-          if (latest.host !== mayAct.host || latest.pullRequestNodeId !== mayAct.pullRequestNodeId)
-            continue;
-          if ((mayAct.autoFix && !latest.autoFix) || (mayAct.watch && !latest.watch)) continue;
-        } else await this.#recordSwitchObservation(queryTarget, observation, [], signal);
-        const effectiveTarget = this.#resolveIdentity(queryTarget).target;
-        this.#observeMergeWhenReady(effectiveTarget, observation);
-        // A stop or new choice during a forge read invalidates that pass.
-        if (mayAct.autoFix && this.#fold(effectiveTarget).autoFix === current.autoFix) {
-          await this.#observeAutoFix(effectiveTarget, observation, priorStall);
+          if (queryTarget.forge === "gitlab" && mayAct.host)
+            shared.set(resolved.key, { host: mayAct.host, observation: { status: "unavailable" } });
+          if (observation.status !== "observed") {
+            if (observation.disconnected) this.#gitlabDisconnected.add(resolved.key);
+            if (
+              current.autoFix.status === "on" &&
+              current.autoFix.babysit &&
+              this.#fold(resolved.target).autoFix === current.autoFix
+            )
+              this.#babysitProgress.set(resolved.key, { status: "connection" });
+            // The one read serves both switches, so its failure holds both.
+            this.#markUnreachable("autoFix", resolved.key);
+            this.#markUnreachable("watch", resolved.key);
+            return;
+          }
+          if (!autoFixHeldQuiet) this.#unreachable.autoFix.delete(resolved.key);
+          if (!watchHeldQuiet) this.#unreachable.watch.delete(resolved.key);
+          if (
+            expectedPullRequestNodeId !== undefined &&
+            observation.pullRequestNodeId !== undefined &&
+            observation.pullRequestNodeId !== expectedPullRequestNodeId
+          ) {
+            // Observation belongs to a different pull request node ID (for
+            // example an old repository name reused by a new repo): never update
+            // Merge when ready or wake Auto-fix / watch against another PR's row.
+            return;
+          }
+          if (queryTarget.forge === "gitlab") {
+            const latest = await this.#threadSwitchesMayAct(current, resolved.key);
+            if (
+              signal.aborted ||
+              latest.host !== mayAct.host ||
+              latest.pullRequestNodeId !== mayAct.pullRequestNodeId ||
+              (mayAct.autoFix && !latest.autoFix) ||
+              (mayAct.watch && !latest.watch)
+            )
+              return;
+            if (latest.host) shared.set(resolved.key, { host: latest.host, observation });
+          } else await this.#recordSwitchObservation(queryTarget, observation, [], signal);
+          const effectiveTarget = this.#resolveIdentity(queryTarget).target;
+          if (
+            current.mergeWhenReady.status === "on" &&
+            this.#fold(effectiveTarget).mergeWhenReady === current.mergeWhenReady
+          )
+            this.#observeMergeWhenReady(effectiveTarget, observation);
+          // A stop or new choice during a forge read invalidates that pass.
+          if (mayAct.autoFix && this.#fold(effectiveTarget).autoFix === current.autoFix) {
+            await this.#observeAutoFix(effectiveTarget, observation, priorStall);
+          }
+          // After Auto-fix: a turn it just started holds the watch's wake.
+          if (mayAct.watch && this.#fold(effectiveTarget).watch === current.watch)
+            await this.#observeWatch(effectiveTarget, observation);
+        };
+        if (queryTarget.forge === "gitlab") {
+          const host = mayAct.host;
+          if (!host) continue;
+          const key = JSON.stringify([
+            host,
+            asciiLowerCase(gitlabRequest(queryTarget, host).path),
+            queryTarget.number,
+          ]);
+          const group = gitlab.get(key) ?? [];
+          group.push({
+            read: () =>
+              this.#observe(queryTarget, host, signal, {
+                failures,
+                activity: mayAct.watch,
+                ...(babysit && { babysit }),
+              }),
+            deliver,
+          });
+          gitlab.set(key, group);
+          continue;
         }
-        // After Auto-fix: a turn it just started holds the watch's wake.
-        if (mayAct.watch && this.#fold(effectiveTarget).watch === current.watch)
-          await this.#observeWatch(effectiveTarget, observation);
+        const tickRequest = await this.#forgeRequest(queryTarget);
+        if (tickRequest === undefined) {
+          // Its host is not resolved: nothing is read anywhere this pass.
+          if (mayAct.watch) this.#markUnreachable("watch", resolved.key);
+          if (mayAct.autoFix) this.#markUnreachable("autoFix", resolved.key);
+          continue;
+        }
+        const key = observationKey(tickRequest);
+        let group = switches.get(key);
+        if (group === undefined) {
+          group = { request: tickRequest, plans: [] };
+          switches.set(key, group);
+        }
+        group.plans.push({ failures, activity: mayAct.watch, babysit, deliver });
+      }
+
+      for (const [key, { request, plans }] of switches) {
+        if (signal.aborted) return;
+        const group = demands.get(key);
+        const authorized = group === undefined ? [] : await this.#authorizedDemands(group);
+        demands.delete(key);
+        if (signal.aborted) return;
+        const watch = plans.some((plan) => plan.activity);
+        // Ordinary Auto-fix reads required checks and all review threads. A
+        // babysitter can use another scope and excludes untrusted feedback.
+        const plain = plans.some((plan) => plan.failures && !plan.babysit);
+        const rules: NonNullable<ForgePullRequestSwitchReads["babysit"]>[] = [];
+        const indices = plans.map(({ babysit }) => {
+          if (!babysit) return -1;
+          const index = rules.findIndex(
+            (rule) =>
+              rule.checks === babysit.checks && rule.requiredLabel === babysit.requiredLabel,
+          );
+          return index < 0 ? rules.push(babysit) - 1 : index;
+        });
+        const babysit = plain ? undefined : rules.shift();
+        const observation = await this.#forge.observe(request, signal, {
+          failures: plans.some((plan) => plan.failures),
+          activity: watch || authorized.length > 0,
+          ...(authorized.length === 0
+            ? {}
+            : { waitEvidence: true, ...(watch ? { switchActivity: true } : {}) }),
+          ...(babysit === undefined ? {} : { babysit }),
+          ...(rules.length === 0 ? {} : { additionalBabysit: rules }),
+        });
+        deliveries.push(this.#deliverDemandObservation(authorized, observation, signal));
+        for (const [i, plan] of plans.entries()) {
+          const extraIndex = (indices[i] ?? -1) - (plain ? 0 : 1);
+          const result =
+            extraIndex < 0 || observation.status !== "observed" || observation.state !== "open"
+              ? observation
+              : (observation.additionalBabysit?.[extraIndex] ?? { status: "unavailable" as const });
+          await plan.deliver(result);
+        }
+      }
+      // A switch with no authority to read or act leaves independent waits in this map.
+      for (const group of demands.values()) {
+        if (signal.aborted) return;
+        const authorized = await this.#authorizedDemands(group);
+        const first = authorized[0];
+        if (signal.aborted || first === undefined) continue;
+        const abort = new AbortController();
+        this.#demandRead = { keys: new Set(authorized.map(({ key }) => key)), abort };
+        const readSignal = AbortSignal.any([signal, abort.signal]);
+        let observation: ForgePullRequestSwitchObservation;
+        try {
+          observation = await this.#forge.observe(first.target, readSignal, {
+            failures: false,
+            activity: true,
+            waitEvidence: true,
+          });
+        } finally {
+          this.#demandRead = undefined;
+        }
+        deliveries.push(this.#deliverDemandObservation(authorized, observation, readSignal));
+      }
+      // Each Project can have its own Babysit rules. Start its reads together
+      // so they share the in-flight GitLab response, then deliver in order.
+      for (const group of gitlab.values()) {
+        if (signal.aborted) return;
+        const observations = await Promise.all(group.map((plan) => plan.read()));
+        for (const [index, observation] of observations.entries())
+          await group[index]?.deliver(observation);
       }
       for (const entry of pendingMerges) {
         if (signal.aborted) return;
@@ -1667,6 +1891,9 @@ export class CodeProjectPullRequestSwitchService
           .catch(() => undefined);
       }
     } finally {
+      // Start each delivery as soon as the forge answers. A slow authorization
+      // must not postpone observing another pull request until after its deadline.
+      await Promise.allSettled(deliveries);
       this.#ticking = false;
     }
   }

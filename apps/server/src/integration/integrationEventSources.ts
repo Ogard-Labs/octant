@@ -1,9 +1,26 @@
-import type { IntegrationEventSourceProvider } from "@octant/plugin-api/integration";
+import type { AutomationIntegrationEvent } from "@octant/contracts";
+import type {
+  IntegrationEventSource,
+  IntegrationEventSourceProvider,
+} from "@octant/plugin-api/integration";
+
+/** Only the adapter which supplied the bound source can attest to the event's target. */
+export interface BoundRoutineEventSource extends IntegrationEventSource {
+  readonly approvedPullRequest?: (
+    event: Pick<AutomationIntegrationEvent, "id" | "url">,
+  ) => string | undefined;
+}
+
+interface RoutineEventSources extends IntegrationEventSourceProvider {
+  readonly bind: (
+    ...args: Parameters<IntegrationEventSourceProvider["bind"]>
+  ) => Promise<BoundRoutineEventSource | undefined>;
+}
 
 /** Contributions share a normalized source port; the scheduler has no vendor reach. */
 export function integrationEventSources(
   providers: ReadonlyArray<IntegrationEventSourceProvider>,
-): IntegrationEventSourceProvider {
+): RoutineEventSources {
   return {
     choices: async () =>
       (await Promise.all(providers.map((provider) => provider.choices().catch(() => []))))
