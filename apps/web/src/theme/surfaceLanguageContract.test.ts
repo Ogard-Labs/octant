@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { DEFAULT_THEME_SETTINGS } from "@octant/contracts/theme";
@@ -8,6 +8,17 @@ const webRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 function read(relative: string): string {
   return readFileSync(join(webRoot, relative), "utf8");
+}
+
+/** Every stylesheet under the renderer's source, as paths from it. */
+function stylesheets(directory = ""): ReadonlyArray<string> {
+  const found: string[] = [];
+  for (const entry of readdirSync(join(webRoot, directory), { withFileTypes: true })) {
+    const relative = directory === "" ? entry.name : `${directory}/${entry.name}`;
+    if (entry.isDirectory()) found.push(...stylesheets(relative));
+    else if (entry.name.endsWith(".css")) found.push(relative);
+  }
+  return found;
 }
 
 /**
@@ -184,6 +195,23 @@ describe("surface language", () => {
     expect(title).toContain("letter-spacing: var(--oct-tracking-snug);");
     expect(read("surface/SurfaceHeader.tsx")).toContain('className="oct-page-title"');
     expect(read("shell/SettingsView.tsx")).toContain('<h1 className="oct-page-title"');
+  });
+
+  it("lets no page draw its title at another size, weight or tracking", () => {
+    // Home drew its title at 28px while the pages beside it drew 22px. A page
+    // may place its title; the role alone says how it reads.
+    const restyled: string[] = [];
+    for (const sheet of stylesheets()) {
+      const rules = read(sheet).replace(/\/\*[\s\S]*?\*\//g, "");
+      for (const block of rules.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+        const selectors = (block[1] ?? "").trim();
+        if (!selectors.includes(".oct-page-title") || selectors === ".oct-page-title") continue;
+        if (/(?:^|[\s;])(?:font-size|font-weight|letter-spacing|font)\s*:/.test(block[2] ?? "")) {
+          restyled.push(`${sheet} ${selectors}`);
+        }
+      }
+    }
+    expect(restyled).toEqual([]);
   });
 
   it("sets the breadcrumb at the text size, and names, group labels, activity lines and menu options as their own roles", () => {

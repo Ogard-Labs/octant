@@ -213,11 +213,15 @@
   background: var(--octant-app-background);
 }
 
+/* The column starts on the gutter, not in the middle of the pane: a page
+   kept to the reading measure and a wide one then open with their titles at
+   one x. Centred, the Inbox's title stood 136px right of To-dos' in a wide
+   window. */
 .surface__inner {
   width: min(100% - var(--oct-surface-gutter) * 2, var(--oct-surface-measure));
   min-width: 0;
   padding: var(--oct-surface-head-pad) 0 64px;
-  margin: 0 auto;
+  margin: 0 auto 0 var(--oct-surface-gutter);
 }
 
 /* A page with a header scrolls inside itself, and the header stands over the
@@ -1871,10 +1875,6 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   max-width: 100%;
   white-space: normal;
   text-wrap: balance;
-}
-
-.home-page--overview .oct-page-title {
-  font-size: var(--oct-text-2xl);
 }
 
 .home-page--overview .surface-header__actions .home-page__customize {

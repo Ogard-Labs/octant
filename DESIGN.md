@@ -2604,11 +2604,22 @@ Surface (measure 880px, or wide)
   SurfaceLoading  the page in outline
 ```
 
-- The header is the page title role, the large one (26px, 600), on every
-  destination, with its detail beside it on the same baseline in the detail
-  role (13px, secondary). The page starts 16px under the sheet's top row, which holds the window's controls.
-  Detail is a fact that changes (a count, a time zone), never a sentence about
-  the page.
+- **One page title.** Every destination and every Settings page opens on
+  the page title role (`oct-page-title`): 22px at the default interface size,
+  600, strong ink, snug tracking, one line that ends in an ellipsis. It is
+  drawn by `SurfaceHeader` (Settings by its own header in the same role), and
+  no page sets another size, weight or tracking on it, Home included (a
+  contract test holds this). The title stands on the content's left edge, or
+  30px after Back's glyph where the page has Back. Its detail stands after it
+  on the same baseline in the detail role (14px, secondary) and drops under the
+  title when the row is narrow. The header's actions end on the content's right
+  edge, on the title's row. The page starts 16px under the sheet's top row,
+  which holds the window's controls. Detail is a fact that changes (a count, a
+  time zone), never a sentence about the page.
+- **One left edge.** A page's column starts on the gutter (24px in from the
+  pane), not centred in the pane, whether it keeps the reading measure or is
+  wide: a narrower page ends sooner, it does not start later. So every
+  destination's title and first row stand at one x in a given window.
 - The header stands over the page's scroller (`Surface`'s `header`), so it never has a
   fill and never moves: rows are cut where it ends and fade out over the 12px gap under
   it ([Window frame](#window-frame)). Where the system draws scroll bars in the layout,
