@@ -851,6 +851,13 @@ tooling, dependency manifests, unknown paths and uncertain diffs select the
 full suite. The required check accepts a skipped suite only when the plan
 omitted it. Merge queue and manual runs always select all suites.
 
+Whenever the macOS desktop job runs, it exercises the Nightly client and
+the scripts suite across workspace boundaries. Desktop changes add the
+desktop typecheck, tests and native Browser checks. Server changes add the
+upload, export and macOS server probes. Either runs Canvas containment.
+Changes under `apps/desktop/native/` run both groups because the server
+uses desktop helpers for confinement.
+
 ```sh
 bun install --frozen-lockfile
 bun run dev        # Vite renderer + Electron with hot reload; server spawned from source

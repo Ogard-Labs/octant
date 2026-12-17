@@ -8,6 +8,7 @@ const separateSuites = ["desktop", "scripts", "server", "web"];
 interface CiTests {
   readonly jobs: ReadonlyArray<string>;
   readonly filters: string;
+  readonly macos: { readonly desktop: boolean; readonly server: boolean };
 }
 
 const allTests: CiTests = {
@@ -27,6 +28,7 @@ const allTests: CiTests = {
     "download-manifest-ui",
   ],
   filters: separateSuites.map((name) => `--filter=!@octant/${name}`).join(" "),
+  macos: { desktop: true, server: true },
 };
 
 function workspaces() {
@@ -110,7 +112,12 @@ export function selectCiTests(files: ReadonlyArray<string>): CiTests {
   }
   if (affected.has("desktop")) jobs.add("electron-windows");
   if (affected.has("server") || affected.has("web")) jobs.add("download-manifest-ui");
-  // The macOS job also exercises the packaged renderer, server and build scripts.
+  // The Nightly smoke and scripts suite span the renderer, desktop and server.
+  // Native helpers under the desktop workspace also back server confinement.
+  const macos = {
+    desktop: affected.has("desktop"),
+    server: affected.has("server") || files.some((path) => path.startsWith("apps/desktop/native/")),
+  };
   if (separateSuites.some((name) => affected.has(name))) jobs.add("desktop");
   if (affected.has("domain") || affected.has("contracts")) jobs.add("packages-windows");
   if (affected.has("share")) jobs.add("share-image");
@@ -118,7 +125,7 @@ export function selectCiTests(files: ReadonlyArray<string>): CiTests {
     .filter((name) => !separateSuites.includes(name))
     .map((name) => `--filter=@octant/${name}`);
   if (filters.length > 0) jobs.add("packages");
-  return { jobs: [...jobs], filters: filters.join(" ") };
+  return { jobs: [...jobs], filters: filters.join(" "), macos };
 }
 
 function pullRequestTests(): CiTests {
@@ -143,7 +150,10 @@ function pullRequestTests(): CiTests {
 if (import.meta.main) {
   const output = process.env.GITHUB_OUTPUT;
   if (!output) throw new Error("Missing GitHub step output path");
-  const { jobs, filters } = pullRequestTests();
-  console.log({ jobs, filters });
-  appendFileSync(output, `jobs=${JSON.stringify(jobs)}\nfilters=${filters}\n`);
+  const { jobs, filters, macos } = pullRequestTests();
+  console.log({ jobs, filters, macos });
+  appendFileSync(
+    output,
+    `jobs=${JSON.stringify(jobs)}\nfilters=${filters}\nmacos=${JSON.stringify(macos)}\n`,
+  );
 }

@@ -3,7 +3,8 @@ import { selectCiTests } from "./ci-scope";
 
 describe("test selection for a pull request", () => {
   it("runs the renderer on both Node versions without starting server or package shards", () => {
-    const { jobs } = selectCiTests(["apps/web/src/App.tsx", "docs/design/workspace.md"]);
+    const { jobs, macos } = selectCiTests(["apps/web/src/App.tsx", "docs/design/workspace.md"]);
+    expect(macos).toEqual({ desktop: false, server: false });
     expect([...jobs].sort()).toEqual([
       "desktop",
       "download-manifest-ui",
@@ -13,7 +14,8 @@ describe("test selection for a pull request", () => {
   });
 
   it("runs the server, process and native checks without testing the renderer", () => {
-    const { jobs } = selectCiTests(["apps/server/src/chat/chatService.ts"]);
+    const { jobs, macos } = selectCiTests(["apps/server/src/chat/chatService.ts"]);
+    expect(macos).toEqual({ desktop: false, server: true });
     expect(jobs).toEqual(
       expect.arrayContaining([
         "server",
@@ -31,10 +33,11 @@ describe("test selection for a pull request", () => {
   });
 
   it("combines package changes and follows transitive consumers including development dependencies", () => {
-    const { jobs, filters } = selectCiTests([
+    const { jobs, filters, macos } = selectCiTests([
       "packages/provider-sdk/src/index.ts",
       "apps/share/src/main.ts",
     ]);
+    expect(macos).toEqual({ desktop: true, server: true });
     expect(jobs).toEqual(
       expect.arrayContaining(["server", "web", "packages", "share-image", "desktop"]),
     );
@@ -48,10 +51,24 @@ describe("test selection for a pull request", () => {
     expect(jobs).not.toContain("packages-windows");
   });
 
+  it("runs desktop checks alone until a native helper or server change also needs the macOS probes", () => {
+    const desktop = "apps/desktop/src/main.ts";
+    const plan = selectCiTests([desktop]);
+    expect(plan.jobs).toContain("desktop");
+    expect(plan.macos).toEqual({ desktop: true, server: false });
+    for (const files of [
+      [desktop, "apps/server/src/main.ts"],
+      ["apps/desktop/native/sandbox-scope/OctantSandboxScope.c"],
+    ]) {
+      expect(selectCiTests(files).macos).toEqual({ desktop: true, server: true });
+    }
+  });
+
   it("selects just the phone suite for an isolated mobile change", () => {
     expect(selectCiTests(["apps/mobile/src/App.tsx"])).toEqual({
       jobs: ["packages"],
       filters: "--filter=@octant/mobile",
+      macos: { desktop: false, server: false },
     });
   });
 
@@ -81,6 +98,7 @@ describe("test selection for a pull request", () => {
 
   it("falls back to all suites for missing diffs, shared tooling, manifest changes and unknown paths", () => {
     const full = selectCiTests([]);
+    expect(full.macos).toEqual({ desktop: true, server: true });
     expect(full.jobs).toEqual(
       expect.arrayContaining([
         "web",

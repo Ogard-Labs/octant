@@ -33,6 +33,7 @@ jobs:
     outputs:
       jobs: ${{ steps.scope.outputs.jobs }}
       filters: ${{ steps.scope.outputs.filters }}
+      macos: ${{ steps.scope.outputs.macos }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -532,7 +533,8 @@ jobs:
           key: bun-cache-${{ runner.os }}-${{ hashFiles('bun.lock') }}
           restore-keys: bun-cache-${{ runner.os }}-
       - run: bun install --frozen-lockfile
-      - run: bun run --cwd apps/server browser:uploads:smoke
+      - if: fromJSON(needs.scope.outputs.macos).server
+        run: bun run --cwd apps/server browser:uploads:smoke
       - name: Read the pinned Electron version
         id: electron
         run: echo "version=$(bun -e 'console.log(require("./apps/desktop/package.json").devDependencies.electron)')" >> "$GITHUB_OUTPUT"
@@ -549,20 +551,25 @@ jobs:
           electron_config_cache: ${{ runner.temp }}/octant-electron-cache
         run: bun scripts/ensure-ci-electron.ts
       - name: Native download redirect source receipt
+        if: fromJSON(needs.scope.outputs.macos).desktop
         timeout-minutes: 2
         run: bun run smoke:browser-download-source
       - name: Native page-started local-navigation guard
+        if: fromJSON(needs.scope.outputs.macos).desktop
         timeout-minutes: 3
         run: bun run smoke:browser-local-navigation
       - name: Native find on page and page zoom
+        if: fromJSON(needs.scope.outputs.macos).desktop
         timeout-minutes: 3
         run: bun run smoke:browser-find-zoom
       # Prove the protocol workers' native boundary before the broader suites.
       - name: Bun export worker isolation
+        if: fromJSON(needs.scope.outputs.macos).server
         id: export_worker_bun
         timeout-minutes: 2
         run: bun run --cwd apps/server canvas:export:plugin:smoke
       - name: Installed example through native export approval
+        if: fromJSON(needs.scope.outputs.macos).server
         timeout-minutes: 3
         run: |
           set -euo pipefail
@@ -575,7 +582,7 @@ jobs:
           OCTANT_QA_EXPORT_EXAMPLE_ROOT="$export_example_directory/packages/plugin-api/examples/docs-md-export" bun run --cwd apps/server canvas:export:installed:smoke
           test -z "$(git status --porcelain -- packages/plugin-api)"
       - name: Electron Node export worker isolation
-        if: ${{ !cancelled() && steps.pinned_electron.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.pinned_electron.outcome == 'success' && fromJSON(needs.scope.outputs.macos).server }}
         timeout-minutes: 2
         run: |
           export_smoke_directory=$(mktemp -d "$RUNNER_TEMP/octant-export-smoke.XXXXXX")
@@ -583,11 +590,14 @@ jobs:
           bun build apps/server/src/canvas/canvasExportWorker.smoke.ts --target=node --format=esm --outfile "$export_smoke_directory/canvasExportWorker.smoke.mjs"
           cp apps/server/src/canvas/canvasExportWorker.mjs "$export_smoke_directory/canvasExportWorker.mjs"
           ELECTRON_RUN_AS_NODE=1 node_modules/electron/dist/Electron.app/Contents/MacOS/Electron "$export_smoke_directory/canvasExportWorker.smoke.mjs"
-      - run: bun run --cwd apps/desktop typecheck
-      - run: bun run --cwd apps/desktop test
+      - if: fromJSON(needs.scope.outputs.macos).desktop
+        run: bun run --cwd apps/desktop typecheck
+      - if: fromJSON(needs.scope.outputs.macos).desktop
+        run: bun run --cwd apps/desktop test
       # Exercise the role-selecting entry in sandboxed Electron, including
       # direct-network refusal, the filtered proxy, and forwarded input.
       - name: Canvas prototype containment
+        if: fromJSON(needs.scope.outputs.macos).desktop || fromJSON(needs.scope.outputs.macos).server
         timeout-minutes: 8
         run: bun run smoke:canvas-prototype-containment
       # The scripts suite covers the signing pipeline: what would be run, in
@@ -631,6 +641,7 @@ jobs:
       #     secretGuard, providerRuntimeNetwork.hostile,
       #     confinedCommandCredentialProcess.
       - name: macOS server, language-service and Seatbelt escape probes
+        if: fromJSON(needs.scope.outputs.macos).server
         timeout-minutes: 12
         run: >-
           bun run --cwd apps/server test --
