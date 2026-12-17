@@ -4,6 +4,7 @@ import {
   MIN_CONTEXT_SIDEBAR_WIDTH,
   type WorkspaceLayoutNode,
 } from "@octant/contracts/shell";
+import { DEFAULT_THEME_SETTINGS } from "@octant/contracts/theme";
 
 export type RightUtilityDockSurfaceId =
   | "environment"
@@ -222,7 +223,7 @@ export const TILED_DOCK_MIN_WIDTH = 2 * DOCK_COLUMN_MIN_WIDTH + DOCK_EDGE_ALLOWA
 export const ENVIRONMENT_CARD_WIDTH = 328;
 
 export function environmentWidths(fontSize: number) {
-  const scale = Math.max(1, fontSize / 13);
+  const scale = Math.max(1, fontSize / DEFAULT_THEME_SETTINGS.typography.ui.size);
   const inspector = Math.ceil(ENVIRONMENT_CARD_WIDTH * scale);
   return { inspector, minimum: Math.ceil(480 * scale) + 12 + inspector };
 }
