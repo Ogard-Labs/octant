@@ -5,11 +5,12 @@
   "scripts": {
     "fmt": "oxfmt",
     "fmt:check": "oxfmt --check",
-    "build": "vite build && bun run build:canvas-preview",
-    "build:canvas-preview": "vite build --config vite.canvas-preview.config.ts",
+    "build": "bun ../../scripts/run-verification.ts run build:steps",
+    "build:steps": "vite build && bun run build:canvas-preview",
+    "build:canvas-preview": "bun ../../scripts/run-verification.ts run vite build --config vite.canvas-preview.config.ts",
     "dev": "vite",
-    "test": "vitest run --testTimeout=15000",
-    "typecheck": "tsc -p tsconfig.json",
+    "test": "bun ../../scripts/run-verification.ts run vitest run --testTimeout=15000",
+    "typecheck": "bun ../../scripts/run-verification.ts run tsc -p tsconfig.json",
     "visual:check": "OCTANT_VISUAL_CHECK=1 vitest run --testTimeout=610000 src/visualCheck/visualCheck.chromium.test.ts",
     "visual:update": "OCTANT_VISUAL_CHECK=1 OCTANT_VISUAL_UPDATE=1 vitest run --testTimeout=610000 src/visualCheck/visualCheck.chromium.test.ts"
   },

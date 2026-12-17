@@ -11,8 +11,8 @@
     "start": "bun src/main.ts",
     "smoke": "bun src/shareService.smoke.ts",
     "takedown": "bun src/takedown.ts",
-    "test": "bun test",
-    "typecheck": "tsc -p tsconfig.json"
+    "test": "bun ../../scripts/run-verification.ts test",
+    "typecheck": "bun ../../scripts/run-verification.ts run tsc -p tsconfig.json"
   },
   "dependencies": {
     "@octant/contracts": "workspace:*",

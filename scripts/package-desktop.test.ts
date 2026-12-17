@@ -1227,9 +1227,12 @@ describe("desktop packaging boundary", () => {
   it("builds every native helper after the desktop JavaScript bundle", async () => {
     const desktopPackage = JSON.parse(
       await readFile(resolve(repositoryRoot, "apps/desktop/package.json"), "utf8"),
-    ) as { readonly scripts: { readonly build: string } };
+    ) as { readonly scripts: { readonly build: string; readonly "build:steps": string } };
 
     expect(desktopPackage.scripts.build).toBe(
+      "bun ../../scripts/run-verification.ts run build:steps",
+    );
+    expect(desktopPackage.scripts["build:steps"]).toBe(
       "tsdown && bun ../../scripts/build-keychain-helper.ts && bun ../../scripts/build-code-file-helper.ts && bun ../../scripts/build-sandbox-scope.ts && bun ../../scripts/build-device-helper.ts && bun ../../scripts/build-speech-helper.ts",
     );
   });

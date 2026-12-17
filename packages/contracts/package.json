@@ -241,8 +241,8 @@
   "scripts": {
     "fmt": "oxfmt",
     "fmt:check": "oxfmt --check",
-    "test": "vitest run --no-isolate",
-    "typecheck": "tsc -p tsconfig.json"
+    "test": "bun ../../scripts/run-verification.ts run vitest run --no-isolate",
+    "typecheck": "bun ../../scripts/run-verification.ts run tsc -p tsconfig.json"
   },
   "dependencies": {
     "effect": "catalog:"
