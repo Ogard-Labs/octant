@@ -7,6 +7,7 @@ import {
 } from "@octant/contracts";
 import type { GithubActionsSourceResult, GithubOpenedItem } from "@octant/host-runtime";
 import type { GithubActionsSource } from "./mcpServerSignIn";
+import { integrationEventSources } from "../integration/integrationEventSources";
 import { githubRoutineEventSources } from "./githubRoutineEventSources";
 
 const selection: AutomationIntegrationEventTrigger = {
@@ -197,12 +198,13 @@ function openedProvider(
     runs: vi.fn<GithubActionsSource["runs"]>(),
     openedItems,
   }));
-  const provider = githubRoutineEventSources(() => ({
+  const signIns = {
     bindGithubActionsSource: bind,
     githubActionsConnections: async () => [
       { extensionId: "repo-connector", componentId: "repository", label: "CI", account: "42" },
     ],
-  }));
+  };
+  const provider = githubRoutineEventSources(() => signIns);
   return {
     provider,
     bind,
@@ -254,6 +256,39 @@ describe("newly opened issues and pull requests", () => {
         })),
     }));
     expect(await many.choices()).toHaveLength(64);
+  });
+
+  it("vouches only for a journaled pull request from the reviewed GitHub source", async () => {
+    const { provider, bind } = openedProvider(() => [pull(2)]);
+    const sources = integrationEventSources([integrationEventSources([provider])]);
+    const controller = new AbortController();
+    const { signal } = controller;
+    const selection = opened({ kind: "pull-requests" });
+    const source = await sources.bind(selection, signal);
+    if (source === undefined) throw new Error("Expected the reviewed source");
+    const result = await source.read(signal);
+    if (result.kind !== "complete" || result.events[0] === undefined)
+      throw new Error("Expected the GitHub pull request event");
+    const [event] = result.events;
+    expect(source.approvedPullRequest).toBeUndefined();
+    const approved = { ...selection, sourceIdentity: source.identity };
+    const bound = await sources.bind(approved, signal);
+    expect(bound?.approvedPullRequest?.(event)).toBe("https://github.com/example/project/pull/2");
+    expect(
+      bound?.approvedPullRequest?.({ ...event, url: "https://github.com/other/project/pull/2" }),
+    ).toBeUndefined();
+    expect(bound?.approvedPullRequest?.({ ...event, id: "fake:2" })).toBeUndefined();
+    const bodyOnly = { id: event.id, data: "https://github.com/example/project/pull/2" };
+    expect(bound?.approvedPullRequest?.(bodyOnly)).toBeUndefined();
+    expect(bind).toHaveBeenCalledTimes(2);
+    const issues = await sources.bind(opened(), signal);
+    if (issues === undefined) throw new Error("Expected an issue source");
+    expect(
+      (await sources.bind(opened({}, { sourceIdentity: issues.identity }), signal))
+        ?.approvedPullRequest,
+    ).toBeUndefined();
+    controller.abort();
+    expect(bound?.approvedPullRequest?.(event)).toBeUndefined();
   });
 
   it("reports each new issue once, never a pull request", async () => {

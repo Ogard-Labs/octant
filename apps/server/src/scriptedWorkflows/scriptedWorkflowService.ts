@@ -11,6 +11,7 @@ import { publicScriptedWorkflowCommandRequest } from "./scriptedWorkflowCommandR
 import type { UtcTimestamp, WorkflowQuestionPendingRequest } from "@octant/contracts";
 import type {
   ScriptedWorkflowRouteQuestion,
+  ScriptedWorkflowRouteRunSummary,
   ScriptedWorkflowRouteTurnOwnerQuery,
   ScriptedWorkflowRouteWait,
 } from "@octant/contracts/scripted-workflow-routes";
@@ -513,22 +514,7 @@ export interface ScriptedWorkflowRunSummary {
   };
   readonly outcome?: string;
   /** What a running run waits on; absent when it waits on nothing outside itself. */
-  readonly waiting?: {
-    readonly on:
-      | "time"
-      | "signal"
-      | "thread"
-      | "child"
-      | "question"
-      | "command"
-      | "turn"
-      | "evidence";
-    readonly since?: string;
-    readonly until?: string;
-    readonly threadId?: string;
-    /** The mode of `threadId`: the run's Project type. Absent for a wait that names no thread. */
-    readonly mode?: "work" | "code";
-  };
+  readonly waiting?: NonNullable<ScriptedWorkflowRouteRunSummary["waiting"]>;
   /** The buttons the command rule admits now, computed by the driver. */
   readonly admits: ReadonlyArray<ScriptedWorkflowButton>;
   readonly label: ScriptedWorkflowFoldedRun["label"];
@@ -1514,12 +1500,15 @@ export class ScriptedWorkflowService {
     const start = this.#startAfter(steps, (item) => String(item.seq), cursor);
     if (start === "bad-cursor") return { status: "refused", reason: "bad-cursor" };
     const question = reader.kind === "person" ? this.#questionOf(run) : undefined;
+    const open = openScriptedWorkflowWait(run);
+    const waits = open === undefined ? [] : [scriptedWorkflowRouteWait(open)];
     const stepsBudget =
       bounds.answerBytes - Math.min(RUN_HEADER_BYTES, Math.floor(bounds.answerBytes / 4));
     const recordBytes =
       scriptedWorkflowJsonBytes(summary) +
       scriptedWorkflowJsonBytes(log) +
-      (question === undefined ? 0 : scriptedWorkflowJsonBytes(question));
+      (question === undefined ? 0 : scriptedWorkflowJsonBytes(question)) +
+      (open === undefined ? 0 : scriptedWorkflowJsonBytes(waits));
     const budget = Math.max(0, stepsBudget - recordBytes);
     const page = this.#fit(steps, start, bounds.pageItems, budget, (item) => String(item.seq));
     if (page.status === "item-too-large") {
@@ -1530,8 +1519,6 @@ export class ScriptedWorkflowService {
       const fitsAlone = 2 + page.bytes <= stepsBudget;
       return fitsAlone ? { status: "item-too-large", item: runId, bytes: recordBytes } : page;
     }
-    const open = openScriptedWorkflowWait(run);
-    const waits = open === undefined ? [] : [scriptedWorkflowRouteWait(open)];
     return {
       status: "found",
       run: summary,

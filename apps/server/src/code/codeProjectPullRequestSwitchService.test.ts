@@ -14,6 +14,7 @@ import {
 import { decodeCodeThreadId } from "@octant/contracts/code";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Journal } from "../persistence/journal";
+import { ScriptedTestHarness } from "../scriptedWorkflows/scriptedTestScript.test-support";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
 import { createPhase1RuntimeRegistries } from "../persistence/runtimeRegistry";
 import { openSqlite } from "../persistence/sqlitePort";
@@ -118,6 +119,7 @@ function observed(
 function fixture(
   options: {
     readonly journal?: Journal;
+    readonly clock?: () => string;
     readonly allowAutoMerge?: boolean;
     readonly methods?: Partial<Record<CodeProjectPullRequestMergeMethod, boolean>>;
     readonly linked?: ReadonlyArray<string>;
@@ -209,7 +211,7 @@ function fixture(
       forge,
       threads,
       journal,
-      clock: () => new Date(now).toISOString(),
+      clock: options.clock ?? (() => new Date(now).toISOString()),
       uuid: randomUUID,
     });
   return {
@@ -2012,5 +2014,316 @@ describe("CI logs and reruns for the thread's own pull request", () => {
       headSha: "a1",
       checks: ["test"],
     });
+  });
+});
+
+describe("workflow observation demand", () => {
+  const request = { host: "github.com", owner: "octant", name: "octant", number: 12 };
+
+  it.each(["current", "revoked"] as const)(
+    "resolves a deadline observation after delivery authority is %s",
+    async (grant) => {
+      const checking = Promise.withResolvers<void>();
+      const resume = Promise.withResolvers<void>();
+      let received = false;
+      const h = new ScriptedTestHarness({
+        pullRequests: {
+          threadInProject: () => false,
+          pin: async () => ({ status: "pinned", pin: request }),
+          authorize: async () => {
+            if (received) {
+              checking.resolve();
+              await resume.promise;
+              if (grant === "revoked") return { status: "refused", reason: "Access revoked." };
+            }
+            return { status: "authorized" };
+          },
+          demand: (demand) => f.service.demand(demand),
+          release: (key) => f.service.release(key),
+        },
+      });
+      cleanups.push(() => h.close());
+      const f = fixture({ clock: h.clock.now });
+      f.forge.observe.mockImplementationOnce(async () => {
+        received = true;
+        return observed({ state: "merged" });
+      });
+      const run = await h.start(h.enable("deadline"), "deadline");
+      const options = { pullRequest: request.number, until: "merged", timeout: "1 minute" };
+      h.script(run).wait("merge", options, "try");
+      await h.settle(run);
+      const at = h.clock.advance(60000);
+      const tick = f.service.tick(signal);
+      await checking.promise;
+      if (grant === "current") h.clock.advance(1);
+      const timer = h.driver.recover(run);
+      resume.resolve();
+      await Promise.all([tick, timer]);
+      await h.driver.idle();
+      expect(h.names(run).filter((name) => name === "step-settled")).toHaveLength(1);
+      expect(h.script(run).wait("merge", options, "try")).toMatchObject({
+        type: "recorded",
+        result:
+          grant === "current"
+            ? { ok: true, value: { signal: "merged", at } }
+            : { ok: false, outcome: "failed", reason: "Access revoked." },
+      });
+      expect(f.service.watching).toBe(false);
+    },
+  );
+
+  it("shares a single wait and switch read across Projects and keeps each Project's grant", async () => {
+    const other = decodeCodeProjectPullRequestSwitchTarget({ ...target, projectId: randomUUID() });
+    let active = true;
+    const f = fixture({
+      authorize: async (_window, pr) =>
+        !active && pr.projectId === other.projectId
+          ? { status: "not-authorized" }
+          : {
+              status: "authorized",
+              host: "github.com",
+              linkedThreadIds: [String(threadId), String(bystanderThreadId)],
+            },
+    });
+    const activity: ForgePullRequestActivity = {
+      checks: "pending",
+      failedChecks: [],
+      conflicting: false,
+      reviews: [],
+      comments: [],
+    };
+    f.observe(observed({ activity }));
+    expect(
+      await f.service.watch({
+        windowId,
+        threadId: bystanderThreadId,
+        providerInstanceId: randomUUID(),
+        target: other,
+        signal,
+      }),
+    ).toMatchObject({ status: "watching" });
+    await f.service.setAutoFix(windowId, { kind: "enable", target, threadId }, "user");
+    const wait = vi.fn();
+    f.service.demand({
+      key: "independent",
+      target: request,
+      authorize: async () => true,
+      onObservation: wait,
+    });
+    f.forge.observe.mockClear();
+    f.observe(observed({ activity: { ...activity, checks: "passed" }, failures: [lint] }));
+    await f.service.tick(signal);
+    expect(f.forge.observe).toHaveBeenCalledExactlyOnceWith(request, signal, {
+      failures: true,
+      activity: true,
+      waitEvidence: true,
+      switchActivity: true,
+    });
+    expect(wait).toHaveBeenCalledOnce();
+    expect(f.threads.startTurn.mock.calls.map(([id]) => id).sort()).toEqual(
+      [threadId, bystanderThreadId].sort(),
+    );
+    active = false;
+    f.forge.observe.mockClear();
+    await f.service.tick(signal);
+    expect(f.forge.observe).toHaveBeenCalledExactlyOnceWith(request, signal, {
+      failures: true,
+      activity: true,
+      waitEvidence: true,
+    });
+    expect(wait).toHaveBeenCalledTimes(2);
+    expect(f.threads.startTurn.mock.calls.filter(([id]) => id === bystanderThreadId)).toHaveLength(
+      1,
+    );
+  });
+
+  it("keeps each Project’s babysitter rules when observing the same pull request", async () => {
+    const other = decodeCodeProjectPullRequestSwitchTarget({ ...target, projectId: randomUUID() });
+    const f = fixture({ linked: [String(threadId), String(bystanderThreadId)] });
+    const first = { checks: "required" } as const;
+    const second = { checks: "all", requiredLabel: "qa" } as const;
+    for (const [pr, thread, babysit] of [
+      [target, threadId, first],
+      [other, bystanderThreadId, second],
+    ] as const) {
+      await f.service.setAutoFix(
+        windowId,
+        { kind: "enable", target: pr, threadId: thread, babysit },
+        "user",
+      );
+    }
+    const blocked = observed({ babysitReady: false, babysitBlocker: "label" });
+    if (blocked.status !== "observed") throw new Error("Missing observation.");
+    f.observe(observed({ babysitReady: true, additionalBabysit: [blocked] }));
+    await f.service.tick(signal);
+    expect(f.forge.observe).toHaveBeenCalledExactlyOnceWith(request, signal, {
+      failures: true,
+      activity: false,
+      babysit: first,
+      additionalBabysit: [second],
+    });
+    expect(f.threads.notifyPerson).toHaveBeenCalledExactlyOnceWith(
+      threadId,
+      expect.stringContaining("a1"),
+    );
+    expect((await f.service.query(windowId, other)).autoFix).toMatchObject({ status: "on" });
+  });
+
+  it("delivers another pull request while a delivery grant is still being checked", async () => {
+    const f = fixture();
+    const resume = Promise.withResolvers<boolean>();
+    const checking = Promise.withResolvers<void>();
+    const fast = vi.fn();
+    f.service.demand({
+      key: "slow",
+      target: request,
+      authorize: async (phase) => {
+        if (phase === "read") return true;
+        checking.resolve();
+        return resume.promise;
+      },
+      onObservation: vi.fn(),
+    });
+    f.service.demand({
+      key: "fast",
+      target: { ...request, number: 13 },
+      authorize: async () => true,
+      onObservation: fast,
+    });
+    const tick = f.service.tick(signal);
+    await checking.promise;
+    try {
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      expect(fast).toHaveBeenCalledOnce();
+    } finally {
+      resume.resolve(true);
+      await tick;
+    }
+  });
+
+  it("polls once for two waits with every switch off, and stops after release", async () => {
+    const f = fixture();
+    const first = vi.fn();
+    const second = vi.fn();
+    expect(f.service.watching).toBe(false);
+    f.service.demand({
+      key: "first",
+      target: request,
+      authorize: async () => true,
+      onObservation: first,
+    });
+    f.service.demand({
+      key: "second",
+      target: request,
+      authorize: async () => true,
+      onObservation: second,
+    });
+    expect(f.service.watching).toBe(true);
+    await f.service.tick(signal);
+    expect(f.forge.observe).toHaveBeenCalledExactlyOnceWith(request, expect.any(AbortSignal), {
+      failures: false,
+      activity: true,
+      waitEvidence: true,
+    });
+    expect(first).toHaveBeenCalledOnce();
+    expect(second).toHaveBeenCalledOnce();
+    expect(f.threads.startTurn).not.toHaveBeenCalled();
+    f.service.release("first");
+    f.service.release("second");
+    expect(f.service.watching).toBe(false);
+    await f.service.tick(signal);
+    expect(f.forge.observe).toHaveBeenCalledOnce();
+  });
+
+  it("shares one read with Auto-fix while each one keeps its own authority", async () => {
+    const f = fixture();
+    await f.service.setAutoFix(windowId, { kind: "enable", target, threadId }, "user");
+    f.observe(observed({ failures: [lint] }));
+    const onObservation = vi.fn();
+    let waitAuthorized = true;
+    f.service.demand({
+      key: "wait",
+      target: request,
+      authorize: async () => waitAuthorized,
+      onObservation,
+    });
+    await f.service.tick(signal);
+    expect(f.forge.observe).toHaveBeenCalledExactlyOnceWith(request, signal, {
+      failures: true,
+      activity: true,
+      waitEvidence: true,
+    });
+    expect(f.threads.startTurn).toHaveBeenCalledOnce();
+    expect(onObservation).toHaveBeenCalledOnce();
+
+    waitAuthorized = false;
+    await f.service.tick(signal);
+    expect(f.forge.observe).toHaveBeenLastCalledWith(request, signal, {
+      failures: true,
+      activity: false,
+    });
+    expect(onObservation).toHaveBeenCalledOnce();
+
+    f.setAuthority("not-authorized");
+    f.service.demand({
+      key: "independent",
+      target: request,
+      authorize: async () => true,
+      onObservation,
+    });
+    await f.service.tick(signal);
+    expect(f.forge.observe).toHaveBeenLastCalledWith(request, expect.any(AbortSignal), {
+      failures: false,
+      activity: true,
+      waitEvidence: true,
+    });
+    expect(f.threads.startTurn).toHaveBeenCalledOnce();
+    expect(onObservation).toHaveBeenCalledTimes(2);
+  });
+
+  it("delivers a usable wait snapshot when the switch's supplemental read fails", async () => {
+    const f = fixture();
+    await f.service.setAutoFix(windowId, { kind: "enable", target, threadId }, "user");
+    const onObservation = vi.fn();
+    const snapshot = observed();
+    if (snapshot.status !== "observed") throw new Error("Expected a PR snapshot");
+    f.observe({ status: "unavailable", waitSnapshot: snapshot });
+    f.service.demand({
+      key: "independent",
+      target: request,
+      authorize: async () => true,
+      onObservation,
+    });
+    await f.service.tick(signal);
+    expect(f.forge.observe).toHaveBeenCalledOnce();
+    expect(onObservation).toHaveBeenCalledWith(snapshot, expect.any(String));
+    expect(f.threads.startTurn).not.toHaveBeenCalled();
+  });
+
+  it("never reads for revoked demand or delivers a read released in flight", async () => {
+    const f = fixture();
+    const onObservation = vi.fn();
+    f.service.demand({
+      key: "revoked",
+      target: request,
+      authorize: async () => false,
+      onObservation,
+    });
+    await f.service.tick(signal);
+    expect(f.forge.observe).not.toHaveBeenCalled();
+    f.service.demand({
+      key: "released",
+      target: request,
+      authorize: async () => true,
+      onObservation,
+    });
+    f.forge.observe.mockImplementationOnce(async (_request, readSignal) => {
+      f.service.release("released");
+      expect(readSignal.aborted).toBe(true);
+      return observed();
+    });
+    await f.service.tick(signal);
+    expect(f.forge.observe).toHaveBeenCalledOnce();
+    expect(onObservation).not.toHaveBeenCalled();
   });
 });

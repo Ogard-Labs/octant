@@ -19,6 +19,8 @@ import {
   ScriptedWorkflowLevel,
   ScriptedWorkflowName,
   ScriptedWorkflowPauseReason,
+  ScriptedWorkflowPullRequestCondition,
+  ScriptedWorkflowPullRequestPin,
   ScriptedWorkflowRevisionId,
   ScriptedWorkflowRunId,
   scriptedWorkflowJsonBytes,
@@ -53,6 +55,7 @@ export const SCRIPTED_WORKFLOW_ROUTE_WAITING_ON = [
   "time",
   "signal",
   "thread",
+  "pull-request",
   "child",
   "command",
   "question",
@@ -484,11 +487,19 @@ export const ScriptedWorkflowRouteWait = Schema.Struct({
   seq: PositiveInt,
   attempt: PositiveInt,
   name: Schema.String,
-  kind: Schema.Literals(["signal", "thread"]),
+  kind: Schema.Literals(["signal", "thread", "pull-request"]),
   deadline: Schema.optional(Schema.String),
   /** A thread wait: the thread ref it watches and what it waits for. */
   thread: Schema.optional(Schema.String),
-  until: Schema.optional(Schema.Literals(["turn-finished", "done"])),
+  until: Schema.optional(
+    Schema.Union([
+      Schema.Literals(["turn-finished", "done"]),
+      ScriptedWorkflowPullRequestCondition,
+    ]),
+  ),
+  pullRequest: Schema.optional(
+    ScriptedWorkflowPullRequestPin.mapFields(({ nodeId: _nodeId, ...fields }) => fields),
+  ),
 });
 export type ScriptedWorkflowRouteWait = typeof ScriptedWorkflowRouteWait.Type;
 

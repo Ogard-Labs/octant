@@ -497,6 +497,7 @@ export function createScriptedWorkflowEngine(
     ownership,
     policy,
     launch,
+    ...(host.pullRequests === undefined ? {} : { pullRequests: host.pullRequests }),
     activations,
     uuid: randomUUID,
     outsideContent,

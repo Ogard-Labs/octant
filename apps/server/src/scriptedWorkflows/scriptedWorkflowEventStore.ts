@@ -131,6 +131,8 @@ const FULL_RUN_EVENT_NAME: Readonly<Record<ScriptedWorkflowRunEvent["name"], str
   "run-admitted": SCRIPTED_WORKFLOW_EVENT_NAMES.runAdmitted,
   "step-requested": SCRIPTED_WORKFLOW_EVENT_NAMES.stepRequested,
   "command-progress": SCRIPTED_WORKFLOW_EVENT_NAMES.commandProgress,
+  "pull-request-wait-armed": SCRIPTED_WORKFLOW_EVENT_NAMES.pullRequestWaitArmed,
+  "pull-request-wait-observed": SCRIPTED_WORKFLOW_EVENT_NAMES.pullRequestWaitObserved,
   "launch-claimed": SCRIPTED_WORKFLOW_EVENT_NAMES.launchClaimed,
   "launch-refused": SCRIPTED_WORKFLOW_EVENT_NAMES.launchRefused,
   "launch-accepted": SCRIPTED_WORKFLOW_EVENT_NAMES.launchAccepted,

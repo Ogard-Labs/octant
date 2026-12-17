@@ -110,6 +110,19 @@ const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0
 const DIGEST = `sha256:${"f".repeat(64)}`;
 const AT = "2099-12-31T23:59:59.999Z";
 const DEVICE = { kind: "remote-device", deviceId: uuid(9) } as const;
+const pullRequestNodeId = "p".repeat(256);
+const historyIds = Array.from(
+  { length: 50 },
+  (_, index) => `sha256:${index.toString(16).padStart(64, "0")}`,
+);
+const observedHistory = {
+  kind: "history",
+  until: "merge-queue-removed",
+  observedAt: AT,
+  totalCount: Number.MAX_SAFE_INTEGER,
+  ids: historyIds,
+  eligibleIds: historyIds,
+};
 
 /** The snapshot with its facts sized so the whole snapshot is exactly at its bound. */
 function fullSnapshot() {
@@ -223,6 +236,8 @@ const LARGEST_EVENTS: ReadonlyArray<readonly [string, string, unknown]> = [
       input: json(MAX_SCRIPTED_WORKFLOW_VALUE_BYTES),
       requestDigest: DIGEST,
       outsideContent: "trigger-input",
+      triggerPullRequest: text(MAX_SCRIPTED_WORKFLOW_URL_BYTES),
+      triggerLabel: text(MAX_SCRIPTED_WORKFLOW_TITLE_BYTES),
     },
   ],
   [
@@ -301,6 +316,34 @@ const LARGEST_EVENTS: ReadonlyArray<readonly [string, string, unknown]> = [
     "command settled",
     SCRIPTED_WORKFLOW_EVENT_NAMES.stepSettled,
     { ...commandIdentity, outcome: "done", value: commandResult },
+  ],
+  [
+    "pull request wait armed",
+    SCRIPTED_WORKFLOW_EVENT_NAMES.pullRequestWaitArmed,
+    {
+      runId: uuid(1),
+      seq: 999_999,
+      attempt: 999_999,
+      pin: {
+        host: "h".repeat(260),
+        owner: "o".repeat(39),
+        name: "n".repeat(100),
+        number: Number.MAX_SAFE_INTEGER,
+        nodeId: pullRequestNodeId,
+      },
+    },
+  ],
+  [
+    "pull request wait observed",
+    SCRIPTED_WORKFLOW_EVENT_NAMES.pullRequestWaitObserved,
+    {
+      runId: uuid(1),
+      seq: 999_999,
+      attempt: 999_999,
+      observedAt: AT,
+      nodeId: pullRequestNodeId,
+      evidence: observedHistory,
+    },
   ],
   [
     "launch claimed",
@@ -627,6 +670,18 @@ describe("the largest legal scripted-workflow event", () => {
       storedBytes(SCRIPTED_WORKFLOW_EVENT_NAMES.commandProgress, {
         ...commandProgress,
         progress: { stage: "confirmation", bindingDigest: DIGEST, detail },
+      }),
+    ).toThrow();
+  });
+
+  it("refuses pull request history larger than one observation window", () => {
+    expect(() =>
+      registry.decode(SCRIPTED_WORKFLOW_EVENT_NAMES.pullRequestWaitObserved, 1, {
+        runId: uuid(1),
+        seq: 1,
+        attempt: 1,
+        observedAt: AT,
+        evidence: { ...observedHistory, ids: [...historyIds, DIGEST] },
       }),
     ).toThrow();
   });
