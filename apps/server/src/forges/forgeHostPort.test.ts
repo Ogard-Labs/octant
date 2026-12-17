@@ -1199,3 +1199,403 @@ describe("forge write call's port", () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 });
+
+describe("forge merge call's port", () => {
+  const project = "acme/platform/app";
+  const encoded = encodeURIComponent(project);
+  const api = `https://gitlab.example/api/v4/projects/${encoded}`;
+  const mergeRequest = `${api}/merge_requests/12`;
+  const headSha = "a".repeat(40);
+  const otherSha = "b".repeat(40);
+  type MergeReach = Extract<ForgeWriteReach, { readonly action: "merge" }>;
+  const mergeReach = (overrides: Partial<Omit<MergeReach, "action">> = {}): MergeReach => ({
+    action: "merge",
+    number: 12,
+    headSha,
+    squash: false,
+    autoMerge: false,
+    rebase: false,
+    ...overrides,
+  });
+  /** GitLab's answers: the merge request and project reads, and every write. */
+  const gitlab = (
+    options: {
+      readonly mergeRequest?: Readonly<Record<string, unknown>>;
+      readonly project?: Readonly<Record<string, unknown>>;
+      readonly write?: () => Response;
+    } = {},
+  ) =>
+    vi.fn(async (request: Request) => {
+      const at = new URL(request.url).pathname;
+      if (request.method === "GET" && at === new URL(mergeRequest).pathname) {
+        return Response.json({
+          iid: 12,
+          sha: headSha,
+          source_project_id: 7,
+          target_project_id: 7,
+          rebase_in_progress: false,
+          ...options.mergeRequest,
+        });
+      }
+      if (request.method === "GET" && at === new URL(api).pathname) {
+        return Response.json({ id: 7, merge_method: "ff", ...options.project });
+      }
+      if (request.method === "GET") return Response.json([]);
+      return options.write?.() ?? Response.json({ state: "merged" });
+    });
+  const port = (
+    write: ForgeWriteReach,
+    fetch: (request: Request) => Promise<Response>,
+    held: ForgeRequestCredential = { ...credential(), writes: GITLAB_WRITES },
+  ) =>
+    createForgeHostPort({
+      host,
+      effective: () => true,
+      fetch,
+      readScope: { repositoryPath: project },
+      write,
+      credential: held,
+    });
+  const request = (
+    to: { readonly signIn?: string },
+    url: string,
+    method: string,
+    body?: unknown,
+  ): Request =>
+    signedIn(to, url, {
+      method,
+      headers: { "content-type": "application/json" },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+  const writes = (fetch: ReturnType<typeof gitlab>) =>
+    fetch.mock.calls
+      .map(([sent]) => sent)
+      .filter((sent) => sent.method !== "GET")
+      .map((sent) => `${sent.method} ${new URL(sent.url).pathname}`);
+  const path = (url: string) => new URL(url).pathname;
+
+  it("a merge call sends only the head it was fixed to", async () => {
+    const fetch = gitlab();
+    const call = port(mergeReach(), fetch).port;
+    for (const body of [{ sha: otherSha }, {}, { sha: headSha.toUpperCase() }, { sha: 1 }]) {
+      await expect(
+        call.fetch(request(call, `${mergeRequest}/merge`, "PUT", body)),
+        JSON.stringify(body),
+      ).rejects.toThrow(/refused/);
+    }
+    await call.fetch(request(call, `${mergeRequest}/merge`, "PUT", { sha: headSha }));
+    await expect(
+      call.fetch(request(call, `${mergeRequest}/merge`, "PUT", { sha: headSha })),
+    ).rejects.toThrow(/refused/);
+    expect(writes(fetch)).toEqual([`PUT ${path(mergeRequest)}/merge`]);
+  });
+
+  it("a squash merge call cannot leave out squash, and a non-squash call cannot send it", async () => {
+    const squashing = gitlab();
+    const squash = port(mergeReach({ squash: true }), squashing).port;
+    for (const body of [{ sha: headSha }, { sha: headSha, squash: false }]) {
+      await expect(
+        squash.fetch(request(squash, `${mergeRequest}/merge`, "PUT", body)),
+        JSON.stringify(body),
+      ).rejects.toThrow(/refused/);
+    }
+    await squash.fetch(
+      request(squash, `${mergeRequest}/merge`, "PUT", { sha: headSha, squash: true }),
+    );
+    expect(writes(squashing)).toEqual([`PUT ${path(mergeRequest)}/merge`]);
+
+    const plain = gitlab();
+    const merge = port(mergeReach(), plain).port;
+    for (const body of [
+      { sha: headSha, squash: true },
+      { sha: headSha, squash: false },
+    ]) {
+      await expect(
+        merge.fetch(request(merge, `${mergeRequest}/merge`, "PUT", body)),
+        JSON.stringify(body),
+      ).rejects.toThrow(/refused/);
+    }
+    expect(plain).not.toHaveBeenCalled();
+  });
+
+  it("a merge call cannot rebase, cancel, retarget, close, approve, add a commit message or remove the source branch", async () => {
+    const fetch = gitlab();
+    const call = port(mergeReach(), fetch).port;
+    await call.fetch(signedIn(call, `${mergeRequest}?include_rebase_in_progress=true`));
+    await call.fetch(signedIn(call, api));
+    for (const [method, url, body] of [
+      ["PUT", `${mergeRequest}/rebase`, undefined],
+      ["POST", `${mergeRequest}/cancel_merge_when_pipeline_succeeds`, undefined],
+      ["PUT", mergeRequest, { target_branch: "release" }],
+      ["PUT", mergeRequest, { state_event: "close" }],
+      ["POST", `${mergeRequest}/approve`, { sha: headSha }],
+      ["PUT", `${mergeRequest}/merge`, { sha: headSha, merge_commit_message: "x" }],
+      ["PUT", `${mergeRequest}/merge`, { sha: headSha, squash_commit_message: "x" }],
+      ["PUT", `${mergeRequest}/merge`, { sha: headSha, should_remove_source_branch: true }],
+      ["PUT", `${mergeRequest}/merge`, { sha: headSha, merge_when_pipeline_succeeds: true }],
+      ["PUT", `${mergeRequest}/merge`, { sha: headSha, skip_merge_train: true }],
+      ["POST", `${mergeRequest}/merge`, { sha: headSha }],
+      ["PUT", `${api}/merge_requests/13/merge`, { sha: headSha }],
+      ["POST", `${api}/merge_trains/merge_requests/12`, { sha: headSha }],
+    ] as const) {
+      await expect(
+        call.fetch(request(call, url, method, body)),
+        `${method} ${url} ${JSON.stringify(body)}`,
+      ).rejects.toThrow(/refused/);
+    }
+    expect(writes(fetch)).toEqual([]);
+  });
+
+  it("a merge call that is not a rebase merge cannot rebase, and a cancel call cannot merge", async () => {
+    const merging = gitlab();
+    const merge = port(mergeReach(), merging).port;
+    await merge.fetch(signedIn(merge, `${mergeRequest}?include_rebase_in_progress=true`));
+    await merge.fetch(signedIn(merge, api));
+    await expect(merge.fetch(request(merge, `${mergeRequest}/rebase`, "PUT"))).rejects.toThrow(
+      /refused/,
+    );
+    expect(writes(merging)).toEqual([]);
+
+    const cancelling = gitlab();
+    const cancel = port({ action: "auto-merge-off", number: 12 }, cancelling).port;
+    for (const [method, url, body] of [
+      ["PUT", `${mergeRequest}/merge`, { sha: headSha }],
+      ["PUT", `${mergeRequest}/merge`, { sha: headSha, auto_merge: true }],
+      ["PUT", `${mergeRequest}/rebase`, undefined],
+      ["POST", `${mergeRequest}/cancel_merge_when_pipeline_succeeds`, {}],
+    ] as const) {
+      await expect(
+        cancel.fetch(request(cancel, url, method, body)),
+        `${method} ${url}`,
+      ).rejects.toThrow(/refused/);
+    }
+    await cancel.fetch(
+      request(cancel, `${mergeRequest}/cancel_merge_when_pipeline_succeeds`, "POST"),
+    );
+    expect(writes(cancelling)).toEqual([
+      `POST ${path(mergeRequest)}/cancel_merge_when_pipeline_succeeds`,
+    ]);
+  });
+
+  it("an auto-merge call asks for auto-merge at the head it was fixed to and nothing else", async () => {
+    const fetch = gitlab();
+    const call = port({ action: "auto-merge", number: 12, headSha, squash: true }, fetch).port;
+    for (const body of [
+      { sha: headSha, squash: true },
+      { sha: headSha, squash: true, auto_merge: false },
+      { sha: otherSha, squash: true, auto_merge: true },
+      { sha: headSha, auto_merge: true },
+      { sha: headSha, squash: true, auto_merge: true, should_remove_source_branch: true },
+    ]) {
+      await expect(
+        call.fetch(request(call, `${mergeRequest}/merge`, "PUT", body)),
+        JSON.stringify(body),
+      ).rejects.toThrow(/refused/);
+    }
+    await expect(
+      call.fetch(request(call, `${mergeRequest}/cancel_merge_when_pipeline_succeeds`, "POST")),
+    ).rejects.toThrow(/refused/);
+    await call.fetch(
+      request(call, `${mergeRequest}/merge`, "PUT", {
+        sha: headSha,
+        squash: true,
+        auto_merge: true,
+      }),
+    );
+    expect(writes(fetch)).toEqual([`PUT ${path(mergeRequest)}/merge`]);
+  });
+
+  it("auto_merge on a merge call is refused unless the port saw merge trains on", async () => {
+    const body = { sha: headSha, auto_merge: true };
+    // The router fixed no auto-merge: refused even on a train project.
+    const fixedOff = gitlab({ project: { merge_trains_enabled: true } });
+    const off = port(mergeReach(), fixedOff).port;
+    await off.fetch(signedIn(off, api));
+    await expect(off.fetch(request(off, `${mergeRequest}/merge`, "PUT", body))).rejects.toThrow(
+      /refused/,
+    );
+    // Fixed on, but the port has not read the project, or read trains off.
+    for (const project of [undefined, { merge_trains_enabled: false }, {}]) {
+      const fetch = gitlab(project === undefined ? {} : { project });
+      const call = port(mergeReach({ autoMerge: true }), fetch).port;
+      if (project !== undefined) await call.fetch(signedIn(call, api));
+      await expect(
+        call.fetch(request(call, `${mergeRequest}/merge`, "PUT", body)),
+        JSON.stringify(project),
+      ).rejects.toThrow(/refused/);
+      expect(writes(fetch)).toEqual([]);
+    }
+    // A read that is not exactly the project's own does not count.
+    const sideways = gitlab({ project: { merge_trains_enabled: true } });
+    const aside = port(mergeReach({ autoMerge: true }), sideways).port;
+    await aside.fetch(signedIn(aside, `${api}/merge_trains`));
+    await expect(aside.fetch(request(aside, `${mergeRequest}/merge`, "PUT", body))).rejects.toThrow(
+      /refused/,
+    );
+    const trains = gitlab({ project: { merge_trains_enabled: true } });
+    const call = port(mergeReach({ autoMerge: true }), trains).port;
+    await call.fetch(signedIn(call, api));
+    await call.fetch(request(call, `${mergeRequest}/merge`, "PUT", body));
+    expect(writes(trains)).toEqual([`PUT ${path(mergeRequest)}/merge`]);
+  });
+
+  it("a rebase is refused when the port has not seen the expected head", async () => {
+    for (const [label, mergeRequestAnswer, reads] of [
+      ["no read of the merge request", {}, [api]],
+      ["another head", { sha: otherSha }, [mergeRequest, api]],
+      ["a rebase in progress", { rebase_in_progress: true }, [mergeRequest, api]],
+      ["no read of the project", {}, [mergeRequest]],
+    ] as const) {
+      const fetch = gitlab({ mergeRequest: mergeRequestAnswer });
+      const call = port(mergeReach({ rebase: true }), fetch).port;
+      for (const url of reads) await call.fetch(signedIn(call, url));
+      await expect(
+        call.fetch(request(call, `${mergeRequest}/rebase`, "PUT")),
+        label,
+      ).rejects.toThrow(/refused/);
+      expect(writes(fetch), label).toEqual([]);
+    }
+    // A later read showing another head takes back what an earlier one showed.
+    let sha = headSha;
+    const moving = vi.fn(async (sent: Request) =>
+      sent.method === "GET" && path(sent.url) === path(mergeRequest)
+        ? Response.json({ sha, source_project_id: 7, target_project_id: 7 })
+        : Response.json({}),
+    );
+    const call = port(mergeReach({ rebase: true }), moving).port;
+    await call.fetch(signedIn(call, api));
+    await call.fetch(signedIn(call, mergeRequest));
+    sha = otherSha;
+    await call.fetch(signedIn(call, mergeRequest));
+    await expect(call.fetch(request(call, `${mergeRequest}/rebase`, "PUT"))).rejects.toThrow(
+      /refused/,
+    );
+  });
+
+  it("a read of the merge request's commits does not count as the merge request's own read", async () => {
+    const fetch = vi.fn(async (sent: Request) =>
+      sent.method === "GET"
+        ? Response.json({ sha: headSha, source_project_id: 7, target_project_id: 7 })
+        : Response.json({}),
+    );
+    const call = port(mergeReach({ rebase: true }), fetch).port;
+    await call.fetch(signedIn(call, api));
+    await call.fetch(signedIn(call, `${mergeRequest}/commits`));
+    await call.fetch(signedIn(call, `${mergeRequest}/approvals`));
+    await expect(call.fetch(request(call, `${mergeRequest}/rebase`, "PUT"))).rejects.toThrow(
+      /refused/,
+    );
+    await call.fetch(signedIn(call, `${mergeRequest}?include_rebase_in_progress=true`));
+    await call.fetch(request(call, `${mergeRequest}/rebase`, "PUT"));
+    expect(fetch.mock.calls.filter(([sent]) => sent.method === "PUT")).toHaveLength(1);
+  });
+
+  it("a rebase is refused for a merge request from a fork or on a merge train project", async () => {
+    for (const [label, answers] of [
+      ["from a fork", { mergeRequest: { source_project_id: 9 } }],
+      ["with no source project", { mergeRequest: { source_project_id: null } }],
+      ["on a merge train project", { project: { merge_trains_enabled: true } }],
+    ] as const) {
+      const fetch = gitlab(answers);
+      const call = port(mergeReach({ rebase: true }), fetch).port;
+      await call.fetch(signedIn(call, mergeRequest));
+      await call.fetch(signedIn(call, api));
+      await expect(
+        call.fetch(request(call, `${mergeRequest}/rebase`, "PUT")),
+        label,
+      ).rejects.toThrow(/refused/);
+      expect(writes(fetch), label).toEqual([]);
+    }
+  });
+
+  it("a call that rebased cannot merge, and the router can tell it rebased", async () => {
+    const fetch = gitlab({
+      write: () => Response.json({ rebase_in_progress: true }, { status: 202 }),
+    });
+    const created = port(mergeReach({ rebase: true }), fetch);
+    const call = created.port;
+    expect(created.sentWrites("rebase")).toBe(0);
+    await call.fetch(signedIn(call, `${mergeRequest}?include_rebase_in_progress=true`));
+    await call.fetch(signedIn(call, api));
+    await expect(
+      call.fetch(request(call, `${mergeRequest}/rebase`, "PUT", { skip_ci: true })),
+    ).rejects.toThrow(/refused/);
+    await call.fetch(request(call, `${mergeRequest}/rebase`, "PUT"));
+    expect(created.sentWrites("rebase")).toBe(1);
+    // The rebased head is not one anybody saw: this call merges nothing.
+    await call.fetch(signedIn(call, `${mergeRequest}?include_rebase_in_progress=true`));
+    await expect(call.fetch(request(call, `${mergeRequest}/rebase`, "PUT"))).rejects.toThrow(
+      /refused/,
+    );
+    await expect(
+      call.fetch(request(call, `${mergeRequest}/merge`, "PUT", { sha: headSha })),
+    ).rejects.toThrow(/refused/);
+    expect(writes(fetch)).toEqual([`PUT ${path(mergeRequest)}/rebase`]);
+    expect(created.sentWrites("merge")).toBe(0);
+  });
+
+  it("a retarget call sends only the base it was fixed to", async () => {
+    const fetch = gitlab();
+    const call = port({ action: "retarget", number: 12, base: "main" }, fetch).port;
+    for (const body of [
+      { target_branch: "release" },
+      { target_branch: "main", title: "x" },
+      { target_branch: "main", squash: true },
+      {},
+    ]) {
+      await expect(
+        call.fetch(request(call, mergeRequest, "PUT", body)),
+        JSON.stringify(body),
+      ).rejects.toThrow(/refused/);
+    }
+    await expect(
+      call.fetch(request(call, `${mergeRequest}/merge`, "PUT", { sha: headSha })),
+    ).rejects.toThrow(/refused/);
+    await call.fetch(request(call, mergeRequest, "PUT", { target_branch: "main" }));
+    expect(writes(fetch)).toEqual([`PUT ${path(mergeRequest)}`]);
+  });
+
+  it("a merge GitLab refuses with 401 does not sign the host out", async () => {
+    for (const [reach, method, url, body] of [
+      [mergeReach(), "PUT", `${mergeRequest}/merge`, { sha: headSha }],
+      [
+        { action: "auto-merge", number: 12, headSha, squash: false },
+        "PUT",
+        `${mergeRequest}/merge`,
+        { sha: headSha, auto_merge: true },
+      ],
+      [
+        { action: "auto-merge-off", number: 12 },
+        "POST",
+        `${mergeRequest}/cancel_merge_when_pipeline_succeeds`,
+        undefined,
+      ],
+      [mergeReach({ rebase: true }), "PUT", `${mergeRequest}/rebase`, undefined],
+    ] as const) {
+      const fetch = gitlab({ write: () => new Response(null, { status: 401 }) });
+      const refusedAgain = vi.fn();
+      const held = { ...credential(), writes: GITLAB_WRITES, refusedAgain };
+      const call = port(reach, fetch, held).port;
+      await call.fetch(signedIn(call, mergeRequest));
+      await call.fetch(signedIn(call, api));
+      const response = await call.fetch(request(call, url, method, body));
+      expect(response.status, reach.action).toBe(401);
+      expect(writes(fetch), reach.action).toHaveLength(1);
+      expect(held.renewals(), reach.action).toBe(0);
+      expect(refusedAgain, reach.action).not.toHaveBeenCalled();
+    }
+  });
+
+  it("a merge write never carries the login when it is refused", async () => {
+    const fetch = gitlab();
+    const call = port(mergeReach(), fetch).port;
+    await expect(
+      call.fetch(request(call, `${mergeRequest}/merge`, "PUT", { sha: otherSha })),
+    ).rejects.toThrow(/refused/);
+    expect(fetch).not.toHaveBeenCalled();
+    await call.fetch(request(call, `${mergeRequest}/merge`, "PUT", { sha: headSha }));
+    const [sent] = fetch.mock.calls.map(([request]) => request);
+    expect(sent?.headers.get("authorization")).toBe(`Bearer ${TOKEN}`);
+    expect(sent?.headers.has(INTEGRATION_CREDENTIAL_REF_HEADER)).toBe(false);
+  });
+});

@@ -164,8 +164,8 @@ function stringsOnly(body: Readonly<Record<string, unknown>>): boolean {
  * and a closed set of JSON keys whose values the router fixed. One `PUT` on a
  * merge request carries its title, state, target branch, reviewers and more,
  * so method and path alone could let a call gated as a comment or an edit
- * close, retarget or approve; only the key rule keeps them apart. Merge,
- * rebase, approval rules and GraphQL mutations are never admitted.
+ * close, retarget or approve; only the key rule keeps them apart. Approval
+ * rules, merge-train management and GraphQL mutations are never admitted.
  */
 function admitGitlabWrite(attempt: ForgeWriteAttempt): WriteAnswer {
   const { reach, method, body } = attempt;
@@ -258,7 +258,99 @@ function admitGitlabWrite(attempt: ForgeWriteAttempt): WriteAnswer {
       return rest.startsWith(`${mergeRequest}/`)
         ? admitGitlabReview(reach, method, rest.slice(mergeRequest.length), body, attempt.created)
         : refusedWrite();
+    case "retarget":
+      return method === "PUT" &&
+        rest === mergeRequest &&
+        hasKeys(body, ["target_branch"]) &&
+        body.target_branch === reach.base
+        ? admitted("update")
+        : refusedWrite();
+    case "auto-merge":
+      return method === "PUT" &&
+        rest === `${mergeRequest}/merge` &&
+        mergeBodyFits(body, reach.headSha, reach.squash, "required")
+        ? admitted("merge", { renewsSignIn: false })
+        : refusedWrite();
+    case "auto-merge-off":
+      // GitLab answers 401 to a person who may neither merge nor, as the
+      // author, cancel, so that answer must not sign the host out.
+      return method === "POST" &&
+        rest === `${mergeRequest}/cancel_merge_when_pipeline_succeeds` &&
+        body === undefined
+        ? admitted("cancel-auto-merge", { renewsSignIn: false })
+        : refusedWrite();
+    case "merge":
+      return rest.startsWith(`${mergeRequest}/`)
+        ? admitGitlabMerge(attempt, reach, rest.slice(mergeRequest.length))
+        : refusedWrite();
   }
+}
+
+/**
+ * Whether a merge body is `sha` fixed to the head the caller saw, `squash:
+ * true` exactly when the method squashes (GitLab stores `squash` on the merge
+ * request before it checks anything else, and `squash: false` does not clear
+ * it), and `auto_merge: true` only where `autoMerge` allows it. No other key,
+ * such as a commit message or removing the source branch, is admitted.
+ */
+function mergeBodyFits(
+  body: Readonly<Record<string, unknown>> | undefined,
+  headSha: string,
+  squash: boolean,
+  autoMerge: "required" | "allowed" | "refused",
+): boolean {
+  if (!hasKeys(body, ["sha"], ["squash", "auto_merge"]) || body.sha !== headSha) return false;
+  if (squash ? body.squash !== true : Object.hasOwn(body, "squash")) return false;
+  if (!Object.hasOwn(body, "auto_merge")) return autoMerge !== "required";
+  return body.auto_merge === true && autoMerge !== "refused";
+}
+
+/**
+ * A merge call's writes: one merge, and before it, when the router allowed
+ * one, one rebase. GitLab answers 401 to a person it will not let merge or
+ * rebase, so neither renews the sign-in or signs the host out.
+ *
+ * The merge may ask for auto-merge only on a project the port saw answer
+ * `merge_trains_enabled: true`, so it joins the train rather than waiting on
+ * a pipeline the person never chose to wait on.
+ *
+ * The rebase takes no head (GitLab's endpoint has no `sha`), so it is held to
+ * what the port itself read in this call: the merge request at the head the
+ * caller saw with no rebase running, from its own project rather than a fork
+ * (whose branch lives in another project), on a project that does not merge
+ * through a train (which rebases on its own). A call that rebased cannot then
+ * merge: the rebased head is one nobody has seen, so the caller is answered
+ * with it and the next merge pins it.
+ */
+function admitGitlabMerge(
+  attempt: ForgeWriteAttempt,
+  reach: Extract<ForgeWriteAttempt["reach"], { readonly action: "merge" }>,
+  below: string,
+): WriteAnswer {
+  const { method, body, sent, reads } = attempt;
+  const rebased = (sent.get("rebase") ?? 0) > 0;
+  if (method === "PUT" && below === "/merge") {
+    const trains = reach.autoMerge && reads.project?.mergeTrainsEnabled === true;
+    return !rebased &&
+      mergeBodyFits(body, reach.headSha, reach.squash, trains ? "allowed" : "refused")
+      ? admitted("merge", { renewsSignIn: false })
+      : refusedWrite();
+  }
+  if (method === "PUT" && below === "/rebase" && body === undefined) {
+    const seen = reads.changeRequest;
+    return reach.rebase &&
+      !rebased &&
+      (sent.get("merge") ?? 0) === 0 &&
+      seen?.headSha === reach.headSha &&
+      seen.rebaseInProgress !== true &&
+      seen.sourceProjectId !== undefined &&
+      seen.sourceProjectId === seen.targetProjectId &&
+      reads.project !== undefined &&
+      reads.project.mergeTrainsEnabled !== true
+      ? admitted("rebase", { renewsSignIn: false })
+      : refusedWrite();
+  }
+  return refusedWrite();
 }
 
 /**
