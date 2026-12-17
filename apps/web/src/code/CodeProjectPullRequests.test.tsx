@@ -1315,6 +1315,33 @@ describe("CodeProjectPullRequests", () => {
     });
   });
 
+  it.each([true, false])(
+    "names both hosts only for a shared repository path (grouped %s)",
+    async (grouped) => {
+      const { projects, rows } = threeRepositoryView();
+      const snapshot = view({
+        projects: projects.map((project) =>
+          project.projectId === projectBId
+            ? { ...project, host: "github.acme.example:8443", repositoryName: "octant" }
+            : project,
+        ),
+        rows: rows.map((row) => ({ ...row, repositoryName: "octant" })),
+      });
+      renderWorkspace({
+        load: async () => snapshot,
+        storage: memoryStorage({
+          "octant.code.pull-requests.group-by-repository": String(grouped),
+        }),
+      });
+      const first = await screen.findByText("Newest in octant");
+      const second = screen.getByText("Middle in aurora");
+      const parent = grouped ? "section" : "button";
+      expect(first.closest(parent)).toHaveTextContent("github.com");
+      expect(second.closest(parent)).toHaveTextContent("github.acme.example:8443");
+      expect(second.closest(parent)).not.toHaveTextContent("github.com");
+    },
+  );
+
   it("names only the signed-out host and keeps the other host's rows and refresh failure", async () => {
     const projects = threeRepositoryView().projects.map((project) =>
       project.projectId === projectBId ? { ...project, host: "github.acme.example:8443" } : project,
@@ -1337,6 +1364,12 @@ describe("CodeProjectPullRequests", () => {
     });
     expect(await screen.findByText("List active pull requests")).toBeVisible();
     expect(screen.getByText("gh auth login --hostname github.acme.example:8443")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Retry" }).parentElement).toHaveTextContent(
+      "github.acme.example:8443",
+    );
+    expect(screen.getByText("List active pull requests").closest("button")).not.toHaveTextContent(
+      "github.com",
+    );
     expect(screen.getAllByRole("button", { name: "Copy command" })).toHaveLength(1);
     expect(screen.getByText(/GitHub rate-limited/)).toHaveTextContent(
       new Date(generatedAt).toLocaleString(),

@@ -60,7 +60,7 @@ const DISPLAY_TIGHTENING: ReadonlyArray<readonly [rule: string, why: string]> = 
   ["styles/chat.css .chat-transcript__empty h2", "an empty thread's heading, 22px"],
   [
     "code/pull-request-page.css .pr-detail .pr-detail__title",
-    "a pull request's editorial display title, 28px",
+    "the shared pull request and issue page title, 22px",
   ],
   ["styles/canvas.css .canvas-view__header h1", "a Canvas document's title, 22px"],
   [

@@ -167,20 +167,28 @@
   }
 }
 
+.code-diff-pane__full-path {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.unified-diff__code mark {
+  color: inherit;
+  background: color-mix(in oklab, var(--diff-ink) 22%, transparent);
+}
+
 .unified-diff__line[data-kind="added"] {
+  --diff-ink: var(--oct-success-fg);
   background: var(--unified-diff-added);
 }
 
-.unified-diff__line[data-kind="added"] .unified-diff__marker {
-  color: var(--oct-success-fg);
-}
-
 .unified-diff__line[data-kind="removed"] {
+  --diff-ink: var(--oct-danger-fg);
   background: var(--unified-diff-removed);
 }
 
-.unified-diff__line[data-kind="removed"] .unified-diff__marker {
-  color: var(--oct-danger-fg);
+.unified-diff__line:is([data-kind="added"], [data-kind="removed"]) .unified-diff__marker {
+  color: var(--diff-ink);
 }
 
 .unified-diff__meta {

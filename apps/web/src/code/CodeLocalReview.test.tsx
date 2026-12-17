@@ -518,7 +518,7 @@ it.each(["timeout", "client changed", "bad bytes"] as const)(
         expect(readSignal?.aborted).toBe(true);
         await act(async () => held.resolve(new TextEncoder().encode(first.text)));
         expect(screen.queryByRole("heading", { name: "Turn capture 1" })).not.toBeInTheDocument();
-        expect(screen.getByText("new owner")).toBeVisible();
+        expect(screen.getByRole("cell", { name: "new owner" })).toBeVisible();
       } else {
         await screen.findByText(/captured version could not be read/);
         expect(screen.queryByRole("heading", { name: "Turn capture 1" })).not.toBeInTheDocument();

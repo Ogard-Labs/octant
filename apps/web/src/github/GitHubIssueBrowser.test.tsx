@@ -301,11 +301,19 @@ describe("GitHubIssueBrowser", () => {
     render(<GitHubIssueBrowser client={client} />);
     fireEvent.click(await screen.findByText("Issue 1"));
     const article = await screen.findByRole("article");
+    const age = screen.getByText(/^Updated /, { selector: "time" });
     offline = true;
     fireEvent.click(screen.getByRole("button", { name: "Refresh issues" }));
+    expect(age).toBeVisible();
+    expect(screen.getByRole("img", { name: "Refreshing issues" })).toBeVisible();
+    expect(article).toBeVisible();
     expect(await screen.findByText(/Offline/)).toBeVisible();
     expect(screen.getByText("Login timeout")).toBeVisible();
     expect(article).toHaveTextContent("Results may be stale");
+    offline = false;
+    fireEvent.click(within(article).getByRole("button", { name: "Retry" }));
+    await waitFor(() => expect(article).not.toHaveTextContent("Results may be stale"));
+    expect(article).toHaveTextContent("Body of issue 1.");
   });
 
   it("opens on every recent repository, attributes each row, and sorts across them", async () => {
@@ -533,12 +541,23 @@ describe("GitHubIssueBrowser", () => {
     expect(screen.queryByRole("button", { name: /Issue 1/ })).not.toBeInTheDocument();
   });
 
-  it("paginates with the opaque catalogue cursor", async () => {
+  it("shows the newest version of each issue once when pages overlap on load and refresh", async () => {
     const user = userEvent.setup();
     const readCatalogue = vi.fn(async (request: GithubCatalogueReadRequest) => {
       if (request.kind === "recent-repositories") return recents;
       if (request.kind === "repositories") return repositories;
-      if (request.kind === "issues" && request.cursor === "cursor-issues-2") return issuesPageTwo;
+      if (request.kind === "issues" && request.cursor === "cursor-issues-2") {
+        return {
+          ...issuesPageTwo,
+          page: {
+            ...issuesPageTwo.page,
+            rows: [
+              issueRow(2, { title: "Login timeout resolved", updatedAt: "2026-08-28T09:01:00Z" }),
+              ...issuesPageTwo.page.rows,
+            ],
+          },
+        };
+      }
       if (request.kind === "issues") return issuesPageOne;
       throw new Error(`unexpected ${request.kind}`);
     });
@@ -552,6 +571,17 @@ describe("GitHubIssueBrowser", () => {
     expect(readCatalogue).toHaveBeenCalledWith(
       expect.objectContaining({ kind: "issues", cursor: "cursor-issues-2" }),
     );
+    expect(screen.getByRole("button", { name: /Login timeout resolved/ })).toBeVisible();
+    const listed = () =>
+      screen
+        .getAllByRole("button", { name: /Issue 1|Login timeout|Third page row/ })
+        .map((button) => within(button).getByText(/^#\d+$/).textContent);
+    expect(listed()).toEqual(["#2", "#1", "#3"]);
+    await user.click(screen.getByRole("button", { name: "Refresh issues" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("img", { name: "Refreshing issues" })).toBeNull(),
+    );
+    expect(listed()).toEqual(["#2", "#1", "#3"]);
   });
 
   it("keeps loaded rows and explains a failed load-more request until retry succeeds", async () => {
@@ -676,7 +706,7 @@ describe("GitHubIssueBrowser", () => {
     const issuesCalls = () =>
       readCatalogue.mock.calls.filter(([request]) => request.kind === "issues").length;
     expect(issuesCalls()).toBe(1);
-    await user.click(screen.getByRole("button", { name: "Refresh issues" }));
+    await user.click(screen.getByRole("button", { name: "Retry" }));
     await waitFor(() => expect(issuesCalls()).toBe(2));
   });
 

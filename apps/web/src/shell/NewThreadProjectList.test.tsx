@@ -48,6 +48,8 @@ describe("NewThreadProjectList", () => {
     const current = screen.getByRole("option", { name: /octant/ });
     expect(current).toHaveTextContent("Current");
     expect(current).toHaveTextContent("Local · ~/Code/octant");
+    expect(current).not.toHaveTextContent("Enter");
+    expect(screen.getByText("Select")).toBeVisible();
     await waitFor(() =>
       expect(screen.getByRole("combobox", { name: "Search Projects" })).toHaveFocus(),
     );
