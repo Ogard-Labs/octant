@@ -1,27 +1,54 @@
 import { randomUUID } from "node:crypto";
-import { mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
-  AutomationWeeklyLocalTrigger,
+  AutomationBindingReceipt,
   decodeCodeThreadId,
+  decodeEventActor,
   decodeProjectId,
   decodeUtcTimestamp,
+  LOCAL_HOST_ID,
 } from "@octant/contracts";
-import { resolveWeeklyLocalOccurrence } from "@octant/domain/automation-policy";
+import {
+  decodeScriptedWorkflowProposedSchedules,
+  decodeScriptedWorkflowTriggerChoices,
+} from "@octant/contracts/scripted-workflow-triggers";
+import { resolveAutomationLocalMinute } from "@octant/domain";
 import { writingWorkflowsSkillContent } from "@octant/plugin-host/bundled-skills";
 import { Schema } from "effect";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { AutomationCommandService } from "../automation/automationCommandService";
+import { AutomationDispatchService } from "../automation/automationDispatchService";
+import { AutomationEventStore } from "../automation/automationEventStore";
+import { AutomationSchedulerService } from "../automation/automationSchedulerService";
+import { unavailableAutomationWorkDispatchPort } from "../automation/automationTestFixtures";
+import { codeWorktreeReceiptId } from "../automation/threadRoutineDraft";
 import {
   CodeProjectPullRequestSwitchService,
   type PullRequestObservationDemand,
 } from "../code/codeProjectPullRequestSwitchService";
 import type { ForgePullRequestSwitchObservation } from "../code/forgePullRequestPorts";
+import { createManagedWorktreeNodePorts } from "../code/managedWorktreeNodePorts";
 import { PullRequestLinkService } from "../code/pullRequestLinkService";
-import { createWorkflowPullRequestObservation } from "../code/workflowPullRequestObservation";
-import { describeScriptedWorkflow } from "./scriptedWorkflowActivations";
-import { scriptedWorkflowThreadLinkId } from "./scriptedWorkflowEventStore";
+import { RepositoryTestProcessPort } from "../code/repositoryTestProcessPort";
+import { deriveExistingWorktreeCheckoutId } from "../code/repositoryIdentity";
+import {
+  createWorkflowPullRequestObservation,
+  type ScriptedWorkflowPullRequestPort,
+} from "../code/workflowPullRequestObservation";
+import { ScriptedWorkflowBindings } from "./scriptedWorkflowBindings";
+import { createScriptedWorkflowCommandPort } from "./scriptedWorkflowCommandPort";
+import {
+  scriptedWorkflowNewThreadId,
+  scriptedWorkflowThreadLinkId,
+} from "./scriptedWorkflowEventStore";
 import { RealWorkflowHost, submitOutput } from "./scriptedWorkflowRealHost.test-support";
+import {
+  checkWorkflowTriggerInput,
+  workflowRunTriggerLabel,
+  workflowTriggerOrigin,
+} from "./scriptedWorkflowTriggerStart";
 import {
   WORKER_PLATFORM,
   buildTestWorker,
@@ -38,48 +65,189 @@ const PUBLISH_BRIEF = "Push the fix and open a draft pull request.";
 const REPOSITORY = { host: "github.com", owner: "example", name: "project" };
 const PIN = { ...REPOSITORY, number: 7 };
 const URL = "https://github.com/example/project/pull/7";
-const CLOCK = "2026-12-14T06:59:59.000Z";
-const DUE_AT = "2026-12-14T07:00:00.000Z";
-const OBSERVED_AT = "2026-12-14T07:02:00.000Z";
+const TIME_ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
+const TEST_OUTPUT = "weekday fixture executed";
+const timestampAfter = (at: string, milliseconds: number) =>
+  decodeUtcTimestamp(new Date(Date.parse(at) + milliseconds).toISOString());
 const SIGNAL = new AbortController().signal;
 const WAIT = { timeout: 25_000, interval: 25 } as const;
 const SOURCE = recipesOf(writingWorkflowsSkillContent()).find(({ name }) => name === NAME)?.source;
 if (SOURCE === undefined) throw new Error("The skill has no weekday test recipe.");
 
-/**
- * The command and bound routine run on separate branches. Substitute their
- * boundary inputs here and execute the authored run body in the real worker.
- * The full declaration is separately described with its schedule and command.
- */
-function withCommandResult(source: string, exitCode: number): string {
-  const result = {
-    termination: "exited",
-    exitCode,
-    output: exitCode === 0 ? "passed" : "failed",
-    truncated: false,
-    durationMs: 400,
-    cleanupUncertain: false,
+function commandPort(host: RealWorkflowHost) {
+  const directory = (name: string) => {
+    const path = join(host.directory, name);
+    mkdirSync(path);
+    return realpathSync(path);
   };
-  return source.replace(
-    "workflow({",
-    `
-    function weekdayFixture({ run, triggers, commands, ...declaration }) {
-      workflow({
-        ...declaration,
-        run(input, w) {
-          return run(input, {
-            ...w,
-            command(name, key) {
-              if (key !== "tests") throw Error("Unexpected command key");
-              return w.step(name, () => (${JSON.stringify(result)}));
-            },
-          });
-        },
-      });
-    }
-    weekdayFixture({
-  `,
+  const scriptDirectory = directory("workflow-shell-scripts");
+  const commandProcess = new RepositoryTestProcessPort({
+    temporaryDirectory: directory("workflow-shell-work"),
+    receiptDirectory: directory("workflow-shell-receipts"),
+    harnessShellScriptDirectory: scriptDirectory,
+    confinement: { prepare: ({ executable, args }) => ({ command: executable, args }) },
+  });
+  return createScriptedWorkflowCommandPort({
+    location: ({ projectId, threadId }) => {
+      if (projectId !== host.codeProjectId || threadId !== undefined) return;
+      const project = host.boot.persistence.readProject(decodeProjectId(projectId));
+      if (project?.type !== "code" || project.lifecycle !== "active") return;
+      return {
+        mode: "code",
+        root: project.binding.canonicalRoot,
+        extraRoots: [],
+        strict: false,
+        keepSandbox: false,
+        servers: [],
+      };
+    },
+    egress: undefined,
+    shell: () => ({
+      scriptDirectory,
+      process: commandProcess,
+      cloudCliEnvironment: async () => ({}),
+    }),
+  });
+}
+
+function bindScheduler(host: RealWorkflowHost, now: () => ReturnType<typeof decodeUtcTimestamp>) {
+  const { persistence, engine } = host.boot;
+  const workflows = host.toolService;
+  const projection = persistence.automationProjection;
+  const store = new AutomationEventStore({
+    journal: engine.host.journal,
+    uuid: randomUUID,
+    actor: decodeEventActor({ kind: "local-user", actorId: host.windowId }),
+  });
+  const commands = new AutomationCommandService({
+    store,
+    projection,
+    hostId: LOCAL_HOST_ID,
+    clock: now,
+  });
+  const { repository } = createManagedWorktreeNodePorts();
+  const unexpectedThreadDispatch = () => {
+    throw new Error("A workflow occurrence must use the workflow handoff.");
+  };
+  const dispatches: Promise<void>[] = [];
+  const dispatch = new AutomationDispatchService({
+    store,
+    projection,
+    now,
+    code: {
+      createApprovalGatedThread: async () => unexpectedThreadDispatch(),
+      startOrRecoverFirstTurn: async () => unexpectedThreadDispatch(),
+    },
+    work: unavailableAutomationWorkDispatchPort(),
+    capacity: { admit: unexpectedThreadDispatch },
+    resolveFacts: unexpectedThreadDispatch,
+    schedule: (work) => {
+      dispatches.push(work());
+    },
+    prepareWorkflow: async (definition, occurrence) => {
+      const { definitionId, revisionId, name, generation } = definition.workflow;
+      const projectId = String(definition.projectId);
+      const current = () => {
+        const workflow = engine.store.projection.definition(String(definitionId));
+        return (
+          workflow?.active === true &&
+          workflow.enabled?.projectId === definition.projectId &&
+          workflow.enabled.revisionId === revisionId &&
+          workflow.triggerPlan?.generation === generation &&
+          projection.getRun(occurrence.id)?.version === occurrence.version
+        );
+      };
+      const approved = engine.store.projection.definition(String(definitionId))?.enabled;
+      if (
+        approved === undefined ||
+        !current() ||
+        (await workflows.definitions.readTriggerSource(projectId, name, approved.sourceDigest)) !==
+          "readable"
+      ) {
+        return {
+          kind: "refused",
+          reason: "workflow-not-enabled",
+          message: "The reviewed workflow is unavailable.",
+        };
+      }
+      const origin = workflowTriggerOrigin(occurrence);
+      const input = checkWorkflowTriggerInput(
+        approved.declaration,
+        occurrence.definitionSnapshot.workflow?.input ?? {},
+      );
+      if (origin === undefined || input.status !== "valid") {
+        return {
+          kind: "refused",
+          reason: "dispatch-failed",
+          message: "The occurrence has no valid workflow input.",
+        };
+      }
+      return {
+        kind: "ready",
+        commit: (complete) =>
+          current()
+            ? engine.driver.handoffTrigger({
+                occurrenceId: String(occurrence.id),
+                projectId,
+                definitionId: String(definitionId),
+                revisionId: String(revisionId),
+                input: input.input,
+                origin,
+                triggerLabel: workflowRunTriggerLabel(occurrence.definitionSnapshot.trigger),
+                complete,
+              })
+            : "authority-mismatch",
+      };
+    },
+  });
+  const scheduler = new AutomationSchedulerService({ store, projection, now, dispatch });
+  workflows.service.bindRoutineTriggers(
+    new ScriptedWorkflowBindings({
+      workflows: engine.store.projection,
+      routines: projection,
+      store,
+      now,
+      wake: () => undefined,
+      execute: (...args) => commands.executeWorkflowBinding(...args),
+      prepareFile: async () => undefined,
+      prepareEvent: async () => undefined,
+      prepareFinish: async () => undefined,
+      prepareRearm: async () => {
+        throw new Error("The weekday workflow has no file binding.");
+      },
+      projectBinding: async (id) => {
+        const projectId = decodeProjectId(id);
+        const project = persistence.readProject(projectId);
+        if (project?.type !== "code" || project.lifecycle !== "active") return;
+        const bindingRevisionId = project.bindingHistory.at(-1)?.revisionId;
+        if (bindingRevisionId === undefined) return;
+        const canonicalRoot = project.binding.canonicalRoot;
+        const facts = await repository.observe(canonicalRoot, SIGNAL);
+        if (facts.status !== "available" || facts.repositoryRoot !== canonicalRoot) return;
+        const identity = {
+          projectId: id,
+          bindingRevisionId,
+          canonicalRoot,
+          repositoryId: facts.repositoryId,
+        };
+        const checkoutId = deriveExistingWorktreeCheckoutId(identity);
+        const base = { hostId: LOCAL_HOST_ID, projectId, projectVersion: project.version };
+        return {
+          ...base,
+          mode: "code",
+          binding: Schema.decodeUnknownSync(AutomationBindingReceipt)({
+            ...base,
+            kind: "code",
+            bindingRevisionId,
+            repositoryId: facts.repositoryId,
+            checkoutId,
+            worktreeReceiptId: codeWorktreeReceiptId({ ...identity, checkoutId }),
+          }),
+        };
+      },
+    }),
   );
+  return { projection, scheduler, dispatches };
 }
 
 function observed(checks: "pending" | "passed"): ForgePullRequestSwitchObservation {
@@ -114,32 +282,6 @@ withWorker("the weekday workflow recipe", () => {
     rmSync(directory, { recursive: true, force: true });
   });
 
-  it("describes the authored schedule and command and resolves Monday at 07:00", async () => {
-    if (electron === undefined) throw new Error("Expected the Electron binary.");
-    const { launcher } = makeTestWorkers({ electron, workerEntryPoint });
-    const described = await describeScriptedWorkflow(
-      { launcher, scriptSeconds: () => 30 },
-      SOURCE,
-      NAME,
-    );
-    expect(described).toMatchObject({
-      status: "described",
-      declaration: { commands: { tests: { run: "bun run test", timeout: "20 minutes" } } },
-    });
-    if (described.status !== "described") throw new Error("Expected a weekday declaration.");
-    const declaration = Schema.decodeUnknownSync(
-      Schema.Struct({
-        triggers: Schema.Array(Schema.Record(Schema.String, Schema.Unknown)),
-      }),
-    )(described.declaration);
-    const weekly = Schema.decodeUnknownSync(AutomationWeeklyLocalTrigger)({
-      ...declaration.triggers[0],
-      timeZone: "UTC",
-    });
-    expect(weekly.weekdays).toEqual([1, 2, 3, 4, 5]);
-    expect(resolveWeeklyLocalOccurrence(weekly, decodeUtcTimestamp(CLOCK))).toBe(DUE_AT);
-  }, 45_000);
-
   it.each([
     { exitCode: 0, choice: null, turns: 0 },
     { exitCode: 1, choice: "Hold", turns: 1 },
@@ -153,14 +295,22 @@ withWorker("the weekday workflow recipe", () => {
       host.codeProject = true;
       host.realPolicy = true;
       host.workers = makeTestWorkers({ electron, workerEntryPoint });
-      host.clockOffsetMs = Date.parse(DUE_AT) - Date.now();
+      const dueAt = resolveAutomationLocalMinute("2026-12-14T07:00", TIME_ZONE);
+      if (dueAt === undefined) throw new Error("Expected Monday 07:00 in the host time zone.");
+      let time = timestampAfter(dueAt, -1000);
+      const now = () => time;
+      host.clock = now;
+      host.commands = commandPort(host);
       let port: ReturnType<typeof createWorkflowPullRequestObservation> | undefined;
       function pullRequests() {
         if (port === undefined) throw new Error("The fixture's forge is not ready.");
         return port;
       }
+      const pin = vi.fn<ScriptedWorkflowPullRequestPort["pin"]>((...args) =>
+        pullRequests().pin(...args),
+      );
       host.pullRequests = {
-        pin: (...args) => pullRequests().pin(...args),
+        pin,
         authorize: (...args) => pullRequests().authorize(...args),
         demand: (demand: PullRequestObservationDemand) => pullRequests().demand(demand),
         release: (key) => port?.release(key),
@@ -170,6 +320,16 @@ withWorker("the weekday workflow recipe", () => {
       host.otherProjectRoots.set(host.codeProjectId, host.codeRoot);
       const workflows = host.toolService;
       workflows.held.add(host.codeProjectId);
+      const { projection, scheduler, dispatches } = bindScheduler(host, now);
+      const runsFile = join(host.codeRoot, "weekday-runs.log");
+      writeFileSync(
+        join(host.codeRoot, "package.json"),
+        JSON.stringify({
+          scripts: {
+            test: `printf 'ran\n' >> weekday-runs.log; printf '%s\n' '${TEST_OUTPUT}'; exit ${exitCode}`,
+          },
+        }),
+      );
 
       const links = new PullRequestLinkService({
         journal: host.engine.host.journal,
@@ -179,7 +339,7 @@ withWorker("the weekday workflow recipe", () => {
       const observe = vi.fn(async () => snapshot);
       const switches = new CodeProjectPullRequestSwitchService({
         journal: host.engine.host.journal,
-        clock: () => OBSERVED_AT,
+        clock: now,
         uuid: randomUUID,
         authority: {
           connectionRevoked: () => false,
@@ -213,19 +373,17 @@ withWorker("the weekday workflow recipe", () => {
         links,
         poller: switches,
       });
+      let runId: string;
       let publishSeen = false;
       host.provider.respond = async (request) => {
         if (request.userMessages.some((text) => text.includes(PUBLISH_BRIEF))) {
           // The scripted provider's publish turn makes the fake forge's PR
           // visible through the same durable link registry the workflow reads.
           publishSeen = true;
-          const [runId] = host.engine.store.projection.runIds();
-          const thread =
-            runId === undefined
-              ? undefined
-              : host.engine.store.projection.link(scriptedWorkflowThreadLinkId(runId, 2, 1))
-                  ?.workflowLinkedThreadId;
-          if (thread === undefined) throw new Error("Expected the fix's Code thread.");
+          const thread = scriptedWorkflowNewThreadId(runId, 2, 1);
+          expect(
+            host.engine.store.projection.link(scriptedWorkflowThreadLinkId(runId, 2, 1)),
+          ).toMatchObject({ workflowLinkedThreadId: thread });
           await links.recordObservation({
             projectId,
             host: REPOSITORY.host,
@@ -243,19 +401,104 @@ withWorker("the weekday workflow recipe", () => {
           : submitOutput({ summary: SUMMARY });
       };
 
-      await workflows.write(NAME, withCommandResult(SOURCE, exitCode), host.codeProjectId);
+      await workflows.write(NAME, SOURCE, host.codeProjectId);
+      // The credential-free shell fixture runs at Full access without an egress proxy.
+      const choices = { ...workflows.choices, level: "full-access" as const };
+      const principal = { kind: "local-user" } as const;
       expect(
-        await workflows.enableAs(workflows.window, NAME, undefined, host.codeProjectId),
-      ).toMatchObject({ status: "enabled" });
-      const started = await workflows.service.start(workflows.window, {
+        await workflows.definitions.validate({
+          projectId: host.codeProjectId,
+          name: NAME,
+          principal,
+          choices,
+        }),
+      ).toMatchObject({ status: "valid" });
+      const review = await workflows.definitions.review(host.codeProjectId, NAME, {
+        principal,
+        choices,
+      });
+      if (
+        review.status !== "reviewed" ||
+        review.declaration.status !== "described" ||
+        review.facts.status !== "read"
+      ) {
+        throw new Error(`The weekday recipe could not be reviewed: ${JSON.stringify(review)}`);
+      }
+      expect(review.source).toBe(SOURCE);
+      expect(review.declaration.declaration).toMatchObject({
+        commands: { tests: { run: "bun run test", timeout: "20 minutes" } },
+      });
+      const { triggers } = Schema.decodeUnknownSync(Schema.Struct({ triggers: Schema.Unknown }))(
+        review.declaration.declaration,
+      );
+      const proposed = decodeScriptedWorkflowProposedSchedules(triggers);
+      expect(proposed).toEqual([
+        { kind: "weekly-local", weekdays: [1, 2, 3, 4, 5], localTime: "07:00" },
+      ]);
+      const enabled = await workflows.service.enable(workflows.window, {
         projectId: host.codeProjectId,
         name: NAME,
-        input: {},
+        sourceDigest: review.file.digest,
+        declarationDigest: review.declaration.digest,
+        factsDigest: review.facts.factsDigest,
+        choices,
+        commandsReviewed: true,
+        triggers: decodeScriptedWorkflowTriggerChoices(proposed.map((trigger) => ({ trigger }))),
         commandId: randomUUID(),
       });
-      if (started.status !== "started") throw new Error(`Start refused: ${started.reason}`);
-      const { runId } = started;
+      if (enabled.status !== "enabled")
+        throw new Error(`Enable refused: ${JSON.stringify(enabled)}`);
+      const [routine] = projection.listDefinitions();
+      expect(routine).toMatchObject({
+        targetPolicy: "workflow-run",
+        workflow: {
+          definitionId: enabled.definitionId,
+          revisionId: enabled.revisionId,
+          name: NAME,
+        },
+        trigger: {
+          kind: "weekly-local",
+          weekdays: [1, 2, 3, 4, 5],
+          localTime: "07:00",
+          timeZone: TIME_ZONE,
+        },
+        nextDueAt: dueAt,
+      });
+      if (routine === undefined) throw new Error("Enable did not bind the weekday schedule.");
+      expect(scheduler.runPass()).toMatchObject({
+        errors: [],
+        claimedRunIds: [],
+        nextWakeAt: dueAt,
+      });
+      time = dueAt;
+      const pass = scheduler.runPass();
+      expect(pass.errors).toEqual([]);
+      expect(pass.claimedRunIds).toHaveLength(1);
+      const [occurrenceId] = pass.claimedRunIds;
+      if (occurrenceId === undefined)
+        throw new Error("The due schedule did not claim an occurrence.");
+      await Promise.all(dispatches);
+      const occurrence = projection.getRun(occurrenceId);
+      expect(occurrence).toMatchObject({
+        lifecycle: "completed",
+        occurrence: { kind: "scheduled", triggerKind: "weekly-local", scheduledAt: dueAt },
+      });
+      expect(occurrence?.threadId).toBeUndefined();
+      if (occurrence?.workflowHandoff === undefined) {
+        throw new Error(
+          `The scheduler occurrence did not start a workflow: ${JSON.stringify(occurrence)}`,
+        );
+      }
+      runId = String(occurrence.workflowHandoff.workflowRunId);
+      expect(scheduler.runPass().claimedRunIds).toEqual([]);
+      expect(host.engine.store.projection.runIds()).toEqual([runId]);
       const run = () => host.engine.store.readRun(runId);
+      expect(run()?.started).toMatchObject({
+        revisionId: enabled.revisionId,
+        origin: "trigger",
+        triggerOrigin: { kind: "trigger", trigger: "weekly-local", scheduledAt: dueAt },
+      });
+      expect(run()?.outsideContent).toBe(false);
       if (choice !== null) {
         const question = await vi.waitFor(() => {
           const [open] = workflows.service.questions({ scopeId: host.windowId });
@@ -274,6 +517,7 @@ withWorker("the weekday workflow recipe", () => {
           }),
         ).toMatchObject({ status: "done" });
       }
+      const observedAt = timestampAfter(dueAt, 120_000);
       if (choice === "Open") {
         await vi.waitFor(() => expect(switches.watching).toBe(true), WAIT);
         expect(
@@ -283,6 +527,7 @@ withWorker("the weekday workflow recipe", () => {
           run: { waiting: { on: "pull-request" } },
           waits: [{ kind: "pull-request", until: "checks-settled", pullRequest: PIN }],
         });
+        time = timestampAfter(dueAt, 60_000);
         await switches.tick(SIGNAL);
         expect(observe).toHaveBeenCalledExactlyOnceWith(PIN, expect.any(AbortSignal), {
           failures: false,
@@ -290,18 +535,63 @@ withWorker("the weekday workflow recipe", () => {
           waitEvidence: true,
         });
         expect(run()?.ended).toBeUndefined();
+        expect(host.provider.requests).toHaveLength(3);
+        const markBeforeSettlement = run()?.outsideContentVersion;
+        time = observedAt;
         snapshot = observed("passed");
         await switches.tick(SIGNAL);
+        expect(run()?.outsideContentVersion).toBe(markBeforeSettlement);
+        expect(
+          run()?.steps.find(({ name }) => name === "wait-for-checks")?.attempts[0],
+        ).toMatchObject({
+          pullRequestPin: { ...PIN, nodeId: "PR_7" },
+          pullRequestEvidence: {
+            kind: "matched",
+            until: "checks-settled",
+            observedAt,
+            at: observedAt,
+          },
+        });
         expect(switches.watching).toBe(false);
         const fix = host.engine.store.projection.link(scriptedWorkflowThreadLinkId(runId, 2, 1));
         const publish = host.engine.store.projection.link(
           scriptedWorkflowThreadLinkId(runId, 4, 1),
         );
-        expect(fix?.workflowLinkedThreadId).toBeDefined();
-        expect(publish?.workflowLinkedThreadId).toBe(fix?.workflowLinkedThreadId);
+        const expectedThread = scriptedWorkflowNewThreadId(runId, 2, 1);
+        expect(fix?.workflowLinkedThreadId).toBe(expectedThread);
+        expect(publish?.workflowLinkedThreadId).toBe(expectedThread);
+        expect(pin).toHaveBeenCalledExactlyOnceWith(projectId, {
+          threadId: decodeCodeThreadId(expectedThread),
+        });
+        expect(links.listForThread(decodeCodeThreadId(expectedThread))).toMatchObject([
+          { number: PIN.number, url: URL },
+        ]);
       }
       await vi.waitFor(() => expect(run()?.ended).toBeDefined(), WAIT);
 
+      expect(run()?.steps[0]).toMatchObject({
+        kind: "command",
+        name: "run-tests",
+        attempts: [
+          {
+            command: {
+              progress: {
+                stage: "ended",
+                outsideContent: false,
+                result: {
+                  termination: "exited",
+                  exitCode,
+                  output: expect.stringContaining(TEST_OUTPUT),
+                  cleanupUncertain: false,
+                },
+              },
+            },
+          },
+        ],
+      });
+      expect(readFileSync(runsFile, "utf8")).toBe("ran\n");
+      expect(run()?.outsideContentVersion).toBeUndefined();
+      expect(run()?.agentTurnsReserved).toBe(turns);
       expect(publishSeen).toBe(choice === "Open");
       expect(run()?.steps.filter(({ kind }) => kind === "agent")).toHaveLength(turns);
       expect(host.provider.errors).toEqual([]);
@@ -317,7 +607,7 @@ withWorker("the weekday workflow recipe", () => {
           value: {
             summary: SUMMARY,
             pullRequest: URL,
-            checks: { signal: "checks-settled", at: OBSERVED_AT },
+            checks: { signal: "checks-settled", at: observedAt },
           },
         });
         expect(host.provider.requests).toHaveLength(3);
@@ -329,6 +619,10 @@ withWorker("the weekday workflow recipe", () => {
         expect(host.provider.requests).toHaveLength(0);
       }
       expect(links.listForProject(projectId)).toHaveLength(choice === "Open" ? 1 : 0);
+      if (choice !== "Open") {
+        expect(pin).not.toHaveBeenCalled();
+        expect(observe).not.toHaveBeenCalled();
+      }
     },
     90_000,
   );
