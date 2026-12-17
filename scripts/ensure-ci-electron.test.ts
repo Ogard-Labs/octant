@@ -5,8 +5,10 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  electronArchiveCached,
   electronDownloadApi,
   ensureCiElectron,
+  failureReason,
   fetchElectronAsset,
   installedElectron,
   isUpstreamElectronDownloadFailure,
@@ -48,6 +50,10 @@ const temporary = async () => {
 afterEach(async () => {
   for (const root of roots.splice(0)) await rm(root, { recursive: true, force: true });
 });
+// Only an installer its own deadline stopped has its cache probed.
+const unprobed = async (): Promise<boolean> => {
+  throw Error("The cache was probed for an installer that was not stopped by its deadline.");
+};
 const responseFixture = (
   options: {
     readonly metadata?: unknown;
@@ -108,7 +114,7 @@ describe("pinned Electron CI recovery", () => {
       expect(String(child.pid)).toBe(pid);
       const killed = vi.spyOn(child, "kill");
       owner.abort();
-      expect(await running).toEqual({ ok: false, upstreamFailure: false });
+      expect(await running).toEqual({ ok: false, upstreamFailure: false, timedOut: false });
       expect(child.exitCode !== null || child.signalCode !== null).toBe(true);
       expect(spawn).toHaveBeenLastCalledWith(
         "node",
@@ -121,6 +127,16 @@ describe("pinned Electron CI recovery", () => {
       owner.abort();
       await running.catch(() => undefined);
     }
+  }, 12000);
+
+  it("says when its own deadline stopped an installer that printed no network error", async () => {
+    const root = await temporary();
+    const fixture = join(root, "installer.cjs");
+    // A download that stalls prints nothing: Node's fetch waits 300 s for a
+    // body before it gives up, well past the installer deadline.
+    await writeFile(fixture, `setTimeout(() => process.exit(0), 20000);`);
+    const result = await runElectronInstaller(fixture, new AbortController().signal, 300);
+    expect(result).toEqual({ ok: false, upstreamFailure: false, timedOut: true });
   }, 12000);
 
   it("cancels refused HTTP bodies and an accepted body whose destination cannot be opened", async () => {
@@ -170,10 +186,15 @@ describe("pinned Electron CI recovery", () => {
 
   it("keeps a successful normal installation independent of recovery", async () => {
     const recover = vi.fn();
-    const install = vi.fn(async () => ({ ok: true, upstreamFailure: false }));
-    expect(await ensureCiElectron({ signal: new AbortController().signal, install, recover })).toBe(
-      "normal",
-    );
+    const install = vi.fn(async () => ({ ok: true, upstreamFailure: false, timedOut: false }));
+    expect(
+      await ensureCiElectron({
+        signal: new AbortController().signal,
+        install,
+        recover,
+        archiveCached: unprobed,
+      }),
+    ).toBe("normal");
     expect(install).toHaveBeenCalledTimes(1);
     expect(recover).not.toHaveBeenCalled();
   });
@@ -183,8 +204,10 @@ describe("pinned Electron CI recovery", () => {
       const owner = new AbortController();
       if (aborted) owner.abort();
       const recover = vi.fn();
-      const install = vi.fn(async () => ({ ok: false, upstreamFailure: aborted }));
-      await expect(ensureCiElectron({ signal: owner.signal, install, recover })).rejects.toThrow();
+      const install = vi.fn(async () => ({ ok: false, upstreamFailure: aborted, timedOut: false }));
+      await expect(
+        ensureCiElectron({ signal: owner.signal, install, recover, archiveCached: unprobed }),
+      ).rejects.toThrow();
       expect(recover).not.toHaveBeenCalled();
     }
   });
@@ -249,11 +272,12 @@ describe("pinned Electron CI recovery", () => {
   it("never runs the installer again after a checksum mismatch and removes the rejected bytes", async () => {
     const root = await temporary();
     const destination = join(root, archive);
-    const install = vi.fn(async () => ({ ok: false, upstreamFailure: true }));
+    const install = vi.fn(async () => ({ ok: false, upstreamFailure: true, timedOut: false }));
     await expect(
       ensureCiElectron({
         signal: new AbortController().signal,
         install,
+        archiveCached: unprobed,
         recover: () =>
           fetchElectronAsset({
             target,
@@ -275,7 +299,7 @@ describe("pinned Electron CI recovery", () => {
     const standard = `https://github.com/electron/electron/releases/download/v${version}/`;
     let attempts = 0;
     const install = async () => {
-      if (++attempts === 1) return { ok: false, upstreamFailure: true };
+      if (++attempts === 1) return { ok: false, upstreamFailure: true, timedOut: false };
       const downloader = {
         download: async () => {
           throw Error("A normal cache read unexpectedly downloaded bytes.");
@@ -298,12 +322,13 @@ describe("pinned Electron CI recovery", () => {
         mirrorOptions: { resolveAssetURL: async () => `${standard}SHASUMS256.txt` },
       });
       expect(await readFile(manifest, "utf8")).toBe(`${checksum} *${archive}\n`);
-      return { ok: true, upstreamFailure: false };
+      return { ok: true, upstreamFailure: false, timedOut: false };
     };
     expect(
       await ensureCiElectron({
         signal,
         install,
+        archiveCached: unprobed,
         recover: () => recoverCiElectron({ target, get, signal, cacheRoot: root, fetch: fetcher }),
       }),
     ).toBe("recovered");
@@ -311,11 +336,108 @@ describe("pinned Electron CI recovery", () => {
     expect(fetcher).toHaveBeenCalledTimes(3);
   });
 
+  it("recovers a normal download that stalled past the installer deadline", async () => {
+    let attempts = 0;
+    const install = vi.fn(async () =>
+      ++attempts === 1
+        ? { ok: false, upstreamFailure: false, timedOut: true }
+        : { ok: true, upstreamFailure: false, timedOut: false },
+    );
+    const recover = vi.fn(async () => undefined);
+    const archiveCached = vi.fn(async () => false);
+    expect(
+      await ensureCiElectron({
+        signal: new AbortController().signal,
+        install,
+        recover,
+        archiveCached,
+      }),
+    ).toBe("recovered");
+    expect(archiveCached).toHaveBeenCalledTimes(1);
+    expect(recover).toHaveBeenCalledTimes(1);
+    expect(install).toHaveBeenCalledTimes(2);
+  });
+
+  it("recovers a printed upstream failure even when its deadline also passed and the cache cannot be read", async () => {
+    let attempts = 0;
+    const install = vi.fn(async () =>
+      ++attempts === 1
+        ? { ok: false, upstreamFailure: true, timedOut: true }
+        : { ok: true, upstreamFailure: false, timedOut: false },
+    );
+    const recover = vi.fn(async () => undefined);
+    expect(
+      await ensureCiElectron({
+        signal: new AbortController().signal,
+        install,
+        recover,
+        archiveCached: unprobed,
+      }),
+    ).toBe("recovered");
+    expect(recover).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not download again when the installer stalled after its archive was cached", async () => {
+    const install = vi.fn(async () => ({ ok: false, upstreamFailure: false, timedOut: true }));
+    const recover = vi.fn();
+    await expect(
+      ensureCiElectron({
+        signal: new AbortController().signal,
+        install,
+        recover,
+        archiveCached: async () => true,
+      }),
+    ).rejects.toThrow(/without an upstream download failure/);
+    expect(recover).not.toHaveBeenCalled();
+    expect(install).toHaveBeenCalledTimes(1);
+  });
+
+  it("finds the normal installer's archive only in the cache, verified, and never downloads it", async () => {
+    const root = await temporary();
+    const get = await electronDownloadApi(resolve("../node_modules/electron/package.json"));
+    const signal = new AbortController().signal;
+    const probe = () => electronArchiveCached({ target, get, cacheRoot: root });
+    expect(await probe()).toBe(false);
+    await recoverCiElectron({ target, get, signal, cacheRoot: root, fetch: responseFixture() });
+    expect(await probe()).toBe(true);
+    // A cached archive that fails its checksum is no finished download.
+    const other = installedElectron(
+      { version },
+      { [archive]: createHash("sha256").update("another archive").digest("hex") },
+      "darwin",
+      "arm64",
+    );
+    expect(await electronArchiveCached({ target: other, get, cacheRoot: root })).toBe(false);
+  });
+
+  it("names its own refusals but never a fetch error that quotes the token", async () => {
+    const token = "ghp_SEC\nRET";
+    expect(failureReason(Error("The installed Electron target is unsupported."), [token])).toBe(
+      "The installed Electron target is unsupported.",
+    );
+    expect(failureReason(Error(`refused Bearer ${token}`), [token, undefined])).toBe(
+      "refused Bearer [redacted]",
+    );
+    const quoted = await fetch("https://127.0.0.1:9/", {
+      headers: { authorization: `Bearer ${token}` },
+    }).then(
+      () => undefined,
+      (error: unknown) => error,
+    );
+    expect(String(quoted)).toContain(token);
+    expect(failureReason(quoted, [])).toBeUndefined();
+  });
+
   it("does not report success if normal verification still fails after verified recovery", async () => {
-    const install = vi.fn(async () => ({ ok: false, upstreamFailure: true }));
+    const install = vi.fn(async () => ({ ok: false, upstreamFailure: true, timedOut: false }));
     const recover = vi.fn(async () => undefined);
     await expect(
-      ensureCiElectron({ signal: new AbortController().signal, install, recover }),
+      ensureCiElectron({
+        signal: new AbortController().signal,
+        install,
+        recover,
+        archiveCached: unprobed,
+      }),
     ).rejects.toThrow(/did not verify/);
     expect(install).toHaveBeenCalledTimes(2);
     expect(recover).toHaveBeenCalledTimes(1);
