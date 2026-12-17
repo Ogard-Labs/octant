@@ -3206,7 +3206,8 @@ reading veil.
 
 A card beside the real control with a 2px accent ring around that control;
 nothing else dims. The card is the floating recipe (`--oct-radius-lg`, the
-float, `--octant-shadow-pop`), 336px wide, at `--oct-z-floating`. It holds a
+float with its one hairline outline, `--octant-shadow-pop`) on the dialog's
+ground, solid in the desktop app, 336px wide, at `--oct-z-floating`. It holds a
 picture of the feature drawn from rows, chips and lines over a faint dot grid
 in ink and the accent; a label "n of N · Topic" in 12px accent text; a title in
 the dialog-part role (15/600); one or two lines of detail; progress dots; a

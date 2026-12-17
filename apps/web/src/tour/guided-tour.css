@@ -20,10 +20,9 @@
     0 0 0 6px color-mix(in oklab, var(--oct-accent) 18%, transparent);
 }
 
-/* One hairline and the 16px corner, restated over the shared float recipe,
-   which draws a card with no border at all. */
+/* The 16px corner over the shared float recipe, whose hairline outline is
+   the card's one edge: a border here drew a second line on the same pixels. */
 .guided-tour .guided-tour__card {
-  border: 1px solid var(--oct-hairline);
   border-radius: var(--oct-radius-lg);
 }
 
