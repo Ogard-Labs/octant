@@ -5,6 +5,7 @@
   overflow-y: auto;
   scrollbar-gutter: stable;
   color: var(--oct-fg);
+  font-variant-numeric: tabular-nums;
 }
 .provider-history__header {
   display: flex;
@@ -28,6 +29,7 @@
   font-weight: var(--oct-weight-medium);
 }
 .provider-history__content {
+  container-type: inline-size;
   position: relative;
   width: min(100%, 1080px);
   margin: 0 auto;
@@ -45,11 +47,11 @@
   min-height: 1lh;
   margin: 0;
   color: var(--oct-muted);
-  font-size: var(--oct-text-detail);
+  font-size: var(--oct-type-meta);
 }
 .provider-history__overview {
   display: grid;
-  grid-template-columns: minmax(230px, 0.8fr) minmax(0, 1.6fr);
+  grid-template-columns: minmax(17rem, 1fr) minmax(0, 1.6fr);
   gap: var(--oct-space-8);
   min-height: 250px;
 }
@@ -61,11 +63,15 @@
   line-height: 1.1;
   font-variant-numeric: tabular-nums;
 }
-.provider-history__summary > p {
+.provider-history__summary > p,
+.provider-history__basis {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--oct-space-1);
+}
+.provider-history__basis {
+  flex-wrap: nowrap;
 }
 .provider-history__summary .usage-info-mark {
   width: 20px;
@@ -75,24 +81,25 @@
 .provider-history__cost-note p,
 .provider-history__coverage p {
   margin: 0;
-  font-size: var(--oct-text-detail);
-  color: var(--oct-muted);
-  line-height: 1.5;
+  font-size: var(--oct-type-meta);
+  color: var(--oct-meta);
+  line-height: var(--oct-leading-meta);
 }
 .provider-history__providers {
   list-style: none;
   padding: 0;
   margin: var(--oct-space-5) 0 0;
   display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content;
   gap: var(--oct-space-3);
 }
 .provider-history__providers li {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
   align-items: baseline;
   gap: 2px var(--oct-space-3);
-  font-size: var(--oct-text-base);
-  font-variant-numeric: tabular-nums;
+  font-size: var(--oct-type-row-label);
 }
 .provider-history__provider-label {
   display: inline-flex;
@@ -103,27 +110,19 @@
 }
 .provider-history__provider-name {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
   font-weight: var(--oct-weight-medium);
 }
 .provider-history__provider-value {
-  flex-shrink: 0;
   white-space: nowrap;
   font-weight: var(--oct-weight-medium);
-  text-align: right;
-}
-.provider-history__provider-label small {
-  flex-shrink: 0;
-  color: var(--oct-muted);
-  font-size: var(--oct-text-detail);
-  white-space: nowrap;
+  text-align: end;
 }
 .provider-history__swatch {
   display: inline-block;
-  width: 7px;
-  height: 7px;
+  flex-shrink: 0;
+  width: 8px;
+  height: 8px;
   border-radius: var(--oct-radius-pill);
   background: var(--usage-series-color);
 }
@@ -145,43 +144,70 @@
 .provider-history [data-series="5"] {
   --usage-series-color: var(--usage-provider-color, var(--octant-palette-red));
 }
-/* The Mono style draws every provider in ink, so each line and its swatch
-   carry their own pattern; the first stays solid with a round swatch. */
+/* The plotted points and the legend share shapes as well as ink under Mono. */
 :root[data-octant-style="mono"] .provider-history [data-series] {
   --usage-series-color: var(--oct-fg);
 }
-:root[data-octant-style="mono"] .provider-history .provider-history__swatch:not([data-series="0"]) {
-  width: 18px;
-  height: 2px;
-  border-radius: 0;
+:root[data-octant-style="mono"] .provider-history [data-series="1"] {
+  --usage-marker: inset(0);
 }
-:root[data-octant-style="mono"] .provider-history .provider-history__swatch[data-series="1"] {
-  background: repeating-linear-gradient(90deg, var(--oct-fg) 0 5px, transparent 5px 8px);
+:root[data-octant-style="mono"] .provider-history [data-series="2"] {
+  --usage-marker: polygon(50% 0, 100% 100%, 0 100%);
 }
-:root[data-octant-style="mono"] .provider-history .provider-history__swatch[data-series="2"] {
-  background: repeating-linear-gradient(90deg, var(--oct-fg) 0 2px, transparent 2px 5px);
+:root[data-octant-style="mono"] .provider-history [data-series="3"] {
+  --usage-marker: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
 }
-:root[data-octant-style="mono"] .provider-history .provider-history__swatch[data-series="3"] {
-  background: repeating-linear-gradient(
-    90deg,
-    var(--oct-fg) 0 8px,
-    transparent 8px 11px,
-    var(--oct-fg) 11px 13px,
-    transparent 13px 16px
+:root[data-octant-style="mono"] .provider-history [data-series="4"] {
+  --usage-marker: polygon(0 0, 100% 0, 50% 100%);
+}
+:root[data-octant-style="mono"] .provider-history [data-series="5"] {
+  --usage-marker: polygon(
+    35% 0,
+    65% 0,
+    65% 35%,
+    100% 35%,
+    100% 65%,
+    65% 65%,
+    65% 100%,
+    35% 100%,
+    35% 65%,
+    0 65%,
+    0 35%,
+    35% 35%
   );
 }
-:root[data-octant-style="mono"] .provider-history .provider-history__swatch[data-series="4"] {
-  background: repeating-linear-gradient(90deg, var(--oct-fg) 0 1px, transparent 1px 3px);
-}
-:root[data-octant-style="mono"] .provider-history .provider-history__swatch[data-series="5"] {
-  background: repeating-linear-gradient(90deg, var(--oct-fg) 0 12px, transparent 12px 15px);
+:root[data-octant-style="mono"] .provider-history__swatch {
+  border-radius: 0;
+  clip-path: var(--usage-marker, circle(50%));
 }
 .provider-history__chart {
   margin: 0;
   min-width: 0;
 }
 .provider-history__chart figcaption {
-  font-size: var(--oct-text-base);
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--oct-space-1) var(--oct-space-3);
+  font-size: var(--oct-type-row-label);
+  font-weight: var(--oct-weight-medium);
+}
+.provider-history__chart figcaption span {
+  color: var(--oct-meta);
+  font-size: var(--oct-type-meta);
+  font-weight: var(--oct-weight-regular);
+}
+.provider-history__missing {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--oct-space-1);
+}
+.provider-history__missing::before {
+  width: 1em;
+  height: 1em;
+  background: var(--oct-muted);
+  opacity: 0.16;
+  content: "";
 }
 /* Only the plot: the disclosure's chevron is an svg inside the same figure and
    must keep its own drawn size instead of stretching to 240px. */
@@ -193,44 +219,19 @@
 .provider-history__chart > svg text {
   fill: var(--oct-muted);
   font-family: var(--oct-font-body);
-  font-size: var(--oct-text-detail);
+  font-size: var(--oct-type-meta);
 }
 .provider-history__grid-line {
   stroke: var(--oct-hairline);
   stroke-width: 1;
 }
-.provider-history__area {
+.provider-history__point {
   fill: var(--usage-series-color);
-  fill-opacity: 0.14;
+  clip-path: var(--usage-marker, circle(50%)) fill-box;
 }
-.provider-history__line {
-  fill: none;
-  stroke: var(--usage-series-color);
-  stroke-width: 1.75;
-}
-.provider-history__series circle {
-  fill: var(--usage-series-color);
-}
-.provider-history__series[data-series="2"] .provider-history__line {
-  stroke-dasharray: 5 3;
-}
-.provider-history__series[data-series="3"] .provider-history__line {
-  stroke-dasharray: 2 3;
-}
-:root[data-octant-style="mono"] .provider-history [data-series="1"] .provider-history__line {
-  stroke-dasharray: 5 3;
-}
-:root[data-octant-style="mono"] .provider-history [data-series="2"] .provider-history__line {
-  stroke-dasharray: 2 3;
-}
-:root[data-octant-style="mono"] .provider-history [data-series="3"] .provider-history__line {
-  stroke-dasharray: 8 3 2 3;
-}
-:root[data-octant-style="mono"] .provider-history [data-series="4"] .provider-history__line {
-  stroke-dasharray: 1 2;
-}
-:root[data-octant-style="mono"] .provider-history [data-series="5"] .provider-history__line {
-  stroke-dasharray: 12 3;
+.provider-history__day[data-missing="true"] {
+  fill: var(--oct-muted);
+  fill-opacity: 0.16;
 }
 .provider-history__guide {
   stroke: var(--oct-muted);
@@ -243,7 +244,7 @@
   min-height: 1lh;
   margin: var(--oct-space-1) 0 0;
   color: var(--oct-muted);
-  font-size: var(--oct-text-detail);
+  font-size: var(--oct-type-meta);
   font-variant-numeric: tabular-nums;
 }
 .provider-history__chart-empty {
@@ -251,7 +252,7 @@
   place-items: center;
   height: 240px;
   color: var(--oct-muted);
-  font-size: var(--oct-text-detail);
+  font-size: var(--oct-type-meta);
 }
 .provider-history__totals {
   display: grid;
@@ -274,7 +275,7 @@
 .provider-history__totals span,
 .provider-history__totals small {
   color: var(--oct-muted);
-  font-size: var(--oct-text-detail);
+  font-size: var(--oct-type-meta);
 }
 .provider-history__totals strong {
   font-size: var(--oct-text-lg);
@@ -413,7 +414,7 @@
 }
 .provider-history thead th {
   color: var(--oct-muted);
-  font-size: var(--oct-text-detail);
+  font-size: var(--oct-type-meta);
   font-weight: var(--oct-weight-regular);
 }
 .provider-history tbody th {
@@ -425,7 +426,7 @@
 }
 .provider-history__coverage {
   color: var(--oct-muted);
-  font-size: var(--oct-text-detail);
+  font-size: var(--oct-type-meta);
 }
 .provider-history__coverage summary {
   cursor: default;
@@ -455,10 +456,12 @@
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
-@media (max-width: 780px) {
+@container (max-width: 42rem) {
   .provider-history__overview {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+@media (max-width: 780px) {
   .provider-history__content {
     padding: calc(var(--oct-space-12) + var(--oct-space-3)) var(--oct-space-4) var(--oct-space-4);
     gap: var(--oct-space-5);
@@ -483,17 +486,17 @@
   gap: var(--oct-space-2);
 }
 
-.provider-history__provider-share {
+.provider-history__providers small {
   grid-column: 1 / -1;
   padding-inline-start: var(--oct-space-4);
-  color: var(--oct-muted);
-  font-size: var(--oct-text-detail);
+  color: var(--oct-meta);
+  font-size: var(--oct-type-meta);
 }
 
 .provider-history__chart-data {
   margin-top: var(--oct-space-2);
   color: var(--oct-muted);
-  font-size: var(--oct-text-detail);
+  font-size: var(--oct-type-meta);
 }
 .provider-history__chart-data summary {
   cursor: default;
@@ -503,5 +506,5 @@
   overflow: auto;
 }
 .provider-history__chart-table table {
-  font-size: var(--oct-text-detail);
+  font-size: var(--oct-type-meta);
 }

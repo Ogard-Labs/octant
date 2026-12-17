@@ -3,6 +3,7 @@
    same card: ink 2% with one hairline inside the box, rows of at least 52px at
    a 12 by 16px inset, divided by a hairline inset 16px. */
 .device-rows {
+  container-type: inline-size;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -43,39 +44,72 @@ html[data-octant-increased-contrast="true"] .device-rows {
 }
 
 .device-row__name {
-  overflow: hidden;
+  overflow-wrap: anywhere;
   color: var(--octant-text-primary);
   font-size: var(--oct-text-sm);
   font-weight: var(--oct-weight-medium);
   line-height: var(--oct-line-label);
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .device-row__detail,
 .device-row__identifier {
   overflow-wrap: anywhere;
   color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
-  line-height: var(--oct-line-detail);
+  font-size: var(--oct-type-meta);
+  line-height: var(--oct-leading-meta);
+  font-variant-numeric: tabular-nums;
 }
 
-.device-row__identifier {
+.device-row__identifier code,
+.device-row__code {
   font-family: var(--oct-font-mono);
+}
+
+.device-row__code {
+  display: block;
+  padding-block: var(--oct-space-1);
+  color: var(--oct-fg);
+  font-size: var(--oct-text-lg);
+  font-weight: var(--oct-weight-strong);
+  letter-spacing: 0.1em;
 }
 
 .device-row__controls {
   display: flex;
+  min-width: 0;
+  max-width: 100%;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: flex-end;
   gap: var(--oct-space-2);
 }
 
-/* A select at the width of its longest level ("Approve and steer"), not the
-   row's: at full width it ran 1,232px across the page. */
-.device-row__level {
-  width: 11rem;
+/* Keep the whole permission visible, including at a larger interface size. */
+.device-row__controls .device-row__level {
+  flex: none;
+  width: max-content;
+  min-width: min(14em, 100%);
+  max-width: 100%;
+  height: auto;
+  min-height: round(2rem, 2px);
+}
+
+.device-row__level .truncate {
+  overflow-wrap: anywhere;
+  white-space: normal;
+  text-align: start;
+}
+
+@container (max-width: 52rem) {
+  .device-row:has(.device-row__level) .device-row__text {
+    flex-basis: 100%;
+  }
+}
+
+@container (max-width: 32rem) {
+  .device-row__controls:has(.device-row__level),
+  .device-row__controls .device-row__level {
+    width: 100%;
+  }
 }
 
 .device-row__controls input {

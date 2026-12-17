@@ -60,7 +60,7 @@ import { MachineConnectionsMap } from "./MachineConnectionsMap";
 import { ThreadPlacementSettings } from "./ThreadPlacementSettings";
 import { PairedComputersSettingsSection } from "./PairedComputersSettingsSection";
 import { PairingCodeQr } from "./PairingCodeQr";
-import { DeviceRow, DeviceRows } from "../remote/DeviceRows";
+import { DeviceRow, DeviceRows, PairingRequestRow } from "../remote/DeviceRows";
 import { relativeTimeLabel } from "../lib/relativeTime";
 
 /**
@@ -591,6 +591,26 @@ export function RemoteAccessSettingsSection({
       className="settings-section settings-section-stack"
       id="settings-remote-access"
     >
+      {paused ? (
+        <OctantAlert
+          title="Remote access is paused"
+          role="status"
+          tone="warning"
+          action={
+            <OctantButton
+              aria-label="Resume remote access"
+              disabled={bridge.setRemoteAccessPaused === undefined}
+              onClick={() => void changePause(false)}
+              size="sm"
+              type="button"
+            >
+              Resume
+            </OctantButton>
+          }
+        >
+          Devices stay paired, but they cannot connect until you resume access here.
+        </OctantAlert>
+      ) : null}
       <SettingsSection title="Remote listener">
         {listener.kind === "loading" ? (
           <SettingsState kind="loading">Reading the remote listener…</SettingsState>
@@ -953,17 +973,7 @@ export function RemoteAccessSettingsSection({
             </p>
             <DeviceRows label="Pairing requests">
               {pending.map((request) => (
-                <DeviceRow
-                  detail={`From ${request.origin}`}
-                  identifier={
-                    <>
-                      Comparison code <span>{request.comparisonCode}</span> · Key{" "}
-                      {request.deviceKeyFingerprint}
-                    </>
-                  }
-                  key={request.ticketId}
-                  name={request.deviceLabel}
-                >
+                <PairingRequestRow key={request.ticketId} request={request}>
                   <OctantSelectField
                     aria-label={`Access for ${request.deviceLabel}`}
                     onValueChange={(value) => {
@@ -992,7 +1002,7 @@ export function RemoteAccessSettingsSection({
                   >
                     Approve
                   </OctantButton>
-                </DeviceRow>
+                </PairingRequestRow>
               ))}
             </DeviceRows>
           </>
@@ -1062,6 +1072,7 @@ export function RemoteAccessSettingsSection({
             >
               <OctantSwitch
                 checked={paused}
+                disabled={bridge.setRemoteAccessPaused === undefined}
                 label="Pause remote access"
                 onCheckedChange={(checked) => void changePause(checked)}
               />
@@ -1146,7 +1157,7 @@ export function RemoteAccessSettingsSection({
                     onClick={() => setRevokingDevice(device)}
                     size="sm"
                     type="button"
-                    variant="ghost"
+                    variant="destructive"
                   >
                     Revoke
                   </OctantButton>

@@ -66,7 +66,7 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   {
     id: "qa-remote-access-paused",
     narrow: true,
-    scrollTo: '[aria-label="Pause remote access"]',
+    scrollTo: '[aria-label="Resume remote access"]',
   },
   { id: "qa-paired-devices", narrow: true },
   {

@@ -2,7 +2,6 @@ import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } f
 import type { LocalUsageHistoryResponse } from "@octant/contracts";
 import {
   axisValue,
-  compactTokens,
   historyProviderColor,
   historyProviderName,
   dollars,
@@ -10,7 +9,7 @@ import {
   type HistoryMetric,
   type HistoryCostBasis,
 } from "./usageHistoryPresentation";
-import { calendarDays, roundTicks, smoothArea, smoothLine } from "./usageChartGeometry";
+import { calendarDays, roundTicks } from "./usageChartGeometry";
 import { OctantCollapsible } from "../ui/base/OctantCollapsible";
 
 const PLOT_START = 64;
@@ -45,45 +44,48 @@ export function ProviderUsageHistoryChart(props: {
   }, []);
   const plotEnd = Math.max(PLOT_START + 1, width - 12);
   const rows = props.data?.days ?? [];
-  const days = calendarDays(rows.map((row) => row.day));
+  const days = props.data === undefined ? [] : calendarDays(props.data);
+  const reported = new Set(rows.map((row) => row.day));
+  const firstReport = days.find((day) => reported.has(day));
+  const lastReport = days.findLast((day) => reported.has(day));
   const valueOf = (row: (typeof rows)[number]) =>
     props.metric === "tokens" ? row.totals.totalTokens : row.cost[props.basis];
   const series = (props.data?.providers ?? []).map((provider, index) => {
     const own = new Map(
       rows.filter((row) => row.providerKey === provider.key).map((row) => [row.day, row]),
     );
-    const measured = [...own.values()].some((row) => valueOf(row) !== undefined);
     return {
       key: provider.key,
       name: historyProviderName(provider.key, provider.label),
       index,
-      measured,
-      // A day with no record is a quiet day; a record with no price is
-      // unknown, and a provider with no priced record at all is never zero.
+      // No record and a record with no price both leave a gap. Only the latter
+      // has a report for this provider when the person inspects the day.
       values: days.map((day) => {
         const row = own.get(day);
-        return !measured ? undefined : row === undefined ? 0 : valueOf(row);
+        return row === undefined ? null : valueOf(row);
       }),
     };
   });
-  const known = series.flatMap((row) => row.values.filter((value) => value !== undefined));
+  const known = series.flatMap((row) => row.values.filter((value) => typeof value === "number"));
   const ticks = roundTicks(Math.max(0, ...known));
   const top = ticks[ticks.length - 1] ?? 1;
-  const x = (index: number) =>
-    PLOT_START + (days.length < 2 ? 0.5 : index / (days.length - 1)) * (plotEnd - PLOT_START);
+  const band = (plotEnd - PLOT_START) / Math.max(days.length, 1);
+  const pointSize = Math.min(8, Math.max(2, band * 0.85));
+  const x = (index: number) => PLOT_START + (index + 0.5) * band;
   const y = (value: number) => BASELINE - (value / top) * (BASELINE - PLOT_TOP);
   const label = (value: number) =>
-    props.metric === "tokens" ? compactTokens(value) : dollars(value);
+    props.metric === "tokens" ? `${value.toLocaleString("en")} tokens` : dollars(value);
   const readings = (index: number) =>
-    series
-      .map((row) => {
-        const value = row.values[index];
-        return `${row.name} ${value === undefined ? "Unavailable" : label(value)}`;
-      })
-      .join(" · ");
+    !reported.has(days[index] ?? "")
+      ? "No report"
+      : series
+          .map((row) => {
+            const value = row.values[index];
+            return `${row.name} ${value === null ? "No report" : value === undefined ? "Unavailable" : label(value)}`;
+          })
+          .join(" · ");
   const readIndex = reading === undefined ? -1 : days.indexOf(reading);
-  const stopDay = stop !== undefined && days.includes(stop) ? stop : days[days.length - 1];
-  const band = days.length < 2 ? plotEnd - PLOT_START : (plotEnd - PLOT_START) / (days.length - 1);
+  const stopDay = stop !== undefined && days.includes(stop) ? stop : lastReport;
   const moveTo = (event: KeyboardEvent<SVGRectElement>, index: number) => {
     if (event.key === "Escape") {
       if (reading === undefined) return;
@@ -110,7 +112,19 @@ export function ProviderUsageHistoryChart(props: {
   };
   return (
     <figure ref={chart} className="provider-history__chart">
-      <figcaption>{props.metric === "tokens" ? "Daily processed tokens" : "Daily cost"}</figcaption>
+      <figcaption>
+        {props.metric === "tokens" ? "Daily processed tokens" : "Daily cost"}
+        {firstReport === undefined || lastReport === undefined ? null : (
+          <span>
+            {reported.size === 1
+              ? `1 day reported · ${formatDay(firstReport)}`
+              : `${reported.size} days reported · ${formatDay(firstReport)} – ${formatDay(lastReport)}`}
+          </span>
+        )}
+        {known.length > 0 && days.length > reported.size ? (
+          <span className="provider-history__missing">No report</span>
+        ) : null}
+      </figcaption>
       {known.length === 0 ? (
         <div className="provider-history__chart-empty">
           {props.data === undefined
@@ -161,21 +175,17 @@ export function ProviderUsageHistoryChart(props: {
                 style={seriesStyle(row.key)}
                 aria-hidden="true"
               >
-                {runs(row.values).map((run) => {
-                  const points = run.map(({ index, value }) => ({ x: x(index), y: y(value) }));
-                  const only = points.length === 1 ? points[0] : undefined;
-                  // One day alone has no area to fill, so it is drawn as a dot.
-                  return only !== undefined ? (
-                    <circle key={run[0]?.index} cx={only.x} cy={only.y} r={3} />
-                  ) : (
-                    <g key={run[0]?.index}>
-                      <path className="provider-history__area" d={smoothArea(points, BASELINE)} />
-                      <path className="provider-history__line" d={smoothLine(points)} />
-                    </g>
-                  );
-                })}
-                {readIndex < 0 || row.values[readIndex] === undefined ? null : (
-                  <circle cx={x(readIndex)} cy={y(row.values[readIndex] ?? 0)} r={3} />
+                {row.values.map((value, index) =>
+                  typeof value === "number" ? (
+                    <rect
+                      key={days[index]}
+                      className="provider-history__point"
+                      x={x(index) - pointSize / 2}
+                      y={y(value) - pointSize / 2}
+                      width={pointSize}
+                      height={pointSize}
+                    />
+                  ) : null,
                 )}
               </g>
             ))}
@@ -193,16 +203,13 @@ export function ProviderUsageHistoryChart(props: {
                 <rect
                   key={day}
                   className="provider-history__day"
+                  data-missing={!reported.has(day)}
                   role="img"
                   aria-label={`${formatDay(day)}: ${readings(index)}`}
                   tabIndex={day === stopDay ? 0 : -1}
-                  x={Math.max(PLOT_START, x(index) - band / 2)}
+                  x={PLOT_START + index * band}
                   y={PLOT_TOP}
-                  width={Math.max(
-                    1,
-                    Math.min(plotEnd, x(index) + band / 2) -
-                      Math.max(PLOT_START, x(index) - band / 2),
-                  )}
+                  width={band}
                   height={BASELINE - PLOT_TOP}
                   onPointerEnter={() => setReading(day)}
                   onFocus={() => {
@@ -215,17 +222,17 @@ export function ProviderUsageHistoryChart(props: {
               ))}
             </g>
             {days.length === 0 ? null : (
-              <text x={PLOT_START} y={232}>
+              <text x={x(0)} y={232} textAnchor={band > 64 ? "middle" : "start"}>
                 {formatDay(days[0] ?? "")}
               </text>
             )}
-            {days.length < 5 ? null : (
-              <text x={(PLOT_START + plotEnd) / 2} y={232} textAnchor="middle">
+            {days.length < 5 || plotEnd - PLOT_START < 220 ? null : (
+              <text x={x(Math.floor((days.length - 1) / 2))} y={232} textAnchor="middle">
                 {formatDay(days[Math.floor((days.length - 1) / 2)] ?? "")}
               </text>
             )}
             {days.length < 2 ? null : (
-              <text x={plotEnd} y={232} textAnchor="end">
+              <text x={x(days.length - 1)} y={232} textAnchor={band > 64 ? "middle" : "end"}>
                 {formatDay(days[days.length - 1] ?? "")}
               </text>
             )}
@@ -274,24 +281,6 @@ export function ProviderUsageHistoryChart(props: {
       )}
     </figure>
   );
-}
-
-/** Unbroken stretches of known values; an unknown day leaves a gap between them. */
-function runs(
-  values: ReadonlyArray<number | undefined>,
-): ReadonlyArray<ReadonlyArray<{ readonly index: number; readonly value: number }>> {
-  const found: Array<Array<{ readonly index: number; readonly value: number }>> = [];
-  let open = false;
-  values.forEach((value, index) => {
-    if (value === undefined) {
-      open = false;
-      return;
-    }
-    if (!open) found.push([]);
-    open = true;
-    found[found.length - 1]?.push({ index, value });
-  });
-  return found;
 }
 
 function seriesStyle(providerKey: string): CSSProperties | undefined {

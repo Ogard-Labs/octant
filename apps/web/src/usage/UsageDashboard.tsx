@@ -32,6 +32,7 @@ import { SettingsDisclosure } from "../settings/primitives";
 import "../styles/usage.css";
 import { LatencyStatsSection } from "./LatencyStatsSection";
 import { UsageThreadMetrics } from "./UsageThreadMetrics";
+import { formatDay } from "./usageHistoryPresentation";
 import { OctantAlert } from "../ui/base/OctantAlert";
 
 export interface UsageDashboardProps {
@@ -372,7 +373,10 @@ export function UsageDashboard(props: UsageDashboardProps) {
 
           {data.byProvider.length > 0 ? (
             <SurfaceSection className="usage-dashboard__section" label="By provider">
-              <table className="usage-dashboard__table" aria-label="Usage by provider">
+              <table
+                className="usage-dashboard__table usage-dashboard__table--two-labels"
+                aria-label="Usage by provider"
+              >
                 <thead>
                   <tr>
                     <th scope="col">Provider</th>
@@ -805,74 +809,96 @@ function ActivityChart({
   readonly series: ActivitySectionProps["series"];
   readonly view: ActivityView;
 }) {
-  if (series.length === 0) return null;
-  const totals = series.map((point) => point.input + point.output);
-  const peak = Math.max(...totals, 1);
+  const first = series[0];
+  const last = series.at(-1);
+  if (first === undefined || last === undefined) return null;
+  const peak = Math.max(...series.map((point) => point.input + point.output));
   const chartWidth = 480;
   const plotHeight = 76;
-  const slotWidth = chartWidth / series.length;
-  const barGap = series.length > 24 ? 1 : series.length > 10 ? 2 : 4;
-  const barWidth = Math.max(2, Math.min(28, slotWidth - barGap));
-  const firstLabel = series[0]?.label ?? "";
-  const middleLabel =
-    series.length >= 3 ? (series[Math.floor(series.length / 2)]?.label ?? "") : "";
-  const lastLabel = series.length >= 2 ? (series[series.length - 1]?.label ?? "") : "";
+  // The ledger returns only populated UTC buckets. Position them by date
+  // without allocating a row for every day in a long, sparse history.
+  const start = Date.parse(first.label);
+  const interval = (view === "weekly" ? 7 : 1) * 86_400_000;
+  const slot = (day: string) => (Date.parse(day) - start) / interval;
+  const count = slot(last.label) + 1;
+  const slotWidth = chartWidth / count;
+  const barWidth = Math.min(28, slotWidth * 0.85);
+  const dense = count > 4;
+  const ticks = dense
+    ? [0, Math.floor(count / 2), count - 1]
+    : Array.from({ length: count }, (_, index) => index);
+  const reports = new Set(series.map((point) => point.label));
+  const missing = count - reports.size;
 
   return (
     <div className="usage-activity-chart" data-view={view}>
       <div className="usage-activity-chart__meta">
         <span className="oct-meta">Total tokens</span>
+        {dense && missing > 0 ? (
+          <span className="oct-meta">
+            No report for {missing} {view === "weekly" ? "week" : "day"}
+            {missing === 1 ? "" : "s"}
+          </span>
+        ) : null}
         <span className="oct-meta usage-activity-chart__peak">Peak {formatNumber(peak)}</span>
       </div>
-      <svg
-        aria-hidden="true"
-        className="usage-activity-chart__svg"
-        preserveAspectRatio="none"
-        viewBox={`0 0 ${String(chartWidth)} ${String(plotHeight)}`}
-      >
-        <line
-          className="usage-activity-chart__guide"
-          x1={0}
-          x2={chartWidth}
-          y1={plotHeight / 2}
-          y2={plotHeight / 2}
-        />
-        <line
-          className="usage-activity-chart__baseline"
-          x1={0}
-          x2={chartWidth}
-          y1={plotHeight - 0.5}
-          y2={plotHeight - 0.5}
-        />
-        {series.map((point, index) => {
-          const total = point.input + point.output;
-          const height =
-            total === 0 ? 2 : Math.max(4, Math.round((total / peak) * (plotHeight - 4)));
-          const x = index * slotWidth + (slotWidth - barWidth) / 2;
-          const y = plotHeight - height;
-          return (
-            <rect
-              className={
-                total === 0
-                  ? "usage-activity-chart__bar usage-activity-chart__bar--empty"
-                  : "usage-activity-chart__bar"
-              }
-              height={height}
-              key={point.label}
-              rx={2}
-              width={barWidth}
-              x={x}
-              y={y}
-            >
-              <title>{`${point.label}: ${formatNumber(total)} tokens (${String(point.requests)} requests)`}</title>
-            </rect>
-          );
-        })}
-      </svg>
-      <div aria-hidden="true" className="usage-activity-chart__axis">
-        <span>{firstLabel}</span>
-        <span>{middleLabel}</span>
-        <span>{lastLabel}</span>
+      <div className="usage-activity-chart__plot" data-dense={dense}>
+        <svg
+          aria-hidden="true"
+          className="usage-activity-chart__svg"
+          preserveAspectRatio="none"
+          viewBox={`0 0 ${String(chartWidth)} ${String(plotHeight)}`}
+        >
+          <line
+            className="usage-activity-chart__guide"
+            x1={0}
+            x2={chartWidth}
+            y1={plotHeight / 2}
+            y2={plotHeight / 2}
+          />
+          <line
+            className="usage-activity-chart__baseline"
+            x1={0}
+            x2={chartWidth}
+            y1={plotHeight - 0.5}
+            y2={plotHeight - 0.5}
+          />
+          {series.map((point) => {
+            const total = point.input + point.output;
+            const height =
+              total === 0 ? 2 : Math.max(4, Math.round((total / peak) * (plotHeight - 4)));
+            const x = slot(point.label) * slotWidth + (slotWidth - barWidth) / 2;
+            const y = plotHeight - height;
+            return (
+              <rect
+                className={
+                  total === 0
+                    ? "usage-activity-chart__bar usage-activity-chart__bar--empty"
+                    : "usage-activity-chart__bar"
+                }
+                height={height}
+                key={point.label}
+                rx={2}
+                width={barWidth}
+                x={x}
+                y={y}
+              >
+                <title>{`${point.label}: ${formatNumber(total)} tokens (${String(point.requests)} requests)`}</title>
+              </rect>
+            );
+          })}
+        </svg>
+        <div className="usage-activity-chart__axis">
+          {ticks.map((index) => {
+            const day = new Date(start + index * interval).toISOString().slice(0, 10);
+            return (
+              <span key={day} style={{ left: `${((index + 0.5) / count) * 100}%` }}>
+                {formatDay(day)}
+                {!dense && !reports.has(day) ? <small>No report</small> : null}
+              </span>
+            );
+          })}
+        </div>
       </div>
     </div>
   );
@@ -931,7 +957,10 @@ function TopConsumersSection({
 }) {
   return (
     <SurfaceSection className="usage-dashboard__section" label="Top consumers">
-      <table className="usage-dashboard__table" aria-label="Top usage consumers">
+      <table
+        className="usage-dashboard__table usage-dashboard__table--two-labels"
+        aria-label="Top usage consumers"
+      >
         <thead>
           <tr>
             <th scope="col">Subject type</th>

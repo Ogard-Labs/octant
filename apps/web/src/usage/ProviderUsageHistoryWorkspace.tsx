@@ -318,18 +318,20 @@ export function ProviderUsageHistoryWorkspace(props: {
                   : busy && data.fromLastRead !== true
                     ? `${data.totals.sessionCount.toLocaleString("en")} sessions so far`
                     : `${data.totals.sessionCount.toLocaleString("en")} sessions`}
-                {metric === "cost"
-                  ? ` · ${costBasis === "apiEstimateUsd" ? "API-equivalent estimate" : "Provider-recorded cost"}`
-                  : " · processed tokens"}
-                {metric === "cost" && data !== undefined ? (
-                  <UsageInfoMark label="About these costs">
-                    {`${
-                      selectedPricedCount === undefined
-                        ? ""
-                        : `${selectedPricedCount.toLocaleString("en")} of ${data.totals.requestCount.toLocaleString("en")} requests priced in this view. `
-                    }Costs are in USD and reflect the selected source, not a subscription invoice.`}
-                  </UsageInfoMark>
-                ) : null}
+                <span className="provider-history__basis">
+                  {metric === "cost"
+                    ? ` · ${costBasis === "apiEstimateUsd" ? "API-equivalent estimate" : "Provider-recorded cost"}`
+                    : " · processed tokens"}
+                  {metric === "cost" && data !== undefined ? (
+                    <UsageInfoMark label="About these costs">
+                      {`${
+                        selectedPricedCount === undefined
+                          ? ""
+                          : `${selectedPricedCount.toLocaleString("en")} of ${data.totals.requestCount.toLocaleString("en")} requests priced in this view. `
+                      }Costs are in USD and reflect the selected source, not a subscription invoice.`}
+                    </UsageInfoMark>
+                  ) : null}
+                </span>
               </p>
               <ul className="provider-history__providers" aria-label="Usage by provider">
                 {data?.providers.map((provider, index) => {
@@ -349,14 +351,15 @@ export function ProviderUsageHistoryWorkspace(props: {
                           size={14}
                         />
                         <span className="provider-history__provider-name">{name}</span>
-                        <small>{provider.totals.sessionCount.toLocaleString("en")} sessions</small>
                       </span>
                       <span className="provider-history__provider-value">
                         {displayValue(metricValue(provider, metric, costBasis), metric)}
                       </span>
-                      <small className="provider-history__provider-share">
-                        {providerShare(provider, metric, costBasis, primary)}
+                      <small>
+                        {provider.totals.sessionCount.toLocaleString("en")}{" "}
+                        {provider.totals.sessionCount === 1 ? "session" : "sessions"}
                       </small>
+                      <small>{providerShare(provider, metric, costBasis, primary)}</small>
                     </li>
                   );
                 })}

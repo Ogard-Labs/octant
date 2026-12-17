@@ -412,17 +412,21 @@ devices. **Serve the public entrance** applies to previous standby setups.
 A paired browser keeps the rows with the reason they are unavailable. Links to the entrance or Funnel on Remote access open this
 page. The page loads as its own chunk.
 
-**Paired devices** on Settings › Remote access is Settings rows, not a form
-(maintainer request, 2026-11-29): Pause remote access is a row in a card of
-its own, then one card with a row per device (its name, then where it connects
-from and "Last seen 2h ago" in the meta ink, with its access select at the
-width of its longest level, Rename and Revoke trailing), and Revoke all in a
-last card of its own. A pairing request above is a row with its comparison
-code and key fingerprint in the code face and Access, Approve and Deny
-trailing. A device's name is said once; the controls repeat it only in their
-accessible names ("Revoke Living room laptop"). A paired browser's Computer
-settings draws the same rows, with a New device row (network and Pair another
-device) and an Every device row (revoke all, sign out the others, pause) last.
+**Paired devices** on Settings › Remote access uses Settings rows. Pause remote
+access has its own card. While paused, the host leads with **Remote access is
+paused** and **Resume** above the pairing instructions. Each device leads with
+its name, then its host address and last seen time. The full access level stays
+visible, taking a row above the actions when space is short. Rename and the
+destructive Revoke are separate from the level. Revoke all has its own last card.
+Each pairing request groups the device and host with the comparison code in
+two groups of three digits. **Device key fingerprint** reveals the full
+fingerprint. The device name repeats only in controls' accessible names.
+
+A paired browser's Computer settings uses the same rows, followed by New
+device and Every device. **Sign out all other devices** and its confirmation
+say which browser stays paired. When the current session matches an active
+device in the inventory, mark it and count the other active devices. The
+host decides [which devices to revoke](remote-client-authority.md).
 
 **Agent access** on Settings › Remote access has, on each grant, **Sign in an
 app** (also offered as the last step after making a grant) for a window or a
@@ -707,8 +711,10 @@ filesystem paths, qualified identifiers, hashes, requested/effective
 breakdowns, and content size live behind Details. Usage opens on requests,
 input, output, and measurement quality. When activity rows exist, the Activity
 section draws a compact accent SVG bar chart directly above the daily, weekly,
-or cumulative breakdown table (matching Home › Today's visual language without
-a card frame). Its thread table shares readings with Thread info. Input cache
+or cumulative breakdown table. Centre dates beneath their calendar slots.
+A missing report leaves a gap marked **No report**. A reported zero keeps
+its baseline mark. Comparable figures use tabular digits and align to the
+end of their columns. Its thread table shares readings with Thread info. Input cache
 hit, speed, and first token are columns when measured. On narrow screens the
 readings follow the thread name in two columns, with **Show turns** beside the
 name. Opening a row lists that thread's turns. Hairlines separate the rows.
@@ -1149,7 +1155,23 @@ Turn costs distinguish estimates from provider reports.
 
 **Provider limits** lives as the third view (`Limits`) beside `Cost` and `Tokens` in the Spending toolbar (hiding the history period picker while active) and pools a provider's accounts across this computer and directly paired computers that share their readings with this window. The **Environments** menu chooses which computers to show. Each provider section groups its quota windows into full-width horizontal capacity bar cards: the left column states the window name, remaining share, pace trend, and forecast, while the right column renders a tall rounded bar track with a diagonal-hatched empty track, provider- or account-tinted filled segments, a vertical even-pace marker, and inline account/countdown chips. Each account's full reading remains one disclosure (`Each account`) away. The same sign-in on two computers counts twice because Octant does not match account identities across computers. A disconnected computer keeps its last reading marked **Stale** while the view is open. A missing reading is **Unavailable**. Refused access clears the computer's reading.
 
-The page reads like a calm dashboard (maintainer decisions, 2026-11-26 and 2026-12-07). Settings › Usage leads directly with the Spending dashboard and places Usage preferences in a **Preferences** section below it. History leads with the total and provider list (each row showing its colour swatch, provider glyph, sessions count, primary reading, and a second line with its share and the other measure, e.g. `"63% of cost · 5.17B tokens"`, or `Share unavailable`) beside a daily chart. The chart draws one smooth filled area per provider in that provider's colour (ink under Mono, where each line and its legend swatch carry their own pattern), over round tick values from zero, with start, midpoint, and end date ticks. A tick or cost under a cent keeps enough digits not to read as zero. The curve never leaves the range between two neighbouring days. A day with no record is zero; a record with no price is unknown and leaves a gap, and a provider with no priced record is not drawn under Cost. Pointing at a day shows its readings in a line above the plot; the plot is one tab stop, the arrow keys, Home and End move between days, Escape closes the readout, and each day's mark is named with its readings.
+Settings › Usage leads with Spending and places Usage preferences in a
+**Preferences** section below it. History leads with the total and provider
+list beside a daily chart. Keep the estimate label and info mark together.
+Each row shows the swatch, provider glyph and full name, with the primary
+reading aligned at the end. The session count, share and other measure sit
+below the name.
+
+Show how many distinct days have reports and the first and last such dates.
+The plot reserves each calendar day of the returned range in its viewing
+time zone. Mark gaps with **No report**. A reported zero is a reading, and
+an unpriced record reads **Unavailable** under Cost. Sparse series show the
+measured points in the provider's colour, with distinct marks under Mono.
+Round ticks start at zero. A tick or cost under a cent keeps enough digits
+to distinguish it from zero. Pointing at a day or focusing it shows its
+readings above the plot. The plot is one tab stop. The arrow keys, Home and
+End move between days, Escape closes the readout, and each day's mark is
+named with its readings.
 
 Totals follow in one horizontal stat strip: processed tokens, cached input, uncached input, output, input cache hit rate, and estimated cache savings above **Tokens by type**, one stacked bar of input, cache read, cache write and output, with a legend of each. Input already includes cache reads and writes, so input no request measured by type is its own part (Input not broken down); a type nobody measured reads Unavailable, and a partly measured one says how many requests measured it. The bar carries no cost split: the history has one cost per request, not one per token type.
 

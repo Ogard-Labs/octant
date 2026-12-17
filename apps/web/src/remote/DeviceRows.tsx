@@ -1,4 +1,6 @@
 import type { ReactNode } from "react";
+import type { RemotePendingPairingRequest } from "@octant/contracts/desktop-bridge";
+import { OctantCollapsible } from "../ui/base/OctantCollapsible";
 import "./deviceRows.css";
 
 /**
@@ -22,11 +24,37 @@ export function DeviceRows(props: { readonly label: string; readonly children: R
   );
 }
 
+export function PairingRequestRow(props: {
+  readonly request: RemotePendingPairingRequest;
+  readonly children: ReactNode;
+}) {
+  const { request } = props;
+  return (
+    <DeviceRow
+      name={request.deviceLabel}
+      detail={`Host · ${request.origin}`}
+      identifier={
+        <>
+          Comparison code
+          <strong className="device-row__code" dir="ltr">
+            {request.comparisonCode.replace(/^(\d{3})(\d{3})$/, "$1 $2")}
+          </strong>
+          <OctantCollapsible summary="Device key fingerprint" chevronSize={12}>
+            <code dir="ltr">{request.deviceKeyFingerprint}</code>
+          </OctantCollapsible>
+        </>
+      }
+    >
+      {props.children}
+    </DeviceRow>
+  );
+}
+
 export function DeviceRow(props: {
   readonly name: ReactNode;
   /** One meta line: where it connects from, when it was last seen, its state. */
   readonly detail?: ReactNode;
-  /** A second meta line in the code face: a comparison code, a key fingerprint. */
+  /** Pairing information stays with the requesting device and host. */
   readonly identifier?: ReactNode;
   /** The row's controls, at the trailing edge. */
   readonly children?: ReactNode;
@@ -39,7 +67,7 @@ export function DeviceRow(props: {
           <span className="device-row__detail">{props.detail}</span>
         )}
         {props.identifier === undefined ? null : (
-          <span className="device-row__identifier">{props.identifier}</span>
+          <div className="device-row__identifier">{props.identifier}</div>
         )}
       </div>
       {props.children === undefined ? null : (
