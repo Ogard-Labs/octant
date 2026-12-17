@@ -38,6 +38,7 @@ import type { RequiredChecksState } from "@octant/domain/code-pull-request-actio
 import { asciiLowerCase, normalizeForgeHost } from "@octant/domain/forge-remote-identity";
 import type {
   ForgeCapability,
+  ForgeChangeRequest,
   ForgeChangeRequestResult,
   ForgeCheckState,
   ForgeHost,
@@ -235,6 +236,15 @@ export type ForgeViewerPermissionsAnswer =
   | { readonly status: "read"; readonly merge: boolean; readonly approve: boolean }
   | { readonly status: "unavailable" };
 
+export type ForgeRoutineMergeRequests =
+  | {
+      readonly status: "read";
+      readonly accountId: string;
+      readonly projectId: string;
+      readonly changeRequests: ReadonlyArray<ForgeChangeRequest>;
+    }
+  | { readonly status: "unavailable"; readonly retryAfterSeconds?: number };
+
 /**
  * Writes to a plugin forge's change requests. Server-private, and handed only
  * to the module that holds the Project's own authority for that forge: the
@@ -245,6 +255,12 @@ export type ForgeViewerPermissionsAnswer =
  * call's write reach to its one action. A GitHub host answers unavailable.
  */
 export interface ForgeRouterWrites {
+  /** Zero binds the account and project without reading any merge requests. */
+  readRoutineMergeRequests?(
+    target: { readonly host: string; readonly path: string },
+    limit: number,
+    signal: AbortSignal,
+  ): Promise<ForgeRoutineMergeRequests>;
   readCiLogs?(
     target: ForgeWriteTarget,
     input: CiLogsInput,
@@ -394,7 +410,11 @@ export const FORGE_ADAPTER_CALL_DEADLINE_MS = 60_000;
  */
 export type ForgeCallSignIn =
   | { readonly status: "signed-in"; readonly credential: ForgeRequestCredential }
-  | { readonly status: "refused"; readonly reason: ForgeUnavailable["reason"] };
+  | {
+      readonly status: "refused";
+      readonly reason: ForgeUnavailable["reason"];
+      readonly retryAfterSeconds?: number;
+    };
 
 const ACTION_UNAVAILABLE = { status: "unavailable", reason: "unavailable" } as const;
 const UNAVAILABLE = { status: "unavailable" } as const;
@@ -568,7 +588,7 @@ export function createForgeRouter(options: {
     let settle: (() => void) | undefined;
     const attempt = async (): Promise<R | ForgeUnavailable> => {
       const signIn = await options.signIn?.(route.entry.pluginId, route.host, path, callSignal);
-      if (signIn?.status === "refused") return { status: "unavailable", reason: signIn.reason };
+      if (signIn?.status === "refused") return { ...signIn, status: "unavailable" };
       if (callSignal.aborted) {
         signIn?.credential.release();
         return { status: "unavailable", reason: "timeout" };
@@ -590,6 +610,9 @@ export function createForgeRouter(options: {
           : {
               origin: signIn.credential.origin,
               prefix: signIn.credential.prefix,
+              ...(signIn.credential.viewerAccount && {
+                viewerAccount: signIn.credential.viewerAccount,
+              }),
               ...(signIn.credential.viewerLogin && { viewerLogin: signIn.credential.viewerLogin }),
             };
       return await run(created.port, callSignal, site, created.sentWrites);
@@ -1012,6 +1035,96 @@ export function createForgeRouter(options: {
   // not both spend the allowance from the same read, even through aliases.
   const retrying = new Set<string>();
   const forgeWrites: ForgeRouterWrites = {
+    readRoutineMergeRequests: async (target, limit, signal) => {
+      if (signal.aborted || !Number.isSafeInteger(limit) || limit < 0 || limit > 256)
+        return UNAVAILABLE;
+      return pluginCall<ForgeRoutineMergeRequests>(
+        target.host,
+        target.path,
+        ["read"],
+        UNAVAILABLE,
+        async (route, repository) => {
+          if (String(repository.forge) !== "gitlab" || String(repository.host) !== target.host)
+            return UNAVAILABLE;
+          const current = () => {
+            const claims = claimants(target.host);
+            return (
+              !signal.aborted &&
+              claims.length === 1 &&
+              claims[0] !== "github" &&
+              claims[0]?.adapter === route.entry.adapter
+            );
+          };
+          if (!current()) return UNAVAILABLE;
+          const result = await callAdapter(
+            route,
+            repository.path,
+            signal,
+            async (port, callSignal, site) => {
+              const active = () => !callSignal.aborted && current();
+              if (!active() || !site.viewerAccount || new URL(site.origin).host !== target.host)
+                return UNAVAILABLE;
+              const viewer = await site.viewerAccount();
+              if (viewer.status === "unavailable") return viewer;
+              if (!active() || !decimalId(viewer.accountId)) return UNAVAILABLE;
+              const checked = routinePort(port, site, repository.path, active);
+              const project = await route.entry.adapter.readRepository(
+                { repository },
+                checked.port,
+                callSignal,
+              );
+              if (project.status === "unavailable") return project;
+              if (
+                !active() ||
+                project.status !== "read" ||
+                !decimalId(project.forgeId) ||
+                project.forgeId !== checked.projectId ||
+                typeof project.path !== "string" ||
+                asciiLowerCase(project.path) !== asciiLowerCase(repository.path)
+              )
+                return UNAVAILABLE;
+              const identity = {
+                status: "read",
+                accountId: viewer.accountId,
+                projectId: project.forgeId,
+              } as const;
+              if (limit === 0) return { ...identity, changeRequests: [] };
+              const listed = await route.entry.adapter.listChangeRequests(
+                { repository, state: "all", order: "created", withBody: true, limit },
+                checked.port,
+                callSignal,
+              );
+              if (listed.status === "unavailable") return listed;
+              if (
+                !active() ||
+                listed.status !== "listed" ||
+                !Array.isArray(listed.changeRequests) ||
+                listed.changeRequests.length !== Math.min(limit, checked.ids.length) ||
+                !checked.listed
+              )
+                return UNAVAILABLE;
+              const changeRequests = routineRows(
+                listed.changeRequests,
+                checked.ids,
+                site,
+                repository.path,
+              );
+              return changeRequests ? { ...identity, changeRequests } : UNAVAILABLE;
+            },
+          );
+          if (!current()) return UNAVAILABLE;
+          if (result.status === "read") return result;
+          if ("reason" in result && result.reason === "rate-limited") {
+            const retry = result.retryAfterSeconds;
+            if (typeof retry === "number" && Number.isSafeInteger(retry) && retry > 0) {
+              return { status: "unavailable", retryAfterSeconds: retry };
+            }
+          }
+          return UNAVAILABLE;
+        },
+        signal,
+      );
+    },
     readCiLogs: (target, input, signal) =>
       pluginCall<ForgeCiLogsResult>(
         target.host,
@@ -1689,6 +1802,7 @@ function oneOf<T extends string>(value: unknown, allowed: ReadonlyArray<T>): T |
  * from the host-held sign-in, or `https://HOST` without one.
  */
 interface ForgeSite {
+  readonly viewerAccount?: NonNullable<ForgeRequestCredential["viewerAccount"]>;
   readonly viewerLogin?: () => Promise<string | undefined>;
   readonly origin: string;
   readonly prefix: string;
@@ -2162,6 +2276,148 @@ function locatedFrom(
   const [only] = found;
   if (only === undefined) return { status: "none" };
   return found.length === 1 ? only : { status: "ambiguous" };
+}
+
+function decimalId(value: unknown): value is string {
+  return (
+    typeof value === "string" && /^[1-9]\d*$/u.test(value) && Number.isSafeInteger(Number(value))
+  );
+}
+
+/**
+ * The public list has no target project ID. Check it on the actual responses
+ * before accepting the adapter's window, including after a path is reused.
+ */
+function routinePort(port: ForgeHostPort, site: ForgeSite, path: string, active: () => boolean) {
+  const base = `/api/v4/projects/${encodeURIComponent(path)}`;
+  const ids: string[] = [];
+  let projectId: string | undefined;
+  let listed = false;
+  const checked: ForgeHostPort = {
+    ...port,
+    fetch: async (request) => {
+      const project = projectId === undefined;
+      if (
+        !active() ||
+        request.method !== "GET" ||
+        new URL(request.url).pathname !== (project ? base : `${base}/merge_requests`)
+      ) {
+        return new Response(null, { status: 403 });
+      }
+      const response = await port.fetch(request);
+      if (!active() || response.status !== 200) return response;
+      const data: unknown = await response.clone().json();
+      if (project) {
+        if (
+          !isRecord(data) ||
+          typeof data.id !== "number" ||
+          !Number.isSafeInteger(data.id) ||
+          data.id < 1
+        )
+          return new Response(null, { status: 422 });
+        if (data.web_url !== undefined) {
+          if (typeof data.web_url !== "string") return new Response(null, { status: 422 });
+          const link = new URL(data.web_url);
+          if (
+            link.origin !== site.origin ||
+            link.username ||
+            link.password ||
+            !link.pathname.startsWith(`${site.prefix}/`) ||
+            asciiLowerCase(link.pathname.slice(site.prefix.length)) !== asciiLowerCase(`/${path}`)
+          )
+            return new Response(null, { status: 422 });
+        }
+        projectId = String(data.id);
+      } else {
+        if (!Array.isArray(data)) return new Response(null, { status: 422 });
+        for (const row of data as ReadonlyArray<unknown>) {
+          if (!isRecord(row) || row.target_project_id !== Number(projectId))
+            return new Response(null, { status: 422 });
+          ids.push(String(row.id));
+        }
+        listed = true;
+      }
+      return response;
+    },
+  };
+  return {
+    port: checked,
+    ids,
+    get projectId() {
+      return projectId;
+    },
+    get listed() {
+      return listed;
+    },
+  };
+}
+
+function routineTimestamp(value: unknown): string | undefined {
+  if (typeof value !== "string" || (!UTC_TIMESTAMP.test(value) && !OFFSET_TIMESTAMP.test(value)))
+    return undefined;
+  const instant = Date.parse(value);
+  // Date.parse normalizes e.g. 30 February into March.
+  if (
+    !Number.isFinite(instant) ||
+    new Date(value.slice(0, 10)).toISOString().slice(0, 10) !== value.slice(0, 10)
+  )
+    return undefined;
+  return new Date(instant).toISOString();
+}
+
+function routineRows(
+  items: ReadonlyArray<ForgeChangeRequest>,
+  ids: ReadonlyArray<string>,
+  site: ForgeSite,
+  path: string,
+): ReadonlyArray<ForgeChangeRequest> | undefined {
+  const rows: ForgeChangeRequest[] = [];
+  const numbers = new Set<number>();
+  const seen = new Set<string>();
+  let previous: string | undefined;
+  for (const item of items) {
+    const row = activeRowFrom(item, site, path);
+    if (!row) return undefined;
+    const createdAt = routineTimestamp(item.createdAt);
+    const updatedAt = routineTimestamp(item.updatedAt);
+    const link = new URL(row.url);
+    if (
+      !createdAt ||
+      !updatedAt ||
+      (previous && previous < createdAt) ||
+      !decimalId(item.forgeId) ||
+      item.forgeId !== ids[rows.length] ||
+      seen.has(item.forgeId) ||
+      numbers.has(row.number) ||
+      asciiLowerCase(link.pathname.slice(site.prefix.length)) !==
+        asciiLowerCase(`/${path}/-/merge_requests/${row.number}`) ||
+      typeof item.body !== "string" ||
+      !Array.isArray(item.labels) ||
+      !item.labels.every((label) => typeof label === "string" && label.trim()) ||
+      (item.crossRepository !== undefined && typeof item.crossRepository !== "boolean")
+    )
+      return undefined;
+    previous = createdAt;
+    seen.add(item.forgeId);
+    numbers.add(row.number);
+    rows.push({
+      number: row.number,
+      forgeId: item.forgeId,
+      url: link.origin + link.pathname,
+      state: row.state,
+      draft: row.draft,
+      title: item.title,
+      author: row.author,
+      baseBranch: row.baseBranch,
+      headBranch: row.headBranch,
+      ...(item.crossRepository !== undefined && { crossRepository: item.crossRepository }),
+      createdAt,
+      updatedAt,
+      labels: [...item.labels],
+      body: item.body,
+    });
+  }
+  return rows;
 }
 
 /** A refused or failed listing as the services read it. */

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { asciiLowerCase } from "@octant/domain/forge-remote-identity";
-import type { ForgeHost, ForgeHostPort } from "@octant/plugin-api/forge";
+import type { ForgeHost, ForgeHostPort, ForgeUnavailable } from "@octant/plugin-api/forge";
 import { INTEGRATION_CREDENTIAL_REF_HEADER } from "@octant/plugin-api/integration";
 import type { CiPlan, GitlabCiGate } from "./gitlabCiGate";
 
@@ -474,6 +474,10 @@ function isProjectGraphqlRead(
  * request; the plugin sees an opaque reference instead.
  */
 export interface ForgeRequestCredential {
+  /** A fresh host-only account binding, held across any renewal of this call. */
+  readonly viewerAccount?: () => Promise<
+    { readonly status: "read"; readonly accountId: string } | ForgeUnavailable
+  >;
   /** Host-only viewer lookup for filtering the signed-in account's own feedback. */
   readonly viewerLogin?: () => Promise<string | undefined>;
   /** The forge's own address for the host, such as `https://gitlab.example:8443`. */
@@ -494,7 +498,7 @@ export interface ForgeRequestCredential {
   readonly writes?: ForgeWriteRules;
   readonly authorization: () => string;
   /** Reads the login again after a refusal; false when no login remains. */
-  readonly renew: () => Promise<boolean>;
+  readonly renew: () => Promise<boolean | { readonly retryAfterSeconds: number }>;
   /** The forge refused the renewed login too: the host is signed out. */
   readonly refusedAgain?: () => void;
   /** Ends the token's redaction hold when the call settles. */
@@ -792,7 +796,14 @@ export function createForgeHostPort(options: {
       const renews = admission?.renewsSignIn ?? true;
       if (response.status === 401 && signed !== undefined && renews && !renewed) {
         renewed = true;
-        if (await signed.renew()) {
+        const renewal = await signed.renew();
+        if (typeof renewal === "object") {
+          return new Response(null, {
+            status: 429,
+            headers: { "retry-after": String(renewal.retryAfterSeconds) },
+          });
+        }
+        if (renewal) {
           admitTarget(url, method, input.headers, body);
           response = await options.fetch(outgoing());
           if (response.status === 401) signed.refusedAgain?.();

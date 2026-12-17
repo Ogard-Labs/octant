@@ -172,6 +172,204 @@ async function resolvedProject(
   return answer?.status === "resolved" ? answer : undefined;
 }
 
+describe("GitLab routine reads", () => {
+  const target = { host: project.host, path: "platform/tools" };
+  const origin = `https://${target.host}/GitLab`;
+  const repository = {
+    id: 7,
+    path_with_namespace: "Platform/Tools",
+    web_url: `${origin}/Platform/Tools`,
+  };
+  const row = {
+    ...mergeRequest,
+    web_url: `${repository.web_url}/-/merge_requests/12`,
+    created_at: "2026-12-15T12:00:00+02:00",
+    labels: ["important"],
+    description: "Body",
+    state: "closed",
+  };
+
+  function routine(
+    answers: {
+      readonly version?: () => Response;
+      readonly user?: () => Response;
+      readonly project?: () => Response;
+      readonly list?: () => Response;
+      readonly effective?: () => boolean;
+    } = {},
+  ) {
+    const fetch = vi.fn(async (request: Request) => {
+      const url = new URL(request.url);
+      if (!request.headers.has("authorization") || !url.href.startsWith(`${origin}/api/v4/`))
+        return new Response(null, { status: 403 });
+      if (url.pathname.endsWith("/version"))
+        return answers.version?.() ?? Response.json({ version: "19.4.0" });
+      if (url.pathname.endsWith("/user"))
+        return answers.user?.() ?? Response.json({ username: "ada", id: 81 });
+      if (url.pathname.endsWith("/projects/platform%2Ftools"))
+        return answers.project?.() ?? Response.json(repository);
+      if (url.pathname.endsWith("/projects/platform%2Ftools/merge_requests"))
+        return answers.list?.() ?? Response.json([row]);
+      return new Response(null, { status: 404 });
+    });
+    const { router } = setup({
+      fetch,
+      instanceUrl: origin,
+      effective: answers.effective ?? (() => true),
+    });
+    return {
+      read: (limit = 20, abort = signal) =>
+        router.forgeWrites.readRoutineMergeRequests?.(target, limit, abort),
+      fetch,
+    };
+  }
+
+  it("binds fresh numeric account and project IDs, then reads closed requests on the same instance without enrichment", async () => {
+    let id = 53;
+    const { read, fetch } = routine({ user: () => Response.json({ id, username: "ada" }) });
+    expect(await read(0)).toEqual({
+      status: "read",
+      accountId: "53",
+      projectId: "7",
+      changeRequests: [],
+    });
+    expect(fetch.mock.calls.map(([request]) => new URL(request.url).pathname)).toEqual([
+      "/GitLab/api/v4/version",
+      "/GitLab/api/v4/user",
+      "/GitLab/api/v4/projects/platform%2Ftools",
+    ]);
+    id = 81;
+    expect(await read()).toMatchObject({
+      status: "read",
+      accountId: "81",
+      projectId: "7",
+      changeRequests: [
+        {
+          number: 12,
+          forgeId: "9001",
+          url: row.web_url,
+          state: "closed",
+          createdAt: "2026-12-15T10:00:00.000Z",
+          labels: ["important"],
+          body: "Body",
+          crossRepository: false,
+        },
+      ],
+    });
+    expect(fetch.mock.calls).toHaveLength(6);
+    expect(fetch.mock.calls.every(([request]) => request.method === "GET")).toBe(true);
+  });
+
+  it("leaves a deleted source project unknown and does not mistake a fork for a local branch", async () => {
+    const { read } = routine({
+      list: () =>
+        Response.json([
+          { ...row, source_project_id: null },
+          {
+            ...row,
+            source_project_id: 9,
+            id: 9000,
+            iid: 11,
+            web_url: row.web_url.replace(/12$/, "11"),
+          },
+        ]),
+    });
+    const answer = await read();
+    expect(answer?.status).toBe("read");
+    if (answer?.status !== "read") return;
+    expect(answer.changeRequests[0]).not.toHaveProperty("crossRepository");
+    expect(answer.changeRequests[1]?.crossRepository).toBe(true);
+  });
+
+  it("refuses a missing account ID or a mismatched project before listing anything", async () => {
+    for (const answers of [
+      { user: () => Response.json({ username: "ada" }) },
+      { user: () => Response.json({ username: "ada", id: Number.MAX_SAFE_INTEGER + 1 }) },
+      { project: () => Response.json({ ...repository, id: 4.5 }) },
+      { project: () => Response.json({ ...repository, path_with_namespace: "elsewhere/tools" }) },
+      {
+        project: () =>
+          Response.json({ ...repository, web_url: "https://other.example/Platform/Tools" }),
+      },
+    ]) {
+      const { read, fetch } = routine(answers);
+      expect(await read()).toEqual({ status: "unavailable" });
+      expect(fetch.mock.calls.some(([request]) => request.url.includes("merge_requests"))).toBe(
+        false,
+      );
+    }
+  });
+
+  it("refuses the entire window on foreign, malformed, ambiguous or out-of-order merge requests", async () => {
+    const next = { ...row, id: 9000, iid: 11, web_url: row.web_url.replace(/12$/, "11") };
+    for (const override of [
+      { id: row.id },
+      { iid: row.iid, web_url: row.web_url },
+      { id: 0 },
+      { target_project_id: 8 },
+      { project_id: 5 },
+      { created_at: "2026-12-16T00:00:00Z" },
+      { created_at: "2026-02-30T00:00:00Z" },
+      { updated_at: "2026-22-22T00:00:00Z" },
+      { created_at: undefined },
+      { web_url: row.web_url },
+      { web_url: next.web_url.replace("/Platform/", "/other/") },
+      { web_url: next.web_url.replace(project.host, "elsewhere.example") },
+    ]) {
+      const { read } = routine({ list: () => Response.json([row, { ...next, ...override }]) });
+      expect(await read(), JSON.stringify(override)).toEqual({ status: "unavailable" });
+    }
+  });
+
+  it("refuses to mix two accounts if the login changes during a retry", async () => {
+    let id = 81;
+    const { read } = routine({
+      user: () => Response.json({ id, username: "ada" }),
+      list: () => (id++ === 81 ? new Response(null, { status: 401 }) : Response.json([row])),
+    });
+    expect(await read()).toEqual({ status: "unavailable" });
+  });
+
+  it("passes through a rate limit at any stage of the read", async () => {
+    const limited = () => new Response(null, { status: 429, headers: { "retry-after": "83" } });
+    for (const stage of ["version", "user", "project", "list"]) {
+      expect(await routine({ [stage]: limited }).read()).toEqual({
+        status: "unavailable",
+        retryAfterSeconds: 83,
+      });
+    }
+    let refreshed = false;
+    const { read } = routine({
+      user: () => (refreshed ? limited() : Response.json({ id: 81, username: "ada" })),
+      project: () => {
+        refreshed = true;
+        return new Response(null, { status: 401 });
+      },
+    });
+    expect(await read()).toEqual({ status: "unavailable", retryAfterSeconds: 83 });
+  });
+
+  it("discards retired or cancelled results and refuses invalid limits before signing in", async () => {
+    let enabled = true;
+    const { read, fetch } = routine({
+      effective: () => enabled,
+      list: () => {
+        enabled = false;
+        return Response.json([row]);
+      },
+    });
+    for (const limit of [-1, 0.5, 257])
+      expect(await read(limit)).toEqual({ status: "unavailable" });
+    expect(await read(20, AbortSignal.abort())).toEqual({ status: "unavailable" });
+    expect(fetch).not.toHaveBeenCalled();
+    expect(await read()).toEqual({ status: "unavailable" });
+    expect(enabled).toBe(false);
+    fetch.mockClear();
+    expect(await read()).toEqual({ status: "unavailable" });
+    expect(fetch).not.toHaveBeenCalled();
+  });
+});
+
 describe("GitLab forge host", () => {
   it("the GitLab adapter claims GitLab's names, and another host only where glab holds a login", () => {
     const claims = gitlabForgeAdapter().hosts.claims;
