@@ -720,7 +720,8 @@ export function pullRequestIdentitiesFromHistory(
     }
     if (
       result.kind === "pull-request-state" &&
-      (result.state === "created" || result.state === "existing" || result.state === "merged")
+      (result.state === "created" || result.state === "existing" || result.state === "merged") &&
+      result.forge === undefined
     ) {
       note({ number: result.number, observedAt: frame.occurredAt });
     }
@@ -783,7 +784,8 @@ export function ownPullRequestsFromHistory(
     const named =
       (result.kind === "pull-request-review" && result.state === "observed") ||
       (result.kind === "pull-request-state" &&
-        (result.state === "created" || result.state === "existing" || result.state === "merged"))
+        (result.state === "created" || result.state === "existing" || result.state === "merged") &&
+        result.forge === undefined)
         ? result
         : undefined;
     if (named === undefined) continue;
@@ -904,7 +906,12 @@ export function cachedGithubObservationFromHistory(
     if (frame.event.kind !== "operation-result") continue;
     const result = frame.event.result;
     if (result.kind === "pull-request-review") latestReview = result;
-    else if (result.kind === "pull-request-state") latestState = result;
+    // A GitLab merge request is no GitHub observation.
+    else if (
+      result.kind === "pull-request-state" &&
+      !("forge" in result && result.forge !== undefined)
+    )
+      latestState = result;
   }
   if (latestReview !== undefined) return observationFromReview(latestReview);
   if (latestState !== undefined) return observationFromPullRequestState(latestState);

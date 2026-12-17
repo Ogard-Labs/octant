@@ -131,6 +131,7 @@ export type ForgeCreateAnswer =
       readonly number: number;
       readonly url: string;
       readonly forgeId?: string;
+      readonly baseBranch?: string;
     }
   /** The forge took the create, but its change request could not be found again. */
   | { readonly status: "unobserved" }
@@ -143,6 +144,8 @@ export type ForgeLocateAnswer =
       readonly number: number;
       readonly url: string;
       readonly forgeId?: string;
+      /** The branch it merges into, which a caller reports with it. */
+      readonly baseBranch?: string;
     }
   | { readonly status: "none" | "ambiguous" }
   | { readonly status: "unavailable" };
@@ -1302,6 +1305,7 @@ function locatedFrom(
       number: row.number,
       url: row.url,
       ...(forgeId === undefined ? {} : { forgeId }),
+      baseBranch: row.baseBranch,
     });
   }
   const [only] = found;

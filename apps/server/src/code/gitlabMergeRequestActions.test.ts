@@ -109,7 +109,6 @@ function fixture(
     options.repository === undefined ? resolved : options.repository,
   );
   const standing: GitlabAgentStanding = {
-    windowId,
     projectId,
     posture: "approval-gated",
     projectAllowsComments: true,
@@ -148,11 +147,45 @@ describe("GitLab merge request actions", () => {
       },
     ] as const;
     for (const write of writes) {
-      await expect(actions.agentWrite(threadId, write, signal)).resolves.toEqual({
+      await expect(actions.agentWrite(windowId, threadId, write, signal)).resolves.toEqual({
         status: "refused",
         reason: "plan",
       });
     }
+    expect(router.calls).toEqual([]);
+    expect(repository).not.toHaveBeenCalled();
+  });
+
+  it("a write that names no number finds the open merge request of the thread's own branch, and Plan refuses even that", async () => {
+    const located = fixture({ standing: { headBranch: "search" } });
+    await expect(located.actions.agentLocate(windowId, threadId, signal)).resolves.toEqual({
+      status: "refused",
+      reason: "number-required",
+    });
+    expect(located.router.calls).toEqual([
+      {
+        method: "locateByHead",
+        request: { host: "gitlab.example", path: "Group/Sub/App", headBranch: "search" },
+      },
+    ]);
+    const planned = fixture({ standing: { headBranch: "search", posture: "plan" } });
+    await expect(planned.actions.agentLocate(windowId, threadId, signal)).resolves.toEqual({
+      status: "refused",
+      reason: "plan",
+    });
+    expect(planned.router.calls).toEqual([]);
+  });
+
+  it("an agent write in a Project on a server is refused before any request", async () => {
+    const { actions, router, repository } = fixture({ standing: { onServer: true } });
+    await expect(
+      actions.agentWrite(
+        windowId,
+        threadId,
+        { kind: "comment", number: 12, body: "Hi", claim: "asked" },
+        signal,
+      ),
+    ).resolves.toEqual({ status: "refused", reason: "server-project" });
     expect(router.calls).toEqual([]);
     expect(repository).not.toHaveBeenCalled();
   });
@@ -165,7 +198,7 @@ describe("GitLab merge request actions", () => {
       { kind: "resolve", number: 12, threadId: "d1", resolved: true, claim: "project-choice" },
       { kind: "comment", number: 12, body: "Hi", claim: "full-access" },
     ] as const) {
-      await expect(actions.agentWrite(threadId, write, signal)).resolves.toEqual({
+      await expect(actions.agentWrite(windowId, threadId, write, signal)).resolves.toEqual({
         status: "refused",
         reason: "comments-not-allowed",
       });
@@ -177,6 +210,7 @@ describe("GitLab merge request actions", () => {
     const { actions, router } = fixture({ standing: { readOutsideContent: true } });
     await expect(
       actions.agentWrite(
+        windowId,
         threadId,
         { kind: "comment", number: 12, body: "Hi", claim: "project-choice" },
         signal,
@@ -189,6 +223,7 @@ describe("GitLab merge request actions", () => {
     const { actions, router } = fixture();
     await expect(
       actions.agentWrite(
+        windowId,
         threadId,
         { kind: "comment", number: 12, body: "Hi", claim: "project-choice" },
         signal,
@@ -206,6 +241,7 @@ describe("GitLab merge request actions", () => {
     const { actions, router } = fixture({ standing: { projectAllowsComments: false } });
     await expect(
       actions.agentWrite(
+        windowId,
         threadId,
         { kind: "reply", number: 12, threadId: "d1", body: "Hi", claim: "asked" },
         signal,
@@ -220,6 +256,7 @@ describe("GitLab merge request actions", () => {
     });
     await expect(
       actions.agentWrite(
+        windowId,
         threadId,
         { kind: "review", number: 12, event: "comment", body: "Looks fine" },
         signal,
@@ -243,10 +280,16 @@ describe("GitLab merge request actions", () => {
   it("an agent approval needs the head it read, and a moved head answers stale", async () => {
     const { actions, router } = fixture();
     await expect(
-      actions.agentWrite(threadId, { kind: "review", number: 12, event: "approve" }, signal),
+      actions.agentWrite(
+        windowId,
+        threadId,
+        { kind: "review", number: 12, event: "approve" },
+        signal,
+      ),
     ).resolves.toEqual({ status: "refused", reason: "head-required" });
     await expect(
       actions.agentWrite(
+        windowId,
         threadId,
         { kind: "review", number: 12, event: "approve", expectedHeadSha: movedSha },
         signal,
@@ -260,6 +303,7 @@ describe("GitLab merge request actions", () => {
     for (const id of ["d1/../../approve", "d1.json", ""]) {
       await expect(
         actions.agentWrite(
+          windowId,
           threadId,
           { kind: "reply", number: 12, threadId: id, body: "Hi", claim: "asked" },
           signal,
@@ -274,6 +318,7 @@ describe("GitLab merge request actions", () => {
     const { actions, router } = fixture({ standing: { posture: "full-access" } });
     await expect(
       actions.agentWrite(
+        windowId,
         threadId,
         { kind: "comment", number: 12, body: "Done.\r\n/merge", claim: "full-access" },
         signal,

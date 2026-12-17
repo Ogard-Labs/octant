@@ -174,7 +174,7 @@ const MAX_APPLE_RESULT_DIAGNOSTICS = 16;
 export const pullRequestDefinition = {
   name: CODE_PULL_REQUEST_TOOL_NAME,
   description:
-    "Read, list, open, review, comment, update, merge, watch, link, inspect CI, or write review guides for pull requests in this Project's repository. read/list/list-linked/ci-logs/guide/unwatch are Plan-safe. create/update/comment/review/merge/ci-rerun/guide-write/link/unlink/watch act on the branch PR or named number; writes follow thread access and approval policy. Call operation help for full usage.",
+    "Read, list, open, review, comment, update, merge, watch, link, inspect CI, or write review guides for pull requests in this Project's repository. read/list/list-linked/guide/unwatch are Plan-safe. create/update/comment/review/merge/ci-rerun/guide-write/link/unlink/watch act on the branch PR or named number; writes follow thread access and approval policy. Call operation help for full usage.",
   inputSchema: {
     type: "object",
     properties: {
@@ -387,7 +387,7 @@ export const androidDefinition = {
 const CODE_TOOL_HELP: Readonly<Record<string, string>> = {
   ...BROWSER_TOOL_HELP,
   [CODE_PULL_REQUEST_TOOL_NAME]:
-    "Manage pull requests in this Code Project's repository. read takes optional number (default: branch PR), include (body, checks, threads, comments, diff), and includeResolved; Plan-safe. list takes optional state (open, closed, merged, all), involvement (all, reviewing, authored), query, and limit (1-50); Plan-safe. create needs title and takes body, draft, base (another branch with an open PR to stack on), head (a local branch checked out in a worktree of this repo, to open from instead of the thread's branch), and addLabels (existing labels only); it pushes the head branch first, never forced and never to the base branch, then opens the PR (a head that is the default branch asks before its push unless the Project lets agents push there, and then still asks below Full access), and reports pushed (pushed, up-to-date, or skipped with the reason). A missing label is reported beside the opened PR. update takes optional number, title, body, draft, addLabels, removeLabels, requestReviewers, removeReviewers (logins or org/team), or state (open/closed, standing alone). comment takes optional number, body, reviewThreadId (to reply in a review thread), and resolved (true/false with reviewThreadId to resolve or reopen). review takes optional number, verdict (approve, request-changes, comment), body, comments ([{path, line, startLine?, side?, body}]), and expectedHeadSha (refuses if head moved); approve needs expectedHeadSha; under Strict below Full access it also needs number, and every review asks there. merge takes optional number, method (merge, squash, rebase, fast-forward), headSha, auto (enable auto-merge when checks pass), and stack (merge the open stack bottom-to-top). watch takes optional number and until (checks or merged) to wake this thread on PR changes instead of polling; unwatch stops a change watch. To resume a specific task once after merge, use watch with until=merged, prompt (the instructions to continue), optional base (required merge destination), and optional number; this one-shot wait has its own Stop in the thread. link takes numbers or urls to attach PRs to this thread; unlink takes number, url, or states (open/closed/merged); list-linked lists linked PRs in stack order (Plan-safe). ci-logs reads failed check logs (optional check, tailLines 1-2000); ci-rerun reruns failed checks (optional check, headSha). guide reads a PR's review guide (optional number, Plan-safe); guide-write writes a guide for the branch PR or up to 20 numbers. Below Full access, merge asks unless the Project lets agents merge; comment asks only if the Project turned agent comments off; nothing else asks unless Strict is on, where every write asks. Plan allows only read, list, list-linked, guide, ci-logs, unwatch, and help.",
+    "Manage pull requests in this Code Project's repository. read takes optional number (default: branch PR), include (body, checks, threads, comments, diff), and includeResolved; Plan-safe. list takes optional state (open, closed, merged, all), involvement (all, reviewing, authored), query, and limit (1-50); Plan-safe. create needs title and takes body, draft, base (another branch with an open PR to stack on), head (a local branch checked out in a worktree of this repo, to open from instead of the thread's branch), and addLabels (existing labels only); it pushes the head branch first, never forced and never to the base branch, then opens the PR (a head that is the default branch asks before its push unless the Project lets agents push there, and then still asks below Full access), and reports pushed (pushed, up-to-date, or skipped with the reason). A missing label is reported beside the opened PR. update takes optional number, title, body, draft, addLabels, removeLabels, requestReviewers, removeReviewers (logins or org/team), or state (open/closed, standing alone). comment takes optional number, body, reviewThreadId (to reply in a review thread), and resolved (true/false with reviewThreadId to resolve or reopen). review takes optional number, verdict (approve, request-changes, comment), body, comments ([{path, line, startLine?, side?, body}]), and expectedHeadSha (refuses if head moved); approve needs expectedHeadSha; under Strict below Full access it also needs number, and every review asks there. merge takes optional number, method (merge, squash, rebase, fast-forward), headSha, auto (enable auto-merge when checks pass), and stack (merge the open stack bottom-to-top). watch takes optional number and until (checks or merged) to wake this thread on PR changes instead of polling; unwatch stops a change watch. To resume a specific task once after merge, use watch with until=merged, prompt (the instructions to continue), optional base (required merge destination), and optional number; this one-shot wait has its own Stop in the thread. link takes numbers or urls to attach PRs to this thread; unlink takes number, url, or states (open/closed/merged); list-linked lists linked PRs in stack order (Plan-safe). ci-logs reads failed check logs (optional check, tailLines 1-2000); ci-rerun reruns failed checks (optional check, headSha). guide reads a PR's review guide (optional number, Plan-safe); guide-write writes a guide for the branch PR or up to 20 numbers. Below Full access, merge asks unless the Project lets agents merge; comment asks only if the Project turned agent comments off; nothing else asks unless Strict is on, where every write asks. Plan allows only read, list, list-linked, guide, unwatch, and help.",
   [CODE_TERMINAL_TOOL_NAME]:
     "Use Octant's terminal for this Code task: run starts a command and waits up to 30 seconds for it to finish; a command still running then, such as a dev server, keeps running and run returns its output so far with commandCompleted false; then use read to follow it and get its exit code, write to send it input, or stop to end it, since a new run is refused while it runs. write supplies input to the running terminal, read checks its output, and stop terminates it. command is required for run or write. Check commandCompleted and commandExitCode; a running terminal is not proof that its command succeeded. For document artifacts, create files within the bound checkout and report their real relative paths. Octant's Files and Document tools provide host-authorized previews; never invent an artifact URL or claim a preview opened based on a write alone. Ordinary terminal permissions still apply.",
   [CODE_APPLE_TOOL_NAME]:
@@ -663,6 +663,12 @@ export interface CodeAppManagedToolsOptions {
   readonly pullRequestHost?: () => Promise<string | undefined>;
   /** The thread opened its pull request: the host moves its linked issues to In Review. */
   readonly onPullRequestCreated?: () => void;
+  /**
+   * Whether this thread's Project keeps its merge requests on GitLab, read
+   * without waiting on glab. A `create` there refuses labels before it
+   * pushes, and its answers name GitLab. Absent reads as GitHub.
+   */
+  readonly projectForge?: () => Promise<"gitlab" | undefined>;
   /**
    * Whether this thread has read outside content under Strict. Such a thread
    * asks before each post below Full access whatever the Project chose;
@@ -1455,6 +1461,16 @@ async function pullRequestCreateTool(
 ) {
   const target = options.thread.deliveryTarget;
   const scope = { threadId: options.thread.id, checkoutId: options.thread.checkoutId };
+  const gitlab = (await options.projectForge?.().catch(() => undefined)) === "gitlab";
+  // Before the push: a label GitLab cannot be given here would otherwise
+  // leave a pushed branch and a merge request without it.
+  if (gitlab && input.addLabels !== undefined) {
+    return failure(
+      "pull-request-labels-unavailable",
+      "Labels on GitLab merge requests are not available in Octant yet. Nothing was pushed.",
+    );
+  }
+  const forgeName = gitlab ? "GitLab" : "GitHub";
   // Naming the thread's own branch is the ordinary create.
   const named =
     input.head === undefined || input.head === target.branchIntent ? undefined : input.head;
@@ -1524,7 +1540,7 @@ async function pullRequestCreateTool(
       return failure(
         `pull-request-approval-${outcome.status}`,
         outcome.status === "denied"
-          ? "The person declined this push and pull request. Nothing was pushed and nothing reached GitHub."
+          ? `The person declined this push and pull request. Nothing was pushed and nothing reached ${forgeName}.`
           : outcome.status === "too-large"
             ? "The title and body are too long to show whole in the approval, and an approval never covers text the person cannot read. Shorten them (about 1.5 KB together) and ask again. Nothing was pushed."
             : undefined,
@@ -1554,10 +1570,16 @@ async function pullRequestCreateTool(
       ...(named === undefined ? [] : [{ pushesNamedHead: true } as const]),
     );
     if (pushResult.kind === "operation-failed") {
-      return failure("push-failed", `${pushResult.failure.message} Nothing was opened on GitHub.`);
+      return failure(
+        "push-failed",
+        `${pushResult.failure.message} Nothing was opened on ${forgeName}.`,
+      );
     }
     if (pushResult.kind !== "git-mutation-state" || pushResult.state !== "completed") {
-      return failure("push-failed", `${pushFailureText(pushResult)} Nothing was opened on GitHub.`);
+      return failure(
+        "push-failed",
+        `${pushFailureText(pushResult)} Nothing was opened on ${forgeName}.`,
+      );
     }
     pushed = "pushed";
   }
@@ -1570,7 +1592,7 @@ async function pullRequestCreateTool(
   // agent is told the push already landed so it does not go looking for why.
   const afterPush = (message: string | undefined) =>
     pushed === "pushed"
-      ? `${message === undefined ? "" : `${message} `}The branch was pushed; nothing was opened on GitHub.`
+      ? `${message === undefined ? "" : `${message} `}The branch was pushed; nothing was opened on ${forgeName}.`
       : message;
   if (result.kind === "operation-failed") {
     return failure(result.failure.category, afterPush(result.failure.message));
@@ -1601,7 +1623,9 @@ async function pullRequestCreateTool(
   const notes = [
     ...(result.state === "created"
       ? []
-      : ["This branch already had an open pull request; nothing new was created."]),
+      : [
+          `This branch already had an open ${gitlab ? "merge" : "pull"} request; nothing new was created.`,
+        ]),
     ...(planned.kind === "skipped" ? [planned.reason] : []),
   ];
   return {
@@ -1612,6 +1636,9 @@ async function pullRequestCreateTool(
       baseBranch: result.baseBranch,
       headBranch: result.headBranch,
       ...(result.draft === undefined ? {} : { draft: result.draft }),
+      // GitLab names a merge request !12, and Octant does not link it to the
+      // thread yet, so it is told here rather than in the shared description.
+      ...(result.forge === "gitlab" ? { forge: "gitlab", reference: `!${result.number}` } : {}),
       pushed,
       ...(labelOutcome === undefined ? {} : { labels: labelOutcome }),
       ...(notes.length === 0 ? {} : { note: notes.join(" ") }),
@@ -2130,6 +2157,13 @@ async function pullRequestExtendedRespondTool(
       ...(input.reviewThreadId === undefined ? {} : { reviewThreadId: input.reviewThreadId }),
       ...(input.body === undefined ? {} : { body: input.body }),
       ...(input.resolved === undefined ? {} : { resolved: input.resolved }),
+      // What this post stands on, for an authority that holds it again.
+      claim:
+        decision === "ask"
+          ? "asked"
+          : decision === "post-on-project-choice"
+            ? "project-choice"
+            : "full-access",
     },
     signal,
   );

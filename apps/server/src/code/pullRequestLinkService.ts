@@ -1458,8 +1458,10 @@ export function collectLegacyPullRequestLinks(input: {
         (result.state === "created" || result.state === "existing" || result.state === "merged")
       ) {
         // Frames carrying forge node IDs were written after link identity
-        // tracking existed, not from a pre-identity journal.
-        if (result.pullRequestNodeId !== undefined) continue;
+        // tracking existed, not from a pre-identity journal. A GitLab merge
+        // request's path reads like a GitHub owner and name, and would seed a
+        // github.com link.
+        if (result.pullRequestNodeId !== undefined || result.forge !== undefined) continue;
         const repo = splitRepositoryName(result.baseRepository);
         if (repo === undefined) continue;
         record({

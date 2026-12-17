@@ -17,7 +17,7 @@ import {
 } from "@octant/contracts";
 import { CodeProjectPullRequestService } from "./codeProjectPullRequestService";
 import { GhPullRequestActionPort } from "./ghPullRequestActionPort";
-import { createPullRequestExtendedPort } from "./pullRequestExtendedService";
+import { createPullRequestExtendedPort, githubOwnerAndName } from "./pullRequestExtendedService";
 import { createCodeAppManagedTools, CODE_PULL_REQUEST_TOOL_NAME } from "./codeAppManagedTools";
 import {
   parseGithubPullRequestUrl,
@@ -310,6 +310,13 @@ describe("extended pull-request forge actions", () => {
     await service.updateExtended({ windowId, threadId: thread.id, number: 42, state: "closed" });
     expect(unwatchPullRequest).toHaveBeenCalledTimes(2);
     expect(unwatchPullRequest).toHaveBeenLastCalledWith(expect.objectContaining({ target }));
+  });
+
+  it("an extended pull-request port refuses a repository path with more than two segments", () => {
+    expect(githubOwnerAndName("octant/core")).toEqual({ owner: "octant", name: "core" });
+    expect(githubOwnerAndName("group/sub/app")).toBeUndefined();
+    expect(githubOwnerAndName("octant")).toBeUndefined();
+    expect(githubOwnerAndName("local/core")).toBeUndefined();
   });
 
   it("parses GitHub pull request URLs and rejects invalid URLs", () => {

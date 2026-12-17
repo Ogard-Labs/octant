@@ -1445,6 +1445,7 @@ describe("forge router, GitLab writes", () => {
       number: 14,
       url: mergeRequestUrl(14),
       forgeId: "9014",
+      baseBranch: "main",
     });
     expect(writes).toEqual([
       {
@@ -1476,6 +1477,7 @@ describe("forge router, GitLab writes", () => {
       number: 11,
       url: mergeRequestUrl(11),
       forgeId: "9011",
+      baseBranch: "main",
     });
     expect(
       fetch.mock.calls.some(
@@ -1533,6 +1535,7 @@ describe("forge router, GitLab writes", () => {
       number: 11,
       url: mergeRequestUrl(11),
       forgeId: "9011",
+      baseBranch: "main",
     });
   });
 

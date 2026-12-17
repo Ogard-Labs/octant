@@ -379,6 +379,28 @@ describe("project pull-request actions", () => {
     });
   });
 
+  it("a GitHub action still journals the first version byte for byte", async () => {
+    const { service, store } = fixture();
+    try {
+      await service.act(
+        windowId,
+        { kind: "comment", ...target, body: "Thanks." },
+        signal(),
+        "local-window",
+      );
+      const all = store.journal.replay({ afterSequence: 0 as never, limit: 1000 });
+      expect(all.map((event) => event.eventName)).toEqual([
+        "code.project-pull-request-action-recorded@1",
+      ]);
+      // Key order included: a journal written before the GitLab fork reads the same.
+      expect(JSON.stringify(all[0]?.payload)).toBe(
+        '{"projectId":"10000000-0000-4000-8000-000000000001","repositoryOwner":"octant","repositoryName":"octant","number":12,"action":"comment","bodyBytes":7,"result":{"status":"done"}}',
+      );
+    } finally {
+      store.close();
+    }
+  });
+
   it("journals a comment's length and never its text", async () => {
     const { service, store } = fixture();
     try {

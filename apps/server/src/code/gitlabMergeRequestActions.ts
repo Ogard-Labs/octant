@@ -55,8 +55,17 @@ import type { GitlabProjectRepository } from "./gitlabProjectMergeRequests";
 
 /** What the host reads about an agent thread before it writes to GitLab. */
 export interface GitlabAgentStanding {
-  readonly windowId: WindowId;
   readonly projectId: ProjectId;
+  /**
+   * The thread's own branch, where an agent that names no number finds its
+   * merge request. Absent, such a write is refused.
+   */
+  readonly headBranch?: string;
+  /**
+   * The thread's Project lives on a server, whose checkout this host's
+   * GitLab login does not act for: its writes are refused.
+   */
+  readonly onServer?: boolean;
   /** The posture the thread's active turn runs at, not its stored one. */
   readonly posture: ProviderExecutionPolicy;
   /** The Project's stored Agents may comment choice. */
@@ -131,9 +140,16 @@ type ActionRefusal = Extract<
   { readonly status: "refused" }
 >["reason"];
 
-export type GitlabAgentOutcome =
-  | ForgePullRequestActionResult
-  | ForgeCreateAnswer
+/** A create's merge request, with the Project's resolved path it lives in. */
+export type GitlabAgentCreated = Extract<
+  ForgeCreateAnswer,
+  { readonly status: "created" | "existing" }
+> & { readonly path: string };
+
+/** An agent write that did not happen, or whose result is not known. */
+export type GitlabAgentRefusal =
+  | Exclude<ForgePullRequestActionResult, { readonly status: "done" }>
+  | { readonly status: "unobserved" }
   | {
       readonly status: "refused";
       readonly reason:
@@ -147,8 +163,39 @@ export type GitlabAgentOutcome =
         /** A line of the text would run a GitLab quick action. */
         | "quick-action"
         /** An approval names the head it read. */
-        | "head-required";
+        | "head-required"
+        /** No number was named, and the thread's branch has no single open merge request. */
+        | "number-required"
+        /** A Project on a server cannot write to GitLab yet. */
+        | "server-project";
     };
+
+export type GitlabAgentOutcome =
+  | Extract<ForgePullRequestActionResult, { readonly status: "done" }>
+  | GitlabAgentCreated
+  | GitlabAgentRefusal;
+
+/** The open merge request of an agent thread's own branch. */
+export type GitlabAgentLocated =
+  | {
+      readonly status: "found";
+      readonly number: number;
+      readonly url: string;
+      readonly baseBranch?: string;
+      readonly headBranch: string;
+      /** The Project's resolved GitLab path. */
+      readonly path: string;
+    }
+  | Extract<GitlabAgentRefusal, { readonly status: "refused" | "unavailable" }>;
+
+/**
+ * The refusal in an agent write's answer, or undefined when it did what was
+ * asked: `done`, or a create's merge request.
+ */
+export function gitlabRefusalOf(outcome: GitlabAgentOutcome): GitlabAgentRefusal | undefined {
+  if (outcome.status === "done" || "number" in outcome) return undefined;
+  return outcome;
+}
 
 /** A discussion id goes into a request path: letters and digits only. */
 const DISCUSSION_ID = /^[0-9A-Za-z]{1,64}$/;
@@ -193,7 +240,10 @@ export class GitlabMergeRequestActions {
     signal: AbortSignal,
   ) => Promise<GitlabProjectRepository | undefined>;
   readonly #record: (record: CodeProjectPullRequestActionRecordedV2, actor?: EventActor) => void;
-  readonly #agentStanding: (threadId: CodeThreadId) => Promise<GitlabAgentStanding | undefined>;
+  readonly #agentStanding: (
+    threadId: CodeThreadId,
+    windowId: WindowId,
+  ) => Promise<GitlabAgentStanding | undefined>;
 
   constructor(options: {
     readonly writes: ForgeRouterWrites;
@@ -208,8 +258,14 @@ export class GitlabMergeRequestActions {
       signal: AbortSignal,
     ) => Promise<GitlabProjectRepository | undefined>;
     readonly record: (record: CodeProjectPullRequestActionRecordedV2, actor?: EventActor) => void;
-    /** Absent where no agent writes to GitLab: every agent write is then refused. */
-    readonly agentStanding?: (threadId: CodeThreadId) => Promise<GitlabAgentStanding | undefined>;
+    /**
+     * The thread as the window its turn runs for holds it. Absent where no
+     * agent writes to GitLab: every agent write is then refused.
+     */
+    readonly agentStanding?: (
+      threadId: CodeThreadId,
+      windowId: WindowId,
+    ) => Promise<GitlabAgentStanding | undefined>;
   }) {
     this.#writes = options.writes;
     this.#repository = options.repository;
@@ -273,17 +329,54 @@ export class GitlabMergeRequestActions {
   }
 
   /**
+   * The open merge request of the agent thread's own branch, for a write that
+   * names no number. Plan refuses it like the write it is for.
+   */
+  async agentLocate(
+    windowId: WindowId,
+    threadId: CodeThreadId,
+    signal: AbortSignal,
+  ): Promise<GitlabAgentLocated> {
+    const standing = await this.#agentStanding(threadId, windowId);
+    if (standing === undefined) return NOT_AUTHORIZED;
+    if (standing.posture === "plan") return { status: "refused", reason: "plan" };
+    if (standing.onServer === true) return { status: "refused", reason: "server-project" };
+    const headBranch = standing.headBranch;
+    if (headBranch === undefined) return { status: "refused", reason: "number-required" };
+    const repository = await this.#repository(windowId, standing.projectId, "fresh", signal);
+    if (repository === undefined) return NOT_AUTHORIZED;
+    const located = await this.#writes.locateByHead(
+      { host: String(repository.host), path: String(repository.path), headBranch },
+      signal,
+    );
+    if (located.status === "unavailable") return UNAVAILABLE;
+    if (located.status !== "found") return { status: "refused", reason: "number-required" };
+    return {
+      status: "found",
+      number: located.number,
+      url: located.url,
+      ...(located.baseBranch === undefined ? {} : { baseBranch: located.baseBranch }),
+      headBranch,
+      path: String(repository.path),
+    };
+  }
+
+  /**
    * One agent write. The thread's posture is read again on the host, so Plan
-   * refuses even a caller that did not come through the tool.
+   * refuses even a caller that did not come through the tool. `windowId` is
+   * the window the thread's turn runs for, which the host names, never the
+   * agent.
    */
   async agentWrite(
+    windowId: WindowId,
     threadId: CodeThreadId,
     write: GitlabAgentWrite,
     signal: AbortSignal,
   ): Promise<GitlabAgentOutcome> {
-    const standing = await this.#agentStanding(threadId);
+    const standing = await this.#agentStanding(threadId, windowId);
     if (standing === undefined) return NOT_AUTHORIZED;
     if (standing.posture === "plan") return { status: "refused", reason: "plan" };
+    if (standing.onServer === true) return { status: "refused", reason: "server-project" };
     if (
       (write.kind === "comment" || write.kind === "reply" || write.kind === "resolve") &&
       !commentClaimHolds(write.claim, standing)
@@ -306,15 +399,10 @@ export class GitlabMergeRequestActions {
     ) {
       return { status: "refused", reason: "head-required" };
     }
-    const repository = await this.#repository(
-      standing.windowId,
-      standing.projectId,
-      "fresh",
-      signal,
-    );
+    const repository = await this.#repository(windowId, standing.projectId, "fresh", signal);
     if (repository === undefined) return NOT_AUTHORIZED;
     if (write.kind === "create") {
-      return this.#writes.create(
+      const created = await this.#writes.create(
         {
           host: String(repository.host),
           path: String(repository.path),
@@ -326,6 +414,7 @@ export class GitlabMergeRequestActions {
         },
         signal,
       );
+      return "number" in created ? { ...created, path: String(repository.path) } : created;
     }
     const target = targetOf(repository, write.number);
     switch (write.kind) {
