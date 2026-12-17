@@ -1254,7 +1254,8 @@ workflow client over `/api/workflows`.
   run is not Revoked and has a pause, as the host checks.
 - **Needs you.** An open question is a row in the Inbox, Home and the command
   palette, with its choices and Open run. A choice that needs no reason is
-  answered from the row through the run's own command; one that needs a reason is
+  answered from the row through the run's own command (in the Inbox, chosen and
+  then sent with Reply, like a thread's question); one that needs a reason is
   answered in the run, which Open run shows.
 - **Open run on a thread.** One turn-owner read (`mode` and the turn's id) tells
   a Work or Code thread whether a run owns its turn. While it is read, the thread

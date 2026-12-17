@@ -102,10 +102,9 @@ export function assignedWorkState(item: GithubAssignedWorkItem): {
     : { label: "Open pull request", tone: "open" };
 }
 
-/** The meta line under a row: number, repository, a review request, then age. */
+/** The words after the number in the meta line: repository, a review request, then age. */
 export function assignedWorkMeta(item: GithubAssignedWorkItem, now: number = Date.now()): string {
   return [
-    `#${item.number}`,
     `${item.owner}/${item.name}`,
     ...(item.category === "review-request" ? ["Review requested"] : []),
     compactRelativeTimeLabel(item.updatedAt, now),
@@ -122,6 +121,22 @@ export function assignedWorkSeenKey(item: GithubAssignedWorkItem): string {
 
 export function linearIssueSeenKey(row: LinearIssueRow): string {
   return `linear:${row.id}`;
+}
+
+export function assignedLinearIssueState(row: LinearIssueRow) {
+  switch (row.state.type) {
+    case "completed":
+      return "completed";
+    case "canceled":
+      return "closed";
+    case "started":
+    case "unstarted":
+    case "backlog":
+    case "triage":
+      return "open";
+    default:
+      return "unknown";
+  }
 }
 
 /**

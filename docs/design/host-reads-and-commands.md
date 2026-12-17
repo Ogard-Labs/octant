@@ -449,7 +449,11 @@ under Terminal output paths.
 
 The issue browser's catalogue reads stay on the existing `githubCatalogue`
 union over `/api/github/catalogue/reads`: `kind: "issues"` includes optional
-server-composed search, and `kind: "issue"` returns a bounded detail. A closed
+server-composed search, and `kind: "issue"` returns a bounded detail. Descriptions
+and comments preserve Markdown indentation and line breaks (CRLF and CR become
+LF). Other controls become spaces, as do all controls in single-line fields.
+The host redacts before applying the UTF-8 limits of 8 KiB for a description
+and 2 KiB each for the newest ten comments. A closed
 issue's row and detail carry GitHub's closed reason when it gives a known one.
 An `issues` read of closed issues may name `closedReason` (`completed` or
 `not-planned`), which the host refuses with any other state

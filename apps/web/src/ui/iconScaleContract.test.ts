@@ -35,10 +35,10 @@ const AT_24: ReadonlyMap<string, string> = new Map([
  */
 const RAIL_GLYPHS = new Set([
   "Bot",
+  "BotSparkle",
   "CalendarClock",
   "ChartNoAxesColumn",
   "Code",
-  "Compass",
   "Ellipsis",
   "Folders",
   "GitPullRequest",

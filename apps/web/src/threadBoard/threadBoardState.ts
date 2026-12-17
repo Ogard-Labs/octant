@@ -75,11 +75,12 @@ export function firstOrEmpty(values: ReadonlySet<string>): string {
   return "";
 }
 
-export interface CardFact<TIcon = unknown> {
+export interface CardFact<TContent = unknown> {
   readonly key: string;
   readonly text: string;
   readonly className?: string;
-  readonly icon?: TIcon;
+  readonly icon?: TContent;
+  readonly content?: TContent;
   readonly title?: string;
 }
 

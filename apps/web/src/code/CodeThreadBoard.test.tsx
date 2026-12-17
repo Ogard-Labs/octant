@@ -184,6 +184,10 @@ describe("CodeThreadBoard", () => {
     );
 
     await screen.findByRole("button", { name: "Ready thread" });
+    fireEvent.click(screen.getByRole("button", { name: "All columns" }));
+    expect(screen.getByRole("region", { name: "Done (1)" })).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Focus view" }));
+    expect(loadBoard).toHaveBeenCalledTimes(1);
     // The four lanes are the workflow, so every one shows by default.
     const columns = screen.getAllByRole("region", { name: /\(\d+\)$/ });
     expect(columns.map((column) => column.getAttribute("aria-label"))).toEqual([
@@ -684,23 +688,19 @@ describe("CodeThreadBoard", () => {
     const ready = screen.getByRole("region", { name: "Ready (0)" });
     expect(ready.querySelector(".board-status-mark__dot")).toHaveAttribute("data-fill", "hollow");
     const waiting = screen.getByRole("region", { name: "Waiting (0)" });
-    expect(waiting.querySelector(".board-status-mark__dot")).toHaveAttribute("data-fill", "solid");
+    expect(waiting.querySelector(".board-status-mark svg.octant-icon-circle-help")).not.toBeNull();
     const done = screen.getByRole("region", { name: "Done (1)" });
     expect(done.querySelector(".board-status-mark svg")).not.toBeNull();
     unmount();
 
-    // An In Progress column with no executing card is a filled dot, not a
-    // mark that turns while nothing runs.
+    // An idle In progress column shows the clock without a spinner.
     const idle = vi.fn(async () =>
       view([{ ...card({ id: "03", status: "in-progress" }), executing: false }]),
     );
     render(<CodeThreadBoard loadBoard={idle} projects={projects} storage={memoryStorage()} />);
     const idleColumn = await screen.findByRole("region", { name: "In progress (1)" });
     expect(idleColumn.querySelector(".board-status-mark svg.octant-spinner")).toBeNull();
-    expect(idleColumn.querySelector(".board-status-mark__dot")).toHaveAttribute(
-      "data-fill",
-      "solid",
-    );
+    expect(idleColumn.querySelector(".board-status-mark svg.octant-icon-clock")).not.toBeNull();
   });
 
   it("keeps every column on an empty board and says it is empty once, with a quiet line instead of a raised card", async () => {
@@ -889,9 +889,8 @@ describe("CodeThreadBoard", () => {
     await screen.findByRole("button", { name: "Full card" });
     const article = cardFor("Full card");
     expect(article).toHaveTextContent("Fixing the failing lint rule");
-    // The card carries the Project as an eyebrow, one line of what the thread
-    // waits on, and a footer: who runs it, its branch and diff size, and when
-    // it last moved. The checkout, plan, and review facts stay on the list view.
+    // Project and age lead the card. Provider, branch and diff close it.
+    // The checkout, plan and review facts stay on the list view.
     expect(article.querySelector(".board-card-eyebrow")).toHaveTextContent("Project A");
     const facts = article.querySelector(".board-card-facts");
     if (facts === null) throw new Error("Expected card facts");
@@ -904,9 +903,21 @@ describe("CodeThreadBoard", () => {
     expect(meta.querySelector(".provider-glyph")).toHaveAttribute("data-driver-kind", "codex");
     expect(meta.querySelector(".board-card-meta__branch")).toHaveTextContent("feature/board");
     expect(meta.querySelector(".board-card-meta__diff")).toHaveTextContent("+12\u22123");
-    expect(meta.querySelector(".board-card-meta__age")).toHaveTextContent(/\d+d ago/);
+    expect(article.querySelector(".board-card-eyebrow time")).toHaveTextContent(/\d+d/);
     expect(article.querySelector(".board-card-blocked")).toBeNull();
     expect(article.querySelector("details")).toBeNull();
+    expect(meta.querySelector('[data-diff-kind="addition"]')).toHaveTextContent("+12");
+    expect(meta.querySelector('[data-diff-kind="deletion"]')).toHaveTextContent("−3");
+
+    fireEvent.click(screen.getByRole("button", { name: "View" }));
+    fireEvent.click(await screen.findByRole("button", { name: "List" }));
+    const row = cardFor("Full card");
+    expect(row.querySelector('[data-diff-kind="addition"]')).toHaveTextContent("+12");
+    expect(row.querySelector('[data-diff-kind="deletion"]')).toHaveTextContent("−3");
+    expect(row.querySelector('.issuerow-meta span[data-forge-state="open"]')).toHaveTextContent(
+      "#18",
+    );
+    expect(row.querySelector('details [data-forge-state="open"]')).toHaveTextContent("#18");
   });
 
   it("renders a recoverable error state when the first board query fails", async () => {
@@ -1105,6 +1116,11 @@ describe("CodeThreadBoard waiting cards", () => {
     );
 
     const asking = await screen.findByRole("group", { name: "Pick a database is waiting for you" });
+    const expand = within(asking).getByRole("button", { name: "Answer" });
+    expect(within(asking).queryByRole("button", { name: /Postgres/ })).toBeNull();
+    fireEvent.keyDown(expand, { key: "1" });
+    fireEvent.click(expand);
+    expect(clients.codeClient.putEvidence).not.toHaveBeenCalled();
     fireEvent.click(within(asking).getByRole("button", { name: /Postgres/ }));
 
     await waitFor(() =>
@@ -1170,6 +1186,7 @@ describe("CodeThreadBoard waiting cards", () => {
       name: "Ship the parser asks you to decide",
     });
     expect(within(asking).getByText("Open the pull request now?")).toBeVisible();
+    fireEvent.click(within(asking).getByRole("button", { name: "Answer" }));
     const recommended = within(asking).getByRole("button", { name: /Open it/ });
     recommended.focus();
     fireEvent.keyDown(recommended, { key: "1" });

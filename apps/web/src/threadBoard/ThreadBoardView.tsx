@@ -1,13 +1,42 @@
 import "../styles/board.css";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import type { ThreadBoardPullRequestIdentity } from "@octant/contracts";
-import { OctantButton } from "../ui/base/OctantButton";
+import { LayoutGrid, Minus, RefreshCw } from "../ui/icons";
+import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import type { ReactNode } from "react";
 import { ThreadBoardStatusMark } from "./ThreadBoardCardParts";
 import { lastUsefulView, type ThreadBoardState } from "./threadBoardState";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { useHeldBoardPlacement } from "./useHeldBoardPlacement";
 import { ThreadBoardCardSlots } from "./ThreadBoardCardSlots";
+
+export function BoardColumnToggle(props: {
+  readonly allColumns: boolean;
+  readonly onToggle: () => void;
+}) {
+  return (
+    <OctantButton variant="secondary" onClick={props.onToggle} type="button">
+      <LayoutGrid aria-hidden="true" size={16} />
+      {props.allColumns ? "Focus view" : "All columns"}
+    </OctantButton>
+  );
+}
+
+export function BoardRefresh(props: {
+  readonly status: ThreadBoardState<unknown>["status"];
+  readonly onRefresh: () => void;
+}) {
+  return (
+    <OctantIconButton
+      label={props.status === "refreshing" ? "Refreshing board" : "Refresh board"}
+      disabled={props.status === "loading" || props.status === "refreshing"}
+      onClick={props.onRefresh}
+      type="button"
+    >
+      <RefreshCw aria-hidden="true" size={16} />
+    </OctantIconButton>
+  );
+}
 
 export interface ThreadBoardCardPresentation {
   readonly layout: "list" | "card";
@@ -169,7 +198,10 @@ export function ThreadBoardColumnView<
       {column.cards.length === 0 ? (
         <div className="board-col-body">
           {props.laneEmptyShown === false ? null : (
-            <OctantEmpty layout="line" title="No threads" tone="lane" />
+            <div className="surface-empty board-col-empty" role="status">
+              <Minus aria-hidden="true" size={16} />
+              <span className="sr-only">No threads</span>
+            </div>
           )}
         </div>
       ) : (
@@ -205,6 +237,7 @@ export interface ThreadBoardBodyProps<
   readonly activeFilterSummary: string | undefined;
   readonly onClearFilters: () => void;
   readonly showEmptyGroups: boolean;
+  readonly allColumns: boolean;
   // Lanes are the workflow on the board; stacked into a list, an empty lane
   // is only a heading with nothing under it, so the list keeps the groups
   // that hold work.
@@ -307,7 +340,11 @@ export function ThreadBoardBody<
           renderCard={props.renderCard}
         />
       ) : (
-        <div className="board" data-grouping={props.grouping}>
+        <div
+          className="board"
+          data-grouping={props.grouping}
+          data-columns={props.allColumns ? "all" : "focus"}
+        >
           {held.columns.map((column) => (
             <ThreadBoardColumnView
               column={column}

@@ -1,10 +1,12 @@
 import type { WorkflowQuestionPendingRequest } from "@octant/contracts/pending-requests";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { useWorkflowRunsAccess } from "../automation/workflows/workflowRunsAccess";
 import { elapsedLabel } from "../lib/relativeTime";
 import { modeIcons } from "../shell/ModeSwitcher";
+import { ProjectMark } from "../projects/ProjectMark";
 import { OctantButton } from "../ui/base/OctantButton";
-import { CirclePause } from "../ui/icons";
+import { OctantKbd } from "../ui/base/OctantKbd";
+import { ArrowUp, Circle, CircleDot, CirclePause, Clock } from "../ui/icons";
 import { PendingRequestSlot, SLOT_CHOICE_LENGTH, type SlotAnswer } from "./PendingRequestSlot";
 import {
   workflowQuestionChoices,
@@ -17,8 +19,13 @@ export interface WorkflowQuestionRowProps {
   /** The clock the wait is read against; the shell advances it once a minute. */
   readonly now: number;
   readonly projectName?: string | undefined;
-  /** Drawn in one 48px slot of a Home tile, with at most two choices. */
-  readonly presentation?: "slot";
+  /**
+   * Drawn in one 48px slot of a Home tile, with at most two choices, or as the
+   * Inbox's open question, whose choice is previewed until Reply sends it.
+   */
+  readonly presentation?: "slot" | "inbox";
+  /** Another question is open in the Inbox: fold to the workflow and its question. */
+  readonly onShowChoices?: (() => void) | undefined;
   /** Called once the run took the answer, so the list can read again. */
   readonly onAnswered?: () => void;
 }
@@ -43,6 +50,16 @@ export function WorkflowQuestionRow(props: WorkflowQuestionRowProps) {
   // One command id per question attempt, kept across a retry so the host
   // answers a delivered-but-unconfirmed answer once.
   const commandIds = useRef(new Map<string, string>());
+  const inbox = props.presentation === "inbox";
+  const [selected, setSelected] = useState<string>();
+  const focusAfterOpening = useRef(false);
+  const titleButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (focusAfterOpening.current && props.onShowChoices === undefined) {
+      focusAfterOpening.current = false;
+      titleButton.current?.focus();
+    }
+  }, [props.onShowChoices]);
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
@@ -57,6 +74,8 @@ export function WorkflowQuestionRow(props: WorkflowQuestionRowProps) {
   const offeredChoices =
     lostChoice === undefined ? choices : choices.filter((choice) => choice.value === lostChoice);
   const offeredRowChoices = offeredChoices.filter((choice) => !choice.requireReason);
+  const confirmChoice = inbox && access !== undefined && rowChoices.length > 0;
+  const selection = offeredRowChoices.find((choice) => choice.value === selected);
   const ModeIcon = modeIcons[question.mode];
   const target = { runId: String(question.runId), projectId: String(question.projectId) };
 
@@ -82,6 +101,17 @@ export function WorkflowQuestionRow(props: WorkflowQuestionRowProps) {
         ? (result.message ?? "The run did not take that answer.")
         : NOT_DELIVERED_WORDS,
     );
+  }
+
+  /** Number keys 1 to 9 select one of the row's choices, as on a thread's question. */
+  function pickByNumber(event: KeyboardEvent<HTMLDivElement>) {
+    if (!confirmChoice || busy || answered !== undefined) return;
+    if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+    if (!/^[1-9]$/.test(event.key)) return;
+    const choice = offeredRowChoices[Number(event.key) - 1];
+    if (choice === undefined) return;
+    event.preventDefault();
+    setSelected(choice.value);
   }
 
   const statusLine = notice ?? (answered === undefined ? undefined : `Answered here: ${answered}`);
@@ -118,6 +148,130 @@ export function WorkflowQuestionRow(props: WorkflowQuestionRowProps) {
         onOpenThread={() => access?.openRun(target)}
         title={headline}
       />
+    );
+  }
+
+  if (props.onShowChoices !== undefined) {
+    return (
+      <OctantButton
+        aria-expanded={false}
+        className="inbox-view__row"
+        onClick={() => {
+          focusAfterOpening.current = true;
+          props.onShowChoices?.();
+        }}
+        type="button"
+        variant="bare"
+      >
+        <span className="oct-meta">{question.workflow}</span>
+        <span className="oct-row-label">{question.title}</span>
+        {notice === undefined ? null : <span role="status">{notice}</span>}
+      </OctantButton>
+    );
+  }
+
+  if (confirmChoice) {
+    return (
+      <div
+        aria-label={headline}
+        className="pending-request"
+        data-confirm-choice
+        data-embedded="false"
+        data-kind="workflow-question"
+        onKeyDown={pickByNumber}
+        role="group"
+      >
+        <div className="pending-request__head">
+          {props.projectName === undefined ? (
+            <ModeIcon aria-hidden="true" className="pending-request__mark" size={16} />
+          ) : (
+            <>
+              <ProjectMark name={props.projectName} projectId={String(question.projectId)} />
+              <span className="pending-request__origin">{props.projectName}</span>
+              <span aria-hidden="true">·</span>
+            </>
+          )}
+          <OctantButton
+            ref={titleButton}
+            className="oct-row-label pending-request__title window-no-drag"
+            onClick={() => access?.openRun(target)}
+            title={headline}
+            type="button"
+            variant="bare"
+          >
+            {question.workflow}
+          </OctantButton>
+          <span className="oct-meta pending-request__wait">
+            <Clock aria-hidden="true" size={16} />
+            {elapsedLabel(question.requestedAt, props.now)}
+          </span>
+        </div>
+        <p className="oct-row-detail pending-request__text" title={question.title}>
+          {question.title}
+        </p>
+        {question.detail === undefined ? null : (
+          <p className="oct-meta pending-request__why" title={question.detail}>
+            {question.detail}
+          </p>
+        )}
+        <div className="pending-request__actions">
+          {answered !== undefined
+            ? null
+            : offeredRowChoices.map((choice, index) => {
+                const selectedChoice = selection?.value === choice.value;
+                const ChoiceMark = selectedChoice ? CircleDot : Circle;
+                return (
+                  <OctantButton
+                    aria-pressed={selectedChoice}
+                    className="pending-request__choice"
+                    disabled={busy}
+                    key={choice.value}
+                    onClick={() => setSelected(choice.value)}
+                    size="sm"
+                    title={choice.label}
+                    type="button"
+                    variant={selectedChoice ? "secondary" : "ghost"}
+                  >
+                    <ChoiceMark aria-hidden="true" size={16} />
+                    <OctantKbd decorative className="pending-request__number">
+                      {index + 1}
+                    </OctantKbd>
+                    <span className="pending-request__choice-body">
+                      <span className="pending-request__choice-line">
+                        <span className="pending-request__choice-label">{choice.label}</span>
+                      </span>
+                    </span>
+                  </OctantButton>
+                );
+              })}
+          <span aria-hidden="true" className="pending-request__rule" />
+          <OctantButton
+            onClick={() => access?.openRun(target)}
+            size="sm"
+            type="button"
+            variant="ghost"
+          >
+            Open run
+          </OctantButton>
+          {answered !== undefined ? null : (
+            <OctantButton
+              className="pending-request__reply"
+              disabled={busy || selection === undefined}
+              onClick={() => {
+                if (selection !== undefined) void answer(selection.value, selection.label);
+              }}
+              type="button"
+            >
+              Reply <ArrowUp aria-hidden="true" size={16} />
+            </OctantButton>
+          )}
+        </div>
+        {statusLine === undefined ? null : (
+          <p className="oct-meta pending-request__notice" role="status">
+            {statusLine}
+          </p>
+        )}
+      </div>
     );
   }
 

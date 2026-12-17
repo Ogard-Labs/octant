@@ -180,8 +180,7 @@ export interface ReaderPagesContainerProps {
   readonly codeProviderGroups: ReturnType<typeof buildModelPickerGroups>;
   readonly codeThreads: ReadonlyArray<CodeThread> | undefined;
   readonly environmentNames: ReadonlyMap<string, string>;
-  readonly githubClient: WorkspaceRailLayersProps["githubClient"];
-  readonly githubIssuesOpen: boolean;
+  readonly githubClient: import("@octant/client-runtime/github-client").GithubClient;
   /** The signed-in GitHub login; the pull-request list's Involvement choices need it. */
   readonly githubViewerLogin?: string;
   readonly githubIssuesReadAvailable: boolean;
@@ -245,7 +244,7 @@ export interface ReaderPagesContainerProps {
 
 /**
  * The pages about many threads that cover the workspace: the Projects
- * directory, Inbox, Review, the Work and Code boards, pull requests, issues,
+ * directory, Inbox, Review, the Work and Code boards, pull requests, Linear issues,
  * archive, the libraries and the Automation and Agents centers. Each is drawn
  * only while open; while all are closed this container renders their closed
  * state and a shell render that changed none of its inputs leaves it alone.
@@ -279,7 +278,6 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
     codeThreads,
     environmentNames,
     githubClient,
-    githubIssuesOpen,
     githubIssuesReadAvailable,
     githubPluginEffective,
     githubViewerLogin,
@@ -704,13 +702,6 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
   const activeProject = allProjects.find(
     (project) => activeProjectId !== undefined && String(project.id) === String(activeProjectId),
   );
-  const activeProjectRepository =
-    activeProject?.type === "code" && activeProject.connectedRepository !== undefined
-      ? {
-          owner: activeProject.connectedRepository.owner,
-          name: activeProject.connectedRepository.repository,
-        }
-      : undefined;
   const activeProjectLinearTarget =
     activeProject !== undefined && activeProject.type !== "chat"
       ? activeProject.linearTarget
@@ -964,17 +955,12 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
               },
             }
           : {})}
-        {...(activeProjectRepository === undefined
-          ? {}
-          : { projectRepository: activeProjectRepository })}
         {...(activeProjectLinearTarget === undefined
           ? {}
           : { projectLinearTarget: activeProjectLinearTarget })}
         codeBoardOpen={codeBoardOpen}
         threadBoardAvailable={threadBoardAvailable}
         codePullRequestsOpen={codePullRequestsOpen}
-        githubIssuesOpen={githubIssuesOpen}
-        githubClient={githubClient}
         {...(githubViewerLogin === undefined ? {} : { githubViewerLogin })}
         renderProjectPullRequestDetail={renderProjectPullRequestDetail}
         linearIssuesOpen={linearIssuesOpen}
@@ -991,19 +977,6 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
         onCloseCodePullRequests={() => {
           actions.setCodePullRequestsOpen(false);
           actions.setSelectedProjectPullRequest(undefined);
-        }}
-        onCloseGithubIssues={() => actions.setGithubIssuesOpen(false)}
-        onStartThreadFromIssue={(issue) => {
-          void afterDraftKept(actions.resetNewTaskDraft("code"), () => {
-            actions.closeWorkspaceReaders();
-            actions.setGithubIssuesOpen(false);
-            actions.setDraftError(undefined);
-            actions.setDraftPendingMessage(undefined);
-            actions.aimDraftAtThisComputer();
-            actions.setPendingIssue(issue);
-            actions.setDraftProjectSelection(({ code: _previous, ...rest }) => rest);
-            void actions.openDraftThread("code");
-          });
         }}
         onSelectProjectPullRequest={actions.selectProjectPullRequest}
         onSelectBoardPullRequest={actions.selectProjectPullRequestIdentity}

@@ -26,7 +26,7 @@ import { useChatController, type ChatReadCursorStore } from "../chat/useChatCont
 import { ComposerModelPicker } from "../providers/ComposerModelPicker";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
-import { Compass, Settings, Volume2, X } from "../ui/icons";
+import { BotSparkle, Settings, Volume2, X } from "../ui/icons";
 import { useReadAloud } from "../voice/useReadAloud";
 import type {
   NavigatorAssistantController,
@@ -239,7 +239,7 @@ export function NavigatorPanel(props: NavigatorPanelProps) {
           {/* Navigator's face: the first bot's own mark, round as a person's
               picture is, so it reads as someone and not as a place. */}
           <span aria-hidden="true" className="navigator-panel__face">
-            <Compass size={16} />
+            <BotSparkle size={16} />
           </span>
           <div className="navigator-panel__about">
             <h2>Navigator</h2>
@@ -344,7 +344,7 @@ export function NavigatorPanel(props: NavigatorPanelProps) {
         <div className="navigator-panel__setup" role="status">
           <div className="navigator-panel__setup-card">
             <span aria-hidden="true" className="navigator-panel__setup-face">
-              <Compass size={20} />
+              <BotSparkle size={20} />
             </span>
             <strong>Choose a model for Navigator</strong>
             <p>Navigator answers on the model you choose. It never picks one for you.</p>

@@ -15,6 +15,7 @@ import {
   codeQuestion,
   pendingIds,
   workChildApproval,
+  workDecision,
   workLeadApproval,
   workLeadQuestion,
 } from "../palette/pendingRequests.test-fixtures";
@@ -80,7 +81,7 @@ function decisionClients() {
 }
 
 describe("InboxView decisions", () => {
-  it("lists a finished turn's decision and sends the option whose number is pressed", async () => {
+  it("previews a numbered choice and sends it only after Reply", async () => {
     const user = userEvent.setup();
     const clients = decisionClients();
     render(
@@ -97,7 +98,15 @@ describe("InboxView decisions", () => {
     within(row)
       .getByRole("button", { name: /Open it/ })
       .focus();
+    const reply = within(row).getByRole("button", { name: "Reply" });
+    expect(reply).toBeDisabled();
     await user.keyboard("1");
+    expect(within(row).getByRole("button", { name: /Open it/ })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(clients.codeClient.putEvidence).not.toHaveBeenCalled();
+    await user.click(reply);
     await waitFor(() =>
       expect(clients.codeClient.executeOperation).toHaveBeenCalledWith(
         expect.objectContaining({ kind: "start-provider-turn", threadId: pendingIds.codeThread }),
@@ -108,6 +117,53 @@ describe("InboxView decisions", () => {
       expect(
         screen.queryByRole("group", { name: "Fix the parser asks you to decide" }),
       ).not.toBeInTheDocument(),
+    );
+  });
+
+  it("shows one set of choices at a time and keeps a selection with its own request", async () => {
+    const user = userEvent.setup();
+    const clients = decisionClients();
+    render(
+      <InboxView
+        attentionItems={[]}
+        decisions={decisionSource(clients, [codeDecision(), workDecision()])}
+        onClose={vi.fn()}
+        onOpenThread={vi.fn()}
+      />,
+    );
+    await user.click(await screen.findByRole("button", { name: /Wait for review/ }));
+    expect(screen.queryByRole("button", { name: /Revenue/ })).toBeNull();
+    await user.click(screen.getByRole("button", { name: /Which chart/ }));
+    expect(screen.getByRole("button", { name: /Revenue/ })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Reply" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: /Wait for review/ })).toBeNull();
+    expect(clients.codeClient.executeOperation).not.toHaveBeenCalled();
+    expect(clients.workTurnClient.startFirstTurn).not.toHaveBeenCalled();
+  });
+
+  it("keeps a decision note across source tabs and sends only the visible choice and note", async () => {
+    const user = userEvent.setup();
+    const clients = decisionClients();
+    render(
+      <InboxView
+        attentionItems={[]}
+        decisions={decisionSource(clients, [codeDecision()], [])}
+        loadAssignedLinearIssues={async () => linearPage}
+        onClose={vi.fn()}
+        onOpenThread={vi.fn()}
+      />,
+    );
+    await user.click(await screen.findByRole("button", { name: /Open it/ }));
+    await user.click(screen.getByRole("button", { name: "Add note" }));
+    await user.keyboard("Use branch 2");
+    await user.click(screen.getByRole("tab", { name: /Linear/ }));
+    expect(screen.queryByRole("button", { name: "Reply" })).toBeNull();
+    await user.click(screen.getByRole("tab", { name: /Needs you/ }));
+    expect(screen.getByRole("textbox")).toHaveValue("Use branch 2");
+    await user.click(screen.getByRole("button", { name: "Reply" }));
+    expect(clients.codeClient.putEvidence).toHaveBeenCalledExactlyOnceWith(
+      pendingIds.codeThread,
+      "Open it\n\nUse branch 2",
     );
   });
 
@@ -130,6 +186,8 @@ describe("InboxView decisions", () => {
 
     const row = await screen.findByRole("group", { name: "Fix the parser asks you to decide" });
     await user.click(within(row).getByRole("button", { name: /Wait for review/ }));
+    expect(clients.codeClient.executeOperation).not.toHaveBeenCalled();
+    await user.click(within(row).getByRole("button", { name: "Reply" }));
     expect(await within(row).findByRole("status")).toHaveTextContent("A turn is already running.");
     expect(
       screen.queryByText("Threads that need an answer, an approval or a look show up here."),
@@ -138,10 +196,11 @@ describe("InboxView decisions", () => {
 });
 
 describe("InboxView workflow questions", () => {
-  it("lists workflow questions in Needs you beside thread requests", async () => {
+  it("opens a workflow question like a thread's question and sends the chosen answer with Reply", async () => {
     const user = userEvent.setup();
     const question = workflowQuestionFixture();
     const openRun = vi.fn();
+    const answerQuestion = vi.fn(async () => ({ status: "answered" as const }));
     const source: InboxDecisionSource = {
       ...decisionSource(decisionClients(), [codeDecision()]),
       pendingRequestClient: {
@@ -154,9 +213,7 @@ describe("InboxView workflow questions", () => {
       now: Date.parse("2026-12-14T12:00:00.000Z"),
     };
     render(
-      <WorkflowRunsContext.Provider
-        value={{ readTurnOwner: vi.fn(), answerQuestion: vi.fn(), openRun }}
-      >
+      <WorkflowRunsContext.Provider value={{ readTurnOwner: vi.fn(), answerQuestion, openRun }}>
         <InboxView
           attentionItems={[]}
           decisions={source}
@@ -166,10 +223,27 @@ describe("InboxView workflow questions", () => {
       </WorkflowRunsContext.Provider>,
     );
 
-    const row = await screen.findByRole("group", { name: "triage asks: Send the reply?" });
-    expect(screen.getByRole("group", { name: "Fix the parser asks you to decide" })).toBeVisible();
+    // One set of choices is open at a time: the decision leads, the question folds.
+    await screen.findByRole("group", { name: "Fix the parser asks you to decide" });
+    expect(screen.getByRole("tab", { name: /Needs you/ })).toHaveTextContent("2");
+    await user.click(screen.getByRole("button", { name: "Inbox filters" }));
     expect(screen.getByRole("button", { name: /^All/ })).toHaveTextContent("2");
     expect(screen.getByRole("button", { name: /Decide/ })).toHaveTextContent("2");
+    await user.click(screen.getByRole("button", { name: /triage.*Send the reply\?/ }));
+
+    const row = screen.getByRole("group", { name: "triage asks: Send the reply?" });
+    expect(screen.queryByRole("group", { name: "Fix the parser asks you to decide" })).toBeNull();
+    // A choice that asks for a reason is reached through the run.
+    expect(within(row).queryByRole("button", { name: /Hold/ })).toBeNull();
+    const reply = within(row).getByRole("button", { name: "Reply" });
+    expect(reply).toBeDisabled();
+    await user.click(within(row).getByRole("button", { name: /Send/ }));
+    expect(answerQuestion).not.toHaveBeenCalled();
+    await user.click(reply);
+    expect(answerQuestion).toHaveBeenCalledExactlyOnceWith(
+      question,
+      expect.objectContaining({ choice: "send" }),
+    );
     await user.click(within(row).getByRole("button", { name: "Open run" }));
     expect(openRun).toHaveBeenCalledExactlyOnceWith({
       runId: String(question.runId),
@@ -192,19 +266,19 @@ describe("InboxView Project icon", () => {
     );
   }
 
-  it("draws the Project's image in its group heading when the host has an icon", async () => {
+  it("draws the Project's image on the decision when the host has an icon", async () => {
     const { container } = inbox(iconSourceFor([pendingIds.project]).source);
     await waitFor(() =>
-      expect(container.querySelector(".inbox-group__head img.project-icon")).not.toBeNull(),
+      expect(container.querySelector(".pending-request__head img.project-icon")).not.toBeNull(),
     );
   });
 
-  it("keeps the folder glyph when the host has no icon", async () => {
+  it("shows the Project initials when the host has no icon", async () => {
     const { fetcher, source } = iconSourceFor([]);
     const { container } = inbox(source);
     await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(1));
-    expect(container.querySelector(".inbox-group__head img.project-icon")).toBeNull();
-    expect(container.querySelector(".inbox-group__head svg.octant-icon-folder")).not.toBeNull();
+    expect(container.querySelector(".pending-request__head img.project-icon")).toBeNull();
+    expect(container.querySelector(".pending-request__head .project-mark")).toHaveTextContent("OC");
   });
 });
 
@@ -217,6 +291,7 @@ describe("InboxView triage", () => {
     );
 
     await screen.findByRole("group", { name: "Quarterly report has an agent waiting for you" });
+    await user.click(screen.getByRole("button", { name: "Inbox filters" }));
     expect(screen.getByRole("button", { name: /Decide/ })).toHaveTextContent("1");
     expect(screen.getByRole("button", { name: /Stuck/ })).toHaveTextContent("1");
     await user.click(screen.getByRole("button", { name: /Decide/ }));
@@ -250,6 +325,7 @@ describe("InboxView triage", () => {
     );
 
     await screen.findByRole("group", { name: "Fix the parser asks you to decide" });
+    await user.click(screen.getByRole("button", { name: "Inbox filters" }));
     expect(screen.getByRole("button", { name: /Finished/ })).toHaveTextContent("0");
     await user.click(screen.getByRole("button", { name: /Finished/ }));
     expect(screen.getByRole("status")).toHaveTextContent("No finished turns waiting.");
@@ -448,14 +524,20 @@ describe("InboxView", () => {
       />,
     );
 
+    const user = userEvent.setup();
+    expect(screen.queryByRole("link")).toBeNull();
+    await user.click(screen.getByRole("tab", { name: /GitHub/ }));
     expect(await screen.findByRole("link", { name: /Fix inbox/ })).toBeVisible();
+    await user.keyboard("{ArrowRight}");
+    expect(screen.getByRole("tab", { name: /Linear/ })).toHaveFocus();
+    await user.keyboard("{Enter}");
+    expect(screen.queryByRole("link", { name: /Fix inbox/ })).toBeNull();
     expect(
       await screen.findByRole("link", { name: /Browse issues in the workspace/ }),
     ).toBeVisible();
+    expect(screen.getByText("ENG-12")).toHaveAttribute("data-forge-state", "open");
 
-    await waitFor(() => {
-      expect(screen.getAllByText("Unseen")).toHaveLength(2);
-    });
+    expect(screen.getByRole("link")).toHaveAccessibleName(/Unseen/);
     for (const label of screen.getAllByText("Unseen")) {
       expect(label).toHaveClass("sr-only");
     }
@@ -508,6 +590,7 @@ describe("InboxView", () => {
       />,
     );
 
+    await userEvent.click(screen.getByRole("tab", { name: /GitHub/ }));
     const draft = await screen.findByRole("link", { name: /Draft pull request.*Sketch the list/ });
     expect(within(draft).getByRole("img")).toHaveAttribute("data-state", "draft");
     const pull = await screen.findByRole("link", { name: /Open pull request.*Colour the list/ });
@@ -517,6 +600,9 @@ describe("InboxView", () => {
       expect(link.querySelector(".work-list__state")).not.toBeNull();
     }
     expect(pull).toHaveTextContent("#9 · octant/octant");
+    expect(within(pull).getByText("#9")).toHaveAttribute("data-forge-state", "open");
+    expect(within(draft).getByText("#11")).toHaveAttribute("data-forge-state", "draft");
+    expect(within(issue).getByRole("img")).toHaveAttribute("data-forge-state", "open");
   });
 
   it("says when assigned Linear issues were truncated and offers to open Linear", async () => {
@@ -538,6 +624,7 @@ describe("InboxView", () => {
       />,
     );
 
+    await userEvent.click(screen.getByRole("tab", { name: /Linear/ }));
     expect(await screen.findByText(/Showing the first 1 assigned issues\./)).toBeVisible();
     await screen.getByRole("button", { name: "Open Linear" }).click();
     expect(onOpenLinearIssues).toHaveBeenCalledOnce();
@@ -631,6 +718,7 @@ describe("InboxView page", () => {
       />
     );
     const { unmount } = render(view(() => new Promise(() => undefined)));
+    await userEvent.click(screen.getByRole("tab", { name: /GitHub/ }));
     expect(
       within(screen.getByRole("region", { name: "GitHub" })).getByRole("status"),
     ).toHaveTextContent("Loading assigned work…");
@@ -646,6 +734,7 @@ describe("InboxView page", () => {
         onOpenThread={vi.fn()}
       />,
     );
+    await userEvent.click(screen.getByRole("tab", { name: /GitHub/ }));
     expect(await screen.findByText("Nothing is assigned to you.")).toBeVisible();
   });
 
@@ -793,12 +882,13 @@ describe("InboxView page", () => {
       />,
     );
     const title = screen.getByRole("heading", { level: 1, name: "Inbox" });
-    const needs = screen.getByRole("heading", { level: 2, name: "Needs you" });
-    const github = screen.getByRole("heading", { level: 2, name: "GitHub" });
+    const needs = screen.getByRole("tab", { name: /Needs you/ });
+    const github = screen.getByRole("tab", { name: /GitHub/ });
     const follows = (a: Element, b: Element) =>
       Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
     expect(follows(title, needs)).toBe(true);
     expect(follows(needs, github)).toBe(true);
+    await userEvent.click(github);
     await screen.findByText("Nothing is assigned to you.");
   });
 });

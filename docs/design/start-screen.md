@@ -1092,23 +1092,22 @@ request**, which opens the thread, and so does an approval from a host that
 does not say. An answered or ended request is gone
 from the host's next list. A scripted workflow's question is listed on each of these surfaces as a row
 of its own ("<workflow> asks: <title>"), because it belongs to a run and has no
-thread. The Inbox draws the whole row, with a button for each choice that needs
-no reason and **Open run**; a choice that asks for a reason is reached through
-Open run. A row, a slot and a palette command answer through the shell's
-workflow access and never name a thread.
-The Inbox lists each decision, each waiting subagent, and each agent's own
-harness approval as the same row (a decision answered in place, a subagent
-request reviewed in its Agents tab, an approval reviewed in its thread, where
-the approval card decides it), above its other waiting threads, and a thread
-with a listed approval is not listed again as waiting for approval. The Inbox
-is a triage view: a line under its title reads "N waiting", with "· M urgent" in
-the warning colour when any decision is marked urgent, and a single-choice group
-of chips (**All**, **Urgent**, **Decide**, **Stuck**, **Finished**, each with its
-count) narrows it. Urgent is the decisions marked urgent, Decide every decision
+thread. In the Inbox it takes its place in the triage order like a thread's
+question: open, it offers its choices that need no reason, previewed until
+**Reply** sends one, and **Open run**; folded, it shows the workflow and its
+question. A choice that asks for a reason is reached through Open run. A row, a
+slot and a palette command answer through the shell's workflow access and
+never name a thread.
+The [Inbox](workspace.md#inbox-page) lists each
+decision, waiting subagent and agent's own harness approval once. Subagent
+requests open in Agents and agent approvals in their thread. The **Needs you**
+tab opens one set of choices at a time. Choosing an option previews it until
+**Reply** sends it. The filters (**All**, **Urgent**, **Decide**, **Stuck**,
+**Finished**, each with its count) narrow that tab. Urgent is the decisions marked urgent, Decide every decision
 and proposal, Stuck every approval, question and waiting subagent, and Finished the threads
 whose turn ended and wait for what is next. A chip with nothing stays in place
-with a count of 0, and its list says so in one line. Only All also shows the
-assigned GitHub and Linear work, and a due follow-up shows under All only. The
+with a count of 0, and its list says so in one line. Assigned GitHub and
+Linear work have their own tabs. A due follow-up shows under All only. The
 waiting items are grouped under their Project (a folder mark, the Project name,
 its count, and "N urgent" when any), with waits that belong to no Project under
 "No Project". A group holding an urgent item that is not deferred comes first, then the group that

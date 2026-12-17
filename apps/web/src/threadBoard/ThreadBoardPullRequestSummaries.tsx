@@ -103,10 +103,15 @@ export function ThreadBoardPullRequestSummaries(props: ThreadBoardPullRequestSum
               type="button"
               variant="bare"
             >
-              <GitPullRequest aria-hidden="true" className="icon" size={16} />
+              <GitPullRequest
+                aria-hidden="true"
+                className="icon"
+                data-forge-state={summary.state}
+                size={16}
+              />
               <span className="board-card-pr-title">{summary.title}</span>
               <span className="board-card-pr-meta">
-                {repo} #{summary.identity.number}
+                {repo} <span data-forge-state={summary.state}>#{summary.identity.number}</span>
                 {details.length === 0 ? null : ` · ${details.join(" · ")}`}
               </span>
             </OctantButton>

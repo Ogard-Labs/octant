@@ -1,15 +1,11 @@
 import type { ThreadBoardFinishedMark } from "@octant/contracts";
-import { Check, GitBranch } from "../ui/icons";
+import { absoluteTimeFormatter, compactRelativeTimeLabel } from "../lib/relativeTime";
+import { ProjectMark } from "../projects/ProjectMark";
+import { Check, CircleCheck, CircleHelp, Clock, GitBranch } from "../ui/icons";
 import { ProviderGlyph } from "../providers/ProviderGlyph";
 import { OctantSpinner } from "../ui/base/OctantSpinner";
 
-/**
- * The mark at the head of a status column. Ready is a hollow ring (nothing has
- * started), In Progress turns while a card in the column is actually executing
- * and is a filled dot when none is, Waiting is a filled dot, and Done is a
- * check. The shapes differ so the default theme needs no hue to tell the
- * columns apart; the colour style tints them from the same hooks.
- */
+/** Each status has a distinct shape even when colour is off. */
 export function ThreadBoardStatusMark(props: {
   readonly status: string;
   readonly executing: boolean;
@@ -25,12 +21,41 @@ export function ThreadBoardStatusMark(props: {
       {turning ? (
         <OctantSpinner size={16} />
       ) : props.status === "done" ? (
-        <Check size={12} />
+        <CircleCheck size={16} />
+      ) : props.status === "waiting" ? (
+        <CircleHelp size={16} />
+      ) : props.status === "in-progress" ? (
+        <Clock size={16} />
       ) : (
-        <span
-          className="board-status-mark__dot"
-          data-fill={props.status === "ready" ? "hollow" : "solid"}
-        />
+        <span className="board-status-mark__dot" data-fill="hollow" />
+      )}
+    </span>
+  );
+}
+
+export function ThreadBoardCardEyebrow(props: {
+  readonly projectId: string;
+  readonly projectName: string | undefined;
+  readonly activity: string | null;
+}) {
+  if (props.projectName === undefined && props.activity === null) return null;
+  return (
+    <span className="board-card-eyebrow">
+      {props.projectName === undefined ? null : (
+        <>
+          <ProjectMark name={props.projectName} projectId={props.projectId} />
+          <span className="board-card-project" title={props.projectName}>
+            {props.projectName}
+          </span>
+        </>
+      )}
+      {props.activity === null ? null : (
+        <time
+          dateTime={props.activity}
+          title={absoluteTimeFormatter.format(new Date(props.activity))}
+        >
+          {compactRelativeTimeLabel(props.activity)}
+        </time>
       )}
     </span>
   );
@@ -41,21 +66,15 @@ export interface ThreadBoardCardMetaProps {
   readonly provider?: { readonly label: string; readonly driverKind: string };
   readonly branch?: string;
   readonly diff?: { readonly insertions: number; readonly deletions: number };
-  readonly age?: { readonly label: string; readonly title: string };
 }
 
 /**
  * The footer of a card: who runs it, where it is checked out, how much it
- * changed, and when it last moved. Each part is optional and the row renders
+ * changed. Each part is optional and the row renders
  * nothing when none is known, so a card never carries an empty strip.
  */
 export function ThreadBoardCardMeta(props: ThreadBoardCardMetaProps) {
-  if (
-    props.provider === undefined &&
-    props.branch === undefined &&
-    props.diff === undefined &&
-    props.age === undefined
-  ) {
+  if (props.provider === undefined && props.branch === undefined && props.diff === undefined) {
     return null;
   }
   return (
@@ -77,21 +96,25 @@ export function ThreadBoardCardMeta(props: ThreadBoardCardMetaProps) {
         </span>
       )}
       {props.diff === undefined ? null : (
-        <span className="board-card-meta__diff">
-          <span className="board-card-meta__added">
-            +{props.diff.insertions.toLocaleString("en")}
-          </span>
-          <span className="board-card-meta__removed">
-            {"−"}
-            {props.diff.deletions.toLocaleString("en")}
-          </span>
-        </span>
+        <ThreadBoardDiff insertions={props.diff.insertions} deletions={props.diff.deletions} />
       )}
-      {props.age === undefined ? null : (
-        <span className="board-card-meta__age" title={props.age.title}>
-          {props.age.label}
-        </span>
-      )}
+    </span>
+  );
+}
+
+export function ThreadBoardDiff(props: {
+  readonly insertions: number;
+  readonly deletions: number;
+}) {
+  return (
+    <span className="board-card-meta__diff">
+      <span className="board-card-meta__added" data-diff-kind="addition">
+        +{props.insertions.toLocaleString("en")}
+      </span>
+      <span className="board-card-meta__removed" data-diff-kind="deletion">
+        {"−"}
+        {props.deletions.toLocaleString("en")}
+      </span>
     </span>
   );
 }

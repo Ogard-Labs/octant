@@ -170,6 +170,30 @@ describe("readIssue", () => {
     return { port: new GhRepositoryCataloguePort({ command: { run } }), run };
   }
 
+  it("preserves Markdown indentation and line breaks only in redacted descriptions and comments", async () => {
+    const { port } = portFor(
+      issueItem({
+        title: "Single\nline\ttext",
+        body: "    indented\r\n\r\n## Tasks\n- [x] Done\n\t- [ ] Next\u0000ghp_abcdefghijkl",
+      }),
+      [{ ...commentItem(1), body: "\tcode\rMore\n\n> quoted\u001bgithub_pat_abcdefghijkl" }],
+    );
+
+    expect(
+      await port.readIssue(
+        { owner: "octant", name: "octant", number: 12 },
+        new AbortController().signal,
+      ),
+    ).toMatchObject({
+      kind: "ok",
+      value: {
+        title: "Single line text",
+        body: "    indented\n\n## Tasks\n- [x] Done\n\t- [ ] Next [redacted]",
+        comments: [{ body: "\tcode\nMore\n\n> quoted [redacted]" }],
+      },
+    });
+  });
+
   it("cuts the body and comments to their bounds and counts the comments it leaves out", async () => {
     const { port } = portFor(
       issueItem({ body: "é".repeat(8 * 1024) }),

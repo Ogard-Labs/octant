@@ -767,13 +767,14 @@ decision, 2026-12-09).
 Navigator, the first bot, stands at the rail's foot
 in both states, over a divider above plan usage and the account face, in every
 window that has a Navigator (maintainer decision, 2026-12-07): its
-icon opens and closes Navigator. While open it shows the hover wash and
+robot icon opens and closes Navigator. The small star distinguishes it from
+the plain robot used for Agents in the same tool menu. While open it shows the hover wash and
 reports its expanded state. The current destination alone keeps the selected
 wash and filled silhouette. When Navigator closes, focus goes back to
 where the person was. Its face is round, as the person's
 own at the rail's foot is, and says what Navigator is doing in the words of
-[Bots](bots.md), one at a time in this order: the count of asks waiting on the
-person as its badge ("Navigator, 2 waiting for you"), a breathing dot while
+[Bots](bots.md), one at a time in this order: an upper accent dot for waiting asks, with the count in
+the tooltip and accessible name ("Navigator, 2 waiting for you"), a breathing dot while
 a reply is on its way ("Navigator, replying"), the danger dot after a reply
 failed ("Navigator, reply failed"), and the accent dot for a reply that ended
 while Navigator was closed ("Navigator, new reply"), until Navigator opens. An
@@ -1667,34 +1668,35 @@ page](browser-agent-tool.md#a-paired-device-holds-the-page).
 
 ## Board
 
-The Board is an operational reading surface with four fixed,
-server-authoritative statuses: Ready, In Progress, Waiting, and Done. All
-four lanes show by default as soft wells: a faint tint of the text ink (3%)
-over the workspace colour, one soft hairline, `--oct-radius-md`, 8px of inner
-padding, and 12px between wells. A well's head names it once by mark, name,
-and count, with no rule under it: the name at the section-label step in the
-secondary ink and the count pinned to the trailing edge in the meta ink. The
-mark is told apart by shape, not hue: Ready a hollow ring, In Progress a small
-turning arc while any card in the column is executing and a filled dot when
-none is, Waiting a filled dot, Done a check. Under the Colour style the marks
-take palette colours (Ready stays grey, In Progress orange, Waiting purple,
-Done green). A Board/List toggle leads the toolbar, and every control on it
-(the segmented choices, search, Filters, Refresh, View) is one rail control
-(`--oct-rail-button-h`). A card is a flat object inside its well: the card fill, a hairline,
-`--oct-radius-inset`, and 12px of padding. It carries the Project as an
-eyebrow, the title, and, while the thread is executing, a live line under the
-title (a small turning arc and the latest sub-agent line in the mono meta voice,
-or "Working…" before one reports). Under that come what the thread waits on,
-active runs and failing checks, and each linked pull request as a compact
-preview box (the PR mark and title, then the repository, state, and checks).
-The card ends with a footer row: the provider mark (the same glyph as the
-sidebar's, 16px, named for assistive technology), the worktree branch in a mono
-chip and the diff size in the existing green and red roles (Code only, and only
-when the tree changed), and the age at the trailing edge. Checkout, plan, and
-review facts live on the list view and the thread. Waiting does not become a
-warning wall. Labels and facts use the selected
-interface typography. Thread listing, pull-request snapshot, and per-thread
-runtime reads overlap where independent.
+Work and Code share four server-authoritative statuses, Ready, In progress,
+Waiting and Done. In **Focus view** each occupied lane takes 2.25 shares of
+the available width and an empty lane takes one. **All columns** gives all
+four equal room, including any empty lanes hidden in View. Switching back
+restores the saved preference. The switch applies only to the open status
+board. Project grouping and Code's List layout keep their own presentation.
+Search, Filters, View and Refresh stay on one compact toolbar where space
+allows. View holds grouping, the empty-group preference and Code's layout.
+
+Each status heading has a mark, name, count and fine rule. Ready uses a ring,
+In progress a clock that turns into a spinner while a thread executes, Waiting
+a question mark and Done a check in a circle. Under Colour the last three use
+blue, purple and green. Lanes stand 16px apart on the page. An empty lane
+beside a filled one shows a short dashed outline with a minus. This is a
+reading surface and cards cannot be dragged. In a tight pane, stacked lanes
+put occupied lanes first in Focus view and leave only the empty headings.
+Narrow windows keep the grouped list.
+
+The card uses the shared depth shadow and sheen, a hairline, `--oct-radius-md`
+and 12px of padding. Its first line pairs the Project mark and name with the
+age. The title leads into live activity (a turning arc and the latest subagent
+line, or "Working…"), or the [waiting request](workspace.md#boards-and-integrations).
+Active runs, failing checks and linked pull request previews follow. The
+pull request mark and number take the reported state colour independently
+of checks. An unknown state stays neutral. The footer shows the named provider
+glyph and, in Code, the branch and signed additions and deletions when the
+tree changed. The list and thread retain checkout, plan and review detail.
+Thread listing, pull-request snapshot and per-thread runtime reads overlap
+where independent.
 
 ## Zen
 
@@ -1790,11 +1792,31 @@ and includes the date and time of the last successful refresh when known.
 Provider usage follows the same
 provider-neutral context/limit model and preserves unavailable values.
 
-The Issues surface is laid out as the Pull requests page is: a 384px list
-column with the title and count, the Repository control in the same place and
-at the same fixed width (All repositories, or one repository, from the picker),
-Sort, a search field at the column's width, and Open, Closed and All as the
-same chips; rows are the shared row (state glyph, title, one meta line).
+The Issues header stays in view above the list and reader. Back leads the
+title, then a searchable repository chooser, the age of the last successful
+list read and Refresh. The age gives way first in a narrow window. The chooser
+offers All repositories when the host has recent repositories, then the real
+catalogue with folders, a check beside the choice, search, paste, paging and
+access details. With no recent repository, the page asks for a choice. A new
+view starts on the current Project's repository if it is recent, otherwise on
+all recent repositories. The 384px list keeps its count, Sort, search, state
+chips and shared rows. Below 760px the selected issue takes the list's place
+and Back returns to the list.
+
+The window holds one Issues view in memory. Returning restores the repository,
+filters, search, ordering, loaded pages, selection and both scroll positions.
+It reuses pending reads and skips another catalogue read for 30 seconds after
+a fresh list. After that, or on Refresh, the list and selected issue update in
+place. Refresh also checks the recent repository list in All repositories.
+Picking a repository includes it in that list immediately. If the first
+read found no repositories, returning tries again. Losing access to one
+repository leaves the others readable. Across repositories the newest 20 from each arrive as each read ends,
+up to four reads at a time, with progress and any refusals shown. A temporary
+failure leaves previous rows marked stale. Access loss drops the affected
+content. A change of host connection, observed GitHub account, grants, plugin
+availability, mode, Project or Project repository discards the view. Late
+answers from an earlier scope or selection cannot replace the current one.
+No issue text or search history is written to storage.
 
 A closed issue says why it was closed, as GitHub reports it: the state pill and
 the row glyph's name read Closed as completed, Closed as not planned or Closed
@@ -1810,17 +1832,14 @@ ends at search's first 1,000 results.
 GitHub Project status is not shown, because reading it needs access the sign-in
 does not ask for. Pull requests keep their own states.
 
-The reading
-pane shares the pull request pane's columns: the text column (720px) and a
-260px facts column, centred together with a 32px gap, and the action (Start a
-Code thread) at the facts column's right edge. The title, state pill and meta
-line sit above the description, which is rendered as markdown by the same
-renderer as a pull request's description, with its task list as read-only
-checkboxes, in a plain reading column with no border and no card. Comments are
-quiet rows (author, age, body as markdown), not cards. With no recent
-repository the page asks for one in a single panel rather than opening on the
-whole catalogue. Start a Code thread leaves the surface with the issue
-attached to a new draft as its Create from context.
+The issue reader is one centred column up to 840px wide. The state glyph and
+word, repository and issue number share a line with **Start a thread**, which
+opens a Code draft with the issue attached as its Create from context. The
+title wraps at 37ch above the author, update age and labels. A hairline
+separates those facts from the description. Body and comments use the shared
+Markdown renderer, a 74ch measure, 1.62 line height and distinct section
+headings. Task boxes are read-only and replace the list marker. Comments are
+quiet rows with author and age.
 
 Each pull request has one hover and selection surface. Its state glyph,
 medium title and number share the full width, with up to two lines for the
