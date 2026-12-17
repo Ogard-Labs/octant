@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { decodeForgeHost } from "@octant/contracts/forge-identity";
+import { decodeForgeHost, decodeForgeRepositoryPath } from "@octant/contracts/forge-identity";
 import type {
   ForgeAdapter,
   ForgeChangeRequestResult,
@@ -10,8 +10,15 @@ import type {
 } from "@octant/plugin-api/forge";
 import type { ForgeAdapterEntry } from "@octant/plugin-host/forges";
 import { INTEGRATION_CREDENTIAL_REF_HEADER } from "@octant/plugin-api/integration";
-import { decodeCodeProjectPullRequestRow, type CodeThreadId } from "@octant/contracts";
+import {
+  decodeCodeProjectPullRequestRow,
+  decodeProjectId,
+  decodeWindowId,
+  type CodeThreadId,
+} from "@octant/contracts";
 import type { GhCommandPort } from "../code/ghPullRequestPort";
+import { GitlabMergeRequestActions } from "../code/gitlabMergeRequestActions";
+import { gitlabRespond } from "../code/pullRequestExtendedGitlab";
 import { createGithubForgeBridge, type GithubForgeBridgePorts } from "./githubForgeBridge";
 import type { ForgeRequestCredential } from "./forgeHostPort";
 import { createForgeRouter } from "./forgeRouter";
@@ -1537,6 +1544,90 @@ describe("forge router, GitLab writes", () => {
       forgeId: "9011",
       baseBranch: "main",
     });
+  });
+
+  /**
+   * A GitLab with a hundred open merge requests updated after the one on
+   * `search`, which GitLab lists only when asked for that source branch.
+   */
+  function crowdedGitlab(posted: Array<{ readonly path: string; readonly body: unknown }> = []) {
+    return vi.fn(async (request: Request) => {
+      const url = new URL(request.url);
+      const list = "/api/v4/projects/group%2Fapp/merge_requests";
+      if (request.method === "GET" && url.pathname === list) {
+        return Response.json(
+          url.searchParams.get("source_branch") === "search"
+            ? [openMergeRequest(11, "search")]
+            : Array.from({ length: 100 }, (_unused, index) =>
+                openMergeRequest(100 + index, `newer-${index}`),
+              ),
+        );
+      }
+      if (request.method === "POST" && url.pathname === `${list}/11/notes`) {
+        posted.push({ path: url.pathname, body: await request.json() });
+        return Response.json({ id: 1 }, { status: 201 });
+      }
+      if (request.method === "POST" && url.pathname === list) {
+        return Response.json(
+          { message: ["Another open merge request already exists"] },
+          { status: 409 },
+        );
+      }
+      return new Response(null, { status: 404 });
+    });
+  }
+
+  it("create reports the existing merge request for the branch even when a hundred newer ones are open", async () => {
+    const fetch = crowdedGitlab();
+    await expect(gitlabRouter(fetch).forgeWrites.create(createRequest, signal)).resolves.toEqual({
+      status: "existing",
+      number: 11,
+      url: mergeRequestUrl(11),
+      forgeId: "9011",
+      baseBranch: "main",
+    });
+    expect(
+      fetch.mock.calls.some(
+        ([request]) => request.method === "POST" && !request.url.includes("graphql"),
+      ),
+    ).toBe(false);
+  });
+
+  it("an agent comment without a number finds the thread's merge request beyond the hundred newest", async () => {
+    const posted: Array<{ readonly path: string; readonly body: unknown }> = [];
+    const projectId = decodeProjectId("10000000-0000-4000-8000-000000000001");
+    const windowId = decodeWindowId("00000000-0000-4000-8000-000000000901");
+    const threadId = "thread-1" as CodeThreadId;
+    const actions = new GitlabMergeRequestActions({
+      writes: gitlabRouter(crowdedGitlab(posted)).forgeWrites,
+      repository: async () => ({
+        host: decodeForgeHost("gitlab.example"),
+        path: decodeForgeRepositoryPath("group/app"),
+      }),
+      record: () => undefined,
+      agentStanding: async () => ({
+        projectId,
+        posture: "approval-gated",
+        projectAllowsComments: true,
+        readOutsideContent: false,
+        headBranch: "search",
+      }),
+    });
+    const outcome = await gitlabRespond(
+      { forge: async () => "gitlab", actions },
+      { windowId, threadId, body: "Looks good.", claim: "asked" },
+      signal,
+    );
+    expect(outcome).toEqual({
+      result: { status: "commented", number: 11, forge: "gitlab", reference: "!11" },
+      isError: false,
+    });
+    expect(posted).toEqual([
+      {
+        path: "/api/v4/projects/group%2Fapp/merge_requests/11/notes",
+        body: { body: "Looks good." },
+      },
+    ]);
   });
 
   it("a GitLab write on a GitHub host answers unavailable without reaching gh", async () => {

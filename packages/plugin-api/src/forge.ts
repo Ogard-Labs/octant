@@ -103,6 +103,14 @@ export interface ForgeChangeRequestRequest extends ForgeRepositoryRequest {
 export interface ForgeListRequest extends ForgeRepositoryRequest {
   readonly state: "open" | "closed" | "merged" | "all";
   readonly limit: number;
+  /**
+   * When present, only change requests whose head (source) branch is this
+   * branch are listed. The host asks this to find the one change request of a
+   * branch: a list of the most recently updated would miss it in a busy
+   * repository. An adapter still lists change requests from forks with the
+   * same branch name; the host sets those aside itself.
+   */
+  readonly headBranch?: string;
 }
 
 export type ForgeReadSection =

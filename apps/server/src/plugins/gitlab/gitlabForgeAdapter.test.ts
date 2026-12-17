@@ -325,6 +325,23 @@ describe("GitLab adapter, merge request lists", () => {
     expect(short.fetch.mock.calls.filter(([request]) => request.method === "GET")).toHaveLength(1);
   });
 
+  it("a list for one head branch asks GitLab for that source branch only", async () => {
+    const { fetch, port } = gitlab({
+      [`${listRoute}?state=opened&order_by=updated_at&per_page=100&source_branch=feature%2Fsearch`]:
+        () => Response.json([listed(12, { source_branch: "feature/search" })]),
+      "POST /api/graphql": () =>
+        Response.json({ data: { project: { mergeRequests: { nodes: [] } } } }),
+    });
+    const result = await gitlabForgeAdapter().listChangeRequests(
+      { repository, state: "open", limit: 100, headBranch: "feature/search" },
+      port(),
+      signal,
+    );
+    expect(rows(result).map((row) => row.number)).toEqual([12]);
+    const listCalls = fetch.mock.calls.filter(([request]) => request.method === "GET");
+    expect(listCalls).toHaveLength(1);
+  });
+
   it("a rate-limited list says when to try again", async () => {
     const { port } = gitlab({
       [listRoute]: () => new Response(null, { status: 429, headers: { "retry-after": "60" } }),

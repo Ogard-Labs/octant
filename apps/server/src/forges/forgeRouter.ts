@@ -799,7 +799,12 @@ export function createForgeRouter(options: {
           async (port, callSignal, site) =>
             locatedFrom(
               await route.entry.adapter.listChangeRequests(
-                { repository, state: "open", limit: LOCATE_LIMIT },
+                {
+                  repository,
+                  state: "open",
+                  limit: LOCATE_LIMIT,
+                  headBranch: request.headBranch,
+                },
                 port,
                 callSignal,
               ),
@@ -1163,9 +1168,10 @@ type ActionRefusal = Extract<
 >["reason"];
 
 /**
- * Open change requests read to find one by its head. GitLab lists the most
- * recently updated first, so one just created or answered as existing is on
- * the first page.
+ * Open change requests read to find one by its head. The adapter is asked for
+ * that head branch only, so the cap counts that branch's change requests
+ * (forks' included), not the repository's: a repository with a hundred newer
+ * open change requests still finds the branch's own.
  */
 const LOCATE_LIMIT = 100;
 

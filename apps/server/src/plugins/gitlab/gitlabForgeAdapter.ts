@@ -1440,6 +1440,7 @@ export function gitlabForgeAdapter(): ForgeAdapter {
           order_by: "updated_at",
           per_page: String(Math.max(1, Math.min(request.limit, MAX_PAGE))),
           ...(page === 1 ? {} : { page: String(page) }),
+          ...(request.headBranch === undefined ? {} : { source_branch: request.headBranch }),
         });
         const answer = await read(port, `${projectPath(request)}/merge_requests?${query}`, signal);
         if (answer.status !== "ok") return answer;

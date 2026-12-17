@@ -679,7 +679,9 @@ hold for every action in it:
       branch first through the person's own Git, which never receives the
       GitLab login, then read the open merge requests for the branch before
       and after creating: one existing answers `existing`, and GitLab's 409 is
-      read again the same way. The `pull-request-state` result carries
+      read again the same way. GitLab is asked for that source branch's merge
+      requests only, so a hundred newer open ones elsewhere in the project do
+      not hide it; one from a fork with the same branch name is set aside. The `pull-request-state` result carries
       `forge: "gitlab"`, and the four readers that take such a frame for a
       GitHub pull request (the legacy link seed, known and own pull requests,
       and the cached observation) skip it. A created merge request is not
@@ -693,7 +695,8 @@ hold for every action in it:
       a review of any verdict shows no card outside Strict and asks under
       Strict below Full access, and is not under Agents may comment; an
       approval needs `expectedHeadSha`. A write that names no number finds the
-      open merge request of the thread's own branch. Review, comment and
+      open merge request of the thread's own branch, read the same way as
+      Create's. Review, comment and
       update work on a host without `gh`. A result says "merge request" and
       `!12`.
     - **The person's window.** Only a local window writes to GitLab; a

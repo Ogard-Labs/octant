@@ -329,7 +329,9 @@ anything.
 **Forge adapters** (seam built; GitHub routed through it; GitLab bundled, reading repositories, lists and single merge requests, and writing merge-request actions). A forge plugin
 answers for change requests (pull requests, merge requests) on one forge
 through `@octant/plugin-api/forge`: four reads every adapter has (repository,
-viewer, list, read), and optional methods tied to a closed list of
+viewer, list, read; a list may name a `headBranch` and then holds only change
+requests from that branch, which the host asks to find one branch's change
+request in a repository with many open), and optional methods tied to a closed list of
 capabilities (`change-request.create`, `change-request.edit`,
 `change-request.retarget`, `comment`, `thread.resolve`, `review`,
 `review.request-changes`, `review.line-comments`, `review.unapprove` (an
