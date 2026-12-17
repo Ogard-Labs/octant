@@ -982,6 +982,14 @@ bun run verify     # paths:check, wiring:check, ui:check, style:check, decisions
   Windows emits only the QA archive described above. Windows PE resource versions
   use the numeric core; the staged application manifest and archive retain
   the full preview/candidate version and flavor.
+- On shared Linux development machines, installing an executable
+  `~/.local/bin/devbox-verify` opts into a per-user verification queue.
+  Root and workspace `typecheck`, `test`, `build` and `verify` scripts pass
+  their command and arguments to it. The runner holds the lock until the
+  command exits and sets `DEVBOX_VERIFY_ACTIVE=1` for its children. Turbo
+  forwards that marker so nested scripts share the lock. Other machines
+  run the same tasks directly. Invoking compilers or test tools directly
+  skips this queue.
 - Focused checks: `bun run --filter <package> test|typecheck`; the store can be
   inspected with `bun run --cwd apps/server db:verify`.
 - Formatting is `oxfmt`, linting is `oxlint`; Turbo runs the per-package

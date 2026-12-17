@@ -17,8 +17,8 @@
   "scripts": {
     "fmt": "oxfmt",
     "fmt:check": "oxfmt --check",
-    "test": "vitest run",
-    "typecheck": "tsc -p tsconfig.json"
+    "test": "bun ../../scripts/run-verification.ts run vitest run",
+    "typecheck": "bun ../../scripts/run-verification.ts run tsc -p tsconfig.json"
   },
   "dependencies": {
     "@octant/contracts": "workspace:*",

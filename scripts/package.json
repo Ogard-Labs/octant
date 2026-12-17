@@ -5,7 +5,7 @@
   "scripts": {
     "fmt": "oxfmt",
     "fmt:check": "oxfmt --check",
-    "test": "vitest run"
+    "test": "bun ./run-verification.ts run vitest run"
   },
   "devDependencies": {
     "@electron/asar": "4.2.0",

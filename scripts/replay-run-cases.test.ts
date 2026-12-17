@@ -193,8 +193,9 @@ describe("maintainer replayable run case script", () => {
     const rootPkg = JSON.parse(readFileSync(resolve(repoRoot, "package.json"), "utf8")) as {
       readonly scripts: Readonly<Record<string, string>>;
     };
-    expect(rootPkg.scripts.test).not.toContain("replay-run-cases");
-    expect(rootPkg.scripts.verify).not.toContain("replay-run-cases");
+    for (const name of ["test", "verify", "verify:steps"]) {
+      expect(rootPkg.scripts[name]).not.toMatch(/replay[:-]run-cases/);
+    }
     expect(rootPkg.scripts["replay:run-cases"]).toBe("bun scripts/replay-run-cases.ts");
   });
 

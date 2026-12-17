@@ -1,6 +1,6 @@
 {
   "$schema": "https://turbo.build/schema.json",
-  "globalPassThroughEnv": ["OCTANT_DATA_DIR"],
+  "globalPassThroughEnv": ["OCTANT_DATA_DIR", "DEVBOX_VERIFY_ACTIVE"],
   "tasks": {
     "transit": {
       "dependsOn": ["^transit"]

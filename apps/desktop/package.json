@@ -6,10 +6,11 @@
   "scripts": {
     "fmt": "oxfmt",
     "fmt:check": "oxfmt --check",
-    "build": "tsdown && bun ../../scripts/build-keychain-helper.ts && bun ../../scripts/build-code-file-helper.ts && bun ../../scripts/build-sandbox-scope.ts && bun ../../scripts/build-device-helper.ts && bun ../../scripts/build-speech-helper.ts",
+    "build": "bun ../../scripts/run-verification.ts run build:steps",
+    "build:steps": "tsdown && bun ../../scripts/build-keychain-helper.ts && bun ../../scripts/build-code-file-helper.ts && bun ../../scripts/build-sandbox-scope.ts && bun ../../scripts/build-device-helper.ts && bun ../../scripts/build-speech-helper.ts",
     "start": "electron dist/entry.mjs",
-    "test": "vitest run",
-    "typecheck": "tsc -p tsconfig.json"
+    "test": "bun ../../scripts/run-verification.ts run vitest run",
+    "typecheck": "bun ../../scripts/run-verification.ts run tsc -p tsconfig.json"
   },
   "dependencies": {
     "@octant/cli": "workspace:*",
