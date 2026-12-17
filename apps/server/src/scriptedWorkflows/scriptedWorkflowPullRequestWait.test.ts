@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { decodeCodeThreadId, decodeProjectId } from "@octant/contracts";
-import { Schema } from "effect";
+import { decodeCodeThreadId, decodeProjectId, decodeUtcTimestamp } from "@octant/contracts";
 import type { PullRequestObservationDemand } from "../code/codeProjectPullRequestSwitchService";
 import { PullRequestLinkService } from "../code/pullRequestLinkService";
 import {
@@ -11,7 +10,6 @@ import {
 import { PROJECT_ID, ScriptedTestHarness } from "./scriptedTestScript.test-support";
 import {
   MAX_SCRIPTED_WORKFLOW_EVENT_BYTES,
-  ScriptedWorkflowRunId,
   decodeScriptedWorkflowPullRequestWaitEvidence,
 } from "@octant/contracts/scripted-workflows";
 import type {
@@ -563,21 +561,37 @@ describe("a workflow waiting on a pull request", () => {
       result: { ok: false, outcome: "failed", reason: expect.stringMatching(/^no-pull-request:/) },
     });
 
-    const runId = Schema.decodeUnknownSync(ScriptedWorkflowRunId)(randomUUID());
-    const { runId: _runId, ...start } = h.run(manual).started;
-    h.store.appendRun({ runId, version: 0 }, [
-      {
-        name: "run-started",
-        payload: {
-          ...start,
-          rootRunId: runId,
-          origin: "trigger",
-          triggerPullRequest: url,
-          input: {},
+    const { revisionId } = h.run(manual).started;
+    h.script(manual).finish(null);
+    await h.settle(manual);
+    let runId: string | undefined;
+    expect(
+      h.driver.handoffTrigger({
+        occurrenceId: randomUUID(),
+        projectId: PROJECT_ID,
+        definitionId: definition,
+        revisionId,
+        origin: {
+          kind: "trigger",
+          trigger: "integration-event",
+          event: {
+            id: "repo:42",
+            label: "Opened pull request",
+            data: "",
+            url,
+            occurredAt: decodeUtcTimestamp(armedAt),
+            routineOutput: false,
+          },
+          omittedDataCharacters: 0,
         },
-      },
-      { name: "run-admitted", payload: {} },
-    ]);
+        triggerPullRequest: url,
+        input: {},
+        complete: (handoff) => {
+          runId = handoff.workflowRunId;
+        },
+      }),
+    ).toBe("started");
+    if (runId === undefined) throw new Error("The trigger did not start a workflow.");
     await h.settle(runId);
     h.script(runId).wait("merge", options);
     await h.settle(runId);

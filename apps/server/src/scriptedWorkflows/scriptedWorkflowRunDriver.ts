@@ -932,6 +932,7 @@ export class ScriptedWorkflowRunDriver {
     readonly input: unknown;
     readonly origin: ScriptedWorkflowTriggerOrigin;
     readonly triggerLabel?: string;
+    readonly triggerPullRequest?: string;
     readonly complete: (handoff: NonNullable<AutomationRun["workflowHandoff"]>) => void;
   }): "started" | "workflows-off" | "workflow-not-enabled" | "authority-mismatch" {
     if (!this.#policy.switchedOn()) return "workflows-off";
@@ -969,6 +970,10 @@ export class ScriptedWorkflowRunDriver {
             ancestors: [revision.definitionId],
             origin: "trigger",
             triggerOrigin: input.origin,
+            ...(input.origin.trigger === "integration-event" &&
+            input.triggerPullRequest !== undefined
+              ? { triggerPullRequest: input.triggerPullRequest }
+              : {}),
             ...(input.triggerLabel === undefined ? {} : { triggerLabel: input.triggerLabel }),
             ...(input.origin.trigger === "file-arrival" ||
             input.origin.trigger === "integration-event"

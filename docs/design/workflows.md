@@ -2011,8 +2011,9 @@ check it and hand it to the person. It follows the bundled-skill rules in
   `.octant/workflows/workflow-api.d.ts`, which the folder ignores as a workflow,
   and `bundledSkills.ts` exports it as `WRITING_WORKFLOWS_API_DTS` for the
   page's own copy of it.
-- **Recipes.** Six complete files, `reviewed-fix`, `wait-for-signal`,
-  `two-children`, `check-tests`, `weekday-summary` and `observed-arrival`. A process test
+- **Recipes.** Ten complete files, `reviewed-fix`, `wait-for-signal`,
+  `two-children`, `check-tests`, `weekday-summary`, `observed-arrival`,
+  `weekday-check`, `new-issue`, `webhook-reaction` and `pull-request-to-merge`. A process test
   (`writingWorkflowsSkill.process.test.ts`) describes each one with the real
   worker the way Review and `validate` do, and checks the call-site counts the
   recipe states, so a rule that changes here fails a recipe before it reaches an
@@ -2022,7 +2023,7 @@ check it and hand it to the person. It follows the bundled-skill rules in
 ### A weekday check that can publish a fix
 
 The bundled `weekday-check` recipe proposes a 07:00 weekday schedule in a Code
-Project. On review, confirm the time zone, the saved test command and the
+Project. On review, confirm the time zone, the declared test command and the
 workflow's authority. Each occurrence starts one run. The run calls
 `w.command("run-tests", "tests")` and reads its recorded termination and exit
 code. A clean exit with code zero completes the run without a model turn. A

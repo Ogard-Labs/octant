@@ -1,8 +1,6 @@
 import { createHash } from "node:crypto";
-import type {
-  IntegrationEventSource,
-  IntegrationEventSourceProvider,
-} from "@octant/plugin-api/integration";
+import type { IntegrationEventSourceProvider } from "@octant/plugin-api/integration";
+import type { BoundRoutineEventSource } from "../integration/integrationEventSources";
 import {
   AUTOMATION_EVENT_DATA_MAX_CHARS,
   type AutomationIntegrationEvent,
@@ -168,9 +166,7 @@ async function bindOpenedItems(
   signIns: () => GithubSignIns | undefined,
   selection: AutomationIntegrationEventTrigger,
   signal: AbortSignal,
-): Promise<
-  (IntegrationEventSource & { readonly repository: GithubActionsSource["repository"] }) | undefined
-> {
+): Promise<BoundRoutineEventSource | undefined> {
   const selected = openedSelection(selection.filters);
   if (selected === undefined) return undefined;
   const source = await host?.bindGithubActionsSource(
@@ -196,13 +192,32 @@ async function bindOpenedItems(
     .digest("hex");
   if (selection.sourceIdentity !== undefined && selection.sourceIdentity !== identity)
     return undefined;
+  const current = () => signIns() === host && source.current();
   return {
     identity,
-    repository: source.repository,
+    // Discovery binds without a reviewed identity. Only a later, still-live
+    // binding can vouch for the target of a journaled pull request event.
+    ...(selection.sourceIdentity !== undefined && selected.kind === "pull-requests"
+      ? {
+          approvedPullRequest: ({ id, url }: Pick<AutomationIntegrationEvent, "id" | "url">) => {
+            if (signal.aborted || !current() || url === undefined) return undefined;
+            const parsed = parseGithubPullRequestUrl(url);
+            const repository = source.repository;
+            if (
+              parsed === undefined ||
+              parsed.owner.toLowerCase() !== repository.owner.toLowerCase() ||
+              parsed.name.toLowerCase() !== repository.name.toLowerCase() ||
+              id !== `${repository.id}:${parsed.number}`
+            )
+              return undefined;
+            return `https://github.com/${repository.owner}/${repository.name}/pull/${parsed.number}`;
+          },
+        }
+      : {}),
     label: `Newly opened ${selected.kind === "issues" ? "issues" : "pull requests"} in ${source.repository.owner}/${source.repository.name}`,
     semantics: "append",
     readsBack: true,
-    current: () => signIns() === host && source.current(),
+    current,
     read: async (pollSignal, context) => {
       const id = (item: GithubOpenedItem) => `${source.repository.id}:${item.number}`;
       const previousWindow =
@@ -279,35 +294,8 @@ async function bindOpenedItems(
 /** The integration adapter alone knows the broker's repository/run metadata vocabulary. */
 export function githubRoutineEventSources(
   signIns: () => GithubSignIns | undefined,
-): IntegrationEventSourceProvider & {
-  readonly approvedPullRequest: (
-    selection: AutomationIntegrationEventTrigger,
-    event: Pick<AutomationIntegrationEvent, "id" | "url">,
-    signal: AbortSignal,
-  ) => Promise<string | undefined>;
-} {
+): IntegrationEventSourceProvider {
   return {
-    // Called at bound routine handoff with the source's journaled event.
-    // Content in a webhook or an event body never supplies trigger authority.
-    approvedPullRequest: async (selection, event, signal) => {
-      if (
-        selection.sourceIdentity === undefined ||
-        !selection.sourceId.endsWith(OPENED_SOURCE_SUFFIX) ||
-        selection.filters.kind?.trim() !== "pull-requests" ||
-        event.url === undefined
-      )
-        return undefined;
-      const parsed = parseGithubPullRequestUrl(event.url);
-      if (parsed === undefined) return undefined;
-      const source = await bindOpenedItems(signIns(), signIns, selection, signal);
-      if (source === undefined || !source.current() || signal.aborted) return undefined;
-      const { owner, name, id } = source.repository;
-      return parsed.owner.toLowerCase() === owner.toLowerCase() &&
-        parsed.name.toLowerCase() === name.toLowerCase() &&
-        event.id === `${id}:${parsed.number}`
-        ? `https://github.com/${owner}/${name}/pull/${parsed.number}`
-        : undefined;
-    },
     choices: async () =>
       ((await signIns()?.githubActionsConnections()) ?? [])
         .slice(0, MAX_CONNECTIONS)
