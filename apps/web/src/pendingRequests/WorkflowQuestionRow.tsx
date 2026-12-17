@@ -8,6 +8,7 @@ import { OctantButton } from "../ui/base/OctantButton";
 import { OctantKbd } from "../ui/base/OctantKbd";
 import { ArrowUp, Circle, CircleDot, CirclePause, Clock } from "../ui/icons";
 import { PendingRequestSlot, SLOT_CHOICE_LENGTH, type SlotAnswer } from "./PendingRequestSlot";
+import { choiceIndexForKey } from "./choiceKey";
 import {
   workflowQuestionChoices,
   workflowQuestionHeadline,
@@ -106,9 +107,9 @@ export function WorkflowQuestionRow(props: WorkflowQuestionRowProps) {
   /** Number keys 1 to 9 select one of the row's choices, as on a thread's question. */
   function pickByNumber(event: KeyboardEvent<HTMLDivElement>) {
     if (!confirmChoice || busy || answered !== undefined) return;
-    if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
-    if (!/^[1-9]$/.test(event.key)) return;
-    const choice = offeredRowChoices[Number(event.key) - 1];
+    const index = choiceIndexForKey(event, confirmChoice);
+    if (index === undefined) return;
+    const choice = offeredRowChoices[index];
     if (choice === undefined) return;
     event.preventDefault();
     setSelected(choice.value);
@@ -222,6 +223,7 @@ export function WorkflowQuestionRow(props: WorkflowQuestionRowProps) {
                 const ChoiceMark = selectedChoice ? CircleDot : Circle;
                 return (
                   <OctantButton
+                    aria-keyshortcuts={index < 9 ? String(index + 1) : undefined}
                     aria-pressed={selectedChoice}
                     className="pending-request__choice"
                     disabled={busy}

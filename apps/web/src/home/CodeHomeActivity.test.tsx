@@ -224,14 +224,16 @@ describe("This week on Home", () => {
 
   it("explains missing totals once in the overview and names the reason on each affected figure", async () => {
     const source = reads((query) =>
-      view({
-        source: "octant",
-        count: 0,
-        records: [],
-        ...(query.kind === "read" && query.card === "runs"
-          ? {}
-          : { fallback: "no-github-connection" }),
-      }),
+      query.kind === "read" && query.card === "releases-published"
+        ? view({ status: "unavailable", reason: "not-recorded", records: [] })
+        : view({
+            source: "octant",
+            count: 0,
+            records: [],
+            ...(query.kind === "read" && query.card === "runs"
+              ? {}
+              : { fallback: "no-github-connection" }),
+          }),
     );
     render(
       <HomePage
@@ -255,6 +257,7 @@ describe("This week on Home", () => {
     const merged = await figure("Pull requests merged");
     await waitFor(() => expect(merged).toHaveAccessibleDescription(reason));
     expect(await figure("Issues closed")).toHaveAccessibleDescription(reason);
+    expect(within(await figure("Releases published")).getByText("Not recorded yet.")).toBeVisible();
     expect(await figure("Successful runs")).not.toHaveAccessibleDescription(reason);
     expect(screen.getByText(reason)).toBeVisible();
   });

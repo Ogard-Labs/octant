@@ -95,16 +95,17 @@ describe("InboxView decisions", () => {
 
     const row = await screen.findByRole("group", { name: "Fix the parser asks you to decide" });
     expect(within(row).getByText("octant")).toBeInTheDocument();
-    within(row)
-      .getByRole("button", { name: /Open it/ })
-      .focus();
+    const first = within(row).getByRole("button", { name: /Open it/ });
+    const second = within(row).getByRole("button", { name: /Wait for review/ });
+    expect(first).toHaveAttribute("aria-keyshortcuts", "1");
+    first.focus();
     const reply = within(row).getByRole("button", { name: "Reply" });
+    await user.keyboard("{ArrowDown}");
+    expect(second).toHaveFocus();
     expect(reply).toBeDisabled();
     await user.keyboard("1");
-    expect(within(row).getByRole("button", { name: /Open it/ })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
+    expect(first).toHaveFocus();
+    expect(first).toHaveAttribute("aria-pressed", "true");
     expect(clients.codeClient.putEvidence).not.toHaveBeenCalled();
     await user.click(reply);
     await waitFor(() =>
@@ -237,7 +238,8 @@ describe("InboxView workflow questions", () => {
     expect(within(row).queryByRole("button", { name: /Hold/ })).toBeNull();
     const reply = within(row).getByRole("button", { name: "Reply" });
     expect(reply).toBeDisabled();
-    await user.click(within(row).getByRole("button", { name: /Send/ }));
+    await user.keyboard("1");
+    expect(within(row).getByRole("button", { name: /Send/ })).toHaveFocus();
     expect(answerQuestion).not.toHaveBeenCalled();
     await user.click(reply);
     expect(answerQuestion).toHaveBeenCalledExactlyOnceWith(
@@ -870,8 +872,10 @@ describe("InboxView page", () => {
     expect(await screen.findByLabelText("Plan usage left")).toBeVisible();
     // The rail's face carries the ring, and its menu opens Usage.
     await waitFor(() => expect(document.querySelector(".rail-usage-ring")).not.toBeNull());
-    await userEvent.click(screen.getByRole("button", { name: "Account menu, Ada" }));
-    await userEvent.click(await screen.findByRole("menuitem", { name: "Claude Max, 5h 60% left" }));
+    const user = userEvent.setup();
+    screen.getByRole("button", { name: "Account menu, Ada" }).focus();
+    await user.keyboard("{Enter}");
+    await user.click(await screen.findByRole("menuitem", { name: "Claude Max, 5h 60% left" }));
     expect(onOpenSettings).toHaveBeenCalledWith({ section: "usage" });
     expect(list).toHaveBeenCalledTimes(1);
   });

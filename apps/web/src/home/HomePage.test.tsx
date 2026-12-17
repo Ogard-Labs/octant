@@ -57,6 +57,9 @@ describe("the Home page", () => {
       customization: { order: [], visibility: [] },
       onNewThread,
       onCustomizationChange,
+      sources: boardSources({
+        recentWork: { ...boardSources().recentWork, threads: [listedThread(1)] },
+      }),
     });
 
     expect(boardOrder()).toEqual([
@@ -73,6 +76,20 @@ describe("the Home page", () => {
     await userEvent.click(screen.getByRole("button", { name: "New thread" }));
     expect(onNewThread).toHaveBeenCalledOnce();
     expect(onCustomizationChange).not.toHaveBeenCalled();
+  });
+
+  it("names both disabled sources once on the overview", () => {
+    renderHome({
+      customization: { order: [], visibility: [] },
+      sources: boardSources({
+        pullRequests: {
+          ...boardSources().pullRequests,
+          availability: { status: "unavailable", sentence: "GitHub is off." },
+        },
+      }),
+    });
+    expect(screen.getByText("GitHub and Linear are off.")).toBeVisible();
+    expect(screen.queryByText("GitHub is off.")).toBeNull();
   });
 
   it("counts the listed work and a single turn beside the activity timeframe without an hourly chart", async () => {
@@ -97,7 +114,8 @@ describe("the Home page", () => {
         },
       }),
     });
-    expect(boardOrder().slice(0, 3)).toEqual(["needs-you", "working-now", "recent-work"]);
+    expect(boardOrder().slice(0, 3)).toEqual(["needs-you", "working-now", "pull-requests"]);
+    expect(screen.queryByText("Nothing to continue yet.")).toBeNull();
     expect(await within(tileOf("today")).findByText("Turns")).toBeVisible();
     expect(tileOf("today")).toHaveTextContent(/Turns\s*1/);
     expect(within(tileOf("today")).queryByText("Working now")).toBeNull();

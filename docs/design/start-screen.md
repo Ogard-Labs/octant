@@ -408,8 +408,8 @@ counts as holding none.
 
 ### The board
 
-**Default overview.** Home centres a measure up to 1,000px wide. **Needs you**
-spans the measure in a single card using the workspace depth setting. The
+**Default overview.** Home centres a measure up to 1,000px wide. When a
+request waits, **Needs you** spans the measure in a single card using the workspace depth setting. The
 overview counts requests where it lists them. A separate thread total could
 say nobody needed an answer when a decision was waiting. On narrow cards the
 answers sit below the request. **Working now** appears only while work is
@@ -422,11 +422,14 @@ below it otherwise. Reading and keyboard order stay the same. List counts
 sit in their headings. Each heading with a destination opens it, with a
 chevron and the full section name on the button. On narrow
 tiles a pull request's review state and actions move below its title and
-metadata. Other empty lists keep their heading and one sentence without a
-redundant zero count. When the work lists are empty, one next step replaces
-their repeated explanations. Prefer browsing issues on a connected account,
-then pull requests, then starting a thread when available. Keep unavailable,
-stale and failed reads explicit and Customize available. Unused slots collapse.
+metadata. A work list with a confirmed empty result takes no space, including
+Needs you. When no work is listed, offer one next step. Prefer browsing issues
+on a connected account, then pull requests, then starting a thread when
+available. A failed source still leaves the other choices available. Keep
+partial and stale results with their own explanations and actions. When both
+pull requests and issues are unavailable or fail, group their notices under
+one heading. Name disabled sources once. Keep distinct reasons and recovery
+actions visible, since issues can also come from Linear. Unused slots collapse.
 
 **Customize and saved boards.** These use a grid of tiles in reading order,
 four columns from 1,080px of
@@ -829,7 +832,8 @@ found nothing shows **0**, including a run count whose failed or canceled runs
 can still be opened. Short labels such as **Unavailable**, **Rate limited**
 and **Sign-in required** keep the full reason on hover and for screen readers.
 When several missing totals share a reason, the overview shows it once above
-the figures. Each affected figure references the same description.
+the figures. Each affected figure references the same description. A total
+missing for a different reason keeps its own explanation.
 A connected account whose read reached nothing (GitHub
 activity off, a missing read scope, or no Project on GitHub) says "GitHub
 activity is not available for your Projects.", never "Not connected.", which

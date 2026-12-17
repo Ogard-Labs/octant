@@ -29,7 +29,7 @@
 }
 
 .code-board .board[data-grouping="status"][data-columns="focus"] .board-col[data-empty="false"] {
-  flex-grow: 2.25;
+  flex-grow: 3;
 }
 
 .code-board .board[data-grouping="status"] .board-col-head {
@@ -46,7 +46,7 @@
 }
 
 .code-board .board-col .board-col-empty {
-  min-height: 54px;
+  min-height: 36px;
   place-items: center;
   padding: 0;
   border: 1px dashed var(--oct-hairline-strong);
@@ -849,6 +849,11 @@ ul.board-col-body {
 
 /* One line under the toolbar for refresh, error, and empty-board notices;
    the columns underneath keep their shape either way. */
+.code-board__body > .surface-empty {
+  gap: var(--oct-space-3);
+  padding-block: var(--oct-space-6);
+}
+
 .code-board__note {
   display: flex;
   flex-wrap: wrap;

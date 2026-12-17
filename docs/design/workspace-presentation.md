@@ -1711,7 +1711,7 @@ page](browser-agent-tool.md#a-paired-device-holds-the-page).
 ## Board
 
 Work and Code share four server-authoritative statuses, Ready, In progress,
-Waiting and Done. In **Focus** each occupied lane takes 2.25 shares of
+Waiting and Done. In **Focus** each occupied lane takes three shares of
 the available width and an empty lane takes one. **All columns** gives all
 four equal room, including any empty lanes hidden in View. Switching back
 restores the saved preference. The header shows the current choice and its
@@ -1724,7 +1724,7 @@ Each status heading has a mark, name, count and fine rule. Ready uses a ring,
 In progress a clock that turns into a spinner while a thread executes, Waiting
 a question mark and Done a check in a circle. Under Colour the last three use
 blue, purple and green. Lanes stand 16px apart on the page. An empty lane
-beside a filled one shows a short dashed outline with a minus. This is a
+beside a filled one shows a 36px dashed outline with a minus. This is a
 reading surface and cards cannot be dragged. The lanes stack when four readable
 columns and their gaps no longer fit at the pane's interface text size. In
 stacked lanes and the narrow grouped list, Focus puts work first and names
