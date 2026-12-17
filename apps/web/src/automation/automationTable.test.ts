@@ -1,4 +1,4 @@
-import { decodeUtcTimestamp } from "@octant/contracts";
+import { decodeAutomationTrigger, decodeUtcTimestamp } from "@octant/contracts";
 import { describe, expect, it } from "vitest";
 import {
   automationTotalsLine,
@@ -11,12 +11,12 @@ import {
 const NOW = "2026-11-17T12:00:00.000Z";
 const at = (hoursAgo: number) =>
   decodeUtcTimestamp(new Date(Date.parse(NOW) - hoursAgo * 3_600_000).toISOString());
-const weekly = {
+const weekly = decodeAutomationTrigger({
   kind: "weekly-local",
   weekdays: [1],
   localTime: "09:00",
   timeZone: "UTC",
-} as const;
+});
 
 describe("the run strip", () => {
   it("draws only the runs there were, newest last, at most seven", () => {
@@ -36,7 +36,8 @@ describe("the run strip", () => {
   });
 
   it("says what the cells show in words", () => {
-    expect(runStripSummary(undefined)).toBe("No runs yet");
+    expect(runStripSummary(undefined)).toBe("Run history unavailable");
+    expect(runStripSummary([])).toBe("No runs yet");
     expect(
       runStripSummary([
         { lifecycle: "completed", at: at(3) },
@@ -52,27 +53,34 @@ describe("the next run cell", () => {
     const cell = nextRunCell(
       {
         lifecycle: "enabled",
-        trigger: weekly as never,
+        trigger: weekly,
         nextDueAt: decodeUtcTimestamp("2026-11-18T09:55:00.000Z"),
       },
       NOW,
       { timeZone: "UTC" },
     );
-    expect(cell.primary).toBe("Wed 09:55");
+    expect(cell.state).toBe("Enabled");
+    expect(cell.time).toBe("Wed 09:55");
     expect(cell.secondary).toBe("in 21h 55m");
   });
 
-  it("says Paused and when it last ran, instead of a time it will not run at", () => {
+  it("identifies a paused schedule separately from an enabled one with no due date", () => {
     const cell = nextRunCell(
       {
         lifecycle: "paused",
-        trigger: weekly as never,
+        trigger: weekly,
         nextDueAt: null,
         recentRuns: [{ lifecycle: "completed", at: at(50 * 24) }],
       },
       NOW,
     );
-    expect(cell).toEqual({ primary: "Paused", secondary: "last 50d ago", tone: "paused" });
+    expect(cell).toEqual({ state: "Paused", secondary: "last 50d ago", tone: "paused" });
+    const unscheduled = nextRunCell(
+      { lifecycle: "enabled", trigger: weekly, nextDueAt: null },
+      NOW,
+    );
+    expect(unscheduled.state).toBe("Not scheduled");
+    expect(unscheduled.time).toBeUndefined();
   });
 });
 
@@ -87,7 +95,7 @@ describe("a finished one-time routine", () => {
       },
       NOW,
     );
-    expect(cell).toEqual({ primary: "Done", secondary: "last 3d ago", tone: "quiet" });
+    expect(cell).toEqual({ state: "Done", secondary: "last 3d ago", tone: "quiet" });
   });
 });
 

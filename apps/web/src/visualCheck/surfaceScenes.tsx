@@ -944,8 +944,8 @@ function HomeEmptyScene() {
  * plugin's widget named with its plugin.
  */
 function HomeWidgetGalleryScene() {
-  const placed = new Set(
-    homeBoardOf({ order: [], visibility: [] }).map((placement) => placement.id),
+  const placed = new Map(
+    homeBoardOf({ order: [], visibility: [] }).map(({ id, size }) => [id, size]),
   );
   const sources = homeBoardSources();
   return (
@@ -1785,7 +1785,7 @@ export const SURFACE_RENDERERS: ReadonlyArray<SurfaceRenderer> = [
   {
     id: "home-empty",
     render: () => <HomeEmptyScene />,
-    settled: drawn('.home-tile[data-widget="pull-requests"][data-state="empty"]'),
+    settled: drawn(".home-overview__empty"),
   },
   {
     id: "home-customize",

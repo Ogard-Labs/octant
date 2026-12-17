@@ -35,15 +35,40 @@
 }
 
 .home-tile__name {
-  overflow: hidden;
+  display: flex;
   min-width: 0;
   flex: 1 1 auto;
+  align-items: center;
+  gap: var(--oct-space-2);
   margin: 0;
   color: var(--oct-fg-strong);
-  font-size: var(--oct-text-sm);
-  font-weight: var(--oct-weight-medium);
+  font-size: var(--oct-text-base);
+  font-weight: var(--oct-weight-strong);
+  line-height: var(--oct-line-snug);
+}
+
+.home-tile__label {
+  min-width: 0;
+  overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.home-tile__name .home-tile__destination {
+  min-width: 0;
+  flex-shrink: 1;
+  gap: var(--oct-space-2);
+  font: inherit;
+  letter-spacing: inherit;
+}
+
+.home-tile__destination > svg {
+  color: var(--oct-meta);
+}
+
+.home-tile__destination:hover .home-tile__title {
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 .home-tile__plugin {
@@ -83,10 +108,6 @@
 
 .home-tile__slot:not(.home-tile__sentence):has(> .home-tile__face, > .home-tile__custom):hover {
   background: var(--oct-wash-hover);
-}
-
-.home-tile__see-all {
-  flex: 0 0 auto;
 }
 
 /* A row: the part that opens it spans the glyph and words, and the chip or
@@ -141,7 +162,18 @@
 
 .home-tile__row-title {
   color: var(--oct-fg);
-  font-size: var(--oct-text-detail);
+  font-size: var(--oct-text-sm);
+  font-weight: var(--oct-weight-medium);
+  line-height: var(--oct-line-meta);
+}
+
+.home-tile__row-meta.oct-meta {
+  color: var(--oct-fg-2);
+  line-height: var(--oct-line-meta);
+}
+
+.home-board__grid .home-tile__text {
+  gap: 0;
 }
 
 .home-tile__end {
@@ -336,21 +368,22 @@
 
 /* Default Home groups decisions and readings separately. The work list
    keeps its titles, counts and actions on one line. */
-.home-overview .home-tile__name {
-  flex: 0 1 auto;
-  font-size: var(--oct-text-base);
-  font-weight: var(--oct-weight-strong);
+.home-overview__empty {
+  display: grid;
+  justify-items: start;
+  gap: var(--oct-space-3);
 }
 
-.home-overview .home-tile__see-all {
-  margin-inline-start: auto;
+.home-overview__empty h2 {
+  margin: 0;
+  font-size: var(--oct-text-base);
+  font-weight: var(--oct-weight-strong);
 }
 
 .home-overview .home-tile[data-state="empty"] .home-tile__count {
   display: none;
 }
 
-.home-overview .home-tile__row-title,
 .home-overview .pending-request__title {
   font-size: var(--oct-text-sm);
   font-weight: var(--oct-weight-medium);
@@ -415,7 +448,7 @@
   height: auto;
   padding: 0;
   color: var(--oct-fg-strong);
-  font-size: var(--oct-text-base);
+  font-size: var(--oct-text-lg);
   font-weight: var(--oct-weight-medium);
   line-height: 1.45;
   text-align: start;
@@ -509,9 +542,9 @@
 .home-overview .home-figure__value,
 .home-today dd {
   color: var(--oct-fg-strong);
-  font-size: var(--oct-text-detail);
+  font-size: var(--oct-text-sm);
   font-variant-numeric: tabular-nums;
-  font-weight: var(--oct-weight-medium);
+  font-weight: var(--oct-weight-strong);
 }
 
 .home-overview .home-figure__note {
@@ -661,6 +694,11 @@
   --home-meter-level: var(--oct-danger-fg);
 }
 
+.home-meter[data-level="spent"] .home-meter__standing {
+  color: var(--home-meter-level);
+  font-weight: var(--oct-weight-medium);
+}
+
 .home-meter[data-level="spent"] .home-meter__track {
   outline: 1px solid var(--home-meter-level);
   outline-offset: -1px;
@@ -796,9 +834,26 @@
   background-size: 100% 1px;
 }
 
-.home-chart__bar {
+.home-chart__hour {
+  position: relative;
+  display: flex;
   min-width: 1px;
   flex: 1 1 0;
+  align-self: stretch;
+  align-items: flex-end;
+}
+
+/* The current hour remains visible even when its count is zero. */
+.home-chart__hour[aria-current="time"]::after {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 50%;
+  border-inline-start: 2px dashed var(--oct-fg);
+}
+
+.home-chart__bar {
+  width: 100%;
   border-radius: 3px 3px 0 0;
   background: var(--oct-accent);
 }

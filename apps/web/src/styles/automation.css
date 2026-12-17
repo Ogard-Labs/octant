@@ -150,12 +150,16 @@
 }
 
 /* The list is one table: the routine (its kind, name and plain schedule), its
-   last seven runs, when it runs next, its on switch and a "…" menu. Every row
+   last seven runs, when it runs next, its state, switch and a "…" menu. Every row
    shares the head's columns, and the trailing columns have fixed widths, so a
    run arriving, a switch flipping or a time ticking changes a cell's words and
    never moves a column. */
 .automation-center__groups {
-  --surface-table-columns: minmax(0, 1fr) 7.5rem 7.5rem 2.75rem 2rem;
+  --surface-table-columns: minmax(0, 1fr) 7.5rem 7.5rem 9rem 2.75rem 2rem;
+}
+
+.automation-table__compact {
+  display: none;
 }
 
 .automation-center__group-heading {
@@ -173,11 +177,11 @@
   white-space: nowrap;
 }
 
-/* The open button spans the routine, runs and next-run columns, so a click
+/* The open button spans the routine, runs, next-run and state columns, so a click
    anywhere on them opens the routine, while the switch and the menu stay
    their own controls. */
 .automation-row__open {
-  grid-column: 1 / span 3;
+  grid-column: 1 / span 4;
 }
 
 .automation-row__routine {
@@ -189,6 +193,7 @@
 
 .automation-row__kind {
   display: inline-flex;
+  flex: none;
   align-items: center;
   justify-content: center;
   width: 2rem;
@@ -207,16 +212,6 @@
 .automation-row__runs {
   display: flex;
   gap: var(--oct-space-1);
-}
-
-.automation-row__no-runs {
-  display: inline-flex;
-  align-items: center;
-  color: var(--oct-meta);
-}
-
-.automation-row__no-runs-dash {
-  opacity: 0.65;
 }
 
 .automation-row__run {
@@ -246,33 +241,31 @@
   white-space: nowrap;
 }
 
-.automation-row__next {
+.automation-row__next,
+.automation-row__state {
   display: flex;
   flex-direction: column;
   min-width: 0;
-}
-
-.automation-row__next-primary {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--oct-space-2);
   color: var(--oct-fg);
   font-size: var(--oct-text-detail);
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
 }
 
-.automation-row__next-secondary {
-  min-height: 1lh;
-  color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
-  white-space: nowrap;
+.automation-row__state {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.automation-row__state-label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--oct-space-2);
 }
 
 /* Paused is a resting state, not a warning: the word in the meta ink beside a
    neutral dot, as Agents marks its states. In the warning hue it was the one
    coloured word in a calm table (maintainer request, 2026-11-29). */
-.automation-row__next:is([data-tone="paused"], [data-tone="quiet"]) .automation-row__next-primary {
+.automation-row__state:is([data-tone="paused"], [data-tone="quiet"]) {
   color: var(--oct-meta);
 }
 
@@ -318,11 +311,11 @@
   color: var(--oct-fg);
 }
 
-/* In a narrow pane the runs give way first: the name, next run, switch and
-   menu are what a row must keep. */
-@container (max-width: 620px) {
+/* In a narrow pane the runs give way first, then the time and state share
+   one column. Keep the reason when there is no scheduled time. */
+@container (max-width: 56rem) {
   .automation-center__groups {
-    --surface-table-columns: minmax(0, 1fr) 6.5rem 2.75rem 2rem;
+    --surface-table-columns: minmax(0, 1fr) 7rem 9rem 2.75rem 2rem;
   }
 
   .automation-table__head > :nth-child(2),
@@ -332,7 +325,51 @@
   }
 
   .automation-row__open {
+    grid-column: 1 / span 3;
+  }
+}
+
+@container (max-width: 36rem) {
+  .automation-center__groups {
+    --surface-table-columns: minmax(0, 1fr) 8rem 2.75rem 2rem;
+  }
+
+  .automation-table__time,
+  .automation-table__state,
+  .automation-row__next[data-scheduled="false"],
+  .automation-row__next[data-scheduled="true"] + .automation-row__state {
+    display: none;
+  }
+
+  .automation-table__compact {
+    display: block;
+  }
+
+  .automation-row__open {
     grid-column: 1 / span 2;
+  }
+}
+
+/* In the smallest split pane an extra column would consume the entire name. */
+@container (max-width: 26rem) {
+  .automation-center__groups {
+    --surface-table-columns: minmax(0, 1fr) 2.75rem 2rem;
+  }
+
+  .automation-table__compact,
+  .automation-row__kind {
+    display: none;
+  }
+
+  .automation-row__open {
+    grid-column: 1;
+  }
+
+  .automation-row__next,
+  .automation-row__state {
+    flex-flow: row wrap;
+    align-items: baseline;
+    gap: var(--oct-space-1);
   }
 }
 
@@ -756,15 +793,61 @@
   white-space: normal;
 }
 
-/* A delivery's headers, body and prompt can hold lines far wider than the
-   dialog; wrapped, every line can be read, and a long block scrolls. */
+.automation-event-refresh {
+  align-self: flex-start;
+}
+
+.automation-webhook-history {
+  margin-top: var(--oct-space-2);
+  padding-top: var(--oct-space-3);
+  border-top: 1px solid var(--oct-hairline);
+  font-size: var(--oct-type-row-label);
+}
+
+.automation-webhook-history > header,
+.automation-webhook-history li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--oct-space-1) var(--oct-space-3);
+  align-items: center;
+}
+
+.automation-webhook-history > header {
+  margin-bottom: var(--oct-space-2);
+}
+
+.automation-webhook-history li {
+  min-height: 2rem;
+}
+
+.automation-webhook-history time {
+  color: var(--oct-meta);
+  font-variant-numeric: tabular-nums;
+}
+
+.automation-webhook-delivery {
+  --octant-dialog-width: 54rem;
+  --octant-dialog-height: 52rem;
+  overflow-wrap: anywhere;
+}
+
+.automation-webhook-delivery h3 {
+  margin-block: var(--oct-space-3) var(--oct-space-1);
+}
+
+/* The request and generated prompt keep their original lines. Long lines
+   scroll within their own block, leaving the dialog in place. */
 .automation-webhook-delivery pre {
+  max-width: 100%;
   max-height: 16rem;
   overflow: auto;
+  overscroll-behavior-inline: contain;
   margin: 0;
+  padding: var(--oct-space-2) var(--oct-space-3);
+  border-radius: var(--oct-radius-sm);
+  background: var(--oct-fill-4);
   font-family: var(--oct-font-mono);
-  font-size: var(--oct-text-xs);
+  font-size: var(--oct-type-meta);
   line-height: var(--oct-leading-code);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
+  white-space: pre;
 }

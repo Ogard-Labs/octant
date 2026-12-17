@@ -590,9 +590,17 @@ transparent desktop window can skip that blur.
 - **Home** keeps work lists flat. Needs you leads with decisions on the
   theme's decision surface. Empty Working now takes no space. Recent work
   comes before pull requests and issues. Usage, Today and the selected period
-  form a flat summary with fine dividers. Saved boards and Customize retain
+  form a flat summary with fine dividers. Headings lead to their lists.
+  Usage spells out an exhausted limit and the reset time when known.
+  Today marks the current hour and gives readings on focus. An empty page
+  offers one available next step. Saved boards and Customize retain
   fixed in-page tiles. The decision surface and saved tiles use the shared
   depth without frost.
+- **Inbox and Board** wrap the question so a person can read it before
+  choosing. Inbox pairs each shortcut with its option and sends on Reply.
+  Board uses an Answer action. In Focus, narrow boards collect empty lanes
+  under one summary. All columns shows each lane. Give the selected mode
+  a check in the menu. See [Boards](docs/design/workspace.md#boards-and-integrations).
 - **Settings** fills the window with the workspace surface. No background
   content shows through, including under Glass. The workspace stays mounted
   behind the page. See [Full-window Settings](docs/design/settings.md#full-window-settings).

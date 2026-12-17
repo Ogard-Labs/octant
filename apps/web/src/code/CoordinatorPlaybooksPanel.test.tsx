@@ -64,7 +64,10 @@ describe("the coordinator's Playbooks panel", () => {
       expect.stringContaining("Waiting for you"),
       expect.stringContaining("Not started"),
     ]);
-    expect(within(steps[1] as HTMLElement).getByText("Which fix should land first?")).toBeVisible();
+    const question = within(steps[1] as HTMLElement).getByText("Which fix should land first?");
+    await user.click(screen.getByRole("button", { name: "Review “Pick a fix”" }));
+    expect(question).toHaveFocus();
+    expect(execute).not.toHaveBeenCalled();
 
     await user.type(within(run).getByLabelText("Reason (optional)"), "Smaller change");
     await user.click(within(run).getByRole("button", { name: "Revert" }));
@@ -151,6 +154,7 @@ describe("the coordinator's Playbooks panel", () => {
       />,
     );
     expect(await screen.findByText("Failed: timed out")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Review “Pick a fix”" })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Retry step: Triage" }));
     expect(execute).toHaveBeenCalledWith({
       kind: "retry-step",

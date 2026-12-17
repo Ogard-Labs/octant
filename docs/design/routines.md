@@ -265,10 +265,13 @@ Chat still take no app-managed tools.
   room (a busy spoke can reach the bound at about five deliveries a minute);
   dedupe keys and fold records are never dropped. The order is age, then replay key,
   then conditions, then folding. The routine's detail lists the endpoint's
-  recent deliveries with their outcomes; opening one shows its method,
+  recent deliveries with timestamps and outcomes, newest first. Refresh
+  sits with the history, separate from endpoint status. Opening one shows its method,
   content type, kept headers, kept query and body (cut at 64 KiB) as plain
   text and, when it started a run of this routine, the prompt that run
-  received, for the host's own person only
+  received, for the host's own person only. The dialog uses the available
+  desktop width. The request body and run prompt have separate labels and
+  each block scrolls horizontally within the dialog so the text keeps its lines
   ([Webhook triggers](hub-and-spokes.md#webhook-triggers)). The routine's detail counts the deliveries
   its source left out while it watched since it was last armed (a creation
   or a re-arm starts the count again); the count is rebuilt from the

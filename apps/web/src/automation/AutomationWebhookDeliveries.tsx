@@ -85,21 +85,21 @@ export function AutomationWebhookDeliveries(props: {
         <ul aria-label="Recent deliveries">
           {entries.map((entry, index) => (
             <li key={`${entry.at}-${entry.deliveryId ?? index}`}>
-              {new Date(entry.at).toLocaleString()} · {outcomeText(entry.outcome)}
+              <time dateTime={new Date(entry.at).toJSON() ?? undefined}>
+                {new Date(entry.at).toLocaleString()}
+              </time>
+              <span>{outcomeText(entry.outcome)}</span>
               {entry.deliveryId === undefined ? null : (
-                <>
-                  {" "}
-                  <OctantButton
-                    type="button"
-                    variant="ghost"
-                    aria-label={`Open delivery ${entry.deliveryId}`}
-                    onClick={() => {
-                      if (entry.deliveryId !== undefined) void open(entry.deliveryId);
-                    }}
-                  >
-                    Open
-                  </OctantButton>
-                </>
+                <OctantButton
+                  type="button"
+                  variant="ghost"
+                  aria-label={`Open delivery ${entry.deliveryId}`}
+                  onClick={() => {
+                    if (entry.deliveryId !== undefined) void open(entry.deliveryId);
+                  }}
+                >
+                  Open
+                </OctantButton>
               )}
             </li>
           ))}
@@ -122,26 +122,42 @@ export function AutomationWebhookDeliveries(props: {
               {opened.request.method ?? "POST"}
               {opened.request.contentType === undefined ? "" : ` · ${opened.request.contentType}`}
             </p>
-            <h3>Headers</h3>
-            <pre>{headerLines(opened.request.headers) || "None kept."}</pre>
+            <h3 className="oct-section-label" id={`${titleId}-headers`}>
+              Headers
+            </h3>
+            <pre tabIndex={0} role="region" aria-labelledby={`${titleId}-headers`}>
+              {headerLines(opened.request.headers) || "None kept."}
+            </pre>
             {Object.keys(opened.request.query).length === 0 ? null : (
               <>
-                <h3>Query</h3>
-                <pre>{headerLines(opened.request.query)}</pre>
+                <h3 className="oct-section-label" id={`${titleId}-query`}>
+                  Query
+                </h3>
+                <pre tabIndex={0} role="region" aria-labelledby={`${titleId}-query`}>
+                  {headerLines(opened.request.query)}
+                </pre>
               </>
             )}
-            <h3>Body</h3>
+            <h3 className="oct-section-label" id={`${titleId}-body`}>
+              Request body
+            </h3>
             {opened.request.body === undefined ? (
               <p>The body was not text.</p>
             ) : (
-              <pre>{opened.request.body}</pre>
+              <pre tabIndex={0} role="region" aria-labelledby={`${titleId}-body`}>
+                {opened.request.body}
+              </pre>
             )}
             {opened.request.bodyCut ? <p>The body is cut at 64 KiB.</p> : null}
-            <h3>Prompt the run received</h3>
+            <h3 className="oct-section-label" id={`${titleId}-prompt`}>
+              Prompt the run received
+            </h3>
             {opened.prompt === undefined ? (
               <p>This delivery started no run of this automation.</p>
             ) : (
-              <pre>{opened.prompt}</pre>
+              <pre tabIndex={0} role="region" aria-labelledby={`${titleId}-prompt`}>
+                {opened.prompt}
+              </pre>
             )}
             {opened.promptCut === true ? <p>The prompt is cut at 64 KiB.</p> : null}
             <div className="octant-dialog__actions">

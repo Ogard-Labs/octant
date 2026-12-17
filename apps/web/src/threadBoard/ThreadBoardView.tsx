@@ -1,8 +1,9 @@
 import "../styles/board.css";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import type { ThreadBoardPullRequestIdentity } from "@octant/contracts";
-import { LayoutGrid, Minus, RefreshCw } from "../ui/icons";
-import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
+import { ChevronDown, LayoutGrid, Minus, RefreshCw } from "../ui/icons";
+import { OctantButton, OctantIconButton, octantButtonClassName } from "../ui/base/OctantButton";
+import { OctantMenu } from "../ui/base/OctantMenu";
 import type { ReactNode } from "react";
 import { ThreadBoardStatusMark } from "./ThreadBoardCardParts";
 import { lastUsefulView, type ThreadBoardState } from "./threadBoardState";
@@ -10,15 +11,30 @@ import { OctantAlert } from "../ui/base/OctantAlert";
 import { useHeldBoardPlacement } from "./useHeldBoardPlacement";
 import { ThreadBoardCardSlots } from "./ThreadBoardCardSlots";
 
-export function BoardColumnToggle(props: {
+export function BoardColumnMenu(props: {
   readonly allColumns: boolean;
-  readonly onToggle: () => void;
+  readonly onChange: (allColumns: boolean) => void;
 }) {
+  const label = props.allColumns ? "All columns" : "Focus";
   return (
-    <OctantButton variant="secondary" onClick={props.onToggle} type="button">
-      <LayoutGrid aria-hidden="true" size={16} />
-      {props.allColumns ? "Focus view" : "All columns"}
-    </OctantButton>
+    <OctantMenu
+      align="end"
+      items={[
+        { label: "Focus", value: "focus" },
+        { label: "All columns", value: "all" },
+      ]}
+      onValueChange={(value) => props.onChange(value === "all")}
+      trigger={
+        <>
+          <LayoutGrid aria-hidden="true" size={16} />
+          {label}
+          <ChevronDown aria-hidden="true" size={16} />
+        </>
+      }
+      triggerClassName={octantButtonClassName({ variant: "secondary" })}
+      triggerLabel={`Board columns, ${label}`}
+      value={props.allColumns ? "all" : "focus"}
+    />
   );
 }
 
@@ -237,11 +253,8 @@ export interface ThreadBoardBodyProps<
   readonly activeFilterSummary: string | undefined;
   readonly onClearFilters: () => void;
   readonly showEmptyGroups: boolean;
-  readonly allColumns: boolean;
-  // Lanes are the workflow on the board; stacked into a list, an empty lane
-  // is only a heading with nothing under it, so the list keeps the groups
-  // that hold work.
-  readonly emptyGroupsInNarrowList: "kept" | "hidden";
+  /** Status boards keep their mode when they narrow into a grouped list. */
+  readonly columnMode: "focus" | "all" | undefined;
   readonly isNarrow: boolean;
   readonly layout: "list" | "columns";
   readonly grouping: string;
@@ -262,8 +275,7 @@ export function ThreadBoardBody<
   const cards = view === undefined ? [] : props.cardsOf(view);
   const columns = view === undefined ? [] : props.groupCards(cards);
   const visibleColumns =
-    (props.showEmptyGroups && (props.emptyGroupsInNarrowList === "kept" || !props.isNarrow)) ||
-    cards.length === 0
+    props.showEmptyGroups || cards.length === 0
       ? columns
       : columns.filter((column) => column.cards.length > 0);
   const held = useHeldBoardPlacement<TCard, TColumn>(visibleColumns);
@@ -300,6 +312,10 @@ export function ThreadBoardBody<
       </OctantAlert>
     ) : null;
   const boardEmpty = held.columns.every((column) => column.cards.length === 0);
+  const emptyLabels =
+    props.columnMode === "focus" && !boardEmpty
+      ? held.columns.filter((column) => column.cards.length === 0).map((column) => column.label)
+      : [];
   const empty = props.activeFilterSummary === undefined;
   const emptyProps = empty
     ? {
@@ -335,16 +351,16 @@ export function ThreadBoardBody<
           nothing of its own (each lane repeated "No threads" under it). */}
       {props.isNarrow ? (
         <ThreadBoardListView
-          columns={held.columns}
+          columns={
+            emptyLabels.length > 0
+              ? held.columns.filter((column) => column.cards.length > 0)
+              : held.columns
+          }
           laneEmptyShown={!boardEmpty}
           renderCard={props.renderCard}
         />
       ) : (
-        <div
-          className="board"
-          data-grouping={props.grouping}
-          data-columns={props.allColumns ? "all" : "focus"}
-        >
+        <div className="board" data-grouping={props.grouping} data-columns={props.columnMode}>
           {held.columns.map((column) => (
             <ThreadBoardColumnView
               column={column}
@@ -354,6 +370,11 @@ export function ThreadBoardBody<
             />
           ))}
         </div>
+      )}
+      {emptyLabels.length === 0 ? null : (
+        <p className="board-empty-summary oct-meta">
+          <strong>Empty</strong> {emptyLabels.join(" · ")}
+        </p>
       )}
     </div>
   );

@@ -50,7 +50,8 @@ export function runStripCells(
 
 /** The strip in words, for its accessible name: "Last 7 runs: 5 completed, 2 failed". */
 export function runStripSummary(recentRuns: ReadonlyArray<RecentRun> | undefined): string {
-  const runs = (recentRuns ?? []).slice(-RUN_STRIP_LENGTH);
+  if (recentRuns === undefined) return "Run history unavailable";
+  const runs = recentRuns.slice(-RUN_STRIP_LENGTH);
   if (runs.length === 0) return "No runs yet";
   const counts = new Map<string, number>();
   for (const run of runs) {
@@ -83,19 +84,15 @@ export function compactSpan(milliseconds: number): string {
 }
 
 export interface NextRunCell {
-  /** The first line: when, or what state stands in for when. */
-  readonly primary: string;
+  readonly state: string;
+  /** Only a scheduled run has a time. */
+  readonly time?: string;
   /** The quiet second line: how far off, or how long since the last run. */
   readonly secondary?: string;
   readonly tone: "default" | "paused" | "quiet";
 }
 
-/**
- * The Next run column. A scheduled routine names the day and time and how far
- * off it is; one that waits on an event or files says so; a paused one says
- * Paused, and both of those say when it last ran, because "when did this last
- * do anything" is the question a row with no next run leaves.
- */
+/** Keep the schedule separate from the reason a routine has no next time. */
 export function nextRunCell(
   summary: Pick<
     AutomationSummary,
@@ -115,28 +112,28 @@ export function nextRunCell(
         : `last ${sinceSpan} ago`;
   if (summary.lifecycle === "paused") {
     return {
-      primary: "Paused",
+      state: "Paused",
       ...(since === undefined ? {} : { secondary: since }),
       tone: "paused",
     };
   }
   if (summary.lifecycle === "archived") {
     return {
-      primary: "Archived",
+      state: "Archived",
       ...(since === undefined ? {} : { secondary: since }),
       tone: "quiet",
     };
   }
   if (summary.trigger.kind === "integration-event") {
     return {
-      primary: "On event",
+      state: "On event",
       ...(since === undefined ? {} : { secondary: since }),
       tone: "default",
     };
   }
   if (summary.trigger.kind === "file-arrival") {
     return {
-      primary: "On new files",
+      state: "On new files",
       ...(since === undefined ? {} : { secondary: since }),
       tone: "default",
     };
@@ -151,27 +148,27 @@ export function nextRunCell(
     switch (summary.finishWait.state) {
       case "armed":
         return {
-          primary:
+          state:
             remoteComputer === undefined ? "Waiting on thread" : `Waiting on ${remoteComputer}`,
           ...(since === undefined ? {} : { secondary: since }),
           tone: "default",
         };
       case "missed":
         return {
-          primary: "Missed",
+          state: "Missed",
           secondary:
             remoteComputer === undefined ? "needs decision" : `${remoteComputer} · needs decision`,
           tone: "paused",
         };
       case "unavailable":
         return {
-          primary: "Cannot be checked",
+          state: "Cannot be checked",
           ...(secondary === undefined ? {} : { secondary }),
           tone: "quiet",
         };
       case "expired":
         return {
-          primary: "Expired",
+          state: "Expired",
           ...(secondary === undefined ? {} : { secondary }),
           tone: "quiet",
         };
@@ -179,7 +176,7 @@ export function nextRunCell(
       case "cancelled":
         if (summary.trigger.kind === "thread-finished") {
           return {
-            primary: summary.finishWait.state === "fired" ? "Done" : "Cancelled",
+            state: summary.finishWait.state === "fired" ? "Done" : "Cancelled",
             ...(since === undefined ? {} : { secondary: since }),
             tone: "quiet",
           };
@@ -193,14 +190,14 @@ export function nextRunCell(
         ? undefined
         : (summary.trigger.targetMemberName ?? String(summary.trigger.targetMemberId).slice(0, 8));
     return {
-      primary: remoteComputer === undefined ? "Waiting on thread" : `Waiting on ${remoteComputer}`,
+      state: remoteComputer === undefined ? "Waiting on thread" : `Waiting on ${remoteComputer}`,
       ...(since === undefined ? {} : { secondary: since }),
       tone: "default",
     };
   }
   if (summary.nextDueAt === null) {
     return {
-      primary: summary.trigger.kind === "once" ? "Done" : "Not scheduled",
+      state: summary.trigger.kind === "once" ? "Done" : "Not scheduled",
       ...(since === undefined ? {} : { secondary: since }),
       tone: "quiet",
     };
@@ -208,7 +205,8 @@ export function nextRunCell(
   const due = Date.parse(summary.nextDueAt);
   const span = due - Date.parse(now);
   return {
-    primary: new Intl.DateTimeFormat("en-GB", {
+    state: "Enabled",
+    time: new Intl.DateTimeFormat("en-GB", {
       ...(options.timeZone === undefined ? {} : { timeZone: options.timeZone }),
       weekday: "short",
       hour: "2-digit",

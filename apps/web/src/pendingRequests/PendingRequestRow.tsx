@@ -515,7 +515,7 @@ export function PendingRequestRow(props: PendingRequestRowProps) {
           disabled={busy}
           onClick={() => setExpanded(!expanded)}
           type="button"
-          variant={expanded ? "ghost" : "secondary"}
+          variant={expanded ? "ghost" : "solid"}
         >
           {expanded ? "Hide choices" : "Answer"}
           {expanded ? null : <ArrowRight aria-hidden="true" size={16} />}

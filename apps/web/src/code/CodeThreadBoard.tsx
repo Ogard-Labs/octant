@@ -32,7 +32,7 @@ import {
 import { ThreadBoardCardRequest } from "../threadBoard/ThreadBoardCardRequest";
 import { waitingColumnOldestFirst } from "../threadBoard/threadBoardGrouping";
 import {
-  BoardColumnToggle,
+  BoardColumnMenu,
   BoardRefresh,
   cardViewExtras,
   ThreadBoardBody,
@@ -267,7 +267,7 @@ export function CodeThreadBoard(props: CodeThreadBoardProps) {
   }, [props.projects]);
 
   const coordinatorTitles = props.coordinators?.titleByCoordinator ?? EMPTY_COORDINATOR_TITLES;
-  const canSizeColumns = grouping === "status" && !props.isNarrow && layout === "board";
+  const canSizeColumns = grouping === "status" && layout === "board";
   const activeFilters = activeFilterLabels(filters, projectNames, coordinatorTitles);
   const activeAdvancedFilterCount = activeFilters.filter(
     (filter) => filter.kind !== "search",
@@ -283,10 +283,7 @@ export function CodeThreadBoard(props: CodeThreadBoardProps) {
           title="Board"
           actions={
             canSizeColumns ? (
-              <BoardColumnToggle
-                allColumns={allColumns}
-                onToggle={() => setAllColumns(!allColumns)}
-              />
+              <BoardColumnMenu allColumns={allColumns} onChange={setAllColumns} />
             ) : null
           }
           {...(props.onClose === undefined ? {} : { onBack: props.onClose })}
@@ -616,9 +613,12 @@ export function CodeThreadBoard(props: CodeThreadBoardProps) {
             })}
           />
         )}
-        allColumns={allColumns}
-        showEmptyGroups={showEmptyGroups || (canSizeColumns && allColumns)}
-        emptyGroupsInNarrowList="hidden"
+        columnMode={canSizeColumns ? (allColumns ? "all" : "focus") : undefined}
+        showEmptyGroups={
+          canSizeColumns
+            ? showEmptyGroups || allColumns
+            : !props.isNarrow && layout !== "list" && showEmptyGroups
+        }
       />
     </Surface>
   );

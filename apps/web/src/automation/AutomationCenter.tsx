@@ -814,8 +814,10 @@ function AutomationListBody(props: {
       <div aria-hidden="true" className="surface-table__head automation-table__head">
         <span>Automation</span>
         <span>Recent runs</span>
-        <span>Next run</span>
-        <span>On</span>
+        <span className="automation-table__time">Next run</span>
+        <span className="automation-table__state">State</span>
+        <span className="automation-table__compact">Next / state</span>
+        <span />
         <span />
       </div>
       {groups.map((group) => (
@@ -850,7 +852,7 @@ function AutomationListBody(props: {
                     // Named for the routine alone; what it runs on, how its last
                     // runs went and when it runs next are its description, so a
                     // screen reader hears the name first and the rest after.
-                    aria-describedby={`${rowId}-schedule ${rowId}-runs ${rowId}-next`}
+                    aria-describedby={`${rowId}-schedule ${rowId}-runs ${rowId}-next ${rowId}-state`}
                     aria-label={summary.displayName}
                     className="surface-table__open surface-table__open--cells automation-row__open"
                     data-automation-row={String(summary.id)}
@@ -880,15 +882,15 @@ function AutomationListBody(props: {
                       </span>
                     </span>
                     {cells.length === 0 ? (
-                      <span
-                        className="oct-meta automation-row__no-runs"
-                        id={`${rowId}-runs`}
-                        title="No runs yet"
-                      >
-                        <span aria-hidden="true" className="automation-row__no-runs-dash">
-                          —
-                        </span>
-                        <span className="sr-only">No runs yet</span>
+                      <span className="oct-meta automation-row__no-runs" id={`${rowId}-runs`}>
+                        {summary.recentRuns === undefined ? (
+                          <>
+                            <span aria-hidden="true">Unavailable</span>
+                            <span className="sr-only">{runStripSummary(summary.recentRuns)}</span>
+                          </>
+                        ) : (
+                          runStripSummary(summary.recentRuns)
+                        )}
                       </span>
                     ) : (
                       <span
@@ -902,7 +904,6 @@ function AutomationListBody(props: {
                             className="automation-row__run"
                             data-tone={cell.tone}
                             // The cells have no identity beyond their place.
-                            // oxlint-disable-next-line react/no-array-index-key
                             key={index}
                             {...(cell.lifecycle === undefined || cell.at === undefined
                               ? {}
@@ -915,14 +916,35 @@ function AutomationListBody(props: {
                     )}
                     <span
                       className="automation-row__next"
-                      data-tone={next.tone}
+                      data-scheduled={next.time !== undefined}
                       id={`${rowId}-next`}
                     >
-                      <span className="automation-row__next-primary">
+                      {next.time === undefined ? (
+                        <>
+                          <span aria-hidden="true" className="oct-meta">
+                            —
+                          </span>
+                          <span className="sr-only">No scheduled time</span>
+                        </>
+                      ) : (
+                        <>
+                          <span>{next.time}</span>
+                          <span className="oct-meta">{next.secondary}</span>
+                        </>
+                      )}
+                    </span>
+                    <span
+                      className="automation-row__state"
+                      data-tone={next.tone}
+                      id={`${rowId}-state`}
+                    >
+                      <span className="automation-row__state-label">
                         {next.tone === "paused" ? <OctantStatusDot small /> : null}
-                        {next.primary}
+                        {next.state}
                       </span>
-                      <span className="automation-row__next-secondary">{next.secondary ?? ""}</span>
+                      {next.time === undefined && next.secondary !== undefined ? (
+                        <span className="oct-meta">{next.secondary}</span>
+                      ) : null}
                     </span>
                   </OctantButton>
                   <span className="automation-row__toggle">

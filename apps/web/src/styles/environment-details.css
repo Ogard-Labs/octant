@@ -264,12 +264,27 @@
   white-space: nowrap;
 }
 
+.environment-subagent-item[data-active="true"] > .environment-subagent {
+  padding-block: var(--oct-space-2);
+}
+
+.environment-subagent-item[data-active="true"] .environment-subagents__task {
+  display: -webkit-box;
+  color: var(--oct-fg);
+  font-weight: var(--oct-weight-medium);
+  line-height: var(--oct-leading-body);
+  overflow-wrap: anywhere;
+  white-space: normal;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
 .environment-subagents__state {
   flex: none;
   min-width: 7ch;
   font-size: var(--oct-type-meta);
   text-align: right;
-  color: var(--oct-muted);
+  color: var(--oct-fg-2);
   font-variant-numeric: tabular-nums;
 }
 

@@ -10,6 +10,7 @@ import {
   type HomeWidgetRead,
   type HomeWidgetSize,
 } from "@octant/contracts/home-widgets";
+import { HOME_TILE_GEOMETRY } from "@octant/domain/home-board";
 import { MAX_HOME_CARDS } from "@octant/contracts/shell";
 import type { HomeWidget } from "@octant/plugin-host/home-widgets";
 import { octantHomeWidgets } from "@octant/plugin-host/octant-home-widgets";
@@ -23,13 +24,21 @@ import { OctantSelectField } from "../../ui/base/OctantSelect";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../../ui/base/OctantToggleGroup";
 import { Search, Trash2, X } from "../../ui/icons";
 import { HEAD_GLYPHS } from "./HomeTile";
+import { SIZE_NAMES, widgetSizeLabel } from "./HomeTileArrange";
 import "./home-arrange.css";
 
-const SIZE_LABELS: { readonly [Size in HomeWidgetSize]: string } = {
-  small: "Small",
-  wide: "Wide",
-  large: "Large",
-};
+function WidgetPreview(props: { readonly glyph: HomeWidgetGlyph; readonly size: HomeWidgetSize }) {
+  const Glyph = HEAD_GLYPHS[props.glyph];
+  const { columns, rows } = HOME_TILE_GEOMETRY[props.size];
+  const label = widgetSizeLabel(props.size);
+  return (
+    <span className="home-gallery__preview" role="img" aria-label={label} title={label}>
+      <span style={{ width: `${columns * 50}%`, height: `${rows * 50}%` }}>
+        <Glyph aria-hidden="true" size={16} />
+      </span>
+    </span>
+  );
+}
 
 const DEFAULT_READ_ICON: { readonly [Read in HomeWidgetRead]: HomeWidgetGlyph } = {
   "waiting-requests": "request",
@@ -53,8 +62,8 @@ const DEFAULT_READ_ICON: { readonly [Read in HomeWidgetRead]: HomeWidgetGlyph } 
 };
 
 export interface HomeWidgetGalleryProps {
-  /** The ids on the board, which the gallery names as on Home rather than offering again. */
-  readonly placed: ReadonlySet<string>;
+  /** The sizes on the board, which the gallery names as on Home rather than offering again. */
+  readonly placed: ReadonlyMap<string, HomeWidgetSize>;
   /** The name a widget's tile shows. */
   readonly nameOf: (widget: HomeWidget) => string;
   readonly onAdd: (widget: HomeWidget) => void;
@@ -222,7 +231,7 @@ export function HomeWidgetGallery(props: HomeWidgetGalleryProps) {
 
 function YoursSection(props: {
   readonly widgets: ReadonlyArray<HomeCustomWidget>;
-  readonly placed: ReadonlySet<string>;
+  readonly placed: ReadonlyMap<string, HomeWidgetSize>;
   readonly full: boolean;
   readonly making: boolean;
   readonly notice: string | undefined;
@@ -263,14 +272,16 @@ function YoursSection(props: {
         <ul aria-labelledby={titleId} className="home-gallery__list">
           {props.widgets.map((widget) => {
             const glyph = widget.kind === "read" ? widget.icon : (widget.icon ?? "pin");
-            const Glyph = HEAD_GLYPHS[glyph];
             const subtitle =
               widget.kind === "read"
                 ? HOME_WIDGET_READ_DESCRIPTIONS[widget.read].label
                 : (widget.sourceLabel ?? "Canvas");
             return (
               <li className="home-gallery__row" key={widget.id}>
-                <Glyph aria-hidden="true" className="home-gallery__glyph" size={16} />
+                <WidgetPreview
+                  glyph={glyph}
+                  size={props.placed.get(widget.id) ?? widget.defaultSize}
+                />
                 <span className="home-gallery__name">{widget.title}</span>
                 <span className="home-gallery__plugin">{subtitle}</span>
                 {props.placed.has(widget.id) ? (
@@ -417,7 +428,10 @@ function MakeWidgetForm(props: {
         <p className="home-gallery__maker-hint">{readInfo.summary}</p>
       </div>
       <div className="home-gallery__maker-field">
-        <span className="home-gallery__maker-label">Size</span>
+        <div className="home-gallery__section-head">
+          <span className="home-gallery__maker-label">Size</span>
+          <WidgetPreview glyph={icon} size={effectiveSize} />
+        </div>
         <OctantToggleGroup<HomeWidgetSize>
           aria-label="Widget size"
           className="home-gallery__maker-sizes"
@@ -429,7 +443,7 @@ function MakeWidgetForm(props: {
         >
           {allowedSizes.map((candidate) => (
             <OctantToggleGroupItem key={candidate} value={candidate}>
-              {SIZE_LABELS[candidate]}
+              {SIZE_NAMES[candidate]}
             </OctantToggleGroupItem>
           ))}
         </OctantToggleGroup>
@@ -481,7 +495,7 @@ function GallerySection(props: {
   readonly widgets: ReadonlyArray<HomeWidget>;
   /** Said in place of the list when it has nothing in it. */
   readonly sentence?: string;
-  readonly placed: ReadonlySet<string>;
+  readonly placed: ReadonlyMap<string, HomeWidgetSize>;
   readonly full: boolean;
   readonly nameOf: (widget: HomeWidget) => string;
   readonly onAdd: (widget: HomeWidget) => void;
@@ -497,11 +511,13 @@ function GallerySection(props: {
       ) : (
         <ul aria-labelledby={titleId} className="home-gallery__list">
           {props.widgets.map((widget) => {
-            const Glyph = HEAD_GLYPHS[widget.declaration.glyph];
             const name = props.nameOf(widget);
             return (
               <li className="home-gallery__row" key={widget.id}>
-                <Glyph aria-hidden="true" className="home-gallery__glyph" size={16} />
+                <WidgetPreview
+                  glyph={widget.declaration.glyph}
+                  size={props.placed.get(widget.id) ?? widget.declaration.defaultSize}
+                />
                 <span className="home-gallery__name">{name}</span>
                 {widget.section === "plugins" ? (
                   <span className="home-gallery__plugin">{widget.pluginName}</span>

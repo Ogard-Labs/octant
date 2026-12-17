@@ -1,7 +1,6 @@
 /*
  * The subagents a turn started, one row each under the turn's activity. The
- * row reads like a tool row (same height, the same 16px lead column, detail
- * text) so a turn's machinery stays one list: the provider's logo, the task's
+ * row shares a tool row's 16px lead column and detail text: the provider's logo, the task's
  * first line, its latest line, then the model, how long it ran, and its state
  * at the trailing edge. The trailing columns keep their width while a run
  * ticks and finishes, so nothing beside them moves.
@@ -35,7 +34,9 @@
   justify-content: flex-start;
   gap: var(--oct-space-2);
   min-width: 0;
+  height: auto;
   min-height: 28px;
+  padding: 0;
   font: inherit;
   text-align: start;
 }
@@ -61,6 +62,21 @@
   text-overflow: ellipsis;
 }
 
+.turn-subagents__row[data-active="true"] {
+  padding-block: var(--oct-space-2);
+}
+
+.turn-subagents__row[data-active="true"] .turn-subagents__name {
+  display: -webkit-box;
+  max-width: 70%;
+  color: var(--oct-fg);
+  line-height: var(--oct-leading-body);
+  overflow-wrap: anywhere;
+  white-space: normal;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
 .turn-subagents__latest {
   flex: 1 1 0;
   min-width: 0;
@@ -77,8 +93,16 @@
   white-space: nowrap;
 }
 
+.turn-subagents__model {
+  max-width: 28%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .turn-subagents__time {
   min-width: 48px;
+  color: var(--oct-fg-2);
+  font-size: var(--oct-type-meta);
   font-variant-numeric: tabular-nums;
   text-align: end;
 }

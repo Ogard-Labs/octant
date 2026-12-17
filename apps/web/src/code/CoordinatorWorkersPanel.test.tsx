@@ -36,6 +36,7 @@ describe("the coordinator's Workers panel", () => {
   const rows = [
     row("ask", "needs-you"),
     row("run", "working"),
+    row("quiet", "idle"),
     row("pr", "in-review", {
       pullRequest: { identity: { number: 12 }, state: "open", checks: "passing" },
     }),
@@ -43,7 +44,7 @@ describe("the coordinator's Workers panel", () => {
     row("d2", "done"),
   ];
 
-  it("lists Needs you, Working, In review, then Done folded, with each row's title, state, model and time", async () => {
+  it("puts decisions first and names the state once above each group's titles, models and times", async () => {
     const onOpenWorker = vi.fn();
     const onSelectPullRequest = vi.fn();
     render(
@@ -60,9 +61,11 @@ describe("the coordinator's Workers panel", () => {
       within(panel)
         .getAllByRole("heading", { level: 3 })
         .map((heading) => heading.textContent),
-    ).toEqual(["Needs you · 1", "Working · 1", "In review · 1", "Done · 2"]);
+    ).toEqual(["Needs you · 1", "Working · 2", "In review · 1", "Done · 2"]);
+    expect(within(panel).getByRole("button", { name: /Worker quiet/ })).toHaveTextContent("Idle");
     const askRow = within(panel).getByRole("button", { name: /Worker ask/ });
-    expect(askRow).toHaveTextContent("Needs you");
+    expect(askRow).not.toHaveTextContent("Needs you");
+    expect(askRow).toHaveAccessibleDescription("Needs you · 1");
     expect(askRow).toHaveTextContent("Sonnet 5.5");
     expect(askRow).toHaveTextContent("1h ago");
     await userEvent.click(within(panel).getByRole("button", { name: "Pull request #12 · Open" }));

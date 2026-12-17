@@ -4,6 +4,7 @@
    shares the extra room between occupied lanes, including after a filter. */
 .code-board .surface__body > .surface__inner {
   container: thread-board / inline-size;
+  font-size: var(--octant-ui-font-size);
 }
 
 .code-board .board[data-grouping="status"] {
@@ -14,7 +15,7 @@
 
 .code-board .board[data-grouping="status"] .board-col {
   flex: 1 0 0;
-  min-width: 148px;
+  min-width: 0;
   min-height: 0;
   padding: 0;
   border: none;
@@ -23,13 +24,12 @@
   overflow: visible;
 }
 
-.code-board .board[data-grouping="status"][data-columns="focus"] .board-col {
-  min-width: 116px;
+.code-board .board[data-columns="focus"] .board-col[data-empty="true"] {
+  min-width: 8.25em;
 }
 
 .code-board .board[data-grouping="status"][data-columns="focus"] .board-col[data-empty="false"] {
   flex-grow: 2.25;
-  min-width: 182px;
 }
 
 .code-board .board[data-grouping="status"] .board-col-head {
@@ -54,8 +54,25 @@
   color: var(--oct-meta);
 }
 
-/* Stacked status lanes put work first. The empty ones need only a heading. */
-@container thread-board (max-width: 593px) {
+.board-empty-summary {
+  margin: var(--oct-space-4) 0 0;
+  padding-top: var(--oct-space-3);
+  border-top: 1px solid var(--oct-hairline);
+}
+
+.board-empty-summary strong {
+  margin-inline-end: var(--oct-space-1);
+  color: var(--oct-fg);
+  font-weight: var(--oct-weight-medium);
+}
+
+.board + .board-empty-summary {
+  display: none;
+}
+
+/* Four 10.5em lanes and three gutters. The pane's font grows independently
+   of the window, and the fixed icons still need room at small text sizes. */
+@container thread-board (width < max(640px, 42em + 48px)) {
   .code-board .board[data-grouping="status"] {
     flex-direction: column;
     align-items: stretch;
@@ -66,8 +83,18 @@
     max-height: none;
   }
 
-  .code-board .board[data-columns="focus"] .board-col[data-empty="false"] {
-    order: -1;
+  .code-board .board[data-columns="focus"] .board-col[data-empty="true"] {
+    min-width: 0;
+  }
+
+  .code-board
+    .board[data-columns="focus"]:has(+ .board-empty-summary)
+    .board-col[data-empty="true"] {
+    display: none;
+  }
+
+  .board + .board-empty-summary {
+    display: block;
   }
 
   .code-board .board[data-grouping="status"] .board-col[data-empty="true"] .board-col-body {
@@ -112,6 +139,8 @@
 
 .code-board .board-card-eyebrow {
   display: flex;
+  color: var(--oct-fg-2);
+  line-height: var(--oct-line-meta);
   align-items: center;
   gap: var(--oct-space-2);
 }
@@ -137,7 +166,7 @@
   font-family: var(--oct-font-display);
   font-size: var(--oct-text-sm);
   font-weight: var(--oct-weight-medium);
-  line-height: var(--oct-leading-snug);
+  line-height: var(--oct-line-meta);
 }
 
 .code-board .board-card-facts {
@@ -145,9 +174,9 @@
   gap: var(--oct-space-1) var(--oct-space-2);
   overflow: visible;
   font-size: var(--oct-text-xs);
-  line-height: 1.3;
+  line-height: var(--oct-line-meta);
   white-space: normal;
-  color: var(--oct-meta);
+  color: var(--oct-fg-2);
 }
 
 .code-board .board-card-facts .fact {
@@ -366,7 +395,7 @@ ul.board-col-body {
   color: var(--oct-meta);
   font-family: var(--oct-font-display);
   font-size: var(--oct-text-xs);
-  line-height: 1.3;
+  line-height: var(--oct-line-meta);
 }
 
 .board-card-meta__provider {
@@ -449,9 +478,13 @@ ul.board-col-body {
 }
 
 .board-card-request .pending-request__text {
+  display: block;
+  overflow: visible;
+  -webkit-line-clamp: unset;
+  text-wrap: pretty;
   font-size: var(--octant-ui-font-size);
-  line-height: var(--oct-leading-detail);
-  color: var(--oct-muted);
+  line-height: var(--oct-leading-body);
+  color: var(--oct-fg-2);
 }
 
 .board-card-request__answer {
@@ -486,8 +519,8 @@ ul.board-col-body {
 
 .code-board .code-board__search {
   flex: 0 1 32%;
-  min-width: min(160px, 100%);
-  max-width: 266px;
+  min-width: min(100%, max(160px, 10em));
+  max-width: max(266px, 10em);
 }
 
 .code-board__filters {
@@ -721,17 +754,19 @@ ul.board-col-body {
   margin: 0 0 var(--oct-space-3);
 }
 
-/*
- * The four status columns share the board's width. Below the point where
- * four readable columns no longer fit, the body scrolls sideways on its own
- * so the page never grows a horizontal scrollbar; vertical scrolling stays
- * inside each column.
- */
+/* Keep overflow inside the pane, even for a long branch or a large diff. */
 .code-board__body {
   padding: 0 0 var(--oct-space-6);
   overflow-x: auto;
   overflow-y: auto;
   scrollbar-width: thin;
+}
+
+/* Leave the same space on the outside edges as the shadow inset in each
+   lane. Otherwise the last lane alone makes the whole board scroll sideways. */
+.code-board__body[data-grouping="status"]:not([data-layout="list"]) {
+  margin-inline: calc(-1 * var(--oct-space-1));
+  padding-inline: var(--oct-space-1);
 }
 
 .code-board__body[data-grouping="project"] {
@@ -872,8 +907,7 @@ ul.board-col-body {
   overflow: auto;
 }
 
-/* Narrow viewports collapse the board into a vertically-scrolled grouped
-   list; wide but zoomed viewports keep the horizontal kanban columns. */
+/* Narrow windows use a vertically-scrolled grouped list. */
 @media (max-width: 560px) {
   .code-board__filter-fields {
     grid-template-columns: 1fr;

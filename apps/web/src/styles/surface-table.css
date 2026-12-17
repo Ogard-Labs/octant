@@ -36,10 +36,10 @@
 }
 
 .surface-table__head {
-  height: var(--oct-space-8);
+  min-height: var(--oct-space-8);
   border-bottom-color: var(--oct-hairline);
   background: color-mix(in oklab, var(--octant-text-strong) 2.5%, transparent);
-  color: var(--oct-meta);
+  color: var(--oct-muted);
   font-size: var(--oct-text-xs);
   font-weight: var(--oct-weight-medium);
 }

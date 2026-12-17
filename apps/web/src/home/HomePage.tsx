@@ -240,7 +240,7 @@ export function HomePage(props: HomePageProps) {
                 onClose={closeGallery}
                 onCreateCustomWidget={createCustomWidget}
                 onDeleteCustomWidget={deleteCustomWidget}
-                placed={new Set(placements.map((placement) => placement.id))}
+                placed={new Map(placements.map(({ id, size }) => [id, size]))}
               />
             ) : null}
           </>
@@ -297,6 +297,7 @@ export function HomePage(props: HomePageProps) {
         customWidgets={customWidgets}
         generation={generation}
         onAnswered={setUpdatedAt}
+        onNewThread={props.onNewThread}
         overview={overview}
         overviewTimeframe={overview ? timeframe : undefined}
         placements={placements}
