@@ -1,5 +1,5 @@
 import { WorkspaceViewStateContext, type WorkspaceViewStore } from "../shell/workspaceViewState";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useEffect, useState, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TranscriptWindow } from "./TranscriptWindow";
@@ -1090,22 +1090,30 @@ describe("TranscriptWindow", () => {
       return translateY(row) - scroller().scrollTop;
     }
 
-    it("keeps the row the reader was on in place", async () => {
-      render(<PrependHarness />);
-      scroller().scrollTop = 800;
-      fireEvent.scroll(scroller());
-      await waitFor(() => {
-        expect(screen.getByRole("button", { name: "Row 110" })).toBeInTheDocument();
-      });
-      const before = rowTop("Row 110");
+    it("keeps the row the reader was on in place", () => {
+      vi.useFakeTimers();
+      try {
+        render(<PrependHarness />);
+        scroller().scrollTop = 800;
+        fireEvent.scroll(scroller());
+        const before = rowTop("Row 110");
+        expect(before).toBe(0);
 
-      fireEvent.click(screen.getByRole("button", { name: "Load earlier" }));
+        fireEvent.click(screen.getByRole("button", { name: "Load earlier" }));
+        expect(list().style.height).toBe(`${String(130 * 80)}px`);
+        expect(rowTop("Row 110")).toBe(before);
 
-      await waitFor(() => {
-        expect(screen.getByRole("button", { name: "Row 110" })).toBeInTheDocument();
-      });
-      expect(rowTop("Row 110")).toBe(before);
-      expect(screen.queryByRole("button", { name: "Row 70" })).not.toBeInTheDocument();
+        // jsdom doesn't fire scroll for the virtualizer's scrollTop adjustment.
+        // Without that event its scroll-end timer reuses the pre-load offset.
+        fireEvent.scroll(scroller());
+        act(() => {
+          vi.runOnlyPendingTimers();
+        });
+        expect(rowTop("Row 110")).toBe(before);
+        expect(screen.queryByRole("button", { name: "Row 70" })).not.toBeInTheDocument();
+      } finally {
+        vi.useRealTimers();
+      }
     });
 
     it("does not announce them as a new message", async () => {
