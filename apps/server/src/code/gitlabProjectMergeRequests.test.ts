@@ -556,6 +556,16 @@ describe("GitLab merge requests on the Pull requests views", () => {
     });
   });
 
+  it("a GitLab write names the Project's resolved project, and a GitHub Project has none", async () => {
+    const { service } = fixture();
+    await expect(
+      service.gitlabRepository(windowId, gitlabProject, "fresh", signal),
+    ).resolves.toEqual({ host: "gitlab.com", path: "acme/platform/app" });
+    await expect(
+      service.gitlabRepository(windowId, githubProject, "fresh", signal),
+    ).resolves.toBeUndefined();
+  });
+
   it("a navigation snapshot does not wait on glab", async () => {
     const { service, remoteRepository } = fixture({
       remoteRepository: () => new Promise(() => undefined),

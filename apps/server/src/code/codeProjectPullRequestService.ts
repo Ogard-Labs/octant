@@ -72,6 +72,7 @@ import {
   type GitlabOverlay,
   type GitlabProjectCandidate,
   type GitlabProjectMergeRequests,
+  type GitlabProjectRepository,
 } from "./gitlabProjectMergeRequests";
 import type {
   CodeProjectPullRequestSnapshotStore,
@@ -1468,6 +1469,25 @@ export class CodeProjectPullRequestService {
     return gitlab.remembersGitlab(projectId, remotes) || remotesNameGitlab(remotes)
       ? "gitlab"
       : undefined;
+  }
+
+  /**
+   * The GitLab project of one of the window's Projects, for a write to name:
+   * only a Project GitHub left unconnected, resolved as GitLab's.
+   */
+  async gitlabRepository(
+    windowId: WindowId,
+    projectId: ProjectId,
+    mode: "remembered" | "fresh",
+    signal: AbortSignal,
+  ): Promise<GitlabProjectRepository | undefined> {
+    const gitlab = this.#gitlab?.effective === true ? this.#gitlab : undefined;
+    if (gitlab === undefined) return undefined;
+    const projects = await this.#resolveProjects(windowId, { projectId });
+    const candidate = (await this.#gitlabCandidates(windowId, projects)).find(
+      (entry) => String(entry.projectId) === String(projectId),
+    );
+    return candidate === undefined ? undefined : gitlab.repository(candidate, mode, signal);
   }
 
   /** The GitLab reads, when the client asked for GitLab and the plugin is effective. */

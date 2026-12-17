@@ -99,6 +99,12 @@ export interface GitlabMergeRequestReads {
   ) => Promise<ForgePullRequestReviewResult>;
 }
 
+/** The GitLab project a Project resolved to: its host and full path. */
+export interface GitlabProjectRepository {
+  readonly host: ForgeHost;
+  readonly path: ForgeRepositoryPath;
+}
+
 /** A Project GitHub's resolution left unconnected, with the remotes it read. */
 export interface GitlabProjectCandidate {
   readonly projectId: ProjectId;
@@ -265,6 +271,21 @@ export class GitlabProjectMergeRequests {
           String(candidate.projectId) === String(projectId) && resolution.kind !== "none",
       ),
     };
+  }
+
+  /**
+   * The Project's GitLab project, which every write names in place of the
+   * caller's strings; undefined unless the Project resolved as GitLab's.
+   */
+  async repository(
+    candidate: GitlabProjectCandidate,
+    mode: "remembered" | "fresh",
+    signal: AbortSignal,
+  ): Promise<GitlabProjectRepository | undefined> {
+    const resolution = await this.#resolve(candidate, mode, signal);
+    return resolution.kind === "resolved"
+      ? { host: resolution.host, path: resolution.path }
+      : undefined;
   }
 
   /** The last read of one merge request's detail, never reaching GitLab for it. */

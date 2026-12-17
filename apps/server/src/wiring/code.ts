@@ -120,6 +120,10 @@ import {
   journalPullRequestMerge,
 } from "../code/codeProjectPullRequestService";
 import { CodeCheckoutFetchCadence } from "../code/codeCheckoutFetchCadence";
+import {
+  GitlabMergeRequestActions,
+  journalPullRequestActionV2,
+} from "../code/gitlabMergeRequestActions";
 import { GitlabProjectMergeRequests } from "../code/gitlabProjectMergeRequests";
 import { CodeProjectPullRequestCadence } from "../code/codeProjectPullRequestCadence";
 import { CodeProjectPullRequestSnapshotStore } from "../code/codeProjectPullRequestSnapshotStore";
@@ -2121,9 +2125,23 @@ export function wireCode(deps: CodeDependencies) {
       gitlab: new GitlabProjectMergeRequests({ reads: gitlabMergeRequestReads }),
     });
     projectRepositoryHost = (projectId) => projectPullRequestService.knownRepositoryHost(projectId);
+    // The person's GitLab writes go through the Project's own GitLab
+    // authority, the only holder of the router's plugin write surface.
+    const gitlabMergeRequestActions = new GitlabMergeRequestActions({
+      writes: forgeRouter.forgeWrites,
+      repository: (windowId, projectId, mode, signal) =>
+        projectPullRequestService.gitlabRepository(windowId, projectId, mode, signal),
+      record: (record, actor) =>
+        journalPullRequestActionV2(persistence.journal, record, {
+          uuid: randomUUID,
+          clock: () => new Date().toISOString(),
+          ...(actor === undefined ? {} : { actor }),
+        }),
+    });
     const projectPullRequestActionService = new CodeProjectPullRequestActionService({
       authority: projectPullRequestService,
       forge: projectPullRequestPorts.actions,
+      gitlab: gitlabMergeRequestActions,
       merge: (windowId, command, signal, caller, actor) =>
         projectPullRequestService.merge(windowId, command, signal, caller, actor),
       record: (record, actor) =>
