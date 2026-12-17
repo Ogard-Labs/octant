@@ -2490,6 +2490,34 @@ describe("GitLab merge requests on the Pull requests page", () => {
     expect(refresh).toHaveBeenCalledWith({ kind: "refresh-all", forges: ["gitlab"] });
   });
 
+  it("a GitLab merge request held up only by its pipeline says Pipeline, not Checks", async () => {
+    renderGitlab({
+      cached: withGitlab({
+        rows: [
+          ...view().rows,
+          { ...gitlabRow, mergeability: "mergeable", review: "approved" },
+          {
+            ...gitlabRow,
+            number: 13,
+            title: "Wait for the pipeline",
+            mergeability: "mergeable",
+            checks: "pending",
+            review: "approved",
+          },
+        ],
+      }),
+    });
+    const failing = (await screen.findByText("Read merge requests")).closest("li");
+    const pending = screen.getByText("Wait for the pipeline").closest("li");
+    if (!(failing instanceof HTMLElement) || !(pending instanceof HTMLElement)) {
+      throw new Error("Each merge request renders as a list row.");
+    }
+    expect(within(failing).getByText("Pipeline failing")).toBeVisible();
+    expect(within(failing).queryByText("Checks failing")).toBeNull();
+    expect(within(pending).getByText("Pipeline pending")).toBeVisible();
+    expect(within(pending).queryByText("Checks pending")).toBeNull();
+  });
+
   it("the first visit reads a GitLab Project never checked, and leaves GitHub's cached check alone", async () => {
     const { refresh } = renderGitlab({
       cached: withGitlab({

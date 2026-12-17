@@ -429,9 +429,11 @@ export function pullRequestAttention(
   const fact = blockingFact(row);
   if (fact === "mergeability") return { label: "Conflicts", tone: "negative" };
   if (fact === "checks") {
+    // GitLab's checks are one pipeline's jobs, and GitLab calls them that.
+    const checks = row.forge === "gitlab" ? "Pipeline" : "Checks";
     return row.checks === "failing"
-      ? { label: "Checks failing", tone: "negative" }
-      : { label: "Checks pending", tone: "neutral" };
+      ? { label: `${checks} failing`, tone: "negative" }
+      : { label: `${checks} pending`, tone: "neutral" };
   }
   if (fact === "review") {
     return row.review === "changes-requested"
