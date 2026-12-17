@@ -229,6 +229,7 @@ describe("GitLab routine reads", () => {
     const { read, fetch } = routine({ user: () => Response.json({ id, username: "ada" }) });
     expect(await read(0)).toEqual({
       status: "read",
+      instance: origin,
       accountId: "53",
       projectId: "7",
       changeRequests: [],
@@ -241,6 +242,7 @@ describe("GitLab routine reads", () => {
     id = 81;
     expect(await read()).toMatchObject({
       status: "read",
+      instance: origin,
       accountId: "81",
       projectId: "7",
       changeRequests: [

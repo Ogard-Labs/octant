@@ -135,11 +135,20 @@ export interface CodeProjectPullRequestAuthorizedProject {
 export interface CodeProjectPullRequestProjectSource {
   bootstrap(
     windowId: WindowId,
-  ): Promise<{ readonly active: ReadonlyArray<CodeProjectPullRequestAuthorizedProject> }>;
+  ): Promise<{
+    readonly active: ReadonlyArray<CodeProjectPullRequestAuthorizedProject>;
+    readonly availability?: ReadonlyArray<{
+      readonly projectId: ProjectId;
+      readonly status: "available" | "unavailable";
+    }>;
+  }>;
 }
 
 export interface CodeProjectPullRequestRemoteSource {
-  remotes(root: string): Promise<
+  remotes(
+    root: string,
+    signal?: AbortSignal,
+  ): Promise<
     | ReadonlyArray<{
         readonly name: string;
         readonly fetchUrl: string;
@@ -1230,7 +1239,7 @@ export class CodeProjectPullRequestService {
     signal: AbortSignal,
   ) {
     if (!this.#gitlab?.effective) return { status: "disconnected" } as const;
-    const candidate = await this.#currentGitlabCandidate(windowId, target.projectId);
+    const candidate = await this.#currentGitlabCandidate(windowId, target.projectId, signal);
     if (candidate === "unavailable") return { status: "disconnected" } as const;
     if (!candidate) return { status: "not-authorized" } as const;
     return this.#gitlab.authorizeSwitch(candidate, target, signal);
@@ -1239,10 +1248,15 @@ export class CodeProjectPullRequestService {
   async #currentGitlabCandidate(
     windowId: WindowId,
     projectId: ProjectId,
+    signal?: AbortSignal,
   ): Promise<GitlabProjectCandidate | "unavailable" | undefined> {
-    const { active } = await this.#projects.bootstrap(windowId);
+    const { active, availability } = await this.#projects.bootstrap(windowId);
     const project = active.find((entry) => String(entry.id) === String(projectId));
     if (
+      signal?.aborted ||
+      availability?.some(
+        (entry) => entry.projectId === projectId && entry.status === "unavailable",
+      ) ||
       !project ||
       project.type !== "code" ||
       project.connectedRepository !== undefined ||
@@ -1252,7 +1266,7 @@ export class CodeProjectPullRequestService {
     // Never spend an approval on a cached remote. A different checkout can
     // have the same Project, path and merge request number.
     const remotes = await this.#remotes
-      .remotes(project.binding.canonicalRoot)
+      .remotes(project.binding.canonicalRoot, signal)
       .catch(() => undefined);
     if (!remotes) return "unavailable";
     if (parseConnectedGitHubRemotes(remotes, this.#admittedHosts())?.length) return undefined;
@@ -1577,7 +1591,7 @@ export class CodeProjectPullRequestService {
     const gitlab = this.#gitlab?.effective === true ? this.#gitlab : undefined;
     if (gitlab === undefined) return undefined;
     if (mode === "fresh") {
-      const candidate = await this.#currentGitlabCandidate(windowId, projectId);
+      const candidate = await this.#currentGitlabCandidate(windowId, projectId, signal);
       return !candidate || candidate === "unavailable"
         ? undefined
         : gitlab.repository(candidate, mode, signal);

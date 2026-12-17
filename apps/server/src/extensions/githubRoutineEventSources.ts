@@ -2,7 +2,6 @@ import { createHash } from "node:crypto";
 import type { IntegrationEventSourceProvider } from "@octant/plugin-api/integration";
 import type { BoundRoutineEventSource } from "../integration/integrationEventSources";
 import {
-  AUTOMATION_EVENT_DATA_MAX_CHARS,
   type AutomationIntegrationEvent,
   type AutomationIntegrationEventTrigger,
   type UtcTimestamp,
@@ -13,6 +12,7 @@ import {
   type GithubOpenedItemKind,
 } from "@octant/host-runtime";
 import { parseGithubPullRequestUrl } from "@octant/domain/tracker-reference-policy";
+import { openedFilterValues, openedItemData } from "./openedItemData";
 import type { GithubActionsSource, McpServerSignIn } from "./mcpServerSignIn";
 
 type GithubSignIns = Pick<McpServerSignIn, "githubActionsConnections" | "bindGithubActionsSource">;
@@ -49,16 +49,6 @@ interface OpenedSelection {
   readonly openedBy: ReadonlyArray<string>;
 }
 
-const commaList = (value: string | undefined) =>
-  [
-    ...new Set(
-      (value ?? "")
-        .split(",")
-        .map((part) => part.trim().toLowerCase())
-        .filter(Boolean),
-    ),
-  ].sort();
-
 function openedSelection(filters: Readonly<Record<string, string>>): OpenedSelection | undefined {
   if (Object.keys(filters).some((key) => !(OPENED_FILTERS as ReadonlyArray<string>).includes(key)))
     return undefined;
@@ -66,13 +56,13 @@ function openedSelection(filters: Readonly<Record<string, string>>): OpenedSelec
   if (kind !== "issues" && kind !== "pull-requests") return undefined;
   const hold = filters["hold-own-pull-requests"]?.trim() ?? "";
   if (hold !== "" && hold !== "yes") return undefined;
-  const openedBy = commaList(filters["opened-by"]);
+  const openedBy = openedFilterValues(filters["opened-by"]);
   if (openedBy.some((login) => !LOGIN.test(login))) return undefined;
   return {
     owner: filters.owner?.trim() ?? "",
     name: filters.repository?.trim() ?? "",
     kind,
-    labels: commaList(filters.labels),
+    labels: openedFilterValues(filters.labels),
     title: filters.title?.trim().toLowerCase() ?? "",
     holdOwnPullRequests: hold === "yes",
     openedBy,
@@ -89,53 +79,6 @@ function matches(item: GithubOpenedItem, selection: OpenedSelection): boolean {
   );
 }
 
-/** The longest prefix of `value` (by binary search) whose data still fits the bound. */
-function longestFitting(value: string, render: (prefix: string) => string): string | undefined {
-  let low = 0;
-  let high = value.length;
-  if (render("").length > AUTOMATION_EVENT_DATA_MAX_CHARS) return undefined;
-  while (low < high) {
-    const middle = Math.ceil((low + high) / 2);
-    if (render(value.slice(0, middle)).length <= AUTOMATION_EVENT_DATA_MAX_CHARS) low = middle;
-    else high = middle - 1;
-  }
-  const prefix = value.slice(0, low);
-  const last = prefix.charCodeAt(prefix.length - 1);
-  return last >= 0xd800 && last <= 0xdbff ? prefix.slice(0, -1) : prefix;
-}
-
-/**
- * The event data a run reads, inside the outside-content frame: within the
- * contract's bound, cutting the body first, then dropping labels from the end.
- */
-function openedItemData(repository: string, item: GithubOpenedItem): string {
-  const render = (body: string, labels: number, title = item.title) =>
-    JSON.stringify({
-      repository,
-      kind: item.pullRequest ? "pull-request" : "issue",
-      number: item.number,
-      title,
-      author: item.author,
-      labels: item.labels.slice(0, labels),
-      ...(labels < item.labels.length ? { omittedLabels: item.labels.length - labels } : {}),
-      body,
-      bodyTruncated: item.bodyTruncated || body.length < item.body.length,
-      ...(item.pullRequest ? { draft: item.draft === true, baseBranch: item.baseBranch } : {}),
-    });
-  const whole = render(item.body, item.labels.length);
-  if (whole.length <= AUTOMATION_EVENT_DATA_MAX_CHARS) return whole;
-  // The body goes first, then labels from the end, then the title: the
-  // title, author and first labels are what a filter matched on.
-  const body = longestFitting(item.body, (prefix) => render(prefix, item.labels.length));
-  if (body !== undefined) return render(body, item.labels.length);
-  for (let labels = item.labels.length - 1; labels >= 0; labels -= 1) {
-    const fitting = render("", labels);
-    if (fitting.length <= AUTOMATION_EVENT_DATA_MAX_CHARS) return fitting;
-  }
-  const title = longestFitting(item.title, (prefix) => render("", 0, prefix)) ?? "";
-  return render("", 0, title);
-}
-
 function openedItemEvent(
   source: Pick<GithubActionsSource, "repository">,
   item: GithubOpenedItem,
@@ -149,7 +92,7 @@ function openedItemEvent(
       .trim(),
     occurredAt: new Date(item.createdAt).toISOString() as UtcTimestamp,
     url: item.url,
-    data: openedItemData(repository, item),
+    data: openedItemData(repository, item.pullRequest ? "pull-request" : "issue", item),
     // Off by default: with the switch on, a pull request this routine's own
     // Code run opened in the watched repository is held for review instead
     // of starting the routine again.

@@ -655,6 +655,8 @@ export class GitlabProjectMergeRequests {
     mode: "remembered" | "fresh",
     signal: AbortSignal,
   ): Promise<Resolution> {
+    // Sanitizing a URL can leave its text unchanged when credentials appear.
+    if (candidate.remotes.some((remote) => remote.credentialed === true)) return { kind: "none" };
     const key = String(candidate.projectId);
     const urls = uniqueUrls(candidate.remotes);
     const remotes = urls.join("\n");
@@ -667,18 +669,13 @@ export class GitlabProjectMergeRequests {
     ) {
       return remembered.resolution;
     }
-    const resolution = await this.#resolveRemotes(candidate, urls, signal);
+    const resolution = await this.#resolveRemotes(urls, signal);
     this.#resolutions.set(key, { atMs: nowMs, remotes, resolution });
     return resolution;
   }
 
-  async #resolveRemotes(
-    candidate: GitlabProjectCandidate,
-    urls: ReadonlyArray<string>,
-    signal: AbortSignal,
-  ): Promise<Resolution> {
+  async #resolveRemotes(urls: ReadonlyArray<string>, signal: AbortSignal): Promise<Resolution> {
     if (!this.#reads.isEffective() || urls.length === 0) return { kind: "none" };
-    if (candidate.remotes.some((remote) => remote.credentialed === true)) return { kind: "none" };
     const answers: Array<GitlabRemoteRepository | undefined> = [];
     for (const url of urls) {
       const answer = await this.#reads.remoteRepository(url, signal).catch(() => undefined);

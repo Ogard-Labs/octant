@@ -144,6 +144,7 @@ const resolvedAt = (host: string, path: string): GitlabRemoteRepository => ({
 function fixture(
   options: {
     readonly projects?: ReadonlyArray<CodeProjectPullRequestAuthorizedProject>;
+    readonly unavailable?: boolean;
     readonly remotes?: Readonly<Record<string, ReadonlyArray<FixtureRemote>>>;
     readonly remoteRepository?: GitlabMergeRequestReads["remoteRepository"];
     readonly gitlabList?: GitlabMergeRequestReads["listActive"];
@@ -251,6 +252,9 @@ function fixture(
   const service = new CodeProjectPullRequestService({
     projects: {
       bootstrap: async () => ({
+        ...(options.unavailable
+          ? { availability: [{ projectId: gitlabProject, status: "unavailable" as const }] }
+          : {}),
         active: options.projects ?? [
           codeProject(githubProject, "Octant", "/repos/octant"),
           codeProject(gitlabProject, "App", "/repos/app"),
@@ -749,6 +753,23 @@ describe("GitLab merge requests on the Pull requests views", () => {
     await expect(
       service.gitlabRepository(windowId, githubProject, "fresh", signal),
     ).resolves.toBeUndefined();
+  });
+
+  it("refuses a previously resolved remote after credentials appear in the same sanitized URL", async () => {
+    const url = "https://gitlab.com/acme/platform/app.git";
+    const remotes = { "/repos/app": remote(url) };
+    const { service } = fixture({ remotes });
+    const resolve = () => service.gitlabRepository(windowId, gitlabProject, "fresh", signal);
+    expect(await resolve()).toBeDefined();
+    remotes["/repos/app"] = remote(url).map((row) => ({ ...row, credentialed: true }));
+    expect(await resolve()).toBeUndefined();
+  });
+
+  it("refuses a checkout that requires relinking before a fresh repository read", async () => {
+    const { service } = fixture({ unavailable: true });
+    expect(
+      await service.gitlabRepository(windowId, gitlabProject, "fresh", signal),
+    ).toBeUndefined();
   });
 
   it("a navigation snapshot does not wait on glab", async () => {

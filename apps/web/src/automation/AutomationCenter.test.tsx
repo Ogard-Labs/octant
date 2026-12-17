@@ -410,6 +410,59 @@ describe("AutomationCenter detail disclosure", () => {
     expect(within(failedEntry).getByText("The delivery target no longer matches.")).toBeVisible();
   });
 
+  it("asks for review before re-arming against the current GitLab account and repository", async () => {
+    const trigger = {
+      kind: "integration-event" as const,
+      integrationId: "gitlab",
+      sourceId: "gitlab.merge-requests.opened",
+      filters: { project: workDraft.projectId },
+      pollMinutes: 1,
+    };
+    const routine = {
+      ...definition,
+      nextDueAt: null,
+      trigger: {
+        ...trigger,
+        sourceIdentity: "c".repeat(64),
+        sourceLabel: "Merge requests in gitlab.example/team/app",
+      },
+    };
+    const client = fakeClient({
+      get: vi.fn(async () => ({
+        kind: "automation-detail" as const,
+        automation: routine,
+        eventSource: {
+          sourceIdentity: routine.trigger.sourceIdentity,
+          observationRevision: 4,
+          automaticStarts: 1,
+          baselineReady: true,
+          seen: [],
+          pending: [],
+          observedAt: AUTOMATION_UI_TEST_NOW,
+          phase: "needs-rearm" as const,
+          reason: "source-changed" as const,
+          coverageGap: false,
+        },
+        runs: [],
+      })),
+    });
+    renderCenter({ client });
+    const detail = await openDetail();
+    await userEvent.click(within(detail).getByRole("button", { name: "Review and re-arm" }));
+    const review = await screen.findByRole("dialog", { name: "Review event input" });
+    expect(within(review).getByText(/current GitLab account and repository/)).toBeVisible();
+    await userEvent.click(
+      within(review).getByRole("button", { name: "Re-arm and skip held events" }),
+    );
+    expect(client.execute).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kind: "update-automation",
+        rearmEvents: true,
+        definition: expect.objectContaining({ trigger: routine.trigger }),
+      }),
+    );
+  });
+
   it("shows how many deliveries did not start a run", async () => {
     const webhookRoutine = {
       ...definition,

@@ -1215,6 +1215,7 @@ export function startOctantServer(
       bindPullRequestSwitchReconciler,
       bindGitlabAgentStanding,
       gitlabMergeRequestActions,
+      gitlabRoutineEventSources,
       pullRequestLinkService,
       ghPullRequestActions,
       projectPullRequestActionService,
@@ -2834,6 +2835,7 @@ export function startOctantServer(
       rememberedThreadSecrets,
       integrationEventSources: integrationEventSources([
         githubRoutineEventSources,
+        gitlabRoutineEventSources,
         linearRoutineEventSources,
       ]),
       automationEventStore,

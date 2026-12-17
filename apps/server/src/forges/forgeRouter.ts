@@ -239,6 +239,8 @@ export type ForgeViewerPermissionsAnswer =
 export type ForgeRoutineMergeRequests =
   | {
       readonly status: "read";
+      /** A single address can serve several installations under distinct prefixes. */
+      readonly instance: string;
       readonly accountId: string;
       readonly projectId: string;
       readonly changeRequests: ReadonlyArray<ForgeChangeRequest>;
@@ -1085,6 +1087,7 @@ export function createForgeRouter(options: {
                 return UNAVAILABLE;
               const identity = {
                 status: "read",
+                instance: site.origin + site.prefix,
                 accountId: viewer.accountId,
                 projectId: project.forgeId,
               } as const;
