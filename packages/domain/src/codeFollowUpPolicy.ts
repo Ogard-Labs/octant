@@ -223,9 +223,11 @@ export function failingChecksFollowUpReason(input: {
  * The draft a person sends to start a fix. It reuses the follow-up reason and
  * adds the check, the branch, and the repository. The pull-request list names a
  * failing check but carries no failure text, so the draft quotes none. It does
- * not start a turn.
+ * not start a turn. On GitLab #12 is an issue, so a merge request's draft names
+ * it "merge request !12" instead.
  */
 export function buildCiFailureFollowUpDraft(input: {
+  readonly forge?: "gitlab" | undefined;
   readonly number: number;
   readonly title: string;
   readonly checkName: string;
@@ -233,7 +235,9 @@ export function buildCiFailureFollowUpDraft(input: {
   readonly repository: string;
 }): string {
   return [
-    failingChecksFollowUpReason(input),
+    input.forge === "gitlab"
+      ? `CI is failing on merge request !${input.number}: ${input.title}`
+      : failingChecksFollowUpReason(input),
     "",
     `Check: ${input.checkName}`,
     `Branch: ${input.branch}`,

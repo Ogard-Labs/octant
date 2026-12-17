@@ -183,6 +183,12 @@ export type ForgePullRequestReviewResult =
         body: string;
         reactions?: readonly CodePullRequestReactionGroup[];
       }>[];
+      /**
+       * The forge's own review decision, from a forge whose reviews are not
+       * read one by one (GitLab). Absent from GitHub's reads, whose `reviews`
+       * carry it, and when the forge's answer could not be read.
+       */
+      reviewDecision?: "none" | "pending" | "approved" | "changes-requested";
     }>
   | Readonly<{ status: "none" }>
   | Readonly<{ status: "unavailable" }>;
@@ -258,7 +264,15 @@ export type ForgeActivePullRequestListResult =
   | { readonly status: "timeout" }
   | { readonly status: "malformed" }
   | { readonly status: "disconnected" }
-  | { readonly status: "unauthorized" };
+  | {
+      readonly status: "unauthorized";
+      /**
+       * The host holds no login for the forge any more, as against one the
+       * forge refused for this repository. Only a plugin forge's listing
+       * sets it; GitHub's never does.
+       */
+      readonly signedOut?: true;
+    };
 
 export interface ForgePullRequestIdentityRequest extends ForgeRepository {
   readonly number: number;

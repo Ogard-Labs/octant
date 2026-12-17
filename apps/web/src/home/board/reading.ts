@@ -1,4 +1,4 @@
-import type { ThreadBoardPullRequestIdentity } from "@octant/contracts";
+import type { PullRequestIdentity } from "../../code/PullRequestActionsMenu";
 import type {
   HomeWidgetFigure,
   HomeWidgetRead,
@@ -63,7 +63,7 @@ export interface HomeBoardRow {
   };
   /** Pull request identity for the shared right-click and More menu. */
   readonly pullRequest?: {
-    readonly identity: ThreadBoardPullRequestIdentity;
+    readonly identity: PullRequestIdentity;
     readonly title: string;
   };
   /**

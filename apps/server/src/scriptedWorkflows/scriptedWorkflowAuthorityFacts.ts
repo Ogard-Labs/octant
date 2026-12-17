@@ -5,6 +5,7 @@ import {
   type ScriptedWorkflowApprovalSnapshot,
   type ScriptedWorkflowLevel,
   type ScriptedWorkflowPrincipal,
+  type ScriptedWorkflowRefusalPhase,
 } from "@octant/contracts/scripted-workflows";
 import { canonicalizeScriptedWorkflowJson } from "@octant/domain/scripted-workflow-canonical-json";
 import { workThreadAccessOf } from "@octant/domain/guardrail-policy";
@@ -52,12 +53,17 @@ export interface ScriptedWorkflowAuthorityFactSources {
   readonly offeredModelIds: (providerInstanceId: string) => ReadonlyArray<string> | undefined;
   /** Absent on a host with no device records: a remote-device approver then fails closed. */
   readonly device?: ScriptedWorkflowDeviceReader;
-  /** A Work thread, as the fence compares a continued step's thread with the run. */
-  readonly readThread: (
-    threadId: string,
-  ) =>
-    | { readonly access: string; readonly providerInstanceId: string; readonly modelId: string }
-    | undefined;
+  /** A Work thread, as the fence compares a step's thread with the run. */
+  readonly readThread: (threadId: string) => ScriptedWorkflowStepThreadFacts | undefined;
+  /** A Code thread, read when no Work thread has the id. Absent on a host with no Code. */
+  readonly readCodeThread?: (threadId: string) => ScriptedWorkflowStepThreadFacts | undefined;
+}
+
+/** What the fence compares of a step's thread: its access level and its model. */
+export interface ScriptedWorkflowStepThreadFacts {
+  readonly access: string;
+  readonly providerInstanceId: string;
+  readonly modelId: string;
 }
 
 export interface ScriptedWorkflowAuthorityFactsInput {
@@ -215,7 +221,11 @@ export function createScriptedWorkflowLiveFacts(
   sources: ScriptedWorkflowAuthorityFactSources & {
     readonly store: Pick<ScriptedWorkflowEventStore, "readRun" | "projection">;
   },
-): (run: ScriptedWorkflowFoldedRun, claim?: ScriptedWorkflowClaimRef) => ScriptedWorkflowLiveFacts {
+): (
+  run: ScriptedWorkflowFoldedRun,
+  claim?: ScriptedWorkflowClaimRef,
+  phase?: ScriptedWorkflowRefusalPhase,
+) => ScriptedWorkflowLiveFacts {
   const authorityHolds = (run: ScriptedWorkflowFoldedRun): boolean => {
     const snapshot = sources.store.projection.approvedSnapshotOf(run);
     const principal = sources.store.projection.approvedPrincipalOf(run);
@@ -235,10 +245,12 @@ export function createScriptedWorkflowLiveFacts(
     });
     return read.status === "read" && scriptedWorkflowFactsDigest(read.facts) === approved;
   };
-  return (run, claim) => {
+  return (run, claim, phase) => {
     try {
+      // At creation the step's thread is being made, so its plan mode and its
+      // changes are left to admission, which reads the created thread.
       const threadId =
-        claim === undefined
+        claim === undefined || phase === "creation"
           ? undefined
           : scriptedWorkflowAttemptThreadId(
               sources.store.projection,
@@ -246,8 +258,20 @@ export function createScriptedWorkflowLiveFacts(
               claim.seq,
               claim.attempt,
             );
-      // A step's own new thread does not exist before its creation; a continued one does.
-      const thread = threadId === undefined ? undefined : sources.readThread(threadId);
+      const thread =
+        threadId === undefined
+          ? undefined
+          : (sources.readThread(threadId) ?? sources.readCodeThread?.(threadId));
+      // A step's own new thread does not exist before its creation, so the
+      // claim's own check (no phase) and the creation fence skip it. From
+      // admission on the step has a thread, and one that is gone has changed.
+      if (
+        claim !== undefined &&
+        thread === undefined &&
+        (phase === "admission" || phase === "preparation")
+      ) {
+        return "thread-changed";
+      }
       if (thread?.access === "plan") return "plan-mode";
       if (thread !== undefined) {
         const snapshot = sources.store.projection.approvedSnapshotOf(run);

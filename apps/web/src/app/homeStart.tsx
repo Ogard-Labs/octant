@@ -28,6 +28,7 @@ import type { ContinueCards } from "../code/useContinueCards";
 import type { CodeThreadNavigationItem } from "../code/useCodeController";
 import type {
   HomeBoardSources,
+  HomeGitlabPullRequests,
   HomeReadAvailability,
   IssuesReadSource,
   OtherComputerAsk,
@@ -145,6 +146,8 @@ export interface HomeStartInput {
   readonly isDesktop: boolean;
   readonly windowCapability?: string;
   readonly loadHomePullRequests: ReturnType<typeof sharePullRequestRead>;
+  /** GitLab merge requests, in a window on this computer. */
+  readonly gitlabPullRequests?: HomeGitlabPullRequests | undefined;
   readonly needsYouCoordinatorTitles: ReadonlyMap<string, string>;
   readonly needsYouThreadProviders: ReadonlyMap<string, ThreadProviderIdentity>;
   /** The clients the Needs you card answers a host-held ask through, kept by identity. */
@@ -209,6 +212,7 @@ export type HomeSources = Omit<
   | "issues"
   | "onOpenContinueCard"
   | "loadHomePullRequests"
+  | "gitlabPullRequests"
   | "needsYouCoordinatorTitles"
   | "needsYouThreadProviders"
   | "workingNowBoardFacts"
@@ -565,12 +569,14 @@ function buildHomeBoardSources(
         actions.closeWorkspaceReaders();
         actions.selectProjectPullRequestIdentity({
           projectId: row.projectId,
+          ...(row.forge === undefined ? {} : { forge: row.forge }),
           repositoryOwner: row.repositoryOwner,
           repositoryName: row.repositoryName,
           number: row.number,
         });
       },
       onOpenAll: openPullRequests,
+      ...(input.gitlabPullRequests === undefined ? {} : { gitlab: input.gitlabPullRequests }),
     },
     recentWork: {
       ...(input.continueCards === undefined ? {} : { continueCards: input.continueCards }),
@@ -683,7 +689,6 @@ function buildHomeBoardSources(
     },
     failingChecks: {
       availability: pullRequests,
-      viewerLogin,
       currentBranches: currentCodeProjectBranches({
         threads: codeThreads,
         checkouts: codeCheckouts,

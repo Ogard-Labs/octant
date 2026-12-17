@@ -326,7 +326,7 @@ publication and records the outcome as `stale` or `refused`, and when no writer
 plugin is active guide runs are refused (`not-effective`) before billing
 anything.
 
-**Forge adapters** (seam built; GitHub routed through it; GitLab bundled). A forge plugin
+**Forge adapters** (seam built; GitHub routed through it; GitLab bundled, reading repositories, lists and single merge requests). A forge plugin
 answers for change requests (pull requests, merge requests) on one forge
 through `@octant/plugin-api/forge`: four reads every adapter has (repository,
 viewer, list, read), and optional methods tied to a closed list of

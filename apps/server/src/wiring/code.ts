@@ -1,4 +1,6 @@
 import { threadMoveHeld } from "../persistence/threadMoveOwnership";
+import { hasThreadRecord } from "../code/leftoverCreationSweep";
+import { scriptedWorkflowTurnOwner } from "../scriptedWorkflows/scriptedWorkflowOwnership";
 import { isRecognisedGithubHost } from "@octant/domain/github-remote-identity";
 import { codeThreadTurns } from "../code/codeForkPoint";
 import { copyThreadConnectorApps } from "../persistence/threadConnectorAppStore";
@@ -118,6 +120,7 @@ import {
   journalPullRequestMerge,
 } from "../code/codeProjectPullRequestService";
 import { CodeCheckoutFetchCadence } from "../code/codeCheckoutFetchCadence";
+import { GitlabProjectMergeRequests } from "../code/gitlabProjectMergeRequests";
 import { CodeProjectPullRequestCadence } from "../code/codeProjectPullRequestCadence";
 import { CodeProjectPullRequestSnapshotStore } from "../code/codeProjectPullRequestSnapshotStore";
 import {
@@ -842,6 +845,7 @@ export type CodeDependencies = Pick<ServerStart, "options" | "persistence"> &
     IntegrationsWiring,
     | "cacheStats"
     | "forgeRouter"
+    | "gitlabMergeRequestReads"
     | "githubAdmittedHosts"
     | "githubIssueContextService"
     | "linearConnected"
@@ -930,6 +934,7 @@ export function wireCode(deps: CodeDependencies) {
     onGithubPullRequestsUnreadable,
     githubAdmittedHosts,
     forgeRouter,
+    gitlabMergeRequestReads,
     onCheckoutRemoved,
     isPairedDeviceScope,
     onWindowRevoked,
@@ -1588,6 +1593,22 @@ export function wireCode(deps: CodeDependencies) {
         options.codeService ??
         new CodeService({
           moveHeld: (id) => threadMoveHeld(persistence.journal, id),
+          workflowOwnerOfOperation: ({ threadId, operationId }) => {
+            const owner = scriptedWorkflowTurnOwner(
+              persistence.scriptedWorkflowProjection,
+              { mode: "code", operationId },
+              threadId,
+            );
+            return owner.status === "owned" ? owner.workflow : undefined;
+          },
+          unboundCreationRecovery: {
+            receipts: managedWorktreeReceipts,
+            setReceipts: managedWorktreeSetReceipts,
+            service: managedWorktreeService,
+            setService: managedWorktreeSetService,
+            // The same record the host-start leftover sweep reads.
+            threadOnRecord: (threadId) => hasThreadRecord(persistence.connection, threadId),
+          },
           ...projectReportsReader(persistence.connection),
           newThreadOfferIds: deps.newThreadOfferIds,
           threadStrict: (threadId) => resolveThreadStrict(String(threadId)),
@@ -1862,6 +1883,7 @@ export function wireCode(deps: CodeDependencies) {
           pullRequests: {
             snapshot: (windowId) => projectPullRequestService.navigationSnapshot(windowId),
           },
+          projectForge: (projectId) => projectPullRequestService.projectForge(projectId),
           touchedIssues: {
             issuesFor: (threadId, givenThread) =>
               touchedIssuesOfThread(
@@ -2096,6 +2118,7 @@ export function wireCode(deps: CodeDependencies) {
       threads: {
         list: () => listProjectPullRequestThreadFacts(),
       },
+      gitlab: new GitlabProjectMergeRequests({ reads: gitlabMergeRequestReads }),
     });
     projectRepositoryHost = (projectId) => projectPullRequestService.knownRepositoryHost(projectId);
     const projectPullRequestActionService = new CodeProjectPullRequestActionService({

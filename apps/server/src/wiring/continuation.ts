@@ -3,7 +3,11 @@ import {
   UsageLimitDefaults,
   type UsageLimitStop,
 } from "../usage/usageLimitDefaults";
-import { scriptedWorkflowTurnOwner } from "../scriptedWorkflows/scriptedWorkflowOwnership";
+import {
+  scriptedWorkflowTurnOwner,
+  type ScriptedWorkflowTurnOwnership,
+} from "../scriptedWorkflows/scriptedWorkflowOwnership";
+import type { ScriptedWorkflowProjection } from "../scriptedWorkflows/scriptedWorkflowProjection";
 import { usageLimitDefaultCommands } from "../usage/usageLimitDefaultCommands";
 import { readAggregateVersion } from "../persistence/chatProjection";
 import { INCOMING_MOVE, moveHead } from "../persistence/threadMoveOwnership";
@@ -299,12 +303,12 @@ export function wireContinuation(deps: ContinuationDependencies) {
     };
     const usageResumeService = new UsageResumeService({
       ownedTurn: (aggregateType, record) =>
-        aggregateType === "work-thread" &&
-        scriptedWorkflowTurnOwner(
-          persistence.scriptedWorkflowProjection,
-          { mode: "work", turnId: record.turnId },
-          record.threadId,
-        ).status === "owned",
+        (aggregateType === "work-thread" || aggregateType === "code-thread") &&
+        scriptedWorkflowStopOwnership(persistence.scriptedWorkflowProjection, {
+          mode: aggregateType === "work-thread" ? "work" : "code",
+          threadId: record.threadId,
+          turnId: record.turnId,
+        }) === "owned",
       refusesNewTurns: () => hostDrain.refusal() !== undefined,
       journal: persistence.journal,
       connection: persistence.connection,
@@ -372,12 +376,12 @@ export function wireContinuation(deps: ContinuationDependencies) {
       // A turn a purge released from its run is the person's, with every
       // automatic action off: the stop is offered to the person, never armed.
       ownedTurn: (stop) =>
-        stop.mode === "work" &&
-        scriptedWorkflowTurnOwner(
-          persistence.scriptedWorkflowProjection,
-          { mode: "work", turnId: stop.turnId },
-          stop.threadId,
-        ).status !== "not-owned",
+        (stop.mode === "work" || stop.mode === "code") &&
+        scriptedWorkflowStopOwnership(persistence.scriptedWorkflowProjection, {
+          mode: stop.mode,
+          threadId: stop.threadId,
+          turnId: stop.turnId,
+        }) !== "not-owned",
       settings: () => {
         const settings = persistence.readShellSettings()?.settings ?? defaultShellSettings();
         return {
@@ -867,6 +871,8 @@ export function wireContinuation(deps: ContinuationDependencies) {
       restartContinuationSettled: restart.settled,
       usageResetValid: (stop: Omit<UsageLimitStop, "mode">) =>
         usageLimitDefaults.resetValid({ mode: "work", ...stop }),
+      codeUsageResetValid: (stop: Omit<UsageLimitStop, "mode">) =>
+        usageLimitDefaults.resetValid({ mode: "code", ...stop }),
       cutOffToolCallHold: cutOffToolCallHold(deps),
     };
   });
@@ -1376,13 +1382,17 @@ export type CodeRestartContinuationDependencies = {
     | "readCodeRuntimeWorks"
     | "readCodeSettings"
     | "connection"
+    | "scriptedWorkflowProjection"
   >;
   readonly codeBoardEventStore: Pick<
     ContinuationDependencies["codeBoardEventStore"],
     "providerSessionForThread"
   >;
   readonly codeOperationRuntime:
-    | Pick<NonNullable<ContinuationDependencies["codeOperationRuntime"]>, "settleCutOffTurns">
+    | Pick<
+        NonNullable<ContinuationDependencies["codeOperationRuntime"]>,
+        "settleCutOffTurns" | "settleCutOffOperation"
+      >
     | undefined;
   readonly routeCodeService: Pick<
     ContinuationDependencies["routeCodeService"],
@@ -1439,6 +1449,15 @@ export function continueCodeTurns(
     },
     liftHarnessRecovery: (threadId) => liftRestartRecovery(String(threadId)),
     settleCutOffTurns: (threadId) => codeOperationRuntime?.settleCutOffTurns?.(String(threadId)),
+    ownership: ({ threadId, operationId }) =>
+      scriptedWorkflowTurnOwner(
+        persistence.scriptedWorkflowProjection,
+        { mode: "code", operationId },
+        threadId,
+      ).status,
+    settleCutOffOperation: (threadId, operationId) =>
+      codeOperationRuntime?.settleCutOffOperation?.(String(threadId), operationId) ??
+      Promise.resolve({ status: "read-failed" }),
     dispatch: async (thread, continuation, prompt) => {
       if (
         routeCodeService.stageEvidence === undefined ||
@@ -1487,4 +1506,22 @@ export function continueCodeTurns(
       }),
     clock: () => new Date().toISOString(),
   });
+}
+
+/**
+ * Who owns the turn a usage limit stopped: a workflow run, a purge's release,
+ * or nobody. A Code stop names its turn by operation id. Every usage-limit
+ * path asks it, so a workflow's turn is continued only by its run.
+ */
+export function scriptedWorkflowStopOwnership(
+  projection: ScriptedWorkflowProjection,
+  stop: { readonly mode: "work" | "code"; readonly threadId: string; readonly turnId: string },
+): ScriptedWorkflowTurnOwnership {
+  return scriptedWorkflowTurnOwner(
+    projection,
+    stop.mode === "code"
+      ? { mode: "code", operationId: stop.turnId }
+      : { mode: "work", turnId: stop.turnId },
+    stop.threadId,
+  ).status;
 }

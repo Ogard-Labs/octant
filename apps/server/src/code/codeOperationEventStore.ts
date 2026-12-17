@@ -746,6 +746,55 @@ export class CodeOperationEventStore {
     };
   }
 
+  /**
+   * Every frame of one operation, in journal order, read by its id alone: a
+   * host caller that owns the operation may no longer know, or trust, which
+   * thread holds it. Any row that does not decode, belong to one thread or
+   * follow its predecessor's cursor makes the whole read `read-failed`, so a
+   * partial record is never read as the operation's whole history.
+   */
+  replayOperation(
+    operationId: CodeOperationId,
+  ):
+    | { readonly status: "ok"; readonly frames: ReadonlyArray<typeof CodeOperationEventFrame.Type> }
+    | { readonly status: "read-failed" } {
+    try {
+      const frames: Array<typeof CodeOperationEventFrame.Type> = [];
+      let afterVersion = 0;
+      for (;;) {
+        const batch = this.#journal.replayAggregate({
+          aggregateType: "code-operation",
+          aggregateId: String(operationId),
+          afterVersion,
+          limit: JOURNAL_REPLAY_BATCH_SIZE,
+        });
+        for (const envelope of batch) {
+          if (
+            envelope.eventName !== CODE_OPERATION_EVENT_RECORDED ||
+            envelope.eventVersion !== 1 ||
+            frames.length >= MAX_STREAM_SCAN_EVENTS
+          )
+            return { status: "read-failed" };
+          const frame = decodeCodeOperationEventFrame(envelope.payload);
+          const first = frames[0];
+          if (
+            String(frame.operationId) !== String(operationId) ||
+            (first !== undefined && String(frame.threadId) !== String(first.threadId)) ||
+            frame.cursor !== frames.length + 1 ||
+            envelope.aggregateVersion !== frame.cursor
+          )
+            return { status: "read-failed" };
+          frames.push(frame);
+          afterVersion = envelope.aggregateVersion;
+        }
+        if (batch.length < JOURNAL_REPLAY_BATCH_SIZE) break;
+      }
+      return { status: "ok", frames };
+    } catch {
+      return { status: "read-failed" };
+    }
+  }
+
   /** Indexed journal reads decode at most eleven frames, regardless of transcript size. */
   /**
    * The provider conversation each turn of a thread ran on, by operation: the

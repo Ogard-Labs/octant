@@ -24,8 +24,21 @@ import {
 } from "@octant/domain/gitlab-remote-identity";
 import type { ForgeHost } from "@octant/plugin-api/forge";
 import type { ForgeCallSignIn } from "./forgeRouter";
-import type { ForgeRequestCredential } from "./forgeHostPort";
+import type {
+  ForgeRequestCredential,
+  GraphqlReadAllowlist,
+  GraphqlReadField,
+} from "./forgeHostPort";
 import { GLAB_MIN_VERSION_TEXT, type GlabCredentialRead, type GlabLogin } from "./glabLogin";
+
+/**
+ * The GitLab project a remote names, or that it names a GitLab address where
+ * glab holds no login, so its merge requests cannot be read until the person
+ * signs in.
+ */
+export type GitlabRemoteRepository =
+  | { readonly status: "resolved"; readonly host: ForgeHost; readonly path: string }
+  | { readonly status: "signed-out"; readonly host: ForgeHost };
 
 /**
  * The oldest GitLab Octant connects to: the oldest release still receiving
@@ -42,6 +55,54 @@ const VERSION_RETRY_MS = 5 * 60_000;
 const LOGIN_NAME_CACHE_MS = 30_000;
 const API_DEADLINE_MS = 10_000;
 const API_PATHS: ReadonlyArray<string> = ["/api/v4/", "/api/graphql"];
+
+/** What a read may select of one merge request: its pipeline, approvals and reviewers. */
+const MERGE_REQUEST_READ: Readonly<Record<string, GraphqlReadField>> = {
+  iid: {},
+  headPipeline: {
+    fields: {
+      id: {},
+      status: {},
+      jobs: {
+        arguments: ["retried", "first"],
+        fields: {
+          pageInfo: { fields: { hasNextPage: {} } },
+          nodes: { fields: { name: {}, status: {}, allowFailure: {}, webPath: {} } },
+        },
+      },
+    },
+  },
+  approvedBy: { arguments: ["first"], fields: { nodes: { fields: { username: {} } } } },
+  reviewers: {
+    fields: {
+      nodes: {
+        fields: { username: {}, mergeRequestInteraction: { fields: { reviewState: {} } } },
+      },
+    },
+  },
+};
+
+/**
+ * The GraphQL a GitLab read call may send with the person's login: exactly
+ * the fields, arguments and types the GitLab adapter's list enrichment and
+ * merge-request detail queries use, below the Project's own
+ * `project(fullPath:)`. None of them names another project: no group,
+ * namespace, fork, source or target project, and no user's merge requests or
+ * memberships. One path reaches past the project: a merge request from a fork
+ * whose pipeline runs in the fork exposes that pipeline's jobs through
+ * `headPipeline`, as GitLab shows them on the merge request itself. A query
+ * that needs another field is refused until it is added here.
+ */
+export const GITLAB_GRAPHQL_READS: GraphqlReadAllowlist = {
+  project: {
+    mergeRequests: {
+      arguments: ["iids", "first"],
+      fields: { nodes: { fields: MERGE_REQUEST_READ } },
+    },
+    mergeRequest: { arguments: ["iid"], fields: MERGE_REQUEST_READ },
+  },
+  variableTypes: ["ID", "String"],
+};
 const MAX_ERROR_BODY_BYTES = 16 * 1024;
 /** GitLab's error codes for a token that lacks the scope or permission a call needs. */
 const SCOPE_ERRORS: ReadonlySet<string> = new Set([
@@ -144,20 +205,35 @@ export class GitlabSignIn {
   async repositoryOf(
     location: GitlabRemoteLocation,
     signal: AbortSignal,
-  ): Promise<{ readonly host: ForgeHost; readonly path: string } | undefined> {
+  ): Promise<GitlabRemoteRepository | undefined> {
     const host = canonicalGitlabHost(location.host);
     const decoded = forgeHost(host);
     if (decoded === undefined || this.#otherForgeClaims(host)) return undefined;
+    const recognised = isRecognisedGitlabHost(host);
     let prefix = "";
     if (location.transport === "https" && host !== GITLAB_COM) {
       const login = await this.#login.loginOn(host, location.path, signal);
-      if (login.status !== "signed-in") return undefined;
+      if (login.status !== "signed-in") {
+        // Only a host GitLab's name vouches for is told to sign in: any other
+        // host with no glab login may be some other forge's, and a look-alike
+        // must never be offered a sign-in line.
+        const noLogin = login.status === "signed-out" || login.status === "glab-missing";
+        return noLogin && recognised ? { status: "signed-out", host: decoded } : undefined;
+      }
       const origin = instanceOrigin(login.instanceUrl);
       if (origin === undefined || origin.host !== host) return undefined;
       prefix = origin.prefix;
+    } else if (location.transport === "ssh" && !recognised) {
+      // An SSH remote carries no instance address glab could vouch for, so a
+      // host GitLab's name does not claim is GitLab's only while glab holds a
+      // login on it: `git@bitbucket.org:team/app.git` is never a GitLab project.
+      const login = await this.#login.loginOn(host, location.path, signal);
+      if (login.status !== "signed-in") return undefined;
     }
     const path = gitlabInstanceRepositoryPath(location, prefix);
-    return path === undefined || !isForgeRepositoryPath(path) ? undefined : { host: decoded, path };
+    return path === undefined || !isForgeRepositoryPath(path)
+      ? undefined
+      : { status: "resolved", host: decoded, path };
   }
 
   /** The sign-in for one adapter call on `host`, for the repository at `path`. */
@@ -436,6 +512,7 @@ export class GitlabSignIn {
       origin: prepared.origin,
       prefix: prepared.prefix,
       apiPaths: API_PATHS,
+      graphqlReads: GITLAB_GRAPHQL_READS,
       authorization: () => `Bearer ${current.token}`,
       renew: async () => {
         const again = await this.#login.readCredential(prepared.host, path, signal);

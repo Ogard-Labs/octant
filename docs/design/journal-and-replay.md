@@ -128,13 +128,17 @@ flowchart LR
   bursts are joined with a window function, which SQLite 3.43.2 parses.
   Journal, migration, and projection code depend only on
   the port. Both adapters run the store in WAL mode with `synchronous = NORMAL`,
-  a 64 MiB `journal_size_limit` and a 256 MiB `mmap_size`: a Chat reply's and a
-  Code turn's streamed deltas batch into one journal commit per short burst (a
-  Code burst also flushes before any other event of its turn and when the turn
-  ends), so the journal commits a bounded number of times per second instead
-  of once per token. Every commit survives a crash of the server process; an OS
-  crash or power loss may lose the commits since the last WAL checkpoint, never
-  leaves a torn or half-applied one, and the journal stays consistent.
+  a 64 MiB `journal_size_limit` and a 256 MiB `mmap_size`. Chat and Code
+  group streamed deltas into one journal commit per short burst.
+  Chat commits the first delta immediately. Code gathers the first message
+  burst for up to 16 ms, even if reasoning came first. Subsequent bursts have
+  a 100 ms timer from their first delta, so a pause by the provider cannot
+  strand the last words. A Code burst also flushes before any other event of
+  its turn and when the turn ends. A failed timed Chat write leaves its
+  events and bodies together for the next attempt write. Every commit survives
+  a crash of the server process. An OS crash or power loss may lose the commits
+  since the last WAL checkpoint but leaves the journal consistent, with no
+  torn or half-applied commits.
   Rationale (maintainer decision, 2026-11-14): `FULL` fsynced the WAL on every
   commit, a full barrier on macOS that held the single-threaded control plane
   2–15 ms per append, dozens of times a second with concurrent turns; the
@@ -690,7 +694,50 @@ or .zip>` write the same files, built by one host command
   start's result could not be journaled, the transcript gets the same end.
   A clean shutdown, which a reboot performs, leaves a running turn exactly as a
   crash does: its runtime-work record stays running and no outcome is journaled,
-  so the next start finds it the same way.
+  so the next start finds it the same way. The provider's own cancellation or
+  failure is left out too when it arrives after the shutdown began, for a turn
+  the person had not stopped, and so is its completion once reply text that
+  streamed after the shutdown's flush was dropped, so a reply missing its end
+  never reads as Done. A person's Stop that came first, and a failure
+  the provider reported before the shutdown began, are still journaled, and the
+  turn's runtime-work record settles to that state: the turn ended that way, not
+  by the restart, so the next start does not continue it. The host's own abort
+  that races the shutdown, such as the working folder becoming unavailable,
+  reads as cut off by the restart.
+
+  A turn a workflow run claimed ([Workflows: Code agent steps](workflows.md#code-agent-steps)) is
+  settled only by that run, by its operation id. The sweep of a thread's
+  cut-off turns leaves out every operation the run's claim owns, whoever
+  sweeps: restart continuation, the harness lift, the person's harness Resume,
+  a later start. An ownership read that fails counts as owned, so a step's
+  turn is never ended under it; a `released` turn is swept as an ordinary one.
+  A thread too long to read whole is swept by its newest turn alone, as before,
+  and that turn too is left out when it is owned. The run settles its turn with
+  `settleCutOffOperation(threadId, operationId)`, which reads and writes that
+  operation's rows alone, so another turn on the thread and its open asks are
+  never touched. It answers:
+
+  - `live`: this process runs the turn or prepares its start. Nothing is written.
+  - `read-failed`: the operation's rows cannot be read. Nothing is written.
+  - `ended`: nothing is left to write. The turn has a terminal record, stopped at
+    a usage limit, ended asking the person (`waiting` with an open question or
+    approval), or an earlier settlement already recorded the cut-off. A stop
+    marker and a usage limit are never removed.
+  - `unlaunched`: no `running` result is on record, so the turn never reached
+    its provider. A failed result with the restart's message and the cause
+    `restart` is journaled as the host; a person's Stop marker before it gets
+    the `interrupted` end a stopped start records instead, so it still reads as
+    theirs.
+  - `settled`: the turn is journaled `interrupted` with the cause `restart`, its
+    open asks are settled, and its runtime-work record closes.
+  - `append-failed`: an append or an ask settlement was refused. The next call
+    finishes the asks an earlier one left open, without a second `interrupted`
+    record.
+
+  Every interruption a restart records carries the cause `restart`, and a
+  spend refusal before the service names the cause `spend-ceiling` and is
+  handed to the caller's recorder before it is thrown, so the caller journals
+  it first.
 
   The host then continues, by itself, each Code turn this restart cut off
   (maintainers decided on 2026-11-12; on by default). A turn qualifies only
@@ -743,6 +790,25 @@ or .zip>` write the same files, built by one host command
   client minimum: the first release built with it, after
   0.1.0-preview.20261122.11
   ([Disposable desktops: artifact transfer](disposable-desktops.md#artifact-transfer)).
+  Restart continuation asks who owns each cut-off Code turn before anything
+  else. For a turn a workflow run owns it settles that operation by id, then
+  sweeps the thread's other cut-off turns, and stops there: no hold check, no
+  continuation attempt record, no harness lift, no checkout recovery, no
+  dispatch, no queue release and no report entry. The run continues the turn
+  itself and releases the thread's queue once its own continuation is accepted
+  or its step ends, so a message the person queued still runs after the
+  step's turn. A `released` turn's thread is swept and nothing is continued,
+  as for Work: the cut-off is offered to the person. An ownership read that
+  fails leaves that turn untouched and sweeps the others. A turn nobody owns
+  takes the path above, unchanged. The hold checks and the lift-then-sweep
+  preparation are shared with the run (`codeRestartHold`,
+  `prepareCodeContinuation`), and the attempt record stays restart
+  continuation's own. A harness lift names the operation it is for, and the
+  Code runtime then settles that operation alone; a lift without one sweeps
+  the thread. The person's usage-limit defaults arm nothing for a Code turn a
+  run owns or released, and resume at reset settles a pending record for an
+  owned Code turn as invalidated, as for Work, so a workflow's turn is never
+  continued twice at reset.
   Chat and Work turns are continued by the same
   rule (Chat and Work restart recovery, below), and so are Work goal loops,
   subagent runs (subagent restart recovery, below) and pending coordinator
@@ -1143,10 +1209,10 @@ ls-remote` against the thread's remote and the GitHub reads they already
   contiguous run of whole turns, bounded by count and by text, and the
   journal and projection stay complete ([thread windows](host-reads-and-commands.md#thread-windows)).
   Chat folds live reply deltas into its current view immediately but publishes
-  them to React and its read cursor on a 50 ms beat. Stream completion flushes
-  pending text; switching threads, replacing the authoritative view, or closing
-  the controller cancels the old beat. An old stream's teardown cannot cancel
-  a new thread's pending update.
+  them to React and its read cursor [in batches](thread-view.md#streaming-and-earlier-messages).
+  Stream completion flushes pending text. Switching threads, replacing the
+  authoritative view or closing the controller cancels the pending update.
+  An old stream's teardown cannot cancel a new thread's pending update.
   Chat pages over the active conversation only and counts the turns edits
   superseded or rewinds removed, so nothing derived from the whole thread goes partial; the
   Markdown copy and the thread's totals read the whole thread first. A Code

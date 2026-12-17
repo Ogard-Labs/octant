@@ -4,6 +4,7 @@ import {
   MAX_SCRIPTED_WORKFLOW_KEY_BYTES,
   SCRIPTED_WORKFLOW_EVENT_NAMES,
   ScriptedWorkflowKey,
+  ScriptedWorkflowLaunchRefused,
   decodeScriptedWorkflowAskRequest,
   decodeScriptedWorkflowReceiptRecorded,
   decodeScriptedWorkflowRunEvent,
@@ -120,6 +121,49 @@ describe("scripted workflow contracts", () => {
       expect(() =>
         decodeScriptedWorkflowReceiptRecorded({ ...receipt, principal: { kind: "robot" } }),
       ).toThrow();
+    });
+
+    it("a launch refusal recorded at the creation phase decodes and round-trips", () => {
+      const refused = {
+        runId: RUN,
+        seq: 2,
+        attempt: 1,
+        slot: "first",
+        claim: 1,
+        cause: "revoked",
+        phase: "creation",
+        by: "fence",
+      };
+      const event = decodeScriptedWorkflowRunEvent({
+        eventName: SCRIPTED_WORKFLOW_EVENT_NAMES.launchRefused,
+        payload: refused,
+        aggregateVersion: 3,
+        occurredAt: NOW,
+      });
+      expect(event?.name === "launch-refused" && event.payload.phase).toBe("creation");
+      const decoded = Schema.decodeUnknownSync(ScriptedWorkflowLaunchRefused)(refused);
+      expect(Schema.encodeSync(ScriptedWorkflowLaunchRefused)(decoded)).toEqual(refused);
+      expect(() =>
+        Schema.decodeUnknownSync(ScriptedWorkflowLaunchRefused)({ ...refused, phase: "dispatch" }),
+      ).toThrow();
+    });
+
+    it("an unsent launch can name a person's stop as its reason", () => {
+      const event = decodeScriptedWorkflowRunEvent({
+        eventName: SCRIPTED_WORKFLOW_EVENT_NAMES.launchUnsent,
+        payload: {
+          runId: RUN,
+          seq: 2,
+          attempt: 1,
+          slot: "first",
+          claim: 1,
+          proof: "answer",
+          reason: "stopped",
+        },
+        aggregateVersion: 3,
+        occurredAt: NOW,
+      });
+      expect(event?.name === "launch-unsent" && event.payload.reason).toBe("stopped");
     });
 
     it("decodes the journaled requests of a question, both waits and a start", () => {

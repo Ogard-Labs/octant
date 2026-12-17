@@ -334,4 +334,24 @@ describe("a CI failure draft", () => {
       ].join("\n"),
     );
   });
+
+  it("names a GitLab merge request as merge request !12, since #12 is an issue on GitLab", () => {
+    const draft = buildCiFailureFollowUpDraft({
+      forge: "gitlab",
+      number: 12,
+      title: "Read merge requests",
+      checkName: "pipeline: test",
+      branch: "feature/read",
+      repository: "acme/platform/app",
+    });
+    expect(draft).toBe(
+      [
+        "CI is failing on merge request !12: Read merge requests",
+        "",
+        "Check: pipeline: test",
+        "Branch: feature/read",
+        "Repository: acme/platform/app",
+      ].join("\n"),
+    );
+  });
 });

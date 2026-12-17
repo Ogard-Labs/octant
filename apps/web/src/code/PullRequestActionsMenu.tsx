@@ -27,6 +27,15 @@ import { AppWindow, ExternalLink, Globe, Link, Ellipsis, PanelRight, Unplug } fr
 import type { CodeThreadRestOutcome } from "./useCodeController";
 
 /**
+ * A pull request as the window names it. `forge` is set for a GitLab merge
+ * request, which Octant reads but cannot open as a tab, in a browser or as a
+ * link yet; the journaled tab identity stays GitHub's.
+ */
+export type PullRequestIdentity = ThreadBoardPullRequestIdentity & {
+  readonly forge?: "gitlab" | undefined;
+};
+
+/**
  * The one set of destinations and actions every pull request reference shares:
  * Environment, the thread header chip, the sidebar hover card, Home, the Pull
  * requests list, and thread text. Provided once by the shell so every surface
@@ -34,28 +43,25 @@ import type { CodeThreadRestOutcome } from "./useCodeController";
  */
 export interface PullRequestActions {
   readonly activeMode: OctantMode;
-  readonly openInSidePanel: (identity: ThreadBoardPullRequestIdentity, title?: string) => void;
+  readonly openInSidePanel: (identity: PullRequestIdentity, title?: string) => void;
   readonly openAsTab: (
-    identity: ThreadBoardPullRequestIdentity,
+    identity: PullRequestIdentity,
     title?: string,
     threadId?: CodeThreadId,
   ) => void;
   /** Absent in Chat, where Octant's Browser surface does not exist. */
   readonly openInBrowser?:
-    | ((identity: ThreadBoardPullRequestIdentity, threadId?: CodeThreadId) => void)
+    | ((identity: PullRequestIdentity, threadId?: CodeThreadId) => void)
     | undefined;
-  readonly openInSystemBrowser: (identity: ThreadBoardPullRequestIdentity) => void;
-  readonly copyLink: (identity: ThreadBoardPullRequestIdentity) => void;
+  readonly openInSystemBrowser: (identity: PullRequestIdentity) => void;
+  readonly copyLink: (identity: PullRequestIdentity) => void;
   /**
    * The pull request's address on its Project's host, or undefined while that
    * host is not known; the browser and copy entries are offered only with one.
    */
-  readonly addressOf: (identity: ThreadBoardPullRequestIdentity) => string | undefined;
+  readonly addressOf: (identity: PullRequestIdentity) => string | undefined;
   readonly unlinkFromThread?:
-    | ((
-        threadId: CodeThreadId,
-        identity: ThreadBoardPullRequestIdentity,
-      ) => Promise<CodeThreadRestOutcome>)
+    | ((threadId: CodeThreadId, identity: PullRequestIdentity) => Promise<CodeThreadRestOutcome>)
     | undefined;
 }
 
@@ -74,7 +80,7 @@ export interface PullRequestMenuItemSpec {
 }
 
 export interface PullRequestMenuTarget {
-  readonly pullRequest: ThreadBoardPullRequestIdentity;
+  readonly pullRequest: PullRequestIdentity;
   readonly title?: string | undefined;
   readonly threadId?: CodeThreadId | undefined;
   readonly linkedToThread?: boolean | undefined;
@@ -106,7 +112,10 @@ export function buildPullRequestMenuSections(
       onSelect: () => actions.openInSidePanel(pullRequest, title),
     });
   }
-  if (target.omitOpenAsTab !== true) {
+  // A GitLab merge request opens only in the side panel: no tab, browser or
+  // link destination is offered for it.
+  const gitlab = pullRequest.forge !== undefined;
+  if (target.omitOpenAsTab !== true && !gitlab) {
     primary.push({
       value: "tab",
       label: "Open as a tab",
@@ -114,6 +123,7 @@ export function buildPullRequestMenuSections(
       onSelect: () => actions.openAsTab(pullRequest, title, threadId),
     });
   }
+  if (gitlab) return { primary, secondary: [] };
   primary.push({
     value: "browser",
     label: "Open in Browser",

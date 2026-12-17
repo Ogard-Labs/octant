@@ -3,6 +3,7 @@ import { isAbsolute, join, relative, resolve } from "node:path";
 import type { OctantMode, ThreadPurgeKeptFile } from "@octant/contracts";
 import { createArtifactMirrorFilePort } from "../canvas/artifactMirrorFilePort";
 import { keepImportedWorktreeRecord } from "../code/importedWorktreeRecords";
+import { THREAD_INDEX_DIRECTORY } from "../code/managedWorktreeReceiptStore";
 import {
   recognizedManagedWorktreeSetRoots,
   WORKTREE_SET_RECEIPTS_DIRECTORY,
@@ -140,6 +141,15 @@ async function purgeHeld(
   await removeRuntimeScratchFolder(input.dataDirectory, input.threadId);
   await removeOwnedWorktrees(input, receipts);
   await removeOwnedWorktreeSets(input, setEntries);
+  // Each receipt store indexes its receipts in a folder named for the thread;
+  // left behind, the erased thread's id would outlive it as a folder name.
+  for (const store of ["managed-worktree-receipts", WORKTREE_SET_RECEIPTS_DIRECTORY]) {
+    const storeRoot = join(input.dataDirectory, store, THREAD_INDEX_DIRECTORY);
+    const folder = join(storeRoot, input.threadId);
+    if (relative(storeRoot, folder) === input.threadId) {
+      await removeDirectory(folder, input.dataDirectory);
+    }
+  }
 }
 
 /**

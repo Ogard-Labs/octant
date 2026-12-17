@@ -397,10 +397,214 @@ hold for every action in it:
   16 KiB and never logged. Any other 403, such as a proxy's or a firewall's
   page, is not the login's fault and shows "Octant could not reach GitLab on
   HOST." The plugin declares no capability, so
-  every write is refused before any call; it reads the repository, the viewer
-  and the merge-request list, and reading one merge request answers
-  `unavailable`. Switching the plugin off runs no `glab`, sends no request and
-  deletes nothing.
+  every write is refused before any call; it reads the repository, the viewer,
+  the merge-request list and one merge request
+  ([GitLab merge requests](#git-and-pull-requests)). Switching the plugin off
+  runs no `glab`, sends no request and deletes nothing.
+- **GitLab merge requests.** A Project on GitLab lists and opens its merge
+  requests read-only beside GitHub's, on a separate path that leaves GitHub's
+  state, cache, journal, revocation and links untouched (maintainer decision,
+  2026-12-16). Everything below is built for reading; linking, writing,
+  reviewing and watching arrive in later layers.
+  - **Which Projects.** A Project is read as GitLab only when GitHub's remote
+    parser connects nothing for it. Every fetch and push URL must name the same
+    host and path (compared ignoring ASCII case) and none may carry
+    credentials; a Project that mixes GitLab and GitHub remotes, or whose URLs
+    name two projects, stays unconnected. A self-managed HTTPS remote on a host
+    the claim rule above recognises, while `glab` holds no login or is missing,
+    reads as **signed out** and the view names the address (`signedOut` on the
+    unconnected connection); a look-alike or unrecognised host stays
+    unconnected. A `gitlab.com` Project always resolves, because Octant needs
+    no `glab` answer to name it; with no login its first list read answers
+    signed out, and the view then names `gitlab.com` in `signedOut` the same
+    way. A list read GitLab refuses with 403 keeps the Project connected and
+    shows the refusal note below. An SSH remote on a host that is neither recognised nor holds a
+    `glab` login names no repository, so a `bitbucket.org` remote is never
+    offered a GitLab sign-in. A resolution is remembered for 30 seconds and
+    served as last known after that, at most four at once.
+  - **When it is read.** Only an explicit Refresh all or Project refresh reads
+    GitLab, and the Pull requests page's first-visit refresh is one of them
+    ([Boards and integrations](workspace.md#boards-and-integrations)). There is
+    no cadence, no background read and no read on navigation, a query or the
+    two-second tick. Every GitLab list read and detail read takes a rising
+    sequence number, and a finished read is kept only when no newer read of the
+    same Project (or the same merge request) has already been kept; otherwise
+    it is dropped, and a dropped detail read answers the newer detail held.
+    Rows live in memory only: nothing reaches the snapshot
+    store or the journal, so after a restart GitLab Projects read as unchecked
+    until the next refresh. A refresh of one GitLab Project reads GitLab alone
+    and skips GitHub's refresh.
+  - **Failures stay per Project.** A refused or failed read marks only that
+    Project stale and keeps its previous rows. A 403, or a 401 or a refused
+    sign-in on an address Octant does not recognise as GitLab's, is stale with
+    `staleReason` `disconnected`, and the page shows the Project's refusal
+    note, "<Project name>: GitLab did not let Octant read this Project's merge
+    requests. Check Settings › Integrations." (the **GitLab connection**
+    section of Settings; there is no GitLab page in Settings). A rate limit, a
+    timeout or a malformed answer shows only the page's "could not be
+    refreshed" count, and a 429 keeps its retry time as `retryAfter`; a
+    `Retry-After` too large to turn into a time leaves `rate-limited` with no
+    `retryAfter`, and the refresh still succeeds. A read answered signed out
+    (a refused host sign-in such as no `glab` login on `gitlab.com`, or a 401
+    that renewal did not fix) on a recognised address, `gitlab.com` included,
+    shows the Project as an unconnected connection with `signedOut` and no rows,
+    so the page shows the sign-in group with `glab auth login --hostname
+<host>`; the next successful read clears it. No host is revoked, and
+    GitHub's freshness, revocation and refresh outcome are never GitLab's.
+    GitHub's own sign-out never hides GitLab rows.
+  - **The merged list.** GitLab rows join GitHub's by last update, newest
+    first, capped at 100 rows across both forges. GitLab lists are requested
+    with a limit of 101: the adapter pages at 100 rows a page (`page=N`) while
+    GitLab names a next page, fewer than 101 rows have arrived and the page was
+    not empty, and the service keeps the first 100 and records, per Project,
+    that more existed. `pullRequestsTruncated` is GitHub's flag, or any
+    included GitLab Project's, or a combined list of more than 100 rows. A row carries `forge: "gitlab"`, the namespace as owner (`a/b`), the
+    last path segment as name, no linked threads and `!12` as its number. A row
+    is kept only when its link is on the sign-in's origin and inside the
+    repository, its author is at most 128 bytes, its branches pass the branch
+    rule, and its `updatedAt` is a UTC time; any other row is dropped.
+  - **List mapping.** Mergeability comes from `detailed_merge_status`, with
+    `has_conflicts: true`, `conflict` and `broken_status` giving conflicting
+    and an explicit set of statuses that say nothing about git conflicts
+    (`mergeable`, `draft_status`, `not_approved`, `ci_must_pass`,
+    `ci_still_running`, `discussions_not_resolved`, `blocked_status`,
+    `requested_changes`, `external_status_checks`, `jira_association_missing`,
+    `title_regex`, `merge_time`, `security_policy_violations`, `locked_paths`,
+    `locked_lfs_files`) giving mergeable. Any other value, including
+    `need_rebase`, `commits_status`, `checking` and one GitLab adds later, is
+    unknown, never mergeable. Requested reviewers come from `reviewers`,
+    unique ignoring case; a `null` list leaves them absent. One GraphQL read per
+    20 merge requests adds the head pipeline's status (success is passing;
+    failed, canceled and canceling are failing; skipped or no pipeline is
+    unknown; the rest are pending) and the review decision: changes requested,
+    then approved by anyone, then pending for a reviewer who has not reviewed or
+    has started, otherwise none. GitLab answers `null` for a reviewers or
+    approvers list the account cannot read and an empty list when there is none,
+    so a `null` list leaves the review unknown, while empty lists read as none.
+    A batch that errors, is rate limited or answers badly leaves checks and
+    review unknown for that batch only; the list still answers. For at most five
+    failing rows, read two at a time, one more read names the failing required
+    jobs, the job rows and their counts; a failed read leaves the row as listed.
+    Pipelines and review need GitLab features some tiers lack, so an absent
+    value means unknown, not none.
+  - **Opening one.** The detail reads the merge request, its commits (oldest
+    first, with no author), its diff (the adapter writes the file headers and
+    cuts at a whole line; a collapsed or too-large file, a further page or a
+    cut marks the diff truncated and the file list stale), its discussions
+    (system notes skipped, at most five pages, each thread's first note as a
+    comment, resolved and outdated kept) and one GraphQL read for the review
+    decision (unknown on a `null` list, as in the list) and the head
+    pipeline's id and latest jobs. GraphQL answers at most 100 jobs, trigger
+    jobs included, and the read port admits no cursor, so a pipeline with more
+    is read again through REST, 100 a page, for at most six pages in all:
+    `pipelines/<id>/jobs` (latest attempts only, as GraphQL's
+    `retried: false`), then `pipelines/<id>/trigger_jobs` (GitLab 19.2
+    renamed it from `bridges`), because the jobs list leaves trigger jobs out
+    and a failed downstream trigger would otherwise vanish. The trigger-jobs
+    list takes no `include_retried` and GitLab does not say it drops retried
+    attempts, so each name counts once, as its highest-id attempt. The REST read runs only when GraphQL's
+    head pipeline is the merge request's own `head_pipeline` (the same id);
+    after a push between the two reads it would name an older pipeline. A
+    different pipeline, a failed or malformed page, pages left past the cap,
+    or more than 500 checks leaves the checks absent and stale rather than
+    showing part of the pipeline as the whole. Home's failing-job names come
+    from this same read. A job becomes a check: success passes, failed fails when required (not
+    allowed to fail) and is neutral otherwise, canceled fails, skipped is
+    neutral, manual awaits approval, the rest are pending. A pipeline that
+    belongs to a fork is one check named "Pipeline" with the merge request's own
+    pipeline status, and no call names the fork. A section that cannot be read
+    is absent and named stale, never empty. An observed detail may carry the
+    review decision
+    (`reviewDecision`); a read with a different number, an ambiguous answer, an
+    `http` link or a link outside the repository is unavailable. GitLab's
+    approvers are not listed and reviews are empty; a description is cut at
+    256 KiB and a diff at 1 MiB. The detail is authorized only for a Project
+    resolved as GitLab whose path equals the request's, and every call names
+    the resolved address and path, never the caller's spelling.
+  - **Request cost.** A list costs one read plus one per 20 rows plus at most
+    five check reads; a detail costs about five to ten, and up to six more for
+    a pipeline of over 100 jobs. GitLab answers rate limits per Project.
+    Plain-`http` instances read only where `glab`'s login names `http`; a link
+    on plain `http` is never opened (the detail answers unavailable).
+  - **The read-only port.** A forge read call gets a host port that admits only
+    `GET` and `HEAD` beneath `/api/v4/projects/<the resolved path>` (compared
+    ignoring ASCII case) and one GraphQL `POST`. Anything else is refused
+    before any request with "Forge request refused: a read reaches only its own
+    project", so the credential is never attached to it; the check repeats on
+    every redirect and on the retry after a 401. The port keeps the credential
+    on the host and the check on the host, as
+    [Octant stores no forge token](../architecture.md#hard-lines) and
+    "authority is checked on the host before any side effect" require. The
+    GraphQL `POST` is admitted only when all of these hold:
+    - The sign-in carries a GraphQL allowlist (GitLab's sits beside its REST
+      paths); a read call with none sends no GraphQL.
+    - The path is exactly `<prefix>/api/graphql` with no query string, the
+      media type is `application/json` (parameters such as `charset` allowed,
+      case ignored; form, `text/plain`, multipart, a combined value, a missing
+      type and any `content-encoding` are refused), and the body is UTF-8 JSON
+      with exactly the keys `query` (a string) and `variables` (an object).
+      Every string in `variables` is the resolved path or one to twenty decimal
+      digits.
+    - The query lexes with only names, `{ } ( ) : $ ! [ ]`, unsigned integers,
+      whitespace, commas and `#` comments; a string, a block string, `...`,
+      `@`, `=`, `|`, `&`, a float, a negative number or any other character is
+      refused.
+    - It is `query` with optional variable definitions, or a bare selection
+      set, with no operation name. A variable is named for an allowlisted
+      argument (`fullPath`, `iids`, `first`, `iid`, `retried`), typed `ID` or
+      `String` (a list or `!` allowed), and has no default. `mutation` and
+      `subscription` fail because only `query` is accepted.
+    - The one root field is `project(fullPath: $v)`, with no alias, whose
+      variable holds the resolved path, and nothing follows it.
+    - Every nested field is on the allowlist under its parent, with no alias,
+      no fragment and no repeated argument. An argument is on that field's list
+      and takes a declared variable, an integer, `true` or `false`; a leaf takes
+      no selection and an object field needs one. The allowlist is the merge
+      request's `iid`; its `headPipeline` id, status and jobs (`name`, `status`,
+      `allowFailure`, `webPath`, `pageInfo.hasNextPage`); `approvedBy` and
+      `reviewers` usernames and review state. No field names another project:
+      no group, namespace, `projects`, fork or source or target project, no
+      nested `project`, and no user merge requests or memberships. The one
+      reach past the project is a fork merge request whose pipeline runs in
+      the fork: its `headPipeline` jobs are read as GitLab shows them on the
+      merge request itself. Introspection
+      (`__` names) fails because no such name is on the list.
+  - **Older clients.** The views carry `forges: ["gitlab"]` (on a query and on
+    both refresh commands) and `forge: "gitlab"` (on a connected connection, a
+    row and a detail) as optional fields. A client that sends no `forges` gets
+    GitHub's view byte for byte; GitLab appears only when the query asks, the
+    plugin is effective and a Project resolves. The view echoes `forges` only
+    when GitLab was added, which is what the page reads to use GitLab wording.
+  - **What GitLab refuses for now.** Each answers before any forge call. A
+    merge of a GitLab merge request still journals today's refused,
+    `not-authorized` merge record, with no host; the unlink, done-when, line
+    notes, Guide and reviewer refusals journal nothing. Every action, switch,
+    merge, stack operation and Viewed change on a GitLab Project is
+    `not-authorized`, as for any unconnected Project (**no fallback to
+    GitHub**). Unlinking a merge request: "Unlinking
+    a GitLab merge request is not available in Octant yet." (later layer).
+    A done-when condition on a merge request: "A done-when condition cannot
+    wait on a GitLab merge request yet." (later layer;
+    [Coordinator threads](coordinator-threads.md#host-checked-done-when-condition)).
+    Line notes: "Line notes from a GitLab merge request are not available yet.
+    Nothing was sent." (later layer). The Guide: "The Guide does not run on
+    GitLab merge requests yet." (HTTP 409, reason `unavailable`; later layer,
+    and a feature it cannot provide fails closed rather than reading another
+    forge, per [Providers report capabilities honestly and fail
+    closed](../architecture.md#hard-lines)). The reviewer: "The reviewer does
+    not run on GitLab merge requests yet." (HTTP 400, reason `unsupported`;
+    later layer, same line; it never reads a merge request or sends one to a
+    model). The Guide and the reviewer first check that the window may access
+    the Project and only then ask which forge it is on; a window without
+    access gets the ordinary not-authorized answer. The refusals apply to a
+    Project on an address GitLab's name vouches for, or one a GitLab read has
+    resolved since the host started (the memory counts only while the remotes
+    are unchanged); GitHub is asked first, so a Project with GitHub remotes is
+    never GitLab. The refusals do not ask whether the plugin is on, so they
+    also hold with it off, and nothing falls back to GitHub. Any other
+    Project, such as a self-managed address known only through a `glab`
+    login before its first read, behaves as any unconnected Project does and
+    gets main's answer.
 - **Approval shows the whole text.** Under Strict below Full access, a title
   or body change, a close or a reopen asks the person; outside Strict none
   asks, as Octant's own tools show no card outside Strict (maintainer decision, 2026-12-07). It asks the person in the thread with the exact repository, base, head, draft

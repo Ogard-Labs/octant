@@ -13,6 +13,7 @@ import {
   type CodeBoardCard,
   type CodeBranchToPush,
   type CodeBranchesToPushView,
+  type CodeProjectPullRequestForge,
   type CodeProjectPullRequestView,
   type CodeThread,
   type GithubRepositoryRow,
@@ -72,6 +73,18 @@ export interface PullRequestsReadSource {
   readonly onOpenRow: (row: PullRequestCardRow) => void;
   /** Opens the Pull requests page, which lists every row a tile cannot fit. */
   readonly onOpenAll: () => void;
+  /** GitLab merge requests, in a window on this computer. */
+  readonly gitlab?: HomeGitlabPullRequests;
+}
+
+export interface HomeGitlabPullRequests {
+  /** Sent with the snapshot read so the host includes GitLab's merge requests. */
+  readonly forges: ReadonlyArray<CodeProjectPullRequestForge>;
+  /**
+   * The login glab holds on each GitLab address, read once per Home mount and
+   * never on a poll; a failed read lists no merge request as the person's.
+   */
+  readonly logins: () => Promise<ReadonlyMap<string, string>>;
 }
 
 export interface RecentWorkReadSource {
@@ -277,7 +290,6 @@ export interface ComputersReadSource {
 
 export interface FailingChecksReadSource {
   readonly availability: HomeReadAvailability;
-  readonly viewerLogin: string;
   /** Branches the window already holds. The read does not look them up. */
   readonly currentBranches: ReadonlyArray<CodeProjectCurrentBranch>;
   /** The clock the age labels read, advanced once a minute by the shell. */
@@ -432,8 +444,11 @@ async function readBranchesToPushResult(
 }
 
 export function useHomeSharedReads(sources: HomeBoardSources, generation: number): HomeSharedReads {
-  const pullRequestsReadable = sources.pullRequests.availability.status === "available";
-  const { load } = sources.pullRequests;
+  const { load, gitlab } = sources.pullRequests;
+  // GitLab's merge requests are read even while GitHub's cannot be.
+  const pullRequestsReadable =
+    sources.pullRequests.availability.status === "available" || gitlab !== undefined;
+  const forges = gitlab?.forges;
   const automationClient = sources.automations?.client;
   const githubClient = sources.issues?.githubClient;
   const loadOpenLinearIssues = sources.issues?.loadOpenLinearIssues;
@@ -451,7 +466,9 @@ export function useHomeSharedReads(sources: HomeBoardSources, generation: number
     const canvasReads = new Map<string, Promise<CanvasGetOutcome>>();
     return {
       generation,
-      pullRequests: pullRequestsReadable ? once(() => load({ version: 1 })) : undefined,
+      pullRequests: pullRequestsReadable
+        ? once(() => load(forges === undefined ? { version: 1 } : { version: 1, forges }))
+        : undefined,
       automations:
         automationClient === undefined
           ? undefined
@@ -517,6 +534,7 @@ export function useHomeSharedReads(sources: HomeBoardSources, generation: number
     automationClient,
     branchesReadable,
     canvasClient,
+    forges,
     generation,
     githubClient,
     issuesReadable,

@@ -163,8 +163,16 @@ export const ScriptedWorkflowRefusedCause = Schema.Literals([
 ]);
 export type ScriptedWorkflowRefusedCause = typeof ScriptedWorkflowRefusedCause.Type;
 
-/** `admission`: before the receiver's acceptance record. `preparation`: an accepted turn, before its provider request. */
-export const ScriptedWorkflowRefusalPhase = Schema.Literals(["admission", "preparation"]);
+/**
+ * `creation`: a new Code thread, before its creation and at its creation
+ * boundary. `admission`: before the receiver's acceptance record.
+ * `preparation`: an accepted turn, before its provider request.
+ */
+export const ScriptedWorkflowRefusalPhase = Schema.Literals([
+  "creation",
+  "admission",
+  "preparation",
+]);
 export type ScriptedWorkflowRefusalPhase = typeof ScriptedWorkflowRefusalPhase.Type;
 
 /** The reasons of the refusal map. Every refusal has exactly one, and one next action. */
@@ -188,6 +196,7 @@ export const SCRIPTED_WORKFLOW_REFUSAL_REASONS = [
   "cannot-resume",
   "unknown",
   "turn-refused",
+  "stopped",
 ] as const;
 export const ScriptedWorkflowRefusalReason = Schema.Literals(SCRIPTED_WORKFLOW_REFUSAL_REASONS);
 export type ScriptedWorkflowRefusalReason = typeof ScriptedWorkflowRefusalReason.Type;
@@ -576,6 +585,7 @@ export const ScriptedWorkflowLaunchAccepted = Schema.Struct({
 });
 export type ScriptedWorkflowLaunchAccepted = typeof ScriptedWorkflowLaunchAccepted.Type;
 
+// The reason list grows in place, with no version bump, because no run journal has been released.
 export const ScriptedWorkflowLaunchUnsent = Schema.Struct({
   ...ClaimFields,
   /** `answer`: the receiver refused. `absent`: a complete read with no send in flight found nothing. */

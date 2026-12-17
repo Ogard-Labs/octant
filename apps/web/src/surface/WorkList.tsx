@@ -42,6 +42,11 @@ export interface WorkListRowProps {
   readonly author: string;
   readonly updatedAt: string;
   readonly number: number;
+  /**
+   * How the number is written where `#12` would misname it: a GitLab merge
+   * request is `!12`.
+   */
+  readonly reference?: string;
   /** At the trailing edge of the title line: what needs attention, if anything. */
   readonly trailing?: ReactNode;
   /** After the age on the meta line: quiet marks such as a linked thread. */
@@ -114,7 +119,7 @@ export const WorkListRow = memo(function WorkListRow(props: WorkListRowProps) {
         {props.extras}
       </span>
       <span className="work-list__number" data-forge-state={forgeState}>
-        #{props.number}
+        {props.reference ?? `#${props.number}`}
       </span>
       {props.description === undefined ? null : (
         <span className="sr-only">{props.description}</span>

@@ -5201,6 +5201,7 @@ function providerTurnFixture(
       | "projectForgeChoices"
       | "recordReviewContent"
       | "resolvePullRequestLineNotesAuthorship"
+      | "projectForge"
     >
   > & {
     readonly thread?: CodeThread;
@@ -5262,6 +5263,10 @@ function providerTurnFixture(
     }),
     historyForThread: vi.fn(() => ({ status: "ok" as const, frames })),
     summaryForThread: vi.fn(() => ({ status: "ok" as const, frames })),
+    replayOperation: vi.fn((operationId: CodeOperationId) => ({
+      status: "ok" as const,
+      frames: frames.filter((frame) => String(frame.operationId) === String(operationId)),
+    })),
   };
   const git = { checkpoint: vi.fn(async () => ({ status: "failed" as const })) };
   const evidence = { put: vi.fn(), read: vi.fn(async () => "does this still hold?") };
@@ -7255,6 +7260,35 @@ describe("pull request line notes outside-content marking", () => {
     expect(order).toEqual(["mark", "start"]);
   });
 
+  it("line notes from a GitLab merge request are refused before anything is sent", async () => {
+    const recordReviewContent = vi.fn(() => recordedOutsideContent);
+    const resolvePullRequestLineNotesAuthorship = vi.fn(async () => ({
+      pullRequestAuthor: "ada",
+      viewerLogin: "ada",
+    }));
+    const fixture = providerTurnFixture({
+      recordReviewContent,
+      resolvePullRequestLineNotesAuthorship,
+      projectForge: async () => "gitlab",
+    });
+
+    const result = await fixture.service.execute(ids.window, {
+      ...startProviderTurn,
+      pullRequestLineNotesSource,
+    });
+
+    expect(result).toMatchObject({
+      kind: "operation-failed",
+      failure: {
+        category: "unsupported",
+        message: "Line notes from a GitLab merge request are not available yet. Nothing was sent.",
+      },
+    });
+    expect(resolvePullRequestLineNotesAuthorship).not.toHaveBeenCalled();
+    expect(recordReviewContent).not.toHaveBeenCalled();
+    expect(fixture.turns.start).not.toHaveBeenCalled();
+  });
+
   it("notes on the person's own pull request are sent as plain person text", async () => {
     const recordReviewContent = vi.fn(() => recordedOutsideContent);
     const fixture = providerTurnFixture({
@@ -7560,5 +7594,341 @@ describe("CodeOperationService provider terminal", () => {
       failure: { category: "unavailable" },
     });
     expect(terminals.launch).not.toHaveBeenCalled();
+  });
+});
+
+describe("CodeOperationService claimed starts", () => {
+  const stopOperation = decodeCodeOperationId("57575757-5757-4575-8575-575757575757");
+  const startRecords = (fixture: ReturnType<typeof providerTurnFixture>) =>
+    fixture.events.append.mock.calls
+      .map(([input]) => input)
+      .filter((input) => String(input.operationId) === String(startProviderTurn.operationId));
+  const startResults = (fixture: ReturnType<typeof providerTurnFixture>) =>
+    startRecords(fixture).flatMap((input) =>
+      input.event.kind === "operation-result" ? [input.event.result] : [],
+    );
+
+  it("a fenced start whose check turns false after the controller took the turn records a refused result, not running, and dispatches nothing", async () => {
+    const fixture = providerTurnFixture({ recordEvents: true });
+    let current = true;
+    fixture.turns.start.mockImplementationOnce(async () => {
+      current = false;
+      return { state: "running" };
+    });
+
+    const result = await fixture.service.execute(ids.window, startProviderTurn, {
+      acceptanceCurrent: () => current,
+    });
+
+    // The runtime launches only a `running` answer, so a refusal dispatches nothing.
+    expect(result).toMatchObject({
+      kind: "operation-failed",
+      admission: "refused",
+      failure: { category: "unauthorized" },
+    });
+    expect(startResults(fixture)).toEqual([
+      expect.objectContaining({ kind: "operation-failed", admission: "refused" }),
+    ]);
+    expect(startResults(fixture)).not.toContainEqual(
+      expect.objectContaining({ kind: "provider-turn-state", state: "running" }),
+    );
+  });
+
+  it("a Stop that reaches a fenced start after the controller took it on records the stopped start, never running", async () => {
+    const fixture = providerTurnFixture({ recordEvents: true });
+    const entered = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    fixture.turns.start.mockImplementationOnce(async () => {
+      entered.resolve();
+      await release.promise;
+      return { state: "running" };
+    });
+    fixture.turns.cancel.mockResolvedValueOnce({
+      state: "interrupted",
+      stoppedOperationId: startProviderTurn.operationId,
+    });
+
+    const starting = fixture.service.execute(ids.window, startProviderTurn, {
+      acceptanceCurrent: () => true,
+    });
+    await entered.promise;
+    await fixture.service.execute(
+      ids.window,
+      {
+        kind: "cancel-provider-turn",
+        operationId: stopOperation,
+        threadId: ids.thread,
+        checkoutId: ids.checkout,
+      },
+      { initiator: "user" },
+    );
+    release.resolve();
+
+    await expect(starting).resolves.toMatchObject({
+      kind: "provider-turn-state",
+      state: "interrupted",
+    });
+    expect(startRecords(fixture).map((input) => input.event.kind)).toEqual([
+      "conversation-turn-started",
+      "conversation-turn-stop-requested",
+      "operation-result",
+    ]);
+    expect(startResults(fixture)).toEqual([
+      expect.objectContaining({ kind: "provider-turn-state", state: "interrupted" }),
+    ]);
+  });
+
+  it("a start with no workflow options appends the same records as before", async () => {
+    const fixture = providerTurnFixture({ recordEvents: true });
+
+    await expect(fixture.service.execute(ids.window, startProviderTurn)).resolves.toMatchObject({
+      kind: "provider-turn-state",
+      state: "running",
+    });
+    expect(startRecords(fixture).map((input) => input.event.kind)).toEqual([
+      "conversation-turn-started",
+      "operation-result",
+    ]);
+    expect(startResults(fixture)).toEqual([
+      expect.objectContaining({ kind: "provider-turn-state", state: "running" }),
+    ]);
+  });
+
+  it("observeOperation returns a Stop's marker and interrupted result for an operation that never recorded its start", async () => {
+    const fixture = providerTurnFixture({ recordEvents: true });
+    const entered = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    fixture.git.checkpoint.mockImplementationOnce(async () => {
+      entered.resolve();
+      await release.promise;
+      return { status: "failed" };
+    });
+    fixture.turns.cancel.mockResolvedValueOnce({ state: "failed" });
+
+    const starting = fixture.service.execute(ids.window, startProviderTurn, {
+      acceptanceCurrent: () => true,
+    });
+    await entered.promise;
+    await fixture.service.execute(
+      ids.window,
+      {
+        kind: "cancel-provider-turn",
+        operationId: stopOperation,
+        threadId: ids.thread,
+        checkoutId: ids.checkout,
+      },
+      { initiator: "user" },
+    );
+    release.resolve();
+    await starting;
+
+    const observed = fixture.service.observeOperation(String(startProviderTurn.operationId));
+    expect(observed).toMatchObject({
+      status: "read",
+      records: [
+        { kind: "stop-requested" },
+        { kind: "result", threadId: String(ids.thread), state: "interrupted" },
+      ],
+      openAsks: [],
+    });
+    expect(fixture.turns.start).not.toHaveBeenCalled();
+  });
+
+  it("observeOperation reports a turn that ended asking the person with its open ask, never as running", () => {
+    const fixture = providerTurnFixture({ recordEvents: true });
+    const operationId = startProviderTurn.operationId;
+    const records = [
+      {
+        kind: "conversation-turn-started",
+        providerInstanceId: thread().providerInstanceId,
+        modelId: thread().modelId,
+        sessionId: decodeProviderSessionId(startProviderTurn.sessionId),
+        prompt: startProviderTurn.prompt,
+      },
+      {
+        kind: "operation-result",
+        result: { kind: "provider-turn-state", operationId, state: "running" },
+      },
+      {
+        kind: "input-requested",
+        requestId: "question-1",
+        prompt: "Which branch?",
+        options: [],
+      },
+      {
+        kind: "input-requested",
+        requestId: "question-2",
+        prompt: "And the base?",
+        options: [],
+      },
+      { kind: "input-settled", ask: "question", requestId: "question-2", resolution: "answered" },
+      { kind: "operation-state", state: "waiting" },
+    ] as const;
+    records.forEach((event, cursor) =>
+      fixture.events.append({
+        threadId: ids.thread,
+        operationId,
+        expectedCursor: cursor,
+        event: event as never,
+      }),
+    );
+
+    const observed = fixture.service.observeOperation(String(operationId));
+
+    expect(observed).toMatchObject({
+      status: "read",
+      records: [
+        {
+          kind: "started",
+          threadId: String(ids.thread),
+          sessionId: startProviderTurn.sessionId,
+          promptDigest: startProviderTurn.prompt.digest,
+        },
+        { kind: "result", state: "running" },
+        { kind: "state", state: "waiting" },
+      ],
+      openAsks: [{ ask: "question", requestId: "question-1" }],
+    });
+    const last = observed.status === "read" ? observed.records.at(-1) : undefined;
+    expect(last).not.toHaveProperty("failure");
+    expect(fixture.service.observeOperation(String(stopOperation))).toEqual({
+      status: "read",
+      records: [],
+      openAsks: [],
+    });
+    fixture.events.replayOperation.mockReturnValueOnce({ status: "read-failed" } as never);
+    expect(fixture.service.observeOperation(String(operationId))).toEqual({
+      status: "read-failed",
+    });
+  });
+
+  it("observeOperation reads through an event store whose replay reads the store's own journal", async () => {
+    const fixture = providerTurnFixture({ recordEvents: true });
+    await fixture.service.execute(ids.window, startProviderTurn);
+    const replay = fixture.events.replayOperation.getMockImplementation();
+    const events = fixture.events;
+    // The host's store is a class: its replay works only when called on the store.
+    fixture.events.replayOperation.mockImplementation(function (
+      this: unknown,
+      operationId: CodeOperationId,
+    ) {
+      if (this !== events || replay === undefined) throw new Error("The store was not bound.");
+      return replay(operationId);
+    });
+    const observed = fixture.service.observeOperation(String(startProviderTurn.operationId));
+    expect(observed.status).toBe("read");
+    expect(observed.status === "read" ? observed.records.length : 0).toBeGreaterThan(0);
+  });
+
+  it("the host's interrupt of a preparing operation leaves no stop marker", async () => {
+    const fixture = providerTurnFixture({ recordEvents: true });
+    const entered = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    fixture.git.checkpoint.mockImplementationOnce(async () => {
+      entered.resolve();
+      await release.promise;
+      return { status: "failed" };
+    });
+
+    const starting = fixture.service.execute(ids.window, startProviderTurn, {
+      acceptanceCurrent: () => true,
+    });
+    await entered.promise;
+    await expect(
+      fixture.service.interruptOperation({
+        threadId: ids.thread,
+        operationId: startProviderTurn.operationId,
+      }),
+    ).resolves.toBe("interrupted");
+    release.resolve();
+
+    await expect(starting).resolves.toMatchObject({
+      kind: "provider-turn-state",
+      state: "interrupted",
+    });
+    expect(startRecords(fixture).map((input) => input.event.kind)).toEqual(["operation-result"]);
+    expect(startResults(fixture)).toEqual([
+      expect.objectContaining({ kind: "provider-turn-state", state: "interrupted" }),
+    ]);
+    expect(fixture.turns.start).not.toHaveBeenCalled();
+    await expect(
+      fixture.service.interruptOperation({
+        threadId: ids.thread,
+        operationId: startProviderTurn.operationId,
+      }),
+    ).resolves.toBe("ended");
+  });
+
+  it("the host's interrupt stops a live turn without naming the person, and finds nothing for an unknown operation", async () => {
+    const fixture = providerTurnFixture({ recordEvents: true });
+    await fixture.service.execute(ids.window, startProviderTurn, {
+      acceptanceCurrent: () => true,
+    });
+    fixture.turns.cancel.mockResolvedValueOnce({
+      state: "interrupted",
+      stoppedOperationId: startProviderTurn.operationId,
+    });
+
+    await expect(
+      fixture.service.interruptOperation({
+        threadId: ids.thread,
+        operationId: startProviderTurn.operationId,
+      }),
+    ).resolves.toBe("interrupted");
+    expect(fixture.turns.cancel).toHaveBeenCalledWith(
+      expect.objectContaining({ turnOperationId: startProviderTurn.operationId }),
+    );
+    expect(fixture.turns.cancel.mock.calls[0]?.[0]).not.toHaveProperty("stopRequestedBy");
+    expect(startRecords(fixture).map((input) => input.event.kind)).not.toContain(
+      "conversation-turn-stop-requested",
+    );
+
+    fixture.turns.cancel.mockResolvedValueOnce({ state: "failed" });
+    await expect(
+      fixture.service.interruptOperation({ threadId: ids.thread, operationId: stopOperation }),
+    ).resolves.toBe("not-found");
+  });
+
+  it("a claimed start whose extensions stopped being effective is refused after its refusal is recorded", async () => {
+    const order: string[] = [];
+    const resolveSelectedExtensions = vi.fn(async () => ({
+      kind: "resolved" as const,
+      context: [{ kind: "instructions" as const, text: "Use the checklist." }],
+      stillEffective: () => false,
+    }));
+    const fixture = providerTurnFixture({ recordEvents: true, resolveSelectedExtensions });
+    const selected = {
+      ...startProviderTurn,
+      extensionSelections: [
+        {
+          kind: "skill" as const,
+          skillId: `agents-skills-directory:project:review:sha256:${"a".repeat(64)}`,
+          packageDigest: `sha256:${"a".repeat(64)}`,
+          catalogEpoch: `sha256:${"b".repeat(64)}`,
+          origin: { kind: "draft" as const, reference: "review" },
+        },
+      ],
+    };
+
+    const result = await fixture.service.execute(ids.window, selected, {
+      acceptanceCurrent: () => true,
+      recordAuthorityRefusal: () => order.push("recorded"),
+    });
+    order.push("answered");
+
+    expect(result).toMatchObject({
+      kind: "operation-failed",
+      admission: "refused",
+      failure: { category: "unauthorized" },
+    });
+    expect(order).toEqual(["recorded", "answered"]);
+    expect(fixture.turns.start).not.toHaveBeenCalled();
+
+    // A start nobody claimed is admitted as before.
+    const ordinary = providerTurnFixture({ resolveSelectedExtensions });
+    await expect(ordinary.service.execute(ids.window, selected)).resolves.toMatchObject({
+      kind: "provider-turn-state",
+      state: "running",
+    });
   });
 });

@@ -13,8 +13,12 @@ import {
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { deterministicUuid } from "../deterministicUuid";
 import { ConcurrencyConflict, DuplicateEventIdentity } from "../persistence/journalErrors";
-import { Gate, ScriptedTestHarness } from "./scriptedTestScript.test-support";
-import { scriptedWorkflowEventId, scriptedWorkflowReceiptId } from "./scriptedWorkflowEventStore";
+import { Gate, PROJECT_ID, ScriptedTestHarness } from "./scriptedTestScript.test-support";
+import {
+  scriptedWorkflowEventId,
+  scriptedWorkflowNewThreadId,
+  scriptedWorkflowReceiptId,
+} from "./scriptedWorkflowEventStore";
 import { ScriptedWorkflowRunDriver } from "./scriptedWorkflowRunDriver";
 
 const harnesses: ScriptedTestHarness[] = [];
@@ -704,6 +708,53 @@ describe("scripted workflow run driver", () => {
     expect(h.receiver.sends).toHaveLength(1);
   });
 
+  it("a refusal at the creation boundary reads as unsent with its cause after a restart", async () => {
+    const h = newHarness();
+    const definitionId = h.enable();
+    const runId = await h.start(definitionId);
+    const thread = new Gate();
+    h.receiver.plan({ thread, creationFence: true });
+    h.script(runId).agent("triage", { brief: "Triage it." });
+    await thread.reached;
+    h.disable(definitionId);
+    thread.open();
+    await h.settle(runId);
+
+    const before = journaled(h, runId).map(({ event }) => event.name);
+    await restartAndRecover(h);
+
+    const events = journaled(h, runId);
+    expect(events.map(({ event }) => event.name)).toEqual(before);
+    expect(eventsNamed(events, "launch-refused").map(({ event }) => event.payload)).toEqual([
+      expect.objectContaining({ cause: "revoked", phase: "creation", by: "fence" }),
+    ]);
+    expect(eventsNamed(events, "launch-unsent").map(({ event }) => event.payload)).toEqual([
+      expect.objectContaining({ proof: "answer", reason: "revoked" }),
+    ]);
+    expect(h.receiver.threads.size).toBe(0);
+    expect(h.receiver.sends).toHaveLength(0);
+    expect(h.driver.overlay(h.run(runId))).toBe("revoked");
+  });
+
+  it("a cancel aborts a creation in flight", async () => {
+    const h = newHarness();
+    const runId = await h.start(h.enable());
+    const thread = new Gate();
+    h.receiver.plan({ thread });
+    h.script(runId).agent("triage", { brief: "Triage it." });
+    await thread.reached;
+    const signal = h.receiver.creationSignals[0];
+    expect(signal?.aborted).toBe(false);
+
+    requireDone(
+      h.driver.command({ kind: "cancel", runId, commandId: "cancel-1", principal: PERSON }),
+    );
+    await vi.waitFor(() => expect(signal?.aborted).toBe(true));
+    thread.open();
+    await h.settle(runId);
+    expect(h.run(runId).ended?.payload.outcome).toBe("cancelled");
+  });
+
   it("impossible histories (an acceptance after a journaled refusal, two acceptances for one claim) read as uncertain", async () => {
     const histories = {
       "an acceptance after a journaled refusal": (turnId: string, acceptedAt: UtcTimestamp) =>
@@ -975,6 +1026,224 @@ describe("scripted workflow run driver", () => {
     }
     expect(h.names(unclaimed)).not.toContain("launch-claimed");
     expect(h.receiver.sends).toHaveLength(sends);
+  });
+});
+
+describe("a Code step's new thread", () => {
+  const FOLDER = "/Users/octant/.octant-worktrees/repo/left-behind";
+
+  /** A Code Project's run whose first step's creation left a folder, so it paused as checkout-pending. */
+  async function pausedOnCheckout(h: ScriptedTestHarness): Promise<string> {
+    h.receiver.codeProjects.add(PROJECT_ID);
+    const runId = await h.start(h.enable());
+    h.receiver.plan({ threadAnswer: { status: "checkout-pending", folders: [FOLDER] } });
+    h.script(runId).agent("triage", { brief: "Triage it." });
+    await h.settle(runId);
+    expect(pauseReason(h, runId)).toBe("checkout-pending");
+    return runId;
+  }
+
+  it("a Code step claims a Code identity", async () => {
+    const h = newHarness();
+    h.receiver.codeProjects.add(PROJECT_ID);
+    const runId = await h.start(h.enable());
+    h.receiver.plan({ endsWith: { kind: "completed" } });
+    h.script(runId).agent("triage", { brief: "Triage it." });
+    await h.settle(runId);
+
+    const seed = `scripted-workflow-launch:${runId}:1:1:first:1`;
+    expect(
+      eventsNamed(journaled(h, runId), "launch-claimed").map(({ event }) => event.payload.identity),
+    ).toEqual([
+      {
+        mode: "code",
+        operationId: deterministicUuid(`${seed}:operation`),
+        sessionId: deterministicUuid(`${seed}:session`),
+      },
+    ]);
+    expect(h.names(runId)).toContain("launch-accepted");
+  });
+
+  it("a folder that cannot be removed pauses the run as checkout-pending and names it, and Continue creates once it is gone", async () => {
+    const h = newHarness();
+    const runId = await pausedOnCheckout(h);
+    const thread = scriptedWorkflowNewThreadId(runId, 1, 1);
+    expect(h.run(runId).pause?.payload.message).toContain(FOLDER);
+    expect(h.receiver.threads.has(thread)).toBe(false);
+
+    h.receiver.plan({ endsWith: { kind: "completed" } });
+    requireDone(
+      h.driver.command({
+        kind: "continue",
+        runId,
+        commandId: "continue-1",
+        principal: PERSON,
+        pausedAt: pauseVersion(h, runId),
+      }),
+    );
+    await h.settle(runId);
+
+    expect(h.receiver.creationLog).toEqual([
+      `prepare:${thread}`,
+      `recover:${thread}`,
+      `prepare:${thread}`,
+    ]);
+    expect(h.receiver.threads.has(thread)).toBe(true);
+    expect(h.receiver.sends).toHaveLength(1);
+  });
+
+  it("a folder kept because it changed pauses the run with how to discard or keep it, not with Continue trying again", async () => {
+    const h = newHarness();
+    const runId = await pausedOnCheckout(h);
+    h.receiver.recoveries.push({ status: "pending", folders: [FOLDER], kept: [FOLDER] });
+
+    requireDone(
+      h.driver.command({
+        kind: "continue",
+        runId,
+        commandId: "continue-kept",
+        principal: PERSON,
+        pausedAt: pauseVersion(h, runId),
+      }),
+    );
+    await h.settle(runId);
+
+    expect(pauseReason(h, runId)).toBe("checkout-pending");
+    const message = h.run(runId).pause?.payload.message;
+    expect(message).toContain(`git worktree remove --force ${FOLDER}`);
+    expect(message).toContain("Retry");
+    expect(message).not.toContain("could not be removed");
+    expect(message).not.toContain("Continue tries again");
+  });
+
+  it("a cancel names a kept folder as kept, not as one Octant removes when it next starts", async () => {
+    const h = newHarness();
+    const runId = await pausedOnCheckout(h);
+    h.receiver.recoveries.push({ status: "pending", folders: [FOLDER], kept: [FOLDER] });
+
+    requireDone(
+      h.driver.command({ kind: "cancel", runId, commandId: "cancel-kept", principal: PERSON }),
+    );
+    await h.settle(runId);
+
+    const reason = h.run(runId).ended?.payload.reason;
+    expect(reason).toContain(`git worktree remove --force ${FOLDER}`);
+    expect(reason).not.toContain("Octant removes it when it next starts");
+  });
+
+  it("an earlier creation is recovered before the step creates that thread again", async () => {
+    const h = newHarness();
+    h.receiver.codeProjects.add(PROJECT_ID);
+    const runId = await h.start(h.enable());
+    const thread = scriptedWorkflowNewThreadId(runId, 1, 1);
+    h.receiver.plan({ threadRefusal: "draining" });
+    h.script(runId).agent("triage", { brief: "Triage it." });
+    await h.settle(runId);
+    expect(h.receiver.creationLog).toEqual([`prepare:${thread}`]);
+
+    h.clock.advance(30_000);
+    await h.settle(runId);
+
+    expect(h.receiver.creationLog).toEqual([
+      `prepare:${thread}`,
+      `recover:${thread}`,
+      `prepare:${thread}`,
+    ]);
+  });
+
+  it("a recovery that cannot read waits and tries again", async () => {
+    const h = newHarness();
+    h.receiver.codeProjects.add(PROJECT_ID);
+    const runId = await h.start(h.enable());
+    const thread = scriptedWorkflowNewThreadId(runId, 1, 1);
+    h.receiver.plan({ threadRefusal: "draining" });
+    h.script(runId).agent("triage", { brief: "Triage it." });
+    await h.settle(runId);
+    h.clock.advance(30_000);
+    h.receiver.recoveries.push({ status: "read-failed", file: "/data/receipt.json" });
+    const before = h.names(runId);
+
+    const recovery = await h.driver.recover(runId);
+    await h.driver.idle();
+
+    expect(h.names(runId)).toEqual(before);
+    expect(recovery.waiting).toContain("evidence");
+    expect(recovery.wakeAt).toBe(new Date(Date.parse(h.clock.now()) + 30_000).toISOString());
+    expect(h.receiver.creationLog).toEqual([`prepare:${thread}`, `recover:${thread}`]);
+
+    h.clock.advance(30_000);
+    await h.settle(runId);
+    expect(h.receiver.creationLog).toEqual([
+      `prepare:${thread}`,
+      `recover:${thread}`,
+      `recover:${thread}`,
+      `prepare:${thread}`,
+    ]);
+  });
+
+  it("a cancel before any replacement claim ends the run without waiting on a folder and names the folder left", async () => {
+    const h = newHarness();
+    const runId = await pausedOnCheckout(h);
+    const thread = scriptedWorkflowNewThreadId(runId, 1, 1);
+    h.receiver.recoveries.push({ status: "pending", folders: [FOLDER], kept: [] });
+
+    requireDone(
+      h.driver.command({ kind: "cancel", runId, commandId: "cancel-1", principal: PERSON }),
+    );
+    await h.settle(runId);
+
+    expect(h.receiver.creationLog).toEqual([`prepare:${thread}`, `recover:${thread}`]);
+    expect(h.run(runId).ended?.payload).toMatchObject({ outcome: "cancelled" });
+    expect(h.run(runId).ended?.payload.reason).toContain(
+      `This folder could not be removed. Octant removes it when it next starts: ${FOLDER}`,
+    );
+  });
+
+  it("no creation recovery runs under an erasure barrier", async () => {
+    const h = newHarness();
+    const runId = await pausedOnCheckout(h);
+
+    const erasure = await h.driver.quiesce({ kind: "project", projectId: PROJECT_ID });
+    erasure.end();
+
+    expect(h.run(runId).ended?.payload).toMatchObject({ outcome: "cancelled" });
+    expect(h.receiver.creationLog.filter((entry) => entry.startsWith("recover:"))).toEqual([]);
+  });
+
+  it("a creation whose records cannot be read records nothing and is looked at again later", async () => {
+    const h = newHarness();
+    h.receiver.codeProjects.add(PROJECT_ID);
+    const runId = await h.start(h.enable());
+    h.receiver.plan({ threadAnswer: { status: "read-failed", file: "/data/receipt.json" } });
+    h.script(runId).agent("triage", { brief: "Triage it." });
+    await h.driver.idle();
+    const before = h.names(runId);
+
+    const recovery = await h.driver.recover(runId);
+
+    expect(h.names(runId)).toEqual(before);
+    expect(recovery.waiting).toContain("evidence");
+    expect(recovery.wakeAt).toBe(new Date(Date.parse(h.clock.now()) + 30_000).toISOString());
+  });
+
+  it("a Work step's claim keeps its Work identity", async () => {
+    const h = newHarness();
+    const runId = await h.start(h.enable());
+    h.receiver.plan({ endsWith: { kind: "completed" } });
+    h.script(runId).agent("triage", { brief: "Triage it." });
+    await h.settle(runId);
+
+    const seed = `scripted-workflow-launch:${runId}:1:1:first:1`;
+    expect(
+      eventsNamed(journaled(h, runId), "launch-claimed").map(({ event }) => event.payload.identity),
+    ).toEqual([
+      {
+        mode: "work",
+        requestId: deterministicUuid(`${seed}:request`),
+        turnId: deterministicUuid(`${seed}:turn`),
+      },
+    ]);
+    expect(h.receiver.creationLog.filter((entry) => entry.startsWith("recover:"))).toEqual([]);
   });
 });
 

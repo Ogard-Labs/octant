@@ -1,14 +1,78 @@
-import type { AutomationSummary } from "@octant/contracts";
+import type {
+  AutomationSummary,
+  CodeProjectPullRequestRow,
+  CodeProjectPullRequestView,
+} from "@octant/contracts";
 import { useMemo } from "react";
 import { relativeTimeLabel } from "../../../lib/relativeTime";
 import { useMinuteNow } from "../../../polling/useMinuteTick";
 import { OctantButton } from "../../../ui/base/OctantButton";
 import { buildCiFailureCard, type CiFailureCardRow } from "../../ciFailures";
+import type { PullRequestIdentity } from "../../../code/PullRequestActionsMenu";
 import { pullRequestListRow } from "../../homeListRows";
-import { buildPullRequestCard, pullRequestSnapshotReach } from "../../pullRequests";
+import { gitlabHostsByProject, viewerLoginOf, type ViewerLogins } from "../../forgeLogins";
+import { buildPullRequestCard } from "../../pullRequestCard";
+import { pullRequestSnapshotReach, type PullRequestCardRow } from "../../pullRequests";
 import { LOADING, readyReading, type HomeBoardRow, type HomeWidgetReading } from "../reading";
 import { boardRowOf } from "./rows";
-import { useLoaded, type HomeBoardSources, type HomeSharedReads } from "./sources";
+import {
+  useLoaded,
+  type HomeBoardSources,
+  type HomeReadAvailability,
+  type HomeSharedReads,
+  type Loaded,
+} from "./sources";
+
+/** Who the person is on each forge, once the snapshot says which forges it holds. */
+type ForgeLogins =
+  | { readonly status: "loading" }
+  | { readonly status: "unavailable"; readonly reading: HomeWidgetReading }
+  | {
+      readonly status: "ready";
+      readonly logins: ViewerLogins;
+      readonly rows: ReadonlyArray<CodeProjectPullRequestRow>;
+    };
+
+/**
+ * GitHub's login, and glab's login on each GitLab address the snapshot's
+ * Projects are on. The GitLab logins are read only when a Project is on
+ * GitLab, and with GitHub off only the merge requests are listed; with
+ * neither, the tile says why GitHub's cannot be read.
+ */
+function useForgeLogins(
+  sources: HomeBoardSources,
+  loaded: Loaded<CodeProjectPullRequestView>,
+): ForgeLogins {
+  const { availability, gitlab, viewerLogin } = sources.pullRequests;
+  const hosts = useMemo(
+    () =>
+      loaded.status === "ready" ? gitlabHostsByProject(loaded.value) : new Map<string, string>(),
+    [loaded],
+  );
+  const gitlabLogins = useLoaded(hosts.size > 0 ? gitlab?.logins : undefined);
+  return useMemo((): ForgeLogins => {
+    if (availability.status === "loading" || loaded.status === "loading") {
+      return { status: "loading" };
+    }
+    const githubOff = availability.status === "unavailable";
+    // Each reading says its own words for a failed snapshot before asking here.
+    if (loaded.status === "failed") return { status: "loading" };
+    if (githubOff && hosts.size === 0) {
+      return { status: "unavailable", reading: availability satisfies HomeReadAvailability };
+    }
+    if (hosts.size > 0 && gitlabLogins.status === "loading") return { status: "loading" };
+    const view = loaded.value;
+    return {
+      status: "ready",
+      logins: {
+        github: githubOff ? undefined : viewerLogin,
+        gitlabHostByProject: hosts,
+        gitlabByHost: gitlabLogins.status === "ready" ? gitlabLogins.value : new Map(),
+      },
+      rows: githubOff ? view.rows.filter((row) => row.forge !== undefined) : view.rows,
+    };
+  }, [availability, gitlabLogins, hosts, loaded, viewerLogin]);
+}
 
 /** The chip a pull request waiting on the person's review wears, sorted first. */
 export const REVIEW_REQUESTED_CHIP = "Waiting on your review";
@@ -26,16 +90,23 @@ export function usePullRequestsReading(
   const source = sources.pullRequests;
   const now = useMinuteNow(sources.now);
   const loaded = useLoaded(shared.pullRequests);
-  const { availability, onOpenAll, onOpenRow, viewerLogin } = source;
+  const forges = useForgeLogins(sources, loaded);
+  const { availability, onOpenAll, onOpenRow } = source;
   return useMemo(() => {
     if (availability.status === "loading") return LOADING;
-    if (availability.status === "unavailable") return availability;
+    if (availability.status === "unavailable" && source.gitlab === undefined) return availability;
     if (loaded.status === "loading") return LOADING;
     if (loaded.status === "failed") {
       return { status: "failed", sentence: "Octant could not read pull requests." };
     }
+    if (forges.status === "loading") return LOADING;
+    if (forges.status === "unavailable") return forges.reading;
     const view = loaded.value;
-    const model = buildPullRequestCard({ rows: view.rows, viewerLogin });
+    const { logins } = forges;
+    const model = buildPullRequestCard({
+      rows: forges.rows,
+      viewerLogin: (row) => viewerLoginOf(row, logins),
+    });
     const rows: ReadonlyArray<HomeBoardRow> = [
       ...model.everyWaiting.map((row): HomeBoardRow => {
         const listRow = pullRequestListRow(row, now, () => onOpenRow(row));
@@ -49,29 +120,13 @@ export function usePullRequestsReading(
         return {
           ...base,
           tone: failed ? "negative" : "held",
-          pullRequest: {
-            identity: {
-              projectId: row.projectId,
-              repositoryOwner: row.repositoryOwner,
-              repositoryName: row.repositoryName,
-              number: row.number,
-            },
-            title: row.title,
-          },
+          pullRequest: { identity: rowIdentity(row), title: row.title },
         };
       }),
       ...model.everyYours.map(
         (row): HomeBoardRow => ({
           ...boardRowOf(pullRequestListRow(row, now, () => onOpenRow(row))),
-          pullRequest: {
-            identity: {
-              projectId: row.projectId,
-              repositoryOwner: row.repositoryOwner,
-              repositoryName: row.repositoryName,
-              number: row.number,
-            },
-            title: row.title,
-          },
+          pullRequest: { identity: rowIdentity(row), title: row.title },
         }),
       ),
     ];
@@ -93,7 +148,17 @@ export function usePullRequestsReading(
           sentence: `Nothing was waiting on you when checked ${relativeTimeLabel(freshness.lastSuccessfulRefreshAt, now)}.`,
         })
       : readyReading(rows);
-  }, [availability, loaded, now, onOpenAll, onOpenRow, viewerLogin]);
+  }, [availability, forges, loaded, now, onOpenAll, onOpenRow, source.gitlab]);
+}
+
+function rowIdentity(row: PullRequestCardRow): PullRequestIdentity {
+  return {
+    projectId: row.projectId,
+    ...(row.forge === undefined ? {} : { forge: row.forge }),
+    repositoryOwner: row.repositoryOwner,
+    repositoryName: row.repositoryName,
+    number: row.number,
+  };
 }
 
 /** Whether an automation's last event run was for this failure's branch. */
@@ -134,17 +199,25 @@ export function useFailingChecksReading(
   const source = sources.failingChecks;
   const now = useMinuteNow(sources.now);
   const loaded = useLoaded(shared.pullRequests);
+  const forges = useForgeLogins(sources, loaded);
   const automations = useLoaded(shared.automations);
-  const { availability, currentBranches, onOpenRoutine, onStartFix, viewerLogin } = source;
+  const { availability, currentBranches, onOpenRoutine, onStartFix } = source;
+  const gitlab = sources.pullRequests.gitlab;
   return useMemo(() => {
     if (availability.status === "loading") return LOADING;
-    if (availability.status === "unavailable") return availability;
+    if (availability.status === "unavailable" && gitlab === undefined) return availability;
     if (loaded.status === "loading") return LOADING;
     if (loaded.status === "failed") {
       return { status: "failed", sentence: "Octant could not read checks." };
     }
+    if (forges.status === "loading") return LOADING;
+    if (forges.status === "unavailable") return forges.reading;
     const listed = automations.status === "ready" ? automations.value : [];
-    const model = buildCiFailureCard({ rows: loaded.value.rows, viewerLogin, currentBranches });
+    const model = buildCiFailureCard({
+      rows: forges.rows,
+      viewerLogin: forges.logins,
+      currentBranches,
+    });
     if (model.rows.length === 0) {
       const reach = pullRequestSnapshotReach(loaded.value);
       if (reach !== "checked") {
@@ -177,7 +250,7 @@ export function useFailingChecksReading(
               ? row.place
               : {
                   prefix: row.repositoryName,
-                  reference: `#${String(row.pullRequest.number)}`,
+                  reference: row.pullRequest.reference,
                   state: row.pullRequest.state,
                 },
             row.failedAt === undefined ? "" : relativeTimeLabel(row.failedAt, now),
@@ -218,10 +291,11 @@ export function useFailingChecksReading(
     automations,
     availability,
     currentBranches,
+    forges,
+    gitlab,
     loaded,
     now,
     onOpenRoutine,
     onStartFix,
-    viewerLogin,
   ]);
 }

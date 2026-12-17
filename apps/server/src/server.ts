@@ -240,9 +240,11 @@ import {
   type ScriptedWorkflowEngine,
 } from "./scriptedWorkflows/scriptedWorkflowEngine";
 import {
+  createScriptedWorkflowCodeReceiver,
   createScriptedWorkflowWorkReceiver,
   type ScriptedWorkflowHost,
 } from "./scriptedWorkflows/scriptedWorkflowHost";
+import { hasThreadRecord } from "./code/leftoverCreationSweep";
 import {
   createScriptedWorkflowsHostPort,
   refuseScriptedWorkflowToolInHostScope,
@@ -658,6 +660,7 @@ export function startOctantServer(
       onGithubPullRequestsUnreadable,
       githubAdmittedHosts,
       forgeRouter,
+      gitlabMergeRequestReads,
       peekCreateFromIssueFramed,
       repositoryActivitySource,
       pullRequestMergeSource,
@@ -1249,6 +1252,7 @@ export function startOctantServer(
       onGithubPullRequestsUnreadable,
       githubAdmittedHosts,
       forgeRouter,
+      gitlabMergeRequestReads,
       onCheckoutRemoved: (checkoutId) => languageServerCheckoutRemovedSlot.current?.(checkoutId),
       onWindowRevoked,
       finishedReceipts,
@@ -2571,6 +2575,45 @@ export function startOctantServer(
         resetValid: continuation.usageResetValid,
         cutOffHold: continuation.cutOffToolCallHold,
       }),
+      // Code steps run on the host's own Code service and runtime; a host
+      // given a stand-in Code service has no Code receiver.
+      ...(codeService instanceof CodeService && codeOperationRuntime !== undefined
+        ? {
+            code: createScriptedWorkflowCodeReceiver({
+              code: codeService,
+              runtime: codeOperationRuntime,
+              recoverCheckouts: async () => {
+                await routeCodeService.bootstrap(ROUTINE_HOST_SCOPE_ID);
+              },
+              journal: persistence.journal,
+              readThread: (threadId) => persistence.readCodeThread(threadId),
+              readCheckout: (checkoutId) => persistence.readCodeCheckout(checkoutId),
+              readRuntimeWorks: (threadId) => persistence.readCodeRuntimeWorks(threadId),
+              threadOnRecord: (threadId) => hasThreadRecord(persistence.connection, threadId),
+              purgeRecorded: (threadId) => {
+                try {
+                  return (
+                    readThreadPurgeTombstone(
+                      persistence.connection,
+                      "code",
+                      decodeThreadRetentionThreadId(threadId),
+                    ) !== undefined
+                  );
+                } catch {
+                  return false;
+                }
+              },
+              readEvidence: (reference) => codeEvidence.read(reference),
+              replyOf: (threadId, operationId) => codeTurnDecisions.replyOf(threadId, operationId),
+              providerSessionForThread: (threadId, operationId) =>
+                codeBoardEventStore.providerSessionForThread(threadId, operationId),
+              uncertainToolCall: continuation.cutOffToolCallHold,
+              liftRestartRecovery,
+              threadMessageQueue,
+              resetValid: continuation.codeUsageResetValid,
+            }),
+          }
+        : {}),
     };
     // A host that is given no engine builds its own, inert while Workflows is
     // off. A failure to build it leaves Workflows unavailable and nothing else.
@@ -3097,6 +3140,8 @@ export function startOctantServer(
       ) => Promise<MidTurnMessageDeliveryResult> | MidTurnMessageDeliveryResult;
       readonly toolConstraints?: ReadonlyArray<string>;
       readonly profileDisplayName?: string;
+      /** The turn the tools serve: a Code turn's operation id, so a claim's output hold reaches only its own turn. */
+      readonly turnId?: string;
       /** A Code turn's workflows tool: the turn's live reads, and whether the host runs the turn as itself. */
       readonly workflows?: {
         readonly hostRun: boolean;
@@ -3105,7 +3150,11 @@ export function startOctantServer(
       };
     }) => {
       const allowlist = input.toolConstraints ?? [];
-      const structuredOutput = createStructuredOutputHostPort(input.threadId, structuredOutputs);
+      const structuredOutput = createStructuredOutputHostPort(
+        input.threadId,
+        structuredOutputs,
+        input.turnId === undefined ? undefined : { turnId: input.turnId },
+      );
       // Only a Code thread that coordinates now gets its playbooks.
       const playbooks = playbookService.portForTurn({
         mode: input.mode,
@@ -3377,11 +3426,21 @@ export function startOctantServer(
         : tainted;
     };
     contributeCodeTools(
-      ({ windowId, thread, readThread, folders, askPerson, deliverMidTurnMessage, routineRun }) =>
+      ({
+        windowId,
+        thread,
+        readThread,
+        folders,
+        askPerson,
+        deliverMidTurnMessage,
+        operationId,
+        routineRun,
+      }) =>
         buildPlatformTools({
           windowId,
           mode: "code",
           threadId: String(thread.id),
+          ...(operationId === undefined ? {} : { turnId: operationId }),
           projectId: String(thread.projectId),
           ...(folders[0] === undefined ? {} : { workspaceRoot: folders[0] }),
           readPosture: () => readThread()?.executionPolicy ?? thread.executionPolicy,

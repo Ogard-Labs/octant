@@ -147,8 +147,9 @@ export function createPullRequestGuideRouteHandler(
         return json({ error: "Pull request guide query is invalid." }, 400);
       }
       const read = await dependencies.service.read(scopeId, query.target, query.headSha);
-      return read.status === "read"
-        ? json(read.view, 200)
+      if (read.status === "read") return json(read.view, 200);
+      return read.reason === "unavailable"
+        ? json({ error: read.message, reason: read.reason }, 409)
         : json({ error: REFUSAL_COPY["not-authorized"][1], reason: "not-authorized" }, 403);
     }
 
@@ -175,7 +176,9 @@ export function createPullRequestGuideRouteHandler(
       const started = await dependencies.service.writeForPerson(scopeId, command.target);
       if (started.status === "refused") {
         const [status, error] = REFUSAL_COPY[started.reason];
-        return json({ error, reason: started.reason }, status);
+        return started.message === undefined
+          ? json({ error, reason: started.reason }, status)
+          : json({ error: started.message, reason: started.reason }, 409);
       }
       const read = await dependencies.service.read(scopeId, command.target, started.headSha);
       return read.status === "read" ? json(read.view, 202) : json({ error: "Refused." }, 403);

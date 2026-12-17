@@ -1,6 +1,7 @@
 import { inspectMovedCodeTurn } from "../environment/personalCodeMoves";
 import { projectConversationId } from "../code/projectConversationBinding";
 import { connectorAppKeeper } from "../persistence/threadConnectorAppStore";
+import { scriptedWorkflowTurnOwner } from "../scriptedWorkflows/scriptedWorkflowOwnership";
 import { connectorAppNotesContext } from "../persistence/threadConnectorAppNoteStore";
 import { redactHostSecrets } from "../process/secretRedaction";
 import { isProtectedSecretPath } from "../process/secretGuard";
@@ -1812,6 +1813,13 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
             })
           : undefined;
       codeOperationRuntime = createCodeOperationRuntime({
+        // A turn a workflow run claimed is settled only by that run.
+        operationOwnership: ({ threadId, operationId }) =>
+          scriptedWorkflowTurnOwner(
+            persistence.scriptedWorkflowProjection,
+            { mode: "code", operationId },
+            threadId,
+          ).status,
         // An imported session's thread is made as New thread makes one on the
         // Project's current checkout, at the Project's own level.
         startProjectThread: async (windowId, input) => {
@@ -3175,6 +3183,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
             port: canvasAgentToolPort,
           }),
         recordExternalContentIngestion: (input) => externalContentIngestionStore.record(input),
+        projectForge: (projectId) => projectPullRequestService.projectForge(projectId),
         resolvePullRequestLineNotesAuthorship: async ({ projectId, source, signal }) => {
           const pullRequestAuthor = projectPullRequestService.observedAuthor({
             projectId,
@@ -3566,8 +3575,13 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
     // Settled anywhere (another surface, expiry, cancellation): the inline
     // copy goes too, so Code never lists or accepts an answer to it.
     // Recovery settles its orphaned turns before a continuation can be queued.
-    onHarnessRecoveryLifted(({ threadId, mode }) => {
-      if (mode === "code") codeOperationRuntime?.settleCutOffTurns?.(threadId);
+    onHarnessRecoveryLifted(({ threadId, mode, operationId }) => {
+      if (mode !== "code") return;
+      if (operationId === undefined) codeOperationRuntime?.settleCutOffTurns?.(threadId);
+      else
+        void codeOperationRuntime
+          ?.settleCutOffOperation?.(threadId, operationId)
+          .catch(() => undefined);
     });
     onHarnessQuestionSettled((input) => codeOperationRuntime?.withdrawHarnessQuestion?.(input));
     const baseRouteCodeService: CodeRouteService =
@@ -5131,6 +5145,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
         canAccessProject: (windowId, projectId) => canAccessCodeProject(windowId, projectId),
         authorizePullRequest: (windowId, target) =>
           projectPullRequestService.authorizePullRequest(windowId, target),
+        projectForge: (projectId) => projectPullRequestService.projectForge(projectId),
       },
       threads: {
         readThread: (threadId) => persistence.readCodeThread(threadId),
@@ -5239,12 +5254,14 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
       journal: persistence.journal,
       pullRequestLinks: pullRequestLinkService,
       authority: {
+        canAccessProject: (windowId, projectId) => canAccessCodeProject(windowId, projectId),
         authorizePullRequest: (windowId, target) =>
           projectPullRequestService.authorizePullRequest(windowId, target),
         threadPullRequest: (windowId, threadId) =>
           pullRequestSwitchService.resolveThreadPullRequest(windowId, threadId),
       },
       readThread: (threadId) => persistence.readCodeThread(threadId),
+      projectForge: (projectId) => projectPullRequestService.projectForge(projectId),
       guideRoute: (projectId) => pullRequestReviewService.guideRoute(projectId),
       runtime: pullRequestReviewHost.runtime,
       writers: pullRequestGuideWriters,

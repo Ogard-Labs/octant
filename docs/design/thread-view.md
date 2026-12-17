@@ -639,25 +639,23 @@ message and detail spacing while keeping body type and touch targets intact.
 
 ## Streaming and earlier messages
 
-A streaming answer is revealed at an even pace, not as the bursts arrive. The
-view keeps a smoothed measure of how fast text arrives and how often, holds back
-about one arrival interval of it (between 50 and 400 milliseconds), and shows
-text from that buffer on each animation frame at the arrival rate. It speeds up
-gently when the backlog grows and never jumps, and it ends a step on a word
-boundary when the word finishes within twelve characters. When the reveal falls
-more than about 1.2 seconds behind (a reconnect or a large paste) it skips ahead
-to the buffer. Answers of at least sixteen thousand text units step at most every
-hundred milliseconds instead of every thirty-two, to bound the cost of parsing.
-The first content, a replacement or shrunk text, and text already present when a
-running thread opens appear immediately; only text that arrives afterwards is
-paced. Chat, Work and Code also commit a reply's streamed text to the view in
-batches of about 50 milliseconds, because chunks arrive faster than a frame
-paints; the first text of a reply is not batched, so it reaches the transcript
-as soon as the client reads it. The finished answer drains its remaining text within one hundred
-milliseconds. With reduced motion requested, text shows as it arrives. Pacing
-happens before parsing the whole answer, so Markdown references and code fences
-keep their document-wide meaning, and only the streaming message updates; it
-does not delay provider data, journal writes or copy/export.
+In desktop and browser threads, Chat, Work and Code show the first words as
+soon as the client reads them. While text arrives faster than the workspace
+can paint, the client groups updates about 50 ms apart. A burst that arrives
+after that interval goes through together on the next timer tick. A clean
+Chat or Code replay that advanced the cursor continues immediately, so the
+end of a page introduces no pause. An empty replay still backs off.
+
+Within the streaming message, the view spreads newly arrived text over about
+80 ms. A new burst can speed up the reveal but cannot slow down text already
+here. Each step is at least 16 ms apart and finishes a word when its end is
+within twelve characters. At 16,000 text units the view shows the whole
+pending burst on steps at least 80 ms apart to bound the cost of parsing.
+A backlog over 600 text units, a replacement, a shorter answer, text already
+present on opening a thread and the finished answer all appear immediately.
+Reduced motion shows text as it arrives. Pacing happens before Markdown
+parsing, preserving references and code fences across the answer. Provider
+data, journal writes, copy and export use the unpaced text.
 
 A thread opens on its newest messages. When earlier ones exist, one row above
 the oldest loaded message offers **Load earlier messages** as a ghost button;
@@ -1024,6 +1022,19 @@ A Linear workflow name the window cannot classify stays neutral.
 A ticket key in a mentioned item's title is part of that mention: neither the
 composer nor the sent message looks it up as a reference of its own. Keys
 written outside a mention are looked up as before.
+
+**GitLab merge requests.** A merge request opens read-only in the review dock
+and on the Pull requests pages, so what a thread's review surface offers for a
+pull request is mostly absent for one
+([Pull requests: GitLab merge requests](pull-requests.md#git-and-pull-requests)).
+The diff has no line-number notes: the host refuses them with "Line notes from
+a GitLab merge request are not available yet. Nothing was sent." before any
+read of who wrote the thread's code, and a note sends nothing (a later layer).
+The Guide answers "The Guide does not run on GitLab merge requests yet." and
+the reviewer settings "The reviewer does not run on GitLab merge requests
+yet."; neither falls back to GitHub, and neither reads or sends the merge
+request anywhere. A GitLab merge request is not a mention target and a
+thread chip does not name one until linking arrives.
 
 **The sent message** keeps the chip, drawn as a reference in the sentence. The turn stores each mentioned item's kind,
 source, id and URL, each item once, in the order the text shows them, at most

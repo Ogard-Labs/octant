@@ -31,6 +31,7 @@ import type {
   CodeProjectPullRequestView,
   CodeThreadId,
   ConnectedGitHubRepository,
+  CodeProjectPullRequestForge,
   ProjectId,
   UtcTimestamp,
   WindowId,
@@ -65,6 +66,13 @@ import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
 import type { ProjectForgeHost } from "../github/projectForgeHost";
 import { parseConnectedGitHubRemotes, unconnectedRemotesHost } from "./connectedRepository";
 import { mapConcurrentOrdered } from "./boundedReads";
+import {
+  remotesNameGitlab,
+  type GitlabDetailRead,
+  type GitlabOverlay,
+  type GitlabProjectCandidate,
+  type GitlabProjectMergeRequests,
+} from "./gitlabProjectMergeRequests";
 import type {
   CodeProjectPullRequestSnapshotStore,
   StoredCodeProjectPullRequestSnapshot,
@@ -105,6 +113,11 @@ const NAVIGATION_SNAPSHOT_MAX_AGE_MS = 10_000;
  * to build its profile.
  */
 const REMOTES_MAX_AGE_MS = 60_000;
+/**
+ * How long a list or detail query may wait on glab to resolve a GitLab
+ * Project it has never seen; glab's own reads stop after five seconds.
+ */
+const GITLAB_RESOLVE_DEADLINE_MS = 15_000;
 /** How long a Project found unconnected answers so without its remotes being read again. */
 const UNCONNECTED_MEMORY_MS = 30_000;
 
@@ -348,6 +361,7 @@ export class CodeProjectPullRequestService {
     | (PullRequestLinkRecorder & Partial<PullRequestLinkReader>)
     | undefined;
   readonly #onSnapshotRefreshed: PullRequestSnapshotListener | undefined;
+  readonly #gitlab: GitlabProjectMergeRequests | undefined;
   #cache: CachedSnapshot | undefined;
   readonly #projectFreshness = new Map<string, CodeProjectPullRequestFreshness>();
   readonly #detailCache = new Map<string, CachedDetail>();
@@ -464,6 +478,11 @@ export class CodeProjectPullRequestService {
      * without the observer ever reaching GitHub itself.
      */
     readonly onSnapshotRefreshed?: PullRequestSnapshotListener;
+    /**
+     * GitLab's merge requests, read on their own path. They join a view only
+     * for a client that asks for GitLab, after GitHub's rows are settled.
+     */
+    readonly gitlab?: GitlabProjectMergeRequests;
   }) {
     this.#projects = options.projects;
     this.#remotes = options.remotes;
@@ -483,6 +502,7 @@ export class CodeProjectPullRequestService {
     this.#snapshotStore = options.snapshotStore;
     this.#pullRequestLinks = options.pullRequestLinks;
     this.#onSnapshotRefreshed = options.onSnapshotRefreshed;
+    this.#gitlab = options.gitlab;
     this.#admittedHosts = options.admittedHosts ?? (() => new Set());
     this.#admittedHostsRead = options.admittedHostsRead;
     const restored = this.#snapshotStore?.load();
@@ -648,14 +668,21 @@ export class CodeProjectPullRequestService {
       query.threadId !== undefined && board !== undefined
         ? openRowsForThread(board.rows, query.threadId)
         : this.#authorizedActiveRows(projects);
-    return this.#view({
-      query,
+    const view = this.#cachedView({
+      query: githubQuery(query),
       projects,
       rows,
-      repositoriesTruncated: this.#cache?.repositoriesTruncated ?? false,
-      pullRequestsTruncated: this.#cache?.pullRequestsTruncated ?? false,
       freshness: board?.freshness ?? this.#queryFreshness(),
     });
+    const gitlab = this.#gitlabFor(query.forges);
+    if (gitlab === undefined) return view;
+    const overlay = await gitlab.overlay(await this.#gitlabCandidates(windowId, projects), {
+      // A thread's rows are the pull requests it is linked to; no GitLab
+      // merge request is linked to a thread yet.
+      includeRows: query.threadId === undefined,
+      signal: AbortSignal.timeout(GITLAB_RESOLVE_DEADLINE_MS),
+    });
+    return this.#withGitlab(view, overlay);
   }
 
   /**
@@ -859,6 +886,9 @@ export class CodeProjectPullRequestService {
     windowId: WindowId,
     query: CodeProjectPullRequestDetailQuery,
   ): Promise<CodeProjectPullRequestDetailView> {
+    if (query.forge === "gitlab") {
+      return this.#gitlabDetail(windowId, query, undefined);
+    }
     const projects = await this.#resolveProjects(windowId, { projectId: query.projectId });
     const authorized = this.#authorizedConnection(projects, query);
     if (authorized === undefined) {
@@ -904,6 +934,9 @@ export class CodeProjectPullRequestService {
     command: CodeProjectPullRequestDetailRefreshCommand,
     signal: AbortSignal,
   ): Promise<CodeProjectPullRequestDetailView> {
+    if (command.forge === "gitlab") {
+      return this.#gitlabDetail(windowId, command, signal);
+    }
     // Reuse remembered remotes for the target Project on open rather than
     // clearing and re-reading every Project's Git remotes. Only invalidate the
     // target Project's remote if the remembered mapping fails authorization
@@ -1363,10 +1396,208 @@ export class CodeProjectPullRequestService {
     command: CodeProjectPullRequestRefreshCommand,
     signal: AbortSignal,
   ): Promise<CodeProjectPullRequestView> {
-    const { view } = await this.#refreshCore(windowId, command, signal, {
-      skipSettledKnownIdentities: false,
+    const gitlab = this.#gitlabFor(command.forges);
+    const githubCommand: CodeProjectPullRequestRefreshCommand =
+      command.kind === "refresh-all"
+        ? { kind: "refresh-all" }
+        : { kind: "refresh-project", projectId: command.projectId };
+    if (gitlab === undefined) {
+      const { view } = await this.#refreshCore(windowId, githubCommand, signal, {
+        skipSettledKnownIdentities: false,
+      });
+      return view;
+    }
+    if (command.kind === "refresh-project") {
+      // A GitLab Project's refresh reads GitLab alone: GitHub has nothing of
+      // it, and its refresh must not stand in for GitHub's.
+      const projects = await this.#resolveProjects(windowId);
+      const refreshed = await gitlab.refresh(
+        await this.#gitlabCandidates(windowId, projects),
+        command.projectId,
+        signal,
+      );
+      if (refreshed.selectedIsGitlab) {
+        return this.#withGitlab(
+          this.#cachedView({
+            query: { version: 1 },
+            projects,
+            rows: this.#authorizedActiveRows(projects),
+            freshness: this.#queryFreshness(),
+          }),
+          refreshed.overlay,
+        );
+      }
+      const { view } = await this.#refreshCore(windowId, githubCommand, signal, {
+        skipSettledKnownIdentities: false,
+      });
+      return this.#withGitlab(view, refreshed.overlay);
+    }
+    const [{ view }, refreshed] = await Promise.all([
+      this.#refreshCore(windowId, githubCommand, signal, { skipSettledKnownIdentities: false }),
+      this.#resolveProjects(windowId).then(async (projects) =>
+        gitlab.refresh(await this.#gitlabCandidates(windowId, projects), undefined, signal),
+      ),
+    ]);
+    return this.#withGitlab(view, refreshed.overlay);
+  }
+
+  /**
+   * Whether a Project's pull requests live on GitLab, from what was last
+   * resolved or from its remotes' names, never waiting on glab: what Octant
+   * does not do on GitLab yet is refused by it. GitHub wins, and is asked
+   * first: a Project connected to a GitHub repository, or whose remotes
+   * connect one, is GitHub's whatever it last resolved as.
+   */
+  async projectForge(projectId: ProjectId): Promise<CodeProjectPullRequestForge | undefined> {
+    const gitlab = this.#gitlab;
+    if (gitlab === undefined) return undefined;
+    const bootstrap = await this.#projects.bootstrap(this.#hostReadWindowId);
+    const project = bootstrap.active.find((entry) => String(entry.id) === String(projectId));
+    if (
+      project === undefined ||
+      project.type !== "code" ||
+      project.connectedRepository !== undefined ||
+      project.binding === undefined
+    ) {
+      return undefined;
+    }
+    const remotes = await this.#rememberedRemotes(project.binding.canonicalRoot);
+    if (remotes === undefined) return undefined;
+    const github = parseConnectedGitHubRemotes(remotes, this.#admittedHosts());
+    if (github !== undefined && github.length > 0) return undefined;
+    return gitlab.remembersGitlab(projectId, remotes) || remotesNameGitlab(remotes)
+      ? "gitlab"
+      : undefined;
+  }
+
+  /** The GitLab reads, when the client asked for GitLab and the plugin is effective. */
+  #gitlabFor(
+    forges: ReadonlyArray<CodeProjectPullRequestForge> | undefined,
+  ): GitlabProjectMergeRequests | undefined {
+    return forges?.includes("gitlab") === true && this.#gitlab?.effective === true
+      ? this.#gitlab
+      : undefined;
+  }
+
+  /**
+   * The window's Projects GitHub left unconnected, with their remotes: the
+   * only Projects GitLab is asked about.
+   */
+  async #gitlabCandidates(
+    windowId: WindowId,
+    projects: ReadonlyArray<CodeProjectPullRequestConnection>,
+  ): Promise<ReadonlyArray<GitlabProjectCandidate>> {
+    const unconnected = new Set(
+      projects
+        .filter((project) => project.kind === "unconnected")
+        .map((project) => String(project.projectId)),
+    );
+    if (unconnected.size === 0) return [];
+    const bootstrap = await this.#projects.bootstrap(windowId);
+    const candidates = await Promise.all(
+      bootstrap.active.map(async (project): Promise<GitlabProjectCandidate | undefined> => {
+        if (
+          !unconnected.has(String(project.id)) ||
+          project.connectedRepository !== undefined ||
+          project.binding === undefined
+        ) {
+          return undefined;
+        }
+        const remotes = await this.#rememberedRemotes(project.binding.canonicalRoot).catch(
+          () => undefined,
+        );
+        return remotes === undefined
+          ? undefined
+          : { projectId: project.id, projectName: project.name, remotes };
+      }),
+    );
+    return candidates.filter(
+      (candidate): candidate is GitlabProjectCandidate => candidate !== undefined,
+    );
+  }
+
+  /**
+   * GitHub's view with GitLab's Projects, rows and freshness added. GitHub's
+   * rows have already passed its own revocation filters, so a GitHub
+   * sign-out never hides a merge request. The row cap spans both forges.
+   */
+  #withGitlab(
+    view: CodeProjectPullRequestView,
+    overlay: GitlabOverlay,
+  ): CodeProjectPullRequestView {
+    const projects = view.projects.map(
+      (project) => overlay.connections.get(String(project.projectId)) ?? project,
+    );
+    const combined =
+      overlay.rows.length === 0
+        ? view.rows
+        : [...view.rows, ...overlay.rows].sort((left, right) =>
+            right.updatedAt.localeCompare(left.updatedAt),
+          );
+    const previous = new Map(
+      (view.projectFreshness ?? []).map((entry) => [String(entry.projectId), entry.freshness]),
+    );
+    return decodeCodeProjectPullRequestView({
+      ...view,
+      query: { ...view.query, forges: ["gitlab"] },
+      projects,
+      rows: combined.slice(0, MAX_CODE_PROJECT_PULL_REQUEST_ROWS),
+      pullRequestsTruncated:
+        view.pullRequestsTruncated ||
+        overlay.truncated ||
+        combined.length > MAX_CODE_PROJECT_PULL_REQUEST_ROWS,
+      projectFreshness: projects.map((project) => ({
+        projectId: project.projectId,
+        freshness: overlay.freshness.get(String(project.projectId)) ??
+          previous.get(String(project.projectId)) ?? { status: "empty" },
+      })),
     });
-    return view;
+  }
+
+  /**
+   * One GitLab merge request's detail. It never reaches GitHub, links no
+   * thread and journals nothing; a target that does not name the Project's
+   * own GitLab repository reads as empty, as an unauthorized one always has.
+   */
+  async #gitlabDetail(
+    windowId: WindowId,
+    target: CodeProjectPullRequestDetailQuery,
+    signal: AbortSignal | undefined,
+  ): Promise<CodeProjectPullRequestDetailView> {
+    const empty = this.#detailView({
+      query: target,
+      detail: { state: "empty" },
+      freshness: { status: "empty" },
+      linkedThreads: [],
+    });
+    const gitlab = this.#gitlab?.effective === true ? this.#gitlab : undefined;
+    if (gitlab === undefined) return empty;
+    const projects = await this.#resolveProjects(windowId, { projectId: target.projectId });
+    const [candidate] = await this.#gitlabCandidates(windowId, projects);
+    if (candidate === undefined) return empty;
+    const read: GitlabDetailRead =
+      signal === undefined
+        ? await gitlab.queryDetail(
+            candidate,
+            target,
+            AbortSignal.timeout(GITLAB_RESOLVE_DEADLINE_MS),
+          )
+        : await gitlab.refreshDetail(candidate, target, signal);
+    if (read.status === "refused") return empty;
+    return this.#detailView({
+      query: target,
+      detail:
+        read.observed === undefined
+          ? { state: read.freshness.status === "stale" ? "unavailable" : "empty" }
+          : {
+              ...this.#observedDetail(read.observed),
+              ...(read.observed.reviewDecision === undefined
+                ? {}
+                : { reviewDecision: read.observed.reviewDecision }),
+            },
+      freshness: read.freshness,
+      linkedThreads: [],
+    });
   }
 
   /**
@@ -2511,6 +2742,20 @@ export class CodeProjectPullRequestService {
     };
   }
 
+  /** The view of what GitHub's last refresh holds, without reaching GitHub. */
+  #cachedView(input: {
+    readonly query: CodeProjectPullRequestQuery;
+    readonly projects: ReadonlyArray<CodeProjectPullRequestConnection>;
+    readonly rows: ReadonlyArray<CodeProjectPullRequestRow>;
+    readonly freshness: CodeProjectPullRequestFreshness;
+  }): CodeProjectPullRequestView {
+    return this.#view({
+      ...input,
+      repositoriesTruncated: this.#cache?.repositoriesTruncated ?? false,
+      pullRequestsTruncated: this.#cache?.pullRequestsTruncated ?? false,
+    });
+  }
+
   #view(input: {
     readonly query: CodeProjectPullRequestQuery;
     readonly projects: ReadonlyArray<CodeProjectPullRequestConnection>;
@@ -3380,6 +3625,16 @@ export class CodeProjectPullRequestService {
       generatedAt: decodeUtcTimestamp(this.#clock()),
     });
   }
+}
+
+/** The query GitHub's view echoes: a client's request for other forges is answered apart. */
+function githubQuery(query: CodeProjectPullRequestQuery): CodeProjectPullRequestQuery {
+  return query.forges === undefined
+    ? query
+    : {
+        version: query.version,
+        ...(query.threadId === undefined ? {} : { threadId: query.threadId }),
+      };
 }
 
 function uniqueStrings(values: ReadonlyArray<string>): ReadonlyArray<string> {

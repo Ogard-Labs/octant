@@ -55,6 +55,7 @@ function setup(options: { readonly writerEnabled?: boolean } = {}) {
       replayAggregateType: () => [],
     },
     authority: {
+      canAccessProject: () => true,
       authorizePullRequest: async () => ({ status: "authorized", linkedThreadIds: [] }),
       threadPullRequest: async () => ({ status: "refused", reason: "no-pull-request" }),
     },

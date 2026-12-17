@@ -135,6 +135,13 @@ approval, or on a question its turn asked, shows "Needs you" in its place,
 without the spinner. See
 [Workspace](workspace.md).
 
+A GitLab merge request opens in the right dock's review read-only: the
+dock draws no write, Guide, Viewed, line-note, unlink or Open chat control,
+only one quiet line that says why
+([Workspace](workspace.md#boards-and-integrations)). It is not on a thread's
+pull-request chip or in the `#` reference catalog until linking arrives, and a
+restored dock tab keeps its namespace.
+
 Main-pane content opens in a closable tab beside its conversation. Files, previews,
 canvases and a Code thread's pull requests (one tab per pull request, opened from
 the Environment's list) retain navigation references, and selecting one uses the ordinary

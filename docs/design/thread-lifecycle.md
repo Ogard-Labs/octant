@@ -788,6 +788,14 @@ step's run, and only the run continues it:
   answers `output-busy` and starts nothing.
 - A step that continues a thread running someone else's turn waits for that turn
   to end.
+- The person's resume-at-reset command on a Code turn a run owns is refused as
+  `unauthorized`, naming the workflow. The run continues its own turn; a second
+  continuation at reset would run the step twice.
+- A step's new Code thread whose creation did not finish (a crash, or a
+  rollback that could not remove its folder) is recovered by its thread id
+  before the thread is created again under that id, so the new creation never
+  meets the old checkout (see
+  [Code checkouts](code-worktrees.md#repository-identity)).
 
 ## Mode and capability invariants
 

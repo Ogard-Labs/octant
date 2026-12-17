@@ -1,3 +1,4 @@
+import { decodeForgeHost } from "@octant/contracts/forge-identity";
 import {
   decodeCodeProjectPullRequestView,
   decodeUtcTimestamp,
@@ -2388,5 +2389,266 @@ describe("CodeProjectPullRequests", () => {
     // list never needs a sideways bar.
     expect(dock).toMatch(/overflow:\s*hidden\s+auto/);
     expect(dock).toMatch(/align-content:\s*start/);
+  });
+});
+
+describe("GitLab merge requests on the Pull requests page", () => {
+  const gitlabProject = {
+    kind: "connected",
+    projectId: projectB,
+    projectName: "Platform app",
+    forge: "gitlab",
+    repositoryOwner: "acme/platform",
+    repositoryName: "app",
+    host: "code.acme.io",
+  };
+  const gitlabRow = {
+    projectId: projectB,
+    projectName: "Platform app",
+    forge: "gitlab",
+    repositoryOwner: "acme/platform",
+    repositoryName: "app",
+    number: 12,
+    title: "Read merge requests",
+    draft: false,
+    state: "open",
+    mergeability: "conflicting",
+    author: "grace",
+    baseBranch: "main",
+    headBranch: "feature/read",
+    updatedAt: "2026-08-22T07:30:00.000Z",
+    checks: "failing",
+    review: "changes-requested",
+    linkedThreads: [],
+  };
+  const withGitlab = (overrides: Record<string, unknown> = {}) =>
+    view({
+      query: { version: 1, forges: ["gitlab"] },
+      projects: [view().projects[0], gitlabProject],
+      rows: [...view().rows, gitlabRow],
+      projectFreshness: [
+        {
+          projectId: projectA,
+          freshness: { status: "fresh", lastSuccessfulRefreshAt: generatedAt },
+        },
+        {
+          projectId: projectB,
+          freshness: { status: "fresh", lastSuccessfulRefreshAt: generatedAt },
+        },
+      ],
+      ...overrides,
+    });
+
+  function renderGitlab(
+    options: {
+      readonly cached?: CodeProjectPullRequestView;
+      readonly readGitlabConnection?: Parameters<
+        typeof CodeProjectPullRequests
+      >[0]["readGitlabConnection"];
+      readonly onSelectRow?: (row: import("@octant/contracts").CodeProjectPullRequestRow) => void;
+    } = {},
+  ) {
+    const cached = options.cached ?? withGitlab();
+    const firstVisitFetch = createFirstVisitFetch();
+    const load = vi.fn(async (_query: CodeProjectPullRequestQuery) => cached);
+    const refresh = vi.fn(async (_command: CodeProjectPullRequestRefreshCommand) => cached);
+    render(
+      <CodeProjectPullRequests
+        babysitClient={{
+          queryProjectPullRequestSwitches: vi
+            .fn()
+            .mockRejectedValue(new PullRequestControlsUnavailableError()),
+          setProjectPullRequestAutoFix: vi.fn(),
+        }}
+        firstVisitFetch={firstVisitFetch}
+        forges={["gitlab"]}
+        load={load}
+        refresh={refresh}
+        storage={memoryStorage()}
+        {...(options.readGitlabConnection === undefined
+          ? {}
+          : { readGitlabConnection: options.readGitlabConnection })}
+        {...(options.onSelectRow === undefined ? {} : { onSelectRow: options.onSelectRow })}
+      />,
+    );
+    return { load, refresh };
+  }
+
+  it("a GitLab merge request lists with !12, its pipeline state, review decision and mergeability", async () => {
+    const { load, refresh } = renderGitlab();
+    const title = await screen.findByText("Read merge requests");
+    const row = title.closest("li") ?? title;
+    expect(within(row as HTMLElement).getByText("!12")).toBeVisible();
+    expect(row).toHaveTextContent("Pipeline failing");
+    expect(
+      within(row as HTMLElement).getByRole("button", { name: "Pin merge request !12" }),
+    ).toBeVisible();
+    // GitHub's row keeps its own words.
+    expect(screen.getByRole("button", { name: "Pin pull request #12" })).toBeVisible();
+    expect(load).toHaveBeenCalledWith({ version: 1, forges: ["gitlab"] });
+    await userEvent.click(screen.getByRole("button", { name: "Refresh all" }));
+    expect(refresh).toHaveBeenCalledWith({ kind: "refresh-all", forges: ["gitlab"] });
+  });
+
+  it("a GitLab merge request held up only by its pipeline says Pipeline, not Checks", async () => {
+    renderGitlab({
+      cached: withGitlab({
+        rows: [
+          ...view().rows,
+          { ...gitlabRow, mergeability: "mergeable", review: "approved" },
+          {
+            ...gitlabRow,
+            number: 13,
+            title: "Wait for the pipeline",
+            mergeability: "mergeable",
+            checks: "pending",
+            review: "approved",
+          },
+        ],
+      }),
+    });
+    const failing = (await screen.findByText("Read merge requests")).closest("li");
+    const pending = screen.getByText("Wait for the pipeline").closest("li");
+    if (!(failing instanceof HTMLElement) || !(pending instanceof HTMLElement)) {
+      throw new Error("Each merge request renders as a list row.");
+    }
+    expect(within(failing).getByText("Pipeline failing")).toBeVisible();
+    expect(within(failing).queryByText("Checks failing")).toBeNull();
+    expect(within(pending).getByText("Pipeline pending")).toBeVisible();
+    expect(within(pending).queryByText("Checks pending")).toBeNull();
+  });
+
+  it("the first visit reads a GitLab Project never checked, and leaves GitHub's cached check alone", async () => {
+    const { refresh } = renderGitlab({
+      cached: withGitlab({
+        rows: view().rows,
+        projectFreshness: [
+          {
+            projectId: projectA,
+            freshness: { status: "fresh", lastSuccessfulRefreshAt: generatedAt },
+          },
+          { projectId: projectB, freshness: { status: "empty" } },
+        ],
+      }),
+    });
+    await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+    expect(refresh).toHaveBeenCalledWith({
+      kind: "refresh-project",
+      projectId: projectB,
+      forges: ["gitlab"],
+    });
+    // The answer is still unchecked here, and the visit does not ask twice.
+    await screen.findByRole("button", { name: "Refresh all" });
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("a GitLab Project GitLab refused points to its connection on Settings › Integrations", async () => {
+    const { refresh } = renderGitlab({
+      cached: withGitlab({
+        projectFreshness: [
+          {
+            projectId: projectA,
+            freshness: { status: "fresh", lastSuccessfulRefreshAt: generatedAt },
+          },
+          { projectId: projectB, freshness: { status: "stale", staleReason: "disconnected" } },
+        ],
+      }),
+    });
+    expect(
+      await screen.findByText(
+        "Platform app: GitLab did not let Octant read this Project's merge requests. Check Settings › Integrations.",
+      ),
+    ).toBeVisible();
+    // A refused Project has been checked, so the first visit does not ask again.
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it("offers no Babysit on a GitLab merge request", async () => {
+    renderGitlab();
+    await screen.findByText("Read merge requests");
+    expect(screen.getByRole("button", { name: "Babysit octant/octant#12" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: /Babysit acme\/platform/ })).toBeNull();
+  });
+
+  it("a nested-group project's merge request opens on its own host", async () => {
+    const onSelectRow = vi.fn();
+    renderGitlab({ onSelectRow });
+    await userEvent.click(await screen.findByText("Read merge requests"));
+    expect(onSelectRow).toHaveBeenCalledWith(
+      expect.objectContaining({
+        projectId: projectBId,
+        forge: "gitlab",
+        repositoryOwner: "acme/platform",
+        repositoryName: "app",
+        number: 12,
+      }),
+    );
+  });
+
+  it("the empty state names GitLab when no Project is on a forge", async () => {
+    renderGitlab({
+      cached: view({
+        query: { version: 1, forges: ["gitlab"] },
+        projects: [{ kind: "unconnected", projectId: projectB, projectName: "Local notes" }],
+        rows: [],
+        freshness: { status: "empty" },
+      }),
+    });
+    expect(
+      await screen.findByText("None of your Code Projects is on GitHub or GitLab"),
+    ).toBeVisible();
+  });
+
+  it("keeps the GitHub-only empty state when the host did not include GitLab", async () => {
+    renderGitlab({
+      cached: view({
+        projects: [{ kind: "unconnected", projectId: projectB, projectName: "Local notes" }],
+        rows: [],
+        freshness: { status: "empty" },
+      }),
+    });
+    expect(await screen.findByText("None of your Code Projects is on GitHub")).toBeVisible();
+  });
+
+  it("asks for a GitLab sign-in on an address that holds none, with Settings' line, read once", async () => {
+    const readGitlabConnection = vi.fn(async () => ({
+      glab: { status: "installed" as const, version: "1.140.0" },
+      minimumGlabVersion: "1.130.0",
+      gitlabVersionFloor: "16.0",
+      hosts: [
+        {
+          state: "signed-out" as const,
+          host: decodeForgeHost("code.acme.io"),
+          reason: "no-login" as const,
+          line: "glab holds no sign-in for code.acme.io.",
+          signInCommand: "glab auth login --hostname code.acme.io",
+        },
+      ],
+    }));
+    renderGitlab({
+      readGitlabConnection,
+      cached: view({
+        query: { version: 1, forges: ["gitlab"] },
+        projects: [
+          view().projects[0],
+          {
+            kind: "unconnected",
+            projectId: projectB,
+            projectName: "Platform app",
+            signedOut: { forge: "gitlab", host: "code.acme.io" },
+          },
+        ],
+      }),
+    });
+    const group = await screen.findByRole("region", { name: "GitLab access on code.acme.io" });
+    expect(
+      await within(group).findByText(
+        /glab holds no sign-in for code\.acme\.io\. Project: Platform app\./,
+      ),
+    ).toBeVisible();
+    expect(within(group).getByText("glab auth login --hostname code.acme.io")).toBeVisible();
+    // A signed-out GitLab Project is not "not on GitHub".
+    expect(screen.queryByText(/is not on GitHub/)).toBeNull();
+    expect(readGitlabConnection).toHaveBeenCalledTimes(1);
   });
 });

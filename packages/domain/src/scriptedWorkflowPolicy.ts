@@ -445,8 +445,8 @@ export function foldScriptedWorkflowRun(
         if (claim === undefined) break;
         const p = event.payload;
         if (claim.refused !== undefined) conflict(claim, "two refusals");
-        else if (p.phase === "admission" && (claim.accepted || claim.output)) {
-          conflict(claim, "a refusal at admission after acceptance");
+        else if (p.phase !== "preparation" && (claim.accepted || claim.output)) {
+          conflict(claim, `a refusal at ${p.phase} after acceptance`);
         } else if (p.phase === "preparation" && claim.unsent !== undefined) {
           conflict(claim, "a refusal in preparation of an unsent claim");
         }
@@ -457,8 +457,8 @@ export function foldScriptedWorkflowRun(
         const claim = claimOf(event.payload);
         if (claim === undefined) break;
         if (claim.accepted !== undefined) conflict(claim, "two acceptances");
-        if (claim.refused?.phase === "admission") {
-          conflict(claim, "an acceptance after a refusal at admission");
+        if (claim.refused !== undefined && claim.refused.phase !== "preparation") {
+          conflict(claim, `an acceptance after a refusal at ${claim.refused.phase}`);
         }
         if (claim.unsent !== undefined) conflict(claim, "an acceptance of an unsent claim");
         claim.accepted ??= {
@@ -495,7 +495,10 @@ export function foldScriptedWorkflowRun(
       case "output-accepted": {
         const claim = claimOf(event.payload);
         if (claim === undefined) break;
-        if (claim.unsent !== undefined || claim.refused?.phase === "admission") {
+        if (
+          claim.unsent !== undefined ||
+          (claim.refused !== undefined && claim.refused.phase !== "preparation")
+        ) {
           conflict(claim, "output from a claim that never ran");
         }
         claim.output ??= {
@@ -841,6 +844,8 @@ export const SCRIPTED_WORKFLOW_RECEIVER_ANSWERS = [
   "harness-paused",
   "unattended-refused",
   "cannot-resume",
+  "stopped",
+  "ingestion-unrecorded",
   "predecessor-failed",
   "nothing-journaled",
   "other-refusal",
@@ -893,7 +898,7 @@ export type ScriptedWorkflowRefusalAction =
   | { readonly action: "nothing" }
   | { readonly action: "settle-timed-out" }
   | { readonly action: "pause"; readonly reason: ScriptedWorkflowPauseReason }
-  | { readonly action: "fail-step"; readonly failure: "unattended-refused" }
+  | { readonly action: "fail-step"; readonly failure: "unattended-refused" | "stopped" }
   | {
       readonly action: "claim-again";
       /**
@@ -945,6 +950,8 @@ export const SCRIPTED_WORKFLOW_REFUSAL_ACTIONS: Readonly<
   "spend-ceiling": { action: "pause", reason: "spend-ceiling" },
   "harness-paused": { action: "pause", reason: "harness-paused" },
   "unattended-refused": { action: "fail-step", failure: "unattended-refused" },
+  // A person's Stop before the turn ran: the step fails, and nothing claims it again.
+  stopped: { action: "fail-step", failure: "stopped" },
   "cannot-resume": { action: "pause", reason: "cut-off" },
   unknown: { action: "claim-again", when: "now" },
   "turn-refused": { action: "pause", reason: "turn-refused" },
@@ -1119,6 +1126,7 @@ export function scriptedWorkflowPauseButtons(
       return ["run-again", "cancel"];
     case "cut-off":
     case "turn-refused":
+    case "checkout-pending":
       return ["continue", "retry", "cancel"];
     case "usage-limited":
       return context.validReset === true
@@ -1135,7 +1143,6 @@ export function scriptedWorkflowPauseButtons(
     case "plan-mode":
     case "spend-ceiling":
     case "harness-paused":
-    case "checkout-pending":
     case "worker-failed":
       return ["continue", "cancel"];
   }

@@ -29,6 +29,7 @@ import {
   decodeUsageResumeRecord,
   decodeCodeThread,
   decodeCodeThreadId,
+  decodeCoordinatorDoneWhen,
   decodeCodeWorktreeSourcePreview,
   decodeProjectId,
   decodeUtcTimestamp,
@@ -4259,7 +4260,7 @@ describe("CodeService commands", () => {
   });
 
   it("journals a coordinator's done-when condition, preserves it across bounds changes, clears it, and drops it when stopping", async () => {
-    const workerId = "00000000-0000-4000-8000-000000000099" as never;
+    const workerId = decodeCodeThreadId("00000000-0000-4000-8000-000000000099");
     const current = thread({ coordinator: true, messageWake: true });
     const worker = thread({ id: workerId, coordinatorThreadId: ids.thread });
     const fixture = serviceFixture({ threads: [current, worker] });
@@ -8152,6 +8153,7 @@ function serviceFixture(
     readonly probeProvider?: CodeServiceOptions["probeProvider"];
     readonly content?: CodeContentStoreOptions;
     readonly pullRequests?: CodeServiceOptions["pullRequests"];
+    readonly projectForge?: CodeServiceOptions["projectForge"];
     readonly touchedIssues?: CodeServiceOptions["touchedIssues"];
     readonly linkedIssues?: CodeServiceOptions["linkedIssues"];
     readonly issueContext?: CodeServiceOptions["issueContext"];
@@ -8177,6 +8179,7 @@ function serviceFixture(
     readonly threadStrict?: CodeServiceOptions["threadStrict"];
     readonly resolveThreadExtraFolders?: CodeServiceOptions["resolveThreadExtraFolders"];
     readonly newThreadOfferIds?: CodeServiceOptions["newThreadOfferIds"];
+    readonly workflowOwnerOfOperation?: CodeServiceOptions["workflowOwnerOfOperation"];
   } = {},
 ) {
   const threads = options.threads ?? [thread()];
@@ -8311,6 +8314,9 @@ function serviceFixture(
   });
   const service = new CodeService({
     ...(options.threadStrict === undefined ? {} : { threadStrict: options.threadStrict }),
+    ...(options.workflowOwnerOfOperation === undefined
+      ? {}
+      : { workflowOwnerOfOperation: options.workflowOwnerOfOperation }),
     ...(options.newThreadOfferIds === undefined
       ? {}
       : { newThreadOfferIds: options.newThreadOfferIds }),
@@ -8361,6 +8367,7 @@ function serviceFixture(
       ? {}
       : { serverGitHistory: options.serverGitHistory }),
     ...(options.pullRequests === undefined ? {} : { pullRequests: options.pullRequests }),
+    ...(options.projectForge === undefined ? {} : { projectForge: options.projectForge }),
     ...(options.touchedIssues === undefined ? {} : { touchedIssues: options.touchedIssues }),
     ...(options.linkedIssues === undefined ? {} : { linkedIssues: options.linkedIssues }),
     ...(options.issueContext === undefined ? {} : { issueContext: options.issueContext }),
@@ -8919,6 +8926,64 @@ describe("completing and snoozing a Code thread", () => {
     expect(append.events[0]?.payload.thread.unlinkedPullRequests).toEqual([
       { owner: "octant", repository: "octant", number: 12, unlinkedAt: now },
     ]);
+  });
+
+  it("unlinking a GitLab merge request is refused with its reason", async () => {
+    const projectForge = vi.fn(async () => "gitlab" as const);
+    const fixture = serviceFixture({ projectForge });
+
+    await expect(
+      fixture.service.execute(ids.window, {
+        kind: "unlink-code-thread-pull-request",
+        threadId: ids.thread,
+        expectedVersion: 1,
+        owner: "acme",
+        repository: "app",
+        number: 12,
+      }),
+    ).rejects.toMatchObject({
+      failure: {
+        category: "invalid",
+        message: "Unlinking a GitLab merge request is not available in Octant yet.",
+      },
+    });
+    expect(projectForge).toHaveBeenCalledWith(thread().projectId);
+    expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
+  });
+
+  it("a done-when on a GitLab merge request is refused with its reason", async () => {
+    const workerId = decodeCodeThreadId("00000000-0000-4000-8000-000000000099");
+    const fixture = serviceFixture({
+      threads: [
+        thread({ coordinator: true, messageWake: true }),
+        thread({ id: workerId, coordinatorThreadId: ids.thread }),
+      ],
+      projectForge: async () => "gitlab",
+    });
+    const setDoneWhen = (items: ReadonlyArray<Record<string, unknown>>) =>
+      fixture.service.execute(ids.window, {
+        kind: "set-code-thread-coordinator-done-when",
+        threadId: ids.thread,
+        expectedVersion: 1,
+        doneWhen: decodeCoordinatorDoneWhen({ items }),
+      });
+
+    await expect(
+      setDoneWhen([
+        { kind: "pull-request-merged", repositoryOwner: "acme", repositoryName: "app", number: 12 },
+      ]),
+    ).rejects.toMatchObject({
+      failure: {
+        category: "invalid",
+        message: "A done-when condition cannot wait on a GitLab merge request yet.",
+      },
+    });
+    expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
+
+    // A condition that names only threads reads no pull request and still stands.
+    await expect(setDoneWhen([{ kind: "thread-done", threadId: workerId }])).resolves.toMatchObject(
+      { kind: "thread-updated" },
+    );
   });
 
   it("refuses a routine or anything else acting as the host when it tries to mark a Code thread Done", async () => {
@@ -9509,6 +9574,32 @@ describe("scheduling a Code thread's usage-limit resume", () => {
         ],
       }),
     );
+  });
+
+  it("the resume-at-reset command refuses a Code turn a workflow owns", async () => {
+    const workflowOwnerOfOperation = vi.fn(() => "nightly-review");
+    const fixture = serviceFixture({
+      threads: [thread()],
+      events: [waitingLimitEnvelope()],
+      workflowOwnerOfOperation,
+    });
+    fixture.persistence.readCodeRuntimeWorks.mockReturnValue(waitingProviderWork());
+
+    await expect(
+      fixture.service.execute(ids.window, {
+        kind: "schedule-code-usage-resume",
+        threadId: ids.thread,
+        expectedVersion: 1,
+        operationId,
+      }),
+    ).rejects.toMatchObject({
+      failure: { category: "unauthorized", message: expect.stringContaining("nightly-review") },
+    });
+    expect(workflowOwnerOfOperation).toHaveBeenCalledWith({
+      threadId: String(ids.thread),
+      operationId: String(operationId),
+    });
+    expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
   });
 
   it("schedules a resume for a running turn that stopped at a usage limit, from the prompt it started with", async () => {

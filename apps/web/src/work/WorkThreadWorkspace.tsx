@@ -1,5 +1,6 @@
 import { ContinuedMessageContext } from "../continuity/PhoneContinuation";
 import { openNextWaitingThread } from "../shell/nextWaitingNavigation";
+import { replyBeatDelay } from "../transcript/replyBeat";
 import {
   appendToResultQuoteDraft,
   rememberSentResultQuotes,
@@ -1116,6 +1117,7 @@ async function consumeWorkTurnStream(input: {
   // A request's first delta applies at once, so its words start to show as
   // soon as they arrive; only what follows waits for the beat.
   let streamedRequest: string | undefined;
+  let lastCommit: number | undefined;
   let pending:
     | { readonly requestId: WorkTurnRequestId; readonly sequence: number; text: string }
     | undefined;
@@ -1131,6 +1133,7 @@ async function consumeWorkTurnStream(input: {
     if (pending === undefined) return;
     const delta = pending;
     pending = undefined;
+    lastCommit = performance.now();
     input.apply({
       kind: "response-delta",
       sequence: delta.sequence,
@@ -1162,6 +1165,7 @@ async function consumeWorkTurnStream(input: {
             if (String(frame.requestId) !== streamedRequest) {
               streamedRequest = String(frame.requestId);
               flushPending();
+              lastCommit = performance.now();
               input.apply(frame);
               continue;
             }
@@ -1179,7 +1183,7 @@ async function consumeWorkTurnStream(input: {
               beat = setTimeout(() => {
                 beat = undefined;
                 flushPending();
-              }, STREAM_REPLY_BEAT_MS);
+              }, replyBeatDelay(lastCommit));
             }
             continue;
           }
@@ -1212,9 +1216,6 @@ async function consumeWorkTurnStream(input: {
     else clearBeat();
   }
 }
-
-/** How often a streaming Work reply commits its accumulated text: see consumeWorkTurnStream. */
-const STREAM_REPLY_BEAT_MS = 50;
 
 async function waitForWorkStreamReconnect(signal: AbortSignal, delayMs: number): Promise<void> {
   if (signal.aborted) return;

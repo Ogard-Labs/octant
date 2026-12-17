@@ -32,7 +32,7 @@ import {
 import { settleSpendCeilingReservation } from "@octant/domain";
 import { Effect, Queue, Schema, Stream } from "effect";
 import type { ProviderDriver } from "@octant/provider-sdk/driver";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { PullRequestLinkService } from "../code/pullRequestLinkService";
 import { TurnMetricsStore } from "../metrics/turnMetricsStore";
 import { Journal } from "../persistence/journal";
@@ -199,8 +199,10 @@ function createHarness(options?: {
     projections: registries.projections,
     clock: () => NOW,
   });
+  let appends = 0;
   const journal: Pick<Journal, "append" | "replayAggregateType"> = {
     append: (input: Parameters<Journal["append"]>[0]) => {
+      appends += 1;
       const failEventName = options?.failAppendOnEventName?.();
       const batch = input as { readonly events: ReadonlyArray<{ readonly eventName: string }> };
       if (
@@ -329,14 +331,23 @@ function createHarness(options?: {
     clock: () => NOW,
   });
 
-  const makeService = (serviceOptions?: { readonly withLinks?: boolean }) =>
+  const makeService = (serviceOptions?: {
+    readonly withLinks?: boolean;
+    readonly projectForge?: () => Promise<"gitlab" | undefined>;
+    /** False for a window outside the Project: every authority check refuses it. */
+    readonly canAccessProject?: boolean;
+  }) =>
     new PullRequestReviewService({
       registry,
       journal,
       ...(serviceOptions?.withLinks === true ? { pullRequestLinks } : {}),
       authority: {
-        canAccessProject: () => true,
+        canAccessProject: () => serviceOptions?.canAccessProject ?? true,
+        ...(serviceOptions?.projectForge === undefined
+          ? {}
+          : { projectForge: serviceOptions.projectForge }),
         authorizePullRequest: async (_windowId, requestedTarget) => {
+          if (serviceOptions?.canAccessProject === false) return { status: "not-authorized" };
           const link =
             serviceOptions?.withLinks === true
               ? pullRequestLinks.resolveLink({
@@ -394,6 +405,7 @@ function createHarness(options?: {
     ceilingEvents,
     settledTokens,
     getTurnCalls: () => turnCalls,
+    journalAppends: () => appends,
     setPluginActive: (active: boolean) => {
       pluginActive = active;
     },
@@ -488,6 +500,51 @@ describe("second-model pull request reviewer service", () => {
     // Both opt-ins are off by default: zero PR comments and zero automatic worker wakes.
     expect(h.postedComments).toHaveLength(0);
     expect(h.workerWakes).toHaveLength(0);
+  });
+
+  it("the reviewer's settings refuse a GitLab merge request with their stated reason and journal nothing", async () => {
+    const h = createHarness();
+    const service = h.makeService({ projectForge: async () => "gitlab" });
+    const appendsBefore = h.journalAppends();
+    const refusal = {
+      status: "refused",
+      reason: "unsupported",
+      message: "The reviewer does not run on GitLab merge requests yet.",
+    };
+
+    await expect(service.queryPullRequestSettings(WINDOW_ID, TARGET)).resolves.toEqual(refusal);
+    await expect(
+      service.updatePullRequestSettings(
+        WINDOW_ID,
+        { target: TARGET, sendBlockingFindingsToWorker: true },
+        "local-window",
+        LOCAL_ACTOR,
+      ),
+    ).resolves.toEqual(refusal);
+    expect(h.journalAppends()).toBe(appendsBefore);
+    expect(h.getTurnCalls()).toBe(0);
+  });
+
+  it("a window that may not see a GitLab Project gets the reviewer's ordinary refusal, which names no forge", async () => {
+    const h = createHarness();
+    const projectForge = vi.fn(async () => "gitlab" as const);
+    const service = h.makeService({ projectForge, canAccessProject: false });
+    const refusal = {
+      status: "refused",
+      reason: "not-authorized",
+      message: "This window cannot access that pull request.",
+    };
+
+    await expect(service.queryPullRequestSettings(WINDOW_ID, TARGET)).resolves.toEqual(refusal);
+    await expect(
+      service.updatePullRequestSettings(
+        WINDOW_ID,
+        { target: TARGET, sendBlockingFindingsToWorker: true },
+        "local-window",
+        LOCAL_ACTOR,
+      ),
+    ).resolves.toEqual(refusal);
+    expect(projectForge).not.toHaveBeenCalled();
   });
 
   it("runs at most once per head SHA even under repeated pushes and across restart, and waits until the worker turn settles", async () => {
