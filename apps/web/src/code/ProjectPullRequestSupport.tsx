@@ -56,6 +56,7 @@ export function PullRequestSwitches(props: {
   /** The page's status column: captions as text in a tooltip, not a paragraph under each. */
   readonly compact?: boolean;
   readonly detail: CodeProjectPullRequestDetailObserved;
+  readonly freshness: CodeProjectPullRequestFreshness;
   readonly linkedThreads: ReadonlyArray<CodeProjectPullRequestLinkedThread>;
   readonly mergeMethod: CodeProjectPullRequestMergeMethod;
   readonly switches: CodeProjectPullRequestSwitchesView;
@@ -98,12 +99,17 @@ export function PullRequestSwitches(props: {
             String(thread.threadId) === String(switches.autoFix.threadId),
         );
   const open = detail.pullRequestState === "open" || detail.pullRequestState === "draft";
-  // GitLab's own auto-merge may be on without Octant having turned it on.
-  // A confirmed cancellation supersedes that reading until the next detail.
+  // The switch read can discover a drop after the detail was fetched.
+  // A later detail may find that someone turned auto-merge back on in GitLab.
+  const { mergeWhenReady } = switches;
+  const refreshedAfterDrop =
+    mergeWhenReady.status === "turned-off-by-forge" &&
+    props.freshness.status === "fresh" &&
+    (props.freshness.lastSuccessfulRefreshAt ?? "") >= mergeWhenReady.observedAt;
   const mergeWhenReadyOn =
-    switches.mergeWhenReady.status === "on" ||
+    mergeWhenReady.status === "on" ||
     (gitlab &&
-      switches.mergeWhenReady.status === "off" &&
+      (mergeWhenReady.status === "off" || refreshedAfterDrop) &&
       detail.mergeOptions?.autoMerge === true &&
       detail.mergeOptions !== cancelledOptions);
   // GitLab says who may merge: turning it on needs merge rights, and turning
@@ -163,11 +169,11 @@ export function PullRequestSwitches(props: {
   const mergeWhenReadyText = gitlab
     ? (rebaseBeforeAutoMerge ??
       gitlabMergeWhenReadyCopy(
-        mergeWhenReadyOn ? "on" : switches.mergeWhenReady.status,
+        mergeWhenReadyOn ? "on" : mergeWhenReady.status,
         detail.number,
         detail.mergeOptions?.train === true,
       ))
-    : mergeWhenReadyCopy(switches.mergeWhenReady);
+    : mergeWhenReadyCopy(mergeWhenReady);
 
   return (
     <section

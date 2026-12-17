@@ -499,6 +499,7 @@ export function ProjectPullRequestReviewPane(props: ProjectPullRequestReviewPane
       {props.switches === undefined ? null : (
         <PullRequestSwitches
           detail={detail}
+          freshness={props.freshness}
           {...(gitlab ? { forge: "gitlab" as const } : {})}
           linkedThreads={props.linkedThreads}
           mergeMethod={method}

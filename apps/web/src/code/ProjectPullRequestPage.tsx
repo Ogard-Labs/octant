@@ -940,6 +940,7 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
                 <PullRequestSwitches
                   compact
                   detail={detail}
+                  freshness={props.freshness}
                   {...(gitlab ? { forge: "gitlab" as const } : {})}
                   linkedThreads={props.linkedThreads}
                   mergeMethod={merge.method}

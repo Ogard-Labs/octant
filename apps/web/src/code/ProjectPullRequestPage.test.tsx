@@ -1834,6 +1834,39 @@ describe("merging a GitLab merge request", () => {
     expect(merging).toBeChecked();
   });
 
+  it("allows cancellation when a newer detail finds auto-merge back on after GitLab turned it off", async () => {
+    const user = userEvent.setup();
+    const options: MergeOptions = { methods: ["merge"], viewerMayMerge: true, autoMerge: true };
+    const earlier = gitlabView(options);
+    const later = decodeCodeProjectPullRequestDetailView({
+      ...earlier,
+      freshness: { status: "fresh", lastSuccessfulRefreshAt: "2026-08-22T10:00:00.000Z" },
+      generatedAt: "2026-08-22T10:00:00.000Z",
+    });
+    const setMergeWhenReady = vi.fn(async () => ({
+      status: "applied" as const,
+      view: switchesView(),
+    }));
+    renderGitlab(options, {
+      refresh: vi.fn(async () => later).mockResolvedValueOnce(earlier),
+      loadSwitches: async () =>
+        switchesView({
+          status: "turned-off-by-forge",
+          observedAt: decodeUtcTimestamp("2026-08-22T09:00:00.000Z"),
+        }),
+      setMergeWhenReady,
+    });
+    const merging = await screen.findByRole("switch", { name: "Merge when ready" });
+    expect(merging).not.toBeChecked();
+    expect(screen.getByText("GitLab turned off Merge when ready for !12.")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Refresh detail" }));
+    await waitFor(() => expect(merging).toBeChecked());
+    expect(screen.getByText("On. GitLab merges it once its pipeline passes.")).toBeVisible();
+    await user.click(merging);
+    expect(setMergeWhenReady).toHaveBeenCalledWith({ kind: "disable", target: gitlabQuery });
+    await waitFor(() => expect(merging).not.toBeChecked());
+  });
+
   it("shows a confirmed cancellation until a fresh read finds auto-merge back on in GitLab", async () => {
     const user = userEvent.setup();
     const options: MergeOptions = {

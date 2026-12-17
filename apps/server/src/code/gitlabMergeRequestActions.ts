@@ -1009,15 +1009,36 @@ export class GitlabMergeRequestActions {
     projects: ReadonlyArray<GitlabRefreshedProject>,
     signal: AbortSignal,
   ): Promise<void> {
-    let remaining = MAX_GITLAB_MERGE_WHEN_READY_CHECKS;
-    for (const { projectId, repository, numbers } of projects) {
-      for (const number of numbers) {
-        if (remaining === 0 || signal.aborted) return;
-        const key = mergeWhenReadyKey({ projectId, repositoryPath: repository.path, number });
-        if (this.#mergeWhenReady.get(key)?.record.change.kind !== "enabled") continue;
-        remaining -= 1;
-        await this.#reconcileMergeWhenReady(repository, projectId, number, signal);
-      }
+    // The board only lists open requests. A merge or closure between reads
+    // removes precisely the row whose switch needs a final observation.
+    const repositories = new Map(
+      projects.map(({ projectId, repository }) => [String(projectId), repository]),
+    );
+    const checks: Array<{
+      readonly key: string;
+      readonly entry: GitlabMergeWhenReadyEntry;
+      readonly repository: GitlabProjectRepository;
+    }> = [];
+    for (const [key, entry] of this.#mergeWhenReady) {
+      if (entry.record.change.kind !== "enabled") continue;
+      const { projectId, repositoryPath } = entry.record.target;
+      const repository = repositories.get(String(projectId));
+      if (
+        repository === undefined ||
+        asciiLowerCase(repository.path) !== asciiLowerCase(repositoryPath)
+      )
+        continue;
+      checks.push({ key, entry, repository });
+      if (checks.length === MAX_GITLAB_MERGE_WHEN_READY_CHECKS) break;
+    }
+    for (const { key, entry, repository } of checks) {
+      if (signal.aborted) return;
+      if (this.#mergeWhenReady.get(key) !== entry) continue;
+      // Put checked requests last so ten waiting pipelines cannot starve the rest.
+      this.#mergeWhenReady.delete(key);
+      this.#mergeWhenReady.set(key, entry);
+      const { projectId, number } = entry.record.target;
+      await this.#reconcileMergeWhenReady(repository, projectId, number, signal);
     }
   }
 

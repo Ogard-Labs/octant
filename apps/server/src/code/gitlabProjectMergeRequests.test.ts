@@ -567,13 +567,13 @@ describe("GitLab merge requests on the Pull requests views", () => {
   it("only a successful GitLab refresh checks for dropped auto-merges on the resolved Project", async () => {
     const reconcile = vi.fn(async () => {});
     const { service, gitlabList } = fixture({ reconcile });
+    gitlabList.mockResolvedValueOnce({ status: "ok", rows: [] });
     await service.refresh(windowId, refreshAllWithGitlab, signal);
     expect(reconcile).toHaveBeenCalledWith(
       [
         {
           repository: { host: "gitlab.com", path: "acme/platform/app" },
           projectId: gitlabProject,
-          numbers: [12],
         },
       ],
       signal,

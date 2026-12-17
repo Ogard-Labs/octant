@@ -186,7 +186,6 @@ interface Started {
 export interface GitlabRefreshedProject {
   readonly repository: GitlabProjectRepository;
   readonly projectId: ProjectId;
-  readonly numbers: ReadonlyArray<number>;
 }
 
 type ReconcileGitlabMerges = (
@@ -631,7 +630,6 @@ export class GitlabProjectMergeRequests {
     return {
       projectId: candidate.projectId,
       repository: { host: resolution.host, path: resolution.path },
-      numbers: rows.map((row) => row.number),
     };
   }
 

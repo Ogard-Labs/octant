@@ -1435,13 +1435,18 @@ CI or reviewers should be woken, not left polling; maintainer request,
   a required rebase blocks enabling auto-merge because GitLab cannot wait
   for it. Use Merge first to rebase and review the new head. A successful
   response must show the merge request merged or auto-merge on. The author
-  and anyone who can merge may cancel. Octant reads the merge request again after cancel and reports
-  failure if GitLab left auto-merge on. On the next switch read, including
-  a detail refresh, Octant checks each switch it believes is on. A merged
-  request records `merged`. If GitLab turned it off without a cancel from
-  Octant, the host records `turned-off-by-forge`. An explicit
-  list refresh checks up to ten enabled requests. GitLab has no background
-  poll.
+  and anyone who can merge may cancel. Octant reads the merge request again
+  after cancel and reports failure if GitLab left auto-merge on. A confirmed
+  cancellation takes precedence until the next detail refresh.
+  On a switch read, including a detail refresh, Octant checks each switch it
+  believes is on. A merged request records `merged`. If GitLab turned it off
+  without a cancel from Octant, the host records `turned-off-by-forge`.
+  If a fresh detail at or after that observation shows auto-merge back on,
+  the switch shows it on and offers cancellation again.
+  Each explicit list refresh checks up to ten recorded enabled requests
+  across the Projects and repository paths it refreshed successfully. This
+  includes requests that have left the open list. Successive refreshes give
+  the remaining requests a turn. GitLab has no background poll.
 - **Who on GitHub.** A `local-window` principal or a device the host's own
   person paired can turn on Auto-fix. Its route returns 403 to any other
   device session before decoding. Merge when ready accepts a `local-window`

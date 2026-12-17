@@ -1453,16 +1453,69 @@ describe("GitLab merges through the Project's authority", () => {
     occurredAt: "2026-12-17T11:00:00.000Z",
   };
 
+  it.each(["merged", "closed"] as const)(
+    "a board refresh reconciles a %s request missing from the open list only in the refreshed repository",
+    async (state) => {
+      const enabled = (
+        target: Partial<typeof enabledEntry.record.target>,
+      ): GitlabMergeWhenReadyEntry => ({
+        ...enabledEntry,
+        record: { ...enabledEntry.record, target: { ...enabledEntry.record.target, ...target } },
+      });
+      const { actions, calls, switches } = mergeFixture({
+        history: [
+          enabled({ projectId: decodeProjectId("10000000-0000-4000-8000-000000000002") }),
+          enabled({ repositoryPath: decodeForgeRepositoryPath("Group/Other") }),
+          enabledEntry,
+          { ...enabledEntry, record: { ...enabledEntry.record, change: { kind: "disabled" } } },
+          enabled({ number: 13, repositoryPath: decodeForgeRepositoryPath("group/sub/app") }),
+        ],
+        observe: { status: "observed", state, headSha, autoMerge: false, queued: false },
+      });
+      const projects = [{ repository: resolved, projectId }];
+      await actions.reconcileMergeWhenReady(projects, signal);
+      await actions.reconcileMergeWhenReady(projects, signal);
+      expect(calls).toEqual([
+        {
+          method: "observe",
+          request: { host: "gitlab.example", path: "Group/Sub/App", number: 13 },
+        },
+      ]);
+      expect(switches.map(({ entry, actor }) => [entry.record.change.kind, actor?.kind])).toEqual([
+        [state === "merged" ? "merged" : "turned-off-by-forge", "system"],
+      ]);
+    },
+  );
+
+  it("checks at most ten enabled requests per refresh and reaches the rest on the next refresh", async () => {
+    const history = Array.from({ length: 11 }, (_, index) => ({
+      ...enabledEntry,
+      record: {
+        ...enabledEntry.record,
+        target: { ...enabledEntry.record.target, number: index + 1 },
+      },
+    }));
+    const { actions, calls } = mergeFixture({
+      history,
+      observe: { status: "observed", state: "open", headSha, autoMerge: true, queued: false },
+    });
+    const projects = [{ repository: resolved, projectId }];
+    await actions.reconcileMergeWhenReady(projects, signal);
+    expect(calls).toHaveLength(10);
+    await actions.reconcileMergeWhenReady(projects, signal);
+    expect(calls).toContainEqual({
+      method: "observe",
+      request: { host: "gitlab.example", path: "Group/Sub/App", number: 11 },
+    });
+  });
+
   it("a late board refresh cannot turn off a newer choice to merge when ready", async () => {
     const oldRead = Promise.withResolvers<ForgeObserveAnswer>();
     const { actions, switches } = mergeFixture({
       history: [enabledEntry],
       observe: oldRead.promise,
     });
-    const refresh = actions.reconcileMergeWhenReady(
-      [{ repository: resolved, projectId, numbers: [12] }],
-      signal,
-    );
+    const refresh = actions.reconcileMergeWhenReady([{ repository: resolved, projectId }], signal);
     await actions.setMergeWhenReady(
       windowId,
       decodeCodeProjectPullRequestMergeWhenReadyCommand({
@@ -1505,19 +1558,6 @@ describe("GitLab merges through the Project's authority", () => {
     });
     expect(dropped.switches.map(({ entry, actor }) => [entry.record.change, actor?.kind])).toEqual([
       [{ kind: "turned-off-by-forge" }, "system"],
-    ]);
-
-    const landed = mergeFixture({
-      history: [enabledEntry],
-      observe: { status: "observed", state: "merged", headSha, autoMerge: false, queued: false },
-    });
-    await landed.actions.reconcileMergeWhenReady(
-      [{ repository: resolved, projectId, numbers: [12, 13] }],
-      signal,
-    );
-    expect(landed.switches.map(({ entry }) => entry.record.change)).toEqual([{ kind: "merged" }]);
-    expect(landed.calls.map(({ method, request }) => [method, request])).toEqual([
-      ["observe", { host: "gitlab.example", path: "Group/Sub/App", number: 12 }],
     ]);
 
     // Still on, or never on: nothing is recorded, and an off one is not read.
