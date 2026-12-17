@@ -858,8 +858,8 @@ services (`scriptedWorkflowHost.ts`).
   receipt on the step's thread after the busy check, and again just before
   Work's admission, because a continuation's preparation awaits and the person
   may clear the thread's mark meanwhile. Each record happens only when every
-  other fence condition holds; the later one also refuses as `thread-busy`,
-  recording nothing, when the receipt is gone and a turn is running. Output is
+  other fence condition holds, and refuses as `thread-busy`, recording nothing,
+  when the receipt is gone and a turn is running. Output is
   admitted with the thread's mark read in the same record. See [Outside content](#outside-content).
 
 ## Code agent steps
@@ -895,7 +895,7 @@ its lookup as `read-failed`.
   every send after the busy check and before a continuation's early fence, and
   again just before `startTurn`, because the person may have cleared the
   thread's mark meanwhile. Each record happens only when every other fence
-  condition holds; the one before `startTurn` refuses as `thread-busy`,
+  condition holds; a record on a continued thread refuses as `thread-busy`,
   recording nothing, when the receipt is gone and a turn is running.
   `recorded`, `already-recorded`, or a claim no longer current (whose next
   fence call journals the real cause) lets the send go on; any
@@ -1117,10 +1117,11 @@ briefs are framed as untrusted data. The host module is
   `already-recorded` both count. The adapters record after their busy check, so
   a person's turn still running on a continued thread is not marked in the
   middle of that turn ([Work](#work-agent-steps), [Code](#code-agent-steps)).
-  The record a send makes after it has awaited since that check reads the
-  thread's busy state in the same synchronous step, only when this run's
-  receipt is gone: a person may clear the mark and start a turn meanwhile, and
-  then nothing is recorded and the send is refused as `thread-busy`. A receipt
+  Each record on a thread that already existed reads the thread's busy state
+  in the same synchronous step, only when this run's receipt is gone: a person
+  may clear the mark and start a turn after the busy check, and the busy check
+  lets a repeat of the claim's own send through on a busy thread. Then nothing
+  is recorded and the send is refused as `thread-busy`. A receipt
   still on the thread writes nothing, so a send the busy check let through (a
   turn already ended, or a repeat of the claim's own send) is not refused.
 - **No receipt without a current claim.** The store has no erasure barrier of

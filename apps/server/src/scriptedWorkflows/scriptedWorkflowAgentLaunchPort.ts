@@ -552,12 +552,15 @@ export function createScriptedWorkflowWorkLaunchPort(
         };
       }
       // After the busy check, so a person's turn still running on a continued
-      // thread is not marked in the middle of that turn.
+      // thread is not marked in the middle of that turn. The busy check lets a
+      // repeat of this claim's own send through on a busy thread, so a receipt
+      // that would write asks again whether a turn is running.
       const unrecorded = scriptedWorkflowIngestionRefusal(
         input.run,
         input.threadId,
         claim,
         options.recordIngestion,
+        () => work.threadBusy(input.threadId),
       );
       if (unrecorded !== undefined) return unrecorded;
       if (claim.slot.startsWith("continuation-")) {

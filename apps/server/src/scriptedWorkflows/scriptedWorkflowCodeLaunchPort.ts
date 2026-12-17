@@ -664,8 +664,12 @@ export function createScriptedWorkflowCodeLaunchPort(
       }
       // After the busy check, so a person's turn still running on a continued
       // thread is not marked in the middle of that turn, and before the
-      // continuation's early fence, which needs the receipt.
-      const unmarked = ingestionRefusal(input.run, input.threadId, claim);
+      // continuation's early fence, which needs the receipt. The busy check
+      // lets a repeat of this claim's own send through on a busy thread, so a
+      // receipt that would write asks again whether a turn is running.
+      const unmarked = ingestionRefusal(input.run, input.threadId, claim, () =>
+        code.threadBusy(input.threadId),
+      );
       if (unmarked !== undefined) return unmarked;
       const continuation = claim.slot.startsWith("continuation-");
       const stopped = continuation ? stoppedClaim(input.run, claim) : undefined;
