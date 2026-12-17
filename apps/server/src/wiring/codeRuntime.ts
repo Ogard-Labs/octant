@@ -3183,6 +3183,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
             port: canvasAgentToolPort,
           }),
         recordExternalContentIngestion: (input) => externalContentIngestionStore.record(input),
+        projectForge: (projectId) => projectPullRequestService.projectForge(projectId),
         resolvePullRequestLineNotesAuthorship: async ({ projectId, source, signal }) => {
           const pullRequestAuthor = projectPullRequestService.observedAuthor({
             projectId,
@@ -5144,6 +5145,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
         canAccessProject: (windowId, projectId) => canAccessCodeProject(windowId, projectId),
         authorizePullRequest: (windowId, target) =>
           projectPullRequestService.authorizePullRequest(windowId, target),
+        projectForge: (projectId) => projectPullRequestService.projectForge(projectId),
       },
       threads: {
         readThread: (threadId) => persistence.readCodeThread(threadId),
@@ -5252,12 +5254,14 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
       journal: persistence.journal,
       pullRequestLinks: pullRequestLinkService,
       authority: {
+        canAccessProject: (windowId, projectId) => canAccessCodeProject(windowId, projectId),
         authorizePullRequest: (windowId, target) =>
           projectPullRequestService.authorizePullRequest(windowId, target),
         threadPullRequest: (windowId, threadId) =>
           pullRequestSwitchService.resolveThreadPullRequest(windowId, threadId),
       },
       readThread: (threadId) => persistence.readCodeThread(threadId),
+      projectForge: (projectId) => projectPullRequestService.projectForge(projectId),
       guideRoute: (projectId) => pullRequestReviewService.guideRoute(projectId),
       runtime: pullRequestReviewHost.runtime,
       writers: pullRequestGuideWriters,

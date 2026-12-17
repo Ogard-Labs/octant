@@ -18,7 +18,7 @@ import { GithubRepositoryHost } from "./githubOnboarding";
 import { HubMemberId } from "./hubAndSpokes";
 import { ProjectId } from "./projects";
 import { ProviderInstanceId, ProviderModelId } from "./providers";
-import { ForgeRepositoryCoordinates } from "./forgeIdentity";
+import { ForgeHost, ForgeRepositoryCoordinates, ForgeRepositoryPath } from "./forgeIdentity";
 import { PullRequestLinkId } from "./pullRequestIdentity";
 import {
   MAX_PULL_REQUEST_CHECK_RUNS,
@@ -72,6 +72,41 @@ const boundedReviewArray = <S extends Schema.Top>(schema: S) =>
     Schema.makeFilter((values) => values.length <= MAX_CODE_PULL_REQUEST_REVIEW_ITEMS),
   );
 
+/**
+ * A forge other than GitHub that a client can ask the Pull requests views to
+ * include. An older client never names one, so its views stay GitHub's alone.
+ */
+export const CodeProjectPullRequestForge = Schema.Literal("gitlab");
+export type CodeProjectPullRequestForge = typeof CodeProjectPullRequestForge.Type;
+const RequestedForges = uniqueArray(CodeProjectPullRequestForge, 1);
+
+const isGithubRepositoryOwner = Schema.is(GithubRepositoryOwner);
+const isGithubRepositoryName = Schema.is(GithubRepositoryName);
+const isGithubRepositoryHost = Schema.is(GithubRepositoryHost);
+const isForgeRepositoryPath = Schema.is(ForgeRepositoryPath);
+const isForgeHost = Schema.is(ForgeHost);
+
+/**
+ * Without `forge` the repository is GitHub's, held to GitHub's own owner, name
+ * and host patterns exactly as before. With `forge: "gitlab"` the owner is the
+ * project's namespace (nested groups included), the name its last segment, and
+ * `owner/name` must be a forge repository path.
+ */
+const repositoryFitsForge = (fields: {
+  readonly forge?: CodeProjectPullRequestForge | undefined;
+  readonly repositoryOwner: string;
+  readonly repositoryName: string;
+  readonly host?: string | undefined;
+}): boolean =>
+  fields.forge === undefined
+    ? isGithubRepositoryOwner(fields.repositoryOwner) &&
+      isGithubRepositoryName(fields.repositoryName) &&
+      (fields.host === undefined || isGithubRepositoryHost(fields.host))
+    : !fields.repositoryName.includes("/") &&
+      isForgeRepositoryPath(`${fields.repositoryOwner}/${fields.repositoryName}`) &&
+      (fields.host === undefined || isForgeHost(fields.host));
+const RepositoryFitsForge = Schema.makeFilter(repositoryFitsForge);
+
 export const MAX_CODE_PROJECT_PULL_REQUEST_ROWS = 100;
 export const MAX_CODE_PROJECT_PULL_REQUEST_DETAIL_DESCRIPTION_BYTES = 256 * 1024;
 export const MAX_CODE_PROJECT_PULL_REQUEST_DETAIL_DIFF_BYTES = 1024 * 1024;
@@ -90,16 +125,23 @@ export const MAX_CODE_PROJECT_PULL_REQUEST_FAILING_CHECKS = 8;
 export const CodeProjectPullRequestQuery = Schema.Struct({
   version: Schema.Literal(1),
   threadId: Schema.optional(CodeThreadId),
+  /**
+   * Forges besides GitHub the client can show. The view echoes it only when
+   * the host includes them; absent, the view is GitHub's alone, as before.
+   */
+  forges: Schema.optional(RequestedForges),
 });
 export type CodeProjectPullRequestQuery = typeof CodeProjectPullRequestQuery.Type;
 
 export const CodeProjectPullRequestRefreshCommand = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("refresh-all"),
+    forges: Schema.optional(RequestedForges),
   }),
   Schema.Struct({
     kind: Schema.Literal("refresh-project"),
     projectId: ProjectId,
+    forges: Schema.optional(RequestedForges),
   }),
 ]);
 export type CodeProjectPullRequestRefreshCommand = typeof CodeProjectPullRequestRefreshCommand.Type;
@@ -126,15 +168,35 @@ export const CodeProjectPullRequestConnection = Schema.Union([
     kind: Schema.Literal("connected"),
     projectId: ProjectId,
     projectName: boundedNonEmptyText(512),
-    repositoryOwner: GithubRepositoryOwner,
-    repositoryName: GithubRepositoryName,
-    /** The repository's GitHub host when it is not github.com. */
-    host: Schema.optional(GithubRepositoryHost),
-  }),
+    /** Set for a GitLab repository; absent means GitHub. */
+    forge: Schema.optional(CodeProjectPullRequestForge),
+    repositoryOwner: Schema.String,
+    repositoryName: Schema.String,
+    /**
+     * The repository's GitHub host when it is not github.com. A GitLab
+     * repository always names its host, gitlab.com included.
+     */
+    host: Schema.optional(Schema.String),
+  }).check(
+    RepositoryFitsForge,
+    Schema.makeFilter(
+      (connection) => connection.forge === undefined || connection.host !== undefined,
+    ),
+  ),
   Schema.Struct({
     kind: Schema.Literal("unconnected"),
     projectId: ProjectId,
     projectName: boundedNonEmptyText(512),
+    /**
+     * The Project's remote names a GitLab address where GitLab holds no
+     * sign-in, so its merge requests cannot be read until the person signs in.
+     */
+    signedOut: Schema.optional(
+      Schema.Struct({
+        forge: CodeProjectPullRequestForge,
+        host: ForgeHost,
+      }),
+    ),
   }),
 ]);
 export type CodeProjectPullRequestConnection = typeof CodeProjectPullRequestConnection.Type;
@@ -1011,8 +1073,10 @@ export const CodeProjectPullRequestRow = Schema.Struct({
   ),
   projectId: ProjectId,
   projectName: boundedNonEmptyText(512),
-  repositoryOwner: GithubRepositoryOwner,
-  repositoryName: GithubRepositoryName,
+  /** Set for a GitLab merge request; absent means a GitHub pull request. */
+  forge: Schema.optional(CodeProjectPullRequestForge),
+  repositoryOwner: Schema.String,
+  repositoryName: Schema.String,
   number: PositiveInt,
   title: boundedNonEmptyText(256),
   draft: Schema.Boolean,
@@ -1104,7 +1168,7 @@ export const CodeProjectPullRequestRow = Schema.Struct({
   linkedThreads: Schema.Array(CodeProjectPullRequestLinkedThread).check(
     Schema.isMaxLength(MAX_CODE_PROJECT_PULL_REQUEST_LINKED_THREADS),
   ),
-});
+}).check(RepositoryFitsForge);
 export type CodeProjectPullRequestRow = typeof CodeProjectPullRequestRow.Type;
 
 /**
@@ -1181,18 +1245,22 @@ export const decodeCodeProjectPullRequestRow = Schema.decodeUnknownSync(
  */
 export const CodeProjectPullRequestDetailQuery = Schema.Struct({
   projectId: ProjectId,
-  repositoryOwner: GithubRepositoryOwner,
-  repositoryName: GithubRepositoryName,
+  /** Set for a GitLab merge request; absent means a GitHub pull request. */
+  forge: Schema.optional(CodeProjectPullRequestForge),
+  repositoryOwner: Schema.String,
+  repositoryName: Schema.String,
   number: PositiveInt,
-});
+}).check(RepositoryFitsForge);
 export type CodeProjectPullRequestDetailQuery = typeof CodeProjectPullRequestDetailQuery.Type;
 
 export const CodeProjectPullRequestDetailRefreshCommand = Schema.Struct({
   projectId: ProjectId,
-  repositoryOwner: GithubRepositoryOwner,
-  repositoryName: GithubRepositoryName,
+  /** Set for a GitLab merge request; absent means a GitHub pull request. */
+  forge: Schema.optional(CodeProjectPullRequestForge),
+  repositoryOwner: Schema.String,
+  repositoryName: Schema.String,
   number: PositiveInt,
-});
+}).check(RepositoryFitsForge);
 export type CodeProjectPullRequestDetailRefreshCommand =
   typeof CodeProjectPullRequestDetailRefreshCommand.Type;
 
@@ -1236,6 +1304,14 @@ export const CodeProjectPullRequestDetailObserved = Schema.Struct({
   checksTruncated: Schema.optional(Schema.Boolean),
   reviews: boundedReviewArray(CodePullRequestReviewOpinion),
   comments: boundedReviewArray(CodePullRequestReviewComment),
+  /**
+   * The forge's own review decision, read where reviews are not listed one by
+   * one (a GitLab merge request). Absent for a GitHub pull request, whose
+   * `reviews` carry it.
+   */
+  reviewDecision: Schema.optional(
+    Schema.Literals(["none", "pending", "approved", "changes-requested"]),
+  ),
 });
 export type CodeProjectPullRequestDetailObserved = typeof CodeProjectPullRequestDetailObserved.Type;
 

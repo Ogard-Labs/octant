@@ -1,6 +1,7 @@
 import type { OwnerUnlockNotGiven } from "@octant/client-runtime";
 import type {
   CodeProjectPullRequestDetailObserved,
+  CodeProjectPullRequestFreshness,
   CodeProjectPullRequestMergeMethod,
   CodeProjectPullRequestMergeOutcome,
 } from "@octant/contracts";
@@ -42,6 +43,7 @@ import {
   type PullRequestImageRef,
 } from "./pullRequestMarkdown";
 import { PullRequestStatePill } from "./PullRequestStatePill";
+import { pullRequestReference } from "./pullRequestListView";
 import { PullRequestCheckDetailsLink, PullRequestChecksPopover } from "./PullRequestChecksPopover";
 import { MarkdownLinkActionsContext } from "../markdown/markdownLinkActions";
 import { PullRequestMoreMenu, usePullRequestActions } from "./PullRequestActionsMenu";
@@ -201,12 +203,20 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
   const linkActions = useContext(MarkdownLinkActionsContext);
   const sidePanel = props.layout === "side-panel";
   const githubUrl = safeGithubUrl(detail.url);
+  const gitlab = props.forge === "gitlab";
+  const reference = pullRequestReference({ forge: props.forge, number: detail.number });
+  const openLabel = gitlab ? "Open on GitLab" : "Open on GitHub";
   const stale = (section: CodeProjectPullRequestDetailObserved["staleSections"][number]) =>
     detail.staleSections.includes(section);
+  const staleTag = (section: string) =>
+    gitlab ? <GitlabStaleTag section={section} /> : <StaleTag section={section} />;
   const waiting = detail.ambiguous || detail.freshness === "stale";
   const added = detail.files.reduce((sum, file) => sum + file.additions, 0);
   const removed = detail.files.reduce((sum, file) => sum + file.deletions, 0);
-  const title = detail.title.length === 0 ? `Pull request #${detail.number}` : detail.title;
+  const title =
+    detail.title.length === 0
+      ? `${gitlab ? "Merge request" : "Pull request"} ${reference}`
+      : detail.title;
   const status = mergeStatusLine(detail);
   const checks = [...detail.checks].sort((a, b) => CHECK_ORDER[a.state] - CHECK_ORDER[b.state]);
   const summary = checksSummary(checks, {
@@ -324,7 +334,7 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
             triggerLabel={`Checks: ${summary.text}`}
           />
         )}
-        {stale("checks") ? <StaleTag section="checks" /> : null}
+        {stale("checks") ? staleTag("checks") : null}
       </div>
     );
 
@@ -445,9 +455,9 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
                   </OctantButton>
                 </OctantTooltip>
               ) : linkActions !== undefined ? (
-                <OctantTooltip label="Open on GitHub">
+                <OctantTooltip label={openLabel}>
                   <OctantButton
-                    aria-label="Open on GitHub"
+                    aria-label={openLabel}
                     onClick={() => linkActions.openExternal(githubUrl)}
                     size="icon-sm"
                     type="button"
@@ -457,9 +467,9 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
                   </OctantButton>
                 </OctantTooltip>
               ) : (
-                <OctantTooltip label="Open on GitHub">
+                <OctantTooltip label={openLabel}>
                   <a
-                    aria-label="Open on GitHub"
+                    aria-label={openLabel}
                     className={octantButtonClassName({ variant: "ghost", size: "icon-sm" })}
                     href={githubUrl}
                     rel="noreferrer"
@@ -469,7 +479,7 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
                   </a>
                 </OctantTooltip>
               )}
-              {githubUrl === undefined || sidePanel ? null : (
+              {githubUrl === undefined || sidePanel || gitlab ? null : (
                 <OctantTooltip label={copied ? "Link copied" : "Copy link"}>
                   <OctantButton
                     aria-label="Copy link"
@@ -650,7 +660,7 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
                 {githubUrl === undefined ? (
                   <span className="oct-meta">
                     {detail.baseRepository}{" "}
-                    <span data-forge-state={detail.pullRequestState}>#{detail.number}</span>
+                    <span data-forge-state={detail.pullRequestState}>{reference}</span>
                   </span>
                 ) : (
                   <a
@@ -669,7 +679,7 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
                     target="_blank"
                   >
                     {detail.baseRepository}{" "}
-                    <span data-forge-state={detail.pullRequestState}>#{detail.number}</span>
+                    <span data-forge-state={detail.pullRequestState}>{reference}</span>
                     <ExternalLink aria-hidden="true" size={12} />
                   </a>
                 )}
@@ -723,6 +733,11 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
             </header>
 
             <aside aria-label="Pull request status" className="pr-detail__status">
+              {gitlab ? (
+                <p className="pr-detail__quiet pr-detail__forge-note" role="note">
+                  {GITLAB_READ_ONLY}
+                </p>
+              ) : null}
               <section aria-label="Merge status" className="pr-detail__readiness">
                 <h2>Merge status</h2>
                 <p className="pr-detail__line" data-tone={status.tone}>
@@ -736,12 +751,20 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
                   {status.text}
                 </p>
                 {waiting && props.loadingDetails !== true ? (
-                  <p className="pr-detail__quiet" role="status">
-                    Waiting on a fresh GitHub observation.
-                    {detail.freshness === "stale"
-                      ? " This is the last known GitHub metadata and may be out of date."
-                      : " Some sections could not be fully observed."}
-                  </p>
+                  gitlab ? (
+                    <p className="pr-detail__quiet" role="status">
+                      {detail.freshness === "stale"
+                        ? "This is the last detail read from GitLab and may be out of date."
+                        : "Some sections could not be read from GitLab."}
+                    </p>
+                  ) : (
+                    <p className="pr-detail__quiet" role="status">
+                      Waiting on a fresh GitHub observation.
+                      {detail.freshness === "stale"
+                        ? " This is the last known GitHub metadata and may be out of date."
+                        : " Some sections could not be fully observed."}
+                    </p>
+                  )
                 ) : null}
                 {checkSummary !== null && (tab === "summary" || showCheckList) ? (
                   <section aria-label="Checks">
@@ -773,8 +796,22 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
                 ) : null}
 
                 <section aria-label="Reviews">
-                  {stale("reviews") ? <StaleTag section="reviews" /> : null}
-                  {reviewers.length === 0 ? (
+                  {stale("reviews") ? staleTag("reviews") : null}
+                  {gitlab ? (
+                    <p
+                      className="pr-detail__line"
+                      data-tone={reviewDecisionTone(detail.reviewDecision)}
+                    >
+                      {detail.reviewDecision === "approved" ? (
+                        <CircleCheck aria-hidden="true" size={16} />
+                      ) : detail.reviewDecision === "changes-requested" ? (
+                        <TriangleAlert aria-hidden="true" size={16} />
+                      ) : (
+                        <Circle aria-hidden="true" size={16} />
+                      )}
+                      {reviewDecisionCopy(detail.reviewDecision)}
+                    </p>
+                  ) : reviewers.length === 0 ? (
                     <p className="pr-detail__quiet" role="status">
                       No reviews observed.
                     </p>
@@ -820,7 +857,7 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
               <section aria-label="Comments" className="pr-detail__group">
                 <MessageSquare aria-hidden="true" className="pr-detail__fact-icon" size={16} />
                 <h2 className="oct-nav-group">
-                  Comments {stale("comments") ? <StaleTag section="comments" /> : null}
+                  Comments {stale("comments") ? staleTag("comments") : null}
                 </h2>
                 <OctantButton
                   variant="link"
@@ -883,13 +920,13 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
               )}
 
               <p className="pr-detail__quiet" role="status">
-                {freshnessCopy(props.freshness)}
+                {gitlab ? gitlabFreshnessCopy(props.freshness) : freshnessCopy(props.freshness)}
               </p>
             </aside>
 
             <div className="pr-detail__content">
               <OctantTabsPanel className="pr-detail__panel" value="summary">
-                {stale("description") ? <StaleTag section="description" /> : null}
+                {stale("description") ? staleTag("description") : null}
                 {detail.description.length === 0 ? (
                   props.loadingDetails === true ? (
                     <div
@@ -936,7 +973,7 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
               <OctantTabsPanel className="pr-detail__panel" keepMounted value="changes">
                 <Block
                   label={`Commits (${detail.commits.length})`}
-                  stale={stale("commits") ? "commits" : undefined}
+                  stale={stale("commits") ? staleTag("commits") : undefined}
                 >
                   {detail.commits.length === 0 ? (
                     <p className="pr-detail__quiet" role="status">
@@ -955,7 +992,7 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
                 </Block>
                 <Block
                   label={`Changed files (${detail.files.length})`}
-                  stale={stale("files") ? "files" : undefined}
+                  stale={stale("files") ? staleTag("files") : undefined}
                 >
                   {detail.files.length === 0 ? (
                     <p className="pr-detail__quiet" role="status">
@@ -976,7 +1013,7 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
                     </Suspense>
                   )}
                 </Block>
-                <Block label="Diff" stale={stale("diff") ? "diff" : undefined}>
+                <Block label="Diff" stale={stale("diff") ? staleTag("diff") : undefined}>
                   <PullRequestDiffWithNotes
                     diff={detail.diff}
                     diffTruncated={detail.diffTruncated}
@@ -1130,6 +1167,47 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
   );
 }
 
+const GITLAB_READ_ONLY =
+  "Merging, commenting and reviewing GitLab merge requests are not available in Octant yet. The reviewer and the Guide do not run on GitLab.";
+
+/** GitLab's own review decision, in words, as the merge request's reviews stand. */
+function reviewDecisionCopy(
+  decision: CodeProjectPullRequestDetailObserved["reviewDecision"],
+): string {
+  if (decision === "approved") return "Approved";
+  if (decision === "changes-requested") return "Changes requested";
+  if (decision === "pending") return "Review pending";
+  if (decision === "none") return "No review requested";
+  return "The review decision could not be read.";
+}
+
+function reviewDecisionTone(
+  decision: CodeProjectPullRequestDetailObserved["reviewDecision"],
+): "good" | "bad" | "quiet" {
+  if (decision === "approved") return "good";
+  if (decision === "changes-requested") return "bad";
+  return "quiet";
+}
+
+function GitlabStaleTag(props: { readonly section: string }) {
+  return (
+    <span className="code-pr-review__stale" role="note">
+      Stale · {props.section} could not be read from GitLab
+    </span>
+  );
+}
+
+/** When GitLab was last read; GitLab merge requests refresh only when asked. */
+function gitlabFreshnessCopy(freshness: CodeProjectPullRequestFreshness): string {
+  if (freshness.status === "empty") return "Not read from GitLab yet. Refresh to read it.";
+  const last =
+    freshness.lastSuccessfulRefreshAt === undefined
+      ? ""
+      : ` Last read ${relativeTimeLabel(freshness.lastSuccessfulRefreshAt)}.`;
+  if (freshness.status === "fresh") return `Read from GitLab.${last}`;
+  return `The last read from GitLab failed.${last}`;
+}
+
 function PullRequestTimelineEntry(props: {
   readonly author: string;
   readonly badge: ReactNode;
@@ -1199,13 +1277,14 @@ function ChangedFiles(props: { readonly files: CodeProjectPullRequestDetailObser
 
 function Block(props: {
   readonly label: string;
-  readonly stale: string | undefined;
+  /** The section's stale note, when it could not be read this time. */
+  readonly stale: ReactNode;
   readonly children: ReactNode;
 }) {
   return (
     <section aria-label={props.label} className="pr-detail__block">
       <h2 className="oct-nav-group">
-        {props.label} {props.stale === undefined ? null : <StaleTag section={props.stale} />}
+        {props.label} {props.stale}
       </h2>
       {props.children}
     </section>

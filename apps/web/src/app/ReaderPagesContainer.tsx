@@ -1,4 +1,5 @@
 import type { OctantMode } from "@octant/contracts/modes";
+import { gitlabPullRequestReads } from "../code/gitlabPullRequestReads";
 import type { ProjectId } from "@octant/contracts/projects";
 import { decodeChatThreadId } from "@octant/contracts/chat";
 import { decodeCodeThreadId, type CodeThread } from "@octant/contracts/code";
@@ -693,6 +694,12 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
       ),
     [allProjects, availabilityByProject],
   );
+  // A window on this computer shows GitLab merge requests beside GitHub's.
+  const gitlabPullRequests = useMemo(
+    () => gitlabPullRequestReads(props.clients.gitlabPort),
+    [props.clients.gitlabPort],
+  );
+
   const homePage = useMemo((): HomePageContainerProps | undefined => {
     if (!homeOpen) return undefined;
     // A row hands its work to a clean New thread draft, as Start a fix does:
@@ -755,12 +762,14 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
               }
             : undefined,
       },
+      ...(gitlabPullRequests === undefined ? {} : { gitlab: gitlabPullRequests }),
       onStartThread: startThread,
       onClose: actions.closeHome,
     };
   }, [
     actions,
     codeThreads,
+    gitlabPullRequests,
     githubClient,
     githubPluginEffective,
     homeCodeProjects,
@@ -778,6 +787,7 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
       repositoryOwner: row.repositoryOwner,
       repositoryName: row.repositoryName,
       number: row.number,
+      ...(row.forge === undefined ? {} : { forge: row.forge }),
     };
     return (
       <ProjectReviewModule
@@ -906,6 +916,7 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
         threadBoardAvailable={threadBoardAvailable}
         codePullRequestsOpen={codePullRequestsOpen}
         {...(githubViewerLogin === undefined ? {} : { githubViewerLogin })}
+        {...(gitlabPullRequests === undefined ? {} : { gitlabPullRequests })}
         renderProjectPullRequestDetail={renderProjectPullRequestDetail}
         linearIssuesOpen={linearIssuesOpen}
         linearClient={linearClient}

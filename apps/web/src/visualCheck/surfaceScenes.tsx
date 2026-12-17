@@ -10,11 +10,14 @@ import {
   decodeThreadMessageQueueSnapshot,
   decodeTurnMetricsRecord,
   decodeUtcTimestamp,
+  type CodeProjectPullRequestView,
   type GithubRepositoryRow,
   type ThreadFinishedReceipt,
   type TurnDiagnosticsReport,
 } from "@octant/contracts";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
+import { decodeForgeHost } from "@octant/contracts/forge-identity";
+import type { GitlabConnectionSnapshot } from "@octant/contracts/gitlab-connection";
 import type { CodeRelativePath } from "@octant/contracts/code";
 import { buildTurnDiagnosticsReport } from "@octant/domain";
 import type { HomeBoardPlacements } from "@octant/contracts/shell";
@@ -34,6 +37,7 @@ import { CodeProjectPullRequests } from "../code/CodeProjectPullRequests";
 import { CodeFilesViewer } from "../code/CodeFilesViewer";
 import { CodeTerminalPane } from "../code/CodeTerminalPane";
 import { ProjectPullRequestReviewPane } from "../code/ProjectPullRequestReviewPane";
+import { DockProjectPullRequestReviewTool } from "../shell/DockProjectPullRequestReviewTool";
 import { PullRequestActionsContext, type PullRequestActions } from "../code/PullRequestActionsMenu";
 import {
   PullRequestCatalogContext,
@@ -806,7 +810,6 @@ function homeBoardSources(): HomeBoardSources {
     automations: undefined,
     failingChecks: {
       availability: pullRequests.availability,
-      viewerLogin: "ada",
       currentBranches: [],
       now,
       onStartFix: noop,
@@ -1486,6 +1489,198 @@ function SignedOutHostPullRequestsScene() {
   );
 }
 
+const GITLAB_PROJECT = decodeProjectId("00000000-0000-4000-8000-000000000102");
+const GITLAB_SIGNED_OUT_PROJECT = decodeProjectId("00000000-0000-4000-8000-000000000103");
+
+function gitlabPullRequestsView(): CodeProjectPullRequestView {
+  return decodeCodeProjectPullRequestView({
+    version: 1,
+    query: { version: 1, forges: ["gitlab"] },
+    projects: [
+      {
+        kind: "connected",
+        projectId: CI_PROJECT,
+        projectName: "Octant",
+        repositoryOwner: "octant-dev",
+        repositoryName: "octant",
+      },
+      {
+        kind: "connected",
+        projectId: GITLAB_PROJECT,
+        projectName: "Platform app",
+        forge: "gitlab",
+        repositoryOwner: "acme/platform",
+        repositoryName: "app",
+        host: "code.acme.io",
+      },
+      {
+        kind: "unconnected",
+        projectId: GITLAB_SIGNED_OUT_PROJECT,
+        projectName: "Billing",
+        signedOut: { forge: "gitlab", host: "gitlab.example.org" },
+      },
+    ],
+    rows: [
+      {
+        projectId: CI_PROJECT,
+        projectName: "Octant",
+        repositoryOwner: "octant-dev",
+        repositoryName: "octant",
+        number: 41,
+        title: "Draw the pull request list wider",
+        draft: false,
+        state: "open",
+        mergeability: "mergeable",
+        author: "ada",
+        baseBranch: "main",
+        headBranch: "feature/wider-list",
+        updatedAt: "2026-08-18T08:20:00.000Z",
+        checks: "passing",
+        review: "approved",
+        linkedThreads: [],
+      },
+      {
+        projectId: GITLAB_PROJECT,
+        projectName: "Platform app",
+        forge: "gitlab",
+        repositoryOwner: "acme/platform",
+        repositoryName: "app",
+        number: 12,
+        title: "Read merge requests from the nested group",
+        draft: false,
+        state: "open",
+        mergeability: "conflicting",
+        author: "grace",
+        baseBranch: "main",
+        headBranch: "feature/read",
+        updatedAt: "2026-08-18T08:40:00.000Z",
+        checks: "failing",
+        review: "changes-requested",
+        linkedThreads: [],
+      },
+    ],
+    repositoriesTruncated: false,
+    pullRequestsTruncated: false,
+    freshness: { status: "fresh", lastSuccessfulRefreshAt: VISUAL_NOW },
+    projectFreshness: [
+      {
+        projectId: CI_PROJECT,
+        freshness: { status: "fresh", lastSuccessfulRefreshAt: VISUAL_NOW },
+      },
+      {
+        projectId: GITLAB_PROJECT,
+        freshness: { status: "fresh", lastSuccessfulRefreshAt: VISUAL_NOW },
+      },
+    ],
+    generatedAt: VISUAL_NOW,
+  });
+}
+
+/**
+ * The GitLab connection's reading (Settings › Integrations): one address signed
+ * in, one with no sign-in.
+ */
+async function gitlabConnectionSnapshot(): Promise<GitlabConnectionSnapshot> {
+  return {
+    glab: { status: "installed", version: "1.140.0" },
+    minimumGlabVersion: "1.130.0",
+    gitlabVersionFloor: "16.0",
+    hosts: [
+      {
+        state: "signed-out",
+        host: decodeForgeHost("gitlab.example.org"),
+        reason: "no-login",
+        line: "glab holds no sign-in for gitlab.example.org.",
+        signInCommand: "glab auth login --hostname gitlab.example.org",
+      },
+    ],
+  };
+}
+
+/**
+ * The Pull requests page with GitLab included: a GitHub pull request beside a
+ * nested-group merge request listed as !12, and a GitLab address where glab
+ * holds no sign-in, with the command that signs in.
+ */
+function GitlabPullRequestsScene() {
+  const view = gitlabPullRequestsView();
+  return (
+    <div className="visual-check__pane">
+      <CodeProjectPullRequests
+        forges={["gitlab"]}
+        load={async () => view}
+        readGitlabConnection={gitlabConnectionSnapshot}
+        refresh={async () => view}
+        storage={{ getItem: () => null, setItem: noop }}
+      />
+    </div>
+  );
+}
+
+const GITLAB_DETAIL_QUERY = {
+  projectId: GITLAB_PROJECT,
+  forge: "gitlab",
+  repositoryOwner: "acme/platform",
+  repositoryName: "app",
+  number: 12,
+} as const;
+
+const GITLAB_DETAIL_VIEW = decodeCodeProjectPullRequestDetailView({
+  version: 1,
+  query: GITLAB_DETAIL_QUERY,
+  detail: {
+    state: "observed",
+    freshness: "fresh",
+    ambiguous: false,
+    staleSections: [],
+    number: 12,
+    url: "https://code.acme.io/acme/platform/app/-/merge_requests/12",
+    title: "Read merge requests from the nested group",
+    pullRequestState: "open",
+    baseRepository: "acme/platform/app",
+    baseBranch: "main",
+    headRepository: "acme/platform/app",
+    headBranch: "feature/read",
+    headSha: "9".repeat(40),
+    author: "grace",
+    mergeability: "conflicting",
+    matchesDeliveryBranch: false,
+    description: "Reads the merge requests of a Project in a nested GitLab group.",
+    diff: "",
+    diffTruncated: false,
+    commits: [],
+    files: [],
+    checks: [
+      { name: "test", state: "failure" },
+      { name: "lint", state: "success" },
+    ],
+    reviews: [],
+    comments: [],
+    reviewDecision: "changes-requested",
+  },
+  freshness: { status: "fresh", lastSuccessfulRefreshAt: VISUAL_NOW },
+  linkedThreads: [],
+  generatedAt: VISUAL_NOW,
+});
+
+/**
+ * A GitLab merge request's page, read only: its pipeline and review decision,
+ * the line that says merging, commenting and reviewing are not here yet, and
+ * Open on GitLab. The tool strips every write before the page sees it.
+ */
+function GitlabPullRequestDetailScene() {
+  return (
+    <div className="visual-check__pane">
+      <DockProjectPullRequestReviewTool
+        layout="page"
+        load={async () => GITLAB_DETAIL_VIEW}
+        query={GITLAB_DETAIL_QUERY}
+        refresh={async () => GITLAB_DETAIL_VIEW}
+      />
+    </div>
+  );
+}
+
 /**
  * The Browser pane's chrome over its start page. No page is open, so nothing
  * from the web is drawn; without a desktop host the pane is the headless one a
@@ -1625,6 +1820,16 @@ export const SURFACE_RENDERERS: ReadonlyArray<SurfaceRenderer> = [
     id: "pull-requests-signed-out-host",
     render: () => <SignedOutHostPullRequestsScene />,
     settled: drawn(".pr-page__sign-in button"),
+  },
+  {
+    id: "pull-requests-gitlab",
+    render: () => <GitlabPullRequestsScene />,
+    settled: drawn(".pr-page__sign-in code"),
+  },
+  {
+    id: "pull-request-gitlab-detail",
+    render: () => <GitlabPullRequestDetailScene />,
+    settled: drawn('a[aria-label="Open on GitLab"]'),
   },
   {
     id: "browser-pane",

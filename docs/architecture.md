@@ -584,9 +584,10 @@ dedicated extraction work tracked in Linear.
 Forges plug in through one public forge adapter seam, routed by the
 request's forge host; GitHub is a host-private bridge over `gh` behind the same
 router. A bundled, switchable GitLab plugin signs in through the person's own
-`glab` login and reads repositories, the viewer and merge-request lists; it
-declares no write capability, so merge requests themselves stay inside the
-[Current Release Boundary](#current-release-boundary).
+`glab` login and reads repositories, the viewer and merge requests (list and
+detail, shown read-only on the Pull requests pages and Home); it declares no
+write capability, so writing, reviewing and watching merge requests stay inside
+the [Current Release Boundary](#current-release-boundary).
 
 [Plugin boundaries and remaining extraction](design/plugin-boundaries.md#plugin-boundaries-and-remaining-extraction).
 
@@ -810,7 +811,8 @@ Windows:
   coordinators; managed subagents; thread messaging; host-local routines
   (timed, file-arrival, event, and webhook in Work/Code; scheduled-only in
   Chat); Ship `git-branch` delivery; Git and pull-request workflows (push,
-  draft/ready/stacked PRs, merge/auto-merge/stack merge, Babysit); and
+  draft/ready/stacked PRs, merge/auto-merge/stack merge, Babysit; read-only
+  GitLab merge requests beside GitHub's); and
   Navigator as the built-in lead bot.
 - **Workspace, Canvas, and media:** Home board with custom widgets, rendered
   file previews (HTML, Markdown, images) with clickable citations across modes,

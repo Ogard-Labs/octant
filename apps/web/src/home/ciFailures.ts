@@ -6,6 +6,8 @@ import type {
   ProjectId,
 } from "@octant/contracts";
 import { buildCiFailureFollowUpDraft } from "@octant/domain/code-follow-up-policy";
+import { pullRequestReference } from "../code/pullRequestListView";
+import { viewerLoginOf, type ViewerLogins } from "./forgeLogins";
 
 /** Rows the card lists. Further failures stay off the start screen. */
 export const CI_FAILURES_CARD_ROW_LIMIT = 5;
@@ -20,7 +22,12 @@ export interface CiFailureCardRow {
   readonly checkName: string;
   /** The repository and number, or the branch when the failure is only on a checkout. */
   readonly place: string;
-  readonly pullRequest?: { readonly number: number; readonly state: "draft" | "open" };
+  readonly pullRequest?: {
+    readonly number: number;
+    /** `#12` on GitHub, `!12` for a GitLab merge request. */
+    readonly reference: string;
+    readonly state: "draft" | "open";
+  };
   /** When the check finished failing. Absent when the refresh did not record it. */
   readonly failedAt?: string;
   readonly projectId: ProjectId;
@@ -61,8 +68,8 @@ export function currentCodeProjectBranches(input: {
   return branches;
 }
 
-function sameLogin(left: string, right: string): boolean {
-  return left.toLowerCase() === right.toLowerCase();
+function sameLogin(left: string, right: string | undefined): boolean {
+  return right !== undefined && left.toLowerCase() === right.toLowerCase();
 }
 
 function onCurrentBranch(
@@ -98,7 +105,8 @@ function byRecentFailure(left: CiFailureCardRow, right: CiFailureCardRow): numbe
  */
 export function buildCiFailureCard(input: {
   readonly rows: ReadonlyArray<CodeProjectPullRequestRow>;
-  readonly viewerLogin: string;
+  /** Each forge's login: GitHub's, and glab's by GitLab address. */
+  readonly viewerLogin: ViewerLogins;
   readonly currentBranches: ReadonlyArray<CodeProjectCurrentBranch>;
 }): { readonly rows: ReadonlyArray<CiFailureCardRow> } {
   const listed: CiFailureCardRow[] = [];
@@ -106,17 +114,23 @@ export function buildCiFailureCard(input: {
     if (row.state !== "open") continue;
     const checks = row.failingChecks;
     if (checks === undefined || checks.length === 0) continue;
-    const yours = sameLogin(row.author, input.viewerLogin);
+    const yours = sameLogin(row.author, viewerLoginOf(row, input.viewerLogin));
     const current = onCurrentBranch(row, input.currentBranches);
     if (!yours && !current) continue;
-    const place = yours ? `${row.repositoryName}#${String(row.number)}` : row.headBranch;
+    const place = yours ? `${row.repositoryName}${pullRequestReference(row)}` : row.headBranch;
     checks.forEach((check, index) => {
       listed.push({
         key: `${String(row.projectId)}:${row.repositoryOwner}/${row.repositoryName}#${String(row.number)}:${check.name}:${String(index)}`,
         checkName: check.name,
         place,
         ...(yours
-          ? { pullRequest: { number: row.number, state: row.draft ? "draft" : "open" } }
+          ? {
+              pullRequest: {
+                number: row.number,
+                reference: pullRequestReference(row),
+                state: row.draft ? "draft" : "open",
+              },
+            }
           : {}),
         ...(check.completedAt === undefined ? {} : { failedAt: check.completedAt }),
         projectId: row.projectId,
@@ -124,6 +138,7 @@ export function buildCiFailureCard(input: {
         repositoryName: row.repositoryName,
         ...(row.crossRepository === true ? {} : { branch: row.headBranch }),
         prompt: buildCiFailureFollowUpDraft({
+          forge: row.forge,
           number: row.number,
           title: row.title,
           checkName: check.name,

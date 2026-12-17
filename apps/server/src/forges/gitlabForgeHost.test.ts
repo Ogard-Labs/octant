@@ -9,7 +9,7 @@ import type { GithubForgeBridgePorts } from "./githubForgeBridge";
 import { ForgeAdapterRegistry } from "./forgeAdapterRegistry";
 import { createForgeHostPort } from "./forgeHostPort";
 import { createForgeRouter } from "./forgeRouter";
-import { createGitlabForgeHost } from "./gitlabForgeHost";
+import { createGitlabForgeHost, type GitlabForgeHost } from "./gitlabForgeHost";
 import { GlabLogin } from "./glabLogin";
 import {
   decodeForgeHost,
@@ -162,6 +162,16 @@ function setup(
   return { host, router, fetch };
 }
 
+/** The project a remote resolves to, or undefined when it resolves to none or reads signed out. */
+async function resolvedProject(
+  host: Pick<GitlabForgeHost, "remoteRepository">,
+  remote: string,
+  signal: AbortSignal,
+) {
+  const answer = await host.remoteRepository(remote, signal);
+  return answer?.status === "resolved" ? answer : undefined;
+}
+
 describe("GitLab forge host", () => {
   it("the GitLab adapter claims GitLab's names, and another host only where glab holds a login", () => {
     const claims = gitlabForgeAdapter().hosts.claims;
@@ -293,7 +303,7 @@ describe("GitLab forge host", () => {
         remotes: [remote],
       });
 
-      const repository = await host.repositoryOf(remote, signal);
+      const repository = await resolvedProject(host, remote, signal);
       expect(
         repository && { host: String(repository.host), path: repository.path },
         remote,
@@ -347,7 +357,11 @@ describe("GitLab forge host", () => {
 
   it("an SSH remote whose top-level group shares the subfolder's name keeps that group", async () => {
     const { host } = setup({ instanceUrl: "https://gitlab.acme.example/gitlab" });
-    const repository = await host.repositoryOf("git@gitlab.acme.example:gitlab/tools.git", signal);
+    const repository = await resolvedProject(
+      host,
+      "git@gitlab.acme.example:gitlab/tools.git",
+      signal,
+    );
     expect(repository?.path).toBe("gitlab/tools");
   });
 
@@ -358,13 +372,14 @@ describe("GitLab forge host", () => {
       "https://gitlab.acme.example/Gitlab/platform/tools.git",
       "https://gitlab.com.evil.com/platform/tools.git",
     ]) {
-      await expect(host.repositoryOf(remote, signal), remote).resolves.toBeUndefined();
+      await expect(resolvedProject(host, remote, signal), remote).resolves.toBeUndefined();
     }
   });
 
   it("an altssh.gitlab.com remote names gitlab.com's project", async () => {
     const { host } = setup({ instanceUrl: "https://gitlab.com" });
-    const repository = await host.repositoryOf(
+    const repository = await resolvedProject(
+      host,
       "ssh://git@altssh.gitlab.com:443/platform/tools.git",
       signal,
     );
@@ -374,7 +389,7 @@ describe("GitLab forge host", () => {
   it("an HTTPS gitlab.com remote names its project while glab holds no login", async () => {
     // glab's login names another instance, so it could not vouch for gitlab.com.
     const { host } = setup({ instanceUrl: "https://gitlab.acme.example" });
-    const repository = await host.repositoryOf("https://gitlab.com/platform/tools.git", signal);
+    const repository = await resolvedProject(host, "https://gitlab.com/platform/tools.git", signal);
     expect(repository && { host: String(repository.host), path: repository.path }).toEqual({
       host: "gitlab.com",
       path: "platform/tools",
@@ -385,7 +400,7 @@ describe("GitLab forge host", () => {
   it("an HTTPS remote on a self-managed host whose subfolder no glab login of its own names stays unresolved", async () => {
     const { host } = setup({ instanceUrl: "https://gitlab.acme.example" });
     await expect(
-      host.repositoryOf("https://code.gitlab.example/platform/tools.git", signal),
+      resolvedProject(host, "https://code.gitlab.example/platform/tools.git", signal),
     ).resolves.toBeUndefined();
   });
 
@@ -395,6 +410,7 @@ describe("GitLab forge host", () => {
 
     await expect(router.pullRequests.listActive(project, signal)).resolves.toEqual({
       status: "unauthorized",
+      signedOut: true,
     });
     const listCalls = fetch.mock.calls
       .map(([request]) => request)

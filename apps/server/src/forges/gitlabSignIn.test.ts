@@ -336,4 +336,38 @@ describe("GitLab sign-in", () => {
     ).resolves.toMatchObject({ state: "connected", encrypted: false });
     expect(fetch.mock.calls[0]?.[0].url).toBe("http://gitlab.acme.example/gitlab/api/v4/version");
   });
+
+  it("a self-managed HTTPS remote with no glab login reads signed out, and a look-alike stays unresolved", async () => {
+    const reader = signIn(fakeGlab(`echo '{"type":"error","code":"not_authenticated"}'`));
+    const https = (host: string) => ({ host, path: "platform/app", transport: "https" }) as const;
+
+    await expect(reader.repositoryOf(https("gitlab.acme.example"), signal)).resolves.toEqual({
+      status: "signed-out",
+      host: "gitlab.acme.example",
+    });
+    for (const host of ["gitlab.com.evil.com", "code.acme.example"]) {
+      await expect(reader.repositoryOf(https(host), signal), host).resolves.toBeUndefined();
+    }
+  });
+
+  it("an SSH remote on a host GitLab does not claim names a project only where glab holds a login", async () => {
+    const ssh = (host: string) => ({ host, path: "team/app", transport: "ssh" }) as const;
+
+    const signedOut = signIn(fakeGlab(`echo '{"type":"error","code":"not_authenticated"}'`));
+    await expect(signedOut.repositoryOf(ssh("bitbucket.org"), signal)).resolves.toBeUndefined();
+    // gitlab.com and a gitlab-named host need no login to name their project.
+    await expect(signedOut.repositoryOf(ssh("gitlab.acme.example"), signal)).resolves.toEqual({
+      status: "resolved",
+      host: "gitlab.acme.example",
+      path: "team/app",
+    });
+
+    rmSync(join(folder, "runs"), { force: true });
+    const signedIn = signIn(fakeGlab(success("https://code.acme.example")));
+    await expect(signedIn.repositoryOf(ssh("code.acme.example"), signal)).resolves.toEqual({
+      status: "resolved",
+      host: "code.acme.example",
+      path: "team/app",
+    });
+  });
 });

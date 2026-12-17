@@ -1045,6 +1045,12 @@
   line-height: var(--oct-line-chrome-sm);
 }
 
+/* The GitLab read-only note stands above the Merge status card; the status
+   column sets no row gap, so without its own margin it touches the card. */
+.pr-detail__forge-note {
+  margin-bottom: var(--oct-space-3);
+}
+
 .pr-detail__readiness {
   display: grid;
   min-width: 0;

@@ -4,6 +4,7 @@ import {
   type CodeProjectPullRequestActionOutcome,
   type CodeProjectPullRequestDetailObserved,
   type CodeProjectPullRequestDetailSection,
+  type CodeProjectPullRequestForge,
   type CodeProjectPullRequestFreshness,
   type CodeProjectPullRequestLinkedThread,
   type CodeProjectPullRequestMergeMethod,
@@ -19,6 +20,7 @@ import { OctantStatusChip } from "../ui/base/OctantStatusChip";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { PullRequestStatePill } from "./PullRequestStatePill";
+import { pullRequestReference } from "./pullRequestListView";
 import type { CodeThreadRestOutcome } from "./useCodeController";
 import { PullRequestMarkdown } from "./pullRequestMarkdown";
 import { CodeBlock } from "../transcript/CodeBlock";
@@ -86,6 +88,11 @@ export interface ProjectPullRequestReviewPaneProps {
   ) => Promise<CodeLineNotesSendResult>;
   readonly pullRequestReviewClient?: PullRequestReviewClient;
   readonly pullRequestTarget?: PullRequestReviewTarget;
+  /**
+   * Set for a GitLab merge request, which is read only: it is written `!12`,
+   * opens on GitLab, and offers none of GitHub's actions.
+   */
+  readonly forge?: CodeProjectPullRequestForge;
   /**
    * Shown when the pull request is open inside a thread: its More actions
    * menu then offers Unlink from this thread, which stops the thread listing
@@ -263,9 +270,13 @@ export function ProjectPullRequestReviewPane(props: ProjectPullRequestReviewPane
       <header className="code-pr-review__header">
         <div>
           <h1 ref={reviewHeading} tabIndex={-1}>
-            {detail.title.length === 0 ? "Pull request" : detail.title}{" "}
+            {detail.title.length === 0
+              ? props.forge === undefined
+                ? "Pull request"
+                : "Merge request"
+              : detail.title}{" "}
             <span className="code-pr-review__number" data-forge-state={detail.pullRequestState}>
-              #{detail.number}
+              {pullRequestReference({ forge: props.forge, number: detail.number })}
             </span>
           </h1>
           <p className="code-pr-review__meta">
@@ -352,7 +363,7 @@ export function ProjectPullRequestReviewPane(props: ProjectPullRequestReviewPane
               rel="noreferrer"
               target="_blank"
             >
-              Open on GitHub
+              {props.forge === undefined ? "Open on GitHub" : "Open on GitLab"}
             </a>
           )}
           {props.onRefresh === undefined ? null : (

@@ -35,7 +35,11 @@ import {
   BUNDLED_PULL_REQUEST_GUIDE_WRITER_ID,
   createBundledPullRequestGuideWriter,
 } from "./bundledPullRequestGuideWriter";
-import { PullRequestGuideService, validateGuideStops } from "./pullRequestGuideService";
+import {
+  PullRequestGuideService,
+  validateGuideStops,
+  type PullRequestGuideServiceOptions,
+} from "./pullRequestGuideService";
 import { PullRequestGuideWriterRegistry } from "./pullRequestGuideWriterRegistry";
 import {
   PULL_REQUEST_GUIDE_WRITER_CONTRIBUTION_KIND,
@@ -220,12 +224,19 @@ function harness(options: {
     uuid,
     clock: () => NOW,
   });
-  const make = (serviceOptions?: { readonly withLinks?: boolean }) =>
+  const make = (serviceOptions?: {
+    readonly withLinks?: boolean;
+    readonly projectForge?: PullRequestGuideServiceOptions["projectForge"];
+    /** False for a window outside the Project: every authority check refuses it. */
+    readonly canAccessProject?: boolean;
+  }) =>
     new PullRequestGuideService({
       journal,
       ...(serviceOptions?.withLinks === true ? { pullRequestLinks } : {}),
       authority: {
+        canAccessProject: () => serviceOptions?.canAccessProject ?? true,
         authorizePullRequest: async (_windowId, requestedTarget) => {
+          if (serviceOptions?.canAccessProject === false) return { status: "not-authorized" };
           const link =
             serviceOptions?.withLinks === true
               ? pullRequestLinks.resolveLink({
@@ -243,9 +254,15 @@ function harness(options: {
               : { pullRequestNodeId: link.pullRequestNodeId }),
           };
         },
-        threadPullRequest: async () => ({ status: "resolved", target: TARGET }),
+        threadPullRequest: async () =>
+          serviceOptions?.canAccessProject === false
+            ? { status: "refused", reason: "not-authorized" }
+            : { status: "resolved", target: TARGET },
       },
       readThread: () => makeThread(),
+      ...(serviceOptions?.projectForge === undefined
+        ? {}
+        : { projectForge: serviceOptions.projectForge }),
       guideRoute: () => options.route,
       runtime,
       writers,
@@ -382,6 +399,51 @@ describe("review guides", () => {
     expect(read.status === "read" && read.view.modelPicked).toBe(false);
     expect(turns).toEqual([]);
     expect(spend).toEqual([]);
+  });
+
+  it("the Guide refuses a GitLab merge request with its stated reason and journals nothing", async () => {
+    const { make, journal, turns, spend } = harness({ route: ROUTE });
+    const append = vi.spyOn(journal, "append");
+    const service = make({ projectForge: async () => "gitlab" });
+    const reason = "The Guide does not run on GitLab merge requests yet.";
+
+    expect(await service.writeForPerson(WINDOW_ID, TARGET)).toEqual({
+      status: "refused",
+      reason: "unavailable",
+      message: reason,
+    });
+    expect(await service.read(WINDOW_ID, TARGET, HEAD_1)).toEqual({
+      status: "refused",
+      reason: "unavailable",
+      message: reason,
+    });
+    expect(await service.readForThread(WINDOW_ID, THREAD_ID, AbortSignal.timeout(1_000))).toEqual({
+      status: "refused",
+      reason: "gitlab",
+    });
+    expect(append).not.toHaveBeenCalled();
+    expect(turns).toEqual([]);
+    expect(spend).toEqual([]);
+  });
+
+  it("a window that may not see a GitLab Project gets the ordinary refusal, which names no forge", async () => {
+    const { make } = harness({ route: ROUTE });
+    const projectForge = vi.fn(async () => "gitlab" as const);
+    const service = make({ projectForge, canAccessProject: false });
+
+    expect(await service.read(WINDOW_ID, TARGET, HEAD_1)).toEqual({
+      status: "refused",
+      reason: "not-authorized",
+    });
+    expect(await service.writeForPerson(WINDOW_ID, TARGET)).toEqual({
+      status: "refused",
+      reason: "not-authorized",
+    });
+    expect(await service.readForThread(WINDOW_ID, THREAD_ID, AbortSignal.timeout(1_000))).toEqual({
+      status: "refused",
+      reason: "not-authorized",
+    });
+    expect(projectForge).not.toHaveBeenCalled();
   });
 
   it("refuses a guide run past the spend ceiling", async () => {

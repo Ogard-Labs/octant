@@ -1375,6 +1375,7 @@ export interface CodeOperationRuntimeOptions {
   /** Reads the `#thread` mentions a turn names, on that turn's own principal. */
   readonly resolveThreadMentionContext?: CodeOperationServiceOptions["resolveThreadMentionContext"];
   readonly resolveSideChatReturns?: CodeOperationServiceOptions["resolveSideChatReturns"];
+  readonly projectForge?: CodeOperationServiceOptions["projectForge"];
   readonly resolvePullRequestLineNotesAuthorship?: CodeOperationServiceOptions["resolvePullRequestLineNotesAuthorship"];
   /** Reads the `@file` mentions a turn names against this thread's bound root. */
   readonly resolveFileMentionContext?: CodeOperationServiceOptions["resolveFileMentionContext"];
@@ -2353,6 +2354,7 @@ export function createCodeOperationRuntime(
     ...(options.resolveSideChatReturns === undefined
       ? {}
       : { resolveSideChatReturns: options.resolveSideChatReturns }),
+    ...(options.projectForge === undefined ? {} : { projectForge: options.projectForge }),
     ...(options.resolvePullRequestLineNotesAuthorship === undefined
       ? {}
       : { resolvePullRequestLineNotesAuthorship: options.resolvePullRequestLineNotesAuthorship }),

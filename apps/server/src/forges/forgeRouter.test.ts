@@ -1,16 +1,22 @@
 import { describe, expect, it, vi } from "vitest";
+import { decodeForgeHost } from "@octant/contracts/forge-identity";
 import type {
   ForgeAdapter,
+  ForgeChangeRequestResult,
+  ForgeHost,
   ForgeHostPort,
   ForgeKind,
   ForgeListResult,
 } from "@octant/plugin-api/forge";
 import type { ForgeAdapterEntry } from "@octant/plugin-host/forges";
-import type { CodeThreadId } from "@octant/contracts";
+import { INTEGRATION_CREDENTIAL_REF_HEADER } from "@octant/plugin-api/integration";
+import { decodeCodeProjectPullRequestRow, type CodeThreadId } from "@octant/contracts";
 import type { GhCommandPort } from "../code/ghPullRequestPort";
 import { createGithubForgeBridge, type GithubForgeBridgePorts } from "./githubForgeBridge";
 import type { ForgeRequestCredential } from "./forgeHostPort";
 import { createForgeRouter } from "./forgeRouter";
+import { GITLAB_GRAPHQL_READS } from "./gitlabSignIn";
+import { gitlabForgeAdapter } from "../plugins/gitlab/gitlabForgeAdapter";
 
 const signal = new AbortController().signal;
 const github = { host: "github.com", owner: "acme", name: "app" } as const;
@@ -605,6 +611,44 @@ describe("forge router", () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
+  it("an adapter's read reaches only its own project, and only to read", async () => {
+    const outcomes: string[] = [];
+    const listChangeRequests = vi.fn<ForgeAdapter["listChangeRequests"]>(async (_request, port) => {
+      for (const [method, path] of [
+        ["GET", "/api/v4/projects/group%2Fapp/merge_requests"],
+        ["GET", "/api/v4/projects/group%2Fother/merge_requests"],
+        ["GET", "/api/v4/user"],
+        ["DELETE", "/api/v4/projects/group%2Fapp/merge_requests/1"],
+      ] as const) {
+        const headers = new Headers();
+        if (port.signIn !== undefined) headers.set(INTEGRATION_CREDENTIAL_REF_HEADER, port.signIn);
+        outcomes.push(
+          await port.fetch(new Request(`https://gitlab.example${path}`, { method, headers })).then(
+            () => `${method} ${path}: sent`,
+            () => `${method} ${path}: refused`,
+          ),
+        );
+      }
+      return { status: "listed", changeRequests: [] };
+    });
+    const fetch = vi.fn(async (_request: Request) => new Response("[]"));
+    const entry = plugin(pluginAdapter({ listChangeRequests }));
+    const router = createForgeRouter({
+      github: { claims: githubClaims },
+      adapters: () => [entry],
+      signIn: signedInAt("https://gitlab.example", ""),
+      fetch,
+    });
+    await router.pullRequests.listActive({ ...gitlab, limit: 5 }, signal);
+    expect(outcomes).toEqual([
+      "GET /api/v4/projects/group%2Fapp/merge_requests: sent",
+      "GET /api/v4/projects/group%2Fother/merge_requests: refused",
+      "GET /api/v4/user: refused",
+      "DELETE /api/v4/projects/group%2Fapp/merge_requests/1: refused",
+    ]);
+    expect(fetch).toHaveBeenCalledOnce();
+  });
+
   it("a sign-in the host refuses ends the call before the adapter runs", async () => {
     const listChangeRequests = vi.fn(
       async (): Promise<ForgeListResult> => ({
@@ -619,7 +663,576 @@ describe("forge router", () => {
     });
     await expect(router.pullRequests.listActive({ ...gitlab, limit: 5 }, signal)).resolves.toEqual({
       status: "unauthorized",
+      signedOut: true,
     });
     expect(listChangeRequests).not.toHaveBeenCalled();
+  });
+});
+
+describe("forge router, merge request reads", () => {
+  const mergeRequestUrl = (number: number) =>
+    `https://gitlab.example/group/app/-/merge_requests/${number}`;
+  const detailRequest = { ...gitlab, number: 12, maxDiffBytes: 1_000 } as const;
+
+  /** A router over one plugin adapter, kept by identity as the router expects. */
+  function routerOver(
+    adapter: ForgeAdapter,
+    extra: Partial<Parameters<typeof createForgeRouter>[0]> = {},
+  ) {
+    const entry = plugin(adapter);
+    return createForgeRouter({
+      github: { claims: githubClaims },
+      adapters: () => [entry],
+      ...extra,
+    });
+  }
+
+  const readAnswer = (overrides: Record<string, unknown> = {}): ForgeChangeRequestResult => ({
+    status: "read",
+    changeRequest: {
+      ...listedAt(12, mergeRequestUrl(12)),
+      headSha: "a".repeat(40),
+      mergeability: "mergeable",
+      crossRepository: false,
+    },
+    body: "Adds search.",
+    commits: [{ sha: "c".repeat(40), title: "Add search" }],
+    files: [{ path: "src/search.ts" }, { path: "src/unseen.ts" }],
+    diff: {
+      text: "diff --git a/src/search.ts b/src/search.ts\n--- a/src/search.ts\n+++ b/src/search.ts\n@@ -1 +1,2 @@\n-old\n+new\n+more\n",
+      truncated: false,
+    },
+    checks: [
+      { name: "test", kind: "job", state: "failed", required: true },
+      { name: "lint", kind: "job", state: "failed", required: false },
+      { name: "deploy", kind: "job", state: "awaiting-approval", required: true },
+      { name: "build", kind: "job", state: "passed", required: true },
+      { name: "docs", kind: "job", state: "cancelled", required: true },
+      { name: "pages", kind: "job", state: "skipped", required: true },
+    ],
+    reviewDecision: "changes-requested",
+    threads: [
+      {
+        id: "d1",
+        resolved: false,
+        outdated: false,
+        path: "src/search.ts",
+        author: "grace",
+        excerpt: "Why this index?",
+      },
+    ],
+    ...overrides,
+  });
+
+  it("a GitLab merge request lists with its pipeline state and review decision", async () => {
+    const fetch = vi.fn(async (request: Request) => {
+      const url = new URL(request.url);
+      if (url.pathname === "/api/v4/projects/group%2Fapp/merge_requests") {
+        return Response.json([
+          {
+            id: 9012,
+            iid: 12,
+            web_url: mergeRequestUrl(12),
+            title: "Add search",
+            state: "opened",
+            draft: false,
+            author: { username: "ada" },
+            target_branch: "main",
+            source_branch: "search",
+            updated_at: "2026-12-16T10:00:00.000Z",
+            detailed_merge_status: "not_approved",
+            reviewers: [{ username: "grace" }],
+          },
+        ]);
+      }
+      if (url.pathname === "/api/graphql") {
+        return Response.json({
+          data: {
+            project: {
+              mergeRequests: {
+                nodes: [
+                  {
+                    iid: "12",
+                    headPipeline: { status: "SUCCESS" },
+                    approvedBy: { nodes: [{ username: "grace" }] },
+                    reviewers: { nodes: [] },
+                  },
+                ],
+              },
+            },
+          },
+        });
+      }
+      return new Response(null, { status: 404 });
+    });
+    // The real GitLab adapter, claiming the test's host as a glab login would,
+    // with the sign-in (and its GraphQL allowlist) the GitLab host holds.
+    const credential: ForgeRequestCredential = {
+      origin: "https://gitlab.example",
+      prefix: "",
+      apiPaths: ["/api/v4/", "/api/graphql"],
+      graphqlReads: GITLAB_GRAPHQL_READS,
+      authorization: () => "Bearer test",
+      renew: async () => false,
+      release: () => undefined,
+    };
+    const exampleRouter = routerOver(
+      { ...gitlabForgeAdapter(), hosts: { claims: () => true, segments: { min: 2, max: 22 } } },
+      { fetch, signIn: async () => ({ status: "signed-in", credential }) },
+    );
+    await expect(
+      exampleRouter.pullRequests.listActive({ ...gitlab, limit: 5 }, signal),
+    ).resolves.toEqual({
+      status: "ok",
+      rows: [
+        {
+          number: 12,
+          title: "Add search",
+          draft: false,
+          state: "open",
+          mergeability: "mergeable",
+          author: "ada",
+          baseBranch: "main",
+          headBranch: "search",
+          updatedAt: "2026-12-16T10:00:00.000Z",
+          url: mergeRequestUrl(12),
+          checks: "passing",
+          review: "approved",
+          reviewRequestedFrom: ["grace"],
+          failingChecks: [],
+          crossRepository: false,
+        },
+      ],
+    });
+  });
+
+  it("a failing GitLab merge request names failed jobs and trigger jobs from beyond its pipeline's first hundred", async () => {
+    const mergeRequest = {
+      id: 9012,
+      iid: 12,
+      web_url: mergeRequestUrl(12),
+      title: "Add search",
+      state: "opened",
+      draft: false,
+      author: { username: "ada" },
+      target_branch: "main",
+      source_branch: "search",
+      updated_at: "2026-12-16T10:00:00.000Z",
+      detailed_merge_status: "ci_must_pass",
+      reviewers: [],
+      source_project_id: 7,
+      target_project_id: 7,
+      head_pipeline: { id: 501, status: "failed", project_id: 7 },
+    };
+    const fetch = vi.fn(async (request: Request) => {
+      const url = new URL(request.url);
+      if (url.pathname === "/api/v4/projects/group%2Fapp/merge_requests") {
+        return Response.json([mergeRequest]);
+      }
+      if (url.pathname === "/api/v4/projects/group%2Fapp/merge_requests/12") {
+        return Response.json(mergeRequest);
+      }
+      if (url.pathname === "/api/v4/projects/group%2Fapp/pipelines/501/jobs") {
+        const page = Number(url.searchParams.get("page"));
+        const first = (page - 1) * 100 + 1;
+        return Response.json(
+          Array.from({ length: page === 1 ? 100 : 50 }, (_unused, index) => ({
+            name: `job-${first + index}`,
+            status: first + index === 120 ? "failed" : "success",
+            allow_failure: false,
+          })),
+          { headers: { "x-next-page": page === 1 ? "2" : "" } },
+        );
+      }
+      if (url.pathname === "/api/v4/projects/group%2Fapp/pipelines/501/trigger_jobs") {
+        return Response.json(
+          [{ id: 7001, name: "deploy-downstream", status: "failed", allow_failure: false }],
+          { headers: { "x-next-page": "" } },
+        );
+      }
+      if (url.pathname === "/api/graphql") {
+        const { query } = (await request.json()) as { query: string };
+        const reviewed = { approvedBy: { nodes: [] }, reviewers: { nodes: [] } };
+        return Response.json({
+          data: {
+            project: query.includes("mergeRequests")
+              ? {
+                  mergeRequests: {
+                    nodes: [{ iid: "12", headPipeline: { status: "FAILED" }, ...reviewed }],
+                  },
+                }
+              : {
+                  mergeRequest: {
+                    ...reviewed,
+                    headPipeline: {
+                      id: "gid://gitlab/Ci::Pipeline/501",
+                      status: "FAILED",
+                      jobs: {
+                        pageInfo: { hasNextPage: true },
+                        nodes: Array.from({ length: 100 }, (_unused, index) => ({
+                          name: `job-${index + 1}`,
+                          status: "SUCCESS",
+                          allowFailure: false,
+                        })),
+                      },
+                    },
+                  },
+                },
+          },
+        });
+      }
+      return new Response(null, { status: 404 });
+    });
+    const credential: ForgeRequestCredential = {
+      origin: "https://gitlab.example",
+      prefix: "",
+      apiPaths: ["/api/v4/", "/api/graphql"],
+      graphqlReads: GITLAB_GRAPHQL_READS,
+      authorization: () => "Bearer test",
+      renew: async () => false,
+      release: () => undefined,
+    };
+    const exampleRouter = routerOver(
+      { ...gitlabForgeAdapter(), hosts: { claims: () => true, segments: { min: 2, max: 22 } } },
+      { fetch, signIn: async () => ({ status: "signed-in", credential }) },
+    );
+    const result = await exampleRouter.pullRequests.listActive({ ...gitlab, limit: 5 }, signal);
+    if (result.status !== "ok") throw new Error(result.status);
+    expect(result.rows[0]?.checks).toBe("failing");
+    expect(result.rows[0]?.failingChecks).toEqual([
+      { name: "job-120" },
+      { name: "deploy-downstream" },
+    ]);
+    expect(result.rows[0]?.checkCounts).toEqual({ passed: 149, total: 151 });
+  });
+
+  it("a merge request with a long non-ASCII title lists with its title shortened, and the view still decodes", async () => {
+    const title = `  ${"Søk i indeksen ✓ ".repeat(40)}`;
+    const router = routerOver(
+      pluginAdapter({
+        listChangeRequests: async () => ({
+          status: "listed",
+          changeRequests: [
+            {
+              ...listedAt(12, mergeRequestUrl(12)),
+              title,
+              reviewRequestedFrom: [
+                "grace",
+                "Grace",
+                "",
+                "x".repeat(129),
+                ...Array.from({ length: 40 }, (_unused, index) => `reviewer-${index}`),
+              ],
+            },
+          ],
+        }),
+      }),
+    );
+    const result = await router.pullRequests.listActive({ ...gitlab, limit: 5 }, signal);
+    if (result.status !== "ok") throw new Error(result.status);
+    const [row] = result.rows;
+    if (row === undefined) throw new Error("no row");
+    expect(new TextEncoder().encode(row.title).byteLength).toBeLessThanOrEqual(256);
+    expect(row.title).toBe(row.title.trim());
+    expect(row.title.includes("�")).toBe(false);
+    expect(row.reviewRequestedFrom).toHaveLength(32);
+    expect(row.reviewRequestedFrom[0]).toBe("grace");
+    expect(row.reviewRequestedFrom.includes("Grace")).toBe(false);
+    expect(
+      decodeCodeProjectPullRequestRow({
+        projectId: "10000000-0000-4000-8000-000000000001",
+        projectName: "App",
+        forge: "gitlab",
+        repositoryOwner: gitlab.owner,
+        repositoryName: gitlab.name,
+        number: row.number,
+        title: row.title,
+        draft: row.draft,
+        state: row.state,
+        mergeability: row.mergeability,
+        author: row.author,
+        baseBranch: row.baseBranch,
+        headBranch: row.headBranch,
+        updatedAt: row.updatedAt,
+        checks: row.checks,
+        review: row.review,
+        reviewRequestedFrom: row.reviewRequestedFrom,
+        linkedThreads: [],
+      }),
+    ).toMatchObject({ number: 12 });
+  });
+
+  it("rows the Pull requests view would refuse are dropped and the rest still list", async () => {
+    const router = routerOver(
+      pluginAdapter({
+        listChangeRequests: async () => ({
+          status: "listed",
+          changeRequests: [
+            { ...listedAt(1, mergeRequestUrl(1)), author: "a".repeat(129) },
+            { ...listedAt(2, mergeRequestUrl(2)), headBranch: "two words" },
+            { ...listedAt(3, mergeRequestUrl(3)), baseBranch: "main..dev" },
+            { ...listedAt(4, mergeRequestUrl(4)), updatedAt: "yesterday" },
+            { ...listedAt(5, mergeRequestUrl(5)), title: "   " },
+            listedAt(6, mergeRequestUrl(6)),
+          ],
+        }),
+      }),
+    );
+    const result = await router.pullRequests.listActive({ ...gitlab, limit: 10 }, signal);
+    expect(result.status === "ok" ? result.rows.map((row) => row.number) : []).toEqual([6]);
+  });
+
+  it("a timestamp with an offset is normalised to UTC", async () => {
+    const router = routerOver(
+      pluginAdapter({
+        listChangeRequests: async () => ({
+          status: "listed",
+          changeRequests: [
+            {
+              ...listedAt(12, mergeRequestUrl(12)),
+              updatedAt: "2026-12-16T11:30:00.123+01:00",
+              createdAt: "2026-12-01T08:00:00-05:00",
+            },
+          ],
+        }),
+      }),
+    );
+    const result = await router.pullRequests.listActive({ ...gitlab, limit: 5 }, signal);
+    expect(result.status === "ok" ? result.rows[0] : undefined).toMatchObject({
+      updatedAt: "2026-12-16T10:30:00.123Z",
+      createdAt: "2026-12-01T13:00:00.000Z",
+    });
+  });
+
+  it("a failing merge request's failed jobs are read for at most five rows, two at a time", async () => {
+    let running = 0;
+    let most = 0;
+    const readChangeRequest = vi.fn<ForgeAdapter["readChangeRequest"]>(async (request) => {
+      running += 1;
+      most = Math.max(most, running);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      running -= 1;
+      expect(request.sections).toEqual(["checks"]);
+      if (request.changeRequest.number === 3) return { status: "unavailable", reason: "failed" };
+      return readAnswer({ changeRequest: listedAt(request.changeRequest.number, "") });
+    });
+    const router = routerOver(
+      pluginAdapter({
+        listChangeRequests: async () => ({
+          status: "listed",
+          changeRequests: [
+            ...Array.from({ length: 7 }, (_unused, index) => ({
+              ...listedAt(index + 1, mergeRequestUrl(index + 1)),
+              checks: "failing" as const,
+            })),
+            { ...listedAt(8, mergeRequestUrl(8)), checks: "passing" as const },
+          ],
+        }),
+        readChangeRequest,
+      }),
+    );
+    const result = await router.pullRequests.listActive({ ...gitlab, limit: 10 }, signal);
+    if (result.status !== "ok") throw new Error(result.status);
+    expect(readChangeRequest).toHaveBeenCalledTimes(5);
+    expect(most).toBe(2);
+    const byNumber = new Map(result.rows.map((row) => [row.number, row]));
+    expect(byNumber.get(1)?.failingChecks).toEqual([{ name: "test" }]);
+    expect(byNumber.get(1)?.checkCounts).toEqual({ passed: 1, total: 4 });
+    expect(byNumber.get(1)?.checkRuns?.map((run) => [run.name, run.state])).toEqual([
+      ["docs", "failure"],
+      ["test", "failure"],
+      ["deploy", "pending"],
+      ["lint", "neutral"],
+      ["pages", "neutral"],
+      ["build", "success"],
+    ]);
+    expect(byNumber.get(3)?.failingChecks).toEqual([]);
+    expect(byNumber.get(3)?.checkRuns).toBeUndefined();
+    expect(byNumber.get(6)?.failingChecks).toEqual([]);
+    expect(byNumber.get(8)?.failingChecks).toEqual([]);
+  });
+
+  it("a merge request opens with its sections, jobs as checks and review decision", async () => {
+    const readChangeRequest = vi.fn<ForgeAdapter["readChangeRequest"]>(async () => readAnswer());
+    const router = routerOver(pluginAdapter({ readChangeRequest }));
+    const result = await router.pullRequests.observeReviewByIdentity(detailRequest, signal);
+    expect(readChangeRequest.mock.calls[0]?.[0]).toEqual({
+      repository: { forge: "gitlab", host: "gitlab.example", path: "group/app" },
+      changeRequest: { number: 12 },
+      sections: ["description", "commits", "files", "diff", "checks", "reviews", "threads"],
+      maxDiffBytes: 1_000,
+    });
+    expect(result).toEqual({
+      status: "observed",
+      freshness: "fresh",
+      ambiguous: false,
+      staleSections: [],
+      pullRequest: {
+        number: 12,
+        url: mergeRequestUrl(12),
+        title: "Change 12",
+        state: "open",
+        baseRepository: "group/app",
+        baseBranch: "main",
+        headRepository: "group/app",
+        headBranch: "change-12",
+        headSha: "a".repeat(40),
+        author: "ada",
+        mergeability: "mergeable",
+        updatedAt: "2026-12-15T10:00:00Z",
+        matchesDeliveryBranch: false,
+        checkCounts: { passed: 1, total: 4 },
+      },
+      description: "Adds search.",
+      diff: expect.stringContaining("+more\n"),
+      diffTruncated: false,
+      commits: [{ oid: "c".repeat(40), messageHeadline: "Add search", author: "" }],
+      files: [
+        { path: "src/search.ts", additions: 2, deletions: 1 },
+        { path: "src/unseen.ts", additions: 0, deletions: 0 },
+      ],
+      checks: [
+        { name: "test", state: "failure" },
+        { name: "lint", state: "neutral" },
+        { name: "deploy", state: "pending" },
+        { name: "build", state: "success" },
+        { name: "docs", state: "failure" },
+        { name: "pages", state: "neutral" },
+      ],
+      reviews: [],
+      comments: [{ author: "grace", body: "Why this index?" }],
+      reviewDecision: "changes-requested",
+    });
+  });
+
+  it("a merge request's draft, fork head and unread sections are stated", async () => {
+    const router = routerOver(
+      pluginAdapter({
+        readChangeRequest: async () => {
+          const answer = readAnswer();
+          if (answer.status !== "read") return answer;
+          return {
+            status: "read",
+            changeRequest: { ...answer.changeRequest, draft: true, crossRepository: true },
+            diff: { text: answer.diff?.text ?? "", truncated: true },
+            files: answer.files ?? [],
+          };
+        },
+      }),
+    );
+    const result = await router.pullRequests.observeReviewByIdentity(detailRequest, signal);
+    if (result.status !== "observed") throw new Error(result.status);
+    expect(result.pullRequest.state).toBe("draft");
+    expect(result.pullRequest.headRepository).toBe("");
+    expect(result.freshness).toBe("stale");
+    expect([...result.staleSections].sort()).toEqual(
+      ["checks", "comments", "commits", "description", "files", "reviews"].sort(),
+    );
+    expect(result.diffTruncated).toBe(true);
+    expect(result.reviewDecision).toBeUndefined();
+  });
+
+  it("a merge request's detail is checked against its forge's address and repository", async () => {
+    for (const changed of [
+      { url: "https://elsewhere.example/group/app/-/merge_requests/12" },
+      { url: "https://gitlab.example/group/other/-/merge_requests/12" },
+      { url: "https://ada:secret@gitlab.example/group/app/-/merge_requests/12" },
+      { number: 13 },
+      { headBranch: "two words" },
+      { updatedAt: "not a time" },
+    ]) {
+      const router = routerOver(
+        pluginAdapter({
+          readChangeRequest: async () => {
+            const answer = readAnswer();
+            return answer.status === "read"
+              ? { ...answer, changeRequest: { ...answer.changeRequest, ...changed } }
+              : answer;
+          },
+        }),
+      );
+      await expect(
+        router.pullRequests.observeReviewByIdentity(detailRequest, signal),
+        JSON.stringify(changed),
+      ).resolves.toEqual({ status: "unavailable" });
+    }
+    const router = routerOver(
+      pluginAdapter({
+        readChangeRequest: async () => ({ status: "unavailable", reason: "forbidden" }),
+      }),
+    );
+    await expect(
+      router.pullRequests.observeReviewByIdentity(detailRequest, signal),
+    ).resolves.toEqual({ status: "unavailable" });
+  });
+
+  it("a merge request served over plain http opens as unavailable", async () => {
+    const readChangeRequest = vi.fn<ForgeAdapter["readChangeRequest"]>(async () =>
+      readAnswer({
+        changeRequest: {
+          ...listedAt(12, "http://gitlab.example/group/app/-/merge_requests/12"),
+        },
+      }),
+    );
+    const router = routerOver(pluginAdapter({ readChangeRequest }), {
+      signIn: signedInAt("http://gitlab.example", ""),
+    });
+    await expect(
+      router.pullRequests.observeReviewByIdentity(detailRequest, signal),
+    ).resolves.toEqual({ status: "unavailable" });
+  });
+
+  it("a diff over the byte limit is cut and marked truncated", async () => {
+    const long = `diff --git a/a.ts b/a.ts\n--- a/a.ts\n+++ b/a.ts\n@@ -1 +1,200 @@\n${"+line\n".repeat(200)}`;
+    const router = routerOver(
+      pluginAdapter({
+        readChangeRequest: async () =>
+          readAnswer({ diff: { text: long, truncated: false }, files: [{ path: "a.ts" }] }),
+      }),
+    );
+    const result = await router.pullRequests.observeReviewByIdentity(
+      { ...detailRequest, maxDiffBytes: 300 },
+      signal,
+    );
+    if (result.status !== "observed") throw new Error(result.status);
+    expect(new TextEncoder().encode(result.diff).byteLength).toBeLessThanOrEqual(300);
+    expect(result.diff.endsWith("\n")).toBe(true);
+    expect(result.diffTruncated).toBe(true);
+    expect(result.staleSections).toContain("files");
+  });
+
+  it("a self-managed merge request opens after the login cache expires", async () => {
+    const signedIn = new Set<ForgeHost>();
+    const readSignIns = vi.fn(async (host: string, path: string) => {
+      expect(path).toBe("group/app");
+      signedIn.add(decodeForgeHost(host));
+    });
+    const readChangeRequest = vi.fn<ForgeAdapter["readChangeRequest"]>(async () =>
+      readAnswer({
+        changeRequest: {
+          ...listedAt(12, "https://code.acme.io/group/app/-/merge_requests/12"),
+        },
+      }),
+    );
+    const router = routerOver(
+      pluginAdapter({
+        hosts: {
+          claims: (host, hosts) => hosts.has(host),
+          segments: { min: 2, max: 22 },
+        },
+        readChangeRequest,
+      }),
+      {
+        signedIn: () => signedIn,
+        readSignIns,
+      },
+    );
+    const result = await router.pullRequests.observeReviewByIdentity(
+      { ...detailRequest, host: "code.acme.io" },
+      signal,
+    );
+    expect(readSignIns).toHaveBeenCalledOnce();
+    expect(result).toMatchObject({ status: "observed", pullRequest: { number: 12 } });
+    expect(String(readChangeRequest.mock.calls[0]?.[0].repository.host)).toBe("code.acme.io");
   });
 });

@@ -142,7 +142,6 @@ export function boardSources(overrides: Partial<HomeBoardSources> = {}): HomeBoa
     automations: undefined,
     failingChecks: {
       availability: { status: "available" },
-      viewerLogin: "ada",
       currentBranches: [],
       now: NOW,
       onStartFix: vi.fn(),

@@ -2268,6 +2268,52 @@ sees a per-poll event; it stores only the user's opt-in toggle and exact PR
 identities already produced by Code operations. The bounded list cache survives
 host restart and is cleared when GitHub authority is revoked.
 
+**GitLab on the Pull requests page.** A Code Project on GitLab lists its
+merge requests in the same page, read-only, when the host answers with GitLab
+([Pull requests: GitLab merge requests](pull-requests.md#git-and-pull-requests)).
+A GitLab row is drawn as a GitHub row is, with `!12` where GitHub shows
+`#2344`, "merge request !12" in its accessible name and tooltips, "Pipeline"
+where GitHub says "Checks" (a passing pipeline without listed jobs reads
+**Pipeline passed**), and the
+repository's full path (the namespace and name) where the list spans
+repositories; groups are kept per forge and address, so one path on two
+addresses is two groups. In the right dock a GitLab tab reads `!12`, and two
+open tabs with the same mark and number (same forge, same number) are each
+qualified with the repository, `app!12`; a GitHub `#12` and a GitLab `!12` are
+not duplicates. A stacked GitLab row's tooltip reads "Layer 2 of 3 of a stack,
+on !11", and its Home **More** button is named "More for merge request !12".
+GitLab merge requests appear only in windows on the computer running Octant;
+a remote window shows none. The first-visit fetch runs once per window session,
+never in the dock. When every listed connected
+Project is unchecked (no cached check and no successful refresh) and there is a
+GitHub login, or the page is GitLab-only, it runs Refresh all (asking for
+GitLab when the page shows it). Otherwise, when the host included GitLab and
+some listed Projects already have a check, each unchecked connected GitLab
+Project is refreshed alone, one at a time; GitHub Projects with a cached check
+and GitLab Projects already checked (fresh, or stale such as refused) are left
+to Refresh, and GitLab has no background cadence. Its empty states read "None of your
+Code Projects is on GitHub or GitLab" and "N Projects are not on GitHub or
+GitLab" only when the host says GitLab was included; a host or an older view
+without it keeps the GitHub-only wording. A GitLab Project the person has not
+signed in to shows a **GitLab access on ADDRESS** group in place of rows, with
+the GitLab connection line of Settings › Integrations and the `glab auth login
+--hostname ADDRESS` command once per page visit, never on a poll. A GitLab
+Project whose last refresh was refused (403) keeps its rows and one soft line,
+"<Project name>: GitLab did not let Octant read this Project's merge requests.
+Check Settings › Integrations.", rather than GitHub's disconnected notice; a
+rate limit, timeout or malformed answer only adds to the "could not be
+refreshed" count. A GitLab row's menu holds no
+open-in-a-tab or open-in-browser item and offers no Babysit, and the
+reference catalog and thread chips skip it, since a GitLab merge request has
+no linked thread yet. Opening one shows a read-only pane: a quiet line says
+that merging, commenting and reviewing GitLab merge requests are not
+available in Octant yet and that the reviewer and the Guide do not run on
+GitLab, and no Guide, Viewed, line-note or unlink control is drawn. Its
+review decision line reads from the detail; "Open on GitLab" uses the
+merge request's own link. Project settings offer only Refresh for a GitLab
+Project, and the dock's Pull requests tool stays GitHub-only. User-facing copy
+says "address" for a GitLab server and never "host".
+
 **The Pull requests and Issues lists.** The Pull requests destination is a
 list column and a reading pane, not a full-width list. The list column is
 384px with its own scroll (the same width whether or not a row is chosen, so choosing one moves

@@ -46,6 +46,7 @@ import {
 import { createGithubRouteHandler } from "../githubRoutes";
 import { createGitlabRouteHandler } from "../gitlabRoutes";
 import { createGitlabForgeHost } from "../forges/gitlabForgeHost";
+import type { GitlabMergeRequestReads } from "../code/gitlabProjectMergeRequests";
 import { GitObservationPort } from "../code/gitObservationPort";
 import {
   createBrokerSecretVault,
@@ -490,6 +491,15 @@ export function wireIntegrations(deps: IntegrationsDependencies) {
       adapters: () => forgeAdapters.entries(),
       ...gitlabForgeHost.router,
     });
+    // GitLab's merge requests on the Pull requests views: the Projects' GitLab
+    // projects, resolved by the GitLab host, read through the router.
+    const gitlabMergeRequestReads: GitlabMergeRequestReads = {
+      isEffective: gitlabIntegrationIsEffective,
+      remoteRepository: (remote, signal) => gitlabForgeHost.remoteRepository(remote, signal),
+      listActive: (request, signal) => forgeRouter.pullRequests.listActive(request, signal),
+      observeReviewByIdentity: (request, signal) =>
+        forgeRouter.pullRequests.observeReviewByIdentity(request, signal),
+    };
     const gitlabRoutes = createGitlabRouteHandler({
       service: gitlabForgeHost.settings,
       windowAuthorityStore,
@@ -743,6 +753,7 @@ export function wireIntegrations(deps: IntegrationsDependencies) {
       consumeCreateFromIssueFramed,
       gistConnection,
       forgeRouter,
+      gitlabMergeRequestReads,
       githubAdmittedHosts,
       githubAuthenticationPort,
       githubCapabilityService,

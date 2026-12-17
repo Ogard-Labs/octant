@@ -334,6 +334,217 @@ describe("Code Project pull-request contracts", () => {
   });
 });
 
+describe("GitLab repositories in the Pull requests views", () => {
+  const gitlabConnection = {
+    kind: "connected",
+    projectId,
+    projectName: "Platform",
+    forge: "gitlab",
+    repositoryOwner: "acme/platform",
+    repositoryName: "app.web",
+    host: "code.acme.io",
+  } as const;
+  const gitlabRow = {
+    ...connectedView.rows[0],
+    forge: "gitlab",
+    repositoryOwner: "acme/platform",
+    repositoryName: "app.web",
+  };
+  const detailQuery = {
+    projectId,
+    repositoryOwner: "acme/platform",
+    repositoryName: "app.web",
+    number: 12,
+  };
+
+  it("a GitHub row still refuses a dotted or nested owner", () => {
+    for (const repositoryOwner of ["acme.io", "acme/platform"]) {
+      expect(() =>
+        decodeCodeProjectPullRequestView({
+          ...connectedView,
+          rows: [{ ...connectedView.rows[0], repositoryOwner }],
+        }),
+      ).toThrow();
+      expect(() =>
+        decodeCodeProjectPullRequestView({
+          ...connectedView,
+          projects: [{ ...connectedView.projects[0], repositoryOwner }],
+        }),
+      ).toThrow();
+      expect(() =>
+        decodeCodeProjectPullRequestDetailQuery({ ...detailQuery, repositoryOwner }),
+      ).toThrow();
+    }
+  });
+
+  it("a GitLab row admits a nested namespace", () => {
+    const view = decodeCodeProjectPullRequestView({
+      ...connectedView,
+      query: { version: 1, forges: ["gitlab"] },
+      projects: [gitlabConnection],
+      rows: [gitlabRow],
+    });
+    expect(view.projects[0]).toEqual(gitlabConnection);
+    expect(view.rows[0]).toMatchObject({
+      forge: "gitlab",
+      repositoryOwner: "acme/platform",
+      repositoryName: "app.web",
+    });
+    expect(view.query).toEqual({ version: 1, forges: ["gitlab"] });
+    const gitlabDetailQuery = { ...detailQuery, forge: "gitlab" } as const;
+    expect(decodeCodeProjectPullRequestDetailQuery(gitlabDetailQuery)).toEqual(gitlabDetailQuery);
+    expect(decodeCodeProjectPullRequestDetailRefreshCommand(gitlabDetailQuery)).toEqual(
+      gitlabDetailQuery,
+    );
+  });
+
+  it("a GitLab repository must still be a valid path on a valid address", () => {
+    for (const bad of [
+      { repositoryOwner: "acme/../platform" },
+      { repositoryOwner: "" },
+      { repositoryName: "a/b" },
+      { repositoryName: ".." },
+      { host: "203.0.113.4" },
+      { host: undefined },
+      { forge: "bitbucket" },
+    ]) {
+      expect(() =>
+        decodeCodeProjectPullRequestView({
+          ...connectedView,
+          projects: [{ ...gitlabConnection, ...bad }],
+          rows: [],
+        }),
+      ).toThrow();
+    }
+    expect(() =>
+      decodeCodeProjectPullRequestView({
+        ...connectedView,
+        rows: [{ ...gitlabRow, repositoryOwner: "acme/../platform" }],
+      }),
+    ).toThrow();
+    expect(() =>
+      decodeCodeProjectPullRequestDetailQuery({
+        ...detailQuery,
+        forge: "gitlab",
+        repositoryOwner: "acme//platform",
+      }),
+    ).toThrow();
+  });
+
+  it("an older client's list query and refresh command decode as before", () => {
+    expect(decodeCodeProjectPullRequestQuery({ version: 1 })).toEqual({ version: 1 });
+    expect(decodeCodeProjectPullRequestRefreshCommand({ kind: "refresh-all" })).toEqual({
+      kind: "refresh-all",
+    });
+    expect(decodeCodeProjectPullRequestQuery({ version: 1, threadId, forges: ["gitlab"] })).toEqual(
+      { version: 1, threadId, forges: ["gitlab"] },
+    );
+    for (const forges of [["gitlab", "gitlab"], ["github"], "gitlab"]) {
+      expect(() => decodeCodeProjectPullRequestQuery({ version: 1, forges })).toThrow();
+    }
+  });
+
+  it("a refresh command without forges still decodes", () => {
+    expect(decodeCodeProjectPullRequestRefreshCommand({ kind: "refresh-all" })).toEqual({
+      kind: "refresh-all",
+    });
+    expect(
+      decodeCodeProjectPullRequestRefreshCommand({ kind: "refresh-project", projectId }),
+    ).toEqual({ kind: "refresh-project", projectId });
+    expect(
+      decodeCodeProjectPullRequestRefreshCommand({ kind: "refresh-all", forges: ["gitlab"] }),
+    ).toEqual({ kind: "refresh-all", forges: ["gitlab"] });
+    expect(
+      decodeCodeProjectPullRequestRefreshCommand({
+        kind: "refresh-project",
+        projectId,
+        forges: ["gitlab"],
+      }),
+    ).toEqual({ kind: "refresh-project", projectId, forges: ["gitlab"] });
+    expect(() =>
+      decodeCodeProjectPullRequestRefreshCommand({ kind: "refresh-all", forges: ["github"] }),
+    ).toThrow();
+  });
+
+  it("a GitHub view decodes byte for byte as before", () => {
+    expect(JSON.stringify(decodeCodeProjectPullRequestView(connectedView))).toBe(
+      JSON.stringify(connectedView),
+    );
+  });
+
+  it("an unconnected Project can say GitLab is signed out on its address", () => {
+    const signedOut = {
+      kind: "unconnected",
+      projectId: "10000000-0000-4000-8000-000000000002",
+      projectName: "Platform",
+      signedOut: { forge: "gitlab", host: "code.acme.io" },
+    } as const;
+    expect(
+      decodeCodeProjectPullRequestView({
+        ...connectedView,
+        projects: [connectedView.projects[0], signedOut],
+      }).projects[1],
+    ).toEqual(signedOut);
+    for (const bad of [
+      { forge: "github", host: "code.acme.io" },
+      { forge: "gitlab", host: "https://code.acme.io" },
+      { forge: "gitlab" },
+    ]) {
+      expect(() =>
+        decodeCodeProjectPullRequestView({
+          ...connectedView,
+          projects: [connectedView.projects[0], { ...signedOut, signedOut: bad }],
+        }),
+      ).toThrow();
+    }
+  });
+
+  it("an observed detail may carry its review decision", () => {
+    const detail = {
+      state: "observed",
+      freshness: "fresh",
+      ambiguous: false,
+      staleSections: [],
+      number: 12,
+      url: "https://code.acme.io/acme/platform/app.web/-/merge_requests/12",
+      title: "Read merge requests",
+      pullRequestState: "open",
+      baseRepository: "acme/platform/app.web",
+      baseBranch: "main",
+      headRepository: "acme/platform/app.web",
+      headBranch: "feature/reads",
+      headSha: "a".repeat(40),
+      author: "ada",
+      matchesDeliveryBranch: false,
+      description: "",
+      diff: "",
+      diffTruncated: false,
+      commits: [],
+      files: [],
+      checks: [],
+      reviews: [],
+      comments: [],
+    } as const;
+    const view = {
+      version: 1,
+      query: { ...detailQuery, forge: "gitlab" },
+      detail: { ...detail, reviewDecision: "changes-requested" },
+      freshness: { status: "fresh", lastSuccessfulRefreshAt: generatedAt },
+      linkedThreads: [],
+      generatedAt,
+    };
+    expect(decodeCodeProjectPullRequestDetailView(view).detail).toMatchObject({
+      reviewDecision: "changes-requested",
+    });
+    expect(() =>
+      decodeCodeProjectPullRequestDetailView({
+        ...view,
+        detail: { ...detail, reviewDecision: "unknown" },
+      }),
+    ).toThrow();
+  });
+});
+
 describe("Code Project pull-request detail contracts", () => {
   const detailQuery = {
     projectId,

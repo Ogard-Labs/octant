@@ -638,6 +638,14 @@ workers itself.
   objectively satisfied as Done (`thread-done`). Unknown kinds, duplicate
   items, empty lists, self-references, and threads from other Projects are
   refused.
+- **Not on GitLab yet.** A pull-request item on a Project hosted on GitLab is
+  refused with "A done-when condition cannot wait on a GitLab merge request
+  yet." and journals nothing. This is a later layer: GitLab merge requests are
+  read-only and unlinked, so a check could only read another forge's state,
+  and a capability Octant cannot provide fails closed
+  ([hard lines](../architecture.md#hard-lines)). The refusal applies to a
+  Project known as GitLab ([Pull requests](pull-requests.md#git-and-pull-requests)).
+  A `thread-done` item is unaffected.
 - **Journaled and person-only.** Setting or clearing the condition runs through
   `set-code-thread-coordinator-done-when` under the thread's expected version
   and journals the optional `coordinatorDoneWhen` field on

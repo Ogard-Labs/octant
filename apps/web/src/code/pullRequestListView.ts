@@ -429,9 +429,11 @@ export function pullRequestAttention(
   const fact = blockingFact(row);
   if (fact === "mergeability") return { label: "Conflicts", tone: "negative" };
   if (fact === "checks") {
+    // GitLab's checks are one pipeline's jobs, and GitLab calls them that.
+    const checks = row.forge === "gitlab" ? "Pipeline" : "Checks";
     return row.checks === "failing"
-      ? { label: "Checks failing", tone: "negative" }
-      : { label: "Checks pending", tone: "neutral" };
+      ? { label: `${checks} failing`, tone: "negative" }
+      : { label: `${checks} pending`, tone: "neutral" };
   }
   if (fact === "review") {
     return row.review === "changes-requested"
@@ -455,13 +457,29 @@ export function mergeabilityCopy(value: CodeProjectPullRequestRow["mergeability"
   return "Mergeability unknown";
 }
 
+/** How a row's number is written: `!12` for a GitLab merge request, `#12` otherwise. */
+export function pullRequestReference(
+  row: Pick<CodeProjectPullRequestRow, "forge" | "number">,
+): string {
+  return `${row.forge === "gitlab" ? "!" : "#"}${String(row.number)}`;
+}
+
+/** A row as labels name it: "merge request !12" on GitLab, "pull request #12" otherwise. */
+export function pullRequestLabel(row: Pick<CodeProjectPullRequestRow, "forge" | "number">): string {
+  return `${row.forge === "gitlab" ? "merge request" : "pull request"} ${pullRequestReference(row)}`;
+}
+
 /** Every fact the one-word summary leaves out, for a tooltip and for a screen reader. */
 export function pullRequestStatusParts(row: CodeProjectPullRequestRow) {
   return [
     ...(row.draft && row.state === "open"
       ? [{ text: "Draft.", attributes: { "data-forge-state": "draft" } }]
       : []),
-    { text: `Checks ${row.checks}.`, attributes: { "data-checks": row.checks } },
+    {
+      // GitLab runs one pipeline per merge request, and calls it that.
+      text: `${row.forge === "gitlab" ? "Pipeline" : "Checks"} ${row.checks}.`,
+      attributes: { "data-checks": row.checks },
+    },
     { text: `Review ${reviewCopy(row.review)}.`, attributes: { "data-review": row.review } },
     {
       text: `${mergeabilityCopy(row.mergeability)}.`,

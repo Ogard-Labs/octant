@@ -1,5 +1,6 @@
 import type {
   CodeProjectPullRequestChecksSummary,
+  CodeProjectPullRequestForge,
   CodeProjectPullRequestFreshness,
   CodeProjectPullRequestQuery,
   CodeProjectPullRequestRow,
@@ -19,7 +20,6 @@ import {
   type StatusPresentation,
   type StatusTone,
 } from "@octant/theme/status-presentation";
-import { projectPullRequestKey } from "../code/projectPullRequestKey";
 
 /** Rows the card lists before it says "+N more". */
 export const PULL_REQUEST_CARD_ROW_LIMIT = 6;
@@ -38,11 +38,13 @@ export interface PullRequestCardRow {
   readonly key: string;
   readonly group: PullRequestCardGroup;
   readonly projectId: ProjectId;
+  /** Present for a GitLab merge request, whose owner is its namespace. */
+  readonly forge?: CodeProjectPullRequestForge;
   readonly repositoryOwner: GithubRepositoryOwner;
   readonly repositoryName: GithubRepositoryName;
   readonly number: number;
   readonly title: string;
-  /** Short repository and number, such as `octant#12`. */
+  /** Short repository and number, such as `octant#12`, or `app!12` for a merge request. */
   readonly reference: string;
   readonly ci: PullRequestCiState;
   readonly review: PullRequestReviewState;
@@ -159,70 +161,6 @@ export function pullRequestCardStatus(
   if (row.review === "approved") return statusOf(review);
   if (row.ci === "passed") return statusOf(checks);
   return statusOf(REVIEW_PRESENTATION.pending);
-}
-
-function sameLogin(left: string, right: string): boolean {
-  return left.toLowerCase() === right.toLowerCase();
-}
-
-function askedToReview(row: CodeProjectPullRequestRow, viewerLogin: string): boolean {
-  return (row.reviewRequestedFrom ?? []).some((login) => sameLogin(login, viewerLogin));
-}
-
-function cardRow(row: CodeProjectPullRequestRow, group: PullRequestCardGroup): PullRequestCardRow {
-  return {
-    key: projectPullRequestKey(row),
-    group,
-    projectId: row.projectId,
-    repositoryOwner: row.repositoryOwner,
-    repositoryName: row.repositoryName,
-    number: row.number,
-    title: row.title,
-    reference: `${row.repositoryName}#${String(row.number)}`,
-    ci: pullRequestCiState(row.checks),
-    review: pullRequestReviewState(row),
-    author: row.author,
-    updatedAt: row.updatedAt,
-  };
-}
-
-function byRecent(left: CodeProjectPullRequestRow, right: CodeProjectPullRequestRow): number {
-  const byUpdated = right.updatedAt.localeCompare(left.updatedAt);
-  if (byUpdated !== 0) return byUpdated;
-  return right.number - left.number;
-}
-
-/**
- * Waiting on your review, then yours, from one already-authorized list. A
- * pull request that is both is listed once, under waiting. Anything that is
- * neither is left out. At most six rows are shown.
- */
-export function buildPullRequestCard(input: {
-  readonly rows: ReadonlyArray<CodeProjectPullRequestRow>;
-  readonly viewerLogin: string;
-}): PullRequestCardModel {
-  const open = input.rows.filter((row) => row.state === "open");
-  const waiting = open
-    .filter((row) => askedToReview(row, input.viewerLogin))
-    .toSorted(byRecent)
-    .map((row) => cardRow(row, "waiting"));
-  const yours = open
-    .filter(
-      (row) => sameLogin(row.author, input.viewerLogin) && !askedToReview(row, input.viewerLogin),
-    )
-    .toSorted(byRecent)
-    .map((row) => cardRow(row, "yours"));
-  const ordered = [...waiting, ...yours];
-  const shown = ordered.slice(0, PULL_REQUEST_CARD_ROW_LIMIT);
-  return {
-    waiting: shown.filter((row) => row.group === "waiting"),
-    yours: shown.filter((row) => row.group === "yours"),
-    shown,
-    hidden: ordered.length - shown.length,
-    total: ordered.length,
-    everyWaiting: waiting,
-    everyYours: yours,
-  };
 }
 
 /**

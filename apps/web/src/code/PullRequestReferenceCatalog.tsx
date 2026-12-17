@@ -160,6 +160,8 @@ export function buildPullRequestCatalog(input: {
   }
 
   for (const row of input.rows ?? []) {
+    // A GitLab merge request is not a reference thread text can name yet.
+    if (row.forge) continue;
     record({
       identity: {
         projectId: row.projectId,

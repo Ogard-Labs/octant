@@ -1,8 +1,8 @@
 import type { CodeProjectPullRequestRow, GithubAuthenticationSnapshot } from "@octant/contracts";
 import { decodeCodeProjectPullRequestView, decodeProjectId } from "@octant/contracts";
 import { describe, expect, it, vi } from "vitest";
+import { buildPullRequestCard } from "./pullRequestCard";
 import {
-  buildPullRequestCard,
   PULL_REQUEST_CARD_ROW_LIMIT,
   pullRequestCardAvailable,
   pullRequestCardCapability,
@@ -50,7 +50,7 @@ const readySnapshot: GithubAuthenticationSnapshot = {
 describe("pull request card grouping", () => {
   it("puts a review asked of the person ahead of one they authored, and leaves the rest out", () => {
     const card = buildPullRequestCard({
-      viewerLogin: "Ada",
+      viewerLogin: () => "Ada",
       rows: [
         row({ number: 1, author: "ada", title: "Mine", updatedAt: "2026-08-22T06:00:00.000Z" }),
         row({
@@ -90,7 +90,7 @@ describe("pull request card grouping", () => {
     expect(pullRequestReviewState(row({ draft: true, review: "approved" }))).toBe("draft");
 
     const card = buildPullRequestCard({
-      viewerLogin: "ada",
+      viewerLogin: () => "ada",
       rows: [
         row({
           author: "ada",
@@ -118,7 +118,7 @@ describe("pull request card grouping", () => {
         ...(index < 5 ? { reviewRequestedFrom: ["ada"] } : {}),
       }),
     );
-    const card = buildPullRequestCard({ viewerLogin: "ada", rows });
+    const card = buildPullRequestCard({ viewerLogin: () => "ada", rows });
     expect(card.shown).toHaveLength(PULL_REQUEST_CARD_ROW_LIMIT);
     expect(card.waiting).toHaveLength(5);
     expect(card.yours).toHaveLength(1);
@@ -152,7 +152,7 @@ describe("pull request card capability", () => {
 
   it("keeps a row's project so a click can open that project's pull request", () => {
     const card = buildPullRequestCard({
-      viewerLogin: "ada",
+      viewerLogin: () => "ada",
       rows: [row({ projectId: projectB, author: "ada", repositoryName: "notes", number: 3 })],
     });
     expect(card.yours[0]).toMatchObject({

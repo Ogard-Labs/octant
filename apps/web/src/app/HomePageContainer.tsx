@@ -7,11 +7,12 @@ import { useCallback, useMemo, useRef } from "react";
 import { useContinueCards } from "../code/useContinueCards";
 import type { NewTaskCreateFromSelection } from "../composer/useNewTaskPrompt";
 import type { RepositoryIssueRow } from "../github/readIssuesAcrossRepositories";
-import type { IssuesReadSource } from "../home/board/reads/sources";
+import type { HomeGitlabPullRequests, IssuesReadSource } from "../home/board/reads/sources";
 import { homeBoardOutline, homeChoicesOf } from "../home/homeBoardOutline";
 import { HomePage } from "../home/HomePage";
 import { sharePullRequestRead } from "../home/pullRequests";
 import type { HomeLinearIssueRow } from "../home/useStartListRows";
+import type { GitlabPullRequestReads } from "../code/gitlabPullRequestReads";
 import { boardFactsByThread, threadProvider, type WorkingNowBoardFacts } from "../home/workingNow";
 import type { ThreadProviderIdentity } from "../shell/navigationModel";
 import { SurfaceLoading } from "../surface/SurfaceLoading";
@@ -55,6 +56,8 @@ export interface HomePageContainerProps {
   /** Each worker's coordinator by title, as the window's thread list names it. */
   readonly coordinatorTitles: ReadonlyMap<string, string>;
   readonly rows: HomePageRows;
+  /** GitLab merge requests, in a window on this computer. */
+  readonly gitlab?: GitlabPullRequestReads | undefined;
   readonly onStartThread: (start: HomeThreadStart) => void;
   readonly onClose: () => void;
 }
@@ -73,6 +76,7 @@ export function HomePageContainer({
   sources,
   coordinatorTitles,
   rows,
+  gitlab,
   onStartThread,
   onClose,
 }: HomePageContainerProps) {
@@ -86,6 +90,7 @@ export function HomePageContainer({
     () => sharePullRequestRead((query) => codeClient.queryProjectPullRequests(query)),
     [codeClient],
   );
+  const gitlabPullRequests = useMemo(() => homeGitlabPullRequests(gitlab), [gitlab]);
   const workingNowBoardFacts = useMemo(
     () =>
       continueCards.kind === "ready" ? boardFactsByThread(continueCards.running) : NO_BOARD_FACTS,
@@ -112,6 +117,7 @@ export function HomePageContainer({
     ...(code ? { continueCards, onOpenContinueCard: openContinueCard } : {}),
     ...(issues === undefined ? {} : { issues }),
     loadHomePullRequests,
+    ...(gitlabPullRequests === undefined ? {} : { gitlabPullRequests }),
     needsYouCoordinatorTitles: coordinatorTitles,
     needsYouThreadProviders,
     workingNowBoardFacts,
@@ -137,6 +143,33 @@ export function HomePageContainer({
       sources={board}
     />
   );
+}
+
+/**
+ * GitLab's part of Home's pull-request tiles. The logins come from Settings ›
+ * GitLab's reading, read at most once while this page is mounted: Home's
+ * refreshes and polls reuse it rather than asking glab again.
+ */
+function homeGitlabPullRequests(
+  gitlab: GitlabPullRequestReads | undefined,
+): HomeGitlabPullRequests | undefined {
+  if (gitlab === undefined) return undefined;
+  let logins: Promise<ReadonlyMap<string, string>> | undefined;
+  return {
+    forges: gitlab.forges,
+    logins: () => {
+      logins ??= gitlab.readConnection().then(
+        (snapshot) =>
+          new Map(
+            snapshot.hosts.flatMap((host) =>
+              host.state === "connected" ? [[String(host.host), String(host.login)] as const] : [],
+            ),
+          ),
+        () => new Map<string, string>(),
+      );
+      return logins;
+    },
+  };
 }
 
 /**
