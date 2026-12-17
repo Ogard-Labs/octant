@@ -430,9 +430,10 @@ const emptySubscribe = () => () => {};
  * composer before React would flush a deferred write, and a later remount
  * would otherwise restore the submitted prompt.
  */
-export function useNewTaskPrompt() {
+export function useNewTaskPrompt(promptScope?: string) {
   const drafts = useContext(NewTaskDraftsContext);
-  const scope = useContext(NewTaskDraftScopeContext);
+  const composerScope = useContext(NewTaskDraftScopeContext);
+  const scope = promptScope ?? composerScope;
   const stored = useSyncExternalStore(
     drafts?.subscribe ?? emptySubscribe,
     () => (scope === undefined || drafts === undefined ? "" : drafts.read(scope)),

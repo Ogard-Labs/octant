@@ -8,6 +8,10 @@ import {
   composerQuoteText,
   REPLY_QUOTE_SOURCE,
 } from "../composer/composerQuote";
+// The composer draws a quote chip from a module it imports on first use. On a
+// busy CI runner that first import outlasted the one-second wait for the
+// chip's button, so load it up front.
+import "../composer/ComposerQuoteChip";
 import { automationFollowUpTurnPrompt } from "@octant/contracts/automation";
 import { decodeChatAttachment, MAX_CHAT_TURN_ATTACHMENTS } from "@octant/contracts/chat";
 import {

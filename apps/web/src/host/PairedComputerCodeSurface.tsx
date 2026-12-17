@@ -11,10 +11,14 @@ import {
   type RemoteSessionStanding,
 } from "@octant/client-runtime";
 import type { CodeCheckoutIdentity, CodeThread, CodeThreadId } from "@octant/contracts/code";
-import type { HostId, HostIdentity } from "@octant/contracts/host";
+import { LOCAL_HOST_ID, type HostId, type HostIdentity } from "@octant/contracts/host";
 import { buildModelPickerGroups, type CreateHostViewScope } from "@octant/domain";
 import { useContext, useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import { AddRepositoryToComputerContext } from "../projects/addRepositoryToComputerContext";
+import {
+  AddRepositoryToComputerContext,
+  CodeDraftComputerContext,
+  type PairedProjectRequest,
+} from "../projects/addRepositoryToComputerContext";
 import { HostProviderAccountsContext } from "../providers/hostProviderAccounts";
 import { useProviderController } from "../providers/useProviderController";
 import { createRemoteExtensionClient, remoteProductPort } from "../remote/remoteProductClients";
@@ -76,10 +80,7 @@ export interface PairedComputerCodeSurfaceProps {
     readonly list: () => Promise<RemoteForwardListOutcome>;
     readonly close: (forwardId: string) => Promise<RemoteForwardCloseOutcome>;
   };
-  readonly selectProjectRequest?: Readonly<{
-    readonly projectId: string;
-    readonly sequence: number;
-  }>;
+  readonly selectProjectRequest?: PairedProjectRequest;
 }
 
 /**
@@ -107,6 +108,8 @@ export function PairedComputerCodeSurface(props: PairedComputerCodeSurfaceProps)
     "that computer";
   const { openServer, portForwards, updatePreview } = props;
   const openBootstrap = useContext(AddRepositoryToComputerContext);
+  const computers = useContext(CodeDraftComputerContext);
+  const draftComputers = props.selectProjectRequest?.fromDraft ? computers : undefined;
   const federation = useHostFederationStack();
   const [connectOpen, setConnectOpen] = useState(false);
   const [registeredTarget, setRegisteredTarget] = useState<{
@@ -205,7 +208,10 @@ export function PairedComputerCodeSurface(props: PairedComputerCodeSurfaceProps)
           presentation="environment"
           hosts={props.hosts}
           selectedHostId={props.selectedHostId}
-          onSelectHost={props.onSelectHost}
+          onSelectHost={(hostId) => {
+            if (draftComputers && hostId !== LOCAL_HOST_ID) draftComputers.select(hostId);
+            else props.onSelectHost(hostId);
+          }}
           requiredCapability="code"
           {...(props.viewScope === undefined ? {} : { viewScope: props.viewScope })}
         />
@@ -239,7 +245,15 @@ export function PairedComputerCodeSurface(props: PairedComputerCodeSurfaceProps)
               {...(standing.actsAsHostPerson && openBootstrap !== undefined
                 ? {
                     onCloneFromThisComputer: () =>
-                      openBootstrap({ destinationHostId: props.selectedHostId }),
+                      openBootstrap({
+                        destinationHostId: props.selectedHostId,
+                        ...(draftComputers
+                          ? {
+                              onAdded: (projectId) =>
+                                draftComputers.select(props.selectedHostId, projectId),
+                            }
+                          : {}),
+                      }),
                   }
                 : {})}
               {...(props.selectProjectRequest === undefined

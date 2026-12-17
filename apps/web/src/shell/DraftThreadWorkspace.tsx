@@ -999,6 +999,11 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
         {...(coordinatorSettings === undefined ? {} : { afterComposer: coordinatorSettings })}
         {...(promptRequest === undefined ? {} : { promptRequest })}
         {...hostSelectorBinding}
+        {...(props.coordinator === undefined &&
+        selectedServerProject === undefined &&
+        (selectedProject?.type === "code" || selectedProjectId === undefined)
+          ? { draftProject: selectedProject?.type === "code" ? selectedProject : null }
+          : {})}
         {...(selectedProjectId === undefined ? {} : { projectId: selectedProjectId })}
         projectAvailable={projectAvailable}
         {...(selectedServerProject === undefined

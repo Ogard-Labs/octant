@@ -762,6 +762,18 @@ otherwise.
   GitHub profile, catalogue and clone routes but no GitHub sign-in route; see
   [Workspace: GitHub repository onboarding](workspace.md)); image attachments
   there are not built yet.
+  The [new Code draft's computer menu](start-screen.md#new-thread) checks
+  a directly paired computer's current Projects on demand. A confirmed link
+  from this Project to that computer takes precedence unless known repository
+  identities conflict. Without a link, both Projects must identify the same
+  Git host, owner and repository, compared case-insensitively. A display name
+  alone never selects a Project. Only active, available matches can be chosen.
+  An unreadable list, insufficient access or an unavailable linked Project
+  must not be mistaken for a missing repository. With no match, the person
+  can review a clone on a computer that admits this window as its own person.
+  The returned Project ID selects the new Project on that computer. Recheck
+  availability before starting and never substitute a different Project.
+
   A [Code move review](code-worktrees.md#moving-an-idle-code-conversation)
   can open the same setup with both endpoints fixed. The direct pairing
   must independently allow setup. A move grant alone confers no clone rights.
@@ -793,6 +805,7 @@ otherwise.
   screen, where it is answered; a computer that stops answering keeps its
   last rows, marked not connected and not openable, and the Environments
   filter decides which computers are listed.
+
 - **Connections map and watching threads before direct pairing**
   ([decision H37](#decisions); built, maintainer decision 2026-11-28).
   Settings › Remote access shows a visual connections map and a full

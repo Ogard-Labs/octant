@@ -1,3 +1,4 @@
+import type { PairedProjectRequest } from "../projects/addRepositoryToComputerContext";
 import { PairedThreadBrowser, type ThreadServerPreview } from "../host/PairedThreadBrowser";
 import type { CodeOperationId } from "@octant/contracts/code-operations";
 import { prepareThreadLink } from "../thread/threadExport";
@@ -1008,10 +1009,7 @@ export interface RemoteCodeSurfaceProps extends Omit<RemoteSurfaceProps, "client
   readonly portForwards?: RemoteThreadPortForwards;
   /** Starts direct pairing from the Watching bar when this window lacks write authority. */
   readonly onConnectToReply?: () => void;
-  readonly selectProjectRequest?: Readonly<{
-    readonly projectId: string;
-    readonly sequence: number;
-  }>;
+  readonly selectProjectRequest?: PairedProjectRequest;
 }
 
 /**

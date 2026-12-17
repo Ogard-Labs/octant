@@ -260,6 +260,27 @@ No list, card, tile or activity panel stands on New thread. What waits on the
 person and what is working are on [Home](#home), one press away on the foot
 line.
 
+**Choosing a computer in Code.** In a new desktop Code draft, the computer
+beside the Project and checkout opens **Run _Project_ on**, even with only
+one computer. A check marks the current computer. **Pair another computer…**
+opens pairing here and returns to the list. **Reconnect** retries an offline
+computer. Neither action switches the draft. Before choosing a Project the
+person can still open a computer's own list of Projects.
+
+With a local Code Project selected, choosing an available match opens that
+computer's Code start screen with its Project selected. For several matches,
+show their folder paths. **Clone here…** opens the existing clone review with
+the source and destination fixed. Switch only after the receiving computer
+creates its Project. Cancellation or failure leaves the draft in place. See
+[how Projects match across computers](hub-and-spokes.md#the-hub-coordinates-each-member-runs-its-own-work).
+
+The editable message stays with the window, including line breaks and edits
+made before switching back. Remove local attachments and selected context
+before switching. The destination supplies its own checkout, provider and
+permission defaults. Only **Start thread** sends the message. This choice
+does not move an existing conversation or apply to coordinators or Server
+Projects.
+
 **Environment.** A draft's one tool is Environment: its button ends the draft
 pane's header, the same button in the place a thread's header ends with, and
 the header holds nothing else, since a draft has no side panel or bottom panel
@@ -1292,10 +1313,10 @@ in the row moves when the panel opens. Existing worktrees are not offered: the
 host cannot start a new thread in one. Work keeps its working-folder chip. Environment is the
 create-facing presentation of Octant's authoritative host federation: its
 dropdown selects This computer, devbox, or another healthy capable host without
-creating a second environment model. Every create composer shows Environment
-only when more than one host is known. With one host there is nothing to
-choose, so no Environment control or label appears. With several, an existing
-Project's fixed host reads as a label instead of a dropdown. Workspace remains on that rear card after the three primary choices;
+creating a second environment model. [New desktop Code drafts](#new-thread)
+always offer the computer menu. Other create composers show Environment only
+when more than one host is known, with a label for a Project's fixed host.
+Workspace remains on that rear card after the three primary choices;
 nothing about delivery is asked up front (see [Principles](../../DESIGN.md#principles)). The Project
 control is one menu: saved Projects to search, then New Project from folder
 and New Project from GitHub repository. Choosing GitHub swaps the menu's body
