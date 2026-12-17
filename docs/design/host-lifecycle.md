@@ -131,6 +131,11 @@ never added to this inventory or stopped with it.
 
 ## Quit and host startup
 
+After preparing its runtime directories, the desktop briefly reserves the
+managed host's loopback port. The temporary listener closes incoming
+connections immediately, including early health checks. It releases the port
+before the host starts. Only the running host can report readiness.
+
 Accepted quit is terminal for host start and restart admission, including
 queued work. A start already in progress must close a late desktop-owned
 result; a late borrowed attachment is left alone. Confirmation remains

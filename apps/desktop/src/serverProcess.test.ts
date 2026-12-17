@@ -1,5 +1,6 @@
 import { chmod, mkdtemp, realpath, rename, rm, stat, writeFile } from "node:fs/promises";
 import { readFileSync } from "node:fs";
+import { createConnection } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough, Writable } from "node:stream";
@@ -630,6 +631,29 @@ describe("reserveLoopbackPort", () => {
     expect(reservation.port).toBeGreaterThan(0);
     expect(reservation.port).toBeLessThanOrEqual(65_535);
     await expect(reservation.close()).resolves.toBeUndefined();
+  });
+
+  it("releases the host port even when a health check arrives before startup", async () => {
+    const reservation = await reserveLoopbackPort();
+    const probe = createConnection({ host: "127.0.0.1", port: reservation.port });
+    try {
+      const refused = new Promise<void>((resolve, reject) => {
+        // A connected probe may see EOF or a reset, depending on the platform.
+        probe.on("error", (error: NodeJS.ErrnoException) => {
+          if (error.code !== "ECONNRESET") reject(error);
+        });
+        probe.once("close", () => resolve());
+        probe.write("GET /health HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n");
+      });
+      await expect(
+        Promise.race([refused, delay(2_000, "still connected", { ref: false })]),
+      ).resolves.toBeUndefined();
+    } finally {
+      probe.destroy();
+      await reservation.close();
+    }
+    const host = await reserveLoopbackPort(reservation.port);
+    await host.close();
   });
 });
 
