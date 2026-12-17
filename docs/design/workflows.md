@@ -1520,9 +1520,19 @@ each proposed schedule and choose any source in the trigger editor. The host
 supplies its time zone, anchors intervals at confirmation, and resolves one-time
 local dates using the routine scheduler's daylight-saving rules.
 
-Review pins a revision and the desired trigger generation together. A change
-from the Workflows page publishes a new trigger generation for the same
-revision. Equivalent triggers keep their source ID, occurrence keys, due
+Review pins a revision and the desired trigger generation together. Refreshing
+authority facts for a model or permission choice keeps the trigger plan shown
+when the sheet opened. Enable confirms that generation even when the trigger
+choices were left alone. Enable can publish with an omitted generation only
+before a trigger plan exists. Saving or repairing triggers also requires the
+generation the person saw. If it has changed, the host refuses with `stale-generation`
+and the person reopens Review. An Enable receipt can finish binding only the
+generation that Enable published. These checks enforce the
+[host authority hard line](../architecture.md#hard-lines) by ensuring the host
+only acts on the person's reviewed plan.
+
+A change from the Workflows page publishes a new trigger generation for the
+same revision. Equivalent triggers keep their source ID, occurrence keys, due
 position, checkpoint and activity window. Removed sources are archived.
 Current-generation bindings may fire while other bindings are incomplete.
 **Repair triggers** converges the remaining choices. Startup archives obsolete
@@ -1601,16 +1611,16 @@ them again.
   and a held Project for every row below. The service rechecks live authority
   after source preparation and before committing.
 
-  | Route command     | Client payload                                              | Host authority                                           |
-  | ----------------- | ----------------------------------------------------------- | -------------------------------------------------------- |
-  | `enable`          | Optional reviewed `triggers`                                | Person confirms a reviewed revision and trigger choices  |
-  | `change-triggers` | `expectedGeneration` and reviewed `triggers`                | Person of the current generation                         |
-  | `repair-triggers` | Project and workflow name                                   | Person of the current generation                         |
-  | `control-trigger` | `rearm-file-automation` and reviewed batch receipt          | Person of the current binding, source and batch          |
-  | `control-trigger` | `change-file-automation-activity-window` and raise or clear | Person of the current binding and activity window        |
-  | `control-trigger` | `arm-finish-wait` and binding version                       | Person of the current binding and verified finish target |
-  | `control-trigger` | `cancel-finish-wait` and wait ID                            | Person of the current binding and wait                   |
-  | `control-trigger` | `run-missed-finish-wait` and wait and request IDs           | Person of the current binding and missed finish          |
+  | Route command     | Client payload                                                             | Host authority                                           |
+  | ----------------- | -------------------------------------------------------------------------- | -------------------------------------------------------- |
+  | `enable`          | `expectedGeneration` for an existing plan and optional reviewed `triggers` | Person confirms a reviewed revision and trigger choices  |
+  | `change-triggers` | `expectedGeneration` and reviewed `triggers`                               | Person of the current generation                         |
+  | `repair-triggers` | `expectedGeneration`                                                       | Person of the current generation                         |
+  | `control-trigger` | `rearm-file-automation` and reviewed batch receipt                         | Person of the current binding, source and batch          |
+  | `control-trigger` | `change-file-automation-activity-window` and raise or clear                | Person of the current binding and activity window        |
+  | `control-trigger` | `arm-finish-wait` and binding version                                      | Person of the current binding and verified finish target |
+  | `control-trigger` | `cancel-finish-wait` and wait ID                                           | Person of the current binding and wait                   |
+  | `control-trigger` | `run-missed-finish-wait` and wait and request IDs                          | Person of the current binding and missed finish          |
 
 - `GET runs?projectId&workflow&status&cursor&limit` (limit at most 100),
   `GET run?runId&cursor`, `GET step?runId&seq` and `GET revision?runId` answer

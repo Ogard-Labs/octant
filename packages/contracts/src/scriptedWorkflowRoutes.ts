@@ -102,12 +102,13 @@ export const ScriptedWorkflowRouteCommand = Schema.Union([
     kind: Schema.Literal("enable"),
     ...projectAndName,
     commandId: ScriptedWorkflowKey,
-    /** The file, the declaration and the facts the person reviewed. */
+    /** The file, declaration, facts and trigger generation the person reviewed. */
     sourceDigest: ScriptedWorkflowDigest,
     declarationDigest: ScriptedWorkflowDigest,
     commandsReviewed: Schema.optional(Schema.Literal(true)),
     factsDigest: ScriptedWorkflowDigest,
     choices: ScriptedWorkflowRouteChoices,
+    expectedGeneration: Schema.optionalKey(NonNegativeInt),
     triggers: Schema.optionalKey(ScriptedWorkflowTriggerChoices),
   }),
   Schema.Struct({
@@ -121,7 +122,11 @@ export const ScriptedWorkflowRouteCommand = Schema.Union([
     expectedGeneration: NonNegativeInt,
     triggers: ScriptedWorkflowTriggerChoices,
   }),
-  Schema.Struct({ kind: Schema.Literal("repair-triggers"), ...projectAndName }),
+  Schema.Struct({
+    kind: Schema.Literal("repair-triggers"),
+    ...projectAndName,
+    expectedGeneration: NonNegativeInt,
+  }),
   Schema.Struct({
     kind: Schema.Literal("control-trigger"),
     ...projectAndName,

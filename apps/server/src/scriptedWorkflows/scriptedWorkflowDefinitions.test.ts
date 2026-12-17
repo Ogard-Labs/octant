@@ -1056,6 +1056,71 @@ it("publishes the reviewed revision and trigger plan together and retains it acr
   });
 });
 
+it("refuses Enable when a trigger was added while the person was enabling an edited file", async () => {
+  const f = newFixture();
+  const service = f.service();
+  const originalChoices = { ...CHOICES, level: "ask-first" } as const;
+  const original = await service.enable(
+    requestFor(await reviewed(service, originalChoices), { choices: originalChoices }),
+  );
+  if (original.status !== "enabled") throw new Error(JSON.stringify(original));
+  f.write("triage", `${SOURCE}// revised\n`);
+  const stale = requestFor(await reviewed(service), { expectedGeneration: 0 });
+  const enabling = service.enable(stale);
+  const triggers = decodeScriptedWorkflowTriggerChoices([
+    { trigger: { kind: "interval", minutes: 30 } },
+  ]);
+
+  expect(service.changeTriggers({ ...stale, expectedGeneration: 0, triggers })).toEqual({
+    status: "changed",
+  });
+  expect(await enabling).toMatchObject({ status: "refused", reason: "stale-generation" });
+  const { expectedGeneration: _generation, ...missingGeneration } = stale;
+  expect(await service.enable(missingGeneration)).toMatchObject({
+    status: "refused",
+    reason: "stale-generation",
+  });
+  expect(f.harness.store.projection.definition(original.definitionId)).toMatchObject({
+    enabled: { revisionId: original.revisionId, snapshot: { level: "ask-first" } },
+    triggerPlan: { generation: 1, items: triggers },
+  });
+
+  const fresh = requestFor(await reviewed(service), { expectedGeneration: 1 });
+  const enabled = await service.enable(fresh);
+  expect(enabled).toMatchObject({ status: "enabled" });
+  expect(f.harness.store.projection.definition(original.definitionId)?.triggerPlan).toMatchObject({
+    generation: 2,
+    items: triggers,
+  });
+  expect(await service.enable(fresh)).toMatchObject({ ...enabled, repeated: true });
+  expect(await service.enable({ ...fresh, expectedGeneration: 2 })).toMatchObject({
+    status: "refused",
+    reason: "command-id-reused",
+  });
+});
+
+it("refuses a stale Enable that would restore a removed trigger and a stale save of matching items", async () => {
+  const f = newFixture();
+  const service = f.service();
+  const triggers = decodeScriptedWorkflowTriggerChoices([
+    { trigger: { kind: "interval", minutes: 30 } },
+  ]);
+  const original = await service.enable(requestFor(await reviewed(service), { triggers }));
+  if (original.status !== "enabled") throw new Error(JSON.stringify(original));
+  const stale = requestFor(await reviewed(service), { expectedGeneration: 1, triggers });
+  const remove = { ...stale, triggers: [] };
+  expect(service.changeTriggers(remove)).toEqual({ status: "changed" });
+  expect(service.changeTriggers(remove)).toEqual({ status: "refused", reason: "stale-generation" });
+  expect(await service.enable(stale)).toMatchObject({
+    status: "refused",
+    reason: "stale-generation",
+  });
+  expect(f.harness.store.projection.definition(original.definitionId)).toMatchObject({
+    enabled: { revisionId: original.revisionId },
+    triggerPlan: { generation: 2, items: [] },
+  });
+});
+
 it("refuses a file-origin declaration that tries to propose an interactive source", async () => {
   const f = newFixture();
   f.declaration = { triggers: [{ kind: "file-arrival", directory: "." }] };

@@ -469,6 +469,9 @@ async function commands(
           ...(command.commandsReviewed ? { commandsReviewed: true } : {}),
           factsDigest: command.factsDigest,
           choices: command.choices,
+          ...(command.expectedGeneration === undefined
+            ? {}
+            : { expectedGeneration: command.expectedGeneration }),
           ...(command.triggers === undefined ? {} : { triggers: command.triggers }),
           commandId: command.commandId,
         }),

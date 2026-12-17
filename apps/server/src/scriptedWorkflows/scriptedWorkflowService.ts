@@ -787,6 +787,7 @@ export class ScriptedWorkflowService {
       readonly factsDigest: string;
       readonly choices: ScriptedWorkflowEnableChoices;
       readonly commandId: string;
+      readonly expectedGeneration?: number;
       readonly triggers?: ScriptedWorkflowTriggerChoices;
     },
   ): Promise<ScriptedWorkflowEnableOutcome | ScriptedWorkflowReadRefusal> {
@@ -801,7 +802,15 @@ export class ScriptedWorkflowService {
     });
     if (outcome.status === "enabled") {
       const state = this.#options.store.projection.definition(outcome.definitionId);
-      if (state !== undefined && String(state.enabled?.revisionId) === outcome.revisionId) {
+      const reviewedGeneration = request.expectedGeneration ?? 0;
+      // A lost Enable answer may be retried after an independent trigger edit.
+      // Its receipt only authorizes finishing the plan published by that Enable.
+      if (
+        state?.active === true &&
+        String(state.enabled?.revisionId) === outcome.revisionId &&
+        (request.triggers !== undefined || reviewedGeneration > 0) &&
+        state.triggerPlan?.generation === reviewedGeneration + 1
+      ) {
         await this.#bindings?.repair(
           state,
           Schema.decodeUnknownSync(AutomationClientPrincipal)(principal),
@@ -820,7 +829,7 @@ export class ScriptedWorkflowService {
           readonly expectedGeneration: number;
           readonly triggers: ScriptedWorkflowTriggerChoices;
         }
-      | { readonly kind: "repair-triggers" }
+      | { readonly kind: "repair-triggers"; readonly expectedGeneration: number }
       | { readonly kind: "control-trigger"; readonly control: ScriptedWorkflowTriggerControl }
     ),
     requestCurrent: () => boolean = () => true,
@@ -853,13 +862,17 @@ export class ScriptedWorkflowService {
       if (changed === undefined)
         return { status: "refused" as const, reason: "workflows-unavailable" };
       if (changed.status === "refused") return changed;
+    } else if (request.expectedGeneration !== (state.triggerPlan?.generation ?? 0)) {
+      return { status: "refused" as const, reason: "stale-generation" };
     }
     const latest = projection.definition(state.definitionId);
     if (latest?.active !== true) return { status: "refused" as const, reason: "not-enabled" };
-    return {
-      status: "changed" as const,
-      triggers: await bindings.repair(latest, routinePrincipal, admit),
-    };
+    const triggers = await bindings.repair(latest, routinePrincipal, admit);
+    // Repair stops when its reviewed definition moves on. Its answer can show
+    // the latest state, so verify it still describes the requested plan.
+    if (projection.definition(state.definitionId) !== latest)
+      return { status: "refused" as const, reason: "stale-generation" };
+    return { status: "changed" as const, triggers };
   }
 
   async disable(

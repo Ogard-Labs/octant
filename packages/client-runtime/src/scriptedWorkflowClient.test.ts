@@ -150,6 +150,7 @@ it("sends a person’s trigger repair and reads the reconciled generation", asyn
     kind: "repair-triggers",
     projectId: PROJECT,
     name: "triage",
+    expectedGeneration: 2,
   });
   const fetch = vi.fn(async (_url: string | URL | Request, _init?: RequestInit) =>
     json({

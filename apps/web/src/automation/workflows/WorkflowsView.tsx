@@ -204,23 +204,7 @@ function WorkflowsPage(props: WorkflowsViewProps) {
     fields: Readonly<Record<string, unknown>>,
   ): Promise<WorkflowCommandOutcome> => {
     if (review === undefined || projectId === undefined) return INVALID_COMMAND;
-    const outcome = await send({ ...fields, projectId, name: review.name });
-    if (outcome.status === "done" && outcome.answer?.status === "changed") {
-      const triggers = outcome.answer.triggers;
-      setReview((current) => {
-        if (
-          current?.name !== review.name ||
-          current.read.status !== "ready" ||
-          current.read.value.status !== "found"
-        )
-          return current;
-        return {
-          ...current,
-          read: { status: "ready", value: { ...current.read.value, triggers } },
-        };
-      });
-    }
-    return outcome;
+    return send({ ...fields, projectId, name: review.name });
   };
 
   const openStart = async (name: string): Promise<void> => {
@@ -427,7 +411,9 @@ function WorkflowsPage(props: WorkflowsViewProps) {
         onChangeTriggers={(expectedGeneration, triggers) =>
           changeTriggers({ kind: "change-triggers", expectedGeneration, triggers })
         }
-        onRepairTriggers={() => changeTriggers({ kind: "repair-triggers" })}
+        onRepairTriggers={(expectedGeneration) =>
+          changeTriggers({ kind: "repair-triggers", expectedGeneration })
+        }
         onControlTrigger={(control) => changeTriggers({ kind: "control-trigger", control })}
         {...(props.triggerClient === undefined ? {} : { triggerClient: props.triggerClient })}
         open={review !== undefined}

@@ -258,6 +258,7 @@ export interface ScriptedWorkflowEnableRequest extends ScriptedWorkflowValidateR
   readonly commandsReviewed?: true;
   readonly factsDigest: string;
   readonly commandId: string;
+  readonly expectedGeneration?: number;
   readonly triggers?: ScriptedWorkflowTriggerChoices;
   /**
    * The caller's live check of its principal, asked in the same synchronous
@@ -282,6 +283,7 @@ export type ScriptedWorkflowEnableRefusal =
   | "provider-refuses-unattended"
   | "too-large"
   | "facts-changed"
+  | "stale-generation"
   | "conflict";
 
 export type ScriptedWorkflowEnableOutcome =
@@ -684,6 +686,10 @@ export class ScriptedWorkflowDefinitions {
     // is gone from the projection, so a command still bound to it finds nothing.
     const definitionId = priorId ?? this.#options.uuid();
     const prior = priorId === undefined ? undefined : projection.definition(priorId);
+    const priorPlan = prior?.triggerPlan;
+    const generation = priorPlan?.generation ?? 0;
+    // An omitted generation can only confirm a workflow with no plan yet.
+    if ((request.expectedGeneration ?? 0) !== generation) return refused("stale-generation");
     const revisionId = this.#options.uuid();
     const assembled = this.#assemble({
       projectId: request.projectId,
@@ -708,8 +714,8 @@ export class ScriptedWorkflowDefinitions {
     }
     const triggerPlan = this.#triggerPlan(
       described.declaration,
-      request.triggers ?? prior?.triggerPlan?.items ?? [],
-      (prior?.triggerPlan?.generation ?? 0) + 1,
+      request.triggers ?? priorPlan?.items ?? [],
+      generation + 1,
     );
     if (triggerPlan.status === "invalid")
       return refused("invalid-choices", { message: triggerPlan.message });
@@ -727,7 +733,7 @@ export class ScriptedWorkflowDefinitions {
               eventName: SCRIPTED_WORKFLOW_EVENT_NAMES.definitionEnabled,
               payload: assembled.payload,
             },
-            ...(request.triggers !== undefined || prior?.triggerPlan !== undefined
+            ...(request.triggers !== undefined || priorPlan !== undefined
               ? [
                   {
                     eventName: SCRIPTED_WORKFLOW_EVENT_NAMES.triggersChanged,
@@ -837,14 +843,8 @@ export class ScriptedWorkflowDefinitions {
     if (definition?.active !== true || definition.enabled === undefined)
       return { status: "refused", reason: "not-enabled" };
     const generation = definition.triggerPlan?.generation ?? 0;
-    if (request.expectedGeneration !== generation) {
-      if (
-        request.expectedGeneration + 1 === generation &&
-        digestOfJson(request.triggers) === digestOfJson(definition.triggerPlan?.items ?? [])
-      )
-        return { status: "changed" };
+    if (request.expectedGeneration !== generation)
       return { status: "refused", reason: "stale-generation" };
-    }
     const plan = this.#triggerPlan(
       definition.enabled.declaration,
       request.triggers,
@@ -1441,6 +1441,9 @@ function enableValueDigest(request: ScriptedWorkflowEnableRequest): string {
     ...(request.commandsReviewed ? { commandsReviewed: true } : {}),
     factsDigest: request.factsDigest,
     choices: request.choices,
+    ...(request.expectedGeneration === undefined
+      ? {}
+      : { expectedGeneration: request.expectedGeneration }),
     ...(request.triggers === undefined ? {} : { triggers: request.triggers }),
   });
 }
