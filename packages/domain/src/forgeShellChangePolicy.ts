@@ -69,6 +69,7 @@ const CONTROL_WORDS = new Set([
 const WRAPPER_OPTIONS_WITH_VALUE = new Set(["-u", "-g", "-n", "-I", "-L", "-P", "-s", "-d", "-k"]);
 const PULL_REQUEST_SUBCOMMANDS = new Set([
   "create",
+  "new",
   "edit",
   "close",
   "reopen",
@@ -80,6 +81,100 @@ const PULL_REQUEST_SUBCOMMANDS = new Set([
   "update-branch",
   "revert",
 ]);
+/**
+ * gh's own top-level commands and their built-in aliases, with cobra's `help`
+ * and completion commands, as gh's source registers them (cli/cli at
+ * 2f28d66fec4786d7e0fe6e549407932b73435b81, pkg/cmd/root/root.go and each
+ * command's `Aliases`). Any other first word is an alias the person or the
+ * agent set (`gh alias set m "pr merge"`), an installed extension, or one of
+ * gh's stubs that installs an extension; each can run `pr merge` under
+ * another name, so it reads as a merge whose target cannot be read.
+ */
+const GH_COMMANDS = new Set([
+  "accessibility",
+  "a11y",
+  "actions",
+  "agent-task",
+  "agent-tasks",
+  "agent",
+  "agents",
+  "alias",
+  "api",
+  "attestation",
+  "at",
+  "auth",
+  "browse",
+  "cache",
+  "codespace",
+  "cs",
+  "completion",
+  "config",
+  "copilot",
+  "credits",
+  "discussion",
+  "event",
+  "extension",
+  "extensions",
+  "ext",
+  "gist",
+  "gpg-key",
+  "issue",
+  "label",
+  "licenses",
+  "org",
+  "pr",
+  "preview",
+  "project",
+  "release",
+  "repo",
+  "ruleset",
+  "rs",
+  "run",
+  "search",
+  "secret",
+  "send-telemetry",
+  "skill",
+  "skills",
+  "ssh-key",
+  "status",
+  "variable",
+  "version",
+  "workflow",
+  // gh's one default alias (`co: pr checkout`, internal/config/config.go);
+  // redefining it is read in `readGhAlias`.
+  "co",
+  // Help topics.
+  "environment",
+  "exit-codes",
+  "formatting",
+  "mintty",
+  "reference",
+  "telemetry",
+  // Cobra's own.
+  "help",
+  "__complete",
+  "__completeNoDesc",
+]);
+/**
+ * `gh pr`'s own subcommands and their built-in aliases (same source,
+ * pkg/cmd/pr/pr.go). gh lets an alias sit under a command group too
+ * (`gh alias set "pr m" "pr merge"`), so any other word after `pr` reads as an
+ * unreadable merge as well.
+ */
+const GH_PULL_REQUEST_COMMANDS = new Set([
+  ...PULL_REQUEST_SUBCOMMANDS,
+  "merge",
+  "list",
+  "ls",
+  "status",
+  "view",
+  "diff",
+  "checkout",
+  "co",
+  "checks",
+  "help",
+]);
+const GH_EXTENSION_COMMANDS = new Set(["extension", "extensions", "ext"]);
 const GIT_OPTIONS_WITH_VALUE = new Set(["-C", "-c", "--git-dir", "--work-tree", "--namespace"]);
 const PUSH_OPTIONS_WITH_VALUE = new Set([
   "-o",
@@ -300,14 +395,48 @@ function readPush(args: ReadonlyArray<string>, expands: boolean): ForgeShellChan
   return { kind: "push", branches, allBranches, force, deletes, unreadable: expands };
 }
 
+/** The index of the first word after `gh`'s repository flags and other options. */
+function afterGhOptions(words: ReadonlyArray<string>, start: number): number {
+  let index = start;
+  // `gh -R owner/repo pr merge`, `gh pr --repo … merge`.
+  while (index < words.length && (words[index] ?? "").startsWith("-")) {
+    index += words[index] === "-R" || words[index] === "--repo" ? 2 : 1;
+  }
+  return index;
+}
+
+/**
+ * `gh co` reads as `pr checkout` because gh ships that alias, so an alias
+ * command that could point `co` elsewhere (`gh alias set --clobber co "pr
+ * merge"`, or `gh alias import --clobber`) reads as the merge it could become.
+ * Any other `gh alias set` changes nothing on GitHub: running a new alias is
+ * what is caught.
+ */
+function readGhAlias(args: ReadonlyArray<string>): ForgeShellChange[] {
+  const [action, ...rest] = args;
+  const name = rest.find((word) => !word.startsWith("-"));
+  const redefinesCo =
+    (action === "set" && (name === "co" || (name !== undefined && /[$`*?[\\]/.test(name)))) ||
+    (action === "import" && rest.includes("--clobber"));
+  return redefinesCo ? [{ kind: "merge", unreadable: true }] : [];
+}
+
 function readGh(args: ReadonlyArray<string>, text: string, expands: boolean): ForgeShellChange[] {
-  const [group, action] = args;
+  const [group] = args;
+  if (group === undefined) return [];
+  if (!GH_COMMANDS.has(group)) return [{ kind: "merge", unreadable: true }];
+  if (group === "alias") return readGhAlias(args.slice(1));
+  if (GH_EXTENSION_COMMANDS.has(group) && args[1] === "exec") {
+    return [{ kind: "merge", unreadable: true }];
+  }
   if (group === "pr") {
+    const action = args[afterGhOptions(args, 1)];
+    if (action === undefined) return [];
     if (action === "merge") return [{ kind: "merge", unreadable: expands }];
-    if (action !== undefined && PULL_REQUEST_SUBCOMMANDS.has(action)) {
+    if (PULL_REQUEST_SUBCOMMANDS.has(action)) {
       return [{ kind: "pull-request", unreadable: expands }];
     }
-    return [];
+    return GH_PULL_REQUEST_COMMANDS.has(action) ? [] : [{ kind: "merge", unreadable: true }];
   }
   if (group !== "api") return [];
   const rest = args.slice(1);
@@ -363,12 +492,7 @@ function changesIn(text: string, depth: number): ForgeShellChange[] {
       continue;
     }
     if (program === "gh") {
-      let index = 1;
-      // `gh -R owner/repo pr merge`, `gh --repo …`.
-      while (index < words.length && (words[index] ?? "").startsWith("-")) {
-        index += words[index] === "-R" || words[index] === "--repo" ? 2 : 1;
-      }
-      changes.push(...readGh(words.slice(index), text, segment.expands));
+      changes.push(...readGh(words.slice(afterGhOptions(words, 1)), text, segment.expands));
     }
   }
   return changes;
