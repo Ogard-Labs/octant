@@ -102,7 +102,7 @@ describe("selected hunks in current Review", () => {
       expect(
         screen.getByText(scope === "staged" ? "HEAD → Index" : "Index → Working tree"),
       ).toBeVisible();
-      expect(screen.getByText("new value")).toBeVisible();
+      expect(screen.getByRole("cell", { name: "new value" })).toBeVisible();
       fireEvent.click(checkbox);
       fireEvent.click(
         screen.getByRole("button", {

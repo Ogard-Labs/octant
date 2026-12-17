@@ -1858,7 +1858,9 @@ a fresh list. After that, or on Refresh, the list and selected issue update in
 place. A small refresh indicator leaves the last successful age and selection
 in view where space permits. Retained stale rows and stale issue detail offer
 Retry beside the warning. Refresh also checks the recent repository list in All repositories.
-Picking a repository includes it in that list immediately. If the first
+Picking a repository includes it in that list immediately. If pages in the
+same repository overlap, Load more and Refresh keep the most recently
+updated row per issue number and apply the selected sort. If the first
 read found no repositories, returning tries again. Losing access to one
 repository leaves the others readable. Across repositories the newest 20 from each arrive as each read ends,
 up to four reads at a time, with progress and any refusals shown. A temporary

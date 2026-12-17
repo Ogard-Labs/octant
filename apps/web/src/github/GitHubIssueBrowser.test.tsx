@@ -541,12 +541,23 @@ describe("GitHubIssueBrowser", () => {
     expect(screen.queryByRole("button", { name: /Issue 1/ })).not.toBeInTheDocument();
   });
 
-  it("paginates with the opaque catalogue cursor", async () => {
+  it("shows the newest version of each issue once when pages overlap on load and refresh", async () => {
     const user = userEvent.setup();
     const readCatalogue = vi.fn(async (request: GithubCatalogueReadRequest) => {
       if (request.kind === "recent-repositories") return recents;
       if (request.kind === "repositories") return repositories;
-      if (request.kind === "issues" && request.cursor === "cursor-issues-2") return issuesPageTwo;
+      if (request.kind === "issues" && request.cursor === "cursor-issues-2") {
+        return {
+          ...issuesPageTwo,
+          page: {
+            ...issuesPageTwo.page,
+            rows: [
+              issueRow(2, { title: "Login timeout resolved", updatedAt: "2026-08-28T09:01:00Z" }),
+              ...issuesPageTwo.page.rows,
+            ],
+          },
+        };
+      }
       if (request.kind === "issues") return issuesPageOne;
       throw new Error(`unexpected ${request.kind}`);
     });
@@ -560,6 +571,17 @@ describe("GitHubIssueBrowser", () => {
     expect(readCatalogue).toHaveBeenCalledWith(
       expect.objectContaining({ kind: "issues", cursor: "cursor-issues-2" }),
     );
+    expect(screen.getByRole("button", { name: /Login timeout resolved/ })).toBeVisible();
+    const listed = () =>
+      screen
+        .getAllByRole("button", { name: /Issue 1|Login timeout|Third page row/ })
+        .map((button) => within(button).getByText(/^#\d+$/).textContent);
+    expect(listed()).toEqual(["#2", "#1", "#3"]);
+    await user.click(screen.getByRole("button", { name: "Refresh issues" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("img", { name: "Refreshing issues" })).toBeNull(),
+    );
+    expect(listed()).toEqual(["#2", "#1", "#3"]);
   });
 
   it("keeps loaded rows and explains a failed load-more request until retry succeeds", async () => {

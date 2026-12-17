@@ -147,6 +147,18 @@ interface SelectedIssue {
   readonly number: number;
 }
 
+// An update can move the page boundary between reads. Use the newest row
+// for each issue before applying the selected sort, including on refresh.
+function repositoryIssueRows(rows: ReadonlyArray<GithubIssueRow>): ReadonlyArray<GithubIssueRow> {
+  const issues = new Map<number, GithubIssueRow>();
+  for (const row of rows) {
+    const previous = issues.get(row.number);
+    if (previous === undefined || Date.parse(row.updatedAt) > Date.parse(previous.updatedAt))
+      issues.set(row.number, row);
+  }
+  return [...issues.values()];
+}
+
 function withoutRefusedRepositories(
   result: IssuesAcrossRepositories,
   refused: ReadonlySet<string>,
@@ -384,7 +396,9 @@ function IssueReader(props: GitHubIssueBrowserProps) {
             ...(response.page.endCursor === undefined
               ? {}
               : { endCursor: response.page.endCursor }),
-            rows: mode === "more" && current.kind === "ready" ? [...current.rows, ...rows] : rows,
+            rows: repositoryIssueRows(
+              mode === "more" && current.kind === "ready" ? [...current.rows, ...rows] : rows,
+            ),
             freshness: stale ?? response.page.freshness,
           }));
           return;
