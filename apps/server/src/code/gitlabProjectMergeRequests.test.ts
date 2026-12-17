@@ -1066,7 +1066,11 @@ describe("GitLab merge requests through glab and the forge router", () => {
     expect(projectCalls.length).toBeGreaterThan(0);
     expect(projectCalls.every((url) => url.host === "code.acme.io")).toBe(true);
     expect(
-      projectCalls.every((url) => url.pathname.startsWith("/api/v4/projects/a%2Fb%2Fc/")),
+      projectCalls.every(
+        (url) =>
+          url.pathname === "/api/v4/projects/a%2Fb%2Fc" ||
+          url.pathname.startsWith("/api/v4/projects/a%2Fb%2Fc/"),
+      ),
     ).toBe(true);
     expect(credentialReads().length).toBeGreaterThan(1);
 

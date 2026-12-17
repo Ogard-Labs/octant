@@ -403,7 +403,8 @@ describe("forge read call's port", () => {
           source_branch: "search",
           updated_at: "2026-12-16T10:00:00.000Z",
           target_project_id: 7,
-          head_pipeline: { id: 1, project_id: 7, status: "success" },
+          sha: "a".repeat(40),
+          head_pipeline: { id: 1, sha: "a".repeat(40), project_id: 7, status: "success" },
         });
       }
       return Response.json([]);

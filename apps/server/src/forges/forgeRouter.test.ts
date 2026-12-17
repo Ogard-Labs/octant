@@ -829,7 +829,8 @@ describe("forge router, merge request reads", () => {
       reviewers: [],
       source_project_id: 7,
       target_project_id: 7,
-      head_pipeline: { id: 501, status: "failed", project_id: 7 },
+      sha: "a".repeat(40),
+      head_pipeline: { id: 501, sha: "a".repeat(40), status: "failed", project_id: 7 },
     };
     const fetch = vi.fn(async (request: Request) => {
       const url = new URL(request.url);

@@ -13,8 +13,11 @@ import { isRecognisedGitlabHost } from "@octant/domain/gitlab-remote-identity";
 import {
   FORGE_ADAPTER_CONTRIBUTION_KIND,
   type ForgeAdapter,
+  type ForgeAutoMergeRequest,
+  type ForgeAutoMergeResult,
   type ForgeChangeRequest,
   type ForgeChangeRequestRequest,
+  type ForgeChangeRequestResult,
   type ForgeCheck,
   type ForgeCheckState,
   type ForgeCommentRequest,
@@ -22,6 +25,11 @@ import {
   type ForgeHostPort,
   type ForgeLineComment,
   type ForgeListRequest,
+  type ForgeMergeMethod,
+  type ForgeMergeQueueState,
+  type ForgeMergeRequest,
+  type ForgeMergeResult,
+  type ForgeObservation,
   type ForgeReadRequest,
   type ForgeRepositoryRequest,
   type ForgeResolveThreadRequest,
@@ -31,6 +39,7 @@ import {
   type ForgeThread,
   type ForgeUnavailable,
   type ForgeUpdateRequest,
+  type ForgeViewerPermissionsResult,
   type ForgeWriteRefusal,
   type ForgeWriteResult,
 } from "@octant/plugin-api/forge";
@@ -623,8 +632,45 @@ function globalIdNumber(value: unknown): number | undefined {
 }
 
 /**
- * The checks and review decision. A pipeline that ran in the fork a merge
- * request comes from is reported as one "Pipeline" check from the merge
+ * The merge request's `head_pipeline` when it ran on the merge request's
+ * current head, `older` when it ran on another commit, and `none` when GitLab
+ * names none. GitLab itself trusts the head pipeline only when its sha matches
+ * (`diff_head_pipeline`), but the REST answer names it either way. REST does
+ * not expose a merged-results pipeline's source sha, so such a pipeline reads
+ * as `older`: its checks are not known to belong to the head.
+ */
+function headPipelineOf(
+  mergeRequest: Readonly<Record<string, unknown>>,
+):
+  | { readonly status: "head"; readonly pipeline: Readonly<Record<string, unknown>> }
+  | { readonly status: "older" | "none" } {
+  const pipeline = isRecord(mergeRequest.head_pipeline) ? mergeRequest.head_pipeline : undefined;
+  if (pipeline === undefined) return { status: "none" };
+  return typeof pipeline.sha === "string" && pipeline.sha === mergeRequest.sha
+    ? { status: "head", pipeline }
+    : { status: "older" };
+}
+
+/**
+ * Stands for a pipeline that has not run on the merge request's current head,
+ * so a required-checks read waits rather than passing on an earlier commit's
+ * jobs.
+ */
+const CURRENT_HEAD_PENDING: ForgeCheck = {
+  name: "Pipeline for the current head",
+  kind: "run",
+  state: "pending",
+  required: true,
+};
+
+/**
+ * The checks and review decision. Checks come only from a pipeline that ran
+ * on the merge request's current head: an earlier commit's pipeline reads as
+ * one pending check, so its green jobs never stand for the head. With no
+ * pipeline, there are no checks only where the project merges without one
+ * (`only_allow_merge_if_pipeline_succeeds` false); otherwise, or when the
+ * project was not read, they are unknown. A pipeline that ran in the fork a
+ * merge request comes from is reported as one "Pipeline" check from the merge
  * request's own `head_pipeline`, so no call names the fork; its jobs are not
  * read. A GraphQL answer GitLab rejects leaves both unread. A pipeline with
  * more jobs than one GraphQL page is read again through REST, but only when
@@ -634,6 +680,7 @@ function globalIdNumber(value: unknown): number | undefined {
 async function checksAndReview(
   request: ForgeReadRequest,
   mergeRequest: Readonly<Record<string, unknown>>,
+  gitlabProject: Readonly<Record<string, unknown>> | undefined,
   webUrl: string,
   port: ForgeHostPort,
   signal: AbortSignal,
@@ -641,15 +688,18 @@ async function checksAndReview(
   readonly checks?: ReadonlyArray<ForgeCheck>;
   readonly reviewDecision?: ForgeReviewDecision;
 }> {
-  const pipeline = isRecord(mergeRequest.head_pipeline) ? mergeRequest.head_pipeline : undefined;
+  const head = headPipelineOf(mergeRequest);
+  const pipeline = head.status === "head" ? head.pipeline : undefined;
   const forkPipeline =
     pipeline !== undefined &&
     typeof pipeline.project_id === "number" &&
     typeof mergeRequest.target_project_id === "number" &&
-    pipeline.project_id !== mergeRequest.target_project_id;
+    pipeline.project_id !== mergeRequest.target_project_id
+      ? pipeline
+      : undefined;
   const project = await graphql(
     port,
-    detailQuery(!forkPipeline),
+    detailQuery(pipeline !== undefined && forkPipeline === undefined),
     { fullPath: String(request.repository.path), iid: String(request.changeRequest.number) },
     signal,
   );
@@ -657,19 +707,25 @@ async function checksAndReview(
     project !== undefined && isRecord(project.mergeRequest) ? project.mergeRequest : undefined;
   const reviewDecision = node === undefined ? undefined : reviewDecisionOf(node);
   let checks: ReadonlyArray<ForgeCheck> | undefined;
-  if (forkPipeline) {
+  if (head.status === "older") {
+    checks = [CURRENT_HEAD_PENDING];
+  } else if (head.status === "none") {
+    checks = gitlabProject?.only_allow_merge_if_pipeline_succeeds === false ? [] : undefined;
+  } else if (forkPipeline !== undefined) {
     checks = [
-      { name: "Pipeline", kind: "run", state: checkState(pipeline.status), required: true },
+      { name: "Pipeline", kind: "run", state: checkState(forkPipeline.status), required: true },
     ];
-  } else if (node !== undefined) {
-    const headPipeline = isRecord(node.headPipeline) ? node.headPipeline : undefined;
-    const jobs = headPipeline?.jobs;
+  } else if (node !== undefined && isRecord(node.headPipeline)) {
+    // A head pipeline REST names but GraphQL withholds leaves the checks
+    // unread rather than reading as none.
+    const headPipeline = node.headPipeline;
+    const jobs = headPipeline.jobs;
     const pageInfo = isRecord(jobs) && isRecord(jobs.pageInfo) ? jobs.pageInfo : undefined;
     if (pageInfo?.hasNextPage === true) {
       checks =
         pipeline !== undefined &&
         typeof pipeline.id === "number" &&
-        globalIdNumber(headPipeline?.id) === pipeline.id
+        globalIdNumber(headPipeline.id) === pipeline.id
           ? await readPipelineJobs(request, pipeline.id, webUrl, port, signal)
           : undefined;
     } else {
@@ -776,18 +832,30 @@ function settled(answer: Written): ForgeWriteResult {
   return answer.status === "conflict" ? refusedWith("invalid") : answer;
 }
 
-/**
- * One GitLab REST write through the call's host port. GitLab answers 401 to
- * a person it will not let approve or unapprove, so for those `approval`
- * reads it as not allowed rather than as a signed-out login.
- */
+/** How one write reads GitLab's answers that mean different things per endpoint. */
+interface WriteAnswers {
+  /**
+   * GitLab answers 401 to a person it will not let approve, unapprove, merge,
+   * rebase or cancel auto-merge, so for those a 401 is not allowed rather
+   * than a signed-out login.
+   */
+  readonly unauthorizedRefuses?: boolean;
+  /**
+   * A merge: GitLab answers 405 when the merge request cannot be merged now
+   * (a draft, a conflict, unfinished checks) and 422 when the merge itself
+   * failed.
+   */
+  readonly merge?: boolean;
+}
+
+/** One GitLab REST write through the call's host port. */
 async function write(
   port: ForgeHostPort,
   method: "POST" | "PUT" | "DELETE",
   path: string,
   body: Readonly<Record<string, unknown>> | undefined,
   signal: AbortSignal,
-  approval = false,
+  answers: WriteAnswers = {},
 ): Promise<Written> {
   const requestHeaders = headers(port);
   if (body !== undefined) requestHeaders.set("content-type", "application/json");
@@ -810,6 +878,8 @@ async function write(
   switch (response.status) {
     case 200:
     case 201:
+    // A rebase is queued, and answered 202.
+    case 202:
     case 204: {
       const text = await response.text().catch(() => "");
       if (text === "") return { status: "written", body: undefined };
@@ -820,10 +890,15 @@ async function write(
       }
     }
     case 400:
-    case 422:
       return refusedWith("invalid");
+    case 405:
+      return answers.merge === true
+        ? refusedWith("invalid")
+        : { status: "unavailable", reason: "failed" };
+    case 422:
+      return refusedWith(answers.merge === true ? "failed" : "invalid");
     case 401:
-      return approval
+      return answers.unauthorizedRefuses === true
         ? refusedWith("not-allowed")
         : { status: "unavailable", reason: "signed-out" };
     case 403:
@@ -924,9 +999,6 @@ async function updateMergeRequest(
   signal: AbortSignal,
 ): Promise<ForgeWriteResult> {
   const change = request.change;
-  // Retargeting is not offered on GitLab: one PUT that moves the target
-  // branch belongs to stacked merges, which are not built for GitLab.
-  if (change.kind === "retarget") return refusedWith("invalid");
   if (change.kind === "edit") {
     if (change.title === undefined && change.body === undefined) return refusedWith("invalid");
     if (change.body !== undefined && hasGitlabQuickActionLine(change.body)) {
@@ -939,6 +1011,14 @@ async function updateMergeRequest(
   if (typeof title !== "string") return { status: "unavailable", reason: "malformed" };
   const base = mergeRequestBase(request);
   switch (change.kind) {
+    case "retarget": {
+      // Only a stack merge retargets: the layer above the one that merged
+      // moves to the branch that layer merged into.
+      if (state === "merged") return refusedWith("merged");
+      if (state !== "opened") return refusedWith("not-open");
+      if (current.value.target_branch === change.baseBranch) return { status: "done" };
+      return settled(await write(port, "PUT", base, { target_branch: change.baseBranch }, signal));
+    }
     case "edit": {
       // An edit keeps the merge request's draft state: GitLab reads it from
       // the title.
@@ -1028,7 +1108,7 @@ async function unapproveMergeRequest(
     `${mergeRequestBase(request)}/unapprove`,
     undefined,
     signal,
-    true,
+    { unauthorizedRefuses: true },
   );
   // GitLab answers 404 when the person has no approval to withdraw.
   return answer.status === "refused" && answer.reason === "not-found"
@@ -1381,7 +1461,7 @@ async function reviewMergeRequest(
       `${base}/approve`,
       { sha: request.headSha, ...(created.length > 0 ? { publish_review: true } : {}) },
       signal,
-      true,
+      { unauthorizedRefuses: true },
     );
     if (answer.status === "written") return { status: "done" };
     if (answer.status !== "conflict") return failed(answer);
@@ -1422,16 +1502,564 @@ async function reviewMergeRequest(
     : refusedWith("not-allowed");
 }
 
+// Merges. GitLab's merge endpoint takes the head the caller saw (`sha`) and
+// answers 409 when it moved; its rebase endpoint takes no head at all, so a
+// rebase is sent only after this call read the expected head, and the call
+// then stops: the rebased head is one nobody has reviewed, so it is answered
+// as stale and the next merge pins it.
+
+/** How long a merge call waits for GitLab's rebase, inside the router's 60 s call. */
+const REBASE_BUDGET_MS = 40_000;
+/** How often a merge call reads the merge request while GitLab rebases it. */
+const REBASE_POLL_MS = 1_000;
+
+/** The project's settings, which decide the merge methods, the rebase and the train. */
+async function readProject(
+  request: ForgeRepositoryRequest,
+  port: ForgeHostPort,
+  signal: AbortSignal,
+): Promise<Read<Readonly<Record<string, unknown>>>> {
+  const answer = await read(port, projectPath(request), signal);
+  if (answer.status !== "ok") return answer;
+  return isRecord(answer.body)
+    ? { status: "read", value: answer.body }
+    : { status: "unavailable", reason: "malformed" };
+}
+
+/**
+ * The method that merges without squashing. GitLab's `rebase_merge` rebases
+ * and then makes a merge commit, so it is Octant's `merge`; only `ff` makes
+ * no merge commit, as a rebase merge does. A method GitLab adds later is
+ * unknown.
+ */
+function plainMethodOf(
+  project: Readonly<Record<string, unknown>>,
+): Exclude<ForgeMergeMethod, "squash"> | undefined {
+  switch (project.merge_method) {
+    case "merge":
+    case "rebase_merge":
+      return "merge";
+    case "ff":
+      return "rebase";
+    default:
+      return undefined;
+  }
+}
+
+/**
+ * The methods this merge request may be merged with. A merge request whose
+ * own `squash` is set squashes whatever the merge sends, because `squash:
+ * false` does not clear it, so it offers squash alone.
+ */
+function mergeMethodsOf(
+  project: Readonly<Record<string, unknown>>,
+  mergeRequest: Readonly<Record<string, unknown>>,
+): ReadonlyArray<ForgeMergeMethod> | undefined {
+  const plain = plainMethodOf(project);
+  if (plain === undefined) return undefined;
+  switch (project.squash_option) {
+    case "always":
+      return ["squash"];
+    case "never":
+      return [plain];
+    case "default_on":
+    case "default_off":
+      return mergeRequest.squash === true ? ["squash"] : [plain, "squash"];
+    default:
+      return undefined;
+  }
+}
+
+const trainsOn = (project: Readonly<Record<string, unknown>>) =>
+  project.merge_trains_enabled === true;
+
+/**
+ * Whether GitLab will merge only after the branch is rebased: a project that
+ * fast-forwards (`ff` or `rebase_merge`), does not rebase on its own, and has
+ * no merge train (a train rebases internally), on a merge request GitLab says
+ * is behind. Squashing does not change it.
+ */
+function rebaseNeededOf(
+  project: Readonly<Record<string, unknown>>,
+  mergeRequest: Readonly<Record<string, unknown>>,
+): boolean {
+  return (
+    (project.merge_method === "ff" || project.merge_method === "rebase_merge") &&
+    project.automatic_rebase_enabled !== true &&
+    !trainsOn(project) &&
+    mergeRequest.detailed_merge_status === "need_rebase"
+  );
+}
+
+/** A merge train holds a merge request whose auto-merge is on in a project with trains. */
+function queueOf(
+  project: Readonly<Record<string, unknown>> | undefined,
+  mergeRequest: Readonly<Record<string, unknown>>,
+): ForgeMergeQueueState | undefined {
+  return project !== undefined &&
+    trainsOn(project) &&
+    mergeRequest.merge_when_pipeline_succeeds === true
+    ? { kind: "merge-train" }
+    : undefined;
+}
+
+/** The merge request with whether GitLab is rebasing it, which GitLab names only when asked. */
+async function readRebaseState(
+  request: ForgeChangeRequestRequest,
+  port: ForgeHostPort,
+  signal: AbortSignal,
+): Promise<Read<Readonly<Record<string, unknown>>>> {
+  const answer = await read(
+    port,
+    `${mergeRequestBase(request)}?include_rebase_in_progress=true`,
+    signal,
+  );
+  if (answer.status !== "ok") return answer;
+  return isRecord(answer.body) && typeof answer.body.sha === "string"
+    ? { status: "read", value: answer.body }
+    : { status: "unavailable", reason: "malformed" };
+}
+
+type MergeReady =
+  | {
+      readonly status: "ready";
+      readonly mergeRequest: Readonly<Record<string, unknown>>;
+      readonly project: Readonly<Record<string, unknown>>;
+      readonly headSha: string;
+    }
+  | WriteFailure
+  | { readonly status: "stale"; readonly currentHeadSha: string };
+
+/**
+ * Reads the merge request and its project, and answers what GitLab would
+ * refuse before anything is sent: a merge request that is not open, a moved
+ * head, or a method the project does not allow. Refusing a disallowed
+ * squash here matters: GitLab stores `squash` on the merge request before it
+ * checks anything else, so a merge it then refuses would still leave the
+ * merge request set to squash.
+ */
+async function readyToMerge(
+  request: ForgeMergeRequest,
+  port: ForgeHostPort,
+  signal: AbortSignal,
+): Promise<MergeReady> {
+  const mergeRequest = await readRebaseState(request, port, signal);
+  if (mergeRequest.status !== "read") return mergeRequest;
+  const project = await readProject(request, port, signal);
+  if (project.status !== "read") return project;
+  const { state, sha } = mergeRequest.value;
+  if (state === "merged") return refusedWith("merged");
+  if (state !== "opened") return refusedWith("not-open");
+  if (typeof sha !== "string") return { status: "unavailable", reason: "malformed" };
+  if (sha !== request.expectedHeadSha) return { status: "stale", currentHeadSha: sha };
+  const methods = mergeMethodsOf(project.value, mergeRequest.value);
+  if (methods === undefined) return { status: "unavailable", reason: "malformed" };
+  if (!methods.includes(request.method)) return refusedWith("invalid");
+  return {
+    status: "ready",
+    mergeRequest: mergeRequest.value,
+    project: project.value,
+    headSha: sha,
+  };
+}
+
+/** Waits `ms`, or less once the call is aborted. */
+function pause(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    const done = () => {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", done);
+      resolve();
+    };
+    const timer = setTimeout(done, ms);
+    signal.addEventListener("abort", done, { once: true });
+  });
+}
+
+/**
+ * Rebases the branch and waits until GitLab shows the rebased head, which is
+ * answered as stale: this call never merges it. GitLab can read the rebase as
+ * finished before its job starts, and the merge request's `sha` can still be
+ * the old head after the job ends, so only a new `sha` ends the wait. A
+ * `merge_error` is this rebase's failure only once the rebase was seen
+ * running or the error differs from the one read before: GitLab keeps an
+ * earlier error until a new one replaces it.
+ */
+async function rebaseThenStop(
+  request: ForgeMergeRequest,
+  before: Readonly<Record<string, unknown>>,
+  headSha: string,
+  port: ForgeHostPort,
+  signal: AbortSignal,
+): Promise<ForgeMergeResult> {
+  const started = await write(
+    port,
+    "PUT",
+    `${mergeRequestBase(request)}/rebase`,
+    undefined,
+    signal,
+    { unauthorizedRefuses: true },
+  );
+  // GitLab answers 409 when a rebase of this merge request is already running.
+  if (started.status === "conflict") return refusedWith("failed");
+  if (started.status !== "written") return started;
+  const deadline = Date.now() + REBASE_BUDGET_MS;
+  let seenRunning = false;
+  while (Date.now() < deadline) {
+    await pause(REBASE_POLL_MS, signal);
+    if (signal.aborted) return { status: "unavailable", reason: "timeout" };
+    const now = await readRebaseState(request, port, signal);
+    if (now.status !== "read") return now;
+    const { sha, rebase_in_progress: running, merge_error: error } = now.value;
+    if (running === true) {
+      seenRunning = true;
+      continue;
+    }
+    if (typeof sha === "string" && sha !== headSha) {
+      return { status: "stale", currentHeadSha: sha };
+    }
+    if (
+      typeof error === "string" &&
+      error !== "" &&
+      (seenRunning || error !== before.merge_error)
+    ) {
+      return refusedWith("failed");
+    }
+  }
+  return refusedWith("failed");
+}
+
+/** A 409 from the merge endpoint: the head moved after this call read it. */
+async function movedHead(
+  request: ForgeChangeRequestRequest,
+  port: ForgeHostPort,
+  signal: AbortSignal,
+): Promise<ForgeWriteResult> {
+  const moved = await readMergeRequest(request, port, signal);
+  if (moved.status !== "read") return moved;
+  return typeof moved.value.sha === "string"
+    ? { status: "stale", currentHeadSha: moved.value.sha }
+    : { status: "unavailable", reason: "malformed" };
+}
+
+/** GitLab's merge commit, or its squash commit when it squashed without one. */
+function mergeCommitOf(mergeRequest: Readonly<Record<string, unknown>>): string | undefined {
+  if (typeof mergeRequest.merge_commit_sha === "string") return mergeRequest.merge_commit_sha;
+  return typeof mergeRequest.squash_commit_sha === "string"
+    ? mergeRequest.squash_commit_sha
+    : undefined;
+}
+
+/**
+ * Sends one merge at the head the caller saw. `auto_merge` is sent only on a
+ * project with merge trains, so a merge joins the train there and is never
+ * turned into a wait on a pipeline elsewhere.
+ */
+async function sendMerge(
+  request: ForgeMergeRequest,
+  headSha: string,
+  autoMerge: boolean,
+  port: ForgeHostPort,
+  signal: AbortSignal,
+): Promise<
+  | { readonly status: "answered"; readonly mergeRequest: Readonly<Record<string, unknown>> }
+  | ForgeWriteResult
+> {
+  const answer = await write(
+    port,
+    "PUT",
+    `${mergeRequestBase(request)}/merge`,
+    {
+      sha: headSha,
+      ...(request.method === "squash" ? { squash: true } : {}),
+      ...(autoMerge ? { auto_merge: true } : {}),
+    },
+    signal,
+    { unauthorizedRefuses: true, merge: true },
+  );
+  if (answer.status === "conflict") return movedHead(request, port, signal);
+  if (answer.status !== "written") return answer;
+  // A 200 is ambiguous: GitLab answers it too when it set nothing up.
+  return isRecord(answer.body)
+    ? { status: "answered", mergeRequest: answer.body }
+    : { status: "unavailable", reason: "malformed" };
+}
+
+async function mergeMergeRequest(
+  request: ForgeMergeRequest,
+  port: ForgeHostPort,
+  signal: AbortSignal,
+): Promise<ForgeMergeResult> {
+  const ready = await readyToMerge(request, port, signal);
+  if (ready.status !== "ready") return ready;
+  const { mergeRequest, project, headSha } = ready;
+  if (mergeRequest.draft === true || mergeRequest.work_in_progress === true) {
+    return refusedWith("invalid");
+  }
+  if (rebaseNeededOf(project, mergeRequest)) {
+    // A fork's branch lives in another project, which the rebase would
+    // rewrite; the person rebases it on GitLab.
+    if (mergeRequest.source_project_id !== mergeRequest.target_project_id) {
+      return refusedWith("not-allowed");
+    }
+    if (mergeRequest.rebase_in_progress === true) return refusedWith("failed");
+    return rebaseThenStop(request, mergeRequest, headSha, port, signal);
+  }
+  const trains = trainsOn(project);
+  const sent = await sendMerge(request, headSha, trains, port, signal);
+  if (sent.status !== "answered") return sent;
+  const after = sent.mergeRequest;
+  if (after.state === "merged") {
+    const mergeCommit = mergeCommitOf(after);
+    return mergeCommit === undefined ? { status: "merged" } : { status: "merged", mergeCommit };
+  }
+  const queue = queueOf(project, after);
+  return queue === undefined ? refusedWith("failed") : { status: "queued", queue };
+}
+
+/**
+ * Turns GitLab's auto-merge on or off. On, it is one merge with `auto_merge`
+ * at the head the caller saw; GitLab joins the train on a project with one.
+ * Auto-merge does not wait for a rebase, so it is refused while GitLab needs
+ * one. Off, GitLab 19.4 answers the cancel with a status hash rather than
+ * the merge request, even when it kept auto-merge on, so the merge request is
+ * read again and only that read counts.
+ */
+async function setMergeRequestAutoMerge(
+  request: ForgeAutoMergeRequest,
+  port: ForgeHostPort,
+  signal: AbortSignal,
+): Promise<ForgeAutoMergeResult> {
+  if (!request.enabled) return cancelAutoMerge(request, port, signal);
+  const ready = await readyToMerge(request, port, signal);
+  if (ready.status !== "ready") return ready;
+  const { mergeRequest, project, headSha } = ready;
+  if (rebaseNeededOf(project, mergeRequest)) return refusedWith("invalid");
+  const sent = await sendMerge(request, headSha, true, port, signal);
+  if (sent.status !== "answered") return sent;
+  const after = sent.mergeRequest;
+  // GitLab merged at once: the pipeline already allowed it.
+  if (after.state === "merged") return { status: "done" };
+  if (after.merge_when_pipeline_succeeds !== true) return refusedWith("failed");
+  const queue = queueOf(project, after);
+  return queue === undefined ? { status: "enabled" } : { status: "queued", queue };
+}
+
+async function cancelAutoMerge(
+  request: ForgeChangeRequestRequest,
+  port: ForgeHostPort,
+  signal: AbortSignal,
+): Promise<ForgeAutoMergeResult> {
+  const before = await readMergeRequest(request, port, signal);
+  if (before.status !== "read") return before;
+  if (before.value.state === "merged") return refusedWith("merged");
+  if (before.value.state !== "opened") return refusedWith("not-open");
+  if (before.value.merge_when_pipeline_succeeds !== true) return { status: "disabled" };
+  const answer = await write(
+    port,
+    "POST",
+    `${mergeRequestBase(request)}/cancel_merge_when_pipeline_succeeds`,
+    undefined,
+    signal,
+    { unauthorizedRefuses: true },
+  );
+  if (answer.status !== "written")
+    return answer.status === "conflict" ? refusedWith("failed") : answer;
+  const after = await readMergeRequest(request, port, signal);
+  if (after.status !== "read") return after;
+  return after.value.merge_when_pipeline_succeeds === false
+    ? { status: "disabled" }
+    : refusedWith("failed");
+}
+
+/**
+ * What this person may do on the merge request, as GitLab tells them:
+ * `can_merge` is GitLab's own check on this merge request, and
+ * `user_can_approve` its approval rules. Pushing to the head is not read;
+ * nothing hides on it.
+ */
+async function readViewerPermissions(
+  request: ForgeChangeRequestRequest,
+  port: ForgeHostPort,
+  signal: AbortSignal,
+): Promise<ForgeViewerPermissionsResult> {
+  const mergeRequest = await readMergeRequest(request, port, signal);
+  if (mergeRequest.status !== "read") return mergeRequest;
+  const user = isRecord(mergeRequest.value.user) ? mergeRequest.value.user : undefined;
+  const approvals = await read(port, `${mergeRequestBase(request)}/approvals`, signal);
+  return {
+    status: "read",
+    permissions: {
+      merge: user?.can_merge === true,
+      approve:
+        approvals.status === "ok" &&
+        isRecord(approvals.body) &&
+        approvals.body.user_can_approve === true,
+      pushToHead: false,
+    },
+  };
+}
+
+type GitlabDetail = Extract<ForgeChangeRequestResult, { readonly status: "read" }>;
+
+/**
+ * One merge request as the seam reads it, with what an observation needs
+ * beside it: whether GitLab's auto-merge is on, and whether its discussions
+ * were read.
+ */
+async function readDetail(
+  request: ForgeReadRequest,
+  port: ForgeHostPort,
+  signal: AbortSignal,
+): Promise<
+  | {
+      readonly status: "read";
+      readonly result: GitlabDetail;
+      readonly autoMerge: boolean;
+      readonly threadsRead: boolean;
+    }
+  | ForgeUnavailable
+> {
+  const base = `${projectPath(request)}/merge_requests/${request.changeRequest.number}`;
+  const answer = await read(port, base, signal);
+  if (answer.status !== "ok") return answer;
+  const mergeRequest = answer.body;
+  const listed = changeRequestFrom(mergeRequest);
+  if (!isRecord(mergeRequest) || listed === undefined) {
+    return { status: "unavailable", reason: "malformed" };
+  }
+  // The project decides the merge methods, the rebase, the train and
+  // whether a merge request with no pipeline has checks at all; a project
+  // GitLab does not answer leaves each of them unknown.
+  const projectRead = await readProject(request, port, signal);
+  const project = projectRead.status === "read" ? projectRead.value : undefined;
+  const sections = new Set(request.sections);
+  const head = headPipelineOf(mergeRequest);
+  const checks =
+    head.status === "head"
+      ? pipelineSummary(head.pipeline.status)
+      : head.status === "older"
+        ? "pending"
+        : undefined;
+  const queue = queueOf(project, mergeRequest);
+  const mergeMethods = project === undefined ? undefined : mergeMethodsOf(project, mergeRequest);
+  const diffRefs = isRecord(mergeRequest.diff_refs) ? mergeRequest.diff_refs : undefined;
+  const headSha = typeof diffRefs?.head_sha === "string" ? diffRefs.head_sha : listed.headSha;
+
+  const commits = sections.has("commits")
+    ? await read(port, `${base}/commits?per_page=${MAX_PAGE}`, signal)
+    : undefined;
+  const diffs =
+    sections.has("diff") || sections.has("files")
+      ? await read(port, `${base}/diffs?unidiff=true&per_page=${MAX_PAGE}`, signal)
+      : undefined;
+  const discussions = sections.has("threads")
+    ? await readDiscussions(base, port, signal)
+    : undefined;
+  const review =
+    sections.has("checks") || sections.has("reviews")
+      ? await checksAndReview(request, mergeRequest, project, listed.url, port, signal)
+      : {};
+  const fileDiffs = diffs?.status === "ok" ? records(diffs.body) : undefined;
+
+  const result: GitlabDetail = {
+    status: "read",
+    changeRequest: {
+      ...listed,
+      ...(checks === undefined ? {} : { checks }),
+      ...(review.reviewDecision === undefined ? {} : { review: review.reviewDecision }),
+      ...(queue === undefined ? {} : { queue }),
+    },
+    ...(sections.has("description")
+      ? {
+          body: typeof mergeRequest.description === "string" ? mergeRequest.description : "",
+        }
+      : {}),
+    ...(commits?.status === "ok" && Array.isArray(commits.body)
+      ? {
+          // GitLab lists the newest commit first; a review reads oldest first.
+          commits: records(commits.body)
+            .flatMap((commit) =>
+              typeof commit.id === "string"
+                ? [
+                    {
+                      sha: commit.id,
+                      title: typeof commit.title === "string" ? commit.title : "",
+                    },
+                  ]
+                : [],
+            )
+            .reverse(),
+        }
+      : {}),
+    ...(fileDiffs !== undefined && sections.has("files")
+      ? {
+          files: fileDiffs.flatMap((file) =>
+            typeof file.new_path === "string" ? [{ path: file.new_path }] : [],
+          ),
+        }
+      : {}),
+    ...(fileDiffs !== undefined && diffs?.status === "ok" && sections.has("diff")
+      ? { diff: diffFrom(fileDiffs, diffs.nextPage, request.maxDiffBytes) }
+      : {}),
+    ...(review.checks === undefined ? {} : { checks: review.checks }),
+    ...(review.reviewDecision === undefined ? {} : { reviewDecision: review.reviewDecision }),
+    ...(discussions === undefined ? {} : { threads: threadsFrom(discussions, headSha) }),
+    ...(mergeMethods === undefined ? {} : { mergeMethods }),
+    ...(project === undefined
+      ? {}
+      : { rebaseNeeded: rebaseNeededOf(project, mergeRequest), train: trainsOn(project) }),
+  };
+  return {
+    status: "read",
+    result,
+    autoMerge: mergeRequest.merge_when_pipeline_succeeds === true,
+    threadsRead: discussions !== undefined,
+  };
+}
+
+/**
+ * The merge request as it is now, for the host's watch and its "turned off by
+ * GitLab" check. Checks GitLab did not let the call read stand as one pending
+ * check, and a review decision it withheld as pending, so neither reads as
+ * passing.
+ */
+async function observeMergeRequest(
+  request: ForgeChangeRequestRequest,
+  port: ForgeHostPort,
+  signal: AbortSignal,
+): Promise<ForgeObservation> {
+  const detail = await readDetail(
+    { ...request, sections: ["checks", "reviews", "threads"], maxDiffBytes: 0 },
+    port,
+    signal,
+  );
+  if (detail.status !== "read") return detail;
+  if (!detail.threadsRead) return { status: "unavailable", reason: "failed" };
+  const { result } = detail;
+  return {
+    status: "observed",
+    changeRequest: result.changeRequest,
+    checks: result.checks ?? [CURRENT_HEAD_PENDING],
+    reviewDecision: result.reviewDecision ?? "pending",
+    unresolvedThreads: (result.threads ?? []).filter((thread) => !thread.resolved),
+    autoMerge: detail.autoMerge,
+  };
+}
+
 export function gitlabForgeAdapter(): ForgeAdapter {
   return {
     kind: FORGE_ADAPTER_CONTRIBUTION_KIND,
     forge: decodeForgeKind("gitlab"),
     displayName: "GitLab",
-    // Merging, watches and CI are not built for GitLab yet; the host refuses
-    // what an adapter does not declare before any call.
+    // CI logs and reruns are not built for GitLab yet; the host refuses what
+    // an adapter does not declare before any call. `watch` is declared for
+    // `observe`, which reads GitLab's auto-merge; `change-request.retarget`
+    // serves stack merges.
     capabilities: [
       "change-request.create",
       "change-request.edit",
+      "change-request.retarget",
       "comment",
       "thread.resolve",
       "review",
@@ -1439,6 +2067,11 @@ export function gitlabForgeAdapter(): ForgeAdapter {
       "review.line-comments",
       "review.unapprove",
       "reviewers",
+      "merge",
+      "merge.auto",
+      "merge.queue",
+      "watch",
+      "viewer-permissions",
     ],
     hosts: {
       claims: (host, signedIn) => isRecognisedGitlabHost(String(host)) || signedIn.has(host),
@@ -1495,81 +2128,8 @@ export function gitlabForgeAdapter(): ForgeAdapter {
       };
     },
     readChangeRequest: async (request, port, signal) => {
-      const base = `${projectPath(request)}/merge_requests/${request.changeRequest.number}`;
-      const answer = await read(port, base, signal);
-      if (answer.status !== "ok") return answer;
-      const mergeRequest = answer.body;
-      const listed = changeRequestFrom(mergeRequest);
-      if (!isRecord(mergeRequest) || listed === undefined) {
-        return { status: "unavailable", reason: "malformed" };
-      }
-      const sections = new Set(request.sections);
-      const pipeline = isRecord(mergeRequest.head_pipeline)
-        ? mergeRequest.head_pipeline.status
-        : undefined;
-      const checks = pipelineSummary(pipeline);
-      const diffRefs = isRecord(mergeRequest.diff_refs) ? mergeRequest.diff_refs : undefined;
-      const headSha = typeof diffRefs?.head_sha === "string" ? diffRefs.head_sha : listed.headSha;
-
-      const commits = sections.has("commits")
-        ? await read(port, `${base}/commits?per_page=${MAX_PAGE}`, signal)
-        : undefined;
-      const diffs =
-        sections.has("diff") || sections.has("files")
-          ? await read(port, `${base}/diffs?unidiff=true&per_page=${MAX_PAGE}`, signal)
-          : undefined;
-      const discussions = sections.has("threads")
-        ? await readDiscussions(base, port, signal)
-        : undefined;
-      const review =
-        sections.has("checks") || sections.has("reviews")
-          ? await checksAndReview(request, mergeRequest, listed.url, port, signal)
-          : {};
-      const fileDiffs = diffs?.status === "ok" ? records(diffs.body) : undefined;
-
-      return {
-        status: "read",
-        changeRequest: {
-          ...listed,
-          ...(checks === undefined ? {} : { checks }),
-          ...(review.reviewDecision === undefined ? {} : { review: review.reviewDecision }),
-        },
-        ...(sections.has("description")
-          ? {
-              body: typeof mergeRequest.description === "string" ? mergeRequest.description : "",
-            }
-          : {}),
-        ...(commits?.status === "ok" && Array.isArray(commits.body)
-          ? {
-              // GitLab lists the newest commit first; a review reads oldest first.
-              commits: records(commits.body)
-                .flatMap((commit) =>
-                  typeof commit.id === "string"
-                    ? [
-                        {
-                          sha: commit.id,
-                          title: typeof commit.title === "string" ? commit.title : "",
-                        },
-                      ]
-                    : [],
-                )
-                .reverse(),
-            }
-          : {}),
-        ...(fileDiffs !== undefined && sections.has("files")
-          ? {
-              files: fileDiffs.flatMap((file) =>
-                typeof file.new_path === "string" ? [{ path: file.new_path }] : [],
-              ),
-            }
-          : {}),
-        ...(fileDiffs !== undefined && diffs?.status === "ok" && sections.has("diff")
-          ? { diff: diffFrom(fileDiffs, diffs.nextPage, request.maxDiffBytes) }
-          : {}),
-        ...(review.checks === undefined ? {} : { checks: review.checks }),
-        ...(review.reviewDecision === undefined ? {} : { reviewDecision: review.reviewDecision }),
-        ...(discussions === undefined ? {} : { threads: threadsFrom(discussions, headSha) }),
-      };
+      const detail = await readDetail(request, port, signal);
+      return detail.status === "read" ? detail.result : detail;
     },
     createChangeRequest: createMergeRequest,
     updateChangeRequest: updateMergeRequest,
@@ -1578,6 +2138,10 @@ export function gitlabForgeAdapter(): ForgeAdapter {
     review: reviewMergeRequest,
     unapprove: unapproveMergeRequest,
     requestReviewers: setReviewers,
+    merge: mergeMergeRequest,
+    setAutoMerge: setMergeRequestAutoMerge,
+    observe: observeMergeRequest,
+    viewerPermissions: readViewerPermissions,
   };
 }
 
