@@ -331,8 +331,8 @@ including in Active, Snoozed and Settled.
 
 At the default interface size and density, selected and unselected feed
 titles use 15px medium type on a 21px line. The Project and computer use
-13px regular type on 18px lines. The row grows with its lines, 2px gaps
-and 7px top and bottom insets (4px in Compact). Scale the lines with the
+13px regular type on 18px lines in secondary ink, with an extra step of contrast on the selected surface. The row grows with its lines, 2px gaps
+and 8px top and bottom insets (4px in Compact). Scale the lines with the
 interface type, round each to a whole pixel and measure the resulting row
 for scrolling.
 
@@ -1297,7 +1297,7 @@ equally up to 176px each, including space for the close target. At 438px
 or narrower inactive pages can shrink to 88px. The active page keeps at least 112px and more at larger text sizes.
 The tabs scroll together when full. Each has a favicon (the globe when it
 has none), an ellipsized title and a reserved close target. The current page
-has a quiet fill and inset hairline with no underline. A compact + named
+uses the selected wash. It has no inner outline or underline. A compact + named
 **New page** stays beside the scrolling tabs at every width. It reuses the start page
 when one is open. Restored empty placeholders share one start page in this
 row. Pages with a context or a live report stay distinct even if their titles
@@ -1584,7 +1584,8 @@ reads it uses and the gaps are in
 
 The Browser uses a 44px toolbar below the tool tabs. It never wraps. Back,
 forward and reload sit in a single 90×32px group, with a short divider before
-reload. The rounded address field is 32px high with a visible focus edge. It
+reload. Navigation and trailing icons rest on the toolbar ground and pick up
+a wash on interaction. The rounded address field is 32px high with a visible focus edge. It
 uses the available width between 120px and 720px. Its connection mark
 appears only with a page. Empty, its placeholder shortens to **Address** below
 328px. After the field, in this order and each only when

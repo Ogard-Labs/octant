@@ -34,7 +34,9 @@
 }
 
 .inbox-page__toolbar [role="tab"] {
-  height: 30px;
+  min-height: 30px;
+  height: auto;
+  padding-block: var(--oct-space-1);
   gap: var(--oct-space-2);
   font-size: var(--octant-ui-font-size);
 }

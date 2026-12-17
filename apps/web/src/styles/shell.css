@@ -2152,7 +2152,7 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
 /* Activity and Status keep the project, title and execution details on separate
    baselines. The ordinary list and saved row layouts keep their own rhythm. */
 .project-nav[data-activity-feed] {
-  --feed-inset: 7px;
+  --feed-inset: var(--oct-space-2);
   --feed-caption-h: max(16px, round(calc(var(--oct-type-meta) * var(--oct-leading-meta)), 1px));
   --feed-gap: 6px;
 }
@@ -2252,7 +2252,12 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
 
 .project-nav[data-activity-feed]
   :is(.sidebar-navigation__thread-project-label, .sidebar-navigation__thread-environment-label) {
-  color: color-mix(in srgb, var(--oct-fg) 29%, var(--oct-meta));
+  color: var(--oct-fg-2);
+}
+
+/* The selected row sits on both a wash and the top edge of the depth finish. */
+.project-nav[data-activity-feed] .sidebar-navigation__thread[aria-current="page"] {
+  --oct-fg-2: color-mix(in srgb, var(--octant-text-secondary) 80%, var(--oct-fg));
 }
 
 /* Keep the PR and its +N together, separated from the independent stack size. */

@@ -37,6 +37,12 @@ function rule(source: string, selector: string): string {
 }
 
 describe("the shell's edges and gaps", () => {
+  it("lets the code copy target grow with its label at larger interface sizes", () => {
+    const copy = rule(chat, ".code-block__copy");
+    expect(copy).toMatch(/height:\s*auto;/);
+    expect(copy).toMatch(/min-height:\s*24px;/);
+  });
+
   it("keeps one 4px gap between icon buttons at a thread header's end and in the sidebar's header", () => {
     expect(rule(root, ".workspace-pane__header-tools")).toMatch(/gap:\s*var\(--oct-space-1\)/);
     expect(rule(shell, ".sidebar__primary-actions")).toMatch(/gap:\s*var\(--oct-space-1\)/);

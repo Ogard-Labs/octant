@@ -690,14 +690,13 @@ html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer
   justify-content: flex-start;
 }
 
-/* A page's name is a navigation name (`oct-nav-name`) in the muted ink until
-   it is hovered, focused or open. */
+/* Keep destination names distinct from quieter group labels and icons. */
 :is(.settings-navigation .setnav-item, .settings-view__back):not(
   :hover,
   :focus-visible,
   [aria-current="page"]
 ) {
-  color: var(--oct-muted);
+  color: var(--oct-fg);
 }
 
 .settings-navigation .setnav-item[aria-current="page"] {
@@ -1363,6 +1362,7 @@ html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer
    the rule under the first row still lands where Appearance puts it. */
 .settings-section-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--oct-space-3);
@@ -1372,7 +1372,8 @@ html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer
 
 .settings-section-head__actions {
   display: inline-flex;
-  flex: 0 0 auto;
+  flex-wrap: wrap;
+  max-width: 100%;
   align-items: center;
   gap: var(--oct-space-2);
 }
@@ -3937,7 +3938,7 @@ html[data-octant-increased-contrast="true"]
 .settings-view .settings-card-section.settings-card-section--open > .settings-section-head > h2 {
   padding: 0;
   color: var(--octant-text-primary);
-  font-size: var(--oct-text-detail);
+  font-size: var(--oct-text-sm);
   font-weight: var(--oct-weight-strong);
   line-height: var(--oct-line-label);
 }
