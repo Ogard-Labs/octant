@@ -26575,6 +26575,51 @@ describe("continuing a Code turn a restart cut off", () => {
     }
   });
 
+  it("keeps a confirmed Stop when shutdown interrupts the final change list and the provider sends no terminal event", async () => {
+    const first = provider();
+    const reading = Promise.withResolvers<void>();
+    const held = Promise.withResolvers<void>();
+    const settled = Promise.withResolvers<void>();
+    const host = runtimeFixture({
+      provider: providerDriver(first.connection),
+      onProjectHookTurnSettled: async () => settled.resolve(),
+      gitTreeChanges: [{ path: "src/app.ts", insertions: 1, deletions: 1, binary: false }],
+      gitTreeDiff: async () => {
+        reading.resolve();
+        await held.promise;
+        return { status: "unavailable" };
+      },
+    });
+    const hosts: Host[] = [host];
+    try {
+      await host.runtime.execute(windowId, start(61));
+      await vi.waitFor(() => expect(first.connection.send).toHaveBeenCalledOnce());
+      await expect(
+        host.runtime.execute(windowId, {
+          kind: "cancel-provider-turn",
+          operationId: operationId(62),
+          threadId,
+          checkoutId,
+        }),
+      ).resolves.toMatchObject({ kind: "provider-turn-state", state: "interrupted" });
+      // The runner has the interrupt answer but has yet to write its outcome.
+      await reading.promise;
+      await host.runtime.close();
+      held.resolve();
+      await settled.promise;
+      const next = restartAfter(host);
+      hosts.push(next.host);
+      await expect(
+        next.host.runtime.settleCutOffOperation?.(String(threadId), String(operationId(61))),
+      ).resolves.toEqual({ status: "ended" });
+      expect(next.cutOff).toEqual([]);
+      expect(terminalStates(journaledEvents(next.host, operationId(61)))).toEqual(["interrupted"]);
+    } finally {
+      held.resolve();
+      for (const open of hosts) open.close();
+    }
+  });
+
   it("keeps a failure the provider reported before shutdown began, while its changed files were still being read", async () => {
     const first = provider();
     const settled = Promise.withResolvers<void>();
