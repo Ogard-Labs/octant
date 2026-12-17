@@ -534,7 +534,7 @@ void socket_tests() {
         int status = 0;
         waitpid(child, &status, 0);
         other = WIFEXITED(status) ? WEXITSTATUS(status) : 128;
-      } else if (run_child({"sudo", "-n", "true"}) == 0) {
+      } else if (run_child({"sudo", "-n", "-u", "nobody", "true"}) == 0) {
         other = run_child({"sudo", "-n", "-u", "nobody", self_path, "raw-client", open_socket});
       }
       if (other >= 0) {
