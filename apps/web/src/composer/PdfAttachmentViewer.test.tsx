@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -76,6 +76,41 @@ afterEach(() => {
 });
 
 describe("PDF attachment viewer", () => {
+  it("shows the page at the centre of the scroller and holds it while zooming", async () => {
+    const { pages } = fakePages(3);
+    vi.mocked(openPdf).mockResolvedValue({ status: "open", pages });
+    render(
+      <PdfAttachmentViewer bytes={10} name="manual.pdf" read={async () => new Blob(["%PDF"])} />,
+    );
+    const region = await screen.findByRole("region", { name: "manual.pdf, 3 pages" });
+    expect(screen.getByText("Page 1 of 3")).toBeVisible();
+    Object.defineProperties(region, {
+      clientHeight: { value: 400 },
+      scrollHeight: { value: 1700 },
+    });
+    Array.from(region.children).forEach((page, i) => {
+      vi.spyOn(page, "getBoundingClientRect").mockImplementation(() => {
+        const scale = Number.parseFloat(region.style.gridTemplateColumns || "100%") / 100;
+        const height = 550 * scale;
+        return new DOMRect(0, i * (height + 10) - region.scrollTop, 400 * scale, height);
+      });
+    });
+    region.scrollTop = 500;
+    fireEvent.scroll(region);
+    expect(screen.getByText("Page 2 of 3")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Zoom in" }));
+    expect(screen.getByText("125%")).toBeVisible();
+    // The centre is 140px down the second sheet, with a fixed 10px page gap.
+    expect(region.scrollTop).toBeCloseTo((550 + 140) * 1.25 + 10 - 200);
+    expect(screen.getByText("Page 2 of 3")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Fit to width" }));
+    expect(screen.getByText("100%")).toBeVisible();
+    expect(region.scrollTop).toBeCloseTo(500);
+    region.scrollTop = 1300;
+    fireEvent.scroll(region);
+    expect(screen.getByText("Page 3 of 3")).toBeVisible();
+  });
+
   it("draws a page only near view, lets its pixels go when it leaves, keeps its room, and draws it again on return", async () => {
     const { pages, draw, cancels } = fakePages(3);
     vi.mocked(openPdf).mockResolvedValue({ status: "open", pages });

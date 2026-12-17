@@ -141,6 +141,8 @@ export interface XtermAdapterRuntime {
 
 export interface XtermTerminalAdapterProps {
   readonly ariaLabel: string;
+  /** The host supplies a launch folder, not subsequent changes made by the shell. */
+  readonly startingDirectory?: string | undefined;
   readonly interactive: boolean;
   readonly loadRuntime?: () => Promise<XtermAdapterRuntime>;
   readonly onData: (data: string) => void;
@@ -527,9 +529,17 @@ export function XtermTerminalAdapter(props: XtermTerminalAdapterProps) {
         ref={element}
         tabIndex={0}
       />
-      <p className="terminal-leave-hint" data-visible={focused} id={hintId}>
-        {leaveHint(keybindings)}
-      </p>
+      <div className="terminal-status">
+        {props.startingDirectory === undefined ? null : (
+          <span className="terminal-status__folder" title={`Started in ${props.startingDirectory}`}>
+            <span>Started in </span>
+            <bdi>{props.startingDirectory}</bdi>
+          </span>
+        )}
+        <p className="terminal-leave-hint" data-visible={focused} id={hintId}>
+          {leaveHint(keybindings)}
+        </p>
+      </div>
       {linkNotice === undefined ? null : (
         <p className="terminal-link-notice" role="status">
           {linkNotice}

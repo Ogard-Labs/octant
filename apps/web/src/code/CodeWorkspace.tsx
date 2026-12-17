@@ -600,9 +600,7 @@ export function CodeWorkspace(props: CodeWorkspaceProps) {
                 : { terminal: terminalProjection })}
               checkoutAvailability={view.checkout.availability}
               threadPolicy={view.thread.executionPolicy}
-              {...(view.thread.workingDirectory === undefined
-                ? {}
-                : { startsIn: String(view.thread.workingDirectory) })}
+              startsIn={String(view.thread.workingDirectory ?? ".")}
               {...(serverThread
                 ? { onServer: true }
                 : providerTerminalOffer(props.providerGroups, view.thread))}

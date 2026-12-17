@@ -20,7 +20,6 @@
 .thread-environment-dock {
   --environment-row-h: var(--oct-nav-row-h);
   --environment-row-inset: var(--oct-space-4);
-  --oct-type-meta: var(--oct-type-section-head);
   --environment-icon-size: 16px;
   --environment-tile-size: var(--environment-icon-size);
   /* The sheets and the move bar still paint a wash of the ink. */
@@ -252,6 +251,8 @@
 }
 
 .environment-card__title {
+  font-size: var(--oct-type-row-label);
+  line-height: var(--oct-line-meta);
   flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
@@ -310,7 +311,8 @@ button.environment-link:active {
   overflow: hidden;
   color: var(--oct-fg);
   font-size: var(--oct-type-row-label);
-  font-weight: var(--oct-weight-regular);
+  font-weight: var(--oct-weight-medium);
+  line-height: var(--oct-line-meta);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -322,8 +324,9 @@ button.environment-link:active {
   flex: 0 0 auto;
   min-width: 0;
   margin-inline-start: auto;
-  color: var(--oct-meta);
+  color: color-mix(in srgb, var(--oct-meta) 73%, var(--oct-fg));
   font-size: var(--oct-type-meta);
+  line-height: var(--oct-line-meta);
   font-variant-numeric: tabular-nums;
   text-align: right;
   white-space: nowrap;
@@ -332,7 +335,10 @@ button.environment-link:active {
 /* Long working directories and activity summaries must not displace a
    row's label, even at the narrowest sheet width. */
 .environment-group__title {
-  flex: none;
+  flex: 0 0 auto;
+  max-width: 64%;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 .environment-group__summary,

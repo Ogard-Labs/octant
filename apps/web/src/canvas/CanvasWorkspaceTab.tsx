@@ -164,6 +164,8 @@ export interface CanvasWorkspaceTabProps {
    * head metadata without unmounting the editor or discarding dirty drafts.
    */
   readonly revisionKey?: string;
+  /** The dock pairs the version picker with the selected snapshot's own title. */
+  readonly renderArtifactHeader?: (title: string, version: ReactNode) => ReactNode;
   /**
    * True while an agent turn is actively editing this Canvas. Shows a subtle
    * live "Agent editing" badge and highlights active design frames.
@@ -1624,16 +1626,20 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
   }, [dialog, shares, versionSettled, sharingHead]);
 
   if (definition === undefined) {
-    if (loading) {
-      return <OctantEmpty eyebrow="Canvas" state="loading" title={props.tab.title} />;
-    }
     return (
-      <OctantEmpty
-        eyebrow="Canvas unavailable"
-        message={message}
-        state="warning"
-        title={props.tab.title}
-      />
+      <>
+        {props.renderArtifactHeader?.(props.tab.title, null)}
+        {loading ? (
+          <OctantEmpty eyebrow="Canvas" state="loading" title={props.tab.title} />
+        ) : (
+          <OctantEmpty
+            eyebrow="Canvas unavailable"
+            message={message}
+            state="warning"
+            title={props.tab.title}
+          />
+        )}
+      </>
     );
   }
 
@@ -2128,60 +2134,63 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
   // or the bottom panel's bar hosts them when there is one. The tool draws them
   // itself (a version popover, a menu), so they go up as one control that never
   // folds. A note about a file just taken stays in the tool, under them.
+  const versionPicker = (
+    <OctantPopover
+      align="start"
+      className="canvas-workspace-tab__versions"
+      onOpenChange={setVersionsOpen}
+      open={versionsOpen}
+      title="Version history"
+      trigger={
+        <>
+          <span>v{expectedSequence}</span>
+          {String(selectedVersionId) === tipVersionId ? null : (
+            <span className="canvas-workspace-tab__older">older</span>
+          )}
+          <ChevronDown aria-hidden="true" size={12} />
+        </>
+      }
+      triggerLabel={`Version history, v${String(expectedSequence)}`}
+      triggerVariant="ghost"
+    >
+      <CanvasVersionHistoryPanel
+        entries={history}
+        selectedVersionId={selectedVersionId === undefined ? "" : String(selectedVersionId)}
+        currentVersionId={tipVersionId}
+        onSelect={(versionId) => {
+          setVersionsOpen(false);
+          handleSelectVersion(versionId);
+        }}
+        onShowChange={(versionId) => void openShowChangeForVersion(versionId)}
+        {...(props.client?.restoreVersion !== undefined && reviseBase !== null
+          ? {
+              onRestore: (input) => void handleRestoreVersion(input),
+              restoreBusy,
+              ...(pendingRestore === undefined
+                ? {}
+                : {
+                    pendingRestore,
+                    onCancelRestore: () => setPendingRestore(undefined),
+                  }),
+            }
+          : {})}
+      />
+      {previousEntry === undefined ? null : (
+        <OctantButton
+          disabled={loading}
+          onClick={() => void openCompare()}
+          size="sm"
+          type="button"
+          variant="secondary"
+        >
+          Compare with v{previousEntry.sequence}
+        </OctantButton>
+      )}
+    </OctantPopover>
+  );
   const toolbarControls = (
     <>
-      <OctantPopover
-        align="start"
-        className="canvas-workspace-tab__versions"
-        onOpenChange={setVersionsOpen}
-        open={versionsOpen}
-        title="Version history"
-        trigger={
-          <>
-            <span>v{expectedSequence}</span>
-            {String(selectedVersionId) === tipVersionId ? null : (
-              <span className="canvas-workspace-tab__older">older</span>
-            )}
-            <ChevronDown aria-hidden="true" size={12} />
-          </>
-        }
-        triggerLabel={`Version history, v${String(expectedSequence)}`}
-        triggerVariant="ghost"
-      >
-        <CanvasVersionHistoryPanel
-          entries={history}
-          selectedVersionId={selectedVersionId === undefined ? "" : String(selectedVersionId)}
-          currentVersionId={tipVersionId}
-          onSelect={(versionId) => {
-            setVersionsOpen(false);
-            handleSelectVersion(versionId);
-          }}
-          onShowChange={(versionId) => void openShowChangeForVersion(versionId)}
-          {...(props.client?.restoreVersion !== undefined && reviseBase !== null
-            ? {
-                onRestore: (input) => void handleRestoreVersion(input),
-                restoreBusy,
-                ...(pendingRestore === undefined
-                  ? {}
-                  : {
-                      pendingRestore,
-                      onCancelRestore: () => setPendingRestore(undefined),
-                    }),
-              }
-            : {})}
-        />
-        {previousEntry === undefined ? null : (
-          <OctantButton
-            disabled={loading}
-            onClick={() => void openCompare()}
-            size="sm"
-            type="button"
-            variant="secondary"
-          >
-            Compare with v{previousEntry.sequence}
-          </OctantButton>
-        )}
-      </OctantPopover>
+      {props.renderArtifactHeader === undefined ? versionPicker : null}
       {/* On the Canvas for as long as it holds, and the way back to the switch. */}
       {isAgentEditing ? (
         <span
@@ -2372,6 +2381,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
       }
       data-studio={isStudioDocument ? "true" : undefined}
     >
+      {props.renderArtifactHeader?.(displayedDefinition.title, versionPicker)}
       <input
         accept=".csv,.tsv,.xlsx"
         aria-label="Import CSV or Excel spreadsheet"

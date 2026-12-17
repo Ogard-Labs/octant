@@ -72,6 +72,51 @@ describe("right sidebar tool launcher", () => {
     await waitFor(() => expect(screen.queryByRole("menu")).not.toBeInTheDocument());
   });
 
+  it("keeps a recently chosen secondary tool beside the core tools without bypassing availability", async () => {
+    const user = userEvent.setup();
+    const onOpen = vi.fn();
+    const primary = { id: "browser", label: "Browser" } as const;
+    const extra = { id: "tests", label: "Tests" } as const;
+    const { rerender } = render(
+      <DockUtilityLauncher onOpen={onOpen} surfaces={[primary, extra]} />,
+    );
+    const trigger = screen.getByRole("button", { name: "Add tool" });
+    await user.click(trigger);
+    await user.click(await screen.findByRole("menuitem", { name: "More tools" }));
+    await user.click(screen.getByRole("menuitem", { name: "Tests" }));
+    await waitFor(() => expect(trigger).toHaveFocus());
+    await user.click(trigger);
+    expect(await screen.findByRole("menuitem", { name: "Tests" })).toBeVisible();
+    expect(screen.getByRole("menuitem", { name: "Browser" })).toHaveAttribute(
+      "aria-keyshortcuts",
+      "B",
+    );
+    rerender(<DockUtilityLauncher onOpen={onOpen} surfaces={[primary]} />);
+    expect(screen.queryByRole("menuitem", { name: "Tests" })).toBeNull();
+    expect(onOpen).toHaveBeenCalledExactlyOnceWith("tests");
+  });
+
+  it("counts all related requests, reveals the rest and searches beyond the initial five", async () => {
+    const user = userEvent.setup();
+    const references = Array.from({ length: 7 }, (_, i) => ({
+      id: String(i),
+      number: i + 1,
+      title: "Change",
+      state: "open" as const,
+      onOpen: vi.fn(),
+    }));
+    render(<DockUtilityLauncher onOpen={vi.fn()} surfaces={[]} references={references} />);
+    await user.click(screen.getByRole("button", { name: "Add tool" }));
+    await user.click(await screen.findByRole("menuitem", { name: /Related pull requests 7/ }));
+    expect(screen.queryByText("#7")).toBeNull();
+    await user.click(screen.getByRole("menuitem", { name: "Show 2 more" }));
+    expect(screen.getByText("#7")).toBeVisible();
+    expect(screen.getByRole("menuitem", { name: /#6 Change/ })).toHaveFocus();
+    await user.keyboard("{Escape}");
+    await user.type(screen.getByRole("searchbox"), "#7{Enter}");
+    expect(references[6]?.onOpen).toHaveBeenCalledOnce();
+  });
+
   it("still offers references when every tool kind is already open", () => {
     render(
       <DockUtilityLauncher

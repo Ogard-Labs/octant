@@ -218,6 +218,11 @@ html[data-octant-increased-contrast="true"] .floating-environment {
   flex: 0 1 auto;
 }
 
+.side-panel-tab[data-side-panel-tab="terminal"] [aria-selected="false"] .content-tab__label,
+.dock-tool-strip__select[data-dock-tab="terminal"][aria-selected="false"] > span {
+  color: color-mix(in srgb, var(--oct-fg-2) 60%, var(--oct-fg));
+}
+
 /* A tool shown in a tile reads in the full ink without being the selected tab. */
 .dock-tool-strip__tab:has([data-shown="true"]) {
   color: var(--oct-fg);
@@ -1134,6 +1139,8 @@ html[data-octant-increased-contrast="true"] .floating-environment {
 
 /* A tool's name in the + menu takes the row; its letter stands at the end. */
 .side-panel-add__label {
+  font-size: var(--oct-type-row-label);
+  line-height: var(--oct-line-snug);
   min-width: 0;
   flex: 1 1 auto;
 }

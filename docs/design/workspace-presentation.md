@@ -1075,7 +1075,11 @@ children exist or explicitly invoked), Tasks (opened by the person; see
 Artifacts (a Work or Code thread in a Project on this host), Simulator, and
 Side chat. The Artifacts tool lists the thread's Project's artifacts, scoped by
 the host as the Artifacts page is, and opens a Canvas by `canvasId` in the
-dock; Chat has no Project to list, and a server Project's thread is not offered
+dock. The Artifacts table pairs type and Project with the name, caps the name
+column at 32rem and keeps sharing and edit time on fixed columns while they
+fit. In the dock, the open Canvas pairs the displayed version's title with its
+version picker. **All artifacts** returns to the list separately from the
+Canvas actions menu. Chat has no Project to list, and a server Project's thread is not offered
 it (maintainer request, 2026-11-13). A Markdown or
 text file a Code turn creates or rewrites, and a Canvas a Work or Code turn
 authors, open in the dock beside the transcript once, the first time they appear: the
@@ -1217,8 +1221,12 @@ listing every available tool for the thread (maintainer decision, 2026-12-06).
 available in that panel. Browser, Terminal, Files, Review, Pull requests,
 Side Chat and Navigator appear directly. **More tools**, **Devices** and
 **Related pull requests** open in place and appear only when populated.
-The last shows a count and lists up to five requests from the thread's
-repository, with its name once above them. Each request's glyph and number
+**Recent** keeps the last two tools chosen from the secondary groups directly
+available while this launcher is mounted, subject to the same availability
+checks. Related pull requests shows the count from the existing repository
+listing and the first five requests under the repository name. **Show N more**
+reveals the rest here and in the empty panel. Search covers the whole listing
+without first expanding it. Each request's glyph and number
 use its reported state. Back or Escape returns to the group entry.
 A tool the thread cannot use yet stays disabled with its reason. A tool
 already open is described as open.
@@ -1281,9 +1289,9 @@ mark and its name, however many pages it holds; its pages stand under its addres
 bar as a row of tabs, drawn only with two or more pages (maintainer decision,
 2026-12-10; it replaces the 2026-12-05 rule that every Browser page is a tab of
 the bar). The row keeps its 36px height with Find, feedback or a notice open.
-Only the page takes the remaining height. Pages share the row up to 176px
-each. At 438px or narrower they start at 120px and inactive pages can shrink
-to 88px. The active page keeps at least 112px and more at larger text sizes.
+Only the page takes the remaining height. Pages share the available row
+equally up to 176px each, including space for the close target. At 438px
+or narrower inactive pages can shrink to 88px. The active page keeps at least 112px and more at larger text sizes.
 The tabs scroll together when full. Each has a favicon (the globe when it
 has none), an ellipsized title and a reserved close target. The current page
 has a quiet fill and inset hairline with no underline. A compact + named
@@ -1331,8 +1339,9 @@ The pinned title spans the full 42px top row, with the name at the leading
 edge and keyboard-accessible Pin and Close controls at the end.
 
 Use a 16px inset, 16px icons and the navigation row height (32px by default).
-Group captions use medium weight. Captions and secondary labels share the 12px
-section size. Tabular figures align at the trailing edge, before any row action.
+Group titles and row names use the medium row label role. Secondary values
+use the meta role in stronger ink, with the smaller section role reserved for
+nested captions. Tabular figures align at the trailing edge, before any row action.
 Only a change of purpose gets an inset hairline. Changes and Pull requests
 stay together. A menu ends in a chevron. Omit empty groups.
 
@@ -1386,14 +1395,15 @@ stay together. A menu ends in a chevron. Omit empty groups.
      on its card). A hidden active Browser can show a live preview over the thread
      while its pages stay in the [side panel](#side-panel-tabs).
    - **Current context** shows the reported percentage used, a single meter and the
-     token counts. **Details** reveals the reported categories and their
+     token counts. The count sits on the same trailing edge as the thread
+     total. **Details** on the left reveals the reported categories and their
      counts. The figures use right-aligned tabular digits. A reported estimate
      carries ≈ and an accessible “Estimated” label. With used tokens but no named maximum it shows the used figure alone, with no
      percent and no meter; with nothing reported it is one meta line saying so, with no meter, no
      zero and no summary. The renderer never invents an estimate. A **Compact session** button sits at its foot where
      the thread offers one, through the composer's own confirmation and host path (maintainer
      request, 2026-11-16).
-   - **Thread usage** uses a bar chart glyph for cumulative input and output
+   - **Total this thread** uses a bar chart glyph for cumulative input and output
      tokens across this thread's recorded requests, with no date filter.
      A capped scan or excluded record reads **Incomplete**. Withhold the
      total if a request has no usage. Show **No usage yet** for an empty
@@ -1617,8 +1627,11 @@ Browser pane or in the page itself, opens one row between the toolbar and the
 page, at the toolbar's
 height, inset and hairline: the thread's find field ("Find on page", up to 512
 characters), "n of m" or "No matches" as a polite live line, **Previous
-match**, **Next match** and **Close find**. Typing searches the page in front;
-emptying the field ends the search; Enter and Shift+Enter step. Escape or Close
+match**, **Next match** and **Close find**. Reserve the count's width so
+the controls stay put. At narrow widths or large text sizes the field takes
+its own line. Typing searches the page in front and emptying the field ends
+the search. Enter and Shift+Enter step like the buttons. Neither steps when
+the field is empty or the page reports no matches. Escape or Close
 ends the search, clears its highlight and returns focus to where it was, or to
 More Browser actions when the row was opened from inside the page. The host
 decides when a search ends and tells the window: when the page navigates (a
@@ -2453,6 +2466,12 @@ client ([Settings](settings.md#groups-and-pages)). The default is about the
 10 MB the terminal Octant follows keeps at ordinary widths; the engine's own
 1,000 lost the start of a build log before the build ended (maintainer
 decision, 2026-12-07).
+
+Inactive terminal tabs retain a readable secondary label. Where the starting
+folder is known, the terminal shows it beside the keyboard exit hint below
+the output. A restart in another folder takes precedence over the thread's
+working directory. The label says where the shell started, since the host
+does not report later directory changes.
 
 A terminal's tab, and its pane's title where no tabs show, names the program
 running in place of the shell (`vim`, `npm`) while one runs, with a mark a

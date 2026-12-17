@@ -71,7 +71,6 @@ export function EnvironmentContextSection() {
             )}
           </span>
           <div className="environment-context__figure">
-            <span>{`${used} of ${compactTokenCount(reading.totalTokens)} tokens`}</span>
             {reading.segments.length > 0 ? (
               <OctantButton
                 aria-expanded={expanded}
@@ -84,6 +83,7 @@ export function EnvironmentContextSection() {
                 {expanded ? "Hide details" : "Details"}
               </OctantButton>
             ) : null}
+            <span>{`${used} of ${compactTokenCount(reading.totalTokens)} tokens`}</span>
           </div>
           {expanded && reading.segments.length > 0 ? (
             <ul aria-label="What fills the context window" className="environment-context__parts">

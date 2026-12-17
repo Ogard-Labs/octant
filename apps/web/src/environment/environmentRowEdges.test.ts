@@ -38,10 +38,11 @@ describe("the Environment list's edges", () => {
     expect(styles).not.toMatch(/var\(--oct-rail-button-h\) - var\(--oct-icon-lg\)/);
   });
 
-  it("aligns rows on the 16px inset with the adjustable navigation height and 12px secondary type", () => {
+  it("aligns rows on the 16px inset with the adjustable navigation height and the shared secondary type", () => {
     expect(styles).toContain("--environment-row-h: var(--oct-nav-row-h)");
     expect(styles).toContain("--environment-row-inset: var(--oct-space-4)");
-    expect(styles).toContain("--oct-type-meta: var(--oct-type-section-head)");
+    expect(styles).not.toContain("--oct-type-meta: var(--oct-type-section-head)");
+    expect(rule(".environment-card__title")).toContain("font-size: var(--oct-type-row-label)");
   });
 
   it("ends a menu row's chevron on the content edge, 12px in the meta ink", () => {

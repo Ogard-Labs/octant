@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import ArtifactsModule from "./ArtifactsModule";
 
@@ -350,6 +350,10 @@ it("forwards live agentEditing and live revision updates when the dock thread ru
   );
 
   expect(await screen.findByRole("heading", { name: "Launch plan v2" })).toBeVisible();
+  const bar = within(screen.getByRole("group", { name: "Artifact" }));
+  expect(bar.getByText("Launch plan v2")).toBeVisible();
+  expect(bar.getByRole("button", { name: "Version history, v2" })).toBeVisible();
+  expect(bar.getByRole("button", { name: "All artifacts" })).toBeVisible();
 });
 
 it("shows an honest empty state and surfaces createError for a Project-less Chat thread with no artifacts yet", async () => {

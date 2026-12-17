@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
+import { Minus, Plus } from "../ui/icons";
 import { openPdf, type PdfPages } from "./pdfDocument";
 
 /**
@@ -208,11 +210,108 @@ export default function PdfAttachmentViewer(props: {
               />
             ))}
       </div>
-      <p className="attachment-file-dialog__note">
-        {pages.pageCount === 1 ? "1 page" : `${String(pages.pageCount)} pages`}
-        {shown < pages.pageCount ? `, showing the first ${String(shown)}` : ""}
-      </p>
+      {region && shared ? (
+        <PdfPageControls
+          region={region}
+          observers={shared.observers}
+          total={pages.pageCount}
+          shown={shown}
+        />
+      ) : null}
     </>
+  );
+}
+
+// Scrolling a long document updates only this line. Even at 10,000 pages
+// the centre sheet takes at most fourteen frame measurements to locate.
+function PdfPageControls({
+  region,
+  observers,
+  total,
+  shown,
+}: {
+  readonly region: HTMLDivElement;
+  readonly observers: SharedPageObservers;
+  readonly total: number;
+  readonly shown: number;
+}) {
+  const [current, setCurrent] = useState(1);
+  const [zoom, setZoom] = useState(100);
+  useEffect(() => {
+    if (shown <= 1) return;
+    function update() {
+      if (region.scrollTop <= 0) return setCurrent(1);
+      if (region.scrollTop + region.clientHeight >= region.scrollHeight - 1)
+        return setCurrent(shown);
+      const centre = region.getBoundingClientRect().top + region.clientHeight / 2;
+      let low = 0;
+      let high = shown - 1;
+      while (low < high) {
+        const middle = Math.floor((low + high) / 2);
+        const page = region.children[middle];
+        if (page === undefined) return;
+        if (page.getBoundingClientRect().bottom < centre) low = middle + 1;
+        else high = middle;
+      }
+      setCurrent(low + 1);
+    }
+    region.addEventListener("scroll", update);
+    const stop = observers.observeWidth(region, update);
+    return () => {
+      region.removeEventListener("scroll", update);
+      stop();
+    };
+  }, [observers, region, shown]);
+
+  function resize(percent: number) {
+    // Hold the same point of the visible page under the reader even when
+    // the preceding sheets have different aspect ratios.
+    const page = region.children[current - 1];
+    if (page === undefined) return;
+    const centre = region.getBoundingClientRect().top + region.clientHeight / 2;
+    const before = page.getBoundingClientRect();
+    const fraction = (centre - before.top) / before.height;
+    region.style.gridTemplateColumns = `${percent}%`;
+    const after = page.getBoundingClientRect();
+    if (before.height > 0) region.scrollTop += after.top + fraction * after.height - centre;
+    setZoom(percent);
+  }
+
+  return (
+    <div className="pdf-attachment__controls">
+      <span className="attachment-file-dialog__note">
+        Page {current} of {total}
+        {shown < total ? `, showing the first ${shown}` : ""}
+      </span>
+      <div role="group" aria-label="PDF zoom">
+        <OctantIconButton
+          label="Zoom out"
+          disabled={zoom <= 50}
+          onClick={() => resize(zoom - 25)}
+          type="button"
+        >
+          <Minus aria-hidden="true" size={16} />
+        </OctantIconButton>
+        <OctantButton
+          aria-label="Fit to width"
+          title="Fit to width"
+          onClick={() => resize(100)}
+          size="sm"
+          variant="ghost"
+          type="button"
+        >
+          {zoom}%
+        </OctantButton>
+        <OctantIconButton
+          label="Zoom in"
+          disabled={zoom >= 200}
+          onClick={() => resize(zoom + 25)}
+          type="button"
+        >
+          <Plus aria-hidden="true" size={16} />
+        </OctantIconButton>
+      </div>
+    </div>
   );
 }
 

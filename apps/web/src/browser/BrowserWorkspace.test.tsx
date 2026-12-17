@@ -2792,6 +2792,11 @@ describe("BrowserWorkspace", () => {
         );
         await emit({ contextId: context.contextId, kind: "matches", active: 0, total: 0 });
         expect(screen.getByText("No matches")).toBeVisible();
+        expect(screen.getByRole("button", { name: "Previous match" })).toBeDisabled();
+        expect(screen.getByRole("button", { name: "Next match" })).toBeDisabled();
+        const calls = findInBrowserSurface.mock.calls.length;
+        await userEvent.keyboard("{Enter}{Shift>}{Enter}{/Shift}");
+        expect(findInBrowserSurface).toHaveBeenCalledTimes(calls);
 
         await userEvent.keyboard("{Escape}");
         expect(findInBrowserSurface).toHaveBeenLastCalledWith(sent({ kind: "stop" }));

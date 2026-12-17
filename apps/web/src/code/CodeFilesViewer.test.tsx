@@ -149,6 +149,7 @@ const listing = {
       file("notes.md", 3),
       file("logo.png", 4),
       file("data.bin", 5),
+      file("src/a.ts", 6),
     ],
     truncated: false,
     observedAt: "2026-08-14T08:00:00.000Z",
@@ -499,6 +500,15 @@ describe("CodeFilesViewer", () => {
     expect(tabNames()).toEqual(["b.ts"]);
     await user.click(screen.getByRole("treeitem", { name: "notes.md" }));
     expect(tabNames()).toEqual(["b.ts", "notes.md, preview"]);
+  });
+
+  it("distinguishes open tabs and their close buttons when two files have the same name", async () => {
+    const user = userEvent.setup();
+    mount();
+    await user.dblClick(await screen.findByRole("treeitem", { name: "a.ts" }));
+    await user.click(screen.getByRole("treeitem", { name: "src/a.ts" }));
+    expect(tabNames()).toEqual(["a.ts", "src/a.ts, preview"]);
+    expect(screen.getByRole("button", { name: "Close src/a.ts" })).toBeVisible();
   });
 
   it("keeps a previewed file once it is edited", async () => {

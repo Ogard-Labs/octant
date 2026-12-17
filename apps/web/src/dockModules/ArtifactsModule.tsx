@@ -19,7 +19,7 @@ import { LOCAL_HOST_ID, decodeHostId } from "@octant/contracts/host";
 import type { OctantMode } from "@octant/contracts/modes";
 import type { ProjectId } from "@octant/contracts/projects";
 import { decodeWorkspaceTab, decodeWorkspaceTabId } from "@octant/contracts";
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
 import { ArtifactTableHead, ArtifactTableRow } from "../artifacts/ArtifactTableRow";
 import { ClaudePageCard } from "../artifacts/ClaudePageCard";
 import { buildCanvasCreationContext } from "../canvas/buildCanvasCreationContext";
@@ -296,30 +296,49 @@ export default function ArtifactsModule(props: Props) {
     const agentEditing =
       threadRunning === true &&
       (openThreadCard !== undefined || String(resolvedOpen.canvasId) === writtenCanvasId);
+    const renderArtifactHeader = (title: string, version: ReactNode) => (
+      <div className="pane-bar dock-artifacts__selection" role="group" aria-label="Artifact">
+        {version === null ? (
+          <h3 className="pane-bar__title">{title}</h3>
+        ) : (
+          <span className="pane-bar__title" title={title}>
+            {title}
+          </span>
+        )}
+        {version}
+        {canSwitchToList ? (
+          <OctantButton
+            onClick={() => {
+              setOpen(undefined);
+              setBrowsingList(true);
+            }}
+            size="sm"
+            type="button"
+            variant="ghost"
+          >
+            All artifacts
+          </OctantButton>
+        ) : null}
+      </div>
+    );
+    const opening = renderArtifactHeader(resolvedOpen.title, null);
     return (
       <div className="dock-canvas-tool">
-        <PaneBar title={resolvedOpen.title}>
-          {canSwitchToList ? (
-            <OctantButton
-              onClick={() => {
-                setOpen(undefined);
-                setBrowsingList(true);
-              }}
-              size="sm"
-              type="button"
-              variant="ghost"
-            >
-              All artifacts
-            </OctantButton>
-          ) : null}
-        </PaneBar>
         {tab?.kind === "canvas" && canvasClient !== undefined ? (
-          <Suspense fallback={<OctantEmpty state="loading" title="Loading artifact" />}>
+          <Suspense
+            fallback={
+              <>
+                {opening}
+                <OctantEmpty state="loading" title="Loading artifact" />
+              </>
+            }
+          >
             <CanvasWorkspaceTab
               key={String(resolvedOpen.canvasId)}
               agentEditing={agentEditing}
               client={canvasClient}
               revisionKey={effectiveRevisionKey}
+              renderArtifactHeader={renderArtifactHeader}
               tab={tab}
               {...(serverUrl === undefined || windowCapability === undefined
                 ? {}
@@ -327,12 +346,15 @@ export default function ArtifactsModule(props: Props) {
             />
           </Suspense>
         ) : (
-          <OctantEmpty
-            detail="This artifact could not be opened in the dock."
-            icon={<Compass size={16} />}
-            layout="line"
-            title="Artifact is unavailable"
-          />
+          <>
+            {opening}
+            <OctantEmpty
+              detail="This artifact could not be opened in the dock."
+              icon={<Compass size={16} />}
+              layout="line"
+              title="Artifact is unavailable"
+            />
+          </>
         )}
       </div>
     );
