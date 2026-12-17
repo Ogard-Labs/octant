@@ -104,7 +104,7 @@ import type { Journal } from "../persistence/journal";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
 import type { CodeProjectPullRequestCaller } from "./codeProjectPullRequestActionService";
 import type { ForgePullRequestActionResult } from "./forgePullRequestPorts";
-import type { GitlabProjectRepository } from "./gitlabProjectMergeRequests";
+import type { GitlabProjectRepository, GitlabRefreshedProject } from "./gitlabProjectMergeRequests";
 
 /** What the host reads about an agent thread before it writes to GitLab. */
 export interface GitlabAgentStanding {
@@ -912,7 +912,11 @@ export class GitlabMergeRequestActions {
       signal,
     );
     if (turnedOn.status === "merged") {
-      this.#changeMergeWhenReady(repository, target, { kind: "merged" }, actor);
+      this.#autoMerged(repository, target.number, method, command.headSha, {
+        projectId: target.projectId,
+        allowedBy: "person",
+        ...(actor === undefined ? {} : { actor }),
+      });
     } else if (turnedOn.status === "enabled" || turnedOn.status === "queued") {
       this.#changeMergeWhenReady(
         repository,
@@ -987,21 +991,18 @@ export class GitlabMergeRequestActions {
    * believes on, at most {@link MAX_GITLAB_MERGE_WHEN_READY_CHECKS} of them.
    */
   async reconcileMergeWhenReady(
-    repository: GitlabProjectRepository,
-    projectId: ProjectId,
-    numbers: ReadonlyArray<number>,
+    projects: ReadonlyArray<GitlabRefreshedProject>,
     signal: AbortSignal,
   ): Promise<void> {
-    const believedOn = numbers
-      .filter(
-        (number) =>
-          this.#mergeWhenReady.get(
-            mergeWhenReadyKey({ projectId, repositoryPath: repository.path, number }),
-          )?.record.change.kind === "enabled",
-      )
-      .slice(0, MAX_GITLAB_MERGE_WHEN_READY_CHECKS);
-    for (const number of believedOn) {
-      await this.#reconcileMergeWhenReady(repository, projectId, number, signal);
+    let remaining = MAX_GITLAB_MERGE_WHEN_READY_CHECKS;
+    for (const { projectId, repository, numbers } of projects) {
+      for (const number of numbers) {
+        if (remaining === 0 || signal.aborted) return;
+        const key = mergeWhenReadyKey({ projectId, repositoryPath: repository.path, number });
+        if (this.#mergeWhenReady.get(key)?.record.change.kind !== "enabled") continue;
+        remaining -= 1;
+        await this.#reconcileMergeWhenReady(repository, projectId, number, signal);
+      }
     }
   }
 
@@ -1070,7 +1071,7 @@ export class GitlabMergeRequestActions {
     if (repository === undefined) return NOT_AUTHORIZED;
     if (merge.kind === "stack-up-to") {
       const items = await this.#stackUpTo(repository, number, merge.headSha, signal);
-      if (items === "unreadable") return { status: "refused", reason: "unreadable" };
+      if (typeof items === "string") return { status: "refused", reason: items };
       return this.#mergeStack(
         repository,
         { method: merge.method, items },
@@ -1102,25 +1103,32 @@ export class GitlabMergeRequestActions {
     top: number,
     headSha: string,
     signal: AbortSignal,
-  ): Promise<ReadonlyArray<{ readonly number: number; readonly headSha: string }> | "unreadable"> {
+  ): Promise<
+    | ReadonlyArray<{ readonly number: number; readonly headSha: string }>
+    | "unreadable"
+    | "too-long"
+    | "not-a-chain"
+  > {
     const read = await this.#writes.summary(targetOf(repository, top), signal);
     if (read.status !== "read") return "unreadable";
     const layers = [{ number: top, headSha }];
     let baseBranch = read.baseBranch;
-    while (layers.length < MAX_CODE_PROJECT_PULL_REQUEST_STACK_MERGE) {
+    // At the limit, still check that the next branch is the destination.
+    // Otherwise a truncated stack would land on another layer's head.
+    while (true) {
       const below = await this.#writes.locateByHead(
         { host: String(repository.host), path: String(repository.path), headBranch: baseBranch },
         signal,
       );
-      if (below.status === "none") break;
+      if (below.status === "none") return layers.reverse();
       if (below.status !== "found") return "unreadable";
-      if (layers.some((layer) => layer.number === below.number)) break;
+      if (layers.some((layer) => layer.number === below.number)) return "not-a-chain";
+      if (layers.length === MAX_CODE_PROJECT_PULL_REQUEST_STACK_MERGE) return "too-long";
       const summary = await this.#writes.summary(targetOf(repository, below.number), signal);
       if (summary.status !== "read") return "unreadable";
       layers.push({ number: below.number, headSha: summary.headSha });
       baseBranch = summary.baseBranch;
     }
-    return layers.reverse();
   }
 
   /**
@@ -1149,9 +1157,8 @@ export class GitlabMergeRequestActions {
       { ...target, enabled: true, method: merge.method, headSha: merge.headSha },
       signal,
     );
-    const switchTarget = { projectId: journal.projectId, number };
     if (turnedOn.status === "merged") {
-      this.#changeMergeWhenReady(repository, switchTarget, { kind: "merged" }, journal.actor);
+      this.#autoMerged(repository, number, merge.method, merge.headSha, journal);
       return {
         status: "merged",
         number,
@@ -1162,7 +1169,7 @@ export class GitlabMergeRequestActions {
     if (turnedOn.status === "enabled" || turnedOn.status === "queued") {
       this.#changeMergeWhenReady(
         repository,
-        switchTarget,
+        { projectId: journal.projectId, number },
         {
           kind: "enabled",
           method: merge.method,
@@ -1174,6 +1181,24 @@ export class GitlabMergeRequestActions {
       return { status: "auto-merge-enabled", number, queued: turnedOn.status === "queued" };
     }
     return refusalFromAutoMerge(turnedOn);
+  }
+
+  // An immediate merge never had an enabled switch record to name its
+  // method, head and permission. Keep that evidence with the landed merge.
+  #autoMerged(
+    repository: GitlabProjectRepository,
+    number: number,
+    method: CodeProjectPullRequestMergeMethod,
+    headSha: string,
+    journal: MergeJournal,
+  ): void {
+    this.#journalMerge(journal, repository, number, method, headSha, { status: "merged" });
+    this.#changeMergeWhenReady(
+      repository,
+      { projectId: journal.projectId, number },
+      { kind: "merged" },
+      journal.actor,
+    );
   }
 
   /**
@@ -1294,6 +1319,7 @@ export class GitlabMergeRequestActions {
       readonly number: number;
       readonly headBranch: string;
       readonly baseBranch: string;
+      readonly crossRepository: boolean;
     }> = [];
     for (const item of command.items) {
       const summary = await this.#writes.summary(targetOf(repository, item.number), signal);
@@ -1307,11 +1333,21 @@ export class GitlabMergeRequestActions {
         number: item.number,
         headBranch: summary.headBranch,
         baseBranch: summary.baseBranch,
+        crossRepository: summary.crossRepository === true,
       });
     }
     const decision = decideStackMerge(summaries);
     if (decision.decision === "refuse") return { status: "refused", reason: decision.reason };
     const destination = summaries[0]?.baseBranch ?? "";
+    // A target branch always lives in the base repository. A fork can only
+    // be the top layer, and its head can share the destination's name.
+    if (
+      summaries.some((layer, index) =>
+        layer.crossRepository ? index !== summaries.length - 1 : layer.headBranch === destination,
+      )
+    ) {
+      return { status: "refused", reason: "not-a-chain" };
+    }
     if (command.baseBranch !== undefined && command.baseBranch !== destination) {
       return { status: "refused", reason: "base-changed" };
     }
@@ -1478,10 +1514,12 @@ export class GitlabMergeRequestActions {
     signal: AbortSignal,
   ): Promise<void> {
     const key = mergeWhenReadyKey({ projectId, repositoryPath: repository.path, number });
-    if (this.#mergeWhenReady.get(key)?.record.change.kind !== "enabled") return;
+    const entry = this.#mergeWhenReady.get(key);
+    if (entry?.record.change.kind !== "enabled") return;
     const observed = await this.#writes.observe(targetOf(repository, number), signal);
     if (observed.status !== "observed" || this.#cancelling.has(key)) return;
-    if (this.#mergeWhenReady.get(key)?.record.change.kind !== "enabled") return;
+    // The person may have turned it back on while the earlier read was pending.
+    if (this.#mergeWhenReady.get(key) !== entry) return;
     const system: EventActor = { kind: "system", actorId: OCTANT_LOCAL_ACTOR_ID };
     if (observed.state === "merged") {
       this.#changeMergeWhenReady(repository, { projectId, number }, { kind: "merged" }, system);

@@ -959,7 +959,11 @@ describe("CodeTurnRunner", () => {
           input({
             thread: thread({ executionPolicy: "full-access" }),
             provider: { acquire: () => Effect.succeed(connection) },
-            forgeChanges: { observe: (next) => observed.push(next) },
+            forgeChanges: {
+              observe: (next) => {
+                observed.push(next);
+              },
+            },
           }),
         ),
       ),

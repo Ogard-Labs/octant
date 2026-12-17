@@ -6288,6 +6288,8 @@ describe("GitLab merge requests as an agent tool", () => {
       readonly gh?: boolean;
       /** The Project keeps its pull requests on GitHub instead. */
       readonly github?: boolean;
+      /** The host can no longer confirm GitLab after the tool chose it. */
+      readonly changedForge?: boolean;
       readonly merging?: GitlabMerging;
       /** The stored choice the tool reads as letting the agent merge without asking. */
       readonly standingMerge?: CodeMergeStandingSource;
@@ -6315,9 +6317,10 @@ describe("GitLab merge requests as an agent tool", () => {
     const agentWrite = vi.spyOn(authority, "agentWrite");
     const agentMerge = vi.spyOn(authority, "agentMerge");
     const githubReview = vi.fn(async () => ({ status: "done" }) as const);
+    const resolveRepository = vi.fn(async () => undefined);
     const extended = createPullRequestExtendedPort({
       readThread: () => thread({ executionPolicy: posture }),
-      resolveRepository: async () => undefined,
+      resolveRepository,
       refreshBoard: vi.fn(),
       refreshDetail: vi.fn(),
       mergePullRequest: vi.fn(),
@@ -6326,7 +6329,8 @@ describe("GitLab merge requests as an agent tool", () => {
       // A host without `gh` has no GitHub action port.
       actions: options.gh === true ? ({ review: githubReview } as never) : undefined,
       gitlab: {
-        forge: async () => (options.github === true ? undefined : "gitlab"),
+        forge: async () =>
+          options.github === true || options.changedForge === true ? undefined : "gitlab",
         actions: authority,
       },
       links: { listForThread: () => [], recordObservation: vi.fn() } as never,
@@ -6383,6 +6387,7 @@ describe("GitLab merge requests as an agent tool", () => {
       request,
       executeOperation,
       githubReview,
+      resolveRepository,
     };
   }
 
@@ -6688,6 +6693,11 @@ describe("GitLab merge requests as an agent tool", () => {
       threadId,
       { kind: "merge", number: 12, method: "squash", headSha, claim: "asked" },
       expect.anything(),
+      expect.objectContaining({
+        kind: "agent",
+        threadId,
+        providerInstanceId: thread().providerInstanceId,
+      }),
     );
     expect(asked.router.calls.filter((call) => call.method === "merge")).toEqual([
       {
@@ -6732,6 +6742,11 @@ describe("GitLab merge requests as an agent tool", () => {
       threadId,
       { kind: "merge", method: "merge", headSha, claim: { standing: "project" } },
       expect.anything(),
+      expect.objectContaining({
+        kind: "agent",
+        threadId,
+        providerInstanceId: thread().providerInstanceId,
+      }),
     );
     expect(router.calls.map((call) => call.method)).toEqual([
       "locateByHead",
@@ -6742,6 +6757,19 @@ describe("GitLab merge requests as an agent tool", () => {
     expect(askExtended).not.toHaveBeenCalled();
     expect(request).not.toHaveBeenCalled();
     expect(executeOperation).not.toHaveBeenCalled();
+  });
+
+  it("a GitLab merge claim cannot follow a Project to GitHub", async () => {
+    const { run, router, resolveRepository } = gitlabTools({
+      changedForge: true,
+      standingMerge: "project",
+    });
+    expect(await run({ operation: "merge", number: 12, method: "squash", headSha })).toMatchObject({
+      isError: true,
+      result: { error: "pull-request-merge-unauthorized" },
+    });
+    expect(resolveRepository).not.toHaveBeenCalled();
+    expect(router.calls).toEqual([]);
   });
 
   it("a standing merge claim is refused by the host when the Project's choice is off", async () => {

@@ -695,10 +695,10 @@ export class CodeProjectPullRequestService {
     });
     const gitlab = this.#gitlabFor(query.forges);
     if (gitlab === undefined) return view;
-    const overlay = await gitlab.overlay(await this.#gitlabCandidates(windowId, projects), {
-      includeRows: true,
-      signal: AbortSignal.timeout(GITLAB_RESOLVE_DEADLINE_MS),
-    });
+    const overlay = await gitlab.overlay(
+      await this.#gitlabCandidates(windowId, projects),
+      AbortSignal.timeout(GITLAB_RESOLVE_DEADLINE_MS),
+    );
     return this.#withGitlab(
       view,
       query.threadId === undefined

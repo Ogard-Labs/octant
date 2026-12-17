@@ -8,7 +8,7 @@
  * agent here, in GitLab results only, so the description every agent reads
  * stays the same.
  */
-import type { CodeThreadId, ProjectId, WindowId } from "@octant/contracts";
+import type { CodeThreadId, EventActor, ProjectId, WindowId } from "@octant/contracts";
 import {
   gitlabRefusalOf,
   type GitlabAgentMerge,
@@ -345,6 +345,7 @@ export async function gitlabMerge(
   gitlab: PullRequestExtendedGitlab,
   input: Input<"mergeExtended">,
   signal: AbortSignal,
+  actor: EventActor,
 ): Promise<PullRequestExtendedOutcome> {
   const claim = input.claim;
   if (claim === undefined) {
@@ -362,7 +363,13 @@ export async function gitlabMerge(
     input.stack === true
       ? { kind: "stack-up-to", ...request }
       : { kind: input.auto === true ? "auto-merge" : "merge", ...request };
-  const outcome = await gitlab.actions.agentMerge(input.windowId, input.threadId, merge, signal);
+  const outcome = await gitlab.actions.agentMerge(
+    input.windowId,
+    input.threadId,
+    merge,
+    signal,
+    actor,
+  );
   return mergeAnswer(
     outcome,
     merge.kind === "stack-up-to",

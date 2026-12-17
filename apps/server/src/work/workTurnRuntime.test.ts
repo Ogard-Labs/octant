@@ -2726,7 +2726,11 @@ describe("WorkTurnRuntime", () => {
         ]),
         signal: new AbortController().signal,
         clock: clockAt(0, 0, 12),
-        forgeChanges: { observe: (input) => observed.push(input) },
+        forgeChanges: {
+          observe: (input) => {
+            observed.push(input);
+          },
+        },
       });
 
       const threadId = String(command().threadId);

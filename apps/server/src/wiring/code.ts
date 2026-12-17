@@ -2133,6 +2133,8 @@ export function wireCode(deps: CodeDependencies) {
       },
       gitlab: new GitlabProjectMergeRequests({
         reads: gitlabMergeRequestReads,
+        reconcile: (refreshed, signal) =>
+          gitlabMergeRequestActions.reconcileMergeWhenReady(refreshed, signal),
         threadLinks: {
           registry: pullRequestLinkService,
           readThread: (id) => persistence.readCodeThread(id),

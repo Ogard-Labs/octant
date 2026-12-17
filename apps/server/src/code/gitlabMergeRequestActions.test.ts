@@ -566,10 +566,15 @@ function mergeFixture(
     /** The stored choices the host reads; undefined leaves the option out. */
     readonly allowance?: () => ReadonlyArray<CodeMergeStandingSource>;
     readonly options?: (number: number) => ForgeMergeOptionsAnswer;
+    readonly branches?: (number: number) => {
+      readonly baseBranch?: string;
+      readonly headBranch?: string;
+      readonly crossRepository?: boolean;
+    };
     readonly merge?: (number: number) => ForgeMergeAnswer;
     readonly checks?: RequiredChecksState;
     readonly autoMerge?: ForgeAutoMergeAnswer;
-    readonly observe?: ForgeObserveAnswer;
+    readonly observe?: ForgeObserveAnswer | Promise<ForgeObserveAnswer>;
     readonly viewer?: ForgeViewerPermissionsAnswer;
     readonly history?: ReadonlyArray<GitlabMergeWhenReadyEntry>;
     /** The open merge request of a branch; absent, no branch has one. */
@@ -582,9 +587,9 @@ function mergeFixture(
   const base = recordingWrites().writes;
   const call =
     <R>(method: string, answer: (request: { readonly number: number }) => R) =>
-    async (request: { readonly number: number }) => {
+    (request: { readonly number: number }) => {
       calls.push({ method, request });
-      return answer(request);
+      return Promise.resolve(answer(request));
     };
   const writes: ForgeRouterWrites = {
     ...base,
@@ -592,7 +597,9 @@ function mergeFixture(
       status: "read" as const,
       state: merged.has(number) ? ("merged" as const) : ("open" as const),
       headBranch: number === 12 ? "search" : `layer-${number}`,
-      baseBranch: number === 12 || retargeted.has(number) ? "main" : "search",
+      baseBranch: number === 12 ? "main" : "search",
+      ...options.branches?.(number),
+      ...(retargeted.has(number) ? { baseBranch: "main" } : {}),
       headSha: number === 12 ? headSha : movedSha,
       mergeability: "mergeable" as const,
     })),
@@ -1200,6 +1207,94 @@ describe("GitLab merges through the Project's authority", () => {
     ]);
   });
 
+  it("a fork's head may share the destination's name, but another layer cannot target that fork", async () => {
+    const top = mergeFixture({
+      branches: (number) => (number === 13 ? { crossRepository: true, headBranch: "main" } : {}),
+      options: (number) => mergeOptions({ headSha: number === 12 ? headSha : movedSha }),
+    });
+    await expect(
+      top.actions.mergeStack(windowId, stackCommand(), signal, "local-window"),
+    ).resolves.toEqual({
+      status: "merged",
+      merged: [12, 13],
+    });
+    const bottom = mergeFixture({
+      branches: (number) => ({ crossRepository: number === 12 }),
+    });
+    await expect(
+      bottom.actions.mergeStack(windowId, stackCommand(), signal, "local-window"),
+    ).resolves.toEqual({
+      status: "refused",
+      reason: "not-a-chain",
+    });
+    expect(bottom.sent()).toEqual([]);
+  });
+
+  it("an agent cannot merge the top ten layers of a longer stack into the layer below", async () => {
+    const { actions, merges } = mergeFixture({
+      branches: (number) => ({ baseBranch: number === 13 ? "main" : `layer-${number - 1}` }),
+      locate: (branch) => {
+        if (branch === "main") return { status: "none" };
+        const number = Number(branch.slice("layer-".length));
+        return {
+          status: "found",
+          number,
+          url: `https://gitlab.example/x/-/merge_requests/${number}`,
+        };
+      },
+    });
+    await expect(
+      actions.agentMerge(
+        windowId,
+        threadId,
+        {
+          kind: "stack-up-to",
+          number: 23,
+          method: "merge",
+          headSha: movedSha,
+          claim: "asked",
+        },
+        signal,
+      ),
+    ).resolves.toEqual({ status: "refused", reason: "too-long" });
+    expect(merges).toEqual([]);
+  });
+
+  it("a stack whose bottom points back at the top has no destination to merge into", async () => {
+    const { actions, merges } = mergeFixture({
+      branches: (number) => ({ baseBranch: number === 12 ? "layer-13" : "search" }),
+      locate: (branch) => {
+        const number = branch === "search" ? 12 : 13;
+        return {
+          status: "found",
+          number,
+          url: `https://gitlab.example/x/-/merge_requests/${number}`,
+        };
+      },
+    });
+    await expect(
+      actions.agentMerge(
+        windowId,
+        threadId,
+        {
+          kind: "stack-up-to",
+          number: 13,
+          method: "merge",
+          headSha: movedSha,
+          claim: "asked",
+        },
+        signal,
+      ),
+    ).resolves.toEqual({ status: "refused", reason: "not-a-chain" });
+    await expect(
+      actions.mergeStack(windowId, stackCommand(), signal, "local-window"),
+    ).resolves.toEqual({
+      status: "refused",
+      reason: "not-a-chain",
+    });
+    expect(merges).toEqual([]);
+  });
+
   it("an agent's stack merge whose branch below has two open merge requests merges nothing", async () => {
     const { actions, sent } = mergeFixture({
       locate: () => ({ status: "ambiguous" }),
@@ -1253,6 +1348,36 @@ describe("GitLab merges through the Project's authority", () => {
     repositoryName: "App",
     number: 12,
   } as const;
+
+  it("when GitLab merges immediately, Merge when ready records the head and who allowed the merge", async () => {
+    const { actions, merges, switches } = mergeFixture({
+      allowance: () => ["project"],
+      autoMerge: { status: "merged" },
+    });
+    await actions.setMergeWhenReady(
+      windowId,
+      decodeCodeProjectPullRequestMergeWhenReadyCommand({
+        kind: "enable",
+        target: switchTarget,
+        headSha,
+      }),
+      "local-window",
+      signal,
+    );
+    await actions.agentMerge(windowId, threadId, agentMerge({ kind: "auto-merge" }), signal);
+    expect(switches.map(({ entry }) => entry.record.change.kind)).toEqual(["merged", "merged"]);
+    const landed = {
+      projectId,
+      repository: gitlabRepository,
+      number: 12,
+      headSha,
+      result: { status: "merged" },
+    };
+    expect(merges.map(({ record }) => record)).toEqual([
+      { ...landed, method: "squash", allowedBy: "person" },
+      { ...landed, method: "merge", caller: "agent", allowedBy: "agents-may-merge" },
+    ]);
+  });
 
   it("the person's Merge when ready on GitLab is journaled on its own aggregate with who allowed it", async () => {
     const { actions, calls, switches } = mergeFixture({ autoMerge: { status: "enabled" } });
@@ -1328,6 +1453,40 @@ describe("GitLab merges through the Project's authority", () => {
     occurredAt: "2026-12-17T11:00:00.000Z",
   };
 
+  it("a late board refresh cannot turn off a newer choice to merge when ready", async () => {
+    const oldRead = Promise.withResolvers<ForgeObserveAnswer>();
+    const { actions, switches } = mergeFixture({
+      history: [enabledEntry],
+      observe: oldRead.promise,
+    });
+    const refresh = actions.reconcileMergeWhenReady(
+      [{ repository: resolved, projectId, numbers: [12] }],
+      signal,
+    );
+    await actions.setMergeWhenReady(
+      windowId,
+      decodeCodeProjectPullRequestMergeWhenReadyCommand({
+        kind: "enable",
+        target: switchTarget,
+        headSha,
+        method: "squash",
+      }),
+      "local-window",
+      signal,
+    );
+    oldRead.resolve({
+      status: "observed",
+      state: "open",
+      headSha,
+      autoMerge: false,
+      queued: false,
+    });
+    await refresh;
+    expect(switches.map(({ entry }) => entry.record.change)).toEqual([
+      { kind: "enabled", method: "squash", headSha, allowedBy: "person" },
+    ]);
+  });
+
   it("a merge request whose auto-merge GitLab dropped reads turned off by GitLab on its next read", async () => {
     const dropped = mergeFixture({
       history: [enabledEntry],
@@ -1352,7 +1511,10 @@ describe("GitLab merges through the Project's authority", () => {
       history: [enabledEntry],
       observe: { status: "observed", state: "merged", headSha, autoMerge: false, queued: false },
     });
-    await landed.actions.reconcileMergeWhenReady(resolved, projectId, [12, 13], signal);
+    await landed.actions.reconcileMergeWhenReady(
+      [{ repository: resolved, projectId, numbers: [12, 13] }],
+      signal,
+    );
     expect(landed.switches.map(({ entry }) => entry.record.change)).toEqual([{ kind: "merged" }]);
     expect(landed.calls.map(({ method, request }) => [method, request])).toEqual([
       ["observe", { host: "gitlab.example", path: "Group/Sub/App", number: 12 }],

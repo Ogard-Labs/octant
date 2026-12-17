@@ -183,6 +183,17 @@ interface Started {
   readonly sequence: number;
 }
 
+export interface GitlabRefreshedProject {
+  readonly repository: GitlabProjectRepository;
+  readonly projectId: ProjectId;
+  readonly numbers: ReadonlyArray<number>;
+}
+
+type ReconcileGitlabMerges = (
+  projects: ReadonlyArray<GitlabRefreshedProject>,
+  signal: AbortSignal,
+) => Promise<void>;
+
 interface GitlabThreadLinks {
   readonly registry: Pick<PullRequestLinkService, "recordGitlabLink" | "listForProject">;
   readonly readThread: (
@@ -197,6 +208,7 @@ interface GitlabThreadLinks {
 }
 
 export class GitlabProjectMergeRequests {
+  readonly #reconcile: ReconcileGitlabMerges | undefined;
   readonly #threadLinks: GitlabThreadLinks | undefined;
   readonly #reads: GitlabMergeRequestReads;
   readonly #clock: () => string;
@@ -212,10 +224,12 @@ export class GitlabProjectMergeRequests {
   #started = 0;
 
   constructor(options: {
+    readonly reconcile?: ReconcileGitlabMerges;
     readonly threadLinks?: GitlabThreadLinks;
     readonly reads: GitlabMergeRequestReads;
     readonly clock?: () => string;
   }) {
+    this.#reconcile = options.reconcile;
     this.#threadLinks = options.threadLinks;
     this.#reads = options.reads;
     this.#clock = options.clock ?? (() => new Date().toISOString());
@@ -250,10 +264,10 @@ export class GitlabProjectMergeRequests {
    */
   async overlay(
     candidates: ReadonlyArray<GitlabProjectCandidate>,
-    options: { readonly includeRows: boolean; readonly signal: AbortSignal },
+    signal: AbortSignal,
   ): Promise<GitlabOverlay> {
-    const resolved = await this.#resolveAll(candidates, "remembered", options.signal);
-    return this.#overlayOf(resolved, options.includeRows);
+    const resolved = await this.#resolveAll(candidates, "remembered", signal);
+    return this.#overlayOf(resolved);
   }
 
   /**
@@ -286,11 +300,15 @@ export class GitlabProjectMergeRequests {
         ? [{ candidate, resolution }]
         : [],
     );
-    await mapConcurrentOrdered(listed, LIST_CONCURRENCY, ({ candidate, resolution }) =>
-      this.#list(candidate, resolution, signal),
+    const refreshed = await mapConcurrentOrdered(
+      listed,
+      LIST_CONCURRENCY,
+      ({ candidate, resolution }) => this.#list(candidate, resolution, signal),
     );
+    const successful = refreshed.filter((project) => project !== undefined);
+    if (successful.length > 0) await this.#reconcile?.(successful, signal);
     return {
-      overlay: this.#overlayOf(resolved, true),
+      overlay: this.#overlayOf(resolved),
       selectedIsGitlab: resolved.some(
         ({ candidate, resolution }) =>
           String(candidate.projectId) === String(projectId) && resolution.kind !== "none",
@@ -390,7 +408,8 @@ export class GitlabProjectMergeRequests {
     const linkedThreads =
       held.observed === undefined
         ? []
-        : (this.#linkedThreads(candidate.projectId, repository).get(number) ?? []);
+        : (this.#linkedThreads(candidate.projectId, repository, new Set([number])).get(number) ??
+          []);
     return { status: "read", ...held, linkedThreads };
   }
 
@@ -429,12 +448,17 @@ export class GitlabProjectMergeRequests {
     }
   }
 
-  #linkedThreads(projectId: ProjectId, repository: GitlabProjectRepository) {
+  #linkedThreads(
+    projectId: ProjectId,
+    repository: GitlabProjectRepository,
+    numbers: ReadonlySet<number>,
+  ) {
     const byNumber = new Map<number, ReadonlyArray<CodeProjectPullRequestLinkedThread>>();
     const links = this.#threadLinks;
     if (links === undefined) return byNumber;
     for (const link of links.registry.listForProject(projectId)) {
       if (
+        !numbers.has(link.number) ||
         !sameForgeRepository(
           { forge: "gitlab", ...repository },
           { forge: link.forge, host: link.host, path: link.repositoryPath },
@@ -549,7 +573,7 @@ export class GitlabProjectMergeRequests {
     candidate: GitlabProjectCandidate,
     resolution: Extract<Resolution, { readonly kind: "resolved" }>,
     signal: AbortSignal,
-  ): Promise<void> {
+  ): Promise<GitlabRefreshedProject | undefined> {
     const key = String(candidate.projectId);
     const started = this.#start(`list:${key}`);
     const repository = repositoryKey(resolution);
@@ -604,6 +628,11 @@ export class GitlabProjectMergeRequests {
       truncated: listed.rows.length > LIST_LIMIT,
       signedOut: false,
     });
+    return {
+      projectId: candidate.projectId,
+      repository: { host: resolution.host, path: resolution.path },
+      numbers: rows.map((row) => row.number),
+    };
   }
 
   #overlayOf(
@@ -611,7 +640,6 @@ export class GitlabProjectMergeRequests {
       readonly candidate: GitlabProjectCandidate;
       readonly resolution: Resolution;
     }>,
-    includeRows: boolean,
   ): GitlabOverlay {
     const connections = new Map<string, CodeProjectPullRequestConnection>();
     const freshness = new Map<string, CodeProjectPullRequestFreshness>();
@@ -649,12 +677,14 @@ export class GitlabProjectMergeRequests {
         continue;
       }
       freshness.set(key, current.freshness);
-      if (includeRows) {
-        const links = this.#linkedThreads(candidate.projectId, resolution);
-        for (const row of current.rows)
-          rows.push({ ...row, linkedThreads: links.get(row.number) ?? [] });
-        truncated ||= current.truncated;
-      }
+      const links = this.#linkedThreads(
+        candidate.projectId,
+        resolution,
+        new Set(current.rows.map((row) => row.number)),
+      );
+      for (const row of current.rows)
+        rows.push({ ...row, linkedThreads: links.get(row.number) ?? [] });
+      truncated ||= current.truncated;
     }
     return { connections, rows, freshness, truncated };
   }

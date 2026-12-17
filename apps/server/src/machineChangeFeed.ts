@@ -18,7 +18,10 @@ import {
 } from "@octant/contracts";
 import { CHANGE_NOTICE_AGGREGATE_TYPE } from "@octant/contracts/access-activity";
 import { PROVIDER_KEY_AGGREGATE_TYPE } from "@octant/contracts/provider-key-journal";
-import { CODE_PROJECT_PULL_REQUEST_SWITCHES_AGGREGATE } from "@octant/contracts/code-project-pull-request-switches";
+import {
+  CODE_PROJECT_GITLAB_MERGE_WHEN_READY_AGGREGATE,
+  CODE_PROJECT_PULL_REQUEST_SWITCHES_AGGREGATE,
+} from "@octant/contracts/code-project-pull-request-switches";
 import { REMOTE_ACCESS_EVENT_NAMES } from "@octant/contracts/remote-access";
 import {
   decodeMachineChangeFrame,
@@ -473,7 +476,10 @@ function topicsForEvent(event: {
   // A watch or Auto-fix changes what its thread waits on. The row above the
   // composer reads that on the follow-up notice: the navigation notice also
   // arrives for every live step of any Code turn.
-  if (aggregateType === CODE_PROJECT_PULL_REQUEST_SWITCHES_AGGREGATE)
+  if (
+    aggregateType === CODE_PROJECT_PULL_REQUEST_SWITCHES_AGGREGATE ||
+    aggregateType === CODE_PROJECT_GITLAB_MERGE_WHEN_READY_AGGREGATE
+  )
     return ["thread-follow-ups", "code-navigation"];
   // A thread's issue links ride on its Code navigation row but sit on an
   // aggregate of their own: without this the desktop's linking dialog kept

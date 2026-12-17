@@ -840,11 +840,16 @@ export function createPullRequestExtendedPort(
 
     mergeExtended: async (input, signal) => {
       const gitlab = await onGitlab(input.threadId);
-      if (gitlab !== undefined) {
-        return gitlabMerge(gitlab, input, signal ?? new AbortController().signal);
-      }
       const thread = deps.readThread(input.threadId);
       if (thread === undefined) return fail("thread-not-found");
+      // A GitLab approval or standing choice cannot transfer to a different
+      // forge if the Project's remote changed while the tool was asking.
+      if (input.claim !== undefined && gitlab === undefined) {
+        return fail(
+          "pull-request-merge-unauthorized",
+          "Octant could no longer confirm the Project's GitLab remote. Nothing reached the forge.",
+        );
+      }
       // A merge cannot be taken back, and nobody was asked for this one: the
       // tool relied on a stored choice when the agent called. The person may
       // have switched it off since, so the host reads it again here, as the
@@ -864,6 +869,9 @@ export function createPullRequestExtendedPort(
         providerInstanceId: String(thread.providerInstanceId),
         threadId: String(thread.id),
       });
+      if (gitlab !== undefined) {
+        return gitlabMerge(gitlab, input, signal ?? new AbortController().signal, agent);
+      }
       const target = await resolveTarget(thread, input.number);
       if ("error" in target) return fail(target.error, target.message);
       const activeSignal = signal ?? new AbortController().signal;

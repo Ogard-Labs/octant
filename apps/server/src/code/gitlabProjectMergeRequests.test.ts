@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -10,6 +11,7 @@ import {
 } from "@octant/contracts";
 import { decodeForgeHost } from "@octant/contracts/forge-identity";
 import { isRecognisedGithubHost } from "@octant/domain/github-remote-identity";
+import { forgeReferencesFromToolCall } from "@octant/provider-sdk/forge-references";
 import { ForgeAdapterRegistry } from "../forges/forgeAdapterRegistry";
 import { createForgeRouter } from "../forges/forgeRouter";
 import { createGitlabForgeHost } from "../forges/gitlabForgeHost";
@@ -24,7 +26,6 @@ import type {
   ForgeActivePullRequestRow,
   ForgePullRequestReviewResult,
 } from "./forgePullRequestPorts";
-import { randomUUID } from "node:crypto";
 import { Journal } from "../persistence/journal";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
 import { createPhase1RuntimeRegistries } from "../persistence/runtimeRegistry";
@@ -155,6 +156,7 @@ function fixture(
     readonly effective?: () => boolean;
     readonly githubHosts?: ReadonlySet<string>;
     readonly links?: boolean;
+    readonly reconcile?: ConstructorParameters<typeof GitlabProjectMergeRequests>[0]["reconcile"];
     readonly threadLinks?: ConstructorParameters<
       typeof GitlabProjectMergeRequests
     >[0]["threadLinks"];
@@ -227,6 +229,7 @@ function fixture(
     recordRepositoryAlias: touched("recordRepositoryAlias", undefined),
   };
   const gitlab = new GitlabProjectMergeRequests({
+    ...(options.reconcile === undefined ? {} : { reconcile: options.reconcile }),
     ...(options.threadLinks === undefined ? {} : { threadLinks: options.threadLinks }),
     reads: {
       isEffective: options.effective ?? (() => true),
@@ -299,14 +302,15 @@ describe("GitLab merge requests on the Pull requests views", () => {
       const registry = new PullRequestLinkService({ journal, uuid: randomUUID, clock });
       const threadId = decodeCodeThreadId("20000000-0000-4000-8000-000000000001");
       const other = decodeCodeThreadId("20000000-0000-4000-8000-000000000002");
-      const reference = {
-        forge: "gitlab",
-        kind: "merge-request",
-        action: "created",
-        host: "gitlab.com",
-        path: "acme/platform/app",
-        number: 12,
-      };
+      const reference = forgeReferencesFromToolCall({
+        toolName: "Bash",
+        command: "glab mr create --fill",
+        output: "https://gitlab.com/acme/platform/app/-/merge_requests/12",
+        exitCode: 0,
+      })?.[0];
+      if (reference?.forge !== "gitlab" || reference.action !== "created") {
+        throw new Error("Expected a GitLab create reference");
+      }
       const { service } = fixture({
         threadLinks: {
           registry,
@@ -327,6 +331,8 @@ describe("GitLab merge requests on the Pull requests views", () => {
       const view = await service.refresh(windowId, refreshAllWithGitlab, signal);
       const linkedThreads = [{ threadId, title: "Add search" }];
       expect(view.rows[0]?.linkedThreads).toEqual(linkedThreads);
+      // Unlink and coordinator done-when both use this Project check even after linking.
+      await expect(service.projectForge(gitlabProject)).resolves.toBe("gitlab");
       expect(registry.listForThread(other)).toEqual([]);
       expect((await service.query(windowId, { ...withGitlab, threadId })).rows).toMatchObject([
         { number: 12, linkedThreads },
@@ -558,7 +564,32 @@ describe("GitLab merge requests on the Pull requests views", () => {
     }
   });
 
-  it("reading GitLab merge requests journals nothing", async () => {
+  it("only a successful GitLab refresh checks for dropped auto-merges on the resolved Project", async () => {
+    const reconcile = vi.fn(async () => {});
+    const { service, gitlabList } = fixture({ reconcile });
+    await service.refresh(windowId, refreshAllWithGitlab, signal);
+    expect(reconcile).toHaveBeenCalledWith(
+      [
+        {
+          repository: { host: "gitlab.com", path: "acme/platform/app" },
+          projectId: gitlabProject,
+          numbers: [12],
+        },
+      ],
+      signal,
+    );
+    await service.query(windowId, withGitlab);
+    gitlabList.mockResolvedValueOnce({ status: "disconnected" });
+    await service.refresh(windowId, refreshAllWithGitlab, signal);
+    await service.refresh(
+      windowId,
+      { kind: "refresh-project", projectId: githubProject, forges: ["gitlab"] },
+      signal,
+    );
+    expect(reconcile).toHaveBeenCalledOnce();
+  });
+
+  it("a GitLab read with no creating thread or enabled switch journals nothing", async () => {
     const { service, journaled } = fixture({
       projects: [codeProject(gitlabProject, "App", "/repos/app")],
       links: true,
