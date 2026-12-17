@@ -354,7 +354,9 @@ function judgeForgeCommand(command: string): ShieldRuleOutcome | undefined {
         "ask",
         "hard-line",
         "merges-pull-request",
-        "A pull request is merged only when the person asks.",
+        change.forge === "gitlab"
+          ? "A merge request is merged only when the person asks."
+          : "A pull request is merged only when the person asks.",
       );
     }
     if (
