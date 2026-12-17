@@ -43,6 +43,13 @@
   min-width: 0;
 }
 
+.workflow-runs__text > .surface-table__label {
+  font-family: var(--oct-font-display);
+  font-size: var(--oct-text-sm);
+  font-weight: var(--oct-weight-medium);
+  line-height: var(--oct-line-meta);
+}
+
 .workflow-runs__status {
   display: inline-flex;
   align-items: center;

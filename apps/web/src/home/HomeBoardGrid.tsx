@@ -10,6 +10,7 @@ export function HomeBoardGrid(props: {
   readonly overview?: boolean | undefined;
   readonly placements: HomeBoardPlacements;
   readonly children: ReadonlyArray<ReactNode>;
+  readonly nextStep?: ReactNode;
 }) {
   if (!props.overview) {
     return <div className="home-board__grid">{props.children}</div>;
@@ -33,6 +34,7 @@ export function HomeBoardGrid(props: {
       <div className="home-overview__work">
         {working}
         {recent}
+        {props.nextStep}
         {work}
       </div>
       <div className="home-overview__summary">{summary}</div>

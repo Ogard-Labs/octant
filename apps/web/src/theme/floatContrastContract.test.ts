@@ -512,6 +512,23 @@ describe.each(["dark", "light"] as const)("meta on a lit row on the page in %s",
     }
   });
 
+  it("keeps run times and other table metadata legible on hovered and selected rows in every preset", () => {
+    const table = read("styles/surface-table.css");
+    const meta = metaRun(surface, ".oct-meta");
+    for (const preset of THEME_PRESETS) {
+      if (!preset.supportedModes.includes(scheme)) continue;
+      const view = root(scheme, preset.tokens[scheme]);
+      const ground = parseColor(view.get("--octant-workspace"));
+      for (const state of [":hover", '[data-selected="true"]']) {
+        const row = view.child(declarations(table, `.surface-table__row${state}`));
+        expect(
+          score(row.child(meta), [row], ground),
+          `${preset.id} ${state}`,
+        ).toBeGreaterThanOrEqual(TEXT);
+      }
+    }
+  });
+
   it("keeps the selected issue and pull request author and age readable in every preset", () => {
     const meta = metaRun(workList, ".work-list__meta");
     for (const preset of THEME_PRESETS) {

@@ -1521,12 +1521,17 @@ workflow client over `/api/workflows`.
   tabs Runs and Definitions share it. A request to open a run (from a Needs you
   row or a step's thread) selects that run's Project and the run, once. On a
   narrow window the Runs tab shows one pane at a time, the list or the run.
+  Opening a row there focuses **Back to runs**, which stays available while
+  the run loads and if the read fails. Going back focuses that row, or the
+  Workflow filter if the row has left the list. A refresh never moves focus.
 - **States.** On Windows the page says "Workflows are not supported on Windows
   yet." and reads nothing. With the switch off it says Workflows is off and links
   to the switch; runs stay readable, and a running one reads Suspended. A host
   that answers `workflows-unavailable` shows "Workflows is not running yet".
   With no files and no runs the page says there are no workflows yet.
-- **Runs.** Each row shows the local start time and the last six characters of
+- **Runs.** The run title uses the same 15px medium type on a 21px line as a
+  Board task at the default size. Show the workflow name below it only when
+  the title differs. Each row shows the local start time and the last six characters of
   the run ID so runs of the same revision started in one minute are easier to
   tell apart. In a narrow list these move below the run and status, and the
   origin column drops out. The list filters by workflow and status. It refreshes

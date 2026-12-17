@@ -45,6 +45,10 @@
   grid-template-columns: minmax(0, 1fr);
 }
 
+.workflows__back {
+  align-self: flex-start;
+}
+
 .workflows__list-pane,
 .workflows__detail-pane {
   display: flex;

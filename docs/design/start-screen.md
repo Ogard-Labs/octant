@@ -446,7 +446,9 @@ tiles a pull request's review state and actions move below its title and
 metadata. A work list with a confirmed empty result takes no space, including
 Needs you. When no work is listed, offer one next step. Prefer browsing issues
 on a connected account, then pull requests, then starting a thread when
-available. A failed source still leaves the other choices available. Keep
+available. A failed source still leaves the other choices available. If
+Recent work fails, show its error alongside the next step. Only a confirmed
+empty result can say **No recent work**. Keep
 partial and stale results with their own explanations and actions. When both
 pull requests and issues are unavailable or fail, group their notices under
 one heading. Name disabled sources once. Keep distinct reasons and recovery

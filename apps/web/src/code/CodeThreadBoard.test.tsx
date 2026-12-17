@@ -734,6 +734,19 @@ describe("CodeThreadBoard", () => {
     expect(await screen.findByRole("button", { name: "New thread" })).toBeVisible();
   });
 
+  it("returns focus to search when Clear filters leaves the board", async () => {
+    const user = userEvent.setup();
+    const loadBoard = vi.fn(async () => view([]));
+    render(<CodeThreadBoard loadBoard={loadBoard} projects={projects} storage={memoryStorage()} />);
+    const search = screen.getByRole("searchbox", { name: "Search threads" });
+    await user.type(search, "parser");
+    (await screen.findByRole("button", { name: "Clear filters" })).focus();
+    await user.keyboard("{Enter}");
+    expect(search).toHaveFocus();
+    expect(search).toHaveValue("");
+    expect(screen.queryByRole("button", { name: "Clear filters" })).toBeNull();
+  });
+
   it("keeps every column on an empty board and says it is empty once, with a quiet line instead of a raised card", async () => {
     const loadBoard = vi.fn(async () => view([]));
     render(<CodeThreadBoard loadBoard={loadBoard} projects={projects} storage={memoryStorage()} />);

@@ -11,12 +11,13 @@ import {
 } from "@octant/contracts/scripted-workflow-routes";
 import type { HostPlatform } from "@octant/contracts/host";
 import type { ShellSettings } from "@octant/contracts";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { OctantAlert } from "../../ui/base/OctantAlert";
 import { OctantButton } from "../../ui/base/OctantButton";
 import { OctantEmpty } from "../../ui/base/OctantEmpty";
 import { OctantSelectField } from "../../ui/base/OctantSelect";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../../ui/base/OctantToggleGroup";
+import { ArrowLeft } from "../../ui/icons";
 import type { AutomationThreadTarget } from "../automationCenterModel";
 import { useWorkflowsController, type WorkflowsCommandDraft } from "./useWorkflowsController";
 import { WorkflowDefinitions } from "./WorkflowDefinitions";
@@ -453,10 +454,32 @@ function RunsTab(props: {
   const { controller, found } = props;
   const detailOpen = controller.selectedRunId !== undefined;
   const hideList = props.narrow && detailOpen;
+  const listRef = useRef<HTMLDivElement>(null);
+  const backRef = useRef<HTMLButtonElement>(null);
+  const pendingRun = useRef<string | undefined>(undefined);
+
+  // Only a deliberate pane change moves focus. A deep link, refresh or resize must not.
+  useLayoutEffect(() => {
+    const runId = pendingRun.current;
+    pendingRun.current = undefined;
+    if (runId === undefined) return;
+    if (hideList) {
+      backRef.current?.focus();
+      return;
+    }
+    const list = listRef.current;
+    if (!list) return;
+    const row = Array.from(list.querySelectorAll<HTMLButtonElement>("[data-workflow-run]")).find(
+      (button) => button.dataset.workflowRun === runId,
+    );
+    // A refresh may have removed the run while its details were open.
+    (row ?? list.querySelector<HTMLElement>('[role="combobox"]'))?.focus();
+  }, [hideList]);
+
   return (
     <div className="workflows__body" data-detail-open={detailOpen} data-narrow={props.narrow}>
       {hideList ? null : (
-        <div className="workflows__list-pane">
+        <div className="workflows__list-pane" ref={listRef}>
           <div className="workflows__filters">
             <OctantSelectField
               aria-label="Workflow"
@@ -507,7 +530,10 @@ function RunsTab(props: {
                 leftOut={controller.runsLeftOut}
                 now={props.now}
                 onLoadMore={controller.loadMoreRuns}
-                onSelect={controller.selectRun}
+                onSelect={(runId) => {
+                  if (props.narrow) pendingRun.current = runId;
+                  controller.selectRun(runId);
+                }}
                 projectNames={props.projectNames}
                 runs={controller.runs.value.items}
                 threadsAwaitingPerson={props.threadsAwaitingPerson}
@@ -523,6 +549,21 @@ function RunsTab(props: {
       )}
       {detailOpen ? (
         <div className="workflows__detail-pane">
+          {props.narrow ? (
+            <OctantButton
+              className="workflows__back"
+              onClick={() => {
+                pendingRun.current = controller.selectedRunId;
+                controller.selectRun(undefined);
+              }}
+              ref={backRef}
+              type="button"
+              variant="ghost"
+            >
+              <ArrowLeft aria-hidden="true" size={16} />
+              Back to runs
+            </OctantButton>
+          ) : null}
           {found !== undefined ? (
             <WorkflowRunDetail
               answer={found}
@@ -551,21 +592,9 @@ function RunsTab(props: {
               }
               steps={controller.steps}
               threadsAwaitingPerson={props.threadsAwaitingPerson}
-              {...(props.narrow ? { onBack: () => controller.selectRun(undefined) } : {})}
             />
           ) : controller.run === undefined ? null : (
-            <>
-              {props.narrow ? (
-                <OctantButton
-                  onClick={() => controller.selectRun(undefined)}
-                  type="button"
-                  variant="outline"
-                >
-                  Back to runs
-                </OctantButton>
-              ) : null}
-              <LoadNote load={controller.run} what="the run" />
-            </>
+            <LoadNote load={controller.run} what="the run" />
           )}
         </div>
       ) : props.narrow ? null : (

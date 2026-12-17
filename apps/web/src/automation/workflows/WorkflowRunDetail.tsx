@@ -56,7 +56,6 @@ export interface WorkflowRunDetailProps {
     readonly title: string;
   }) => void;
   readonly onOpenLimits: () => void;
-  readonly onBack?: () => void;
 }
 
 const POSITION_WORDS = {
@@ -117,11 +116,6 @@ export function WorkflowRunDetail(props: WorkflowRunDetailProps) {
   return (
     <article aria-label={title} className="workflow-detail">
       <header className="workflow-detail__header">
-        {props.onBack === undefined ? null : (
-          <OctantButton onClick={props.onBack} type="button" variant="ghost">
-            Back to runs
-          </OctantButton>
-        )}
         <p className="oct-meta">
           {run.workflow} · {run.revisionId.slice(0, 8)}
         </p>

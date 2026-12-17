@@ -2083,8 +2083,16 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
   white-space: pre;
 }
 
+/* A larger face can make the suffix wider than its share of the title.
+   Show its last complete line instead of slicing through the first glyph. */
 .sidebar-navigation__thread-title > .middle-truncated-text__tail {
-  text-overflow: clip;
+  display: inline-flex;
+  align-items: flex-end;
+  max-height: var(--thread-line-title);
+  direction: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
 }
 
 /* The metadata already has one line. Reserve the measured word and mark
@@ -2241,9 +2249,30 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
   margin-inline-start: calc(-1 * var(--feed-gap));
 }
 
-.project-nav[data-activity-feed] .sidebar-navigation__thread-environment {
+/* In a crowded feed keep the local monitor and wrap the name out of sight
+   as a unit when even its short form cannot fit. A server keeps its name. */
+.project-nav[data-activity-feed]
+  .sidebar-navigation__thread-environment[data-kind="local"][data-display="icon-and-name"] {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
   min-width: var(--oct-icon-md);
-  grid-template-columns: auto minmax(0, 1fr);
+  max-height: var(--thread-line-context);
+  overflow: hidden;
+
+  > svg {
+    margin-block: calc((var(--thread-line-context) - var(--oct-icon-md)) / 2);
+  }
+
+  > .sidebar-navigation__thread-environment-label {
+    flex: 1 1 0;
+    min-width: 5ch;
+  }
+
+  &[data-floor="none"] > .sidebar-navigation__thread-environment-label {
+    flex: none;
+    min-width: auto;
+  }
 }
 
 .project-nav[data-activity-feed] .sidebar-navigation__thread-title {
