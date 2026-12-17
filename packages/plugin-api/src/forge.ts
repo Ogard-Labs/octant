@@ -100,6 +100,11 @@ export interface ForgeChangeRequestRequest extends ForgeRepositoryRequest {
   readonly changeRequest: ChangeRequestIdentity;
 }
 
+export interface ForgeObserveRequest extends ForgeChangeRequestRequest {
+  /** Include recent activity and readiness evidence for an active watch. */
+  readonly activity?: true;
+}
+
 export interface ForgeListRequest extends ForgeRepositoryRequest {
   readonly state: "open" | "closed" | "merged" | "all";
   readonly limit: number;
@@ -264,6 +269,8 @@ export interface ForgeChangeRequest {
   readonly review?: ForgeReviewDecision;
   readonly reviewRequestedFrom?: ReadonlyArray<string>;
   readonly queue?: ForgeMergeQueueState;
+  /** Absent when unread. Only a reported label can satisfy a label requirement. */
+  readonly labels?: ReadonlyArray<string>;
 }
 
 // Results. Every result is a union on `status` that includes `unavailable`.
@@ -356,14 +363,49 @@ export type ForgeAutoMergeResult =
   | { readonly status: "enabled" | "disabled" }
   | { readonly status: "queued"; readonly queue: ForgeMergeQueueState };
 
+export type ForgeActivityAuthorRole = "member" | "bot" | "outside";
+
+export interface ForgeActivity {
+  /** False if any read needed for readiness was incomplete or inconclusive. */
+  readonly complete: boolean;
+  readonly checksComplete: boolean;
+  readonly reviewComplete: boolean;
+  readonly discussionsComplete: boolean;
+  readonly workflowApproval: boolean;
+  readonly comments: ReadonlyArray<{
+    readonly id: string;
+    readonly at: string;
+    readonly author: string;
+    readonly authorRole: ForgeActivityAuthorRole;
+    readonly body: string;
+    readonly threadId?: string;
+  }>;
+  readonly queueEnqueues?: ReadonlyArray<{ readonly id: string; readonly at: string }>;
+  readonly queueRemovals: ReadonlyArray<{
+    readonly id: string;
+    readonly at: string;
+    readonly reason?: string;
+  }>;
+  readonly behind: boolean;
+  readonly mergeCommit?: string;
+  /** An explicit empty list clears forge gates. Absence is unknown. */
+  readonly mergeBlockers?: ReadonlyArray<
+    "draft" | "approval" | "discussions" | "checks" | "rebase" | "conflict" | "other"
+  >;
+}
+
 export type ForgeObservation =
   | {
       readonly status: "observed";
       readonly changeRequest: ForgeChangeRequest;
       readonly checks: ReadonlyArray<ForgeCheck>;
       readonly reviewDecision: ForgeReviewDecision;
-      readonly unresolvedThreads: ReadonlyArray<ForgeThread>;
+      readonly unresolvedThreads: ReadonlyArray<
+        ForgeThread & { readonly authorRole?: ForgeActivityAuthorRole }
+      >;
       readonly autoMerge: boolean;
+      /** An adapter may omit activity. Only complete activity can establish readiness. */
+      readonly activity?: ForgeActivity;
     }
   | ForgeUnavailable;
 
@@ -445,7 +487,7 @@ export interface ForgeAdapter {
   readonly requestReviewers?: ForgeCall<ForgeReviewersRequest, ForgeWriteResult>;
   readonly merge?: ForgeCall<ForgeMergeRequest, ForgeMergeResult>;
   readonly setAutoMerge?: ForgeCall<ForgeAutoMergeRequest, ForgeAutoMergeResult>;
-  readonly observe?: ForgeCall<ForgeChangeRequestRequest, ForgeObservation>;
+  readonly observe?: ForgeCall<ForgeObserveRequest, ForgeObservation>;
   readonly readCiLogs?: ForgeCall<ForgeCiLogsRequest, ForgeCiLogsResult>;
   readonly planCiRerun?: ForgeCall<ForgeCiRerunRequest, ForgeCiRerunPlan>;
   readonly rerunCi?: ForgeCall<ForgeCiRerunStart, ForgeCiRerunResult>;

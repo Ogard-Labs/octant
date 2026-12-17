@@ -496,6 +496,7 @@ export function wireIntegrations(deps: IntegrationsDependencies) {
     const gitlabMergeRequestReads: GitlabMergeRequestReads = {
       isEffective: gitlabIntegrationIsEffective,
       remoteRepository: (remote, signal) => gitlabForgeHost.remoteRepository(remote, signal),
+      summary: forgeRouter.forgeWrites.summary,
       listActive: (request, signal) => forgeRouter.pullRequests.listActive(request, signal),
       observeReviewByIdentity: (request, signal) =>
         forgeRouter.pullRequests.observeReviewByIdentity(request, signal),

@@ -575,6 +575,7 @@ function mergeFixture(
     readonly checks?: RequiredChecksState;
     readonly autoMerge?: ForgeAutoMergeAnswer;
     readonly observe?: ForgeObserveAnswer | Promise<ForgeObserveAnswer>;
+    readonly observeActivity?: ForgeRouterWrites["observeActivity"];
     readonly viewer?: ForgeViewerPermissionsAnswer;
     readonly history?: ReadonlyArray<GitlabMergeWhenReadyEntry>;
     /** The open merge request of a branch; absent, no branch has one. */
@@ -593,6 +594,7 @@ function mergeFixture(
     };
   const writes: ForgeRouterWrites = {
     ...base,
+    ...(options.observeActivity && { observeActivity: options.observeActivity }),
     summary: call("summary", ({ number }) => ({
       status: "read" as const,
       state: merged.has(number) ? ("merged" as const) : ("open" as const),
@@ -1486,6 +1488,86 @@ describe("GitLab merges through the Project's authority", () => {
       ]);
     },
   );
+
+  it("confirms a named merge on its original host and refuses a replacement identity or a Server Project", async () => {
+    const observeActivity = vi.fn<NonNullable<ForgeRouterWrites["observeActivity"]>>(async () => ({
+      status: "observed",
+      changeRequest: {
+        state: "merged",
+        number: 12,
+        forgeId: "344",
+        baseBranch: "main",
+        headBranch: "search",
+        headSha,
+        draft: false,
+        title: "Search",
+        url: "https://gitlab.example/Group/Sub/App/-/merge_requests/12",
+        author: "lee",
+        updatedAt: enabledEntry.occurredAt,
+      },
+      autoMerge: false,
+      checks: [],
+      reviewDecision: "none",
+      unresolvedThreads: [],
+      activity: {
+        complete: true,
+        checksComplete: true,
+        discussionsComplete: true,
+        reviewComplete: true,
+        workflowApproval: false,
+        comments: [],
+        queueRemovals: [],
+        behind: false,
+        mergeCommit: movedSha,
+      },
+    }));
+    const { actions } = mergeFixture({ observeActivity });
+    const request = { threadId, windowId, projectId, number: 12, signal };
+    const expected = { host: "gitlab.example", path: "Group/Sub/App", mergeRequestId: "344" };
+    expect(await actions.observeMergeWait(request)).toMatchObject({
+      ...expected,
+      status: "merged",
+      baseBranch: "main",
+      mergeCommit: movedSha,
+    });
+    expect(
+      await actions.observeMergeWait({
+        ...request,
+        expected: { ...expected, host: "another.example" },
+      }),
+    ).toMatchObject({ status: "refused" });
+    const server = mergeFixture({ observeActivity, standing: { onServer: true } });
+    expect(await server.actions.observeMergeWait(request)).toMatchObject({ status: "refused" });
+    expect(observeActivity).toHaveBeenCalledTimes(1);
+    expect(
+      await actions.observeMergeWait({
+        ...request,
+        expected: { ...expected, mergeRequestId: "345" },
+      }),
+    ).toMatchObject({ status: "refused" });
+  });
+
+  it("reconciles active auto-merge after restart without a board refresh and shares the watch read", async () => {
+    const { actions, calls, switches } = mergeFixture({ history: [enabledEntry] });
+    const [pending] = actions.pendingMerges();
+    if (!pending) throw new Error("Missing active merge");
+    await actions.pollMergeWhenReady(pending, windowId, signal, {
+      host: "gitlab.example",
+      observation: {
+        status: "observed",
+        state: "merged",
+        autoMergeEnabled: false,
+        headSha,
+        headBranch: "search",
+        baseBranch: "main",
+        waitingOn: [],
+        failures: [],
+      },
+    });
+    expect(calls).toEqual([]);
+    expect(switches.map((change) => change.entry.record.change.kind)).toEqual(["merged"]);
+    expect(actions.pendingMerges()).toHaveLength(0);
+  });
 
   it("checks at most ten enabled requests per refresh and reaches the rest on the next refresh", async () => {
     const history = Array.from({ length: 11 }, (_, index) => ({

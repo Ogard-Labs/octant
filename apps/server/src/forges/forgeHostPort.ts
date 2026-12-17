@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { asciiLowerCase } from "@octant/domain/forge-remote-identity";
 import type { ForgeHost, ForgeHostPort } from "@octant/plugin-api/forge";
 import { INTEGRATION_CREDENTIAL_REF_HEADER } from "@octant/plugin-api/integration";
+import type { CiPlan, GitlabCiGate } from "./gitlabCiGate";
 
 const MAX_REDIRECTS = 3;
 
@@ -61,6 +62,7 @@ export interface ForgeReadScope {
  */
 export type ForgeWriteReach =
   | { readonly action: "create"; readonly head: string; readonly base: string }
+  | { readonly action: "ci-rerun"; readonly number: number; readonly plan: CiPlan }
   | { readonly action: "edit"; readonly number: number }
   | { readonly action: "draft"; readonly number: number }
   | { readonly action: "state"; readonly number: number; readonly state: "open" | "closed" }
@@ -150,6 +152,7 @@ export interface ForgeWriteAttempt {
   readonly sent: ReadonlyMap<string, number>;
   /** What a merge call read; empty in any other call. */
   readonly reads: ForgeMergeReads;
+  readonly ci?: GitlabCiGate;
 }
 
 /** What one admitted write is, so the port can count it and handle its answer. */
@@ -471,6 +474,8 @@ function isProjectGraphqlRead(
  * request; the plugin sees an opaque reference instead.
  */
 export interface ForgeRequestCredential {
+  /** Host-only viewer lookup for filtering the signed-in account's own feedback. */
+  readonly viewerLogin?: () => Promise<string | undefined>;
   /** The forge's own address for the host, such as `https://gitlab.example:8443`. */
   readonly origin: string;
   /** The forge's subfolder on that origin, such as `/gitlab`, or empty. */
@@ -540,6 +545,7 @@ export function createForgeHostPort(options: {
    * action's writes, as the sign-in's write rules admit them.
    */
   readonly write?: ForgeWriteReach;
+  readonly ci?: GitlabCiGate;
 }): {
   readonly port: ForgeHostPort;
   readonly settle: () => void;
@@ -566,6 +572,8 @@ export function createForgeHostPort(options: {
       ? undefined
       : asciiLowerCase(`/api/v4/projects/${encodeURIComponent(readScope.repositoryPath)}`);
 
+  const ciPath = (url: URL): string =>
+    url.pathname.slice(prefix.length + (projectApi?.length ?? 0)) + url.search;
   const onApiPath = (pathname: string): boolean => {
     if (credential === undefined) return true;
     if (prefix !== "" && !pathname.startsWith(`${prefix}/`)) return false;
@@ -589,6 +597,16 @@ export function createForgeHostPort(options: {
     if (readScope === undefined || projectApi === undefined) return true;
     if (prefix !== "" && !url.pathname.startsWith(`${prefix}/`)) return false;
     const rest = url.pathname.slice(prefix.length);
+    if (options.ci !== undefined) {
+      return (
+        method === "GET" &&
+        asciiLowerCase(rest).startsWith(`${projectApi}/`) &&
+        options.ci.accepts(ciPath(url))
+      );
+    }
+    // A trace needs its own bounded read and redaction before a plugin sees it.
+    if (/\/jobs\/\d+\/trace(?:[/.]|$)/iu.test(decodeURIComponent(rest.slice(projectApi.length))))
+      return false;
     if (method === "POST") {
       const allowlist = credential?.graphqlReads;
       return (
@@ -642,6 +660,7 @@ export function createForgeHostPort(options: {
       created,
       sent: writeCounts,
       reads: mergeReads,
+      ...(options.ci === undefined ? {} : { ci: options.ci }),
     });
     if (admission.status === "refused") throw refused(admission.reason);
     return admission;
@@ -765,8 +784,10 @@ export function createForgeHostPort(options: {
       });
     };
     for (let redirects = 0; ; redirects += 1) {
+      if (options.ci !== undefined && signal.aborted) throw refused("the call has ended");
       const admission = admitTarget(url, method, input.headers, body);
       if (admission !== undefined) charge(admission);
+      options.ci?.starting(ciPath(url));
       let response = await options.fetch(outgoing());
       const renews = admission?.renewsSignIn ?? true;
       if (response.status === 401 && signed !== undefined && renews && !renewed) {
@@ -778,6 +799,18 @@ export function createForgeHostPort(options: {
         }
       } else if (response.status === 401 && signed !== undefined && renews) {
         signed.refusedAgain?.();
+      }
+      if (options.ci !== undefined) {
+        if (settled || signal.aborted) throw refused("the call has settled");
+        if (admission === undefined) {
+          response = await options.ci.read(ciPath(url), response);
+          if (settled || signal.aborted) throw refused("the call has settled");
+        } else if (
+          write?.action === "ci-rerun" &&
+          (response.status === 200 || response.status === 201)
+        ) {
+          options.ci.written(admission.endpoint);
+        }
       }
       if (admission?.learnsCreatedId === true) await learn(response);
       await observe(url, method, response);

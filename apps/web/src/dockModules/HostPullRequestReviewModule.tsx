@@ -1,5 +1,6 @@
 import { lazy, Suspense } from "react";
 import type { HostPullRequestReviewProps } from "../app/HostPullRequestReview";
+import { projectPullRequestKey } from "../code/projectPullRequestKey";
 import { DockModuleBoundary } from "../shell/DockModuleBoundary";
 import { loading } from "./moduleState";
 const Review = lazy(() =>
@@ -8,9 +9,8 @@ const Review = lazy(() =>
   })),
 );
 export function HostPullRequestReviewModule(props: HostPullRequestReviewProps) {
-  const { projectId, repositoryOwner, repositoryName, number } = props.query;
   return (
-    <DockModuleBoundary key={`${projectId}:${repositoryOwner}/${repositoryName}:${number}`}>
+    <DockModuleBoundary key={projectPullRequestKey(props.query)}>
       <Suspense fallback={loading("review")}>
         <Review {...props} />
       </Suspense>

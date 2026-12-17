@@ -53,6 +53,45 @@ async function chooseFromAddMenu(user: ReturnType<typeof userEvent.setup>, name:
 afterEach(() => writeComposerSendKey("enter"));
 
 describe("Babysitting a pull request", () => {
+  it("keeps equal GitHub and GitLab numbers separate in the thread and bulk chooser", async () => {
+    const user = userEvent.setup();
+    const github = { projectId, repositoryOwner: "octant", repositoryName: "app", number: 42 };
+    const gitlab = { ...github, forge: "gitlab" };
+    const client = {
+      ...controller().client,
+      queryProjectPullRequests: vi.fn().mockResolvedValue({
+        rows: [github, gitlab].map((target) => ({
+          ...target,
+          state: "open",
+          title: "Linked change",
+          linkedThreads: [{ threadId }],
+        })),
+      }),
+      queryProjectPullRequestSwitches: vi.fn().mockResolvedValue({ autoFix: { status: "off" } }),
+      setProjectPullRequestAutoFix: vi.fn().mockResolvedValue({ status: "applied" }),
+    };
+    render(<CodeThreadWorkspace controller={controller({ client })} threadId={threadId} />);
+    await user.type(screen.getByLabelText("Follow-up message"), "/babysit{Enter}");
+    await user.click(await screen.findByRole("combobox"));
+    await user.click(await screen.findByRole("option", { name: /octant\/app!42/ }));
+    expect(client.queryProjectPullRequests).toHaveBeenCalledWith({
+      version: 1,
+      threadId,
+      forges: ["gitlab"],
+    });
+    expect(client.queryProjectPullRequestSwitches).toHaveBeenCalledWith(gitlab);
+    await user.click(screen.getByRole("button", { name: /Babysit multiple/ }));
+    await user.click(await screen.findByRole("checkbox", { name: /octant\/app!42/ }));
+    expect(screen.getByRole("checkbox", { name: /octant\/app#42/ })).not.toBeChecked();
+    await user.click(screen.getByRole("button", { name: "Start selected (1)" }));
+    expect(client.setProjectPullRequestAutoFix).toHaveBeenCalledExactlyOnceWith({
+      kind: "enable",
+      target: gitlab,
+      threadId,
+      babysit: { checks: "required" },
+    });
+  });
+
   it("requires an explicit PR when one thread is linked to two, and reads the selected target", async () => {
     const user = userEvent.setup();
     const target = { projectId, repositoryOwner: "octant", repositoryName: "app", number: 42 };

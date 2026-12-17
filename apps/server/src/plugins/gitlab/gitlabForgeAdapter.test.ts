@@ -403,6 +403,8 @@ function pagedPipeline(
   failingJob = 120,
 ) {
   const job = (index: number) => ({
+    id: index,
+    pipeline: { id: 501 },
     name: `job-${index}`,
     status: index === failingJob ? "failed" : "success",
     allow_failure: false,
@@ -783,6 +785,8 @@ describe("GitLab adapter, one merge request", () => {
     expect(result.checks?.filter((check) => check.state === "failed")).toEqual([
       {
         name: "job-120",
+        jobId: "120",
+        runId: "501",
         kind: "job",
         state: "failed",
         required: true,
@@ -791,6 +795,8 @@ describe("GitLab adapter, one merge request", () => {
     ]);
     expect(result.checks?.find((check) => check.name === "job-3")).toEqual({
       name: "job-3",
+      jobId: "3",
+      runId: "501",
       kind: "job",
       state: "passed",
       required: true,
@@ -1568,6 +1574,8 @@ describe("GitLab adapter, merge request writes", () => {
         "merge",
         "merge.auto",
         "merge.queue",
+        "ci.logs",
+        "ci.rerun",
         "watch",
         "viewer-permissions",
       ].sort(),
@@ -2612,5 +2620,335 @@ describe("GitLab adapter, merges", () => {
     if (held?.status !== "observed") throw new Error("not observed");
     expect(held.autoMerge).toBe(true);
     expect(held.changeRequest.queue).toEqual({ kind: "merge-train" });
+  });
+});
+
+describe("GitLab watch activity", () => {
+  const project = `GET /api/v4/projects/${encoded}`;
+  const members = `${project}/members/all`;
+  const jobs = `${project}/pipelines/501/jobs`;
+  const discussions = `${detailRoute}/discussions`;
+  const notes = `${detailRoute}/notes`;
+  const at = "2026-12-16T10:01:00.123Z";
+  const note = (id: number, authorId = id) => ({
+    id,
+    created_at: at,
+    body: "Feedback",
+    system: false,
+    internal: false,
+    resolvable: false,
+    author: { id: authorId, username: `user${authorId}` },
+  });
+  const mr = (changes: Record<string, unknown> = {}) =>
+    single({
+      merge_when_pipeline_succeeds: false,
+      labels: ["Ready to ship"],
+      target_branch: "release/2",
+      head_pipeline: { id: 501, project_id: 7, sha: HEAD, status: "success" },
+      ...changes,
+    });
+  const job = { id: 31, name: "Build / Linux", status: "success", allow_failure: false };
+  const getReview = (changes: Record<string, unknown> = {}) =>
+    Response.json({
+      data: { project: { mergeRequest: graphqlNode(12, changes) } },
+    });
+  function fixture(routes: Readonly<Record<string, Route>> = {}) {
+    const { port, fetch } = gitlab({
+      [detailRoute]: () => Response.json(mr()),
+      [project]: () => Response.json({ id: 7, merge_trains_enabled: true }),
+      [notes]: () => Response.json([]),
+      [discussions]: () => Response.json([]),
+      [jobs]: () => Response.json([job]),
+      [`${project}/pipelines/501/trigger_jobs`]: () => Response.json([]),
+      "POST /api/graphql": () => getReview(),
+      ...routes,
+    });
+    const observe = (activity = true) =>
+      gitlabForgeAdapter().observe?.(
+        { repository, changeRequest: { number: 12 }, ...(activity ? { activity: true } : {}) },
+        port(),
+        signal,
+      );
+    return { observe, fetch };
+  }
+
+  it("reports a merge-train removal from GitLab's system note with its reason", async () => {
+    const removal = "removed this merge request from the merge train";
+    const { observe } = fixture({
+      [notes]: () =>
+        Response.json([
+          { ...note(5), system: true, body: `${removal} because pipeline failed` },
+          { ...note(4), system: true, body: removal },
+          { ...note(3), system: true, body: "started a [merge train](https://code.acme.io/train)" },
+          { ...note(2), body: removal },
+          {
+            ...note(1),
+            system: true,
+            body: "aborted automatic add to merge train because checks failed",
+          },
+        ]),
+    });
+    await expect(observe()).resolves.toMatchObject({
+      status: "observed",
+      changeRequest: {
+        forgeId: "9012",
+        baseBranch: "release/2",
+        labels: ["Ready to ship"],
+        checks: "passing",
+        review: "none",
+      },
+      activity: {
+        complete: true,
+        checksComplete: true,
+        reviewComplete: true,
+        discussionsComplete: true,
+        mergeBlockers: [],
+        comments: [{ id: "2", at, body: removal, authorRole: "outside" }],
+        queueEnqueues: [{ id: "3", at }],
+        queueRemovals: [
+          { id: "5", at, reason: "pipeline failed" },
+          { id: "4", at },
+          { id: "1", at, reason: "checks failed" },
+        ],
+      },
+    });
+  });
+
+  it("reports need_rebase as behind and a blocking manual job as awaiting approval", async () => {
+    const { observe } = fixture({
+      [detailRoute]: () => Response.json(mr({ detailed_merge_status: "need_rebase" })),
+      [jobs]: () => Response.json([job, { ...job, id: 32, name: "deploy", status: "manual" }]),
+    });
+    await expect(observe()).resolves.toMatchObject({
+      checks: [
+        { name: job.name, state: "passed", required: true, jobId: "31", runId: "501" },
+        { name: "deploy", state: "awaiting-approval", required: true },
+      ],
+      activity: { behind: true, workflowApproval: true, mergeBlockers: ["rebase"] },
+    });
+    const optional = fixture({
+      [jobs]: () => Response.json([{ ...job, status: "manual", allow_failure: true }]),
+    });
+    await expect(optional.observe()).resolves.toMatchObject({
+      checks: [{ state: "skipped", required: false }],
+      activity: { workflowApproval: false, complete: true },
+    });
+  });
+
+  it("marks a comment from a project member as member and any other as outside", async () => {
+    const feedback = { ...note(1), resolvable: true, resolved: false };
+    const member = (id: number, extra: Record<string, unknown> = {}) =>
+      Response.json({
+        id,
+        username: `user${id}`,
+        state: "active",
+        access_level: 30,
+        ...extra,
+      });
+    const { observe, fetch } = fixture({
+      [notes]: () =>
+        Response.json([
+          feedback,
+          note(2),
+          note(3),
+          note(4),
+          note(5),
+          note(6),
+          note(7),
+          { ...note(8), internal: true },
+          { ...note(9), author: { id: 9, username: "project_9_bot" } },
+          note(10, 1),
+        ]),
+      [discussions]: () =>
+        Response.json([
+          { id: "inline", notes: [feedback] },
+          { id: "untrusted", notes: [{ ...note(2), resolvable: true, resolved: false }] },
+          {
+            id: "comment",
+            individual_note: true,
+            notes: [{ ...note(3), resolvable: true, resolved: false }],
+          },
+          { id: "private", notes: [{ ...feedback, id: 8, internal: true }] },
+        ]),
+      [`${members}/1`]: () => member(1),
+      [`${members}/2`]: () => member(2, { access_level: 20, bot: true }),
+      [`${members}/3`]: () => member(3, { access_level: 10, user_type: "project_bot" }),
+      [`${members}/4`]: () => member(4, { access_level: 20, user_type: "group_bot" }),
+      [`${members}/5`]: () => member(1),
+      [`${members}/6`]: () => member(6, { state: "blocked" }),
+      [`${members}/7`]: () => new Response(null, { status: 403 }),
+    });
+    const answer = await observe();
+    if (answer?.status !== "observed") throw new Error("not observed");
+    expect(answer.activity?.comments.map(({ id, authorRole }) => [id, authorRole])).toEqual([
+      ["1", "member"],
+      ["2", "outside"],
+      ["3", "bot"],
+      ["4", "bot"],
+      ["5", "outside"],
+      ["6", "outside"],
+      ["7", "outside"],
+      ["9", "outside"],
+      ["10", "member"],
+    ]);
+    expect(answer.activity?.comments[0]?.threadId).toBe("inline");
+    expect(answer.unresolvedThreads).toMatchObject([
+      { id: "inline", authorRole: "member" },
+      { id: "untrusted", authorRole: "outside" },
+    ]);
+    expect(
+      fetch.mock.calls.filter(([request]) => request.url.includes("/members/all/1")),
+    ).toHaveLength(1);
+    expect(fetch.mock.calls.some(([request]) => request.url.endsWith("/members/all/8"))).toBe(
+      false,
+    );
+  });
+
+  it("ignores notes and reviews for a different merge request before reading authors", async () => {
+    const { observe, fetch } = fixture({
+      [notes]: () =>
+        Response.json([
+          { ...note(1), project_id: 8 },
+          { ...note(2), noteable_id: 9013 },
+          { ...note(3), noteable_iid: 13 },
+        ]),
+      [discussions]: () =>
+        Response.json([
+          {
+            id: "foreign",
+            notes: [{ ...note(4), project_id: 8, resolvable: true, resolved: false }],
+          },
+        ]),
+      "POST /api/graphql": () =>
+        getReview({ iid: "13", approvedBy: { nodes: [{ username: "ada" }] } }),
+    });
+    await expect(observe()).resolves.toMatchObject({
+      status: "observed",
+      unresolvedThreads: [],
+      activity: {
+        comments: [],
+        complete: false,
+        reviewComplete: false,
+        discussionsComplete: false,
+      },
+    });
+    expect(fetch.mock.calls.some(([request]) => request.url.includes("/members/"))).toBe(false);
+  });
+
+  it("reports a merged head and its commit even when there are no checks or labels", async () => {
+    const sha = "c".repeat(40);
+    const { observe } = fixture({
+      [project]: () => Response.json({ id: 7, only_allow_merge_if_pipeline_succeeds: false }),
+      [detailRoute]: () =>
+        Response.json(
+          mr({ state: "merged", merge_commit_sha: sha, head_pipeline: null, labels: [] }),
+        ),
+    });
+    await expect(observe()).resolves.toMatchObject({
+      status: "observed",
+      changeRequest: { state: "merged", labels: [] },
+      checks: [],
+      activity: { mergeCommit: sha, checksComplete: true },
+    });
+  });
+
+  it("reads at most the latest 100 notes and 20 distinct project members per activity call", async () => {
+    const { observe, fetch } = fixture({
+      [notes]: () =>
+        Response.json(
+          Array.from({ length: 101 }, (_, i) => note(i + 1)),
+          { headers: { "x-next-page": "2" } },
+        ),
+      [`${members}/21`]: () =>
+        Response.json({ id: 21, username: "user21", access_level: 40, state: "active" }),
+    });
+    await observe(false);
+    expect(fetch.mock.calls.some(([r]) => /\/members\/|\/notes|\/jobs/.test(r.url))).toBe(false);
+    const answer = await observe();
+    if (answer?.status !== "observed") throw new Error("not observed");
+    expect(answer.activity?.comments).toHaveLength(100);
+    expect(answer.activity?.complete).toBe(false);
+    expect(answer.activity?.comments[20]?.authorRole).toBe("outside");
+    expect(fetch.mock.calls.filter(([r]) => r.url.includes("/notes")).map(([r]) => r.url)).toEqual([
+      `https://code.acme.io${mergeRequestPath}/notes?sort=desc&order_by=created_at&per_page=100`,
+    ]);
+    expect(
+      fetch.mock.calls.filter(([r]) => r.url.includes("/members/")).map(([r]) => r.url),
+    ).toEqual(
+      Array.from(
+        { length: 20 },
+        (_, i) => `https://code.acme.io/api/v4/projects/${encoded}/members/all/${i + 1}`,
+      ),
+    );
+  });
+
+  it("distinguishes missing checks, labels and reviews and a failed later discussion page from an empty read", async () => {
+    const { observe } = fixture({
+      [detailRoute]: () => Response.json(mr({ labels: null, head_pipeline: undefined })),
+      "POST /api/graphql": () => getReview({ approvedBy: null }),
+      [discussions]: (request) =>
+        new URL(request.url).searchParams.get("page") === "1"
+          ? Response.json([{ id: "top", notes: [note(1)] }], { headers: { "x-next-page": "2" } })
+          : new Response(null, { status: 500 }),
+    });
+    const answer = await observe();
+    if (answer?.status !== "observed") throw new Error("not observed");
+    expect(answer.changeRequest.labels).toBeUndefined();
+    expect(answer.changeRequest.checks).toBeUndefined();
+    expect(answer.changeRequest.review).toBeUndefined();
+    expect(answer.activity).toMatchObject({
+      complete: false,
+      checksComplete: false,
+      reviewComplete: false,
+      discussionsComplete: false,
+    });
+    expect(answer.activity?.mergeBlockers).not.toEqual([]);
+  });
+
+  it("withholds readiness for partial reviewers, invalid jobs and unknown merge status", async () => {
+    for (const routes of [
+      { [detailRoute]: () => Response.json(mr({ reviewers: [{ username: "absent" }] })) },
+      { [jobs]: () => Response.json([{ ...job, allow_failure: null }]) },
+      { [detailRoute]: () => Response.json(mr({ detailed_merge_status: "checking" })) },
+      { [detailRoute]: () => Response.json(mr({ draft: undefined })) },
+      { [notes]: () => new Response(null, { status: 503 }) },
+      { [discussions]: () => Response.json([{ id: "partial", notes: [] }]) },
+    ]) {
+      const answer = await fixture(routes).observe();
+      if (answer?.status !== "observed") throw new Error("not observed");
+      expect(answer.activity).toBeDefined();
+      expect(answer.activity?.mergeBlockers).not.toEqual([]);
+    }
+  });
+
+  it("rejects a replacement pipeline with the same SHA or a push during the read", async () => {
+    for (const update of [
+      { sha: "c".repeat(40) },
+      { head_pipeline: { ...single().head_pipeline, id: 502, status: "success" } },
+      { target_branch: "other" },
+      { id: 9031 },
+    ]) {
+      let reads = 0;
+      const { observe } = fixture({
+        [detailRoute]: () => Response.json(mr(++reads === 1 ? {} : update)),
+      });
+      await expect(observe()).resolves.toMatchObject({ status: "unavailable" });
+    }
+  });
+
+  it("preserves rate limits and lost sign-in on secondary reads", async () => {
+    for (const path of [jobs, discussions, "POST /api/graphql", notes, `${members}/1`]) {
+      for (const status of [429, 401]) {
+        const { observe } = fixture({
+          [notes]: () => Response.json([note(1)]),
+          [path]: () => new Response(null, { status, headers: { "retry-after": "42" } }),
+        });
+        await expect(observe(), path).resolves.toEqual(
+          status === 401
+            ? { status: "unavailable", reason: "signed-out" }
+            : { status: "unavailable", reason: "rate-limited", retryAfterSeconds: 42 },
+        );
+      }
+    }
   });
 });

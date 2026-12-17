@@ -3207,7 +3207,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
             port: canvasAgentToolPort,
           }),
         recordExternalContentIngestion: (input) => externalContentIngestionStore.record(input),
-        projectForge: (projectId) => projectPullRequestService.projectForge(projectId),
+        projectForge: (projectId) => projectPullRequestService.projectForge(projectId, true),
         gitlabMergeRequests: gitlabMergeRequestActions,
         resolvePullRequestLineNotesAuthorship: async ({ projectId, source, signal }) => {
           const pullRequestAuthor = projectPullRequestService.observedAuthor({
@@ -3901,8 +3901,9 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
       AbortSignal.any([coordinatorDoneWhenAbort.signal, AbortSignal.timeout(15_000)]);
     const doneWhenProbePath = decodeCodeRelativePath("package.json");
     const pullRequestMergeObserver = createThreadPullRequestMergeObserver({
-      enabled: (mode) =>
-        !projectPullRequestService.connectionRevoked() &&
+      gitlab: gitlabMergeRequestActions,
+      enabled: (mode, forge) =>
+        (forge === "gitlab" || !projectPullRequestService.connectionRevoked()) &&
         enabledModes(persistence.readShellSettings()?.settings ?? defaultShellSettings()).includes(
           mode,
         ),
@@ -4833,20 +4834,25 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
         },
         // The same host path a routine's follow-up and a child's result take:
         // the thread's own access level and approvals apply to the turn.
-        startTurn: async (threadId, text) => {
+        startTurn: async (threadId, text, admissionCurrent) => {
           const thread = persistence.readCodeThread(threadId);
           const stage = boardRouteCodeService.stageEvidence;
           const execute = boardRouteCodeService.executeOperation;
           if (thread === undefined || stage === undefined || execute === undefined) return false;
           const prompt = await stage(ROUTINE_HOST_SCOPE_ID, threadId, text);
-          const result = await execute(ROUTINE_HOST_SCOPE_ID, {
-            kind: "start-provider-turn",
-            operationId: decodeCodeOperationId(randomUUID()),
-            threadId,
-            checkoutId: thread.checkoutId,
-            sessionId: decodeProviderSessionId(randomUUID()),
-            prompt,
-          });
+          if (!admissionCurrent()) return false;
+          const result = await execute(
+            ROUTINE_HOST_SCOPE_ID,
+            {
+              kind: "start-provider-turn",
+              operationId: decodeCodeOperationId(randomUUID()),
+              threadId,
+              checkoutId: thread.checkoutId,
+              sessionId: decodeProviderSessionId(randomUUID()),
+              prompt,
+            },
+            { admissionCurrent },
+          );
           return (
             result.kind === "provider-turn-state" &&
             (result.state === "running" ||
@@ -4925,7 +4931,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
       standingMergeAllowance,
       actions: ghPullRequestActions,
       gitlab: {
-        forge: (projectId) => projectPullRequestService.projectForge(projectId),
+        forge: (projectId) => projectPullRequestService.projectForge(projectId, true),
         actions: gitlabMergeRequestActions,
       },
       links: pullRequestLinkService,

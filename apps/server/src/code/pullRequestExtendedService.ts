@@ -129,12 +129,14 @@ export interface PullRequestExtendedServiceDeps {
     readonly providerInstanceId: string;
     readonly signal: AbortSignal;
     readonly target?: CodeProjectPullRequestSwitchTarget;
+    readonly gitlabNumber?: number;
     readonly until?: PullRequestWatchUntil;
   }) => Promise<PullRequestWatchOutcome>;
   readonly unwatchPullRequest?: (input: {
     readonly threadId: CodeThreadId;
     readonly providerInstanceId: string;
     readonly target?: CodeProjectPullRequestSwitchTarget;
+    readonly gitlabNumber?: number;
   }) => Promise<PullRequestWatchOutcome>;
 }
 
@@ -286,6 +288,18 @@ export function createPullRequestExtendedPort(
    * final wake would only tell it what it just did: its watch ends as its own
    * change instead. A failure here leaves the watch to end on its next pass.
    */
+  const endGitlabWatch = (threadId: CodeThreadId) => async (gitlabNumber: number) => {
+    const thread = deps.readThread(threadId);
+    if (thread)
+      await deps
+        .unwatchPullRequest?.({
+          threadId,
+          gitlabNumber,
+          providerInstanceId: String(thread.providerInstanceId),
+        })
+        .catch(() => undefined);
+  };
+
   const endOwnWatch = async (
     thread: CodeThread,
     target: Parameters<typeof toSchemaTarget>[0],
@@ -768,7 +782,12 @@ export function createPullRequestExtendedPort(
     updateExtended: async (input, signal) => {
       const gitlab = await onGitlab(input.threadId);
       if (gitlab !== undefined) {
-        return gitlabUpdate(gitlab, input, signal ?? new AbortController().signal);
+        return gitlabUpdate(
+          gitlab,
+          input,
+          signal ?? new AbortController().signal,
+          endGitlabWatch(input.threadId),
+        );
       }
       if (deps.actions === undefined) {
         return fail("pull-request-unavailable", "GitHub actions are unavailable on this host.");
@@ -870,7 +889,13 @@ export function createPullRequestExtendedPort(
         threadId: String(thread.id),
       });
       if (gitlab !== undefined) {
-        return gitlabMerge(gitlab, input, signal ?? new AbortController().signal, agent);
+        return gitlabMerge(
+          gitlab,
+          input,
+          signal ?? new AbortController().signal,
+          agent,
+          endGitlabWatch(input.threadId),
+        );
       }
       const target = await resolveTarget(thread, input.number);
       if ("error" in target) return fail(target.error, target.message);
@@ -1338,17 +1363,46 @@ export function createPullRequestExtendedPort(
       return ok({ status: "started", results });
     },
 
-    ...(deps.watchPullRequest === undefined
+    ...(deps.watchPullRequest === undefined && deps.mergeWatch === undefined
       ? {}
       : {
           watchExtended: async (input, signal) => {
-            const watchPullRequest = deps.watchPullRequest;
-            if (watchPullRequest === undefined) return fail("pull-request-watch-unavailable");
             const thread = deps.readThread(input.threadId);
             if (thread === undefined) return fail("thread-not-found");
             if (input.prompt !== undefined) {
               if (input.until !== "merged" || deps.mergeWatch === undefined) {
                 return fail("pull-request-merge-follow-up-unavailable");
+              }
+              const followUp = {
+                mode: "code" as const,
+                threadId: thread.id,
+                prompt: input.prompt,
+                ...(input.current === undefined ? {} : { current: input.current }),
+                ...(input.base === undefined ? {} : { baseBranch: input.base }),
+                ...(signal === undefined ? {} : { signal }),
+              };
+              if (await onGitlab(thread.id)) {
+                const outcome = await deps.mergeWatch.schedule({
+                  ...followUp,
+                  forge: "gitlab",
+                  projectId: thread.projectId,
+                  windowId: input.windowId,
+                  ...(input.number === undefined ? {} : { number: input.number }),
+                });
+                if (outcome.status === "refused")
+                  return fail("pull-request-merge-follow-up-refused", outcome.reason);
+                const { schedule } = outcome.wakeup;
+                if (!schedule || !("forge" in schedule))
+                  return fail("pull-request-merge-follow-up-unavailable");
+                return ok({
+                  status: "watching",
+                  forge: schedule.forge,
+                  reference: `!${schedule.number}`,
+                  repository: schedule.repository,
+                  number: schedule.number,
+                  untilMode: "merged",
+                  wakeupId: outcome.wakeup.id,
+                });
               }
               const target = await resolveTarget(
                 thread,
@@ -1358,14 +1412,9 @@ export function createPullRequestExtendedPort(
               if ("error" in target) return fail(target.error, target.message);
               const repository = `${target.owner}/${target.name}`;
               const outcome = await deps.mergeWatch.schedule({
-                mode: "code",
-                threadId: String(thread.id),
+                ...followUp,
                 repository,
                 number: target.number,
-                prompt: input.prompt,
-                ...(input.current === undefined ? {} : { current: input.current }),
-                ...(input.base === undefined ? {} : { baseBranch: input.base }),
-                ...(signal === undefined ? {} : { signal }),
               });
               return outcome.status === "scheduled"
                 ? ok({
@@ -1377,8 +1426,14 @@ export function createPullRequestExtendedPort(
                   })
                 : fail("pull-request-merge-follow-up-refused", outcome.reason);
             }
+            const watchPullRequest = deps.watchPullRequest;
+            if (watchPullRequest === undefined) return fail("pull-request-watch-unavailable");
             let schemaTarget: CodeProjectPullRequestSwitchTarget | undefined;
-            if (input.number !== undefined) {
+            const gitlabNumber =
+              input.number !== undefined && (await onGitlab(input.threadId))
+                ? input.number
+                : undefined;
+            if (input.number !== undefined && gitlabNumber === undefined) {
               const target = await resolveTarget(thread, input.number);
               if ("error" in target) return fail(target.error, target.message);
               schemaTarget = toSchemaTarget(target);
@@ -1390,12 +1445,17 @@ export function createPullRequestExtendedPort(
               providerInstanceId: String(thread.providerInstanceId),
               signal: activeSignal,
               ...(schemaTarget === undefined ? {} : { target: schemaTarget }),
+              ...(gitlabNumber === undefined ? {} : { gitlabNumber }),
               ...(input.until === undefined ? {} : { until: input.until }),
             });
             if (outcome.status === "watching") {
               return ok({
                 status: "watching",
                 number: outcome.target.number,
+                ...(outcome.target.forge === "gitlab" && {
+                  forge: "gitlab",
+                  reference: `!${outcome.target.number}`,
+                }),
                 repository: `${outcome.target.repositoryOwner}/${outcome.target.repositoryName}`,
                 until: outcome.until,
                 untilMode: input.until ?? "merged",
@@ -1418,7 +1478,11 @@ export function createPullRequestExtendedPort(
             const thread = deps.readThread(input.threadId);
             if (thread === undefined) return fail("thread-not-found");
             let schemaTarget: CodeProjectPullRequestSwitchTarget | undefined;
-            if (input.number !== undefined) {
+            const gitlabNumber =
+              input.number !== undefined && (await onGitlab(input.threadId))
+                ? input.number
+                : undefined;
+            if (input.number !== undefined && gitlabNumber === undefined) {
               const target = await resolveTarget(thread, input.number);
               if ("error" in target) return fail(target.error, target.message);
               schemaTarget = toSchemaTarget(target);
@@ -1427,11 +1491,16 @@ export function createPullRequestExtendedPort(
               threadId: thread.id,
               providerInstanceId: String(thread.providerInstanceId),
               ...(schemaTarget === undefined ? {} : { target: schemaTarget }),
+              ...(gitlabNumber === undefined ? {} : { gitlabNumber }),
             });
             if (outcome.status === "unwatched") {
               return ok({
                 status: "unwatched",
                 number: outcome.target.number,
+                ...(outcome.target.forge === "gitlab" && {
+                  forge: "gitlab",
+                  reference: `!${outcome.target.number}`,
+                }),
                 repository: `${outcome.target.repositoryOwner}/${outcome.target.repositoryName}`,
               });
             }

@@ -1,6 +1,9 @@
 import { Schema } from "effect";
 import { PositiveInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { GithubPullRequestNodeId } from "./pullRequestIdentity";
+import { ChangeRequestForgeId, ForgeHost, ForgeRepositoryPath } from "./forgeIdentity";
+import { ProjectId } from "./projects";
+import { CodeThreadId } from "./code";
 import { UtcTimestamp } from "./events";
 
 /**
@@ -33,7 +36,7 @@ export const MAX_THREAD_WAKEUP_CRON_CHARACTERS = 128;
  * host's local time, once or on every match until it expires. A merge watch
  * resumes once the bound pull request merges into the selected branch.
  */
-export const ThreadWakeupSchedule = Schema.Union([
+const ThreadWakeupScheduleV1 = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("delay") }),
   Schema.Struct({
     kind: Schema.Literal("pull-request-merged"),
@@ -51,6 +54,27 @@ export const ThreadWakeupSchedule = Schema.Union([
     ),
     recurring: Schema.Boolean,
   }),
+]);
+/** GitLab's project-local IID is meaningful only on this host and full repository path. */
+export const GitlabMergeWakeupSchedule = Schema.Struct({
+  kind: Schema.Literal("pull-request-merged"),
+  forge: Schema.Literal("gitlab"),
+  projectId: ProjectId,
+  host: ForgeHost,
+  repository: ForgeRepositoryPath,
+  number: PositiveInt,
+  mergeRequestId: ChangeRequestForgeId.check(Schema.isPattern(/^[1-9][0-9]*$/)),
+  bindingKey: Schema.NonEmptyString,
+  baseBranch: Schema.optional(Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(255))),
+});
+export type GitlabMergeWakeupSchedule = typeof GitlabMergeWakeupSchedule.Type;
+export const decodeGitlabMergeWakeupSchedule = Schema.decodeUnknownSync(
+  GitlabMergeWakeupSchedule,
+  STRICT_DECODE_OPTIONS,
+);
+export const ThreadWakeupSchedule = Schema.Union([
+  ThreadWakeupScheduleV1,
+  GitlabMergeWakeupSchedule,
 ]);
 export type ThreadWakeupSchedule = typeof ThreadWakeupSchedule.Type;
 
@@ -73,6 +97,7 @@ export const ThreadWakeupEndedReason = Schema.Literals([
 ]);
 export type ThreadWakeupEndedReason = typeof ThreadWakeupEndedReason.Type;
 
+const isCodeThreadId = Schema.is(CodeThreadId);
 export const ThreadWakeup = Schema.Struct({
   id: ThreadWakeupId,
   mode: ThreadWakeupMode,
@@ -96,7 +121,12 @@ export const ThreadWakeup = Schema.Struct({
   lastFiredAt: Schema.optional(UtcTimestamp),
   lastTurnId: Schema.optional(Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(255))),
   detail: Schema.optional(Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(512))),
-});
+}).check(
+  Schema.makeFilter(
+    ({ schedule, mode, threadId }) =>
+      !("forge" in schedule) || (mode === "code" && isCodeThreadId(threadId)),
+  ),
+);
 export type ThreadWakeup = typeof ThreadWakeup.Type;
 export const decodeThreadWakeup = Schema.decodeUnknownSync(ThreadWakeup, STRICT_DECODE_OPTIONS);
 
@@ -110,18 +140,35 @@ export const THREAD_WAKEUP_TURN_HEADING = "Wake-up you scheduled earlier in this
 
 export const THREAD_WAKEUP_AGGREGATE = "thread-wakeup" as const;
 export const THREAD_WAKEUP_CHANGED = "thread-wakeup.changed@1" as const;
+export const THREAD_WAKEUP_CHANGED_V2 = "thread-wakeup.changed@2" as const;
 
 /**
  * Every change to a wake-up journals its whole new state, so a replay of the
  * aggregate rebuilds it exactly. `change` says what moved it.
  */
 export const ThreadWakeupChanged = Schema.Struct({
-  wakeup: ThreadWakeup,
+  wakeup: Schema.Struct({ ...ThreadWakeup.fields, schedule: ThreadWakeupScheduleV1 }),
   change: Schema.Literals(["scheduled", "fired", "missed", "run-requested", "ended"]),
 });
 export type ThreadWakeupChanged = typeof ThreadWakeupChanged.Type;
 export const decodeThreadWakeupChanged = Schema.decodeUnknownSync(
   ThreadWakeupChanged,
+  STRICT_DECODE_OPTIONS,
+);
+
+/** Only a Code thread's GitLab merge wait uses @2, including its later changes. */
+export const ThreadWakeupChangedV2 = Schema.Struct({
+  wakeup: Schema.Struct({
+    ...ThreadWakeup.fields,
+    mode: Schema.Literal("code"),
+    threadId: CodeThreadId,
+    schedule: GitlabMergeWakeupSchedule,
+  }),
+  change: ThreadWakeupChanged.fields.change,
+});
+export type ThreadWakeupChangedV2 = typeof ThreadWakeupChangedV2.Type;
+export const decodeThreadWakeupChangedV2 = Schema.decodeUnknownSync(
+  ThreadWakeupChangedV2,
   STRICT_DECODE_OPTIONS,
 );
 

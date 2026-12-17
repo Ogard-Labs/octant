@@ -193,6 +193,16 @@ function admitGitlabWrite(attempt: ForgeWriteAttempt): WriteAnswer {
   }
   const mergeRequest = `/merge_requests/${reach.number}`;
   switch (reach.action) {
+    case "ci-rerun": {
+      const jobId = /^\/jobs\/([1-9]\d*)\/retry$/u.exec(rest)?.[1];
+      return method === "POST" &&
+        jobId !== undefined &&
+        body === undefined &&
+        reach.plan.runs.some((run) => run.jobId === jobId) &&
+        attempt.ci?.permits(reach.number, reach.plan)
+        ? admitted(jobId, { renewsSignIn: false })
+        : refusedWrite();
+    }
     case "edit":
       return method === "PUT" &&
         rest === mergeRequest &&
@@ -785,13 +795,14 @@ export class GitlabSignIn {
   async #loginName(
     prepared: Ready,
     signal: AbortSignal,
+    fresh = false,
   ): Promise<
     | { readonly status: "read"; readonly login: string }
     | { readonly status: "refused" }
     | { readonly status: "insufficient-scope" }
     | { readonly status: "failed" }
   > {
-    const cached = this.#names.get(prepared.host);
+    const cached = fresh ? undefined : this.#names.get(prepared.host);
     if (cached !== undefined && this.#now() - cached.atMs < LOGIN_NAME_CACHE_MS) {
       return { status: "read", login: cached.login };
     }
@@ -831,6 +842,10 @@ export class GitlabSignIn {
       apiPaths: API_PATHS,
       graphqlReads: GITLAB_GRAPHQL_READS,
       writes: GITLAB_WRITES,
+      viewerLogin: async () => {
+        const name = await this.#loginName({ ...prepared, read: current }, signal, true);
+        return name.status === "read" ? name.login : undefined;
+      },
       authorization: () => `Bearer ${current.token}`,
       renew: async () => {
         const again = await this.#login.readCredential(prepared.host, path, signal);

@@ -501,30 +501,26 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
       ? undefined
       : scopedRows.find((row) => projectPullRequestKey(row) === watchKey);
   const babysitClient = props.babysitClient;
-  // Babysitting writes to GitHub, so a GitLab merge request offers none.
   const watchAction =
     babysitClient?.queryProjectPullRequestSwitches && babysitClient.setProjectPullRequestAutoFix
-      ? (row: CodeProjectPullRequestRow) =>
-          row.forge !== undefined ? undefined : (
-            <>
-              <RowWatchHandoff row={row} client={babysitClient} onUpdated={reloadCached} />
-              <OctantIconButton
-                type="button"
-                size="icon-sm"
-                className="pr-page__row-watch"
-                data-watching={row.babysit && !row.babysit.stoppedAt ? "true" : undefined}
-                variant={row.babysit && !row.babysit.stoppedAt ? "secondary" : "ghost"}
-                label={`Babysit ${row.repositoryOwner}/${row.repositoryName}#${row.number}`}
-                onClick={() => setWatchKey(projectPullRequestKey(row))}
-              >
-                <Eye aria-hidden="true" size={16} />
-              </OctantIconButton>
-            </>
-          )
+      ? (row: CodeProjectPullRequestRow) => (
+          <>
+            <RowWatchHandoff row={row} client={babysitClient} onUpdated={reloadCached} />
+            <OctantIconButton
+              type="button"
+              size="icon-sm"
+              className="pr-page__row-watch"
+              data-watching={row.babysit && !row.babysit.stoppedAt ? "true" : undefined}
+              variant={row.babysit && !row.babysit.stoppedAt ? "secondary" : "ghost"}
+              label={`Babysit ${pullRequestRef(row)}`}
+              onClick={() => setWatchKey(projectPullRequestKey(row))}
+            >
+              <Eye aria-hidden="true" size={16} />
+            </OctantIconButton>
+          </>
+        )
       : undefined;
-  const babysitRows = visibleRows.filter(
-    (row) => row.forge === undefined && row.state !== "closed" && row.state !== "merged",
-  );
+  const babysitRows = visibleRows.filter((row) => row.state !== "closed" && row.state !== "merged");
   const selectedKey = props.renderDetail === undefined ? props.selectedRowKey : pickedKey;
   const selectedRow =
     selectedKey === undefined
@@ -2152,6 +2148,7 @@ function isLinkedRow(
   link: { readonly owner: string; readonly name: string; readonly number: number },
 ): boolean {
   return (
+    row.forge === undefined &&
     row.number === link.number &&
     row.repositoryOwner.toLowerCase() === link.owner.toLowerCase() &&
     row.repositoryName.toLowerCase() === link.name.toLowerCase()
@@ -2167,7 +2164,7 @@ function pullRequestMatches(row: CodeProjectPullRequestRow, query: string): bool
     row.baseBranch,
     row.repositoryOwner,
     row.repositoryName,
-    String(row.number),
+    pullRequestReference(row),
     ...row.linkedThreads.map((thread) => thread.title),
   ].some((value) => value.toLocaleLowerCase().includes(query));
 }
@@ -2387,5 +2384,5 @@ function formatUpdatedAt(value: string): string {
   return Number.isFinite(parsed) ? new Date(parsed).toLocaleString() : value;
 }
 
-import { projectPullRequestKey } from "./projectPullRequestKey";
+import { projectPullRequestKey, pullRequestRef } from "./projectPullRequestKey";
 export { projectPullRequestKey };

@@ -3863,6 +3863,7 @@ describe("CodeOperationService", () => {
         status: "found" as const,
         number: 12,
         url: mergeRequestUrl,
+        host: "gitlab.com",
         baseBranch: "main",
         headBranch: "feature/exact",
         path: "group/sub/app",

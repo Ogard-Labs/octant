@@ -1,5 +1,6 @@
 import type { ThreadWakeup } from "@octant/contracts/thread-wakeups";
 import type { CodeThreadPullRequestWait } from "@octant/contracts/code-project-pull-request-switches";
+import { projectPullRequestKey, pullRequestLabel } from "./projectPullRequestKey";
 
 const DOING = {
   watch: "Watching",
@@ -8,20 +9,23 @@ const DOING = {
 } as const satisfies Record<CodeThreadPullRequestWait["kind"], string>;
 
 export function waitKey(wait: CodeThreadPullRequestWait): string {
-  const { repositoryOwner, repositoryName, number } = wait.target;
-  return `${wait.kind}:${repositoryOwner}/${repositoryName}#${String(number)}`;
+  return `${wait.kind}:${projectPullRequestKey(wait.target)}`;
 }
 
 export function waitLabel(wait: CodeThreadPullRequestWait): string {
-  return `${DOING[wait.kind]} pull request #${String(wait.target.number)}`;
+  return `${DOING[wait.kind]} ${pullRequestLabel(wait.target)}`;
 }
 
 export function waitRepository(wait: CodeThreadPullRequestWait): string {
   return `${wait.target.repositoryOwner}/${wait.target.repositoryName}`;
 }
 
+export function isMergeWatch(wakeup: ThreadWakeup): boolean {
+  return wakeup.schedule.kind !== "delay" && wakeup.schedule.kind !== "cron";
+}
+
 export function wakeupLabel(wakeup: ThreadWakeup): string {
-  if (wakeup.schedule.kind === "pull-request-merged") return wakeup.humanSchedule;
+  if (isMergeWatch(wakeup)) return wakeup.humanSchedule;
   const time = new Date(wakeup.nextFireAt).toLocaleString(undefined, {
     weekday: "short",
     hour: "numeric",
@@ -51,10 +55,12 @@ const endTime = (iso: string) =>
 /** Why a paused wait reads nothing, or how the person resumes it. */
 function pausedBecause(wait: CodeThreadPullRequestWait): string {
   if (wait.pausedBy === "github-disconnected") return "GitHub is disconnected";
+  if (wait.pausedBy === "gitlab-disconnected") return "GitLab is disconnected";
+  const noun = wait.target.forge === "gitlab" ? "merge request" : "pull request";
   // Babysitting finds a window again by itself, so there is nothing to open.
   if (wait.pausedBy === "unreachable" || wait.kind === "babysit")
-    return "Octant can’t reach this pull request";
-  return "Open the pull request to resume";
+    return `Octant can’t reach this ${noun}`;
+  return `Open the ${noun} to resume`;
 }
 
 /** The second line of a wait's entry: where it is, and what bounds or holds it. */

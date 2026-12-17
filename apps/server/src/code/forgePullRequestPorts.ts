@@ -84,7 +84,7 @@ export interface ForgePullRequestIdentity {
   readonly baseBranch: string;
   readonly headOwner: string;
   readonly headBranch: string;
-  /** GitHub GraphQL node ID of the pull request, when available. */
+  /** The stable forge ID of the change request, when available. */
   readonly pullRequestNodeId?: string;
   /** GitHub GraphQL node ID of the base repository (never a fork's head repository), when available. */
   readonly baseRepositoryNodeId?: string;
@@ -247,7 +247,7 @@ export interface ForgeActivePullRequestRow {
   readonly checkRunsTruncated?: boolean;
   /** Set only on an open pull request that is on its way in. */
   readonly merging?: PullRequestMerging;
-  /** GitHub GraphQL node ID of the pull request, when available. */
+  /** The stable forge ID of the change request, when available. */
   readonly pullRequestNodeId?: string;
   /** GitHub GraphQL node ID of the base repository, when available. */
   readonly baseRepositoryNodeId?: string;
@@ -502,19 +502,25 @@ type ForgePullRequestSwitchSnapshot = Readonly<{
   autoMergeEnabled: boolean;
   waitingOn: ReadonlyArray<CodeProjectPullRequestMergeWait>;
   failures: ReadonlyArray<ForgeAutoFixFailureDetail>;
-  /** GitHub GraphQL node ID of the pull request, when available. */
+  /** The stable forge ID of the change request, when available. */
   pullRequestNodeId?: string;
   /** Canonical base repository (`owner/name`) observed from the pull request URL, when available. */
   baseRepository?: string;
   /** Present only when the observation was asked for activity. */
   activity?: ForgePullRequestActivity;
   evidence?: ForgePullRequestObservationEvidence;
+  /** Only a confirmed train read can establish a transition out of a queue. */
+  train?: {
+    readonly queued: boolean;
+    readonly enqueues: ReadonlyArray<{ readonly id: string; readonly at: string }>;
+  };
 }>;
 
 export type ForgePullRequestSwitchObservation =
   | ForgePullRequestSwitchSnapshot
   | Readonly<{
       status: "unavailable";
+      disconnected?: boolean;
       waitRefusal?: "unauthenticated" | "no-pull-request" | "unsupported-forge";
       /** The read-only snapshot can still stand when a switch's supplemental read failed. */
       waitSnapshot?: ForgePullRequestSwitchSnapshot;

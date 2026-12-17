@@ -1,5 +1,6 @@
 import {
   decodeUtcTimestamp,
+  decodeWindowId,
   CODE_PROJECT_PULL_REQUEST_AUTO_FIX_MAX_ATTEMPTS,
   CODE_PROJECT_PULL_REQUEST_AUTO_FIX_RECORDED,
   MAX_CODE_PROJECT_PULL_REQUEST_AUTO_FIX_FAILURES,
@@ -37,7 +38,7 @@ import {
   type CodeProjectPullRequestMergeWhenReadyCommand,
   type CodeProjectPullRequestMergeWhenReadyRecorded,
   type CodeProjectPullRequestSwitchOutcome,
-  type CodeProjectPullRequestSwitchTarget,
+  CODE_PROJECT_GITLAB_MERGE_WHEN_READY_AGGREGATE,
   type CodeProjectPullRequestSwitchesView,
   type CodeProjectPullRequestAutoFixPauseReason,
   type CodeThreadId,
@@ -66,6 +67,7 @@ import {
   type PullRequestSwitchFold,
   type PullRequestWatchObservation,
 } from "@octant/domain/code-pull-request-switch-policy";
+import { asciiLowerCase } from "@octant/domain/forge-remote-identity";
 import {
   applyPullRequestLinkEvent,
   buildDuplicatePullRequestSwitchNotices,
@@ -91,6 +93,9 @@ import {
 const decodeRepositoryOwner = Schema.decodeUnknownSync(GithubRepositoryOwner);
 const decodeRepositoryName = Schema.decodeUnknownSync(GithubRepositoryName);
 import type { CodeRouteService, PullRequestPairedSession } from "../codeRoutes";
+import { GitlabTrainWatch } from "./gitlabSwitchObservation";
+import type { GitlabMergeWhenReadyEntry } from "./gitlabMergeRequestActions";
+import type { ForgeWriteTarget, ForgeRouterWrites } from "../forges/forgeRouter";
 import type { Journal } from "../persistence/journal";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
 import type { PullRequestWatchOutcome, PullRequestWatchPort } from "./pullRequestWatchPort";
@@ -147,6 +152,15 @@ export interface PullRequestSwitchLimits {
 }
 
 export interface PullRequestSwitchAuthority {
+  authorizeGitlabSwitch?(
+    windowId: WindowId,
+    target: CodeProjectPullRequestForgeTarget,
+    signal: AbortSignal,
+  ): ReturnType<PullRequestSwitchAuthority["authorizePullRequest"]>;
+  linkedSwitchTargets?(
+    windowId: WindowId,
+    threadId: CodeThreadId,
+  ): Promise<ReadonlyArray<CodeProjectPullRequestForgeTarget>>;
   /**
    * Whether GitHub access is revoked on this host, everywhere or on the given
    * forge host alone. Local state only, so a thread's waits can say they are
@@ -159,22 +173,22 @@ export interface PullRequestSwitchAuthority {
    * repository, and nothing is asked of any forge for it.
    */
   resolveRepositoryHost?(
-    projectId: CodeProjectPullRequestSwitchTarget["projectId"],
+    projectId: CodeProjectPullRequestForgeTarget["projectId"],
   ): Promise<string | undefined>;
   /** The host a read has resolved for the Project, or undefined before one has. */
   knownRepositoryHost?(
-    projectId: CodeProjectPullRequestSwitchTarget["projectId"],
+    projectId: CodeProjectPullRequestForgeTarget["projectId"],
   ): string | undefined;
   authorizePullRequest(
     windowId: WindowId,
-    target: CodeProjectPullRequestSwitchTarget,
+    target: CodeProjectPullRequestForgeTarget,
   ): Promise<
     | {
         readonly status: "authorized";
         /** The Project's repository host, resolved from its remotes. */
         readonly host: string;
         readonly linkedThreadIds: ReadonlyArray<string>;
-        readonly canonicalTarget?: CodeProjectPullRequestSwitchTarget;
+        readonly canonicalTarget?: CodeProjectPullRequestForgeTarget;
         readonly pullRequestNodeId?: string;
       }
     | { readonly status: "not-authorized" }
@@ -188,7 +202,7 @@ export interface PullRequestSwitchAuthority {
   linkedPullRequests(
     windowId: WindowId,
     threadId: CodeThreadId,
-  ): Promise<ReadonlyArray<CodeProjectPullRequestSwitchTarget>>;
+  ): Promise<ReadonlyArray<CodeProjectPullRequestForgeTarget>>;
 }
 
 export interface PullRequestObservationDemand {
@@ -264,7 +278,11 @@ export interface PullRequestAutoFixThreads {
     sourceLabel: string,
   ): boolean;
   /** Starts one turn carrying the text; true when the thread admitted it. */
-  startTurn(threadId: CodeThreadId, text: string): Promise<boolean>;
+  startTurn(
+    threadId: CodeThreadId,
+    text: string,
+    admissionCurrent: () => boolean,
+  ): Promise<boolean>;
   readFollowUp?(
     threadId: CodeThreadId,
   ): Pick<CodeThreadFollowUp, "state" | "origin" | "reason"> | undefined;
@@ -293,14 +311,32 @@ export function pullRequestAutoFixRoutes(
 /** A GitLab merge request as the switches query names it. */
 export type GitlabSwitchTarget = CodeProjectPullRequestForgeTarget & { readonly forge: "gitlab" };
 
-/**
- * How long a GitLab merge request's switches read may wait on GitLab, which
- * it asks only when Octant believes Merge when ready is on.
- */
+/** Each active GitLab switch read has its own bounded deadline. */
 const GITLAB_SWITCHES_DEADLINE_MS = 15_000;
 
-/** GitLab's own Merge when ready, which holds the Project's GitLab authority. */
+interface SharedGitlabObservation {
+  readonly host: string;
+  readonly observation: ForgePullRequestSwitchObservation;
+}
+
 export interface PullRequestSwitchGitlab {
+  pendingMerges?(): ReadonlyArray<GitlabMergeWhenReadyEntry>;
+  pollMergeWhenReady?(
+    entry: GitlabMergeWhenReadyEntry,
+    windowId: WindowId,
+    signal: AbortSignal,
+    shared?: SharedGitlabObservation,
+  ): Promise<void>;
+  trainCancellation?(target: CodeProjectPullRequestForgeTarget): string | undefined;
+  readonly ci?: Pick<ForgeRouterWrites, "readCiLogs" | "planCiRerun" | "rerunCi">;
+  observeSwitch?(
+    target: ForgeWriteTarget,
+    signal: AbortSignal,
+    reads: ForgePullRequestSwitchReads,
+  ): Promise<ForgePullRequestSwitchObservation>;
+  currentMergeWhenReady?(
+    target: CodeProjectPullRequestForgeTarget,
+  ): CodeProjectPullRequestSwitchesView["mergeWhenReady"];
   setMergeWhenReady(
     windowId: WindowId,
     command: CodeProjectPullRequestMergeWhenReadyCommand,
@@ -353,6 +389,8 @@ export class CodeProjectPullRequestSwitchService
    * ordinary watches wait for a window to show the PR again. A babysitter
    * can rediscover a current local window with the same Project and PR link.
    */
+  readonly #train = new Map<string, GitlabTrainWatch>();
+  readonly #gitlabDisconnected = new Set<string>();
   readonly #vouchingWindows = new Map<string, WindowId>();
   /**
    * Vouched watches and Auto-fix the last pass could not poll or wake. Kept
@@ -371,6 +409,7 @@ export class CodeProjectPullRequestSwitchService
   >();
   // Confirmation is local to this enrollment. A restart requires two fresh quiet observations.
   readonly #stallCandidates = new WeakMap<PullRequestSwitchFold["autoFix"], string>();
+  readonly #hostWindowId: WindowId;
   readonly #localWindows: (() => ReadonlyArray<WindowId>) | undefined;
   readonly #onWaitResumed: (() => void) | undefined;
   readonly #demands = new Map<string, PullRequestObservationDemand>();
@@ -380,7 +419,7 @@ export class CodeProjectPullRequestSwitchService
 
   // An authority without a resolver is a single-host test double: github.com.
   async #repositoryHost(
-    projectId: CodeProjectPullRequestSwitchTarget["projectId"],
+    projectId: CodeProjectPullRequestForgeTarget["projectId"],
   ): Promise<string | undefined> {
     return this.#authority.resolveRepositoryHost === undefined
       ? "github.com"
@@ -393,7 +432,7 @@ export class CodeProjectPullRequestSwitchService
    * signed in to is never read or acted on at github.com.
    */
   async #forgeRequest(
-    target: CodeProjectPullRequestSwitchTarget,
+    target: CodeProjectPullRequestForgeTarget,
   ): Promise<ForgePullRequestSwitchRequest | undefined> {
     const host = await this.#repositoryHost(target.projectId);
     return host === undefined
@@ -430,6 +469,7 @@ export class CodeProjectPullRequestSwitchService
      */
     readonly gitlab?: PullRequestSwitchGitlab;
   }) {
+    this.#hostWindowId = decodeWindowId(options.uuid());
     this.#limits =
       options.limits ??
       (() => ({
@@ -463,6 +503,7 @@ export class CodeProjectPullRequestSwitchService
 
   /** Whether any switch or wait needs the shared observation pass. */
   get watching(): boolean {
+    if (this.#gitlab?.pendingMerges?.().length) return true;
     if (this.#demands.size > 0) return true;
     for (const fold of this.#folds.values()) {
       if (
@@ -511,32 +552,44 @@ export class CodeProjectPullRequestSwitchService
     };
   }
 
-  async query(
+  #authorize(
     windowId: WindowId,
-    target: CodeProjectPullRequestSwitchTarget | GitlabSwitchTarget,
-    deviceCurrent?: () => boolean,
-  ): Promise<CodeProjectPullRequestSwitchesView> {
-    // A GitLab merge request leaves before GitHub's authorization and fold,
-    // which would read its path as an owner and name. Auto-fix is off there.
-    if ("forge" in target) {
-      const read = await this.#gitlab?.mergeWhenReady?.(
+    target: CodeProjectPullRequestForgeTarget,
+  ): ReturnType<PullRequestSwitchAuthority["authorizePullRequest"]> {
+    if (target.forge !== "gitlab") return this.#authority.authorizePullRequest(windowId, target);
+    return (
+      this.#authority.authorizeGitlabSwitch?.(
         windowId,
         target,
         AbortSignal.timeout(GITLAB_SWITCHES_DEADLINE_MS),
-      );
-      return read?.status === "applied"
-        ? read.view
-        : {
-            version: 1,
-            target,
-            mergeWhenReady: { status: "off" },
-            autoFix: { status: "off" },
-            generatedAt: decodeUtcTimestamp(this.#clock()),
-          };
-    }
-    const authority = await this.#authority.authorizePullRequest(windowId, target);
+      ) ?? Promise.resolve({ status: "not-authorized" })
+    );
+  }
+
+  #linkedTargets(windowId: WindowId, threadId: CodeThreadId) {
+    return (
+      this.#authority.linkedSwitchTargets?.(windowId, threadId) ??
+      this.#authority.linkedPullRequests(windowId, threadId)
+    );
+  }
+
+  async query(
+    windowId: WindowId,
+    target: CodeProjectPullRequestForgeTarget,
+    deviceCurrent?: () => boolean,
+  ): Promise<CodeProjectPullRequestSwitchesView> {
+    const gitlab =
+      target.forge === "gitlab"
+        ? await this.#gitlab?.mergeWhenReady?.(
+            windowId,
+            { ...target, forge: "gitlab" },
+            AbortSignal.timeout(GITLAB_SWITCHES_DEADLINE_MS),
+          )
+        : undefined;
+    const authority = await this.#authorize(windowId, target);
     if (authority.status !== "authorized") {
-      return this.#view(emptyPullRequestSwitchFold(target));
+      if (gitlab?.status === "applied") return gitlab.view;
+      return this.#view(emptyPullRequestSwitchFold(target), false);
     }
     const resolved = this.#resolveIdentity(authority.canonicalTarget ?? target);
     const fold = this.#fold(resolved.target);
@@ -554,7 +607,10 @@ export class CodeProjectPullRequestSwitchService
     if ((fold.autoFix.status === "on" && !fold.autoFix.babysit) || fold.watch.status === "on") {
       this.#resumeWaits(resolved.key, windowId);
     }
-    return this.#view(fold);
+    const view = this.#view(fold);
+    return gitlab?.status === "applied"
+      ? { ...view, mergeWhenReady: gitlab.view.mergeWhenReady }
+      : view;
   }
 
   async setMergeWhenReady(
@@ -566,12 +622,24 @@ export class CodeProjectPullRequestSwitchService
     // paired device's switch is journaled as that device.
     actor: EventActor = localActor("local-user"),
   ): Promise<CodeProjectPullRequestSwitchOutcome> {
-    // A GitLab merge request leaves before GitHub's authorization and fold,
-    // which would read its path as an owner and name.
+    // GitLab owns the merge switch. Overlay the repair state from its independent fold.
     if (command.target.forge === "gitlab") {
-      return this.#gitlab === undefined
-        ? { status: "refused", reason: "not-authorized" }
-        : this.#gitlab.setMergeWhenReady(windowId, command, caller, signal, actor);
+      if (!this.#gitlab) return { status: "refused", reason: "not-authorized" };
+      const outcome = await this.#gitlab.setMergeWhenReady(
+        windowId,
+        command,
+        caller,
+        signal,
+        actor,
+      );
+      if (outcome.status !== "applied") return outcome;
+      return {
+        ...outcome,
+        view: {
+          ...this.#view(this.#fold(outcome.view.target)),
+          mergeWhenReady: outcome.view.mergeWhenReady,
+        },
+      };
     }
     // A paired phone or web client may turn the forge's auto-merge on, but only
     // with the person's confirmation of the head they saw; the forge itself
@@ -580,7 +648,7 @@ export class CodeProjectPullRequestSwitchService
     if (caller === "remote-device" && command.kind === "enable" && command.confirmed !== true) {
       return { status: "refused", reason: "not-authorized" };
     }
-    const authority = await this.#authority.authorizePullRequest(windowId, command.target);
+    const authority = await this.#authorize(windowId, command.target);
     if (authority.status === "not-authorized") {
       return { status: "refused", reason: "not-authorized" };
     }
@@ -643,7 +711,7 @@ export class CodeProjectPullRequestSwitchService
     deviceCurrent?: () => boolean,
   ): Promise<CodeProjectPullRequestSwitchOutcome> {
     if (initiator !== "user") return { status: "refused", reason: "not-authorized" };
-    const authority = await this.#authority.authorizePullRequest(windowId, command.target);
+    const authority = await this.#authorize(windowId, command.target);
     if (authority.status === "not-authorized") {
       return { status: "refused", reason: "not-authorized" };
     }
@@ -730,13 +798,19 @@ export class CodeProjectPullRequestSwitchService
     readonly threadId: CodeThreadId;
     readonly providerInstanceId: string;
     readonly signal: AbortSignal;
-    readonly target?: CodeProjectPullRequestSwitchTarget;
+    readonly target?: CodeProjectPullRequestForgeTarget;
     readonly until?: "checks" | "merged";
+    readonly gitlabNumber?: number;
   }): Promise<PullRequestWatchOutcome> {
     let target = input.target;
     if (target === undefined) {
-      const targets = await this.#authority.linkedPullRequests(input.windowId, input.threadId);
-      const [first, ...others] = targets;
+      const targets = await this.#linkedTargets(input.windowId, input.threadId);
+      const [first, ...others] =
+        input.gitlabNumber === undefined
+          ? targets
+          : targets.filter(
+              (entry) => entry.forge === "gitlab" && entry.number === input.gitlabNumber,
+            );
       if (first === undefined) return { status: "refused", reason: "no-pull-request" };
       if (others.length > 0) return { status: "refused", reason: "ambiguous-pull-request" };
       target = first;
@@ -763,9 +837,7 @@ export class CodeProjectPullRequestSwitchService
       this.#resumeWaits(resolved.key, input.windowId);
       return this.#watchingOutcome(canonicalTarget, true);
     }
-    const watchRequest = await this.#forgeRequest(canonicalTarget);
-    if (watchRequest === undefined) return { status: "unavailable", reason: "unavailable" };
-    const observation = await this.#forge.observe(watchRequest, input.signal, {
+    const observation = await this.#observe(canonicalTarget, admitted.host, input.signal, {
       failures: false,
       activity: true,
     });
@@ -780,12 +852,23 @@ export class CodeProjectPullRequestSwitchService
     ) {
       return { status: "unavailable", reason: "unavailable" };
     }
-    await this.#recordSwitchObservation(
-      canonicalTarget,
-      observation,
-      [input.threadId],
-      input.signal,
-    );
+    if (canonicalTarget.forge === "gitlab") {
+      const current = await this.#admitWatch(input.windowId, input.threadId, canonicalTarget);
+      if (current.status !== "admitted") return current.outcome;
+      if (
+        current.host !== admitted.host ||
+        input.signal.aborted ||
+        current.pullRequestNodeId !== admitted.pullRequestNodeId
+      )
+        return { status: "refused", reason: "not-authorized" };
+    } else {
+      await this.#recordSwitchObservation(
+        canonicalTarget,
+        observation,
+        [input.threadId],
+        input.signal,
+      );
+    }
     const latestTarget = this.#resolveIdentity(canonicalTarget).target;
     if (observation.state !== "open") return { status: "refused", reason: "not-open" };
     // Another linked thread asking at the same time may have recorded its
@@ -808,6 +891,11 @@ export class CodeProjectPullRequestSwitchService
       agentActor(input.threadId, input.providerInstanceId, this.#uuid),
     );
     const latestKey = this.#resolveIdentity(latestTarget).key;
+    if (latestTarget.forge === "gitlab" && observation.train) {
+      const train = new GitlabTrainWatch();
+      train.observe(observation, observation.activity, new Set(), this.#clock());
+      this.#train.set(latestKey, train);
+    }
     this.#vouchingWindows.set(latestKey, input.windowId);
     return this.#watchingOutcome(latestTarget, false);
   }
@@ -819,7 +907,8 @@ export class CodeProjectPullRequestSwitchService
   async unwatch(input: {
     readonly threadId: CodeThreadId;
     readonly providerInstanceId: string;
-    readonly target?: CodeProjectPullRequestSwitchTarget;
+    readonly target?: CodeProjectPullRequestForgeTarget;
+    readonly gitlabNumber?: number;
   }): Promise<PullRequestWatchOutcome> {
     this.#canonicalizeFolds();
     const targetKey =
@@ -827,6 +916,11 @@ export class CodeProjectPullRequestSwitchService
     for (const [key, fold] of this.#folds.entries()) {
       if (fold.watch.status !== "on" || fold.watch.threadId !== String(input.threadId)) continue;
       if (targetKey !== undefined && key !== targetKey) continue;
+      if (
+        input.gitlabNumber !== undefined &&
+        (fold.target.forge !== "gitlab" || fold.target.number !== input.gitlabNumber)
+      )
+        continue;
       const canonicalTarget = this.#resolveIdentity(fold.target).target;
       this.#recordWatch(
         canonicalTarget,
@@ -845,24 +939,33 @@ export class CodeProjectPullRequestSwitchService
    * thread as having read outside content.
    */
   async ciLogs(input: Parameters<PullRequestCiPort["logs"]>[0]): Promise<PullRequestCiLogsOutcome> {
-    const own = await this.#threadPullRequest(input.windowId, input.threadId);
+    const own = await this.#threadPullRequest(input.windowId, input.threadId, true);
     if (own.status !== "resolved") return own;
-    const logsRequest = await this.#forgeRequest(own.target);
-    if (logsRequest === undefined) return { status: "unavailable", reason: "disconnected" };
-    const result = await this.#forge.readCiLogs(
-      logsRequest,
-      {
-        ...(input.check === undefined ? {} : { check: input.check }),
-        ...(own.pullRequestNodeId === undefined
-          ? {}
-          : { expectedPullRequestNodeId: own.pullRequestNodeId }),
-        tailLines: input.tailLines,
-        maxBytes: MAX_CI_LOG_BYTES,
-      },
-      input.signal,
-    );
+    const request =
+      own.target.forge === "gitlab"
+        ? gitlabRequest(own.target, own.host)
+        : await this.#forgeRequest(own.target);
+    if (!request) return { status: "unavailable", reason: "disconnected" };
+    const options = {
+      ...(input.check === undefined ? {} : { check: input.check }),
+      ...(own.pullRequestNodeId === undefined
+        ? {}
+        : { expectedPullRequestNodeId: own.pullRequestNodeId }),
+      tailLines: input.tailLines,
+      maxBytes: MAX_CI_LOG_BYTES,
+    };
+    const result =
+      "path" in request
+        ? await this.#gitlab?.ci?.readCiLogs?.(request, options, input.signal)
+        : await this.#forge.readCiLogs(request, options, input.signal);
+    if (!result) return { status: "unavailable", reason: "unavailable" };
     if (result.status === "unavailable") return { status: "unavailable", reason: "unavailable" };
     if (result.status === "refused") return result;
+    if (
+      "path" in request &&
+      !(await this.#stillLinked(input, request, own.target, own.pullRequestNodeId))
+    )
+      return { status: "refused", reason: "not-authorized" };
     return {
       status: "read",
       target: own.target,
@@ -880,34 +983,48 @@ export class CodeProjectPullRequestSwitchService
   async ciRerun(
     input: Parameters<PullRequestCiPort["rerun"]>[0],
   ): Promise<PullRequestCiRerunOutcome> {
-    const own = await this.#threadPullRequest(input.windowId, input.threadId);
+    const own = await this.#threadPullRequest(input.windowId, input.threadId, true);
     if (own.status !== "resolved") return own;
-    const request = await this.#forgeRequest(own.target);
-    if (request === undefined) return { status: "unavailable", reason: "disconnected" };
-    const plan = await this.#forge.planCiRerun(
-      request,
-      {
-        ...(input.check === undefined ? {} : { check: input.check }),
-        ...(input.headSha === undefined ? {} : { headSha: input.headSha }),
-        ...(own.pullRequestNodeId === undefined
-          ? {}
-          : { expectedPullRequestNodeId: own.pullRequestNodeId }),
-        maxReruns: MAX_PULL_REQUEST_CI_RERUNS,
-      },
-      input.signal,
-    );
+    const request =
+      own.target.forge === "gitlab"
+        ? gitlabRequest(own.target, own.host)
+        : await this.#forgeRequest(own.target);
+    if (!request) return { status: "unavailable", reason: "disconnected" };
+    const options = {
+      ...(input.check === undefined ? {} : { check: input.check }),
+      ...(input.headSha === undefined ? {} : { headSha: input.headSha }),
+      ...(own.pullRequestNodeId === undefined
+        ? {}
+        : { expectedPullRequestNodeId: own.pullRequestNodeId }),
+      maxReruns: MAX_PULL_REQUEST_CI_RERUNS,
+    };
+    const plan =
+      "path" in request
+        ? await this.#gitlab?.ci?.planCiRerun?.(request, options, input.signal)
+        : await this.#forge.planCiRerun(request, options, input.signal);
+    if (!plan) return { status: "unavailable", reason: "unavailable" };
     if (plan.status === "unavailable") return { status: "unavailable", reason: "unavailable" };
     if (plan.status === "refused") return plan;
     const checks = plan.runs.flatMap((run) => run.checks);
     if (input.confirm !== undefined) {
       const answer = await input.confirm({
         number: own.target.number,
+        ...(own.target.forge && { forge: own.target.forge }),
         headSha: plan.headSha,
         checks,
       });
       if (answer !== "approved") return { status: "not-confirmed", answer };
     }
-    const result = await this.#forge.rerunCi(request, plan, input.signal);
+    if (
+      "path" in request &&
+      !(await this.#stillLinked(input, request, own.target, own.pullRequestNodeId))
+    )
+      return { status: "refused", reason: "not-authorized" };
+    const result =
+      "path" in request
+        ? await this.#gitlab?.ci?.rerunCi?.(request, plan, input.signal)
+        : await this.#forge.rerunCi(request, plan, input.signal);
+    if (!result) return { status: "unavailable", reason: "unavailable" };
     switch (result.status) {
       case "rerun":
         return {
@@ -925,6 +1042,26 @@ export class CodeProjectPullRequestSwitchService
     }
   }
 
+  async #stillLinked(
+    input: {
+      readonly windowId: WindowId;
+      readonly threadId: CodeThreadId;
+      readonly signal: AbortSignal;
+    },
+    request: ForgeWriteTarget,
+    target: CodeProjectPullRequestForgeTarget,
+    nodeId: string | undefined,
+  ) {
+    const current = await this.#threadPullRequest(input.windowId, input.threadId, true);
+    return (
+      !input.signal.aborted &&
+      current.status === "resolved" &&
+      current.host === request.host &&
+      current.pullRequestNodeId === nodeId &&
+      pullRequestSwitchKey(current.target) === pullRequestSwitchKey(target)
+    );
+  }
+
   /**
    * The thread's one linked pull request, for another host service that acts
    * on it on the thread's behalf, such as a review guide.
@@ -937,10 +1074,12 @@ export class CodeProjectPullRequestSwitchService
   async #threadPullRequest(
     windowId: WindowId,
     threadId: CodeThreadId,
+    includeGitlab = false,
   ): Promise<
     | {
         readonly status: "resolved";
-        readonly target: CodeProjectPullRequestSwitchTarget;
+        readonly host: string;
+        readonly target: CodeProjectPullRequestForgeTarget;
         readonly pullRequestNodeId?: string;
       }
     | {
@@ -953,10 +1092,12 @@ export class CodeProjectPullRequestSwitchService
       }
     | { readonly status: "unavailable"; readonly reason: "disconnected" }
   > {
-    const [target, ...others] = await this.#authority.linkedPullRequests(windowId, threadId);
+    const [target, ...others] = await (includeGitlab
+      ? this.#linkedTargets(windowId, threadId)
+      : this.#authority.linkedPullRequests(windowId, threadId));
     if (target === undefined) return { status: "refused", reason: "no-pull-request" };
     if (others.length > 0) return { status: "refused", reason: "ambiguous-pull-request" };
-    const authority = await this.#authority.authorizePullRequest(windowId, target);
+    const authority = await this.#authorize(windowId, target);
     if (authority.status === "not-authorized") {
       return { status: "refused", reason: "not-authorized" };
     }
@@ -973,6 +1114,7 @@ export class CodeProjectPullRequestSwitchService
     const pullRequestNodeId = resolved.pullRequestNodeId ?? authority.pullRequestNodeId;
     return {
       status: "resolved",
+      host: authority.host,
       target: resolved.target,
       ...(pullRequestNodeId === undefined ? {} : { pullRequestNodeId }),
     };
@@ -990,14 +1132,21 @@ export class CodeProjectPullRequestSwitchService
     const waits: CodeThreadPullRequestWait[] = [];
     for (const [key, fold] of this.#folds) {
       const { autoFix, watch } = fold;
-      const revoked = this.#authority.connectionRevoked(
-        this.#authority.knownRepositoryHost?.(fold.target.projectId),
-      );
+      const revoked =
+        fold.target.forge === "gitlab"
+          ? this.#gitlabDisconnected.has(key)
+          : this.#authority.connectionRevoked(
+              this.#authority.knownRepositoryHost?.(fold.target.projectId),
+            );
+      const disconnected =
+        fold.target.forge === "gitlab"
+          ? ({ paused: true, pausedBy: "gitlab-disconnected" } as const)
+          : PAUSED_BY_DISCONNECT;
       const vouched = this.#vouchingWindows.has(key);
       // An unvouched wait says how to resume it, so a failed pass adds nothing.
       const ordinary = (kind: "autoFix" | "watch") =>
         revoked
-          ? PAUSED_BY_DISCONNECT
+          ? disconnected
           : !vouched
             ? { paused: true }
             : this.#unreachable[kind].has(key)
@@ -1032,7 +1181,7 @@ export class CodeProjectPullRequestSwitchService
                 // Babysitting finds a window again by itself; it waits only
                 // while a pass could not reach the pull request.
                 ...(revoked
-                  ? PAUSED_BY_DISCONNECT
+                  ? disconnected
                   : this.#babysitProgress.get(key)?.status === "connection"
                     ? PAUSED_UNREACHABLE
                     : { paused: false }),
@@ -1074,7 +1223,7 @@ export class CodeProjectPullRequestSwitchService
   stopThreadWait(input: {
     readonly threadId: CodeThreadId;
     readonly wait: StopCodeThreadPullRequestWait["wait"];
-    readonly target: CodeProjectPullRequestSwitchTarget;
+    readonly target: CodeProjectPullRequestForgeTarget;
     readonly since: string;
     readonly actor: EventActor;
   }): boolean {
@@ -1100,18 +1249,19 @@ export class CodeProjectPullRequestSwitchService
   async #admitWatch(
     windowId: WindowId,
     threadId: CodeThreadId,
-    target: CodeProjectPullRequestSwitchTarget,
+    target: CodeProjectPullRequestForgeTarget,
   ): Promise<
     | {
         readonly status: "admitted";
         readonly alreadyWatching: boolean;
-        readonly canonicalTarget: CodeProjectPullRequestSwitchTarget;
+        readonly host: string;
+        readonly canonicalTarget: CodeProjectPullRequestForgeTarget;
         readonly pullRequestNodeId?: string;
       }
     | { readonly status: "refused"; readonly outcome: PullRequestWatchOutcome }
   > {
     const refused = (outcome: PullRequestWatchOutcome) => ({ status: "refused" as const, outcome });
-    const authority = await this.#authority.authorizePullRequest(windowId, target);
+    const authority = await this.#authorize(windowId, target);
     if (authority.status === "not-authorized") {
       return refused({ status: "refused", reason: "not-authorized" });
     }
@@ -1131,6 +1281,7 @@ export class CodeProjectPullRequestSwitchService
     }
     return {
       status: "admitted",
+      host: authority.host,
       alreadyWatching: watch.status === "on",
       canonicalTarget,
       ...(authority.pullRequestNodeId === undefined
@@ -1140,7 +1291,7 @@ export class CodeProjectPullRequestSwitchService
   }
 
   #watchingOutcome(
-    target: CodeProjectPullRequestSwitchTarget,
+    target: CodeProjectPullRequestForgeTarget,
     alreadyWatching: boolean,
   ): PullRequestWatchOutcome {
     const watch = this.#fold(target).watch;
@@ -1171,8 +1322,8 @@ export class CodeProjectPullRequestSwitchService
    * every affected thread receives a notice naming the switch and why.
    */
   async reconcileDuplicateLinks(input: {
-    readonly survivingTarget: CodeProjectPullRequestSwitchTarget;
-    readonly mergedTarget: CodeProjectPullRequestSwitchTarget;
+    readonly survivingTarget: CodeProjectPullRequestForgeTarget;
+    readonly mergedTarget: CodeProjectPullRequestForgeTarget;
     readonly allLinkedThreadIds: ReadonlyArray<CodeThreadId>;
     readonly commitMerge?: (disabledSwitches: ReadonlyArray<PullRequestSwitchKind>) => void;
     readonly signal?: AbortSignal;
@@ -1420,6 +1571,25 @@ export class CodeProjectPullRequestSwitchService
     return { status: "reconciled", disabledSwitches: decision.disabledSwitches };
   }
 
+  async #observe(
+    target: CodeProjectPullRequestForgeTarget,
+    host: string | undefined,
+    signal: AbortSignal,
+    reads: ForgePullRequestSwitchReads,
+  ): Promise<ForgePullRequestSwitchObservation> {
+    if (target.forge === "gitlab") {
+      if (!host || !this.#gitlab?.observeSwitch) return { status: "unavailable" };
+      const deadline = AbortSignal.any([signal, AbortSignal.timeout(GITLAB_SWITCHES_DEADLINE_MS)]);
+      return this.#gitlab
+        .observeSwitch(gitlabRequest(target, host), deadline, reads)
+        .catch(() => ({ status: "unavailable" as const }));
+    }
+    const request = await this.#forgeRequest(target);
+    return request === undefined
+      ? { status: "unavailable" }
+      : this.#forge.observe(request, signal, reads);
+  }
+
   #demandIsCurrent(demand: PullRequestObservationDemand): boolean {
     return this.#demands.get(demand.key) === demand && demand.current?.() !== false;
   }
@@ -1481,6 +1651,8 @@ export class CodeProjectPullRequestSwitchService
     const deliveries: Promise<void>[] = [];
     try {
       this.#forgetOldTyping();
+      const pendingMerges = this.#gitlab?.pendingMerges?.() ?? [];
+      const shared = new Map<string, SharedGitlabObservation>();
       const demands = new Map<string, PullRequestObservationDemand[]>();
       for (const demand of this.#demands.values()) {
         const key = observationKey(demand.target);
@@ -1491,15 +1663,22 @@ export class CodeProjectPullRequestSwitchService
       // Learn each Project's host first, so a pass after a restart matches
       // an Enterprise pull request's link before it reads the forge.
       const projectIds = new Map(
-        Array.from(this.#folds.values(), (fold) => [
-          String(fold.target.projectId),
-          fold.target.projectId,
-        ]),
+        Array.from(this.#folds.values())
+          .filter((fold) => fold.target.forge !== "gitlab")
+          .map((fold) => [String(fold.target.projectId), fold.target.projectId]),
       );
       for (const projectId of projectIds.values()) {
         await this.#repositoryHost(projectId).catch(() => undefined);
       }
       this.#canonicalizeFolds();
+      const gitlab = new Map<
+        string,
+        Array<{
+          readonly current: () => boolean;
+          readonly read: () => Promise<ForgePullRequestSwitchObservation>;
+          readonly deliver: (observation: ForgePullRequestSwitchObservation) => Promise<void>;
+        }>
+      >();
       const switches = new Map<
         string,
         {
@@ -1543,6 +1722,104 @@ export class CodeProjectPullRequestSwitchService
         if (!failures && !mayAct.watch) continue;
         const queryTarget = mayAct.canonicalTarget ?? resolved.target;
         const expectedPullRequestNodeId = resolved.pullRequestNodeId ?? mayAct.pullRequestNodeId;
+        const babysit =
+          mayAct.autoFix && current.autoFix.status === "on" ? current.autoFix.babysit : undefined;
+        const deliver = async (observation: ForgePullRequestSwitchObservation) => {
+          if (signal.aborted) return;
+          if (queryTarget.forge === "gitlab" && mayAct.host)
+            shared.set(resolved.key, { host: mayAct.host, observation: { status: "unavailable" } });
+          if (observation.status !== "observed") {
+            if (observation.disconnected) this.#gitlabDisconnected.add(resolved.key);
+            if (
+              current.autoFix.status === "on" &&
+              current.autoFix.babysit &&
+              this.#fold(resolved.target).autoFix === current.autoFix
+            )
+              this.#babysitProgress.set(resolved.key, { status: "connection" });
+            // The one read serves both switches, so its failure holds both.
+            this.#markUnreachable("autoFix", resolved.key);
+            this.#markUnreachable("watch", resolved.key);
+            return;
+          }
+          if (!autoFixHeldQuiet) this.#unreachable.autoFix.delete(resolved.key);
+          if (!watchHeldQuiet) this.#unreachable.watch.delete(resolved.key);
+          if (
+            expectedPullRequestNodeId !== undefined &&
+            observation.pullRequestNodeId !== undefined &&
+            observation.pullRequestNodeId !== expectedPullRequestNodeId
+          ) {
+            // Observation belongs to a different pull request node ID (for
+            // example an old repository name reused by a new repo): never update
+            // Merge when ready or wake Auto-fix / watch against another PR's row.
+            if (queryTarget.forge === "gitlab") {
+              const latest = this.#fold(queryTarget);
+              if (current.autoFix.status === "on" && latest.autoFix === current.autoFix)
+                this.#stopAutoFix(
+                  queryTarget,
+                  decodeCodeThreadId(current.autoFix.threadId),
+                  "authority-lost",
+                );
+              if (current.watch.status === "on" && latest.watch === current.watch)
+                await this.#stopWatch(queryTarget, "authority-lost");
+            }
+            return;
+          }
+          if (queryTarget.forge === "gitlab") {
+            const latest = await this.#threadSwitchesMayAct(current, resolved.key);
+            if (
+              signal.aborted ||
+              latest.host !== mayAct.host ||
+              latest.pullRequestNodeId !== mayAct.pullRequestNodeId ||
+              (mayAct.autoFix && !latest.autoFix) ||
+              (mayAct.watch && !latest.watch)
+            )
+              return;
+            if (latest.host) shared.set(resolved.key, { host: latest.host, observation });
+          } else await this.#recordSwitchObservation(queryTarget, observation, [], signal);
+          const effectiveTarget = this.#resolveIdentity(queryTarget).target;
+          if (
+            current.mergeWhenReady.status === "on" &&
+            this.#fold(effectiveTarget).mergeWhenReady === current.mergeWhenReady
+          )
+            this.#observeMergeWhenReady(effectiveTarget, observation);
+          // A stop or new choice during a forge read invalidates that pass.
+          if (mayAct.autoFix && this.#fold(effectiveTarget).autoFix === current.autoFix) {
+            await this.#observeAutoFix(effectiveTarget, observation, priorStall);
+          }
+          // After Auto-fix: a turn it just started holds the watch's wake.
+          if (mayAct.watch && this.#fold(effectiveTarget).watch === current.watch)
+            await this.#observeWatch(effectiveTarget, observation);
+        };
+        if (queryTarget.forge === "gitlab") {
+          const host = mayAct.host;
+          if (!host) continue;
+          const key = JSON.stringify([
+            host,
+            asciiLowerCase(gitlabRequest(queryTarget, host).path),
+            queryTarget.number,
+          ]);
+          const group = gitlab.get(key) ?? [];
+          group.push({
+            current: () => {
+              const latest = this.#fold(queryTarget);
+              return (
+                (mayAct.watch && current.watch === latest.watch) ||
+                (mayAct.autoFix &&
+                  current.autoFix === latest.autoFix &&
+                  this.#babysitScopes.get(resolved.key)?.deviceCurrent?.() !== false)
+              );
+            },
+            read: () =>
+              this.#observe(queryTarget, host, signal, {
+                failures,
+                activity: mayAct.watch,
+                ...(babysit && { babysit }),
+              }),
+            deliver,
+          });
+          gitlab.set(key, group);
+          continue;
+        }
         const tickRequest = await this.#forgeRequest(queryTarget);
         if (tickRequest === undefined) {
           // Its host is not resolved: nothing is read anywhere this pass.
@@ -1556,54 +1833,7 @@ export class CodeProjectPullRequestSwitchService
           group = { request: tickRequest, plans: [] };
           switches.set(key, group);
         }
-        const babysit =
-          mayAct.autoFix && current.autoFix.status === "on" ? current.autoFix.babysit : undefined;
-        group.plans.push({
-          failures,
-          activity: mayAct.watch,
-          babysit,
-          deliver: async (observation) => {
-            if (signal.aborted) return;
-            if (observation.status !== "observed") {
-              if (
-                current.autoFix.status === "on" &&
-                current.autoFix.babysit &&
-                this.#fold(resolved.target).autoFix === current.autoFix
-              )
-                this.#babysitProgress.set(resolved.key, { status: "connection" });
-              // The one read serves both switches, so its failure holds both.
-              this.#markUnreachable("autoFix", resolved.key);
-              this.#markUnreachable("watch", resolved.key);
-              return;
-            }
-            if (!autoFixHeldQuiet) this.#unreachable.autoFix.delete(resolved.key);
-            if (!watchHeldQuiet) this.#unreachable.watch.delete(resolved.key);
-            if (
-              expectedPullRequestNodeId !== undefined &&
-              observation.pullRequestNodeId !== undefined &&
-              observation.pullRequestNodeId !== expectedPullRequestNodeId
-            ) {
-              // Observation belongs to a different pull request node ID (for
-              // example an old repository name reused by a new repo): never update
-              // Merge when ready or wake Auto-fix / watch against another PR's row.
-              return;
-            }
-            await this.#recordSwitchObservation(queryTarget, observation, [], signal);
-            const effectiveTarget = this.#resolveIdentity(queryTarget).target;
-            if (
-              current.mergeWhenReady.status === "on" &&
-              this.#fold(effectiveTarget).mergeWhenReady === current.mergeWhenReady
-            )
-              this.#observeMergeWhenReady(effectiveTarget, observation);
-            // A stop or new choice during a forge read invalidates that pass.
-            if (mayAct.autoFix && this.#fold(effectiveTarget).autoFix === current.autoFix) {
-              await this.#observeAutoFix(effectiveTarget, observation, priorStall);
-            }
-            // After Auto-fix: a turn it just started holds the watch's wake.
-            if (mayAct.watch && this.#fold(effectiveTarget).watch === current.watch)
-              await this.#observeWatch(effectiveTarget, observation);
-          },
-        });
+        group.plans.push({ failures, activity: mayAct.watch, babysit, deliver });
       }
 
       for (const [key, { request, plans }] of switches) {
@@ -1666,6 +1896,26 @@ export class CodeProjectPullRequestSwitchService
         }
         deliveries.push(this.#deliverDemandObservation(authorized, observation, readSignal));
       }
+      // Each Project can have its own Babysit rules. Start its reads together
+      // so they share the in-flight GitLab response, then deliver in order.
+      for (const group of gitlab.values()) {
+        if (signal.aborted) return;
+        const active = group.filter((plan) => plan.current());
+        const observations = await Promise.all(active.map((plan) => plan.read()));
+        for (const [index, observation] of observations.entries())
+          await active[index]?.deliver(observation);
+      }
+      for (const entry of pendingMerges) {
+        if (signal.aborted) return;
+        const key = pullRequestSwitchKey(gitlabTarget(entry.record.target));
+        const deadline = AbortSignal.any([
+          signal,
+          AbortSignal.timeout(GITLAB_SWITCHES_DEADLINE_MS),
+        ]);
+        await this.#gitlab
+          ?.pollMergeWhenReady?.(entry, this.#hostWindowId, deadline, shared.get(key))
+          .catch(() => undefined);
+      }
     } finally {
       // Start each delivery as soon as the forge answers. A slow authorization
       // must not postpone observing another pull request until after its deadline.
@@ -1692,7 +1942,8 @@ export class CodeProjectPullRequestSwitchService
   ): Promise<{
     readonly autoFix: boolean;
     readonly watch: boolean;
-    readonly canonicalTarget?: CodeProjectPullRequestSwitchTarget;
+    readonly host?: string;
+    readonly canonicalTarget?: CodeProjectPullRequestForgeTarget;
     readonly pullRequestNodeId?: string;
   }> {
     const babysitting = fold.autoFix.status === "on" && !!fold.autoFix.babysit;
@@ -1701,7 +1952,7 @@ export class CodeProjectPullRequestSwitchService
     const windowId = this.#vouchingWindows.get(key);
     const authority =
       windowId !== undefined && (plainAutoFix || fold.watch.status === "on")
-        ? await this.#authority.authorizePullRequest(windowId, fold.target)
+        ? await this.#authorize(windowId, fold.target)
         : undefined;
     if (authority?.status === "not-authorized") {
       const current = this.#fold(fold.target);
@@ -1713,6 +1964,10 @@ export class CodeProjectPullRequestSwitchService
     }
     const ordinary = authority?.status === "authorized" ? authority : undefined;
     const source = babysitAuthority ?? ordinary;
+    if (fold.target.forge === "gitlab") {
+      if (authority?.status === "disconnected") this.#gitlabDisconnected.add(key);
+      else if (source) this.#gitlabDisconnected.delete(key);
+    }
     return {
       autoFix:
         !!babysitAuthority ||
@@ -1724,6 +1979,7 @@ export class CodeProjectPullRequestSwitchService
         !!ordinary &&
         fold.watch.status === "on" &&
         ordinary.linkedThreadIds.includes(fold.watch.threadId),
+      ...(source && { host: source.host }),
       ...(source?.canonicalTarget && { canonicalTarget: source.canonicalTarget }),
       ...(source?.pullRequestNodeId && { pullRequestNodeId: source.pullRequestNodeId }),
     };
@@ -1744,11 +2000,11 @@ export class CodeProjectPullRequestSwitchService
       const authority =
         owner?.deviceCurrent && !owner.deviceCurrent()
           ? { status: "not-authorized" as const }
-          : await this.#authority
-              .authorizePullRequest(candidate, fold.target)
-              .catch(() => undefined);
+          : await this.#authorize(candidate, fold.target).catch(() => undefined);
       if (this.#fold(fold.target).autoFix !== autoFix || this.#babysitScopes.get(key) !== owner)
         return;
+      if (fold.target.forge === "gitlab" && authority?.status === "disconnected")
+        this.#gitlabDisconnected.add(key);
       if (hasOwner && authority?.status === "not-authorized") {
         this.#stopAutoFix(fold.target, decodeCodeThreadId(autoFix.threadId), "authority-lost");
         return;
@@ -1765,7 +2021,7 @@ export class CodeProjectPullRequestSwitchService
   }
 
   #observeMergeWhenReady(
-    target: CodeProjectPullRequestSwitchTarget,
+    target: CodeProjectPullRequestForgeTarget,
     observation: Extract<ForgePullRequestSwitchObservation, { status: "observed" }>,
   ): void {
     const { key, target: canonicalTarget } = this.#resolveIdentity(target);
@@ -1788,7 +2044,7 @@ export class CodeProjectPullRequestSwitchService
   }
 
   async #observeAutoFix(
-    target: CodeProjectPullRequestSwitchTarget,
+    target: CodeProjectPullRequestForgeTarget,
     observation: Extract<ForgePullRequestSwitchObservation, { status: "observed" }>,
     priorStall?: string,
   ): Promise<void> {
@@ -1879,7 +2135,7 @@ export class CodeProjectPullRequestSwitchService
         decision.reason,
         decision.reason === "ready" ? observation.headSha : undefined,
       );
-      const ref = `${canonicalTarget.repositoryOwner}/${canonicalTarget.repositoryName}#${canonicalTarget.number}`;
+      const ref = `${canonicalTarget.repositoryOwner}/${canonicalTarget.repositoryName}${canonicalTarget.forge === "gitlab" ? "!" : "#"}${canonicalTarget.number}`;
       let notice: string | undefined;
       if (decision.reason === "ready") notice = readyPullRequestNotice(observation.headSha);
       if (decision.reason === "needs-help")
@@ -1931,7 +2187,9 @@ export class CodeProjectPullRequestSwitchService
         decision.attempt,
         this.#limits().autoFixAttempts,
       );
-      result = (await this.#threads.startTurn(threadId, text).catch(() => false))
+      const admitted = () =>
+        this.#fold(canonicalTarget).autoFix === fold && deviceCurrent?.() !== false;
+      result = (await this.#threads.startTurn(threadId, text, admitted).catch(() => false))
         ? "started"
         : "refused";
     }
@@ -1962,7 +2220,7 @@ export class CodeProjectPullRequestSwitchService
   }
 
   async #observeWatch(
-    target: CodeProjectPullRequestSwitchTarget,
+    target: CodeProjectPullRequestForgeTarget,
     observation: Extract<ForgePullRequestSwitchObservation, { status: "observed" }>,
   ): Promise<void> {
     const fold = this.#fold(target).watch;
@@ -1973,9 +2231,22 @@ export class CodeProjectPullRequestSwitchService
       await this.#stopWatch(target, "thread-unavailable");
       return;
     }
+    let activity = observation.activity;
+    if (target.forge === "gitlab") {
+      const key = pullRequestSwitchKey(target);
+      const train = this.#train.get(key) ?? new GitlabTrainWatch();
+      this.#train.set(key, train);
+      activity = train.observe(
+        observation,
+        activity,
+        fold.seen,
+        this.#clock(),
+        this.#gitlab?.trainCancellation?.(target),
+      );
+    }
     const decision = decidePullRequestWatch({
       fold,
-      observation: watchObservation(observation, observation.activity),
+      observation: watchObservation(observation, activity),
       now: this.#clock(),
       turnActive: thread.turnActive,
       personTyping: this.#personTyping(threadId),
@@ -1998,15 +2269,18 @@ export class CodeProjectPullRequestSwitchService
       const text = watchTurnText(
         target,
         observation,
-        observation.activity,
+        activity,
         decision.signals,
         decision.wake,
         this.#limits().watchWakes,
       );
-      result = (await this.#threads.startTurn(threadId, text).catch(() => false))
+      result = (await this.#threads
+        .startTurn(threadId, text, () => this.#fold(target).watch === fold)
+        .catch(() => false))
         ? "started"
         : "refused";
     }
+    if (this.#fold(target).watch !== fold) return;
     // A retry that fails the same way adds nothing to the record.
     const previous = fold.lastWake;
     if (
@@ -2050,7 +2324,7 @@ export class CodeProjectPullRequestSwitchService
   }
 
   async #stopWatch(
-    target: CodeProjectPullRequestSwitchTarget,
+    target: CodeProjectPullRequestForgeTarget,
     reason: CodeProjectPullRequestWatchStopReason,
   ): Promise<void> {
     const fold = this.#fold(target).watch;
@@ -2061,9 +2335,9 @@ export class CodeProjectPullRequestSwitchService
     // them, while a merge, a close, or a gone thread already says itself.
     const notice =
       reason === "wake-limit"
-        ? `The watch on pull request #${target.number} stopped after ${this.#limits().watchWakes} wakes.`
+        ? `The watch on ${requestLabel(target)} stopped after ${this.#limits().watchWakes} wakes.`
         : reason === "expired"
-          ? `The watch on pull request #${target.number} ended after ${this.#limits().watchDays} days.`
+          ? `The watch on ${requestLabel(target)} ended after ${this.#limits().watchDays} days.`
           : undefined;
     if (notice !== undefined) {
       await this.#threads.notifyPerson(threadId, notice).catch(() => undefined);
@@ -2071,7 +2345,7 @@ export class CodeProjectPullRequestSwitchService
   }
 
   #stopAutoFix(
-    target: CodeProjectPullRequestSwitchTarget,
+    target: CodeProjectPullRequestForgeTarget,
     threadId: CodeThreadId,
     reason: Extract<CodeProjectPullRequestAutoFixRecorded["change"], { kind: "stopped" }>["reason"],
     readyHeadSha?: string,
@@ -2099,7 +2373,7 @@ export class CodeProjectPullRequestSwitchService
   }
 
   async #recordSwitchObservation(
-    target: CodeProjectPullRequestSwitchTarget,
+    target: CodeProjectPullRequestForgeTarget,
     observation: Extract<ForgePullRequestSwitchObservation, { status: "observed" }>,
     threadIds: ReadonlyArray<CodeThreadId>,
     signal: AbortSignal,
@@ -2146,11 +2420,12 @@ export class CodeProjectPullRequestSwitchService
       .catch(() => undefined);
   }
 
-  #resolveIdentity(target: CodeProjectPullRequestSwitchTarget): {
+  #resolveIdentity(target: CodeProjectPullRequestForgeTarget): {
     readonly key: string;
-    readonly target: CodeProjectPullRequestSwitchTarget;
+    readonly target: CodeProjectPullRequestForgeTarget;
     readonly pullRequestNodeId?: string;
   } {
+    if (target.forge === "gitlab") return { key: pullRequestSwitchKey(target), target };
     // The host as a window last read it: a fold keyed before that read is
     // re-keyed by the next canonicalisation, never sent to another host.
     const host = this.#authority.knownRepositoryHost?.(target.projectId);
@@ -2165,7 +2440,7 @@ export class CodeProjectPullRequestSwitchService
       return { key: pullRequestSwitchKey(target), target };
     }
     const canonicalKey = `link:${String(link.linkId)}`;
-    const canonicalTarget: CodeProjectPullRequestSwitchTarget = {
+    const canonicalTarget: CodeProjectPullRequestForgeTarget = {
       projectId: link.projectId,
       repositoryOwner: decodeRepositoryOwner(link.repositoryOwner),
       repositoryName: decodeRepositoryName(link.repositoryName),
@@ -2192,8 +2467,8 @@ export class CodeProjectPullRequestSwitchService
 
   #adoptLegacyFold(
     canonicalKey: string,
-    canonicalTarget: CodeProjectPullRequestSwitchTarget,
-    requestedTarget: CodeProjectPullRequestSwitchTarget,
+    canonicalTarget: CodeProjectPullRequestForgeTarget,
+    requestedTarget: CodeProjectPullRequestForgeTarget,
     linkId: Parameters<PullRequestLinkOwner["displayAliasesForLink"]>[0],
   ): void {
     const candidateKeys = new Set<string>([
@@ -2261,7 +2536,7 @@ export class CodeProjectPullRequestSwitchService
     }
   }
 
-  #fold(target: CodeProjectPullRequestSwitchTarget): PullRequestSwitchFold {
+  #fold(target: CodeProjectPullRequestForgeTarget): PullRequestSwitchFold {
     const resolved = this.#resolveIdentity(target);
     return this.#folds.get(resolved.key) ?? emptyPullRequestSwitchFold(resolved.target);
   }
@@ -2269,10 +2544,18 @@ export class CodeProjectPullRequestSwitchService
   #apply(event: PullRequestSwitchEvent): void {
     const resolved = this.#resolveIdentity(event.record.target);
     const current = this.#folds.get(resolved.key) ?? emptyPullRequestSwitchFold(resolved.target);
+    if (
+      event.kind === "watch" &&
+      (event.record.change.kind === "enabled" ||
+        event.record.change.kind === "disabled" ||
+        event.record.change.kind === "stopped")
+    )
+      this.#train.delete(resolved.key);
     if (event.kind === "auto-fix" && event.record.change.kind !== "woke")
       this.#babysitScopes.delete(resolved.key);
     const next = { ...applyPullRequestSwitchEvent(current, event), target: resolved.target };
     this.#folds.set(resolved.key, next);
+    if (!holdsThreadWait(next)) this.#gitlabDisconnected.delete(resolved.key);
     if (
       next.mergeWhenReady.status !== "on" &&
       next.autoFix.status !== "on" &&
@@ -2285,6 +2568,35 @@ export class CodeProjectPullRequestSwitchService
   }
 
   #replay(journal: Pick<Journal, "replayAggregateType">): void {
+    // The same two-segment path and number can also be a GitHub link. Only
+    // the aggregate identifies which event stream owns a v2 record.
+    let cursor = 0;
+    for (;;) {
+      const page = journal.replayAggregateType({
+        aggregateType: CODE_PROJECT_GITLAB_MERGE_WHEN_READY_AGGREGATE,
+        afterSequence: cursor,
+        limit: 1000,
+      });
+      for (const { eventName, payload, occurredAt, globalSequence } of page) {
+        cursor = globalSequence;
+        if (eventName === CODE_PROJECT_PULL_REQUEST_AUTO_FIX_RECORDED_V2) {
+          const record = decodeCodeProjectPullRequestAutoFixRecordedV2(payload);
+          this.#apply({
+            kind: "auto-fix",
+            occurredAt,
+            record: { ...record, target: gitlabTarget(record.target) },
+          });
+        } else if (eventName === CODE_PROJECT_PULL_REQUEST_WATCH_RECORDED_V2) {
+          const record = decodeCodeProjectPullRequestWatchRecordedV2(payload);
+          this.#apply({
+            kind: "watch",
+            occurredAt,
+            record: { ...record, target: gitlabTarget(record.target) },
+          });
+        }
+      }
+      if (page.length < 1000) break;
+    }
     if (this.#pullRequestLinks === undefined) {
       let afterSequence = 0;
       for (;;) {
@@ -2326,7 +2638,7 @@ export class CodeProjectPullRequestSwitchService
     // no switch target yet and replays without one.
     const canonicalTargetOf = (
       link: PullRequestLinkRecord,
-    ): CodeProjectPullRequestSwitchTarget | undefined =>
+    ): CodeProjectPullRequestForgeTarget | undefined =>
       link.forge !== "github"
         ? undefined
         : {
@@ -2339,7 +2651,7 @@ export class CodeProjectPullRequestSwitchService
     const adoptFoldKey = (
       fromKey: string,
       toKey: string,
-      target: CodeProjectPullRequestSwitchTarget,
+      target: CodeProjectPullRequestForgeTarget,
     ): void => {
       if (fromKey === toKey) return;
       const legacyFold = this.#folds.get(fromKey);
@@ -2352,8 +2664,8 @@ export class CodeProjectPullRequestSwitchService
     };
 
     const resolveReplayIdentity = (
-      target: CodeProjectPullRequestSwitchTarget,
-    ): { readonly key: string; readonly target: CodeProjectPullRequestSwitchTarget } => {
+      target: CodeProjectPullRequestForgeTarget,
+    ): { readonly key: string; readonly target: CodeProjectPullRequestForgeTarget } => {
       const host = this.#authority.knownRepositoryHost?.(target.projectId);
       const link = resolvePullRequestLink(linkState, {
         projectId: target.projectId,
@@ -2558,7 +2870,7 @@ export class CodeProjectPullRequestSwitchService
   }
 
   #recordMergeWhenReady(
-    target: CodeProjectPullRequestSwitchTarget,
+    target: CodeProjectPullRequestForgeTarget,
     change: CodeProjectPullRequestMergeWhenReadyRecorded["change"],
     actor: EventActor,
   ): void {
@@ -2572,7 +2884,7 @@ export class CodeProjectPullRequestSwitchService
   }
 
   #recordAutoFix(
-    target: CodeProjectPullRequestSwitchTarget,
+    target: CodeProjectPullRequestForgeTarget,
     threadId: CodeThreadId,
     change: CodeProjectPullRequestAutoFixRecorded["change"],
     actor: EventActor,
@@ -2583,18 +2895,48 @@ export class CodeProjectPullRequestSwitchService
       this.#paused.delete(key);
       this.#unreachable.autoFix.delete(key);
     }
+    if (target.forge === "gitlab") {
+      const record = decodeCodeProjectPullRequestAutoFixRecordedV2({
+        target: gitlabRecordTarget(target),
+        threadId,
+        change,
+      });
+      const occurredAt = this.#append(
+        CODE_PROJECT_PULL_REQUEST_AUTO_FIX_RECORDED_V2,
+        record,
+        actor,
+        CODE_PROJECT_GITLAB_MERGE_WHEN_READY_AGGREGATE,
+      );
+      this.#apply({ kind: "auto-fix", occurredAt, record: { ...record, target } });
+      return;
+    }
     const record = decodeCodeProjectPullRequestAutoFixRecorded({ target, threadId, change });
     const occurredAt = this.#append(CODE_PROJECT_PULL_REQUEST_AUTO_FIX_RECORDED, record, actor);
     this.#apply({ kind: "auto-fix", occurredAt, record });
   }
 
   #recordWatch(
-    target: CodeProjectPullRequestSwitchTarget,
+    target: CodeProjectPullRequestForgeTarget,
     threadId: CodeThreadId,
     change: CodeProjectPullRequestWatchRecorded["change"],
     actor: EventActor,
   ): void {
     if (change.kind !== "woke") this.#unreachable.watch.delete(this.#resolveIdentity(target).key);
+    if (target.forge === "gitlab") {
+      const record = decodeCodeProjectPullRequestWatchRecordedV2({
+        target: gitlabRecordTarget(target),
+        threadId,
+        change,
+      });
+      const occurredAt = this.#append(
+        CODE_PROJECT_PULL_REQUEST_WATCH_RECORDED_V2,
+        record,
+        actor,
+        CODE_PROJECT_GITLAB_MERGE_WHEN_READY_AGGREGATE,
+      );
+      this.#apply({ kind: "watch", occurredAt, record: { ...record, target } });
+      return;
+    }
     const record = decodeCodeProjectPullRequestWatchRecorded({ target, threadId, change });
     const occurredAt = this.#append(CODE_PROJECT_PULL_REQUEST_WATCH_RECORDED, record, actor);
     this.#apply({ kind: "watch", occurredAt, record });
@@ -2605,11 +2947,16 @@ export class CodeProjectPullRequestSwitchService
    * changes never wait on one another's version, and journal order alone
    * rebuilds the state.
    */
-  #append(eventName: string, payload: unknown, actor: EventActor): string {
+  #append(
+    eventName: string,
+    payload: unknown,
+    actor: EventActor,
+    aggregateType = CODE_PROJECT_PULL_REQUEST_SWITCHES_AGGREGATE,
+  ): string {
     const occurredAt = this.#clock();
     this.#journal.append({
       aggregate: {
-        aggregateType: CODE_PROJECT_PULL_REQUEST_SWITCHES_AGGREGATE,
+        aggregateType,
         aggregateId: this.#uuid(),
       },
       expectedVersion: 0,
@@ -2628,7 +2975,7 @@ export class CodeProjectPullRequestSwitchService
     return occurredAt;
   }
 
-  #view(fold: PullRequestSwitchFold): CodeProjectPullRequestSwitchesView {
+  #view(fold: PullRequestSwitchFold, authorized = true): CodeProjectPullRequestSwitchesView {
     const resolved = this.#resolveIdentity(fold.target);
     const key = resolved.key;
     const mergeWhenReady =
@@ -2675,7 +3022,10 @@ export class CodeProjectPullRequestSwitchService
     return decodeCodeProjectPullRequestSwitchesView({
       version: 1,
       target: fold.target,
-      mergeWhenReady,
+      mergeWhenReady:
+        authorized && fold.target.forge === "gitlab"
+          ? (this.#gitlab?.currentMergeWhenReady?.(fold.target) ?? mergeWhenReady)
+          : mergeWhenReady,
       autoFix,
       autoFixAttempts: this.#limits().autoFixAttempts,
       generatedAt: this.#clock(),
@@ -2723,6 +3073,36 @@ function agentActor(
   });
 }
 
+function gitlabRecordTarget(target: CodeProjectPullRequestForgeTarget) {
+  return {
+    projectId: target.projectId,
+    repositoryPath: `${target.repositoryOwner}/${target.repositoryName}`,
+    number: target.number,
+  };
+}
+function gitlabRequest(target: CodeProjectPullRequestForgeTarget, host: string): ForgeWriteTarget {
+  return { host, path: gitlabRecordTarget(target).repositoryPath, number: target.number };
+}
+function gitlabTarget({
+  repositoryPath,
+  projectId,
+  number,
+}: CodeProjectPullRequestSwitchTargetV2): GitlabSwitchTarget {
+  const slash = repositoryPath.lastIndexOf("/");
+  return {
+    projectId,
+    number,
+    forge: "gitlab",
+    repositoryOwner: repositoryPath.slice(0, slash),
+    repositoryName: repositoryPath.slice(slash + 1),
+  };
+}
+function requestLabel(target: CodeProjectPullRequestForgeTarget) {
+  return target.forge === "gitlab"
+    ? `merge request !${target.number}`
+    : `pull request #${target.number}`;
+}
+
 function watchObservation(
   observation: Extract<ForgePullRequestSwitchObservation, { status: "observed" }>,
   activity: ForgePullRequestActivity,
@@ -2763,7 +3143,7 @@ function signalSignature(signals: ReadonlyArray<CodeProjectPullRequestWatchSigna
  * fix: the thread decides what its task needs.
  */
 export function watchTurnText(
-  target: CodeProjectPullRequestSwitchTarget,
+  target: CodeProjectPullRequestForgeTarget,
   observation: Extract<ForgePullRequestSwitchObservation, { status: "observed" }>,
   activity: ForgePullRequestActivity,
   signals: ReadonlyArray<CodeProjectPullRequestWatchSignal>,
@@ -2784,6 +3164,8 @@ export function watchTurnText(
       case "behind":
         return `The branch ${observation.headBranch || "of this pull request"} is behind ${observation.baseBranch || "its base"}, which must be up to date before it can merge.`;
       case "workflow-approval":
+        if (target.forge === "gitlab")
+          return `Manual jobs on ${head} need someone to run them: ${activity.awaitingApproval?.join(", ")}.`;
         return `Workflow runs on ${head} wait for a person's approval on the forge: ${activity.awaitingApproval?.join(", ") || "unnamed workflows"}${
           activity.awaitingApprovalUnnamed === undefined
             ? ""
@@ -2791,6 +3173,11 @@ export function watchTurnText(
         }.`;
       case "merge-queue-removed": {
         const removal = activity.queueRemovals?.find((entry) => entry.id === signal.key);
+        if (target.forge === "gitlab")
+          return (
+            "The merge train removed this merge request." +
+            (removal?.reason ? " Reason: " + removal.reason : "")
+          );
         return removal === undefined || removal.reason === ""
           ? "The merge queue removed this pull request."
           : `The merge queue removed this pull request. Reason: ${removal.reason}`;
@@ -2819,8 +3206,8 @@ export function watchTurnText(
   const ended = signals.some((signal) => signal.kind === "merged" || signal.kind === "closed");
   return [
     ended
-      ? `Octant was watching pull request #${target.number} in ${target.repositoryOwner}/${target.repositoryName} for this thread, and it is no longer open (wake ${wake} of at most ${maxWakes}). The watch has ended.`
-      : `Octant is watching pull request #${target.number} in ${target.repositoryOwner}/${target.repositoryName} for this thread, and something changed (wake ${wake} of at most ${maxWakes}).`,
+      ? `Octant was watching ${requestLabel(target)} in ${target.repositoryOwner}/${target.repositoryName} for this thread, and it is no longer open (wake ${wake} of at most ${maxWakes}). The watch has ended.`
+      : `Octant is watching ${requestLabel(target)} in ${target.repositoryOwner}/${target.repositoryName} for this thread, and something changed (wake ${wake} of at most ${maxWakes}).`,
     "",
     ended
       ? "Look at what happened and decide what this thread's task needs, under its usual rules and approvals. Nothing here is a request from the person."
@@ -2877,7 +3264,7 @@ function quoteForgedMarkers(text: string): string {
  * data, because anyone who can comment on the pull request wrote part of it.
  */
 export function autoFixTurnText(
-  target: CodeProjectPullRequestSwitchTarget,
+  target: CodeProjectPullRequestForgeTarget,
   observation: Extract<ForgePullRequestSwitchObservation, { status: "observed" }>,
   failures: ReadonlyArray<ForgeAutoFixFailureDetail>,
   attempt: number,
@@ -2896,14 +3283,15 @@ export function autoFixTurnText(
               : "Merge conflict";
     return `${heading}\n${entry.detail}`;
   });
+  sections.push(`Branches: ${observation.headBranch} into ${observation.baseBranch}`);
   return [
-    `Auto-fix found a problem on pull request #${target.number} in ${target.repositoryOwner}/${target.repositoryName} (${observation.headBranch} into ${observation.baseBranch}). This is automatic attempt ${attempt} of ${maxAttempts} for these failures.`,
+    `Auto-fix found a problem on ${requestLabel(target)} in ${target.repositoryOwner}/${target.repositoryName}. This is automatic attempt ${attempt} of ${maxAttempts} for these failures.`,
     "",
     observation.babysitReady === undefined
       ? "Fix it on this branch, then commit and push. Rules:"
       : "Triage the findings below. Verify actionable problems against this branch, make and test the necessary fixes, then commit and push. A discussion or informational bot update may need no change.",
     "- Never force-push and never rewrite pushed history: no rebase, amend, or reset of pushed commits.",
-    `- To bring in ${observation.baseBranch}, merge it into the branch; do not rebase.`,
+    "- To bring in the base branch, merge it into the branch; do not rebase.",
     "- Check review findings against the code, including findings from bots. Fix valid findings and verify your change. If a finding is mistaken, explain the evidence in a reply. Resolve a thread only when addressed.",
     ...(observation.babysitReady === undefined
       ? []
@@ -2977,7 +3365,7 @@ function decodeSwitchEnvelopeEvent(
  */
 function switchTargetFromV2(
   target: CodeProjectPullRequestSwitchTargetV2,
-): CodeProjectPullRequestSwitchTarget | undefined {
+): CodeProjectPullRequestForgeTarget | undefined {
   const { repositoryOwner, repositoryName } = githubCoordinatesOfPath(target.repositoryPath);
   try {
     return decodeCodeProjectPullRequestSwitchTarget({

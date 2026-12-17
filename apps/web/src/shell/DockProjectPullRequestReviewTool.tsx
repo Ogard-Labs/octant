@@ -24,7 +24,6 @@ import type {
   CodeProjectPullRequestStackRebaseCommand,
   CodeProjectPullRequestStackRebaseOutcome,
   CodeProjectPullRequestSwitchOutcome,
-  CodeProjectPullRequestSwitchTarget,
   CodeProjectPullRequestSwitchesView,
   CodeProjectPullRequestView,
   CodePullRequestLineNotesSource,
@@ -83,7 +82,7 @@ export interface DockProjectPullRequestReviewToolProps {
     command: CodeProjectPullRequestActionCommand,
   ) => Promise<CodeProjectPullRequestActionOutcome>;
   readonly loadSwitches?: (
-    target: CodeProjectPullRequestSwitchTarget | CodeProjectPullRequestForgeTarget,
+    target: CodeProjectPullRequestForgeTarget,
   ) => Promise<CodeProjectPullRequestSwitchesView>;
   readonly setMergeWhenReady?: (
     command: CodeProjectPullRequestMergeWhenReadyCommand,
@@ -302,8 +301,8 @@ export function DockProjectPullRequestReviewTool(props: DockProjectPullRequestRe
 
 /**
  * On a GitLab merge request the person comments, replies, reviews, closes or
- * reopens it, merges it or its stack, and turns Merge when ready on or off.
- * Nothing else is bound, whatever the caller passed: no Auto-fix, stack
+ * reopens it, merges it or its stack, and controls Auto-fix and Merge when ready.
+ * Nothing else is bound, whatever the caller passed: no stack
  * rebase, line note to a thread, unlink, chat, Guide or reviewer, because the
  * host offers none of them for GitLab yet. Its detail and actions name its own
  * Project's forge and path.
@@ -326,6 +325,7 @@ function gitlabWithoutUnsupported(
     ...(props.loadPullRequests === undefined ? {} : { loadPullRequests: props.loadPullRequests }),
     ...(props.mergeStack === undefined ? {} : { mergeStack: props.mergeStack }),
     ...(props.loadSwitches === undefined ? {} : { loadSwitches: props.loadSwitches }),
+    ...(props.setAutoFix === undefined ? {} : { setAutoFix: props.setAutoFix }),
     ...(props.setMergeWhenReady === undefined
       ? {}
       : { setMergeWhenReady: props.setMergeWhenReady }),
@@ -342,13 +342,15 @@ function PullRequestReviewTool(props: DockProjectPullRequestReviewToolProps) {
     ? "Could not refresh this merge request from GitLab."
     : "Could not refresh this pull request from GitHub.";
   const catalog = usePullRequestCatalog();
-  const heldFact = catalog?.entriesByKey.get(
-    pullRequestCatalogKey(
-      props.query.repositoryOwner,
-      props.query.repositoryName,
-      props.query.number,
-    ),
-  );
+  const heldFact = gitlab
+    ? undefined
+    : catalog?.entriesByKey.get(
+        pullRequestCatalogKey(
+          props.query.repositoryOwner,
+          props.query.repositoryName,
+          props.query.number,
+        ),
+      );
   const [workspace, setWorkspace] = useState<DetailState>(() =>
     provisionalState(
       heldFact === undefined
@@ -368,7 +370,8 @@ function PullRequestReviewTool(props: DockProjectPullRequestReviewToolProps) {
     loadSwitchesRef.current = props.loadSwitches;
     heldFactRef.current = heldFact;
   });
-  const target: CodeProjectPullRequestSwitchTarget = {
+  const target: CodeProjectPullRequestForgeTarget = {
+    ...(forge === undefined ? {} : { forge }),
     projectId: props.query.projectId,
     repositoryOwner: props.query.repositoryOwner,
     repositoryName: props.query.repositoryName,
@@ -430,16 +433,18 @@ function PullRequestReviewTool(props: DockProjectPullRequestReviewToolProps) {
     props.query.repositoryOwner,
   ]);
 
-  // A GitLab merge request's switches are read with each read of its detail
-  // that says how it may be merged, not on a timer: reading them may ask
-  // GitLab, and Octant reads GitLab only when the person does.
-  const gitlabMergeOptionsRead =
-    gitlab && workspace.status === "ready" && workspace.view.detail.state === "observed"
-      ? workspace.view.detail.mergeOptions
+  // Reading switches may ask GitLab. Follow detail reads even when merge options
+  // are unavailable, since a linked thread can still use Auto-fix.
+  const gitlabDetail =
+    gitlab &&
+    workspace.status === "ready" &&
+    workspace.view.detail.state === "observed" &&
+    (workspace.view.detail.mergeOptions !== undefined || props.setAutoFix !== undefined)
+      ? workspace.view.detail
       : undefined;
   useEffect(() => {
     const load = loadSwitchesRef.current;
-    if (load === undefined || forge === undefined || gitlabMergeOptionsRead === undefined) return;
+    if (load === undefined || forge === undefined || gitlabDetail === undefined) return;
     let active = true;
     load({ projectId, forge, repositoryOwner, repositoryName, number }).then(
       (view) => {
@@ -450,7 +455,7 @@ function PullRequestReviewTool(props: DockProjectPullRequestReviewToolProps) {
     return () => {
       active = false;
     };
-  }, [forge, gitlabMergeOptionsRead, number, projectId, repositoryName, repositoryOwner]);
+  }, [forge, gitlabDetail, number, projectId, repositoryName, repositoryOwner]);
 
   // Start reading the cached pull-request list in parallel with detail (never
   // waiting on GitHub detail to finish) so stacks and list metadata land fast.
@@ -809,13 +814,11 @@ function PullRequestReviewTool(props: DockProjectPullRequestReviewToolProps) {
                 if (set === undefined) {
                   return Promise.resolve({ status: "unavailable", reason: "unavailable" } as const);
                 }
-                // A GitLab merge request's switch names its forge and whole path.
-                const switchTarget = { ...target, ...forgeField };
                 return applySwitch(() =>
                   set(
                     enabled
-                      ? { kind: "enable", target: switchTarget, headSha, method, confirmed: true }
-                      : { kind: "disable", target: switchTarget },
+                      ? { kind: "enable", target, headSha, method, confirmed: true }
+                      : { kind: "disable", target },
                   ),
                 );
               },
@@ -828,7 +831,7 @@ function PullRequestReviewTool(props: DockProjectPullRequestReviewToolProps) {
                 const act = props.act;
                 return act === undefined
                   ? Promise.resolve({ status: "unavailable", reason: "unavailable" } as const)
-                  : act({ ...action, ...target, ...forgeField });
+                  : act({ ...action, ...target });
               },
             })}
         {...(props.setAutoFix === undefined
@@ -843,7 +846,11 @@ function PullRequestReviewTool(props: DockProjectPullRequestReviewToolProps) {
                   return Promise.resolve({ status: "unavailable", reason: "unavailable" } as const);
                 }
                 return applySwitch(() =>
-                  set(enabled ? { kind: "enable", target, threadId } : { kind: "disable", target }),
+                  set(
+                    enabled
+                      ? { kind: "enable", target, threadId }
+                      : { kind: "disable", target, ...(gitlab ? { threadId } : {}) },
+                  ),
                 );
               },
             })}

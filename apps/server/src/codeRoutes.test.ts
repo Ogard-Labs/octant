@@ -5189,7 +5189,7 @@ describe("Code project pull-request detail routes", () => {
     expect(queryProjectPullRequestSwitches).toHaveBeenCalledTimes(1);
   });
 
-  it("lets a hub-introduced device turn Merge when ready on but never Auto-fix", async () => {
+  it.each(["github", "gitlab"] as const)("denies hub Auto-fix on %s", async (forge) => {
     const view = {
       version: 1 as const,
       target: detailQuery,
@@ -5201,7 +5201,10 @@ describe("Code project pull-request detail routes", () => {
       status: "applied" as const,
       view,
     }));
-    const setProjectPullRequestAutoFix = vi.fn(async () => ({ status: "applied" as const, view }));
+    const setProjectPullRequestAutoFix = vi.fn(async () => ({
+      status: "applied" as const,
+      view,
+    }));
     const route = routeFixture({
       setProjectPullRequestMergeWhenReady,
       setProjectPullRequestAutoFix,
@@ -5212,7 +5215,12 @@ describe("Code project pull-request detail routes", () => {
         target: detailQuery,
         headSha: mergeHeadSha,
       },
-      "/api/code/project-pull-requests/auto-fix": { kind: "enable", target: detailQuery, threadId },
+      "/api/code/project-pull-requests/auto-fix": {
+        kind: "enable",
+        target:
+          forge === "gitlab" ? { ...detailQuery, forge, repositoryOwner: "team/sub" } : detailQuery,
+        threadId,
+      },
     };
 
     for (const [path, body] of Object.entries(bodies)) {

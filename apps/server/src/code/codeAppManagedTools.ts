@@ -1257,8 +1257,12 @@ async function pullRequestTool(
         );
       }
       if (input.prompt !== undefined && asksUnderStrict(options, posture)) {
-        const target =
-          input.number === undefined
+        const gitlab = (await options.projectForge?.().catch(() => undefined)) === "gitlab";
+        const target = gitlab
+          ? input.number === undefined
+            ? "this thread’s merge request"
+            : `merge request !${input.number}`
+          : input.number === undefined
             ? "this thread’s pull request"
             : `pull request #${input.number}`;
         const base = input.base === undefined ? "" : ` into ${input.base}`;
@@ -2414,6 +2418,10 @@ async function pullRequestCiLogsTool(
     result: {
       status: "read",
       number: outcome.target.number,
+      ...(outcome.target.forge === "gitlab" && {
+        forge: "gitlab",
+        reference: `!${outcome.target.number}`,
+      }),
       headSha: outcome.headSha,
       logs: outcome.logs.map((entry) =>
         entry.status === "log" ? entry : { ...entry, why: missingCiLogReason(entry.reason) },
@@ -2483,9 +2491,16 @@ async function pullRequestCiRerunTool(
         result: {
           status: "rerun",
           number: outcome.target.number,
+          ...(outcome.target.forge === "gitlab" && {
+            forge: "gitlab",
+            reference: `!${outcome.target.number}`,
+          }),
           headSha: outcome.headSha,
           checks: outcome.checks,
-          note: "The rerun has started. Watch the pull request rather than polling for the result.",
+          note:
+            outcome.target.forge === "gitlab"
+              ? "The retry has started. Watch the merge request for the result."
+              : "The rerun has started. Watch the pull request rather than polling for the result.",
         },
         isError: false,
       };
@@ -2502,8 +2517,8 @@ async function pullRequestCiRerunTool(
       return failure(
         "pull-request-ci-rerun-failed",
         outcome.rerun.length === 0
-          ? "GitHub refused the rerun. Nothing was rerun."
-          : `GitHub refused part of the rerun. Rerun: ${outcome.rerun.join(", ")}.`,
+          ? "Octant could not confirm whether the rerun started. Check CI before trying again."
+          : `Only these retries were confirmed to have started — ${outcome.rerun.join(", ")}. Check CI before trying again.`,
       );
     case "unavailable":
       return pullRequestCiUnavailable();
@@ -2631,7 +2646,7 @@ function pullRequestGuideRefusal(reason: string): string {
 function pullRequestCiUnavailable() {
   return failure(
     "pull-request-ci-unavailable",
-    "GitHub could not be read, so nothing was read or rerun. Check that GitHub access is signed in.",
+    "CI could not be reached. Check the Project’s forge connection and sign-in.",
   );
 }
 
@@ -2646,9 +2661,9 @@ function missingCiLogReason(reason: ForgeCiMissingLogReason): string {
     case "passed":
       return "This check did not fail.";
     case "unavailable":
-      return "GitHub returned no log for this job.";
+      return "No log was available for this job.";
     case "not-read":
-      return "Not read: one read fetches at most 4 logs. Name this check to read its log.";
+      return "This check exceeded the log limit for one read. Name it to read its log.";
     case "other-commit":
       return "This check links a run of another commit, not the pull request's current head, so its log is not read.";
   }
@@ -2685,7 +2700,7 @@ function pullRequestCiRefusal(
     case "still-running":
       return "That workflow run is still in progress. Wait until it finishes.";
     case "rerun-limit":
-      return "That check's workflow run has already been rerun 3 times on this head. Fix the cause or ask the person.";
+      return "This request exceeds the remaining allowance of up to 3 retries. Fix the cause or ask the person.";
     case "run-changed":
       return "That workflow run was rerun by someone else after the person was asked, so its failed jobs may differ. Read the logs again before asking for another rerun.";
   }
@@ -2708,6 +2723,10 @@ function pullRequestWatchResult(outcome: PullRequestWatchOutcome) {
         result: {
           status: "watching",
           number: outcome.target.number,
+          ...(outcome.target.forge === "gitlab" && {
+            forge: "gitlab",
+            reference: `!${outcome.target.number}`,
+          }),
           until: outcome.until,
           note: outcome.alreadyWatching
             ? "This thread was already watching its pull request; nothing new was turned on."
@@ -2716,7 +2735,17 @@ function pullRequestWatchResult(outcome: PullRequestWatchOutcome) {
         isError: false,
       };
     case "unwatched":
-      return { result: { status: "unwatched", number: outcome.target.number }, isError: false };
+      return {
+        result: {
+          status: "unwatched",
+          number: outcome.target.number,
+          ...(outcome.target.forge === "gitlab" && {
+            forge: "gitlab",
+            reference: `!${outcome.target.number}`,
+          }),
+        },
+        isError: false,
+      };
     case "not-watching":
       return { result: { status: "not-watching" }, isError: false };
     case "refused":
@@ -2727,7 +2756,7 @@ function pullRequestWatchResult(outcome: PullRequestWatchOutcome) {
     case "unavailable":
       return failure(
         "pull-request-watch-unavailable",
-        "GitHub could not be read, so nothing is watched. Check that GitHub access is signed in.",
+        "The watch could not start. Check the Project’s forge connection and sign-in.",
       );
   }
 }

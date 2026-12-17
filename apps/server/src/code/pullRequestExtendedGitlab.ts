@@ -25,7 +25,7 @@ import type {
 
 /** What the extended port needs to act on a GitLab Project's merge requests. */
 export interface PullRequestExtendedGitlab {
-  /** Whether the Project's merge requests live on GitLab, read without waiting on glab. */
+  /** Whether the Project's merge requests live on GitLab, including self-managed instances. */
   readonly forge: (projectId: ProjectId) => Promise<"gitlab" | undefined>;
   readonly actions: Pick<GitlabMergeRequestActions, "agentLocate" | "agentWrite" | "agentMerge">;
 }
@@ -266,6 +266,7 @@ export async function gitlabUpdate(
   gitlab: PullRequestExtendedGitlab,
   input: Input<"updateExtended">,
   signal: AbortSignal,
+  endOwnWatch: (number: number) => Promise<void>,
 ): Promise<PullRequestExtendedOutcome> {
   // Refused before anything is sent, so a label request never leaves half an
   // update behind.
@@ -320,6 +321,7 @@ export async function gitlabUpdate(
     if (write === undefined) continue;
     const outcome = await send(write);
     if (outcome.status !== "done") return refusal(narrow(outcome), "update", number);
+    if (write.kind === "state" && write.state === "closed") await endOwnWatch(number);
     updated.push(...names);
   }
   return ok(number, {
@@ -346,6 +348,7 @@ export async function gitlabMerge(
   input: Input<"mergeExtended">,
   signal: AbortSignal,
   actor: EventActor,
+  endOwnWatch: (number: number) => Promise<void>,
 ): Promise<PullRequestExtendedOutcome> {
   const claim = input.claim;
   if (claim === undefined) {
@@ -370,6 +373,8 @@ export async function gitlabMerge(
     signal,
     actor,
   );
+  if (merge.kind === "merge" && outcome.status === "merged" && "number" in outcome)
+    await endOwnWatch(outcome.number);
   return mergeAnswer(
     outcome,
     merge.kind === "stack-up-to",

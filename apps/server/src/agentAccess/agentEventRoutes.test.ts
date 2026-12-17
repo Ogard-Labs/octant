@@ -829,6 +829,56 @@ describe("Octant MCP Events: stopped turns, settled asks and pull request wakes"
     ]);
   });
 
+  it("publishes only a fired GitLab merge wait with its full path and no prompt", async () => {
+    const host = setup();
+    const repository = `team/${"a".repeat(255)}/app`;
+    const wakeup = {
+      id: randomUUID(),
+      threadId,
+      mode: "code",
+      providerToolName: "octant_pull_request",
+      prompt: "Private follow-up.",
+      humanSchedule: "When !7 merges",
+      createdAt: new Date(time).toISOString(),
+      nextFireAt: new Date(time).toISOString(),
+      schedule: {
+        kind: "pull-request-merged",
+        forge: "gitlab",
+        host: "gitlab.example",
+        projectId: randomUUID(),
+        repository,
+        number: 7,
+        mergeRequestId: "302",
+        bindingKey: "binding",
+      },
+    };
+    const events = await pollAll(host, { name: "thread.pull_request_wake" }, () => {
+      host.append(
+        threadId,
+        "thread-wakeup.changed@2",
+        { change: "scheduled", wakeup: { ...wakeup, status: "pending" } },
+        time,
+        "thread-wakeup",
+      );
+      host.append(
+        threadId,
+        "thread-wakeup.changed@2",
+        { change: "fired", wakeup: { ...wakeup, status: "ended", endedReason: "fired" } },
+        time,
+        "thread-wakeup",
+      );
+    });
+    expect(events.map((event) => event.data)).toEqual([
+      {
+        threadId,
+        repository,
+        number: 7,
+        signals: ["merged"],
+        summary: `${repository}!7: it merged.`,
+      },
+    ]);
+  });
+
   it("carries a summary written from the pull request and its signal kinds on a pull request wake", async () => {
     const host = setup();
     const events = await pollAll(host, { name: "thread.pull_request_wake" }, () =>

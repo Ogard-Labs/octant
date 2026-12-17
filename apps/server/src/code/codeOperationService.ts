@@ -8430,6 +8430,7 @@ export class CodeOperationService {
         threadId: thread.id,
         host: created.host,
         path: created.path,
+        ...(created.forgeId && { forgeId: created.forgeId }),
         number: created.number,
         url: created.url,
         headBranch,
