@@ -1861,22 +1861,29 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   max-width: 1000px;
 }
 
-.home-page--overview .surface-header {
-  align-items: flex-end;
-}
-
 .home-page--overview .surface-header__copy {
-  flex-direction: column-reverse;
+  flex-direction: column;
   align-items: flex-start;
-  gap: var(--oct-space-2);
+  gap: var(--oct-space-1);
 }
 
 .home-page--overview .surface-header__detail {
   max-width: 100%;
+  white-space: normal;
+  text-wrap: balance;
 }
 
 .home-page--overview .oct-page-title {
-  font-size: var(--oct-text-title);
+  font-size: var(--oct-text-2xl);
+}
+
+.home-page--overview .surface-header__actions .home-page__customize {
+  width: var(--oct-rail-button-h);
+  padding: 0;
+}
+
+.home-page--overview .home-page__customize > span {
+  display: none;
 }
 
 @container home-head (width < 712px) {
@@ -1888,6 +1895,24 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 
   .home-page__action > span {
     display: none;
+  }
+}
+
+/* Put the timestamp below the whole toolbar so its separator stays between
+   the date and the last refresh on compact windows. */
+@container home-head (22rem <= width < 536px) {
+  .home-page--overview .surface-header:has(.surface-header__back) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+
+  .home-page--overview .surface-header:has(.surface-header__back) .surface-header__copy {
+    display: contents;
+  }
+
+  .home-page--overview .surface-header__detail {
+    grid-row: 2;
+    grid-column: 2 / -1;
   }
 }
 
@@ -2052,12 +2077,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 .home-overview__summary {
   min-width: 0;
   align-self: start;
-  padding: var(--oct-space-4) var(--oct-space-5);
   gap: var(--oct-space-4);
-  border-radius: var(--oct-radius-lg);
-  background: var(--octant-card-surface);
-  outline: 1px solid var(--oct-hairline);
-  outline-offset: -1px;
 }
 
 .home-overview__summary:empty {
@@ -2069,10 +2089,15 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   border-block-start: 1px solid var(--oct-border-faint);
 }
 
-@container home-board (width >= max(768px, 48rem)) {
+@container home-board (width >= max(608px, 40rem)) {
   .home-overview {
-    grid-template-columns: minmax(0, 1fr) max(300px, 32%);
+    grid-template-columns: minmax(0, 1fr) max(236px, 29%);
     column-gap: var(--oct-space-8);
+  }
+
+  .home-overview__summary {
+    border-inline-start: 1px solid var(--oct-border-faint);
+    padding-inline-start: var(--oct-space-5);
   }
 }
 
@@ -2082,11 +2107,12 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   gap: var(--oct-space-2);
   border-radius: 0;
   background: transparent;
+  box-shadow: none;
   outline-color: transparent;
 }
 
 .home-overview .home-tile > .home-tile__head {
-  min-height: 32px;
+  min-height: 24px;
   padding: 0;
   border-bottom: 0;
 }
@@ -2101,11 +2127,19 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   padding: 0;
 }
 
+.home-overview > .home-tile {
+  /* Let the decision surface cast its shadow beyond the tile's bounds. */
+  overflow: visible;
+  contain: layout;
+}
+
 .home-overview > .home-tile .home-tile__slots {
   grid-auto-rows: minmax(72px, auto);
   padding-inline: var(--oct-space-4);
   border-radius: var(--oct-radius-lg);
   background: var(--octant-decision-surface);
+  background-image: var(--octant-depth-sheen, none);
+  box-shadow: var(--octant-depth-shadow, none);
   outline: 1px solid var(--oct-hairline);
   outline-offset: -1px;
 }

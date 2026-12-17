@@ -46,7 +46,7 @@ export function pullRequestListRow(
     title: row.title,
     meta: [
       row.repositoryName,
-      `#${String(row.number)}`,
+      { reference: `#${String(row.number)}`, state },
       ...(row.group === "waiting" ? [row.author] : []),
       compactRelativeTimeLabel(row.updatedAt, now),
     ],

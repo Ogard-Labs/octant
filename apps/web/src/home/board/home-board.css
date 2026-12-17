@@ -106,6 +106,10 @@
 
 .home-tile__row-glyph {
   display: inline-flex;
+}
+
+/* Forge references share their state ink across the workspace. */
+.home-tile__row-glyph:not([data-forge-state]) {
   color: var(--oct-meta);
 }
 
@@ -119,30 +123,12 @@
   color: var(--oct-in-progress);
 }
 
-.home-tile__row-glyph[data-tone="positive"] {
+.home-tile__row-glyph[data-tone="positive"]:not([data-forge-state]) {
   color: var(--oct-success-fg);
 }
 
-.home-tile__row-glyph[data-tone="negative"] {
+.home-tile__row-glyph[data-tone="negative"]:not([data-forge-state]) {
   color: var(--oct-danger-fg);
-}
-
-/* A pull request's glyph shows its own state only, in the pull-request inks
-   the sidebar and Environment use; its checks and review are in its word. */
-.home-tile__row-glyph[data-pr-state="open"] {
-  color: var(--oct-pr-open);
-}
-
-.home-tile__row-glyph[data-pr-state="draft"] {
-  color: var(--oct-pr-draft);
-}
-
-.home-tile__row-glyph[data-pr-state="merged"] {
-  color: var(--oct-pr-merged);
-}
-
-.home-tile__row-glyph[data-pr-state="closed"] {
-  color: var(--oct-pr-closed);
 }
 
 .home-tile__row-title,
@@ -352,7 +338,8 @@
    keeps its titles, counts and actions on one line. */
 .home-overview .home-tile__name {
   flex: 0 1 auto;
-  font-size: var(--oct-text-lg);
+  font-size: var(--oct-text-base);
+  font-weight: var(--oct-weight-strong);
 }
 
 .home-overview .home-tile__see-all {
@@ -363,7 +350,6 @@
   display: none;
 }
 
-.home-overview__summary .home-tile__name,
 .home-overview .home-tile__row-title,
 .home-overview .pending-request__title {
   font-size: var(--oct-text-sm);
@@ -393,7 +379,59 @@
   gap: var(--oct-space-2);
 }
 
+.home-decision {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--oct-space-3);
+  padding-block: var(--oct-space-4);
+}
+
+.home-decision__copy {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.home-decision__context {
+  margin-bottom: var(--oct-space-1);
+}
+
+.home-decision__context svg {
+  display: inline;
+  margin-inline-end: var(--oct-space-2);
+  color: var(--oct-in-progress);
+  vertical-align: text-bottom;
+}
+
+.home-decision__context strong {
+  color: var(--oct-fg-strong);
+  font-weight: var(--oct-weight-medium);
+}
+
+.home-decision .home-decision__question {
+  display: block;
+  max-width: min(100%, 48ch);
+  height: auto;
+  padding: 0;
+  color: var(--oct-fg-strong);
+  font-size: var(--oct-text-base);
+  font-weight: var(--oct-weight-medium);
+  line-height: 1.45;
+  text-align: start;
+  white-space: normal;
+}
+
+.home-decision__question:hover {
+  text-decoration: underline;
+}
+
 @container home-tile (width < 30rem) {
+  .home-decision {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
   /* The review state can be longer than the visible part of the PR title. */
   .home-overview [data-widget="pull-requests"] .home-tile__slot:has(> .home-tile__end:not(:empty)) {
     padding-block: var(--oct-space-2);
@@ -429,12 +467,71 @@
   padding-inline: 0;
 }
 
-.home-overview .home-tile:not([data-state="empty"]) .home-chart {
-  height: 128px;
+.home-overview .activity-range-field,
+.home-overview .activity-range-field .activity-range-field__trigger {
+  width: 100%;
 }
 
-.home-overview .home-tile[data-state="empty"] :is(.home-chart__axis, .home-chart__plot) {
-  display: none;
+.home-overview .activity-range-field__trigger {
+  justify-content: space-between;
+  padding-inline: 0;
+  color: var(--oct-fg-strong);
+  font-size: var(--oct-text-base);
+  font-weight: var(--oct-weight-strong);
+}
+
+.home-overview .home-figures[data-piece="counts"] {
+  grid-template-columns: minmax(0, 1fr);
+  padding-block: 0;
+  row-gap: var(--oct-space-1);
+}
+
+.home-today dl,
+.home-today dd {
+  margin: 0;
+}
+
+.home-overview .home-figure,
+.home-today dl > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--oct-space-2);
+  min-height: 26px;
+}
+
+.home-overview .home-figure__caption,
+.home-today dt {
+  color: var(--oct-fg-2);
+  font-size: var(--oct-text-detail);
+}
+
+.home-overview .home-figure__value,
+.home-today dd {
+  color: var(--oct-fg-strong);
+  font-size: var(--oct-text-detail);
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--oct-weight-medium);
+}
+
+.home-overview .home-figure__note {
+  grid-column: 1 / -1;
+}
+
+.home-overview .home-meter__track {
+  height: 4px;
+}
+
+.home-overview .home-meter__caption {
+  margin-inline-end: auto;
+}
+
+.home-overview .home-figures[data-piece="meters"] {
+  row-gap: var(--oct-space-4);
+}
+
+.home-overview .home-tile:not([data-state="empty"]) .home-chart {
+  height: 128px;
 }
 
 /* Figures: one to four facts filling the body, two to a row in a narrow tile
@@ -453,7 +550,7 @@
 /* Stay 2x2 on two-column Wide tiles (~520-560px) so four labeled KPIs never
    clip to "Pull requests me..."; open to four across only on full-width tiles. */
 @container home-tile (width >= 44rem) {
-  .home-figures[data-piece="counts"][data-count="4"] {
+  .home-board__grid .home-figures[data-piece="counts"][data-count="4"] {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }

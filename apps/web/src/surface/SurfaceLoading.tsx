@@ -57,12 +57,12 @@ export interface HomeBoardOutlineProps {
   readonly counts: HomeThreadCounts;
   /** Whether the status line has its pull requests part, as the page will draw it. */
   readonly pullRequests: boolean;
-  /** Whether the header holds the activity timeframe, as the page will draw it. */
+  /** Whether the host offers the activity timeframe. The grid keeps it in the header. */
   readonly timeframe: boolean;
 }
 
 /**
- * Home while its code loads: the header and the status line as the page
+ * Home while its code loads: the header and any status line as the page
  * draws them, and one placeholder per placement in the matching layout.
  * Its rules are start-up CSS, so it is the first
  * thing seen even before the reader pages' code arrives. A generic page
@@ -87,10 +87,12 @@ function HomeBoardOutline(props: HomeBoardOutlineProps) {
               <p className="oct-meta surface-header__detail">{homeDateLabel(Date.now())}</p>
             </div>
             <div className="surface-header__actions">
-              {props.timeframe ? <span className="home-page__timeframe" /> : null}
+              {props.timeframe && !props.overview ? (
+                <span className="home-page__timeframe" />
+              ) : null}
               {/* Refresh, Customize and New thread. */}
               <span className="home-page__control" />
-              <span className="home-page__action" />
+              <span className="home-page__action home-page__customize" />
               <span className="home-page__action" />
             </div>
           </div>
@@ -98,10 +100,12 @@ function HomeBoardOutline(props: HomeBoardOutlineProps) {
       </div>
       <div aria-hidden="true" className="surface__body">
         <div className="surface__inner">
-          <HomeStatusLine
-            counts={props.counts}
-            {...(props.pullRequests ? { pullRequests: { total: undefined } } : {})}
-          />
+          {props.overview ? null : (
+            <HomeStatusLine
+              counts={props.counts}
+              {...(props.pullRequests ? { pullRequests: { total: undefined } } : {})}
+            />
+          )}
           <div className="home-board">
             <HomeBoardGrid overview={props.overview} placements={props.placements}>
               {props.placements.map((placement) => (

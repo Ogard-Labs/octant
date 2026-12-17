@@ -20,6 +20,7 @@ export interface CiFailureCardRow {
   readonly checkName: string;
   /** The repository and number, or the branch when the failure is only on a checkout. */
   readonly place: string;
+  readonly pullRequest?: { readonly number: number; readonly state: "draft" | "open" };
   /** When the check finished failing. Absent when the refresh did not record it. */
   readonly failedAt?: string;
   readonly projectId: ProjectId;
@@ -114,6 +115,9 @@ export function buildCiFailureCard(input: {
         key: `${String(row.projectId)}:${row.repositoryOwner}/${row.repositoryName}#${String(row.number)}:${check.name}:${String(index)}`,
         checkName: check.name,
         place,
+        ...(yours
+          ? { pullRequest: { number: row.number, state: row.draft ? "draft" : "open" } }
+          : {}),
         ...(check.completedAt === undefined ? {} : { failedAt: check.completedAt }),
         projectId: row.projectId,
         repositoryOwner: row.repositoryOwner,

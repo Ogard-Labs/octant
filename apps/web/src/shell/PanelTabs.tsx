@@ -1,5 +1,5 @@
 import { useEffect, useRef, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
-import { Plus, X } from "../ui/icons";
+import { X } from "../ui/icons";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import { moveWithinTabList } from "../ui/base/radioGroupKeys";
 
@@ -16,11 +16,8 @@ export function PanelTabStrip(props: {
   /** The selected tab's id, so the strip can bring it into view. */
   readonly selectedId: string | undefined;
   readonly className?: string;
-  readonly newTabLabel?: string;
-  readonly onNewTab?: () => void;
 }) {
   const strip = useSelectedTabStrip(props.selectedId);
-  const newTabLabel = props.newTabLabel ?? "New tab";
   return (
     <div
       aria-label={props.label}
@@ -30,20 +27,6 @@ export function PanelTabStrip(props: {
       role="tablist"
     >
       {props.children}
-      {props.onNewTab === undefined ? null : (
-        <OctantButton
-          className="panel-tabs__new"
-          aria-label={newTabLabel}
-          title={newTabLabel}
-          onClick={props.onNewTab}
-          size="sm"
-          type="button"
-          variant="ghost"
-        >
-          <Plus aria-hidden="true" size={16} />
-          <span>{newTabLabel}</span>
-        </OctantButton>
-      )}
     </div>
   );
 }

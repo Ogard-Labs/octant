@@ -18,7 +18,6 @@ import {
 } from "@octant/domain/pull-request-stack-policy";
 import {
   ArrowLeft,
-  Check,
   GitPullRequest,
   Eye,
   GitPullRequestDraft,
@@ -103,13 +102,14 @@ import {
   activeFilterCount,
   activeFilterNames,
   babysitProgress,
+  blockingFact,
   filterByRepositories,
   filterPullRequests,
   groupPullRequestsByCategory,
   groupPullRequestsByRepository,
   mergeabilityCopy,
   pullRequestAttention,
-  pullRequestStatusSentence,
+  pullRequestStatusParts,
   repositoryOptions,
   reviewCopy,
   sortPullRequests,
@@ -480,17 +480,20 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
   const watchAction =
     babysitClient?.queryProjectPullRequestSwitches && babysitClient.setProjectPullRequestAutoFix
       ? (row: CodeProjectPullRequestRow) => (
-          <div>
+          <>
             <RowWatchHandoff row={row} client={babysitClient} onUpdated={reloadCached} />
             <OctantIconButton
               type="button"
               size="icon-sm"
+              className="pr-page__row-watch"
+              data-watching={row.babysit && !row.babysit.stoppedAt ? "true" : undefined}
+              variant={row.babysit && !row.babysit.stoppedAt ? "secondary" : "ghost"}
               label={`Babysit ${row.repositoryOwner}/${row.repositoryName}#${row.number}`}
               onClick={() => setWatchKey(projectPullRequestKey(row))}
             >
               <Eye aria-hidden="true" size={16} />
             </OctantIconButton>
-          </div>
+          </>
         )
       : undefined;
   const selectedKey = props.renderDetail === undefined ? props.selectedRowKey : pickedKey;
@@ -1395,7 +1398,9 @@ function FilterGroup<T extends string>(props: {
           >
             {(() => {
               const Icon = props.icons?.[option.value];
-              return Icon === undefined ? null : <Icon aria-hidden="true" size={16} />;
+              return Icon === undefined ? null : (
+                <Icon aria-hidden="true" data-forge-state={option.value} size={16} />
+              );
             })()}
             {option.label}
           </OctantMenuRadioItem>
@@ -1731,16 +1736,19 @@ function PullRequestRows(props: {
               });
         const attention = row.draft ? undefined : pullRequestAttention(row);
         const checksAttention =
-          checkInfo !== undefined &&
-          (attention?.label === "Checks failing" || attention?.label === "Checks pending")
-            ? attention
-            : undefined;
+          checkInfo !== undefined && blockingFact(row) === "checks" ? attention : undefined;
+        const resolved =
+          !row.draft && row.state === "open" && attention === undefined && checkInfo === undefined;
+        const showPassed = resolved && row.checks === "passing";
+        const showMergeable = resolved && !showPassed && row.mergeability === "mergeable";
         const prAddress = pullRequestActions?.addressOf(identity);
-        const hasEndControls =
-          props.onBabysit !== undefined ||
+        const watch =
+          row.state === "closed" || row.state === "merged" ? undefined : props.onBabysit?.(row);
+        const hasActions =
+          watch !== undefined ||
           pullRequestActions !== undefined ||
           props.onTogglePin !== undefined;
-        const hasWatchRowLayout = hasEndControls || checkInfo !== undefined;
+        const selected = props.selectedRowKey === rowKey;
         const rowBody = (
           <>
             <PullRequestRow
@@ -1748,73 +1756,81 @@ function PullRequestRows(props: {
               qualifyRepository={props.qualifyRepository}
               row={row}
               rowKey={rowKey}
-              selected={props.selectedRowKey === rowKey}
+              selected={selected}
               stack={props.stackPlaces.get(row)}
-              suppressChecksAttention={checksAttention !== undefined}
             />
-            {hasEndControls ? (
+            {hasActions || checkInfo || attention || showPassed || showMergeable ? (
               <div className="pr-page__row-controls">
-                {props.onTogglePin === undefined ? null : (
-                  <OctantIconButton
-                    aria-pressed={pinned}
-                    className="pr-page__row-pin"
-                    data-pinned={pinned ? "true" : undefined}
-                    label={
-                      pinned
-                        ? `Unpin pull request #${String(row.number)}`
-                        : `Pin pull request #${String(row.number)}`
+                {attention && !checksAttention ? (
+                  <StatusChip label={attention.label} status={attention.tone} />
+                ) : null}
+                {showPassed || showMergeable ? (
+                  <span className="pr-page__row-success">
+                    <PullRequestCheckStatusIcon size={16} state="success" />
+                    {showPassed ? "Checks passed" : "Mergeable"}
+                  </span>
+                ) : null}
+                {checkRuns !== undefined && checkInfo !== undefined ? (
+                  <PullRequestChecksPopover
+                    align="start"
+                    allChecksUrl={prAddress === undefined ? undefined : `${prAddress}/checks`}
+                    checkCounts={row.checkCounts}
+                    checks={checkRuns}
+                    side="bottom"
+                    truncated={row.checkRunsTruncated}
+                    trigger={
+                      <>
+                        <PullRequestCheckStatusIcon size={16} state={checkInfo.triggerState} />
+                        <span>{checkInfo.pillLabel}</span>
+                      </>
                     }
-                    onClick={() => props.onTogglePin?.(rowKey)}
-                    size="icon-sm"
-                    variant="ghost"
-                  >
-                    <Pin aria-hidden="true" size={16} />
-                  </OctantIconButton>
-                )}
-                {props.onBabysit &&
-                  row.state !== "closed" &&
-                  row.state !== "merged" &&
-                  props.onBabysit(row)}
-                {pullRequestActions === undefined ? null : (
-                  <PullRequestMoreMenu
-                    pullRequest={identity}
-                    title={row.title}
-                    triggerClassName="pr-page__row-more"
-                    triggerLabel={`More for pull request #${String(row.number)}`}
+                    triggerClassName="pr-checks-trigger"
+                    triggerDataAttributes={
+                      checksAttention !== undefined
+                        ? { "data-tone": checkInfo.tone, "data-status": checksAttention.tone }
+                        : { "data-tone": checkInfo.tone }
+                    }
+                    triggerLabel={`Checks for pull request #${String(row.number)}: ${checkInfo.summary}`}
                   />
-                )}
-              </div>
-            ) : null}
-            {checkRuns !== undefined && checkInfo !== undefined ? (
-              <div className="pr-page__row-checks">
-                <PullRequestChecksPopover
-                  align="start"
-                  allChecksUrl={prAddress === undefined ? undefined : `${prAddress}/checks`}
-                  checkCounts={row.checkCounts}
-                  checks={checkRuns}
-                  side="bottom"
-                  truncated={row.checkRunsTruncated}
-                  trigger={
-                    <>
-                      <PullRequestCheckStatusIcon size={12} state={checkInfo.triggerState} />
-                      <span>{checkInfo.pillLabel}</span>
-                    </>
-                  }
-                  triggerClassName="pr-checks-trigger"
-                  triggerDataAttributes={
-                    checksAttention !== undefined
-                      ? { "data-tone": checkInfo.tone, "data-status": checksAttention.tone }
-                      : { "data-tone": checkInfo.tone }
-                  }
-                  triggerLabel={`Checks for pull request #${String(row.number)}: ${checkInfo.summary}`}
-                />
+                ) : null}
+                {hasActions ? (
+                  <div className="pr-page__row-actions">
+                    {props.onTogglePin === undefined ? null : (
+                      <OctantIconButton
+                        aria-pressed={pinned}
+                        className="pr-page__row-pin"
+                        data-pinned={pinned ? "true" : undefined}
+                        label={
+                          pinned
+                            ? `Unpin pull request #${String(row.number)}`
+                            : `Pin pull request #${String(row.number)}`
+                        }
+                        onClick={() => props.onTogglePin?.(rowKey)}
+                        size="icon-sm"
+                        variant={pinned ? "secondary" : "ghost"}
+                      >
+                        <Pin aria-hidden="true" size={16} />
+                      </OctantIconButton>
+                    )}
+                    {watch}
+                    {pullRequestActions === undefined ? null : (
+                      <PullRequestMoreMenu
+                        pullRequest={identity}
+                        title={row.title}
+                        triggerClassName="pr-page__row-more"
+                        triggerLabel={`More for pull request #${String(row.number)}`}
+                      />
+                    )}
+                  </div>
+                ) : null}
               </div>
             ) : null}
             {row.babysit && <p className="pr-page__watch-progress">{babysitProgress(row)}</p>}
           </>
         );
         const liProps = {
-          className: hasWatchRowLayout ? "pr-page__watch-row" : undefined,
+          className: "pr-page__watch-row",
+          "data-selected": selected ? "true" : undefined,
           "data-stack-join": stackJoin(stackItems, index),
         };
         if (pullRequestActions === undefined) {
@@ -1843,23 +1859,20 @@ function stateGlyph(row: CodeProjectPullRequestRow): WorkListState {
   return pullRequestRowStateMark(row);
 }
 
-/** A pull request in the shared row: what needs attention goes at the title's edge. */
+/** The title and metadata open the pull request independently of its actions. */
 const PullRequestRow = memo(function PullRequestRow(props: {
   readonly row: CodeProjectPullRequestRow;
   readonly rowKey: string;
   readonly selected: boolean;
   readonly stack: PullRequestStackPlace | undefined;
   readonly qualifyRepository: boolean;
-  readonly suppressChecksAttention?: boolean;
   readonly onSelect: (key: string) => void;
 }) {
   const { row, stack } = props;
   const stackSentence = stack === undefined ? undefined : `${stackPlaceSentence(stack)}.`;
-  // A draft is said by its glyph, so only a state that needs the person is a pill.
-  const attention = row.draft ? undefined : pullRequestAttention(row);
-  const sentence = pullRequestStatusSentence(row);
+  const parts = pullRequestStatusParts(row);
+  const sentence = parts.map((part) => part.text).join(" ");
   const branches = `${row.headBranch} → ${row.baseBranch}`;
-  const resolved = !row.draft && attention === undefined && row.mergeability === "mergeable";
   const linked = row.linkedThreads.map((thread) => thread.title).join(", ");
   return (
     <WorkListRow
@@ -1901,20 +1914,17 @@ const PullRequestRow = memo(function PullRequestRow(props: {
       title={row.title}
       tooltip={
         <span className="work-list__tooltip">
-          <span>{sentence}</span>
+          <span>
+            {parts.map((part, index) => (
+              <span key={part.text} {...part.attributes}>
+                {index > 0 ? " " : ""}
+                {part.text}
+              </span>
+            ))}
+          </span>
           <span>{branches}</span>
           {stackSentence === undefined ? null : <span>{stackSentence}</span>}
         </span>
-      }
-      trailing={
-        <>
-          {attention === undefined || props.suppressChecksAttention === true ? null : (
-            <span aria-hidden="true">
-              <StatusChip label={attention.label} status={attention.tone} />
-            </span>
-          )}
-          {resolved ? <Check aria-hidden="true" className="work-list__ok" size={16} /> : null}
-        </>
       }
       updatedAt={row.updatedAt}
     />

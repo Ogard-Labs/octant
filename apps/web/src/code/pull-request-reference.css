@@ -43,17 +43,3 @@
 .pr-preview-card__meta {
   margin: 0;
 }
-
-.pr-preview-card__meta [data-checks="passing"],
-.pr-preview-card__meta [data-review="approved"] {
-  color: var(--oct-pr-open);
-}
-
-.pr-preview-card__meta [data-checks="failing"],
-.pr-preview-card__meta [data-review="changes-requested"] {
-  color: var(--oct-pr-closed);
-}
-
-.pr-preview-card__meta [data-checks="pending"] {
-  color: var(--oct-in-progress);
-}

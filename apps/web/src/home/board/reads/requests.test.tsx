@@ -5,7 +5,7 @@ import {
   type PendingRequestList,
   type WaitingAsk,
 } from "@octant/contracts/pending-requests";
-import { renderHook, screen, waitFor, within } from "@testing-library/react";
+import { render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -15,7 +15,8 @@ import {
   workDecision,
   workLeadQuestion,
 } from "../../../palette/pendingRequests.test-fixtures";
-import { boardSources, findWidget, renderWidget } from "../HomeBoard.test-fixtures";
+import { boardSources, findWidget, listedThread, renderWidget } from "../HomeBoard.test-fixtures";
+import { HomeBoard } from "../HomeBoard";
 import { useWaitingRequestsReading } from "./requests";
 import type { HomeSharedReads, WaitingRequestsReadSource } from "./sources";
 
@@ -148,6 +149,52 @@ async function leave(tile: HTMLElement) {
 }
 
 describe("Needs you on Home", () => {
+  it("leads the overview with the decision question, with access to the thread and the answers in Inbox", async () => {
+    const decision = codeDecision();
+    const onOpenInbox = vi.fn();
+    const onOpenThread = vi.fn();
+    const needsYou = source({
+      pendingRequestClient: reader([decision]),
+      onOpenThread,
+      onOpenInbox,
+      projectNames: new Map([[String(decision.projectId), "Octant"]]),
+    });
+    render(
+      <HomeBoard
+        counts={{ needYou: 0, working: 0 }}
+        generation={0}
+        overview
+        placements={[
+          { id: "needs-you", size: "wide" },
+          { id: "recent-work", size: "small" },
+        ]}
+        pullRequestsPart={false}
+        sources={boardSources({
+          needsYou,
+          now: NOW,
+          recentWork: {
+            ...boardSources().recentWork,
+            threads: [
+              listedThread(1, { threadId: String(decision.threadId), title: decision.threadTitle }),
+              listedThread(2),
+            ],
+          },
+        })}
+      />,
+    );
+    const card = await findCard();
+    const question = await within(card).findByRole("button", { name: decision.text });
+    expect(card).toHaveTextContent("Octant · 1h");
+    expect(screen.queryByText(/threads need you/)).toBeNull();
+    const recent = within(await findWidget("Recent work"));
+    expect(recent.queryByText(decision.threadTitle)).toBeNull();
+    expect(recent.getByText("Task 2")).toBeVisible();
+    await userEvent.click(question);
+    expect(onOpenThread).toHaveBeenCalledWith(decision);
+    await userEvent.click(within(card).getByRole("button", { name: "Answer" }));
+    expect(onOpenInbox).toHaveBeenCalledOnce();
+  });
+
   it("finds an offer in its thread, then removes the row with a note after a restart", async () => {
     const ask = decodeWaitingAsk({
       kind: "service-offer",

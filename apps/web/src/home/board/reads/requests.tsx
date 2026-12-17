@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { compactRelativeTimeLabel } from "../../../lib/relativeTime";
 import { PendingRequestRow } from "../../../pendingRequests/PendingRequestRow";
 import {
   canAnswerWaitingAsk,
@@ -9,6 +10,7 @@ import { usePendingRequestRows } from "../../../pendingRequests/usePendingReques
 import { OFFER_RESTART_NOTICE, WaitingAskRow } from "../../../pendingRequests/WaitingAskRow";
 import { useMinuteNow } from "../../../polling/useMinuteTick";
 import { OctantButton } from "../../../ui/base/OctantButton";
+import { threadListId } from "../../homeListRows";
 import { LOADING, readyReading, type HomeBoardRow, type HomeWidgetReading } from "../reading";
 import type { HomeBoardSources, HomeSharedReads } from "./sources";
 
@@ -41,14 +43,29 @@ export function useWaitingRequestsReading(
     };
   }
   if (rows === undefined) return LOADING;
-  const requestRows = rows.map(
-    ({ request, unlisted }): HomeBoardRow => ({
+  const requestRows = rows.map(({ request, unlisted }): HomeBoardRow => {
+    const project =
+      request.projectId === undefined
+        ? undefined
+        : source.projectNames.get(String(request.projectId));
+    const deferred = request.deferredUntil !== undefined && Date.parse(request.deferredUntil) > now;
+    return {
       id: `request:${pendingRequestKey(request)}`,
+      ...(unlisted ? {} : { waitingThreadRowId: threadListId(String(request.threadId)) }),
       glyph: "ask",
       tone: "held",
       label: "Waiting for you",
       title: request.threadTitle,
       meta: [],
+      ...(request.kind === "decision" && !unlisted && !deferred
+        ? {
+            decision: {
+              question: request.text,
+              context: `${project ?? request.threadTitle} · ${compactRelativeTimeLabel(request.requestedAt, now)}`,
+              openThread: () => source.onOpenThread(request),
+            },
+          }
+        : {}),
       custom: (held) => (
         <PendingRequestRow
           coordinatorTitle={source.coordinatorTitles?.get(String(request.threadId))}
@@ -57,21 +74,18 @@ export function useWaitingRequestsReading(
           onDefer={defer}
           onOpenThread={source.onOpenThread}
           presentation="slot"
-          projectName={
-            request.projectId === undefined
-              ? undefined
-              : source.projectNames.get(String(request.projectId))
-          }
+          projectName={project}
           provider={source.threadProviders.get(String(request.threadId))}
           request={request}
           settled={unlisted || held}
         />
       ),
-    }),
-  );
+    };
+  });
   const askRows = asks.map(
     (ask): HomeBoardRow => ({
       id: waitingAskKey(ask),
+      waitingThreadRowId: threadListId(String(ask.threadId)),
       glyph: "ask",
       tone: "held",
       label: "Waiting for you",
