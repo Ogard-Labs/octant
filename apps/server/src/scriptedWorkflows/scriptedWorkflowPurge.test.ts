@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { existsSync } from "node:fs";
 import { Effect } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
@@ -7,6 +8,7 @@ import {
   type ProviderUsageLimit,
   type WorkTurnState,
 } from "@octant/contracts";
+import { ManagedWorktreeService } from "../code/managedWorktreeService";
 import { deterministicUuid } from "../deterministicUuid";
 import { readAggregateVersion } from "../persistence/chatProjection";
 import { makePersistenceLive, Persistence } from "../persistence/persistenceService";
@@ -22,6 +24,7 @@ import {
   heldReply,
   RealWorkflowHost,
 } from "./scriptedWorkflowRealHost.test-support";
+import { Gate } from "./scriptedTestScript.test-support";
 
 /*
  * A purge over the real host: the person's purge route, Work's threads and
@@ -724,3 +727,102 @@ describe("a surviving step thread", () => {
     expect(host.provider.requestsMarked("[fx:stop]")).toHaveLength(1);
   }, 90_000);
 });
+
+// ---------------------------------------------------------------------------
+// A Code Project erased while a step's thread creation is under way.
+
+describe("erasing a Code Project during a Code creation", () => {
+  it("erasing a Project during a Code creation asks Code for no recovery under the barrier, and the next host start removes the folder", async () => {
+    const host = await RealWorkflowHost.create();
+    hosts.push(host);
+    host.codeProject = true;
+    const erasing = () => host.engine.ownership.isErasing(host.codeProjectId);
+    // Every recovery the workflow asks Code for, and whether the barrier stood.
+    const recoveries: Array<{ readonly threadId: string; readonly erasing: boolean }> = [];
+    host.wrapCode = (code) => ({
+      ...code,
+      recoverUnboundCreation: (threadId) => {
+        recoveries.push({ threadId, erasing: erasing() });
+        return code.recoverUnboundCreation(threadId);
+      },
+    });
+    await host.start();
+
+    // The creation stops once Code has made the worktree, until the purge's cancel is journaled.
+    const made = new Gate();
+    const create = ManagedWorktreeService.prototype.create;
+    let held = false;
+    vi.spyOn(ManagedWorktreeService.prototype, "create").mockImplementation(async function (
+      this: ManagedWorktreeService,
+      ...args
+    ) {
+      const created = await create.apply(this, args);
+      if (!held) {
+        held = true;
+        await made.arrive();
+      }
+      return created;
+    });
+    // Code's own compensation for the aborted creation runs under the barrier,
+    // as the winner table expects. Here it is faked to answer `interrupted`
+    // without running, as when it cannot read the receipt, so the folder stays
+    // for the next host start. Every rollback is recorded with whether the
+    // barrier stood.
+    const rollback = ManagedWorktreeService.prototype.rollbackCreation;
+    const rollbacks: Array<{ readonly erasing: boolean; readonly status: string }> = [];
+    vi.spyOn(ManagedWorktreeService.prototype, "rollbackCreation").mockImplementation(
+      async function (this: ManagedWorktreeService, ...args) {
+        if (erasing()) {
+          rollbacks.push({ erasing: true, status: "interrupted" });
+          return { status: "interrupted" };
+        }
+        const result = await rollback.apply(this, args);
+        rollbacks.push({ erasing: false, status: result.status });
+        return result;
+      },
+    );
+
+    const { runId } = await host.startCodeStep("[fx:code-purge]");
+    const threadId = scriptedWorkflowNewThreadId(runId, 1, 1);
+    await made.reached;
+    const [folder] = await host.codeWorktrees();
+    if (folder === undefined) throw new Error("Code made no worktree");
+
+    const purge = eraseCodeProject(host);
+    await vi.waitFor(
+      () => expect(host.engine.store.readRun(runId)?.cancel?.payload.cause).toBe("erasure"),
+      WAIT,
+    );
+    made.open();
+    await purge;
+
+    // The run is erased; the creation was aborted, and nothing removed its folder.
+    expect(host.engine.store.readRun(runId)).toBeUndefined();
+    expect(host.engine.host.code?.readThread(threadId)).toBeUndefined();
+    // Code's own compensation for the abort was its one attempt; the workflow asked for none.
+    expect(rollbacks).toEqual([{ erasing: true, status: "interrupted" }]);
+    expect(recoveries).toEqual([]);
+    expect(existsSync(folder)).toBe(true);
+    expect(host.provider.requests).toHaveLength(0);
+
+    // The next host start's own pass removes the folder no thread was made for.
+    vi.restoreAllMocks();
+    for (const boot of ["the next start", "the start after it"]) {
+      await host.restart();
+      await host.boot.recovered;
+      expect({ boot, left: existsSync(folder) }).toEqual({ boot, left: false });
+      expect({ boot, worktrees: await host.codeWorktrees() }).toEqual({ boot, worktrees: [] });
+      expect(host.engine.host.code?.readThread(threadId)).toBeUndefined();
+      expect(host.engine.store.readRun(runId)).toBeUndefined();
+    }
+    expect(recoveries).toEqual([]);
+    expect(host.provider.requests).toHaveLength(0);
+  }, 120_000);
+});
+
+function eraseCodeProject(host: RealWorkflowHost) {
+  return host.boot.json("/api/host-control/thread-purge", "POST", {
+    scope: { kind: "project", projectId: host.codeProjectId },
+    confirm: true,
+  });
+}

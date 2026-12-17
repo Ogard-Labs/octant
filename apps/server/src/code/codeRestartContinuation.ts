@@ -30,6 +30,10 @@ import type {
 } from "../persistence/codeProjection";
 import type { SqliteConnection } from "../persistence/sqlitePort";
 import type { CodeOperationEventStore } from "./codeOperationEventStore";
+import type {
+  CodeCutOffOperationSettlement,
+  CodeOperationOwnership,
+} from "./codeOperationObservation";
 
 /**
  * A thread whose automatic continuations a restart has cut off this many
@@ -177,8 +181,25 @@ export interface CodeRestartContinuationPorts {
   ) => Promise<
     { readonly kind: "none" | "lifted" } | { readonly kind: "held"; readonly detail: string }
   >;
-  /** Settles the thread's cut-off turn as interrupted, with the restart as its reason. */
+  /**
+   * Settles the thread's cut-off turns as interrupted, with the restart as
+   * their reason, leaving out every turn a host caller owns.
+   */
   readonly settleCutOffTurns: (threadId: CodeThreadId) => void;
+  /**
+   * Whether a host caller other than Code (a workflow run) owns the cut-off
+   * turn. Only that owner continues it. Absent on a host with no such owner,
+   * where every turn reads `not-owned`.
+   */
+  readonly ownership?: (input: {
+    readonly threadId: string;
+    readonly operationId: string;
+  }) => CodeOperationOwnership;
+  /** Settles one owned cut-off turn by its id, leaving the thread's other turns alone. */
+  readonly settleCutOffOperation?: (
+    threadId: CodeThreadId,
+    operationId: string,
+  ) => Promise<CodeCutOffOperationSettlement>;
   /**
    * Starts the continuation as the host. Authority, posture and spend ceiling
    * are the turn admission's own checks, made at this moment.
@@ -209,6 +230,21 @@ export async function continueCodeTurnsCutOffByRestart(
   const candidates: Array<{ readonly thread: CodeThread; readonly operationId: string }> = [];
   const seen = new Set<string>();
   for (const turn of ports.cutOff) {
+    // A turn a workflow owns, or once owned, is never continued here: its run
+    // continues it, or the person does. Its cut-off is recorded and the
+    // thread's other cut-off turns are swept, which leaves owned ones out.
+    // An ownership read that fails touches only the other turns.
+    const ownership = turnOwnership(ports, turn);
+    if (ownership !== "not-owned") {
+      const thread = ports.readThread(turn.threadId);
+      if (thread === undefined || thread.lifecycle !== "active") continue;
+      if (ownership === "owned" && ports.settleCutOffOperation !== undefined)
+        await ports
+          .settleCutOffOperation(thread.id, turn.operationId)
+          .catch(() => ({ status: "append-failed" as const }));
+      ports.settleCutOffTurns(thread.id);
+      continue;
+    }
     if (seen.has(String(turn.threadId))) continue;
     seen.add(String(turn.threadId));
     const thread = ports.readThread(turn.threadId);
@@ -221,7 +257,7 @@ export async function continueCodeTurnsCutOffByRestart(
       ports.settleCutOffTurns(thread.id);
       continue;
     }
-    const hold = guard(ports, thread, turn.operationId, works);
+    const hold = restartHold(ports, thread, turn.operationId, works);
     if (hold !== undefined) {
       ports.settleCutOffTurns(thread.id);
       held.push({ mode: "code", threadId: String(thread.id), ...hold });
@@ -261,8 +297,62 @@ export function boundedRestartDetail(detail: string): string {
   return trimmed.length <= 255 ? trimmed : `${trimmed.slice(0, 254).trimEnd()}…`;
 }
 
-function guard(
+function turnOwnership(
   ports: CodeRestartContinuationPorts,
+  turn: CodeTurnCutOffByRestart,
+): CodeOperationOwnership | "unread" {
+  if (ports.ownership === undefined) return "not-owned";
+  try {
+    return ports.ownership({ threadId: String(turn.threadId), operationId: turn.operationId });
+  } catch {
+    return "unread";
+  }
+}
+
+type RestartHoldPorts = Pick<
+  CodeRestartContinuationPorts,
+  "enabled" | "uncertainToolCall" | "quitByPerson" | "attempts" | "resumability" | "runtimeWorks"
+>;
+
+/**
+ * Why the cut-off turn must wait for its person instead of being continued,
+ * or undefined when nothing holds it. A workflow that continues its own turn
+ * asks the same checks, in the same order.
+ */
+export function codeRestartHold(
+  ports: RestartHoldPorts,
+  thread: CodeThread,
+  operationId: string,
+): Held | undefined {
+  return restartHold(ports, thread, operationId, ports.runtimeWorks(thread.id));
+}
+
+/**
+ * Lifts the thread's harness recovery and settles its cut-off turns, the
+ * steps restart continuation takes before it starts a turn. It records no
+ * continuation attempt: the crash-loop count is restart continuation's own.
+ */
+export async function prepareCodeContinuation(
+  ports: Pick<CodeRestartContinuationPorts, "liftHarnessRecovery" | "settleCutOffTurns">,
+  thread: CodeThread,
+): Promise<{ readonly status: "ready" } | { readonly status: "held"; readonly detail: string }> {
+  const lifted = await liftRecovery(ports, thread);
+  ports.settleCutOffTurns(thread.id);
+  return lifted.kind === "held" ? { status: "held", detail: lifted.detail } : { status: "ready" };
+}
+
+function liftRecovery(
+  ports: Pick<CodeRestartContinuationPorts, "liftHarnessRecovery">,
+  thread: CodeThread,
+): ReturnType<CodeRestartContinuationPorts["liftHarnessRecovery"]> {
+  return ports.liftHarnessRecovery(thread.id).catch(() => ({
+    kind: "held" as const,
+    detail: "The thread's harness session could not be resumed.",
+  }));
+}
+
+function restartHold(
+  ports: RestartHoldPorts,
   thread: CodeThread,
   operationId: string,
   works: ReadonlyArray<ProjectedCodeRuntimeWork>,
@@ -314,7 +404,7 @@ function guard(
  * started last; any other turn starts a new chain.
  */
 function priorContinuationsCutOff(
-  ports: CodeRestartContinuationPorts,
+  ports: Pick<CodeRestartContinuationPorts, "attempts">,
   threadId: CodeThreadId,
   operationId: string,
 ): number {
@@ -328,10 +418,7 @@ async function continueThread(
   operationId: string,
   continuation: CodeOperationId,
 ): Promise<Held | undefined> {
-  const lifted = await ports.liftHarnessRecovery(thread.id).catch(() => ({
-    kind: "held" as const,
-    detail: "The thread's harness session could not be resumed.",
-  }));
+  const lifted = await liftRecovery(ports, thread);
   if (lifted.kind === "held") {
     ports.settleCutOffTurns(thread.id);
     return { reason: "refused", detail: lifted.detail };

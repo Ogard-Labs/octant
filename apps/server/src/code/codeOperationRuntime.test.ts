@@ -221,6 +221,7 @@ import {
   activeTurnLevel,
   threadWithActiveTurnPosture,
 } from "./codeOperationRuntime";
+import { CodeTurnRunner } from "./codeTurnRunner";
 import { CODE_RUNTIME_WORK_UPDATED, pullRequestCommentDigest } from "./codeRuntimeWorkRecorder";
 import { heldTurnContext } from "../providers/heldTurnContext";
 import { boardRuntimeActivityFromWorks } from "./codeThreadBoardService";
@@ -17971,6 +17972,7 @@ function runtimeFixture(options: {
   sessionCompactions?: Parameters<typeof createCodeOperationRuntime>[0]["sessionCompactions"];
   spendCeiling?: Parameters<typeof createCodeOperationRuntime>[0]["spendCeiling"];
   nativeHarness?: Parameters<typeof createCodeOperationRuntime>[0]["nativeHarness"];
+  operationOwnership?: Parameters<typeof createCodeOperationRuntime>[0]["operationOwnership"];
   onPendingRequestWithdrawn?: () => void;
   evidencePut?: (
     content: string,
@@ -18541,6 +18543,9 @@ function runtimeFixture(options: {
       ? {}
       : { sessionCompactions: options.sessionCompactions }),
     ...(options.spendCeiling === undefined ? {} : { spendCeiling: options.spendCeiling }),
+    ...(options.operationOwnership === undefined
+      ? {}
+      : { operationOwnership: options.operationOwnership }),
     ...(options.nativeHarness === undefined ? {} : { nativeHarness: options.nativeHarness }),
     ...(options.onPendingRequestWithdrawn === undefined
       ? {}
@@ -19494,6 +19499,375 @@ it.each([
   },
 );
 
+/** Journals an operation's rows directly, as an earlier process left them. */
+function journalTurn(
+  fixture: ReturnType<typeof runtimeFixture>,
+  turn: CodeOperationId,
+  events: ReadonlyArray<Record<string, unknown>>,
+) {
+  events.forEach((event, index) =>
+    fixture.operationEvents.append({
+      threadId,
+      operationId: turn,
+      expectedCursor: index,
+      event: decodeCodeOperationEvent(event),
+    }),
+  );
+}
+
+const turnStarted = (fixture: ReturnType<typeof runtimeFixture>) => ({
+  kind: "conversation-turn-started",
+  providerInstanceId: thread().providerInstanceId,
+  modelId: thread().modelId,
+  sessionId,
+  prompt: fixture.prompt,
+});
+
+const runningResult = (turn: CodeOperationId) => ({
+  kind: "operation-result",
+  result: { kind: "provider-turn-state", operationId: turn, state: "running" },
+});
+
+describe("settling one operation a restart cut off", () => {
+  it("settling one cut-off operation leaves another operation on the thread and its open question unchanged", async () => {
+    const fixture = runtimeFixture({});
+    try {
+      const owned = operationId(71);
+      const other = operationId(72);
+      journalTurn(fixture, owned, [turnStarted(fixture), runningResult(owned)]);
+      journalTurn(fixture, other, [
+        turnStarted(fixture),
+        runningResult(other),
+        {
+          kind: "input-requested",
+          requestId: "provider-question-7",
+          prompt: "Which?",
+          options: [],
+        },
+        { kind: "operation-state", state: "waiting" },
+      ]);
+      const otherBefore = journaledEvents(fixture, other);
+
+      await expect(
+        fixture.runtime.settleCutOffOperation?.(String(threadId), String(owned)),
+      ).resolves.toEqual({ status: "settled" });
+
+      expect(journaledEvents(fixture, owned).at(-1)).toMatchObject({
+        kind: "operation-state",
+        state: "interrupted",
+        failure: { cause: "restart" },
+      });
+      expect(journaledEvents(fixture, other)).toEqual(otherBefore);
+    } finally {
+      fixture.close();
+    }
+  });
+
+  it("settling a cut-off operation keeps a usage-limited stop and a stop marker, and answers live for a turn this process runs or prepares", async () => {
+    const limited = operationId(23);
+    const fixture = await stopAtUsageLimit(limited, "2026-12-17T00:00:00.000Z");
+    try {
+      const limitedBefore = journaledEvents(fixture, limited);
+      await expect(
+        fixture.runtime.settleCutOffOperation?.(String(threadId), String(limited)),
+      ).resolves.toEqual({ status: "ended" });
+      expect(journaledEvents(fixture, limited)).toEqual(limitedBefore);
+
+      // A person's Stop that ended the turn it marked.
+      const stopped = operationId(73);
+      journalTurn(fixture, stopped, [
+        turnStarted(fixture),
+        runningResult(stopped),
+        { kind: "conversation-turn-stop-requested" },
+        { kind: "operation-state", state: "interrupted" },
+      ]);
+      const stoppedBefore = journaledEvents(fixture, stopped);
+      await expect(
+        fixture.runtime.settleCutOffOperation?.(String(threadId), String(stopped)),
+      ).resolves.toEqual({ status: "ended" });
+      expect(journaledEvents(fixture, stopped)).toEqual(stoppedBefore);
+
+      // A Stop whose marker went on record before the start's result did.
+      const marked = operationId(74);
+      journalTurn(fixture, marked, [
+        turnStarted(fixture),
+        { kind: "conversation-turn-stop-requested" },
+      ]);
+      await expect(
+        fixture.runtime.settleCutOffOperation?.(String(threadId), String(marked)),
+      ).resolves.toEqual({ status: "unlaunched" });
+      expect(journaledEvents(fixture, marked)).toMatchObject([
+        { kind: "conversation-turn-started" },
+        { kind: "conversation-turn-stop-requested" },
+        { kind: "operation-result", result: { kind: "provider-turn-state", state: "interrupted" } },
+      ]);
+    } finally {
+      await fixture.runtime.close();
+      fixture.close();
+    }
+
+    const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
+    const entered = Promise.withResolvers<void>();
+    const credential = Promise.withResolvers<string | undefined>();
+    const preparingFixture = runtimeFixture({
+      provider: providerDriver(providerConnection(queue)),
+      credentialReferences: [{ environmentName: "TOKEN", reference: "token" }],
+      credentialResolver: {
+        resolve: () => {
+          entered.resolve();
+          return credential.promise;
+        },
+      },
+    });
+    try {
+      const preparing = operationId(75);
+      const starting = preparingFixture.runtime.execute(windowId, {
+        kind: "start-provider-turn",
+        operationId: preparing,
+        threadId,
+        checkoutId,
+        sessionId,
+        prompt: preparingFixture.prompt,
+      });
+      await entered.promise;
+      const before = journaledEvents(preparingFixture, preparing);
+
+      expect(preparingFixture.runtime.operationLive?.(String(preparing))).toBe(true);
+      expect(preparingFixture.runtime.turnUnderWay?.(String(threadId))).toBe(true);
+      await expect(
+        preparingFixture.runtime.settleCutOffOperation?.(String(threadId), String(preparing)),
+      ).resolves.toEqual({ status: "live" });
+      expect(journaledEvents(preparingFixture, preparing)).toEqual(before);
+
+      credential.resolve("secret");
+      await expect(starting).resolves.toMatchObject({ state: "running" });
+      // Running now: still this process's turn.
+      await expect(
+        preparingFixture.runtime.settleCutOffOperation?.(String(threadId), String(preparing)),
+      ).resolves.toEqual({ status: "live" });
+      expect(preparingFixture.runtime.operationLive?.(String(operationId(76)))).toBe(false);
+    } finally {
+      await preparingFixture.runtime.close();
+      preparingFixture.close();
+    }
+  });
+
+  it("a restart settlement whose read fails writes nothing, and one whose ask settlement fails finishes the asks on the next call", async () => {
+    const fixture = runtimeFixture({});
+    try {
+      const turn = operationId(77);
+      const approvalId = "00000000-0000-4000-8000-000000000771";
+      journalTurn(fixture, turn, [
+        turnStarted(fixture),
+        runningResult(turn),
+        {
+          kind: "input-requested",
+          requestId: "provider-question-8",
+          prompt: "Which?",
+          options: [],
+        },
+        {
+          kind: "approval-requested",
+          approvalId,
+          action: "provider-tool",
+          summary: "Modify src/a.ts",
+        },
+        { kind: "operation-state", state: "running" },
+      ]);
+      const before = journaledEvents(fixture, turn);
+
+      const unreadable = vi
+        .spyOn(CodeOperationEventStore.prototype, "replay")
+        .mockImplementation(() => {
+          throw new Error("journal unavailable");
+        });
+      const unread = await fixture.runtime.settleCutOffOperation?.(String(threadId), String(turn));
+      unreadable.mockRestore();
+      expect(unread).toEqual({ status: "read-failed" });
+      expect(journaledEvents(fixture, turn)).toEqual(before);
+
+      const append = fixture.journal.append.bind(fixture.journal);
+      let refusedOnce = false;
+      const appends = vi.spyOn(fixture.journal, "append").mockImplementation((input) => {
+        if (!refusedOnce && JSON.stringify(input).includes('"kind":"input-settled"')) {
+          refusedOnce = true;
+          throw new Error("operation journal unavailable");
+        }
+        return append(input);
+      });
+      await expect(
+        fixture.runtime.settleCutOffOperation?.(String(threadId), String(turn)),
+      ).resolves.toEqual({ status: "append-failed" });
+      appends.mockRestore();
+      expect(journaledEvents(fixture, turn).slice(before.length)).toMatchObject([
+        { kind: "operation-state", state: "interrupted", failure: { cause: "restart" } },
+      ]);
+
+      await expect(
+        fixture.runtime.settleCutOffOperation?.(String(threadId), String(turn)),
+      ).resolves.toEqual({ status: "settled" });
+      expect(journaledEvents(fixture, turn).slice(before.length)).toMatchObject([
+        { kind: "operation-state", state: "interrupted" },
+        { kind: "input-settled", ask: "question", requestId: "provider-question-8" },
+        { kind: "input-settled", ask: "approval", requestId: approvalId },
+      ]);
+      await expect(
+        fixture.runtime.settleCutOffOperation?.(String(threadId), String(turn)),
+      ).resolves.toEqual({ status: "ended" });
+      expect(journaledEvents(fixture, turn)).toHaveLength(before.length + 3);
+    } finally {
+      fixture.close();
+    }
+  });
+
+  it("a turn that never recorded running is answered unlaunched and gets a failed result with the restart cause", async () => {
+    const fixture = runtimeFixture({});
+    try {
+      const turn = operationId(78);
+      journalTurn(fixture, turn, [turnStarted(fixture)]);
+
+      await expect(
+        fixture.runtime.settleCutOffOperation?.(String(threadId), String(turn)),
+      ).resolves.toEqual({ status: "unlaunched" });
+      expect(journaledEvents(fixture, turn).at(-1)).toMatchObject({
+        kind: "operation-result",
+        result: { kind: "provider-turn-state", state: "failed", failure: { cause: "restart" } },
+      });
+      expect(fixture.operationActors(turn).at(-1)).toEqual(actor);
+      const after = journaledEvents(fixture, turn);
+
+      await expect(
+        fixture.runtime.settleCutOffOperation?.(String(threadId), String(turn)),
+      ).resolves.toEqual({ status: "ended" });
+      expect(journaledEvents(fixture, turn)).toEqual(after);
+    } finally {
+      fixture.close();
+    }
+  });
+
+  it.each([
+    { ownership: "owned", swept: false },
+    { ownership: "unreadable", swept: false },
+    { ownership: "released", swept: true },
+  ] as const)(
+    "the startup sweep leaves out every operation a workflow owns ($ownership)",
+    ({ ownership, swept }) => {
+      const owned = operationId(81);
+      const ordinary = operationId(82);
+      const fixture = runtimeFixture({
+        operationOwnership: ({ operationId: id }) => {
+          if (id !== String(owned)) return "not-owned";
+          if (ownership === "unreadable") throw new Error("projection unavailable");
+          return ownership;
+        },
+      });
+      try {
+        leaveTurnRunning(fixture, owned);
+        leaveTurnRunning(fixture, ordinary);
+        const ownedBefore = journaledEvents(fixture, owned);
+
+        fixture.runtime.settleCutOffTurns?.(String(threadId));
+
+        expect(journaledEvents(fixture, ordinary).at(-1)).toMatchObject({
+          kind: "operation-state",
+          state: "interrupted",
+        });
+        if (swept)
+          expect(journaledEvents(fixture, owned).at(-1)).toMatchObject({
+            kind: "operation-state",
+            state: "interrupted",
+          });
+        else expect(journaledEvents(fixture, owned)).toEqual(ownedBefore);
+      } finally {
+        fixture.close();
+      }
+    },
+  );
+
+  it("a sweep of a thread too long to read whole leaves its newest turn alone when a workflow owns it", () => {
+    const owned = operationId(83);
+    const fixture = runtimeFixture({
+      operationOwnership: ({ operationId: id }) => (id === String(owned) ? "owned" : "not-owned"),
+    });
+    try {
+      leaveTurnRunning(fixture, owned);
+      const before = journaledEvents(fixture, owned);
+      readEveryThreadAsTooLong();
+
+      fixture.runtime.settleCutOffTurns?.(String(threadId));
+
+      expect(journaledEvents(fixture, owned)).toEqual(before);
+    } finally {
+      fixture.close();
+    }
+  });
+
+  it("an interrupted restart result names the restart as its cause", () => {
+    const fixture = runtimeFixture({});
+    try {
+      leaveTurnRunning(fixture, operationId(84));
+
+      fixture.runtime.settleCutOffTurns?.(String(threadId));
+
+      expect(journaledEvents(fixture, operationId(84)).at(-1)).toMatchObject({
+        kind: "operation-state",
+        state: "interrupted",
+        failure: { category: "failed", cause: "restart" },
+      });
+    } finally {
+      fixture.close();
+    }
+  });
+});
+
+it("a spend refusal before the service is recorded before the refusal is thrown and names the spend ceiling", async () => {
+  const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
+  const connection = providerConnection(queue);
+  const order: Array<string> = [];
+  const fixture = runtimeFixture({
+    provider: providerDriver(connection),
+    approvalValidator: false,
+    spendCeiling: {
+      admit: vi.fn().mockReturnValue({
+        status: "refused",
+        refusal: { kind: "thread", message: "This thread reached its spend ceiling." },
+      }),
+      settle: vi.fn(),
+    },
+  });
+  try {
+    const refused = fixture.runtime
+      .execute(
+        windowId,
+        {
+          kind: "start-provider-turn",
+          operationId: operationId(85),
+          threadId,
+          checkoutId,
+          sessionId,
+          prompt: fixture.prompt,
+        },
+        { recordSpendRefusal: () => order.push("recorded") },
+      )
+      .catch((error: unknown) => {
+        order.push("thrown");
+        return error;
+      });
+
+    await expect(refused).resolves.toMatchObject({
+      failure: {
+        category: "unavailable",
+        message: "This thread reached its spend ceiling.",
+        cause: "spend-ceiling",
+      },
+    });
+    expect(order).toEqual(["recorded", "thrown"]);
+    expect(connection.start).not.toHaveBeenCalled();
+  } finally {
+    fixture.close();
+  }
+});
+
 describe("an accepted Code turn that never reaches its provider", () => {
   const start = (prompt: CodeEvidenceReference) =>
     ({
@@ -19623,6 +19997,68 @@ describe("an accepted Code turn that never reaches its provider", () => {
       expect(fixture.runtimeWorks().at(-1)).toMatchObject({ state: "failed" });
       expect(cutOffAfterRestart(fixture)).toEqual([]);
       expect(close).toHaveBeenCalledOnce();
+      expect(connection.send).not.toHaveBeenCalled();
+    } finally {
+      await fixture.runtime.close();
+      fixture.close();
+    }
+  });
+
+  it("a start abandoned before its running record closes the turn's tools", async () => {
+    const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
+    const connection = providerConnection(queue);
+    const close = vi.fn(async () => undefined);
+    const settle = vi.fn();
+    const fixture = runtimeFixture({
+      provider: providerDriver(connection),
+      supportsAppManagedTools: true,
+      spendCeiling: {
+        admit: vi.fn().mockReturnValue({
+          status: "admitted",
+          reservedTokens: 100,
+          reservations: [{ scopeKind: "thread", scopeId: String(threadId), reservedTokens: 100 }],
+        }),
+        settle,
+      },
+      resolveSelectedExtensions: async () => ({
+        kind: "resolved",
+        context: [],
+        tools: {
+          definitions: [{ name: "notes_search", inputSchema: { type: "object" } }],
+          execute: async () => ({ result: "framed notes" }),
+          close,
+        },
+      }),
+    });
+    try {
+      const append = fixture.journal.append.bind(fixture.journal);
+      vi.spyOn(fixture.journal, "append").mockImplementation((input) => {
+        if (JSON.stringify(input).includes('"kind":"operation-result"'))
+          throw new Error("operation journal unavailable");
+        return append(input);
+      });
+
+      await expect(
+        fixture.runtime.execute(windowId, {
+          ...start(fixture.prompt),
+          extensionSelections: [
+            {
+              kind: "plugin",
+              extensionId: "94000000-0000-4000-8000-000000000011" as never,
+              packageId: "94000000-0000-4000-8000-000000000012" as never,
+              componentId: "notes-server" as never,
+              packageVersion: "1.0.0" as never,
+              packageDigest: `sha256:${"a".repeat(64)}` as never,
+              catalogEpoch: `sha256:${"b".repeat(64)}` as never,
+              origin: { kind: "draft", reference: "notes" },
+            },
+          ],
+        }),
+      ).rejects.toThrow();
+
+      expect(close).toHaveBeenCalledOnce();
+      expect(settle).toHaveBeenCalledOnce();
+      expect(fixture.runtimeWorks().at(-1)).toMatchObject({ state: "failed" });
       expect(connection.send).not.toHaveBeenCalled();
     } finally {
       await fixture.runtime.close();
@@ -26046,6 +26482,236 @@ describe("continuing a Code turn a restart cut off", () => {
       expect(next.connection.resume).toHaveBeenCalledOnce();
     } finally {
       for (const host of hosts) host.close();
+    }
+  });
+
+  it("still reads a turn as cut off when its provider reports the shutdown's cancellation", async () => {
+    const first = provider();
+    // The turn's settlement has run to its end, the provider's event included.
+    const settled = Promise.withResolvers<void>();
+    const host = runtimeFixture({
+      provider: providerDriver(first.connection),
+      onProjectHookTurnSettled: async () => settled.resolve(),
+    });
+    const hosts: Host[] = [host];
+    try {
+      await host.runtime.execute(windowId, start(61));
+      await vi.waitFor(() => expect(first.connection.send).toHaveBeenCalledOnce());
+      // A real driver answers the shutdown's interrupt with its own
+      // cancellation. On the real host that event was journaled while the
+      // journal was still open, and the turn read as stopped by its person.
+      vi.mocked(first.connection.interrupt).mockImplementation(() =>
+        Queue.offer(
+          first.queue,
+          providerEvent({ kind: "interrupted", message: "The provider request was cancelled." }),
+        ),
+      );
+      await host.runtime.close();
+      await settled.promise;
+      const next = restartAfter(host);
+      hosts.push(next.host);
+      expect(next.cutOff).toEqual([{ threadId, operationId: String(operationId(61)) }]);
+      // A workflow, which owns its turn, settles it by its id and reads the restart as its end.
+      await expect(
+        next.host.runtime.settleCutOffOperation?.(String(threadId), String(operationId(61))),
+      ).resolves.toEqual({ status: "settled" });
+      expect(journaledEvents(next.host, operationId(61)).at(-1)).toMatchObject({
+        kind: "operation-state",
+        state: "interrupted",
+        failure: { cause: "restart" },
+      });
+    } finally {
+      for (const open of hosts) open.close();
+    }
+  });
+
+  it("keeps a person's Stop that the provider confirms during shutdown as the person's Stop after restart", async () => {
+    const first = provider();
+    const settled = Promise.withResolvers<void>();
+    const host = runtimeFixture({
+      provider: providerDriver(first.connection),
+      onProjectHookTurnSettled: async () => settled.resolve(),
+    });
+    const hosts: Host[] = [host];
+    try {
+      await host.runtime.execute(windowId, start(61));
+      await vi.waitFor(() => expect(first.connection.send).toHaveBeenCalledOnce());
+      // The driver acknowledges the person's Stop but has not yet said how
+      // the turn ended when the person quits.
+      await expect(
+        host.runtime.execute(windowId, {
+          kind: "cancel-provider-turn",
+          operationId: operationId(62),
+          threadId,
+          checkoutId,
+        }),
+      ).resolves.toMatchObject({ kind: "provider-turn-state", state: "interrupted" });
+      vi.mocked(first.connection.interrupt).mockImplementation(() =>
+        Queue.offer(
+          first.queue,
+          providerEvent({ kind: "interrupted", message: "The provider request was cancelled." }),
+        ),
+      );
+      await host.runtime.close();
+      await settled.promise;
+      const next = restartAfter(host);
+      hosts.push(next.host);
+      await expect(
+        next.host.runtime.settleCutOffOperation?.(String(threadId), String(operationId(61))),
+      ).resolves.toEqual({ status: "ended" });
+      const last = journaledEvents(next.host, operationId(61)).at(-1);
+      expect(last).toMatchObject({ kind: "operation-state", state: "interrupted" });
+      expect(last).not.toMatchObject({ failure: { cause: "restart" } });
+    } finally {
+      for (const open of hosts) open.close();
+    }
+  });
+
+  it("keeps a failure the provider reported before shutdown began, while its changed files were still being read", async () => {
+    const first = provider();
+    const settled = Promise.withResolvers<void>();
+    const reading = Promise.withResolvers<void>();
+    const held = Promise.withResolvers<void>();
+    let holdRead = false;
+    const host = runtimeFixture({
+      provider: providerDriver(first.connection),
+      onProjectHookTurnSettled: async () => settled.resolve(),
+      gitTreeChanges: [{ path: "src/app.ts", insertions: 1, deletions: 1, binary: false }],
+      gitTreeDiff: async () => {
+        if (holdRead) {
+          reading.resolve();
+          await held.promise;
+        }
+        const text =
+          "diff --git a/src/app.ts b/src/app.ts\n--- a/src/app.ts\n+++ b/src/app.ts\n@@ -1 +1 @@\n-old\n+new\n";
+        return {
+          status: "ready",
+          paths: ["src/app.ts"],
+          diff: { text, byteLength: Buffer.byteLength(text), truncated: false },
+        };
+      },
+    });
+    const hosts: Host[] = [host];
+    try {
+      await host.runtime.execute(windowId, start(61));
+      await vi.waitFor(() => expect(first.connection.send).toHaveBeenCalledOnce());
+      holdRead = true;
+      await Effect.runPromise(
+        Queue.offer(
+          first.queue,
+          providerEvent({
+            kind: "failed",
+            failure: { category: "provider-failed", message: "Provider process died." },
+          }),
+        ),
+      );
+      // The failure's persist is still reading the changed files when the
+      // person quits.
+      await reading.promise;
+      const closing = host.runtime.close();
+      held.resolve();
+      await closing;
+      await settled.promise;
+      const next = restartAfter(host);
+      hosts.push(next.host);
+      // The failure ended the turn, so its record is settled and the restart
+      // finds nothing to continue.
+      expect(next.cutOff).toEqual([]);
+      await expect(
+        next.host.runtime.settleCutOffOperation?.(String(threadId), String(operationId(61))),
+      ).resolves.toEqual({ status: "ended" });
+      expect(journaledEvents(next.host, operationId(61)).at(-1)).toMatchObject({
+        kind: "operation-state",
+        state: "failed",
+        failure: { message: "Provider process died." },
+      });
+    } finally {
+      for (const open of hosts) open.close();
+    }
+  });
+
+  it("reads a turn as cut off when its provider completes after the shutdown dropped part of its reply", async () => {
+    const first = provider();
+    const settled = Promise.withResolvers<void>();
+    const host = runtimeFixture({
+      provider: providerDriver(first.connection),
+      onProjectHookTurnSettled: async () => settled.resolve(),
+    });
+    const hosts: Host[] = [host];
+    try {
+      await host.runtime.execute(windowId, start(61));
+      await vi.waitFor(() => expect(first.connection.send).toHaveBeenCalledOnce());
+      // The provider finishes its reply after the shutdown flushed the open
+      // burst: the rest of the reply streams in and the turn completes.
+      vi.mocked(first.connection.interrupt).mockImplementation(() =>
+        Queue.offerAll(first.queue, [
+          providerEvent({ kind: "text-delta", text: "The last words of the reply." }),
+          providerEvent({ kind: "completed" }),
+        ]).pipe(Effect.asVoid),
+      );
+      await host.runtime.close();
+      await settled.promise;
+      const next = restartAfter(host);
+      hosts.push(next.host);
+      // The reply lost its end, so the turn is not Done: it reads cut off and
+      // is continued.
+      expect(next.cutOff).toEqual([{ threadId, operationId: String(operationId(61)) }]);
+      expect(journaledEvents(next.host, operationId(61))).not.toContainEqual(
+        expect.objectContaining({ kind: "operation-state", state: "completed" }),
+      );
+    } finally {
+      for (const open of hosts) open.close();
+    }
+  });
+
+  it("settles a failed turn whose runner gives up during shutdown without reporting an outcome", async () => {
+    const settled = Promise.withResolvers<void>();
+    // A runner that journals the provider's failure, then dies once the
+    // shutdown has begun without ever reporting how the turn ended.
+    const run = vi.spyOn(CodeTurnRunner.prototype, "run").mockImplementation((input) =>
+      Effect.gen(function* () {
+        yield* input.persistEvent({
+          category: "failure",
+          providerKind: "failed",
+          instanceId: thread().providerInstanceId,
+          sessionId,
+          sequence: 1,
+          occurredAt: decodeUtcTimestamp(now),
+          text: "Provider process died.",
+        });
+        yield* Effect.promise(
+          () =>
+            new Promise<void>((resolve) => {
+              if (input.signal?.aborted === true) resolve();
+              input.signal?.addEventListener("abort", () => resolve(), { once: true });
+            }),
+        );
+        return yield* Effect.fail({ category: "failed" as const, message: "Runner died." });
+      }),
+    );
+    const host = runtimeFixture({
+      provider: providerDriver(provider().connection),
+      onProjectHookTurnSettled: async () => settled.resolve(),
+    });
+    const hosts: Host[] = [host];
+    try {
+      await host.runtime.execute(windowId, start(61));
+      await vi.waitFor(() =>
+        expect(journaledEvents(host, operationId(61)).at(-1)).toMatchObject({
+          kind: "operation-state",
+          state: "failed",
+        }),
+      );
+      await host.runtime.close();
+      await settled.promise;
+      const next = restartAfter(host);
+      hosts.push(next.host);
+      // The journaled failure ended the turn, so its record is settled and
+      // the restart finds nothing to continue.
+      expect(next.cutOff).toEqual([]);
+    } finally {
+      run.mockRestore();
+      for (const open of hosts) open.close();
     }
   });
 

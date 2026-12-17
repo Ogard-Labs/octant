@@ -73,6 +73,7 @@ import {
   type ScriptedWorkflowOverlay,
   type ScriptedWorkflowReceiverAnswer,
   type ScriptedWorkflowReceiverTurnEnd,
+  type ScriptedWorkflowRefusalAction,
   type ScriptedWorkflowRunStatus,
   type ScriptedWorkflowThreadWaitFacts,
 } from "@octant/domain/scripted-workflow-policy";
@@ -137,7 +138,37 @@ export type ScriptedWorkflowPrepareThreadAnswer =
       readonly status: "refused";
       readonly answer: ScriptedWorkflowReceiverAnswer;
       readonly message?: string;
-    };
+    }
+  /** The fence refused the creation; `recorded` says whether `launch-refused` was journaled. */
+  | { readonly status: "fenced"; readonly recorded: boolean }
+  /** A failed creation left these folders behind; the run pauses as `checkout-pending`. */
+  | { readonly status: "checkout-pending"; readonly folders: ReadonlyArray<string> }
+  /** A record the creation needed could not be read; nothing is recorded and the claim is looked at again later. */
+  | { readonly status: "read-failed"; readonly file?: string };
+
+/**
+ * What recovering a new thread's unfinished creation found, by the thread id:
+ * the thread exists (`bound`), nothing unfinished is left (`clear`), folders
+ * are still there (`pending`), or a record could not be read. Of a `pending`
+ * answer's folders, `kept` are those Octant keeps because they may hold work:
+ * only the person can remove them. The rest could not be removed yet, and
+ * asking again tries again.
+ */
+export type ScriptedWorkflowCreationRecovery =
+  | { readonly status: "bound" }
+  | { readonly status: "clear" }
+  | {
+      readonly status: "pending";
+      readonly folders: ReadonlyArray<string>;
+      readonly kept: ReadonlyArray<string>;
+    }
+  | { readonly status: "read-failed"; readonly file?: string };
+
+/** The folders a creation left: all of them, and those of them Octant keeps. */
+type ScriptedWorkflowLeftFolders = Readonly<{
+  folders: ReadonlyArray<string>;
+  kept: ReadonlyArray<string>;
+}>;
 
 export type ScriptedWorkflowSendAnswer =
   | { readonly status: "accepted"; readonly acceptedAt: UtcTimestamp }
@@ -181,6 +212,10 @@ export interface ScriptedWorkflowAgentLaunchPort {
     readonly projectId: string;
     readonly request: ScriptedWorkflowAgentRequest;
     readonly run: ScriptedWorkflowFoldedRun;
+    /** The synchronous fence, called by a receiver that creates a new thread, before and at its creation. */
+    readonly fence: (phase: "creation") => ScriptedWorkflowFenceAnswer;
+    /** Aborted once the run's cancel is being finished, and when the host stops. */
+    readonly signal: AbortSignal;
   }) => Promise<ScriptedWorkflowPrepareThreadAnswer>;
   /** Holds the thread's output expectation for this claim; `busy` when another writer holds it. */
   readonly hold: (claim: ScriptedWorkflowLaunchClaim) => "held" | "busy";
@@ -200,6 +235,17 @@ export interface ScriptedWorkflowAgentLaunchPort {
   readonly threadIdle: (threadId: string) => boolean;
   /** The thread exists on the receiver now. */
   readonly threadExists?: (threadId: string) => boolean;
+  /**
+   * Whether the Project's steps run as Work or Code, read inside the claim's
+   * transaction, so it is synchronous. Absent or undefined, a step is Work.
+   */
+  readonly modeOf?: (projectId: string) => "work" | "code" | undefined;
+  /**
+   * Rolls back a new Code thread's creation that crashed or failed partway,
+   * by the thread id, before the step creates that thread again. Never called
+   * under an erasure barrier.
+   */
+  readonly recoverCreation?: (threadId: string) => Promise<ScriptedWorkflowCreationRecovery>;
   /**
    * A purge erased the thread: its purge is recorded and the thread is gone.
    * Only then is `thread-purged` an outcome, so it commits with the erasure.
@@ -308,6 +354,8 @@ export interface ScriptedWorkflowErasure {
 }
 
 const QUIESCE_TIMEOUT_MS = 10_000;
+/** How long a cancel waits for its one creation recovery before it ends the run anyway. */
+const CANCEL_RECOVERY_TIMEOUT_MS = 10_000;
 const QUIESCE_POLL_MS = 25;
 
 // ---------------------------------------------------------------------------
@@ -572,8 +620,18 @@ export class ScriptedWorkflowRunDriver {
   readonly #childFile: ScriptedWorkflowRunDriverOptions["childFile"];
   readonly #queues = new Map<string, Promise<unknown>>();
   readonly #inFlight = new Map<string, Promise<void>>();
+  /** The abort of each claim's thread preparation while it is in flight, by claim key. */
+  readonly #creationAborts = new Map<string, AbortController>();
   /** When each turn was last asked to stop; a restart forgets it, so the request goes out again. */
   readonly #interruptedAt = new Map<string, number>();
+  /**
+   * Claims whose thread preparation could not read a record, by claim key,
+   * with when to look again. Nothing is journaled for them; a restart forgets
+   * it, and the claim is then looked up as usual.
+   */
+  readonly #creationReadWaits = new Map<string, string>();
+  /** Runs whose cancel asked for creation recovery once, with the folders still left. */
+  readonly #cancelRecoveries = new Map<string, ScriptedWorkflowLeftFolders>();
   readonly #background = new Set<Promise<unknown>>();
   readonly #activation = new Map<string, ActivationState>();
   /** Workers asked to stop, by run, until each has exited: a purge waits for them. */
@@ -607,6 +665,7 @@ export class ScriptedWorkflowRunDriver {
    */
   close(): void {
     this.#closed = true;
+    for (const controller of this.#creationAborts.values()) controller.abort();
   }
 
   /** Resolves once no decision, send or wake-up of this driver is pending. */
@@ -1380,6 +1439,12 @@ export class ScriptedWorkflowRunDriver {
   ): Promise<Observation> {
     const ref = launchClaim(runId, claim);
     if (this.#inFlight.has(claimKey(ref))) return { wait: "send" };
+    const readWait = this.#creationReadWaits.get(claimKey(ref));
+    if (readWait !== undefined) {
+      if (Date.parse(this.#store.now()) < Date.parse(readWait))
+        return { wait: "evidence", wakeAt: readWait };
+      this.#creationReadWaits.delete(claimKey(ref));
+    }
     const evidence = classifyScriptedWorkflowClaim(claim);
     if (evidence.kind === "unsent") return "nothing";
     if (evidence.kind === "uncertain") {
@@ -1629,10 +1694,10 @@ export class ScriptedWorkflowRunDriver {
           this.#ownership.attemptThreadErasing(run, step.seq, attempt.attempt)
         )
           return [{ wait: "erasure" }];
-        return this.#claim(run.runId, step.seq, attempt.attempt, latest.slot) ? "again" : [];
+        return this.#reclaim(run, step, attempt, latest, now);
       }
       if (run.lastResumeVersion > refusal.version) {
-        return this.#claim(run.runId, step.seq, attempt.attempt, latest.slot) ? "again" : [];
+        return this.#reclaim(run, step, attempt, latest, now);
       }
       return this.#followRefusal(run, step, attempt, latest, refusal.reason, refusal.at, now);
     }
@@ -1735,7 +1800,7 @@ export class ScriptedWorkflowRunDriver {
     }
   }
 
-  #followRefusal(
+  async #followRefusal(
     run: ScriptedWorkflowFoldedRun,
     step: ScriptedWorkflowFoldedStep,
     attempt: ScriptedWorkflowFoldedAttempt,
@@ -1743,13 +1808,13 @@ export class ScriptedWorkflowRunDriver {
     reason: ScriptedWorkflowRefusalReason,
     recordedAt: string,
     now: UtcTimestamp,
-  ): "again" | Array<{ readonly wait: string; readonly wakeAt?: string }> {
+  ): Promise<"again" | Array<{ readonly wait: string; readonly wakeAt?: string }>> {
     const action = SCRIPTED_WORKFLOW_REFUSAL_ACTIONS[reason];
     switch (action.action) {
       case "finish-cancel":
         return [];
       case "nothing":
-        return this.#claim(run.runId, step.seq, attempt.attempt, latest.slot) ? "again" : [];
+        return this.#reclaim(run, step, attempt, latest, now);
       case "settle-timed-out":
         this.#settle(run.runId, step.seq, attempt.attempt, {
           outcome: "timed-out",
@@ -1807,9 +1872,76 @@ export class ScriptedWorkflowRunDriver {
             this.#launch.release(probe);
           }
         }
-        return this.#claim(run.runId, step.seq, attempt.attempt, latest.slot) ? "again" : [];
+        return this.#reclaim(run, step, attempt, latest, now);
       }
     }
+  }
+
+  /**
+   * Claims the latest claim's slot again after it went unsent. A new Code
+   * thread whose earlier claim never linked it may have left a checkout
+   * behind, so its creation is recovered first, by the thread id: the thread
+   * already exists (`bound`) or nothing is left (`clear`), and the claim is
+   * made; a folder still there pauses the run as `checkout-pending`; a record
+   * that cannot be read records nothing and looks again after the retry delay.
+   * This sits in the driver, not the receiver, so no caller can recover under
+   * an erasure barrier: there the claim waits on the erasure instead.
+   */
+  async #reclaim(
+    run: ScriptedWorkflowFoldedRun,
+    step: ScriptedWorkflowFoldedStep,
+    attempt: ScriptedWorkflowFoldedAttempt,
+    latest: ScriptedWorkflowFoldedClaim,
+    now: UtcTimestamp,
+  ): Promise<"again" | Array<{ readonly wait: string; readonly wakeAt?: string }>> {
+    const threadId = this.#unlinkedCodeCreation(run, step, attempt);
+    if (threadId !== undefined && this.#launch.recoverCreation !== undefined) {
+      if (
+        this.#ownership.erasingRun(run) ||
+        this.#ownership.attemptThreadErasing(run, step.seq, attempt.attempt)
+      )
+        return [{ wait: "erasure" }];
+      const recovered = await this.#launch
+        .recoverCreation(threadId)
+        .catch((): ScriptedWorkflowCreationRecovery => ({ status: "read-failed" }));
+      if (recovered.status === "pending") {
+        return this.#pause(run.runId, "checkout-pending", checkoutPendingMessage(recovered), {
+          seq: step.seq,
+          attempt: attempt.attempt,
+          slot: latest.slot,
+          remainingMs: remainingOf(attempt.deadline, now),
+        })
+          ? "again"
+          : [];
+      }
+      if (recovered.status === "read-failed") {
+        return [{ wait: "evidence", wakeAt: addMs(now, SCRIPTED_WORKFLOW_RETRY_DELAY_MS) }];
+      }
+    }
+    return this.#claim(run.runId, step.seq, attempt.attempt, latest.slot) ? "again" : [];
+  }
+
+  /**
+   * The new Code thread an attempt claimed and never linked, when it has one:
+   * its creation may have stopped partway. A step that continues another
+   * step's thread, a Work step, and a linked thread have none.
+   */
+  #unlinkedCodeCreation(
+    run: ScriptedWorkflowFoldedRun,
+    step: ScriptedWorkflowFoldedStep,
+    attempt: ScriptedWorkflowFoldedAttempt,
+  ): string | undefined {
+    if (step.kind !== "agent") return undefined;
+    const request = readAgentRequest(step.request);
+    if (request === undefined || request.thread !== undefined) return undefined;
+    if (!attempt.claims.some((claim) => claim.identity.mode === "code")) return undefined;
+    if (
+      this.#store.projection.link(
+        scriptedWorkflowThreadLinkId(run.runId, step.seq, attempt.attempt),
+      ) !== undefined
+    )
+      return undefined;
+    return scriptedWorkflowNewThreadId(run.runId, step.seq, attempt.attempt);
   }
 
   #ownObligationOnThread(
@@ -1924,11 +2056,18 @@ export class ScriptedWorkflowRunDriver {
           return;
         }
         const seed = `scripted-workflow-launch:${runId}:${seq}:${attemptNo}:${slot}:${claimNo}`;
-        const identity: ScriptedWorkflowLaunchIdentity = {
-          mode: "work",
-          requestId: deterministicUuid(`${seed}:request`),
-          turnId: deterministicUuid(`${seed}:turn`),
-        };
+        const identity: ScriptedWorkflowLaunchIdentity =
+          this.#launch.modeOf?.(String(run.started.projectId)) === "code"
+            ? {
+                mode: "code",
+                operationId: deterministicUuid(`${seed}:operation`),
+                sessionId: deterministicUuid(`${seed}:session`),
+              }
+            : {
+                mode: "work",
+                requestId: deterministicUuid(`${seed}:request`),
+                turnId: deterministicUuid(`${seed}:turn`),
+              };
         this.#store.appendRun(run, [
           { name: "launch-claimed", payload: { ...claimFields(ref), identity } },
         ]);
@@ -2014,6 +2153,8 @@ export class ScriptedWorkflowRunDriver {
       } else {
         threadId = scriptedWorkflowNewThreadId(claim.runId, claim.seq, claim.attempt);
       }
+      const controller = new AbortController();
+      this.#creationAborts.set(key, controller);
       const prepared = await this.#launch.prepareThread({
         claim,
         threadId,
@@ -2021,7 +2162,33 @@ export class ScriptedWorkflowRunDriver {
         projectId: String(run.started.projectId),
         request,
         run,
+        fence: (phase) => this.#ownership.admissionCurrent(claim, phase),
+        signal: controller.signal,
       });
+      if (prepared.status === "fenced") {
+        this.#recordFenced(claim, prepared.recorded);
+        return;
+      }
+      if (prepared.status === "checkout-pending") {
+        // The claim is unsent and the run pauses in one append; Continue claims
+        // again, and recovery runs before the thread is created again.
+        this.#recordUnsent(
+          claim,
+          "answer",
+          "unknown",
+          checkoutPendingMessage({ folders: prepared.folders, kept: [] }),
+          undefined,
+          "checkout-pending",
+        );
+        return;
+      }
+      if (prepared.status === "read-failed") {
+        this.#creationReadWaits.set(
+          key,
+          addMs(this.#store.now(), SCRIPTED_WORKFLOW_RETRY_DELAY_MS),
+        );
+        return;
+      }
       if (prepared.status === "refused") {
         this.#recordUnsent(
           claim,
@@ -2076,28 +2243,37 @@ export class ScriptedWorkflowRunDriver {
             answer.message,
           );
           return;
-        case "fenced": {
-          const current = this.#store.readRun(claim.runId);
-          const refused = current === undefined ? undefined : findClaim(current, claim)?.refused;
-          // A refusal the fence could not record leaves nothing journaled: the claim is decided again.
-          const reason =
-            answer.recorded && refused !== undefined
-              ? scriptedWorkflowRefusalReason({ from: "fence", cause: refused.cause })
-              : "unknown";
-          if (refused?.phase === "preparation") return;
-          this.#recordUnsent(claim, "answer", reason);
+        case "fenced":
+          this.#recordFenced(claim, answer.recorded);
           return;
-        }
       }
     })()
       .catch(() => {
         // A send that threw has no answer; its evidence is looked up once nothing is in flight.
       })
       .finally(() => {
+        this.#creationAborts.delete(key);
         this.#inFlight.delete(key);
         this.#wake(claim.runId);
       });
     this.#inFlight.set(key, send);
+  }
+
+  /**
+   * A refusal by the fence, at creation or at admission: the claim is unsent
+   * with the fence's journaled cause. A refusal in preparation has an accepted
+   * turn, so nothing more is recorded here.
+   */
+  #recordFenced(claim: ScriptedWorkflowLaunchClaim, recorded: boolean): void {
+    const current = this.#store.readRun(claim.runId);
+    const refused = current === undefined ? undefined : findClaim(current, claim)?.refused;
+    // A refusal the fence could not record leaves nothing journaled: the claim is decided again.
+    const reason =
+      recorded && refused !== undefined
+        ? scriptedWorkflowRefusalReason({ from: "fence", cause: refused.cause })
+        : "unknown";
+    if (refused?.phase === "preparation") return;
+    this.#recordUnsent(claim, "answer", reason);
   }
 
   #recordLink(claim: ScriptedWorkflowClaimRef, threadId: string, projectId: string): void {
@@ -2127,6 +2303,7 @@ export class ScriptedWorkflowRunDriver {
     reason: ScriptedWorkflowRefusalReason,
     message?: string,
     failure?: ScriptedWorkflowTryOutcome,
+    pauseAs?: ScriptedWorkflowPauseReason,
   ): boolean {
     const now = this.#store.now();
     const appended = this.#appendFresh(claim.runId, (run) => {
@@ -2159,7 +2336,10 @@ export class ScriptedWorkflowRunDriver {
           ...drafts,
           ...settleDrafts(open.step, claim.attempt, { outcome: "failed", failure }),
         ];
-      const action = SCRIPTED_WORKFLOW_REFUSAL_ACTIONS[reason];
+      const action: ScriptedWorkflowRefusalAction =
+        pauseAs === undefined
+          ? SCRIPTED_WORKFLOW_REFUSAL_ACTIONS[reason]
+          : { action: "pause", reason: pauseAs };
       if (action.action === "pause") {
         const remainingMs = remainingOf(open.attempt.deadline, now);
         drafts.push({
@@ -2276,7 +2456,7 @@ export class ScriptedWorkflowRunDriver {
   }
 
   #settle(runId: string, seq: number, attempt: number, settled: SettleFields): void {
-    this.#appendFresh(runId, (run) => {
+    const appended = this.#appendFresh(runId, (run) => {
       // A cancel settles the step itself, as `cancelled`, once its turns have drained.
       if (run.cancel !== undefined || run.ended !== undefined) return undefined;
       const open = openScriptedWorkflowStep(run);
@@ -2284,6 +2464,24 @@ export class ScriptedWorkflowRunDriver {
         return undefined;
       return settleDrafts(open.step, attempt, settled);
     });
+    if (appended !== undefined) this.#releaseSettled(runId, seq, attempt);
+  }
+
+  /**
+   * Once a step settles, its claims give up what they still hold. A Code
+   * turn a restart cut off keeps the person's queued messages held until its
+   * step settles, and a step that settles on output the cut-off turn already
+   * submitted ends no further claim that would let them go.
+   */
+  #releaseSettled(runId: string, seq: number, attempt: number): void {
+    const claims =
+      this.#store
+        .readRun(runId)
+        ?.steps[seq - 1]?.attempts.find((candidate) => candidate.attempt === attempt)?.claims ?? [];
+    for (const claim of claims) {
+      if (claim.identity.mode !== "child" && !isScriptedWorkflowDrainObligation(claim))
+        this.#release(launchClaim(runId, claim));
+    }
   }
 
   #pause(
@@ -2663,6 +2861,10 @@ export class ScriptedWorkflowRunDriver {
     run: ScriptedWorkflowFoldedRun,
   ): Promise<"again" | Array<{ readonly wait: string; readonly wakeAt?: string }>> {
     this.#stopActivation(run.runId);
+    // A thread creation still in flight stops making what the cancel would only remove.
+    for (const [key, controller] of this.#creationAborts) {
+      if (key.startsWith(`${run.runId}:`)) controller.abort();
+    }
     const waits: Array<{ readonly wait: string; readonly wakeAt?: string }> = [];
     for (const claim of allClaims(run)) {
       const evidence = classifyScriptedWorkflowClaim(claim);
@@ -2692,6 +2894,7 @@ export class ScriptedWorkflowRunDriver {
     if (waits.length > 0) return waits;
     const cancel = run.cancel;
     if (cancel === undefined) return "again";
+    const left = cancelLeftMessage(await this.#recoverForCancel(run));
     const appended = this.#endRun(run.runId, (fresh) => {
       if (fresh.ended !== undefined) return undefined;
       const drafts: ScriptedWorkflowRunEventDraft[] = [];
@@ -2703,7 +2906,14 @@ export class ScriptedWorkflowRunDriver {
         });
       }
       const failed = cancel.payload.cause === "run-failed";
-      const reason = failed ? cancel.payload.failure?.message : cancel.payload.reason;
+      const given = failed ? cancel.payload.failure?.message : cancel.payload.reason;
+      const reason =
+        left === undefined
+          ? given
+          : fitRedactedText(
+              given === undefined ? left : `${given} ${left}`,
+              MAX_SCRIPTED_WORKFLOW_MESSAGE_BYTES,
+            );
       drafts.push({
         name: "run-ended",
         payload: {
@@ -2713,7 +2923,45 @@ export class ScriptedWorkflowRunDriver {
       });
       return drafts;
     });
+    if (appended) this.#cancelRecoveries.delete(run.runId);
     return appended ? "again" : [];
+  }
+
+  /**
+   * At a cancel's end, asks once to recover every new Code thread an attempt
+   * claimed and never linked, so a folder a failed creation left is removed
+   * now rather than at the next host start. The wait is bounded: a folder
+   * that will not come off is named in the run's end, never waited on. Under
+   * an erasure barrier nothing is recovered; the purge and the next host
+   * start deal with the folder.
+   */
+  async #recoverForCancel(run: ScriptedWorkflowFoldedRun): Promise<ScriptedWorkflowLeftFolders> {
+    const asked = this.#cancelRecoveries.get(run.runId);
+    if (asked !== undefined) return asked;
+    const recoverCreation = this.#launch.recoverCreation;
+    const folders: string[] = [];
+    const kept: string[] = [];
+    this.#cancelRecoveries.set(run.runId, { folders, kept });
+    if (recoverCreation === undefined || this.#ownership.erasingRun(run)) {
+      return { folders, kept };
+    }
+    const threads: string[] = [];
+    for (const step of run.steps) {
+      for (const attempt of step.attempts) {
+        if (this.#ownership.attemptThreadErasing(run, step.seq, attempt.attempt)) continue;
+        const threadId = this.#unlinkedCodeCreation(run, step, attempt);
+        if (threadId !== undefined) threads.push(threadId);
+      }
+    }
+    const recoveries = threads.map(async (threadId) => {
+      const recovered = await recoverCreation(threadId).catch(() => undefined);
+      if (recovered?.status === "pending") {
+        folders.push(...recovered.folders);
+        kept.push(...recovered.kept);
+      }
+    });
+    await within(Promise.all(recoveries), CANCEL_RECOVERY_TIMEOUT_MS);
+    return { folders: [...folders], kept: [...kept] };
   }
 
   #failRun(runId: string, failure: ScriptedWorkflowRunFailure): void {
@@ -4251,6 +4499,65 @@ function releasedKey(turn: ScriptedWorkflowReleasedTurn): string {
   return turn.mode === "work"
     ? `work:${turn.requestId}:${turn.turnId}`
     : `code:${turn.operationId}`;
+}
+
+/**
+ * The pause message for checkouts a creation left: it names the folders. A
+ * kept folder is never removed by Octant, so Continue alone cannot clear it;
+ * its message says how the person discards it or keeps it instead.
+ */
+function checkoutPendingMessage(left: ScriptedWorkflowLeftFolders): string {
+  const { kept, stuck } = splitLeftFolders(left);
+  const parts: string[] = [];
+  if (kept.length > 0) {
+    parts.push(
+      `A checkout the step's thread creation made was kept because it may hold work: ${kept.join(", ")}. ` +
+        `To discard it and its changes, run ${discardCommands(kept)}, then press Continue. ` +
+        "To keep it, use Retry for a new thread, or Cancel.",
+    );
+  }
+  if (stuck.length > 0 || kept.length === 0) {
+    const named = stuck.length === 0 ? "" : `: ${stuck.join(", ")}`;
+    parts.push(
+      `A checkout the step's thread creation made could not be removed${named}. Continue tries again.`,
+    );
+  }
+  return fitRedactedText(parts.join(" "), MAX_SCRIPTED_WORKFLOW_MESSAGE_BYTES);
+}
+
+/** What a cancelled run's end says of the folders its creations left, if any. */
+function cancelLeftMessage(left: ScriptedWorkflowLeftFolders): string | undefined {
+  const { kept, stuck } = splitLeftFolders(left);
+  const parts: string[] = [];
+  if (stuck.length > 0) {
+    parts.push(
+      `This folder could not be removed. Octant removes it when it next starts: ${stuck.join(", ")}`,
+    );
+  }
+  if (kept.length > 0) {
+    parts.push(
+      `This folder was kept because it may hold work: ${kept.join(", ")}. ` +
+        `To discard it and its changes, run ${discardCommands(kept)}.`,
+    );
+  }
+  return parts.length === 0 ? undefined : parts.join(" ");
+}
+
+function splitLeftFolders(left: ScriptedWorkflowLeftFolders): {
+  readonly kept: ReadonlyArray<string>;
+  readonly stuck: ReadonlyArray<string>;
+} {
+  const kept = new Set(left.kept);
+  return { kept: [...kept], stuck: left.folders.filter((folder) => !kept.has(folder)) };
+}
+
+/**
+ * Plain `git worktree remove` refuses some of the folders Octant keeps (ones
+ * with modified or untracked files, or initialized submodules), so the way
+ * out names `--force`.
+ */
+function discardCommands(folders: ReadonlyArray<string>): string {
+  return folders.map((folder) => `git worktree remove --force ${folder}`).join(" and ");
 }
 
 function delay(ms: number): Promise<void> {

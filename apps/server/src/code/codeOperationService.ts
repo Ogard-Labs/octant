@@ -78,6 +78,7 @@ import { isComputerUseSelection } from "@octant/plugin-host/computer-use";
 import {
   decodeCodeCheckoutHead,
   decodeCodeOperationCommand,
+  decodeCodeOperationId,
   decodeCodeOperationResult,
   decodeCodeRepositoryTestStatus,
   type CodeApprovalEffect,
@@ -149,7 +150,11 @@ import {
   hostProviderTurnRefusal,
   providerHoldsLevelWithoutSandbox,
 } from "@octant/domain/guardrail-policy";
-import { isRoutineHostScope } from "../routineHostScope";
+import { isRoutineHostScope, ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
+import type {
+  CodeOperationObservation,
+  CodeOperationObservedRecord,
+} from "./codeOperationObservation";
 import {
   coordinatorTurnPosture,
   decideRunMerge,
@@ -462,6 +467,15 @@ export interface CodeOperationEventPort {
     readonly afterCursor: number;
     readonly limit: number;
   }) => CodeOperationReplay;
+  /**
+   * Every frame of one operation in journal order, read by its id alone.
+   * `read-failed` when any row cannot be read whole.
+   */
+  readonly replayOperation?: (
+    operationId: CodeOperationId,
+  ) =>
+    | { readonly status: "ok"; readonly frames: ReadonlyArray<CodeOperationEventFrame> }
+    | { readonly status: "read-failed" };
   /** Resolves on the operation's next frame, on `signal`, or after `withinMs`. */
   readonly waitForFrame?: (
     operationId: CodeOperationId,
@@ -1597,6 +1611,22 @@ export interface CodeOperationExecuteOptions {
    * wakes, or benchmarks). Host-only: the wire command cannot carry it.
    */
   readonly coordinatorHostTurn?: true;
+  /**
+   * The synchronous final check of a claimed start, read after the Stop check
+   * at its result append: false refuses the start, so nothing is dispatched.
+   * Host-only: the wire command cannot carry it.
+   */
+  readonly acceptanceCurrent?: () => boolean;
+  /**
+   * Called by the runtime before it throws its spend refusal, so the caller
+   * journals the refusal first. Host-only: the wire command cannot carry it.
+   */
+  readonly recordSpendRefusal?: () => void;
+  /**
+   * Called when the resolved extensions are no longer effective at
+   * preparation. Host-only: the wire command cannot carry it.
+   */
+  readonly recordAuthorityRefusal?: () => void;
 }
 
 /**
@@ -3028,6 +3058,7 @@ export class CodeOperationService {
                         startWithoutAuto,
                         options.pushesNamedHead === true && initiator === "agent",
                         options.coordinatorHostTurn === true && options.routineRun === undefined,
+                        options.recordAuthorityRefusal,
                       );
               } catch (error) {
                 const category =
@@ -3054,7 +3085,31 @@ export class CodeOperationService {
             // Nothing awaits between here and the append below, so a Stop
             // still holding this start either journaled first or never will.
             if (startingTurn?.journaled === true) journaledByStop = startingTurn.stopped;
-            else if (startingTurn !== undefined) startingTurn.journaled = true;
+            else if (
+              startingTurn !== undefined &&
+              options.acceptanceCurrent !== undefined &&
+              result.kind === "provider-turn-state" &&
+              (result.state === "running" || result.state === "waiting")
+            ) {
+              // A claimed start is decided here, in one step with its append:
+              // the person's Stop first, then the claim's own final check. A
+              // Stop or a Disable that landed while the controller took the
+              // turn on would otherwise find `running` journaled and the turn
+              // launched after it.
+              if (startingTurn.cancelled && startingTurn.stopRequestedBy === "person") {
+                this.#journalStoppedStart(startingTurn);
+                journaledByStop = startingTurn.stopped;
+              } else {
+                if (!options.acceptanceCurrent())
+                  result = this.#failed(
+                    command.operationId,
+                    "unauthorized",
+                    "Code turn admission is no longer current.",
+                    "refused",
+                  );
+                startingTurn.journaled = true;
+              }
+            } else if (startingTurn !== undefined) startingTurn.journaled = true;
           }
         }
       }
@@ -3268,15 +3323,20 @@ export class CodeOperationService {
     if (starting.journaled) return;
     try {
       let cursor = 0;
+      let marked = false;
       for (;;) {
         const page = this.#replay(starting.thread.id, starting.operationId, cursor, 256);
         cursor = page.nextCursor;
+        marked ||= page.frames.some(
+          (frame) => frame.event.kind === "conversation-turn-stop-requested",
+        );
         if (page.frames.length < 256) break;
       }
       // The person's Stop reads as their cancellation: the marker goes on
       // record ahead of the interrupted result, the same order the runtime's
-      // own marker takes on a live turn.
-      if (starting.stopRequestedBy === "person") {
+      // own marker takes on a live turn. A runtime that had taken the start
+      // on already wrote it when the same Stop reached it.
+      if (starting.stopRequestedBy === "person" && !marked) {
         this.#options.events.append({
           threadId: starting.thread.id,
           operationId: starting.operationId,
@@ -3354,6 +3414,155 @@ export class CodeOperationService {
       operationId,
       state: "interrupted",
     });
+  }
+
+  /**
+   * One operation's records, read by its id alone, for the host caller that
+   * owns it. It only reads: nothing is replayed, recovered or settled, so a
+   * look can never start, end or relaunch the turn it looks at. A turn that
+   * ended waiting on the person reads as that wait with its open asks, never
+   * as running.
+   */
+  observeOperation(operationId: string): CodeOperationObservation {
+    let read: ReturnType<NonNullable<CodeOperationEventPort["replayOperation"]>>;
+    try {
+      // Called on the port itself: the host's event store reads its own journal.
+      const replayed = this.#options.events.replayOperation?.(decodeCodeOperationId(operationId));
+      if (replayed === undefined) return { status: "read-failed" };
+      read = replayed;
+    } catch {
+      return { status: "read-failed" };
+    }
+    if (read.status !== "ok") return { status: "read-failed" };
+    const records: CodeOperationObservedRecord[] = [];
+    // The same asks the runtime counts as open on a turn: a provider's
+    // question or approval, until its answer or settlement is on record.
+    const questions = new Set<string>();
+    const approvals = new Set<string>();
+    for (const { event, threadId, occurredAt: at } of read.frames) {
+      if (event.kind === "conversation-turn-started") {
+        records.push({
+          kind: "started",
+          at,
+          threadId: String(threadId),
+          sessionId: String(event.sessionId),
+          promptDigest: event.prompt.digest,
+        });
+      } else if (event.kind === "conversation-turn-stop-requested") {
+        records.push({ kind: "stop-requested", at });
+      } else if (event.kind === "operation-result") {
+        const result = event.result;
+        if (result.kind === "provider-turn-state")
+          records.push({
+            kind: "result",
+            at,
+            threadId: String(threadId),
+            state: result.state,
+            ...(result.failure === undefined ? {} : { failure: result.failure }),
+          });
+        else if (result.kind === "operation-failed")
+          records.push({
+            kind: "result",
+            at,
+            threadId: String(threadId),
+            state: "refused",
+            failure: result.failure,
+          });
+      } else if (event.kind === "operation-state") {
+        if (event.state !== "running")
+          records.push({
+            kind: "state",
+            at,
+            threadId: String(threadId),
+            state: event.state,
+            ...(event.failure === undefined ? {} : { failure: event.failure }),
+          });
+      } else if (event.kind === "input-requested" && event.harness !== true) {
+        questions.add(event.requestId);
+      } else if (event.kind === "approval-requested") {
+        approvals.add(String(event.approvalId));
+      } else if (event.kind === "approval-answered" || event.kind === "owner-approval-settled") {
+        approvals.delete(String(event.approvalId));
+      } else if (event.kind === "input-settled") {
+        (event.ask === "approval" ? approvals : questions).delete(event.requestId);
+      }
+    }
+    return {
+      status: "read",
+      records,
+      openAsks: [
+        ...[...questions].map((requestId) => ({ ask: "question" as const, requestId })),
+        ...[...approvals].map((requestId) => ({ ask: "approval" as const, requestId })),
+      ],
+    };
+  }
+
+  /**
+   * The host's own interrupt of one operation, for the host caller that owns
+   * it. Unlike the person's Stop it writes no stop marker, so the turn reads
+   * as cut off by its owner and not as the person's cancellation. A start
+   * still preparing is journaled stopped at once and never reaches `running`;
+   * a live turn is stopped through the runtime. Host-only: no command or
+   * route reaches it.
+   *
+   * `not-found`: nothing runs, prepares or is journaled for the id. `ended`:
+   * the operation already has its end on record. A journal that needs a
+   * snapshot throws, as every operation read here does.
+   */
+  async interruptOperation(input: {
+    readonly threadId: CodeThreadId;
+    readonly operationId: CodeOperationId;
+  }): Promise<"interrupted" | "not-found" | "ended"> {
+    for (const starting of this.#startingTurns) {
+      if (
+        String(starting.thread.id) !== String(input.threadId) ||
+        String(starting.operationId) !== String(input.operationId)
+      )
+        continue;
+      // Left without `stopRequestedBy`, so its journal holds the interrupted
+      // result alone. Journaled before anything awaits, so the start, which
+      // answers from this record, cannot append `running` first.
+      starting.cancelled = true;
+      this.#startingTurns.delete(starting);
+      this.#journalStoppedStart(starting);
+      return "interrupted";
+    }
+    const frames: CodeOperationEventFrame[] = [];
+    for (let cursor = 0; ;) {
+      const page = this.#replay(input.threadId, input.operationId, cursor, 256);
+      frames.push(...page.frames);
+      cursor = page.nextCursor;
+      if (page.frames.length < 256) break;
+    }
+    if (
+      frames.some(
+        ({ event }) =>
+          isTerminalSettlement(event) ||
+          (event.kind === "operation-result" && event.result.kind === "operation-failed"),
+      )
+    )
+      return "ended";
+    const thread = this.#options.authority.readThread(input.threadId);
+    const checkout =
+      thread === undefined ? undefined : this.#options.authority.readCheckout(thread.checkoutId);
+    const root =
+      thread === undefined || checkout === undefined
+        ? undefined
+        : await this.#options.authority.resolveCheckoutRoot(
+            ROUTINE_HOST_SCOPE_ID,
+            thread,
+            checkout,
+          );
+    const cancelled =
+      thread === undefined || root === undefined
+        ? undefined
+        : await this.#options.turns.cancel({
+            thread,
+            checkoutRoot: root.checkoutRoot,
+            turnOperationId: input.operationId,
+          });
+    if (cancelled !== undefined && cancelled.state !== "failed") return "interrupted";
+    return frames.length === 0 ? "not-found" : "interrupted";
   }
 
   async readTerminal(
@@ -5073,6 +5282,7 @@ export class CodeOperationService {
     withoutAuto = false,
     pushesNamedHead = false,
     coordinatorHostTurn = false,
+    recordAuthorityRefusal?: () => void,
   ): Promise<CodeOperationResult> {
     const workingDirectory = root.workingDirectory ?? root.checkoutRoot;
     // What this request journals on another operation (a Stop's marker or an
@@ -6030,6 +6240,7 @@ export class CodeOperationService {
           connectorTransferSignal,
           withoutAuto,
           coordinatorHostTurn && routineRun === undefined,
+          recordAuthorityRefusal,
         );
       case "answer-provider-input":
         return this.#providerInput(command, thread, root.checkoutRoot, initiator, admissionCurrent);
@@ -8150,6 +8361,7 @@ export class CodeOperationService {
     /** The turn runs without Auto whatever its thread's, for its whole run. */
     withoutAuto = false,
     coordinatorHostTurn = false,
+    recordAuthorityRefusal?: () => void,
   ): Promise<CodeOperationResult> {
     // `thread` carries the level this turn runs at: the composer's, a
     // recorded start's, or a Strict coordinator's Plan, clamped to the
@@ -8219,6 +8431,7 @@ export class CodeOperationService {
     const pinnedExtensionIds = this.#options.pinnedExtensionIds?.(String(thread.projectId)) ?? [];
     let skillContext: ReadonlyArray<ProviderContextBlock> = [];
     let extensionTools: AppManagedToolSet | undefined;
+    let extensionsStillEffective: (() => boolean) | undefined;
     // The connectors the thread was created with ride on the thread itself.
     if (
       selections.length > 0 ||
@@ -8245,6 +8458,7 @@ export class CodeOperationService {
       }
       skillContext = resolved.context;
       extensionTools = resolved.tools;
+      extensionsStillEffective = resolved.stillEffective;
     }
     const supportsImages = this.#options.supportsAttachments?.(thread) === true;
     const profileContext = await this.#resolveProfileContext(thread);
@@ -8385,6 +8599,22 @@ export class CodeOperationService {
         "Code turn admission is no longer current.",
         "refused",
       );
+    }
+    // The extensions were resolved while the turn was prepared, and the person
+    // may have changed their trust or enablement since. A claimed start is
+    // refused here, its refusal recorded first with nothing awaited between,
+    // rather than sent on material its claim no longer covers. A start nobody
+    // claimed carries no recorder and is admitted as before.
+    if (recordAuthorityRefusal !== undefined && extensionsStillEffective?.() === false) {
+      recordAuthorityRefusal();
+      const refusal = this.#failed(
+        command.operationId,
+        "unauthorized",
+        "A selected extension is no longer installed, trusted and enabled.",
+        "refused",
+      );
+      await extensionTools?.close?.().catch(() => undefined);
+      return refusal;
     }
     if ((command.reviewFindingReferences?.length ?? 0) > 0) {
       try {

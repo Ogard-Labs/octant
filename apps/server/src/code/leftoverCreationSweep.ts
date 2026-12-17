@@ -32,13 +32,17 @@ const UNFINISHED_STATES: ReadonlySet<string> = new Set(["creating", "ready", "cl
  * Rolls back checkouts whose creation never bound a thread. Every other
  * recovery pass walks threads, so nothing else would visit them again.
  *
- * Runs before the host accepts commands, so no creation is in flight. Some
+ * Runs before the host accepts commands, so no creation is in flight; that is
+ * also why it can remove claim takeovers a crashed creator abandoned. Some
  * checkouts have no thread on purpose and are kept: a moved conversation
  * waiting to be activated again, and a delegated child's own worktree.
  */
 export async function rollBackLeftoverCreations(input: {
-  readonly receipts: Pick<ManagedWorktreeReceiptStore, "list">;
-  readonly setReceipts: Pick<ManagedWorktreeSetReceiptStore, "listSets" | "loadSetWithMembers">;
+  readonly receipts: Pick<ManagedWorktreeReceiptStore, "list" | "removeAbandonedClaimTakeovers">;
+  readonly setReceipts: Pick<
+    ManagedWorktreeSetReceiptStore,
+    "listSets" | "loadSetWithMembers" | "removeAbandonedClaimTakeovers"
+  >;
   readonly service: Pick<ManagedWorktreeService, "rollbackCreation">;
   readonly setService: Pick<ManagedWorktreeSetService, "rollbackCreation">;
   readonly threadOnRecord: (threadId: string) => boolean | Promise<boolean>;
@@ -61,6 +65,17 @@ export async function rollBackLeftoverCreations(input: {
       input.log(`Leftover ${label} could not be checked and was left alone.`);
     }
   };
+
+  // A creator's right to replace a stale folder claim outlives a crash and
+  // would refuse every later takeover of that claim; none is held now.
+  for (const [label, store] of [
+    ["Worktree", input.receipts],
+    ["Worktree set", input.setReceipts],
+  ] as const) {
+    await store.removeAbandonedClaimTakeovers().catch(() => {
+      input.log(`${label} claim takeovers a crash left could not be removed.`);
+    });
+  }
 
   try {
     const receipts = await input.receipts.list((id) =>

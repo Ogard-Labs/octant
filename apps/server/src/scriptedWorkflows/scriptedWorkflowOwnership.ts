@@ -36,10 +36,14 @@ export type ScriptedWorkflowLiveFacts = "hold" | "plan-mode" | "thread-changed" 
 export interface ScriptedWorkflowPolicy {
   /** Workflows is on and the platform is supported. Off suspends every run. */
   readonly switchedOn: () => boolean;
-  /** The approved snapshot's live facts, for this run and, when given, this claim's thread. */
+  /**
+   * The approved snapshot's live facts, for this run and, when given, this
+   * claim's thread. `phase` is the fence's; the claim's own check passes none.
+   */
   readonly liveFacts: (
     run: ScriptedWorkflowFoldedRun,
     claim?: ScriptedWorkflowClaimRef,
+    phase?: ScriptedWorkflowRefusalPhase,
   ) => ScriptedWorkflowLiveFacts;
   /** For a continuation slot: the predecessor rule, at the phase the receiver names. */
   readonly predecessorHolds?: (
@@ -267,7 +271,11 @@ export class ScriptedWorkflowOwnership {
   /**
    * The fence. Work calls it at admission, before spend admission and its
    * acceptance record, and again in preparation, before its provider request.
-   * Any read error answers false.
+   * A new Code thread calls it at creation as well: before the call to Code
+   * and at Code's creation boundary, when the thread does not exist yet. So
+   * at creation it leaves out the ingestion receipt, and the live facts leave
+   * out the thread's plan mode and its changes; admission checks them on the
+   * created thread. Any read error answers false.
    */
   admissionCurrent(
     claim: ScriptedWorkflowClaimRef,
@@ -308,7 +316,7 @@ export class ScriptedWorkflowOwnership {
       latest.slot === claim.slot &&
       latest.claim === claim.claim;
     const continuation = claim.slot.startsWith("continuation-");
-    const facts = this.#policy.liveFacts(run, claim);
+    const facts = this.#policy.liveFacts(run, claim, phase);
     return firstScriptedWorkflowFenceCause({
       cancelledOrEnded: this.#cancelledOrEnded(run),
       currentClaim: current,
@@ -318,7 +326,8 @@ export class ScriptedWorkflowOwnership {
               this.#policy.predecessorHolds?.(
                 run,
                 claim,
-                phase === "admission" ? "before-acceptance" : "after-acceptance",
+                // Creation comes before admission, so it is before acceptance too.
+                phase === "preparation" ? "after-acceptance" : "before-acceptance",
               ) ?? true,
           }
         : {}),
@@ -326,7 +335,8 @@ export class ScriptedWorkflowOwnership {
       epochCurrent: !this.revoked(run),
       switchedOn: this.#policy.switchedOn(),
       erasing: this.erasingRun(run) || this.attemptThreadErasing(run, claim.seq, claim.attempt),
-      ...(run.outsideContent
+      // The receipt needs the thread, which does not exist before creation.
+      ...(run.outsideContent && phase !== "creation"
         ? { ingestionRecorded: this.#policy.ingestionRecorded?.(run, claim) ?? false }
         : {}),
       planMode: facts === "plan-mode",

@@ -1643,6 +1643,36 @@ describe("thread purge sweep", () => {
     expect(existsSync(worktreeLayout(harness.directory).worktreeFor(thread.id))).toBe(true);
   });
 
+  it("erases the thread's entries in the worktree receipt indexes and keeps another thread's", async () => {
+    const harness = openHarness();
+    seedControlThread(harness);
+    const thread = threads.code;
+    seedThreadTraces(harness, thread);
+    const indexFolders = (threadId: string) =>
+      ["managed-worktree-receipts", "managed-worktree-set-receipts"].map((store) =>
+        join(harness.directory, store, "by-thread", threadId),
+      );
+    for (const folder of [...indexFolders(thread.id), ...indexFolders(controlThreadId)]) {
+      mkdirSync(folder, { recursive: true });
+      writeFileSync(join(folder, `${uuidFor("code", "worktree")}.json`), "{}\n");
+    }
+
+    await harness.service.purge(
+      {
+        scope: {
+          kind: "thread",
+          mode: thread.mode,
+          threadId: decodeThreadRetentionThreadId(thread.id),
+        },
+        confirm: true,
+      },
+      "local-window",
+    );
+
+    expect(indexFolders(thread.id).map((folder) => existsSync(folder))).toEqual([false, false]);
+    expect(indexFolders(controlThreadId).map((folder) => existsSync(folder))).toEqual([true, true]);
+  });
+
   it("on Nightly's own host, removes a worktree it made in the folder it used before with its thread", async () => {
     const harness = openHarness();
     seedControlThread(harness);

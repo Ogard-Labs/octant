@@ -151,6 +151,43 @@ describe("ManagedWorktreeReceiptStore", () => {
     expect(results.filter(({ status }) => status === "rejected")).toHaveLength(1);
   });
 
+  it("lets a new creation take the target of a receipt that was removed, and still refuses a live one", async () => {
+    const directory = await dataDirectory();
+    const secondId = "50000000-0000-4000-8000-000000000002";
+    const ids = [receiptId, secondId, "50000000-0000-4000-8000-000000000003"];
+    const receipts = store(directory, () => ids.shift() ?? receiptId);
+    await receipts.create(input);
+    await receipts.transition(receiptId, "cleanup-pending");
+    await receipts.transition(receiptId, "removed");
+
+    // A rolled-back creation of the thread is made again at the same folder.
+    const again = await receipts.create(input);
+    expect(again).toMatchObject({ receiptId: secondId, state: "creating" });
+    expect(
+      await receipts.findActive({ ...input, canonicalWorktreePath: input.canonicalWorktreePath }),
+    ).toMatchObject({ receiptId: secondId });
+    await expect(receipts.create(input)).rejects.toThrow("already exists");
+    expect(await receipts.load(receiptId)).toMatchObject({ state: "removed" });
+  });
+
+  it("lets only one of several creations at once take the target of a receipt that was removed", async () => {
+    const directory = await dataDirectory();
+    const receipts = store(directory);
+    await receipts.create(input);
+    await receipts.transition(receiptId, "cleanup-pending");
+    await receipts.transition(receiptId, "removed");
+
+    const ids = Array.from(
+      { length: 8 },
+      (_, index) => `50000000-0000-4000-8000-0000000001${String(index).padStart(2, "0")}`,
+    );
+    const outcomes = await Promise.allSettled(
+      ids.map((id) => store(directory, () => id).create(input)),
+    );
+
+    expect(outcomes.filter(({ status }) => status === "fulfilled")).toHaveLength(1);
+  });
+
   it("allows only forward lifecycle transitions and persists them across reload", async () => {
     const directory = await dataDirectory();
     const receipts = store(directory);
@@ -380,6 +417,78 @@ describe("ManagedWorktreeReceiptStore", () => {
         await writeFile(path, JSON.stringify({ ...stored, state: "reclaimed", reclaim }));
         await expect(receipts.load(receiptId)).rejects.toThrow("invalid managed worktree receipt");
       }
+    });
+  });
+});
+
+describe("a thread's receipts", () => {
+  const otherThreadId = "50000000-0000-4000-8000-000000000012";
+  const otherReceiptId = "50000000-0000-4000-8000-000000000011";
+
+  it("reading a thread's receipts fails on that thread's unreadable receipt and ignores another thread's", async () => {
+    const directory = await dataDirectory();
+    const created = await store(directory).create(input);
+    await store(directory, () => otherReceiptId).create({
+      ...input,
+      threadId: otherThreadId,
+      checkoutId: "50000000-0000-4000-8000-000000000013",
+      canonicalWorktreePath: "/Users/octant/.octant-worktrees/repository/other",
+      branchIntent: "octant/other",
+    });
+
+    // Another thread's damaged receipt is never read for this thread.
+    await writeFile(receiptPath(directory, otherReceiptId), "not json");
+    await expect(store(directory).listForThread(input.threadId)).resolves.toEqual({
+      status: "ok",
+      receipts: [created],
+    });
+
+    await writeFile(receiptPath(directory), "not json");
+    await expect(store(directory).listForThread(input.threadId)).resolves.toEqual({
+      status: "read-failed",
+      file: receiptPath(directory),
+    });
+  });
+
+  it("finds nothing for a thread that never had a receipt, and nothing for an index entry whose receipt was never linked", async () => {
+    const directory = await dataDirectory();
+    await expect(store(directory).listForThread(input.threadId)).resolves.toEqual({
+      status: "ok",
+      receipts: [],
+    });
+
+    const index = join(directory, "managed-worktree-receipts", "by-thread", input.threadId);
+    await mkdir(index, { recursive: true });
+    await writeFile(
+      join(index, `${receiptId}.json`),
+      JSON.stringify({
+        version: 1,
+        threadId: input.threadId,
+        receiptId,
+        claim: `.claim-${"b".repeat(64)}.json`,
+      }),
+    );
+    await expect(store(directory).listForThread(input.threadId)).resolves.toEqual({
+      status: "ok",
+      receipts: [],
+    });
+  });
+
+  it("names a damaged index entry of the thread", async () => {
+    const directory = await dataDirectory();
+    await store(directory).create(input);
+    const entry = join(
+      directory,
+      "managed-worktree-receipts",
+      "by-thread",
+      input.threadId,
+      `${receiptId}.json`,
+    );
+    await writeFile(entry, "not json");
+
+    await expect(store(directory).listForThread(input.threadId)).resolves.toEqual({
+      status: "read-failed",
+      file: entry,
     });
   });
 });

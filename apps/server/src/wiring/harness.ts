@@ -879,12 +879,15 @@ export function wireHarness(deps: HarnessDependencies) {
   };
   // Recovery lets the Code runtime settle its orphaned turns. A continuation
   // does this while the session still holds dispatch, before queueing its next turn.
-  const recoveryLiftedListeners: Array<
-    (input: { readonly threadId: string; readonly mode: OctantMode }) => void
-  > = [];
-  const onHarnessRecoveryLifted = (
-    listener: (input: { readonly threadId: string; readonly mode: OctantMode }) => void,
-  ): void => {
+  // A lift that names an operation settles that operation alone: a workflow's
+  // continuation of its own turn leaves the thread's other turns as they are.
+  type RecoveryLifted = {
+    readonly threadId: string;
+    readonly mode: OctantMode;
+    readonly operationId?: string;
+  };
+  const recoveryLiftedListeners: Array<(input: RecoveryLifted) => void> = [];
+  const onHarnessRecoveryLifted = (listener: (input: RecoveryLifted) => void): void => {
     recoveryLiftedListeners.push(listener);
   };
   const restartContinuation: {
@@ -925,6 +928,7 @@ export function wireHarness(deps: HarnessDependencies) {
    */
   const liftRestartRecovery = async (
     threadId: string,
+    operationId?: string,
   ): Promise<
     { readonly kind: "none" | "lifted" } | { readonly kind: "held"; readonly detail: string }
   > => {
@@ -933,7 +937,12 @@ export function wireHarness(deps: HarnessDependencies) {
     const blockers = await recoveryBlockers(threadId);
     if (blockers.length > 0)
       return { kind: "held", detail: `Not ready to resume: ${blockers.join(" ")}`.slice(0, 255) };
-    for (const listener of recoveryLiftedListeners) listener({ threadId, mode: view.session.mode });
+    for (const listener of recoveryLiftedListeners)
+      listener({
+        threadId,
+        mode: view.session.mode,
+        ...(operationId === undefined ? {} : { operationId }),
+      });
     return nativeHarnessSessions.resume(threadId)
       ? { kind: "lifted" }
       : { kind: "held", detail: "The thread's harness session could not be resumed." };

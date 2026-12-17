@@ -16,9 +16,18 @@ import {
   unlink,
   link,
 } from "node:fs/promises";
-import { isAbsolute, join, normalize, resolve } from "node:path";
+import { basename, isAbsolute, join, normalize, resolve } from "node:path";
 
 const RECEIPTS_DIRECTORY = "managed-worktree-receipts";
+/**
+ * One small entry per receipt, in a folder named for its thread, so a reader
+ * that asks about one thread never opens another thread's receipt. Receipts
+ * written before the index have no entry; the host-start leftover sweep
+ * still finds those by listing every receipt.
+ */
+/** The folder under each worktree receipt store that indexes receipts by thread. */
+export const THREAD_INDEX_DIRECTORY = "by-thread";
+const CLAIM_FILE_PATTERN = /^\.claim-[a-f0-9]{64}\.json$/;
 const RECEIPT_VERSION = 1;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const REPOSITORY_ID_PATTERN = /^repo_[a-f0-9]{64}$/;
@@ -126,6 +135,11 @@ export interface ManagedWorktreeReceipt extends CreateManagedWorktreeReceiptInpu
   readonly createdAt: string;
   readonly updatedAt: string;
 }
+
+/** A thread's receipts, or the one file of that thread that could not be read. */
+export type ManagedWorktreeThreadReceipts =
+  | { readonly status: "ok"; readonly receipts: ReadonlyArray<ManagedWorktreeReceipt> }
+  | { readonly status: "read-failed"; readonly file: string };
 
 export interface ManagedWorktreeReceiptStoreOptions {
   readonly dataDirectory: string;
@@ -353,9 +367,16 @@ export class ManagedWorktreeReceiptStore {
     });
     await this.#ensureRoot();
 
+    // The index entry goes first: a crash after it leaves an entry with no
+    // receipt, which reads as nothing, never a receipt no index can find.
+    await this.#writeIndexEntry(receipt).catch((error: unknown) => {
+      throw hasErrorCode(error, "EEXIST")
+        ? new Error("managed worktree receipt already exists")
+        : error;
+    });
     const temporaryPath = await this.#writeTemporary(receipt);
     try {
-      await link(temporaryPath, this.#claimPath(receipt));
+      await this.#claimTarget(temporaryPath, receipt);
       await link(temporaryPath, this.#receiptPath(receipt.receiptId));
       await this.#syncRoot();
     } catch (error) {
@@ -367,6 +388,27 @@ export class ManagedWorktreeReceiptStore {
       await unlink(temporaryPath).catch(() => undefined);
     }
     return receipt;
+  }
+
+  /**
+   * Takes the target folder's claim for a new receipt. A claim whose receipt
+   * was removed holds nothing: a creation that was rolled back is made again
+   * at the same folder (a step's thread keeps its id when it is claimed
+   * again), so that claim gives way once. A live claim still refuses.
+   */
+  async #claimTarget(temporaryPath: string, receipt: ManagedWorktreeReceipt): Promise<void> {
+    const taken = await takeTargetClaim(temporaryPath, this.#claimPath(receipt), async (path) => {
+      const claimed = await this.#readReceipt(path);
+      if (claimed === undefined) return undefined;
+      const current = await this.load(claimed.receiptId);
+      return (current ?? claimed).state === "removed" ? claimed.receiptId : undefined;
+    });
+    if (!taken) throw new Error("managed worktree receipt already exists");
+  }
+
+  /** See `removeAbandonedClaimTakeovers`; the host's start-up pass runs it. */
+  removeAbandonedClaimTakeovers(): Promise<void> {
+    return removeAbandonedClaimTakeovers(this.#root);
   }
 
   async load(receiptId: string): Promise<ManagedWorktreeReceipt | undefined> {
@@ -392,6 +434,64 @@ export class ManagedWorktreeReceiptStore {
       claimed = receipt;
     }
     return claimed;
+  }
+
+  /**
+   * Every receipt the thread's index names, reading no other thread's files.
+   * An index entry whose receipt was never linked is a creation that stopped
+   * before its receipt existed, and is left out. Any file of this thread that
+   * cannot be read answers `read-failed` with that file, so a caller never
+   * mistakes an unreadable receipt for no receipt.
+   */
+  async listForThread(threadId: string): Promise<ManagedWorktreeThreadReceipts> {
+    if (!isUuid(threadId)) return { status: "ok", receipts: [] };
+    const folder = join(this.#root, THREAD_INDEX_DIRECTORY, threadId);
+    let entries: string[];
+    try {
+      entries = await readdir(folder);
+    } catch (error) {
+      if (hasErrorCode(error, "ENOENT")) return { status: "ok", receipts: [] };
+      return { status: "read-failed", file: folder };
+    }
+    const receipts: ManagedWorktreeReceipt[] = [];
+    for (const entry of entries.toSorted()) {
+      if (!/^[0-9a-f-]{36}\.json$/i.test(entry)) continue;
+      const entryPath = join(folder, entry);
+      let indexed: { readonly receiptId: string; readonly claim: string };
+      try {
+        indexed = decodeIndexEntry(
+          JSON.parse(await readFile(entryPath, "utf8")),
+          threadId,
+          entry.slice(0, -".json".length),
+        );
+      } catch {
+        return { status: "read-failed", file: entryPath };
+      }
+      const receiptPath = this.#receiptPath(indexed.receiptId);
+      let receipt: ManagedWorktreeReceipt | undefined;
+      try {
+        receipt = await this.#readReceipt(receiptPath);
+      } catch {
+        return { status: "read-failed", file: receiptPath };
+      }
+      if (receipt === undefined) {
+        // A crash between the claim and the receipt leaves only the claim.
+        const claimPath = join(this.#root, indexed.claim);
+        let claimed: ManagedWorktreeReceipt | undefined;
+        try {
+          claimed = await this.#readReceipt(claimPath);
+        } catch {
+          return { status: "read-failed", file: claimPath };
+        }
+        if (claimed?.receiptId !== indexed.receiptId) continue;
+        receipt = claimed;
+      }
+      if (receipt.receiptId !== indexed.receiptId || receipt.threadId !== threadId) {
+        return { status: "read-failed", file: receiptPath };
+      }
+      receipts.push(receipt);
+    }
+    return { status: "ok", receipts };
   }
 
   /**
@@ -619,6 +719,41 @@ export class ManagedWorktreeReceiptStore {
     return next;
   }
 
+  async #writeIndexEntry(receipt: ManagedWorktreeReceipt): Promise<void> {
+    const folder = join(this.#root, THREAD_INDEX_DIRECTORY, receipt.threadId);
+    await mkdir(folder, { recursive: true, mode: 0o700 });
+    const metadata = await lstat(folder);
+    if (metadata.isSymbolicLink() || !metadata.isDirectory()) {
+      throw new Error("managed worktree receipt directory is unavailable");
+    }
+    const temporaryPath = join(
+      this.#root,
+      `.index-${receipt.receiptId}.${process.pid}.${randomUUID()}.tmp`,
+    );
+    const handle = await open(temporaryPath, "wx", 0o600);
+    try {
+      await chmod(temporaryPath, 0o600);
+      await handle.writeFile(
+        `${JSON.stringify({
+          version: RECEIPT_VERSION,
+          threadId: receipt.threadId,
+          receiptId: receipt.receiptId,
+          claim: basename(this.#claimPath(receipt)),
+        })}\n`,
+        "utf8",
+      );
+      await handle.sync();
+    } finally {
+      await handle.close();
+    }
+    try {
+      await link(temporaryPath, join(folder, `${receipt.receiptId}.json`));
+      await syncDirectory(folder);
+    } finally {
+      await unlink(temporaryPath).catch(() => undefined);
+    }
+  }
+
   #receiptPath(receiptId: string): string {
     return join(this.#root, `${receiptId}.json`);
   }
@@ -682,6 +817,34 @@ export class ManagedWorktreeReceiptStore {
   }
 }
 
+function decodeIndexEntry(
+  value: unknown,
+  threadId: string,
+  receiptId: string,
+): { readonly receiptId: string; readonly claim: string } {
+  if (
+    !isRecord(value) ||
+    Object.keys(value).length !== 4 ||
+    value.version !== RECEIPT_VERSION ||
+    value.threadId !== threadId ||
+    value.receiptId !== receiptId ||
+    typeof value.claim !== "string" ||
+    !CLAIM_FILE_PATTERN.test(value.claim)
+  ) {
+    throw invalidReceipt();
+  }
+  return { receiptId, claim: value.claim };
+}
+
+async function syncDirectory(path: string): Promise<void> {
+  const handle = await open(path, "r");
+  try {
+    await handle.sync();
+  } finally {
+    await handle.close();
+  }
+}
+
 function sameReceiptLookup(
   receipt: ManagedWorktreeReceipt,
   input: ManagedWorktreeReceiptLookup,
@@ -696,6 +859,81 @@ function sameReceiptLookup(
     receipt.branchIntent === input.branchIntent &&
     receipt.refIntent === input.refIntent
   );
+}
+
+/**
+ * Links a new receipt as a folder's claim, giving way to a claim whose
+ * receipt `givesWay` names as holding nothing; answers whether the claim was
+ * taken. Two creators can both read the same stale claim (a thread's creation
+ * is not locked per thread id in the process, and a removed receipt's claim
+ * outlives it), so a plain unlink and link would let each unlink the other's
+ * fresh claim and both hold the folder; the loser's forced rollback would
+ * then remove the winner's checkout. So the right to replace a stale claim is
+ * itself a link only one creator can make, named for that receipt and made
+ * from the claim as it is then; the claim is replaced only when that link
+ * still holds the stale receipt. A crash while holding it leaves the claim
+ * refusing, never shared, until the host's next start removes the abandoned
+ * right (`removeAbandonedClaimTakeovers`).
+ */
+export async function takeTargetClaim(
+  temporaryPath: string,
+  claimPath: string,
+  givesWay: (claimPath: string) => Promise<string | undefined>,
+): Promise<boolean> {
+  if (await linkedIfFree(temporaryPath, claimPath)) return true;
+  const stale = await givesWay(claimPath);
+  if (stale === undefined) return false;
+  const taking = `${claimPath}.taking-${stale}`;
+  try {
+    if (!(await linkedIfFree(claimPath, taking))) return false;
+  } catch (error) {
+    if (!hasErrorCode(error, "ENOENT")) throw error;
+    // Another creator already removed the stale claim; the free name goes to
+    // whoever links it first.
+    return linkedIfFree(temporaryPath, claimPath);
+  }
+  try {
+    if ((await givesWay(taking)) !== stale) return false;
+    await unlink(claimPath).catch((error: unknown) => {
+      if (!hasErrorCode(error, "ENOENT")) throw error;
+    });
+    return await linkedIfFree(temporaryPath, claimPath);
+  } finally {
+    await unlink(taking).catch(() => undefined);
+  }
+}
+
+/**
+ * Removes the rights to replace a stale claim that a crashed creator left in
+ * a receipt folder. Each one refuses every later takeover of its stale claim,
+ * so the thread id it was made for could never be created at that folder
+ * again. Only safe before the host accepts commands, while no creator can
+ * hold one.
+ */
+export async function removeAbandonedClaimTakeovers(root: string): Promise<void> {
+  let entries: string[];
+  try {
+    entries = await readdir(root);
+  } catch (error) {
+    if (hasErrorCode(error, "ENOENT")) return;
+    throw error;
+  }
+  for (const entry of entries) {
+    if (!/^\.claim-[0-9a-f]{64}\.json\.taking-[0-9a-f-]{36}$/i.test(entry)) continue;
+    await unlink(join(root, entry)).catch((error: unknown) => {
+      if (!hasErrorCode(error, "ENOENT")) throw error;
+    });
+  }
+}
+
+async function linkedIfFree(temporaryPath: string, claimPath: string): Promise<boolean> {
+  try {
+    await link(temporaryPath, claimPath);
+    return true;
+  } catch (error) {
+    if (hasErrorCode(error, "EEXIST")) return false;
+    throw error;
+  }
 }
 
 function hasErrorCode(error: unknown, code: string): boolean {

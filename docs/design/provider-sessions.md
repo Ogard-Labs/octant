@@ -160,6 +160,42 @@ continuation. The run reads whether a reset is valid by the defaults' own rule:
 not a billing stop, a reset still ahead, not left to an account handoff, and an
 account that takes host continuations.
 
+A Code start a [workflow step](workflows.md#code-agent-steps) claimed carries a final
+acceptance check, and Code decides the start once, at the append of its
+`operation-result`, with nothing awaited between the reads and the append.
+The person's Stop is read first: a start their Stop reached before `running`
+was journaled records the Stop's marker and an `interrupted` result, and never
+`running`, even when the runtime had already taken the turn on. The claim's
+own check is read next: a check that no longer holds records a refused
+`unauthorized` result instead. Only then is `running` journaled. A Stop or a
+Disable that lands while the runtime takes the turn on would otherwise find
+`running` on record and the turn launched after it. A start that is not
+`running` is never launched: the runtime releases what it took on for it, its
+tools and its spend reservation included. Starts nobody claimed (a person's
+send, a routine, a coordinator, a restart continuation) carry no check and
+journal exactly what they did before. A claimed start whose resolved
+extensions are no longer installed, trusted and enabled when its preparation
+is admitted is refused `unauthorized`; its refusal is recorded through the
+claim first, with nothing awaited between, so the step reads the refusal as
+its own. An unclaimed start keeps the extensions it resolved, as before.
+
+The run that owns a Code operation reads it back by operation id alone
+(`observeOperation`): the start with its session and prompt digest, a Stop's
+marker, each result and later turn state with its failure, and the questions
+and approvals the turn still waits on. The read never replays, recovers or
+settles anything, so looking cannot launch or end the turn. A turn that ended
+waiting on the person reads as that wait with its open asks, never as running.
+The run stops its own turn through the host's interrupt by operation id, which
+no command or route reaches. It writes no stop marker, so the turn reads as
+cut off by its owner, not as the person's cancellation; a start still
+preparing is journaled `interrupted` at once and never reaches `running`.
+
+A Code failure may name its `cause`: `spend-ceiling` on the runtime's spend
+refusal of a turn, and `restart` on the `interrupted` or never-launched record
+a host restart leaves for a turn it cut off. The cause tells the owner of a
+claimed turn why it ended without reading the message; a failure without one
+reads as before.
+
 ## Usage-limit recovery for child runs
 
 A child AgentRun stopped by the same provider usage-limit signal parks as
@@ -966,6 +1002,14 @@ A turn record's stop reason is `max-tokens` when the completed event carried
 that reason. The per-turn detail says "Cut off at the output limit". The
 transcript shows a quiet note with Continue, which drafts a follow-up into
 the composer and sends nothing until the person does.
+
+An interrupted Code turn says who stopped it by one record. The person's Stop
+journals `conversation-turn-stop-requested` ahead of the `interrupted` result,
+whether it reached a live turn or a start still preparing, and it is written
+once even when the runtime had already taken that start on. The host's own
+interrupt of a turn a workflow step claimed writes no marker, so the
+transcript and the step both read it as cut off by its owner
+([Interrupted and usage-limited turns](#interrupted-and-usage-limited-turns)).
 
 Mistral Vibe reports usage from 3.0.3, with later releases unverified.
 An older release reports `unsupported` and its turns stay unreported.

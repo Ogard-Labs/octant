@@ -1622,6 +1622,14 @@ export const CodeFailure = Schema.Struct({
    * longer-lived limits the provider disclosed.
    */
   usageLimit: Schema.optional(ProviderUsageLimit),
+  /**
+   * Why the host ended or refused the operation, where the category alone
+   * cannot say: `restart` for a turn a host restart cut off or left
+   * unlaunched, and `spend-ceiling` for a start the spend ceiling refused. A
+   * workflow reads a cut-off only from `restart`, so no other interruption
+   * reads as one.
+   */
+  cause: Schema.optional(Schema.Literals(["restart", "spend-ceiling"])),
 });
 export type CodeFailure = typeof CodeFailure.Type;
 

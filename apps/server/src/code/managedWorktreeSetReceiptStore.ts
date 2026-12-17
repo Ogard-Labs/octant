@@ -13,7 +13,12 @@ import {
 } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, normalize, resolve } from "node:path";
 import { managedWorktreeHostScope } from "./managedWorktreeHostScope";
-import type { ManagedWorktreeSourceProvenance } from "./managedWorktreeReceiptStore";
+import {
+  removeAbandonedClaimTakeovers,
+  takeTargetClaim,
+  THREAD_INDEX_DIRECTORY,
+  type ManagedWorktreeSourceProvenance,
+} from "./managedWorktreeReceiptStore";
 
 /**
  * Dedicated directory for multi-repository worktree-set receipts and member
@@ -24,6 +29,12 @@ import type { ManagedWorktreeSourceProvenance } from "./managedWorktreeReceiptSt
  */
 export const WORKTREE_SET_RECEIPTS_DIRECTORY = "managed-worktree-set-receipts";
 const RECEIPT_VERSION = 1;
+/**
+ * One small entry per set receipt, in a folder named for its thread, so a
+ * reader that asks about one thread never opens another thread's set. Sets
+ * written before the index have no entry; the host-start leftover sweep still
+ * finds those by listing every set.
+ */
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const REPOSITORY_ID_PATTERN = /^repo_[a-f0-9]{64}$/;
 const TIMESTAMP_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
@@ -102,6 +113,11 @@ export interface ReadyManagedWorktreeSet {
   readonly linked: ReadonlyArray<ManagedWorktreeSetMemberReceipt>;
   readonly members: ReadonlyArray<ManagedWorktreeSetMemberReceipt>;
 }
+
+/** A thread's sets with their members, or the one file of that thread that could not be read. */
+export type ManagedWorktreeThreadSets =
+  | { readonly status: "ok"; readonly sets: ReadonlyArray<LoadedManagedWorktreeSet> }
+  | { readonly status: "read-failed"; readonly file: string };
 
 export interface ManagedWorktreeSetReceiptStoreOptions {
   readonly dataDirectory: string;
@@ -527,6 +543,13 @@ export class ManagedWorktreeSetReceiptStore {
       updatedAt: timestamp,
     });
     await this.#ensureRoot();
+    // The index entry goes first: a crash after it leaves an entry with no set
+    // receipt, which reads as nothing, never a set no index can find.
+    await this.#writeIndexEntry(receipt).catch((error: unknown) => {
+      throw hasErrorCode(error, "EEXIST")
+        ? new Error("managed worktree set receipt already exists")
+        : error;
+    });
     const temporaryPath = await this.#writeTemporary(`set-${setId}`, receipt);
     try {
       await link(temporaryPath, this.#setPath(setId));
@@ -560,7 +583,7 @@ export class ManagedWorktreeSetReceiptStore {
     await this.#ensureRoot();
     const temporaryPath = await this.#writeTemporary(`member-${receiptId}`, receipt);
     try {
-      await link(temporaryPath, this.#memberClaimPath(receipt));
+      await this.#claimMemberTarget(temporaryPath, receipt);
       await link(temporaryPath, this.#memberPath(receiptId));
       await this.#syncRoot();
     } catch (error) {
@@ -572,6 +595,38 @@ export class ManagedWorktreeSetReceiptStore {
       await unlink(temporaryPath).catch(() => undefined);
     }
     return receipt;
+  }
+
+  /**
+   * Takes a member folder's claim for a new receipt. A claim whose receipt was
+   * removed holds nothing: a creation that was rolled back is made again at the
+   * same folder (a step's thread keeps its id when it is claimed again), so
+   * that claim gives way once. A live claim still refuses, and so does a
+   * claim whose member receipt was never written: a creator between linking
+   * the claim and linking its receipt leaves the same files as a crash there,
+   * and no folder check can tell them apart.
+   */
+  async #claimMemberTarget(
+    temporaryPath: string,
+    receipt: ManagedWorktreeSetMemberReceipt,
+  ): Promise<void> {
+    const taken = await takeTargetClaim(
+      temporaryPath,
+      this.#memberClaimPath(receipt),
+      async (path) => {
+        const parsed = await this.#readJson(path);
+        if (parsed === undefined) return undefined;
+        const claimed = decodeManagedWorktreeSetMemberReceipt(parsed);
+        const current = await this.loadMember(claimed.receiptId);
+        return (current ?? claimed).state === "removed" ? claimed.receiptId : undefined;
+      },
+    );
+    if (!taken) throw new Error("managed worktree set member receipt already exists");
+  }
+
+  /** See `removeAbandonedClaimTakeovers`; the host's start-up pass runs it. */
+  removeAbandonedClaimTakeovers(): Promise<void> {
+    return removeAbandonedClaimTakeovers(this.#root);
   }
 
   async loadSet(setId: string): Promise<ManagedWorktreeSetReceipt | undefined> {
@@ -641,6 +696,63 @@ export class ManagedWorktreeSetReceiptStore {
       if (member !== undefined) members.push(member);
     }
     return { set, members };
+  }
+
+  /**
+   * Every set the thread's index names, with its members, reading no other
+   * thread's files. An index entry whose set receipt was never linked is a
+   * creation that stopped before it, and is left out. Any file of this thread
+   * that cannot be read answers `read-failed` with that file.
+   */
+  async listSetsForThread(threadId: string): Promise<ManagedWorktreeThreadSets> {
+    if (!isUuid(threadId)) return { status: "ok", sets: [] };
+    const folder = join(this.#root, THREAD_INDEX_DIRECTORY, threadId);
+    let entries: string[];
+    try {
+      entries = await readdir(folder);
+    } catch (error) {
+      if (hasErrorCode(error, "ENOENT")) return { status: "ok", sets: [] };
+      return { status: "read-failed", file: folder };
+    }
+    const sets: LoadedManagedWorktreeSet[] = [];
+    for (const entry of entries.toSorted()) {
+      if (!/^[0-9a-f-]{36}\.json$/i.test(entry)) continue;
+      const entryPath = join(folder, entry);
+      const setId = entry.slice(0, -".json".length);
+      try {
+        const parsed: unknown = JSON.parse(await readFile(entryPath, "utf8"));
+        if (
+          !isRecord(parsed) ||
+          Object.keys(parsed).length !== 3 ||
+          parsed.version !== RECEIPT_VERSION ||
+          parsed.threadId !== threadId ||
+          parsed.setId !== setId
+        ) {
+          throw invalidSetReceipt();
+        }
+      } catch {
+        return { status: "read-failed", file: entryPath };
+      }
+      let set: ManagedWorktreeSetReceipt | undefined;
+      try {
+        set = await this.loadSet(setId);
+      } catch {
+        return { status: "read-failed", file: this.#setPath(setId) };
+      }
+      if (set === undefined) continue;
+      if (set.threadId !== threadId) return { status: "read-failed", file: this.#setPath(setId) };
+      const members: ManagedWorktreeSetMemberReceipt[] = [];
+      for (const memberReceiptId of set.memberReceiptIds) {
+        try {
+          const member = await this.loadMember(memberReceiptId);
+          if (member !== undefined) members.push(member);
+        } catch {
+          return { status: "read-failed", file: this.#memberPath(memberReceiptId) };
+        }
+      }
+      sets.push({ set, members });
+    }
+    return { status: "ok", sets };
   }
 
   async loadSetForThread(threadId: string): Promise<LoadedManagedWorktreeSet | undefined> {
@@ -740,6 +852,31 @@ export class ManagedWorktreeSetReceiptStore {
       }
     }
     return owned;
+  }
+
+  async #writeIndexEntry(set: ManagedWorktreeSetReceipt): Promise<void> {
+    const folder = join(this.#root, THREAD_INDEX_DIRECTORY, set.threadId);
+    await mkdir(folder, { recursive: true, mode: 0o700 });
+    const metadata = await lstat(folder);
+    if (metadata.isSymbolicLink() || !metadata.isDirectory()) {
+      throw new Error("managed worktree set receipt directory is unavailable");
+    }
+    const temporaryPath = await this.#writeTemporary(`index-${set.setId}`, {
+      version: RECEIPT_VERSION,
+      threadId: set.threadId,
+      setId: set.setId,
+    });
+    try {
+      await link(temporaryPath, join(folder, `${set.setId}.json`));
+      const handle = await open(folder, "r");
+      try {
+        await handle.sync();
+      } finally {
+        await handle.close();
+      }
+    } finally {
+      await unlink(temporaryPath).catch(() => undefined);
+    }
   }
 
   #setPath(setId: string): string {

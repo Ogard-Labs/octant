@@ -300,6 +300,11 @@ import {} from "./codeOperationApprovalStore";
 import { CodeSessionAuthorityStore } from "./codeSessionAuthorityStore";
 import { managedWorktreeHostScope } from "./managedWorktreeHostScope";
 import {
+  recoverUnboundCreation,
+  type CodeUnboundCreationRecovery,
+  type CodeUnboundCreationRecoveryDeps,
+} from "./managedCodeThreadCreation";
+import {
   continuationBranchName,
   type ImportedCodeThreadProvenance,
   type ImportedCodeWorktreePort,
@@ -963,6 +968,22 @@ export interface CodeServiceExecutionContext {
 export interface CodeServiceOptions {
   readonly moveHeld?: (id: string) => boolean;
   /**
+   * The workflow run that owns a Code operation, by its name, when one does.
+   * The person's resume-at-reset command refuses such a turn: the workflow
+   * continues its own turns, and a second continuation at reset would run
+   * the step twice.
+   */
+  readonly workflowOwnerOfOperation?: (input: {
+    readonly threadId: string;
+    readonly operationId: string;
+  }) => string | undefined;
+  /**
+   * The stores and services `recoverUnboundCreation` reads and rolls back
+   * through. Absent, recovery answers `read-failed`, so a caller waits rather
+   * than creating a thread over a checkout that may still be there.
+   */
+  readonly unboundCreationRecovery?: CodeUnboundCreationRecoveryDeps;
+  /**
    * The connectors the person marked to be offered in every new thread. A new
    * thread or a fork copies them as they stand, whatever a command carries,
    * and its turns read only that copy, so a later change never alters a
@@ -1566,10 +1587,24 @@ export interface CodeSaveFileInput {
   readonly text: string;
 }
 
+/** Why a managed worktree creation was refused, and the branch it asked for. */
+export interface CodeManagedCreationRefusal {
+  readonly reason: string;
+  readonly branch: string;
+}
+
 export class CodeServiceError extends Error {
   override readonly name = "CodeServiceError";
 
-  constructor(readonly failure: CodeFailure) {
+  constructor(
+    readonly failure: CodeFailure,
+    /**
+     * Set when a managed worktree creation was refused. The failure's message
+     * is worded for the person who chose the branch in a window; a caller that
+     * chose it itself, such as a workflow step, words the refusal from this.
+     */
+    readonly creationRefusal?: CodeManagedCreationRefusal,
+  ) {
     super(failure.message);
   }
 }
@@ -1627,6 +1662,13 @@ export class CodeService {
    * window opening Code would remove the row as an orphan.
    */
   readonly #bindingCheckoutIds = new Set<string>();
+  /**
+   * Threads whose managed creation is under way in this process. Recovery
+   * leaves such a thread alone: the creation rolls back its own checkout.
+   */
+  readonly #creatingThreadIds = new Set<string>();
+  readonly #workflowOwnerOfOperation: CodeServiceOptions["workflowOwnerOfOperation"];
+  readonly #unboundCreationRecovery: CodeServiceOptions["unboundCreationRecovery"];
   readonly #externalLinkedWorktrees: CodeServiceOptions["externalLinkedWorktrees"];
   readonly #discoverExternalLinkedWorktrees: CodeServiceOptions["discoverExternalLinkedWorktrees"];
   readonly #importedWorktrees: ImportedCodeWorktreePort | undefined;
@@ -1725,6 +1767,8 @@ export class CodeService {
     this.#worktreeBranchNames = options.worktreeBranchNames;
     this.#worktreeCleanup = options.worktreeCleanup;
     this.#managedThreadCreation = options.managedThreadCreation;
+    this.#workflowOwnerOfOperation = options.workflowOwnerOfOperation;
+    this.#unboundCreationRecovery = options.unboundCreationRecovery;
     this.#externalLinkedWorktrees = options.externalLinkedWorktrees;
     this.#discoverExternalLinkedWorktrees = options.discoverExternalLinkedWorktrees;
     this.#importedWorktrees = options.importedWorktrees;
@@ -3246,6 +3290,7 @@ export class CodeService {
     executionContext?: CodeServiceExecutionContext,
   ): Promise<CodeCommandResult> {
     const actor = executionContext?.actor;
+    let creatingThreadId: string | undefined;
     try {
       let command: CodeCommand;
       try {
@@ -3452,13 +3497,15 @@ export class CodeService {
           executionPolicy: managedAuthority.executionPolicy,
         };
         const creationSignal = signal ?? new AbortController().signal;
+        creatingThreadId = String(command.threadId);
+        this.#creatingThreadIds.add(creatingThreadId);
         const progress = executionContext?.onWorktreeProgress;
         const sourceStarted = performance.now();
         progress?.({ phase: "source" });
         // Prepare resolves the exact source without mutating the user's checkout.
         const prepared = await this.#managedThreadCreation.prepare(creationInput, creationSignal);
         if (prepared.status !== "prepared") {
-          throw this.#managedCreationFailure(prepared);
+          throw this.#managedCreationFailure(prepared, creationInput.branchIntent);
         }
         const preparation = prepared.preparation;
         const sourceMs = Math.round(performance.now() - sourceStarted);
@@ -3468,7 +3515,10 @@ export class CodeService {
           preparation.checkoutKind === "remote-root" &&
           managedAuthority.executionPolicy === "plan"
         ) {
-          throw this.#managedCreationFailure({ status: "refused", reason: "plan-on-server" });
+          throw this.#managedCreationFailure(
+            { status: "refused", reason: "plan-on-server" },
+            creationInput.branchIntent,
+          );
         }
         const checkoutHead = decodeCodeCheckoutHead({
           kind: "branch",
@@ -3540,7 +3590,7 @@ export class CodeService {
           creationSignal,
         );
         if (committed.status !== "created") {
-          throw this.#managedCreationFailure(committed);
+          throw this.#managedCreationFailure(committed, creationInput.branchIntent);
         }
         // The created HEAD must match the approved/resolved object ID; otherwise
         // the remote moved beneath us and we compensate rather than diverge.
@@ -4549,6 +4599,16 @@ export class CodeService {
         if (current.lifecycle !== "active") {
           throw this.#failure("invalid", "Only an active Code thread can resume at reset.");
         }
+        const workflow = this.#workflowOwnerOfOperation?.({
+          threadId: String(current.id),
+          operationId: String(command.operationId),
+        });
+        if (workflow !== undefined) {
+          throw this.#failure(
+            "unauthorized",
+            `This turn belongs to the workflow run "${workflow}". Continue it from the run.`,
+          );
+        }
         const providerTurn = this.#persistence
           .readCodeRuntimeWorks(current.id)
           .filter(({ work }) => work.kind === "provider-turn")
@@ -5202,7 +5262,23 @@ export class CodeService {
         : { kind: "thread-updated", thread: publicNext };
     } catch (error) {
       throw this.#mapFailure(error);
+    } finally {
+      if (creatingThreadId !== undefined) this.#creatingThreadIds.delete(creatingThreadId);
     }
+  }
+
+  /**
+   * Host-only: rolls back a managed creation of this thread that crashed or
+   * failed partway and never bound the thread, so the thread can be created
+   * again under the same id. Never a command and never on RPC. A creation
+   * still under way in this process answers `read-failed`, so the caller
+   * waits for it to finish instead of racing its own rollback.
+   */
+  async recoverUnboundCreation(threadId: string): Promise<CodeUnboundCreationRecovery> {
+    if (this.#unboundCreationRecovery === undefined || this.#creatingThreadIds.has(threadId)) {
+      return { status: "read-failed" };
+    }
+    return recoverUnboundCreation(this.#unboundCreationRecovery, threadId);
   }
 
   /**
@@ -7992,6 +8068,7 @@ export class CodeService {
     outcome:
       | Readonly<{ status: "refused"; reason: string }>
       | Readonly<{ status: "waiting" | "interrupted" }>,
+    branch: string,
   ): CodeServiceError {
     if (outcome.status !== "refused") {
       return outcome.status === "interrupted"
@@ -8007,7 +8084,10 @@ export class CodeService {
       outcome.reason === "ref-ambiguous"
         ? "conflict"
         : "unavailable";
-    return this.#failure(category, message);
+    return new CodeServiceError(decodeCodeFailure({ category, message }), {
+      reason: outcome.reason,
+      branch,
+    });
   }
 
   /**

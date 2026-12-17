@@ -1883,6 +1883,73 @@ describe("CodeOperationEventStore", () => {
     fixture.connection.close();
   });
 
+  it("an operation's records are read by its id alone, across pages", () => {
+    const fixture = openJournal();
+    const store = createStore(fixture.journal);
+    const count = 1_205;
+    for (let cursor = 0; cursor < count; cursor += 1) {
+      store.append({
+        threadId,
+        operationId,
+        expectedCursor: cursor,
+        event: stateEvent(cursor === count - 1 ? "completed" : "running"),
+      });
+    }
+    store.append({
+      threadId: otherThreadId,
+      operationId: otherOperationId,
+      expectedCursor: 0,
+      event: stateEvent("running"),
+    });
+    const spy = vi.spyOn(fixture.journal, "replayAggregate");
+
+    const read = store.replayOperation(operationId);
+
+    expect(read.status).toBe("ok");
+    const frames = read.status === "ok" ? read.frames : [];
+    expect(frames).toHaveLength(count);
+    expect(frames.map((frame) => frame.cursor)).toEqual(
+      Array.from({ length: count }, (_, index) => index + 1),
+    );
+    expect(frames.at(-1)).toMatchObject({ threadId, event: { state: "completed" } });
+    expect(spy.mock.calls.length).toBeGreaterThan(1);
+    expect(store.replayOperation(otherOperationId)).toMatchObject({
+      status: "ok",
+      frames: [{ threadId: otherThreadId, cursor: 1 }],
+    });
+    expect(
+      store.replayOperation(decodeCodeOperationId("89000000-0000-4000-8000-000000000099")),
+    ).toEqual({ status: "ok", frames: [] });
+
+    spy.mockImplementation(() => {
+      throw new Error("The journal is closed.");
+    });
+    expect(store.replayOperation(operationId)).toEqual({ status: "read-failed" });
+    fixture.connection.close();
+  });
+
+  it("refuses an operation read whose records cross threads or skip a cursor", () => {
+    const crossing = openJournal();
+    createStore(crossing.journal).append({
+      threadId,
+      operationId,
+      expectedCursor: 0,
+      event: stateEvent("running"),
+    });
+    appendRaw(crossing.journal, operationId, 1, frame(2, otherThreadId, operationId));
+    expect(createStore(crossing.journal).replayOperation(operationId)).toEqual({
+      status: "read-failed",
+    });
+    crossing.connection.close();
+
+    const gap = openJournal();
+    appendRaw(gap.journal, operationId, 0, frame(2, threadId, operationId));
+    expect(createStore(gap.journal).replayOperation(operationId)).toEqual({
+      status: "read-failed",
+    });
+    gap.connection.close();
+  });
+
   it("requires a snapshot when operation cursors or aggregate versions contain a gap", () => {
     const fixture = openJournal();
     appendRaw(fixture.journal, operationId, 0, frame(2, threadId, operationId));

@@ -8177,6 +8177,7 @@ function serviceFixture(
     readonly threadStrict?: CodeServiceOptions["threadStrict"];
     readonly resolveThreadExtraFolders?: CodeServiceOptions["resolveThreadExtraFolders"];
     readonly newThreadOfferIds?: CodeServiceOptions["newThreadOfferIds"];
+    readonly workflowOwnerOfOperation?: CodeServiceOptions["workflowOwnerOfOperation"];
   } = {},
 ) {
   const threads = options.threads ?? [thread()];
@@ -8311,6 +8312,9 @@ function serviceFixture(
   });
   const service = new CodeService({
     ...(options.threadStrict === undefined ? {} : { threadStrict: options.threadStrict }),
+    ...(options.workflowOwnerOfOperation === undefined
+      ? {}
+      : { workflowOwnerOfOperation: options.workflowOwnerOfOperation }),
     ...(options.newThreadOfferIds === undefined
       ? {}
       : { newThreadOfferIds: options.newThreadOfferIds }),
@@ -9509,6 +9513,32 @@ describe("scheduling a Code thread's usage-limit resume", () => {
         ],
       }),
     );
+  });
+
+  it("the resume-at-reset command refuses a Code turn a workflow owns", async () => {
+    const workflowOwnerOfOperation = vi.fn(() => "nightly-review");
+    const fixture = serviceFixture({
+      threads: [thread()],
+      events: [waitingLimitEnvelope()],
+      workflowOwnerOfOperation,
+    });
+    fixture.persistence.readCodeRuntimeWorks.mockReturnValue(waitingProviderWork());
+
+    await expect(
+      fixture.service.execute(ids.window, {
+        kind: "schedule-code-usage-resume",
+        threadId: ids.thread,
+        expectedVersion: 1,
+        operationId,
+      }),
+    ).rejects.toMatchObject({
+      failure: { category: "unauthorized", message: expect.stringContaining("nightly-review") },
+    });
+    expect(workflowOwnerOfOperation).toHaveBeenCalledWith({
+      threadId: String(ids.thread),
+      operationId: String(operationId),
+    });
+    expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
   });
 
   it("schedules a resume for a running turn that stopped at a usage limit, from the prompt it started with", async () => {

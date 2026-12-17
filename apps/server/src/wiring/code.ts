@@ -1,4 +1,6 @@
 import { threadMoveHeld } from "../persistence/threadMoveOwnership";
+import { hasThreadRecord } from "../code/leftoverCreationSweep";
+import { scriptedWorkflowTurnOwner } from "../scriptedWorkflows/scriptedWorkflowOwnership";
 import { isRecognisedGithubHost } from "@octant/domain/github-remote-identity";
 import { codeThreadTurns } from "../code/codeForkPoint";
 import { copyThreadConnectorApps } from "../persistence/threadConnectorAppStore";
@@ -1588,6 +1590,22 @@ export function wireCode(deps: CodeDependencies) {
         options.codeService ??
         new CodeService({
           moveHeld: (id) => threadMoveHeld(persistence.journal, id),
+          workflowOwnerOfOperation: ({ threadId, operationId }) => {
+            const owner = scriptedWorkflowTurnOwner(
+              persistence.scriptedWorkflowProjection,
+              { mode: "code", operationId },
+              threadId,
+            );
+            return owner.status === "owned" ? owner.workflow : undefined;
+          },
+          unboundCreationRecovery: {
+            receipts: managedWorktreeReceipts,
+            setReceipts: managedWorktreeSetReceipts,
+            service: managedWorktreeService,
+            setService: managedWorktreeSetService,
+            // The same record the host-start leftover sweep reads.
+            threadOnRecord: (threadId) => hasThreadRecord(persistence.connection, threadId),
+          },
           ...projectReportsReader(persistence.connection),
           newThreadOfferIds: deps.newThreadOfferIds,
           threadStrict: (threadId) => resolveThreadStrict(String(threadId)),

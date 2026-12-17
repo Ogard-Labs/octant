@@ -268,6 +268,86 @@ A move to a worktree and an imported thread's continuation bind a new folder to
 a thread that already exists, so their failed removals are not retried. The
 pass spends at most 30 seconds and tries again at the next start.
 
+Each receipt claims its folder, so two receipts never name one folder. A claim
+whose receipt was removed gives way to the next creation there, through a
+takeover only one creator can hold; the start-up pass removes a takeover a
+crash abandoned. A set member's claim whose member receipt was never written,
+which a crash between the two leaves, still refuses: a creation still under
+way looks the same. Creating that thread's set again is then refused, and
+Retry (a new thread, so a different folder) is the way out.
+
+_Recovering one thread's creation._ A creation that crashed or failed partway
+can also be recovered by its thread id alone, through the host's own
+`CodeService.recoverUnboundCreation`. It is host-only, never a command, and a
+workflow uses it before it creates a step's thread again under the same id.
+It reads only that thread's records:
+
+- Each worktree receipt and set receipt has an index entry, in a folder named
+  for its thread, written before the receipt itself. A crash after the entry
+  leaves an entry with no receipt, which reads as nothing. Another thread's
+  receipt is never read, so its damage never holds this thread. Erasing the
+  thread removes its index folders with its receipts.
+- Receipts written before the index have no entry. They are not migrated: the
+  start-up pass above still finds them.
+
+Recovery answers one of four ways:
+
+- `bound`: a thread or purge record exists under the id, and nothing changes.
+- `clear`: no `creating`, `ready` or `cleanup-pending` receipt or set of the
+  thread is left, either before or after its rollback.
+- `pending`, with the folders a rollback did not remove, and among them the
+  ones it kept. A folder whose removal could not finish has its receipt left
+  `cleanup-pending`, and the next call rolls it back again. A folder that cannot
+  be read as unchanged since creation is kept, and its receipt stays as it was,
+  because the thread's record may be gone (a database reset or an older
+  restore) and only the folder shows that someone worked in it. That covers a
+  folder with edits, untracked files or a commit, one moved off its branch or
+  onto a detached head, a checkout a crash left half made (Git lists it, but its
+  files are incomplete), and a set whose creation initialized submodules (any
+  initialized submodule counts). Asking again does not clear a kept folder,
+  unless it was kept only because a Git read failed: such a folder may clear
+  on a later call. To discard it, the person runs
+  `git worktree remove --force <folder>`, which discards the folder's changes;
+  plain `git worktree remove` refuses some of the folders recovery keeps (ones
+  with changes, untracked files or submodules). The next call then answers
+  `clear`, and creating the thread again has these outcomes:
+  - The branch still at the commit creation left it on (a folder with only
+    edits or untracked files, or one left on a detached head) is deleted, and
+    the thread is created again.
+  - A branch that gained a commit is kept with that commit, so creating the
+    same thread again is refused as `branch-collision`; a new thread is not.
+    A new thread keeps that commit. Deleting the branch
+    (`git branch -D <branch>`) lets the same thread be created again, and
+    discards any commit only that branch holds.
+
+  A kept folder that is not discarded stays as it is; the thread is created
+  again only once recovery answers `clear`.
+
+- `read-failed`, with the file when one is known: the thread record, the index
+  or a receipt could not be read. Nothing is changed, and no mutation is
+  retried after a failed read.
+
+A creation of that thread still under way in the same process answers
+`read-failed`, so the caller waits instead of racing its own rollback.
+
+A folder deleted outside Git is not kept: recovery answers `clear` at once,
+with no `pending` step. The folder stays registered with Git, and Git keeps
+its branch. Every new checkout in that repository, for any thread or branch,
+is refused as `inventory-ambiguous` until the person runs
+`git worktree prune` (or removes the stale entry with
+`git worktree remove`). After that, creating the same thread again is
+refused as `branch-collision`: Git kept the branch, and recovery does not
+delete it once the receipt is removed. A new thread is created as usual and
+keeps that branch. Deleting the branch (`git branch -D <branch>`) lets the
+same thread be created again, and discards any commit only that branch
+holds. Recovery and a creation's rollback never forget Git's record of a
+folder that is only absent, because Git lists a folder on a disk that is not
+mounted the same way as a deleted one. So a rollback of Octant's own that
+was cut short after Git deleted the folder, before Git dropped its entry,
+leaves the same state. (A thread's own cleanup does drop its one
+registration; see
+[Rebinding and managing worktrees](#rebinding-and-managing-worktrees).)
+
 ## Turn changes and checkout records
 
 **Records of what a turn changed** describe the observed checkout delta. A

@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, realpathSync, writeFileSync } from "node:fs";
-import { mkdtemp, rm } from "node:fs/promises";
+import { link, mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { decodeCodeThreadId } from "@octant/contracts";
@@ -181,6 +181,28 @@ describe("leftover creation checkouts at host start", () => {
       expect((await made.receipts.load(receipt.receiptId))?.state).toBe("removed");
     },
   );
+
+  it("frees a removed checkout's folder whose takeover a crash abandoned", async () => {
+    const made = await fixture();
+    const receipt = await made.receipts.create(made.receiptInput);
+    await made.receipts.transition(receipt.receiptId, "cleanup-pending");
+    await made.receipts.transition(receipt.receiptId, "removed");
+    const root = join(made.dataDirectory, "managed-worktree-receipts");
+    const [claim] = (await readdir(root)).filter((entry) => entry.startsWith(".claim-"));
+    if (claim === undefined) throw new Error("expected the folder's claim");
+    // A creator crashed while it held the right to replace the stale claim.
+    await link(join(root, claim), join(root, `${claim}.taking-${receipt.receiptId}`));
+    await expect(made.receipts.create(made.receiptInput)).rejects.toThrow(
+      "managed worktree receipt already exists",
+    );
+
+    await made.sweep();
+
+    await expect(made.receipts.create(made.receiptInput)).resolves.toMatchObject({
+      state: "creating",
+    });
+    expect((await readdir(root)).some((entry) => entry.includes(".taking-"))).toBe(false);
+  });
 
   it("removes a creation that stopped after its checkout record and before its thread", async () => {
     const made = await fixture();

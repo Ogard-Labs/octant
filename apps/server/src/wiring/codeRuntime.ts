@@ -1,6 +1,7 @@
 import { inspectMovedCodeTurn } from "../environment/personalCodeMoves";
 import { projectConversationId } from "../code/projectConversationBinding";
 import { connectorAppKeeper } from "../persistence/threadConnectorAppStore";
+import { scriptedWorkflowTurnOwner } from "../scriptedWorkflows/scriptedWorkflowOwnership";
 import { connectorAppNotesContext } from "../persistence/threadConnectorAppNoteStore";
 import { redactHostSecrets } from "../process/secretRedaction";
 import { isProtectedSecretPath } from "../process/secretGuard";
@@ -1812,6 +1813,13 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
             })
           : undefined;
       codeOperationRuntime = createCodeOperationRuntime({
+        // A turn a workflow run claimed is settled only by that run.
+        operationOwnership: ({ threadId, operationId }) =>
+          scriptedWorkflowTurnOwner(
+            persistence.scriptedWorkflowProjection,
+            { mode: "code", operationId },
+            threadId,
+          ).status,
         // An imported session's thread is made as New thread makes one on the
         // Project's current checkout, at the Project's own level.
         startProjectThread: async (windowId, input) => {
@@ -3566,8 +3574,13 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
     // Settled anywhere (another surface, expiry, cancellation): the inline
     // copy goes too, so Code never lists or accepts an answer to it.
     // Recovery settles its orphaned turns before a continuation can be queued.
-    onHarnessRecoveryLifted(({ threadId, mode }) => {
-      if (mode === "code") codeOperationRuntime?.settleCutOffTurns?.(threadId);
+    onHarnessRecoveryLifted(({ threadId, mode, operationId }) => {
+      if (mode !== "code") return;
+      if (operationId === undefined) codeOperationRuntime?.settleCutOffTurns?.(threadId);
+      else
+        void codeOperationRuntime
+          ?.settleCutOffOperation?.(threadId, operationId)
+          .catch(() => undefined);
     });
     onHarnessQuestionSettled((input) => codeOperationRuntime?.withdrawHarnessQuestion?.(input));
     const baseRouteCodeService: CodeRouteService =
