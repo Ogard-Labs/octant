@@ -3253,7 +3253,7 @@ export function autoFixTurnText(
               : "Merge conflict";
     return `${heading}\n${entry.detail}`;
   });
-  sections.unshift(`Branches: ${observation.headBranch} into ${observation.baseBranch}`);
+  sections.push(`Branches: ${observation.headBranch} into ${observation.baseBranch}`);
   return [
     `Auto-fix found a problem on ${requestLabel(target)} in ${target.repositoryOwner}/${target.repositoryName}. This is automatic attempt ${attempt} of ${maxAttempts} for these failures.`,
     "",

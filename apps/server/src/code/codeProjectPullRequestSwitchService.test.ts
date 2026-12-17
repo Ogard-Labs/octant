@@ -1032,6 +1032,7 @@ describe("Auto-fix", () => {
     expect(text).toContain("Never force-push");
     expect(text).toContain("merge it into the branch; do not rebase");
     expect(text).toContain("--- outside content begins ---\nFailed required check: lint");
+    expect(text.split("--- outside content begins ---")[1]).toContain("Branches:");
     expect(text).toContain("error: unused variable `x`");
     const wakes = f
       .recorded(AUTO_FIX)
