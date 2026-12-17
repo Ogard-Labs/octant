@@ -2157,8 +2157,12 @@ A read that is refused or fails changes nothing, and neither does a turn no run
 owns. A turn a restart cut off and a run owns adds a neutral composer notice,
 "This turn belongs to the workflow run <name>. Continue it from the run.", with
 **Open run**; it asks nothing, and the person can still send an ordinary
-message. Neither is a card in the locked stack above the composer. Code's
-workspace takes the same call later.
+message. Neither is a card in the locked stack above the composer. A Code
+thread makes the same read with its turn's operation id: a usage-limited Code
+turn a run owns gets the same strip, and a Code turn a host restart cut off
+(`interrupted`, with `restart` as its cause) gets the same notice when a run
+owns it, whether this window watched the turn end or the thread was reopened
+after the restart.
 The rules are in
 [Architecture: usage limits](provider-sessions.md#interrupted-and-usage-limited-turns).
 

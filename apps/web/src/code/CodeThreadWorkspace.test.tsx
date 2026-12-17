@@ -1851,6 +1851,40 @@ describe("CodeThreadWorkspace", () => {
       expect(runs.openRun).toHaveBeenCalledOnce();
     });
 
+    it("a reopened turn a restart cut off offers open run when a run owns it", async () => {
+      const user = userEvent.setup();
+      const runs = access(owned);
+      renderOwned(
+        { latestProviderTurnOperationId: undefined, restartCutOffTurnOperationId: "op-1" },
+        runs,
+      );
+      expect(
+        await screen.findByText(
+          "This turn belongs to the workflow run triage. Continue it from the run.",
+        ),
+      ).toBeVisible();
+      expect(runs.readTurnOwner).toHaveBeenCalledWith(
+        { mode: "code", threadId: String(threadId), operationId: "op-1" },
+        expect.any(AbortSignal),
+      );
+      await user.click(screen.getByRole("button", { name: "Open run" }));
+      expect(runs.openRun).toHaveBeenCalledExactlyOnceWith({
+        runId: "run-1",
+        projectId: "project-1",
+      });
+    });
+
+    it("a reopened turn a restart cut off and no run owns shows no run notice", async () => {
+      const runs = access({ status: "not-owned" });
+      renderOwned(
+        { latestProviderTurnOperationId: undefined, restartCutOffTurnOperationId: "op-1" },
+        runs,
+      );
+      await waitFor(() => expect(runs.readTurnOwner).toHaveBeenCalledOnce());
+      expect(screen.queryByText(/This turn belongs to the workflow run/)).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Open run" })).not.toBeInTheDocument();
+    });
+
     it("a stopped turn no run owns keeps resume now", async () => {
       renderOwned(usageLimited, access({ status: "not-owned" }));
       expect(await screen.findByRole("button", { name: "Resume now" })).toBeVisible();

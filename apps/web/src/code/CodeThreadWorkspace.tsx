@@ -1376,18 +1376,26 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
   );
   // A scripted workflow run may own a turn that stopped on a usage limit or
   // was cut off by a restart; the person continues it from the run, never with
-  // a resume of their own. One read per stopped latest turn.
+  // a resume of their own. One read per stopped latest turn: the one this
+  // window watched stop, or on reopen the tail turn the journal records as
+  // cut off by a restart, which no window was open to watch end.
   const workflowRuns = useWorkflowRunsAccess();
-  const stoppedOperationId = props.controller.latestProviderTurnOperationId;
-  const cutOff = props.controller.turnStatus === "interrupted";
+  const latestOperationId = props.controller.latestProviderTurnOperationId;
+  const watchedCutOff = props.controller.turnStatus === "interrupted";
+  const stoppedOperationId =
+    latestOperationId !== undefined &&
+    (props.controller.turnUsageLimit !== undefined || watchedCutOff)
+      ? latestOperationId
+      : props.controller.restartCutOffTurnOperationId;
+  const cutOff = watchedCutOff || props.controller.restartCutOffTurnOperationId !== undefined;
   const turnOwner = useWorkflowTurnOwner(
-    stoppedOperationId !== undefined && (props.controller.turnUsageLimit !== undefined || cutOff)
-      ? {
+    stoppedOperationId === undefined
+      ? undefined
+      : {
           mode: "code",
           threadId: String(props.threadId),
           operationId: String(stoppedOperationId),
-        }
-      : undefined,
+        },
   );
   const openOwnedRun =
     turnOwner.status === "owned" && workflowRuns !== undefined
