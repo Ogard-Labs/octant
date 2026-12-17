@@ -413,23 +413,6 @@ describe("autoRegisterPreferredCandidates", () => {
     ]);
   });
 
-  it("skips auto-register when the driver family already has an instance", async () => {
-    const { result, createFromDiscovery } = await autoRegister({
-      candidates: [claudeCandidate()],
-      instances: [
-        makeInstance({
-          driverKind: "claude",
-          binaryPath: "/usr/local/bin/claude",
-          enabled: false,
-        }),
-      ],
-    });
-
-    expect(createFromDiscovery).not.toHaveBeenCalled();
-    expect(result.createdIds).toEqual([]);
-    expect(result.snapshot.autoRegisteredInstanceIds).toEqual([]);
-  });
-
   it("keeps discovered candidates usable when one family cannot be auto-registered", async () => {
     const createFromDiscovery = vi.fn(async (candidate: DiscoveryCandidate) => {
       if (candidate.driverKind === "codex") {

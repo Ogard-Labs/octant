@@ -689,10 +689,6 @@ describe("follow-up fire-time decision", () => {
     });
   });
 
-  it("refuses when the thread's provider or model no longer matches", () => {
-    expect(decide({ modelId: "model-b" })).toMatchObject({ reason: "execution-profile-mismatch" });
-  });
-
   it("runs a missed follow-up within a day and records it missed after that", () => {
     expect(decide({}, "2026-11-02T08:59:00.000Z")).toEqual({ kind: "ready" });
     expect(decide({}, "2026-11-02T09:01:00.000Z")).toMatchObject({

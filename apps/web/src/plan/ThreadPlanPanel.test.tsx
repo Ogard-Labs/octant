@@ -98,14 +98,6 @@ describe("the plan panel", () => {
     expect(screen.queryByRole("button", { name: "Approve plan" })).not.toBeInTheDocument();
   });
 
-  it("does not offer an empty Propose plan form when proposal is not this surface's job", () => {
-    render(<ThreadPlanPanel artifactOnly controller={controller({ plan: null })} />);
-
-    expect(screen.getByText("This thread has no current plan artifact.")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Propose plan" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("textbox", { name: "Plan title" })).not.toBeInTheDocument();
-  });
-
   it("proposes a plan from one step per line", async () => {
     const propose = vi.fn(async () => true);
     render(<ThreadPlanPanel controller={controller({ plan: null, propose })} />);

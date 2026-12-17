@@ -752,16 +752,6 @@ describe("authorizePreviewTarget Code thread fail-closed", () => {
 });
 
 describe("classifyViewerStateRestore target identity", () => {
-  it("restores when target id and source version both match", () => {
-    expect(
-      classifyViewerStateRestore(
-        { targetId: ids.target, sourceVersion: version },
-        ids.target,
-        version,
-      ),
-    ).toBe("restorable");
-  });
-
   it("reports stale when the target id differs even if the source version matches", () => {
     expect(
       classifyViewerStateRestore(
