@@ -58,12 +58,6 @@
   min-height: 0;
 }
 
-/* The list's own width decides whether the table keeps its columns, as in
-   the routines list, so a narrow pane beside the detail stays readable. */
-.workflows__list-pane {
-  container-type: inline-size;
-}
-
 .workflows__note {
   margin: 0;
   color: var(--oct-muted);

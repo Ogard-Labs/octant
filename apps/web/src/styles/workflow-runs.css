@@ -13,6 +13,7 @@
 /* The head sits on the first row with no gap, as in the other page tables; the
    gap is only for what follows the rows. */
 .workflow-runs {
+  container-type: inline-size;
   --surface-table-columns: minmax(0, 1fr) 14rem 10rem 8rem;
   gap: 0;
 }
@@ -184,8 +185,9 @@
 
 /* The list can be narrow beside an open run even in a wide window. Keep
    the timestamp and short run ID together below the two cells. */
-@container (max-width: 54rem) {
-  .workflow-runs {
+@container (max-width: 60rem) {
+  .workflow-runs__head,
+  .workflow-runs__row {
     --surface-table-columns: minmax(0, 1fr) fit-content(45%);
   }
 
