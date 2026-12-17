@@ -94,6 +94,53 @@ describe("WorkflowReviewSheet", () => {
     expect(screen.getByRole("button", { name: "Enable" })).toBeEnabled();
   });
 
+  it("saves triggers against the enabled command and level even after a saved action changes", async () => {
+    const user = userEvent.setup();
+    const found = workflowDefinitionFixture("enabled");
+    if (found.enabled === undefined) throw new Error("Expected an enabled revision.");
+    const action = (run: string) => ({ commands: { check: { action: "Check", run } } });
+    const onChangeTriggers = vi.fn(
+      async (): Promise<WorkflowCommandOutcome> => ({ status: "done" }),
+    );
+    const { props } = sheet({
+      triggersOnly: true,
+      onChangeTriggers,
+      choices: { ...CHOICES, level: "auto" },
+      read: ready({
+        ...found,
+        state: "changed-since-review",
+        enabled: {
+          ...found.enabled,
+          declaration: action("bun run reviewed"),
+          snapshot: { ...found.enabled.snapshot, level: "full-access" },
+        },
+        declaration: {
+          status: "described",
+          declaration: action("bun run edited"),
+          digest: `sha256:${"e".repeat(64)}`,
+        },
+        triggers: {
+          generation: 3,
+          items: decodeScriptedWorkflowTriggerChoices([
+            { trigger: { kind: "interval", minutes: 30 } },
+          ]),
+          incomplete: false,
+          bindings: [],
+        },
+      }),
+    });
+    expect(screen.getByLabelText("Command check")).toHaveTextContent("bun run reviewed");
+    expect(
+      screen.getByText(/Full access runs reviewed commands without asking/),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: "Level" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: "Default model" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Remove" }));
+    await user.click(screen.getByRole("button", { name: "Save trigger changes" }));
+    expect(onChangeTriggers).toHaveBeenCalledWith(3, []);
+    expect(props.onEnable).not.toHaveBeenCalled();
+  });
+
   it("cannot enable a command whose resolved text is missing", () => {
     sheet({
       choices: { ...CHOICES, level: "auto" },
@@ -414,6 +461,7 @@ it("keeps standalone Save and Repair tied to the trigger generation shown when t
   const onRepairTriggers = vi.fn(async (): Promise<WorkflowCommandOutcome> => ({ status: "done" }));
   const { props, rerender } = sheet({
     read: ready({ ...found, triggers: view }),
+    triggersOnly: true,
     onChangeTriggers,
     onRepairTriggers,
   });

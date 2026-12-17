@@ -1531,8 +1531,11 @@ generation that Enable published. These checks enforce the
 [host authority hard line](../architecture.md#hard-lines) by ensuring the host
 only acts on the person's reviewed plan.
 
-A change from the Workflows page publishes a new trigger generation for the
-same revision. Equivalent triggers keep their source ID, occurrence keys, due
+The **Triggers** sheet shows the enabled revision's frozen commands, level
+and models as read-only, even when a saved Project action has since changed.
+**Review** lets the person enable a new revision with different choices.
+Saving triggers publishes a new trigger generation for the same revision.
+Equivalent triggers keep their source ID, occurrence keys, due
 position, checkpoint and activity window. Removed sources are archived.
 Current-generation bindings may fire while other bindings are incomplete.
 **Repair triggers** converges the remaining choices. Startup archives obsolete

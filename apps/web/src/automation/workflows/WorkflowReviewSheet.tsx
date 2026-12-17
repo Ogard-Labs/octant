@@ -311,7 +311,15 @@ export function WorkflowReviewSheet(props: WorkflowReviewSheetProps) {
   const triggerView = reviewedTriggers ?? undefined;
   const [editedTriggers, setEditedTriggers] = useState<ScriptedWorkflowTriggerChoices>();
   const triggers = editedTriggers ?? triggerView?.items ?? [];
-  const sameRevision = found?.enabled?.active === true && found.diff.status === "same";
+  // Saving a trigger binds the enabled revision. A saved Project action can
+  // resolve differently today even when the workflow file itself is unchanged.
+  const triggerRevision =
+    props.triggersOnly &&
+    props.onChangeTriggers !== undefined &&
+    found?.enabled?.active === true &&
+    found.diff.status === "same"
+      ? found.enabled
+      : undefined;
   const showTriggerOutcome = (outcome: WorkflowCommandOutcome): WorkflowCommandOutcome => {
     if (outcome.status === "done" && outcome.answer?.status === "changed") {
       const next = outcome.answer.triggers;
@@ -356,7 +364,7 @@ export function WorkflowReviewSheet(props: WorkflowReviewSheetProps) {
   };
   const refused = new Set(found?.refusesUnattended ?? []);
   const available = props.offered.filter((model) => !refused.has(model.providerInstanceId));
-  const shown = effectiveChoices(found, available, props.choices);
+  const shown = triggerRevision?.snapshot ?? effectiveChoices(found, available, props.choices);
 
   // The facts a facts-changed refusal sent belong to the read they answered.
   const [answer, setAnswer] = useState<{
@@ -372,12 +380,27 @@ export function WorkflowReviewSheet(props: WorkflowReviewSheetProps) {
   const announced = useRef(false);
   useEffect(() => {
     if (!props.open) announced.current = false;
-    if (props.choices !== undefined || shown === undefined || announced.current) return;
+    if (
+      triggerRevision !== undefined ||
+      props.choices !== undefined ||
+      shown === undefined ||
+      announced.current
+    )
+      return;
     announced.current = true;
     props.onChoicesChange(shown);
   });
 
-  const declaration = found === undefined ? undefined : describedDeclaration(found);
+  const declaration =
+    triggerRevision !== undefined
+      ? {
+          status: "described" as const,
+          declaration: triggerRevision.declaration,
+          digest: triggerRevision.declarationDigest,
+        }
+      : found === undefined
+        ? undefined
+        : describedDeclaration(found);
   const commands = reviewedCommands(declaration?.declaration);
   const showsCommands = commands !== undefined && commands.length > 0;
   const permitsCommands = shown?.level === "auto" || shown?.level === "full-access";
@@ -459,7 +482,7 @@ export function WorkflowReviewSheet(props: WorkflowReviewSheetProps) {
           <OctantButton onClick={props.onClose} type="button" variant="outline">
             Close
           </OctantButton>
-          {sameRevision && props.triggersOnly !== false && props.onChangeTriggers !== undefined ? (
+          {triggerRevision !== undefined ? (
             <OctantButton
               disabled={editedTriggers === undefined || busy}
               onClick={() => void saveTriggers()}
@@ -524,7 +547,14 @@ export function WorkflowReviewSheet(props: WorkflowReviewSheetProps) {
             <h3>Source</h3>
             <WorkflowCodeBlock label="Source" text={found.source} />
           </section>
-          <DiffSection found={found} />
+          {triggerRevision === undefined ? (
+            <DiffSection found={found} />
+          ) : (
+            <p className="workflow-sheet__note">
+              Triggers use the enabled revision shown here. Open Review to change commands,
+              permissions or models.
+            </p>
+          )}
           {commands === undefined ? (
             <OctantAlert tone="danger">
               Octant could not show every command. Check the declaration and review it again.
@@ -585,7 +615,7 @@ export function WorkflowReviewSheet(props: WorkflowReviewSheetProps) {
           )}
           <section className="workflow-sheet__section">
             <h3>Declaration</h3>
-            <DeclarationView declaration={found.declaration} />
+            <DeclarationView declaration={declaration ?? found.declaration} />
           </section>
           <section className="workflow-sheet__section">
             <h3>Call sites</h3>
@@ -612,12 +642,29 @@ export function WorkflowReviewSheet(props: WorkflowReviewSheetProps) {
                     : "Choose Auto or Full access to enable a workflow with commands."}
               </p>
             ) : null}
-            {available.length === 0 ? (
+            {triggerRevision === undefined && available.length === 0 ? (
               <p className="workflow-sheet__note">
                 No model is available: every provider offered refuses unattended turns.
               </p>
             ) : null}
-            {shown === undefined ? null : (
+            {triggerRevision !== undefined ? (
+              <dl className="workflow-sheet__pairs">
+                <div className="workflow-sheet__pair">
+                  <dt>Level</dt>
+                  <dd>{LEVEL_LABELS[triggerRevision.snapshot.level]}</dd>
+                </div>
+                <div className="workflow-sheet__pair">
+                  <dt>Default model</dt>
+                  <dd>{triggerRevision.snapshot.defaultModel.model}</dd>
+                </div>
+                {Object.entries(triggerRevision.snapshot.models).map(([key, model]) => (
+                  <div className="workflow-sheet__pair" key={key}>
+                    <dt>Model for {key}</dt>
+                    <dd>{model.model}</dd>
+                  </div>
+                ))}
+              </dl>
+            ) : shown === undefined ? null : (
               <div className="workflow-sheet__pickers">
                 <label className="workflow-sheet__picker">
                   <span>Level</span>
