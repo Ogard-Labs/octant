@@ -11,8 +11,8 @@
  * calls. Octant sends the flat MCP form of those arguments, which the manifest
  * does not publish, so the comparison only flags a release to read closely.
  * `apply` rewrites every pinned value for that release. The weekly
- * `computer-use-driver` workflow runs both and opens one draft pull request;
- * a person still runs the live Computer use check before it merges.
+ * `computer-use-driver` workflow runs both and proposes one draft pull request.
+ * A person still runs the live Computer use check before it merges.
  *
  * This reaches the network, so it never runs in `verify` or the app.
  */

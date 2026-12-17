@@ -1526,8 +1526,11 @@ workflow client over `/api/workflows`.
   to the switch; runs stay readable, and a running one reads Suspended. A host
   that answers `workflows-unavailable` shows "Workflows is not running yet".
   With no files and no runs the page says there are no workflows yet.
-- **Runs.** The list filters by workflow and by status, and refreshes every five
-  seconds while the page is visible and a run is not ended. Each list (runs, a
+- **Runs.** Each row shows the local start time and the last six characters of
+  the run ID so runs of the same revision started in one minute are easier to
+  tell apart. In a narrow list these move below the run and status, and the
+  origin column drops out. The list filters by workflow and status. It refreshes
+  every five seconds while the page is visible and a run is not ended. Each list (runs, a
   run's steps, definition files) has one reader: it reads the first page,
   follows cursors until it holds as many items as the person has asked for, and
   replaces the list with what it read. Load more widens what that reader reads
@@ -2037,7 +2040,9 @@ order is a protocol break (`worker-failed`).
   (`scriptedWorkflowReplay.benchmark.test.ts`) replays a run with an activation
   after every step: the last activation of a 1,000-step run took 595 ms on
   macOS and 1,437 ms on hosted Linux, within the 2-second bound on both, so the
-  step limit's maximum is 1,000.
+  step limit's maximum is 1,000. CI records this benchmark on relevant pull
+  requests, weekly and on demand. Its reports last seven days. The required
+  native worker tests still run separately on Linux and macOS.
 
 ## Queueing and limits
 

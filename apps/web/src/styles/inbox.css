@@ -34,7 +34,9 @@
 }
 
 .inbox-page__toolbar [role="tab"] {
-  height: 30px;
+  min-height: 30px;
+  height: auto;
+  padding-block: var(--oct-space-1);
   gap: var(--oct-space-2);
   font-size: var(--octant-ui-font-size);
 }
@@ -224,20 +226,20 @@
 /* The active question has the whole reading column. Scope every choice rule
    to the Inbox so other places that answer a request keep their own layout. */
 .inbox-card .pending-request[data-confirm-choice] {
-  gap: var(--oct-space-2);
-  padding: var(--oct-space-1);
+  gap: var(--oct-space-3);
+  padding: var(--oct-space-2) 0;
 }
 
 .inbox-card .pending-request__origin {
   overflow: hidden;
-  font-size: var(--octant-ui-font-size);
+  font-size: var(--oct-text-detail);
   font-weight: var(--oct-weight-medium);
   white-space: nowrap;
   text-overflow: ellipsis;
 }
 
 .inbox-card [data-confirm-choice] .pending-request__title {
-  font-size: var(--oct-text-xs);
+  font-size: var(--oct-text-detail);
   color: var(--oct-muted);
   font-weight: var(--oct-weight-regular);
 }
@@ -253,7 +255,6 @@
 }
 
 .inbox-card [data-confirm-choice] .pending-request__text {
-  margin-top: var(--oct-space-2);
   font-size: var(--oct-text-lg);
   line-height: var(--oct-line-meta);
   font-weight: var(--oct-weight-strong);
@@ -267,18 +268,20 @@
 }
 
 .inbox-card [data-confirm-choice] .pending-request__actions {
-  max-width: 40em;
   align-items: center;
-  gap: 2px var(--oct-space-2);
+  gap: var(--oct-space-1) var(--oct-space-2);
 }
 
 .inbox-card .pending-request[data-confirm-choice] .pending-request__choice.pending-request__choice {
+  display: grid;
+  grid-template-columns: max-content 16px minmax(0, 1fr);
+  align-content: center;
   width: 100%;
   height: auto;
-  align-items: center;
-  justify-content: flex-start;
-  gap: var(--oct-space-3);
-  padding: var(--oct-space-3) var(--oct-space-2);
+  min-height: 44px;
+  align-items: start;
+  gap: var(--oct-space-2);
+  padding: var(--oct-space-2);
   font-size: var(--oct-text-sm);
   font-weight: var(--oct-weight-medium);
   line-height: var(--oct-line-meta);
@@ -290,7 +293,13 @@
 .inbox-card [data-confirm-choice] .pending-request__number {
   order: -1;
   margin: 0;
-  align-self: center;
+  min-width: 20px;
+  text-align: center;
+}
+
+/* Keep the mark on the answer's first line even with a long explanation. */
+.inbox-card [data-confirm-choice] .pending-request__choice > svg {
+  margin-top: max(0px, calc(0.5lh - 8px));
 }
 
 .inbox-card [data-confirm-choice] .pending-request__choice-detail {
@@ -315,7 +324,7 @@
 .inbox-card .pending-request__rule {
   flex-basis: 100%;
   border-top: 1px solid var(--oct-hairline);
-  margin-block: var(--oct-space-3);
+  margin-block: var(--oct-space-2);
 }
 
 .inbox-card .pending-request__defer {
@@ -335,7 +344,6 @@
   .inbox-card
     .pending-request[data-confirm-choice]
     .pending-request__choice.pending-request__choice {
-    gap: var(--oct-space-2);
     padding-inline: var(--oct-space-1);
   }
 

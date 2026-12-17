@@ -87,7 +87,10 @@
   cursor: default;
 }
 
+/* Secondary alone reads 4.32:1 on the dark Octant selection. */
+.work-list__row[aria-current="true"],
 .work-list__row[aria-pressed="true"] {
+  --oct-meta: color-mix(in srgb, var(--oct-muted) 80%, var(--oct-fg));
   background: var(--oct-selection);
 }
 
@@ -232,10 +235,6 @@ time.work-list__meta-text {
   font-size: var(--oct-type-meta);
   font-variant-numeric: tabular-nums;
   line-height: var(--oct-line-meta);
-}
-
-.work-list__row[aria-current="true"] {
-  background: var(--oct-selection);
 }
 
 html[data-octant-increased-contrast="true"] .work-list__row[aria-current="true"] {

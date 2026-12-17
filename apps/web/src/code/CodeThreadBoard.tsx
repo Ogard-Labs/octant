@@ -94,6 +94,7 @@ export interface CodeThreadBoardProps {
   readonly loadBoard: (query: CodeBoardQuery) => Promise<CodeBoardView>;
   /** Code Projects in the user's configured order (for grouping and filters). */
   readonly projects: readonly CodeBoardProjectRef[];
+  readonly onStartThread?: (() => void) | undefined;
   readonly onOpenThread?: (target: CodeThreadOpenTarget) => void;
   readonly onSelectPullRequest?: (identity: ThreadBoardPullRequestIdentity) => void;
   readonly onClose?: () => void;
@@ -543,10 +544,12 @@ export function CodeThreadBoard(props: CodeThreadBoardProps) {
       )}
 
       <ThreadBoardBody<CodeBoardCard, CodeBoardColumn, CodeBoardView>
-        activeFilterSummary={
-          activeFilterLabels(filters, projectNames, coordinatorTitles).length === 0
-            ? undefined
-            : activeFilterSummary(filters)
+        activeFilterSummary={activeFilters.length === 0 ? undefined : activeFilterSummary(filters)}
+        // Clearing search leaves the filtered result on screen until the next read.
+        onStartThread={
+          board.status === "ready" && board.view.query.text === undefined
+            ? props.onStartThread
+            : undefined
         }
         board={board}
         // A coordinator has no delivery target and is never Done, so it is

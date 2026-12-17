@@ -331,8 +331,8 @@ including in Active, Snoozed and Settled.
 
 At the default interface size and density, selected and unselected feed
 titles use 15px medium type on a 21px line. The Project and computer use
-13px regular type on 18px lines. The row grows with its lines, 2px gaps
-and 7px top and bottom insets (4px in Compact). Scale the lines with the
+13px regular type on 18px lines in secondary ink, with an extra step of contrast on the selected surface. The row grows with its lines, 2px gaps
+and 8px top and bottom insets (4px in Compact). Scale the lines with the
 interface type, round each to a whole pixel and measure the resulting row
 for scrolling.
 
@@ -1297,7 +1297,7 @@ equally up to 176px each, including space for the close target. At 438px
 or narrower inactive pages can shrink to 88px. The active page keeps at least 112px and more at larger text sizes.
 The tabs scroll together when full. Each has a favicon (the globe when it
 has none), an ellipsized title and a reserved close target. The current page
-has a quiet fill and inset hairline with no underline. A compact + named
+uses the selected wash. It has no inner outline or underline. A compact + named
 **New page** stays beside the scrolling tabs at every width. It reuses the start page
 when one is open. Restored empty placeholders share one start page in this
 row. Pages with a context or a live report stay distinct even if their titles
@@ -1584,7 +1584,8 @@ reads it uses and the gaps are in
 
 The Browser uses a 44px toolbar below the tool tabs. It never wraps. Back,
 forward and reload sit in a single 90×32px group, with a short divider before
-reload. The rounded address field is 32px high with a visible focus edge. It
+reload. Navigation and trailing icons rest on the toolbar ground and pick up
+a wash on interaction. The rounded address field is 32px high with a visible focus edge. It
 uses the available width between 120px and 720px. Its connection mark
 appears only with a page. Empty, its placeholder shortens to **Address** below
 328px. After the field, in this order and each only when
@@ -1711,7 +1712,7 @@ page](browser-agent-tool.md#a-paired-device-holds-the-page).
 ## Board
 
 Work and Code share four server-authoritative statuses, Ready, In progress,
-Waiting and Done. In **Focus** each occupied lane takes 2.25 shares of
+Waiting and Done. In **Focus** each occupied lane takes three shares of
 the available width and an empty lane takes one. **All columns** gives all
 four equal room, including any empty lanes hidden in View. Switching back
 restores the saved preference. The header shows the current choice and its
@@ -1724,7 +1725,7 @@ Each status heading has a mark, name, count and fine rule. Ready uses a ring,
 In progress a clock that turns into a spinner while a thread executes, Waiting
 a question mark and Done a check in a circle. Under Colour the last three use
 blue, purple and green. Lanes stand 16px apart on the page. An empty lane
-beside a filled one shows a short dashed outline with a minus. This is a
+beside a filled one shows a 36px dashed outline with a minus. This is a
 reading surface and cards cannot be dragged. The lanes stack when four readable
 columns and their gaps no longer fit at the pane's interface text size. In
 stacked lanes and the narrow grouped list, Focus puts work first and names
@@ -1892,6 +1893,10 @@ separates those facts from the description. Comments are quiet rows with
 author and age.
 
 Issues and Pull requests align their list titles, search fields and filters.
+At larger interface sizes, keep the search hint short enough for the list.
+Let the actions and row metadata wrap. On the selected row, the author and
+age use secondary ink with 20% primary ink to keep at least 4.5:1 contrast
+on both selection fills across the built-in presets.
 Both readers share the lifecycle pill's height and padding and a semibold
 page title. At the default UI size the title is 22px on 27px, paragraphs
 and lists 15px on 24px within 68ch, and section headings 17px on 23px.
@@ -1939,9 +1944,12 @@ runs out of room. On Summary the checks and Merge split button live in Merge
 status. On the other tabs they sit in the bar. Below it, the scrollable editorial canvas
 opens with a 24px tinted state capsule (`14%` semantic fill), the `repository #number`
 link to GitHub, the shared page title, and a metadata strip carrying
-a 20px initial avatar, the author and relative age, inline mono branch names
-(`head → base`), and tabular diff stats (`N files +added −removed`). Markdown in
-descriptions, reviews, and comments strips HTML comments, normalizes line breaks
+a 20px initial avatar at the default size, the author and relative age,
+inline mono branch names (`head → base`), and tabular diff stats
+(`N files +added −removed`). The
+initial, tabs and action labels grow with the interface text. When a status
+label and value no longer fit side by side, the value sits below its label.
+Markdown in descriptions, reviews, and comments strips HTML comments, normalizes line breaks
 outside code fences, renders `<details><summary>` blocks as native collapsible
 disclosures, preserves Octant's no-auto-fetch privacy rule for remote images
 (surfacing clickable screenshot chips that open a keyboard-navigable zoom

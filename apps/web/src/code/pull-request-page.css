@@ -108,10 +108,10 @@
   white-space: nowrap;
 }
 
-/* The count and the Repository control share one row under the title. The
-   control has a fixed width, so the count never moves when a repository is chosen. */
+/* Keep the count and Repository together while both fit under the title. */
 .pr-page__list-sub {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--oct-space-2);
@@ -127,7 +127,8 @@
 
 .pr-page__list-actions {
   display: flex;
-  flex: 0 0 auto;
+  flex-wrap: wrap;
+  max-width: 100%;
   align-items: center;
 }
 
@@ -150,6 +151,12 @@
 
 .pr-page .code-project-pull-requests__search input {
   height: max(var(--oct-rail-button-h), round(2rem, 2px));
+  font-size: var(--oct-type-row-label);
+}
+
+/* The clear button only occupies the trailing edge once there is a query. */
+.pr-page .code-project-pull-requests__search input:placeholder-shown {
+  padding-inline-end: var(--oct-space-2);
 }
 
 .pr-page__chips {
@@ -221,6 +228,11 @@
 
 .pr-page .work-list__number {
   align-self: start;
+}
+
+.pr-page .work-list__meta {
+  flex-wrap: wrap;
+  row-gap: var(--oct-space-1);
 }
 
 .pr-page .work-list__row:hover {
@@ -405,14 +417,12 @@
 .pr-detail__checks-summary {
   display: inline-flex;
   min-width: 0;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--oct-space-2);
   margin: 0;
-  overflow: hidden;
   color: var(--oct-meta);
   font-size: var(--oct-text-xs);
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 /* Overhang the trigger's trailing padding and border into the bar's right
@@ -430,7 +440,8 @@
   display: inline-flex;
   align-items: center;
   gap: var(--oct-space-1);
-  height: 24px;
+  height: auto;
+  min-height: 24px;
   padding: 0 var(--oct-space-2);
   border: 1px solid transparent;
   border-radius: var(--oct-radius-sm);
@@ -438,7 +449,7 @@
   color: inherit;
   font: inherit;
   line-height: 1.2;
-  white-space: nowrap;
+  white-space: normal;
 }
 
 .pr-detail__checks-trigger:hover,
@@ -474,14 +485,15 @@
 .pr-detail__tablist {
   display: flex;
   max-width: 100%;
-  height: 32px;
+  height: auto;
   overflow-x: auto;
   scrollbar-width: none;
   gap: var(--oct-space-1);
 }
 
 .pr-detail .pr-detail__tablist [data-slot="tabs-trigger"] {
-  height: 32px;
+  height: auto;
+  min-height: max(32px, round(1.714rem, 2px));
   padding: 0 var(--oct-space-3);
   border-radius: var(--oct-radius-sm);
   background: transparent;
@@ -663,6 +675,8 @@
 
 .pr-detail__kicker {
   display: flex;
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
   align-items: center;
   gap: var(--oct-space-2);
   min-width: 0;
@@ -735,8 +749,9 @@
 
 .pr-detail__initial {
   display: inline-grid;
-  width: 20px;
-  height: 20px;
+  flex: none;
+  width: max(20px, 1.5em);
+  aspect-ratio: 1;
   place-items: center;
   border-radius: var(--oct-radius-pill);
   background: var(--oct-fill-3);
@@ -767,6 +782,7 @@
 
 .pr-detail__diffsize {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--oct-space-2);
   margin-inline-start: auto;
@@ -1038,7 +1054,7 @@
 
 /* ── Status column ─────────────────────────────────────────────────── */
 
-/* Short rows of facts: a 16px icon, a label on a fixed 104px column, then the
+/* Short rows of facts: a 16px icon, a label on a shared column, then the
    value, so every value starts at one edge. Each group lays its icon, label and
    values on the shared columns; anything that is not a labelled fact (the
    stack, the switches, the freshness line) spans all three. */
@@ -1048,7 +1064,7 @@
   top: var(--oct-space-4);
   display: grid;
   grid-area: status;
-  grid-template-columns: 16px 104px minmax(0, 1fr);
+  grid-template-columns: 16px max(104px, 7.4rem) minmax(0, 1fr);
   align-items: start;
   column-gap: var(--oct-space-2);
   row-gap: 0;
@@ -1067,7 +1083,7 @@
   min-height: 32px;
 }
 
-/* The icon and the label share the value's first 32px row. */
+/* The icon and the label share the value's first row. */
 .pr-detail__group > .pr-detail__fact-icon {
   grid-row: 1;
   grid-column: 1;
@@ -1086,8 +1102,7 @@
   min-width: 0;
 }
 
-/* Each value sits in a 32px row; a list of values keeps its 24px lines under
-   one 4px margin above and below. */
+/* A list of values shares one margin above and below. */
 .pr-detail__group > :is(.pr-detail__line, .pr-detail__list, .pr-detail__quiet) {
   margin-block: 4px;
 }
@@ -1167,12 +1182,11 @@
   overflow-wrap: anywhere;
 }
 
-/* A label sits on the first line of its value: a value line is 24px, the
-   height of the link-buttons among them. */
+/* Align each label with the first line of its value. */
 .pr-detail .pr-detail__group > h2 {
   color: var(--oct-meta);
   font-size: var(--oct-text-detail);
-  line-height: 32px;
+  line-height: max(32px, var(--oct-line-label));
 }
 
 /* A reviewer's verdict follows the name, not the far edge of a wide panel. */
@@ -1248,8 +1262,14 @@
   text-align: left;
 }
 
+.pr-detail__list > li:has(.pr-detail__state) {
+  flex-wrap: wrap;
+}
+
 .pr-detail__state {
   flex: 0 0 auto;
+  max-width: 100%;
+  overflow-wrap: anywhere;
   color: var(--oct-meta);
   font-size: var(--oct-text-xs);
 }
@@ -1262,7 +1282,7 @@
   color: var(--oct-pr-closed);
 }
 
-/* A link-button among the facts: a real 24px button with the shared focus
+/* A link-button among the facts: at least 24px with the shared focus
    edge, its words on the value column's edge. As a bare button its words were
    centred in a full-width box, and a linked thread's title stood away from
    the column as if a glyph were missing before it. */
@@ -1270,8 +1290,11 @@
   justify-self: start;
   justify-content: flex-start;
   max-width: 100%;
-  height: 24px;
+  height: auto;
   min-height: 24px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: start;
   /* The inset focus edge needs room beside the first and last letter; the
      margin puts the words back on the column's edge and centres the button in
      its 32px row. */
@@ -1304,7 +1327,11 @@
   .pr-detail__tabs .pr-detail__content {
     max-width: 760px;
   }
+}
 
+/* Stack a label and its value in the side column and whenever enlarged
+   text leaves too little space for both in the folded layout. */
+@container pr-detail (width > 760px) or (width < 30rem) {
   .pr-detail__tabs .pr-detail__status {
     padding-top: 0;
     grid-template-columns: 16px minmax(0, 1fr);
@@ -1316,11 +1343,12 @@
   }
 
   .pr-detail__tabs .pr-detail__group > .pr-detail__fact-icon {
-    margin-block: 4px;
+    align-self: center;
+    margin-block: 0;
   }
 
   .pr-detail__tabs .pr-detail__group > h2 {
-    line-height: 24px;
+    line-height: max(24px, var(--oct-line-label));
   }
 
   .pr-detail__tabs .pr-detail__group > :not(h2, .pr-detail__fact-icon) {
@@ -1689,6 +1717,9 @@
 }
 
 .pr-page__row-controls .pr-checks-trigger {
+  height: auto;
+  white-space: normal;
+  text-align: start;
   padding-inline: var(--oct-space-1);
   margin-inline-start: calc(-1 * var(--oct-space-1));
   border: 0;
@@ -1716,8 +1747,8 @@
   flex: 0 0 auto;
   align-items: center;
   justify-content: center;
-  width: 24px;
-  height: 24px;
+  width: max(24px, round(1.714rem, 2px));
+  height: max(24px, round(1.714rem, 2px));
   padding: 0;
   border: 0;
   border-radius: var(--oct-radius-sm);

@@ -47,7 +47,7 @@
   }
 }
 
-@container pr-page (max-width: 520px) {
+@container pr-page (max-width: max(520px, 37rem)) {
   .github-issue-browser .github-issue-browser__bar.pr-page__list-head {
     gap: var(--oct-space-1);
     padding-inline: var(--oct-space-2);
@@ -126,7 +126,11 @@
 }
 
 .github-issue-browser__start {
+  max-width: 100%;
+  height: auto;
+  min-height: round(1.714rem, 2px);
   margin-inline-start: auto;
+  white-space: normal;
 }
 
 .pr-detail.github-issue-browser__detail .pr-detail__title {
@@ -212,6 +216,7 @@
 .github-issue-browser__labels {
   display: flex;
   flex-wrap: wrap;
+  min-width: 0;
   gap: var(--oct-space-1);
   margin: 0 0 0 auto;
   padding: 0;
@@ -221,6 +226,14 @@
 .github-issue-browser__labels li,
 .github-issue-browser__labels [data-slot="badge"] {
   max-width: 100%;
+}
+
+.github-issue-browser__labels [data-slot="badge"] {
+  height: auto;
+  min-height: round(1.143rem, 2px);
+  line-height: 1.2;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .github-issue-browser__comments-section {

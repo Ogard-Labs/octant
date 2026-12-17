@@ -38,3 +38,4 @@ jobs:
           name: paired-canvas-rendered
           path: ${{ runner.temp }}/paired-canvas
           if-no-files-found: ignore
+          retention-days: 14

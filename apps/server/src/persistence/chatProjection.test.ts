@@ -1552,6 +1552,9 @@ describe("ChatProjection", () => {
         },
       },
     );
+    // Count each delta's search writes with that delta. Otherwise the append
+    // that crosses the flush deadline also pays for earlier queued events.
+    flushDerivedViews(connection);
     const deltaCount = 400;
     const bytesPerDelta: Array<number> = [];
     for (let index = 1; index <= deltaCount; index += 1) {
@@ -1573,6 +1576,7 @@ describe("ChatProjection", () => {
         },
         writeBody(contentId(index)),
       );
+      flushDerivedViews(connection);
       bytesPerDelta.push(boundBytes - before);
     }
     // Search across modes leads each piece in with the end of the reply so

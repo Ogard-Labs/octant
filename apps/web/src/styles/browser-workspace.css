@@ -43,8 +43,8 @@
   width: 90px;
   justify-content: center;
   border-radius: var(--oct-radius-pill);
-  background: var(--workspace-tool-raised, var(--oct-fill-4));
-  box-shadow: inset 0 0 0 1px var(--oct-hairline);
+  background: transparent;
+  box-shadow: none;
 }
 
 .browser-workspace__navigation > button {
@@ -66,8 +66,8 @@
   height: 32px;
   color: var(--oct-fg-2);
   border-radius: var(--oct-radius-pill);
-  background: var(--workspace-tool-raised, var(--oct-fill-4));
-  box-shadow: inset 0 0 0 1px var(--oct-hairline);
+  background: transparent;
+  box-shadow: none;
 }
 
 .browser-workspace__chrome .shell-icon-button:is(:hover, [aria-expanded="true"]) {
@@ -701,8 +701,8 @@
 
 .browser-page-row .content-tab:has([role="tab"][aria-selected="true"]) {
   min-width: max(112px, calc(4em + 56px));
-  background: var(--oct-fill-3);
-  box-shadow: inset 0 0 0 1px var(--oct-border-faint);
+  background: var(--oct-wash-selected);
+  box-shadow: none;
 }
 
 @container browser-workspace (max-width: 438px) {

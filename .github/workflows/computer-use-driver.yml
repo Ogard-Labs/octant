@@ -156,7 +156,25 @@ jobs:
             echo "::notice::A pull request for driver $VERSION was already closed; nothing new to propose."
             exit 0
           fi
-          if ! gh pr create --repo "$REPO" --draft --base main --head "$BRANCH" --title "$title" --body-file "$RUNNER_TEMP/body.md"; then
-            echo "::error::Could not open the pull request. Turn on 'Allow GitHub Actions to create and approve pull requests' and run this job again, or open it from https://github.com/$REPO/compare/main...$BRANCH"
-            exit 1
+          status=0
+          result=$(gh pr create --repo "$REPO" --draft --base main --head "$BRANCH" --title "$title" --body-file "$RUNNER_TEMP/body.md" 2>&1) || status=$?
+          if [ "$status" -eq 0 ]; then
+            echo "$result"
+            exit 0
           fi
+          # Only this repository policy leaves a completed proposal for a
+          # maintainer. Authentication, transport and validation errors fail.
+          if [ "$result" != "pull request create failed: GraphQL: GitHub Actions is not permitted to create or approve pull requests (createPullRequest)" ]; then
+            echo "$result" >&2
+            exit "$status"
+          fi
+          link="$GITHUB_SERVER_URL/$REPO/compare/main...$BRANCH?quick_pull=1&draft=1&title=${title// /%20}"
+          echo "::warning::GitHub blocked automated pull request creation. Open the draft for driver $VERSION from the run summary."
+          {
+            echo "## Driver $VERSION needs a draft pull request"
+            echo
+            echo "The branch is ready. GitHub policy prevented this run from opening a pull request."
+            echo "[Open the draft pull request]($link) with the description below."
+            echo
+            cat "$RUNNER_TEMP/body.md"
+          } >> "$GITHUB_STEP_SUMMARY"

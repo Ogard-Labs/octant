@@ -189,8 +189,10 @@ newer Octant instead of reporting a failed update. A driver an earlier Octant
 downloaded runs only while it is newer than the bundled one. A weekly job
 (`computer-use-driver` workflow) compares the pin with upstream's newest
 release, its contract and the published schemas of the tools Octant calls, and
-moves the pin on one draft pull request; a person runs the live Computer use
-check before it merges. In November 2026 the pin sat on 0.38.0 (contract 0.8)
+moves the pin on one branch. If GitHub policy blocks opening the draft pull
+request, the run warns and provides a link to create it in the summary.
+Other errors fail the run. A person runs the live Computer use check before
+the pull request merges. In November 2026 the pin sat on 0.38.0 (contract 0.8)
 while upstream, and the driver Cua Spaces ships, moved to contract 0.9, and
 every in-app update was downloaded and then refused at the handshake. Octant
 addresses elements by the snapshot's `element_token` and requests the

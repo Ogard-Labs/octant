@@ -121,7 +121,10 @@ export const WORKFLOW_PAGE_RENDERERS: ReadonlyArray<{
     id: "workflows-off",
     render: () =>
       page({
-        client: sceneClient([workflowRunFixture("suspended"), workflowRunFixture("revoked")]),
+        client: sceneClient([
+          withProject(workflowRunFixture("suspended"), PROJECT, RUN_IDS[0]),
+          withProject(workflowRunFixture("revoked"), PROJECT, RUN_IDS[1]),
+        ]),
         settings: SETTINGS_OFF,
       }),
   },

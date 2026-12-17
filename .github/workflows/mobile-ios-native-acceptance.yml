@@ -66,7 +66,16 @@ jobs:
           OCTANT_DRIVE_DEVICES: ${{ inputs.drive_devices || 'iphone' }}
         run: python3 scripts/mobile-ios-native/run.py
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: success() && github.event_name == 'pull_request'
+        with:
+          name: octant-ios-offline-native-acceptance
+          path: |
+            ${{ runner.temp }}/octant-ios-native-acceptance/acceptance.json
+            ${{ runner.temp }}/octant-ios-native-acceptance/cleanup.json
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        if: failure() || cancelled() || github.event_name == 'workflow_dispatch'
         with:
           name: octant-ios-offline-native-acceptance
           path: ${{ runner.temp }}/octant-ios-native-acceptance
