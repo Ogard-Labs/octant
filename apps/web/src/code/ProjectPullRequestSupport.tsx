@@ -369,17 +369,18 @@ export function gitlabSwitchRefusalCopy(
   if (outcome.status === "unsupported" || outcome.status === "unavailable") {
     return "Merge when ready did not change: GitLab could not be reached or did not answer.";
   }
-  const reason =
-    outcome.reason === "not-authorized"
-      ? "only this computer's window can change it on GitLab"
-      : outcome.reason === "not-open"
-        ? "the merge request is no longer open"
-        : outcome.reason === "stale"
-          ? "the merge request changed since this review; refresh and try again"
-          : outcome.reason === "method-not-allowed"
-            ? "this project does not allow that merge method on GitLab"
-            : "GitLab did not change it";
-  return `Merge when ready did not change: ${reason}.`;
+  switch (outcome.reason) {
+    case "not-authorized":
+      return "Only a window on this computer can change Merge when ready on GitLab.";
+    case "not-open":
+      return "Merge when ready did not change. The merge request is no longer open.";
+    case "stale":
+      return "The merge request changed since this review. Refresh and try again.";
+    case "method-not-allowed":
+      return "This project does not allow that merge method on GitLab.";
+    default:
+      return "GitLab couldn't update Merge when ready. Refresh to check its status.";
+  }
 }
 
 export function autoFixCopy(

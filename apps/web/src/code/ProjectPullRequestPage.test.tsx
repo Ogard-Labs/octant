@@ -1754,6 +1754,23 @@ describe("merging a GitLab merge request", () => {
     ).toBeNull();
   });
 
+  it("keeps Merge when ready on and offers a next step if GitLab refuses cancellation", async () => {
+    const user = userEvent.setup();
+    renderGitlab(
+      { methods: ["merge"], viewerMayMerge: false, autoMerge: true },
+      {
+        loadSwitches: async () => switchesView(),
+        setMergeWhenReady: async () => ({ status: "refused", reason: "failed" }),
+      },
+    );
+    const merging = await screen.findByRole("switch", { name: "Merge when ready" });
+    await user.click(merging);
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "GitLab couldn't update Merge when ready. Refresh to check its status.",
+    );
+    expect(merging).toBeChecked();
+  });
+
   it("shows a confirmed cancellation until a fresh read finds auto-merge back on in GitLab", async () => {
     const user = userEvent.setup();
     const options: MergeOptions = {
