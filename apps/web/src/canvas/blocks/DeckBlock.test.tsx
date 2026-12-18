@@ -86,6 +86,24 @@ describe("deck", () => {
   });
 });
 
+describe("deck named by its document", () => {
+  it("names Present after the document when the deck's title is that name cut short", async () => {
+    const user = userEvent.setup();
+    render(
+      <CanvasDocument
+        definition={{
+          ...canvasFixture,
+          title: "Launch deck review",
+          blocks: [chart, mockup, deck],
+        }}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: /Present/ }));
+    const player = screen.getByRole("dialog", { name: "Presenting Launch deck review" });
+    expect(within(player).getByText("Launch deck review")).toBeInTheDocument();
+  });
+});
+
 describe("deck keys and edges", () => {
   it("moves with the arrow keys inside the player", async () => {
     const user = userEvent.setup();

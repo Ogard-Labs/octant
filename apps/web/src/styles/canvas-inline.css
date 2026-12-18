@@ -443,6 +443,18 @@
   min-height: 24px;
 }
 
+/* A deck's card carries Present in words above the row's open control; the
+   miniature's own copy of the button goes, so there is one Present. */
+.canvas-ref__present {
+  position: relative;
+  z-index: 2;
+  flex: none;
+}
+
+.canvas-ref__preview .canvas-deck__header > button {
+  display: none;
+}
+
 /* The column is bounded so a card's unwrapped title cannot set its width:
    an auto track grew to the title's full length, 666px in a 520px column
    beside the side panel, and the card's buttons ran under the panel. */

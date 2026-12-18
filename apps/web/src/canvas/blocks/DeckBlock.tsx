@@ -37,18 +37,16 @@ import { CanvasBlockRenderer } from "./CanvasBlock";
 export function DeckBlock(props: {
   readonly block: CanvasDeckBlock;
   readonly blocks: ReadonlyArray<CanvasBlock>;
+  /**
+   * The name Present's header reads, when it is not the deck's own title: the
+   * document's name, where the deck's title is that name cut short.
+   */
+  readonly presentTitle?: string;
   readonly designAssetRuntime?: DesignAssetRuntime;
   /** The document's design system colours; the player opens outside the document. */
   readonly designSystemStyle?: CSSProperties;
 }) {
-  const [presenting, setPresenting] = useState(false);
-  const presentButton = useRef<HTMLButtonElement>(null);
-  const byId = new Map(props.blocks.map((block) => [String(block.blockId), block]));
-  const slides = props.block.slides.flatMap((slide) => {
-    const block = byId.get(String(slide.blockId));
-    return block === undefined ? [] : [{ slide, block }];
-  });
-  const notes = props.block.slides.some((slide) => slide.notes !== undefined);
+  const slides = deckSlides(props.block, props.blocks);
   return (
     <section
       aria-label={`${props.block.title}, deck`}
@@ -59,17 +57,17 @@ export function DeckBlock(props: {
       <header className="canvas-deck__header">
         <h3 className="canvas-deck__title">{props.block.title}</h3>
         <span className="canvas-deck__meta">{`${String(slides.length)} slides`}</span>
-        <OctantButton
-          disabled={slides.length === 0}
-          onClick={() => setPresenting(true)}
-          ref={presentButton}
-          size="sm"
-          type="button"
-          variant="secondary"
-        >
-          <Play aria-hidden="true" size={16} />
-          Present
-        </OctantButton>
+        <DeckPresent
+          block={props.block}
+          blocks={props.blocks}
+          {...(props.presentTitle === undefined ? {} : { presentTitle: props.presentTitle })}
+          {...(props.designAssetRuntime === undefined
+            ? {}
+            : { designAssetRuntime: props.designAssetRuntime })}
+          {...(props.designSystemStyle === undefined
+            ? {}
+            : { designSystemStyle: props.designSystemStyle })}
+        />
       </header>
       <ol className="canvas-deck__list">
         {slides.map(({ slide, block }, index) => (
@@ -95,10 +93,55 @@ export function DeckBlock(props: {
           </li>
         ))}
       </ol>
+    </section>
+  );
+}
+
+function deckSlides(block: CanvasDeckBlock, blocks: ReadonlyArray<CanvasBlock>) {
+  const byId = new Map(blocks.map((candidate) => [String(candidate.blockId), candidate]));
+  return block.slides.flatMap((slide) => {
+    const placed = byId.get(String(slide.blockId));
+    return placed === undefined ? [] : [{ slide, block: placed }];
+  });
+}
+
+/**
+ * Present and the player it opens: in the deck's own header, and on the
+ * deck's card in a thread, where the only Present was a picture of this
+ * button inside the card's miniature.
+ */
+export function DeckPresent(props: {
+  readonly block: CanvasDeckBlock;
+  readonly blocks: ReadonlyArray<CanvasBlock>;
+  readonly presentTitle?: string;
+  readonly designAssetRuntime?: DesignAssetRuntime;
+  readonly designSystemStyle?: CSSProperties;
+  readonly className?: string;
+  readonly variant?: "secondary" | "ghost";
+}) {
+  const [presenting, setPresenting] = useState(false);
+  const presentButton = useRef<HTMLButtonElement>(null);
+  const slides = deckSlides(props.block, props.blocks);
+  const notes = props.block.slides.some((slide) => slide.notes !== undefined);
+  return (
+    <>
+      <OctantButton
+        {...(props.className === undefined ? {} : { className: props.className })}
+        disabled={slides.length === 0}
+        onClick={() => setPresenting(true)}
+        ref={presentButton}
+        size="sm"
+        type="button"
+        variant={props.variant ?? "secondary"}
+      >
+        <Play aria-hidden="true" size={16} />
+        Present
+      </OctantButton>
       <OctantDialogPresence>
         {presenting && slides.length > 0 ? (
           <DeckPlayer
             block={props.block}
+            title={props.presentTitle ?? props.block.title}
             slides={slides}
             {...(props.designAssetRuntime === undefined
               ? {}
@@ -112,7 +155,7 @@ export function DeckBlock(props: {
           />
         ) : null}
       </OctantDialogPresence>
-    </section>
+    </>
   );
 }
 
@@ -129,6 +172,7 @@ function slideName(block: CanvasBlock): string {
 
 function DeckPlayer(props: {
   readonly block: CanvasDeckBlock;
+  readonly title: string;
   readonly slides: ReadonlyArray<{
     readonly slide: CanvasDeckBlock["slides"][number];
     readonly block: CanvasBlock;
@@ -215,7 +259,7 @@ function DeckPlayer(props: {
     <OctantDialog
       className="canvas-deck-player"
       initialFocus={stageRef}
-      label={`Presenting ${props.block.title}`}
+      label={`Presenting ${props.title}`}
       onClose={props.onClose}
       open
       restoreFocus={props.restoreFocus}
@@ -226,7 +270,7 @@ function DeckPlayer(props: {
         style={props.designSystemStyle}
       >
         <header className="canvas-deck-player__bar">
-          <span className="canvas-deck-player__title">{props.block.title}</span>
+          <span className="canvas-deck-player__title">{props.title}</span>
           <span aria-live="polite" className="canvas-deck-player__position">
             {`${String(index + 1)} / ${String(last + 1)}`}
           </span>

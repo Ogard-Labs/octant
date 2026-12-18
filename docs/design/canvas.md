@@ -985,7 +985,12 @@ deck or design whose title is the Canvas's name, or that name less its last
 word ("Launch review" in "Launch review deck"), leaves its own title out of
 its header and keeps its count and actions under the Canvas's title; the
 deck's header, the card's header and a bold line above the page had named one
-thing three times. Present opens with focus on the stage, which holds the
+thing three times. Where the deck leaves its title out, Present's bar names
+the Canvas ("Launch review deck"), not the deck's shorter title. A thread's
+card for a Canvas that holds a deck carries **Present** in words beside its
+other actions, and the live miniature on the card drops its own copy of the
+button, so a deck is presented from the thread without opening it first.
+Present opens with focus on the stage, which holds the
 arrow keys, so the focus never lands on Notes as the slides move. Present fills the
 window: a bar with the title, the slide count, previous, next, fullscreen and
 Stop presenting, then a stage holding the largest 16:9 slide the window
