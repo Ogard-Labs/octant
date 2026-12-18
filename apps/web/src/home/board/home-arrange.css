@@ -39,25 +39,28 @@
   gap: var(--oct-space-1);
 }
 
-/* Every tile keeps one head: grip, glyph, name, size and Remove. On a narrow
-   tile the size word steps aside and the chevron opens the same menu, which
-   leaves the name its room ("Working now", "Recent work" and "New issues"
-   were cut with the word); the glyph stays, so a Small tile's head reads as a
-   Wide one's. */
-@container home-tile (width < max(23rem, 28em)) {
-  .home-tile__size-name {
-    display: none;
-  }
+/* Every tile keeps one head while arranging: grip, name, the size's word and
+   its menu, a rule, then Remove. The grip stands where the glyph stood, so the
+   name does not move when arranging starts. A Small tile once dropped the word
+   and the rule to leave its name room, which read as a second head form beside
+   the Wide tiles; without the glyph both fit on every tile. */
+.home-tile[draggable="true"] .home-tile__glyph {
+  display: none;
+}
 
-  /* The head's controls draw closer and the size loses its rule, so the
-     glyph and the whole name both fit beside them. */
+@container home-tile (width < max(23rem, 28em)) {
   .home-tile[draggable="true"] > .home-tile__head {
     gap: var(--oct-space-1);
   }
 
   .home-tile__resize {
-    padding-inline-end: 0;
-    border-inline-end: 0;
+    padding-inline-end: var(--oct-space-1);
+  }
+
+  /* The size's word keeps a 4px inset here, which leaves "Working now" its
+     98px beside it on a 254px tile. */
+  .home-tile__size {
+    padding-inline: var(--oct-space-1);
   }
 }
 

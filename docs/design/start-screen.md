@@ -1095,8 +1095,11 @@ and **Done**. **Reset** comes first while the board is the person's own. The ins
 stand under the title at every width, as every page's detail does. Focus goes to Done on the
 way in and back to Customize Home on the way out. Each tile's head then holds:
 
-- a **grip** before the glyph ("Arrange {name}"). Every tile keeps one head,
-  grip, glyph, name, size and Remove, whatever its width. A tile is dragged by it onto
+- a **grip** in the glyph's place ("Arrange {name}"), so the name does not
+  move when arranging starts. Every tile keeps one head, grip, name, the size's
+  word and menu, a rule, then Remove, whatever its width: a Small tile that
+  dropped the word and the rule to fit its name read as a second head form
+  beside the Wide ones, and without the glyph both fit. A tile is dragged by it onto
   the place of another; the tile picked up stays in its place at half strength
   and the tile it would take the place of carries the accent edge. The grip's
   menu makes the same moves from the keyboard (**Move earlier**, **Move
