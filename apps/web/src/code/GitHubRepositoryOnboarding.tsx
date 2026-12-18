@@ -78,6 +78,8 @@ export interface GitHubRepositoryOnboardingFlowProps {
   readonly allowDiskOnly?: boolean;
   /** Notifies the hosting dialog whenever the wider bulk layout is active. */
   readonly onBulkActiveChange?: (active: boolean) => void;
+  /** Opens GitHub's Settings page from the notice that GitHub is not connected. */
+  readonly onOpenSettings?: () => void;
   /** Done on the completed step; the owner closes whatever holds the flow. */
   readonly onDone: () => void;
   readonly pollIntervalMs?: number;
@@ -1033,6 +1035,7 @@ export function GitHubRepositoryOnboardingFlow(props: GitHubRepositoryOnboarding
         {...(selection === undefined ? {} : { selectedNodeId: selection.nodeId })}
         selectedKeys={selectedKeys}
         showProfileMeta={activeProfileFilter === "__all__" || readyProfiles.length > 1}
+        {...(props.onOpenSettings === undefined ? {} : { onOpenSettings: props.onOpenSettings })}
       />
     );
 
@@ -1121,7 +1124,7 @@ export function GitHubRepositoryOnboardingFlow(props: GitHubRepositoryOnboarding
                   <>
                     <OctantButton
                       aria-describedby="github-bulk-parent-label"
-                      className="project-dialog__folder"
+                      className="project-dialog__folder oct-field rounded-lg"
                       data-chosen={
                         defaultFolder === undefined || defaultFolder.spent === true
                           ? "false"
@@ -1130,7 +1133,8 @@ export function GitHubRepositoryOnboardingFlow(props: GitHubRepositoryOnboarding
                       disabled={pickingFolderFor !== undefined}
                       onClick={() => void pickNamedFolder("default")}
                       type="button"
-                      variant="outline"
+                      // Drawn as the shared field, not a button: it holds a value.
+                      variant="bare"
                     >
                       <FolderOpen aria-hidden="true" size={16} />
                       <span className="project-dialog__folder-name">
@@ -1368,22 +1372,22 @@ export function GitHubRepositoryOnboardingFlow(props: GitHubRepositoryOnboarding
               />
               <span>Add cloned repositories as Code Projects</span>
             </label>
-
-            {/* The dialog's way out stands in its footer, before the step. */}
-            <div className="github-onboarding__actions github-onboarding__actions--footer">
-              <OctantButton onClick={props.onDone} size="sm" type="button" variant="outline">
-                Cancel
-              </OctantButton>
-              <OctantButton
-                disabled={!canReview}
-                onClick={() => void requestBatch()}
-                size="sm"
-                type="button"
-              >
-                Review clone plan ({String(queue.length)})
-              </OctantButton>
-            </div>
           </div>
+        </div>
+        {/* The dialog's way out stands in its footer, before the step, across
+            both columns: under the queue alone it read as the queue's own. */}
+        <div className="github-onboarding__actions github-onboarding__actions--footer">
+          <OctantButton onClick={props.onDone} size="sm" type="button" variant="outline">
+            Cancel
+          </OctantButton>
+          <OctantButton
+            disabled={!canReview}
+            onClick={() => void requestBatch()}
+            size="sm"
+            type="button"
+          >
+            Review clone plan ({String(queue.length)})
+          </OctantButton>
         </div>
       </div>
     );
