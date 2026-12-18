@@ -544,8 +544,10 @@ ul.board-col-body {
 }
 
 /* The filters open as a bar under the toolbar and push the lanes down: as a
-   popover they covered the first lanes' cards. Status, the choices and Reset
-   share one wrapping row. */
+   popover they covered the first lanes' cards. Status, each choice and Reset
+   are items of one wrapping row, tops aligned so every label sits on one
+   line, with Reset at the row's end: wrapped as a group, the choices and
+   Reset each took a line of their own. */
 .code-board .surface-toolbar:has(+ .code-board__filters-bar) {
   margin-bottom: var(--oct-space-3);
 }
@@ -553,8 +555,8 @@ ul.board-col-body {
 .code-board__filters-bar {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
-  gap: var(--oct-space-3) var(--oct-space-4);
+  align-items: flex-start;
+  gap: var(--oct-space-3);
   margin-bottom: var(--oct-space-6);
   padding: var(--oct-space-3);
   border: 1px solid var(--oct-hairline);
@@ -565,6 +567,7 @@ ul.board-col-body {
 .code-board__filter-fields label > span:first-child {
   margin-bottom: var(--oct-space-1);
   font-size: var(--oct-text-xs);
+  line-height: var(--oct-leading-detail);
   font-weight: var(--oct-weight-medium);
   letter-spacing: 0;
   text-transform: none;
@@ -596,11 +599,13 @@ ul.board-col-body {
   pointer-events: none;
 }
 
+/* A chip is as tall as the selects beside it. */
 .code-board__status-option > span {
   display: inline-flex;
   align-items: center;
   gap: var(--oct-space-1);
-  padding: var(--oct-space-1) var(--oct-space-3) var(--oct-space-1) 8px;
+  min-height: round(2rem, 2px);
+  padding: 0 var(--oct-space-2);
   border-radius: var(--oct-radius-sm);
   color: var(--oct-muted);
   background: transparent;
@@ -619,12 +624,16 @@ ul.board-col-body {
   background: currentColor;
 }
 
-.code-board__status-check {
-  visibility: hidden;
+/* An off chip has no check and centres its dot and words in the width the
+   check (12px and its 4px gap) takes when on, half on each side, so turning
+   one off moves none of its neighbours; an empty check slot read as a gap
+   before the dot. */
+.code-board__status-option input:not(:checked) + span {
+  padding-inline: var(--oct-space-4);
 }
 
-.code-board__status-option input:checked + span .code-board__status-check {
-  visibility: visible;
+.code-board__status-option input:not(:checked) + span .code-board__status-check {
+  display: none;
 }
 
 /* The app's filter chips, as Pull requests and Inbox draw them: a chosen
@@ -637,19 +646,21 @@ ul.board-col-body {
 }
 
 .code-board__filter-fields {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--oct-space-2) var(--oct-space-3);
+  display: contents;
 }
 
 .code-board__filter-fields label {
   display: flex;
   flex-direction: column;
-  min-width: 10rem;
+  min-width: 8rem;
 }
 
+/* Quiet, at the end of the row, level with the controls under the labels. */
 .code-board__filters-footer {
   display: flex;
+  align-items: center;
+  align-self: flex-end;
+  height: round(2rem, 2px);
   margin-inline-start: auto;
 }
 
