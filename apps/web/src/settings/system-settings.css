@@ -20,6 +20,21 @@
   color: var(--oct-meta);
 }
 
+/* The failure report is a button under the row's sentence, like Save
+   diagnostics beside it; its fields open in the Settings form dialog. */
+.diagnostics-export {
+  display: grid;
+  justify-items: start;
+  gap: var(--oct-space-1);
+}
+
+.diagnostics-export__receipt {
+  margin: 0;
+  color: var(--oct-meta);
+  font-size: var(--oct-type-meta);
+  overflow-wrap: anywhere;
+}
+
 /* Permissions: rules only this Settings page uses. */
 
 /* Configure protections' second group is as wide as its longest choice,

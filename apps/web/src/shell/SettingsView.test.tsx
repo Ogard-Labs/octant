@@ -2602,7 +2602,9 @@ describe("SettingsView", () => {
     };
     renderSettings({ diagnosticsExportClient: diagnosticsExportClient as never });
     navigateTo("Diagnostics");
-    const exportButton = screen.getByRole("button", { name: /export diagnostics/i });
+    // The failure form opens in a dialog from the row's button.
+    fireEvent.click(screen.getByRole("button", { name: "Export a failure report…" }));
+    const exportButton = screen.getByRole("button", { name: "Export diagnostics" });
     expect(exportButton).toBeDisabled();
 
     fireEvent.change(screen.getByLabelText(/describe what happened/i), {

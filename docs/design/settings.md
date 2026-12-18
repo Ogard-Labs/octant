@@ -270,10 +270,16 @@ same sentence. Buttons beside a group or two empty lines stacked under one
 read as unfinished. Each list is a permission, not a "manifest".
 **Diagnostics**, the last page of Data & devices, holds what a person sends
 with a problem: **Reports** (Save diagnostics, the failure report and journal
-growth), **Versions and ids** (Octant version, wire version, computer id,
-instance, all in the code face, as things to quote), **Readiness** (counts and
-states in words, all in the ordinary face: one value face per card), **Capabilities** and the **Data map** with every
-path. These moved from This computer and Data & storage (maintainer decision,
+growth; the failure report's domain, correlation ID and description open in
+the Settings form dialog from **Export a failure report…**, because labels over
+full-width fields were a form of its own among one-line rows), **Versions and
+ids** (Octant version, wire version, computer id, instance, all in the code
+face, as things to quote), **Readiness** (counts and states in words, all in
+the ordinary face: one value face per card), **Capabilities** and the **Data
+map** with every path. Versions, Readiness and Capabilities are the ordinary
+rows This computer draws its facts with, the label in the row label's 14px ink
+at the start and the value at the end, because small grey labels here and dark
+ones there read as two kinds of fact. These moved from This computer and Data & storage (maintainer decision,
 2026-12-17), so This computer keeps what it is and does: workflows, resources,
 the service, its policy, memory, lifecycle, automation and maintenance. Its **Connected computers** names each computer's state in
 plain words (Connected, Can't be reached, Not allowed), never its host id or a

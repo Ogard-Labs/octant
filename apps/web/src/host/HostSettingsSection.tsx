@@ -34,13 +34,7 @@ import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantInput } from "../ui/base/OctantInput";
-import {
-  SettingRow,
-  SettingsFactList,
-  SettingsPanel,
-  SettingsSection,
-  SettingsState,
-} from "../settings/primitives";
+import { SettingRow, SettingsPanel, SettingsSection, SettingsState } from "../settings/primitives";
 import {
   AutomationNotificationSettings,
   type AutomationNotificationSettingsProps,
@@ -300,20 +294,32 @@ export function HostSettingsSection({
           description="What to quote when you report a problem."
           title="Versions and ids"
         >
-          <SettingsFactList
-            facts={[
-              { label: "Octant version", value: <Identifier>{status.versions.server}</Identifier> },
-              { label: "Wire version", value: <Identifier>{status.versions.wire}</Identifier> },
-              { label: "Computer ID", value: <Identifier>{status.identity.hostId}</Identifier> },
-              { label: "Instance", value: <Identifier>{status.identity.instanceId}</Identifier> },
-            ]}
-          />
+          {/* Facts are the rows This computer draws: the label in the row
+              label's ink at the start, the value at the row's end. */}
+          <div className="setgroup">
+            <HostValueRows
+              rows={[
+                {
+                  label: "Octant version",
+                  value: <Identifier>{status.versions.server}</Identifier>,
+                },
+                { label: "Wire version", value: <Identifier>{status.versions.wire}</Identifier> },
+                { label: "Computer ID", value: <Identifier>{status.identity.hostId}</Identifier> },
+                {
+                  label: "Instance",
+                  value: <Identifier>{status.identity.instanceId}</Identifier>,
+                },
+              ]}
+            />
+          </div>
         </SettingsSection>
         <SettingsSection
           description="How the store and the service are doing now."
           title="Readiness"
         >
-          <SettingsFactList facts={readinessFacts(status)} />
+          <div className="setgroup">
+            <HostValueRows rows={readinessFacts(status)} />
+          </div>
         </SettingsSection>
         <SettingsSection
           description="What Octant's service can use on this computer."
@@ -324,8 +330,8 @@ export function HostSettingsSection({
           ) : (
             <ul className="setgroup host-settings__capabilities">
               {status.capabilities.map((capability) => (
-                <li className="oct-row-detail" key={capability}>
-                  {capabilityLabel(capability)}
+                <li className="setrow" key={capability}>
+                  <span className="setrow-label">{capabilityLabel(capability)}</span>
                 </li>
               ))}
             </ul>
