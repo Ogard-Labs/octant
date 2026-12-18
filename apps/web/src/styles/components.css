@@ -458,13 +458,11 @@ html[data-octant-theme-mode="light"] {
   border-color: var(--octant-border-strong);
   background: var(--octant-well);
 }
-.ask-card .oct-field:focus,
-.ask-card .oct-field:focus-visible {
+.ask-card .oct-field:focus {
   border-color: var(--octant-accent);
   box-shadow: 0 0 0 2px color-mix(in oklab, var(--octant-accent) 22%, transparent);
 }
-:root[data-octant-style="mono"] .ask-card .oct-field:focus,
-:root[data-octant-style="mono"] .ask-card .oct-field:focus-visible {
+:root[data-octant-style="mono"] .ask-card .oct-field:focus {
   border-color: var(--oct-fg-strong);
   box-shadow: 0 0 0 2px color-mix(in oklab, var(--oct-fg-strong) 18%, transparent);
 }
@@ -472,12 +470,10 @@ html[data-octant-theme-mode="light"] {
    outside a cascade layer, so they outrank the utilities a field carries
    (`aria-invalid:border-destructive`, `focus-visible:bg-accent`): a bad email
    in the profile editor kept the resting hairline. The edge is restated here,
-   after every state it has to outrank. */
+   after every state it has to outrank. `:focus` covers `:focus-visible`. */
 .oct-field[aria-invalid="true"],
-.oct-field[aria-invalid="true"]:is(:hover, :focus, :focus-visible),
-:root[data-octant-style="mono"]
-  .ask-card
-  .oct-field[aria-invalid="true"]:is(:focus, :focus-visible) {
+.oct-field[aria-invalid="true"]:is(:hover, :focus),
+:root[data-octant-style="mono"] .ask-card .oct-field[aria-invalid="true"]:focus {
   border-color: var(--destructive);
 }
 
