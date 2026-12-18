@@ -283,7 +283,7 @@ export function ChatThreadActionsMenu(props: ChatThreadActionsMenuProps) {
       : [
           {
             icon: <Share2 aria-hidden="true" size={16} />,
-            label: "Share as link…",
+            label: "Share a copy…",
             value: "share-thread",
           },
         ]),
@@ -363,7 +363,7 @@ export function ChatThreadActionsMenu(props: ChatThreadActionsMenuProps) {
           : createPortal(menu, props.triggerPlace)}
       {confirming === "share" ? (
         <OctantConfirmDialog
-          title="Share as link"
+          title="Share a copy"
           confirmLabel="Make a private copy"
           pending={preparing}
           {...(refusal === undefined

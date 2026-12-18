@@ -787,7 +787,7 @@ describe("ProjectThreadRows", () => {
       "Mark for follow-up",
       "—",
       "Copy",
-      "Share as link…",
+      "Share a copy…",
       "—",
       "Leave no trace in memory",
     ]);
@@ -941,7 +941,7 @@ describe("ProjectThreadRows", () => {
       keys: "[MouseRight]",
     });
     await userEvent.hover(await screen.findByRole("menuitem", { name: "More" }));
-    await userEvent.click(await screen.findByRole("menuitem", { name: "Share as link…" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Share a copy…" }));
 
     expect(onShareThread).toHaveBeenCalledWith("thread-one");
   });

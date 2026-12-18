@@ -43,7 +43,7 @@ moved into this repository for one-command deploys (see
 
 ## Thread snapshots
 
-**Share as link…** in a thread's **More** menu prepares a private Canvas for
+**Share a copy…** in a thread's **More** menu prepares a private Canvas for
 review, and Chat offers the same item in Thread actions. Both first open a
 dialog saying what the copy holds (the newest messages, without files or tool
 records), that nothing leaves the computer, and where the public link is made
