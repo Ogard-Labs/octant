@@ -345,7 +345,7 @@ describe("arranging Home", () => {
       within(recentSizes)
         .getAllByRole("button")
         .map((button) => button.textContent),
-    ).toEqual(["S", "W", "L"]);
+    ).toEqual(["Small", "Wide", "Large"]);
     expect(within(recentSizes).getByRole("button", { name: "Small" })).toHaveAttribute(
       "aria-pressed",
       "true",
@@ -356,7 +356,7 @@ describe("arranging Home", () => {
       within(weekSizes)
         .getAllByRole("button")
         .map((button) => button.textContent),
-    ).toEqual(["W", "L"]);
+    ).toEqual(["Wide", "Large"]);
     expect(
       within(tileOf("new-issues")).getByRole("button", { name: "Remove New issues" }),
     ).toBeVisible();

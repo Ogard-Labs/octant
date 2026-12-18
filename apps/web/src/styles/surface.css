@@ -1873,10 +1873,6 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   text-wrap: balance;
 }
 
-.home-page--overview .oct-page-title {
-  font-size: var(--oct-text-2xl);
-}
-
 .home-page--overview .surface-header__actions .home-page__customize {
   width: var(--oct-rail-button-h);
   padding: 0;

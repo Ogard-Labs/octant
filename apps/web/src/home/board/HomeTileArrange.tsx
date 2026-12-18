@@ -63,12 +63,6 @@ export function widgetSizeLabel(size: HomeWidgetSize) {
   return `${SIZE_NAMES[size]} · ${columns} × ${rows}`;
 }
 
-const SIZE_LETTERS: { readonly [Size in HomeWidgetSize]: string } = {
-  small: "S",
-  wide: "W",
-  large: "L",
-};
-
 const SIZE_ORDER: ReadonlyArray<HomeWidgetSize> = ["small", "wide", "large"];
 
 const SOURCES: ReadonlyArray<{ readonly id: ActivityCardSource; readonly label: string }> = [
@@ -168,12 +162,16 @@ export function HomeTileArrangeEnd(props: {
                   className="home-tile__size"
                   value={size}
                 >
-                  {SIZE_LETTERS[size]}
+                  {SIZE_NAMES[size]}
                 </OctantToggleGroupItem>
               </OctantTooltip>
             ))}
           </OctantToggleGroup>
-          <output className="home-tile__dimensions oct-meta">{widgetSizeLabel(props.size)}</output>
+          {/* The choice names the size in words; its columns and rows are in
+              each choice's tooltip, and said here for a screen reader as the
+              size changes. Written out beside the choices it ran to the
+              tile's edge on a small tile. */}
+          <output className="sr-only">{widgetSizeLabel(props.size)}</output>
         </div>
       )}
       <IconButton

@@ -283,7 +283,9 @@ describe("Needs you on Home", () => {
     expect(screen.queryByText("Nothing to continue yet.")).toBeNull();
     const notices = within(screen.getByRole("region", { name: "Pull requests and issues" }));
     expect(notices.getByText("GitHub sign-in needs secure storage.")).toBeVisible();
-    expect(notices.getByText("Octant could not read new issues.")).toBeVisible();
+    // The GitHub line and its one action say it; a failed issues read beside
+    // it would be a second line about the same setup.
+    expect(notices.queryByText("Octant could not read new issues.")).toBeNull();
     await user.click(notices.getByRole("button", { name: "GitHub settings" }));
     expect(onSettings).toHaveBeenCalledOnce();
 
@@ -292,6 +294,43 @@ describe("Needs you on Home", () => {
     expect(screen.getByText("Nothing to continue yet.")).toBeVisible();
     expect(screen.getByRole("heading", { name: "New issues" })).toBeVisible();
     expect(onCustomizationChange).not.toHaveBeenCalled();
+  });
+
+  it("says once that GitHub is not set up when GitHub's issue read fails too", async () => {
+    render(
+      <HomePage
+        counts={{ needYou: 0, working: 0 }}
+        customization={{ order: [], visibility: [] }}
+        onClose={vi.fn()}
+        onCustomizationChange={vi.fn()}
+        onNewThread={vi.fn()}
+        pullRequestsPart
+        sources={boardSources({
+          needsYou: source(),
+          pullRequests: {
+            ...boardSources().pullRequests,
+            availability: {
+              status: "unavailable",
+              sentence: "GitHub is not connected.",
+              action: { label: "GitHub settings", onSelect: vi.fn() },
+            },
+          },
+          issues: {
+            // GitHub's read fails the way it does while GitHub is not set up.
+            githubClient: {
+              readCatalogue: vi.fn().mockRejectedValue(new Error("not connected")),
+            } as never,
+            onPickIssue: vi.fn(),
+          },
+        })}
+      />,
+    );
+    const notices = within(await screen.findByRole("region", { name: "Pull requests and issues" }));
+    expect(notices.getByText("GitHub is not connected.")).toBeVisible();
+    expect(notices.getByRole("button", { name: "GitHub settings" })).toBeVisible();
+    await waitFor(() =>
+      expect(notices.queryByText("Octant could not read new issues.")).toBeNull(),
+    );
   });
 
   it("leads the overview with the decision question, with access to the thread and the answers in Inbox", async () => {

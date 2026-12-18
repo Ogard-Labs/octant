@@ -1074,9 +1074,11 @@ way in and back to Customize Home on the way out. Each tile's head then holds:
   menu makes the same moves from the keyboard (**Move earlier**, **Move
   later**), and This week's menu also holds where its figures come from
   (**History from**: Your GitHub account or Recorded by Octant);
-- the **sizes** the widget offers, as a toggle of S, W and L named Small, Wide
-  and Large, shown only where it offers more than one. Hover and keyboard
-  focus name each size and give its grid span. The current span updates on resize.
+- the **sizes** the widget offers, as a toggle of the words Small, Wide and
+  Large, shown only where it offers more than one. Hover and keyboard focus
+  name each size and give its grid span; the current span is announced to
+  screen readers on resize rather than printed beside the toggle, where it ran
+  to the card's edge.
 - **Remove** ("Remove {name}") stands apart from the sizes. After removal,
   focus moves to the next tile's grip, else the previous one's, else Add.
 
@@ -1102,8 +1104,8 @@ field ("Search widgets", focused when the gallery opens), and a body that
 scrolls under them. Escape closes it and focus returns to Add. Its sections are
 **Yours**, the person's own widgets and pinned Canvas blocks with **Make a
 widget**, **Octant**, Octant's eighteen widgets, and **From plugins**, the
-widgets enabled plugins offer. Each row shows the glyph in a miniature of
-the placed or starting size, the name, the source or plugin's name, and
+widgets enabled plugins offer. Each row shows the glyph in one mark of the
+same width for every widget, the name, the source or plugin's name, and
 **Add** or "On Home" when placed. **Delete** in Yours removes a personal
 widget from Yours and from the board. Make a widget previews the chosen
 size as it changes.
