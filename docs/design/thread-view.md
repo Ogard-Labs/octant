@@ -380,7 +380,13 @@ mid-word behind a sideways bar. Tool summaries have 4px above and 12px below the
 Their interface type scales independently of the transcript. Tool rows are
 28px each, the name at the meta size and the state at the right as a 16px
 mark (spinner, check, cross), indented together and parted by their height
-alone, with no line between them (a hairline under every row made a turn's
+alone. While a card above the composer holds the turn on the person, an
+unfinished call shows the clock mark with no running clock, and a Code turn
+with no reply yet reads "Waiting for you" in the meta ink where it reads
+"Thinking…"; a spinner and a ticking timer said the call was running while it
+waited for the answer. A call that failed or was stopped still names what it
+ran ("bash ls -la"), as it did while running. Rows have no line between them
+(a hairline under every row made a turn's
 steps read as a table); at
 the default Reply detail (below) a settled turn folds consecutive successful
 calls behind "N tool calls". An approval Octant Shield

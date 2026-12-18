@@ -219,6 +219,28 @@ describe("transcript activity", () => {
     });
   });
 
+  it("still names the command a stopped call ran once its summary says it was cancelled", () => {
+    const started = applyActivityEvent(EMPTY_TURN_ACTIVITY, {
+      kind: "tool-activity",
+      toolCallId: "call-1" as never,
+      toolName: "bash",
+      state: "running",
+      summary: '{"command":"ls -la"}',
+    } as CodeOperationEvent);
+    const stopped = applyActivityEvent(started, {
+      kind: "tool-activity",
+      toolCallId: "call-1" as never,
+      toolName: "bash",
+      state: "failed",
+      summary: "App-managed action was cancelled.",
+    } as CodeOperationEvent);
+    expect(stopped.rows[0]).toMatchObject({
+      state: "failed",
+      argument: "ls -la",
+      summary: "App-managed action was cancelled.",
+    });
+  });
+
   it("keeps tool and task rows apart even when their ids collide", () => {
     const withTool = applyActivityEvent(EMPTY_TURN_ACTIVITY, tool("running"));
     const withTask = applyActivityEvent(withTool, {

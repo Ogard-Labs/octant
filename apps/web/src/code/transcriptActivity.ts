@@ -1,6 +1,7 @@
 import type { CodeOperationEvent } from "@octant/contracts";
 import { completedCallDurationMs } from "@octant/domain/turn-activity-timing";
 import type { ThreadTaskProgress } from "../transcript/ThreadTasksPanel";
+import { callArgument } from "../transcript/toolKinds";
 import type { TurnActivity, TurnActivityRow } from "../transcript/turnActivity";
 
 export type TaskActivityRow = Extract<TurnActivityRow, { kind: "task" }>;
@@ -101,7 +102,14 @@ function foldToolEvent(
   event: Extract<CodeOperationEvent, { kind: "tool-activity" }>,
 ): ToolActivityRow {
   const summary = event.summary ?? previous?.summary;
-  const argument = event.argument ?? previous?.argument;
+  // A call that failed or was stopped replaces its summary with the outcome's
+  // sentence; the arguments it started with still name what it ran.
+  const argument =
+    event.argument ??
+    previous?.argument ??
+    (event.state === "failed" && previous?.summary !== undefined
+      ? callArgument(event.toolName, previous.summary)
+      : undefined);
   const published = event.published ?? previous?.published;
   const outsideContent = event.outsideContent ?? previous?.outsideContent;
   const routine = event.routine ?? previous?.routine;
