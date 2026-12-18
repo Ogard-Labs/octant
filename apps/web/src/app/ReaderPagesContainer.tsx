@@ -40,6 +40,7 @@ import type { InboxDecisionSource } from "../inbox/InboxView";
 import type { buildInboxAttentionItems } from "../inbox/inboxModel";
 import { inboxThreadProjectId } from "../inbox/inboxModel";
 import { ProjectsDirectory } from "../projects/ProjectsDirectory";
+import { countProjectThreads } from "../projects/projectThreadCounts";
 import { listedProjects } from "../projects/scratchProject";
 import type { useProjectController } from "../projects/useProjectController";
 import type { buildModelPickerGroups } from "@octant/domain";
@@ -743,29 +744,15 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
       ? activeProject.linearTarget
       : undefined;
 
-  const projectThreadCounts = useMemo(() => {
-    // A Project's conversation is not one of its threads: counted, the list
-    // said 3 beside a Project whose own page listed 2.
-    const conversations = new Set(
-      codeNavigationRows
-        .filter((row) => row.projectConversation === true)
-        .map((row) => String(row.threadId)),
-    );
-    const counts = new Map<string, number>();
-    for (const thread of [...(workThreads ?? []), ...(codeThreads ?? [])]) {
-      if (thread.lifecycle === "archived" || thread.projectId === undefined) continue;
-      if (conversations.has(String(thread.id))) continue;
-      const key = String(thread.projectId);
-      counts.set(key, (counts.get(key) ?? 0) + 1);
-    }
-    // A Chat Project's threads are the rows the Chat sidebar lists under it:
-    // left out, a Chat Project with six threads read 0.
-    for (const row of chatThreadRows ?? []) {
-      if (row.projectId === undefined) continue;
-      counts.set(row.projectId, (counts.get(row.projectId) ?? 0) + 1);
-    }
-    return counts;
-  }, [chatThreadRows, codeNavigationRows, codeThreads, workThreads]);
+  const projectThreadCounts = useMemo(
+    () =>
+      countProjectThreads({
+        modeThreads: [...(workThreads ?? []), ...(codeThreads ?? [])],
+        codeNavigationRows,
+        chatRows: chatThreadRows ?? [],
+      }),
+    [chatThreadRows, codeNavigationRows, codeThreads, workThreads],
+  );
 
   const archiveCodeReader = useMemo(() => archiveReaderOf(codeClient), [codeClient]);
   const archiveWorkReader = useMemo(() => archiveReaderOf(workThreadClient), [workThreadClient]);
