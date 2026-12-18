@@ -1673,13 +1673,13 @@ compatible entry or opens the list. Save and restore can include a draft with
 only attachments or selected context. The editor still handles Save in the
 editor's own focus.
 
-The stash keeps the text, caret, file bytes, and every typed selection with its
+A saved draft keeps the text, caret, file bytes, and every typed selection with its
 original provenance. Choosing a saved draft appends it to the current draft
 when all of it fits. Files stage through the destination's usual attachment
 path. A selection belonging to a source conversation, checkout, or provider
 scope keeps that binding. A to-do link also keeps its original list, mode and
 Project, and the to-do must still be open. A refusal identifies what could not
-move and keeps the full stash available.
+move and keeps the whole saved draft available.
 
 Save draft clears the composer after the save commits. Restore consumes the saved
 entry when the whole destination draft is recoverable. If you reopen the
@@ -1687,7 +1687,9 @@ composer in a new window, look in **Saved drafts** for a restored first
 message you left in the closed window. The list orders entries by when the
 draft was last saved or revised, including entries recovered from a closed
 window. Both actions are separate from send and the host's message queue. The
-list asks before removing an individual saved draft.
+list asks before deleting an individual saved draft. An empty list is the
+shared empty state: one line saying there are no saved drafts and what Save
+draft does.
 
 Search matches the whole message, file names, mode and source Project name.
 Each row shows a matching preview, then the Project, mode, age and file count

@@ -138,17 +138,17 @@ export function SidebarDrafts(props: SidebarDraftsProps) {
     return { title, project };
   };
   return (
-    <section aria-label="Drafts" className="sidebar-drafts">
+    <section aria-label="Saved drafts" className="sidebar-drafts">
       <div className="sidebar-drafts__head">
         <OctantButton
           type="button"
           variant="bare"
           size="sm"
           aria-expanded={!collapsed}
-          aria-label={collapsed ? "Expand drafts" : "Collapse drafts"}
+          aria-label={collapsed ? "Expand saved drafts" : "Collapse saved drafts"}
           onClick={() => setCollapsed(!collapsed)}
         >
-          Drafts <span>{rows.length}</span>
+          Saved drafts <span>{rows.length}</span>
           {collapsed ? <ChevronRight size={12} /> : <ChevronDown size={12} />}
         </OctantButton>
         <OctantIconButton
