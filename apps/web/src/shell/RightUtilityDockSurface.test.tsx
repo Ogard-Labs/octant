@@ -784,7 +784,8 @@ describe("the side panel's stylesheet", () => {
     expect(ruleBody(sharedStylesheet, paneTab)).toMatch(/min-width:\s*88px/);
     expect(ruleBody(sharedStylesheet, paneTab)).toContain("height: var(--oct-workspace-tab-h);");
     const sidePanelTab = ruleBody(sharedStylesheet, ".side-panel-bar__tabs .content-tab");
-    expect(sidePanelTab).toContain("width: 216px;");
+    // A tool tab is as wide as its whole name, up to the shared 216px.
+    expect(sidePanelTab).toContain("width: auto;");
     expect(
       ruleBody(
         sharedStylesheet,

@@ -366,11 +366,15 @@ where it was or narrows it:
   a replay of every row on seeded journals, unreadable revocations included.
   Measured on a journal of 2,000 settled launches (37,162 rows, about 24,000 of
   them decision batches), startup went from 2.7 s to 0.25 s.
-- _Where the lists show._ A Code thread's Agents tab shows Network access once
-  its commands run through these rules, or once the thread holds a rule or a
-  proposal. When its commands do not run through them under its current
-  access (Full access, Plan), the card says so, so nobody mistakes a rule for
-  a restriction that runs.
+- _Where the lists show._ A Code thread's Agents tab shows one **Network
+  access…** row once its commands run through these rules, or once the thread
+  holds a rule or a proposal. The row says in one line how many hosts wait for
+  an answer or are allowed, and opens a dialog that holds the rules, the
+  proposals and the learn-mode switch, labelled **Ask about blocked hosts**.
+  The rules belong to the thread, so they live behind the row rather than in
+  the panel's run list. When its commands do not run through them under its
+  current access (Full access, Plan), the row and the card say so, so nobody
+  mistakes a rule for a restriction that runs.
 
 **Phase 4 settled.** Each keeps authority where it was or narrows it:
 

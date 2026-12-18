@@ -51,10 +51,6 @@
   height: 36px;
 }
 
-.vitals__chart[data-tall="true"] {
-  height: 72px;
-}
-
 .vitals__line {
   stroke: var(--oct-accent);
   stroke-width: 1.5;
@@ -64,7 +60,31 @@
   stroke: var(--oct-success-fg);
 }
 
+/* Every measure with a maximum draws the same bar: a 4px track in the quiet
+   fill and the part in use in the meta ink, so CPU, memory, disk and battery
+   read on one scale. The platform's own green meter was the one coloured
+   line in the panel. */
 .vitals__meter {
+  display: block;
   width: 100%;
-  height: 6px;
+  height: 4px;
+  border: 0;
+  border-radius: var(--oct-radius-pill);
+  background: var(--oct-fill-2);
+  appearance: none;
+  overflow: hidden;
+}
+
+.vitals__meter::-webkit-meter-bar {
+  height: 4px;
+  border: 0;
+  border-radius: var(--oct-radius-pill);
+  background: var(--oct-fill-2);
+}
+
+.vitals__meter::-webkit-meter-optimum-value,
+.vitals__meter::-webkit-meter-suboptimum-value,
+.vitals__meter::-webkit-meter-even-less-good-value {
+  border-radius: var(--oct-radius-pill);
+  background: var(--oct-meta);
 }

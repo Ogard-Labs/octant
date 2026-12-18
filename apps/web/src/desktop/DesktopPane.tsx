@@ -23,6 +23,7 @@ import { Clock, Keyboard, Power, RotateCw } from "../ui/icons";
 import { useDockBarControls, type DockBarItem } from "../shell/dockBarControls";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { samePollingData } from "../polling/samePollingData";
+import { DeviceCard } from "../device/DeviceCard";
 import { DeviceLine } from "../device/DeviceLine";
 import { DeviceSpinner } from "../device/DeviceStage";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
@@ -812,28 +813,31 @@ function DesktopCard(props: {
     readonly icon?: "reconnect";
   };
 }) {
-  const headingId = useId();
   return (
-    <section aria-labelledby={headingId} className="device-card desktop-pane__card">
-      <PaneBar title={<span id={headingId}>{props.title}</span>}>
-        {props.busy === true ? <DeviceSpinner /> : null}
-        {props.info === undefined ? null : <InfoTip text={props.info} />}
-      </PaneBar>
-      {props.lede === undefined ? null : <p className="device-card__lede">{props.lede}</p>}
-      {props.action === undefined ? null : (
-        <div className="device-card__actions">
+    <DeviceCard
+      actions={
+        props.action === undefined ? undefined : (
           <OctantButton
             disabled={props.action.busy === true}
             onClick={props.action.run}
-            size="sm"
             type="button"
+            variant="secondary"
           >
             {props.action.icon === "reconnect" ? <RotateCw aria-hidden="true" size={16} /> : null}
             {props.action.busy === true ? "Working…" : props.action.label}
           </OctantButton>
-        </div>
-      )}
-    </section>
+        )
+      }
+      marks={
+        <>
+          {props.busy === true ? <DeviceSpinner /> : null}
+          {props.info === undefined ? null : <InfoTip text={props.info} />}
+        </>
+      }
+      title={props.title}
+    >
+      {props.lede === undefined ? undefined : <p className="device-card__lede">{props.lede}</p>}
+    </DeviceCard>
   );
 }
 

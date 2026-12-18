@@ -181,13 +181,10 @@ function VitalsView(props: {
         return reading === undefined ? [] : [reading];
       });
     return {
-      cpu: pick((s) => s.cpuPercent),
-      memory: pick((s) => s.memory.usedBytes),
       netIn: pick((s) => s.network?.inBytesPerSecond),
       netOut: pick((s) => s.network?.outBytesPerSecond),
       diskIn: pick((s) => s.diskIo?.inBytesPerSecond),
       diskOut: pick((s) => s.diskIo?.outBytesPerSecond),
-      gpu: pick((s) => s.gpu?.percent),
     };
   }, [props.history]);
   if (latest === undefined) {
@@ -204,17 +201,18 @@ function VitalsView(props: {
   const peak = (values: ReadonlyArray<number>) => Math.max(1, ...values);
   const rows = (
     <>
-      <VitalsTile
+      <VitalsMeter
         label={`CPU · ${latest.cores} cores`}
         max={100}
-        series={[series.cpu]}
-        tall
+        meterLabel="CPU in use"
+        used={latest.cpuPercent}
         value={`${latest.cpuPercent}%`}
       />
-      <VitalsTile
+      <VitalsMeter
         label="Memory"
         max={latest.memory.totalBytes}
-        series={[series.memory]}
+        meterLabel="Memory in use"
+        used={latest.memory.usedBytes}
         value={`${formatBytes(latest.memory.usedBytes)} / ${formatBytes(latest.memory.totalBytes)}`}
       />
       {latest.network === undefined ? null : (
@@ -234,33 +232,31 @@ function VitalsView(props: {
         />
       )}
       {latest.disk === undefined ? null : (
-        <div className="vitals__row">
-          <div className="vitals__head">
-            <span>Disk space</span>
-            <span>
-              {formatBytes(latest.disk.usedBytes)} used · {formatBytes(latest.disk.freeBytes)} free
-            </span>
-          </div>
-          <meter
-            aria-label="Disk space used"
-            className="vitals__meter"
-            max={Math.max(1, latest.disk.usedBytes + latest.disk.freeBytes)}
-            value={latest.disk.usedBytes}
-          />
-        </div>
+        <VitalsMeter
+          label="Disk space"
+          max={latest.disk.usedBytes + latest.disk.freeBytes}
+          meterLabel="Disk space used"
+          used={latest.disk.usedBytes}
+          value={`${formatBytes(latest.disk.usedBytes)} used · ${formatBytes(latest.disk.freeBytes)} free`}
+        />
       )}
       {latest.gpu === undefined ? null : (
-        <VitalsTile label="GPU" max={100} series={[series.gpu]} value={`${latest.gpu.percent}%`} />
+        <VitalsMeter
+          label="GPU"
+          max={100}
+          meterLabel="GPU in use"
+          used={latest.gpu.percent}
+          value={`${latest.gpu.percent}%`}
+        />
       )}
       {latest.energy === undefined ? null : (
-        <div className="vitals__row">
-          <div className="vitals__head">
-            <span>Energy</span>
-            <span>
-              {`${latest.energy.batteryPercent}%${latest.energy.charging ? " · charging" : ""}`}
-            </span>
-          </div>
-        </div>
+        <VitalsMeter
+          label="Energy"
+          max={100}
+          meterLabel="Battery charge"
+          used={latest.energy.batteryPercent}
+          value={`${latest.energy.batteryPercent}%${latest.energy.charging ? " · charging" : ""}`}
+        />
       )}
     </>
   );
@@ -273,15 +269,45 @@ function VitalsView(props: {
   );
 }
 
+/**
+ * A measure with a maximum: its label and figure, and a bar on the one scale
+ * every bounded measure shares. Only disk space had a bar; CPU, memory and the
+ * GPU were a figure over a thin line of history (2026-12-17). Rates have no
+ * maximum and keep their history line.
+ */
+function VitalsMeter(props: {
+  readonly label: string;
+  readonly meterLabel: string;
+  readonly value: string;
+  readonly used: number;
+  readonly max: number;
+}) {
+  return (
+    <div className="vitals__row">
+      <div className="vitals__head">
+        <span>{props.label}</span>
+        <span>{props.value}</span>
+      </div>
+      <meter
+        aria-label={props.meterLabel}
+        aria-valuetext={props.value}
+        className="vitals__meter"
+        max={Math.max(1, props.max)}
+        min={0}
+        value={Math.min(Math.max(0, props.used), Math.max(1, props.max))}
+      />
+    </div>
+  );
+}
+
 function VitalsTile(props: {
   readonly label: string;
   readonly value: string;
   readonly max: number;
   readonly series: ReadonlyArray<ReadonlyArray<number>>;
-  readonly tall?: boolean;
 }) {
   const width = 240;
-  const height = props.tall === true ? 72 : 36;
+  const height = 36;
   // A line needs two samples. With one, the chart was an empty box under the
   // figure for the first five seconds, and on every change of host.
   const drawn = props.series.some((values) => values.length > 1);
@@ -295,7 +321,6 @@ function VitalsTile(props: {
         <svg
           aria-hidden="true"
           className="vitals__chart"
-          data-tall={props.tall === true ? "true" : undefined}
           preserveAspectRatio="none"
           viewBox={`0 0 ${width} ${height}`}
         >

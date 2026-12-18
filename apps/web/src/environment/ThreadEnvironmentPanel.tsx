@@ -157,9 +157,11 @@ export function ThreadEnvironmentPanel(props: ThreadEnvironmentPanelProps) {
                   title={branch}
                 />
               ))}
-          {props.computer}
+          {/* The rows people use most lead; moving or sharing the thread's
+              computer is rarer, so it closes the group. */}
           {props.openIn}
           {props.whereExtras}
+          {props.computer}
         </div>
         {props.changes}
         {props.pullRequests}

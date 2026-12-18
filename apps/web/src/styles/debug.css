@@ -13,7 +13,9 @@
   min-height: 0;
   color: var(--oct-fg);
   font-size: var(--oct-text-sm);
-  background: var(--oct-bg);
+  /* The tool sits on the panel ground every other tool uses; it was the
+     page's own white. */
+  background: transparent;
 }
 
 .run-debug__toolbar {
@@ -42,6 +44,10 @@
 .run-debug__content {
   display: flex;
   flex-direction: column;
+  /* Always the row that takes the rest of the height. In the dock the
+     toolbar moves to the dock's bar, and the content fell into the first,
+     content-sized row, so a state hung under the bar. */
+  grid-row: 2;
   min-height: 0;
   min-width: 0;
 }
@@ -88,6 +94,12 @@
 .run-debug__session {
   padding: 0;
   overflow: hidden;
+}
+
+/* A refusal alone in the body stands in the pane's middle, as every other
+   tool's empty state does; it hung under the toolbar. */
+.run-debug__body > .shell-state:only-child {
+  margin-block: auto;
 }
 
 .run-debug__line {

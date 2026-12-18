@@ -29,6 +29,10 @@ it("shows this host's load and draws no Energy row when it has no battery", asyn
   // One sample is a figure, not a line: no empty chart box under it.
   expect(container.querySelector(".vitals__chart")).toBeNull();
   expect(screen.getByText("GPU")).toBeVisible();
+  // Every measure with a maximum draws its bar, not only disk space.
+  for (const name of ["CPU in use", "Memory in use", "GPU in use"]) {
+    expect(screen.getByRole("meter", { name })).toBeVisible();
+  }
   expect(screen.queryByText("Energy")).toBeNull();
   expect(screen.queryByText("No battery")).toBeNull();
   expect(String(fetchMock.mock.calls[0]?.[0])).toBe(

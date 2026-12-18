@@ -1,7 +1,8 @@
-import { useId, useState } from "react";
-import { InfoTip, PaneBar } from "../shell/PaneBar";
+import { useState } from "react";
+import { InfoTip } from "../shell/PaneBar";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantRadioGroup, OctantRadioGroupItem } from "../ui/base/OctantRadioGroup";
+import { DeviceCard } from "./DeviceCard";
 import type { DeviceChoice } from "./deviceModel";
 import { deviceStateWord } from "./DeviceToolbar";
 
@@ -18,7 +19,6 @@ export function DevicePicker(props: {
   readonly onShow?: (deviceId: string) => void;
   readonly onCancel?: () => void;
 }) {
-  const headingId = useId();
   const choosable = props.devices.filter((device) => device.state !== "unavailable");
   const [chosenId, setChosenId] = useState(
     () =>
@@ -28,15 +28,41 @@ export function DevicePicker(props: {
   );
   const chosen = choosable.find((device) => device.id === chosenId);
   return (
-    <section aria-labelledby={headingId} className="device-card">
-      <PaneBar title={<span id={headingId}>{props.title}</span>}>
+    <DeviceCard
+      actions={
+        <>
+          {props.onCancel === undefined ? null : (
+            <OctantButton onClick={props.onCancel} type="button" variant="ghost">
+              Cancel
+            </OctantButton>
+          )}
+          {chosen === undefined ? null : chosen.state === "booted" ? (
+            props.onShow === undefined ? null : (
+              <OctantButton onClick={() => props.onShow?.(chosen.id)} type="button">
+                Show {chosen.name}
+              </OctantButton>
+            )
+          ) : props.onBoot === undefined ? null : (
+            <OctantButton
+              disabled={props.busy || chosen.state !== "shutdown"}
+              onClick={() => props.onBoot?.(chosen.id)}
+              type="button"
+            >
+              Boot {chosen.name}
+            </OctantButton>
+          )}
+        </>
+      }
+      marks={
         <InfoTip text="Booting starts it in the background. Closing this tab leaves it running." />
-      </PaneBar>
+      }
+      title={props.title}
+    >
       {choosable.length === 0 ? (
         <p className="device-card__lede">No device is available to start.</p>
       ) : (
         <OctantRadioGroup
-          aria-labelledby={headingId}
+          aria-label={props.title}
           className="device-picks"
           onValueChange={setChosenId}
           value={chosenId ?? ""}
@@ -57,28 +83,6 @@ export function DevicePicker(props: {
           ))}
         </OctantRadioGroup>
       )}
-      <div className="device-card__actions">
-        {props.onCancel === undefined ? null : (
-          <OctantButton onClick={props.onCancel} type="button" variant="ghost">
-            Cancel
-          </OctantButton>
-        )}
-        {chosen === undefined ? null : chosen.state === "booted" ? (
-          props.onShow === undefined ? null : (
-            <OctantButton onClick={() => props.onShow?.(chosen.id)} type="button">
-              Show {chosen.name}
-            </OctantButton>
-          )
-        ) : props.onBoot === undefined ? null : (
-          <OctantButton
-            disabled={props.busy || chosen.state !== "shutdown"}
-            onClick={() => props.onBoot?.(chosen.id)}
-            type="button"
-          >
-            Boot {chosen.name}
-          </OctantButton>
-        )}
-      </div>
-    </section>
+    </DeviceCard>
   );
 }

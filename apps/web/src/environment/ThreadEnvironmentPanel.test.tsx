@@ -110,7 +110,7 @@ describe("the thread environment panel", () => {
     );
     const workspace = screen.getByRole("group", { name: "Workspace" });
     expect(within(workspace).queryByText("Workspace")).toBeNull();
-    expect(workspace).toHaveTextContent(/Octant.*feature\/name.*Build host.*Open in editor/);
+    expect(workspace).toHaveTextContent(/Octant.*feature\/name.*Open in editor.*Build host/);
     expect(screen.queryByText("~/Dev/Octant/.worktrees/blue")).toBeNull();
     await user.tab();
     await user.tab();

@@ -451,13 +451,11 @@
   align-self: center;
   width: min(100%, 360px);
   max-height: 100%;
-  padding: var(--oct-space-5);
   overflow: auto;
-  border-radius: var(--oct-radius-md);
-  background: var(--oct-bg);
-  box-shadow: var(--oct-elev-subtle);
 }
 
+/* The diagnostics sheet floats over the stage, so it keeps a float's ground
+   and shadow; the state cards above are the shared in-page card. */
 .device-card--sheet {
   position: absolute;
   right: var(--oct-space-3);
@@ -468,6 +466,8 @@
   max-height: 70%;
   margin-inline: auto;
   max-width: 420px;
+  padding: var(--oct-space-5);
+  border-radius: var(--oct-radius-md);
   background: var(--oct-surface);
   box-shadow: var(--oct-elev-raised);
 }
@@ -503,6 +503,14 @@
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: var(--oct-space-2);
+}
+
+.device-card__body .device-checks {
+  margin: 0;
+}
+
+.device-card__body > .device-card__lede {
+  margin: 0;
 }
 
 .device-checks {
@@ -660,10 +668,4 @@
 html[data-octant-reduced-motion="true"] .device-touch {
   animation-name: device-touch-still;
   animation-timing-function: steps(1, end);
-}
-
-/* A state card's title is the pane bar, flush with the card's top and edges. */
-.device-card > .pane-bar {
-  margin: calc(var(--oct-space-5) * -1) calc(var(--oct-space-5) * -1) var(--oct-space-3);
-  border-radius: var(--oct-radius-md) var(--oct-radius-md) 0 0;
 }

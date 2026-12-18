@@ -4901,9 +4901,9 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
   min-width: min(100%, 152px);
 }
 .side-panel-bar__tabs .content-tab {
-  flex: 0 1 auto;
-  width: 216px;
-  min-width: 108px;
+  flex: none;
+  width: auto;
+  min-width: 0;
   --oct-wash-selected: var(--workspace-tool-selected);
 }
 :is(.workspace-content-tabs, .side-panel-bar__tabs) .content-tab:hover {

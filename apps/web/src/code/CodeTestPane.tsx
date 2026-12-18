@@ -37,6 +37,8 @@ export interface CodeTestPaneProps {
   readonly createTestRunId: () => CodeTestRunId;
   readonly definitions: ReadonlyArray<CodeRepositoryTestDefinition>;
   readonly executionPolicy: ProviderExecutionPolicy;
+  /** The checkout's folder by name, so a test that runs at its top says where. */
+  readonly folderName?: string;
   readonly onOpenModeMenu?: () => void;
   readonly requestApproval?: (input: {
     readonly command: Parameters<CodeClient["executeOperation"]>[0];
@@ -223,53 +225,55 @@ export function CodeTestPane(props: CodeTestPaneProps) {
         <div className="code-test-pane__definition">
           <strong>{selected.name}</strong>
           <code>{selected.argv.join(" ")}</code>
-          <span>Working directory: {selected.cwd}</span>
           {selected.artifactPaths.map((path) => (
             <span key={path}>
               Artifact: <code>{path}</code>
             </span>
           ))}
-          {props.executionPolicy === "plan" ? (
-            <div className="code-test-pane__plan-notice">
-              <p>Plan mode is read-only.</p>
-              {props.onOpenModeMenu === undefined ? null : (
-                <OctantButton
-                  onClick={props.onOpenModeMenu}
-                  size="sm"
-                  type="button"
-                  variant="outline"
-                >
-                  Change mode
-                </OctantButton>
-              )}
-            </div>
-          ) : activeRun?.state === "approval" ? (
-            <OctantButton disabled size="sm" type="button" variant="secondary">
-              Starting…
-            </OctantButton>
-          ) : activeRun === undefined ? (
-            // The card's title already names the test, so the button says "Run"
-            // and carries the name only in its accessible name.
-            <OctantButton
-              aria-label={`Run ${selected.name}`}
-              onClick={() => void run()}
-              size="sm"
-              type="button"
-              variant="secondary"
-            >
-              Run
-            </OctantButton>
-          ) : (
-            <OctantButton
-              disabled={activeRun.state === "cancelling"}
-              onClick={() => void cancel()}
-              size="sm"
-              type="button"
-              variant="secondary"
-            >
-              {activeRun.state === "cancelling" ? "Cancelling…" : "Cancel test"}
-            </OctantButton>
-          )}
+          <div className="code-test-pane__run">
+            <span className="code-test-pane__where">{runsIn(selected.cwd, props.folderName)}</span>
+            {props.executionPolicy === "plan" ? (
+              <div className="code-test-pane__plan-notice">
+                <p>Plan mode is read-only.</p>
+                {props.onOpenModeMenu === undefined ? null : (
+                  <OctantButton
+                    onClick={props.onOpenModeMenu}
+                    size="sm"
+                    type="button"
+                    variant="outline"
+                  >
+                    Change mode
+                  </OctantButton>
+                )}
+              </div>
+            ) : activeRun?.state === "approval" ? (
+              <OctantButton disabled size="sm" type="button" variant="secondary">
+                Starting…
+              </OctantButton>
+            ) : activeRun === undefined ? (
+              // The card's title already names the test, so the button says "Run"
+              // and carries the name only in its accessible name.
+              <OctantButton
+                aria-label={`Run ${selected.name}`}
+                onClick={() => void run()}
+                size="sm"
+                type="button"
+                variant="secondary"
+              >
+                Run
+              </OctantButton>
+            ) : (
+              <OctantButton
+                disabled={activeRun.state === "cancelling"}
+                onClick={() => void cancel()}
+                size="sm"
+                type="button"
+                variant="secondary"
+              >
+                {activeRun.state === "cancelling" ? "Cancelling…" : "Cancel test"}
+              </OctantButton>
+            )}
+          </div>
         </div>
       )}
       {activeRun === undefined ? null : (
@@ -297,6 +301,18 @@ export function CodeTestPane(props: CodeTestPaneProps) {
       )}
     </section>
   );
+}
+
+/**
+ * Where the test runs, by folder name. The definition names its folder from
+ * the checkout's top, so a test there read "Working directory: ." (2026-12-17).
+ */
+export function runsIn(cwd: string, folderName: string | undefined): string {
+  const inner = cwd.replace(/^\.\/?/, "").replace(/\/$/, "");
+  if (inner.length === 0) {
+    return folderName === undefined ? "Runs in the checkout's top folder" : `Runs in ${folderName}`;
+  }
+  return folderName === undefined ? `Runs in ${inner}` : `Runs in ${folderName}/${inner}`;
 }
 
 function activeRunLabel(activeRun: ActiveTestRun | undefined): string | undefined {
