@@ -1362,8 +1362,7 @@ stay together. A menu ends in a chevron. Omit empty groups.
    active Code Project exists. Its separate **Copy checkout path** control
    shows the full path on keyboard focus or hover. The next row names the
    branch or detached head, its main checkout or worktree, and opens the
-   Branch menu when available. The computer follows, including the host name
-   when remote. On desktop **Open in** follows the computer when an enabled
+   Branch menu when available. On desktop **Open in** follows when an enabled
    application is detected. Its label opens the checkout in the last chosen
    application, defaulting to the first in Settings order. The chevron opens
    the list and choosing an application opens it and remembers the choice.
@@ -1375,8 +1374,12 @@ stay together. A menu ends in a chevron. Omit empty groups.
    full Project path, repository root if distinct, worktree and working
    directory, each labelled with its own copy action. Paths wrap. A shared
    folder label alone cannot establish an absolute directory. Never append
-   that folder's subdirectory to the worktree. Keep the full summary,
+   that folder's subdirectory to the worktree. The computer closes the
+   group, including the host name when remote: the rows people use most
+   lead, and moving or sharing the thread is rarer. Keep the full summary,
    including running servers, as one sentence for assistive technology.
+   Environment stays filled while the thread's Git page stands in the
+   thread's place: that page keeps the thread's Environment.
 2. **Changes**: reads the checkout's working tree and upstream ahead count from the existing single
    Git status observation (`git status --porcelain=v1 -z --branch`, zero extra Git processes),
    reporting changed files (`N files`, opening Review), commits ahead (`N commits to push`, a row

@@ -622,7 +622,7 @@ describe("CodeThreadEnvironment", () => {
     await openEnvironment();
     const header = screen.getByRole("group", { name: "Workspace" });
     expect(header).toHaveTextContent(
-      /Octant.*feature\/issue-204.*Worktree.*Build host.*Working folder.*packages\/app/,
+      /Octant.*feature\/issue-204.*Worktree.*Working folder.*packages\/app.*Build host/,
     );
     expect(within(header).queryByRole("button", { name: /^Working folder/ })).toBeNull();
     expect(screen.queryByText(observation.worktreeRoot)).toBeNull();
