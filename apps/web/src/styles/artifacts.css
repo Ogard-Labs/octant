@@ -424,6 +424,13 @@
   height: 100%;
 }
 
+/* The host's picture opens with the artifact's title, its first text. The
+   card names the artifact right under the picture, so the picture's own
+   title is not shown: one name, in the card's type. */
+.artifact-card__preview-svg svg > text:first-of-type {
+  display: none;
+}
+
 /* A canvas card is one surface: the open control, the person's tags as quiet
    chips under it, and a menu in its corner for the rarer actions. The control
    itself is clear, so the card's paint holds the chips too. */
@@ -494,11 +501,12 @@
 }
 
 /* A preview is the artifact's own page, usually white. In dark it is dimmed
-   so a white page does not glare out of the grid, and it fills the card's
-   top edge to edge as it does in light: set in an inset well it read as a
-   second frame only the dark theme had. Its drawing is not recoloured. */
+   to a mid grey under the card's title ink, so a white page is never the
+   brightest thing on the page, and it fills the card's top edge to edge as
+   it does in light: set in an inset well it read as a second frame only the
+   dark theme had. Its drawing keeps its own colours, only dimmed. */
 :root[data-octant-theme-mode="dark"] .artifact-card__preview-svg {
-  filter: brightness(0.78);
+  filter: brightness(0.6);
 }
 
 .artifact-card__body {

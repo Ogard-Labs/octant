@@ -1779,9 +1779,11 @@ In Grid a card is one surface: the preview, the title and its facts, and the
 person's tags as quiet chips under them. Adding a tag, **Export…** and
 **Versions…** wait in the card's menu, in its corner, which shows when the card
 is pointed at or focused. The preview fills the card's top edge to edge in
-both themes; in dark it is dimmed, so an artifact's white page does not glare
-out of the grid, and its drawing is not recoloured (an inset dark well read as
-a second frame only the dark theme had). A card keeps room for two title lines
+both themes and leaves out the title the host's picture opens with, since the
+card names the artifact right under it. In dark it is dimmed to a mid grey
+under the card's title ink, so an artifact's white page is never the brightest
+thing on the page, and its drawing keeps its own colours (an inset dark well
+read as a second frame only the dark theme had). A card keeps room for two title lines
 whatever its title, so the facts under the titles of one row stand level, and
 on a narrow card the edited age takes its own line rather than breaking.
 
