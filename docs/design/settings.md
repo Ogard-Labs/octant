@@ -738,15 +738,25 @@ in [DESIGN.md: Appearance](../../DESIGN.md#appearance).
 **Add provider** keeps its steps on one line (Provider, then an account's
 Sign-in, Details, Connect and Done, or an endpoint's Connect, Models, Verify,
 Agents and Done), with a compact progress indicator on narrow screens. The
-dialog is one size on every step, 640px wide and at most 600px tall; only the
+two sides keep their own steps because they are different work: an account
+chooses a sign-in and is named, an endpoint picks and checks its models. The
+numbered strip is the only count on screen; "Step 2 of 5" is said to a screen
+reader as the step changes, not printed above the strip that already shows it.
+The dialog is one size on every step, 640px wide and at most 600px tall; only the
 content scrolls. Every step has the same header and a Cancel, and Back where
 there is a step to go back to. The first step shows one side at a time, under
 a two-way switch: **Accounts**, or **API providers and endpoints** (API
-providers, then Custom endpoint, each headed). The page's **Add provider** and
+providers, then Custom endpoint, each headed). On Accounts the providers found
+on this computer come first under **Found on this computer** and the rest wait
+under a **More providers** fold, because eighteen cards in one scroll left four
+in view; with none found, or every one, the cards are one list. Being found
+only orders the list: nothing is chosen for the person, and the fold opens by
+itself only when the chosen card is in it. The page's **Add provider** and
 first run open on Accounts; **Add endpoint** opens on the endpoint side with
-nothing chosen. The dialog is called **Add provider** wherever it starts; only
-a provider's own **Add account**, which opens the account steps alone for that
-provider, is titled **Add provider account**. On Connect
+nothing chosen. The dialog is called **Add provider** wherever it starts, a
+provider's own **Add account** included: that opens the same account steps
+with its provider chosen, so a second title named a second dialog that does
+not exist. On Connect
 the account name, instructions and selectable command identify the sign-in.
 Copy takes the entire command, including when the preview is shortened.
 If copying fails, Octant selects the text for manual copying. **Check

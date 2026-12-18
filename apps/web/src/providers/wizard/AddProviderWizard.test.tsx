@@ -1,6 +1,6 @@
 import { decodeDiscoverySnapshot, decodeProviderInstance } from "@octant/contracts";
 import { WizardConnectStep } from "./WizardConnectSteps";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { AddProviderWizard, type AddProviderWizardProps } from "./AddProviderWizard";
@@ -75,6 +75,60 @@ describe("AddProviderWizard", () => {
       <AddProviderWizard {...props} instances={[account]} message="Sign-in could not start." />,
     );
     expect(screen.getByText("Sign-in could not start.")).toBeVisible();
+  });
+
+  it("lists the providers found on this computer first and folds the rest under More providers", () => {
+    wizard({
+      discoverySnapshot: {
+        hostId: "local",
+        candidates: [{ driverKind: "claude", binaryPath: "/usr/local/bin/claude" }],
+        scannedAt: "2026-12-18T00:00:00.000Z",
+        scanDurationMs: 1,
+        status: "completed",
+      },
+    } as unknown as Partial<AddProviderWizardProps>);
+    expect(screen.getByRole("heading", { name: "Found on this computer" })).toBeVisible();
+    const found = screen.getByRole("radiogroup", { name: "Found on this computer" });
+    expect(within(found).getByRole("radio", { name: /^Claude/ })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+    const more = screen.getByRole("radiogroup", { name: "More providers" });
+    expect(within(more).getByRole("radio", { name: /fx/ })).toHaveAttribute(
+      "aria-checked",
+      "false",
+    );
+    expect(more.closest("details")).not.toHaveAttribute("open");
+  });
+
+  it("never chooses a provider because it was found, and keeps the chosen one in sight", () => {
+    wizard({
+      providerTypes: ["fx", "claude"],
+      discoverySnapshot: {
+        hostId: "local",
+        candidates: [{ driverKind: "claude", binaryPath: "/usr/local/bin/claude" }],
+        scannedAt: "2026-12-18T00:00:00.000Z",
+        scanDurationMs: 1,
+        status: "completed",
+      },
+    } as unknown as Partial<AddProviderWizardProps>);
+    const found = screen.getByRole("radiogroup", { name: "Found on this computer" });
+    expect(within(found).getByRole("radio", { name: /^Claude/ })).toHaveAttribute(
+      "aria-checked",
+      "false",
+    );
+    const more = screen.getByRole("radiogroup", { name: "More providers" });
+    expect(within(more).getByRole("radio", { name: /fx/ })).toHaveAttribute("aria-checked", "true");
+    expect(more.closest("details")).toHaveAttribute("open");
+  });
+
+  it("shows every provider in one list when none was found on this computer", () => {
+    wizard();
+    expect(screen.queryByRole("heading", { name: "Found on this computer" })).toBeNull();
+    expect(screen.queryByText("More providers")).toBeNull();
+    expect(
+      within(screen.getByRole("radiogroup", { name: "Provider" })).getAllByRole("radio"),
+    ).toHaveLength(2);
   });
 
   it("targets the selected OpenCode installation when signing in", () => {

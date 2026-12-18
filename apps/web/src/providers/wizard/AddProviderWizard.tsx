@@ -38,6 +38,7 @@ import {
   wizardProviderCards,
   wizardProviderName,
   wizardSignInChoices,
+  type WizardProviderCard,
   type WizardStep,
 } from "./addProviderWizardModel";
 import {
@@ -49,6 +50,7 @@ import {
 import { ENDPOINT_STEP_NAMES, type AddEndpointStep } from "../../settings/harness/AddEndpointFlow";
 import { offeredSignIns, SIGN_IN_ENDPOINTS } from "../../settings/harness/AddModelEndpoint";
 import { signInConsent } from "../ProviderOAuthSignIn";
+import { SettingsDisclosure } from "../../settings/primitives";
 import "./add-provider-wizard.css";
 
 /** Where an API provider's own steps begin: a named service, or a kind of endpoint by its address. */
@@ -418,9 +420,9 @@ export function AddProviderWizard(props: AddProviderWizardProps) {
   const probing = created !== undefined && props.probingIds.has(created.id);
   const onCard = step === "provider" && endpointFlow === undefined;
   const afterCreate = step === "connect" || step === "done";
-  // One name wherever the flow starts; only a provider card's own Add account,
-  // which adds to that provider alone, is an account dialog.
-  const title = props.preset === undefined ? "Add provider" : "Add provider account";
+  // One name wherever the flow starts: a provider card's Add account opens the
+  // same account steps with its provider chosen, so it is not a second dialog.
+  const title = "Add provider";
   // One header for every kind: the first step, then the chosen kind's own.
   const endpointSteps =
     endpointChoice?.kind === "start" &&
@@ -478,7 +480,9 @@ export function AddProviderWizard(props: AddProviderWizardProps) {
       <header className="add-provider-wizard__head">
         <div className="add-provider-wizard__title">
           <h2 id="add-provider-wizard-title">{title}</h2>
-          <span className="add-provider-wizard__hint" aria-live="polite">
+          {/* The numbered strip shows where the person is; the count is
+              said only to a screen reader, as the step changes. */}
+          <span className="sr-only" aria-live="polite">
             {currentIndex >= headerSteps.length
               ? "Done"
               : `Step ${currentIndex + 1} of ${headerSteps.length}`}
@@ -511,12 +515,11 @@ export function AddProviderWizard(props: AddProviderWizardProps) {
               actions: flowActions,
             })}
         <section hidden={!onCard}>
-          <p className="add-provider-wizard__lead">
-            {props.endpoints === undefined
-              ? "Choose what to add an account for."
-              : "Choose an account, an API provider, or your own endpoint."}
-          </p>
-          {props.endpoints === undefined ? null : (
+          {/* With the switch there, its two sides say what can be chosen, and
+              a sentence above it would push the list's fold out of view. */}
+          {props.endpoints === undefined ? (
+            <p className="add-provider-wizard__lead">Choose what to add an account for.</p>
+          ) : (
             <OctantToggleGroup<FirstStepView>
               aria-label="Show"
               className="add-provider-wizard__view"
@@ -537,34 +540,12 @@ export function AddProviderWizard(props: AddProviderWizardProps) {
             </OctantToggleGroup>
           )}
           {firstView !== "accounts" ? null : (
-            <OctantRadioGroup
-              aria-label={props.endpoints === undefined ? "Provider" : "Accounts"}
-              className="add-provider-wizard__cards"
-              onValueChange={chooseAccount}
+            <AccountChoiceGroups
+              cards={cards}
+              label={props.endpoints === undefined ? "Provider" : "Accounts"}
+              onChoose={chooseAccount}
               value={endpointChoice === undefined ? type : ""}
-            >
-              {cards.map((card) => (
-                <OctantRadioGroupItem
-                  aria-describedby={`wizard-card-${card.type}-detail`}
-                  className="add-provider-wizard__card"
-                  data-unavailable={card.unavailable === undefined ? undefined : "true"}
-                  key={card.type}
-                  value={card.type}
-                >
-                  <ProviderGlyph driverKind={card.type} displayName={card.name} size={20} />
-                  <span className="add-provider-wizard__card-text">
-                    <span className="add-provider-wizard__card-name">{card.name}</span>
-                    <span
-                      className="add-provider-wizard__card-detail"
-                      id={`wizard-card-${card.type}-detail`}
-                    >
-                      {card.unavailable ??
-                        `${card.description} ${card.found ? "Found on this computer." : "Not found on this computer yet."}`}
-                    </span>
-                  </span>
-                </OctantRadioGroupItem>
-              ))}
-            </OctantRadioGroup>
+            />
           )}
           {props.endpoints === undefined || firstView !== "endpoints" ? null : (
             <EndpointChoiceGroups
@@ -918,6 +899,69 @@ export function AddProviderWizard(props: AddProviderWizardProps) {
         <span className="add-provider-wizard__flow-actions" ref={setFlowActions} />
       </footer>
     </OctantDialog>
+  );
+}
+
+/**
+ * The account cards. Providers the host found come first under their own
+ * heading and the rest wait under "More providers", so the list opens on what
+ * can run here and the headings say what each card used to repeat; with none
+ * found, or all of them, it is one list and each card says it. Being found
+ * only orders the list: nothing is chosen for the person, and the fold opens
+ * by itself only when the chosen card is in it.
+ */
+function AccountChoiceGroups(props: {
+  readonly cards: ReadonlyArray<WizardProviderCard>;
+  readonly label: string;
+  readonly value: string;
+  readonly onChoose: (type: string) => void;
+}) {
+  const found = props.cards.filter((card) => card.found);
+  const others = props.cards.filter((card) => !card.found);
+  const card = (entry: WizardProviderCard, grouped: boolean) => (
+    <OctantRadioGroupItem
+      aria-describedby={`wizard-card-${entry.type}-detail`}
+      className="add-provider-wizard__card"
+      data-unavailable={entry.unavailable === undefined ? undefined : "true"}
+      key={entry.type}
+      value={entry.type}
+    >
+      <ProviderGlyph driverKind={entry.type} displayName={entry.name} size={20} />
+      <span className="add-provider-wizard__card-text">
+        <span className="add-provider-wizard__card-name">{entry.name}</span>
+        <span className="add-provider-wizard__card-detail" id={`wizard-card-${entry.type}-detail`}>
+          {entry.unavailable ??
+            (grouped
+              ? entry.description
+              : `${entry.description} ${entry.found ? "Found on this computer." : "Not found on this computer yet."}`)}
+        </span>
+      </span>
+    </OctantRadioGroupItem>
+  );
+  const group = (label: string, entries: ReadonlyArray<WizardProviderCard>, grouped: boolean) => (
+    <OctantRadioGroup
+      aria-label={label}
+      className="add-provider-wizard__cards"
+      onValueChange={props.onChoose}
+      value={entries.some((entry) => entry.type === props.value) ? props.value : ""}
+    >
+      {entries.map((entry) => card(entry, grouped))}
+    </OctantRadioGroup>
+  );
+  if (found.length === 0 || others.length === 0) return group(props.label, props.cards, false);
+  return (
+    <>
+      <h3 className="add-provider-wizard__group">Found on this computer</h3>
+      {group("Found on this computer", found, true)}
+      <SettingsDisclosure
+        className="add-provider-wizard__more"
+        defaultOpen={others.some((entry) => entry.type === props.value)}
+        title="More providers"
+        variant="inline"
+      >
+        {group("More providers", others, true)}
+      </SettingsDisclosure>
+    </>
   );
 }
 

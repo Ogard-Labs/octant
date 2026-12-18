@@ -278,7 +278,13 @@ describe("ProviderSettingsView", () => {
     await user.click(screen.getByRole("button", { name: "Add provider" }));
     const dialog = await screen.findByRole("dialog", { name: "Add provider" });
     expect(within(dialog).getByRole("radio", { name: /^OpenCode/ })).toBeVisible();
-    expect(within(dialog).getByRole("radio", { name: /^Qwen Code/ })).toBeVisible();
+    // Providers not found on this computer are still offered, under the fold.
+    expect(
+      within(within(dialog).getByRole("radiogroup", { name: "More providers" })).getByRole(
+        "radio",
+        { name: /^Qwen Code/ },
+      ),
+    ).toBeInTheDocument();
     for (const elsewhere of [/^OpenAI-compatible/, /^Ollama/, /^Gemini Image/]) {
       expect(within(dialog).queryByRole("radio", { name: elsewhere })).not.toBeInTheDocument();
     }
@@ -844,7 +850,7 @@ describe("ProviderSettingsView", () => {
     await user.click(screen.getByRole("button", { name: "Add account for Claude local" }));
 
     // The page stays where it is: the wizard opens over it.
-    const dialog = await screen.findByRole("dialog", { name: "Add provider account" });
+    const dialog = await screen.findByRole("dialog", { name: "Add provider" });
     expect(within(dialog).getByRole("radio", { name: /^Claude/ })).toHaveAttribute(
       "aria-checked",
       "true",
@@ -978,7 +984,7 @@ describe("ProviderSettingsView", () => {
     await user.click(screen.getByRole("button", { name: "Details for Codex local" }));
     await user.click(screen.getByRole("button", { name: "Add account for Codex local" }));
 
-    const dialog = await screen.findByRole("dialog", { name: "Add provider account" });
+    const dialog = await screen.findByRole("dialog", { name: "Add provider" });
     expect(within(dialog).getByRole("radio", { name: /^Codex/ })).toHaveAttribute(
       "aria-checked",
       "true",
@@ -996,7 +1002,11 @@ describe("ProviderSettingsView", () => {
     expect(command).toHaveAttribute("readonly");
     expect(command.tagName).toBe("TEXTAREA");
     expect((command as HTMLTextAreaElement).value).toContain("'/opt/homebrew/bin/codex' login");
-    expect(within(dialog).getByText("Step 4 of 5")).toBeVisible();
+    expect(
+      within(within(dialog).getByRole("list", { name: "Steps" }))
+        .getByText("Connect")
+        .closest("li"),
+    ).toHaveAttribute("aria-current", "step");
     expect(within(dialog).queryByText("Not checked yet.")).toBeNull();
     expect(within(dialog).queryByRole("button", { name: "Next" })).toBeNull();
     expect(within(dialog).getByRole("button", { name: "Check connection" })).toBeEnabled();

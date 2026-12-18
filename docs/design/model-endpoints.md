@@ -406,9 +406,12 @@ providers and **Custom endpoint**, and choosing one of those runs
 footer, so saying it moves nothing.
 
 1. **Provider.** Cards with icon, name and a one-line description for every
-   agent runtime the page offers, saying whether the host found it. A card
-   that cannot be added here says why on the card. Opened from a card's Add
-   account, the card's provider is chosen.
+   agent runtime the page offers. The ones the host found come first under
+   Found on this computer, the rest under a More providers fold; with none
+   found, or every one, they are one list and each card says whether the host
+   found it. A card that cannot be added here says why on the card. Opened from a
+   card's Add account, the card's provider is chosen and the dialog keeps the
+   one title, Add provider.
 2. **Sign-in.** The provider's existing authentication choices as radio cards
    (a subscription or the provider's own login, an API key, or for Claude a
    [gateway](#claude-gateway-accounts)), each saying
