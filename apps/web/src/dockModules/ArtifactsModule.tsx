@@ -28,10 +28,10 @@ import type { ThreadUtilityDockContentProps } from "../shell/dockModuleContext";
 import { isAuthorizedCanvasDocument } from "../shell/dockToolAvailability";
 import { PaneBar } from "../shell/PaneBar";
 import { relativeTimeLabel } from "../lib/relativeTime";
-import { Compass, SquarePen } from "../ui/icons";
+import { Compass, RotateCw, SquarePen } from "../ui/icons";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
-import { OctantButton } from "../ui/base/OctantButton";
+import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 
 const CanvasWorkspaceTab = lazy(() =>
   import("../canvas/CanvasWorkspaceTab").then((module) => ({
@@ -511,14 +511,16 @@ export default function ArtifactsModule(props: Props) {
             New design
           </OctantButton>
         ) : null}
-        <OctantButton
+        {/* The panels' one refresh: an icon button with its name, as Run and
+            debug and the Browser's local servers draw it. A word button beside
+            the icon-and-word New design read as a second button style. */}
+        <OctantIconButton
+          label="Refresh artifacts"
           onClick={() => setReloads((count) => count + 1)}
-          size="sm"
           type="button"
-          variant="ghost"
         >
-          Refresh
-        </OctantButton>
+          <RotateCw aria-hidden="true" size={16} />
+        </OctantIconButton>
       </div>
       {createError === undefined ? null : (
         <OctantAlert layout="row" tone="warning">

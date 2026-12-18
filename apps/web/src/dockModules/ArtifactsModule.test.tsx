@@ -54,7 +54,7 @@ it("asks the host for the thread's Project's artifacts and opens one beside the 
   fireEvent.click(screen.getByRole("button", { name: "All artifacts" }));
   expect(await screen.findByRole("button", { name: /Launch plan/ })).toBeVisible();
 
-  fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+  fireEvent.click(screen.getByRole("button", { name: "Refresh artifacts" }));
   await screen.findByRole("button", { name: /Launch plan/ });
   expect(fetchMock).toHaveBeenCalledTimes(2);
 });
