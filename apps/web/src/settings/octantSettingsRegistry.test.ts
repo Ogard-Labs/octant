@@ -899,6 +899,10 @@ const UNLISTED_SETTING_ROWS = new Set([
   "remote-setup-folder",
   "remote-setup-runtime",
   "remote-setup-next",
+  // Memory limits' custom sizes and their Save: search lands on Memory limits above them.
+  "host-memory-limits-low",
+  "host-memory-limits-very-low",
+  "host-memory-limits-save",
   // Remote access's way into the shut-down dialog, which the command palette
   // also offers by name.
   "prepare-shutdown",

@@ -401,9 +401,12 @@ megabytes, the limits in force as set and as resolved for this machine, the last
 relief as counts, and any unclean stop) and nothing named:
 no provider, thread, or path. The renderer shows it as one dismissible, quiet
 notice and as rows in Settings > Host, only when the host stopped something, when
-memory was very low, or after an unclean stop. The Memory limits control (an
-Automatic or Custom choice with two fields) sits in its own Memory section on
-the same page whenever the host reports memory. Dismissal is local to the
+memory was very low, or after an unclean stop. The Memory limits control sits in its own Memory section on
+the same page whenever the host reports memory: a select at the row's end
+whose Automatic applies as it is chosen, and whose Custom opens two rows, Low
+at and Very low at (the shared number field in GB), with an Apply custom
+limits row holding Save, since a pair is saved together (a Save after the
+select pushed it off the content edge). Dismissal is local to the
 renderer. Nothing leaves the machine.
 
 The host keeps `host-memory.json` in its data directory (owner-only: the last

@@ -347,20 +347,19 @@ export function HostResourceSettings({
             {paused ? "Resume automatic limits" : "Pause new work"}
           </OctantButton>
         </SettingRow>
+        {/* One row: the title says what it does, its one line what it is
+            doing now, and how it works waits behind More. The explanation,
+            the state and More stacked to four lines beside one select. */}
         <SettingRow
           label="Keep the computer awake while agents work"
           description={
-            <>
-              Prevents idle system sleep while turns, child runs, workers, or an automation due
-              within 5 minutes are active.
-              {keepAwakeLine === undefined ? null : (
-                <span className="host-resources__keep-awake-status" role="status">
-                  {keepAwakeLine}
-                </span>
-              )}
-            </>
+            keepAwakeLine === undefined ? (
+              "Prevents idle system sleep while agents work."
+            ) : (
+              <span role="status">{keepAwakeLine}</span>
+            )
           }
-          more="Display sleep is not prevented."
+          more="It prevents idle system sleep while turns, child runs, workers, or an automation due within 5 minutes are active. Display sleep is not prevented."
           scope="host"
           settingId="resource-keepAwake"
           focused={focusedSetting === "resource-keepAwake"}

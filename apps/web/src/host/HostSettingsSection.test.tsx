@@ -216,8 +216,8 @@ describe("HostSettingsSection", () => {
       screen.getByRole("combobox", { name: "Memory limits" }),
       "Custom",
     );
-    const low = screen.getByLabelText("Low at (GB)");
-    const veryLow = screen.getByLabelText("Very low at (GB)");
+    const low = screen.getByLabelText("Low at");
+    const veryLow = screen.getByLabelText("Very low at");
     await user.clear(low);
     await user.type(low, "3");
     await user.clear(veryLow);
