@@ -247,8 +247,13 @@ export async function upgradeHeadlessArtifact(
       `Octant ${toVersion} targets store version ${candidateManifest.storeVersion}, older than the installed store version ${current.manifest.storeVersion}; downgrade would corrupt the store.`,
     );
   }
-  const staged = await stageHeadlessArtifact(options);
+  const { staged, reusedRetained } = await resolveUpgradeTarget(
+    options,
+    candidateManifest,
+    fromVersion,
+  );
   const cleanupStaged = async () => {
+    if (reusedRetained) return;
     await rm(staged.versionRoot, { force: true, recursive: true }).catch(() => undefined);
   };
   const storeMigration = staged.manifest.storeVersion > current.manifest.storeVersion;
@@ -560,4 +565,96 @@ async function pathExists(path: string): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+async function readPlainFileBytes(path: string): Promise<Buffer | undefined> {
+  try {
+    const entry = await lstat(path);
+    if (entry.isSymbolicLink() || !entry.isFile()) return undefined;
+    return await readFile(path);
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Resolves the target directory for an upgrade. When upgrading to a non-active
+ * version that is already retained under `versions/<toVersion>` (for example,
+ * re-updating to a known-good release after an explicit rollback while it is
+ * kept as the fallback), reuses the immutable directory only after confirming
+ * it is a confined, owned plain directory whose manifest and signature bytes
+ * match the verified incoming candidate and whose on-disk components pass full
+ * inspection and signature verification. Never overwrites, deletes, or blindly
+ * trusts an existing directory.
+ */
+async function resolveUpgradeTarget(
+  options: StageHeadlessArtifactOptions,
+  candidateManifest: HeadlessArtifactManifest,
+  fromVersion: string,
+): Promise<{ readonly staged: StagedHeadlessArtifact; readonly reusedRetained: boolean }> {
+  const toVersion = candidateManifest.artifactVersion;
+  if (toVersion !== fromVersion) {
+    const versionsRoot = resolve(options.installRoot, VERSIONS_DIRECTORY);
+    const existingRoot = resolve(versionsRoot, toVersion);
+    if (existingRoot.startsWith(versionsRoot + sep) && (await pathExists(existingRoot))) {
+      const existingStat = await lstat(existingRoot);
+      const uid = process.platform === "win32" ? undefined : process.getuid?.();
+      if (
+        existingStat.isSymbolicLink() ||
+        !existingStat.isDirectory() ||
+        (uid !== undefined && existingStat.uid !== uid)
+      ) {
+        throw new HeadlessInstallError(
+          "version-already-installed",
+          `Octant version ${toVersion} is already installed at a non-regular or foreign path; refusing to reuse or overwrite it.`,
+        );
+      }
+      const [incomingManifest, retainedManifest] = await Promise.all([
+        readPlainFileBytes(join(options.artifactRoot, HEADLESS_ARTIFACT_MANIFEST_FILENAME)),
+        readPlainFileBytes(join(existingRoot, HEADLESS_ARTIFACT_MANIFEST_FILENAME)),
+      ]);
+      if (
+        incomingManifest === undefined ||
+        retainedManifest === undefined ||
+        !incomingManifest.equals(retainedManifest)
+      ) {
+        throw new HeadlessInstallError(
+          "version-already-installed",
+          `Octant version ${toVersion} is already installed with a different manifest; refusing to overwrite it.`,
+        );
+      }
+      if (options.signature.kind === "release-keys") {
+        const [incomingSig, retainedSig] = await Promise.all([
+          readPlainFileBytes(join(options.artifactRoot, HEADLESS_ARTIFACT_SIGNATURE_FILENAME)),
+          readPlainFileBytes(join(existingRoot, HEADLESS_ARTIFACT_SIGNATURE_FILENAME)),
+        ]);
+        if (
+          incomingSig === undefined ||
+          retainedSig === undefined ||
+          !incomingSig.equals(retainedSig)
+        ) {
+          throw new HeadlessInstallError(
+            "version-already-installed",
+            `Octant version ${toVersion} is already installed with a different signature; refusing to overwrite it.`,
+          );
+        }
+      }
+      const retainedParsed = await inspectOrReject(
+        existingRoot,
+        options.runtime,
+        options.signature,
+      );
+      if (retainedParsed.artifactVersion !== toVersion) {
+        throw new HeadlessInstallError(
+          "artifact-rejected",
+          `Retained directory ${toVersion} holds manifest version ${retainedParsed.artifactVersion}.`,
+        );
+      }
+      return {
+        staged: { manifest: retainedParsed, versionRoot: existingRoot },
+        reusedRetained: true,
+      };
+    }
+  }
+  return { staged: await stageHeadlessArtifact(options), reusedRetained: false };
 }

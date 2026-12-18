@@ -1082,6 +1082,15 @@ directly person-paired Full device only). Alongside `prepare`, `start`, and
   `storeVersion` only. Explicit `octant rollback` / remote `rollback`
   re-verifies the retained target under `versions/<version>` and requires an
   exact `storeVersion` match (otherwise an offline backup restore is required).
+  When a later upgrade targets a non-active version already retained under
+  `versions/<version>` (for example, re-updating after an explicit rollback),
+  Octant re-verifies that the retained directory is a confined, owned plain
+  directory with byte-identical manifest and signature files and valid component
+  digests, then switches atomically without overwriting or deleting it (still
+  requiring a verified backup when `storeVersion` increases and refusing
+  tampered, mismatched, or symlinked directories). To stay on an explicitly
+  rolled-back version while automatic updates are enabled, pin it
+  (`octant update --pin`) or switch policy to `manual`.
 - **Storage retention (maintainer decision, 2026-12-18):** After a confirmed
   healthy upgrade (`octant server upgrade` or offline `octant update`), Octant
   automatically prunes `versions/`, `staging/`, and `headless-builds/` keeping
