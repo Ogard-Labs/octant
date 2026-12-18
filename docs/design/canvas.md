@@ -138,7 +138,9 @@ a two-pane chooser: on the left the groups as a short vertical tab list
 (Documents, Engineering, Slides and data, Design, then From skills for a
 recipe the renderer's group table does not name, shown only when it has one);
 on the right the open group's recipes as rows, each a check slot, the name and
-its one-line summary in at most two lines, every row on one pitch. Blank is
+its one-line summary in at most two lines; a row is as tall as its text,
+with the same air above and under it, so a summary that wraps never touches
+the next name. Blank is
 the first row of Documents and the default. Choosing a group chooses its first
 recipe, so what is chosen is always in view; the group list is a tab list
 whose arrow keys move and choose, Tab goes on into the recipes, which are one

@@ -238,8 +238,8 @@ export function CreateCanvasDraft({
  * Where a new Canvas starts: blank, or one of the host's recipes.
  *
  * Two panes: the groups as a short vertical tab list, and beside it the open
- * group's options as rows, each a name over its one-line summary, all on one
- * pitch. Choosing a group chooses its first option, so what is chosen is
+ * group's options as rows, each a name over its one-line summary. Choosing a
+ * group chooses its first option, so what is chosen is
  * always in view. Every group's panel stands in the same grid cell, so the
  * dialog keeps its size as the group changes; the panels not shown are inert
  * and hidden from assistive technology. The options stay one radio group with

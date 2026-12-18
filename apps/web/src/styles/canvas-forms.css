@@ -85,8 +85,9 @@
 
 /* Where a new Canvas starts: the groups as a short list on the left, the open
    group's options as rows on the right. A row is a check slot, the name and
-   its summary in at most two lines, at one height whether the summary wraps
-   or not. Every group's panel stands in one grid cell, so the pane is as tall
+   its summary in at most two lines. A row is as tall as its text, with the
+   same air above and under it: with two lines always reserved, a one-line row
+   stood in a hole and a two-line summary touched the next name. Every group's panel stands in one grid cell, so the pane is as tall
    as the tallest group and the dialog keeps its size as the group changes. */
 
 .canvas-start-from {
@@ -165,7 +166,7 @@
   gap: var(--oct-space-2);
   min-width: 0;
   height: auto;
-  padding: var(--oct-space-1) var(--oct-space-2);
+  padding: 6px var(--oct-space-2);
   border: 0;
   border-radius: var(--oct-radius-sm);
   background: transparent;
@@ -211,11 +212,9 @@
   white-space: nowrap;
 }
 
-/* Two lines are always reserved, so a summary that fits on one leaves its row
-   on the same pitch as one that wraps. */
+/* At most two lines; one line takes one line's room. */
 .canvas-start-from__summary {
   display: -webkit-box;
-  height: calc(2 * var(--oct-line-snug));
   overflow: hidden;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
