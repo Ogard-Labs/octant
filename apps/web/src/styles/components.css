@@ -1062,6 +1062,17 @@ html[data-octant-reduced-motion="true"]
   font-size: var(--oct-text-xs);
 }
 
+/* A tool's empty state has one action size, the shared state's and a line's
+   alike: 32px, its label the sentence's size. Pull requests' Check again was
+   a 24px small button beside Run and debug's 32px one. */
+:is(.right-utility-dock__tool, .bottom-utility-panel__content)
+  :is(.shell-state [data-slot="empty-content"], .surface-empty__action)
+  > [data-slot="button"] {
+  min-height: 32px;
+  padding-inline: var(--oct-space-3);
+  font-size: var(--oct-text-xs);
+}
+
 /* A popup's list before its data arrives: rows of the real rows' height, so
    the popup is the size it will be and nothing moves when the rows come. */
 .popup-skeleton {

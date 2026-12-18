@@ -980,7 +980,8 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
             <OctantButton
               disabled={busy}
               onClick={refreshList}
-              size="sm"
+              // In the side panel, the size of every tool's empty-state action.
+              size={dock ? "default" : "sm"}
               type="button"
               variant="outline"
             >
@@ -1020,7 +1021,7 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
               <OctantButton
                 disabled={busy}
                 onClick={refreshList}
-                size="sm"
+                size={dock ? "default" : "sm"}
                 type="button"
                 variant="outline"
               >

@@ -1895,8 +1895,9 @@ is costly to render mounts only while open.
   `title`, `message`, `eyebrow`, `icon`, `action` (any node) and `role` (`alert`
   or `status`). Giving it a `state` (`disconnected`, `loading`, `neutral`,
   `warning`) draws that state's glyph instead of an icon and takes `action` as
-  `{ label, onClick, glyph? }`, one secondary button with a retry glyph by
-  default; a loading state spins its glyph, is a `status` region and is its
+  `{ label, onClick, glyph? }`, one outline button with a retry glyph by
+  default (outline, as every Retry beside a failure: a grey fill read as a
+  second, louder kind of retry); a loading state spins its glyph, is a `status` region and is its
   title alone; the few lines kept under a spinner are named in Plain words
   under [Principles](#principles). **page** (`layout="page"` with a `state`) is a
   state that is the whole window. **line** (`layout="line"`) is the quiet single line a page shows
@@ -2552,7 +2553,10 @@ narrow sheet, light and dark: the Terminal's default theme takes its ground
 from the same token (colours chosen in Settings › Text still win), and the
 Browser's start page has no tile of its own; a canvas or a web page shown in a
 tool keeps its own document ground. A tool's empty-state actions (Check again,
-Run, New design and the like) are outline buttons. Why: Tests, Agents and the
+Run, New design and the like) are outline buttons, 32px tall with the
+sentence's 13px label, whichever layout of the empty state holds them (a
+small button drew Pull requests' Check again 24px tall beside Run and debug's
+32px). Why: Tests, Agents and the
 Terminal stood on white, Browser on 247 and the device tools on 242 side by
 side in one strip, and in dark a grey action's fill matched the panel, so it
 read as bare text. Within the tools: the Terminal's folder line is a foot row
