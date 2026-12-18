@@ -2,12 +2,15 @@
 // test notification. A paired device never reaches them: they need the desktop
 // bridge secret and a window capability, and refuse any browser origin.
 
-import { describe, expect, it } from "vitest";
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, it, onTestFinished } from "vitest";
 import { Schema } from "effect";
 import { DeviceId, decodeUtcTimestamp, decodeWindowId } from "@octant/contracts";
 import { WindowAuthorityStore } from "../windowAuthorityStore";
 import { createPushSenderRouteHandler, PUSH_SENDER_ROUTES } from "./pushSenderRoutes";
-import type { PushSenderService } from "./pushSenderService";
+import { PushSenderService } from "./pushSenderService";
 
 const windowId = decodeWindowId("33333333-3333-4333-8333-333333333333");
 const capability = "A".repeat(43);
@@ -18,10 +21,19 @@ function setup() {
   const calls: string[] = [];
   const authority = new WindowAuthorityStore();
   authority.register({ windowId, capability, now: Date.now() });
+  const dataDirectory = mkdtempSync(join(tmpdir(), "octant-routes-"));
+  onTestFinished(() => rmSync(dataDirectory, { recursive: true, force: true }));
+  mkdirSync(join(dataDirectory, "remote"));
+  writeFileSync(join(dataDirectory, "remote", "push-pilot-required"), "", { mode: 0o600 });
+  writeFileSync(
+    join(dataDirectory, "remote", "push-audience.json"),
+    JSON.stringify({ mode: "pilot", deviceIds: [phone] }),
+    { mode: 0o600 },
+  );
   const handle = createPushSenderRouteHandler({
     desktopBridgeSecret: secret,
     windowAuthorityStore: authority,
-    pushSender: {} as PushSenderService,
+    pushSender: new PushSenderService({ dataDirectory, credentials: undefined }),
     receivingDevices: () => ({
       list: () => ({
         devices: [
@@ -62,6 +74,29 @@ const post = (path: string, body: unknown, extra: Record<string, string> = {}) =
   });
 
 describe("desktop routes for receiving devices", () => {
+  it("reports only local readiness counts and denies tests outside the pilot", async () => {
+    const { handle, calls } = setup();
+    const request = new Request(`http://127.0.0.1${PUSH_SENDER_ROUTES.status}`, {
+      headers: headers(),
+    });
+    const answer = await handle(request);
+    expect(await answer?.json()).toEqual({
+      pushSender: {
+        enabled: false,
+        environment: "production",
+        ios: "not-stored",
+        android: "not-stored",
+      },
+      readiness: {
+        audience: "pilot",
+        pilotRequired: true,
+        pilotSize: 1,
+        registrations: { ios: 1, android: 0, lastFailed: 1 },
+      },
+    });
+    expect((await handle(post(PUSH_SENDER_ROUTES.test, { deviceId: windowId })))?.status).toBe(403);
+    expect(calls).toEqual([]);
+  });
   it("lists each receiving device with its last result for a local window", async () => {
     const { handle } = setup();
     const answer = await handle(

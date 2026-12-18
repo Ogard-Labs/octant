@@ -6,6 +6,8 @@
 // itself when its own push sender is enabled and holds credentials; otherwise
 // the delivery is reported as not sent.
 
+import { genericPushAlert } from "@octant/domain/push-notification-policy";
+import { permitsPush, type PushAudience } from "../push/pushAudience";
 import type { HubPushDeliveryOutcome, HubPushHandoffV2 } from "@octant/contracts";
 import type {
   PushDeliverySendResult,
@@ -44,7 +46,9 @@ export function createHubPushHandoffSlot(): HubPushHandoffSlot {
 }
 
 export interface HubPushDeliveryTransportOptions {
-  /** This host's own direct APNs/FCM transport: the fallback, and the whole path when the grant does not tick Push. */
+  readonly audience: PushAudience;
+  readonly showLabels?: (deviceId: string, hostId: string) => boolean;
+  /** This host's direct APNs/FCM transport is the only path in pilot mode. */
   readonly direct: PushDeliveryTransport;
   readonly handoff: () => HubPushHandoffPort | undefined;
 }
@@ -52,11 +56,26 @@ export interface HubPushDeliveryTransportOptions {
 export function createHubPushDeliveryTransport(
   options: HubPushDeliveryTransportOptions,
 ): PushDeliveryTransport {
+  const { audience } = options;
   return {
-    providerDelivery: () =>
-      options.handoff()?.granted() === true ? "available" : options.direct.providerDelivery(),
-    async send(input) {
-      const port = options.handoff();
+    providerDelivery: () => {
+      if (audience.mode === "off" || audience.mode === "invalid") return "unavailable";
+      return audience.mode === "on" && options.handoff()?.granted() === true
+        ? "available"
+        : options.direct.providerDelivery();
+    },
+    async send(request) {
+      const { destination, message } = request;
+      const pilot = audience.mode === "pilot";
+      if (!permitsPush(audience, destination.deviceId) || (pilot && message.type !== "alert")) {
+        return { kind: "failed", retryable: false, category: "provider-unavailable" };
+      }
+      const redact =
+        message.type === "alert" &&
+        (pilot || !options.showLabels?.(destination.deviceId, message.alert.hostId));
+      const input = redact ? { ...request, message: genericPushAlert(message, pilot) } : request;
+      // A delegated handoff carries a token, never a verifiable local device id.
+      const port = pilot ? undefined : options.handoff();
       const withdrawn = {
         kind: "failed",
         retryable: false,

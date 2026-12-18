@@ -904,7 +904,11 @@ export function wireRemote(deps: RemoteDependencies) {
             (await personMemorySync.route(request, facts)) ??
             (await peerCredentialRoutes(request)) ??
             hubOwnerRoutes(request)),
-        pushStatus: services.pushStatus ?? (() => computerPush.status()),
+        pushAudience: pushSenderService.audience,
+        pushStatus:
+          pushSenderService.audience.mode === "on"
+            ? (services.pushStatus ?? (() => computerPush.status()))
+            : (deviceId) => pushSenderService.pushStatusForPhone(false, deviceId),
         pushThreadMode: (id) => deps.threadNotifications.threadMode(id),
         sendPushTest:
           services.sendPushTest ??
@@ -1284,7 +1288,7 @@ export function wireRemote(deps: RemoteDependencies) {
     identity: resolveHubIdentity,
     transport: hubTransport,
     direct: {
-      enabled: () => pushSenderService.enabled(),
+      enabled: () => pushSenderService.allowsForwarding(),
       sender: directPushSender,
     },
     readHeldSecrets: () => heldSecretValues.read(),

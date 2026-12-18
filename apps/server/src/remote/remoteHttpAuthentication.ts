@@ -1,3 +1,4 @@
+import { permitsPush, type PushAudience } from "../push/pushAudience";
 import { createHash } from "node:crypto";
 import type {
   ObserveForwardedServer,
@@ -351,7 +352,8 @@ export interface RemoteHttpAuthenticationOptions {
   readonly admission?: RemoteAdmissionPort;
   readonly credentialSelfService?: RemoteCredentialSelfServicePort;
   readonly pushTokenStore?: PushNotificationTokenStore;
-  readonly pushStatus?: () => Promise<RemotePushStatusV1>;
+  readonly pushAudience?: PushAudience;
+  readonly pushStatus?: (deviceId: string) => Promise<RemotePushStatusV1>;
   readonly readPushViewIds?: () => ReadonlySet<string>;
   readonly pushThreadMode?: (threadId: string) => OctantMode | undefined;
   readonly readRecentPushDeliveries?: (input: {
@@ -1227,7 +1229,7 @@ async function handlePushTokenRoute(
     const status =
       options.pushStatus === undefined
         ? ({ status: "unavailable", reason: "off" } as const)
-        : await options.pushStatus();
+        : await options.pushStatus(deviceId);
     requireActiveSession();
     // A delegated push sender can report availability only. These choices
     // belong to the local listener's device, never the forwarding hub.
@@ -1271,6 +1273,8 @@ async function handlePushTokenRoute(
     );
   }
   if (handoff.request.method === "PUT") {
+    if (options.pushAudience && !permitsPush(options.pushAudience, deviceId))
+      throw new RemoteHttpAuthFailure(403, "invalid");
     const raw = await readJsonObject(handoff.request);
     if (typeof raw === "object" && raw !== null && "taskFollow" in raw) {
       const {
@@ -1280,7 +1284,7 @@ async function handlePushTokenRoute(
       if (!principalActsAsHostPerson(handoff.principal) || !options.pushThreadMode) {
         throw new RemoteHttpAuthFailure(403, "invalid");
       }
-      const status = condition && (await options.pushStatus?.());
+      const status = condition && (await options.pushStatus?.(deviceId));
       requireActiveSession();
       const current = store.get({ hostId, deviceId });
       const mode = options.pushThreadMode(threadId);
@@ -1365,6 +1369,8 @@ async function handlePushTestRoute(
   // Host and device ids come strictly from the authenticated principal, so a
   // device can test only its own registration.
   const { hostId, deviceId } = handoff.principal;
+  if (options.pushAudience && !permitsPush(options.pushAudience, deviceId))
+    throw new RemoteHttpAuthFailure(403, "invalid");
   return jsonResponse(200, await options.sendPushTest({ hostId, deviceId }));
 }
 
@@ -1409,6 +1415,8 @@ async function handleLiveStatusTokenRoute(
     }
   };
   if (handoff.request.method === "PUT") {
+    if (options.pushAudience && options.pushAudience.mode !== "on")
+      throw new RemoteHttpAuthFailure(403, "invalid");
     const body = decodeBounded(
       decodeRemoteLiveStatusTokenRegistrationV1,
       await readJsonObject(handoff.request),
