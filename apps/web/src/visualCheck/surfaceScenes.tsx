@@ -1437,9 +1437,10 @@ const ENTERPRISE_HOST = "github.acme.example";
 
 /**
  * A pull request on the Project's Enterprise host, as its page shows it where
- * no window actions are bound: the header's Open on GitHub is a plain link.
- * The scene settles only once that link points at the Enterprise host, so
- * the picture stands for a link that opens there.
+ * no window actions are bound: Open on GitHub is in the bar's "…" menu, which
+ * the picture shows open. That the item opens the Enterprise host is a test of
+ * the page (`ProjectPullRequestPage.test.tsx`), since a menu item has no
+ * address to read.
  */
 function EnterprisePullRequestScene() {
   const detail = SCENE_PULL_REQUEST_DETAIL_VIEW.detail;
@@ -1909,7 +1910,7 @@ export const SURFACE_RENDERERS: ReadonlyArray<SurfaceRenderer> = [
   {
     id: "pull-request-enterprise",
     render: () => <EnterprisePullRequestScene />,
-    settled: drawn(`a[aria-label="Open on GitHub"][href^="https://${ENTERPRISE_HOST}/"]`),
+    settled: drawn('button[aria-label="More pull request actions"]'),
   },
   {
     id: "pull-requests-signed-out-host",
@@ -1924,7 +1925,7 @@ export const SURFACE_RENDERERS: ReadonlyArray<SurfaceRenderer> = [
   {
     id: "pull-request-gitlab-detail",
     render: () => <GitlabPullRequestDetailScene />,
-    settled: drawn('a[aria-label="Open on GitLab"]'),
+    settled: drawn('.pr-detail__tools button[aria-label^="More "]'),
   },
   {
     id: "pull-request-gitlab-merge-train",

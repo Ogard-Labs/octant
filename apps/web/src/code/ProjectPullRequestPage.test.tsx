@@ -333,6 +333,28 @@ describe("the pull-request reading pane", () => {
     expect(items).toEqual(expect.arrayContaining(["Open on GitHub", "Copy link", "Refresh"]));
   });
 
+  it("opens a pull request on the Project's own host from the menu", async () => {
+    const user = userEvent.setup();
+    const openExternal = vi.fn();
+    const baseView = detailView();
+    if (baseView.detail.state !== "observed") throw new Error("expected observed detail");
+    const url = "https://github.acme.example/Ogard-Labs/octant/pull/42";
+    const onEnterprise = { ...baseView, detail: { ...baseView.detail, url } };
+    render(
+      <MarkdownLinkActionsContext.Provider value={{ openExternal }}>
+        <DockProjectPullRequestReviewTool
+          layout="page"
+          load={async () => onEnterprise}
+          query={query}
+          refresh={async () => onEnterprise}
+        />
+      </MarkdownLinkActionsContext.Provider>,
+    );
+    await user.click(await screen.findByRole("button", { name: "More pull request actions" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Open on GitHub" }));
+    expect(openExternal).toHaveBeenCalledWith(url);
+  });
+
   it("lists the failing check first in the status column", async () => {
     renderPage();
     const checks = await screen.findByRole("region", { name: "Checks" });

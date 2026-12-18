@@ -329,8 +329,13 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   { id: "review-pane", narrow: true },
   { id: "pull-request-side-panel", narrow: true },
   { id: "pull-request-menu", open: 'button[aria-label="More pull request actions"]' },
-  // A pull request on the Project's Enterprise host; its link opens there.
-  { id: "pull-request-enterprise" },
+  // A pull request on the Project's Enterprise host, with the menu that holds
+  // its link open.
+  {
+    id: "pull-request-enterprise",
+    open: 'button[aria-label="More pull request actions"]',
+    waitFor: '[role="menuitem"]',
+  },
   // A Project on a recognised GitHub host with no gh sign-in, signed out.
   { id: "pull-requests-signed-out-host" },
   // GitLab included: a merge request as !12 beside a GitHub pull request, an
