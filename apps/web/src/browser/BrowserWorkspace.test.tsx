@@ -1113,7 +1113,7 @@ describe("BrowserWorkspace", () => {
       threadId,
       projectId: authority.projectId,
       currentCheckout: [
-        listener(5173, { framework: "vite" }),
+        listener(5173, { framework: "vite", workspaceLabel: "web" }),
         listener(9229, { health: "unresponsive", openAvailable: false }),
       ],
       // An HTTPS dev server on a self-signed localhost certificate.
@@ -1150,7 +1150,7 @@ describe("BrowserWorkspace", () => {
       const servers = screen.getByRole("list", { name: "Running servers" });
       expect(
         Array.from(servers.querySelectorAll("button"), (row) => row.getAttribute("aria-label")),
-      ).toEqual(["Open vite at localhost:5173", "Open next at localhost:3000"]);
+      ).toEqual(["Open vite · web at localhost:5173", "Open next at localhost:3000"]);
 
       fireEvent.click(screen.getByRole("button", { name: "Open next at localhost:3000" }));
       await waitFor(() =>

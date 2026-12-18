@@ -1681,7 +1681,10 @@ profile's choices and its sign-out move into More as well. Back, forward and
 reload always stay. The toolbar has 8px side insets and 8px between groups.
 With no page open the row is the history buttons, the
 empty field and the profile icon. The page below lists recent pages and running
-local servers when available. Recent pages pair a title and address with the
+local servers when available. A server is named by what runs it and where
+("vite · web"), with its address under the name; named by its folder alone,
+three servers of one checkout all read "server". Both lists draw a plain 16px
+mark, as the Pull requests list does, not a raised tile. Recent pages pair a title and address with the
 age at the trailing edge. With neither list the page centres **Start browser**,
 disabled until an address is entered. The address and start action both name
 the visible note about thread isolation and who shares the page as their

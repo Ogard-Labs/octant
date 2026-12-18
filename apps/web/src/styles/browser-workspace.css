@@ -290,8 +290,8 @@
 }
 
 .browser-workspace__local {
-  --browser-mark-size: 34px;
-  --browser-mark-gap: var(--oct-space-4);
+  --browser-mark-size: 16px;
+  --browser-mark-gap: var(--oct-space-3);
   display: grid;
   align-content: start;
   gap: var(--oct-space-3);
@@ -344,7 +344,7 @@
   width: calc(100% + 2 * var(--oct-space-2));
   margin-inline: calc(-1 * var(--oct-space-2));
   height: auto;
-  min-height: 68px;
+  min-height: 52px;
   justify-content: stretch;
   padding: var(--oct-space-2);
   border: 0;
@@ -355,14 +355,15 @@
   background: var(--oct-fill-4);
 }
 
+/* A plain mark, as the Pull requests list draws its rows: a raised tile
+   behind each server's icon was a row look no other panel list used. */
 .browser-workspace__item-icon {
   display: grid;
   flex: none;
   width: var(--browser-mark-size);
   height: var(--browser-mark-size);
   place-items: center;
-  border-radius: var(--oct-radius-sm);
-  background: var(--workspace-tool-raised, var(--oct-fill-4));
+  color: var(--oct-muted);
 }
 
 .browser-workspace__server-age {
@@ -474,11 +475,7 @@
     padding-inline: var(--oct-space-4);
   }
   .browser-workspace__local {
-    --browser-mark-size: 28px;
     --browser-mark-gap: var(--oct-space-2);
-  }
-  .browser-workspace__server-row > button {
-    min-height: 62px;
   }
   .browser-workspace__server-name {
     font-size: var(--oct-text-detail);
