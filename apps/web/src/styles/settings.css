@@ -3981,6 +3981,16 @@ html[data-octant-increased-contrast="true"]
   min-width: 0;
 }
 
+/* A switch row in a provider's details sits on the provider row's own edges:
+   the row inside the group already holds the 16px inset. */
+.settings-view
+  .settings-card-section--open
+  > .setgroup
+  .provider-details__connection-body
+  > .setrow {
+  padding-inline: 0;
+}
+
 .provider-details__section--connection > .provider-card__guidance,
 .provider-details__section--connection > .provider-card__authority-note {
   max-width: 68ch;
