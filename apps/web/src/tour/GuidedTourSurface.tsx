@@ -46,11 +46,20 @@ function sameSteps(a: ReadonlyArray<ResolvedStep>, b: ReadonlyArray<ResolvedStep
 /**
  * Text and controls the card must not cover besides the one it points at: the
  * rail's buttons and the account row, which sit where a card beside the foot of
- * the sidebar would otherwise land.
+ * the sidebar would otherwise land, and the first words a fresh window shows
+ * (the sidebar's "No threads yet" and the start screen's question), which the
+ * first two cards covered.
  */
+const TEXT_TO_LEAVE_READABLE = [
+  ".sidebar-rail",
+  SIDEBAR_ACCOUNT_TRIGGER_SELECTOR,
+  ".project-nav__empty",
+  ".welcome__question",
+];
+
 function textToLeaveReadable(target: HTMLElement): ReadonlyArray<TourPlacementRect> {
   const rects: TourPlacementRect[] = [];
-  for (const selector of [".sidebar-rail", SIDEBAR_ACCOUNT_TRIGGER_SELECTOR]) {
+  for (const selector of TEXT_TO_LEAVE_READABLE) {
     const element = document.querySelector<HTMLElement>(selector);
     if (element === null || element === target || element.contains(target)) continue;
     const rect = element.getBoundingClientRect();
