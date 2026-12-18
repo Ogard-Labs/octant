@@ -755,6 +755,44 @@ describe("ProjectThreadRows", () => {
     expect(writeText).toHaveBeenCalledWith("Controller foundation");
   });
 
+  it("files More in groups split by separators, opening first and Leave no trace last", async () => {
+    render(
+      <ProjectThreadRows
+        actions={{
+          onAttachAsContext: vi.fn(),
+          onLeaveNoTrace: vi.fn(),
+          onMarkFollowUp: vi.fn(),
+          onPinThread: vi.fn(),
+          onShareThread: vi.fn(),
+        }}
+        onSelectThread={vi.fn()}
+        threads={[thread]}
+      />,
+    );
+
+    await userEvent.pointer({
+      target: screen.getByRole("button", { name: /Controller foundation/ }),
+      keys: "[MouseRight]",
+    });
+    await userEvent.hover(await screen.findByRole("menuitem", { name: "More" }));
+    const last = await screen.findByRole("menuitem", { name: "Leave no trace in memory" });
+    const more = last.closest('[role="menu"]');
+    if (!(more instanceof HTMLElement)) throw new Error("Expected the More submenu.");
+    const entries = [...more.querySelectorAll('[role="menuitem"], [role="separator"]')].map(
+      (entry) => (entry.getAttribute("role") === "separator" ? "—" : entry.textContent),
+    );
+    expect(entries).toEqual([
+      "Attach as context",
+      "—",
+      "Mark for follow-up",
+      "—",
+      "Copy",
+      "Share as link",
+      "—",
+      "Leave no trace in memory",
+    ]);
+  });
+
   it("renames a thread in place from its own right-click menu", async () => {
     const onRenameThread = vi.fn();
     render(

@@ -41,11 +41,13 @@ const PROJECT_VIEW_GROUPING_OPTIONS = [
   { id: "status", label: "Status" },
   { id: "none", label: "None" },
 ] as const;
+// "Status" named three things in this one menu: the list's arrangement, a
+// sort and a filter. The sort and the filter say what they do instead.
 const PROJECT_VIEW_SORTING_OPTIONS = [
   { id: "recency", label: "Recency" },
   { id: "alphabetical", label: "Alphabetical" },
   { id: "created", label: "Created time" },
-  { id: "status", label: "Status" },
+  { id: "status", label: "Status order" },
 ] as const;
 const PROJECT_VIEW_ACTIVITY_OPTIONS = [
   { id: "all", label: "Any activity" },
@@ -273,10 +275,10 @@ function ProjectViewStatusMenu(props: {
   const selected = props.statuses ?? [];
   return (
     <OctantMenuSub>
-      <OctantMenuSubTrigger>Status</OctantMenuSubTrigger>
+      <OctantMenuSubTrigger>Thread status</OctantMenuSubTrigger>
       <OctantMenuSubPopup>
         <OctantMenuGroup>
-          <OctantMenuGroupLabel>Thread status</OctantMenuGroupLabel>
+          <OctantMenuGroupLabel>Show only</OctantMenuGroupLabel>
           {props.kit.statusOrder.map((status) => (
             <OctantMenuCheckboxItem
               checked={selected.includes(status)}

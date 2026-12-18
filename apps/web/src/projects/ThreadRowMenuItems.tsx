@@ -41,7 +41,7 @@ import {
 } from "../ui/base/OctantContextMenu";
 import { ThreadSnoozeSubmenu } from "./ThreadSnoozeSubmenu";
 
-import { useContext, type ReactNode } from "react";
+import { Fragment, useContext, type ReactNode } from "react";
 import type { IconComponent } from "../ui/icons";
 import { answerThreadRowAsk, ThreadRowAskContext } from "./threadRowAsk";
 import type { ThreadRowActions } from "./ThreadRowMenu";
@@ -354,125 +354,156 @@ export function ThreadRowMenu(props: {
             <MenuContent icon={Ellipsis}>More</MenuContent>
           </OctantContextMenuSubTrigger>
           <OctantContextMenuSubContent className="thread-row-context-menu">
-            {props.actions.onAttachAsContext === undefined ? null : (
-              <OctantContextMenuItem
-                className="thread-row-context-menu__item"
-                label="Attach as context"
-                onClick={() => props.actions.onAttachAsContext?.(threadId, props.thread.title)}
-              >
-                <MenuContent icon={Hash}>Attach as context</MenuContent>
-              </OctantContextMenuItem>
-            )}
-            {props.thread.followUp === true ? (
-              props.actions.onCompleteFollowUp === undefined ? null : (
-                <OctantContextMenuItem
-                  className="thread-row-context-menu__item"
-                  label="Complete follow-up"
-                  onClick={() => props.actions.onCompleteFollowUp?.(threadId)}
-                >
-                  <MenuContent icon={Check}>Complete follow-up</MenuContent>
-                </OctantContextMenuItem>
-              )
-            ) : props.actions.onMarkFollowUp === undefined ? null : (
-              <OctantContextMenuItem
-                className="thread-row-context-menu__item"
-                label="Mark for follow-up"
-                onClick={() => props.actions.onMarkFollowUp?.(threadId)}
-              >
-                <MenuContent icon={Flag}>Mark for follow-up</MenuContent>
-              </OctantContextMenuItem>
-            )}
-            <OctantContextMenuSub>
-              <OctantContextMenuSubTrigger className="thread-row-context-menu__item" label="Copy">
-                <MenuContent icon={Copy}>Copy</MenuContent>
-              </OctantContextMenuSubTrigger>
-              <OctantContextMenuSubContent className="thread-row-context-menu">
-                <OctantContextMenuItem
-                  className="thread-row-context-menu__item"
-                  label="Copy title"
-                  onClick={() => void copyText(props.thread.title)}
-                >
-                  <MenuContent icon={Copy}>Copy title</MenuContent>
-                </OctantContextMenuItem>
-                <OctantContextMenuItem
-                  className="thread-row-context-menu__item"
-                  label="Copy thread ID"
-                  onClick={() => void copyText(String(props.thread.threadId))}
-                >
-                  <MenuContent icon={Copy}>Copy thread ID</MenuContent>
-                </OctantContextMenuItem>
-              </OctantContextMenuSubContent>
-            </OctantContextMenuSub>
-            {props.actions.onMoveToProject === undefined ||
-            props.actions.canMoveToProject?.(threadId) === false ? null : (
-              <OctantContextMenuItem
-                className="thread-row-context-menu__item"
-                label="Move to Project…"
-                onClick={() =>
-                  props.actions.onMoveToProject?.(
-                    String(props.thread.threadId),
-                    props.thread.title,
-                    props.thread.projectId,
-                  )
-                }
-              >
-                <MenuContent icon={FolderInput}>Move to Project…</MenuContent>
-              </OctantContextMenuItem>
-            )}
-            {props.actions.onShareThread === undefined ? null : (
-              <OctantContextMenuItem
-                className="thread-row-context-menu__item"
-                label="Share as link"
-                onClick={() => props.actions.onShareThread?.(String(props.thread.threadId))}
-              >
-                <MenuContent icon={Share2}>Share as link</MenuContent>
-              </OctantContextMenuItem>
-            )}
-            {props.actions.onExportThread === undefined ? null : (
-              <OctantContextMenuItem
-                className="thread-row-context-menu__item"
-                label="Export…"
-                onClick={() =>
-                  props.actions.onExportThread?.(String(props.thread.threadId), props.thread.title)
-                }
-              >
-                <MenuContent icon={Download}>Export…</MenuContent>
-              </OctantContextMenuItem>
-            )}
-            {props.actions.onHandOffThread === undefined ? null : (
-              <OctantContextMenuItem
-                className="thread-row-context-menu__item"
-                label="Hand off…"
-                onClick={() =>
-                  props.actions.onHandOffThread?.(String(props.thread.threadId), props.thread.title)
-                }
-              >
-                <MenuContent icon={Forward}>Hand off…</MenuContent>
-              </OctantContextMenuItem>
-            )}
-            {hasCoordinatorActions ? (
-              <>
-                <OctantContextMenuSeparator />
-                {props.coordinatorItems}
-              </>
-            ) : null}
-            {props.actions.onLeaveNoTrace === undefined ? null : (
-              <>
-                {hasCoordinatorActions ? <OctantContextMenuSeparator /> : null}
-                <OctantContextMenuItem
-                  className="thread-row-context-menu__item"
-                  label="Leave no trace in memory"
-                  onClick={() =>
-                    props.actions.onLeaveNoTrace?.(
-                      String(props.thread.threadId),
-                      props.thread.title,
+            <MenuGroups
+              groups={[
+                // Open and move.
+                [
+                  props.actions.onAttachAsContext === undefined ? null : (
+                    <OctantContextMenuItem
+                      className="thread-row-context-menu__item"
+                      key="attach"
+                      label="Attach as context"
+                      onClick={() =>
+                        props.actions.onAttachAsContext?.(threadId, props.thread.title)
+                      }
+                    >
+                      <MenuContent icon={Hash}>Attach as context</MenuContent>
+                    </OctantContextMenuItem>
+                  ),
+                  props.actions.onMoveToProject === undefined ||
+                  props.actions.canMoveToProject?.(threadId) === false ? null : (
+                    <OctantContextMenuItem
+                      className="thread-row-context-menu__item"
+                      key="move"
+                      label="Move to Project…"
+                      onClick={() =>
+                        props.actions.onMoveToProject?.(
+                          String(props.thread.threadId),
+                          props.thread.title,
+                          props.thread.projectId,
+                        )
+                      }
+                    >
+                      <MenuContent icon={FolderInput}>Move to Project…</MenuContent>
+                    </OctantContextMenuItem>
+                  ),
+                ],
+                // Organise.
+                [
+                  props.thread.followUp === true ? (
+                    props.actions.onCompleteFollowUp === undefined ? null : (
+                      <OctantContextMenuItem
+                        className="thread-row-context-menu__item"
+                        key="follow-up"
+                        label="Complete follow-up"
+                        onClick={() => props.actions.onCompleteFollowUp?.(threadId)}
+                      >
+                        <MenuContent icon={Check}>Complete follow-up</MenuContent>
+                      </OctantContextMenuItem>
                     )
-                  }
-                >
-                  <MenuContent icon={EyeOff}>Leave no trace in memory</MenuContent>
-                </OctantContextMenuItem>
-              </>
-            )}
+                  ) : props.actions.onMarkFollowUp === undefined ? null : (
+                    <OctantContextMenuItem
+                      className="thread-row-context-menu__item"
+                      key="follow-up"
+                      label="Mark for follow-up"
+                      onClick={() => props.actions.onMarkFollowUp?.(threadId)}
+                    >
+                      <MenuContent icon={Flag}>Mark for follow-up</MenuContent>
+                    </OctantContextMenuItem>
+                  ),
+                ],
+                // Share.
+                [
+                  <OctantContextMenuSub key="copy">
+                    <OctantContextMenuSubTrigger
+                      className="thread-row-context-menu__item"
+                      label="Copy"
+                    >
+                      <MenuContent icon={Copy}>Copy</MenuContent>
+                    </OctantContextMenuSubTrigger>
+                    <OctantContextMenuSubContent className="thread-row-context-menu">
+                      <OctantContextMenuItem
+                        className="thread-row-context-menu__item"
+                        label="Copy title"
+                        onClick={() => void copyText(props.thread.title)}
+                      >
+                        <MenuContent icon={Copy}>Copy title</MenuContent>
+                      </OctantContextMenuItem>
+                      <OctantContextMenuItem
+                        className="thread-row-context-menu__item"
+                        label="Copy thread ID"
+                        onClick={() => void copyText(String(props.thread.threadId))}
+                      >
+                        <MenuContent icon={Copy}>Copy thread ID</MenuContent>
+                      </OctantContextMenuItem>
+                    </OctantContextMenuSubContent>
+                  </OctantContextMenuSub>,
+                  props.actions.onShareThread === undefined ? null : (
+                    <OctantContextMenuItem
+                      className="thread-row-context-menu__item"
+                      key="share"
+                      label="Share as link"
+                      onClick={() => props.actions.onShareThread?.(String(props.thread.threadId))}
+                    >
+                      <MenuContent icon={Share2}>Share as link</MenuContent>
+                    </OctantContextMenuItem>
+                  ),
+                  props.actions.onExportThread === undefined ? null : (
+                    <OctantContextMenuItem
+                      className="thread-row-context-menu__item"
+                      key="export"
+                      label="Export…"
+                      onClick={() =>
+                        props.actions.onExportThread?.(
+                          String(props.thread.threadId),
+                          props.thread.title,
+                        )
+                      }
+                    >
+                      <MenuContent icon={Download}>Export…</MenuContent>
+                    </OctantContextMenuItem>
+                  ),
+                  props.actions.onHandOffThread === undefined ? null : (
+                    <OctantContextMenuItem
+                      className="thread-row-context-menu__item"
+                      key="hand-off"
+                      label="Hand off…"
+                      onClick={() =>
+                        props.actions.onHandOffThread?.(
+                          String(props.thread.threadId),
+                          props.thread.title,
+                        )
+                      }
+                    >
+                      <MenuContent icon={Forward}>Hand off…</MenuContent>
+                    </OctantContextMenuItem>
+                  ),
+                ],
+                [
+                  hasCoordinatorActions ? (
+                    <Fragment key="coordinator">{props.coordinatorItems}</Fragment>
+                  ) : null,
+                ],
+                // What forgets stands last.
+                [
+                  props.actions.onLeaveNoTrace === undefined ? null : (
+                    <OctantContextMenuItem
+                      className="thread-row-context-menu__item"
+                      key="no-trace"
+                      label="Leave no trace in memory"
+                      onClick={() =>
+                        props.actions.onLeaveNoTrace?.(
+                          String(props.thread.threadId),
+                          props.thread.title,
+                        )
+                      }
+                    >
+                      <MenuContent icon={EyeOff}>Leave no trace in memory</MenuContent>
+                    </OctantContextMenuItem>
+                  ),
+                ],
+              ]}
+            />
           </OctantContextMenuSubContent>
         </OctantContextMenuSub>
       </OctantContextMenuGroup>
@@ -491,6 +522,22 @@ export function ThreadRowMenu(props: {
       )}
     </OctantContextMenuContent>
   );
+}
+
+/**
+ * The More submenu's rows in groups, one hairline between groups that have
+ * any: twelve rows at one weight read as one undifferentiated list.
+ */
+function MenuGroups(props: { readonly groups: ReadonlyArray<ReadonlyArray<ReactNode>> }) {
+  const shown = props.groups
+    .map((group) => group.filter((row) => row !== null && row !== undefined && row !== false))
+    .filter((group) => group.length > 0);
+  return shown.map((group, index) => (
+    <Fragment key={index}>
+      {index === 0 ? null : <OctantContextMenuSeparator />}
+      {group}
+    </Fragment>
+  ));
 }
 
 /**
