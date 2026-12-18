@@ -4671,11 +4671,20 @@ html[data-octant-increased-contrast="true"]
   > .setgroup
   > .settings-view__theme-group
   > :not(legend)
-  ~ :not(legend) {
+  ~ :not(legend),
+.settings-view .setfold__body > .settings-view__theme-group > :not(legend) ~ :not(legend) {
   background-image: linear-gradient(var(--oct-hairline), var(--oct-hairline));
   background-repeat: no-repeat;
   background-position: var(--oct-settings-row-inset) 0;
   background-size: calc(100% - 2 * var(--oct-settings-row-inset)) 1px;
+}
+
+/* A fold of typography rows (Text's Code and Terminal typography) holds them
+   in a fieldset: those are the fold's own rows, so the body adds no inset of
+   its own around them. */
+.settings-view .setfold__body:has(> .settings-view__theme-group) {
+  display: block;
+  padding: 0;
 }
 
 /* ── Providers on the kit ───────────────────────────────────────────────

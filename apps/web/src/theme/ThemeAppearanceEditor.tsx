@@ -657,10 +657,13 @@ export function ThemeAppearanceEditor(props: {
                   />
                 </SettingRow>
               ) : null}
-              <SettingsDisclosure
+              {/* Code and Terminal typography open their rows in place, as the
+                  Custom font stack fold inside them does, so they are the
+                  same fold: one look for one control in one group. */}
+              <SettingsFold
                 title="Code typography"
                 defaultOpen={focusedSetting?.startsWith("appearance.typography.editor.") === true}
-                description="Font, size, and spacing inside code editors."
+                state="Font, size, and spacing inside code editors."
               >
                 <TypographyControl
                   label="Code typography"
@@ -672,11 +675,11 @@ export function ThemeAppearanceEditor(props: {
                   extended
                   hideLegend
                 />
-              </SettingsDisclosure>
-              <SettingsDisclosure
+              </SettingsFold>
+              <SettingsFold
                 title="Terminal typography"
                 defaultOpen={focusedSetting?.startsWith("appearance.typography.terminal.") === true}
-                description="Font, size, and spacing inside terminals."
+                state="Font, size, and spacing inside terminals."
               >
                 <TypographyControl
                   label="Terminal typography"
@@ -688,7 +691,7 @@ export function ThemeAppearanceEditor(props: {
                   extended
                   hideLegend
                 />
-              </SettingsDisclosure>
+              </SettingsFold>
             </div>
           </SettingsSection>
           {props.afterTypography}

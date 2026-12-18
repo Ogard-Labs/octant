@@ -819,14 +819,14 @@ General's **What a check sends**, the Updates group's last row, and every fold o
 (Operational details, More turn metrics, Turns by day, Octant health's two) are this fold too: an
 indented 32px line and a 52px card read as two more looks.
 
-A row that opens a set of its own (Text's Code typography and Terminal
-typography, Appearance's Theme file) is a drill-in row, by design: the whole
-row is the button, its title and one sentence at the start and a chevron at
-its end on the content edge, the same in all three. What it opens follows
-under a hairline, and its rows keep the group's inset, so their controls end
-on the content edge like every other row's. It differs from a fold on purpose:
-a fold shows a few more rows of the setting above it, a drill-in a whole set
-(a font, its size, its spacing) that would crowd the page if it stood open.
+Text's **Code typography** and **Terminal typography** are this fold too, their
+sentence at the row's end in the meta ink: they open their rows in place, in
+one group with the Custom font stack fold, and a trailing chevron beside it
+drew one control two ways. Appearance's **Theme file**, alone in its group, is a
+drill-in row: the whole row is the button, its title and one sentence at the
+start and a chevron at its end on the content edge. What it opens follows under
+a hairline at the group's inset. It opens a form to copy or paste a whole theme,
+not more rows of a setting, and no fold shares its group.
 Opened, the Theme file ends at the group's 16px inset under its buttons: the import note's status
 takes no room until an import fills it in, since two blank lines held under them read as a gap.
 Text keeps interface typography visible, with editor and terminal fonts
