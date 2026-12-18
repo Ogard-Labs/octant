@@ -117,8 +117,20 @@ function makeClient(overrides: ClientOverrides = {}): HostControlClient {
       overrides.setMemoryLimits ??
       (async (request) => ({ kind: "saved", limits: request.limits as never })),
     readThreadRetention: async () => ({ windows: [], tombstones: [] }),
+    // The host answers with its saved windows, the one just set among them.
     setThreadRetention:
-      overrides.setThreadRetention ?? (async () => ({ windows: [], tombstones: [] })),
+      overrides.setThreadRetention ??
+      (async (request) => ({
+        windows: [
+          {
+            scope: request.scope,
+            window: request.window,
+            updatedAt: "2026-08-19T12:00:00.000Z" as never,
+            version: 1 as never,
+          },
+        ],
+        tombstones: [],
+      })),
     purgeThreads:
       overrides.purgeThreads ??
       (async () => ({
@@ -440,6 +452,68 @@ describe("HostSettingsSection", () => {
     expect(window).toHaveTextContent("7 days");
     await chooseSelectFieldOption(user, window, "30 days");
     expect(window).toHaveTextContent("30 days");
+  });
+
+  it("shows the window saved for the chosen scope, and can return it to forever", async () => {
+    const user = userEvent.setup();
+    const saved = {
+      windows: [
+        {
+          scope: { kind: "host" as const },
+          window: { kind: "duration-days" as const, days: 30 as never },
+          updatedAt: "2026-08-19T12:00:00.000Z" as never,
+          version: 1 as never,
+        },
+        {
+          scope: { kind: "thread" as const, mode: "work" as const, threadId: "thread-1" as never },
+          window: { kind: "duration-days" as const, days: 14 as never },
+          updatedAt: "2026-08-19T12:00:00.000Z" as never,
+          version: 1 as never,
+        },
+      ],
+      tombstones: [],
+    };
+    const setThreadRetention = vi.fn<HostControlClient["setThreadRetention"]>(async () => ({
+      windows: [],
+      tombstones: [],
+    }));
+    render(
+      <HostDataSettingsSection
+        client={{
+          ...makeClient({ setThreadRetention }),
+          readThreadRetention: async () => saved,
+        }}
+        threads={[
+          { id: "thread-1", title: "Dive plan", mode: "work" },
+          { id: "thread-2", title: "Dive log", mode: "work" },
+        ]}
+      />,
+    );
+    await screen.findByText("Thread retention");
+    const window = screen.getByLabelText("Retention window");
+    await waitFor(() => expect(window).toHaveTextContent("30 days"));
+
+    // A thread's own window is shown, also at a length the list does not offer;
+    // a thread without one shows no choice, so any choice is a change to save.
+    await chooseSelectFieldOption(user, screen.getByLabelText("Scope"), "One thread");
+    await chooseSelectFieldOption(user, screen.getByLabelText("Mode"), "Work");
+    await user.click(screen.getByRole("button", { name: "Dive plan (work)" }));
+    expect(window).toHaveTextContent("14 days");
+    await user.clear(screen.getByLabelText("Find a thread"));
+    await user.click(screen.getByRole("button", { name: "Dive log (work)" }));
+    expect(window).toHaveTextContent("Not set");
+
+    // Back on this computer the saved window can be cleared in one choice.
+    await chooseSelectFieldOption(user, screen.getByLabelText("Scope"), "This computer");
+    expect(window).toHaveTextContent("30 days");
+    await chooseSelectFieldOption(user, window, "Keep forever");
+    await waitFor(() =>
+      expect(setThreadRetention).toHaveBeenCalledWith({
+        scope: { kind: "host" },
+        window: { kind: "forever" },
+      }),
+    );
+    await waitFor(() => expect(window).toHaveTextContent("Keep forever"));
   });
 
   it("sends a stop request and renders the accepted outcome", async () => {

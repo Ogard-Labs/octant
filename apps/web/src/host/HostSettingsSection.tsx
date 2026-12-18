@@ -709,6 +709,19 @@ const WINDOW_OPTIONS: ReadonlyArray<{ readonly value: string; readonly window: R
     { value: "365", window: { kind: "duration-days", days: 365 } },
   ];
 
+/** The select value that stands for a window, also one saved outside the listed lengths. */
+function retentionWindowValue(window: RetentionWindow): string {
+  return window.kind === "forever" ? "forever" : String(window.days);
+}
+
+/** Whether two scopes name the same computer, Project or thread. */
+function sameRetentionScope(left: RetentionScope, right: RetentionScope): boolean {
+  if (left.kind === "host") return right.kind === "host";
+  if (left.kind === "project")
+    return right.kind === "project" && left.projectId === right.projectId;
+  return right.kind === "thread" && left.mode === right.mode && left.threadId === right.threadId;
+}
+
 export interface PrivacyTarget {
   readonly id: string;
   readonly title: string;
@@ -795,7 +808,11 @@ function ThreadRetentionPanel({
   const [threadId, setThreadId] = useState("");
   const [projectQuery, setProjectQuery] = useState("");
   const [projectId, setProjectId] = useState("");
-  const [windowValue, setWindowValue] = useState("forever");
+  // The window being saved, shown for its scope until the answer arrives.
+  const [savingWindow, setSavingWindow] = useState<{
+    readonly scope: RetentionScope;
+    readonly value: string;
+  }>();
   const [confirmPurge, setConfirmPurge] = useState(false);
   const [busy, setBusy] = useState(false);
   const [outcome, setOutcome] = useState<SetThreadRetentionOutcome | PurgeThreadsOutcome>();
@@ -837,6 +854,38 @@ function ThreadRetentionPanel({
       ? undefined
       : { kind: "thread", mode, threadId: selected.id as never };
   };
+
+  // The select shows the window saved for the chosen scope, so what it shows is
+  // what is in force and any other choice is a change to save. Started at
+  // "Keep forever" whatever was saved, it could not clear a saved window:
+  // choosing the choice already shown changes nothing. This computer keeps
+  // threads forever until a window is saved for it; a Project or thread with no
+  // window of its own shows none.
+  const selectedScope = scope();
+  const savedWindow = (() => {
+    if (state === undefined || selectedScope === undefined) return undefined;
+    const entry = state.windows.find((candidate) =>
+      sameRetentionScope(candidate.scope, selectedScope),
+    );
+    if (entry !== undefined) return retentionWindowValue(entry.window);
+    return selectedScope.kind === "host" ? "forever" : undefined;
+  })();
+  const shownWindow =
+    savingWindow !== undefined &&
+    selectedScope !== undefined &&
+    sameRetentionScope(savingWindow.scope, selectedScope)
+      ? savingWindow.value
+      : (savedWindow ?? "");
+  const windowChoices = [
+    { id: "forever", label: "Keep forever" },
+    { id: "7", label: "7 days" },
+    { id: "30", label: "30 days" },
+    { id: "90", label: "90 days" },
+    { id: "365", label: "365 days" },
+  ];
+  // A window saved at another length stays readable as the choice in force.
+  if (savedWindow !== undefined && !windowChoices.some((choice) => choice.id === savedWindow))
+    windowChoices.push({ id: savedWindow, label: `${savedWindow} days` });
 
   return (
     <SettingsSection
@@ -946,32 +995,29 @@ function ThreadRetentionPanel({
               the select pushed the row's sentence down. */}
           <OctantSelectField
             className="settings-view__select"
-            disabled={busy || scope() === undefined}
+            disabled={busy || selectedScope === undefined}
             id="thread-retention-window"
             onValueChange={(value) => {
-              setWindowValue(value);
-              const next = scope();
               const window = WINDOW_OPTIONS.find((option) => option.value === value)?.window;
-              if (next === undefined || window === undefined) return;
+              if (selectedScope === undefined || window === undefined) return;
+              setSavingWindow({ scope: selectedScope, value });
               setBusy(true);
               void client
-                .setThreadRetention({ scope: next, window })
+                .setThreadRetention({ scope: selectedScope, window })
                 .then((result) => {
                   setOutcome(result);
                   setPurgeFailure(undefined);
                   // Success is the state snapshot; only a refusal carries `kind`.
                   if (!("kind" in result)) setState(result);
                 })
-                .finally(() => setBusy(false));
+                .finally(() => {
+                  setSavingWindow(undefined);
+                  setBusy(false);
+                });
             }}
-            options={[
-              { id: "forever", label: "Keep forever" },
-              { id: "7", label: "7 days" },
-              { id: "30", label: "30 days" },
-              { id: "90", label: "90 days" },
-              { id: "365", label: "365 days" },
-            ]}
-            value={windowValue}
+            options={windowChoices}
+            placeholder={state !== undefined && selectedScope !== undefined ? "Not set" : ""}
+            value={shownWindow}
           />
         </SettingRow>
       </div>

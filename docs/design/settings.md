@@ -248,7 +248,9 @@ what it deletes and keeps, in words ("thread history", "the usage totals") and
 never the store's own ids, waits behind its More, since in view it ran to five
 lines. A retention window applies when it is chosen, as every other select on
 the page does; a separate Set button under the select pushed the row's sentence
-down. The data folder's path is a line of its own under the row's sentence, at
+down. The select shows the window saved for the chosen scope, so the choice in
+view is the one in force; a Project or thread with no window of its own reads
+"Not set". The data folder's path is a line of its own under the row's sentence, at
 the sentence's width, cut in the middle with the whole path in its tooltip; in
 the control column it was cut at 250px. **Browser** holds what the agent's Browser keeps and may
 fetch or send (extensions, profiles and accounts, session permissions,
