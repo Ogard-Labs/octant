@@ -9,7 +9,6 @@ import {
   readGuidedTourRecord,
   subscribeGuidedTour,
 } from "./guidedTourState";
-import { ANSWER_SURFACES, resolveSteps, surfaceShowing } from "./guidedTourSteps";
 
 // Seen once per install, so the card stays out of the first bundle; the offer
 // above it is all the window needs at start.
@@ -54,15 +53,31 @@ export const GuidedTour = memo(function GuidedTour(props: GuidedTourProps) {
   const owed = firstRunStatus === "completed" && readGuidedTourRecord() === "due";
   useEffect(() => {
     if (!owed || open || blocked || offerBlocked) return;
-    const offer = () => {
-      if (readGuidedTourRecord() !== "due") return;
-      if (surfaceShowing(ANSWER_SURFACES)) return;
-      if (resolveSteps().length === 0) return;
-      openGuidedTour();
+    let live = true;
+    let timer: ReturnType<typeof setInterval> | undefined;
+    // The steps and their words are wanted once per install, when a tour is
+    // owed, so they load then and stay out of the first bundle with the card.
+    void (async () => {
+      let steps: typeof import("./guidedTourSteps");
+      try {
+        steps = await import("./guidedTourSteps");
+      } catch {
+        return;
+      }
+      if (!live) return;
+      const offer = () => {
+        if (readGuidedTourRecord() !== "due") return;
+        if (steps.surfaceShowing(steps.ANSWER_SURFACES)) return;
+        if (steps.resolveSteps().length === 0) return;
+        openGuidedTour();
+      };
+      offer();
+      timer = setInterval(offer, OFFER_CHECK_MS);
+    })();
+    return () => {
+      live = false;
+      if (timer !== undefined) clearInterval(timer);
     };
-    offer();
-    const timer = setInterval(offer, OFFER_CHECK_MS);
-    return () => clearInterval(timer);
   }, [blocked, offerBlocked, open, owed]);
 
   // A surface that covers the window takes it over the tour.
