@@ -259,20 +259,24 @@ alert line under the section, and, until a paired device uses the same controls
 **The Pull requests reading pane.** The destination and the dock size the
 review to the pane. The tab bar stays above the scrolling content. Summary,
 Changes, Timeline and, where the host offers it, Guide occupy the leading
-edge. The trailing actions include Open on GitHub, Copy link, Refresh and Open
-chat where available. A separate More pull request actions menu holds actions
-such as Close or Reopen. The header groups the state, linked repository and
+edge. The trailing actions are Open chat where available and one More pull
+request actions menu, which holds Open on GitHub, Copy link, Refresh, and
+Close or Reopen: four icons and Merge beside the tabs wrapped the bar onto
+three rows at 1440 wide, so the bar keeps one row at every width (under 720px
+Open chat keeps only its icon). The header groups the state, linked repository and
 number, title, author, age, branches (head → base) and file and line counts.
 
 On Summary the description and Merge status begin together under the header.
 The reading column is at most 760px and the sticky status column at most
-316px. The toolbar keeps the actions beside the tabs while both groups fit at
-their actual widths, then wraps the actions below. The 36px Merge button and
-its method selector stay together, separate from More pull request actions.
+316px. The 36px Merge button and its method selector stand once, at the foot of
+Merge status, on every tab that shows it; the tab bar never repeats them.
 In panes 760px wide or narrower status folds between the header and description.
-Changes, Timeline and Guide
-keep the checks summary and Merge in the tab bar and omit the folded status
-section, so the content follows the header directly.
+Changes, Timeline and Guide keep the checks summary in the tab bar and omit
+the folded status section, so the content follows the header directly; merge
+is on Summary there. While the forge refuses the person's actions for the
+Project ("This Project is not connected to that repository, so these actions
+are off."), Merge is the held-back button with that sentence under it as its
+reason.
 
 Changes lists commits, changed
 files and the diff (with clickable line numbers and window-local line notes sent
@@ -304,8 +308,11 @@ and, on Summary, the merge target and action. A conflict-free result alone
 does not establish readiness. Checks read in words, with a stale note when
 they could not be refreshed. Open the checks summary to see the full list.
 Failures and unfinished checks stay visible first, with View all for longer
-lists. Comments open Timeline. Linked threads, compact Automatic actions
-switches with accessible explanations and the freshness line follow. There
+lists. The comment count ("2 comments") opens Timeline and is its own label.
+Linked threads and compact Automatic actions switches with accessible
+explanations follow. A fresh read is said once, by the page header's
+"Updated" line; the column adds a freshness line only for a failed or missing
+read, and in the side panel, which has no such header. There
 is no Request reviewers action because the host offers no such command.
 
 The **Merge** label and the 42px method menu share one 36px-high button

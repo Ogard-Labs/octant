@@ -732,7 +732,8 @@ describe("DockProjectPullRequestReviewTool", () => {
     );
 
     expect(await screen.findByText("Initial description.")).toBeVisible();
-    await user.click(screen.getByRole("button", { name: "Refresh detail" }));
+    await user.click(screen.getByRole("button", { name: "More pull request actions" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Refresh" }));
     expect(screen.getByText("Initial description.")).toBeVisible();
     expect(screen.queryByText("Loading pull request")).toBeNull();
 
@@ -904,7 +905,8 @@ describe("a GitLab merge request in the review", () => {
     expect(reference.parentElement).toHaveTextContent("acme/platform/app !12");
     expect(screen.getByText("Changes requested")).toBeVisible();
     expect(screen.getByText("The reviewer and the Guide do not run on GitLab.")).toBeVisible();
-    expect(screen.getByRole("link", { name: "Open on GitLab" })).toHaveAttribute(
+    // Opening it lives in the "…" menu; the reference itself links to it.
+    expect(reference.closest("a")).toHaveAttribute(
       "href",
       "https://code.acme.io/acme/platform/app/-/merge_requests/12",
     );

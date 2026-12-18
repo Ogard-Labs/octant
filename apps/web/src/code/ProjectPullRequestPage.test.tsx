@@ -114,6 +114,17 @@ function renderPage(extra: Partial<Parameters<typeof DockProjectPullRequestRevie
   );
 }
 
+/** Refresh sits in the page's "…" menu, and on the dock's own bar. */
+async function refreshDetail(user: ReturnType<typeof userEvent.setup>): Promise<void> {
+  const button = screen.queryByRole("button", { name: "Refresh detail" });
+  if (button !== null) {
+    await user.click(button);
+    return;
+  }
+  await user.click(screen.getByRole("button", { name: /^More (pull|merge) request actions$/ }));
+  await user.click(await screen.findByRole("menuitem", { name: "Refresh" }));
+}
+
 const actionContext = async () =>
   ({
     status: "read",
@@ -263,7 +274,7 @@ describe("the pull-request reading pane", () => {
     expect(screen.getByText("actions").tagName).toBe("CODE");
   });
 
-  it("groups Merge and its method with the target branch and keeps them available on Changes", async () => {
+  it("groups Merge and its method with the target branch and keeps them once, in Merge status", async () => {
     const user = userEvent.setup();
     renderPage({
       onMerge: async (method) => ({
@@ -283,9 +294,43 @@ describe("the pull-request reading pane", () => {
     expect(status).toHaveTextContent("Merge into development");
     await user.click(screen.getByRole("tab", { name: "Changes" }));
     const toolBar = screen.getByRole("group", { name: "Pull request actions" });
-    await user.click(within(toolBar).getByRole("button", { name: "Squash and merge" }));
+    expect(within(toolBar).queryByRole("button", { name: "Squash and merge" })).toBeNull();
+    expect(screen.getAllByRole("button", { name: "Squash and merge" })).toHaveLength(1);
+    await user.click(within(status).getByRole("button", { name: "Squash and merge" }));
     await user.click(screen.getByRole("button", { name: "Cancel" }));
-    expect(within(toolBar).getByRole("button", { name: "Squash and merge" })).toHaveFocus();
+    expect(within(status).getByRole("button", { name: "Squash and merge" })).toHaveFocus();
+  });
+
+  it("holds Merge back with the reason while this Project's actions are off", async () => {
+    renderPage({
+      act: async () => ({ status: "done" }),
+      onMerge: async (method) => ({
+        status: "merged" as const,
+        number: 12,
+        method,
+        mergedAt: decodeUtcTimestamp("2026-08-22T08:00:00.000Z"),
+      }),
+      loadActionContext: async () => ({ status: "refused", reason: "not-authorized" }) as const,
+    });
+    const reason = "This Project is not connected to that repository, so these actions are off.";
+    const merge = await screen.findByRole("button", { name: "Squash and merge" });
+    await waitFor(() => expect(merge).toBeDisabled());
+    expect(merge).toHaveAccessibleDescription(reason);
+    expect(screen.getByRole("button", { name: "Merge method" })).toBeDisabled();
+  });
+
+  it("keeps the toolbar to Open chat and one menu that opens, copies and refreshes", async () => {
+    const user = userEvent.setup();
+    renderPage({ onOpenChat: vi.fn() });
+    const toolBar = await screen.findByRole("group", { name: "Pull request actions" });
+    expect(
+      within(toolBar)
+        .getAllByRole("button")
+        .map((button) => button.getAttribute("aria-label")),
+    ).toEqual(["Open chat", "More pull request actions"]);
+    await user.click(within(toolBar).getByRole("button", { name: "More pull request actions" }));
+    const items = (await screen.findAllByRole("menuitem")).map((item) => item.textContent);
+    expect(items).toEqual(expect.arrayContaining(["Open on GitHub", "Copy link", "Refresh"]));
   });
 
   it("lists the failing check first in the status column", async () => {
@@ -801,7 +846,7 @@ describe("the pull-request reading pane", () => {
       diff: `${sampleDiff}\n+const extra = 7;`,
       headSha: "7".repeat(40),
     });
-    await user.click(screen.getByRole("button", { name: "Refresh detail" }));
+    await refreshDetail(user);
     await screen.findByRole("button", { name: "Comment on src/refresh.ts modified line 13" });
     await user.click(within(notes).getByRole("button", { name: "Comment on GitHub" }));
 
@@ -1114,7 +1159,7 @@ describe("the pull-request reading pane", () => {
       diff: "",
       linkedThreads: [linkedThreadOne],
     });
-    await user.click(screen.getByRole("button", { name: "Refresh detail" }));
+    await refreshDetail(user);
 
     expect(await screen.findByText("No diff observed.")).toBeVisible();
     expect(
@@ -1859,7 +1904,7 @@ describe("merging a GitLab merge request", () => {
     const merging = await screen.findByRole("switch", { name: "Merge when ready" });
     expect(merging).not.toBeChecked();
     expect(screen.getByText("GitLab turned off Merge when ready for !12.")).toBeVisible();
-    await user.click(screen.getByRole("button", { name: "Refresh detail" }));
+    await refreshDetail(user);
     await waitFor(() => expect(merging).toBeChecked());
     expect(screen.getByText("On. GitLab merges it once its pipeline passes.")).toBeVisible();
     await user.click(merging);
@@ -1884,7 +1929,7 @@ describe("merging a GitLab merge request", () => {
     expect(merging).toBeChecked();
     await user.click(merging);
     await waitFor(() => expect(merging).not.toBeChecked());
-    await user.click(screen.getByRole("button", { name: "Refresh detail" }));
+    await refreshDetail(user);
     await waitFor(() => expect(merging).toBeChecked());
   });
 

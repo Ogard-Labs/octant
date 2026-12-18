@@ -626,9 +626,18 @@
   font-size: var(--oct-type-row-label);
 }
 
-/* Reserve the longest method even while a shorter one is selected. */
-.pr-detail__tools .pr-detail__split {
-  width: min(100%, calc(10em + var(--oct-space-8) + 42px));
+/* A narrow pane keeps the bar on one row: Open chat keeps its icon, and its
+   name for a screen reader. At 900 wide the pane is 660px and the checks
+   summary beside four tabs left no room for the word. */
+@container pr-detail (max-width: 719px) {
+  .pr-detail__tool-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
 }
 
 .pr-detail__split > button {
@@ -1226,6 +1235,23 @@
   padding-top: var(--oct-space-4);
   border-top: 1px solid var(--oct-hairline);
   color: var(--oct-muted);
+}
+
+/* Why merge is held back, under the button it holds. */
+.pr-detail__merge-reason {
+  margin: 0;
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+}
+
+/* Placed past the group's label column: the count is its own label. */
+.pr-detail .pr-detail__group > p.pr-detail__comments {
+  display: flex;
+  grid-row: 1;
+  grid-column: 2 / -1;
+  align-items: center;
+  gap: var(--oct-space-2);
+  margin: 0;
 }
 
 .pr-detail__merge code {

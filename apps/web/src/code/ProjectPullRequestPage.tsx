@@ -210,7 +210,8 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
   const guideClient = props.pullRequestReviewClient;
   const guideTarget = props.pullRequestTarget;
   const [allChecks, setAllChecks] = useState(false);
-  const [copied, setCopied] = useState(false);
+  // Set while the forge refuses this Project's actions; merge waits with the reason.
+  const [actionsOff, setActionsOff] = useState<string>();
   const [descriptionOpen, setDescriptionOpen] = useState(true);
   const [askDraft, setAskDraft] = useState("");
   const descriptionId = useId();
@@ -278,10 +279,8 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
     if (githubUrl === undefined) return;
     try {
       await navigator.clipboard.writeText(githubUrl);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1_500);
     } catch {
-      setCopied(false);
+      // The menu closes either way; nothing was copied.
     }
   }
 
@@ -390,19 +389,24 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
       <bdi>{detail.baseBranch || "Unknown base branch"}</bdi>
     </span>
   );
+  const mergeHeld = !merge.available || merge.pending || actionsOff !== undefined;
+  const mergeReasonId = useId();
   const mergeAction = !merge.offered ? null : (
     <div className="pr-detail__split">
       <OctantButton
-        disabled={!merge.available || merge.pending}
+        {...(actionsOff === undefined ? {} : { "aria-describedby": mergeReasonId })}
+        disabled={mergeHeld}
         onClick={merge.open}
         ref={merge.openerRef}
         size="sm"
         title={
-          merge.available
-            ? `Merge this ${noun} after confirming the selected method.`
-            : gitlab
-              ? "Merge is available after a fresh read of a mergeable merge request."
-              : "Merge is available after a fresh, mergeable pull-request observation."
+          actionsOff !== undefined
+            ? actionsOff
+            : merge.available
+              ? `Merge this ${noun} after confirming the selected method.`
+              : gitlab
+                ? "Merge is available after a fresh read of a mergeable merge request."
+                : "Merge is available after a fresh, mergeable pull-request observation."
         }
         type="button"
         variant="default"
@@ -413,7 +417,7 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
         <OctantMenuTrigger
           aria-label="Merge method"
           className={octantButtonClassName({ variant: "default", size: "icon-sm" })}
-          disabled={!merge.available || merge.pending}
+          disabled={mergeHeld}
         >
           <ChevronDown aria-hidden="true" size={16} />
         </OctantMenuTrigger>
@@ -495,89 +499,37 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
               {tab === "summary" ? null : checkSummary}
             </div>
             <div aria-label="Pull request actions" className="pr-detail__tools" role="group">
-              {githubUrl === undefined ? null : pullRequestActions !== undefined &&
-                guideTarget !== undefined ? (
-                <OctantTooltip label="Open in system browser">
-                  <OctantButton
-                    aria-label="Open in system browser"
-                    onClick={() => pullRequestActions.openInSystemBrowser(guideTarget)}
-                    size="icon-sm"
-                    type="button"
-                    variant="ghost"
-                  >
-                    <ExternalLink aria-hidden="true" size={16} />
-                  </OctantButton>
-                </OctantTooltip>
-              ) : linkActions !== undefined ? (
-                <OctantTooltip label={openLabel}>
-                  <OctantButton
-                    aria-label={openLabel}
-                    onClick={() => linkActions.openExternal(githubUrl)}
-                    size="icon-sm"
-                    type="button"
-                    variant="ghost"
-                  >
-                    <ExternalLink aria-hidden="true" size={16} />
-                  </OctantButton>
-                </OctantTooltip>
-              ) : (
-                <OctantTooltip label={openLabel}>
-                  <a
-                    aria-label={openLabel}
-                    className={octantButtonClassName({ variant: "ghost", size: "icon-sm" })}
-                    href={githubUrl}
-                    rel="noreferrer"
-                    target="_blank"
-                  >
-                    <ExternalLink aria-hidden="true" size={16} />
-                  </a>
-                </OctantTooltip>
-              )}
-              {githubUrl === undefined || sidePanel || gitlab ? null : (
-                <OctantTooltip label={copied ? "Link copied" : "Copy link"}>
-                  <OctantButton
-                    aria-label="Copy link"
-                    onClick={() => void copyLink()}
-                    size="icon-sm"
-                    type="button"
-                    variant="ghost"
-                  >
-                    <Link aria-hidden="true" size={16} />
-                  </OctantButton>
-                </OctantTooltip>
-              )}
-              {props.onRefresh === undefined ? null : (
-                <OctantTooltip label="Refresh detail">
-                  <OctantButton
-                    aria-label="Refresh detail"
-                    onClick={() => props.onRefresh?.()}
-                    size="icon-sm"
-                    type="button"
-                    variant="ghost"
-                  >
-                    <RefreshCw aria-hidden="true" size={16} />
-                  </OctantButton>
-                </OctantTooltip>
-              )}
               {props.onOpenChat === undefined ? null : (
                 <OctantButton
+                  aria-label="Open chat"
                   onClick={() => props.onOpenChat?.(detail)}
                   size="sm"
                   type="button"
                   variant="secondary"
                 >
                   <MessageSquare aria-hidden="true" size={16} />
-                  Open chat
+                  <span className="pr-detail__tool-label">Open chat</span>
                 </OctantButton>
               )}
-              {tab === "summary" ? null : mergeAction}
+              {/* One row at every width: opening, copying and refreshing live in
+                the menu, and merge stands once, in Merge status. */}
               {pullRequestActions !== undefined && guideTarget !== undefined ? (
                 <PullRequestMoreMenu
                   extraItems={
-                    act === undefined || merged ? undefined : (
-                      <OctantMenuItem disabled={closing} onClick={() => void closeOrReopen()}>
-                        {closed ? "Reopen pull request" : "Close pull request"}
-                      </OctantMenuItem>
+                    props.onRefresh === undefined && (act === undefined || merged) ? undefined : (
+                      <>
+                        {props.onRefresh === undefined ? null : (
+                          <OctantMenuItem onClick={() => props.onRefresh?.()}>
+                            <RefreshCw aria-hidden="true" size={16} />
+                            Refresh
+                          </OctantMenuItem>
+                        )}
+                        {act === undefined || merged ? null : (
+                          <OctantMenuItem disabled={closing} onClick={() => void closeOrReopen()}>
+                            {closed ? `Reopen ${noun}` : `Close ${noun}`}
+                          </OctantMenuItem>
+                        )}
+                      </>
                     )
                   }
                   omitOpenInSidePanel={sidePanel}
@@ -598,7 +550,10 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
                   triggerClassName={octantButtonClassName({ variant: "ghost", size: "icon-sm" })}
                   triggerLabel="More pull request actions"
                 />
-              ) : (act === undefined || merged) && props.onUnlinkFromThread === undefined ? null : (
+              ) : githubUrl === undefined &&
+                props.onRefresh === undefined &&
+                (act === undefined || merged) &&
+                props.onUnlinkFromThread === undefined ? null : (
                 <OctantMenuRoot>
                   <OctantTooltip label={`More ${noun} actions`}>
                     <OctantMenuTrigger
@@ -618,6 +573,29 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
                           <OctantMenuItem onClick={() => void unlinkFromThread()}>
                             <Unplug aria-hidden="true" size={16} />
                             Unlink from this thread
+                          </OctantMenuItem>
+                        )}
+                        {githubUrl === undefined ? null : (
+                          <OctantMenuItem
+                            onClick={() => {
+                              if (linkActions !== undefined) linkActions.openExternal(githubUrl);
+                              else window.open(githubUrl, "_blank", "noreferrer");
+                            }}
+                          >
+                            <ExternalLink aria-hidden="true" size={16} />
+                            {openLabel}
+                          </OctantMenuItem>
+                        )}
+                        {githubUrl === undefined || sidePanel || gitlab ? null : (
+                          <OctantMenuItem onClick={() => void copyLink()}>
+                            <Link aria-hidden="true" size={16} />
+                            Copy link
+                          </OctantMenuItem>
+                        )}
+                        {props.onRefresh === undefined ? null : (
+                          <OctantMenuItem onClick={() => props.onRefresh?.()}>
+                            <RefreshCw aria-hidden="true" size={16} />
+                            Refresh
                           </OctantMenuItem>
                         )}
                         {act === undefined || merged ? null : (
@@ -895,7 +873,7 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
                   )}
                 </section>
 
-                {tab !== "summary" || mergeAction === null ? null : (
+                {mergeAction === null ? null : (
                   <div className="pr-detail__merge">
                     {detail.baseBranch.length === 0 ? null : (
                       <span>
@@ -903,28 +881,36 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
                       </span>
                     )}
                     {mergeAction}
+                    {actionsOff === undefined ? null : (
+                      <p className="pr-detail__merge-reason" id={mergeReasonId}>
+                        {actionsOff}
+                      </p>
+                    )}
                   </div>
                 )}
               </section>
 
               {props.stackSection}
 
+              {/* The count names the section, so it is said once. */}
               <section aria-label="Comments" className="pr-detail__group">
                 <MessageSquare aria-hidden="true" className="pr-detail__fact-icon" size={16} />
-                <h2 className="oct-nav-group">
-                  Comments {stale("comments") ? staleTag("comments") : null}
-                </h2>
-                <OctantButton
-                  variant="link"
-                  size="sm"
-                  className="pr-detail__link"
-                  onClick={() => setTab("timeline")}
-                  type="button"
-                >
-                  {detail.comments.length === 1
-                    ? "1 comment"
-                    : `${detail.comments.length} comments`}
-                </OctantButton>
+                <p className="pr-detail__comments">
+                  <OctantButton
+                    variant="link"
+                    size="sm"
+                    className="pr-detail__link"
+                    onClick={() => setTab("timeline")}
+                    type="button"
+                  >
+                    {detail.comments.length === 0
+                      ? "No comments"
+                      : detail.comments.length === 1
+                        ? "1 comment"
+                        : `${detail.comments.length} comments`}
+                  </OctantButton>
+                  {stale("comments") ? staleTag("comments") : null}
+                </p>
               </section>
 
               {props.linkedThreads.length === 0 ? null : (
@@ -976,9 +962,13 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
                 />
               )}
 
-              <p className="pr-detail__quiet" role="status">
-                {gitlab ? gitlabFreshnessCopy(props.freshness) : freshnessCopy(props.freshness)}
-              </p>
+              {/* A fresh read is said once, by the page header's "Updated" line;
+                only a failed or missing read speaks here. */}
+              {props.freshness.status === "fresh" && !sidePanel ? null : (
+                <p className="pr-detail__quiet" role="status">
+                  {gitlab ? gitlabFreshnessCopy(props.freshness) : freshnessCopy(props.freshness)}
+                </p>
+              )}
             </aside>
 
             <div className="pr-detail__content">
@@ -1196,6 +1186,7 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
                       onSent: lineDrafts.removeSent,
                     }}
                     loadContext={props.onLoadActionContext}
+                    onActionsOff={setActionsOff}
                     onAct={props.onAct}
                     pullRequestState={detail.pullRequestState}
                     {...(props.onRefresh === undefined ? {} : { onChanged: props.onRefresh })}
