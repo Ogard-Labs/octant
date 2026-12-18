@@ -263,25 +263,29 @@
   }
 }
 
+/* One KPI tile in every Canvas: the surface with a hairline, the label in
+   the meta ink over the figure, as a design's own metric tiles draw it. A
+   grey wash here (a blue one in the colour style) beside a design's white
+   tiles read as two kinds of card for one kind of fact. */
 .canvas-block__metric {
   height: 100%;
   box-sizing: border-box;
   flex-direction: column;
   align-items: flex-start;
   flex-wrap: nowrap;
-  gap: var(--oct-space-2);
-  padding: var(--oct-space-3);
-  border: 1px solid color-mix(in oklab, var(--oct-fg) 7%, transparent);
-  border-radius: var(--oct-radius-sm);
-  background: color-mix(in oklab, var(--oct-fg) 4%, transparent);
+  gap: var(--oct-space-1);
+  padding: var(--oct-space-3) var(--oct-space-4);
+  border: 1px solid var(--oct-border);
+  border-radius: var(--oct-radius-md);
+  background: var(--oct-surface);
 }
 
 .canvas-block__metric .cmetric-label {
   flex-basis: auto;
-  color: var(--oct-muted);
+  color: var(--oct-meta);
   font-family: inherit;
-  font-size: var(--oct-text-detail);
-  font-weight: var(--oct-weight-medium);
+  font-size: var(--oct-text-xs);
+  font-weight: var(--oct-weight-regular);
   line-height: 1.2;
 }
 
@@ -1925,11 +1929,13 @@
    labelled in a narrow sidebar. Only the column header sticks: a group's
    header row scrolls with its rows. */
 
+/* The header row is the rows' own ground with its rule under it: a grey
+   band with a column divider the body lacks read as a second table. */
 .canvas-block__table-grid thead th {
   position: sticky;
   top: 0;
   z-index: var(--oct-z-sticky);
-  background: var(--oct-surface-warm);
+  background: var(--canvas-ground, var(--oct-surface));
   box-shadow: inset 0 -1px 0 var(--oct-border);
 }
 
@@ -2015,7 +2021,7 @@
 .canvas-block__table-grid [data-pinned] {
   position: sticky;
   z-index: 1;
-  background-color: var(--oct-surface-warm);
+  background-color: var(--canvas-ground, var(--oct-surface));
 }
 
 .canvas-block__table-grid thead th[data-pinned] {
@@ -2027,9 +2033,7 @@
 }
 
 .canvas-block__table-grid thead th[data-pinned-edge] {
-  box-shadow:
-    inset -1px 0 0 var(--oct-border),
-    inset 0 -1px 0 var(--oct-border);
+  box-shadow: inset 0 -1px 0 var(--oct-border);
 }
 
 /* Each group is its own row group: a header row whose rowgroup header holds

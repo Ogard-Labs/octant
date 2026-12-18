@@ -18,11 +18,13 @@
 }
 
 .thread-canvas {
+  /* What a table's sticky header paints, so it reads as the rows' ground. */
+  --canvas-ground: var(--octant-card, var(--octant-workspace));
   min-width: 0;
   overflow: hidden;
   border: 1px solid var(--octant-border);
   border-radius: var(--oct-radius-md);
-  background: var(--octant-card, var(--octant-workspace));
+  background: var(--canvas-ground);
 }
 
 /* Inline HTML visuals sit directly on the conversation surface without an outer
