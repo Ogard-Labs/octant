@@ -1103,10 +1103,11 @@ first, down to its 280px. Measured (1800px window, two threads, Files open,
 
 The tool columns' handle stands on the dock's own edge. Opening a flexible tool
 widens a narrower tool column to 640px once (the person can drag it back; the
-next such opening widens it again). A terminal in the dock is an inset,
-rounded plate rather than an edge-to-edge slab; under Glass the plate and
-its cells are the page colour with 12% of the ink, a grey that sits with the
-frosted panels instead of a black slab. A fresh window
+next such opening widens it again). A terminal in the dock runs edge to edge
+under the side panel's bar like every other tool, on its own solid ground: an
+8px inset frame made it the one tool with a margin of its own. Under Glass
+that ground and its cells are the page colour with 12% of the ink, a grey that
+sits with the frosted panels instead of a black slab. A fresh window
 starts with it
 closed; choosing a tool or restoring an explicit prior choice opens it. Every
 header on the sheet is `--oct-pane-header-h` on every host and the status
