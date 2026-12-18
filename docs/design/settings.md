@@ -19,7 +19,8 @@ reserves native window controls when present. It keeps **Back to app** and
 its Escape hint below the scrolling navigation.
 
 On long pages the **On this page** row keeps as many complete section links
-as fit on one line. **More** opens the remaining links in page order and
+as fit on one line, ending where the rows' controls end so **More** never sits
+past them. **More** opens the remaining links in page order and
 disappears when they all fit. The row adjusts to the available width and
 text size. It marks the current section as the page scrolls, marking **More**
 and the matching menu item while that section is in the menu. Both paths

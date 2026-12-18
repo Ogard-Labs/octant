@@ -305,10 +305,12 @@
 }
 
 /* Late sections keep the same slot. Chips beyond More stay measurable at
-   their natural width without taking part in keyboard navigation. */
+   their natural width without taking part in keyboard navigation. The chips
+   end where the rows' controls end, so More never sits past them. */
 .settings-view__outline {
   height: 28px;
   min-width: 0;
+  padding-inline-end: var(--oct-space-4);
 }
 
 .settings-view__outline ul {
