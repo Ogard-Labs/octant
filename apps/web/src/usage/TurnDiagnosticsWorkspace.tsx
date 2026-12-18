@@ -483,6 +483,7 @@ export function TurnDiagnosticsWorkspace(props: TurnDiagnosticsWorkspaceProps) {
           client={{ hostHealth: props.client.hostHealth.bind(props.client) }}
           from={request.filter.from}
           readKey={request}
+          shortWhen={(timestamp) => formatShortWhen(timestamp, timeZone, Date.now())}
           when={(timestamp) => formatWhen(timestamp, timeZone)}
         />
       )}

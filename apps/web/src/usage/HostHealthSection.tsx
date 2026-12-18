@@ -74,6 +74,8 @@ export function HostHealthSection(props: {
   /** Changes when the page refreshes, so this section reads again with it. */
   readonly readKey: unknown;
   readonly when: (timestamp: string) => string;
+  /** A sample's time on one line for the table's first column; `when` without it. */
+  readonly shortWhen?: (timestamp: string) => string;
 }) {
   const [state, setState] = useState<LoadState>({ status: "loading" });
   const { client, from, readKey } = props;
@@ -141,7 +143,7 @@ export function HostHealthSection(props: {
             title="Show as a table"
           >
             <div className="usage-table-scroll">
-              <table aria-label="Octant health" className="usage-table">
+              <table aria-label="Octant health" className="usage-table host-health__table">
                 <thead>
                   <tr>
                     <th scope="col">{history.resolution === "hour" ? "Hour" : "Minute"}</th>
@@ -155,7 +157,11 @@ export function HostHealthSection(props: {
                 <tbody>
                   {[...samples].reverse().map((sample) => (
                     <tr key={sample.sampledAt}>
-                      <th scope="row">{props.when(sample.sampledAt)}</th>
+                      <th scope="row">
+                        <time dateTime={sample.sampledAt} title={props.when(sample.sampledAt)}>
+                          {(props.shortWhen ?? props.when)(sample.sampledAt)}
+                        </time>
+                      </th>
                       {METRICS.map((metric) => {
                         const value = metric.value(sample);
                         return (

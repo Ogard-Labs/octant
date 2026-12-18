@@ -216,6 +216,13 @@
   white-space: nowrap;
 }
 
+/* Octant health's table names each sample on one line too: the full date
+   wrapped to three lines in its first column. */
+.host-health__table th[scope="row"],
+.settings-view .settings-usage-stack .host-health__table th[scope="row"] {
+  white-space: nowrap;
+}
+
 .turn-diagnostics__troubled
   :is(.turn-diagnostics__thread, .turn-diagnostics__reason, .turn-diagnostics__model) {
   overflow: hidden;
