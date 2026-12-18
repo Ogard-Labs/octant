@@ -141,7 +141,7 @@ export function HostMemoryLimits({ client, memory, onSaved }: HostMemoryLimitsPr
         {mode === "custom" ? (
           <>
             <SettingRow
-              description="The size of the Octant host process at which it counts memory as low."
+              description="How much memory Octant itself uses when it counts memory as low."
               label="Low at"
               scope="host"
               settingId="host-memory-limits-low"
