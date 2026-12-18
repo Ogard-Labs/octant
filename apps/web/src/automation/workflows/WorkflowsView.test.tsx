@@ -260,8 +260,10 @@ describe("the Workflows page", () => {
     const row = await screen.findByRole("listitem", { name: "release-notes" });
     await user.click(within(row).getByRole("button", { name: "Review" }));
     const dialog = await screen.findByRole("dialog", { name: /Review/ });
-    expect(await within(dialog).findByText("2 places in the file call agent")).toBeTruthy();
-    expect(within(dialog).getByText(/count places in the file, not a limit/)).toBeTruthy();
+    expect(
+      await within(dialog).findByText("Starts an agent turn from 2 places in the file."),
+    ).toBeTruthy();
+    expect(within(dialog).getByText(/places in the file, not a limit/)).toBeTruthy();
   });
 
   it("answers a question in place", async () => {
