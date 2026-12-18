@@ -153,7 +153,7 @@ createRoot(document.getElementById("root")).render(<main className="settings-pan
               (scale) => (document.documentElement.style.fontSize = `${16 * scale}px`),
               scale,
             );
-          await page.getByRole("button", { name: "New download manifest…" }).click();
+          await page.getByRole("button", { name: "New download permission…" }).click();
           await page.getByRole("combobox", { name: "Download automation" }).click();
           await page.getByRole("option", { name: "Collect daily report" }).click();
           await page.getByRole("combobox", { name: "Download account profile" }).click();
@@ -170,7 +170,7 @@ createRoot(document.getElementById("root")).render(<main className="settings-pan
           await page.getByRole("checkbox", { name: "PDF", exact: true }).uncheck();
           await page.getByRole("checkbox", { name: "PNG images", exact: true }).check();
           await page.getByRole("button", { name: "Review sources and destination" }).click();
-          await page.getByRole("button", { name: "Grant download manifest" }).waitFor();
+          await page.getByRole("button", { name: "Grant download permission" }).waitFor();
           if (
             (await page
               .getByRole("button", { name: "Revoke download permission for Collect daily report" })
@@ -179,7 +179,7 @@ createRoot(document.getElementById("root")).render(<main className="settings-pan
             throw Error("Review granted permission.");
           const dialog = page.getByRole("dialog");
           await dialog
-            .getByRole("heading", { name: "Grant this download manifest?" })
+            .getByRole("heading", { name: "Grant this download permission?" })
             .scrollIntoViewIfNeeded();
           for (const value of [
             permission.target.label,
@@ -194,7 +194,7 @@ createRoot(document.getElementById("root")).render(<main className="settings-pan
             fullPage: true,
           });
           await page
-            .getByRole("button", { name: "Grant download manifest" })
+            .getByRole("button", { name: "Grant download permission" })
             .scrollIntoViewIfNeeded();
           const overflow = await dialog.evaluate(
             (element) => element.scrollWidth > element.clientWidth + 1,
@@ -204,11 +204,11 @@ createRoot(document.getElementById("root")).render(<main className="settings-pan
             path: join(artifacts, `review-${width}-${scale}.png`),
             fullPage: true,
           });
-          await page.getByRole("button", { name: "Grant download manifest" }).click();
+          await page.getByRole("button", { name: "Grant download permission" }).click();
           await page
             .getByRole("button", { name: "Revoke download permission for Collect daily report" })
             .click();
-          await page.getByText("No recurring download permissions.", { exact: true }).waitFor();
+          await page.getByText("No recurring downloads.", { exact: true }).waitFor();
           if (failures.length > 0) throw Error(failures.join("\n"));
           await page.close();
         }
