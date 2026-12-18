@@ -60,10 +60,10 @@
   display: block;
   min-height: 0;
 }
-/* In its card the sentence takes the card's measure: held to a centred
-   page's 48ch it wrapped at 275px in a 760px card. */
-.provider-history__overview--empty .surface-empty > .oct-row-detail {
-  max-width: none;
+/* The Settings panel draws the overview as a grid, so the empty line sat in
+   the first of two columns and wrapped at 275px in a 760px card. */
+.provider-history__overview--empty {
+  grid-template-columns: minmax(0, 1fr);
 }
 .provider-history__summary h3 {
   margin: 0 0 var(--oct-space-1);
