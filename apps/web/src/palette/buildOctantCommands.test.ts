@@ -52,6 +52,30 @@ describe("the Apple workbench command", () => {
   });
 });
 
+describe("the mode commands", () => {
+  it("name the sidebar switch's two places, with the Work composer's word for the kind", () => {
+    const onSelectMode = vi.fn();
+    const modes = (activeMode: "chat" | "work" | "code") =>
+      buildOctantCommands(sources({ activeMode, onSelectMode }))
+        .filter((command) => command.group === "Modes")
+        .map((command) => [command.title, command.detail]);
+    expect(modes("code")).toEqual([
+      ["Switch to Work", "Chat"],
+      ["Switch to Work", "In a folder"],
+    ]);
+    expect(modes("chat")).toEqual([
+      ["Switch to Work", "In a folder"],
+      ["Switch to Code", undefined],
+    ]);
+    const chat = buildOctantCommands(sources({ onSelectMode })).find(
+      (command) => command.id === "mode:chat",
+    );
+    if (chat?.action.kind !== "run") throw new Error("expected a run command");
+    chat.action.run();
+    expect(onSelectMode).toHaveBeenCalledWith("chat");
+  });
+});
+
 describe("the Code search commands", () => {
   it("opens Find in repository and Go to file for the Code thread in view", () => {
     const onOpenCodeSearch = vi.fn();
