@@ -1,5 +1,5 @@
 import { OctantSwitch } from "../ui/base/OctantSwitch";
-import { SettingsDisclosure } from "./primitives";
+import { SettingsFold } from "./primitives";
 
 export interface MarketplaceFetchSettingsProps {
   readonly enabled: boolean;
@@ -23,13 +23,10 @@ export function MarketplaceFetchSettings(props: MarketplaceFetchSettingsProps) {
   );
 }
 
+/** What a fetch sends, as the Marketplace group's last row: a fold row closed by default. */
 export function MarketplaceFetchDisclosure() {
   return (
-    <SettingsDisclosure
-      className="marketplace-fetch-settings__details"
-      title="Network details"
-      variant="inline"
-    >
+    <SettingsFold title="Network details">
       <p className="marketplace-fetch-settings__disclosure">
         A catalog search sends your query plus the agent-plugin keywords to npm, then downloads
         candidate metadata and tarballs; skill search contacts skills.sh and the npm registry with
@@ -40,6 +37,6 @@ export function MarketplaceFetchDisclosure() {
         <li>User-Agent is a fixed string with no app or runtime version.</li>
         <li>Local skills and plugin folders never contact a registry.</li>
       </ul>
-    </SettingsDisclosure>
+    </SettingsFold>
   );
 }

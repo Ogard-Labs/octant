@@ -3417,8 +3417,8 @@ function MarketplaceSection({ focusedSetting, props }: SectionProps) {
             }
           />
         </SettingRow>
+        <MarketplaceFetchDisclosure />
       </div>
-      <MarketplaceFetchDisclosure />
     </SettingsSection>
   );
 }

@@ -3347,10 +3347,6 @@ html[data-octant-increased-contrast="true"]
   grid-column: 1 / -1;
 }
 
-.marketplace-fetch-settings__details {
-  padding: 0 0 var(--oct-space-3);
-}
-
 .marketplace-fetch-settings__disclosure,
 .marketplace-fetch-settings__list {
   margin: 0;
@@ -5265,12 +5261,6 @@ html[data-octant-increased-contrast="true"]
   color: var(--oct-danger-fg);
 }
 
-.skill-folder-settings__added {
-  display: grid;
-  gap: var(--oct-space-3);
-  min-width: 0;
-}
-
 .skill-folder-settings__list {
   display: grid;
   gap: var(--oct-space-2);
@@ -5279,8 +5269,7 @@ html[data-octant-increased-contrast="true"]
   list-style: none;
 }
 
-.skill-folder-settings__list li,
-.skill-folder-settings__form {
+.skill-folder-settings__list li {
   display: flex;
   align-items: center;
   flex-wrap: wrap;

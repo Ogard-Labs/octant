@@ -1,13 +1,13 @@
 import { MAX_ADDED_SKILL_FOLDERS, SkillFolderPath } from "@octant/contracts/shell";
 import type { SkillFolderProvider, SkillFolderSettings } from "@octant/contracts/shell";
 import { Schema } from "effect";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { SkillRootStatus } from "@octant/contracts/extension-rpc";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
-import { SettingRow } from "./primitives";
+import { SettingRow, SettingsAddField, SettingsCompactRow } from "./primitives";
 
 const PROVIDER_FOLDERS: ReadonlyArray<{
   readonly id: SkillFolderProvider;
@@ -42,6 +42,7 @@ export function SkillFolderSettingsPanel(props: SkillFolderSettingsProps) {
   const [draft, setDraft] = useState("");
   const [problem, setProblem] = useState<string>();
   const [busy, setBusy] = useState(false);
+  const inputId = useId();
   const current = useRef(props);
   current.current = props;
   const generation = useRef(0);
@@ -119,79 +120,85 @@ export function SkillFolderSettingsPanel(props: SkillFolderSettingsProps) {
   };
 
   return (
-    <div className="setgroup skill-folder-settings" aria-busy={busy}>
-      {PROVIDER_FOLDERS.map((provider) => (
-        <SettingRow
-          description={`Index the skills in ${provider.path}; each stays off until you trust and enable it.`}
-          key={provider.id}
-          label={provider.label}
-          scope="host"
-          settingId={provider.settingId}
-        >
-          <OctantSwitch
-            disabled={busy}
-            checked={props.value.providers.includes(provider.id)}
-            label={`Read ${provider.label}`}
-            onCheckedChange={(on) =>
-              void save({
-                ...current.current.value,
-                providers: on
-                  ? [
-                      ...current.current.value.providers.filter((id) => id !== provider.id),
-                      provider.id,
-                    ]
-                  : current.current.value.providers.filter((id) => id !== provider.id),
-              })
-            }
-          />
-        </SettingRow>
-      ))}
-      <SettingRow
-        description="Any folder of skill folders; links are ignored."
-        label="Added skill folders"
-        scope="host"
-        settingId="skill-folders-added"
-      >
-        <div className="skill-folder-settings__added">
-          <ul aria-label="Added skill folders" className="skill-folder-settings__list">
-            {props.value.folders.map((folder) => (
-              <li key={folder}>
-                <code>{folder}</code>
-                <OctantButton
-                  disabled={busy}
-                  aria-label={`Remove ${folder}`}
-                  onClick={() =>
-                    void save({
-                      ...current.current.value,
-                      folders: current.current.value.folders.filter((entry) => entry !== folder),
-                    })
-                  }
-                  type="button"
-                  variant="secondary"
-                >
-                  Remove
-                </OctantButton>
-              </li>
-            ))}
-          </ul>
-          <form
-            className="skill-folder-settings__form"
-            noValidate
-            onSubmit={(event) => {
-              event.preventDefault();
-              void add();
-            }}
+    <>
+      <div className="setgroup skill-folder-settings" aria-busy={busy}>
+        {PROVIDER_FOLDERS.map((provider) => (
+          <SettingRow
+            description={`Index the skills in ${provider.path}; each stays off until you trust and enable it.`}
+            key={provider.id}
+            label={provider.label}
+            scope="host"
+            settingId={provider.settingId}
           >
+            <OctantSwitch
+              disabled={busy}
+              checked={props.value.providers.includes(provider.id)}
+              label={`Read ${provider.label}`}
+              onCheckedChange={(on) =>
+                void save({
+                  ...current.current.value,
+                  providers: on
+                    ? [
+                        ...current.current.value.providers.filter((id) => id !== provider.id),
+                        provider.id,
+                      ]
+                    : current.current.value.providers.filter((id) => id !== provider.id),
+                })
+              }
+            />
+          </SettingRow>
+        ))}
+        {/* Each added folder is a row of the group with Remove at its end, and
+            the add form is the last row's one line, as every Settings add form
+            is: labels over a full-width field read as a separate form. */}
+        {props.value.folders.map((folder) => (
+          <SettingsCompactRow
+            key={folder}
+            label={folder}
+            labelWraps
+            meta="Added by you"
+            settingId="skill-folders-added"
+          >
+            <OctantButton
+              disabled={busy}
+              aria-label={`Remove ${folder}`}
+              onClick={() =>
+                void save({
+                  ...current.current.value,
+                  folders: current.current.value.folders.filter((entry) => entry !== folder),
+                })
+              }
+              size="sm"
+              type="button"
+              variant="secondary"
+            >
+              Remove
+            </OctantButton>
+          </SettingsCompactRow>
+        ))}
+        <SettingRow
+          description="Any folder of skill folders; links are ignored."
+          htmlFor={inputId}
+          label="Added skill folders"
+          scope="host"
+          settingId="skill-folders-added"
+        >
+          {/* No form element: the add line has to be the control slot's own
+              child to keep its one line at the row's end. */}
+          <SettingsAddField>
             <OctantInput
               disabled={busy}
               aria-label="Skill folder path"
+              id={inputId}
               onChange={(event) => setDraft(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key !== "Enter") return;
+                event.preventDefault();
+                void add();
+              }}
               placeholder="/path/to/skills"
               value={draft}
             />
-            <OctantButton disabled={busy || draft.trim() === ""} type="submit" variant="secondary">
-              Add folder
-            </OctantButton>
             {props.pickFolder === undefined ? null : (
               <OctantButton
                 disabled={busy || props.value.folders.length >= MAX_ADDED_SKILL_FOLDERS}
@@ -202,7 +209,19 @@ export function SkillFolderSettingsPanel(props: SkillFolderSettingsProps) {
                 Choose folder…
               </OctantButton>
             )}
-          </form>
+            <OctantButton
+              disabled={busy || draft.trim() === ""}
+              onClick={() => void add()}
+              type="button"
+              variant="secondary"
+            >
+              Add folder
+            </OctantButton>
+          </SettingsAddField>
+        </SettingRow>
+      </div>
+      {(props.statuses?.length ?? 0) === 0 && problem === undefined && !busy ? null : (
+        <div className="settings-section-line skill-folder-settings__feedback" aria-live="polite">
           {(props.statuses?.length ?? 0) === 0 ? null : (
             <ul className="skill-folder-settings__list" aria-label="Skill folder status">
               {props.statuses?.map((status) => (
@@ -234,8 +253,8 @@ export function SkillFolderSettingsPanel(props: SkillFolderSettingsProps) {
             </p>
           ) : null}
         </div>
-      </SettingRow>
-    </div>
+      )}
+    </>
   );
 }
 

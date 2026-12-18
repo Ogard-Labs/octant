@@ -27,10 +27,21 @@
   border: 0;
 }
 
+/* The search field and the filters' selects share one toolbar row; the
+   selects wrap under the field only when the card is too narrow. */
+.library__toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--oct-space-2);
+}
+
 .library__search {
   position: relative;
   display: flex;
+  flex: 1 1 220px;
   align-items: center;
+  min-width: 0;
 }
 
 .library__search > .icon {
@@ -44,23 +55,6 @@
   width: 100%;
   height: var(--oct-settings-control-height);
   padding-left: calc(var(--oct-space-3) + 16px + var(--oct-space-2));
-}
-
-.library__filters {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--oct-space-2) var(--oct-space-3);
-}
-
-.library__filters > * {
-  min-width: 0;
-}
-
-.library__kinds {
-  flex-wrap: wrap;
-  max-width: 100%;
 }
 
 .library__selects {
@@ -81,33 +75,27 @@
   font-size: var(--oct-text-xs);
 }
 
-.library__group {
+/* The categories are the card's fold rows, Settings' one fold: each closed
+   category is one 44px row in the row's ink and weight with its count at the
+   end, hairlines between them on the row inset, and the rows run to the
+   card's edges as a group's rows do. Bold category heads on their own lines
+   read as a second kind of fold. */
+.library__groups {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--oct-space-2);
+  margin: 0 calc(-1 * var(--oct-space-4)) calc(-1 * var(--oct-space-4));
 }
 
-.library__group + .library__group {
-  margin-top: var(--oct-space-1);
+.library__groups > .library__group {
+  background-image: linear-gradient(var(--oct-hairline), var(--oct-hairline));
+  background-repeat: no-repeat;
+  background-position: var(--oct-settings-row-inset) 0;
+  background-size: calc(100% - 2 * var(--oct-settings-row-inset)) 1px;
 }
 
+/* The heading keeps its level for screen readers and takes the fold's type. */
 .library__group-title {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--oct-space-1) var(--oct-space-2);
   margin: 0;
-  color: var(--oct-fg);
-  font-size: var(--oct-text-sm);
-  font-weight: var(--oct-weight-strong);
-}
-
-.library__count,
-.library__group-note {
-  color: var(--oct-muted);
-  font-size: var(--oct-text-xs);
-  font-weight: var(--oct-weight-regular);
-  letter-spacing: normal;
+  font: inherit;
 }
 
 .library__list {
@@ -212,21 +200,6 @@
 
 .library__more {
   justify-self: start;
-}
-
-/* A reference list folds under its label; the count stays on the closed line. */
-.library__fold > summary {
-  display: flex;
-  align-items: center;
-  gap: var(--oct-space-1);
-  min-height: 32px;
-  cursor: default;
-  list-style: none;
-}
-
-.library__fold > summary > svg {
-  flex: 0 0 auto;
-  color: var(--oct-meta);
 }
 
 .library__row--skeleton {
@@ -509,13 +482,8 @@ html[data-octant-reduced-motion="true"] .library__row--skeleton {
     padding: var(--oct-space-3);
   }
 
-  .library__filters {
-    align-items: stretch;
-  }
-
-  .library__kinds {
-    overflow-x: auto;
-    flex-wrap: nowrap;
+  .library__groups {
+    margin: 0 calc(-1 * var(--oct-space-3)) calc(-1 * var(--oct-space-3));
   }
 
   .library-detail__cols {
@@ -589,8 +557,4 @@ html[data-octant-reduced-motion="true"] .library__row--skeleton {
 .library-detail__key > .oct-meta,
 .library-detail__key > [data-slot="field-error"] {
   grid-column: 1 / -1;
-}
-
-.library__group-note::before {
-  content: "· ";
 }
