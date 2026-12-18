@@ -2510,13 +2510,25 @@ html[data-octant-density="compact"] .project-nav[data-activity-feed] {
         :is(.sidebar-navigation__thread-when, .sidebar-navigation__thread-state),
       .sidebar-navigation__thread-copy[data-status-below]
         :is(.sidebar-navigation__thread-state-time, [data-wake]),
-      /* A folded provider follows the wake label in the same action slot. */
+      /* A folded provider follows the age, the state or the wake label in the
+         same action slot. Seen with only the wake label named here: the pin
+         drawn over "7h" and the tick over the provider's mark. */
       .sidebar-navigation__thread-copy:not([data-status-below])
         .sidebar-navigation__thread-main
-        > :is([data-wake], .sidebar-navigation__thread-pinned-status):has(+ .sidebar-navigation__thread-provider:last-child),
+        > :is(
+          [data-wake],
+          .sidebar-navigation__thread-pinned-status,
+          .sidebar-navigation__thread-when,
+          .sidebar-navigation__thread-state
+        ):has(+ .sidebar-navigation__thread-provider:last-child),
       .sidebar-navigation__thread-copy:not([data-status-below])
         .sidebar-navigation__thread-main
-        > :is([data-wake], .sidebar-navigation__thread-pinned-status)
+        > :is(
+          [data-wake],
+          .sidebar-navigation__thread-pinned-status,
+          .sidebar-navigation__thread-when,
+          .sidebar-navigation__thread-state
+        )
         + .sidebar-navigation__thread-provider:last-child,
       .sidebar-navigation__thread-copy[data-custom-layout="true"]:not([data-status-below])
         .sidebar-navigation__thread-main

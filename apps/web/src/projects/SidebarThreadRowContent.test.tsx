@@ -516,6 +516,13 @@ describe("SidebarThreadRowContent default layout", () => {
     expect(container.querySelector(".middle-truncated-text__tail")?.textContent).toBe("modes.");
   });
 
+  it("cuts a title that was stored cut short at its end, once", () => {
+    const title = "Why does the sidebar jump when a new search result arrive…";
+    const { container } = defaultRow({ title });
+    expect(container.querySelector(".sidebar-navigation__thread-title")?.textContent).toBe(title);
+    expect(container.querySelector(".middle-truncated-text__tail")).toBeNull();
+  });
+
   it.each([false, true])(
     "fits the status beside the title and restores it on resize (wake time %s)",
     (wakes) => {

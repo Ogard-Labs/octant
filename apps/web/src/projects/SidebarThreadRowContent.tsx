@@ -197,6 +197,10 @@ const LINE_CLASS_BY_KEY: Readonly<Record<SidebarRowLineKey, string>> = {
  * text, and the browser only elides the middle when the line runs out of room. */
 function oneLineTitle(title: string): ReactNode {
   if (title.length < 20) return title;
+  // A title that was stored cut short ends in an ellipsis, and its last word
+  // is where the cut fell, not an ending that tells two titles apart. Kept as
+  // one, it gave the row two ellipses: "Why does the sideba… arrive…".
+  if (title.endsWith("…") || title.endsWith("...")) return title;
   const lastSpace = title.lastIndexOf(" ");
   const previousSpace = title.lastIndexOf(" ", lastSpace - 1);
   // Two words only while they stay short: the ending may take 55% of the
