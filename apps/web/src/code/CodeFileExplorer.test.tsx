@@ -545,7 +545,7 @@ describe("CodeFileExplorer", () => {
     expect(head).toMatch(/border-bottom:\s*1px solid var\(--oct-border\)/);
   });
 
-  it("keeps the docked head at the sheet's header height, the 28px field centred and the hairline drawn inside it", () => {
+  it("keeps the docked head at the sheet's header height, the shared 24px field centred and the hairline drawn inside it", () => {
     // Padded over a border, the head was 36px and its rule stood 4px under
     // its neighbours'; inside the 32px header the rules meet at one y.
     const hosted =
@@ -565,7 +565,11 @@ describe("CodeFileExplorer", () => {
     expect(shared).toMatch(/padding:\s*0 var\(--oct-space-3\);/);
     expect(shared).toMatch(/border-bottom:\s*0/);
     expect(shared).toMatch(/box-shadow:\s*inset 0 -1px 0 /);
-    expect(codeStylesheet).toMatch(/\.code-file-explorer__search input \{[^}]*height:\s*28px/);
+    // The filter is the shared field at the Pull requests search's size, with
+    // no paint of its own.
+    const field = /\.code-file-explorer__search input \{([^}]*)\}/.exec(codeStylesheet)?.[1];
+    expect(field).toMatch(/height:\s*24px/);
+    expect(field).not.toMatch(/background|border-color/);
   });
 
   it("keeps focus on a folder when expanding or collapsing crosses the virtualization threshold", async () => {
