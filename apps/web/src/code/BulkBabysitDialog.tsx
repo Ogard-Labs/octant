@@ -238,7 +238,7 @@ export function BulkBabysitDialog(props: {
       <BabysitRuleFields all={all} label={label} busy={busy} setAll={setAll} setLabel={setLabel} />
       <div className="octant-dialog__actions">
         <OctantButton type="button" variant="outline" disabled={busy} onClick={props.onClose}>
-          Close
+          {pending.length === 0 ? "Close" : "Cancel"}
         </OctantButton>
         <OctantButton
           type="button"

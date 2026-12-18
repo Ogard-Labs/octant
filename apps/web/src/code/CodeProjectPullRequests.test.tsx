@@ -354,7 +354,7 @@ describe("CodeProjectPullRequests", () => {
     expect(await screen.findByRole("checkbox", { name: /Require all checks/ })).toBeChecked();
     expect(screen.getByLabelText("Required label (optional)")).toHaveValue("release");
     expect(screen.getByRole("button", { name: "Resume babysitting" })).toBeEnabled();
-    await user.click(screen.getByRole("button", { name: "Close" }));
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
     await user.click(screen.getByRole("button", { name: "Resume babysitting octant/octant#12" }));
     expect(write).toHaveBeenCalledExactlyOnceWith({
       kind: "enable",

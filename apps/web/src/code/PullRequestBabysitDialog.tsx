@@ -256,8 +256,13 @@ function WatchChoiceDialog(props: {
         />
       ) : (
         <div className="octant-dialog__actions">
+          {/* Cancel beside something to choose or start, as every form
+              dialog says it; Close where the dialog only tells. */}
           <OctantButton type="button" variant="outline" onClick={props.onClose}>
-            Close
+            {(props.choices?.length ?? 0) > 0 ||
+            (props.choices?.length === 0 && props.emptyAction !== undefined)
+              ? "Cancel"
+              : "Close"}
           </OctantButton>
           {props.choices?.length === 0 && props.emptyAction !== undefined ? (
             <OctantButton
@@ -406,8 +411,10 @@ function BabysitControls(props: {
       {readError && <OctantAlert tone="warning">{readError}</OctantAlert>}
       {error && <OctantAlert tone="warning">{error}</OctantAlert>}
       <div className="octant-dialog__actions">
+        {/* Beside Start or Resume it is Cancel, as in every form dialog; once
+            the watch runs there is nothing to cancel, only to close. */}
         <OctantButton type="button" variant="outline" onClick={props.onClose}>
-          Close
+          {state && !anotherThread && !active ? "Cancel" : "Close"}
         </OctantButton>
         {state && !anotherThread && (
           <OctantButton
