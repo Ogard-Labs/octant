@@ -2800,7 +2800,11 @@ Surface (measure 880px, or wide)
   column is the box, so the line is centred there too. A page with a section
   after the empty part (Turn health's Octant health) is not empty: its line
   stands where the missing rows would, since a box laid over the page stood
-  over that section.
+  over that section. The line's button is the 32px outline a dock tool's
+  empty state and the state card wear, whatever size the page asks for: a
+  page's small button beside another page's 32px one read as two kinds of
+  next step, and a page that switched to the card for the larger button left
+  the shared height.
 - **Page edges.** A page is laid out on one grid, and its header sits on the
   content's edges, never beside them:
   - The page title's text and the first row of content start on the content's
