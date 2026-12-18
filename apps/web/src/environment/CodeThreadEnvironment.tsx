@@ -862,6 +862,7 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
                 ? {}
                 : { observation: controller.observation })}
               {...(props.onOpenChanges === undefined ? {} : { onOpenChanges: props.onOpenChanges })}
+              connecting={props.checkoutAvailability === "waiting"}
               failureRef={failure}
               status={controller.status}
             />

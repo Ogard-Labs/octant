@@ -1390,6 +1390,9 @@ stay together. A menu ends in a chevron. Omit empty groups.
    `Commit or push` (for changes or a named branch) and `Create pull request` (for a named branch)
    sitting side by side when readable. A `…` menu (`More for changes`) at the group
    header's right edge holds `New thread in this Project`. **Delivers** opens its choices here.
+   While the host is still reconnecting the checkout after a restart the group says
+   `Connecting repository…`, as the workbench does, and keeps `Repository unavailable` for a
+   checkout that cannot be read.
 3. **Pull requests** lists only requests linked to this thread. Keep stacks
    together, bottom first, with the Merge shortcut on the bottom layer.
    Clicking a row opens that pull request in its own `#N` tab in the side panel, and right-clicking

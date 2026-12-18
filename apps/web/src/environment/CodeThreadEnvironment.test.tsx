@@ -218,6 +218,24 @@ describe("CodeThreadEnvironment", () => {
     );
   });
 
+  it("says the repository is connecting while the host reconnects the checkout, not that it is unavailable", async () => {
+    render(
+      <CodeThreadEnvironment
+        checkoutAvailability="waiting"
+        environmentOpen
+        observe
+        project={codeProject()}
+        projectClient={projectClient(readyObservation())}
+        tab={codeTab()}
+      >
+        <div>Transcript</div>
+      </CodeThreadEnvironment>,
+    );
+
+    expect(await screen.findByText("Connecting repository…")).toBeVisible();
+    expect(screen.queryByText("Repository unavailable")).toBeNull();
+  });
+
   it("renders the code workspace children inside the content area", () => {
     render(
       <CodeThreadEnvironment
