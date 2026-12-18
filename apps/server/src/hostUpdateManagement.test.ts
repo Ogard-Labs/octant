@@ -648,4 +648,59 @@ describe("host update management, policy, rollback and unattended scheduler", ()
     expect(idleDecision.kind).toBe("install");
     expect(startSpy).toHaveBeenCalledTimes(1);
   });
+
+  it("cancels unattended installation if policy switches to manual or pinned mid-download", async () => {
+    for (const nextMode of ["manual", "pinned"] as const) {
+      const dir = makeTempDir();
+      const installRoot = join(dir, "install");
+      await writeInstallationRecord(installRoot, {
+        schemaVersion: 1,
+        owner: "self-managed",
+        origin: "installer-script",
+        ring: "stable",
+        installedAt: NOW_ISO,
+        updatedAt: NOW_ISO,
+      });
+      const policyStore = new HostUpdatePolicyStore({ path: join(dir, "policy.json") });
+      const stateStore = new HostUpdateStateStore({ path: join(dir, "state.json") });
+      await policyStore.update({ mode: "install-when-idle", ring: "stable" });
+      const startSpy = vi.fn(async () => ({
+        hostKind: "headless" as const,
+        state: "running" as const,
+        fromVersion: "0.1.0",
+      }));
+      const scheduler = new HostAutoUpdateScheduler({
+        host: {
+          hostId: "host-race",
+          installRoot,
+          currentVersion: () => "0.1.0",
+          readInstalledStoreVersion: async () => 1,
+          workCounts: () => ({ active: 0, pendingApprovals: 0 }),
+          isUpdateInFlight: () => false,
+          checkAndDownload: async () => {
+            await policyStore.update(
+              nextMode === "pinned"
+                ? { mode: "pinned", pinnedVersion: "0.1.0" }
+                : { mode: "manual" },
+            );
+            return {
+              status: "available" as const,
+              version: "0.2.0",
+              ring: "stable" as const,
+              storeVersion: 1,
+              downloaded: true,
+            };
+          },
+          startUnattendedInstall: startSpy,
+        },
+        policyStore,
+        stateStore,
+        nowMs: () => NOW_MS,
+        maxJitterMs: 0,
+      });
+      const decision = await scheduler.tick();
+      expect(decision.kind).toBe("idle");
+      expect(startSpy).not.toHaveBeenCalled();
+    }
+  });
 });

@@ -27,6 +27,7 @@ import {
   type HostUpdateResultFile,
   type InstallationOrigin,
 } from "@octant/host-runtime";
+import { pruneUpdateStorageAfterUpgrade } from "./updateStorageCleanup";
 import {
   HeadlessInstallError,
   installHeadlessArtifact,
@@ -343,7 +344,13 @@ export async function runHeadlessArtifactCliCommand(
             ...(existingInstallation.record?.installedAt === undefined
               ? {}
               : { previousInstalledAt: existingInstallation.record.installedAt }),
-            healthyVersion: report.toVersion,
+            healthyVersion:
+              report.fromVersion !== report.toVersion ? report.fromVersion : report.toVersion,
+          }).catch(() => undefined);
+          await pruneUpdateStorageAfterUpgrade({
+            installRoot: command.installRoot,
+            dataDirectory: options.dataDirectory,
+            keepFallbackCount: 1,
           }).catch(() => undefined);
           stdout.write(
             `Octant upgraded from ${report.fromVersion} to ${report.toVersion}` +

@@ -2,7 +2,6 @@ import { randomUUID } from "node:crypto";
 import { lstat, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
-  createHostUpdateClient,
   HostUpdateClientError,
   type HostUpdateClient,
 } from "@octant/client-runtime/host-update-client";
@@ -233,6 +232,7 @@ export async function loadPairedHostDescriptors(
 export interface RemoteHostClientPort {
   readonly updateClient: HostUpdateClient;
   readonly restart?: () => Promise<{ readonly ok: boolean; readonly message: string }>;
+  readonly close?: () => void;
 }
 
 interface OutputWriter {
@@ -263,20 +263,6 @@ interface HostOutcome {
 
 export function defaultPairedHostsPath(configDirectory: string): string {
   return join(configDirectory, "cli-paired-hosts.json");
-}
-
-export function createSimpleHostUpdatePort(input: {
-  readonly baseUrl: string;
-  readonly fetch: typeof globalThis.fetch;
-  readonly windowCapability?: string;
-}): RemoteHostClientPort {
-  return {
-    updateClient: createHostUpdateClient({
-      baseUrl: input.baseUrl,
-      fetch: input.fetch,
-      windowCapability: input.windowCapability ?? "",
-    }),
-  };
 }
 
 export async function runRemoteHostCliCommand(
@@ -631,6 +617,8 @@ async function runOneHost(
     return statusToOutcome(host, finalStatus);
   } catch (error) {
     return mapHostError(host, error);
+  } finally {
+    port.close?.();
   }
 }
 

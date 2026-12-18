@@ -144,9 +144,13 @@ export function AppUpdateSettings(
     return (
       <>
         <SettingRow
-          description="This browser: This is not the desktop app, so it does not update itself."
+          description={
+            servingClient === undefined
+              ? "This is not the desktop app, so it does not update itself."
+              : "This browser does not update itself. Manage the computer serving this page below."
+          }
           focused={props?.focused ?? false}
-          label="This browser"
+          label={servingClient === undefined ? "Version" : "This browser"}
           scope="app"
           settingId="app-updates"
         >

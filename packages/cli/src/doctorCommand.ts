@@ -165,15 +165,38 @@ export async function runDoctorCliCommand(options: RunDoctorCliCommandOptions): 
     options.paths.configDirectory,
     command.installRoot,
   ];
+  const rootOwnedInstall =
+    installation.owner === "package-manager" || installation.owner === "container";
   for (const dir of privateDirs) {
     const stats = await lstat(dir).catch(() => undefined);
     if (stats === undefined) continue;
+    const isSharedInstallRoot = dir === command.installRoot && rootOwnedInstall;
     if (stats.isSymbolicLink() || !stats.isDirectory()) {
       checks.push({
         name: `dir:${dir}`,
         status: "fail",
         detail: `${dir} is not a plain directory.`,
       });
+    } else if (isSharedInstallRoot) {
+      if (stats.uid !== 0 && stats.uid !== options.paths.uid) {
+        checks.push({
+          name: `dir:${dir}`,
+          status: "fail",
+          detail: `${dir} is owned by unexpected user (uid ${stats.uid}); expected root (uid 0).`,
+        });
+      } else if ((stats.mode & 0o022) !== 0) {
+        checks.push({
+          name: `dir:${dir}`,
+          status: "fail",
+          detail: `${dir} is writable by group or others (${(stats.mode & 0o777).toString(8)}).`,
+        });
+      } else {
+        checks.push({
+          name: `dir:${dir}`,
+          status: "ok",
+          detail: `${dir} is read-only to the runtime user (uid ${stats.uid}, mode ${(stats.mode & 0o777).toString(8)}).`,
+        });
+      }
     } else if (stats.uid !== options.paths.uid) {
       checks.push({
         name: `dir:${dir}`,

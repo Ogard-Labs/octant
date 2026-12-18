@@ -1,6 +1,6 @@
 import type { Dirent } from "node:fs";
 import { lstat, readdir, readFile, readlink, rm } from "node:fs/promises";
-import { isAbsolute, join, resolve } from "node:path";
+import { isAbsolute, join, resolve, sep } from "node:path";
 import {
   decodeHeadlessArtifactManifest,
   HEADLESS_ARTIFACT_MANIFEST_FILENAME,
@@ -17,7 +17,8 @@ import {
  * symlinks, or unrelated files.
  */
 
-const CACHED_TARBALL = /^octant-(.+)-(darwin-arm64|linux-x64|linux-arm64)\.tar\.gz$/;
+const CACHED_TARBALL =
+  /^octant-(.+)-(darwin-arm64|linux-x64|linux-arm64|win32-x64)\.(?:tar\.gz|zip)$/;
 
 export interface RetainedVersionInfo {
   readonly version: string;
@@ -213,7 +214,7 @@ export async function applyUpdateStorageCleanup(
   let reclaimedBytes = 0;
   for (const entry of plan.removals) {
     const resolved = resolve(entry.path);
-    const confined = allowedRoots.some((root) => resolved.startsWith(`${root}/`));
+    const confined = allowedRoots.some((root) => resolved.startsWith(`${root}${sep}`));
     if (!confined) continue;
     const stats = await lstat(resolved).catch(() => undefined);
     if (stats === undefined || stats.isSymbolicLink()) continue;
@@ -222,6 +223,27 @@ export async function applyUpdateStorageCleanup(
     reclaimedBytes += entry.bytes;
   }
   return { removedCount, reclaimedBytes };
+}
+
+/**
+ * Default post-upgrade retention: active build + 1 previous healthy fallback +
+ * any pinned build. Runs strictly inside `<installRoot>/{versions,staging}` and
+ * `<dataDir>/headless-builds`; never touches backups or user data.
+ */
+export async function pruneUpdateStorageAfterUpgrade(options: {
+  readonly installRoot: string;
+  readonly dataDirectory: string;
+  readonly pinnedVersion?: string;
+  readonly keepFallbackCount?: number;
+}): Promise<{ readonly removedCount: number; readonly reclaimedBytes: number }> {
+  const plan = await planUpdateStorageCleanup({
+    installRoot: options.installRoot,
+    cacheDirectory: join(options.dataDirectory, "headless-builds"),
+    keepFallbackCount: options.keepFallbackCount ?? 1,
+    ...(options.pinnedVersion === undefined ? {} : { pinnedVersion: options.pinnedVersion }),
+  });
+  if (plan.removals.length === 0) return { removedCount: 0, reclaimedBytes: 0 };
+  return await applyUpdateStorageCleanup(plan);
 }
 
 async function safeReadDir(directory: string): Promise<ReadonlyArray<Dirent>> {

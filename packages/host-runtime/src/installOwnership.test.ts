@@ -61,6 +61,7 @@ describe("installation ownership", () => {
     expect(deriveInstallRootFromArtifactRoot("relative/current")).toBeUndefined();
 
     expect(deriveInstallRootFromLauncher("/opt/octant/current/bin/octant")).toBe("/opt/octant");
+    expect(deriveInstallRootFromLauncher("/opt/octant/current/bin/octant.cmd")).toBe("/opt/octant");
     expect(deriveInstallRootFromLauncher("/opt/octant/versions/1.2.3/bin/octant")).toBeUndefined();
     expect(deriveInstallRootFromLauncher("/usr/bin/octant")).toBeUndefined();
   });

@@ -1,5 +1,11 @@
+import { lstat, readlink, rm } from "node:fs/promises";
 import { userInfo } from "node:os";
-import { resolveInstallation, type HostRuntimePaths } from "@octant/host-runtime";
+import { dirname, join, resolve } from "node:path";
+import {
+  evaluateInstallationAction,
+  resolveInstallation,
+  type HostRuntimePaths,
+} from "@octant/host-runtime";
 import {
   formatLinuxReadiness,
   probeLinuxReadiness,
@@ -59,6 +65,12 @@ export interface RunUpCliCommandOptions {
   readonly probeReadiness?: () => Promise<LinuxReadinessReport>;
   readonly enableAndStart: (installRoot: string) => Promise<number>;
   readonly runPairing?: (options: ServerPairingOptions) => Promise<number>;
+  /**
+   * Strictly interactive post-pairing hook offering to switch the default
+   * `manual` update policy to `install-when-idle`. Never invoked under `--yes`,
+   * `--local-only`, `--json`, or non-interactive terminals.
+   */
+  readonly offerAutoUpdateOptIn?: () => Promise<void>;
 }
 
 export async function runUpCliCommand(options: RunUpCliCommandOptions): Promise<number> {
@@ -191,6 +203,16 @@ export async function runUpCliCommand(options: RunUpCliCommandOptions): Promise<
     }
     const pairCode = await options.runPairing(command.pairing);
     if (lingerHint !== undefined) stdout.write(`\n${lingerHint}\n`);
+    if (
+      pairCode === 0 &&
+      options.interactive &&
+      !command.yes &&
+      !command.localOnly &&
+      options.offerAutoUpdateOptIn !== undefined &&
+      evaluateInstallationAction(installation, "change-policy").allowed
+    ) {
+      await options.offerAutoUpdateOptIn();
+    }
     return pairCode;
   }
 
@@ -227,4 +249,60 @@ function safeUsername(): string {
   } catch {
     return "$USER";
   }
+}
+
+export interface RunOwnedHeadlessUninstallOptions {
+  readonly installRoot: string;
+  readonly dataDirectory: string;
+  readonly removeData: boolean;
+  readonly confirmation?: string;
+  readonly home: string;
+  readonly platform: NodeJS.Platform;
+  readonly arch: string;
+  readonly isDesktopServiceActive: () => Promise<boolean>;
+  readonly manager: {
+    readonly stop: () => Promise<unknown>;
+    readonly disable: () => Promise<unknown>;
+    readonly uninstall: () => Promise<unknown>;
+  };
+  readonly removeArtifact: () => Promise<number>;
+  readonly stderr: OutputWriter;
+}
+
+/**
+ * Checks installation ownership and desktop-service conflicts *before* stopping
+ * or removing the user service or launcher symlink so `octant uninstall` never
+ * disturbs a desktop- or externally-managed installation.
+ */
+export async function runOwnedHeadlessUninstall(
+  options: RunOwnedHeadlessUninstallOptions,
+): Promise<number> {
+  const desktopServiceActive = await options.isDesktopServiceActive();
+  const installation = await resolveInstallation({
+    installRoot: options.installRoot,
+    desktopServiceActive,
+  });
+  if (installation.desktopConflict) {
+    options.stderr.write(
+      "A desktop-managed Octant service is active for this user. Refusing to stop or remove the desktop service; manage it from the Octant desktop app.\n",
+    );
+    return 1;
+  }
+  const decision = evaluateInstallationAction(installation, "uninstall");
+  if (!decision.allowed) {
+    options.stderr.write(`${decision.message}\n`);
+    return 1;
+  }
+  await options.manager.stop().catch(() => undefined);
+  await options.manager.disable().catch(() => undefined);
+  await options.manager.uninstall().catch(() => undefined);
+  const launcher = join(options.home, ".local", "bin", "octant");
+  const launcherStat = await lstat(launcher).catch(() => undefined);
+  if (launcherStat?.isSymbolicLink()) {
+    const target = await readlink(launcher).catch(() => "");
+    if (resolve(dirname(launcher), target).startsWith(`${resolve(options.installRoot)}/`)) {
+      await rm(launcher, { force: true }).catch(() => undefined);
+    }
+  }
+  return await options.removeArtifact();
 }

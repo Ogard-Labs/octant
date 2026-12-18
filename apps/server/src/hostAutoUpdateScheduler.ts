@@ -233,24 +233,69 @@ export class HostAutoUpdateScheduler {
       }
 
       if (decision.kind === "install") {
-        // Recheck policy, work and approvals right before handing off.
-        const freshCounts = this.#options.host.workCounts();
-        if (freshCounts.active > 0 || freshCounts.pendingApprovals > 0) {
-          return {
-            kind: "defer",
-            reason: freshCounts.pendingApprovals > 0 ? "pending-approval" : "busy",
-            version: decision.version,
-          };
-        }
-        if (this.#options.host.isUpdateInFlight() || this.#disposed) {
+        // Recheck policy, installation ownership, window, work, and approvals
+        // right before handing off so changes made while awaiting download are honored.
+        if (this.#disposed || this.#options.host.isUpdateInFlight()) {
           return { kind: "idle", reason: "update-in-flight" };
+        }
+        const freshPolicy = await this.#options.policyStore.read().catch(() => undefined);
+        if (freshPolicy === undefined || freshPolicy.mode === "manual") {
+          return { kind: "idle", reason: "manual" };
+        }
+        const freshInstallation = await resolveInstallation({
+          installRoot: this.#options.host.installRoot,
+        });
+        const freshState = await this.#options.stateStore.read();
+        const freshCounts = this.#options.host.workCounts();
+        const freshNowMs = this.#nowMs();
+        const freshDecision = evaluateAutoUpdateCycle({
+          hostId: this.#options.host.hostId,
+          policy: freshPolicy,
+          installOwner: freshInstallation.owner,
+          nowMs: freshNowMs,
+          installedVersion: this.#options.host.currentVersion(),
+          installedStoreVersion: await this.#options.host.readInstalledStoreVersion(),
+          available: {
+            version: decision.version,
+            ring: decision.ring,
+            storeVersion:
+              freshState.availableStoreVersion ??
+              currentState.availableStoreVersion ??
+              installedStoreVersion,
+            downloaded: true,
+          },
+          ...(freshState.lastCheckAt === undefined
+            ? {}
+            : { lastCheckAtMs: Date.parse(freshState.lastCheckAt) }),
+          ...(freshState.lastFailureAt === undefined
+            ? {}
+            : { lastFailureAtMs: Date.parse(freshState.lastFailureAt) }),
+          consecutiveFailures: freshState.consecutiveFailures,
+          quarantinedVersions: freshState.quarantinedVersions,
+          workInFlightCount: freshCounts.active,
+          pendingApprovalCount: freshCounts.pendingApprovals,
+          updateInFlight: this.#options.host.isUpdateInFlight(),
+          ...(this.#options.maxJitterMs === undefined
+            ? {}
+            : { maxJitterMs: this.#options.maxJitterMs }),
+        });
+        if (
+          freshDecision.kind !== "install" ||
+          freshDecision.ring !== decision.ring ||
+          freshDecision.version !== decision.version ||
+          freshPolicy.ring !== decision.ring
+        ) {
+          return freshDecision.kind === "install"
+            ? { kind: "idle", reason: "up-to-date" }
+            : freshDecision;
         }
         await this.#options.host.startUnattendedInstall({
           requestId: decodeAggregateId(this.#uuid()),
           expectedCurrentVersion: installedVersion,
-          ring: decision.ring,
-          version: decision.version,
+          ring: freshDecision.ring,
+          version: freshDecision.version,
         });
+        return freshDecision;
       }
       return decision;
     } finally {

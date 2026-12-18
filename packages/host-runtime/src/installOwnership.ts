@@ -149,11 +149,12 @@ export function deriveInstallRootFromArtifactRoot(artifactRoot: string): string 
   return undefined;
 }
 
-/** Derives the install root when a launcher sits at `<root>/current/bin/octant`. */
+/** Derives the install root when a launcher sits at `<root>/current/bin/octant(.cmd)`. */
 export function deriveInstallRootFromLauncher(launcherPath: string): string | undefined {
   if (!isAbsolute(launcherPath)) return undefined;
   const normalized = resolve(launcherPath);
-  if (basename(normalized) !== "octant") return undefined;
+  const name = basename(normalized).toLowerCase();
+  if (name !== "octant" && name !== "octant.cmd") return undefined;
   const binDir = dirname(normalized);
   if (basename(binDir) !== "bin") return undefined;
   const currentDir = dirname(binDir);
@@ -435,7 +436,7 @@ export function evaluateInstallationAction(
       const manager = installation.record?.packageManager ?? installation.origin;
       const hint =
         manager === "deb" || manager === "apt"
-          ? "Run `sudo apt-get update && sudo apt-get upgrade octant`."
+          ? "Download the verified .deb package from GitHub Releases and install it with `sudo apt-get install ./octant-headless_<version>_<arch>.deb` (or remove it with `sudo apt-get remove octant-headless`)."
           : manager === "rpm" || manager === "dnf"
             ? "Run `sudo dnf upgrade octant`."
             : manager === "homebrew"

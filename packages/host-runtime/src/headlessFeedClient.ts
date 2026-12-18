@@ -68,7 +68,9 @@ export async function checkHeadlessFeed(input: {
     input.version === undefined
       ? headlessBuildFeedRelativePath({ ring: input.ring, target: input.target })
       : headlessBuildVersionFeedRelativePath({ version: input.version, target: input.target });
-  const trimmedBase = input.baseUrl.replace(/\/+$/, "");
+  let baseEnd = input.baseUrl.length;
+  while (baseEnd > 0 && input.baseUrl.charCodeAt(baseEnd - 1) === 47) baseEnd -= 1;
+  const trimmedBase = input.baseUrl.slice(0, baseEnd);
   const fetched = await fetchReleaseFeedDocument(
     `${trimmedBase}/${relativePath}`,
     {

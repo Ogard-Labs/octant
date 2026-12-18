@@ -871,6 +871,40 @@ export class HostUpdateService {
     readonly ring: HostUpdateRing;
     readonly version: string;
   }): Promise<HostUpdateStatus> {
+    const policy =
+      this.#options.policyStore === undefined
+        ? undefined
+        : await this.#options.policyStore.read().catch(() => undefined);
+    if (policy !== undefined) {
+      if (policy.mode === "pinned") {
+        return {
+          requestId: input.requestId,
+          hostKind: "headless",
+          state: "refused",
+          fromVersion: input.expectedCurrentVersion,
+          toVersion: input.version,
+          ring: input.ring,
+          step: "verify",
+          failureReason: "pinned",
+          message: `Automatic update cancelled because this host is pinned to ${policy.pinnedVersion ?? input.expectedCurrentVersion}.`,
+        };
+      }
+      if (
+        (policy.mode !== "install-when-idle" && policy.mode !== "scheduled") ||
+        policy.ring !== input.ring
+      ) {
+        return {
+          requestId: input.requestId,
+          hostKind: "headless",
+          state: "deferred",
+          fromVersion: input.expectedCurrentVersion,
+          toVersion: input.version,
+          ring: input.ring,
+          step: "verify",
+          message: "Automatic update policy changed before installation started.",
+        };
+      }
+    }
     return this.#start(
       input.requestId,
       input.expectedCurrentVersion,

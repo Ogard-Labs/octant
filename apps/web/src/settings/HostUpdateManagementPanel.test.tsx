@@ -160,4 +160,54 @@ describe("HostUpdateManagementPanel", () => {
       (screen.getByRole("button", { name: "Check for updates" }) as HTMLButtonElement).disabled,
     ).toBe(true);
   });
+
+  it("polls preparing status with the same requestId until complete and stops on unmount", async () => {
+    const client = makeClient(makeSnapshot());
+    const calls: Array<{ readonly action: string; readonly requestId?: string }> = [];
+    vi.mocked(client.update).mockImplementation(async (req) => {
+      calls.push({
+        action: req.action,
+        ...("requestId" in req && req.requestId !== undefined
+          ? { requestId: String(req.requestId) }
+          : {}),
+      });
+      if (calls.length <= 2) {
+        return { hostKind: "headless", state: "preparing", fromVersion: "0.2.0" };
+      }
+      return {
+        hostKind: "headless",
+        state: "update-available",
+        fromVersion: "0.2.0",
+        toVersion: "0.4.0",
+      };
+    });
+
+    const view = render(
+      <HostUpdateManagementPanel client={client} hostLabel="Poll box" pollIntervalMs={5} />,
+    );
+    await waitFor(() => expect(screen.getByText(/Octant 0\.2\.0/)).toBeTruthy());
+    fireEvent.click(screen.getByRole("button", { name: "Check for updates" }));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Update to 0.4.0" })).toBeTruthy(),
+    );
+    expect(calls.map((c) => c.action)).toEqual(["prepare", "status", "status"]);
+    expect(new Set(calls.map((c) => c.requestId)).size).toBe(1);
+    view.unmount();
+
+    const slowClient = makeClient(makeSnapshot());
+    vi.mocked(slowClient.update).mockResolvedValue({
+      hostKind: "headless",
+      state: "preparing",
+      fromVersion: "0.2.0",
+    });
+    const slowView = render(
+      <HostUpdateManagementPanel client={slowClient} hostLabel="Slow box" pollIntervalMs={50} />,
+    );
+    await waitFor(() => expect(screen.getByText(/Octant 0\.2\.0/)).toBeTruthy());
+    fireEvent.click(screen.getByRole("button", { name: "Check for updates" }));
+    await waitFor(() => expect(slowClient.update).toHaveBeenCalledTimes(1));
+    slowView.unmount();
+    await new Promise((r) => setTimeout(r, 120));
+    expect(slowClient.update).toHaveBeenCalledTimes(1);
+  });
 });

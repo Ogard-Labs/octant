@@ -12,7 +12,7 @@ import {
   type HostUpdateStatus,
 } from "@octant/contracts/host-update";
 import { channelNameForRing, ringForChannelName, type HeadlessChannelName } from "@octant/domain";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
@@ -37,15 +37,35 @@ const CHANNEL_OPTIONS: ReadonlyArray<{
   { value: "nightly", label: "Nightly" },
 ];
 
+const DEFAULT_PREPARE_POLL_MS = 500;
+const MAX_PREPARE_POLLS = 240;
+
+function sleepWithAbort(ms: number, signal: AbortSignal): Promise<boolean> {
+  if (signal.aborted) return Promise.resolve(false);
+  return new Promise((resolve) => {
+    const onAbort = () => {
+      clearTimeout(timer);
+      resolve(false);
+    };
+    const timer = setTimeout(() => {
+      signal.removeEventListener("abort", onAbort);
+      resolve(true);
+    }, ms);
+    signal.addEventListener("abort", onAbort, { once: true });
+  });
+}
+
 export interface HostUpdateManagementPanelProps {
   readonly hostLabel: string;
   readonly hostId?: string;
   readonly client: HostUpdateClient;
   readonly readOnlyReason?: string;
+  readonly pollIntervalMs?: number;
 }
 
 export function HostUpdateManagementPanel(props: HostUpdateManagementPanelProps) {
-  const { hostLabel, client, readOnlyReason } = props;
+  const { hostLabel, client, readOnlyReason, pollIntervalMs = DEFAULT_PREPARE_POLL_MS } = props;
+  const pollAbortRef = useRef<AbortController | null>(null);
   const [snapshot, setSnapshot] = useState<HostUpdateManagementSnapshot>();
   const [status, setStatus] = useState<HostUpdateStatus>();
   const [busy, setBusy] = useState(false);
@@ -100,6 +120,13 @@ export function HostUpdateManagementPanel(props: HostUpdateManagementPanelProps)
   }, [client, syncDrafts]);
 
   useEffect(() => {
+    return () => {
+      pollAbortRef.current?.abort();
+      pollAbortRef.current = null;
+    };
+  }, [client, props.hostId]);
+
+  useEffect(() => {
     if (readOnlyReason !== undefined) {
       setLoading(false);
       return;
@@ -124,27 +151,67 @@ export function HostUpdateManagementPanel(props: HostUpdateManagementPanelProps)
 
   const checkForUpdate = async () => {
     if (snapshot === undefined) return;
+    pollAbortRef.current?.abort();
+    const controller = new AbortController();
+    pollAbortRef.current = controller;
     setBusy(true);
     setError(undefined);
     setNotice(undefined);
     const id = crypto.randomUUID() as AggregateId;
     setRequestId(id);
     try {
-      const next = await client.update({
+      let next = await client.update({
         action: "prepare",
         requestId: id,
         expectedCurrentVersion: snapshot.runningVersion,
         ring: snapshot.policy.ring,
       });
+      if (controller.signal.aborted) return;
       setStatus(next);
-      if (next.state === "up-to-date") setNotice("This computer is up to date.");
-      if (next.state === "refused" || next.state === "failed") {
+      for (
+        let attempt = 0;
+        attempt < MAX_PREPARE_POLLS && next.state === "preparing";
+        attempt += 1
+      ) {
+        const waited = await sleepWithAbort(pollIntervalMs, controller.signal);
+        if (!waited || controller.signal.aborted) return;
+        next = await client.update({ action: "status", requestId: id });
+        if (controller.signal.aborted) return;
+        setStatus(next);
+      }
+      if (next.state === "preparing") {
+        setError("Checking for updates timed out. Try again shortly.");
+      } else if (next.state === "up-to-date") {
+        setNotice("This computer is up to date.");
+        void client
+          .inspect()
+          .then((fresh) => {
+            if (!controller.signal.aborted) {
+              setSnapshot(fresh);
+            }
+          })
+          .catch(() => undefined);
+      } else if (next.state === "update-available") {
+        void client
+          .inspect()
+          .then((fresh) => {
+            if (!controller.signal.aborted) {
+              setSnapshot(fresh);
+            }
+          })
+          .catch(() => undefined);
+      } else if (next.state === "refused" || next.state === "failed") {
         setError(next.message ?? "Could not check for updates.");
       }
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Could not check for updates.");
+      if (!controller.signal.aborted) {
+        setError(caught instanceof Error ? caught.message : "Could not check for updates.");
+      }
     } finally {
-      setBusy(false);
+      if (pollAbortRef.current === controller) {
+        pollAbortRef.current = null;
+        setBusy(false);
+      }
     }
   };
 
@@ -227,14 +294,14 @@ export function HostUpdateManagementPanel(props: HostUpdateManagementPanelProps)
     });
   };
 
-  const idPrefix = `host-updates-${props.hostId ?? "local"}`;
+  const hostKey = props.hostId ?? "local";
   if (readOnlyReason !== undefined) {
     return (
       <SettingRow
         description={readOnlyReason}
         label={hostLabel}
         scope="host"
-        settingId={`${idPrefix}-readonly`}
+        settingId={`host-updates-${hostKey}-readonly`}
       >
         <OctantButton disabled size="sm" type="button" variant="secondary">
           Check for updates
@@ -249,7 +316,7 @@ export function HostUpdateManagementPanel(props: HostUpdateManagementPanelProps)
         description="Loading update status…"
         label={hostLabel}
         scope="host"
-        settingId={`${idPrefix}-loading`}
+        settingId={`host-updates-${hostKey}-loading`}
       >
         {null}
       </SettingRow>
@@ -263,7 +330,7 @@ export function HostUpdateManagementPanel(props: HostUpdateManagementPanelProps)
           description={error ?? "Update status is unavailable."}
           label={hostLabel}
           scope="host"
-          settingId={`${idPrefix}-error`}
+          settingId={`host-updates-${hostKey}-error`}
         >
           <OctantButton onClick={() => void refresh()} size="sm" type="button" variant="secondary">
             Retry
@@ -300,7 +367,7 @@ export function HostUpdateManagementPanel(props: HostUpdateManagementPanelProps)
         description={summaryParts.join(" · ")}
         label={hostLabel}
         scope="host"
-        settingId={`${idPrefix}-summary`}
+        settingId={`host-updates-${hostKey}-summary`}
       >
         <div className="app-update__actions">
           <OctantButton
@@ -358,7 +425,7 @@ export function HostUpdateManagementPanel(props: HostUpdateManagementPanelProps)
         description="Choose when this computer checks for and installs signed updates."
         label="Automatic updates"
         scope="host"
-        settingId={`${idPrefix}-mode`}
+        settingId={`host-updates-${hostKey}-mode`}
       >
         <OctantSelectField
           aria-label="Automatic updates"
@@ -379,7 +446,7 @@ export function HostUpdateManagementPanel(props: HostUpdateManagementPanelProps)
           description="Start time (24h), duration in minutes, and time zone."
           label="Update window"
           scope="host"
-          settingId={`${idPrefix}-window`}
+          settingId={`host-updates-${hostKey}-window`}
         >
           <div className="app-update__actions">
             <OctantInput
@@ -417,7 +484,7 @@ export function HostUpdateManagementPanel(props: HostUpdateManagementPanelProps)
         description="Switching to a slower channel waits for a newer compatible release."
         label="Release channel"
         scope="host"
-        settingId={`${idPrefix}-channel`}
+        settingId={`host-updates-${hostKey}-channel`}
       >
         <OctantSelectField
           aria-label="Release channel"
@@ -435,7 +502,7 @@ export function HostUpdateManagementPanel(props: HostUpdateManagementPanelProps)
         description="Hold this computer on one exact version."
         label="Pinned version"
         scope="host"
-        settingId={`${idPrefix}-pin`}
+        settingId={`host-updates-${hostKey}-pin`}
       >
         <div className="app-update__actions">
           <OctantInput
@@ -478,7 +545,7 @@ export function HostUpdateManagementPanel(props: HostUpdateManagementPanelProps)
           }
           label="Previous version"
           scope="host"
-          settingId={`${idPrefix}-rollback`}
+          settingId={`host-updates-${hostKey}-rollback`}
         >
           <OctantButton
             disabled={busy || !caps.canRollback || !snapshot.rollbackCandidate.compatible}

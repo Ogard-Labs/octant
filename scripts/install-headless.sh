@@ -261,12 +261,36 @@ if [ "$platform" = "linux" ]; then
 fi
 
 # 2. Check required tools.
+resolve_openssl() {
+  if command -v openssl >/dev/null 2>&1; then
+    if openssl pkeyutl -help 2>&1 | grep -q -- '-rawin'; then
+      command -v openssl
+      return 0
+    fi
+  fi
+  for candidate in /opt/homebrew/opt/openssl@3/bin/openssl /usr/local/opt/openssl@3/bin/openssl; do
+    if [ -x "$candidate" ] && "$candidate" pkeyutl -help 2>&1 | grep -q -- '-rawin'; then
+      printf '%s\n' "$candidate"
+      return 0
+    fi
+  done
+  if command -v openssl >/dev/null 2>&1; then
+    command -v openssl
+    return 0
+  fi
+  return 1
+}
+
 missing_tools=""
-for tool in curl tar gzip openssl base64 mktemp awk tr sed grep; do
+for tool in curl tar gzip base64 mktemp awk tr sed grep; do
   if ! command -v "$tool" >/dev/null 2>&1; then
     missing_tools="$missing_tools $tool"
   fi
 done
+openssl_bin=""
+if ! openssl_bin=$(resolve_openssl); then
+  missing_tools="$missing_tools openssl"
+fi
 hash_cmd=""
 if command -v sha256sum >/dev/null 2>&1; then
   hash_cmd="sha256sum"
@@ -432,7 +456,7 @@ verify_with_key() {
   key_b64="$1"
   pub_pem="$work_dir/pub.pem"
   printf -- '-----BEGIN PUBLIC KEY-----\n%s\n-----END PUBLIC KEY-----\n' "$key_b64" >"$pub_pem"
-  openssl pkeyutl -verify -rawin -pubin -inkey "$pub_pem" -sigfile "$sig_bin" -in "$canonical_file" >/dev/null 2>"$work_dir/openssl.err"
+  "$openssl_bin" pkeyutl -verify -rawin -pubin -inkey "$pub_pem" -sigfile "$sig_bin" -in "$canonical_file" >/dev/null 2>"$work_dir/openssl.err"
 }
 
 verified=0
