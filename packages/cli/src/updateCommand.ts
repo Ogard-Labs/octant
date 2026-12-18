@@ -39,7 +39,11 @@ import {
 } from "./artifactInstall";
 import type { OpenedLocalControlSession } from "./localControl";
 import { installedUserServiceIsDesktop } from "./serviceManager";
-import { applyUpdateStorageCleanup, planUpdateStorageCleanup } from "./updateStorageCleanup";
+import {
+  applyUpdateStorageCleanup,
+  planUpdateStorageCleanup,
+  pruneUpdateStorageAfterUpgrade,
+} from "./updateStorageCleanup";
 
 const execFileAsync = promisify(execFile);
 const decodeAggregateId = Schema.decodeUnknownSync(AggregateId);
@@ -61,6 +65,7 @@ export const UPDATE_SWITCHES: ReadonlyArray<string> = [
   "unpin",
   "stop-now",
   "dry-run",
+  "allow-downgrade",
   "help",
   "clear-window",
 ];
@@ -84,6 +89,7 @@ export type UpdateCliCommand =
       readonly version?: string;
       readonly pin?: string | true;
       readonly unpin: boolean;
+      readonly allowDowngrade: boolean;
       readonly waitMinutes?: number;
       readonly stopNow: boolean;
       readonly installRoot: string;
@@ -290,6 +296,7 @@ export function resolveUpdateCliCommand(
     ...(version === undefined ? {} : { version }),
     ...(pin === undefined ? {} : { pin }),
     unpin: flags.unpin === true,
+    allowDowngrade: flags["allow-downgrade"] === true,
     ...(wait === undefined ? {} : { waitMinutes: wait }),
     stopNow: flags["stop-now"] === true,
     installRoot,
@@ -324,6 +331,7 @@ function headlessTargetFor(
   if (platform === "linux" && arch === "x64") return "linux-x64";
   if (platform === "linux" && arch === "arm64") return "linux-arm64";
   if (platform === "darwin" && arch === "arm64") return "darwin-arm64";
+  if (platform === "win32" && arch === "x64") return "win32-x64";
   return undefined;
 }
 
@@ -335,7 +343,7 @@ export async function runUpdateCliCommand(options: RunUpdateCliCommandOptions): 
     stdout.write(
       [
         "Usage:",
-        "  octant update [--check] [--yes] [--json] [--channel stable|preview|nightly] [--version <v>] [--pin [<v>]] [--unpin] [--wait <1-60>] [--stop-now]",
+        "  octant update [--check] [--yes] [--json] [--channel stable|preview|nightly] [--version <v>] [--allow-downgrade] [--pin [<v>]] [--unpin] [--wait <1-60>] [--stop-now]",
         "  octant update policy [show | set --mode manual|notify|download|install-when-idle|scheduled|pinned --channel <c> --cadence-hours <1-168> --window HH:MM --duration <15-720> --days 0,1,2 --timezone <IANA> --clear-window]",
         "  octant update cleanup [--dry-run] [--yes] [--json]",
         "  octant rollback [--to <version>] [--dry-run] [--yes] [--json] [--wait <1-60>] [--stop-now]",
@@ -700,7 +708,7 @@ export async function runUpdateCliCommand(options: RunUpdateCliCommandOptions): 
     targetRing: checked.release.ring,
     targetVersion: candidateVersion,
     targetStoreVersion: installedStore,
-    allowSameStoreExact: command.version !== undefined,
+    allowSameStoreExact: command.version !== undefined || command.allowDowngrade,
   });
   if (command.check || previewTransition.kind !== "install") {
     const ok = previewTransition.kind === "up-to-date" || command.check;
@@ -751,6 +759,15 @@ export async function runUpdateCliCommand(options: RunUpdateCliCommandOptions): 
     if (top === undefined) {
       return emitError(command.json, stdout, stderr, "Unpacked archive was empty.", 1);
     }
+    if (downloaded.manifest.storeVersion < installedStore) {
+      return emitError(
+        command.json,
+        stdout,
+        stderr,
+        `Refusing downgrade: Octant ${candidateVersion} uses store schema ${downloaded.manifest.storeVersion}, older than installed schema ${installedStore}.`,
+        1,
+      );
+    }
     const report = await upgradeHeadlessArtifact({
       artifactRoot: join(unpackDir, top),
       installRoot: command.installRoot,
@@ -758,6 +775,14 @@ export async function runUpdateCliCommand(options: RunUpdateCliCommandOptions): 
       signature: { kind: "release-keys" },
       ports: options.ports,
     });
+    if (report.outcome === "upgraded") {
+      await pruneUpdateStorageAfterUpgrade({
+        installRoot: command.installRoot,
+        dataDirectory: options.paths.dataDirectory,
+        keepFallbackCount: 1,
+        ...(policy?.pinnedVersion === undefined ? {} : { pinnedVersion: policy.pinnedVersion }),
+      }).catch(() => undefined);
+    }
     if (command.json) {
       stdout.write(`${JSON.stringify({ ok: report.outcome === "upgraded", report })}\n`);
     } else {

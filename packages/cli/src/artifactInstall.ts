@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { cp, lstat, mkdir, readFile, readlink, rename, rm, symlink } from "node:fs/promises";
+import { chmod, cp, lstat, mkdir, readFile, readlink, rename, rm, symlink } from "node:fs/promises";
 import { dirname, isAbsolute, join, resolve, sep } from "node:path";
 import {
   createReleaseFeedVerifier,
@@ -216,6 +216,9 @@ export async function installHeadlessArtifact(
 ): Promise<HeadlessInstallReport> {
   const staged = await stageHeadlessArtifact(options);
   await switchCurrentLink(options.installRoot, staged.versionRoot);
+  if (process.platform !== "win32") {
+    await chmod(options.installRoot, 0o700).catch(() => undefined);
+  }
   return { outcome: "installed", version: staged.manifest.artifactVersion };
 }
 
@@ -524,11 +527,26 @@ async function withMaintenanceOwner(
 }
 
 async function switchCurrentLink(installRoot: string, versionRoot: string): Promise<void> {
-  await mkdir(installRoot, { recursive: true });
+  await mkdir(installRoot, { recursive: true, mode: 0o700 });
+  const linkPath = join(installRoot, CURRENT_LINK);
   const temporary = join(installRoot, `.${CURRENT_LINK}-${randomBytes(6).toString("hex")}`);
+  if (process.platform === "win32") {
+    // Windows directory junctions require neither elevation nor Developer Mode,
+    // unlike symbolic links. Because rename cannot overwrite an existing
+    // junction, remove the old link inside the already-held maintenance lock.
+    await symlink(versionRoot, temporary, "junction");
+    try {
+      await rm(linkPath, { recursive: false, force: true }).catch(() => undefined);
+      await rename(temporary, linkPath);
+    } catch (error) {
+      await rm(temporary, { recursive: false, force: true }).catch(() => undefined);
+      throw error;
+    }
+    return;
+  }
   await symlink(versionRoot, temporary);
   try {
-    await rename(temporary, join(installRoot, CURRENT_LINK));
+    await rename(temporary, linkPath);
   } catch (error) {
     await rm(temporary, { force: true });
     throw error;

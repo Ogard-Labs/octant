@@ -23,6 +23,9 @@ import {
   type HeadlessArtifactManifest,
 } from "@octant/host-runtime";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { createInMemoryDeviceKeyStore } from "@octant/client-runtime/remote-pairing-client";
+import { HostUpdateClientError } from "@octant/client-runtime/host-update-client";
+import { openAuthenticatedRemoteHostPort } from "./cliRemoteSession";
 import { rollbackHeadlessArtifact } from "./artifactInstall";
 import { resolveDoctorCliCommand, runDoctorCliCommand } from "./doctorCommand";
 import {
@@ -31,7 +34,7 @@ import {
   runRemoteHostCliCommand,
   type PairedHostDescriptor,
 } from "./remoteHostCommand";
-import { resolveUpCliCommand, runUpCliCommand } from "./upCommand";
+import { resolveUpCliCommand, runOwnedHeadlessUninstall, runUpCliCommand } from "./upCommand";
 import { resolveUpdateCliCommand, runUpdateCliCommand } from "./updateCommand";
 import { applyUpdateStorageCleanup, planUpdateStorageCleanup } from "./updateStorageCleanup";
 
@@ -581,5 +584,119 @@ describe("headless CLI commands", () => {
     );
     expect(resumeRes.code).toBe(HOST_CLI_EXIT.OK);
     expect(calls).toEqual(["status"]);
+  });
+
+  it("refuses top-level uninstall before touching user service or launcher for external or desktop owners", async () => {
+    for (const scenario of ["package-manager", "desktop-conflict"] as const) {
+      const dir = makeTempDir();
+      const home = join(dir, "home");
+      const installRoot = join(dir, "install");
+      mkdirSync(join(home, ".local", "bin"), { recursive: true });
+      mkdirSync(join(installRoot, "current", "bin"), { recursive: true });
+      const launcher = join(home, ".local", "bin", "octant");
+      symlinkSync(join(installRoot, "current", "bin", "octant"), launcher);
+      await writeInstallationRecord(installRoot, {
+        schemaVersion: 1,
+        owner: scenario === "package-manager" ? "package-manager" : "self-managed",
+        origin: scenario === "package-manager" ? "deb" : "installer-script",
+        ...(scenario === "package-manager" ? { packageManager: "apt" } : {}),
+        installedAt: NOW_ISO,
+        updatedAt: NOW_ISO,
+      });
+      const stop = vi.fn(async () => undefined);
+      const disable = vi.fn(async () => undefined);
+      const uninstall = vi.fn(async () => undefined);
+      const removeArtifact = vi.fn(async () => 0);
+      const stderr = bufferWriter();
+      const code = await runOwnedHeadlessUninstall({
+        installRoot,
+        dataDirectory: join(dir, "data"),
+        removeData: false,
+        home,
+        platform: "linux",
+        arch: "x64",
+        isDesktopServiceActive: async () => scenario === "desktop-conflict",
+        manager: { stop, disable, uninstall },
+        removeArtifact,
+        stderr: stderr.writer,
+      });
+      expect(code).toBe(1);
+      expect(stop).not.toHaveBeenCalled();
+      expect(disable).not.toHaveBeenCalled();
+      expect(uninstall).not.toHaveBeenCalled();
+      expect(removeArtifact).not.toHaveBeenCalled();
+      expect(existsSync(launcher) || readlinkSync(launcher).length > 0).toBe(true);
+    }
+  });
+
+  it("refuses remote CLI connections when no paired device key is stored", async () => {
+    const fetchSpy = vi.fn(async () => new Response("should not be called", { status: 200 }));
+    await expect(
+      openAuthenticatedRemoteHostPort({
+        host: { hostId: "host-a", origin: "https://127.0.0.1:4443" },
+        deviceKeyStore: createInMemoryDeviceKeyStore(),
+        fetchImpl: Object.assign(
+          async () => {
+            fetchSpy();
+            return new Response("should not be called", { status: 200 });
+          },
+          { preconnect: globalThis.fetch.preconnect },
+        ),
+      }),
+    ).rejects.toSatisfy(
+      (err: unknown) => err instanceof HostUpdateClientError && err.statusCode === 401,
+    );
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it("offers automatic update opt-in only interactively after pairing, never under --yes", async () => {
+    const dir = makeTempDir();
+    const paths = makePaths(dir);
+    const installRoot = join(dir, "install");
+    await writeInstallationRecord(installRoot, {
+      schemaVersion: 1,
+      owner: "self-managed",
+      origin: "installer-script",
+      installedAt: NOW_ISO,
+      updatedAt: NOW_ISO,
+    });
+    const offer = vi.fn(async () => undefined);
+    const cmd = resolveUpCliCommand([], { pair: true });
+    expect(cmd).toBeDefined();
+    if (cmd === undefined) return;
+    await runUpCliCommand({
+      command: cmd,
+      paths,
+      installRoot,
+      home: dir,
+      platform: "darwin",
+      arch: "arm64",
+      interactive: true,
+      stdout: bufferWriter().writer,
+      stderr: bufferWriter().writer,
+      enableAndStart: async () => 0,
+      runPairing: async () => 0,
+      offerAutoUpdateOptIn: offer,
+    });
+    expect(offer).toHaveBeenCalledTimes(1);
+
+    const yesCmd = resolveUpCliCommand([], { pair: true, yes: true });
+    expect(yesCmd).toBeDefined();
+    if (yesCmd === undefined) return;
+    await runUpCliCommand({
+      command: yesCmd,
+      paths,
+      installRoot,
+      home: dir,
+      platform: "darwin",
+      arch: "arm64",
+      interactive: true,
+      stdout: bufferWriter().writer,
+      stderr: bufferWriter().writer,
+      enableAndStart: async () => 0,
+      runPairing: async () => 0,
+      offerAutoUpdateOptIn: offer,
+    });
+    expect(offer).toHaveBeenCalledTimes(1);
   });
 });

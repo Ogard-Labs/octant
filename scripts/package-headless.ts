@@ -12,6 +12,7 @@ import {
   type HeadlessArtifactTarget,
 } from "@octant/host-runtime";
 import { MIGRATIONS, type Migration } from "../apps/server/src/persistence/migrations";
+import { buildWindowsNativeArtifacts } from "./build-windows-native-artifacts";
 import {
   BUNDLED_LANGUAGE_SERVER_BINARY,
   bundledLanguageServerPackage,
@@ -31,6 +32,7 @@ export const HEADLESS_ARTIFACT_TARGETS: ReadonlyArray<HeadlessArtifactTarget> = 
   { platform: "darwin", arch: "arm64" },
   { platform: "linux", arch: "x64" },
   { platform: "linux", arch: "arm64" },
+  { platform: "win32", arch: "x64" },
 ];
 
 const REQUIRED_ROLES: ReadonlyArray<HeadlessArtifactComponentRole> = [
@@ -76,6 +78,15 @@ OCTANT_CLI_LAUNCHER="$dir/octant"
 export OCTANT_CLI_LAUNCHER
 exec "$dir/../lib/runtime/bun" "$dir/octant.mjs" "$@"
 `;
+
+/** `bin/octant.cmd` for Windows headless installs: preserves the current-junction path. */
+export const HEADLESS_CLI_LAUNCHER_CMD = [
+  "@echo off",
+  "setlocal",
+  'set "OCTANT_CLI_LAUNCHER=%~f0"',
+  '"%~dp0..\\lib\\runtime\\bun.exe" "%~dp0octant.mjs" %*',
+  "",
+].join("\r\n");
 
 /** The Bun version the repository's `packageManager` pins, which the build carries. */
 export function pinnedBunVersion(rootPackageJson: string): string {
@@ -268,7 +279,20 @@ async function collectFiles(root: string, directory = root): Promise<string[]> {
  * placeholders are substituted at install time; the live service manager in
  * @octant/cli remains the authority for enabled installations.
  */
-export function renderHeadlessServiceTemplate(platform: "darwin" | "linux"): string {
+export function renderHeadlessServiceTemplate(platform: "darwin" | "linux" | "win32"): string {
+  if (platform === "win32") {
+    return [
+      '<?xml version="1.0" encoding="UTF-16"?>',
+      '<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">',
+      "  <RegistrationInfo><Description>Octant Headless per-user background host</Description></RegistrationInfo>",
+      "  <Triggers><LogonTrigger><Enabled>true</Enabled></LogonTrigger></Triggers>",
+      '  <Principals><Principal id="Author"><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>',
+      "  <Settings><MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy><DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries><StopIfGoingOnBatteries>false</StopIfGoingOnBatteries><Hidden>true</Hidden><ExecutionTimeLimit>PT0S</ExecutionTimeLimit><RestartOnFailure><Interval>PT1M</Interval><Count>5</Count></RestartOnFailure></Settings>",
+      '  <Actions Context="Author"><Exec><Command>{{OCTANT_INSTALL_ROOT}}\\current\\lib\\runtime\\bun.exe</Command><Arguments>{{OCTANT_INSTALL_ROOT}}\\current\\bin\\octant.mjs server run</Arguments><WorkingDirectory>{{OCTANT_INSTALL_ROOT}}\\current</WorkingDirectory></Exec></Actions>',
+      "</Task>",
+      "",
+    ].join("\r\n");
+  }
   if (platform === "linux") {
     return [
       "[Unit]",
@@ -340,7 +364,7 @@ export function headlessMigrationsMetadata(
 /** Third-party packages the CLI bundle leaves external. */
 export const HEADLESS_CLI_RUNTIME_PACKAGES = ["@opentui/core", "effect", "lean-qr"] as const;
 
-const NATIVE_RUNTIME_FILE = /(?:\.node|\.so|\.dylib)$|(?:^|\/)spawn-helper$/;
+const NATIVE_RUNTIME_FILE = /(?:\.node|\.so|\.dylib|\.exe|\.dll)$|(?:^|\/)spawn-helper$/;
 
 /**
  * Whether a file inside a vendored package is needed at runtime on `target`.
@@ -388,7 +412,11 @@ export function headlessRuntimeFileRole(
   // refuses a manifest with a role it does not know, so vendored JavaScript is
   // recorded as part of the server it runs with. The language server's binary
   // is a native executable, so it takes the role that installs executable.
-  if (path === `${bundledLanguageServerPackage(target)}/${BUNDLED_LANGUAGE_SERVER_BINARY}`) {
+  if (
+    path === `${bundledLanguageServerPackage(target)}/${BUNDLED_LANGUAGE_SERVER_BINARY}` ||
+    (target.platform === "win32" &&
+      path === `${bundledLanguageServerPackage(target)}/${BUNDLED_LANGUAGE_SERVER_BINARY}.exe`)
+  ) {
     return "native-module";
   }
   return NATIVE_RUNTIME_FILE.test(path) ? "native-module" : "server";
@@ -437,19 +465,37 @@ async function assembleRepositoryArtifact(
   if (target.platform === "linux") {
     await requireBuiltFile(repositoryRoot, "apps/server/dist/native/octant-sandbox-launch");
     await requireBuiltFile(repositoryRoot, "apps/server/dist/native/octant-mediation");
-  } else {
+  } else if (target.platform === "darwin") {
     await requireBuiltFile(repositoryRoot, "apps/desktop/dist/native/octant-sandbox-scope");
     push(
       "native-module",
       "lib/server/native/octant-sandbox-scope",
       resolve(repositoryRoot, "apps/desktop/dist/native/octant-sandbox-scope"),
     );
+  } else {
+    const nativeDir = join(scratch, "windows-native");
+    await mkdir(nativeDir, { recursive: true });
+    await buildWindowsNativeArtifacts(
+      nativeDir,
+      process.env.OCTANT_WINDOWS_NATIVE_DIR === undefined
+        ? {}
+        : { prebuiltDirectory: process.env.OCTANT_WINDOWS_NATIVE_DIR },
+    );
+    for (const file of ["octant-windows-host-owner.node", "octant-credential-helper.exe"]) {
+      push("native-module", `lib/server/native/${file}`, resolve(nativeDir, file));
+    }
   }
   await requireBuiltFile(repositoryRoot, "packages/cli/dist/bin.mjs");
   push("cli", "bin/octant.mjs", resolve(repositoryRoot, "packages/cli/dist/bin.mjs"));
-  const launcherPath = join(scratch, "octant");
-  await writeFile(launcherPath, HEADLESS_CLI_LAUNCHER);
-  push("cli", "bin/octant", launcherPath);
+  if (target.platform === "win32") {
+    const cmdPath = join(scratch, "octant.cmd");
+    await writeFile(cmdPath, HEADLESS_CLI_LAUNCHER_CMD);
+    push("cli", "bin/octant.cmd", cmdPath);
+  } else {
+    const launcherPath = join(scratch, "octant");
+    await writeFile(launcherPath, HEADLESS_CLI_LAUNCHER);
+    push("cli", "bin/octant", launcherPath);
+  }
 
   // The build carries the Bun that runs this script, which must be the one the
   // repository pins: on a release runner that is the official build setup-bun
@@ -462,7 +508,11 @@ async function assembleRepositoryArtifact(
       `The headless build carries the Bun that builds it; this is Bun ${Bun.version} and the repository pins ${bunVersion}. Build it with Bun ${bunVersion}.`,
     );
   }
-  push("runtime", "lib/runtime/bun", process.execPath);
+  push(
+    "runtime",
+    target.platform === "win32" ? "lib/runtime/bun.exe" : "lib/runtime/bun",
+    process.execPath,
+  );
 
   const webDist = resolve(repositoryRoot, "apps/web/dist");
   for (const file of await collectFiles(webDist)) {
@@ -524,7 +574,9 @@ async function assembleRepositoryArtifact(
     "service-template",
     target.platform === "linux"
       ? "share/service/octant.service.template"
-      : "share/service/app.octant.host.plist.template",
+      : target.platform === "darwin"
+        ? "share/service/app.octant.host.plist.template"
+        : "share/service/octant-task.xml.template",
     templatePath,
   );
 

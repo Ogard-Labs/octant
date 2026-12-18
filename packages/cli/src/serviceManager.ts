@@ -24,7 +24,7 @@ const LAUNCHD_STOP_POLL_MS = 50;
 const LAUNCHD_STOP_ATTEMPTS = 200;
 const SYSTEMD_UNIT = "octant.service";
 
-export type ServiceManagerKind = "launchd" | "systemd" | "run-key";
+export type ServiceManagerKind = "launchd" | "systemd" | "run-key" | "task-scheduler";
 export type ServiceSessionState = "active" | "logged-out" | "unknown";
 export type ServiceLingeringState = "enabled" | "disabled" | "unknown";
 export type ManagedOwnerState =
