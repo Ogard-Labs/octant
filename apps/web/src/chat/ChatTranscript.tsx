@@ -203,7 +203,7 @@ const attemptLabels: Record<ChatAttemptOutcome, string> = {
   streaming: "Streaming",
   // Keep the runstatus slot filled while paused on approval so the transcript
   // does not jump when an elapsed indicator would otherwise drop.
-  waiting: "Waiting for approval",
+  waiting: "Needs you",
   interrupted: "Interrupted",
   failed: "Failed",
   cancelled: "You stopped this turn",

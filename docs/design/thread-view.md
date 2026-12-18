@@ -6,10 +6,12 @@ How a thread reads in Chat, Work, and Code: the turn header, the transcript, wha
 
 Every assistant reply in Chat, Work, and Code opens with the same line: who
 answered (provider and model as the picker names them), how the turn stands
-(Working, Waiting for approval, Completed with how long it took, Failed with
+(Working, Needs you, Completed with how long it took, Failed with
 the host's sanitized reason on the line below, in the secondary ink: the status
 word alone carries the outcome's colour), and when it last changed at the
-right edge. While a turn runs and has a start time, the header holds no status;
+right edge. A turn that waits on the person says **Needs you**, the name its
+sidebar row and Code's waiting line use, where Chat's said "Waiting for
+approval". While a turn runs and has a start time, the header holds no status;
 the turn instead ends with its live line, "Working · 12s · Read", under its
 reply and task list (maintainer decision, 2026-11-24), so the line stays beside
 the newest content however long the turn grows. In the header it scrolled away

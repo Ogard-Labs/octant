@@ -25,7 +25,7 @@ describe("TurnHeader", () => {
       expect(
         screen.getByText(
           outcome === "waiting"
-            ? "Waiting for approval"
+            ? "Needs you"
             : outcome === "cancelled"
               ? "You stopped this turn"
               : outcome[0]?.toUpperCase() + outcome.slice(1),
