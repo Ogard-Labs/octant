@@ -2180,11 +2180,22 @@ textarea.settings-view__text-input {
   min-width: 0;
 }
 
+/* In a Settings row every slider has one track width and its readout one
+   slot, so the tracks end on one edge whatever the number says ("40%",
+   "300 px"): Contrast's track was 129px beside Opacity's 180. */
+.settings-view
+  :is(.setrow-control, .settings-view__field)
+  > .settings-view__slider-field
+  > :first-child {
+  flex: none;
+  width: var(--oct-settings-control);
+}
+
 /* Tabular figures so the number does not jitter while the thumb moves, and a
-   floor wide enough for "100%" so the track does not resize under the hand. */
+   floor wide enough for "420 px" so the track does not resize under the hand. */
 .settings-view__slider-value {
   flex: none;
-  min-width: 4ch;
+  min-width: 6ch;
   color: var(--oct-meta);
   font-size: var(--oct-text-detail);
   font-variant-numeric: tabular-nums;
