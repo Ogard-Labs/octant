@@ -190,8 +190,8 @@ export function providerDetectionBlockedReason(
 
 /**
  * The chat-model endpoints Octant calls over HTTP itself, rather than an agent
- * runtime it drives. Settings lists them under Octant Harness › Model
- * endpoints and keeps them out of Providers & Models; the instances, their
+ * runtime it drives. Settings lists them in the Model endpoints section of
+ * Providers & Models, apart from the agent runtimes; the instances, their
  * configuration, and their authority are the same either way.
  */
 export const MODEL_ENDPOINT_DRIVER_KINDS = [

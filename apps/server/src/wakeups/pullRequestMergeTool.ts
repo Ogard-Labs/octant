@@ -1,9 +1,13 @@
+import type { ThreadWakeupSchedule } from "@octant/contracts";
 import type { ThreadWakeupHolder, ThreadWakeupService } from "./threadWakeupService";
 
 export type SchedulePullRequestMerge = (
   input: Parameters<ThreadWakeupService["schedulePullRequestMerge"]>[0],
 ) => Promise<
-  | { readonly status: "scheduled"; readonly wakeup: { readonly id: string } }
+  | {
+      readonly status: "scheduled";
+      readonly wakeup: { readonly id: string; readonly schedule?: ThreadWakeupSchedule };
+    }
   | { readonly status: "refused"; readonly reason: string }
 >;
 

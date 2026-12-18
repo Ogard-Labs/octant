@@ -28,6 +28,7 @@ import type {
 } from "../automation/automationCenterModel";
 import type { CodeProjectPullRequestsProps } from "../code/CodeProjectPullRequests";
 import type { CodeThreadOpenTarget } from "../code/CodeThreadBoard";
+import type { LinearIssueThreadStart } from "../linear/LinearIssueBrowser";
 import { resolveUnconfirmedStep } from "../code/resolveUnconfirmedStep";
 import type { CodeBoardCoordinators, CodeBoardProjectRef } from "../code/codeBoardGrouping";
 import type { GithubCatalogueReadResponse } from "@octant/contracts";
@@ -105,6 +106,7 @@ export interface WorkspaceRailLayersProps {
   readonly linearIssuesOpen: boolean;
   readonly linearClient: IntegrationClient;
   readonly onCloseLinearIssues: () => void;
+  readonly onStartLinearThread?: (issue: LinearIssueThreadStart) => void;
   readonly workBoardOpen: boolean;
   readonly activeMode: OctantMode;
   readonly codeClient: CodeClient;
@@ -157,6 +159,8 @@ export interface WorkspaceRailLayersProps {
   readonly onOpenImageSettings?: () => void;
   readonly onCreateArtifact: () => void;
   readonly onNewDesign?: () => void;
+  /** Opens the Image generator from the Artifacts header; absent without an image client. */
+  readonly onOpenImageLibrary?: () => void;
   readonly onOpenArtifact: (entry: ArtifactLibraryEntry) => void;
   readonly serverUrl: string;
   readonly windowCapability?: string;
@@ -280,10 +284,12 @@ export function WorkspaceRailLayers(props: WorkspaceRailLayersProps) {
           <LazyRailSurface label="Linear">
             <LinearIssueBrowser
               getIssue={(input, accountRef) => props.linearClient.getIssue(input, accountRef)}
-              isNarrow={props.isNarrow}
               listIssueFilters={(accountRef) => props.linearClient.listIssueFilters(accountRef)}
               listIssues={(input, accountRef) => props.linearClient.listIssues(input, accountRef)}
               onClose={props.onCloseLinearIssues}
+              {...(props.onStartLinearThread === undefined
+                ? {}
+                : { onStartThread: props.onStartLinearThread })}
               {...(props.linearAccounts === undefined ? {} : { accounts: props.linearAccounts })}
               {...(props.projectLinearTarget === undefined
                 ? {}
@@ -432,6 +438,10 @@ export function WorkspaceRailLayers(props: WorkspaceRailLayersProps) {
               onClose={props.onCloseArtifactLibrary}
               onCreate={props.onCreateArtifact}
               {...(props.onNewDesign === undefined ? {} : { onNewDesign: props.onNewDesign })}
+              {...(props.onOpenImageLibrary === undefined ||
+              props.imageGenerationClient === undefined
+                ? {}
+                : { onOpenImageStudio: props.onOpenImageLibrary })}
               onOpen={props.onOpenArtifact}
               serverUrl={props.serverUrl}
               {...(props.windowCapability === undefined

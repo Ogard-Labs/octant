@@ -6,8 +6,9 @@
 .extensions-settings__description {
   margin: 0 0 var(--oct-space-5);
   max-width: 60ch;
-  color: var(--oct-muted);
-  font-size: var(--oct-text-sm);
+  color: var(--octant-text-secondary);
+  font-size: var(--oct-text-detail);
+  line-height: 1.45;
 }
 
 .extensions-settings__body .extensions-settings__description,

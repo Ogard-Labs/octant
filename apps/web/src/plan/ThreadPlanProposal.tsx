@@ -33,13 +33,15 @@ export function ThreadPlanProposal() {
 
   return (
     <OctantDialog
-      className="project-dialog thread-plan-proposal"
+      className="thread-plan-proposal"
       label="New plan"
       labelledBy={titleId}
       onClose={() => setOpen(false)}
       open={open}
     >
-      <h1 id={titleId}>New plan</h1>
+      <h2 className="octant-dialog__title" id={titleId}>
+        New plan
+      </h2>
       <ThreadPlanPanel onCancelProposal={() => setOpen(false)} />
     </OctantDialog>
   );

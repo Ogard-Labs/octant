@@ -1,5 +1,5 @@
 import { OctantEmpty } from "../ui/base/OctantEmpty";
-import { UsageName } from "./UsageName";
+import { UsageName, usageKindLabel } from "./UsageName";
 import type {
   UsageExportFormat,
   UsageQueryFilter,
@@ -32,6 +32,7 @@ import { SettingsDisclosure } from "../settings/primitives";
 import "../styles/usage.css";
 import { LatencyStatsSection } from "./LatencyStatsSection";
 import { UsageThreadMetrics } from "./UsageThreadMetrics";
+import { absoluteTimeFormatter } from "../lib/relativeTime";
 import { formatDay } from "./usageHistoryPresentation";
 import { OctantAlert } from "../ui/base/OctantAlert";
 
@@ -533,26 +534,9 @@ function shortDate(timestamp: string): string {
   return new Date(timestamp).toISOString().slice(0, 10);
 }
 
-/** "21:36 on 1 Sep 2026" in the viewer's time zone: a sentence, not a stamp. */
+/** Every stamp on the Usage page is in the app's one date style. */
 function queriedAtLabel(timestamp: string): string {
-  const at = new Date(timestamp);
-  const time = new Intl.DateTimeFormat("en-GB", {
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
-    timeZone: VIEWING_TIME_ZONE,
-  }).format(at);
-  const parts = Object.fromEntries(
-    new Intl.DateTimeFormat("en-US", {
-      day: "numeric",
-      month: "short",
-      year: "numeric",
-      timeZone: VIEWING_TIME_ZONE,
-    })
-      .formatToParts(at)
-      .map((part) => [part.type, part.value]),
-  );
-  return `${time} on ${parts.day} ${parts.month} ${parts.year}`;
+  return absoluteTimeFormatter.format(new Date(timestamp));
 }
 
 interface UsageFiltersProps {
@@ -883,7 +867,7 @@ function ActivityChart({
                 x={x}
                 y={y}
               >
-                <title>{`${point.label}: ${formatNumber(total)} tokens (${String(point.requests)} requests)`}</title>
+                <title>{`${formatDay(point.label)}: ${formatNumber(total)} tokens (${String(point.requests)} requests)`}</title>
               </rect>
             );
           })}
@@ -938,7 +922,7 @@ function ActivitySection({ view, onViewChange, series, isNarrow }: ActivitySecti
         <tbody>
           {series.map((point) => (
             <tr key={point.label}>
-              <td>{point.label}</td>
+              <td>{formatDay(point.label)}</td>
               <td>{formatNumber(point.input)}</td>
               <td>{formatNumber(point.output)}</td>
               <td>{point.requests}</td>
@@ -963,7 +947,7 @@ function TopConsumersSection({
       >
         <thead>
           <tr>
-            <th scope="col">Subject type</th>
+            <th scope="col">Kind</th>
             <th scope="col">Subject</th>
             <th scope="col">Requests</th>
             <th scope="col">Input tokens</th>
@@ -973,7 +957,7 @@ function TopConsumersSection({
         <tbody>
           {consumers.map((consumer) => (
             <tr key={`${consumer.subjectType}/${consumer.subjectId}`}>
-              <td>{consumer.subjectType}</td>
+              <td>{usageKindLabel(consumer.subjectType)}</td>
               <td>
                 <UsageName kind={consumer.subjectType} id={consumer.subjectId} />
               </td>

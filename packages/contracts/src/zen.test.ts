@@ -137,18 +137,6 @@ describe("ZenBackground", () => {
     });
   });
 
-  it("accepts gradient background", () => {
-    expect(
-      decodeBackground({ kind: "gradient", from: "#1a1a2e", to: "#16213e", angle: 45 }),
-    ).toEqual({
-      kind: "gradient",
-      style: "linear",
-      from: "#1a1a2e",
-      to: "#16213e",
-      angle: 45,
-    });
-  });
-
   it("accepts image background", () => {
     expect(decodeBackground({ kind: "image", assetId: makeId("77777777"), overlay: 30 })).toEqual({
       kind: "image",

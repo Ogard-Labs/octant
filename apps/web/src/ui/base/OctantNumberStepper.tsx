@@ -2,11 +2,12 @@ import { Minus, Plus } from "../icons";
 import { useState } from "react";
 import { OctantButton } from "./OctantButton";
 import { OctantInput } from "./OctantInput";
+import { fieldPaint } from "../shadcn/field-paint";
 
 export interface OctantNumberStepperProps {
   /**
-   * Draws a plain right-aligned number field, with the unit inside it and no
-   * buttons: the arrow keys step it. Settings rows use it, because a minus and
+   * Draws a plain right-aligned number field in the shared field paint, with
+   * the unit as text after it and no buttons: the arrow keys step it. Settings rows use it, because a minus and
    * a plus beside a number made every numeric row louder than its label.
    */
   readonly field?: boolean;
@@ -58,7 +59,7 @@ export function OctantNumberStepper(props: OctantNumberStepperProps) {
       <span className="octant-number-field window-no-drag">
         <OctantInput
           aria-label={props.label}
-          className="octant-number-field__input"
+          className={`octant-number-field__input ${fieldPaint}`}
           unstyled
           max={props.max}
           min={props.min}

@@ -194,6 +194,41 @@
   text-align: center;
 }
 
+/* Find in repository and Go to file: one line before a search, the results'
+   own height after it. Above them the same line counts them, on the field's
+   inset. */
+.code-search-dialog__body {
+  display: flex;
+  flex-direction: column;
+  max-height: min(54vh, 480px);
+}
+
+.code-search-dialog__body > .command-palette__results {
+  min-height: 0;
+  max-height: none;
+  flex: 1 1 auto;
+}
+
+.code-search-dialog__body > .command-palette__results:empty {
+  display: none;
+}
+
+/* The file glyph stands beside its path; as a bare inline box it took a
+   line of its own above it. */
+.code-search-dialog__body .command-palette__result-title {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--oct-space-2);
+}
+
+.code-search-dialog__count {
+  margin: 0;
+  padding: var(--oct-space-2) var(--oct-space-4) 0;
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+}
+
 /* Rows are the shared menu row. */
 .command-palette__result {
   display: flex;
@@ -215,6 +250,17 @@
   background: var(--oct-fill-4);
 }
 
+/* The menu row's 16px icon column, kept on every row so the words stand on one edge. */
+.command-palette__result-icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--oct-icon-md);
+  height: var(--oct-icon-md);
+  color: var(--oct-muted);
+}
+
 .command-palette__result-title {
   flex: 1 1 auto;
   color: var(--oct-fg);
@@ -228,15 +274,17 @@
 .command-palette__result-hint {
   display: flex;
   align-items: center;
-  gap: var(--oct-space-1);
-  color: var(--oct-meta);
-  font-family: var(--oct-font-mono);
-  font-size: var(--oct-text-xs);
   visibility: hidden;
 }
 
 .command-palette__result-hint[data-visible="true"] {
   visibility: visible;
+}
+
+/* A row with its own shortcut ends with it on the Enter column; only the
+   active row adds the Enter chip after it. */
+.command-palette__shortcut + .command-palette__result-hint:not([data-visible="true"]) {
+  display: none;
 }
 
 .command-palette .command-palette__field > input:focus-visible,

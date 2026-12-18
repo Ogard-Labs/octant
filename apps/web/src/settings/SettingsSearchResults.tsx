@@ -88,6 +88,11 @@ export function SettingsSearchResults({
           id={optionId(index)}
           key={resultKey(result)}
           onClick={() => onSelect(searchResultLink(result))}
+          // The pointer moves the one lit row: lit on hover beside the
+          // keyboard's row, two rows showed as chosen at once.
+          onMouseMove={() => {
+            if (index !== listbox.activeIndex) setActiveIndex(index);
+          }}
           selected={index === listbox.activeIndex}
         >
           <span className="settings-search-results__label">

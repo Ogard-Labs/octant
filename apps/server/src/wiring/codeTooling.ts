@@ -223,7 +223,7 @@ export type CodeToolingDependencies = Pick<ServerStart, "options" | "persistence
   Pick<HarnessStateWiring, "serverConnection" | "serverProjectStore"> &
   Pick<
     IntegrationsWiring,
-    "toolEgressRules" | "providerRuntimeNetwork" | "repositoryActivitySource"
+    "toolEgressRules" | "providerRuntimeNetwork" | "repositoryActivitySource" | "forgeAccounts"
   > &
   Pick<
     ProvidersWiring,
@@ -1302,6 +1302,7 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
     };
     const codeRoutes = createCodeRouteHandler({
       service: routeCodeService,
+      forgeAccounts: deps.forgeAccounts,
       readPositions: (mode) => deps.threadReadPositionService.positions(mode),
       answeredElsewhere: deps.answeredElsewhere,
       ...(deps.proposeFindingLesson === undefined

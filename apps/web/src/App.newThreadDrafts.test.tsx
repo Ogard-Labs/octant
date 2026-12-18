@@ -296,7 +296,7 @@ async function pressCompose(user: ReturnType<typeof userEvent.setup>, name: stri
 }
 
 function draftsSection(): HTMLElement | null {
-  return screen.queryByRole("region", { name: "Drafts" });
+  return screen.queryByRole("region", { name: "Saved drafts" });
 }
 
 /** Every argument any client was handed, as one string the typed words must not be in. */
@@ -348,8 +348,8 @@ describe("New thread's drafts", () => {
     expect([...disk.saved.values()].map((entry) => entry.draft.text)).toEqual(["Another plan"]);
     await user.click(welcome.getByRole("button", { name: "Saved drafts" }));
     const picker = within(await screen.findByRole("dialog", { name: "Saved drafts" }));
-    await user.click(picker.getByRole("button", { name: /Remove saved draft .*Another plan/ }));
-    const confirm = await screen.findByRole("dialog", { name: "Remove this saved draft?" });
+    await user.click(picker.getByRole("button", { name: /Delete saved draft .*Another plan/ }));
+    const confirm = await screen.findByRole("dialog", { name: "Delete this saved draft?" });
     await user.click(within(confirm).getByRole("button", { name: "Cancel" }));
     await user.click(await picker.findByRole("button", { name: /^Add to draft .*Another plan/ }));
     await waitFor(() => expect(prompt).toHaveValue(text + "\n\nAnother plan"));
@@ -409,10 +409,10 @@ describe("New thread's drafts", () => {
     await user.keyboard("{ArrowDown}");
     expect(last).toHaveFocus();
     await user.tab();
-    const remove = list.getByRole("button", { name: /^Remove saved draft .*Site/ });
+    const remove = list.getByRole("button", { name: /^Delete saved draft .*Site/ });
     expect(remove).toHaveFocus();
     await user.keyboard("{Enter}");
-    const removal = await screen.findByRole("dialog", { name: "Remove this saved draft?" });
+    const removal = await screen.findByRole("dialog", { name: "Delete this saved draft?" });
     expect(removal).toHaveTextContent("Site");
     await user.keyboard("{Escape}");
     await waitFor(() => expect(remove).toHaveFocus());
@@ -422,7 +422,7 @@ describe("New thread's drafts", () => {
     await user.keyboard("{ArrowUp}");
     expect(search).toHaveFocus();
     await user.keyboard("missing-project{Enter}");
-    expect(list.getByText("No matching drafts")).toBeVisible();
+    expect(list.getByText("No saved draft matches.")).toBeVisible();
     await user.keyboard("{Escape}");
     expect(search).toHaveValue("");
     await user.keyboard("brief.md{Enter}");
@@ -430,9 +430,9 @@ describe("New thread's drafts", () => {
     await user.keyboard("{Escape}");
     await user.keyboard("sITe");
     expect(list.getAllByRole("listitem")).toHaveLength(1);
-    const filteredRemove = list.getByRole("button", { name: /^Remove saved draft .*Site/ });
+    const filteredRemove = list.getByRole("button", { name: /^Delete saved draft .*Site/ });
     await user.keyboard("{ArrowDown}{Tab}{Enter}");
-    expect(await screen.findByRole("dialog", { name: "Remove this saved draft?" })).toBeVisible();
+    expect(await screen.findByRole("dialog", { name: "Delete this saved draft?" })).toBeVisible();
     await user.keyboard("{Escape}");
     await waitFor(() => expect(filteredRemove).toHaveFocus());
     expect(search).toHaveValue("sITe");
@@ -473,9 +473,12 @@ describe("New thread's drafts", () => {
     );
     // The open draft is listed while it holds words.
     expect(
-      await within(await screen.findByRole("region", { name: "Drafts" })).findByRole("button", {
-        name: "Draft: Plan the offsite",
-      }),
+      await within(await screen.findByRole("region", { name: "Saved drafts" })).findByRole(
+        "button",
+        {
+          name: "Draft: Plan the offsite",
+        },
+      ),
     ).toBeVisible();
 
     // The window closes and another opens: the draft is still listed there.
@@ -495,10 +498,9 @@ describe("New thread's drafts", () => {
       />,
     );
     await act(() => vi.dynamicImportSettled());
-    const kept = await within(await screen.findByRole("region", { name: "Drafts" })).findByRole(
-      "button",
-      { name: "Draft: Plan the offsite" },
-    );
+    const kept = await within(
+      await screen.findByRole("region", { name: "Saved drafts" }),
+    ).findByRole("button", { name: "Draft: Plan the offsite" });
     await user.click(kept);
     const composer = await screen.findByRole("textbox", { name: "First message" });
     await waitFor(() => expect(composer).toHaveValue("Plan the offsite"));
@@ -556,7 +558,7 @@ describe("New thread's drafts", () => {
     await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
     expect(screen.getByRole("textbox", { name: "First message" })).toHaveValue("Plan the offsite");
     expect(
-      within(screen.getByRole("region", { name: "Drafts" })).getByRole("button", {
+      within(screen.getByRole("region", { name: "Saved drafts" })).getByRole("button", {
         name: "Draft: Plan the offsite",
       }),
     ).toBeVisible();
@@ -626,7 +628,7 @@ describe("New thread's drafts", () => {
     });
     await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
     expect(
-      within(screen.getByRole("region", { name: "Drafts" })).getByRole("button", {
+      within(screen.getByRole("region", { name: "Saved drafts" })).getByRole("button", {
         name: "Draft: Second prompt, in Site",
       }),
     ).toBeVisible();
@@ -731,14 +733,17 @@ describe("New thread's drafts", () => {
     await waitFor(() => expect(composer).toHaveValue(""));
     expect(screen.getByRole("button", { name: "Project: Octant" })).toBeVisible();
     expect(
-      await within(await screen.findByRole("region", { name: "Drafts" })).findByRole("button", {
-        name: "Draft: Fix the parser, in Octant",
-      }),
+      await within(await screen.findByRole("region", { name: "Saved drafts" })).findByRole(
+        "button",
+        {
+          name: "Draft: Fix the parser, in Octant",
+        },
+      ),
     ).toBeVisible();
 
     // Starting fresh from the sidebar keeps the current words in their Project.
     await user.type(composer, "Review the parser");
-    const group = within(screen.getByRole("region", { name: "Drafts" }));
+    const group = within(screen.getByRole("region", { name: "Saved drafts" }));
     await user.click(group.getByRole("button", { name: "New draft" }));
     await waitFor(() =>
       expect(screen.getByRole("textbox", { name: "First message" })).toHaveValue(""),
@@ -748,15 +753,15 @@ describe("New thread's drafts", () => {
     expect(
       await group.findByRole("button", { name: "Draft: Review the parser, in Octant" }),
     ).toBeVisible();
-    await user.click(group.getByRole("button", { name: "Collapse drafts" }));
+    await user.click(group.getByRole("button", { name: "Collapse saved drafts" }));
     expect(group.queryByRole("button", { name: /Draft: Review/ })).toBeNull();
-    await user.click(group.getByRole("button", { name: "Expand drafts" }));
+    await user.click(group.getByRole("button", { name: "Expand saved drafts" }));
 
     // Mod+S in the new draft's composer keeps that one too.
     await user.type(next, "Tidy the README");
     await user.keyboard("{Control>}s{/Control}");
     await waitFor(() => expect(next).toHaveValue(""));
-    const drafts = within(screen.getByRole("region", { name: "Drafts" }));
+    const drafts = within(screen.getByRole("region", { name: "Saved drafts" }));
     expect(
       await drafts.findByRole("button", { name: "Draft: Tidy the README, in Octant" }),
     ).toBeVisible();
@@ -807,10 +812,10 @@ describe("New thread's drafts", () => {
     await user.click(screen.getByRole("button", { name: "Saved drafts" }));
     const dialog = await screen.findByRole("dialog", { name: "Saved drafts" });
     await user.type(within(dialog).getByRole("searchbox"), "design");
-    await user.click(within(dialog).getByRole("button", { name: /^Remove saved draft/ }));
-    const confirm = await screen.findByRole("dialog", { name: "Remove this saved draft?" });
-    await user.click(within(confirm).getByRole("button", { name: "Remove" }));
-    expect(await within(dialog).findByText(/Save a message before sending/)).toBeVisible();
+    await user.click(within(dialog).getByRole("button", { name: /^Delete saved draft/ }));
+    const confirm = await screen.findByRole("dialog", { name: "Delete this saved draft?" });
+    await user.click(within(confirm).getByRole("button", { name: "Delete" }));
+    expect(await within(dialog).findByText("No saved drafts")).toBeVisible();
     await user.keyboard("{Escape}");
     await waitFor(() => expect(dialog).not.toBeInTheDocument());
   });
@@ -929,7 +934,7 @@ describe("New thread's drafts", () => {
     );
 
     await user.click(
-      await within(screen.getByRole("region", { name: "Drafts" })).findByRole("button", {
+      await within(screen.getByRole("region", { name: "Saved drafts" })).findByRole("button", {
         name: "Draft: Fix the parser, in Octant",
       }),
     );
@@ -941,7 +946,7 @@ describe("New thread's drafts", () => {
       expect([...disk.saved.values()].map(({ draft }) => draft.text)).toEqual(["Tidy the README"]),
     );
     expect(
-      within(screen.getByRole("region", { name: "Drafts" })).getAllByRole("button", {
+      within(screen.getByRole("region", { name: "Saved drafts" })).getAllByRole("button", {
         name: "Draft: Tidy the README, in Octant",
       }),
     ).toHaveLength(1);
@@ -1098,7 +1103,7 @@ describe("New thread's drafts", () => {
     await user.click(screen.getByRole("button", { name: "Home" }));
     await screen.findByRole("region", { name: "Home" });
     await user.click(
-      within(screen.getByRole("region", { name: "Drafts" })).getByRole("button", {
+      within(screen.getByRole("region", { name: "Saved drafts" })).getByRole("button", {
         name: "Draft: Coordinate work, in Octant",
       }),
     );
@@ -1146,9 +1151,12 @@ describe("New thread's drafts", () => {
 
     // Listed in the Project it was started in.
     expect(
-      await within(await screen.findByRole("region", { name: "Drafts" })).findByRole("button", {
-        name: "Draft: Fix X, in Site",
-      }),
+      await within(await screen.findByRole("region", { name: "Saved drafts" })).findByRole(
+        "button",
+        {
+          name: "Draft: Fix X, in Site",
+        },
+      ),
     ).toBeVisible();
 
     // New thread goes back to it in that Project.
@@ -1190,7 +1198,7 @@ describe("New thread's drafts", () => {
     const welcome = await screen.findByRole("region", { name: "Chat welcome" });
     await user.type(within(welcome).getByRole("textbox", { name: "First message" }), "Hello");
 
-    const drafts = await screen.findByRole("region", { name: "Drafts" });
+    const drafts = await screen.findByRole("region", { name: "Saved drafts" });
     await user.click(
       within(drafts).getByRole("button", { name: "More for Draft: Plan the offsite" }),
     );
@@ -1252,7 +1260,7 @@ describe("New thread's drafts", () => {
     // The welcome sent "Hello"; the draft was never sent, so it stays a draft.
     await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
     expect(
-      within(screen.getByRole("region", { name: "Drafts" })).getByRole("button", {
+      within(screen.getByRole("region", { name: "Saved drafts" })).getByRole("button", {
         name: "Draft: Plan the offsite",
       }),
     ).toBeVisible();
@@ -1312,9 +1320,12 @@ describe("New thread's drafts", () => {
     expect(screen.getByRole("textbox", { name: "First message" })).toBe(composer);
     expect(composer).toHaveValue("Half a thought");
     expect(
-      await within(await screen.findByRole("region", { name: "Drafts" })).findByRole("button", {
-        name: "Draft: Half a thought",
-      }),
+      await within(await screen.findByRole("region", { name: "Saved drafts" })).findByRole(
+        "button",
+        {
+          name: "Draft: Half a thought",
+        },
+      ),
     ).toBeVisible();
   });
 
@@ -1441,9 +1452,12 @@ describe("a prompt link and an open draft", () => {
       ),
     );
     expect(
-      await within(await screen.findByRole("region", { name: "Drafts" })).findByRole("button", {
-        name: "Draft: My own draft, in Octant",
-      }),
+      await within(await screen.findByRole("region", { name: "Saved drafts" })).findByRole(
+        "button",
+        {
+          name: "Draft: My own draft, in Octant",
+        },
+      ),
     ).toBeVisible();
   });
 
@@ -1468,7 +1482,7 @@ describe("a prompt link and an open draft", () => {
     expect(await screen.findByRole("textbox", { name: "First message" })).toHaveValue(
       "Linked prompt",
     );
-    const drafts = await screen.findByRole("region", { name: "Drafts" });
+    const drafts = await screen.findByRole("region", { name: "Saved drafts" });
     expect(
       await within(drafts).findByRole("button", { name: "Draft: My own draft, in Octant" }),
     ).toBeVisible();

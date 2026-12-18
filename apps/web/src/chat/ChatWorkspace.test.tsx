@@ -1581,7 +1581,7 @@ describe("ChatWorkspace", () => {
     ];
     const dialogCopy = async () => {
       await user.click(screen.getByRole("button", { name: "Thread actions" }));
-      await user.click(await screen.findByRole("menuitemradio", { name: "Move to account…" }));
+      await user.click(await screen.findByRole("menuitem", { name: "Move to account…" }));
       return screen.findByText(/handed over as text/);
     };
     const [turn] = completed.turns;
@@ -1739,7 +1739,7 @@ describe("ChatWorkspace", () => {
     });
     const dialogCopy = async () => {
       await user.click(screen.getByRole("button", { name: "Thread actions" }));
-      await user.click(await screen.findByRole("menuitemradio", { name: "Move to account…" }));
+      await user.click(await screen.findByRole("menuitem", { name: "Move to account…" }));
       return screen.findByText(/handed over as text/);
     };
 
@@ -1806,7 +1806,7 @@ describe("ChatWorkspace", () => {
       />,
     );
     await user.click(screen.getByRole("button", { name: "Thread actions" }));
-    await user.click(await screen.findByRole("menuitemradio", { name: "Move to account…" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Move to account…" }));
     const text = await screen.findByText(/handed over as text/);
     expect(text).toHaveTextContent(
       "Your next message starts a new session on the account you pick",
@@ -1851,7 +1851,7 @@ describe("ChatWorkspace", () => {
       />,
     );
     await user.click(screen.getByRole("button", { name: "Thread actions" }));
-    await user.click(await screen.findByRole("menuitemradio", { name: "Move to account…" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Move to account…" }));
     const dialog = await screen.findByRole("dialog", { name: "Move to account" });
     expect(dialog).toHaveTextContent(
       "Your next message continues on Claude Work, in the session this conversation already has there. Nothing is handed over.",
@@ -2943,7 +2943,7 @@ describe("ChatWorkspace", () => {
     );
     await user.click(screen.getByRole("button", { name: "Model options" }));
     await user.click(screen.getByRole("combobox", { name: "Verbosity" }));
-    await user.click(await screen.findByRole("option", { name: "Verbosity: high" }));
+    await user.click(await screen.findByRole("option", { name: "high" }));
     expect(controller.execute).toHaveBeenCalledWith({
       kind: "change-chat-provider",
       threadId,
@@ -2953,9 +2953,9 @@ describe("ChatWorkspace", () => {
       modelOptionValues: { "service-tier": "fast", verbosity: "high" },
     });
 
-    expect(screen.getByRole("combobox", { name: "Speed" })).toHaveTextContent("Speed: fast");
+    expect(screen.getByRole("combobox", { name: "Speed" })).toHaveTextContent("fast");
     await user.click(screen.getByRole("combobox", { name: "Speed" }));
-    await user.click(await screen.findByRole("option", { name: "Speed: Default" }));
+    await user.click(await screen.findByRole("option", { name: "Default" }));
     expect(controller.execute).toHaveBeenLastCalledWith(
       expect.objectContaining({ kind: "change-chat-provider", modelOptionValues: {} }),
     );
@@ -2999,9 +2999,9 @@ describe("ChatWorkspace", () => {
 
     await user.click(screen.getByRole("button", { name: "Model options" }));
     await user.click(screen.getByRole("combobox", { name: "Verbosity" }));
-    await user.click(await screen.findByRole("option", { name: "Verbosity: high" }));
+    await user.click(await screen.findByRole("option", { name: "high" }));
     await user.click(screen.getByRole("combobox", { name: "Speed" }));
-    await user.click(await screen.findByRole("option", { name: "Speed: fast" }));
+    await user.click(await screen.findByRole("option", { name: "fast" }));
     // The rendered thread is still at version 3: the second change waits for
     // the first command's authoritative thread instead of racing it.
     expect(commands).toHaveLength(1);
@@ -3046,7 +3046,7 @@ describe("ChatWorkspace", () => {
 
     await user.click(screen.getByRole("button", { name: "Model options" }));
     await user.click(screen.getByRole("combobox", { name: "Verbosity" }));
-    await user.click(await screen.findByRole("option", { name: "Verbosity: high" }));
+    await user.click(await screen.findByRole("option", { name: "high" }));
     await user.click(screen.getByRole("button", { name: "Web research" }));
 
     // Both settings were requested, so both have to survive. Sending the
@@ -3096,7 +3096,7 @@ describe("ChatWorkspace", () => {
     // so nothing has re-rendered them for model B yet.
     await user.click(screen.getByRole("button", { name: "Model options" }));
     await user.click(screen.getByRole("combobox", { name: "Verbosity" }));
-    await user.click(await screen.findByRole("option", { name: "Verbosity: high" }));
+    await user.click(await screen.findByRole("option", { name: "high" }));
     // A third command, queued behind both, marks where the queue has got to:
     // the dropped change cannot slip in after it.
     await user.click(screen.getByRole("button", { name: "Web research" }));
@@ -3155,7 +3155,7 @@ describe("ChatWorkspace", () => {
 
     await user.click(screen.getByRole("button", { name: "Model options" }));
     await user.click(screen.getByRole("combobox", { name: "Verbosity" }));
-    await user.click(await screen.findByRole("option", { name: "Verbosity: high" }));
+    await user.click(await screen.findByRole("option", { name: "high" }));
     await user.type(screen.getByRole("textbox", { name: "Message" }), "Think hard{Enter}");
 
     // The turn must run the setting the person just chose, so it waits for the
@@ -4091,17 +4091,71 @@ describe("ChatWorkspace", () => {
     expect(screen.queryByRole("region", { name: "Canvas tools" })).toBeNull();
 
     await user.click(screen.getByRole("button", { name: "Thread actions" }));
-    expect(await screen.findByRole("menuitemradio", { name: "Copy conversation" })).toBeVisible();
-    expect(screen.getByRole("menuitemradio", { name: "Save as Markdown" })).toBeVisible();
-    expect(screen.getByRole("menuitemradio", { name: "Export…" })).toBeVisible();
+    expect(await screen.findByRole("menuitem", { name: "Copy conversation" })).toBeVisible();
+    expect(screen.getByRole("menuitem", { name: "Save as Markdown" })).toBeVisible();
+    expect(screen.getByRole("menuitem", { name: "Export…" })).toBeVisible();
 
-    await user.click(screen.getByRole("menuitemradio", { name: "Show canvas" }));
-    expect(await screen.findByRole("region", { name: "Canvas tools" })).toBeVisible();
+    await user.click(screen.getByRole("menuitem", { name: "New canvas…" }));
+    const dialog = await screen.findByRole("dialog", { name: "Canvas" });
+    expect(within(dialog).getByRole("region", { name: "Canvas tools" })).toBeVisible();
 
-    // The item reflects the open panel, and choosing it again closes the panel.
+    // The canvas tools open as a dialog over the thread, and Escape closes it.
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Canvas tools" })).toBeNull());
+  });
+
+  it("shows the thread's newest Canvas from the menu instead of offering a new one", async () => {
+    const user = userEvent.setup();
+    const card = (canvasId: string, createdAt: string, title: string) => ({
+      schemaVersion: 1,
+      kind: "canvas-reference-card",
+      cardId: canvasId.replace(/^2/, "3"),
+      canvasId,
+      versionId: canvasId.replace(/^2/, "4"),
+      title,
+      scope: {
+        hostId: "local",
+        mode: "chat",
+        workspace: { kind: "chat-virtual", projectId: null },
+      },
+      originThreadId: "chat-thread-1",
+      status: "ready",
+      authority: {
+        filesystem: false,
+        shell: false,
+        git: false,
+        network: false,
+        tools: true,
+        subagents: false,
+        executionPolicy: "plan",
+        permissionPersistence: "current-session",
+      },
+      actorId: "99999999-9999-4999-8999-999999999999",
+      providerInstanceId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      modelId: "octant-test-model",
+      createdAt,
+      actionCount: 0,
+    });
+    const older = card("20000000-0000-4000-8000-000000000001", "2026-08-01T21:00:00.000Z", "Older");
+    const newer = card("20000000-0000-4000-8000-000000000002", "2026-08-02T21:00:00.000Z", "Newer");
+    const onOpenCanvas = vi.fn();
+    render(
+      <ChatWorkspace
+        canvasClient={{ threadReferenceCards: async () => ({ cards: [newer, older] }) } as never}
+        controller={controllerFixture()}
+        onOpenCanvas={onOpenCanvas}
+        providerSnapshot={providerSnapshot()}
+        serverUrl="http://127.0.0.1"
+        windowCapability="window-capability"
+      />,
+    );
+
     await user.click(screen.getByRole("button", { name: "Thread actions" }));
-    await user.click(await screen.findByRole("menuitemradio", { name: "Hide canvas" }));
-    expect(screen.queryByRole("region", { name: "Canvas tools" })).toBeNull();
+    const show = await screen.findByRole("menuitem", { name: "Show canvas" });
+    expect(screen.queryByRole("menuitem", { name: "New canvas…" })).toBeNull();
+    await user.click(show);
+    expect(onOpenCanvas).toHaveBeenCalledWith(expect.objectContaining({ title: "Newer" }));
+    expect(screen.queryByRole("dialog", { name: "Canvas" })).toBeNull();
   });
 
   function recipeCanvasClient() {
@@ -4164,7 +4218,7 @@ describe("ChatWorkspace", () => {
     );
 
     await user.click(screen.getByRole("button", { name: "Thread actions" }));
-    await user.click(await screen.findByRole("menuitemradio", { name: "Show canvas" }));
+    await user.click(await screen.findByRole("menuitem", { name: "New canvas…" }));
     await user.click(await screen.findByRole("radio", { name: "Postmortem" }));
     await user.click(screen.getByRole("button", { name: "Create and ask agent" }));
 
@@ -4243,7 +4297,7 @@ describe("ChatWorkspace", () => {
     );
 
     await user.click(screen.getByRole("button", { name: "Thread actions" }));
-    await user.click(await screen.findByRole("menuitemradio", { name: "Show canvas" }));
+    await user.click(await screen.findByRole("menuitem", { name: "New canvas…" }));
     await user.click(await screen.findByRole("radio", { name: "Postmortem" }));
     await user.click(screen.getByRole("button", { name: "Create and ask agent" }));
 
@@ -4517,15 +4571,13 @@ describe("ChatWorkspace", () => {
     });
   });
 
-  it("offers no multi-model pool when Settings define none", async () => {
-    const user = userEvent.setup();
+  it("offers no multi-model pool when Settings define none", () => {
     render(
       <ChatWorkspace controller={controllerFixture()} providerSnapshot={providerSnapshot()} />,
     );
-    await user.click(screen.getByRole("button", { name: "Model options" }));
-    const trigger = screen.getByRole("button", { name: "Use multiple models" });
-    expect(trigger).toBeDisabled();
-    expect(trigger).toHaveAccessibleDescription(/no agent-eligible models/i);
+    // Nothing to choose: no Model options that open onto one disabled button.
+    expect(screen.queryByRole("button", { name: "Model options" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Use multiple models" })).toBeNull();
   });
 
   it("sends fork and rewind commands against the version the user is looking at and returns the message to the composer", async () => {
@@ -4711,7 +4763,7 @@ describe("ChatWorkspace", () => {
 
     await user.click(screen.getByRole("button", { name: "Model options" }));
     await user.click(screen.getByRole("combobox", { name: "Verbosity" }));
-    await user.click(await screen.findByRole("option", { name: "Verbosity: high" }));
+    await user.click(await screen.findByRole("option", { name: "high" }));
     await scenario.act(user);
 
     // Sent on the rendered version, this would reach the host behind the option
@@ -4890,7 +4942,7 @@ describe("ChatWorkspace", () => {
     );
 
     await user.click(screen.getByRole("button", { name: "Thread actions" }));
-    await user.click(await screen.findByRole("menuitemradio", { name: "Copy conversation" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Copy conversation" }));
     expect(writeText).toHaveBeenCalledWith(expect.stringContaining("# Calm planning"));
     expect(await screen.findByText(/Conversation copied as Markdown\./)).toBeVisible();
     vi.unstubAllGlobals();
@@ -4922,7 +4974,7 @@ describe("ChatWorkspace", () => {
     );
 
     await user.click(screen.getByRole("button", { name: "Thread actions" }));
-    await user.click(await screen.findByRole("menuitemradio", { name: "Copy conversation" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Copy conversation" }));
 
     expect(await screen.findByText(/Conversation copied as Markdown\./)).toBeVisible();
     expect(readWholeThread).toHaveBeenCalledWith(loaded.thread.id);
@@ -4963,7 +5015,7 @@ describe("ChatWorkspace", () => {
     );
 
     await user.click(screen.getByRole("button", { name: "Thread actions" }));
-    await user.click(await screen.findByRole("menuitemradio", { name: "Copy conversation" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Copy conversation" }));
     expect(
       await screen.findByText("The conversation could not be copied to the clipboard."),
     ).toBeVisible();

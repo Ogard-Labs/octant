@@ -15,6 +15,7 @@ import { AgentThreadAttributionProvider } from "./agentAccess/agentThreadAttribu
 import { QuestionnaireDraftsProvider } from "./transcript/questionnaireDrafts";
 import type { PreparationTarget } from "./projects/WorktreePreparationDialog";
 import { WorktreeLaunchContext, type WorktreeLaunch } from "./code/worktreeLaunchContext";
+import { requestCodeSearch } from "./code/codeSearchRequest";
 import type { trackWorktreeLaunch } from "./code/WorktreeLaunchProgress";
 import type { CodeReviewFileRequest } from "./code/codeReviewNavigation";
 import type { CitedFile } from "./markdown/citedFile";
@@ -186,6 +187,12 @@ import {
 import { LOCAL_HOST_ID, decodeHostId, type HostId } from "@octant/contracts/host";
 import { decodeCanvasCreateRequest } from "@octant/contracts/canvas-cards";
 import { buildCanvasCreationContext } from "./canvas/buildCanvasCreationContext";
+import {
+  designStudioVisitToReturnTo,
+  openDesignStudioThreadByName,
+  readDesignStudioVisit,
+  rememberDesignStudioVisit,
+} from "./canvas/studio/designStudioReturn";
 import {
   ALL_ENVIRONMENTS,
   pruneEnvironmentSelection,
@@ -1488,7 +1495,7 @@ function LaunchedShell(
   );
   /**
    * Start the mode's New thread draft over. A draft that holds words is kept
-   * among the sidebar's Drafts first, since a draft stays until it is sent or
+   * among the sidebar's Saved drafts first, since a draft stays until it is sent or
    * discarded (maintainer decision, 2026-12-05); `discarded` drops it, and
    * `sent` does when `paneId` is the New thread pane that sent it.
    * `takeIn` is a kept draft for the composer that starts over to take in.
@@ -5105,12 +5112,18 @@ function LaunchedShell(
    */
   /** The person asked to see an artifact drawn in the thread beside that thread. */
   function openCanvasInSidebar(card: CanvasThreadReferenceCard): void {
-    const key = threadUtilityDockKey(card.scope.mode, String(card.originThreadId));
-    const document = {
-      kind: "canvas" as const,
+    showCanvasBesideThread(card.scope.mode, String(card.originThreadId), {
       canvasId: String(card.canvasId),
       title: card.title,
-    };
+    });
+  }
+  function showCanvasBesideThread(
+    mode: OctantMode,
+    threadId: string,
+    canvas: { readonly canvasId: string; readonly title: string },
+  ): void {
+    const key = threadUtilityDockKey(mode, threadId);
+    const document = { kind: "canvas" as const, ...canvas };
     setWrittenDocumentsByThread((current) =>
       new Map(current).set(
         key,
@@ -10230,10 +10243,58 @@ function LaunchedShell(
     setArtifactLibraryOpen(true);
   }
 
-  // Starts a fresh thread paired with a blank Design Studio artboard so the
-  // person lands directly in a side-by-side prompt + pan/zoom visual canvas.
+  // Returns to the last Design Studio thread while it is open; otherwise starts
+  // a fresh thread paired with a blank Design Studio artboard.
   async function openDesignStudio(): Promise<void> {
     closeWorkspaceReaders();
+    const returning = designStudioVisitToReturnTo(
+      readDesignStudioVisit(),
+      chatController.navigation,
+    );
+    if (returning !== undefined) {
+      const { thread, visit } = returning;
+      const reopened = await controller.openChatThread(
+        decodeChatThreadId(thread.threadId),
+        thread.title,
+        ...(thread.projectId === undefined ? [] : [decodeProjectId(thread.projectId)]),
+      );
+      if (reopened) {
+        showCanvasBesideThread("chat", visit.threadId, {
+          canvasId: visit.canvasId,
+          title: visit.title,
+        });
+        return;
+      }
+    }
+    const named =
+      returning === undefined ? openDesignStudioThreadByName(chatController.navigation) : undefined;
+    if (named !== undefined && canvasClient !== undefined) {
+      const design = await canvasClient
+        .threadReferenceCards({
+          mode: "chat",
+          threadId: named.threadId,
+          projectId: named.projectId === undefined ? null : decodeProjectId(named.projectId),
+        })
+        .then((outcome) => outcome.cards.find((card) => card.status === "ready"))
+        .catch(() => undefined);
+      if (
+        design !== undefined &&
+        (await controller.openChatThread(
+          decodeChatThreadId(named.threadId),
+          named.title,
+          ...(named.projectId === undefined ? [] : [decodeProjectId(named.projectId)]),
+        ))
+      ) {
+        const visit = {
+          threadId: named.threadId,
+          canvasId: String(design.canvasId),
+          title: design.title,
+        };
+        rememberDesignStudioVisit(visit);
+        showCanvasBesideThread("chat", visit.threadId, visit);
+        return;
+      }
+    }
     const createCanvas = canvasClient?.create;
     if (createCanvas === undefined) {
       createChat();
@@ -10294,6 +10355,11 @@ function LaunchedShell(
         }),
       );
       if (created.kind === "accepted") {
+        rememberDesignStudioVisit({
+          threadId: String(thread.id),
+          canvasId: String(created.card.canvasId),
+          title: created.card.title,
+        });
         openCanvasInSidebar(created.card);
       }
     } catch {
@@ -12152,6 +12218,9 @@ function LaunchedShell(
     skills: commandExtensions.skills,
     pluginServers: commandExtensions.pluginServers,
     appleProjects,
+    ...(activeCodeThreadView === undefined || zen.active
+      ? {}
+      : { onOpenCodeSearch: requestCodeSearch }),
     ...(actionsRecipient === undefined || activeProjectActions.length === 0
       ? {}
       : {

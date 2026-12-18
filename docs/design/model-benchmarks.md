@@ -118,8 +118,8 @@ provider and model IDs for stable ties. Cost is unreported if any trial lacks
 it, and unreported costs sort after reported ones. The result names its run
 date and is labelled stale after 90 days.
 
-**Suggest from my benchmarks** in Settings previews eligible candidates from a
-chosen suite for one [model role](model-endpoints.md#model-roles). The composer
+**Suggest all from my benchmarks** in Settings previews eligible candidates from
+a chosen suite for every [model role](model-endpoints.md#model-roles). The composer
 model picker offers the best selectable model from a suite tagged for the
 thread's Project and kind when its current model is also ranked but placed
 lower. Dismissal is stored per Project in the client's local preferences.
@@ -153,7 +153,9 @@ models on the same prompts
 ([model benchmarks](model-benchmarks.md)). Suites lists each suite
 with its case count and last run, and offers New suite, Import suite (a file or
 pasted JSON, read through the contract, a failure worded as one sentence), and
-per-row Edit, Export as JSON, and Delete. The editor holds the name and
+per-row Edit, Export as JSON, and Delete. With no suite yet the list is one
+quiet line, **No suites yet**, whose one action is **New suite**, and the
+header keeps only Import suite. The editor holds the name and
 description; cases of kind prompt or Code (a Code case adds the Code Project and
 branch or tag), each with a title, prompt, reference answer, rubric line, and a
 checks list for every check kind; and an optional judge model with its rubric.

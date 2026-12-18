@@ -14,9 +14,10 @@ import {
   useRef,
   useState,
   type CSSProperties,
+  type ReactNode,
   type RefObject,
 } from "react";
-import { ChevronLeft, ChevronRight, Play } from "../../ui/icons";
+import { ChevronLeft, ChevronRight, Play, X } from "../../ui/icons";
 import { OctantButton } from "../../ui/base/OctantButton";
 import { OctantDialog } from "../../ui/base/OctantDialog";
 import { OctantDialogPresence } from "../../ui/base/OctantDialogPresence";
@@ -86,9 +87,7 @@ export function DeckBlock(props: {
                         (variant) => String(variant.variantId) === String(slide.variantId),
                       )?.label ?? String(slide.variantId)
                     }`
-                  : block.kind === "design" || block.kind === "mockup"
-                    ? block.title
-                    : block.kind}
+                  : slideName(block)}
             </span>
             {slide.notes === undefined ? null : (
               <span className="canvas-deck__notes">{slide.notes}</span>
@@ -117,6 +116,17 @@ export function DeckBlock(props: {
   );
 }
 
+/**
+ * What a slide is called in the list: the block's own title or label, else
+ * its kind in words. The raw kind ("metric") read as an internal name.
+ */
+function slideName(block: CanvasBlock): string {
+  if ("title" in block && typeof block.title === "string" && block.title !== "") return block.title;
+  if ("label" in block && typeof block.label === "string" && block.label !== "") return block.label;
+  const words = block.kind.replaceAll("-", " ");
+  return `${words.charAt(0).toUpperCase()}${words.slice(1)}`;
+}
+
 function DeckPlayer(props: {
   readonly block: CanvasDeckBlock;
   readonly slides: ReadonlyArray<{
@@ -133,7 +143,9 @@ function DeckPlayer(props: {
   const [index, setIndex] = useState(0);
   const [notesShown, setNotesShown] = useState(false);
   const fullscreen = useFullscreen<HTMLDivElement>();
-  const [stageRef, stage] = useSize();
+  // The slide is the largest 16:9 box the stage holds (drawn by the
+  // stylesheet from the stage's own size); what it shows scales to fit it.
+  const [slideRef, slideBox] = useSize();
   const last = slides.length - 1;
   const step = useCallback(
     (by: number) => {
@@ -144,7 +156,8 @@ function DeckPlayer(props: {
   // The page's keys move the slides while the player is open, so they still
   // work after the last Next button is disabled and focus falls to the page.
   // A control that reads arrows itself (a field, a slider, a tab strip) keeps
-  // them.
+  // them. The player listens before the page does: the pane it opened from
+  // also reads arrow keys, and ArrowRight left the count at "1 / 2".
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (
@@ -156,11 +169,19 @@ function DeckPlayer(props: {
       ) {
         return;
       }
-      if (event.key === "ArrowRight" || event.key === "PageDown") step(1);
-      else if (event.key === "ArrowLeft" || event.key === "PageUp") step(-1);
+      const by =
+        event.key === "ArrowRight" || event.key === "PageDown"
+          ? 1
+          : event.key === "ArrowLeft" || event.key === "PageUp"
+            ? -1
+            : 0;
+      if (by === 0) return;
+      event.preventDefault();
+      event.stopPropagation();
+      step(by);
     };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
+    document.addEventListener("keydown", onKey, true);
+    return () => document.removeEventListener("keydown", onKey, true);
   }, [step]);
   const current = slides[index];
   const slide = current?.slide;
@@ -176,9 +197,9 @@ function DeckPlayer(props: {
         )?.customSize ?? CANVAS_DESIGN_VIEWPORT[block.size === "document" ? "desktop" : block.size])
       : undefined;
   const designScale =
-    designViewport === undefined || stage === undefined
+    designViewport === undefined || slideBox === undefined
       ? 1
-      : Math.min(1, stage.width / designViewport.width, stage.height / designViewport.height);
+      : Math.min(slideBox.width / designViewport.width, slideBox.height / designViewport.height);
   // A mockup slide shows the variant the deck names — the first frame only when
   // the block declares none.
   const mockupFrames = block?.kind === "mockup" ? canvasMockupFrames(block) : [];
@@ -237,41 +258,92 @@ function DeckPlayer(props: {
               <ChevronRight aria-hidden="true" size={16} />
             </OctantButton>
             <FullscreenButton fullscreen={fullscreen} />
+            <OctantButton
+              aria-label="Stop presenting"
+              onClick={props.onClose}
+              size="icon-sm"
+              title="Stop presenting (Esc)"
+              type="button"
+              variant="ghost"
+            >
+              <X aria-hidden="true" size={16} />
+            </OctantButton>
           </div>
         </header>
-        <div className="canvas-deck-player__stage" ref={stageRef}>
-          {block === undefined ? null : block.kind === "design" && slide?.frameId !== undefined ? (
-            <DesignFrameView
-              {...(props.designAssetRuntime === undefined
-                ? {}
-                : { assetRuntime: props.designAssetRuntime })}
-              block={block}
-              frameId={String(slide.frameId)}
-              scale={designScale}
-            />
-          ) : block.kind === "mockup" && namedFrame !== undefined ? (
-            <div className="canvas-deck-player__mockup">
-              <MockupFrame
+        <div className="canvas-deck-player__stage">
+          <div className="canvas-deck-player__slide" ref={slideRef}>
+            {block === undefined ? null : block.kind === "design" &&
+              slide?.frameId !== undefined ? (
+              <DesignFrameView
+                {...(props.designAssetRuntime === undefined
+                  ? {}
+                  : { assetRuntime: props.designAssetRuntime })}
                 block={block}
-                callouts={canvasMockupCallouts(block)}
-                deviceDetail={
-                  block.size === undefined
-                    ? CANVAS_MOCKUP_DEVICE_NAME[block.device]
-                    : `${String(block.size.width)} × ${String(block.size.height)}`
-                }
-                frame={namedFrame}
+                frameId={String(slide.frameId)}
+                scale={designScale}
               />
-            </div>
-          ) : (
-            <div className="canvas-deck-player__data">
-              <CanvasBlockRenderer block={block} />
-            </div>
-          )}
-          {notesShown && notes !== undefined ? (
-            <p className="canvas-deck-player__notes">{notes}</p>
-          ) : null}
+            ) : block.kind === "mockup" && namedFrame !== undefined ? (
+              <FitToSlide
+                className="canvas-deck-player__mockup"
+                device={block.size === undefined ? block.device : "custom"}
+                slide={slideBox}
+              >
+                <MockupFrame
+                  block={block}
+                  callouts={canvasMockupCallouts(block)}
+                  deviceDetail={
+                    block.size === undefined
+                      ? CANVAS_MOCKUP_DEVICE_NAME[block.device]
+                      : `${String(block.size.width)} × ${String(block.size.height)}`
+                  }
+                  frame={namedFrame}
+                />
+              </FitToSlide>
+            ) : (
+              <FitToSlide className="canvas-deck-player__data" slide={slideBox}>
+                <CanvasBlockRenderer block={block} />
+              </FitToSlide>
+            )}
+          </div>
         </div>
+        {notesShown && notes !== undefined ? (
+          <p className="canvas-deck-player__notes">{notes}</p>
+        ) : null}
       </div>
     </OctantDialog>
+  );
+}
+
+/**
+ * A slide's content at the size it lays out at, scaled as one picture to fill
+ * the slide. A mockup or a data block drawn at its own size stood small in
+ * the middle of a large slide.
+ */
+function FitToSlide(props: {
+  readonly className: string;
+  readonly device?: string;
+  readonly slide: { readonly width: number; readonly height: number } | undefined;
+  readonly children: ReactNode;
+}) {
+  const [contentRef, content] = useSize();
+  // Read and fill a little short of the slide's edges, and never past twice
+  // the content's own size, where text and hairlines grow soft.
+  const scale =
+    props.slide === undefined || content === undefined || content.height === 0
+      ? 1
+      : Math.min(
+          2,
+          (props.slide.width * 0.9) / content.width,
+          (props.slide.height * 0.9) / content.height,
+        );
+  return (
+    <div
+      className={props.className}
+      data-device={props.device}
+      ref={contentRef}
+      style={{ transform: `scale(${String(scale)})` }}
+    >
+      {props.children}
+    </div>
   );
 }

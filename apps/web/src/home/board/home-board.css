@@ -58,6 +58,11 @@
   min-width: 0;
   flex-shrink: 1;
   gap: var(--oct-space-2);
+  /* The bare button still took the default size's 8px inset and its 1px
+     border, so a heading that opens a page (Usage, Today) stood 9px in from
+     one that does not (This week). */
+  padding: 0;
+  border: 0;
   font: inherit;
   letter-spacing: inherit;
 }

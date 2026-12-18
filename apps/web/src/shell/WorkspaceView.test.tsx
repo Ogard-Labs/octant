@@ -606,6 +606,17 @@ describe("WorkspaceView Code tab registration", () => {
     },
   );
 
+  it("keeps the thread's Environment filled while its Git page stands in the thread's place", async () => {
+    render(<WorkspaceView {...propsFor(codeTab("code-git", "Git"))} />);
+
+    expect(
+      await screen.findByText("Git mutation approval unavailable", undefined, { timeout: 5_000 }),
+    ).toBeVisible();
+    expect(
+      await screen.findByRole("region", { name: "Environment details" }, { timeout: 5_000 }),
+    ).toBeVisible();
+  });
+
   it("routes code-file through a Code pane boundary that loads the file", async () => {
     // Unlike the other Code surfaces, this pane resolves an authoritative file
     // projection before it can render: it starts unavailable, the host answers,
@@ -3887,7 +3898,7 @@ describe("WorkspaceView Chat thread Environment", () => {
     expect(screen.queryByText("Git")).not.toBeInTheDocument();
     expect(screen.queryByText("Approvals")).not.toBeInTheDocument();
     await user.click(await screen.findByRole("button", { name: "Thread actions" }));
-    await user.click(await screen.findByRole("menuitemradio", { name: "Show canvas" }));
+    await user.click(await screen.findByRole("menuitem", { name: "New canvas…" }));
     expect(await screen.findByRole("region", { name: "Create Canvas" })).toBeVisible();
   });
 });

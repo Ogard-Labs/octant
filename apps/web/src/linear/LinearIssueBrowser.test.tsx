@@ -8,21 +8,8 @@ import type {
 } from "@octant/contracts/linear-issues";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { LinearIssueBrowser } from "./LinearIssueBrowser";
-
-const stylesheet = readFileSync(
-  resolve(import.meta.dirname, "../styles/linear-issues.css"),
-  "utf8",
-);
-
-function ruleBody(css: string, selector: string): string {
-  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const match = css.match(new RegExp(`${escaped}\\s*\\{([^}]*)\\}`, "s"));
-  return match?.[1] ?? "";
-}
+import { LinearIssueBrowser, type LinearIssueBrowserProps } from "./LinearIssueBrowser";
 
 const row: LinearIssueRow = {
   id: "11111111-1111-4111-8111-111111111111",
@@ -57,7 +44,7 @@ function renderBrowser(
     readonly listIssues?: (input?: LinearIssueListInput) => Promise<LinearIssueListPage>;
     readonly getIssue?: (input: LinearIssueGetInput) => Promise<LinearIssueDetail>;
     readonly listIssueFilters?: () => Promise<LinearIssueFilterOptions>;
-    readonly isNarrow?: boolean;
+    readonly onStartThread?: LinearIssueBrowserProps["onStartThread"];
     readonly page?: LinearIssueListPage;
   } = {},
 ) {
@@ -70,7 +57,7 @@ function renderBrowser(
       listIssueFilters={listIssueFilters}
       listIssues={listIssues}
       onClose={() => undefined}
-      {...(options.isNarrow === undefined ? {} : { isNarrow: options.isNarrow })}
+      {...(options.onStartThread === undefined ? {} : { onStartThread: options.onStartThread })}
     />,
   );
   return { listIssues, getIssue };
@@ -147,9 +134,36 @@ describe("Linear issue browser", () => {
     expect(screen.queryByText("ENG-12")).not.toBeInTheDocument();
   });
 
-  it("keeps list rows wrapping at a narrow width", () => {
-    const meta = ruleBody(stylesheet, '.linear-issues[data-narrow="true"] .linear-issues__meta');
-    expect(meta).toContain("flex-wrap: wrap");
+  it("names what each filter narrows while it narrows nothing", async () => {
+    renderBrowser();
+    await screen.findByText("ENG-12");
+    const filtersGroup = screen.getByRole("group", { name: "Filter issues" });
+    expect(within(filtersGroup).getByRole("combobox", { name: "Team" })).toHaveTextContent(
+      "All teams",
+    );
+    expect(within(filtersGroup).getByRole("combobox", { name: "State" })).toHaveTextContent(
+      "Any state",
+    );
+    expect(within(filtersGroup).getByRole("combobox", { name: "Assignee" })).toHaveTextContent(
+      "Anyone",
+    );
+    expect(within(filtersGroup).getByRole("combobox", { name: "Project" })).toHaveTextContent(
+      "All projects",
+    );
+  });
+
+  it("hands the issue being read to a new thread, as Issues does", async () => {
+    const user = userEvent.setup();
+    const onStartThread = vi.fn();
+    renderBrowser({ onStartThread });
+    await user.click(await screen.findByRole("button", { name: /ENG-12/ }));
+    const article = await screen.findByRole("article", { name: "ENG-12" });
+    await user.click(within(article).getByRole("button", { name: "Start a Code thread" }));
+    expect(onStartThread).toHaveBeenCalledWith({
+      id: row.id,
+      identifier: "ENG-12",
+      title: "Browse issues in the workspace",
+    });
   });
 
   it("caps search length and retains the last valid query when decoding fails", async () => {
@@ -276,12 +290,6 @@ describe("Linear issue browser", () => {
     await Promise.resolve();
     expect(screen.getByText("ENG-14")).toBeVisible();
     expect(screen.queryByText("ENG-12")).not.toBeInTheDocument();
-  });
-
-  it("keeps the selected row background under hover and focus", () => {
-    expect(stylesheet).toMatch(
-      /\.linear-issues__row\[aria-pressed="true"\]:hover,\s*\.linear-issues__row\[aria-pressed="true"\]:focus-visible\s*\{\s*background:\s*var\(--accent\)/,
-    );
   });
 
   it("shows a Workspace picker when multiple Linear accounts are connected and scopes calls to the selected account", async () => {

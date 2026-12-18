@@ -1,0 +1,77 @@
+/* The terminal pane. These rules load with the lazily loaded view that draws it, not with
+   the window: the start-up stylesheet has a byte budget
+   (scripts/initial-renderer-budget.json), and it was 5,248 bytes over with
+   these in styles/code.css. */
+
+.code-terminal-pane__ended {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--oct-space-2);
+  margin: 0;
+}
+
+.code-terminal-pane__ended > p {
+  margin: 0;
+}
+
+.code-terminal-pane > :is([aria-label="Repository terminal"], [aria-label="Project terminal"]) {
+  min-height: 0;
+  flex: 1;
+  padding: var(--oct-space-2) var(--oct-space-4) var(--oct-space-3);
+  overflow: hidden;
+  /* The engine themes its cells on the terminal well; the padding around
+     them paints the same colour so a session never sits in a mismatched frame. */
+  background: var(--octant-terminal-well);
+}
+
+.code-terminal-pane {
+  position: relative;
+}
+
+/* Under Glass the terminal is a lifted plate, the terminal well with 12% of the
+   ink; the runtime paints the cells the same mix, so the frame and the cells
+   stay one colour. */
+html:not([data-octant-reduced-transparency="true"])
+  .shell--material-translucent
+  :is(
+    .code-terminal-pane > :is([aria-label="Repository terminal"], [aria-label="Project terminal"]),
+    .code-terminal-pane .terminal-status
+  ) {
+  background: color-mix(in srgb, var(--octant-terminal-well), var(--octant-text-strong) 12%);
+}
+
+/* Where the actions menu floats (nothing hosts it), the output keeps clear of
+   it: a gutter as wide as the button and its inset, so no line runs under it.
+   Without it the button covered the end of the first lines. */
+.code-terminal-pane:has(> .code-terminal-pane__actions-menu)
+  > :is([aria-label="Repository terminal"], [aria-label="Project terminal"]) {
+  padding-inline-end: calc(var(--oct-rail-button-h) + var(--oct-space-2) + var(--oct-space-1));
+}
+
+.code-terminal-pane__actions-menu {
+  position: absolute;
+  z-index: 3;
+  top: var(--oct-space-1);
+  right: var(--oct-space-2);
+  opacity: 0.58;
+}
+
+.code-terminal-pane:hover .code-terminal-pane__actions-menu,
+.code-terminal-pane:focus-within .code-terminal-pane__actions-menu {
+  opacity: 1;
+}
+
+.code-terminal-pane__context-menu {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+
+/* The actions trigger floats over the pane's top-right corner, so a notice
+   above the terminal keeps its text and its own action clear of it. */
+.code-terminal-pane > .code-terminal-pane__browser,
+.code-terminal-pane > p[role="status"] {
+  padding-right: calc(var(--oct-rail-button-h) + var(--oct-space-4));
+}

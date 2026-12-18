@@ -46,6 +46,7 @@ import {
 import { createGithubRouteHandler } from "../githubRoutes";
 import { createGitlabRouteHandler } from "../gitlabRoutes";
 import { createGitlabForgeHost } from "../forges/gitlabForgeHost";
+import type { ForgeAccountSources } from "../forges/forgeAccounts";
 import type { GitlabMergeRequestReads } from "../code/gitlabProjectMergeRequests";
 import { GitObservationPort } from "../code/gitObservationPort";
 import {
@@ -496,6 +497,7 @@ export function wireIntegrations(deps: IntegrationsDependencies) {
     const gitlabMergeRequestReads: GitlabMergeRequestReads = {
       isEffective: gitlabIntegrationIsEffective,
       remoteRepository: (remote, signal) => gitlabForgeHost.remoteRepository(remote, signal),
+      summary: forgeRouter.forgeWrites.summary,
       listActive: (request, signal) => forgeRouter.pullRequests.listActive(request, signal),
       observeReviewByIdentity: (request, signal) =>
         forgeRouter.pullRequests.observeReviewByIdentity(request, signal),
@@ -505,6 +507,16 @@ export function wireIntegrations(deps: IntegrationsDependencies) {
       windowAuthorityStore,
       isEffective: gitlabIntegrationIsEffective,
     });
+    const forgeAccounts: ForgeAccountSources = {
+      github: {
+        isEffective: githubIntegrationIsEffective,
+        profiles: (signal) => githubCapabilityService.profiles(signal),
+      },
+      gitlab: {
+        isEffective: gitlabIntegrationIsEffective,
+        snapshot: (signal) => gitlabForgeHost.settings.snapshot(signal),
+      },
+    };
     const mergePort: ForgePullRequestSwitchPort | undefined = forgeRouter.githubAvailable
       ? forgeRouter.switches
       : undefined;
@@ -752,6 +764,7 @@ export function wireIntegrations(deps: IntegrationsDependencies) {
       cacheStats,
       consumeCreateFromIssueFramed,
       gistConnection,
+      forgeAccounts,
       forgeRouter,
       gitlabMergeRequestReads,
       githubAdmittedHosts,

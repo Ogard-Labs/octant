@@ -1670,7 +1670,14 @@ float follows [Translucency](#translucency).
   by height.
 - **States.** Hover fills (ghost and outline take `--muted`), press darkens and
   moves nothing, `aria-expanded` and keyboard focus fill ghost and outline,
-  disabled 0.75, `aria-invalid` danger border. Glass: secondary and ghost fills
+  `aria-invalid` danger border. Disabled is the shared 0.75 opacity
+  (`--oct-disabled-opacity`). The primary (`default`, `solid`) held back is
+  never the heaviest thing on the page: it also drops its ink fill for
+  `--oct-fill-2` with the secondary ink, quiet, its label still 3:1 or more and
+  the button still a shape on its ground, in light and dark. A held answer on a
+  card above the composer is the exception: it keeps the ink fill under the
+  disabled opacity, because those cards' look is locked
+  ([Cards above the composer](#cards-above-the-composer)). Glass: secondary and ghost fills
   are ink washes; outline rests on the card step; default and solid keep their
   fills.
 - **Keyboard and accessibility.** A native button; an icon-only button always
@@ -1820,9 +1827,13 @@ is costly to render mounts only while open.
   `octant-dialog__backdrop`, `__viewport`, `__popup`, `__title`.
 - **Tokens.** 420px wide (`--octant-dialog-width`), at most 640px tall
   (`--octant-dialog-height`), each capped at the viewport less 48px; 16px content
-  inset; `--oct-radius-xl`; the float with no border and `--octant-shadow-pop`; the scrim
-  (`--octant-scrim` at 62% dark, 38% light); viewport padding 24px; at
-  `--oct-z-floating`.
+  inset; `--oct-radius-xl`; the float with no border, the strong hairline and
+  `--octant-shadow-dialog`; the scrim (`--octant-scrim` at 62% dark, 38% light);
+  viewport padding 24px; at `--oct-z-floating`.
+- **Backdrop.** Every dialog dims the page with its scrim, also when it opens
+  over Settings or a sheet (which are dialogs themselves; the library draws no
+  backdrop for a nested dialog unless asked, so a dialog there once dimmed
+  nothing). A dialog opened from another dialog adds no second scrim.
 - **States.** Leaving: backdrop and popup are `inert`. Glass: dense float.
 - **Accessibility.** Modal; Escape and an outside press call `onClose`; a
   visually hidden title from `label` when there is no visible heading; focus
@@ -1884,11 +1895,12 @@ is costly to render mounts only while open.
 
 - **Purpose.** A single-line field.
 - **Tokens.** 28px, 8px inline padding, `--oct-radius-sm`, the field paint
-  (`ui/shadcn/field-paint.ts`): the strong border, no fill at rest; 14px (15px
-  under `md`); placeholder muted.
-- **States.** Hover takes the muted-ink border; keyboard focus the control
-  hover fill; pointer focus brightens the border to ink 30%; invalid keeps the
-  danger border; disabled 0.75. Glass: no fill at rest, so nothing changes.
+  (`ui/shadcn/field-paint.ts`, the `oct-field` class): ink 4% with the
+  hairline at rest; 14px (15px under `md`); placeholder muted.
+- **States.** Hover steps the fill and the hairline up once; keyboard focus
+  takes the control hover fill with the input edge; pointer focus brightens the
+  border to ink 30%; invalid keeps the danger border; disabled 0.75. Glass: the
+  fill is translucent ink, so nothing changes.
 - **Do** pass `unstyled` when the feature draws the frame (a toolbar search, a
   stepper's middle). **Don't** repaint a field from a feature stylesheet.
 
@@ -1952,8 +1964,8 @@ is costly to render mounts only while open.
 ### OctantNumberStepper
 
 - **Purpose.** A number with minus and plus. With `field` it is a plain
-  right-aligned number field instead (28px, 88px wide, the unit inside it, no
-  buttons, the arrow keys step it, blur commits and clamps): every numeric
+  right-aligned number field instead (the shared field, 28px, 88px wide, the
+  unit as text after it, no buttons, the arrow keys step it, blur commits and clamps): every numeric
   Settings row uses it.
 - **Anatomy.** `label`, `value`, `min`, `max`, `step`, `suffix`, `onChange`.
 - **Tokens.** 28px with the field paint, `--oct-radius-sm`, one border; ghost
@@ -2293,7 +2305,8 @@ and shortcut inside it steps up together. The shared menu row does this on
 `data-highlighted` (`.oct-menu-option`), a listbox option under the pointer or
 when its picker marks it active, and a feature row or field
 that paints the control hover fill itself restates the same three in that rule;
-a focused text field's placeholder takes the text ink the same way. A
+a focused text field's placeholder steps up to the secondary ink, never the
+text ink, which made an example read as typed. A
 row's state words (a thread's "Working") are meta, not accent. _Why:_ in the
 renderer the meta ink measured 4.04:1 on a dark float's hover fill and 4.43:1 on
 light control hover, under the 4.5:1 floor; the secondary ink reads 5.07:1 and
@@ -2437,15 +2450,16 @@ included), centred on the row.
 The folding order is in [Workspace: Tool lifecycles](docs/design/workspace-tool-lifecycles.md), and the tab bar in
 [Workspace: Side panel tabs](docs/design/workspace-presentation.md#side-panel-tabs).
 
-The tool tabs share the available width up to 216px each, stand 32px high
-and reserve their close target. Pane content tabs use the same height, maximum
+The tool tabs stand 32px high and never cut a word: each shows its whole
+name, up to 216px, or its icon alone with the name as tooltip and accessible
+name. When the names do not fit they turn to icons together, and when the
+icons do not fit the rest fold into a **…** menu. Pane content tabs use the same height, maximum
 width, leading 16px mark and left-aligned text. In a crowded pane the current
 tab keeps up to 152px of minimum space while its neighbours can narrow to
 88px. The strip scrolls to keep the selected tab in view. The selected mark
 uses the accent in Colour and neutral ink in Mono. Provider marks keep their
 own appearance. A selected tab has a quiet fill, an inset
-hairline and a medium label. In a narrow panel inactive tabs show their icons
-and expose their names to assistive technology. Colour accents the active tool
+hairline and a medium label. Colour accents the active tool
 icon and its matching Environment shortcut. Mono keeps both neutral. Tools and the inspector use the same opaque workspace hue. Increased contrast uses the
 theme's solid surface and selection roles. Browser pages have a separate 36px
 strip under the address when at least two are open. The selected page has a quiet fill and
@@ -2542,7 +2556,7 @@ narrowest pane's width.
   - On a **start screen**, attach and where the thread runs lead the left side
     (the Project chooser with a soft resting fill, branch/Where, Environment
     when selectable, and "Create from…"). The model, approval mode, voice,
-    draft actions and Send anchor the right side. **Drafts** opens the picker.
+    draft actions and Send anchor the right side. **Saved drafts** opens the picker.
     Once there is content it becomes an icon beside **Save draft**. When
     the controls share a narrow row, both actions use icons with accessible
     names. At phone width reserve a second row for the actions so Send stays
@@ -2558,6 +2572,11 @@ narrowest pane's width.
     percentage (`21%`), voice, Stop, and Send anchor the right side. Checkout
     context (server threads) and `ThreadInfo` remain in `.composer-under` only
     when present.
+  - Chat offers **Model options** only when there is something to choose:
+    Settings define a model pool or the thread already uses one. Without
+    either it opened onto a single disabled switch. The unlabelled Web
+    research button keeps only its own cell's width, so the model pill
+    follows it at the row's ordinary gap.
 - **Plan usage pills** (start screens): the [plan usage
   strip](docs/design/start-screen.md#plan-usage-line) sits centered beneath the
   composer (and beneath suggestion chips when shown) as quiet hairline pills
@@ -2604,11 +2623,22 @@ Surface (measure 880px, or wide)
   SurfaceLoading  the page in outline
 ```
 
-- The header is the page title role, the large one (26px, 600), on every
-  destination, with its detail beside it on the same baseline in the detail
-  role (13px, secondary). The page starts 16px under the sheet's top row, which holds the window's controls.
-  Detail is a fact that changes (a count, a time zone), never a sentence about
-  the page.
+- **One page title.** Every destination and every Settings page opens on
+  the page title role (`oct-page-title`): 22px at the default interface size,
+  600, strong ink, snug tracking, one line that ends in an ellipsis. It is
+  drawn by `SurfaceHeader` (Settings by its own header in the same role), and
+  no page sets another size, weight or tracking on it, Home included (a
+  contract test holds this). The title stands on the content's left edge, or
+  30px after Back's glyph where the page has Back. Its detail stands after it
+  on the same baseline in the detail role (14px, secondary) and drops under the
+  title when the row is narrow. The header's actions end on the content's right
+  edge, on the title's row. The page starts 16px under the sheet's top row,
+  which holds the window's controls. Detail is a fact that changes (a count, a
+  time zone), never a sentence about the page.
+- **One left edge.** A page's column starts on the gutter (24px in from the
+  pane), not centred in the pane, whether it keeps the reading measure or is
+  wide: a narrower page ends sooner, it does not start later. So every
+  destination's title and first row stand at one x in a given window.
 - The header stands over the page's scroller (`Surface`'s `header`), so it never has a
   fill and never moves: rows are cut where it ends and fade out over the 12px gap under
   it ([Window frame](#window-frame)). Where the system draws scroll bars in the layout,
@@ -2664,26 +2694,35 @@ The kit is `settings/primitives.tsx`; contents are in
   collapsed, 160px tall and scrollable.
 - **On this page**: one rule. Pages of four sections or more (General,
   Providers & Models, Octant Harness, Compaction, Code, Computer use, Integrations,
-  Permissions, Limits, Data & storage, Sync, Host; the list is
-  `SETTINGS_OUTLINE_PAGES`) carry
+  Permissions, Limits, Data & storage, Browser, Remote access, This
+  computer, Diagnostics; the list is `SETTINGS_OUTLINE_PAGES`) carry
   a single-line row of quiet chips: 24px, 12px text, `--oct-fill-4`, a hover
   wash, the section in view marked as the page scrolls. Only whole links
   appear. **More** holds the rest and marks the current section when
   it is in the menu. The row adapts to text and window size. Its slot is a fixed
   28px on those pages, so chips arriving as sections mount move nothing. Other
-  pages, and any page whose sections change with a sub-tab, have no row.
+  pages, and any page whose sections change with a sub-tab or a first step
+  (Sync shows one section until a store is chosen), have no row.
 - **Section**: a heading (15/600 primary, so it never reads as the 13px
   secondary description under it), an optional one-line note, then one
   group: `--oct-radius-md`, `--oct-settings-card-fill` (ink 2%), one hairline
   outline inside the box, `overflow: visible` (the first and last rows round
-  themselves). Rows are divided by a hairline inset 16px.
+  themselves). Rows are divided by a hairline inset 16px. What a section says
+  about itself (an empty list, a load, the answer to an action, a line of
+  reference) and a fold between two row lists are cards of the same kind,
+  padded 12 by 16px, never loose text on the page ground; a section's
+  description and a row's sentence run the card's full width. A row offers
+  **More** only where it has more to say than its sentence.
 - **Row**: at least 52px, 12 by 16px inset, label 14px, detail 13px, control at
   the trailing edge at 28px (`--oct-settings-control-height`), its text 13px
   (`--oct-text-detail`) on every page, a field, a select and a button alike. A compact row is
   36px, one line. The detail is one sentence; what the row has to say beyond it
   (the mechanism, an exception, the rest of a safety condition) waits behind
-  **More**, a quiet disclosure on a third line under the sentence, which opens
-  below it and moves nothing beside it. A value control (a stepper, a select)
+  **More**, a quiet disclosure at the end of the sentence's last line (it
+  takes a line of its own only when the sentence fills the line), which opens
+  below it and moves nothing beside it. An action with its sentence, such as
+  Restore or Export my data, is such a row with its button at the trailing
+  edge, never a card that holds the button alone. A value control (a stepper, a select)
   whose setting has a default names it beside the control in meta ink,
   "Default 8", once the value differs; while the value is the default the note
   keeps its width, hidden, so the sentence never rewraps. In narrow Appearance
@@ -2727,9 +2766,22 @@ The kit is `settings/primitives.tsx`; contents are in
 Every dialog is `OctantDialog`: 16px inset, the dialog title role, answers in
 one row at the trailing edge (the dismissing answer outlined first, the acting
 answer filled last, both 28px). A dialog that draws to its edges sets its inset
-with one class. A sheet is for a page-sized surface with the app live behind it;
-a non-modal glass panel anchored in its surface (Zen) stays a panel. Dialogs and
-sheets share `--oct-z-floating`; popups stand above them.
+with one class. Every dialog stands on one ground and dims the page the same
+way:
+
+- **Ground.** The float (`--octant-float`), solid in the desktop app, with the
+  strong hairline and the dialog shadow; no family paints its own.
+- **Fields.** One fill: the shared field (`oct-field`, ink 4% with the
+  hairline, a step up on hover, the control hover fill with the input edge on
+  keyboard focus). A white field with a border on a white dialog is not used;
+  a feature's raw input in a dialog takes `OctantInput` or the same paint.
+- **Backdrop.** Modal dialogs dim the page with the scrim, wherever they open
+  (see [OctantDialog](#octantdialog)); a dialog over a dialog adds none.
+- **Held answer.** An acting answer that cannot be given yet is the quiet
+  disabled primary (see [OctantButton](#octantbutton-and-octanticonbutton)),
+  never a dimmed ink slab. A sheet is for a page-sized surface with the app live behind it;
+  a non-modal glass panel anchored in its surface (Zen) stays a panel. Dialogs and
+  sheets share `--oct-z-floating`; popups stand above them.
 
 ### Toasts and notices
 
@@ -2936,8 +2988,25 @@ pass or redesign leaves these rules intact. If the lock in
 
 ### Empty, loading and whole-window states
 
+`OctantEmpty` is the only empty state, and where it stands picks its layout:
+
+| Where                                                  | Layout                                             | What it holds                                                                                                                                 |
+| ------------------------------------------------------ | -------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| A page with nothing on it                              | `layout="line"`                                    | Centred in the room under the header: a 20px mark in the muted ink (optional), the title, one sentence in the detail role, at most one button |
+| A list, column or section in a page with other content | `layout="line"`, `tone="lane"` if beside full ones | Where the rows would be, not centred in the page: the same parts, no mark beside full columns                                                 |
+| A state inside a pane or panel                         | card (the default), or a `state`                   | The card, or in a dock tool the one line at the inset (see Toasts and notices, Panel layout)                                                  |
+| The whole window                                       | `layout="page"` with a `state`                     | The dotted mark, the title, one line, the way back as a link                                                                                  |
+
+Every layout says one thing: a short title, one sentence, at most one action.
+The mark has one size per layout (20px on a page, 16px in a dock tool, the
+24px tile on a card, 96px for the whole window), whatever glyph the page
+hands in. A page's own empty markup, a second sentence or a second button is
+not used.
+
 - A destination still loading shows its outline (`SurfaceLoading`); the sheen
-  stops under reduced motion.
+  stops under reduced motion. A list still loading under a header that is
+  already drawn shows its rows in outline (`surface-loading__rows`), not a
+  spinner in the middle of the page.
 - A route or tool still loading is one quiet line on the page, never a card.
 - A state inside a pane is `OctantEmpty`'s card layout.
 - A new, empty Code thread is one composed start block, never a bare sentence
@@ -3157,7 +3226,8 @@ reading veil.
 
 A card beside the real control with a 2px accent ring around that control;
 nothing else dims. The card is the floating recipe (`--oct-radius-lg`, the
-float, `--octant-shadow-pop`), 336px wide, at `--oct-z-floating`. It holds a
+float with its one hairline outline, `--octant-shadow-pop`) on the dialog's
+ground, solid in the desktop app, 336px wide, at `--oct-z-floating`. It holds a
 picture of the feature drawn from rows, chips and lines over a faint dot grid
 in ink and the accent; a label "n of N · Topic" in 12px accent text; a title in
 the dialog-part role (15/600); one or two lines of detail; progress dots; a
@@ -3218,11 +3288,14 @@ a shared control.
 **Visual check.** The `visual-check.yml` workflow draws the key screens in a
 pinned Chromium (the one that matches `playwright-core`, not the runner's Chrome)
 and compares each picture with its baseline in `apps/web/visual-baselines`. It
-draws on a pull request that touches `apps/web`, the theme packages, the theme
-contract or this file, so a later change cannot quietly spoil the look that
-landed. `Visual check` is a required check: on any other pull request, and in
-the merge queue, it reports passed without drawing, since the pull request's own
-run already compared the change. The scenes (`apps/web/visual-check.html`, source in
+draws on a pull request that touches `apps/web`, the theme package, the theme
+contract, this file, the visual workflow or its selector. TypeScript unit tests
+under `src/` alone do not trigger drawing. Tailwind excludes `*.test.ts` and
+`*.test.tsx` from the renderer's CSS inputs. The visual runner, scenes, fixtures
+and baselines still do. The `design change` label and an uncertain merge diff
+also trigger drawing. The required `Visual check` accepts a skip only when the
+selector explicitly omits drawing, including in the merge queue where the PR
+already compared the change. The scenes (`apps/web/visual-check.html`, source in
 `apps/web/src/visualCheck/`) are New thread, its command and model menus, the Code side panel, the
 Appearance and Usage Settings pages, full-window Settings on its Sidebar page
 (the sheet's size and the thread rows editor on the page), the Agents, Artifacts and Automations
@@ -3240,7 +3313,11 @@ arranged board and widget gallery, each from the real page over fixed answers, a
 Files, Review and Browser panes, each from the real pane over fixed answers
 with no host (the terminal replays a coloured session, Files opens a file from
 its tree in the editor, Review shows a small diff, and the Browser shows its
-chrome over the start page, with nothing from the web). A tooltip scene rests
+chrome over the start page, with nothing from the web). The page scenes
+(`pageScenes.tsx`) draw Linear and Issues on their one list, each with its
+first issue open in the reading column (a long title that wraps, the named
+filters, a description with a table or code, and comments), and the Git pane
+holding one file in each state it names above the commit message. A tooltip scene rests
 the pointer on the rail's Home face past the tooltip's delay. The shell scenes
 (`shellScenes.tsx`) mount the app's own shell over fixed data, one for each state
 the window takes: the sidebar open with a thread, Environment and a tool; the
@@ -3270,11 +3347,36 @@ numbers for the character field, bundled fonts and no motion, with no host
 behind them. A picture fails when more than 50 of
 its pixels differ by more than 24 in any channel (6 for the ground scenes,
 whose faint ASCII field would vanish inside 24), or its size changes. The run
-then uploads `visual-check-1` through `visual-check-6` artifacts (six
+then uploads `visual-check-1` through `visual-check-10` artifacts (ten
 parallel shards, reported as one `Visual check`) with the actual, baseline and diff
 pictures (differences in red). Comparison and baseline update artifacts
 expire after 14 days. The check does not cover the packaged app, the native
 material itself, other screens, or anything that moves.
+
+**Measured faults.** Every drawing is also measured
+(`visualCheck/layoutFaults.test-support.ts`), because a baseline drawn while a fault is
+there approves the fault. Three faults fail the check whatever the pictures
+say, and the `design change` label does not accept them:
+
+- **Sideways scroll.** The window, a Settings page or a dialog scrolls
+  sideways, or holds a part that runs more than 8px past its edge. Code, a
+  table, a strip of tabs, an editor and a terminal may scroll sideways inside
+  one.
+- **A squeezed ask.** The stack of cards that ask stands smaller than its card
+  needs while it is under the 60% of the pane it may take, or stands partly
+  outside the window.
+- **Text on a border.** Words stand within 2px of an upright border or 1px of
+  a level one; a dialog's edge counts as a border. A small mark whose one line
+  is centred in its box (a key hint, a step's number, a monogram) is exempt, as
+  is an underline drawn as a border, and words a scrolled edge cuts.
+
+Every Settings page is opened with no host behind it and measured at 1280 and
+at 760 wide with no picture taken, and the approval card is measured above a
+transcript many windows long at 1440, 1000 and 760 wide and in a 600px tall
+window. The three were found by eye on 2026-12-17 on screens whose pictures all
+passed: Permissions scrolled about 2,000px sideways, the permission card was
+squeezed to its heading, and the Secret stores groups' text sat on their
+borders.
 
 An intended change never blocks a pull request: add the `design change` label.
 The run then draws the new pictures in update mode, uploads them as the

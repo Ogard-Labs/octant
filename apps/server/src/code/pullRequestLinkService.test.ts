@@ -449,6 +449,29 @@ describe("pull request link identity and backfill", () => {
     });
   });
 
+  it("pins a GitLab merge request on creation or first observation and refuses a replacement after replay", () => {
+    for (const legacy of [true, false]) {
+      const journal = openJournal();
+      const links = new PullRequestLinkService({ journal, uuid: randomUUID });
+      const input = {
+        projectId,
+        threadId: threadA,
+        host: "gitlab.com",
+        path: "acme/app",
+        number: 12,
+        baseBranch: "main",
+        headBranch: "search",
+        url: "https://gitlab.com/acme/app/-/merge_requests/12",
+      };
+      if (legacy) links.recordGitlabLink(input);
+      links.recordGitlabLink({ ...input, forgeId: "901" });
+      const replayed = new PullRequestLinkService({ journal, uuid: randomUUID });
+      replayed.recordGitlabLink({ ...input, threadId: threadB, forgeId: "902" });
+      expect(replayed.listForThread(threadA)).toMatchObject([{ changeRequestForgeId: "901" }]);
+      expect(replayed.listForThread(threadB)).toEqual([]);
+    }
+  });
+
   it("replays one GitLab link per host and attaches each creating thread only once", () => {
     const journal = openJournal();
     const links = new PullRequestLinkService({ journal, uuid: randomUUID });

@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { currentSettingsLink } from "./movedSettings";
 import { settingsCommandPages } from "./octantSettingsNavigation";
 import { octantSettingsRegistry } from "./octantSettingsRegistry";
 import {
@@ -45,19 +46,19 @@ describe("octantSettingsRegistry", () => {
 
   it.each([
     ["Public entrance", "hub-public-entrance"],
-    ["Tailscale Funnel", "hub-public-funnel"],
-    ["Serve the public entrance", "hub-public-standby"],
+    ["Tailscale Funnel", "hub-public-entrance"],
+    ["Serve the public entrance", "hub-public-entrance"],
     ["Visitor links", "hub-visitor-links"],
     ["Webhook endpoints", "hub-webhook-endpoints"],
     ["Device relay", "hub-device-relay"],
-  ])("finds the public entrance control %s by its name, first", (query, setting) => {
+  ])("finds the public entrance control %s on Remote access, first", (query, setting) => {
     expect(
       searchSettings(
         listAvailableSections(octantSettingsRegistry, capabilities),
         capabilities,
         query,
       )[0],
-    ).toMatchObject({ kind: "setting", sectionId: "public-entrance", settingId: setting });
+    ).toMatchObject({ kind: "setting", sectionId: "remote-access", settingId: setting });
   });
 
   it.each(["transcribe", "transcription"])("finds the Transcribe with menu by %s", (query) => {
@@ -144,6 +145,7 @@ describe("octantSettingsRegistry", () => {
   it("registers only sections with working content, in navigation order", () => {
     expect(octantSettingsRegistry.sections.map((s) => s.id)).toEqual([
       "general",
+      "notifications",
       "appearance",
       "background",
       "text",
@@ -164,11 +166,12 @@ describe("octantSettingsRegistry", () => {
       "memory",
       "secret-stores",
       "data",
+      "browser",
       "sync",
       "remote-access",
-      "public-entrance",
       "host",
       "usage",
+      "diagnostics",
     ]);
     expect(settingsCommandPages(() => true).map(({ id, label }) => ({ id, label }))).toEqual(
       octantSettingsRegistry.sections.map(({ id, label }) => ({ id, label })),
@@ -319,21 +322,21 @@ describe("octantSettingsRegistry", () => {
       "resource-refresh",
       "reset-layout",
       "reset-window-bounds",
-      "save-diagnostics",
-      "export-diagnostics",
-      "journal-growth",
       "host-automatic-startup",
       "host-memory-limits",
       "host-lifecycle",
     ]);
     expect(section("host")?.keywords).toMatch(/lifecycle/);
-    expect(section("host")?.keywords).toMatch(/diagnostics/);
-    expect(ids("general")?.slice(-7)).toEqual([
-      "user-profile",
-      "hide-account-identities",
-      "your-instructions",
-      "orchestration-instructions",
+    expect(ids("diagnostics")).toEqual([
+      "data-map",
+      "save-diagnostics",
+      "export-diagnostics",
+      "journal-growth",
+    ]);
+    expect(ids("general")?.slice(-2)).toEqual(["user-profile", "hide-account-identities"]);
+    expect(ids("notifications")).toEqual([
       "desktop-notifications",
+      "desktop-notifications-in-app",
       "host-phone-notifications",
       "host-automation-notifications",
     ]);
@@ -424,18 +427,21 @@ describe("octantSettingsRegistry", () => {
     expect(ids("data")).toEqual([
       "data-folder",
       "data-folder-previous",
-      "data-map",
       "host-backup",
-      "browser-accounts",
-      "browser-profiles",
-      "browser-upload-permissions",
-      "browser-download-permissions",
-      "browser-session-permissions",
-      "persistent-browser-owner",
-      "browser-flows",
-      "browser-extensions",
+      "host-restore",
+      "host-export",
       "thread-retention",
       "todo-list-host",
+    ]);
+    expect(ids("browser")).toEqual([
+      "browser-extensions",
+      "browser-profiles",
+      "browser-accounts",
+      "browser-session-permissions",
+      "browser-download-permissions",
+      "browser-upload-permissions",
+      "persistent-browser-owner",
+      "browser-flows",
     ]);
     expect(section("data")?.keywords).toMatch(/backup/);
     expect(section("data")?.keywords).toMatch(/retention/);
@@ -445,6 +451,8 @@ describe("octantSettingsRegistry", () => {
     const page = octantSettingsRegistry.sections.find((s) => s.id === "chat-work");
     expect(page?.label).toBe("Chat & Work");
     expect(page?.settings.map((setting) => [setting.id, setting.scope])).toEqual([
+      ["your-instructions", "host"],
+      ["orchestration-instructions", "host"],
       ["stream-replies", "app"],
       ["chat-default-model", "app"],
       ["chat-fallback-model", "app"],
@@ -577,6 +585,7 @@ describe("octantSettingsRegistry", () => {
     const providers = octantSettingsRegistry.sections.find((s) => s.id === "providers");
     expect(providers?.settings.map((setting) => setting.id)).toEqual([
       "providers-computer",
+      "model-endpoints",
       "automatic-model-thread-title",
       "automatic-model-thread-title-model",
       "automatic-model-judge",
@@ -599,7 +608,6 @@ describe("octantSettingsRegistry", () => {
       "provider-base-url",
       "provider-protocol",
       "provider-manual-model-ids",
-      "provider-deployment-ids",
       "provider-claude-account",
       "provider-claude-artifacts",
       "provider-claude-code-mode",
@@ -686,8 +694,6 @@ describe("octantSettingsRegistry", () => {
     const harness = octantSettingsRegistry.sections.find((s) => s.id === "harness");
     expect(harness?.settings.map((setting) => setting.id)).toEqual([
       "harness-computer",
-      "model-endpoints",
-      "provider-cloud-sessions",
       "model-roles",
       "subagent-creation-posture",
       "subagent-concurrency-on-host",
@@ -738,7 +744,7 @@ describe("octantSettingsRegistry", () => {
     }
   });
 
-  it("finds API model endpoints under Octant Harness rather than Providers & Models", () => {
+  it("finds API model endpoints on Providers & Models rather than Octant Harness", () => {
     const sections = listAvailableSections(octantSettingsRegistry, capabilities);
     for (const query of [
       "openai-compatible",
@@ -750,9 +756,9 @@ describe("octantSettingsRegistry", () => {
     ]) {
       const results = searchSettings(sections, capabilities, query);
       expect(results).toContainEqual(
-        expect.objectContaining({ sectionId: "harness", settingId: "model-endpoints" }),
+        expect.objectContaining({ sectionId: "providers", settingId: "model-endpoints" }),
       );
-      expect(results.map((result) => result.sectionId)).not.toContain("providers");
+      expect(results.map((result) => result.sectionId)).not.toContain("harness");
     }
   });
 
@@ -765,13 +771,16 @@ describe("octantSettingsRegistry", () => {
     expect(results[0]?.sectionId).toBe("voice");
   });
 
-  it("lands a link to the model endpoints on the add-endpoint row of Octant Harness", () => {
-    const resolved = resolveDeepLink(octantSettingsRegistry, capabilities, {
-      section: "harness",
-      setting: "model-endpoints",
-    });
-    expect(resolved?.section.id).toBe("harness");
-    expect(resolved?.settingId).toBe("model-endpoints");
+  it("lands an old Octant Harness link to the model endpoints on Providers & Models", () => {
+    for (const setting of ["model-endpoints", "provider-cloud-sessions"]) {
+      const resolved = resolveDeepLink(
+        octantSettingsRegistry,
+        capabilities,
+        currentSettingsLink({ section: "harness", setting }),
+      );
+      expect(resolved?.section.id).toBe("providers");
+      expect(resolved?.settingId).toBe("model-endpoints");
+    }
   });
 
   it("finds the everyday words people search Settings with", () => {
@@ -792,7 +801,7 @@ describe("octantSettingsRegistry", () => {
     const telemetry = searchSettings(available, capabilities, "telemetry").map((result) =>
       result.kind === "setting" ? `${result.sectionId}/${result.settingId}` : result.sectionId,
     );
-    expect(telemetry).toContain("data/data-map");
+    expect(telemetry).toContain("diagnostics/data-map");
     // "connector" also reaches Browser extensions through the word "extension",
     // and Access's Servers through "server", so the Skills page is among the
     // first answers rather than always the first.
@@ -838,6 +847,13 @@ describe("octantSettingsRegistry", () => {
  * Project's overview, not in Settings, so Settings search does not list them.
  */
 const UNLISTED_SETTING_ROWS = new Set([
+  // Thread retention's own rows: search lands on the section, which holds them all.
+  "thread-retention-scope",
+  "thread-retention-mode",
+  "thread-retention-window",
+  "thread-retention-purge",
+  // The Google Cloud account's action row: search lands on the account's own row above it.
+  "secret-store-google-cli-review",
   "app-background-characters-reset",
   "agent-access-code",
   "agent-access-edit",
@@ -860,12 +876,18 @@ const UNLISTED_SETTING_ROWS = new Set([
   "sync-join-read",
   "sync-leave-replica",
   "sync-restore",
+  // The public entrance's choices, found through its switch's row.
+  "hub-public-funnel",
+  "hub-public-standby",
+  // The code field inside Pair a device, found through that row.
+  "remote-pairing-code",
+  // Remote access's way into the shut-down dialog, which the command palette
+  // also offers by name.
+  "prepare-shutdown",
   // Sub-controls inside Phone notifications (indexed under host-phone-notifications).
   "host-push-development",
   "host-push-apple",
   "host-push-google",
-  // The in-app notice switch inside Desktop notifications.
-  "desktop-notifications-in-app",
 ]);
 
 /**
@@ -877,6 +899,7 @@ const COMPUTED_SETTING_ROWS: Readonly<Record<string, string>> = {
   "appearance.custom.*.*": "appearance.custom",
   "appearance.custom.*.contrast": "appearance.custom",
   "resource-*": "resource-limits",
+  "custom-image-source-*": "custom-image-sources",
   "provider-*-display-name": "provider-display-name",
   "provider-*-binary-path": "provider-binary-path",
   "provider-*-authentication": "provider-authentication",
@@ -900,7 +923,8 @@ const COMPUTED_SETTING_ROWS: Readonly<Record<string, string>> = {
   "provider-*-manual-model-ids": "provider-manual-model-ids",
   "provider-*-media-models": "model-allowlist",
   "provider-*-default-model": "default-model",
-  "provider-*-deployment-ids": "provider-deployment-ids",
+  "provider-*-deployment-ids": "provider-manual-model-ids",
+  "endpoint-*-cloud-sessions": "model-endpoints",
   "provider-*-claude-artifacts": "provider-claude-artifacts",
   "provider-*-claude-code-mode": "provider-claude-code-mode",
   "provider-*-native-setup": "provider-native-setup",

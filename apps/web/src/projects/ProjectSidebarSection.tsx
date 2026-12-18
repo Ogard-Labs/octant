@@ -7,7 +7,11 @@ import {
   threadRowState,
   threadRowTime,
 } from "./threadRowState";
-import { useThreadRowEnvironment, useWorkingRowLine } from "./useWorkingRowLine";
+import {
+  useOtherComputersListed,
+  useThreadRowEnvironment,
+  useWorkingRowLine,
+} from "./useWorkingRowLine";
 import { ThreadRowAskContext } from "./threadRowAsk";
 import { SidebarPendingRequestsContext } from "./sidebarPendingRequests";
 import { OctantCollapsible } from "../ui/base/OctantCollapsible";
@@ -56,7 +60,6 @@ import {
   groupProjectsForView,
   isDefaultActivityRow,
   resolveSidebarRowLayouts,
-  setSidebarRowTitleDisplay,
   sidebarRowLayoutHasField,
   sidebarRowPropertiesFromLayouts,
   sortProjectsForView,
@@ -207,6 +210,7 @@ import {
   type RefObject,
 } from "react";
 import { createPortal } from "react-dom";
+import { SidebarScopeSlotContext } from "../shell/sidebarScopeSlot";
 
 const EMPTY_LINEAGE_THREADS: ReadonlyArray<ChatThreadNavigationItem> = [];
 const EMPTY_THREAD_ACTIONS: ThreadRowActions = {};
@@ -302,6 +306,8 @@ function CodeProjectViewGlyph(props: {
  * read as data loss.
  */
 const FILTERED_THREADS_EMPTY_MESSAGE = "No threads match. Nothing was deleted. Clear the filters.";
+const ARCHIVED_PROJECTS_EMPTY_MESSAGE =
+  "No archived Projects. Archived threads are in Account, Archive.";
 
 /** Why Pin to rail is disabled once the rail holds as many Projects as it draws. */
 const RAIL_FULL_REASON = `The rail holds ${RAIL_PROJECT_LIMIT} Projects`;
@@ -551,17 +557,6 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
       }),
     [props.rowLayouts, rowProperties, props.showThreadProviderIcons],
   );
-  const feedLayout = useMemo(() => {
-    if (arrangement !== "activity" && arrangement !== "status") return undefined;
-    const layout = resolvedRowLayouts.activity;
-    if (props.rowLayouts !== undefined && !isDefaultActivityRow(layout)) return undefined;
-    // The focused thread can use a second title line until the person saves
-    // a layout. Even an explicit one-line choice matching Default wins.
-    const feed = { ...layout, activityFeed: true };
-    return props.rowLayouts === undefined
-      ? { ...feed, selectedLayout: setSidebarRowTitleDisplay(feed, "two-lines") }
-      : feed;
-  }, [arrangement, resolvedRowLayouts, props.rowLayouts]);
   const handleRowLayoutsChange = (next: SidebarRowLayouts): void => {
     if (props.onRowLayoutsChange !== undefined) {
       props.onRowLayoutsChange(next);
@@ -579,6 +574,19 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
     () => everyListedThread?.filter((thread) => thread.shelf === undefined),
     [everyListedThread],
   );
+  const feedLayout = useMemo(() => {
+    if (arrangement !== "activity" && arrangement !== "status") return undefined;
+    const layout = resolvedRowLayouts.activity;
+    if (props.rowLayouts !== undefined && !isDefaultActivityRow(layout)) return undefined;
+    // Selecting a row never changes its height: the focused thread once took
+    // a second title line, and the list under it moved by 21px on each click.
+    const projectIds = new Set(listedThreads?.map((thread) => String(thread.projectId ?? "")));
+    return {
+      ...layout,
+      activityFeed: true,
+      ...(projectIds.size <= 1 ? { oneProject: true } : {}),
+    };
+  }, [arrangement, resolvedRowLayouts, props.rowLayouts, listedThreads]);
   const snoozedThreads = everyListedThread?.filter((thread) => thread.shelf === "snoozed") ?? [];
   const completedThreads =
     everyListedThread?.filter((thread) => thread.shelf === "completed") ?? [];
@@ -674,9 +682,11 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
     const visibleIds = new Set<string>(visibleProjects.map((project) => project.id));
     const knownIds = new Set<string>(projects.map((project) => project.id));
     // A scratch or unlisted Project belongs only to All Projects, under No Project.
+    // Lifecycle is a Project's, so the archived view leaves those threads out:
+    // they showed under Active and Archived alike and read as archived threads.
     const threads = filtered?.filter((thread) =>
       thread.projectId === undefined || !knownIds.has(thread.projectId)
-        ? allProjectsView
+        ? allProjectsView && currentFilters.lifecycle !== "archived"
         : visibleIds.has(thread.projectId),
     );
     return { threads, visibleProjects };
@@ -782,6 +792,8 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
   const viewingArchivedProjects = currentFilters?.lifecycle === "archived";
   const showFilteredThreadsEmpty =
     filteringThreads && threadsReady && !hasVisibleThreads && !viewingArchivedProjects;
+  const showArchivedProjectsEmpty =
+    viewingArchivedProjects && threadsReady && !hasVisibleThreads && visibleProjects.length === 0;
 
   useEffect(() => {
     setArrangement(readThreadArrangement(undefined, globalThis, activityMode));
@@ -1349,9 +1361,11 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
                   tone="success"
                 />
               ) : null}
-              {showFilteredThreadsEmpty ? (
+              {showFilteredThreadsEmpty || showArchivedProjectsEmpty ? (
                 <p className="project-nav__empty" role="status">
-                  {FILTERED_THREADS_EMPTY_MESSAGE}
+                  {showArchivedProjectsEmpty
+                    ? ARCHIVED_PROJECTS_EMPTY_MESSAGE
+                    : FILTERED_THREADS_EMPTY_MESSAGE}
                 </p>
               ) : null}
               {showFilteredThreadsEmpty ? null : foldersView &&
@@ -2129,8 +2143,9 @@ function ThreadListViewGroup(props: {
         value={props.arrangement}
       >
         {options.map((option) => (
+          // Words only, as the filters under them: a glyph on three rows of
+          // one menu and on none of the rest read as two kinds of item.
           <OctantMenuRadioItem closeOnClick key={option.id} label={option.label} value={option.id}>
-            <option.Icon aria-hidden="true" size={16} />
             {option.label}
           </OctantMenuRadioItem>
         ))}
@@ -2171,7 +2186,7 @@ function ThreadListViewMenu(props: {
                 checked={props.coordinatorFilter.active}
                 onCheckedChange={props.coordinatorFilter.onChange}
               >
-                Coordinators
+                Only coordinators
               </OctantMenuCheckboxItem>
             )}
             {props.onCustomizeRows === undefined ? null : (
@@ -2316,25 +2331,13 @@ function ActivityThreadList(props: {
  * Hands the list's own controls, the Project scope and the view button, up into
  * the second row of the sidebar's head, before the mode switch, when the list
  * stands in a sidebar that has one, and leaves them at the list's start otherwise (a list drawn alone).
- * The slot is looked for before the first paint, so the controls are never seen
- * in one place and then in the other.
+ * The sidebar sets its slot before the first paint, so the controls are never
+ * seen in one place and then in the other.
  */
 function SidebarHeadScope(props: { readonly children: ReactNode }) {
-  const anchor = useRef<HTMLDivElement>(null);
-  const [slot, setSlot] = useState<Element | null>(null);
-  useLayoutEffect(() => {
-    setSlot(
-      anchor.current
-        ?.closest("[data-octant-sidebar]")
-        ?.querySelector("[data-octant-sidebar-scope]") ?? null,
-    );
-  }, []);
+  const slot = useContext(SidebarScopeSlotContext);
   if (slot !== null) return createPortal(props.children, slot);
-  return (
-    <div className="project-nav__toolbar-home" ref={anchor}>
-      {props.children}
-    </div>
-  );
+  return <div className="project-nav__toolbar-home">{props.children}</div>;
 }
 
 const ActivityThreadButton = memo(function ActivityThreadButton(props: {
@@ -2349,8 +2352,9 @@ const ActivityThreadButton = memo(function ActivityThreadButton(props: {
 }) {
   const shows = useSidebarRowProperties();
   const layout = useSidebarRowLayout();
-  const rowLayout = props.selected ? (layout?.selectedLayout ?? layout) : layout;
+  const rowLayout = layout;
   const environment = useThreadRowEnvironment(props.thread.projectId);
+  const otherComputers = useOtherComputersListed();
   const tabs = useContext(SidebarThreadTabsContext);
   // A Status row drags into the workspace exactly as a Project tree row does.
   // Only the tree's rows offered themselves, so in Status, the arrangement the
@@ -2362,8 +2366,9 @@ const ActivityThreadButton = memo(function ActivityThreadButton(props: {
   const showsProject =
     rowLayout === undefined
       ? shows.project
-      : sidebarRowLayoutHasField(rowLayout, "project-icon") ||
-        sidebarRowLayoutHasField(rowLayout, "project-name");
+      : rowLayout.oneProject !== true &&
+        (sidebarRowLayoutHasField(rowLayout, "project-icon") ||
+          sidebarRowLayoutHasField(rowLayout, "project-name"));
   const showsBranch =
     rowLayout === undefined ? shows.branch : sidebarRowLayoutHasField(rowLayout, "branch");
   const showsPullRequest =
@@ -2384,7 +2389,7 @@ const ActivityThreadButton = memo(function ActivityThreadButton(props: {
   const showsEnvironment =
     rowLayout !== undefined &&
     sidebarRowLayoutHasField(rowLayout, "environment") &&
-    (environment.kind === "remote" || rowLayout.activityFeed === true);
+    (environment.kind === "remote" || (rowLayout.activityFeed === true && otherComputers));
   const showsTerminals =
     rowLayout === undefined || sidebarRowLayoutHasField(rowLayout, "running-terminals");
   const showsSubagents =

@@ -67,10 +67,10 @@ describe("move dialog Project icons", () => {
       expect(container.ownerDocument.querySelectorAll("img.project-icon")).toHaveLength(1),
     );
     expect(
-      screen.getByRole("button", { name: /Taxes/ }).querySelector("img.project-icon"),
+      screen.getByRole("radio", { name: /Taxes/ }).querySelector("img.project-icon"),
     ).not.toBeNull();
     expect(
-      screen.getByRole("button", { name: /All docs/ }).querySelector("svg.octant-icon-folder"),
+      screen.getByRole("radio", { name: /All docs/ }).querySelector("svg.octant-icon-folder"),
     ).not.toBeNull();
   });
 });
@@ -79,12 +79,14 @@ describe("moving a Work or Code thread to another Project", () => {
   it("offers the Projects of its own kind whose folder is the thread's folder or contains it", async () => {
     const { onMove, onClose } = open();
 
-    expect(screen.getByRole("button", { name: /Reports \(2\)/ })).toBeEnabled();
-    expect(screen.getByRole("button", { name: /All docs/ })).toBeEnabled();
+    expect(screen.getByRole("radio", { name: /Reports \(2\)/ })).toBeEnabled();
+    expect(screen.getByRole("radio", { name: /All docs/ })).toBeEnabled();
     expect(screen.queryByText("Reports", { exact: true })).toBeNull();
-    expect(screen.queryByRole("button", { name: /App/ })).toBeNull();
+    expect(screen.queryByRole("radio", { name: /App/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "Move" })).toBeDisabled();
 
-    await userEvent.click(screen.getByRole("button", { name: /All docs/ }));
+    await userEvent.click(screen.getByRole("radio", { name: /All docs/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Move" }));
 
     expect(onMove).toHaveBeenCalledWith("p-parent");
     expect(onClose).toHaveBeenCalled();
@@ -94,7 +96,7 @@ describe("moving a Work or Code thread to another Project", () => {
     open();
 
     for (const name of [/Taxes/, /Q3/]) {
-      const choice = screen.getByRole("button", { name });
+      const choice = screen.getByRole("radio", { name });
       expect(choice).toBeDisabled();
       expect(choice).toHaveAccessibleDescription(/different folder/);
     }
@@ -110,8 +112,8 @@ describe("moving a Work or Code thread to another Project", () => {
       ],
     });
 
-    expect(screen.getByRole("button", { name: /App again/ })).toBeEnabled();
-    const parent = screen.getByRole("button", { name: /Everything/ });
+    expect(screen.getByRole("radio", { name: /App again/ })).toBeEnabled();
+    const parent = screen.getByRole("radio", { name: /Everything/ });
     expect(parent).toBeDisabled();
     expect(parent).toHaveAccessibleDescription(/same repository folder/);
   });
@@ -124,7 +126,8 @@ describe("moving a Work or Code thread to another Project", () => {
       })),
     });
 
-    await userEvent.click(screen.getByRole("button", { name: /All docs/ }));
+    await userEvent.click(screen.getByRole("radio", { name: /All docs/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Move" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(/running turn/);
     expect(onClose).not.toHaveBeenCalled();
@@ -143,7 +146,7 @@ describe("moving a Work or Code thread to another Project", () => {
       threadWorkingFolderId: `folder_${"b".repeat(64)}`,
     });
 
-    expect(screen.getByRole("button", { name: /Reports/ })).toBeDisabled();
+    expect(screen.getByRole("radio", { name: /Reports/ })).toBeDisabled();
     expect(
       screen.getByText(
         /working folder is bound to its current Project\. Start a new thread in the destination Project/,
@@ -159,7 +162,7 @@ describe("moving a Work or Code thread to another Project", () => {
       threadCheckoutAvailability: "available",
     });
 
-    expect(screen.getByRole("button", { name: /App/ })).toBeDisabled();
+    expect(screen.getByRole("radio", { name: /App/ })).toBeDisabled();
     expect(screen.getByText(/Code thread checkout is unavailable\./)).toBeVisible();
   });
 
@@ -171,7 +174,7 @@ describe("moving a Work or Code thread to another Project", () => {
       threadCheckoutAvailability: "unavailable",
     });
 
-    expect(screen.getByRole("button", { name: /App/ })).toBeDisabled();
+    expect(screen.getByRole("radio", { name: /App/ })).toBeDisabled();
     expect(screen.getByText(/Code thread checkout is unavailable\./)).toBeVisible();
   });
 
@@ -183,7 +186,7 @@ describe("moving a Work or Code thread to another Project", () => {
       threadCheckoutAvailability: "available",
     });
 
-    expect(screen.getByRole("button", { name: /App/ })).toBeEnabled();
+    expect(screen.getByRole("radio", { name: /App/ })).toBeEnabled();
   });
 
   it("says the model is unknown instead of claiming a policy refusal", () => {
@@ -198,7 +201,7 @@ describe("moving a Work or Code thread to another Project", () => {
       } as never,
     });
 
-    expect(screen.getByRole("button", { name: /Locked/ })).toBeDisabled();
+    expect(screen.getByRole("radio", { name: /Locked/ })).toBeDisabled();
     expect(screen.getByText(/model is not known here/)).toBeVisible();
   });
 
@@ -218,7 +221,7 @@ describe("moving a Work or Code thread to another Project", () => {
       } as never,
     });
 
-    expect(screen.getByRole("button", { name: /Locked/ })).toBeDisabled();
+    expect(screen.getByRole("radio", { name: /Locked/ })).toBeDisabled();
     expect(screen.getByText(/does not allow this thread's provider or model/)).toBeVisible();
   });
 });
@@ -229,7 +232,8 @@ describe("moving a busy thread", () => {
     open({ busy: true, onMove });
 
     expect(screen.getByRole("radio", { name: "Move after this turn" })).toBeChecked();
-    await userEvent.click(screen.getByRole("button", { name: /All docs/ }));
+    await userEvent.click(screen.getByRole("radio", { name: /All docs/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Move" }));
 
     expect(onMove).toHaveBeenCalledWith("p-parent", "after-turn");
   });
@@ -239,7 +243,8 @@ describe("moving a busy thread", () => {
     open({ busy: true, onMove });
 
     await userEvent.click(screen.getByRole("radio", { name: "Stop and move now" }));
-    await userEvent.click(screen.getByRole("button", { name: /All docs/ }));
+    await userEvent.click(screen.getByRole("radio", { name: /All docs/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Move" }));
 
     expect(onMove).toHaveBeenCalledWith("p-parent", "stop-now");
   });
@@ -253,9 +258,10 @@ describe("moving a busy thread", () => {
     const onMove = vi.fn(async () => ({ status: "deferred", settled, cancel }) as never);
     const { onClose } = open({ busy: true, onMove });
 
-    await userEvent.click(screen.getByRole("button", { name: /All docs/ }));
+    await userEvent.click(screen.getByRole("radio", { name: /All docs/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Move" }));
     expect(await screen.findByText(/queued for when this turn finishes/)).toBeVisible();
-    expect(screen.getByRole("button", { name: /All docs/ })).toBeDisabled();
+    expect(screen.getByRole("radio", { name: /All docs/ })).toBeDisabled();
 
     await userEvent.click(screen.getByRole("button", { name: "Cancel move" }));
     expect(cancel).toHaveBeenCalledOnce();
@@ -269,7 +275,8 @@ describe("moving a busy thread", () => {
     );
     const { onClose } = open({ busy: true, onMove });
 
-    await userEvent.click(screen.getByRole("button", { name: /All docs/ }));
+    await userEvent.click(screen.getByRole("radio", { name: /All docs/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Move" }));
     expect(await screen.findByText(/queued for when this turn finishes/)).toBeVisible();
 
     await userEvent.keyboard("{Escape}");
@@ -285,7 +292,8 @@ describe("moving a busy thread", () => {
     const onMove = vi.fn(async () => ({ status: "deferred", settled, cancel: vi.fn() }) as never);
     const { onClose } = open({ busy: true, onMove });
 
-    await userEvent.click(screen.getByRole("button", { name: /All docs/ }));
+    await userEvent.click(screen.getByRole("radio", { name: /All docs/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Move" }));
     resolveSettled({
       status: "refused",
       message: "The thread started another turn; move it when it is idle.",

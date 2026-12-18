@@ -1,7 +1,12 @@
+import {
+  decodeCodeProjectPullRequestSwitchesView,
+  decodeCodeProjectPullRequestMergeOutcome,
+} from "@octant/contracts";
 import { describe, expect, it } from "vitest";
 import {
   mergeConfirmationCopy,
   mergeOutcomeCopy,
+  stackMergeOutcomeCopy,
   mergeWhenReadyOutcomeCopy,
 } from "./pullRequestMergePresentation";
 
@@ -39,4 +44,45 @@ describe("pull-request merge wording on the phone", () => {
       mergeWhenReadyOutcomeCopy({ status: "owner-unlock-not-given", reason: "cancelled" }),
     ).toBe("You cancelled the unlock. Nothing merged.");
   });
+});
+
+it("keeps a GitLab train hold and a partially merged stack distinct from a completed merge", () => {
+  expect(
+    mergeOutcomeCopy(
+      decodeCodeProjectPullRequestMergeOutcome({
+        status: "merged",
+        number: 12,
+        method: "merge",
+        mergedAt: "2026-12-14T12:00:00.000Z",
+      }),
+      "gitlab",
+    ),
+  ).toBe("Merged !12.");
+  expect(
+    stackMergeOutcomeCopy(
+      { status: "stopped", merged: [12], stoppedAt: 13, outcome: { status: "not-landed" } },
+      "gitlab",
+    ),
+  ).toContain("Merged !12. GitLab accepted !13");
+  expect(
+    mergeWhenReadyOutcomeCopy(
+      {
+        status: "applied",
+        view: decodeCodeProjectPullRequestSwitchesView({
+          version: 1,
+          target: {
+            forge: "gitlab",
+            projectId: "20000000-0000-4000-8000-000000000002",
+            repositoryOwner: "team/tools",
+            repositoryName: "app",
+            number: 12,
+          },
+          autoFix: { status: "off" },
+          mergeWhenReady: { status: "merged", observedAt: "2026-12-14T12:00:00.000Z" },
+          generatedAt: "2026-12-14T12:00:00.000Z",
+        }),
+      },
+      "gitlab",
+    ),
+  ).toContain("Merged !12");
 });

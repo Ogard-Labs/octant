@@ -38,7 +38,6 @@ import {
 } from "react";
 import { AddRepositoryToComputerContext } from "./addRepositoryToComputerContext";
 import type { OctantHostBridge } from "../shell/hostBridge";
-import { homeRelativePath } from "../lib/homeRelativePath";
 import { OctantButton, octantButtonClassName } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
 import { PaneActionsPlaces } from "../shell/PaneActionsPlaces";
@@ -235,7 +234,7 @@ const MAX_ICON_BYTES = 262_144;
 function ProjectPageMark(props: { readonly project: ProjectOverviewProps["project"] }) {
   return (
     <ProjectIcon
-      fallback={<ProjectTile project={props.project} />}
+      fallback={<ProjectTile project={props.project} projectId={String(props.project.id)} />}
       projectId={String(props.project.id)}
       size={20}
     />
@@ -508,8 +507,9 @@ export function ProjectOverview(props: ProjectOverviewProps) {
                   Project name
                 </label>
                 {/* The name is the page title, edited in place: the heading carries
-                  the title role and the field inherits its type. */}
-                <h1 className="oct-title project-overview__title">
+                  the page title role every destination uses (22px), and the
+                  field inherits its type. */}
+                <h1 className="oct-page-title project-overview__title">
                   <OctantInput
                     className="project-overview__name"
                     defaultValue={props.project.name}
@@ -526,13 +526,11 @@ export function ProjectOverview(props: ProjectOverviewProps) {
                   />
                 </h1>
               </form>
+              {/* The folder is said once, in the Repository (Folders) card
+                  beside the list; the line under the name keeps the kind. */}
               {props.project.type === "chat" ? null : (
                 <p className="project-overview__type">
                   <span>{label(props.project.type)} Project</span>
-                  <span aria-hidden="true">·</span>
-                  <span className="project-overview__root">
-                    {homeRelativePath(props.project.binding.canonicalRoot)}
-                  </span>
                 </p>
               )}
             </div>
@@ -739,14 +737,15 @@ export function ProjectOverview(props: ProjectOverviewProps) {
           )}
         </div>
         {/*
-          Two groups rather than one run of identical rows: what the Project's
-          threads know (memory, design system, brand, canvases) and what they may reach or
-          spend. Six alike rows in one list gave a reader nothing to scan by.
+          The rows people use most (Memory, Instructions) come first and open;
+          everything else follows folded under one quieter heading. A dozen
+          folded rows at one weight gave a reader nothing to start from.
         */}
         <div aria-label="Project settings" className="project-overview__inspectors">
           <ProjectOverviewGroup label="Context">
             {props.projectClient === undefined ? null : (
               <ProjectOverviewInspector
+                defaultOpen
                 key={`${String(props.project.id)}-memory`}
                 label="Memory"
                 summary="Approved context and audit history"
@@ -764,6 +763,7 @@ export function ProjectOverview(props: ProjectOverviewProps) {
             )}
             {props.octantInstructionsClient === undefined ? null : (
               <ProjectOverviewInspector
+                defaultOpen
                 key={`${String(props.project.id)}-instructions`}
                 label="Instructions"
                 summary="Your rules for work in this Project"
@@ -775,6 +775,13 @@ export function ProjectOverview(props: ProjectOverviewProps) {
                 />
               </ProjectOverviewInspector>
             )}
+          </ProjectOverviewGroup>
+          <ProjectOverviewGroup label="More settings" quiet>
+            {/* The Code overview draws Coordinator and workers here, first
+                under More settings; it opens itself while a proposal waits. */}
+            {props.project.type === "code" && props.codeOverview !== undefined ? (
+              <div className="project-overview__mode-rows" ref={setModeRows} />
+            ) : null}
             {props.projectClient === undefined || props.project.type === "chat" ? null : (
               <ProjectOverviewInspector
                 key={`${String(props.project.id)}-design-system`}
@@ -849,13 +856,6 @@ export function ProjectOverview(props: ProjectOverviewProps) {
                 {props.canvasInventory}
               </ProjectOverviewInspector>
             )}
-          </ProjectOverviewGroup>
-          <ProjectOverviewGroup label="Access and limits">
-            {/* The Code overview draws Planner and workers here: how the
-                Project's work is started stands with what it may reach. */}
-            {props.project.type === "code" && props.codeOverview !== undefined ? (
-              <div className="project-overview__mode-rows" ref={setModeRows} />
-            ) : null}
             {props.project.type !== "chat" && props.onProviderPolicyChange !== undefined ? (
               <ProjectOverviewInspector
                 key={`${String(props.project.id)}-providers`}
@@ -1365,11 +1365,20 @@ function WorkDeveloperToolsSetting(props: {
 }
 
 /** A titled card of setting rows; drawn only when one of its rows is. */
-function ProjectOverviewGroup(props: { readonly children: ReactNode; readonly label: string }) {
+function ProjectOverviewGroup(props: {
+  readonly children: ReactNode;
+  readonly label: string;
+  /** The heading over the rows people open less often, set in the meta ink. */
+  readonly quiet?: boolean;
+}) {
   const headingId = useId();
   if (Children.toArray(props.children).length === 0) return null;
   return (
-    <section aria-labelledby={headingId} className="project-overview__group">
+    <section
+      aria-labelledby={headingId}
+      className="project-overview__group"
+      {...(props.quiet === true ? { "data-quiet": "true" } : {})}
+    >
       <h2 className="oct-section-label project-overview__section-label" id={headingId}>
         {props.label}
       </h2>
@@ -1386,5 +1395,5 @@ function authorityCopy(type: ProjectSummary["type"]): string {
   if (type === "chat")
     return "A virtual organization with approved memory. No automatic access to this computer.";
   if (type === "work") return "Stays inside the Project's folders.";
-  return "New Code work starts approval-gated.";
+  return "New Code work asks before it changes files or runs commands.";
 }

@@ -245,9 +245,15 @@ describe("RemoteRequestProofService", () => {
     }
   });
 
-  it.each(["idleExpiresAt", "absoluteExpiresAt"] as const)(
-    "recovers a signed host-paired PR watch headlessly and stops it at %s",
-    async (deadline) => {
+  const pairedWatches = [
+    ["idleExpiresAt", "github"],
+    ["absoluteExpiresAt", "github"],
+    ["idleExpiresAt", "gitlab"],
+    ["absoluteExpiresAt", "gitlab"],
+  ] as const;
+  it.each(pairedWatches)(
+    "recovers a signed host-paired watch headlessly and stops it at %s on %s",
+    async (deadline, forge) => {
       const { connection, privateKey } = setup();
       let wall = now;
       let elapsed = 0;
@@ -278,12 +284,16 @@ describe("RemoteRequestProofService", () => {
           clock,
         });
         const threadId = decodeCodeThreadId("20000000-0000-4000-8000-000000000001");
-        const target = decodeCodeProjectPullRequestSwitchTarget({
+        const githubTarget = decodeCodeProjectPullRequestSwitchTarget({
           projectId: "10000000-0000-4000-8000-000000000001",
           repositoryOwner: "octant",
           repositoryName: "octant",
           number: 12,
         });
+        const target =
+          forge === "gitlab"
+            ? { ...githubTarget, forge, repositoryOwner: "group/team" }
+            : githubTarget;
         const observe = vi.fn(
           async () =>
             ({
@@ -305,7 +315,17 @@ describe("RemoteRequestProofService", () => {
             clock,
             uuid: randomUUID,
             localWindows: () => windows.listWindowIds(),
+            gitlab: {
+              setMergeWhenReady: async () => ({ status: "refused", reason: "not-authorized" }),
+              observeSwitch: observe,
+            },
             authority: {
+              authorizeGitlabSwitch: async () => ({
+                status: "authorized",
+                host: "gitlab.example",
+                linkedThreadIds: [String(threadId)],
+                canonicalTarget: target,
+              }),
               authorizePullRequest: async () => ({
                 status: "authorized",
                 host: "github.com",
@@ -315,7 +335,7 @@ describe("RemoteRequestProofService", () => {
               linkedPullRequests: async () => [target],
             },
             forge: {
-              observe,
+              observe: forge === "github" ? observe : vi.fn(),
               readAutoMergeSettings: vi.fn(),
               enableAutoMerge: vi.fn(),
               disableAutoMerge: vi.fn(),

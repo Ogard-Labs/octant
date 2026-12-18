@@ -2,13 +2,13 @@ import type { CodeClient } from "@octant/client-runtime";
 import type {
   CodeProjectPullRequestAutoFixState,
   CodeProjectPullRequestRow,
-  CodeProjectPullRequestSwitchTarget,
+  CodeProjectPullRequestForgeTarget,
   CodeThreadId,
   ProjectId,
 } from "@octant/contracts";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { scheduleVisibleInterval } from "../polling/documentVisibility";
-import { projectPullRequestKey } from "./projectPullRequestKey";
+import { projectPullRequestKey, pullRequestRef } from "./projectPullRequestKey";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
@@ -24,6 +24,7 @@ import {
   BabysitRuleFields,
   invalidBabysitLabel,
   targetFor,
+  requestNoun,
   type BabysitClient,
 } from "./BulkBabysitDialog";
 export type { BabysitClient } from "./BulkBabysitDialog";
@@ -31,7 +32,7 @@ export type { BabysitClient } from "./BulkBabysitDialog";
 interface WatchChoice {
   readonly id: string;
   readonly label: string;
-  readonly target: CodeProjectPullRequestSwitchTarget;
+  readonly target: CodeProjectPullRequestForgeTarget;
   readonly threadId: CodeThreadId;
 }
 
@@ -39,6 +40,12 @@ export function PullRequestBabysitDialog(props: {
   readonly client: CodeClient;
   readonly projectId: ProjectId;
   readonly threadId: CodeThreadId;
+  /**
+   * Opens the thread's own Create pull request. A request made there is linked
+   * to the thread, so it is the way out when nothing is linked yet: the dialog
+   * said to link one and offered only Close.
+   */
+  readonly onCreatePullRequest?: (() => void) | undefined;
   readonly onClose: () => void;
 }) {
   const [rows, setRows] = useState<ReadonlyArray<CodeProjectPullRequestRow>>();
@@ -47,7 +54,7 @@ export function PullRequestBabysitDialog(props: {
   useEffect(() => {
     let live = true;
     void props.client
-      .queryProjectPullRequests({ version: 1, threadId: props.threadId })
+      .queryProjectPullRequests({ version: 1, threadId: props.threadId, forges: ["gitlab"] })
       .then((view) => {
         if (!live) return;
         setRows(
@@ -66,18 +73,19 @@ export function PullRequestBabysitDialog(props: {
         if (live)
           setError(
             pullRequestControlsLoadMessage(error) ??
-              "Octant could not read this thread’s pull requests.",
+              "Octant could not read this thread’s linked requests.",
           );
       });
     return () => {
       live = false;
     };
   }, [props.client, props.projectId, props.threadId]);
+  const noun = rows?.length ? requestNoun(rows) : "pull or merge request";
   const choices = useMemo(
     () =>
       rows?.map((row) => ({
         id: projectPullRequestKey(row),
-        label: `${row.repositoryOwner}/${row.repositoryName}#${row.number} · ${row.title}`,
+        label: `${pullRequestRef(row)} · ${row.title}`,
         target: targetFor(row),
         threadId: props.threadId,
       })),
@@ -99,10 +107,17 @@ export function PullRequestBabysitDialog(props: {
       {...(choices && choices.length > 1 ? { onBulk: () => setBulk(true) } : {})}
       error={error}
       onClose={props.onClose}
-      title="Babysit a pull request"
-      field="Linked pull request"
-      placeholder="Choose a linked pull request"
-      empty="Link an open pull request to this Code thread to start babysitting."
+      title={`Babysit a ${noun}`}
+      field={`Linked ${noun}`}
+      placeholder={`Choose a linked ${noun}`}
+      empty={
+        props.onCreatePullRequest === undefined
+          ? `Link an open ${noun} to this Code thread to start babysitting.`
+          : `No open ${noun} is linked to this thread. Create one from its branch, then babysit it.`
+      }
+      {...(props.onCreatePullRequest === undefined
+        ? {}
+        : { emptyAction: { label: "Create pull request", run: props.onCreatePullRequest } })}
     />
   );
 }
@@ -113,6 +128,7 @@ export function OverviewBabysitDialog(props: {
   readonly onClose: () => void;
 }) {
   const { row } = props;
+  const noun = row.forge === "gitlab" ? "merge request" : "pull request";
   const choices = useMemo(
     () =>
       row.linkedThreads.map((thread) => ({
@@ -129,10 +145,12 @@ export function OverviewBabysitDialog(props: {
       choices={choices}
       onClose={props.onClose}
       {...(row.babysit ? { initialChoice: String(row.babysit.threadId) } : {})}
-      title={`Babysit ${row.repositoryOwner}/${row.repositoryName}#${row.number}`}
+      title={`Babysit ${pullRequestRef(row)}`}
       field="Repairing Code thread"
       placeholder="Choose the thread for repairs"
-      empty="Link a Code thread to this pull request to start babysitting."
+      // The list has no action that links a thread, so the sentence names the
+      // place that does: a request created from a Code thread is linked to it.
+      empty={`No Code thread is linked to this ${noun}. A ${noun} created from a Code thread is linked to it: open that thread and type /babysit in its composer.`}
     />
   );
 }
@@ -148,6 +166,7 @@ function WatchChoiceDialog(props: {
   readonly field: string;
   readonly placeholder: string;
   readonly empty: string;
+  readonly emptyAction?: { readonly label: string; readonly run: () => void };
 }) {
   const titleId = useId();
   const title = useRef<HTMLHeadingElement>(null);
@@ -171,9 +190,11 @@ function WatchChoiceDialog(props: {
       {props.error ? (
         <OctantAlert tone="warning">{props.error}</OctantAlert>
       ) : !props.choices ? (
-        <p role="status">Loading linked pull requests…</p>
+        <p className="octant-confirmation__description" role="status">
+          Loading linked requests…
+        </p>
       ) : props.choices.length === 0 ? (
-        <p>{props.empty}</p>
+        <p className="octant-confirmation__description">{props.empty}</p>
       ) : (
         <OctantSelectField
           aria-label={props.field}
@@ -201,6 +222,17 @@ function WatchChoiceDialog(props: {
           <OctantButton type="button" variant="outline" onClick={props.onClose}>
             Close
           </OctantButton>
+          {props.choices?.length === 0 && props.emptyAction !== undefined ? (
+            <OctantButton
+              type="button"
+              onClick={() => {
+                props.emptyAction?.run();
+                props.onClose();
+              }}
+            >
+              {props.emptyAction.label}
+            </OctantButton>
+          ) : null}
         </div>
       )}
     </OctantDialog>
@@ -209,10 +241,11 @@ function WatchChoiceDialog(props: {
 
 function BabysitControls(props: {
   readonly onClose: () => void;
-  readonly target: CodeProjectPullRequestSwitchTarget;
+  readonly target: CodeProjectPullRequestForgeTarget;
   readonly threadId: CodeThreadId;
   readonly client: BabysitClient;
 }) {
+  const noun = props.target.forge === "gitlab" ? "merge request" : "pull request";
   const [state, setState] = useState<CodeProjectPullRequestAutoFixState>();
   const [all, setAll] = useState(false);
   const [label, setLabel] = useState("");
@@ -293,11 +326,11 @@ function BabysitControls(props: {
             },
       );
       if (outcome.status === "applied") setState(outcome.view.autoFix);
-      else setError(switchRefusalCopy("auto-fix", outcome));
+      else setError(switchRefusalCopy("auto-fix", outcome, props.target.forge));
     } catch (error) {
       setError(
         pullRequestControlsLoadMessage(error) ??
-          "Octant could not update this pull request. Reopen the command to check its status.",
+          `Octant could not update this ${noun}. Reopen the command to check its status.`,
       );
     } finally {
       writing.current = false;
@@ -307,11 +340,13 @@ function BabysitControls(props: {
   return (
     <>
       {!state && !readError && <p role="status">Reading watch settings…</p>}
-      {state?.status === "stopped" && <p role="status">{autoFixCopy(state, undefined)}</p>}
+      {state?.status === "stopped" && (
+        <p role="status">{autoFixCopy(state, undefined, undefined, props.target.forge)}</p>
+      )}
       {active ? (
         <p role="status">
           {anotherThread
-            ? "Another linked thread is fixing this pull request."
+            ? `Another linked thread is fixing this ${noun}.`
             : autoFixCopy(state, undefined)}
         </p>
       ) : (
@@ -319,7 +354,7 @@ function BabysitControls(props: {
           <>
             <p className="octant-confirmation__description">
               This thread fixes failing checks, reviews open findings, and updates the branch when
-              needed. It stops when the PR can merge and its review threads are clear.
+              needed. It stops when the {noun} is ready to merge and its review threads are clear.
             </p>
             <BabysitRuleFields
               all={all}

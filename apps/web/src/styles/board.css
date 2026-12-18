@@ -1,7 +1,8 @@
 /* Board card and list details layered over the static board recipes in
    octant.css. */
-/* The width belongs to the pane. Focus keeps the workflow in view and
-   shares the extra room between occupied lanes, including after a filter. */
+/* The width belongs to the pane. The lanes share it evenly, each at least
+   240px, and the row scrolls sideways when four do not fit: one lane three
+   times as wide as its empty neighbours read as a different kind of column. */
 .code-board .surface__body > .surface__inner {
   container: thread-board / inline-size;
   font-size: var(--octant-ui-font-size);
@@ -11,25 +12,22 @@
   display: flex;
   align-items: flex-start;
   gap: var(--oct-space-4);
+  /* The lanes' shadow room reaches a space-1 past each side; the row holds
+     it, so it scrolls only when the lanes themselves do not fit. */
+  margin-inline: calc(-1 * var(--oct-space-1));
+  padding-inline: var(--oct-space-1);
+  overflow-x: auto;
 }
 
 .code-board .board[data-grouping="status"] .board-col {
   flex: 1 0 0;
-  min-width: 0;
+  min-width: 240px;
   min-height: 0;
   padding: 0;
   border: none;
   border-radius: 0;
   background: none;
   overflow: visible;
-}
-
-.code-board .board[data-columns="focus"] .board-col[data-empty="true"] {
-  min-width: 8.25em;
-}
-
-.code-board .board[data-grouping="status"][data-columns="focus"] .board-col[data-empty="false"] {
-  flex-grow: 3;
 }
 
 .code-board .board[data-grouping="status"] .board-col-head {
@@ -43,15 +41,6 @@
 .code-board .board-col-head > .oct-section-label {
   color: var(--oct-fg);
   font-size: var(--octant-ui-font-size);
-}
-
-.code-board .board-col .board-col-empty {
-  min-height: 36px;
-  place-items: center;
-  padding: 0;
-  border: 1px dashed var(--oct-hairline-strong);
-  border-radius: var(--oct-radius-sm);
-  color: var(--oct-meta);
 }
 
 .board-empty-summary {
@@ -80,11 +69,8 @@
 
   .code-board .board[data-grouping="status"] .board-col {
     flex-basis: auto;
-    max-height: none;
-  }
-
-  .code-board .board[data-columns="focus"] .board-col[data-empty="true"] {
     min-width: 0;
+    max-height: none;
   }
 
   .code-board

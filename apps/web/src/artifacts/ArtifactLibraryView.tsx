@@ -10,7 +10,7 @@ import type {
   ArtifactLibraryVideoEntry,
 } from "@octant/contracts/artifact-library";
 import type { CanvasId, MediaArtifactTagTarget, OctantMode, ProjectId } from "@octant/contracts";
-import { Layers, Plus, Search, SquarePen } from "../ui/icons";
+import { Images, Layers, Plus, Search, SquarePen } from "../ui/icons";
 import { SurfaceHeader, SurfaceSection } from "../surface/SurfaceHeader";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
@@ -156,7 +156,8 @@ export function ArtifactLibraryHeader(
                     type="button"
                     variant="outline"
                   >
-                    Generate image
+                    <Images aria-hidden="true" size={16} />
+                    Image generator
                   </OctantButton>
                 )}
                 {props.onCreate === undefined ? null : (
@@ -165,7 +166,7 @@ export function ArtifactLibraryHeader(
                     size="sm"
                     title="Artifacts are made in a thread. This starts one."
                     type="button"
-                    variant="secondary"
+                    variant="default"
                   >
                     <Plus aria-hidden="true" size={16} />
                     New artifact

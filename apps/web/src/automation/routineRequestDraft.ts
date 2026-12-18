@@ -82,7 +82,9 @@ export function draftRoutineFromRequest(
     prompt,
     ...(trigger === undefined ? {} : { trigger }),
     scheduleSummary:
-      trigger === undefined ? "Could not read a schedule — choose one below" : describe(trigger),
+      trigger === undefined
+        ? "Could not read a schedule. You choose one in the next step."
+        : describe(trigger),
     needsSchedule: trigger === undefined,
   };
 }

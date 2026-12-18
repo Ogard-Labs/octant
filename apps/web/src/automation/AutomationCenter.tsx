@@ -7,7 +7,6 @@ import type {
   AutomationThreadDefinition,
   AutomationThreadDefinitionDraft,
   AutomationDetailResponse,
-  AutomationNotificationDeliveryQueryResponse,
   AutomationNotificationDeliveryReceipt,
   AutomationRun,
   AutomationSummary,
@@ -216,9 +215,6 @@ export function AutomationCenter(props: AutomationCenterProps) {
   }, [editor.kind, props.client]);
   const [describeRequest, setDescribeRequest] = useState<string>();
   const [pendingFocusId, setPendingFocusId] = useState<string | undefined>(undefined);
-  const [deliveryStatus, setDeliveryStatus] = useState<
-    AutomationNotificationDeliveryQueryResponse["status"] | undefined
-  >(undefined);
   const listRef = useRef<HTMLDivElement>(null);
   const [includeCompleted, setIncludeCompleted] = useState(false);
   const [view, setView] = useState<"list" | "calendar">("list");
@@ -256,37 +252,6 @@ export function AutomationCenter(props: AutomationCenterProps) {
   const projectNames = new Map(
     props.catalog.projects.map((project) => [String(project.projectId), project.name]),
   );
-
-  useEffect(() => {
-    if (props.notificationClient === undefined) return;
-    let cancelled = false;
-    void props.notificationClient
-      .status()
-      .then((status) => {
-        if (!cancelled) setDeliveryStatus(status);
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setDeliveryStatus({
-            preferences: {
-              enabled: false,
-              waiting: true,
-              approvalNeeded: true,
-              failure: true,
-              completion: true,
-              version: 0 as never,
-              updatedAt: "1970-01-01T00:00:00.000Z" as never,
-            },
-            providerDelivery: "unavailable",
-            registeredDestinationCount: 0,
-            deliveryEnabled: false,
-          });
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [props.notificationClient]);
 
   useEffect(() => {
     if (pendingFocusId === undefined || controller.selectedId !== undefined) return;
@@ -371,11 +336,13 @@ export function AutomationCenter(props: AutomationCenterProps) {
     return "The automation was not saved.";
   }
 
-  const workflowProjects = props.catalog.projects.flatMap((project) =>
-    project.mode === "work" || project.mode === "code"
-      ? [{ projectId: String(project.projectId), name: project.name, mode: project.mode }]
-      : [],
-  );
+  const workflowProjects =
+    props.catalog.workflowProjects ??
+    props.catalog.projects.flatMap((project) =>
+      project.mode === "work" || project.mode === "code"
+        ? [{ projectId: String(project.projectId), name: project.name, mode: project.mode }]
+        : [],
+    );
   const workflowOffered = props.catalog.executionProfiles.map((profile) => ({
     projectId: String(profile.receipt.projectId),
     providerInstanceId: String(profile.receipt.providerInstanceId),
@@ -425,13 +392,13 @@ export function AutomationCenter(props: AutomationCenterProps) {
                     {
                       value: "describe",
                       label: "Describe with Octant",
-                      description: "Start with the work and schedule in your own words.",
+                      description: "Say what to do and when, in your own words.",
                       icon: <Sparkles aria-hidden="true" size={16} />,
                     },
                     {
                       value: "manual",
                       label: "Create manually",
-                      description: "Configure the trigger, task, environment, and approval policy.",
+                      description: "Set the trigger, task and approval yourself.",
                       icon: <Pencil aria-hidden="true" size={16} />,
                     },
                   ]}
@@ -488,6 +455,20 @@ export function AutomationCenter(props: AutomationCenterProps) {
             </div>
           )}
 
+          {describeRequest === undefined ? null : (
+            <RoutineComposer
+              initialRequest={describeRequest}
+              key={describeRequest}
+              now={nowInstant}
+              onCancel={() => setDescribeRequest(undefined)}
+              onConfirm={(requestDraft) => {
+                controller.select(undefined);
+                setDescribeRequest(undefined);
+                setEditor({ kind: "create", requestDraft });
+              }}
+              timeZone={props.displayTimeZone ?? "UTC"}
+            />
+          )}
           <div
             className="automation-center__body"
             data-detail-open={detailOpen ? "true" : "false"}
@@ -495,25 +476,9 @@ export function AutomationCenter(props: AutomationCenterProps) {
           >
             {hideListForNarrow ? null : (
               <div className="automation-center__list-pane">
-                {describeRequest === undefined ? null : (
-                  <RoutineComposer
-                    initialRequest={describeRequest}
-                    key={describeRequest}
-                    now={nowInstant}
-                    onCancel={() => setDescribeRequest(undefined)}
-                    onConfirm={(requestDraft) => {
-                      controller.select(undefined);
-                      setDescribeRequest(undefined);
-                      setEditor({ kind: "create", requestDraft });
-                    }}
-                    timeZone={props.displayTimeZone ?? "UTC"}
-                  />
-                )}
-
                 {controller.list.status === "ready" &&
                 controller.list.items.length === 0 &&
-                !hasActiveFilters &&
-                describeRequest === undefined ? (
+                !hasActiveFilters ? (
                   <SurfaceSection label="Suggested automations">
                     <div className="automation-center__suggestion-grid">
                       {ROUTINE_REQUEST_SUGGESTIONS.map((suggestion) => (
@@ -714,19 +679,6 @@ export function AutomationCenter(props: AutomationCenterProps) {
               </div>
             )}
           </div>
-          {deliveryStatus === undefined ? null : (
-            <p
-              className="oct-meta automation-center__delivery"
-              data-delivery-enabled={deliveryStatus.deliveryEnabled ? "true" : "false"}
-              role="status"
-            >
-              {deliveryStatus.providerDelivery === "unavailable"
-                ? "Notifications need push credentials. Add them to turn this on."
-                : deliveryStatus.deliveryEnabled
-                  ? "Notification delivery is enabled for this computer."
-                  : "Notification delivery is currently unavailable."}
-            </p>
-          )}
         </>
       )}
     </Surface>

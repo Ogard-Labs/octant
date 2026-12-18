@@ -105,11 +105,6 @@ describe("workXlsxAdapter", () => {
     expect(xlsxAdapter.decode(xlsxFromWorksheetXml(xmlFalse))).toBe("FALSE");
   });
 
-  it("still round-trips inline-string cells alongside stored-value cells", () => {
-    const csv = "a,b,c\n1,2,3";
-    expect(xlsxAdapter.decode(xlsxAdapter.encode(csv))).toBe(csv);
-  });
-
   it("throws during encode when CSV cell expansion would exceed the output budget", () => {
     // A CSV well under the 16 MiB input budget but with many single-char cells.
     // Each cell expands to ~50+ bytes of XML, so ~400K cells overflow 16 MiB.

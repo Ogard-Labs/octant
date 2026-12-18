@@ -81,7 +81,8 @@ export function useSidebarRowProperties(): SidebarRowPropertyVisibility {
  */
 type PresentedRowLayout = SidebarRowLayout & {
   readonly activityFeed?: boolean;
-  readonly selectedLayout?: SidebarRowLayout & { readonly activityFeed?: boolean };
+  /** Every listed thread is in one Project, so naming it tells no rows apart. */
+  readonly oneProject?: boolean;
 };
 
 export const SidebarRowLayoutContext = createContext<PresentedRowLayout | undefined>(undefined);

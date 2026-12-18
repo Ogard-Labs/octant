@@ -143,8 +143,9 @@ export interface SettingRowProps {
   readonly labelledBySection?: boolean;
   /**
    * What the row has to say beyond its one sentence: the mechanism, the
-   * exceptions, a safety condition's detail. It waits behind a "More" under
-   * the sentence, so a person scanning the page reads one sentence per row.
+   * exceptions, a safety condition's detail. It waits behind a "More" at the
+   * end of the sentence, so a person scanning the page reads one sentence per
+   * row and the row takes no line for it until it opens.
    */
   readonly more?: ReactNode;
   /**
@@ -196,6 +197,13 @@ export function SettingRow({
 
   useRevealedFocus(rowRef, focused);
 
+  const hint = (
+    <p className="setrow-hint" id={`${settingId}-description`}>
+      {description === undefined ? null : <span>{description} </span>}
+      {pageScope === scope ? null : <ScopeIndicator scope={scope} />}
+    </p>
+  );
+
   return (
     <div
       aria-label={`${spokenLabel} setting`}
@@ -239,27 +247,27 @@ export function SettingRow({
       {/* The scope rides inside the hint line because .setrow declares exactly
           two rows; a third child in column 1 would land in an implicit track
           the control's `grid-row: 1 / -1` span does not cover. */}
-      <p className="setrow-hint" id={`${settingId}-description`}>
-        {description === undefined ? null : <span>{description} </span>}
-        {pageScope === scope ? null : <ScopeIndicator scope={scope} />}
-      </p>
-      {/* A native disclosure, so the browser's find-in-page opens it on a
-          match. It is the row's third line, under the sentence and outside the
-          control's cell: the control spans the first two lines only and stays
-          where it was when this opens. It comes before the control in the
-          document, so Tab reaches it in reading order also where the control
-          stacks under it (a list, a form, every row at phone width). */}
-      {more === undefined ? null : (
-        <OctantCollapsible
-          chevron="start"
-          chevronSize={12}
-          className="setrow-more"
-          summary="More"
-          summaryClassName="setrow-more__summary"
-          summaryProps={{ "aria-label": `More about ${spokenLabel}` }}
-        >
-          <div className="setrow-more__body">{more}</div>
-        </OctantCollapsible>
+      {more === undefined ? (
+        hint
+      ) : (
+        // More is a quiet word at the end of the sentence's last line, not a
+        // line of its own: the row grows only when it opens. It stays a native
+        // disclosure, so the browser's find-in-page opens it on a match, and
+        // it comes before the control in the document, so Tab reaches it in
+        // reading order also where the control stacks under it.
+        <div className="setrow-note">
+          {hint}
+          <OctantCollapsible
+            chevron="start"
+            chevronSize={12}
+            className="setrow-more"
+            summary="More"
+            summaryClassName="setrow-more__summary"
+            summaryProps={{ "aria-label": `More about ${spokenLabel}` }}
+          >
+            <div className="setrow-more__body">{more}</div>
+          </OctantCollapsible>
+        </div>
       )}
       <div className="setrow-control">
         {defaultValue === undefined ? null : (

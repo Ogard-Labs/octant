@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { homeRelativePath } from "../lib/homeRelativePath";
+import { MiddleTruncatedText } from "../lib/MiddleTruncatedText";
 import type {
   DataFolderChoice,
   DataFolderRefusal,
@@ -155,11 +156,19 @@ export function useDataFolderMove(
   };
 }
 
+/**
+ * A path to read, not to copy: the ordinary face, cut in the middle so the
+ * folder's own name stays, the whole path in its tooltip. As inline code its
+ * width cap did not hold where the path stood alone in a row, and a launch
+ * folder ran to the card's edge.
+ */
 export function DataFolderPath(props: { readonly path: string }) {
   return (
-    <code className="data-folder-settings__path" title={props.path}>
-      {homeRelativePath(props.path)}
-    </code>
+    <MiddleTruncatedText
+      className="data-folder-settings__path"
+      title={props.path}
+      value={homeRelativePath(props.path)}
+    />
   );
 }
 
@@ -244,7 +253,7 @@ export function DataFolderSettings(props: {
       <SettingsSection title="Data folder">
         <div className="setgroup">
           <SettingRow
-            description="OCTANT_DATA_DIR names this folder for this launch, so Settings does not move it."
+            description="Octant was started with this folder named for this launch, so Settings does not move it."
             focused={props.focusedSetting === "data-folder"}
             label="Data folder"
             scope="app"

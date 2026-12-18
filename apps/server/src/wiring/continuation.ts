@@ -199,6 +199,7 @@ export function wireContinuation(deps: ContinuationDependencies) {
       uuid: randomUUID,
       ports: { work: workThreadWakeupPort, code: codeThreadWakeupPort },
       readPullRequest: deps.pullRequestMergeObserver.readPullRequest,
+      readGitlabMerge: deps.pullRequestMergeObserver.readGitlabMerge,
       bindingCurrent: deps.pullRequestMergeObserver.bindingCurrent,
       refusesNewTurns: () => hostDrain.refusal() !== undefined,
       limits: () => {

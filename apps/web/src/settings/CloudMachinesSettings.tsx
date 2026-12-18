@@ -4,15 +4,17 @@ import type {
   CloudMachinesCommand,
   CloudMachinesView,
 } from "@octant/contracts/cloud-machines";
-import { useCallback, useEffect, useId, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
+import { OctantField, OctantFieldLabel } from "../ui/base/OctantField";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
 import { SettingsPanel } from "./primitives";
+import { SettingsFormDialog } from "./SettingsFormDialog";
 
 export type CloudMachinesClient = Required<
   Pick<ServerProjectsClient, "cloudMachinesRead" | "cloudMachinesCommand">
@@ -97,6 +99,8 @@ export function CloudMachinesSettings(props: {
   const [apiKey, setApiKey] = useState("");
   const [credentialReference, setCredentialReference] = useState("");
   const [setupScript, setSetupScript] = useState("");
+  const [creating, setCreating] = useState(false);
+  const createOpener = useRef<HTMLButtonElement>(null);
 
   const revision = props.revision ?? 0;
   const load = useCallback(async () => {
@@ -215,11 +219,7 @@ export function CloudMachinesSettings(props: {
     setName("");
     setFolder("");
     setSetupScript("");
-  }
-
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    void createMachine();
+    setCreating(false);
   }
 
   return (
@@ -349,6 +349,20 @@ export function CloudMachinesSettings(props: {
             </OctantAlert>
           )}
         </div>
+        {chosenTarget === undefined ? null : (
+          <div className="shield-servers__actions">
+            <OctantButton
+              disabled={busy}
+              onClick={() => setCreating(true)}
+              ref={createOpener}
+              size="sm"
+              type="button"
+              variant="secondary"
+            >
+              Create a machine…
+            </OctantButton>
+          </div>
+        )}
       </SettingsPanel>
       <OctantDialogPresence>
         {confirming === undefined ? null : (
@@ -375,148 +389,153 @@ export function CloudMachinesSettings(props: {
         )}
       </OctantDialogPresence>
       {chosenTarget === undefined ? null : (
-        <SettingsPanel
-          collapse={{ summary: "Create a machine in your cloud account" }}
+        <SettingsFormDialog
           description="Your provider makes the machine from this recipe. Octant links a server Project to the folder once it answers."
+          onClose={() => {
+            setCreateProblem(undefined);
+            setCreating(false);
+          }}
+          onSubmit={() => void createMachine()}
+          open={creating}
+          pending={busy}
+          problem={
+            createProblem === undefined ? undefined : (
+              <OctantAlert className="shield-servers__problem" tone="danger">
+                {createProblem}
+              </OctantAlert>
+            )
+          }
+          restoreFocus={createOpener}
+          submitDisabled={!ready}
+          submitLabel={busy ? "Asking your provider…" : "Create machine"}
           title="Create a cloud machine"
         >
-          <form
-            aria-label="Create a cloud machine"
-            className="shield-servers__form"
-            noValidate
-            onSubmit={submit}
-          >
-            <div className="host-settings__field">
-              <label htmlFor={`${fieldId}-target`}>Cloud</label>
-              <OctantSelectField
-                aria-label="Cloud"
-                id={`${fieldId}-target`}
-                onValueChange={(next) => setTargetId(next)}
-                options={view.targets.map((target) => ({
-                  id: target.targetId,
-                  label: target.displayName,
-                }))}
-                value={chosenTarget.targetId}
-              />
-            </div>
-            <div className="host-settings__field">
-              <label htmlFor={`${fieldId}-name`}>Machine and Project name</label>
-              <OctantInput
-                autoComplete="off"
-                id={`${fieldId}-name`}
-                onChange={(event) => setName(event.currentTarget.value)}
-                placeholder="Build box"
-                type="text"
-                value={name}
-              />
-            </div>
-            <div className="host-settings__field">
-              <label htmlFor={`${fieldId}-mode`}>Project kind</label>
-              <OctantSelectField
-                aria-label="Project kind"
-                id={`${fieldId}-mode`}
-                onValueChange={(next) => setMode(next === "work" ? "work" : "code")}
-                options={[
-                  { id: "code", label: "Code" },
-                  { id: "work", label: "Work" },
-                ]}
-                value={mode}
-              />
-            </div>
-            <div className="host-settings__field">
-              <label htmlFor={`${fieldId}-folder`}>Folder on the machine</label>
-              <OctantInput
-                autoCapitalize="off"
-                autoComplete="off"
-                id={`${fieldId}-folder`}
-                onChange={(event) => setFolder(event.currentTarget.value)}
-                placeholder="/home/octant/work"
-                spellCheck={false}
-                type="text"
-                value={folder}
-              />
-            </div>
-            <div className="host-settings__field">
-              <label htmlFor={`${fieldId}-image`}>Image</label>
-              <OctantInput
-                autoComplete="off"
-                id={`${fieldId}-image`}
-                onChange={(event) => setImage(event.currentTarget.value)}
-                spellCheck={false}
-                type="text"
-                value={image}
-              />
-            </div>
-            <div className="host-settings__field">
-              <label htmlFor={`${fieldId}-size`}>Size</label>
-              <OctantInput
-                autoComplete="off"
-                id={`${fieldId}-size`}
-                onChange={(event) => setSize(event.currentTarget.value)}
-                spellCheck={false}
-                type="text"
-                value={size}
-              />
-            </div>
-            <div className="host-settings__field">
-              <label htmlFor={`${fieldId}-region`}>Region</label>
-              <OctantInput
-                autoComplete="off"
-                id={`${fieldId}-region`}
-                onChange={(event) => setRegion(event.currentTarget.value)}
-                spellCheck={false}
-                type="text"
-                value={region}
-              />
-            </div>
-            <div className="host-settings__field">
-              <label htmlFor={`${fieldId}-api-key`}>Cloud account API key</label>
-              <OctantInput
-                autoComplete="off"
-                id={`${fieldId}-api-key`}
-                onChange={(event) => setApiKey(event.currentTarget.value)}
-                placeholder="Paste a new API key, or leave blank to reuse a saved reference below"
-                spellCheck={false}
-                type="password"
-                value={apiKey}
-              />
-            </div>
-            <div className="host-settings__field">
-              <label htmlFor={`${fieldId}-credential`}>Cloud account credential reference</label>
-              <OctantInput
-                autoComplete="off"
-                id={`${fieldId}-credential`}
-                onChange={(event) => setCredentialReference(event.currentTarget.value)}
-                placeholder="Filled automatically after you save an API key"
-                spellCheck={false}
-                type="text"
-                value={credentialReference}
-              />
-            </div>
-            <div className="host-settings__field">
-              <label htmlFor={`${fieldId}-setup`}>Setup script (optional)</label>
-              <OctantTextarea
-                id={`${fieldId}-setup`}
-                onChange={(event) => setSetupScript(event.currentTarget.value)}
-                rows={3}
-                spellCheck={false}
-                value={setupScript}
-              />
-            </div>
-            <div aria-live="polite">
-              {createProblem === undefined ? null : (
-                <OctantAlert className="shield-servers__problem" tone="danger">
-                  {createProblem}
-                </OctantAlert>
-              )}
-            </div>
-            <div className="shield-servers__actions">
-              <OctantButton disabled={busy || !ready} size="sm" type="submit" variant="secondary">
-                {busy ? "Asking your provider…" : "Create machine"}
-              </OctantButton>
-            </div>
-          </form>
-        </SettingsPanel>
+          <OctantField>
+            <OctantFieldLabel htmlFor={`${fieldId}-target`}>Cloud</OctantFieldLabel>
+            <OctantSelectField
+              aria-label="Cloud"
+              id={`${fieldId}-target`}
+              onValueChange={(next) => setTargetId(next)}
+              options={view.targets.map((target) => ({
+                id: target.targetId,
+                label: target.displayName,
+              }))}
+              value={chosenTarget.targetId}
+            />
+          </OctantField>
+          <OctantField>
+            <OctantFieldLabel htmlFor={`${fieldId}-name`}>
+              Machine and Project name
+            </OctantFieldLabel>
+            <OctantInput
+              autoComplete="off"
+              id={`${fieldId}-name`}
+              onChange={(event) => setName(event.currentTarget.value)}
+              placeholder="Build box"
+              type="text"
+              value={name}
+            />
+          </OctantField>
+          <OctantField>
+            <OctantFieldLabel htmlFor={`${fieldId}-mode`}>Project kind</OctantFieldLabel>
+            <OctantSelectField
+              aria-label="Project kind"
+              id={`${fieldId}-mode`}
+              onValueChange={(next) => setMode(next === "work" ? "work" : "code")}
+              options={[
+                { id: "code", label: "Code" },
+                { id: "work", label: "Work" },
+              ]}
+              value={mode}
+            />
+          </OctantField>
+          <OctantField>
+            <OctantFieldLabel htmlFor={`${fieldId}-folder`}>Folder on the machine</OctantFieldLabel>
+            <OctantInput
+              autoCapitalize="off"
+              autoComplete="off"
+              id={`${fieldId}-folder`}
+              onChange={(event) => setFolder(event.currentTarget.value)}
+              placeholder="/home/octant/work"
+              spellCheck={false}
+              type="text"
+              value={folder}
+            />
+          </OctantField>
+          <OctantField>
+            <OctantFieldLabel htmlFor={`${fieldId}-image`}>Image</OctantFieldLabel>
+            <OctantInput
+              autoComplete="off"
+              id={`${fieldId}-image`}
+              onChange={(event) => setImage(event.currentTarget.value)}
+              spellCheck={false}
+              type="text"
+              value={image}
+            />
+          </OctantField>
+          <OctantField>
+            <OctantFieldLabel htmlFor={`${fieldId}-size`}>Size</OctantFieldLabel>
+            <OctantInput
+              autoComplete="off"
+              id={`${fieldId}-size`}
+              onChange={(event) => setSize(event.currentTarget.value)}
+              spellCheck={false}
+              type="text"
+              value={size}
+            />
+          </OctantField>
+          <OctantField>
+            <OctantFieldLabel htmlFor={`${fieldId}-region`}>Region</OctantFieldLabel>
+            <OctantInput
+              autoComplete="off"
+              id={`${fieldId}-region`}
+              onChange={(event) => setRegion(event.currentTarget.value)}
+              spellCheck={false}
+              type="text"
+              value={region}
+            />
+          </OctantField>
+          <OctantField>
+            <OctantFieldLabel htmlFor={`${fieldId}-api-key`}>
+              Cloud account API key
+            </OctantFieldLabel>
+            <OctantInput
+              autoComplete="off"
+              id={`${fieldId}-api-key`}
+              onChange={(event) => setApiKey(event.currentTarget.value)}
+              placeholder="Paste a new API key, or leave blank to reuse a saved reference below"
+              spellCheck={false}
+              type="password"
+              value={apiKey}
+            />
+          </OctantField>
+          <OctantField>
+            <OctantFieldLabel htmlFor={`${fieldId}-credential`}>
+              Cloud account credential reference
+            </OctantFieldLabel>
+            <OctantInput
+              autoComplete="off"
+              id={`${fieldId}-credential`}
+              onChange={(event) => setCredentialReference(event.currentTarget.value)}
+              placeholder="Filled automatically after you save an API key"
+              spellCheck={false}
+              type="text"
+              value={credentialReference}
+            />
+          </OctantField>
+          <OctantField>
+            <OctantFieldLabel htmlFor={`${fieldId}-setup`}>
+              Setup script (optional)
+            </OctantFieldLabel>
+            <OctantTextarea
+              id={`${fieldId}-setup`}
+              onChange={(event) => setSetupScript(event.currentTarget.value)}
+              rows={3}
+              spellCheck={false}
+              value={setupScript}
+            />
+          </OctantField>
+        </SettingsFormDialog>
       )}
     </div>
   );

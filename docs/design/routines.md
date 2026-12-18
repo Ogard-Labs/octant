@@ -188,7 +188,7 @@ host that could miss the handoff evidence.
   ignore rules and grants no authority beyond the selected batch and child checkout.
 - **Integration events.** A person at a local window or a paired device selects a connected source
   (an agent sets only a source its provider marks agent-settable, today the
-  GitHub opened-item source, under **Proposed from a thread**),
+  GitHub opened-item and GitLab merge request sources, under **Proposed from a thread**),
   its filters, fixed task, profile, effective authority and new-thread delivery
   before enabling a Work or Code routine. The host binds an immutable account
   and repository/workspace identity through a read-only contribution in
@@ -255,6 +255,30 @@ host that could miss the handoff evidence.
   watches can start itself again. No level cap applies: a run starts at the
   routine's stored level with nothing asked first. The source reads
   github.com only.
+  GitLab contributes **GitLab newly opened merge requests**. Choose an
+  active Code Project that resolves to one GitLab repository. Discovery
+  offers up to 100 by name, the choice contract's limit. A path supplied
+  as text grants no access. Binding uses the Project id, canonical host, instance
+  prefix and repository path, numeric GitLab account and project ids, and normalized
+  filters. A changed binding stops the routine for Review and re-arm.
+  Re-arming checks the current Project and connection, then starts from a
+  quiet baseline. The host rechecks the remote and activation around each
+  read, including admission without a window.
+  Labels (all), title substring and opening usernames (any) match without
+  regard to case. The optional hold covers same-repository `automation/`
+  branches. The source reads every state, newest by creation, including
+  closed and merged requests. It starts with 20 rows and doubles the limit
+  until it reaches the previous window or exhausts the list, up to the
+  same 256-id bound. Unmatched rows count toward overlap. Creation time
+  and stable merge request id identify a row. Keeping missing ids inside
+  the window prevents a temporarily hidden row from starting another run.
+  A full window without overlap needs review. A partial or rate-limited
+  read keeps the previous checkpoint. As on GitHub, the first look is
+  quiet, the host claims one event per look, and the run gets bounded
+  outside content with the full host and path and project-local number.
+  GitLab 19.1 and later can also send signed events through the existing
+  Standard Webhooks endpoint. The plain `X-Gitlab-Token` header is not
+  signature evidence.
   Linear contributes the complete current set assigned to the connected person,
   optionally filtered by team key and project identifier, bounded at 256 issues
   and three pages. Its identity binds the viewer and workspace, and ordinary
@@ -347,7 +371,7 @@ host that could miss the handoff evidence.
   replay key.
   A source's identity covers what it reads, and an edit that keeps the
   identity keeps the checkpoint with no Review and re-arm (maintainer
-  decision, 2026-12-07). The GitHub and Linear identities cover every
+  decision, 2026-12-07). The GitHub, GitLab and Linear identities cover every
   filter, so a changed filter there still needs re-arm. The Webhook source's
   identity is its endpoint alone: a person's or agent's edit of the
   conditions, folding, maximum age or replay key is saved as it is and
@@ -397,12 +421,12 @@ host that could miss the handoff evidence.
   debit. The allowance of automatic starts per explicit arm is optional, at
   least 1 with no maximum; without one every matching event starts a run. The
   editor sets 8 for a source and leaves it empty for one that reads back (the
-  GitHub opened-item source), and an agent's routine on that source has none
+  GitHub and GitLab opened-item sources), and an agent’s routine on either has none
   unless the agent names one (maintainer decision, 2026-12-07: every new item
   starts a run). Events that a look finds together wait and start one at a
   time. New events arriving while a run is active, CI from the routine's
   reserved `automation/` branches, and, with its switch on, an opened-item
-  routine's own pull requests are held for review. This conservative
+  routine's own pull or merge requests are held for review. This conservative
   attribution, which on a reads-back source is the only default bound on a
   routine whose runs open the items it watches, and an allowance when set,
   bound feedback without claiming to identify every outside writer. The activity check retains 64 owned runs by default,
@@ -669,8 +693,8 @@ host that could miss the handoff evidence.
   each run's level.
   **Event sources an agent may set.** A provider marks an event source choice
   `agentSettable` (a field of the `@octant/contracts` choice that a plugin's
-  `choices()` returns through `@octant/plugin-api`); today only the GitHub opened-item
-  source is marked. `octant_routines` `sources` lists each such choice of an
+  `choices()` returns through `@octant/plugin-api`); the GitHub opened-item
+  and GitLab merge request sources are marked. `octant_routines` `sources` lists each such choice of an
   enabled provider, by `integrationId/sourceId`, with its field ids, labels
   and fixed values; a disabled plugin offers none, so it has no agent path.
   `trigger: "integration-event"` creates a Work or Code routine on one of them
@@ -1169,8 +1193,11 @@ yet."`. Armed cross-host waits poll on a 30-second schedule backing off to 15
 A Work or Code thread can also ask the host to resume it once when a named
 pull request merges (maintainer request, 2026-12-05). The request includes
 the continuation and may specify the target branch. The host records it
-before acknowledging it, releases the current turn, and checks GitHub while
-the thread waits. The waiting row shows the repository, PR and condition.
+before acknowledging it, releases the current turn, and checks the forge while
+the thread waits. A Code thread can also wait for a GitLab merge request.
+The versioned GitLab wait keeps the Project, host, full repository path,
+merge request ID and number, and any required target branch. It has its own
+authority and works without a GitHub connection or `gh`. The waiting row shows the repository, PR and condition.
 Details shows the instruction, and Stop cancels that wait. This is available
 without creating a bot.
 

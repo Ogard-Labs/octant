@@ -337,6 +337,8 @@ describe("forge read call's port", () => {
       "/api/v4/user",
       "/api/v4/projects",
       "/api/v4/projects/42",
+      "/api/v4/groups/acme/members/all/34",
+      `/api/v4/projects/${encodeURIComponent("acme/platform/other")}/members/all/34`,
       `/api/v4/projects/${encodeURIComponent("acme/platform/other")}`,
       `/api/v4/projects/${encodeURIComponent("acme/platform/app-two")}/merge_requests`,
       `/api/v4/projects/${encodeURIComponent("acme/platform/app/../other")}/merge_requests`,
@@ -350,13 +352,16 @@ describe("forge read call's port", () => {
     }
     expect(fetch).not.toHaveBeenCalled();
     await port.fetch(signedIn(port, `https://gitlab.example/api/v4/projects/${encoded}`));
+    const member = `https://gitlab.example/api/v4/projects/${encoded}/members/all/34`;
+    await expect(port.fetch(signedIn(port, member, { method: "POST" }))).rejects.toThrow(/refused/);
+    await port.fetch(signedIn(port, member));
     await port.fetch(
       signedIn(
         port,
         `https://gitlab.example/api/v4/projects/${encodeURIComponent("ACME/Platform/App")}/merge_requests?state=opened`,
       ),
     );
-    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(fetch).toHaveBeenCalledTimes(3);
 
     const away = vi.fn(async (_request: Request) =>
       redirect(`/api/v4/projects/${encodeURIComponent("acme/other")}`),

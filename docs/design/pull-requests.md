@@ -140,7 +140,7 @@ hold for every action in it:
 - **Watching its own pull request.** The tool's `watch` lets the host wake the
   thread when its pull request changes, instead of the agent polling; it is
   not a forge change, and `unwatch` ends it. The host resolves the thread's own
-  open linked pull request (the agent names none), and `watch` needs no
+  open linked pull request (a supplied number must match a link), and `watch` needs no
   approval at any level (maintainer request, 2026-11-12). Plan refuses `watch` (not `unwatch`,
   which only takes reach away), and so does a turn the host
   started on its own (`automation-recursion`), such as a wake:
@@ -296,14 +296,14 @@ hold for every action in it:
   ids, so a journal written before the change replays to the same links,
   lookup keys and switch states.
 
-  GitLab writes link creation, merge and Merge when ready as `@2` even for a
+  GitLab writes link creation, merge, Merge when ready, Watch and Auto-fix as `@2` even for a
   two-segment path. Each direct merge attempt, including each stack layer,
   records the resolved repository, method, reviewed head, result (including
   `queued`) and `allowedBy` (`person`, `approved`, `agents-may-merge` or
   `routine`). An agent's merge carries `caller: "agent"`. When Octant rebases,
   `rebasedHeadSha` records the new head GitLab showed, under the same
-  authority. Merge when ready records `allowedBy` on `enabled` and replays
-  on the GitLab-only `code-project-gitlab-pull-request-switches` aggregate.
+  authority. Merge when ready records `allowedBy` on `enabled`. All three
+  switches replay on the GitLab-only `code-project-gitlab-pull-request-switches` aggregate.
   This keeps a GitLab path that also fits GitHub's owner and name out of
   GitHub's switch history.
 
@@ -417,8 +417,9 @@ hold for every action in it:
   cache, journal, revocation and links untouched (maintainer decision,
   2026-12-16). The person and agents comment on, review, edit, open, close
   and reopen them. Merge requests can link to threads, merge individually
-  or in a stack, and use GitLab's auto-merge and merge trains. A GitLab
-  merge request has no watch.
+  or in a stack, and use GitLab's auto-merge and merge trains. Active
+  watches and [event routines](routines.md) observe GitLab independently of
+  the Pull requests page.
   - **Which Projects.** A Project is read as GitLab only when GitHub's remote
     parser connects nothing for it. Every fetch and push URL must name the same
     host and path (compared ignoring ASCII case) and none may carry
@@ -782,12 +783,17 @@ hold for every action in it:
       [host authority rule](../architecture.md#hard-lines). Every direct
       agent merge and each stack layer must pass required checks at the
       reviewed head. For `auto`, GitLab waits for the checks itself.
-    - **The person's window.** Only a local window writes to GitLab; a
-      paired device, even one mapped to the window, is refused
-      `not-authorized` ("GitLab merge requests are not available on the phone
-      yet"; a later layer), as [a phone never exceeds what the person allowed
-      on the host](../architecture.md#hard-lines) and this one has no GitLab
-      path yet. Each review, comment or state change attempt is journaled as
+    - **The person's devices.** A local window and a device the host's
+      own person paired at Full can post comments and replies, approve,
+      request changes, close, reopen, merge a reviewed head or stack and
+      switch Merge when ready, Auto-fix and Babysit. The phone previews line
+      comments and submits them with an approval or change request on
+      the reviewed commit. Standalone line reviews stay on desktop.
+      The existing link, owner, approval and [paired-device authority](remote-client-authority.md)
+      checks apply. A different device session cannot act for the person.
+      The phone keeps the forge, host, full repository path and number
+      together for navigation, stored reviews, confirmations and actions.
+      Each review, comment or state change attempt is journaled as
       `code.project-pull-request-action-recorded@2`, refusals included, with
       the host the Project resolved and no text; a Project whose GitLab host
       cannot be found without asking `glab` again records nothing, since
@@ -800,8 +806,8 @@ hold for every action in it:
       (later layer; the server runs `gh` by name, and the refusal
       [fails closed](../architecture.md#hard-lines) rather than reach
       GitHub).
-  - **Unavailable on GitLab.** Watches, Auto-fix, Babysit, CI logs and
-    reruns, labels, reactions, Viewed changes and the separate Rebase stack
+  - **Unavailable on GitLab.** Editing labels, reactions, Viewed changes and
+    the separate Rebase stack
     action remain unavailable. The host [fails closed on unsupported
     capabilities](../architecture.md#hard-lines) before any write, with no
     fallback to GitHub. The following refusals journal nothing, even for a
@@ -831,7 +837,7 @@ hold for every action in it:
     gets main's answer.
   - **Merging on GitLab.** The host checks the merge request is open
     on the reviewed head and any confirmed base. GitLab checks the head
-    again on the merge itself (`sha`, 409 if stale). The local window's
+    again on the merge itself (`sha`, 409 if stale). The person's
     confirmation, every direct agent merge and each stack layer require passing
     checks on that head. Unsupported methods fail closed under the
     [capability rule](../architecture.md#hard-lines).
@@ -948,9 +954,9 @@ hold for every action in it:
 | Watch its own pull request                 | Agent or person                                                                                                 | None at any level                                                                                                                                                                                                                                                                                                                                                                  | Plan; a host-started turn; another pull request                                                                                                                                 | Yes (the tool's `watch` and `unwatch`; see Merge when ready and Auto-fix)                                                                                                                                                                                                                                                             |
 | Merge, auto-merge, or merge a stack        | Person on any of their windows, phone, or web client; Code thread unless the person turned Agents may merge off | None while the Project's Agents may merge switch is on (the default); otherwise the person's approval for that one merge or a routine's merge choice; reviewed head SHA and required checks                                                                                                                                                                                        | Hub or peer hosts                                                                                                                                                               | Yes: a person merging one pull request or a stack from a window, phone, or web client; Merge when ready from a window, phone, or web client with the same confirmation; an agent's merge with no card under the switch or a routine's merge choice, and with the person's approval of that one merge (`merge-pull-request`) otherwise |
 | Rebase a stack                             | Person on a window or a device paired as the person; not built for agents                                       | The person's Confirm stack rebase for the heads it names; each layer pushed with force-with-lease on that head                                                                                                                                                                                                                                                                     | Agents, other paired devices, hub or peer hosts                                                                                                                                 | Yes: every attempt, with each layer's old and new head and who asked                                                                                                                                                                                                                                                                  |
-| GitLab merge request actions               | Person on a local window; agent                                                                                 | As for the same action on GitHub in the rows above (maintainer decision, 2026-12-17); the GitLab authority reads Plan and Agents may comment again                                                                                                                                                                                                                                 | Plan; a quick-action line; a moved head; a paired device; what [GitLab actions](#git-and-pull-requests) lists                                                                   | Yes: the person's `actions` route; an agent's `create`, `update`, `comment` and `review`                                                                                                                                                                                                                                              |
-| GitLab merge and Merge when ready          | Person in a local window or a Code agent                                                                        | The reviewed head and a permitted method. Agents may merge, a live routine choice or one approval for the agent. The forge waits for checks on auto-merge.                                                                                                                                                                                                                         | Plan, a paired device, a moved head or confirmed base, a rebase on a fork, failed or unknown required checks on a confirmed direct merge                                        | Merge, rebase then stop, join a train, enable auto-merge and let a person cancel it                                                                                                                                                                                                                                                   |
-| GitLab stack merge and retarget            | Person in a local window or a Code agent                                                                        | As for GitLab merge. Read the chain first and check every head.                                                                                                                                                                                                                                                                                                                    | As above. A train hold or rebase stops before touching the next layer.                                                                                                          | Merge bottom up and retarget each higher layer to the destination once the layer below lands                                                                                                                                                                                                                                          |
+| GitLab merge request actions               | Person on a local window or their Full pairing, or a Code agent                                                 | As for the same action on GitHub in the rows above (maintainer decision, 2026-12-17); the GitLab authority reads Plan and Agents may comment again                                                                                                                                                                                                                                 | Plan; a quick-action line; a moved head; a device without the host person's Full pairing; what [GitLab actions](#git-and-pull-requests) lists                                   | Yes: the person's `actions` route; an agent's `create`, `update`, `comment` and `review`                                                                                                                                                                                                                                              |
+| GitLab merge and Merge when ready          | Person on a local window or their Full pairing, or a Code agent                                                 | The reviewed head and a permitted method. Agents may merge, a live routine choice or one approval for the agent. The forge waits for checks on auto-merge.                                                                                                                                                                                                                         | Plan, a device without the host person's Full pairing, a moved head or confirmed base, a rebase on a fork, failed or unknown required checks on a confirmed direct merge        | Merge, rebase then stop, join a train, enable auto-merge and let a person cancel it                                                                                                                                                                                                                                                   |
+| GitLab stack merge and retarget            | Person on a local window or their Full pairing, or a Code agent                                                 | As for GitLab merge. Read the chain first and check every head.                                                                                                                                                                                                                                                                                                                    | As above. A train hold or rebase stops before touching the next layer.                                                                                                          | Merge bottom up and retarget each higher layer to the destination once the layer below lands                                                                                                                                                                                                                                          |
 
 Which path reaches the forge depends on the thread's
 [guardrail level](approvals.md#guardrail-levels-and-strict):
@@ -1148,7 +1154,7 @@ provider paths at Guarded and Reviewed remains unsupported.
 on **Merge when ready** and **Auto-fix** for a Code thread's pull request
 (rules after these). The merge rules:
 
-- **Who.** For GitLab the local window and agent rules above apply.
+- **Who.** For GitLab the window, Full pairing and agent rules above apply.
   On GitHub a person can merge a single pull request or a whole stack from
   any of their windows, phone or web client. A Code thread can merge with
   the person's permission as above. A `local-window` principal or a paired
@@ -1316,14 +1322,13 @@ on **Merge when ready** and **Auto-fix** for a Code thread's pull request
   and focuses Cancel; nothing merges until the person chooses Confirm merge.
   Turning Merge when ready on asks the same way (Confirm Merge when ready);
   turning it off is immediate.
-- **The phone.** The pull-request panel of a Code thread offers **Merge…**
-  and **Merge when ready…** (squash) for an open pull request. Each first
-  re-reads the pull request from GitHub (`detail/refresh`) and goes on only for
-  a fresh, open, mergeable one, then names the head it read and waits for
-  Cancel or Confirm. Confirm sends `confirmed: true` for that head, so the
-  host's checks above apply unchanged. **Turn off Merge when ready** needs no
-  confirmation. Not built yet: today the phone has no controls for labels,
-  comments, replies, close, or reopen, and those stay with the desktop window.
+- **The phone.** The [phone review](mobile-maturity.md) refreshes the
+  pull or merge request before confirmation. The person confirms the
+  method and the reviewed commit. A change to the head requires a fresh
+  review. Confirm sends `confirmed: true` for that head and the host applies
+  the checks above. Turning off Merge when ready needs no confirmation.
+  The phone also supports comments, replies, review, close and reopen.
+  GitHub label edits stay GitHub-only.
 - **Server checks before the effect.** The command names the Project, the
   repository, the number, a method (merge, squash, or rebase), and the head SHA
   the person reviewed. The server refuses unless that Project is connected on
@@ -1409,11 +1414,11 @@ says it posts under the person's name. What the controls name comes from
 the same Project check and never journaled:
 the pull request's labels, the repository's labels (up to 100), and up to 50
 review threads with their id, path, first author, and the start of the first
-comment. A paired phone or web client reads it and uses the same controls
-(maintainer decision, 2026-11-12; not built yet: today the query answers 403 to a
-paired device, which is told that only the desktop window can do these).
+comment. A local window or a device the host's own person paired at Full
+can read it. The host refuses restricted, hub-introduced and agent-grant
+sessions before decoding the query.
 
-**Merge when ready and Auto-fix.** A Code thread's GitHub pull request review
+**Merge when ready and Auto-fix.** A Code thread's pull request or merge request review
 carries two switches (`POST /api/code/project-pull-requests/merge-when-ready` and
 `/auto-fix`; `POST /api/code/project-pull-requests/switches` reads them). The
 person's click is the approval; nothing else turns either switch on. An
@@ -1424,8 +1429,8 @@ thread's agent may watch its own pull request, which needs no approval
 CI or reviewers should be woken, not left polling; maintainer request,
 2026-11-12, removed the per-watch approval).
 
-- **GitLab Merge when ready.** Only the local window has the switch. An
-  agent uses `merge` with `auto` under the merge rule above. Both pin the reviewed
+- **GitLab Merge when ready.** A local window or the host person's Full
+  pairing can use the switch. An agent uses `merge` with `auto` under the merge rule above. Both pin the reviewed
   head and use a permitted method. With none chosen, the switch takes the
   first available of squash, merge and rebase. GitLab may merge immediately
   or wait for the pipeline, approvals, resolved discussions, conflicts,
@@ -1446,7 +1451,52 @@ CI or reviewers should be woken, not left polling; maintainer request,
   Each explicit list refresh checks up to ten recorded enabled requests
   across the Projects and repository paths it refreshed successfully. This
   includes requests that have left the open list. Successive refreshes give
-  the remaining requests a turn. GitLab has no background poll.
+  the remaining requests a turn. An enabled switch also joins the active pass
+  below, including after replay. An observation started before a cancellation
+  or a new enrollment cannot change the later choice.
+- **GitLab watches and repairs.** The host checks active watches, Auto-fix,
+  Babysit, Merge when ready and one-shot waits about once a minute. It shares
+  observations of the same merge request, bounds a switch read to 15 seconds
+  and backs off on rate limits. An idle Project makes no watch requests.
+  A watch or CI operation requires a link to the acting thread in its current
+  Project. The host checks the resolved GitLab host, full path and number
+  and the stable numeric merge request ID before dispatch. It records that
+  ID on creation or the first confirmed read of an older link. Closed links
+  cannot displace the thread's only verified open request. An ambiguous
+  implicit target is refused. A numbered watch
+  must match a link. The Guide keeps its GitHub-only resolver. A prompt with
+  `until: merged` is a separate, explicitly assigned [one-shot wait](routines.md#wake-ups-a-threads-agent-schedules)
+  and needs no switch link. A watch without a prompt uses the ordinary wake
+  and lifetime limits below.
+  - The normal person, pairing, Plan, wake, typing, approval and repair limits
+    apply. A GitHub sign-out has no bearing on GitLab. A GitLab sign-out
+    pauses a wait as `gitlab-disconnected`. Ordinary watches and Auto-fix
+    need a fresh window after restart. Babysit rechecks the active local
+    window or the exact paired session under the same rule as GitHub.
+  - The watch reports the head pipeline settling, approval changes, new
+    comments, conflicts, a required rebase, blocking manual jobs and the final
+    merge or close. Optional manual jobs need no approval. GitLab review notes
+    are comments. A new removal system note can report a train exit that
+    happened between two reads. A confirmed transition from queued to open
+    off the train also counts. The two observations of an exit wake once.
+    A failed read, the person's own cancellation and a merge never establish
+    a removal. Reasons and all other forge text are outside content.
+  - Read the newest 100 notes, including train events. The host excludes the
+    signed-in account's own replies using its existing account read. The
+    plugin's read scope stays within the project. Check at most 20
+    distinct authors per pass through the project's `members/all/:id`.
+    Only a verified Developer or higher, or a verified project or group bot,
+    can supply feedback for automatic repair. An unknown, unverified or
+    excess author stays outside. This protects the [authority boundary](../architecture.md#hard-lines)
+    against untrusted input starting repair work. Unresolved outside
+    discussions hold readiness for a person.
+  - A repair can bring in the target branch by merging it. It cannot rewrite
+    pushed history. Babysit hands back the observed commit only on complete
+    evidence of an open, non-draft, mergeable request with no blockers,
+    outstanding approvals or discussions, passing selected checks, and any
+    required label present. All checks requires at least one reported check.
+    Missing labels never satisfy a required label. A separate confirmation
+    authorizes the merge of that head.
 - **Who on GitHub.** A `local-window` principal or a device the host's own
   person paired can turn on Auto-fix. Its route returns 403 to any other
   device session before decoding. Merge when ready accepts a `local-window`
@@ -1491,7 +1541,8 @@ CI or reviewers should be woken, not left polling; maintainer request,
   refused, no turn is sent.
 - **Babysit a pull request.** Choosing `/babysit` in a Code thread opens its
   linked pull requests. The person selects one and starts Auto-fix with a
-  completion rule. From the Pull requests list, a row offers the same controls
+  completion rule. With none linked, the dialog offers the thread's own
+  **Create pull request**, whose request is linked to the thread, beside Close. From the Pull requests list, a row offers the same controls
   and a choice of repairing thread when several are linked. Each PR keeps its
   own rules and stop state, including when several belong to the same thread.
   Either surface can start a selection with shared conditions. The host applies
@@ -1685,7 +1736,29 @@ CI or reviewers should be woken, not left polling; maintainer request,
   the thread through the runtime's follow-up path; an extracted GitHub package
   satisfies the same port, and moving the switch service behind it is
   separate extraction work.
-- **CI logs and reruns.** The pull-request tool's `ci-logs` and `ci-rerun`
+- **GitLab CI logs and job retries.** These operations use the same thread
+  tool and permissions as GitHub CI. No new person-facing CI route is exposed.
+  `ci-logs` returns redacted tails of failed jobs on the current head, within
+  the requested line count and 32 KiB total. Octant requests the last bytes
+  using the job's reported trace size. If GitLab sends the whole trace, the
+  host streams it once and retains only the tail. A missing size or a response
+  larger than the reported size makes that log unavailable. The host drops a
+  potentially incomplete first line and redacts before exposing trace bytes to
+  the adapter and again before returning them. Reading logs marks the thread
+  as having read outside content.
+  `ci-rerun` plans only failed jobs by ID, optionally by exact name. Under
+  Strict below Full access the confirmation names the request, head and jobs.
+  The host rechecks the Project and link after confirmation and verifies
+  the merge request identity, head, pipeline and job IDs before writing.
+  A replaced pipeline, even with the same commit, cannot spend the approval.
+  The only write is a bodyless job retry. No pipeline retry or new inputs
+  are admitted. A fork or train pipeline runs different code or under
+  different authority. The [authority and data integrity rules](../architecture.md#hard-lines)
+  exclude both and bound the cost of retries to three jobs per pipeline,
+  counting earlier attempts. Incomplete retry history and plans larger than
+  the remaining allowance are refused before writing. A later failure reports
+  which retries actually started.
+- **GitHub CI logs and reruns.** The pull-request tool's `ci-logs` and `ci-rerun`
   reach only the thread's own linked pull request, resolved and authorized by
   the host exactly as for a watch (an archived or completed thread is
   refused), through a second port (`PullRequestCiPort`) the composition root

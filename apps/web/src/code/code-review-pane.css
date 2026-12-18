@@ -1,0 +1,41 @@
+/* The local review pane. These rules load with the lazily loaded view that draws it, not with
+   the window: the start-up stylesheet has a byte budget
+   (scripts/initial-renderer-budget.json), and it was 5,248 bytes over with
+   these in styles/code.css. */
+
+.code-review-pane__findings li {
+  display: grid;
+  gap: var(--oct-space-1);
+  min-height: 54px;
+  padding: var(--oct-space-2) var(--oct-space-3);
+  border-bottom: 1px solid var(--oct-border);
+}
+
+.code-review-pane__findings li:hover {
+  background: var(--oct-fg-soft);
+}
+
+.code-review-pane__findings span {
+  color: var(--oct-meta);
+}
+
+.code-review-pane__findings div {
+  display: flex;
+  gap: var(--oct-space-2);
+}
+
+.code-review-pane__header {
+  display: flex;
+  height: 28px;
+  align-items: center;
+  gap: var(--oct-space-2);
+  padding: 0 var(--oct-space-3);
+  color: var(--oct-muted);
+  font-size: var(--oct-text-xs);
+}
+
+.code-review-pane__header h2 {
+  margin: 0;
+  font-size: var(--oct-text-xs);
+  font-weight: var(--oct-weight-medium);
+}

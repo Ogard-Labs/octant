@@ -120,7 +120,7 @@ describe("GitHubConnectionSettings", () => {
 
     expect(await screen.findByText("Not connected")).toBeInTheDocument();
     expect(screen.getByText("Set up GitHub to browse repositories.")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Set up GitHub" }));
+    fireEvent.click(screen.getByRole("button", { name: "Connect" }));
 
     expect(await screen.findByText("ABCD-1234")).toBeInTheDocument();
     const deviceLink = screen.getByRole("link", { name: /github\.com\/login\/device/ });
@@ -136,6 +136,8 @@ describe("GitHubConnectionSettings", () => {
     render(<GitHubConnectionSettings client={makeClient({ executeAuthenticationCommand })} />);
 
     await screen.findByText("octocat");
+
+    fireEvent.click(screen.getByRole("button", { name: "Manage GitHub" }));
     fireEvent.click(screen.getByRole("button", { name: "Enable Projects metadata" }));
 
     await waitFor(() =>
@@ -153,6 +155,8 @@ describe("GitHubConnectionSettings", () => {
     render(<GitHubConnectionSettings client={makeClient({ executeAuthenticationCommand })} />);
 
     await screen.findByText("octocat");
+
+    fireEvent.click(screen.getByRole("button", { name: "Manage GitHub" }));
     const opener = screen.getByRole("button", { name: "Log out on this computer" });
     await user.click(opener);
     expect(screen.getByRole("dialog", { name: "Log out of GitHub?" })).toBeInTheDocument();
@@ -179,6 +183,7 @@ describe("GitHubConnectionSettings", () => {
   it("keeps GitHub-side revocation guidance distinct from local logout", async () => {
     render(<GitHubConnectionSettings client={makeClient()} />);
     await screen.findByText("octocat");
+    fireEvent.click(screen.getByRole("button", { name: "Manage GitHub" }));
 
     expect(screen.getByText(/does not revoke Octant's GitHub authorization/)).toBeInTheDocument();
     const revokeLink = screen.getByRole("link", { name: /GitHub application settings/ });
@@ -188,6 +193,7 @@ describe("GitHubConnectionSettings", () => {
   it("keeps advanced diagnostics behind an explicit disclosure", async () => {
     render(<GitHubConnectionSettings client={makeClient()} />);
     await screen.findByText("octocat");
+    fireEvent.click(screen.getByRole("button", { name: "Manage GitHub" }));
 
     expect(screen.queryByText("read:org")).not.toBeInTheDocument();
     const disclosure = screen.getByRole("button", { name: "Advanced diagnostics" });
@@ -218,8 +224,12 @@ describe("GitHubConnectionSettings", () => {
     expect(
       screen.getByText("Configure an operating-system credential store, then reauthenticate."),
     ).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Set up GitHub" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Connect" })).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Move credential to secure storage" }),
+    ).toBeInTheDocument();
 
+    fireEvent.click(screen.getByRole("button", { name: "Manage GitHub" }));
     fireEvent.click(screen.getByRole("button", { name: "Remove insecure credential" }));
     expect(executeAuthenticationCommand).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Confirm credential removal" }));
@@ -230,7 +240,7 @@ describe("GitHubConnectionSettings", () => {
         confirmation: "confirm-github-local-logout",
       }),
     );
-    expect(await screen.findByRole("button", { name: "Set up GitHub" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Connect" })).toBeInTheDocument();
   });
 
   it("reports a refused command without losing the current snapshot", async () => {
@@ -239,6 +249,7 @@ describe("GitHubConnectionSettings", () => {
     });
     render(<GitHubConnectionSettings client={makeClient({ executeAuthenticationCommand })} />);
     await screen.findByText("octocat");
+    fireEvent.click(screen.getByRole("button", { name: "Manage GitHub" }));
 
     fireEvent.click(screen.getByRole("button", { name: "Enable Projects metadata" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("GitHub request is unauthorized.");
@@ -250,6 +261,7 @@ describe("GitHubConnectionSettings", () => {
     try {
       render(<GitHubConnectionSettings client={makeClient()} />);
       await screen.findByText("octocat");
+      fireEvent.click(screen.getByRole("button", { name: "Manage GitHub" }));
 
       fireEvent.click(screen.getByRole("button", { name: "Refresh status" }));
       await screen.findByText("octocat");
@@ -269,6 +281,7 @@ describe("GitHubConnectionSettings", () => {
     const user = userEvent.setup();
     render(<GitHubConnectionSettings client={makeClient()} />);
     await screen.findByText("octocat");
+    fireEvent.click(screen.getByRole("button", { name: "Manage GitHub" }));
 
     const refresh = screen.getByRole("button", { name: "Refresh status" });
     refresh.focus();

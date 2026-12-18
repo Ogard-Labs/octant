@@ -383,6 +383,11 @@ describe("automationEditorCatalog", () => {
       } as unknown as CodeBootstrap,
     });
     expect(catalog.projects).toHaveLength(0);
+    // Workflows read the Project's own folder, not a routine's checkout, so
+    // the Workflows page still has this Project and never says "No Projects".
+    expect(catalog.workflowProjects).toEqual([
+      { projectId: AUTOMATION_UI_TEST_IDS.otherProject, name: "Repo Project", mode: "code" },
+    ]);
   });
 
   it("binds a Code Project on a server to the checkout its host derives, and skips one the host did not derive", () => {

@@ -446,18 +446,38 @@
   transform: translateX(-50%);
 }
 
-/* ─── cards on the stage: setup, picker, diagnostics ───────────────── */
+/* ─── states on the stage: setup, picker, a desktop that cannot start ─── */
+/* The panel's tool state (panels.css): the tool's 16px mark, the title at the
+   detail size, the body and the answers, centred on the panel's own ground
+   with no frame. The checks keep their start edge so their marks line up. */
 .device-card {
+  display: grid;
   align-self: center;
+  justify-items: center;
+  gap: var(--oct-space-1);
   width: min(100%, 360px);
   max-height: 100%;
-  padding: var(--oct-space-5);
   overflow: auto;
-  border-radius: var(--oct-radius-md);
-  background: var(--oct-bg);
-  box-shadow: var(--oct-elev-subtle);
+  padding: var(--oct-space-6) var(--oct-space-4);
+  text-align: center;
 }
 
+.device-card__mark {
+  display: inline-flex;
+  margin-bottom: var(--oct-space-2);
+  color: var(--oct-muted);
+}
+
+.device-card__body {
+  width: 100%;
+}
+
+.device-card__body :is(.device-checks, .device-picks) {
+  text-align: start;
+}
+
+/* The diagnostics sheet floats over the stage, so it keeps a float's ground
+   and shadow; the state cards above are the shared in-page card. */
 .device-card--sheet {
   position: absolute;
   right: var(--oct-space-3);
@@ -468,21 +488,36 @@
   max-height: 70%;
   margin-inline: auto;
   max-width: 420px;
+  padding: var(--oct-space-5);
+  border-radius: var(--oct-radius-md);
   background: var(--oct-surface);
   box-shadow: var(--oct-elev-raised);
+  display: block;
+  text-align: start;
+}
+
+.device-card--sheet .device-card__head {
+  justify-content: space-between;
+}
+
+.device-card--sheet .device-card__title {
+  margin-bottom: var(--oct-space-1);
+  font-size: var(--oct-text-base);
+  font-weight: var(--oct-weight-strong);
 }
 
 .device-card__head {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: center;
   gap: var(--oct-space-2);
 }
 
 .device-card__title {
-  margin: 0 0 var(--oct-space-1);
-  font-size: var(--oct-text-base);
-  font-weight: var(--oct-weight-strong);
+  margin: 0;
+  color: var(--oct-fg);
+  font-size: var(--oct-text-detail);
+  font-weight: var(--oct-weight-medium);
 }
 
 .device-card__subtitle {
@@ -494,15 +529,24 @@
 
 .device-card__lede {
   margin: 0 0 var(--oct-space-3);
-  color: var(--oct-muted);
+  color: var(--oct-meta);
   font-size: var(--oct-text-xs);
 }
 
 .device-card__actions {
   display: flex;
   flex-wrap: wrap;
-  justify-content: flex-end;
+  justify-content: center;
   gap: var(--oct-space-2);
+  margin-top: var(--oct-space-3);
+}
+
+.device-card__body :is(.device-checks, .device-picks) {
+  margin: 0;
+}
+
+.device-card__body > .device-card__lede {
+  margin: 0;
 }
 
 .device-checks {
@@ -660,10 +704,4 @@
 html[data-octant-reduced-motion="true"] .device-touch {
   animation-name: device-touch-still;
   animation-timing-function: steps(1, end);
-}
-
-/* A state card's title is the pane bar, flush with the card's top and edges. */
-.device-card > .pane-bar {
-  margin: calc(var(--oct-space-5) * -1) calc(var(--oct-space-5) * -1) var(--oct-space-3);
-  border-radius: var(--oct-radius-md) var(--oct-radius-md) 0 0;
 }

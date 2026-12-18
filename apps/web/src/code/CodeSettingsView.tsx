@@ -590,7 +590,7 @@ export function CodeSettingsView(props: CodeSettingsViewProps) {
               rememberChoice={false}
               selectedModelId={props.settings.defaultModel?.modelId}
               selectedProviderInstanceId={props.settings.defaultModel?.providerInstanceId}
-              unselectedLabel="Choose when starting"
+              unselectedLabel="Choose per thread"
               onSelect={async (selection) => {
                 setModelBusy(true);
                 try {

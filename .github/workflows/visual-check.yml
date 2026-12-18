@@ -22,6 +22,8 @@ on:
       - packages/contracts/src/theme.ts
       - DESIGN.md
       - .github/workflows/visual-check.yml
+      - .github/workflows/ci-scope.yml
+      - scripts/ci-scope.ts
   workflow_dispatch:
 permissions:
   contents: read
@@ -31,45 +33,20 @@ concurrency:
 jobs:
   scope:
     if: github.event.pull_request.draft != true
-    runs-on: ubuntu-24.04
-    timeout-minutes: 3
-    permissions:
-      pull-requests: read
-    outputs:
-      draw: ${{ steps.scope.outputs.draw }}
-    steps:
-      - name: Decide whether the screens can have changed
-        id: scope
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PULL: ${{ github.event.pull_request.number }}
-        run: |
-          case "${{ github.event_name }}" in
-            # The pull request's own run already compared this change, and a
-            # design change still waiting for its pictures must not stop the queue.
-            merge_group) draw=false ;;
-            pull_request)
-              # Read the list on its own line, so a failed request fails the
-              # step instead of reading as "no screen files changed".
-              files="$(gh api --paginate "repos/${{ github.repository }}/pulls/${PULL}/files" --jq '.[].filename')"
-              if grep -qE '^(apps/web/|packages/theme/|packages/contracts/src/theme\.ts$|DESIGN\.md$|\.github/workflows/visual-check\.yml$)' <<< "$files"; then
-                draw=true
-              else
-                draw=false
-              fi ;;
-            *) draw=true ;;
-          esac
-          echo "draw=${draw}" >> "$GITHUB_OUTPUT"
-          echo "Draw the key screens: ${draw}"
+    uses: ./.github/workflows/ci-scope.yml
   visual:
-    # The pictures are drawn in six parts at once; the "Visual check" job
+    # The pictures are drawn in ten parts at once; the "Visual check" job
     # below reports them as the one required check. Each part has to finish
     # inside the check's 600 s lifetime, which bounds a hung run and so is not
     # the limit to raise. Two halves of 232 pictures ran out of it, and three
     # parts of 228 took up to 428 s, so 252 pictures would have put a third
     # near 80% of it. Four parts of 94 (376 pictures) took up to 576 s, and
-    # one ran out, so six parts of about 63 keep each near 65% of it.
-    name: Visual check (${{ matrix.shard }}/6)
+    # one ran out, so six parts of about 63 kept each near 65% of it. With
+    # the measured Settings pages and the scenes added beside them there are
+    # 542 drawings. Seven parts of 77 took 284 s to 489 s and one, on a runner
+    # half as fast as the quickest, ran out, so ten parts of 54 keep the
+    # slowest runner seen near 70% of it.
+    name: Visual check (${{ matrix.shard }}/10)
     needs: scope
     if: github.event.pull_request.draft != true && needs.scope.outputs.draw == 'true'
     runs-on: ubuntu-24.04
@@ -77,7 +54,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
     env:
       INTENDED: ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'design change') }}
     steps:
@@ -109,7 +86,7 @@ jobs:
           CI: "true"
           OCTANT_VISUAL_CHECK: "1"
           OCTANT_QA_ARTIFACTS: ${{ runner.temp }}/visual-check
-          OCTANT_VISUAL_SHARD: ${{ matrix.shard }}/6
+          OCTANT_VISUAL_SHARD: ${{ matrix.shard }}/10
         run: |
           # Set only when writing: an empty value is still "set" to some readers.
           if [ "$INTENDED" = "true" ]; then export OCTANT_VISUAL_UPDATE=1; fi
@@ -174,14 +151,11 @@ jobs:
       - name: Report every part
         env:
           SCOPE: ${{ needs.scope.result }}
+          DRAW: ${{ needs.scope.outputs.draw }}
           VISUAL: ${{ needs.visual.result }}
         run: |
-          echo "scope: ${SCOPE}, drawing: ${VISUAL}"
-          case "${VISUAL}" in
-            success|skipped) ;;
-            *) echo "::error::The visual check failed. See the Visual check (1/6) to (6/6) jobs."; exit 1 ;;
-          esac
-          case "${SCOPE}" in
-            success|skipped) ;;
-            *) echo "::error::The visual check could not decide its scope."; exit 1 ;;
+          echo "scope: ${SCOPE}, draw: ${DRAW}, drawing: ${VISUAL}"
+          case "${SCOPE}:${DRAW}:${VISUAL}" in
+            success:true:success|success:false:skipped) ;;
+            *) echo "::error::The visual check did not complete its planned work."; exit 1 ;;
           esac

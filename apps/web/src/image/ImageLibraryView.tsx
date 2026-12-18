@@ -65,7 +65,7 @@ export function ImageLibraryView(props: ImageLibraryViewProps) {
                   </OctantButton>
                 ),
               })}
-          detail="Generate images from a prompt and keep them on this computer. A profile names the model that makes them; add one under Settings › Voice & images."
+          detail="Add an image model in Settings › Voice & images to make images from a prompt."
           icon={<Images size={20} />}
           title="No image profile yet"
         />

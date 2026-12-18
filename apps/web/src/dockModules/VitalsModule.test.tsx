@@ -29,6 +29,10 @@ it("shows this host's load and draws no Energy row when it has no battery", asyn
   // One sample is a figure, not a line: no empty chart box under it.
   expect(container.querySelector(".vitals__chart")).toBeNull();
   expect(screen.getByText("GPU")).toBeVisible();
+  // Every measure with a maximum draws its bar, not only disk space.
+  for (const name of ["CPU in use", "Memory in use", "GPU in use"]) {
+    expect(screen.getByRole("meter", { name })).toBeVisible();
+  }
   expect(screen.queryByText("Energy")).toBeNull();
   expect(screen.queryByText("No battery")).toBeNull();
   expect(String(fetchMock.mock.calls[0]?.[0])).toBe(
@@ -46,6 +50,26 @@ it("shows the battery level and charging state when the host has a battery", asy
   );
   await waitFor(() => expect(screen.getByText("Energy")).toBeVisible());
   expect(screen.getByText("81% · charging")).toBeVisible();
+});
+
+it("says in words when memory is nearly full, and never says it of a full battery", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () =>
+      Response.json(
+        snapshot({
+          memory: { usedBytes: 15_200_000_000, totalBytes: 16_000_000_000 },
+          energy: { batteryPercent: 100, charging: false },
+        }),
+      ),
+    ),
+  );
+  render(
+    <VitalsModule serverUrl="http://127.0.0.1:4000" subject={{ mode: "code", threadId: "t" }} />,
+  );
+  await waitFor(() => expect(screen.getByText(/· nearly full$/)).toBeVisible());
+  expect(screen.getAllByText(/nearly full/)).toHaveLength(1);
+  expect(screen.getByText("100%")).toBeVisible();
 });
 
 it("reads a thread's server over its Project's route and tells a refused window plainly", async () => {

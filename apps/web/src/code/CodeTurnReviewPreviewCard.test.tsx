@@ -22,10 +22,22 @@ describe("the checkout capture notes", () => {
     expect(details).not.toBeNull();
     expect(details?.open).toBe(false);
     expect(container.querySelectorAll("details")).toHaveLength(1);
-    expect(details?.querySelector("summary")).toHaveTextContent(/^Checkout capture · /);
-    expect(screen.getByText(/since start tree 32962ea0/).closest("details")).toBe(details);
+    expect(details?.querySelector("summary")).toHaveTextContent(
+      /^Saved a snapshot of the folder · /,
+    );
+    expect(screen.getByText(/Latest snapshot/).closest("details")).toBe(details);
     expect(screen.getByText(/A final comparison was not captured/).closest("details")).toBe(
       details,
     );
+  });
+
+  it("leave no line under an answer whose snapshot is complete", () => {
+    const complete = {
+      ...preview,
+      status: "ready",
+      capture: { ...preview.capture, final: true },
+    } as CodeTurnReviewPreview;
+    const { container } = render(<CodeTurnReviewPreviewCard preview={complete} settled />);
+    expect(container.querySelector("details")).toBeNull();
   });
 });

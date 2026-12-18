@@ -14,7 +14,10 @@ import { resolve } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { ThreadWatchHandoff } from "./PullRequestHandoff";
 import type { CodeClient } from "@octant/client-runtime";
-import { PullRequestControlsUnavailableError } from "@octant/client-runtime/code-client";
+import {
+  createCodeClient,
+  PullRequestControlsUnavailableError,
+} from "@octant/client-runtime/code-client";
 import { CodeProjectPullRequests, createFirstVisitFetch } from "./CodeProjectPullRequests";
 
 const projectA = "10000000-0000-4000-8000-000000000001";
@@ -280,7 +283,7 @@ describe("CodeProjectPullRequests", () => {
     });
     await user.click(screen.getByRole("button", { name: "Close" }));
     await user.click(screen.getByRole("button", { name: "Babysit octant/octant#13" }));
-    expect(await screen.findByText(/Link a Code thread to this pull request/)).toBeVisible();
+    expect(await screen.findByText(/No Code thread is linked to this pull request/)).toBeVisible();
     expect(screen.queryByRole("button", { name: "Start babysitting" })).toBeNull();
   });
 
@@ -463,12 +466,12 @@ describe("CodeProjectPullRequests", () => {
     const dialog = within(screen.getByRole("dialog"));
     for (const number of [12, 13, 14])
       await user.click(dialog.getByRole("checkbox", { name: new RegExp("#" + number) }));
-    expect(dialog.getByRole("button", { name: /Start selected/ })).toBeDisabled();
+    expect(dialog.getByRole("button", { name: /Start babysitting/ })).toBeDisabled();
     await user.click(dialog.getByRole("combobox", { name: /Repairing thread/ }));
     await user.click(await screen.findByRole("option", { name: "Build fixes" }));
     await user.click(dialog.getByRole("checkbox", { name: /all checks/ }));
     await user.type(dialog.getByLabelText("Required label (optional)"), "qa");
-    await user.click(dialog.getByRole("button", { name: "Start selected (3)" }));
+    await user.click(dialog.getByRole("button", { name: "Start babysitting 3 pull requests" }));
     expect(await dialog.findByText("Started")).toBeVisible();
     expect(dialog.getByText("Already active")).toBeVisible();
     expect(dialog.getByText(/Could not confirm/)).toBeVisible();
@@ -481,7 +484,7 @@ describe("CodeProjectPullRequests", () => {
         [14, threadId, { checks: "all", requiredLabel: "qa" }],
       ]),
     );
-    await user.click(dialog.getByRole("button", { name: "Start selected (1)" }));
+    await user.click(dialog.getByRole("button", { name: "Start babysitting 1 pull request" }));
     expect(write).toHaveBeenCalledTimes(4);
     expect(write.mock.calls[3]).toEqual(write.mock.calls[1]);
   });
@@ -701,8 +704,10 @@ describe("CodeProjectPullRequests", () => {
     expect(notice).toHaveTextContent("1 Project is not on GitHub");
     await user.click(within(notice).getByText("1 Project is not on GitHub"));
     expect(within(notice).getByText("Local notes")).toBeVisible();
-    // The header carries the title and the count; the toolbar only the search.
-    expect(within(screen.getByRole("banner")).getByText("1 pull request")).toBeVisible();
+    // The header carries the title; the count stands under it over the list,
+    // and the toolbar holds only the search.
+    expect(within(screen.getByRole("banner")).queryByText("1 pull request")).toBeNull();
+    expect(screen.getByText("1 pull request")).toHaveClass("pr-page__list-count");
   });
 
   it("orders the list by update time, least recent first, or by repository", async () => {
@@ -886,7 +891,7 @@ describe("CodeProjectPullRequests", () => {
       await user.click(screen.getByRole("button", { name: "Repository: All repositories" }));
       await user.click(await screen.findByRole("menuitemcheckbox", { name: /octant\/octant/ }));
       await user.keyboard("{Escape}");
-      await user.click(screen.getByRole("button", { name: "Views" }));
+      await user.click(screen.getByRole("button", { name: "Saved views" }));
       await user.click(await screen.findByRole("button", { name: "Save current view…" }));
       await user.type(screen.getByRole("textbox", { name: "View name" }), name);
       await user.click(screen.getByRole("button", { name: "Save view" }));
@@ -908,7 +913,7 @@ describe("CodeProjectPullRequests", () => {
       renderViews(storage);
       await screen.findByText("Newest in octant");
       expect(titlesInOrder()).toHaveLength(3);
-      await user.click(screen.getByRole("button", { name: "Views" }));
+      await user.click(screen.getByRole("button", { name: "Saved views" }));
       await user.click(await screen.findByRole("button", { name: "Open view Mine to review" }));
 
       expect(titlesInOrder()).toEqual(["Oldest in octant"]);
@@ -923,7 +928,7 @@ describe("CodeProjectPullRequests", () => {
       await saveReviewRequestedInOctant(user, "Mine to review");
       expect(titlesInOrder()).toEqual(["Oldest in octant"]);
 
-      await user.click(screen.getByRole("button", { name: "Views" }));
+      await user.click(screen.getByRole("button", { name: "Saved views" }));
       await user.click(await screen.findByRole("button", { name: "Delete view Mine to review" }));
 
       expect(screen.queryByRole("button", { name: "Open view Mine to review" })).toBeNull();
@@ -936,7 +941,7 @@ describe("CodeProjectPullRequests", () => {
       renderViews(memoryStorage());
       await screen.findByText("Newest in octant");
       await saveReviewRequestedInOctant(user, "Mine to review");
-      await user.click(screen.getByRole("button", { name: "Views" }));
+      await user.click(screen.getByRole("button", { name: "Saved views" }));
       await user.click(await screen.findByRole("button", { name: "Rename view Mine to review" }));
       const field = screen.getByRole("textbox", { name: "View name" });
       await user.clear(field);
@@ -2532,6 +2537,20 @@ describe("GitLab merge requests on the Pull requests page", () => {
     expect(refresh).toHaveBeenCalledWith({ kind: "refresh-all", forges: ["gitlab"] });
   });
 
+  it("distinguishes a GitLab !12 search from a GitHub #12 search", async () => {
+    const user = userEvent.setup();
+    renderGitlab();
+    await screen.findByText("Read merge requests");
+    const search = screen.getByRole("searchbox", { name: "Search pull requests" });
+    await user.type(search, "!12");
+    expect(screen.getByText("Read merge requests")).toBeVisible();
+    expect(screen.queryByText("List active pull requests")).not.toBeInTheDocument();
+    await user.clear(search);
+    await user.type(search, "#12");
+    expect(screen.getByText("List active pull requests")).toBeVisible();
+    expect(screen.queryByText("Read merge requests")).not.toBeInTheDocument();
+  });
+
   it("a GitLab merge request held up only by its pipeline says Pipeline, not Checks", async () => {
     renderGitlab({
       cached: withGitlab({
@@ -2605,11 +2624,137 @@ describe("GitLab merge requests on the Pull requests page", () => {
     expect(refresh).not.toHaveBeenCalled();
   });
 
-  it("offers no Babysit on a GitLab merge request", async () => {
-    renderGitlab();
-    await screen.findByText("Read merge requests");
+  const gitlabTarget = {
+    projectId: projectBId,
+    forge: "gitlab",
+    repositoryOwner: "acme/platform",
+    repositoryName: "app",
+    number: 12,
+  } as const;
+
+  it("starts and stops Babysit on the selected GitLab merge request and reports a lost connection", async () => {
+    const user = userEvent.setup();
+    const cached = withGitlab({
+      rows: [
+        ...view().rows,
+        { ...gitlabRow, linkedThreads: [{ threadId, title: "Fix pipeline" }] },
+      ],
+    });
+    const read = vi.fn().mockResolvedValue({ autoFix: { status: "off" } });
+    const babysit = { checks: "required" };
+    const write = vi
+      .fn()
+      .mockResolvedValueOnce({
+        status: "applied",
+        view: { autoFix: { status: "on", threadId, babysit } },
+      })
+      .mockResolvedValueOnce({ status: "unavailable", reason: "disconnected" });
+    render(
+      <CodeProjectPullRequests
+        load={async () => cached}
+        refresh={async () => cached}
+        forges={["gitlab"]}
+        babysitClient={{
+          queryProjectPullRequestSwitches: read,
+          setProjectPullRequestAutoFix: write,
+        }}
+      />,
+    );
+    await user.click(await screen.findByRole("button", { name: "Babysit acme/platform/app!12" }));
+    const dialog = within(screen.getByRole("dialog"));
+    expect(read).toHaveBeenCalledWith(gitlabTarget);
+    expect(dialog.getByText(/the merge request is ready to merge/)).toBeVisible();
+    await user.click(await dialog.findByRole("button", { name: "Start babysitting" }));
+    expect(write).toHaveBeenCalledWith({ kind: "enable", threadId, target: gitlabTarget, babysit });
+    await user.click(await dialog.findByRole("button", { name: "Stop babysitting" }));
+    expect(write).toHaveBeenLastCalledWith({ kind: "disable", threadId, target: gitlabTarget });
+    expect(await dialog.findByRole("alert")).toHaveTextContent(/Auto-fix.*GitLab/);
+    await user.click(dialog.getByRole("button", { name: "Close" }));
     expect(screen.getByRole("button", { name: "Babysit octant/octant#12" })).toBeVisible();
-    expect(screen.queryByRole("button", { name: /Babysit acme\/platform/ })).toBeNull();
+    await user.click(screen.getByRole("button", { name: /Babysit multiple/ }));
+    expect(await screen.findByRole("checkbox", { name: /acme\/platform\/app!12/ })).toBeEnabled();
+    expect(screen.getByRole("checkbox", { name: /octant\/octant#12/ })).toBeEnabled();
+  });
+
+  it("confirms the recorded GitLab head with an allowed method and reports a train hold", async () => {
+    const user = userEvent.setup();
+    const sha = "a".repeat(40);
+    const selected = view().rows[0]?.linkedThreads[0]?.threadId;
+    if (!selected) throw new Error("Expected a linked thread.");
+    const cached = withGitlab({
+      rows: [
+        {
+          ...gitlabRow,
+          linkedThreads: [{ threadId, title: "Fix pipeline" }],
+          babysit: { threadId, status: "ready", stoppedAt: generatedAt, readyHeadSha: sha },
+        },
+      ],
+    });
+    const query = vi.fn().mockResolvedValue(cached);
+    const current = {
+      query: gitlabTarget,
+      detail: {
+        state: "observed",
+        pullRequestState: "open",
+        freshness: "fresh",
+        ambiguous: false,
+        headSha: sha,
+        mergeability: "mergeable",
+        baseBranch: "main",
+        mergeOptions: { methods: ["merge"], viewerMayMerge: true, train: true },
+      },
+      freshness: { status: "fresh" },
+    };
+    const refresh = vi
+      .fn()
+      .mockResolvedValueOnce({ ...current, detail: { ...current.detail, headSha: "b".repeat(40) } })
+      .mockResolvedValue(current);
+    const merge = vi.fn().mockResolvedValue({ status: "queued", number: 12 });
+    render(
+      <ThreadWatchHandoff
+        client={{
+          ...createCodeClient({
+            baseUrl: "http://127.0.0.1",
+            windowCapability: "test",
+            fetch: vi.fn(),
+          }),
+          queryProjectPullRequests: query,
+          refreshProjectPullRequestDetail: refresh,
+          mergeProjectPullRequest: merge,
+        }}
+        projectId={projectBId}
+        threadId={selected}
+        followUp={{
+          state: "open",
+          origin: "automatic",
+          threadId: selected,
+          createdAt: decodeUtcTimestamp(generatedAt),
+          triggerSequence: 1,
+          acknowledgedThroughSequence: 0,
+          reason: "Pull request updates\nacme/platform/app!12 ready to merge at " + sha,
+        }}
+      />,
+    );
+    const ready = await screen.findByRole("button", { name: "Merge acme/platform/app!12" });
+    await user.click(ready);
+    expect(query).toHaveBeenCalledWith({ version: 1, threadId, forges: ["gitlab"] });
+    expect(refresh).toHaveBeenCalledWith(gitlabTarget);
+    expect(await screen.findByText(/Review the merge request again/)).toBeVisible();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(merge).not.toHaveBeenCalled();
+    await user.click(ready);
+    const dialog = within(await screen.findByRole("dialog"));
+    expect(dialog.getByText(sha)).toBeVisible();
+    expect(merge).not.toHaveBeenCalled();
+    await user.click(dialog.getByRole("button", { name: "Confirm merge" }));
+    expect(merge).toHaveBeenCalledExactlyOnceWith({
+      ...gitlabTarget,
+      method: "merge",
+      headSha: sha,
+      confirmed: true,
+    });
+    expect(await screen.findByText(/GitLab added !12 to its merge train/)).toBeVisible();
+    expect(screen.queryByText(/Merged acme/)).toBeNull();
   });
 
   it("a GitLab Project offers Agents may comment, and only that agent permission", async () => {

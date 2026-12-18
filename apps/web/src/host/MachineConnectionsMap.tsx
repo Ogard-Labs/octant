@@ -455,7 +455,11 @@ export function MachineConnectionsMap({
       >
         <div className="connections-map__node-header">
           {computerSelection(node)}
-          {node.kind === "this-computer" || node.role !== "standalone" ? (
+          {/* Without a name of its own the node is already called "This
+              computer"; the badge would say it a second time beside it. */}
+          {node.kind === "this-computer" &&
+          node.displayName === "This computer" ? null : node.kind === "this-computer" ||
+            node.role !== "standalone" ? (
             <OctantBadge variant="outline">
               {node.kind === "this-computer" ? "This computer" : roleLabel(node.role)}
             </OctantBadge>

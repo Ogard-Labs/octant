@@ -12,7 +12,15 @@ import {
 } from "@octant/domain";
 import type { ThreadFinishedReceipt } from "@octant/contracts";
 import { FinishedReceiptCard } from "../finishedReceipts/FinishedReceiptCard";
-import { Check, Clock, CornerUpLeft, Minus, X, type IconComponent } from "../ui/icons";
+import {
+  Check,
+  ClipboardCheck,
+  Clock,
+  CornerUpLeft,
+  Minus,
+  X,
+  type IconComponent,
+} from "../ui/icons";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ParsedDiffFile } from "../code/unifiedDiff";
 import { UnifiedDiffList } from "../code/UnifiedDiffList";
@@ -512,6 +520,8 @@ export function ReviewPage(props: ReviewPageProps) {
       >
         {selected === undefined ? (
           <OctantEmpty
+            detail="A thread that finishes its work waits here until you look it over."
+            icon={<ClipboardCheck size={16} />}
             layout="line"
             {...(props.onStartThread === undefined
               ? {}

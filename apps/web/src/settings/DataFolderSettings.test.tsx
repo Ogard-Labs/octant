@@ -15,10 +15,9 @@ describe("DataFolderSettings", () => {
     const { unmount } = render(
       <DataFolderSettings bridge={{ readDataFolder: async () => usual }} />,
     );
-    expect(await screen.findByText("~/Library/Application Support/Octant")).toHaveAttribute(
-      "title",
-      "/Users/ada/Library/Application Support/Octant",
-    );
+    expect(
+      await screen.findByTitle("/Users/ada/Library/Application Support/Octant"),
+    ).toHaveTextContent("~/Library/Application Support/Octant");
     unmount();
 
     const readUnsupported = vi.fn(

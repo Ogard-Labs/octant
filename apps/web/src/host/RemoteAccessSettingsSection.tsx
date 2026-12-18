@@ -47,6 +47,7 @@ import type {
   RemotePendingPairingRequest,
 } from "../shell/hostBridge";
 import { OctantButton } from "../ui/base/OctantButton";
+import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantField, OctantFieldLabel } from "../ui/base/OctantField";
@@ -58,6 +59,7 @@ import { OctantAlert } from "../ui/base/OctantAlert";
 import { HubSettingsSection } from "./HubSettingsSection";
 import { MachineConnectionsMap } from "./MachineConnectionsMap";
 import { ThreadPlacementSettings } from "./ThreadPlacementSettings";
+import { ThreadPlacementContext } from "./useThreadPlacement";
 import { PairedComputersSettingsSection } from "./PairedComputersSettingsSection";
 import { PairingCodeQr } from "./PairingCodeQr";
 import { DeviceRow, DeviceRows, PairingRequestRow } from "../remote/DeviceRows";
@@ -229,6 +231,20 @@ export function RemoteAccessSettingsSection({
   projectNames,
 }: RemoteAccessSettingsSectionProps) {
   const prepareShutdown = useContext(PrepareShutdownContext);
+  const placement = useContext(ThreadPlacementContext);
+  const shutdownRow =
+    prepareShutdown === undefined ? undefined : (
+      <SettingRow
+        description="Move idle threads to another computer before you turn this one off."
+        label="Prepare to shut down"
+        scope="host"
+        settingId="prepare-shutdown"
+      >
+        <OctantButton onClick={prepareShutdown} size="sm" type="button" variant="secondary">
+          Prepare…
+        </OctantButton>
+      </SettingRow>
+    );
   const clock = now ?? (() => Date.now());
   const [listener, setListener] = useState<ListenerState>({ kind: "loading" });
   const [listenerMessage, setListenerMessage] = useState<string>();
@@ -616,6 +632,17 @@ export function RemoteAccessSettingsSection({
           <SettingsState kind="loading">Reading the remote listener…</SettingsState>
         ) : listener.kind === "error" ? (
           <SettingsState kind="error">{listener.message}</SettingsState>
+        ) : listener.status.state !== "ready" &&
+          listener.status.state !== "failed" &&
+          listener.status.hostname === null ? (
+          // Off and never set up, every fact would be a dash: one line says so instead.
+          <div className="settings-panel__body">
+            <OctantEmpty
+              detail="Enable it below to give paired devices an address to connect to."
+              layout="line"
+              title="The remote listener is off"
+            />
+          </div>
         ) : (
           <SettingsFactList
             facts={[
@@ -1245,12 +1272,13 @@ export function RemoteAccessSettingsSection({
           }
         />
       )}
-      {pairedComputers === undefined ? null : <ThreadPlacementSettings />}
-      {prepareShutdown ? (
-        <OctantButton type="button" variant="secondary" onClick={prepareShutdown}>
-          Prepare to shut down…
-        </OctantButton>
-      ) : null}
+      {pairedComputers !== undefined && placement ? (
+        <ThreadPlacementSettings extraRow={shutdownRow} />
+      ) : shutdownRow === undefined ? null : (
+        <SettingsSection title="Before you shut down">
+          <div className="setgroup">{shutdownRow}</div>
+        </SettingsSection>
+      )}
       {hub === undefined ? null : (
         <HubSettingsSection
           linkRevision={linkRevision}

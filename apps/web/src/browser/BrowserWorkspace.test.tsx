@@ -1145,9 +1145,8 @@ describe("BrowserWorkspace", () => {
         />,
       );
 
-      expect(screen.getByRole("textbox", { name: "Browser URL" })).toHaveValue(
-        "http://localhost:5173/",
-      );
+      // The servers are offered below, not written into the field as if loaded.
+      expect(screen.getByRole("textbox", { name: "Browser URL" })).toHaveValue("");
       const servers = screen.getByRole("list", { name: "Running servers" });
       expect(
         Array.from(servers.querySelectorAll("button"), (row) => row.getAttribute("aria-label")),

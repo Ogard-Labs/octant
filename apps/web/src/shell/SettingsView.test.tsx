@@ -84,14 +84,20 @@ function renderSettings(overrides: Partial<SettingsViewProps> = {}) {
 }
 
 const COMPACTION_PAGE = { initialDeepLink: { section: "compaction" } } as const;
+const NOTIFICATIONS_PAGE = { initialDeepLink: { section: "notifications" } } as const;
 
+/** Opens a page from the rail; a page may also link to another by its name. */
 function navigateTo(label: string) {
-  fireEvent.click(screen.getByRole("button", { name: label }));
+  fireEvent.click(
+    within(screen.getByRole("navigation", { name: "Settings sections" })).getByRole("button", {
+      name: label,
+    }),
+  );
 }
 
 it("starts background Browser ownership off and saves only an explicit local choice", async () => {
   const { props } = renderSettings();
-  navigateTo("Data & storage");
+  navigateTo("Browser");
   const toggle = screen.getByRole("switch", { name: "Keep Browser available without windows" });
   expect(toggle).not.toBeChecked();
   await userEvent.setup().click(toggle);
@@ -675,16 +681,19 @@ describe("SettingsView", () => {
     expect(screen.queryByRole("heading", { name: "General" })).not.toBeInTheDocument();
   });
 
-  it("holds the profile and notifications on General, with no pages of their own", () => {
+  it("holds the profile on General and what Octant tells you on Notifications", () => {
     renderSettings();
     expect(screen.getByRole("heading", { name: "Your identity" })).toBeVisible();
     expect(screen.getByLabelText("Name")).toBeVisible();
     expect(screen.getByLabelText("Name").closest("details")).toBeNull();
     expect(screen.getByRole("heading", { name: "Updates" })).toBeVisible();
+    expect(screen.queryByRole("heading", { name: "Desktop notifications" })).toBeNull();
     const pages = screen.getByRole("navigation", { name: "Settings sections" });
     expect(within(pages).queryByRole("button", { name: "Profile" })).toBeNull();
-    expect(within(pages).queryByRole("button", { name: "Notifications" })).toBeNull();
     expect(within(pages).queryByRole("button", { name: "Access" })).toBeNull();
+    navigateTo("Notifications");
+    expect(screen.getByRole("heading", { level: 1, name: "Notifications" })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Desktop notifications" })).toBeVisible();
   });
 
   it("says the profile is kept on the host's computer, which a Linux host does not call a Mac", () => {
@@ -733,11 +742,12 @@ describe("SettingsView", () => {
   });
 
   it("keeps links to the pages folded into General and Permissions on the page that holds them now", () => {
-    for (const section of ["profile", "notifications"] as const) {
-      const { unmount } = renderSettings({ initialDeepLink: { section } });
-      expect(screen.getByRole("heading", { level: 1, name: "General" })).toBeVisible();
-      unmount();
-    }
+    const notifications = renderSettings({ initialDeepLink: { section: "notifications" } });
+    expect(screen.getByRole("heading", { level: 1, name: "Notifications" })).toBeVisible();
+    notifications.unmount();
+    const profile = renderSettings({ initialDeepLink: { section: "profile" } });
+    expect(screen.getByRole("heading", { level: 1, name: "General" })).toBeVisible();
+    profile.unmount();
     const { unmount } = renderSettings({
       initialDeepLink: { section: "profile", setting: "user-profile" },
     });
@@ -786,7 +796,7 @@ describe("SettingsView", () => {
       within(screen.getByRole("main"))
         .getAllByRole("heading", { level: 2 })
         .map((heading) => heading.textContent),
-    ).toEqual(["Chat defaults", "Work defaults", "Replies"]);
+    ).toEqual(["Your instructions", "Chat defaults", "Work defaults", "Replies"]);
   });
 
   it("focuses a Chat row from a link written for the old Chat page", () => {
@@ -888,7 +898,7 @@ describe("SettingsView", () => {
     const { unmount } = renderSettings({
       initialDeepLink: { section: "host", setting: "host-automation-notifications" },
     });
-    expect(screen.getByRole("heading", { level: 1, name: "General" })).toBeVisible();
+    expect(screen.getByRole("heading", { level: 1, name: "Notifications" })).toBeVisible();
     unmount();
     renderSettings({ initialDeepLink: { section: "data", setting: "browser-site-approvals" } });
     expect(screen.getByRole("heading", { level: 1, name: "Permissions" })).toBeVisible();
@@ -913,6 +923,7 @@ describe("SettingsView", () => {
 
     expect(screen.queryByRole("complementary", { name: "Settings sidebar" })).toBeNull();
     expect(screen.getByRole("heading", { level: 1, name: "General" })).toBeVisible();
+    expect(screen.getAllByText("General", { exact: true })).toHaveLength(1);
     expect(screen.getByRole("searchbox", { name: "Search settings" })).toBeVisible();
     expect(screen.getByRole("button", { name: "Back to app" })).toBeVisible();
 
@@ -1013,7 +1024,7 @@ describe("SettingsView", () => {
     expect(section).not.toHaveTextContent(/on the host computer/);
   });
 
-  it("lands a Nightly client's search for a public entrance setting on its own row", async () => {
+  it("lands a Nightly client's search for a public entrance setting on the entrance's row in Remote access", async () => {
     renderSettings({
       initialDeepLink: { section: "public-entrance", setting: "hub-public-funnel" },
       hostBridge: {
@@ -1022,20 +1033,17 @@ describe("SettingsView", () => {
       } as never,
     });
 
-    // The lazy page replaces the loading state; its outer section carries this id.
+    expect(screen.getByRole("heading", { level: 1, name: "Remote access" })).toBeVisible();
+    // The lazy section replaces the loading state; its outer section carries this id.
     await waitFor(() =>
-      expect(document.querySelector('[data-setting-id="hub-public-funnel"]')).toHaveFocus(),
+      expect(document.querySelector('[data-setting-id="hub-public-entrance"]')).toHaveFocus(),
     );
-    const section = document.getElementById("settings-public-entrance")!;
+    const section = document.getElementById("settings-public-entrance");
+    if (section === null) throw new Error("The public entrance section is missing.");
     expect(section).toHaveTextContent(/Managed in Octant\./);
-    for (const id of [
-      "hub-public-entrance",
-      "hub-public-standby",
-      "hub-visitor-links",
-      "hub-webhook-endpoints",
-      "hub-device-relay",
-    ]) {
-      expect(section.querySelector(`[data-setting-id="${id}"]`)).not.toBeNull();
+    // The choices behind the entrance appear only once a window can open it.
+    for (const id of ["hub-visitor-links", "hub-webhook-endpoints", "hub-device-relay"]) {
+      expect(section.querySelector(`[data-setting-id="${id}"]`)).toBeNull();
     }
     expect(within(section).queryByRole("button")).toBeNull();
     const toggles = within(section).getAllByRole("switch");
@@ -1086,7 +1094,7 @@ describe("SettingsView", () => {
     expect(command).not.toHaveBeenCalled();
   });
 
-  it("takes the Add a model endpoint button on a harness slot to the add-endpoint row", async () => {
+  it("takes the Add a model endpoint button on a harness slot to Model endpoints on Providers & Models", async () => {
     const user = userEvent.setup();
     const nativeHarnessClient = {
       routing: vi.fn(async () => ({
@@ -1120,13 +1128,11 @@ describe("SettingsView", () => {
     const connect = await screen.findAllByRole("button", { name: "Add a model endpoint" });
     await user.click(connect[0]!);
 
-    expect(screen.getByRole("heading", { level: 1, name: "Octant Harness" })).toBeVisible();
-    await waitFor(() =>
-      expect(screen.getByRole("button", { name: "Sign in with ChatGPT" })).toHaveFocus(),
-    );
+    expect(screen.getByRole("heading", { level: 1, name: "Providers & Models" })).toBeVisible();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Add endpoint" })).toHaveFocus());
   });
 
-  it("opens an endpoint as a sub-page under Octant Harness and comes back to its row", async () => {
+  it("opens an endpoint as a sub-page under Providers & Models and comes back to its row", async () => {
     const user = userEvent.setup();
     const endpoint = {
       id: "80000000-0000-4000-8000-0000000000c1",
@@ -1151,19 +1157,19 @@ describe("SettingsView", () => {
       probe: vi.fn(async () => true),
       probeFailures: new Map(),
     } as ProviderController;
-    renderSettings({ providerController, initialDeepLink: { section: "harness" } });
+    renderSettings({ providerController, initialDeepLink: { section: "providers" } });
 
     await user.click(await screen.findByRole("link", { name: /^Team gateway,/ }));
 
     expect(screen.getByRole("heading", { level: 1, name: "Team gateway" })).toBeVisible();
-    expect(screen.queryByRole("heading", { level: 1, name: "Octant Harness" })).toBeNull();
+    expect(screen.queryByRole("heading", { level: 1, name: "Providers & Models" })).toBeNull();
 
-    await user.click(screen.getByRole("button", { name: "Back to Octant Harness" }));
-    expect(screen.getByRole("heading", { level: 1, name: "Octant Harness" })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Back to Providers & Models" }));
+    expect(screen.getByRole("heading", { level: 1, name: "Providers & Models" })).toBeVisible();
     await waitFor(() => expect(screen.getByRole("link", { name: /^Team gateway,/ })).toHaveFocus());
   });
 
-  it("saves a model's context window from Octant Harness › Model endpoints", async () => {
+  it("saves a model's context window from Providers & Models › Model endpoints", async () => {
     const user = userEvent.setup();
     const instanceId = "80000000-0000-4000-8000-000000000092";
     const setModelContextWindow = vi.fn(async () => true);
@@ -1219,7 +1225,7 @@ describe("SettingsView", () => {
     renderSettings({
       providerController,
       discoveryController: discoveryControllerFixture(),
-      initialDeepLink: { section: "harness" },
+      initialDeepLink: { section: "providers" },
     });
 
     // The box sits under Models on the endpoint's own page.
@@ -2162,7 +2168,13 @@ describe("SettingsView", () => {
         .getAllByRole("heading", { level: 2 })
         .map((heading) => heading.textContent);
     navigateTo("Appearance");
-    expect(headings()).toEqual(["Colour scheme", "Window", "Fonts", "Accessibility"]);
+    expect(headings()).toEqual([
+      "Colour scheme",
+      "Window",
+      "Fonts",
+      "Accessibility",
+      "Import or export theme",
+    ]);
     navigateTo("Text");
     expect(headings()).toEqual(["Typography", "Reading", "Terminal"]);
   });
@@ -2515,7 +2527,7 @@ describe("SettingsView", () => {
     expect(screen.queryByRole("button", { name: /export diagnostics/i })).not.toBeInTheDocument();
   });
 
-  it("exports diagnostics from the Host page when a client is provided", async () => {
+  it("exports diagnostics from the Diagnostics page when a client is provided", async () => {
     const diagnosticsExportClient = {
       readJournalGrowth: vi.fn(async () => new Promise<never>(() => undefined)),
       exportEvidence: vi.fn(async () => ({
@@ -2551,7 +2563,7 @@ describe("SettingsView", () => {
       })),
     };
     renderSettings({ diagnosticsExportClient: diagnosticsExportClient as never });
-    navigateTo("This computer");
+    navigateTo("Diagnostics");
     const exportButton = screen.getByRole("button", { name: /export diagnostics/i });
     expect(exportButton).toBeDisabled();
 
@@ -2566,7 +2578,7 @@ describe("SettingsView", () => {
     expect(await screen.findByText(/00000000-0000-4000-8000-0000000000aa/)).toBeInTheDocument();
   });
 
-  it("offers Save diagnostics on the Host page beside the failure report", async () => {
+  it("offers Save diagnostics on the Diagnostics page beside the failure report", async () => {
     const diagnosticsExportClient = {
       readJournalGrowth: vi.fn(async () => new Promise<never>(() => undefined)),
       exportEvidence: vi.fn(),
@@ -2574,7 +2586,7 @@ describe("SettingsView", () => {
       exportSupportBundle: vi.fn(),
     };
     renderSettings({ diagnosticsExportClient: diagnosticsExportClient as never });
-    navigateTo("This computer");
+    navigateTo("Diagnostics");
     expect(screen.getByRole("button", { name: "Save diagnostics…" })).toBeEnabled();
     expect(screen.getByText("Failure report")).toBeInTheDocument();
     expect(diagnosticsExportClient.readSupportBundlePreview).not.toHaveBeenCalled();
@@ -2600,7 +2612,7 @@ describe("SettingsView", () => {
       diagnosticsExportClient: diagnosticsExportClient as never,
       hostBridge: { saveSupportBundle } as never,
     });
-    navigateTo("This computer");
+    navigateTo("Diagnostics");
     fireEvent.click(screen.getByRole("button", { name: "Save diagnostics…" }));
     fireEvent.click(await screen.findByRole("button", { name: "Save file" }));
 
@@ -2734,7 +2746,7 @@ describe("SettingsView", () => {
     expect(pickSkillFolder).toHaveBeenCalledTimes(1);
   });
 
-  it("mounts the Host section when a host control client is provided", async () => {
+  it("mounts This computer and Diagnostics when a host control client is provided", async () => {
     const hostControlClient = {
       status: vi.fn(async () => ({
         identity: { hostId: "host-1", instanceId: "instance-1", serviceMode: "service" },
@@ -2758,11 +2770,15 @@ describe("SettingsView", () => {
       lifecycle: vi.fn(),
       backup: vi.fn(),
       restore: vi.fn(),
+      readDataMap: vi.fn(async () => new Promise<never>(() => undefined)),
     };
     renderSettings({ hostControlClient: hostControlClient as never });
     navigateTo("This computer");
-    expect(await screen.findByText("host-1")).toBeInTheDocument();
+    expect(await screen.findByText("Managed service")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Stop service" })).toBeEnabled();
+    expect(screen.queryByText("host-1")).toBeNull();
+    navigateTo("Diagnostics");
+    expect(await screen.findByText("host-1")).toBeInTheDocument();
   });
 
   it("offers the agent-downloads switch, off by default, beside the other Browser settings", async () => {
@@ -2971,9 +2987,10 @@ describe("SettingsView", () => {
     renderSettings({ githubClient: githubClient as never });
     navigateTo("Integrations");
     expect(await screen.findByText("octocat")).toBeInTheDocument();
+    // On a page two integrations share, each service is one card under its own name.
+    expect(screen.getByRole("heading", { level: 2, name: "GitHub" })).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Manage GitHub" }));
     expect(screen.getByRole("button", { name: "Refresh status" })).toBeEnabled();
-    // On a page two integrations share, a heading says whose it is.
-    expect(screen.getByRole("heading", { level: 2, name: "GitHub connection" })).toBeVisible();
   });
 
   it("explains that the GitHub connection stays on the host when no client is available", () => {
@@ -3175,6 +3192,7 @@ describe("SettingsView", () => {
   it("offers the Desktop notifications choice in the desktop app and in a browser that can notify, and says why where it cannot", async () => {
     const user = userEvent.setup();
     const desktop = renderSettings({
+      ...NOTIFICATIONS_PAGE,
       hostBridge: { notifyAttention: vi.fn(async () => undefined) } as never,
     });
     const mode = screen.getByRole("combobox", { name: "Desktop notifications" });
@@ -3188,7 +3206,7 @@ describe("SettingsView", () => {
 
     vi.stubGlobal("Notification", browserNotification(vi.fn()));
     try {
-      const browser = renderSettings();
+      const browser = renderSettings(NOTIFICATIONS_PAGE);
       expect(screen.getByRole("combobox", { name: "Desktop notifications" })).toHaveTextContent(
         "Off",
       );
@@ -3210,7 +3228,7 @@ describe("SettingsView", () => {
       },
     );
     try {
-      const phone = renderSettings();
+      const phone = renderSettings(NOTIFICATIONS_PAGE);
       expect(screen.getByRole("combobox", { name: "Desktop notifications" })).toBeInTheDocument();
       expect(
         screen.getByText(
@@ -3223,7 +3241,7 @@ describe("SettingsView", () => {
       localStorage.removeItem("octant.notifications.browser-banners-refused.v1");
     }
 
-    renderSettings();
+    renderSettings(NOTIFICATIONS_PAGE);
     expect(screen.queryByRole("combobox", { name: "Desktop notifications" })).toBeNull();
     expect(screen.getByText("This browser cannot show banners or sound.")).toBeInTheDocument();
     expect(screen.getByRole("switch", { name: "Show notices in the app" })).toBeInTheDocument();
@@ -3234,7 +3252,7 @@ describe("SettingsView", () => {
     const requestPermission = vi.fn(async () => "denied" as const);
     vi.stubGlobal("Notification", browserNotification(requestPermission));
     try {
-      renderSettings();
+      renderSettings(NOTIFICATIONS_PAGE);
       const mode = screen.getByRole("combobox", { name: "Desktop notifications" });
       await user.click(mode);
       await user.click(await screen.findByRole("option", { name: "Sound" }));
@@ -3266,9 +3284,6 @@ describe("SettingsView", () => {
       "Updates",
       "Files",
       "Threads",
-      "Desktop notifications",
-      "Phone notifications",
-      "Automation notifications",
     ]);
     const updates = screen.getByRole("heading", { name: "Updates" }).closest("section")!;
     updates.scrollIntoView = vi.fn();
@@ -3305,9 +3320,9 @@ describe("SettingsView", () => {
       const outline = within(screen.getByRole("navigation", { name: "On this page" }));
       const list = outline.getByRole("list");
       const links = outline.getAllByRole("link");
-      const desktop = outline.getByRole("link", { name: "Desktop notifications" });
-      const target = document.getElementById(desktop.getAttribute("href")?.slice(1) ?? "");
-      if (!target) throw new Error("Missing notification section");
+      const files = outline.getByRole("link", { name: "Files" });
+      const target = document.getElementById(files.getAttribute("href")?.slice(1) ?? "");
+      if (!target) throw new Error("Missing Files section");
       target.scrollIntoView = vi.fn();
       const width = vi.spyOn(list, "getBoundingClientRect");
       const gap = 4;
@@ -3319,9 +3334,9 @@ describe("SettingsView", () => {
           new DOMRect(0, 0, item.querySelector("button") ? trigger : chip, 24),
         );
       }
-      // Leave exactly enough room for More before Desktop notifications.
-      const visible = links.indexOf(desktop);
-      desktop.focus();
+      // Leave exactly enough room for More before Files.
+      const visible = links.indexOf(files);
+      files.focus();
       width.mockReturnValue(new DOMRect(0, 0, visible * (chip + gap) + trigger, 28));
       act(() => resize.get(list)?.());
       expect(outline.getAllByRole("link")).toEqual(links.slice(0, visible));
@@ -3332,7 +3347,7 @@ describe("SettingsView", () => {
       expect(menu.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(
         links.slice(visible).map((link) => link.textContent),
       );
-      const item = menu.getByRole("menuitem", { name: "Desktop notifications" });
+      const item = menu.getByRole("menuitem", { name: "Files" });
       expect(item).toHaveAttribute("href", `#${target.id}`);
       await waitFor(() => expect(item).toHaveFocus());
       await user.keyboard("{Enter}");
@@ -3344,15 +3359,13 @@ describe("SettingsView", () => {
 
       // Resizing an open menu must not leave focus on a vanished control.
       await user.keyboard("{ArrowUp}");
-      await waitFor(() =>
-        expect(screen.getByRole("menuitem", { name: "Automation notifications" })).toHaveFocus(),
-      );
+      await waitFor(() => expect(screen.getByRole("menuitem", { name: "Threads" })).toHaveFocus());
       width.mockReturnValue(new DOMRect(0, 0, links.length * (chip + gap) - gap, 28));
       act(() => resize.get(list)?.());
       await waitFor(() => expect(screen.queryByRole("menu", { name: "More sections" })).toBeNull());
       expect(outline.queryByRole("button", { name: "More sections" })).toBeNull();
       expect(outline.getAllByRole("link")).toEqual(links);
-      expect(outline.getByRole("link", { name: "Automation notifications" })).toHaveFocus();
+      expect(outline.getByRole("link", { name: "Threads" })).toHaveFocus();
     } finally {
       vi.unstubAllGlobals();
     }
@@ -3500,7 +3513,11 @@ describe("every Settings row at rest", () => {
       for (const row of document.querySelectorAll<HTMLElement>("[data-testid='setting-row']")) {
         const id = row.dataset.settingId ?? "";
         const sentence =
-          row.querySelector(":scope > .setrow-hint > span")?.textContent?.trim() ?? "";
+          row
+            .querySelector(
+              ":scope > .setrow-hint > span, :scope > .setrow-note > .setrow-hint > span",
+            )
+            ?.textContent?.trim() ?? "";
         if (sentence !== "") read += 1;
         if (LONG_ROW_SENTENCES.has(id)) continue;
         const twoSentences = /[.!?]\s+[A-Z(]/.test(sentence);

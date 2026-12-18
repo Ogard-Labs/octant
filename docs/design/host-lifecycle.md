@@ -183,7 +183,12 @@ that Octant could not start, the reason in a bounded scrolling block (the
 heading and the Quit button stay in view however long the reason is), and one
 Quit button. It names no log, because the reason is written only to stderr and
 a person who opened the app from the Dock cannot read that; the reason is
-selectable text in the window. A refused data folder is named with its path
+selectable text in the window. The window stands in front and takes focus:
+it is owned by the launch window, whether that window is on screen already or
+opens after it, so the launch window's own "Octant could not start" never
+covers the reason (a packaged launch opened the reason behind it, 2026-12-17,
+and a start refused before the launch window's first paint still did on
+2026-12-18). A refused data folder is named with its path
 and what to change, never by the check's code: until 2026-11-29 a data folder
 made with the system's default permissions (0755) read "Octant host path
 validation failed (unsafe-mode)" with only Quit (maintainer request). For that
@@ -837,9 +842,28 @@ draining, and queued helpers wait until the drain lifts.
 
 Use Node 24 or later with the Bun version pinned in `package.json`. The
 `.node-version` selects Node 24 for local development and CI test jobs. The
-compatibility check runs the web and server unit suites across four parallel
-CI shards on a pinned Node 26 release to catch runtime changes before updating
-the default.
+compatibility check repeats each selected web and server unit suite on four
+shards of a pinned Node 26 release. When both suites are selected, all eight
+shards can run in parallel.
+
+On a ready pull request, [CI](../../.github/workflows/ci.yml) always runs the
+static checks, typechecks and build. [Test selection](../../scripts/ci-scope.ts)
+compares the proposed merge with its base, counts both sides of a move and
+follows workspace dependencies to consumers. Keep direct file reads across
+workspaces and tests of specification text in the selector alongside their
+tests. Ordinary documentation changes need only the static job. Shared
+tooling, dependency manifests, unknown paths and uncertain diffs select the
+full suite. The required check accepts a skipped suite only when the plan
+omitted it. Merge queue and manual runs always select all suites.
+
+Whenever the macOS desktop job runs, it exercises the Nightly client and
+the scripts suite across workspace boundaries. Desktop changes add the
+desktop typecheck, tests and native Browser checks. Server changes add the
+upload, export and macOS server probes. Either runs Canvas containment.
+Changes under `apps/desktop/native/` run both groups because the server
+uses desktop helpers for confinement. The job can restore the Bun dependency
+cache in the merge queue, but only saves it on pull requests and manual runs.
+A cache saved on a temporary queue ref cannot warm the next group.
 
 ```sh
 bun install --frozen-lockfile

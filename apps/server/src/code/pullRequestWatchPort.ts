@@ -1,4 +1,4 @@
-import type { CodeProjectPullRequestSwitchTarget, CodeThreadId, WindowId } from "@octant/contracts";
+import type { CodeProjectPullRequestForgeTarget, CodeThreadId, WindowId } from "@octant/contracts";
 
 /**
  * The one capability the Code runtime needs to let a thread watch its own pull
@@ -30,11 +30,11 @@ export interface PullRequestWatchPort {
 export type PullRequestWatchOutcome =
   | {
       readonly status: "watching";
-      readonly target: CodeProjectPullRequestSwitchTarget;
+      readonly target: CodeProjectPullRequestForgeTarget;
       readonly until: string;
       readonly alreadyWatching: boolean;
     }
-  | { readonly status: "unwatched"; readonly target: CodeProjectPullRequestSwitchTarget }
+  | { readonly status: "unwatched"; readonly target: CodeProjectPullRequestForgeTarget }
   | { readonly status: "not-watching" }
   | {
       readonly status: "refused";

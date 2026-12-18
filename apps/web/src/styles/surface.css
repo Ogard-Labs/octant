@@ -213,11 +213,15 @@
   background: var(--octant-app-background);
 }
 
+/* The column starts on the gutter, not in the middle of the pane: a page
+   kept to the reading measure and a wide one then open with their titles at
+   one x. Centred, the Inbox's title stood 136px right of To-dos' in a wide
+   window. */
 .surface__inner {
   width: min(100% - var(--oct-surface-gutter) * 2, var(--oct-surface-measure));
   min-width: 0;
   padding: var(--oct-surface-head-pad) 0 64px;
-  margin: 0 auto;
+  margin: 0 auto 0 var(--oct-surface-gutter);
 }
 
 /* A page with a header scrolls inside itself, and the header stands over the
@@ -548,10 +552,20 @@
   max-width: 48ch;
 }
 
+/* One mark size whatever glyph a page hands in: pages passed 16 and 20, so
+   two empty pages side by side drew two marks. A dock tool's line sets the
+   box smaller (panels.css) and the glyph follows it. */
 .surface-empty__icon {
   display: inline-flex;
+  width: 20px;
+  height: 20px;
   margin-bottom: var(--oct-space-2);
   color: var(--oct-muted);
+}
+
+.surface-empty__icon > svg {
+  width: 100%;
+  height: 100%;
 }
 
 /* The next step sits apart from the sentence so a button reads as a button,
@@ -1861,10 +1875,12 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   max-width: 1000px;
 }
 
+/* No gap: the title's line is as tall as the header's row (below), and that
+   leading already holds the date as near as a gap did under a shorter line. */
 .home-page--overview .surface-header__copy {
   flex-direction: column;
   align-items: flex-start;
-  gap: var(--oct-space-1);
+  gap: 0;
 }
 
 .home-page--overview .surface-header__detail {
@@ -1873,8 +1889,27 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   text-wrap: balance;
 }
 
+/* The title keeps the row every other destination gives it. With the date on a
+   second line the header grew to 58px and centred Back and the actions between
+   the two lines, 9px under the title, and the title stood 3px higher than on
+   To-dos, so it jumped when a person moved between the two. The row is the
+   shared header's height less its padding. */
+.home-page--overview .surface-header {
+  align-items: flex-start;
+}
+
 .home-page--overview .oct-page-title {
-  font-size: var(--oct-text-2xl);
+  line-height: calc(var(--oct-surface-header-h) - 2 * var(--oct-space-1));
+}
+
+.home-page--overview .surface-header__back {
+  margin-block-start: calc(
+    (var(--oct-surface-header-h) - 2 * var(--oct-space-1) - var(--oct-rail-button-h)) / 2
+  );
+}
+
+.home-page--overview .surface-header__actions {
+  min-height: calc(var(--oct-surface-header-h) - 2 * var(--oct-space-1));
 }
 
 .home-page--overview .surface-header__actions .home-page__customize {
@@ -1982,7 +2017,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   gap: 16px;
 }
 
-/* A tile is the in-page card (`.octant-card`); this lays it out. */
+/* A tile is the in-page card (`.octant-card`). */
 .home-tile {
   display: grid;
   overflow: hidden;
@@ -2024,7 +2059,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   display: grid;
   grid-auto-rows: 40px;
   margin: 0;
-  padding: 4px 0;
+  padding: 0 0 var(--oct-space-2);
   list-style: none;
 }
 

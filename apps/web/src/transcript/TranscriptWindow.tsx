@@ -138,11 +138,11 @@ const FOLLOW_THRESHOLD_PX = 72;
 
 const DEFAULT_ESTIMATE_SIZE = 96;
 /**
- * The gutter beside the thread column the turn rail needs: its inset, its
- * widest mark and a clear space before the text. In a narrower gutter the rail
- * would lie over the first letters of every line, so it is left out.
+ * The gutter beside the thread column the turn rail needs: its 12px inset, its
+ * 24px widest mark and 12px clear before the text. In a narrower gutter the
+ * rail would crowd or cover the first letters of every line, so it is left out.
  */
-const OUTLINE_GUTTER_PX = 44;
+const OUTLINE_GUTTER_PX = 48;
 /** How far below the frame's top a turn may start and still be the one being read. */
 const OUTLINE_CURRENT_SLACK_PX = 32;
 const DEFAULT_OVERSCAN = 8;
@@ -1200,13 +1200,14 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
         {awayFromEnd ? (
           <div className="transcript-jump-anchor">
             <OctantButton
+              aria-label="Jump to latest"
               className="transcript-jump"
               onClick={jumpToLatest}
-              size="sm"
-              variant="secondary"
+              size="icon"
+              title="Jump to latest"
+              variant="outline"
             >
               <ArrowDown aria-hidden="true" />
-              Jump to latest
             </OctantButton>
           </div>
         ) : null}

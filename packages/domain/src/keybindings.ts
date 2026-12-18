@@ -300,7 +300,7 @@ export const OCTANT_KEYBINDING_ACTIONS: ReadonlyArray<OctantKeybindingAction> = 
   },
   {
     id: "composer-stash",
-    label: "Stash or restore a draft in the composer",
+    label: "Save or restore a draft in the composer",
     area: "Shell",
     scope: "composer",
     // Keep existing custom chords ahead of the newly introduced default.

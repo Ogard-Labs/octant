@@ -154,11 +154,11 @@ export function ThreadHarnessSteering(props: ThreadHarnessSteeringProps) {
           }}
         >
           <OctantInput
-            aria-label="Note for the lead"
+            aria-label="Note for the agent"
             className="thread-harness-steering__input"
             maxLength={4_096}
             onChange={(event) => setDraft(event.target.value)}
-            placeholder="Add a note for the lead's next step"
+            placeholder="Add a note the agent reads at its next step"
             value={draft}
           />
           <OctantButton

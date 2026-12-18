@@ -104,8 +104,10 @@ export function OpenInApplicationSettings(props: OpenInApplicationSettingsProps)
                   >
                     <ArrowDown aria-hidden="true" size={16} />
                   </OctantButton>
+                  {/* An app that is not installed reads off, whatever the
+                      saved order holds: drawn on, it claimed to be in the list. */}
                   <OctantSwitch
-                    checked={enabled}
+                    checked={enabled && entry.available}
                     disabled={!entry.available}
                     label={entry.label}
                     onCheckedChange={(checked) => {

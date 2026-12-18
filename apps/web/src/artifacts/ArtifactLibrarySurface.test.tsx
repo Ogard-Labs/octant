@@ -148,7 +148,10 @@ describe("ArtifactLibrarySurface export", () => {
       />,
     );
 
-    await user.click(screen.getAllByRole("button", { name: "Export…" })[0] as HTMLElement);
+    await user.click(
+      screen.getAllByRole("button", { name: /^More actions for / })[0] as HTMLElement,
+    );
+    await user.click(await screen.findByRole("menuitem", { name: "Export…" }));
     await user.click(await screen.findByRole("button", { name: "Review export" }));
 
     await waitFor(() => expect(prepareExport).toHaveBeenCalledTimes(1));
@@ -176,9 +179,11 @@ describe("ArtifactLibrarySurface export", () => {
       />,
     );
 
-    const buttons = screen.getAllByRole("button", { name: "Export…" });
-    await user.click(buttons[0] as HTMLElement);
-    await user.click(buttons[1] as HTMLElement);
+    const menus = screen.getAllByRole("button", { name: /^More actions for / });
+    await user.click(menus[0] as HTMLElement);
+    await user.click(await screen.findByRole("menuitem", { name: "Export…" }));
+    await user.click(menus[1] as HTMLElement);
+    await user.click(await screen.findByRole("menuitem", { name: "Export…" }));
     await waitFor(() => expect(resolvers.size).toBe(2));
 
     await act(async () => {
@@ -213,7 +218,7 @@ describe("ArtifactLibrarySurface tags", () => {
 
   /** The card that opens an artifact, found by the artifact it opens. */
   function cardOf(title: string) {
-    const open = screen.getByRole("button", { name: new RegExp(title) });
+    const open = screen.getByRole("button", { name: new RegExp(`^${title}`) });
     const card = open.closest("li");
     if (card === null) throw new Error(`expected a card for ${title}`);
     return card;
@@ -230,7 +235,8 @@ describe("ArtifactLibrarySurface tags", () => {
     surface();
 
     const card = cardOf("Launch plan");
-    await user.click(within(card).getByRole("button", { name: "Tag" }));
+    await user.click(within(card).getByRole("button", { name: "More actions for Launch plan" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Add tag…" }));
     await user.type(within(card).getByLabelText("Tag name"), "Launch");
     await user.click(within(card).getByRole("button", { name: "Add" }));
 
@@ -278,7 +284,8 @@ describe("ArtifactLibrarySurface tags", () => {
     surface();
 
     const card = cardOf("Launch plan");
-    await user.click(within(card).getByRole("button", { name: "Tag" }));
+    await user.click(within(card).getByRole("button", { name: "More actions for Launch plan" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Add tag…" }));
     await user.type(within(card).getByLabelText("Tag name"), "Launch");
     await user.click(within(card).getByRole("button", { name: "Add" }));
 

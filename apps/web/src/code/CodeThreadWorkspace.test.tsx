@@ -53,6 +53,45 @@ async function chooseFromAddMenu(user: ReturnType<typeof userEvent.setup>, name:
 afterEach(() => writeComposerSendKey("enter"));
 
 describe("Babysitting a pull request", () => {
+  it("keeps equal GitHub and GitLab numbers separate in the thread and bulk chooser", async () => {
+    const user = userEvent.setup();
+    const github = { projectId, repositoryOwner: "octant", repositoryName: "app", number: 42 };
+    const gitlab = { ...github, forge: "gitlab" };
+    const client = {
+      ...controller().client,
+      queryProjectPullRequests: vi.fn().mockResolvedValue({
+        rows: [github, gitlab].map((target) => ({
+          ...target,
+          state: "open",
+          title: "Linked change",
+          linkedThreads: [{ threadId }],
+        })),
+      }),
+      queryProjectPullRequestSwitches: vi.fn().mockResolvedValue({ autoFix: { status: "off" } }),
+      setProjectPullRequestAutoFix: vi.fn().mockResolvedValue({ status: "applied" }),
+    };
+    render(<CodeThreadWorkspace controller={controller({ client })} threadId={threadId} />);
+    await user.type(screen.getByLabelText("Follow-up message"), "/babysit{Enter}");
+    await user.click(await screen.findByRole("combobox"));
+    await user.click(await screen.findByRole("option", { name: /octant\/app!42/ }));
+    expect(client.queryProjectPullRequests).toHaveBeenCalledWith({
+      version: 1,
+      threadId,
+      forges: ["gitlab"],
+    });
+    expect(client.queryProjectPullRequestSwitches).toHaveBeenCalledWith(gitlab);
+    await user.click(screen.getByRole("button", { name: /Babysit multiple/ }));
+    await user.click(await screen.findByRole("checkbox", { name: /octant\/app!42/ }));
+    expect(screen.getByRole("checkbox", { name: /octant\/app#42/ })).not.toBeChecked();
+    await user.click(screen.getByRole("button", { name: "Start babysitting 1 merge request" }));
+    expect(client.setProjectPullRequestAutoFix).toHaveBeenCalledExactlyOnceWith({
+      kind: "enable",
+      target: gitlab,
+      threadId,
+      babysit: { checks: "required" },
+    });
+  });
+
   it("requires an explicit PR when one thread is linked to two, and reads the selected target", async () => {
     const user = userEvent.setup();
     const target = { projectId, repositoryOwner: "octant", repositoryName: "app", number: 42 };
@@ -88,7 +127,7 @@ describe("Babysitting a pull request", () => {
       await screen.findByRole("dialog", { name: "Babysit multiple pull requests" }),
     );
     await user.click(bulk.getByRole("checkbox", { name: /octant\/cli#42/ }));
-    await user.click(bulk.getByRole("button", { name: "Start selected (1)" }));
+    await user.click(bulk.getByRole("button", { name: "Start babysitting 1 pull request" }));
     expect(client.setProjectPullRequestAutoFix).toHaveBeenCalledExactlyOnceWith({
       kind: "enable",
       target: second,
@@ -136,6 +175,30 @@ describe("Babysitting a pull request", () => {
     await user.click(await dialog.findByRole("button", { name: "Stop babysitting" }));
     expect(set).toHaveBeenCalledWith({ kind: "disable", target, threadId });
     expect(code.sendFollowUp).not.toHaveBeenCalled();
+  });
+
+  it("offers to create a pull request when nothing is linked to babysit", async () => {
+    const user = userEvent.setup();
+    const onCreatePullRequest = vi.fn();
+    const client = {
+      ...controller().client,
+      queryProjectPullRequests: vi.fn().mockResolvedValue({ rows: [] }),
+      queryProjectPullRequestSwitches: vi.fn().mockResolvedValue({ autoFix: { status: "off" } }),
+      setProjectPullRequestAutoFix: vi.fn(),
+    };
+    render(
+      <CodeThreadWorkspace
+        controller={controller({ client })}
+        onCreatePullRequest={onCreatePullRequest}
+        threadId={threadId}
+      />,
+    );
+    await user.type(screen.getByLabelText("Follow-up message"), "/babysit{Enter}");
+    const dialog = within(
+      await screen.findByRole("dialog", { name: "Babysit a pull or merge request" }),
+    );
+    await user.click(await dialog.findByRole("button", { name: "Create pull request" }));
+    expect(onCreatePullRequest).toHaveBeenCalledOnce();
   });
 });
 

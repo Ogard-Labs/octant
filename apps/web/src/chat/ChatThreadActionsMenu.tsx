@@ -14,8 +14,9 @@ import {
   UserRoundCog,
 } from "../ui/icons";
 import { useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import {
-  prepareThreadLink,
+  prepareThreadSnapshot,
   exportThreadBundle,
   resolveThreadExportClient,
 } from "../thread/threadExport";
@@ -26,6 +27,8 @@ import {
   resolveThreadHandOffClient,
   threadHandOffMessage,
 } from "../thread/threadHandOff";
+import { OctantAlert } from "../ui/base/OctantAlert";
+import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantMenu, type OctantMenuItem } from "../ui/base/OctantMenu";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { buildChatMarkdownExport } from "./chatMarkdownExport";
@@ -34,6 +37,13 @@ import { MoveToProjectDialog, type MoveToProjectDialogProps } from "./MoveToProj
 
 export interface ChatThreadActionsMenuProps {
   readonly view: ChatThreadView;
+  /**
+   * The place in the pane's header where the menu's button stands. Absent
+   * where no header offers one, which keeps the button on the thread's own
+   * row; null while the header's place has not mounted, when no button is
+   * drawn. The dialogs and the receipt line stay with the thread either way.
+   */
+  readonly triggerPlace?: HTMLElement | null;
   /**
    * Reads the whole thread from the host. Present when `view` may hold only
    * the newest messages, so Copy and Save always carry the whole conversation
@@ -70,8 +80,9 @@ export interface ChatThreadActionsMenuProps {
   };
   /** Present only when this window has a canvas surface to disclose. */
   readonly canvas?: {
-    readonly open: boolean;
-    readonly onToggle: () => void;
+    /** Whether the thread already has a Canvas, which the item then shows. */
+    readonly existing: boolean;
+    readonly onSelect: () => void;
   };
 }
 
@@ -93,6 +104,10 @@ export function ChatThreadActionsMenu(props: ChatThreadActionsMenuProps) {
   const [exporting, setExporting] = useState(false);
   const [archive, setArchive] = useState<ThreadVideoArchiveDownload>();
   const [handingOff, setHandingOff] = useState(false);
+  // Share and Hand off each make something: the dialog says what before it
+  // is made, and keeps a refusal beside the answer that caused it.
+  const [confirming, setConfirming] = useState<"share" | "hand-off">();
+  const [refusal, setRefusal] = useState<string>();
   const [moveOpen, setMoveOpen] = useState(false);
   const [accountMoveOpen, setAccountMoveOpen] = useState(false);
   const handOffClient = useMemo(
@@ -199,23 +214,49 @@ export function ChatThreadActionsMenu(props: ChatThreadActionsMenuProps) {
     })();
   }
 
+  function closeConfirmation() {
+    setConfirming(undefined);
+    setRefusal(undefined);
+  }
+
   function handOff() {
     if (handOffClient === undefined || handingOff) return;
     setHandingOff(true);
-    setStatus("Writing the hand-off document…");
+    setRefusal(undefined);
     void (async () => {
       try {
         const outcome = await handOffThread(handOffClient, {
           mode: "chat",
           threadId: String(props.view.thread.id),
         });
-        setStatus(threadHandOffMessage(outcome));
-        if (outcome.kind === "handed-off") props.onHandedOff?.(outcome);
+        if (outcome.kind === "handed-off") {
+          closeConfirmation();
+          setStatus(threadHandOffMessage(outcome));
+          props.onHandedOff?.(outcome);
+        } else setRefusal(threadHandOffMessage(outcome));
       } finally {
         setHandingOff(false);
       }
     })();
   }
+
+  function shareSnapshot() {
+    const prepare = exportClient?.shareSnapshot;
+    const open = props.onOpenCanvas;
+    if (prepare === undefined || open === undefined || preparing) return;
+    setPreparing(true);
+    setRefusal(undefined);
+    void prepareThreadSnapshot(prepare, "chat", String(props.view.thread.id), open)
+      .then((outcome) => {
+        if (outcome.kind === "prepared") {
+          closeConfirmation();
+          setStatus("Private copy saved as a Canvas. Nothing was published.");
+        } else setRefusal(outcome.message);
+      })
+      .finally(() => setPreparing(false));
+  }
+
+  const inProject = props.view.thread.projectId !== undefined;
 
   const items: ReadonlyArray<OctantMenuItem> = [
     {
@@ -242,7 +283,7 @@ export function ChatThreadActionsMenu(props: ChatThreadActionsMenuProps) {
       : [
           {
             icon: <Share2 aria-hidden="true" size={16} />,
-            label: preparing ? "Preparing snapshot…" : "Share as link",
+            label: "Share as link…",
             value: "share-thread",
           },
         ]),
@@ -251,7 +292,7 @@ export function ChatThreadActionsMenu(props: ChatThreadActionsMenuProps) {
       : [
           {
             icon: <Handshake aria-hidden="true" size={16} />,
-            label: handingOff ? "Handing off…" : "Hand off…",
+            label: "Hand off…",
             value: "hand-off",
           },
         ]),
@@ -281,49 +322,87 @@ export function ChatThreadActionsMenu(props: ChatThreadActionsMenuProps) {
       : [
           {
             icon: <PanelsTopLeft aria-hidden="true" size={16} />,
-            // The label carries the panel's state because a menu item cannot
-            // wear the disclosure's aria-expanded the standalone button had.
-            label: props.canvas.open ? "Hide canvas" : "Show canvas",
+            // The item names what it does: a thread with a Canvas shows it,
+            // and only a thread without one starts a new one. "Show canvas"
+            // once opened the New Canvas dialog on a thread that had one.
+            label: props.canvas.existing ? "Show canvas" : "New canvas…",
             value: "canvas",
           },
         ]),
   ];
 
+  const menu = (
+    <OctantMenu
+      items={items}
+      onValueChange={(value) => {
+        if (value === "copy-conversation") copyConversation();
+        else if (value === "save-markdown") saveConversation();
+        else if (value === "export-thread") exportThread();
+        else if (value === "share-thread") setConfirming("share");
+        else if (value === "hand-off") setConfirming("hand-off");
+        else if (value === "move-to-project") setMoveOpen(true);
+        else if (value === "move-to-account") setAccountMoveOpen(true);
+        else if (value === "canvas") props.canvas?.onSelect();
+      }}
+      trigger={<Ellipsis aria-hidden="true" className="icon" size={16} />}
+      triggerClassName="shell-icon-button"
+      triggerLabel="Thread actions"
+      // Every item acts; none is a persistent choice, so each is announced
+      // as a menu item, not a radio button.
+      selectionMode="action"
+      value=""
+    />
+  );
+
   return (
     <div className="chat-workspace__thread-actions">
-      <OctantMenu
-        items={items}
-        onValueChange={(value) => {
-          if (value === "copy-conversation") copyConversation();
-          else if (value === "save-markdown") saveConversation();
-          else if (value === "export-thread") exportThread();
-          else if (
-            value === "share-thread" &&
-            !preparing &&
-            exportClient?.shareSnapshot &&
-            props.onOpenCanvas
-          ) {
-            setPreparing(true);
-            void prepareThreadLink(
-              exportClient.shareSnapshot,
-              "chat",
-              String(props.view.thread.id),
-              props.onOpenCanvas,
-            )
-              .then(setStatus)
-              .finally(() => setPreparing(false));
-          } else if (value === "hand-off") handOff();
-          else if (value === "move-to-project") setMoveOpen(true);
-          else if (value === "move-to-account") setAccountMoveOpen(true);
-          else if (value === "canvas") props.canvas?.onToggle();
-        }}
-        trigger={<Ellipsis aria-hidden="true" className="icon" size={16} />}
-        triggerClassName="shell-icon-button"
-        triggerLabel="Thread actions"
-        // No item is a persistent choice: an empty value keeps every click a
-        // fresh action instead of a radio selection that would stop firing.
-        value=""
-      />
+      {props.triggerPlace === undefined
+        ? menu
+        : props.triggerPlace === null
+          ? null
+          : createPortal(menu, props.triggerPlace)}
+      {confirming === "share" ? (
+        <OctantConfirmDialog
+          title="Share as link"
+          confirmLabel="Make a private copy"
+          pending={preparing}
+          {...(refusal === undefined
+            ? {}
+            : { details: <OctantAlert tone="danger">{refusal}</OctantAlert> })}
+          onCancel={closeConfirmation}
+          onConfirm={shareSnapshot}
+        >
+          Octant copies the newest messages of this conversation, without files or tool records,
+          into a private Canvas and opens it. Nothing leaves this computer: review the copy, then
+          choose Export, then Public link, in the Canvas to share it.
+        </OctantConfirmDialog>
+      ) : null}
+      {confirming === "hand-off" ? (
+        <OctantConfirmDialog
+          title="Hand off this conversation"
+          confirmLabel={handingOff ? "Writing…" : "Write hand-off"}
+          pending={handingOff}
+          confirmDisabled={!inProject}
+          {...(!inProject && props.moveToProject !== undefined
+            ? {
+                alternateLabel: "Move to Project…",
+                onAlternate: () => {
+                  closeConfirmation();
+                  setMoveOpen(true);
+                },
+              }
+            : {})}
+          {...(refusal === undefined
+            ? {}
+            : { details: <OctantAlert tone="danger">{refusal}</OctantAlert> })}
+          onCancel={closeConfirmation}
+          onConfirm={handOff}
+        >
+          {inProject
+            ? "This conversation's model writes a hand-off document: what it is about, what was done and what is left. It is kept as a Canvas of the conversation and opens beside it, for whoever picks the work up."
+            : "A hand-off document is kept in the conversation's Project. Move the conversation into a Project first."}
+        </OctantConfirmDialog>
+      ) : null}
       <OctantDialogPresence>
         {moveOpen && props.moveToProject !== undefined ? (
           <MoveToProjectDialog

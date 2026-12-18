@@ -131,6 +131,7 @@ async function openMarketplace() {
   const user = userEvent.setup();
   const group = await screen.findByRole("group", { name: "View" });
   await user.click(within(group).getByRole("button", { name: /marketplace/i }));
+  await user.click(screen.getByText("Add by package name"));
   return user;
 }
 

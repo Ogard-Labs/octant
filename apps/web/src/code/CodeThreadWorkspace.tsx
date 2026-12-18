@@ -771,7 +771,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
           {
             id: "babysit-pr",
             title: "/babysit",
-            detail: "Fix a linked pull request until it meets your conditions",
+            detail: "Fix a linked pull or merge request until it meets your conditions",
             keywords: ["pr-babysit", "checks", "review", "merge"],
             group: "Actions",
             action: { kind: "run", run: () => setBabysitThread(props.threadId) },
@@ -3019,6 +3019,8 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                     message.role === "user"
                       ? parseAutomationFollowUpTurnPrompt(message.text)
                       : undefined;
+                  const stopped = stoppedByPerson(message);
+                  const replyText = stopped ? message.text.replace(PERSON_STOP, "") : message.text;
                   const workedFor =
                     message.role === "assistant" &&
                     message.status === "completed" &&
@@ -3234,7 +3236,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                           ) : (
                             <>
                               <TurnHeader
-                                outcome={turnHeaderOutcome(message.status)}
+                                outcome={stopped ? "cancelled" : turnHeaderOutcome(message.status)}
                                 {...(workedFor === undefined || workedForInFold
                                   ? {}
                                   : { workedFor })}
@@ -3254,7 +3256,8 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                                 {...(message.status === undefined ||
                                 message.status === "completed" ||
                                 // The running line is the header's own: "Working · 12s · step".
-                                message.status === "incomplete"
+                                message.status === "incomplete" ||
+                                stopped
                                   ? {}
                                   : {
                                       label: turnStatusLabel(
@@ -3348,10 +3351,10 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                               {/* An assistant reply is markdown — a plan arrives as a
                             heading and a numbered list, and rendering it as one
                             long line is what made plans unreadable here. */}
-                              {message.text.length > 0 ? (
+                              {replyText.length > 0 ? (
                                 <MarkdownFileActionsContext.Provider value={fileActions}>
                                   <AssistantMessageBody
-                                    body={message.text}
+                                    body={replyText}
                                     streaming={
                                       message.status === "incomplete" ||
                                       message.status === "waiting"
@@ -3670,6 +3673,9 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                 client={codeClient}
                 projectId={view.thread.projectId}
                 threadId={props.threadId}
+                {...(props.onCreatePullRequest === undefined
+                  ? {}
+                  : { onCreatePullRequest: props.onCreatePullRequest })}
                 onClose={() => setBabysitThread(undefined)}
               />
             ) : null}
@@ -3924,6 +3930,9 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                 />
                 <ThreadMessageQueue
                   interrupted={props.controller.turnStatus === "interrupted"}
+                  stopped={stoppedByPerson(
+                    messages.findLast((message) => message.role === "assistant") ?? { text: "" },
+                  )}
                   connectionLost={connectionLost}
                   onRegisterEditLast={queueKeys.registerEditLast}
                   queue={messageQueue}
@@ -4855,6 +4864,20 @@ function boundModelReadsImages(
     .find((candidate) => String(candidate.model.id) === String(thread.modelId));
   const modalities = model?.model.inputModalities;
   return modalities === undefined ? undefined : modalities.includes("image");
+}
+
+/**
+ * The host's sentence for a turn the person stopped, with Stop or Stop by
+ * force. The header says it once as a quiet line; it read in red as
+ * "Interrupted" and again as the reply, beside a queue that said it failed.
+ */
+const PERSON_STOP = /^(?:Code turn was cancelled\.|The provider attempt was stopped by force\.)\s*/;
+
+function stoppedByPerson(message: {
+  readonly status?: "waiting" | "completed" | "interrupted" | "failed" | "incomplete" | undefined;
+  readonly text: string;
+}): boolean {
+  return message.status === "interrupted" && PERSON_STOP.test(message.text);
 }
 
 function turnHeaderOutcome(

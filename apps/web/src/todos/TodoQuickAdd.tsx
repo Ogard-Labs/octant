@@ -25,6 +25,11 @@ export interface TodoQuickAddProps {
   readonly onAdded?: () => void;
   readonly inputRef?: RefObject<HTMLInputElement | null>;
   readonly autoFocus?: boolean;
+  /**
+   * In a dialog: Add moves to the footer after Cancel, the way out every
+   * dialog shows. On the To-dos page it stays at the field's end.
+   */
+  readonly onCancel?: () => void;
 }
 
 /**
@@ -76,6 +81,20 @@ export function TodoQuickAdd(props: TodoQuickAddProps) {
   }
 
   const chips = draft.tags.length + draft.projects.length;
+  // On the page, Add is the field's own end, edged like the field: held back
+  // as the solid primary it faded to a pale patch in light and all but
+  // vanished in dark. A dialog's footer keeps the solid primary.
+  const submit = (
+    <OctantButton
+      className="todo-quick-add__submit"
+      disabled={busy || draft.title === ""}
+      onClick={() => void add()}
+      type="button"
+      variant={props.onCancel === undefined ? "outline" : "default"}
+    >
+      Add
+    </OctantButton>
+  );
   return (
     <div className="todo-quick-add">
       <div className="todo-quick-add__row">
@@ -100,16 +119,7 @@ export function TodoQuickAdd(props: TodoQuickAddProps) {
           {...(props.inputRef === undefined ? {} : { ref: props.inputRef })}
           value={text}
         />
-        <OctantButton
-          className="todo-quick-add__submit"
-          disabled={busy || draft.title === ""}
-          onClick={() => void add()}
-          size="sm"
-          type="button"
-          variant="secondary"
-        >
-          Add
-        </OctantButton>
+        {props.onCancel === undefined ? submit : null}
       </div>
       {chips === 0 ? null : (
         <ul aria-label="Added with this to-do" className="todo-chips">
@@ -151,6 +161,14 @@ export function TodoQuickAdd(props: TodoQuickAddProps) {
         <OctantAlert className="todo-quick-add__problem" id={problemId} tone="warning">
           {problem}
         </OctantAlert>
+      )}
+      {props.onCancel === undefined ? null : (
+        <div className="octant-dialog__actions">
+          <OctantButton onClick={props.onCancel} type="button" variant="outline">
+            Cancel
+          </OctantButton>
+          {submit}
+        </div>
       )}
     </div>
   );

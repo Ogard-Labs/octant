@@ -130,7 +130,13 @@ document frame holding the recipe's title and section headings that wait for
 content (the recipe's words are written into the frame as text, never as
 markup), and every other role as an info callout naming the
 block kind it waits for, never a data block with invented values. The create
-request keeps its ordinary scope and authority checks. When the Create Canvas
+request keeps its ordinary scope and authority checks. In a Chat thread's
+menu, **Show canvas** opens the thread's newest Canvas when it has one; a
+thread without one offers **New canvas…** instead, which opens the Create
+Canvas panel as a dialog over the thread: the recipes as cards, a labelled
+title and description, the thread's Canvases the transcript does not place,
+then Cancel and one acting button. It was pushed into the conversation's
+column as a form. When the Create Canvas
 panel belongs to a thread, the person may also ask that thread's agent to fill
 it in: after the Canvas exists, the renderer sends an ordinary turn on the
 thread with the new Canvas attached as whole-canvas context, so the agent
@@ -547,6 +553,16 @@ Sizing in the column is in [Canvas visuals](canvas-visuals.md#data-visualisation
 A card from an older host,
 or one no loaded turn can place, stays in the thread's card list.
 
+A Canvas open in a tab or the dock has one toolbar, hosted by the pane's bar
+when there is one: the version (and the agent's mark while it edits) on the
+left, then the tools for what the Canvas holds (**Width** for a mockup, design
+or flow, with the rarer text-size, long-label and empty-data tests behind it,
+and **Directions** where a design can branch), then Comments, **Share** and the
+menu on the right. Attaching the Canvas to the message, pinning it in Zen,
+refining, exports and the other occasional actions wait in the menu. A deck's
+**Present** stays on the deck it plays. The preview and direction tools were
+bars of their own, so a mockup opened under four stacked bars.
+
 ## Charts and dashboards
 
 A chart is a closed type: line, area, bar, scatter, distribution, pie, donut,
@@ -849,6 +865,12 @@ edge routed backward, below the screens), draws each screen as wide as its
 declared device allows — the same caps the design board uses — and keeps
 every screen's aspect from its intrinsic size, so the layout needs no measured
 value and the board, the artifact SVG, and the exports draw the same picture.
+On the board a design screen's frame takes the height the layout gave it. A
+mockup screen's frame is as tall as its content (at least 10rem, at most the
+layout's height) and sits centred on the layout box's mid-height, where the
+edges, routed from the layout's boxes, join it at every zoom: a phone frame
+the full device height stood four fifths empty under a search field. A board's zoom row is named icon buttons (Zoom out,
+Zoom in) either side of the zoom it reads, then Fit.
 A person's drag or keyboard nudge on a screen journals a new version through
 the same `/api/canvas/layout-revise` path as a diagram drag, admitted by the
 same policy, whose target is any board — a diagram's nodes or a flow's
@@ -942,10 +964,12 @@ artifact thumbnail and SVG sidecar draw each shown block as it would draw it
 alone.
 
 The deck lists its slides with their notes — each naming the frame or variant
-it shows — and **Present** walks the set across blocks in the design player's
-anatomy, a mockup slide drawing the variant the deck names and a design slide
-its named frame, scaled to fit the stage as the design player scales a slide:
-arrows and Page keys move (a field, slider, or tab strip that reads arrows
+it shows — and **Present** walks the set across blocks. Present fills the
+window: a bar with the title, the slide count, previous, next, fullscreen and
+Stop presenting, then a stage holding the largest 16:9 slide the window
+allows. A mockup slide draws the variant the deck names and a design slide its
+named frame, each scaled to fill the slide; Escape leaves. It opened as a
+420 px dialog with the slide small in its middle. Arrows and Page keys move (a field, slider, or tab strip that reads arrows
 keeps them), the position reads in tabular numerals, fullscreen is offered
 where the browser has it, and the Notes toggle (off each time Present opens,
 absent when no slide has notes) shows the current slide's notes — which, like
@@ -1588,6 +1612,15 @@ belong to the Canvas rather than one version. A comparison matrix does not use
 the table row model; its criteria already anchor through node ids. Shared
 snapshots serialise the definition and so never carry comments.
 
+The comments drawer takes its own 360px at the Canvas's right edge when the
+Canvas is at least 760px wide (a full tab beside the sidebar at 1200 wide and
+more): the document and its boards reflow into the rest. A narrower Canvas,
+such as the dock's, keeps the drawer laid over it. The drawer's one action,
+Comment, is a solid button of its own width at the end of the comment box's
+row, held back while the box is empty. The version popover lists each version
+as a menu row: its name in the ordinary face, its number, "Current" and any
+checkpoint in the meta ink under it, washed on the version shown.
+
 In the workspace tab a Canvas that takes comments shows a tool rail: a vertical
 toggle group floating over the document's left gutter, which is widened under
 it, with six tools of which exactly one is chosen. **Select** is the Canvas as
@@ -1665,13 +1698,21 @@ a window on this host only, under **No Project**, while its thread still
 holds it, and opens in a Chat tab; a paired device has no Project to be
 clamped to, so it sees none of them. Creation stays thread-scoped: an
 artifact carries the thread it was made in, so the library's create action
-starts a thread. The listing carries no filesystem path; an artifact's kind
+starts a thread, and it is the page's one primary button. The Image generator
+is reached from the library header's **Image generator** action, not as a
+place of its own: its page has the same frame, and leaving it returns to
+Artifacts. The listing carries no filesystem path; an artifact's kind
 is read from its blocks rather than declared; a preview is drawn once by the
 host as a self-contained SVG and is absent when it could not be drawn;
 opening an entry opens the same document by `canvasId`; and the listing is
 bounded and says when it is cut. The dock's **Artifacts** tool reads the
 same listing asked for the thread's Project, and opens an entry in the dock
-beside the thread rather than in a tab. Its list is the library's List table
+beside the thread rather than in a tab. A Chat Canvas outside every
+Project opens there too: its tab names the Project as `null`. An open
+artifact has one bar under the dock's tabs: its name, version and **All
+artifacts**, then the Canvas's own tools (Comments, Share, the menu), never a
+second bar of tools above or below it. An artifact with nothing in it shows
+the shared empty card inside the panel. Its list is the library's List table
 (not a second row design). In the dock it keeps the name and the sync mark at
 every width, without the tags, share and edited columns, so a dock resized past
 its 480px minimum never squeezes the name to make room for them. Below 360px the
@@ -1687,6 +1728,13 @@ journaled nowhere. Every filter — text (an entry's title or its Project
 name), kind, Project, mode, and tag — travels in the query, and the host
 applies it; a Project filter is a Project question, so an entry that names
 no Project matches none of them.
+
+In Grid a card is one surface: the preview, the title and its facts, and the
+person's tags as quiet chips under them. Adding a tag, **Export…** and
+**Versions…** wait in the card's menu, in its corner, which shows when the card
+is pointed at or focused. In dark the preview stands in a dimmed well behind a
+hairline frame, so an artifact's white page does not glare out of the grid;
+its drawing is not recoloured.
 
 **Tags** are the person's own filing on top of provenance: a short label a
 person puts on a Canvas from the library to find it again. A tag is a
@@ -2856,7 +2904,8 @@ and `octant_canvas` keep their existing names for continuity.
   comments anchor to `frame` targets with versioned context replay.
 - **Rich Markdown documents, outline, and exports.** `rich-text` and `callout`
   blocks render safe Markdown (zero raw HTML, safe http(s) links, clickable
-  task checkboxes) with direct inline editing, a collapsible heading outline
+  task checkboxes) in the transcript's prose recipe, so a Canvas made from a
+  conversation keeps its lists, tables and heading scale, with direct inline editing, a collapsible heading outline
   for multi-section documents, targeted agent `blockEdits`, selectable-text
   `@media print` PDF styling, and zero-dependency redacted OOXML `.docx` export.
 - **Multi-sheet formula spreadsheets and bounded IO.** `spreadsheet` blocks
@@ -2878,8 +2927,9 @@ and `octant_canvas` keep their existing names for continuity.
   preserve disjoint manual edits and fail closed on overlapping field
   conflicts. Static `design` frames expose `data-octant-id` anchors without
   granting `allow-scripts` (running prototypes keep `allow-scripts` alone).
-  A non-destructive preview bar tests viewport width, text scale (100%–150%),
-  long labels, and empty data without mutating stored definitions.
+  A non-destructive Width control in the Canvas toolbar tests viewport width,
+  and holds the rarer text scale (100%–150%), long labels, and empty data
+  tests, without mutating stored definitions.
 - **Stateful UX prototypes, persistent named directions, and decision context.**
   `FlowPlayer` executes declarative overlay stacks (with Esc/backdrop dismiss),
   closed-pattern form validation, async loading/failure/retry transitions, and
@@ -2920,14 +2970,22 @@ agent co-editing cues without widening frame isolation.
   or store. When an Artifact's sole block is a static visual `design` block
   (`runsScript !== true` and `size !== "document"`), the Artifacts pane opens
   directly into the lazy-loaded inline Design Studio pan/zoom artboard
-  (auto-fitted, with Layers and Inspector starting collapsed as floating
+  (fitted to the pane's width, never below 50%, the frame's top in view, with
+  Layers and Inspector starting collapsed as floating
   drawers in narrow side docks and expandable to a full-viewport modal); mixed
   Artifacts and `size: "document"` articles keep their document view and offer
   **Edit in Studio**. The built-in `"design-studio"` recipe creates a clean
   visual starter frame (`Fraunces` + `Plus Jakarta Sans`, `1200 × 900`,
   addressable `data-octant-id` layers), reachable from **Design Studio** in the
-  Artifacts library header and Command Palette (which opens a new thread beside
-  the blank artboard) and **New design** in any thread's Artifacts dock. Studio
+  Artifacts library header and Command Palette and **New design** in any
+  thread's Artifacts dock. The header and palette entry return this window to
+  the Design Studio thread and design it last made while that thread is still
+  listed and neither settled nor snoozed. A window that remembers none (another
+  window, a cleared profile) returns to the newest open thread named "Design
+  Studio" that holds a design; otherwise they ask the host for a new thread
+  beside a blank artboard. A second design is made with **New design**.
+  The Studio's own bar names the frame, since the Canvas bar above it already
+  names the design. Studio
   provides an infinite pan/zoom artboard, collapsible Frames & Layers tree,
   click/drill selection, direct drag-to-move, 8 resize handles, Alt/Option
   distance guides, inline text editing, floating tool bar (Select `V`, Hand `H`,

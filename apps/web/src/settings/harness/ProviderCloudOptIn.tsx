@@ -50,7 +50,7 @@ export function ProviderCloudOptIn(props: {
   return (
     <SettingsSection title="Provider cloud sessions">
       <SettingRow
-        settingId="provider-cloud-sessions"
+        settingId={`endpoint-${String(props.instanceId)}-cloud-sessions`}
         label="Allow cloud sessions"
         scope="host"
         description="Enable this provider's remote sandbox for separately reviewed Code tasks; this does not start a task."

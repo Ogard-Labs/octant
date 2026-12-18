@@ -23,6 +23,30 @@ describe("right sidebar tool launcher", () => {
     expect(screen.queryByRole("button", { name: "Add tool" })).not.toBeInTheDocument();
   });
 
+  it("leads with the side panel's open tabs in the strip's order, each marked open", async () => {
+    const user = userEvent.setup();
+    render(
+      <DockUtilityLauncher
+        onOpen={vi.fn()}
+        stripOrder={["agents", "terminal"]}
+        surfaces={[
+          { id: "browser", label: "Browser" },
+          { id: "terminal", label: "Terminal", open: true },
+          { id: "files", label: "Files" },
+          { id: "agents", label: "Agents", open: true },
+          { id: "tasks", label: "Tasks" },
+        ]}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Add tool" }));
+    await screen.findByRole("menuitem", { name: "Agents" });
+    // Agents is a tab, so it stands where the strip has it, not in More tools.
+    const rows = screen.getAllByRole("menuitem").map((item) => item.textContent ?? "");
+    expect(rows.slice(0, 4)).toEqual(["AgentsOpen", "TerminalOpenT", "BrowserB", "FilesF"]);
+    expect(rows).toContain("More tools");
+  });
+
   it("closes when the reader turns to something else", async () => {
     const user = userEvent.setup();
     render(

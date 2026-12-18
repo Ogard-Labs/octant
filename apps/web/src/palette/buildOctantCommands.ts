@@ -89,6 +89,11 @@ export interface OctantCommandSources {
   readonly appleProjects: ReadonlyArray<CommandAppleProject>;
   readonly onOpenAppleProject: (project: CommandAppleProject) => void;
   /**
+   * Opens Find in repository or Go to file for the Code thread in view, the
+   * dialog its chords open. Absent when no Code thread is in view.
+   */
+  readonly onOpenCodeSearch?: (scope: "content" | "path") => void;
+  /**
    * The saved actions of the Code Project in view. A window with no such
    * Project contributes none, so the palette never offers a button the header
    * would not show.
@@ -236,17 +241,6 @@ export function buildOctantCommands(sources: OctantCommandSources): ReadonlyArra
       action: { kind: "run", run: destination.onOpen },
     });
   }
-  for (const page of sources.settingsPages ?? []) {
-    commands.push({
-      id: `settings-page:${page.sectionId}`,
-      title: `Settings: ${page.label}`,
-      formerTitles: (page.alsoFoundAs ?? []).map((name) => `Settings: ${name}`),
-      group: "Go to",
-      keywords: ["settings", "preferences", "page", page.label],
-      action: { kind: "run", run: page.onOpen },
-    });
-  }
-
   commands.push({
     id: `thread:new:${sources.activeMode}`,
     title: NEW_THREAD_LABEL[sources.activeMode],
@@ -389,6 +383,28 @@ export function buildOctantCommands(sources: OctantCommandSources): ReadonlyArra
     });
   }
 
+  const openCodeSearch = sources.onOpenCodeSearch;
+  if (openCodeSearch !== undefined) {
+    commands.push(
+      {
+        id: "code:content-search",
+        title: "Find in repository",
+        group: "Workspace",
+        detail: "Text inside the files of this thread's repository",
+        keywords: ["search", "find", "text", "grep", "code"],
+        action: { kind: "run", run: () => openCodeSearch("content") },
+      },
+      {
+        id: "code:file-search",
+        title: "Go to file",
+        group: "Workspace",
+        detail: "A file in this thread's repository by name",
+        keywords: ["open", "file", "quick open", "code"],
+        action: { kind: "run", run: () => openCodeSearch("path") },
+      },
+    );
+  }
+
   commands.push({
     id: "settings:open",
     title: "Open Settings",
@@ -396,6 +412,19 @@ export function buildOctantCommands(sources: OctantCommandSources): ReadonlyArra
     keywords: ["preferences", "providers", "appearance"],
     action: { kind: "run", run: sources.onOpenSettings },
   });
+  // A page is named once, under the Settings heading: "Settings: " on every row
+  // read as one long flat list. It still ranks by the prefixed name.
+  for (const page of sources.settingsPages ?? []) {
+    commands.push({
+      id: `settings-page:${page.sectionId}`,
+      title: page.label,
+      rankedTitle: `Settings: ${page.label}`,
+      formerTitles: (page.alsoFoundAs ?? []).map((name) => `Settings: ${name}`),
+      group: "Settings",
+      keywords: ["settings", "preferences", "page", page.label],
+      action: { kind: "run", run: page.onOpen },
+    });
+  }
 
   const replyDetail = sources.replyDetail;
   if (replyDetail !== undefined) {

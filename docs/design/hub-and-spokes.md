@@ -2755,7 +2755,10 @@ See [thread eligibility](thread-lifecycle.md#moving-a-personal-chat) and
 settings lets the person select idle local Chat, Work and Code threads and review
 the moves together. Show live turns, waiting questions, agents and terminals.
 Let the person wait until a row becomes idle, leave it on this computer or
-open its own Project to use the normal Stop and approval controls. Never
+open its own Project to use the normal Stop and approval controls. While
+nothing is selected, Close is the dialog's only button and a line under the
+list says so and what to select; with no open threads, it says there is
+nothing to prepare. Never
 stop a process or send a move when work settles. Keep a pending receipt
 visible even when the original thread disappears from navigation.
 Use one default destination and allow an override per
@@ -4091,7 +4094,7 @@ group configurations. Both paths use the same narrow route table.
   ids, spoke-signed grants, sealed secrets, the delivery queue, and counts.
 - **Outside content.** Webhook payloads taint the thread
   they reach and are never instructions or grants.
-- **The front.** Settings › Public entrance and `octant hub public`
+- **The front.** Settings › Remote access › Public entrance and `octant hub public`
   turn the Funnel switch on, which runs
   `tailscale funnel --bg --https=443 http://127.0.0.1:<port>` through the
   local Tailscale daemon, and off, which runs
@@ -4161,7 +4164,7 @@ reads when the window is shown; reads never overlap, and a failed one keeps the
 last good view, with Stop sharing held back until a read succeeds. A new link
 is shown once: until the person presses its Done, the window offers no Make
 link that would put another in its place. Stopping the shown link clears it.
-Settings › Public entrance › Visitor links lists every link and holds the
+Settings › Remote access › Visitor links lists every link and holds the
 hub's switch. The thread list's menu has no Share item: the main chunk has
 no room for one (`scripts/initial-renderer-budget.json`).
 
@@ -4254,7 +4257,7 @@ Built for a hub and its spokes (slice 24) and a standing-in standby (slice 26).
   re-arm; a rotate refused for want of Public leaves the old pair working.
   An endpoint id never begins with `-`, so the CLI never reads one as a flag.
   `octant hub webhook create|list|rotate|remove|secret`, the loopback
-  administration routes, and Settings › Public entrance › Webhook endpoints
+  administration routes, and Settings › Remote access › Webhook endpoints
   (with the recent delivery log) do this. While the window shows a new
   secret and the person has not pressed Done, it offers no new endpoint, no
   Stripe secret form, and no rotation of another endpoint, any of which would
@@ -4380,7 +4383,7 @@ Built for a hub and its spokes (slice 24) and a standing-in standby (slice 26).
   secret once it has the URL, so a Stripe endpoint starts without one: the
   person adds the URL in Stripe and pastes the secret Stripe shows with
   `octant hub webhook secret <id>`, which reads it from standard input, or in
-  Settings › Public entrance › Webhook endpoints, which shows the URL, marks the
+  Settings › Remote access › Webhook endpoints, which shows the URL, marks the
   endpoint as waiting for its secret, and takes the secret in a masked field
   it empties on send and never shows back. An agent sets it only by
   reference: `octant_propose_routine` takes `webhookSecretHandle`, a one-use
@@ -4631,7 +4634,7 @@ between hosts on loopback; what is not built is listed below.
   admits relayed devices once the hub is verified unreachable (refusing
   split-brain admission while the hub answers) and tears down every open
   tunnel immediately on step-down. The switch and each host's device list are
-  in Settings › Public entrance › Device relay as well as the CLI.
+  in Settings › Remote access › Device relay as well as the CLI.
 - **Phone push is separate.** The relay carries a device's own connection,
   not notifications. Octant runs no hosted push gateway; any host sends
   checked v2 notifications directly to Apple (APNs) or Google (FCM) with the

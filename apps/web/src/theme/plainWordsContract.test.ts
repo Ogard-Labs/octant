@@ -174,7 +174,11 @@ const TASK_NOT_A_THREAD: ReadonlyArray<{ readonly where: RegExp; readonly text: 
 // search EU host, or the privacy export filename.
 const HOST_NOT_OCTANT_COMPUTER: ReadonlyArray<{ readonly where: RegExp; readonly text: RegExp }> = [
   // Network egress hosts a command, language server, or Project may reach.
-  { where: /^harness\/(HarnessApprovalPanel|NativeHarnessEgressCard)\.tsx:/, text: /\bhosts?\b/i },
+  {
+    where:
+      /^(harness\/(HarnessApprovalPanel|NativeHarnessEgressCard)|dockModules\/AgentsNetworkAccess)\.tsx:/,
+    text: /\bhosts?\b/i,
+  },
   { where: /^settings\/SafeNetworksSettings\.tsx:/, text: /^(Host|Trusting a host adds it to )/ },
   {
     where:

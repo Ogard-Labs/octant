@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { HostExportClientResult } from "@octant/client-runtime/host-control-client";
 import { OctantButton } from "../ui/base/OctantButton";
-import { SettingsPanel, SettingsState } from "../settings/primitives";
+import { SettingRow, SettingsSection, SettingsState } from "../settings/primitives";
 
 type ExportState =
   | { readonly kind: "idle" }
@@ -66,28 +66,31 @@ export function HostPrivacyExport({
   };
 
   return (
-    <SettingsPanel
-      title="Export my data"
-      description="Save everything this computer holds about you as a readable file."
-    >
-      <div className="settings-panel__stack" id="settings-host-export">
-        <div className="host-settings__controls">
+    <SettingsSection id="settings-host-export" title="Export my data">
+      <div className="setgroup">
+        <SettingRow
+          description="Save everything this computer holds about you as a readable file."
+          label="Data export"
+          scope="host"
+          settingId="host-export"
+        >
           <OctantButton
             disabled={state.kind === "pending"}
             onClick={run}
+            size="sm"
             type="button"
             variant="secondary"
           >
             {state.kind === "pending" ? "Exporting…" : "Export my data"}
           </OctantButton>
-        </div>
-        {state.kind === "saved" ? (
-          <SettingsState kind="success">Saved octant-host-export.ndjson.</SettingsState>
-        ) : null}
-        {state.kind === "refused" || state.kind === "error" ? (
-          <SettingsState kind="error">{state.text}</SettingsState>
-        ) : null}
+        </SettingRow>
       </div>
-    </SettingsPanel>
+      {state.kind === "saved" ? (
+        <SettingsState kind="success">Saved octant-host-export.ndjson.</SettingsState>
+      ) : null}
+      {state.kind === "refused" || state.kind === "error" ? (
+        <SettingsState kind="error">{state.text}</SettingsState>
+      ) : null}
+    </SettingsSection>
   );
 }

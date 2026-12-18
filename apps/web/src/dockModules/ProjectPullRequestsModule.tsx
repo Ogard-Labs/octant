@@ -1,10 +1,17 @@
+import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import type { ThreadUtilityDockContentProps } from "../shell/dockModuleContext";
+import { gitlabPullRequestReads } from "../code/gitlabPullRequestReads";
 import { CodeProjectPullRequests } from "../code/CodeProjectPullRequests";
 import { unavailable } from "./moduleState";
 
 type Props = Pick<
   ThreadUtilityDockContentProps,
-  "codeClient" | "onSelectProjectPullRequest" | "selectedProjectPullRequestKey" | "subject"
+  | "codeClient"
+  | "onSelectProjectPullRequest"
+  | "selectedProjectPullRequestKey"
+  | "serverUrl"
+  | "subject"
+  | "windowCapability"
 >;
 
 /**
@@ -23,8 +30,21 @@ export default function ProjectPullRequestsModule(props: Props) {
   if (codeClient === undefined) {
     return unavailable("Pull requests", "The Code connection is unavailable in this window.");
   }
+  const gitlab =
+    props.serverUrl &&
+    props.windowCapability &&
+    (props.subject.hostId === undefined || props.subject.hostId === String(LOCAL_HOST_ID))
+      ? gitlabPullRequestReads({
+          baseUrl: props.serverUrl,
+          windowCapability: props.windowCapability,
+          fetch: globalThis.fetch,
+        })
+      : undefined;
   return (
     <CodeProjectPullRequests
+      {...(gitlab === undefined
+        ? {}
+        : { forges: gitlab.forges, readGitlabConnection: gitlab.readConnection })}
       babysitClient={codeClient}
       load={(query) => codeClient.queryProjectPullRequests(query)}
       presentation="dock"

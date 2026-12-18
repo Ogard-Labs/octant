@@ -334,10 +334,15 @@ the top of the pane jumped on every switch (maintainer request). At 680px and
 under, where a thread's header drops the Project and keeps the title, this
 header keeps the Project's name, since nothing else names the pane. The page
 starts 24px under the header (16px at 680px and under) and scrolls under it;
-it pads itself, and its pane's panel adds nothing. The
-page's own header sits on the page: the Project's own icon, or its colour tile where the folder has none, at 20px (the colour picker), the name as the editable
-title, and one quiet line under it, the kind ("Code Project") then the folder
-read from home as `~/…`. The mark and the actions stand on the name's line, not
+it pads itself on the page gutter every destination uses, and its pane's panel
+adds nothing. The
+page's own header sits on the page: the Project's own icon, or its colour tile where the folder has none, at 20px (the colour picker), standing on the
+content's left edge where a destination's Back glyph stands, so the name, the
+editable title, starts 30px in like every page title; and one quiet line under
+it, the kind ("Code Project"). The page has no Back: it is a pane's tab, and
+the pane header's **Conversation** switch is the way back. The folder is said
+once, in the Repository (Folders) card, in the ordinary face, cut in the middle
+with the whole path in its tooltip. The mark and the actions stand on the name's line, not
 midway down the name and the line under it. The one primary action is **New thread** in the
 neutral solid paint. While the page is the active surface, the Project's saved
 actions stand before it, as in a thread's header (see
@@ -347,20 +352,27 @@ Chat Project) wait in a **More Project actions** menu at its right, and
 Archive keeps its confirmation. When the Project's folder is unavailable,
 **Choose new root** stays beside New thread, because it is then the remedy.
 At 880px of page width and up the page has two columns: the main column holds
-Threads, then Context, then Access and limits, and a 320px side column holds
+Threads, then Context, then More settings, and a 320px side column holds
 the Repository card (Folders on a Work Project). Below that it is one column
-in the order Threads, Context, Access and limits, Repository. The card floats
+in the order Threads, Context, More settings, Repository. The card floats
 beside the main column rather than sharing rows with it, so it never stretches
 to the list's height and Context follows Threads whatever the card's height.
-The main column has no cards. A section is its label (Threads, Context, Access
-and limits; the section label) over a hairline, then rows that each end on a
+Context holds the rows people use most, **Memory** and **Instructions**, and
+both stand open when the page opens. A row's open panel stands under it on the
+page, on the column's edges, with no box of its own, and says nothing the row
+already says: Memory's panel has no Memory heading. Every other setting row (design system,
+Linear, brand kit, canvases, provider access, actions, hooks, models, spend
+and the rest) follows folded under **More settings**, whose label is set at
+regular weight so the page leads with Context.
+The main column has no cards. A section is its label (Threads, Context, More
+settings; the section label) over a hairline, then rows that each end on a
 hairline, set straight on the page: text stands on the column's edge, so the
 labels, the thread titles and the setting rows share one left edge and the
 ages and the chevrons one right edge. Until 2026-12-08 every section was a
 card, so a Code Project's page was five boxes in two columns (maintainer
 request). The Repository card is the page's one card, in the Settings family:
 a 12px radius, a 2% ink fill, a hairline, its title the section label. A Code
-Project's **Coordinator and workers** row comes first in Access and limits.
+Project's **Coordinator and workers** row comes first under More settings.
 It holds **Board survey**, **Starting workers** and **Show workers**. The
 survey heading ends in a refresh control. The row names the designated
 coordinator and says it always proposes. Hosts without board surveys show
@@ -730,7 +742,7 @@ where a coordinator and its workers appear. Built; rendered against mocked threa
   Settings and **Project overview → Models** reaches overrides. Unavailable
   routing is shown as unavailable. This is a preference. The host selects an
   available candidate for each task when the worker starts.
-- **Thread menus.** A thread's row menu keeps its everyday actions on top (Pin in pane, Pin, Rename; Mark as read or unread, Mark done, Settle (Un-settle once settled, or Reopen on a Code thread marked Done but not settled), Snooze; the pull-request destinations) and files the rest under **More**, with Archive last and alone (maintainer request, 2026-11-16). More also carries the check item **Never settle automatically** beside **Continue after restart**. A Code thread's row menu has **Make coordinator**, a submenu
+- **Thread menus.** A thread's row menu keeps its everyday actions on top (Pin in pane, Pin, Rename; Mark as read or unread, Mark done, Settle (Un-settle once settled, or Reopen on a Code thread marked Done but not settled), Snooze; the pull-request destinations) and files the rest under **More**, with Archive last and alone (maintainer request, 2026-11-16). More splits its items into groups with separators: opening and moving (Attach as context, Move to Project…), organising (follow-up), sharing (Copy, Share as link…, Export…, Hand off…), the coordinator items, and **Leave no trace in memory** last. More also carries the check item **Never settle automatically** beside **Continue after restart**. A Code thread's row menu has **Make coordinator**, a submenu
   with the same worker-level choice, or **Stop
   coordinating** on a coordinator (never on a worker); on a coordinator
   **Coordinator limits…**, which opens the same dialog with the three bounds,
@@ -743,7 +755,13 @@ where a coordinator and its workers appear. Built; rendered against mocked threa
   A Chat or Work thread's row menu carries the same **Continue after restart**
   checkbox, and a Work thread's the **Wake when a message arrives** checkbox.
   The same items appear in a Code thread pane's header menu (right-click the
-  header), above Close pane, through the same handlers. The board survey coordinator’s role follows its designation,
+  header), above Close pane, through the same handlers. A Chat thread's own
+  menu (the **…** Thread actions button) stands in the pane's header, before
+  the panel toggles; the receipt line an action leaves stays above the
+  transcript. Where no pane header is drawn around the thread (a side chat,
+  the paired web client) the button keeps a row of its own above the
+  transcript. It had that row everywhere, 36px of every Chat thread held for
+  one button. The board survey coordinator’s role follows its designation,
   so its menu omits the role item.
   A proposed worker's card above the coordinator's composer reads "<role> ·
   <model> · <why>" when the roles chose its model, and offers **Use Builder
@@ -1946,7 +1964,7 @@ and reads are specified in [Start screen](start-screen.md).
   fresh. Reopening the current draft preserves its kind. Saved content carries
   no coordinator designation or worker settings.
 - **Drafts.** A draft with words is kept, on this client only, until it is sent
-  or discarded, survives a restart, and is listed in the sidebar's **Drafts**.
+  or discarded, survives a restart, and is listed in the sidebar's **Saved drafts**.
   **Save draft** beside Send, Mod+S in the draft or **New draft** in the
   collapsible heading keeps the current draft before starting another.
   **Discard draft** is in a row's menu and the draft's own menu. Nothing
@@ -2058,12 +2076,17 @@ detail (maintainer request, 2026-11-16). The Artifacts toolbar is search, one
 Filter menu (Kind, Project, Mode and Tag as radio groups), the gallery and list
 switch, and the tabs. Automations has one "New automation" button in the page
 header; it opens a menu of Describe with Octant and Create manually, each with
-its sentence as the item's description, and the two-card creation section is
-gone. The toolbar is search, the List and Calendar switch, and one Filter menu
+one short sentence as the item's description, and the two-card creation section is
+gone. Describe with Octant opens a dialog, "Describe an automation": one field
+for what to automate in the person's own words, the suggestion chips under it,
+the draft's schedule and work once Octant has read them, and Cancel and the
+acting button (**Review this automation**, or **Review and add a schedule**
+when the draft has none) in its footer. The toolbar is search, the List and Calendar switch, and one Filter menu
 (Status, Group, Sort, Mode and Show completed). Every Filter button reads
 "Filter" with the number of non-default choices, says it in its accessible name
 ("Filter, 2 active"), and its menu ends with Reset filters while anything is on.
-The Automations notice about notification delivery sits under the list, and the
+Whether push notifications can be delivered is said once, in Settings ›
+Notifications, not on this page. The
 suggested templates are a three-column grid of equal-height cards, kept in the
 empty state beside the same single button. The Automations list query carries
 each Automation's last seven runs (oldest first) and the 30-day totals over the
@@ -2129,7 +2152,10 @@ each page (maintainer request, 2026-11-29).
 
 ### Inbox page
 
-The Inbox opens on **Needs you** in one reading column up to 790px wide.
+The Inbox opens on **Needs you** on the shared page measure, ending on the
+same right edge as To-dos; a question and its choices keep their own reading
+measure inside it. With nothing waiting it is a page with nothing on it: the
+`OctantEmpty` line centred under the tabs, with **Start a thread**.
 The title retains today's date and the waiting and urgent counts when
 anything waits. Refresh sits at the trailing edge when there are connected
 sources. Each connected source (**GitHub**, **Linear**) has a separate tab.
@@ -2326,8 +2352,9 @@ open tabs with the same mark and number (same forge, same number) are each
 qualified with the repository, `app!12`; a GitHub `#12` and a GitLab `!12` are
 not duplicates. A stacked GitLab row's tooltip reads "Layer 2 of 3 of a stack,
 on !11", and its Home **More** button is named "More for merge request !12".
-GitLab merge requests appear only in windows on the computer running Octant;
-a remote window shows none. The first-visit fetch runs once per window session,
+Desktop windows on the host request GitLab merge requests. A remote web
+window still omits them. The [phone app](mobile-maturity.md) requests
+GitLab alongside GitHub. The first-visit fetch runs once per window session,
 never in the dock. When every listed connected
 Project is unchecked (no cached check and no successful refresh) and there is a
 GitHub login, or the page is GitLab-only, it runs Refresh all (asking for
@@ -2556,8 +2583,8 @@ window can open the usual draft. It sends nothing. A filtered board offers
 **Clear filters** instead. Clearing the filters returns focus to **Search
 threads** in both Work and Code. Inside the Filters popover, **Reset filters**
 keeps the popover open and focuses the first status checkbox as Reset becomes
-disabled. In side-by-side columns an empty lane beside a filled one has a
-quiet minus and names the empty state for assistive technology. In a tight
+disabled. In side-by-side columns an empty lane says "No threads" in one quiet
+line, read as a status by assistive technology. In a tight
 pane Focus groups the empty statuses in one summary. See [Board presentation](workspace-presentation.md#board).
 
 **GitHub issue browser.** The first-party GitHub plugin contributes a second
@@ -2571,7 +2598,10 @@ Catalogue reads stay on the existing GitHub catalogue read
 optional server-composed search, and an issue returns a bounded detail. The
 browser renders the body and comments as markdown with the shared renderer (raw
 HTML is skipped, images are named and never fetched); the issue's own address is
-shown as text and is never followed from inside a Code thread.
+one **Open on GitHub** link in its byline, opened in the system browser and never
+inside a Code thread. When GitHub rate-limits every repository the page reads, it
+says so once, with the wait in minutes ("Try again in 15 minutes"), and lists no
+empty result under the notice.
 
 Create-from-issue is implemented. The composer `Create from…` popup is one
 fixed 420 by 400 frame with provider tabs (GitHub, Linear, Terminal), a search
@@ -2653,7 +2683,13 @@ available. Browse goes through the Integration port
 ([operations](host-reads-and-commands.md#linear-issues)) with bounded page size
 and description bytes. Issue bodies are a live projection, not Octant source of
 truth; credentials and raw API payloads never enter prompts or tool output.
-Open in Linear is an external `linear.app` URL. Disabled, untrusted,
+Open in Linear is an external `linear.app` URL. The page is drawn on the GitHub
+issue browser's list, rows, filter bar and reading column, and its filters name
+what they narrow while they narrow nothing (All teams, Any state, Anyone, All
+projects). **Start a thread** on the issue being read hands it to a clean Code
+draft the way the GitHub issue browser and Home do: the draft's words name the
+issue and its `Create from…` carries the Linear issue, which the server
+reauthorizes at creation. Nothing is sent until the person sends it. Disabled, untrusted,
 unauthorized, expired, or rate-limited Linear accounts contribute no sidebar
 item, catalogue rows, or thread context. Chat/Work browse and Linear writes are
 not this surface.

@@ -1,5 +1,5 @@
 import { ArrowDown, ArrowUp, Plus, X } from "../ui/icons";
-import { useState, type ReactNode } from "react";
+import { useState, type ReactNode, type Ref } from "react";
 import {
   nativeHarnessSlotCandidateKey,
   type NativeHarnessSlot,
@@ -61,6 +61,16 @@ export interface ModelRoleEditorProps {
   readonly headAction?: ReactNode;
   /** Previews a suggestion for this role only; absent hides the button. */
   readonly onSuggest?: () => void;
+  /**
+   * Settings draws the roles as one table: set, the role is a table row of
+   * Role, Model and where the choice came from, and the row is where a deep
+   * link lands.
+   */
+  readonly row?: {
+    readonly ref?: Ref<HTMLTableRowElement>;
+    readonly settingId?: string;
+    readonly focused?: boolean;
+  };
 }
 
 function when(
@@ -297,28 +307,8 @@ export function ModelRoleEditor(props: ModelRoleEditorProps) {
   };
 
   const headingId = `model-role-${role.id}`;
-  return (
-    <div aria-labelledby={headingId} className="model-role" role="group">
-      <div className="model-role__head">
-        <span className="model-role__name" id={headingId}>
-          {role.label}
-        </span>
-        <span className="oct-meta">{role.meaning}</span>
-        {props.onSuggest === undefined || readOnly ? null : (
-          <OctantButton
-            aria-label={`Suggest a model for ${role.label}`}
-            disabled={busy}
-            onClick={props.onSuggest}
-            size="sm"
-            variant="ghost"
-          >
-            Suggest
-          </OctantButton>
-        )}
-        {props.headAction === undefined ? null : (
-          <span className="model-role__head-action">{props.headAction}</span>
-        )}
-      </div>
+  const models = (
+    <>
       {candidates.length === 0 ? (
         <div className="model-role__empty">
           {chooser({
@@ -412,7 +402,9 @@ export function ModelRoleEditor(props: ModelRoleEditorProps) {
           })}
         </ol>
       )}
-      {candidates.length === 1 ? <span className="oct-meta">No fallback</span> : null}
+      {candidates.length === 1 && props.row === undefined ? (
+        <span className="oct-meta">No fallback</span>
+      ) : null}
       {adding ? (
         <div className="model-role__chip">
           <span className="model-role__rank">Fallback {candidates.length}</span>
@@ -498,6 +490,64 @@ export function ModelRoleEditor(props: ModelRoleEditorProps) {
           {note}
         </p>
       )}
+    </>
+  );
+  if (props.row !== undefined) {
+    const fallbacks = candidates.length - 1;
+    // Where the choice came from, quietly. An empty role's chooser already
+    // reads "Same as Builder" or "Off", so the note says nothing more there:
+    // saying it twice in one row read as two facts (review, 2026-12-18).
+    const source =
+      candidates.length > 0
+        ? `Chosen here · ${fallbacks === 0 ? "no fallback" : `${fallbacks} ${fallbacks === 1 ? "fallback" : "fallbacks"}`}`
+        : role.id === "default"
+          ? "Not chosen yet"
+          : undefined;
+    return (
+      <tr
+        className="model-role-row"
+        data-focused={props.row.focused === true ? "true" : "false"}
+        data-setting-id={props.row.settingId}
+        ref={props.row.ref}
+      >
+        <th scope="row">
+          <span className="model-role__name" id={headingId}>
+            {role.label}
+          </span>
+          <span className="model-role__meaning">{role.meaning}</span>
+        </th>
+        <td>
+          <div aria-labelledby={headingId} className="model-role" role="group">
+            {models}
+          </div>
+          {source === undefined ? null : <p className="model-role__source">{source}</p>}
+        </td>
+      </tr>
+    );
+  }
+  return (
+    <div aria-labelledby={headingId} className="model-role" role="group">
+      <div className="model-role__head">
+        <span className="model-role__name" id={headingId}>
+          {role.label}
+        </span>
+        <span className="oct-meta">{role.meaning}</span>
+        {props.onSuggest === undefined || readOnly ? null : (
+          <OctantButton
+            aria-label={`Suggest a model for ${role.label}`}
+            disabled={busy}
+            onClick={props.onSuggest}
+            size="sm"
+            variant="ghost"
+          >
+            Suggest
+          </OctantButton>
+        )}
+        {props.headAction === undefined ? null : (
+          <span className="model-role__head-action">{props.headAction}</span>
+        )}
+      </div>
+      {models}
     </div>
   );
 }

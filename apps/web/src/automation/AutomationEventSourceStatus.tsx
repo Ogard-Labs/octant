@@ -129,7 +129,9 @@ export function AutomationEventSourceStatus(props: {
                     : source.reason === "events-lost"
                       ? "Octant stopped before it recorded events it had seen, so they will not run. Review the source, then re-arm."
                       : source.reason === "source-changed"
-                        ? "The source changed. Check its connection, and make a new automation for a different account or source."
+                        ? automation.trigger.integrationId === "gitlab"
+                          ? "The GitLab account or repository changed. Check the Project and its connection before you re-arm."
+                          : "The source changed. Check its connection, and make a new automation for a different account or source."
                         : "The source is unavailable. Its place and allowance are kept."}
         </p>
       )}
@@ -184,6 +186,13 @@ export function AutomationEventSourceStatus(props: {
             </h2>
             <p>{review?.taskPrompt}</p>
             <p>{review?.deliveryTarget.summary}</p>
+            {review.trigger.kind === "integration-event" &&
+            review.trigger.integrationId === "gitlab" ? (
+              <p>
+                Re-arming uses the Project’s current GitLab account and repository. Check both
+                before you continue.
+              </p>
+            ) : null}
             {review === undefined ? null : (
               <p>{automationAuthoritySummary(review.authorityProfile)}</p>
             )}

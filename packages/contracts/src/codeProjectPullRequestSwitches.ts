@@ -46,7 +46,7 @@ export const CODE_PROJECT_PULL_REQUEST_WATCH_LIFETIME_MS =
 /** Signals one watch baseline or wake names. */
 export const MAX_CODE_PROJECT_PULL_REQUEST_WATCH_SIGNALS = 32;
 
-/** The one pull request a switch belongs to. */
+/** The GitHub pull request named by a first-version switch record. */
 export const CodeProjectPullRequestSwitchTarget = Schema.Struct({
   projectId: ProjectId,
   repositoryOwner: GithubRepositoryOwner,
@@ -108,7 +108,7 @@ export type PullRequestBabysitRules = typeof PullRequestBabysitRules.Type;
 export const CodeProjectPullRequestAutoFixCommand = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("enable"),
-    target: CodeProjectPullRequestSwitchTarget,
+    target: CodeProjectPullRequestForgeTarget,
     threadId: CodeThreadId,
     babysit: Schema.optional(PullRequestBabysitRules),
     expectedStoppedAt: Schema.optional(UtcTimestamp),
@@ -116,7 +116,7 @@ export const CodeProjectPullRequestAutoFixCommand = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("disable"),
     threadId: Schema.optional(CodeThreadId),
-    target: CodeProjectPullRequestSwitchTarget,
+    target: CodeProjectPullRequestForgeTarget,
   }),
 ]);
 export type CodeProjectPullRequestAutoFixCommand = typeof CodeProjectPullRequestAutoFixCommand.Type;
@@ -221,7 +221,7 @@ export type CodeProjectPullRequestAutoFixState = typeof CodeProjectPullRequestAu
 
 export const CodeProjectPullRequestSwitchesView = Schema.Struct({
   version: Schema.Literal(1),
-  /** A GitLab merge request's view names its forge; Auto-fix stays off there. */
+  /** A GitLab merge request's view names its forge. */
   target: CodeProjectPullRequestForgeTarget,
   mergeWhenReady: CodeProjectPullRequestMergeWhenReadyState,
   autoFix: CodeProjectPullRequestAutoFixState,
@@ -294,16 +294,18 @@ export const MAX_CODE_THREAD_PULL_REQUEST_WAITS = 32;
  */
 export const CodeThreadPullRequestWait = Schema.Struct({
   kind: Schema.Literals(["watch", "auto-fix", "babysit"]),
-  target: CodeProjectPullRequestSwitchTarget,
+  target: CodeProjectPullRequestForgeTarget,
   /** When it was turned on; a stop names it, so it never ends a later one. */
   since: UtcTimestamp,
   /** On, but reading nothing until a window vouches for it or the host reconnects. */
   paused: Schema.Boolean,
   /**
-   * What holds a paused wait besides a window not yet vouching for it: GitHub
+   * What holds a paused wait besides a window not yet vouching for it: forge
    * access is revoked, or the last pass could not read the pull request.
    */
-  pausedBy: Schema.optional(Schema.Literals(["github-disconnected", "unreachable"])),
+  pausedBy: Schema.optional(
+    Schema.Literals(["github-disconnected", "gitlab-disconnected", "unreachable"]),
+  ),
   /** Turns it has started, and the count that ends it. */
   wakes: Schema.optional(NonNegativeInt),
   wakeLimit: Schema.optional(
@@ -328,7 +330,7 @@ export const StopCodeThreadPullRequestWait = Schema.Struct({
   kind: Schema.Literal("stop-code-thread-pull-request-wait"),
   threadId: CodeThreadId,
   wait: Schema.Literals(["watch", "auto-fix"]),
-  target: CodeProjectPullRequestSwitchTarget,
+  target: CodeProjectPullRequestForgeTarget,
   since: UtcTimestamp,
 });
 export type StopCodeThreadPullRequestWait = typeof StopCodeThreadPullRequestWait.Type;
@@ -364,11 +366,11 @@ export const CODE_PROJECT_PULL_REQUEST_WATCH_RECORDED_V2 =
   "code.project-pull-request-watch-recorded@2";
 /**
  * Every GitHub switch and watch event shares this aggregate type. GitLab's
- * Merge when ready `@2` lives on its own aggregate below, so the GitHub fold
+ * `@2` events live on their own aggregate below, so the GitHub fold
  * never reads a GitLab path as an owner and name.
  */
 export const CODE_PROJECT_PULL_REQUEST_SWITCHES_AGGREGATE = "code-project-pull-request-switches";
-/** The aggregate type of every GitLab Merge when ready record. */
+/** The aggregate type of every GitLab switch and watch record. */
 export const CODE_PROJECT_GITLAB_MERGE_WHEN_READY_AGGREGATE =
   "code-project-gitlab-pull-request-switches";
 

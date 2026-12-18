@@ -606,7 +606,9 @@ them in.
 
 Settings › Sync chooses this host's
 store: a synced folder, an S3-compatible bucket, or none, with a sync switch
-that starts off. A local window or a Full host-person paired device reads and
+that starts off. While no store is chosen the page is one step, one sentence
+and the store choice; the switch, the test, this computer's replica and the
+status appear once a store is picked, or when a link points at one of them. A local window or a Full host-person paired device reads and
 changes it (maintainer decision, 2026-11-12): `/api/replica-store` and
 `/api/replica-membership` run on the shared authenticated product chain and
 refuse restricted, hub-introduced, and agent-grant devices, and the paired

@@ -10,6 +10,12 @@ export interface ArtifactTagsProps {
   readonly onRemove?: (tag: string) => void;
   /** The row's add control is a quiet text button; the card's sits in a chip row. */
   readonly variant?: "card" | "row";
+  /**
+   * Whether the tag field is open, when a control outside the chips opens it
+   * (the card's menu). The chips then draw no add control of their own.
+   */
+  readonly adding?: boolean;
+  readonly onAddingChange?: (adding: boolean) => void;
 }
 
 /**
@@ -20,7 +26,12 @@ export interface ArtifactTagsProps {
  * typing it again, which is also why there is no confirmation.
  */
 export function ArtifactTags(props: ArtifactTagsProps) {
-  const [adding, setAdding] = useState(false);
+  const [addingHere, setAddingHere] = useState(false);
+  const adding = props.adding ?? addingHere;
+  const setAdding = (next: boolean) => {
+    if (props.onAddingChange === undefined) setAddingHere(next);
+    else props.onAddingChange(next);
+  };
   const [draft, setDraft] = useState("");
   const inputId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -45,6 +56,9 @@ export function ArtifactTags(props: ArtifactTagsProps) {
   };
 
   if (props.tags.length === 0 && !canChange) return null;
+  // Opened from outside, the chips have no add control; with no tags and the
+  // field closed there is nothing to draw.
+  if (props.onAddingChange !== undefined && props.tags.length === 0 && !adding) return null;
 
   return (
     <span className="artifact-tags">
@@ -92,7 +106,7 @@ export function ArtifactTags(props: ArtifactTagsProps) {
             Add
           </OctantButton>
         </span>
-      ) : (
+      ) : props.onAddingChange !== undefined ? null : (
         <OctantButton
           className="artifact-tags__chip-add"
           onClick={() => setAdding(true)}

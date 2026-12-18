@@ -198,7 +198,7 @@ describe("Computers on Home", () => {
     expect(within(tile).getByText("One")).toBeVisible();
     expect(within(tile).getByText("Three")).toBeVisible();
     expect(within(tile).queryByText("Four")).toBeNull();
-    expect(within(tile).getByText("5")).toBeVisible();
+    expect(within(tile).getByText("3 of 5")).toBeVisible();
   });
 
   it("reads while the page is visible and stops when the window is hidden", async () => {

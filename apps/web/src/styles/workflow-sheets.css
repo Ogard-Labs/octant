@@ -140,8 +140,43 @@
   overflow-wrap: anywhere;
 }
 
-.workflow-sheet__columns {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr));
+/* The workflow's own description leads what it may do, in the body's ink. */
+.workflow-sheet__lead {
+  margin: 0;
+  color: var(--oct-fg);
+  font-size: var(--oct-text-sm);
+  line-height: var(--oct-leading-snug);
+}
+
+.workflow-sheet__command {
+  display: flex;
+  flex-direction: column;
+  gap: var(--oct-space-1);
+}
+
+.workflow-sheet__command-name {
+  margin: 0;
+  color: var(--oct-fg);
+  font-size: var(--oct-text-detail);
+  font-weight: var(--oct-weight-medium);
+}
+
+/* The file, its schemas and the digests Enable binds, one quiet row that
+   opens below. */
+.workflow-sheet__details {
+  border-top: 1px solid var(--oct-hairline);
+  padding-top: var(--oct-space-3);
+}
+
+.workflow-sheet__details-summary {
+  color: var(--oct-muted);
+  font-size: var(--oct-text-sm);
+  cursor: default;
+}
+
+.workflow-sheet__details-body {
+  display: flex;
+  flex-direction: column;
   gap: var(--oct-space-4);
+  margin-top: var(--oct-space-3);
 }

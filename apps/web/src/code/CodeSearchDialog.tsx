@@ -1,4 +1,5 @@
 import { CodeWorkspaceReplace } from "./CodeWorkspaceReplace";
+import { CODE_SEARCH_OPEN_EVENT } from "./codeSearchRequest";
 import { createCodeClient } from "@octant/client-runtime/code-client";
 import { createEditorDraftStore } from "../editor/editorDraftStore";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -121,6 +122,18 @@ export function CodeSearchDialog(props: CodeSearchDialogProps) {
   );
   const [composing, setComposing] = useState(false);
   useEffect(() => {
+    function show(next: CodeSearchScope): void {
+      if (scope === undefined) {
+        restoreFocusRef.current =
+          document.activeElement instanceof HTMLElement ? document.activeElement : null;
+        setQuery("");
+        setMatches([]);
+        setTruncated(false);
+        setErrorMessage(undefined);
+      }
+      setActiveIndex(0);
+      setScope(next);
+    }
     function onKeyDown(event: globalThis.KeyboardEvent): void {
       if (event.defaultPrevented || event.isComposing) return;
       const next = isCodePathSearchEvent(event, keybindings)
@@ -136,19 +149,19 @@ export function CodeSearchDialog(props: CodeSearchDialogProps) {
         setScope(undefined);
         return;
       }
-      if (scope === undefined) {
-        restoreFocusRef.current =
-          document.activeElement instanceof HTMLElement ? document.activeElement : null;
-        setQuery("");
-        setMatches([]);
-        setTruncated(false);
-        setErrorMessage(undefined);
-      }
-      setActiveIndex(0);
-      setScope(next);
+      show(next);
+    }
+    // The palette's entry opens the scope it names; it never closes.
+    function onRequest(event: Event): void {
+      if (!(event instanceof CustomEvent)) return;
+      if (event.detail === "path" || event.detail === "content") show(event.detail);
     }
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    window.addEventListener(CODE_SEARCH_OPEN_EVENT, onRequest);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener(CODE_SEARCH_OPEN_EVENT, onRequest);
+    };
   }, [keybindings, scope]);
 
   const trimmed = query.trim();
@@ -305,54 +318,65 @@ export function CodeSearchDialog(props: CodeSearchDialogProps) {
               readOnly={props.readOnly ?? true}
             />
           )}
-          <p className="command-palette__scope" role="note">
-            {scope === "path"
-              ? "File names in the repository bound to this thread."
-              : "Text inside the files of the repository bound to this thread."}
-          </p>
-          <p
-            aria-atomic="true"
-            aria-live="polite"
-            className="command-palette__status"
-            role="status"
-          >
-            {statusMessage}
-          </p>
-          <OctantListbox
-            activeDescendantId={active >= 0 ? optionId(active) : undefined}
-            aria-label="Search results"
-            className="command-palette__results"
-            id={RESULTS_ID}
-          >
-            {matches.map((match, index) => (
-              <OctantListboxOption
-                as="div"
-                className="command-palette__result"
-                data-active={index === active}
-                id={optionId(index)}
-                key={`${String(match.path)}:${match.scope === "content" ? match.line : 0}:${index}`}
-                onClick={() => open(match)}
-                onMouseMove={() => setActiveIndex(index)}
-                selected={index === active}
-              >
-                <span className="command-palette__result-title">
-                  <FileText aria-hidden="true" size={16} />
-                  {match.folder === undefined ? "" : `${folderName(match.folder)}/`}
-                  {match.scope === "content"
-                    ? `${String(match.path)}:${match.line}`
-                    : String(match.path)}
-                </span>
-                {match.scope === "content" ? (
-                  <span className="command-palette__result-detail">{match.preview}</span>
-                ) : null}
-                {index === active ? (
-                  <span className="command-palette__result-hint">
+          {/* One live line: the count above the results, or, with none, the
+              one line the empty room shows. The note stood against the
+              dialog's left edge and the results left most of it blank. */}
+          <div className="code-search-dialog__body">
+            <p
+              aria-atomic="true"
+              aria-live="polite"
+              className={
+                matches.length === 0 ? "command-palette__empty" : "code-search-dialog__count"
+              }
+              role="status"
+            >
+              {statusMessage}
+            </p>
+            <OctantListbox
+              activeDescendantId={active >= 0 ? optionId(active) : undefined}
+              aria-label="Search results"
+              className="command-palette__results"
+              id={RESULTS_ID}
+            >
+              {matches.map((match, index) => (
+                <OctantListboxOption
+                  as="div"
+                  className="command-palette__result"
+                  data-active={index === active}
+                  id={optionId(index)}
+                  key={`${String(match.path)}:${match.scope === "content" ? match.line : 0}:${index}`}
+                  onClick={() => open(match)}
+                  onMouseMove={() => setActiveIndex(index)}
+                  selected={index === active}
+                >
+                  <span className="command-palette__result-title">
+                    <FileText aria-hidden="true" size={16} />
+                    {match.folder === undefined ? "" : `${folderName(match.folder)}/`}
+                    {match.scope === "content"
+                      ? `${String(match.path)}:${match.line}`
+                      : String(match.path)}
+                  </span>
+                  {match.scope === "content" ? (
+                    <span className="command-palette__result-detail">{match.preview}</span>
+                  ) : null}
+                  <span
+                    aria-hidden={index !== active}
+                    className="command-palette__result-hint"
+                    data-visible={index === active}
+                  >
                     <span>Enter</span>
                   </span>
-                ) : null}
-              </OctantListboxOption>
-            ))}
-          </OctantListbox>
+                </OctantListboxOption>
+              ))}
+            </OctantListbox>
+          </div>
+          <footer className="command-palette__footer">
+            <p className="command-palette__scope" role="note">
+              {scope === "path"
+                ? "File names in the repository bound to this thread."
+                : "Text inside the files of the repository bound to this thread."}
+            </p>
+          </footer>
         </OctantDialog>
       )}
     </OctantDialogPresence>

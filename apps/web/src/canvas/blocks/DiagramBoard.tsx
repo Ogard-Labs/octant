@@ -17,7 +17,7 @@ import {
   type KeyboardEvent,
   type PointerEvent,
 } from "react";
-import { OctantButton } from "../../ui/base/OctantButton";
+import { BoardZoomControls } from "./BoardZoomControls";
 import { OctantAlert } from "../../ui/base/OctantAlert";
 
 /**
@@ -362,30 +362,12 @@ export function DiagramBoard(props: DiagramBoardProps) {
       role="group"
     >
       <div className="canvas-board__controls">
-        <OctantButton
-          aria-label="Zoom in"
-          onClick={() => zoomBy(ZOOM_STEP)}
-          size="sm"
-          type="button"
-          variant="ghost"
-        >
-          +
-        </OctantButton>
-        <OctantButton
-          aria-label="Zoom out"
-          onClick={() => zoomBy(1 / ZOOM_STEP)}
-          size="sm"
-          type="button"
-          variant="ghost"
-        >
-          −
-        </OctantButton>
-        <OctantButton aria-label="Fit board" onClick={fit} size="sm" type="button" variant="ghost">
-          Fit
-        </OctantButton>
-        <span aria-live="polite" className="canvas-board__zoom">
-          {Math.round(viewport.zoom * 100)}%
-        </span>
+        <BoardZoomControls
+          onFit={fit}
+          onZoomIn={() => zoomBy(ZOOM_STEP)}
+          onZoomOut={() => zoomBy(1 / ZOOM_STEP)}
+          zoom={viewport.zoom}
+        />
       </div>
       <svg
         className="canvas-block__diagram-svg canvas-board__svg"

@@ -1,3 +1,4 @@
+import { projectPullRequestKey } from "../code/projectPullRequestKey";
 import type { OctantMode } from "@octant/contracts/modes";
 import type { WorkflowRunTarget } from "../automation/workflows/workflowRunsAccess";
 import { workflowClientOnDemand } from "../automation/workflows/workflowClientOnDemand";
@@ -241,6 +242,37 @@ export interface ReaderPagesContainerProps {
   readonly workProviderGroups: ReturnType<typeof buildModelPickerGroups>;
   readonly workThreads: ReadonlyArray<WorkThread> | undefined;
   readonly workspace: NonNullable<ShellController["workspace"]>;
+}
+
+/**
+ * A row on Home, or the issue Linear is reading, hands its work to a clean New
+ * thread draft, as Start a fix does: the issue to attach, or the words with
+ * their Create from and Project. Nothing is sent; the person reads it over and
+ * sends it.
+ */
+function startDraftFromPage(
+  actions: ReaderPagesContainerProps["actions"],
+  start: HomeThreadStart,
+): void {
+  void afterDraftKept(actions.resetNewTaskDraft("code"), () => {
+    actions.closeWorkspaceReaders();
+    actions.setDraftError(undefined);
+    actions.setDraftPendingMessage(undefined);
+    actions.aimDraftAtThisComputer();
+    // A pull request's review carries no Create from: one left from an
+    // earlier pick sent the review off with an unrelated issue attached.
+    actions.setPendingIssue(start.kind === "issue" ? start.issue : undefined);
+    actions.setPendingCreateFrom(start.kind === "prompt" ? start.createFrom : undefined);
+    if (start.kind === "prompt") actions.setPendingDraftPrompt(start.prompt);
+    const projectId = start.kind === "prompt" ? start.projectId : undefined;
+    if (projectId === undefined) {
+      actions.setDraftProjectSelection(({ code: _previous, ...rest }) => rest);
+      void actions.openDraftThread("code");
+      return;
+    }
+    actions.setDraftProjectSelection((current) => ({ ...current, code: projectId }));
+    void actions.openDraftThread("code", projectId);
+  });
 }
 
 /**
@@ -758,30 +790,7 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
 
   const homePage = useMemo((): HomePageContainerProps | undefined => {
     if (!homeOpen) return undefined;
-    // A row hands its work to a clean New thread draft, as Start a fix does:
-    // the issue to attach, or the words with their Create from and Project.
-    // Nothing is sent; the person reads it over and sends it.
-    const startThread = (start: HomeThreadStart) => {
-      void afterDraftKept(actions.resetNewTaskDraft("code"), () => {
-        actions.closeWorkspaceReaders();
-        actions.setDraftError(undefined);
-        actions.setDraftPendingMessage(undefined);
-        actions.aimDraftAtThisComputer();
-        // A pull request's review carries no Create from: one left from an
-        // earlier pick sent the review off with an unrelated issue attached.
-        actions.setPendingIssue(start.kind === "issue" ? start.issue : undefined);
-        actions.setPendingCreateFrom(start.kind === "prompt" ? start.createFrom : undefined);
-        if (start.kind === "prompt") actions.setPendingDraftPrompt(start.prompt);
-        const projectId = start.kind === "prompt" ? start.projectId : undefined;
-        if (projectId === undefined) {
-          actions.setDraftProjectSelection(({ code: _previous, ...rest }) => rest);
-          void actions.openDraftThread("code");
-          return;
-        }
-        actions.setDraftProjectSelection((current) => ({ ...current, code: projectId }));
-        void actions.openDraftThread("code", projectId);
-      });
-    };
+    const startThread = (start: HomeThreadStart) => startDraftFromPage(actions, start);
     return {
       sources: homeSources,
       coordinatorTitles: workerCoordinatorTitles,
@@ -847,7 +856,7 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
     };
     return (
       <ProjectReviewModule
-        key={`${String(row.projectId)}:${row.repositoryOwner}/${row.repositoryName}#${row.number}`}
+        key={projectPullRequestKey(row)}
         layout="page"
         load={(next) => codeClient.queryProjectPullRequestDetail(next)}
         onMerge={(method, headSha) =>
@@ -978,6 +987,20 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
         linearClient={linearClient}
         {...(linearAccounts === undefined ? {} : { linearAccounts })}
         onCloseLinearIssues={() => actions.setLinearIssuesOpen(false)}
+        onStartLinearThread={(issue) =>
+          startDraftFromPage(actions, {
+            kind: "prompt",
+            prompt: `Work on ${issue.identifier}: ${issue.title}`,
+            createFrom: {
+              kind: "linear",
+              request: {
+                id: issue.id,
+                ...(issue.accountRef === undefined ? {} : { accountRef: issue.accountRef }),
+              },
+              label: issue.identifier,
+            },
+          })
+        }
         workBoardOpen={workBoardOpen}
         activeMode={activeMode}
         codeClient={codeClient}
@@ -1131,7 +1154,15 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
         artifactLibraryOpen={artifactLibraryOpen}
         onCloseArtifactLibrary={() => actions.setArtifactLibraryOpen(false)}
         imageLibraryOpen={imageLibraryOpen}
-        onCloseImageLibrary={() => actions.setImageLibraryOpen(false)}
+        // The Image generator lives under Artifacts, so leaving it lands there.
+        onCloseImageLibrary={() => {
+          actions.setImageLibraryOpen(false);
+          actions.setArtifactLibraryOpen(true);
+        }}
+        onOpenImageLibrary={() => {
+          actions.setArtifactLibraryOpen(false);
+          actions.setImageLibraryOpen(true);
+        }}
         imageGenerationClient={imageGenerationClient}
         imageProfiles={imageProfiles}
         onOpenImageSettings={() =>

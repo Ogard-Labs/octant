@@ -126,7 +126,7 @@ describe("ProjectsDirectory icons", () => {
 
     await waitFor(() => expect(container.querySelectorAll("img.project-icon")).toHaveLength(1));
     expect(container.querySelector("img.project-icon")).toHaveAttribute("src", "blob:harbor-icon");
-    expect(container.querySelectorAll(".project-tile")).toHaveLength(1);
+    expect(container.querySelectorAll(".project-mark--tile")).toHaveLength(1);
     expect(fetcher).toHaveBeenCalledTimes(2);
   });
 });

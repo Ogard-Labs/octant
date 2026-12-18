@@ -1,4 +1,8 @@
-import type { OctantMode, ThreadBoardPullRequestIdentity, ThreadWakeup } from "@octant/contracts";
+import type {
+  OctantMode,
+  CodeProjectPullRequestForgeTarget,
+  ThreadWakeup,
+} from "@octant/contracts";
 import type { CodeThreadPullRequestWait } from "@octant/contracts/code-project-pull-request-switches";
 import type { ThreadLiveTaskWait, ThreadWorkingSubagentWait } from "@octant/contracts/thread-waits";
 import { useId, type RefObject } from "react";
@@ -6,7 +10,14 @@ import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import { X } from "../ui/icons";
 import { observedChildSelectionId } from "../agents/ObservedChildActivity";
-import { firstLineText, waitDetail, waitKey, waitLabel, wakeupLabel } from "./threadWaitCopy";
+import {
+  firstLineText,
+  isMergeWatch,
+  waitDetail,
+  waitKey,
+  waitLabel,
+  wakeupLabel,
+} from "./threadWaitCopy";
 import "./thread-background-work.css";
 
 /** Everything an idle thread still has going, each with its state and controls. */
@@ -24,7 +35,7 @@ export function ThreadBackgroundWorkDetails(props: {
   readonly onCancelWakeup: (wakeup: ThreadWakeup) => void;
   readonly onRunMissedWakeup: (wakeup: ThreadWakeup) => void;
   readonly onStopSubagent: (subagent: ThreadWorkingSubagentWait) => void;
-  readonly onOpenPullRequest?: ((identity: ThreadBoardPullRequestIdentity) => void) | undefined;
+  readonly onOpenPullRequest?: ((identity: CodeProjectPullRequestForgeTarget) => void) | undefined;
   readonly onOpenSubagent?: ((id: string) => void) | undefined;
   readonly onOpenThread?:
     | ((thread: {
@@ -154,7 +165,7 @@ export function ThreadBackgroundWorkDetails(props: {
           ))}
           {wakeups.map((wakeup) => {
             const missed = wakeup.status === "missed";
-            const watching = wakeup.schedule.kind === "pull-request-merged";
+            const watching = isMergeWatch(wakeup);
             return (
               <li key={`wakeup:${String(wakeup.id)}`} className="thread-background-work__entry">
                 <div className="thread-background-work__entry-text">

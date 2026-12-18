@@ -101,7 +101,7 @@ describe("VoiceSettingsView", () => {
     expect(screen.getByText("No endpoint for voice yet")).toBeVisible();
     expect(
       screen.getByText(
-        "Voice runs on an OpenAI-compatible endpoint. An OpenAI API or Mistral key can transcribe; add one under Octant Harness › Model endpoints.",
+        "Voice runs on an OpenAI-compatible endpoint. An OpenAI API or Mistral key can transcribe; add one under Providers & Models › Model endpoints.",
       ),
     ).toBeVisible();
     expect(screen.queryByRole("combobox", { name: "Transcribe with" })).toBeNull();
@@ -226,6 +226,7 @@ describe("VoiceSettingsView", () => {
         settings={{ transcription }}
       />,
     );
+    await user.click(screen.getByRole("button", { name: "Choose a voice…" }));
     const form = screen.getByRole("form", { name: "Speech endpoint" });
     await user.type(within(form).getByRole("textbox", { name: "Speech model" }), "gpt-4o-mini-tts");
     await user.click(within(form).getByRole("button", { name: "Save speech endpoint" }));

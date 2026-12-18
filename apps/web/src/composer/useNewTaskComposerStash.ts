@@ -65,7 +65,7 @@ export function useNewTaskComposerStash(options: {
   const typedScope = useNewTaskTypedScope();
   const drafts = useContext(NewTaskDraftsContext);
   // New thread's own draft, as opposed to a Project page's or a welcome's
-  // composer: it is the one Save draft keeps and the sidebar's Drafts list.
+  // composer: it is the one Save draft keeps and the sidebar's Saved drafts list.
   const newThread = useContext(NewThreadDraftContext);
   const newThreadDraft =
     newThread !== undefined && draftScope === newThreadDraftScope(options.mode)

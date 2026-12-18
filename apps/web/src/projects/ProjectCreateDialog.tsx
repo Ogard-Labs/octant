@@ -4,7 +4,7 @@ import type { GithubCloneClient } from "@octant/client-runtime/github-clone-clie
 import type { GithubRepositoryRow } from "@octant/contracts";
 import type { OctantMode } from "@octant/contracts/modes";
 import { decodeProjectId, type ProjectId } from "@octant/contracts/projects";
-import { FolderOpen, Folder, X } from "../ui/icons";
+import { Download, FolderOpen, X } from "../ui/icons";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import type { GithubCloneDestinationChoice } from "../code/GitHubRepositoryOnboarding";
 import type { OctantHostBridge } from "../shell/hostBridge";
@@ -152,7 +152,7 @@ function ChatProjectCreateDialog(props: ProjectCreateDialogProps) {
           <X aria-hidden="true" size={16} />
         </OctantButton>
       </div>
-      <p>A virtual space for approved memory. No filesystem or shell access.</p>
+      <p>A place for chats and what they remember. It cannot open files or run commands.</p>
       <form noValidate onSubmit={submit}>
         <label htmlFor="project-name">Project name</label>
         <OctantInput
@@ -410,14 +410,18 @@ function BoundProjectAddFolderDialog(props: ProjectCreateDialogProps) {
     );
   }
 
+  // A second way in, so it stands on its own line under the fields rather
+  // than in the answers' row: beside Cancel and Create Project the row needed
+  // 394px in a 348px dialog and the buttons were cut off.
   const addSeveral =
     addCodeFolders === undefined ? null : (
       <OctantButton
         className="project-dialog__add-several"
         disabled={choosing || submitting}
         onClick={() => setAddingSeveral(true)}
+        size="sm"
         type="button"
-        variant="ghost"
+        variant="outline"
       >
         Add several folders at once…
       </OctantButton>
@@ -467,8 +471,8 @@ function BoundProjectAddFolderDialog(props: ProjectCreateDialogProps) {
             <span>Initialize as a Git repository</span>
           </label>
         ) : null}
+        {addSeveral}
         <div className="project-dialog__actions">
-          {addSeveral}
           <OctantButton onClick={requestClose} type="button" variant="outline">
             Cancel
           </OctantButton>
@@ -502,8 +506,8 @@ function BoundProjectAddFolderDialog(props: ProjectCreateDialogProps) {
             </span>
           </OctantButton>
         </div>
+        {addSeveral}
         <div className="project-dialog__actions">
-          {addSeveral}
           <OctantButton onClick={requestClose} type="button" variant="outline">
             Cancel
           </OctantButton>
@@ -653,7 +657,8 @@ function BoundProjectAddFolderDialog(props: ProjectCreateDialogProps) {
               Folder
             </OctantToggleGroupItem>
             <OctantToggleGroupItem className="segment" value="github">
-              <Folder aria-hidden="true" size={16} />
+              {/* Cloned from GitHub, so not the folder's glyph a second time. */}
+              <Download aria-hidden="true" size={16} />
               GitHub
             </OctantToggleGroupItem>
           </OctantToggleGroup>

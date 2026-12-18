@@ -24,8 +24,9 @@ import {
   resolveSpeechEndpoint,
   type SpeechEndpointResolution,
 } from "@octant/domain";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
+import { OctantField, OctantFieldError, OctantFieldLabel } from "../ui/base/OctantField";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { X } from "../ui/icons";
@@ -34,6 +35,7 @@ import { MicrophoneTest } from "../voice/MicrophoneTest";
 import { useSpeechCapability } from "../voice/SpeechCapabilityContext";
 import { transcriptionChoices, type TranscriptionChoice } from "./harness/voiceModels";
 import { SettingRow, SettingsSection } from "./primitives";
+import { SettingsFormDialog } from "./SettingsFormDialog";
 import { settingId } from "./registry";
 
 export interface VoiceSettingsViewProps {
@@ -57,6 +59,7 @@ export function VoiceSettingsView(props: VoiceSettingsViewProps) {
   const choices = transcriptionChoices(instances, props.providerSnapshot?.observedStates ?? []);
 
   const apply = (next: VoiceSettings) => props.onSettingsChange({ voice: next });
+  const [speechOpen, setSpeechOpen] = useState(false);
   const hasConfiguredEndpoint =
     props.settings.transcription !== undefined || props.settings.synthesis !== undefined;
   const showEndpoints = eligible.length > 0 || hasConfiguredEndpoint;
@@ -76,8 +79,8 @@ export function VoiceSettingsView(props: VoiceSettingsViewProps) {
       }
       detail={
         localOffered
-          ? "Reading replies aloud with a provider's voice needs an OpenAI-compatible endpoint; add one under Octant Harness › Model endpoints."
-          : "Voice runs on an OpenAI-compatible endpoint. An OpenAI API or Mistral key can transcribe; add one under Octant Harness › Model endpoints."
+          ? "Reading replies aloud with a provider's voice needs an OpenAI-compatible endpoint; add one under Providers & Models › Model endpoints."
+          : "Voice runs on an OpenAI-compatible endpoint. An OpenAI API or Mistral key can transcribe; add one under Providers & Models › Model endpoints."
       }
       title={localOffered ? "No endpoint for reading aloud yet" : "No endpoint for voice yet"}
       tone="page"
@@ -165,22 +168,48 @@ export function VoiceSettingsView(props: VoiceSettingsViewProps) {
             <SettingsSection title="Text to speech">
               <div className="setgroup">
                 <SettingRow
-                  description="Pick a provider voice, or use this computer's voices with no provider call."
+                  description={describeResolution(
+                    "synthesis",
+                    resolveSpeechEndpoint(props.settings.synthesis, instances),
+                  )}
                   focused={props.focusedSetting === settingId("synthesis")}
-                  label="Speech"
+                  label="Read aloud with"
+                  more="Pick a provider voice, or use this computer's voices with no provider call."
                   scope="app"
                   settingId="synthesis"
                 >
+                  {props.settings.synthesis === undefined ? null : (
+                    <OctantButton
+                      onClick={() => {
+                        const { synthesis: _cleared, ...rest } = props.settings;
+                        apply(rest);
+                      }}
+                      size="sm"
+                      type="button"
+                      variant="ghost"
+                    >
+                      Use this computer&apos;s voices
+                    </OctantButton>
+                  )}
+                  <OctantButton
+                    onClick={() => setSpeechOpen(true)}
+                    size="sm"
+                    type="button"
+                    variant="secondary"
+                  >
+                    {props.settings.synthesis === undefined ? "Choose a voice…" : "Change…"}
+                  </OctantButton>
                   <SpeechEndpointForm
                     current={props.settings.synthesis}
                     direction="synthesis"
                     eligible={eligible}
                     instances={instances}
-                    onClear={() => {
-                      const { synthesis: _cleared, ...rest } = props.settings;
-                      apply(rest);
+                    onClose={() => setSpeechOpen(false)}
+                    onSave={(ref) => {
+                      setSpeechOpen(false);
+                      apply({ ...props.settings, synthesis: ref });
                     }}
-                    onSave={(ref) => apply({ ...props.settings, synthesis: ref })}
+                    open={speechOpen}
                   />
                 </SettingRow>
               </div>
@@ -427,22 +456,19 @@ function TranscriptionMenu(props: TranscriptionMenuProps) {
         options={options}
         value={selected}
       />
-      {otherOpen ? (
-        <SpeechEndpointForm
-          current={current}
-          direction="transcription"
-          eligible={props.eligible}
-          instances={props.instances}
-          onClear={() => {
-            setOtherOpen(false);
-            props.onClear();
-          }}
-          onSave={(ref) => {
-            setOtherOpen(false);
-            props.onSave(ref);
-          }}
-        />
-      ) : props.localChosen ? (
+      <SpeechEndpointForm
+        current={current}
+        direction="transcription"
+        eligible={props.eligible}
+        instances={props.instances}
+        onClose={() => setOtherOpen(false)}
+        onSave={(ref) => {
+          setOtherOpen(false);
+          props.onSave(ref);
+        }}
+        open={otherOpen}
+      />
+      {props.localChosen ? (
         <LocalEngineState
           fallback={
             // Only the host's own answer is worth repeating here; before it
@@ -458,7 +484,7 @@ function TranscriptionMenu(props: TranscriptionMenuProps) {
         <p className="provider-settings__field-guidance" role="status">
           {describeResolution("transcription", resolution)}
           {props.choices.length === 0 && current === undefined
-            ? " No endpoint lists a transcription model yet; choose Other model… to enter one."
+            ? " No endpoint lists a transcription model yet; you can still enter one by name."
             : ""}
         </p>
       )}
@@ -597,12 +623,14 @@ function describeResolution(
   return `${label} is unavailable: ${resolution.reason}`;
 }
 
-type SpeechEndpointFormProps =
+type SpeechEndpointFormProps = {
+  readonly open: boolean;
+  readonly onClose: () => void;
+} & (
   | {
       readonly direction: "transcription";
       readonly current: SpeechEndpointRef | undefined;
       readonly onSave: (ref: SpeechEndpointRef) => void;
-      readonly onClear: () => void;
       readonly eligible: ReadonlyArray<ProviderRegistrySnapshot["instances"][number]>;
       readonly instances: ReadonlyArray<ProviderRegistrySnapshot["instances"][number]>;
     }
@@ -610,19 +638,23 @@ type SpeechEndpointFormProps =
       readonly direction: "synthesis";
       readonly current: SpeechSynthesisEndpointRef | undefined;
       readonly onSave: (ref: SpeechSynthesisEndpointRef) => void;
-      readonly onClear: () => void;
       readonly eligible: ReadonlyArray<ProviderRegistrySnapshot["instances"][number]>;
       readonly instances: ReadonlyArray<ProviderRegistrySnapshot["instances"][number]>;
-    };
+    }
+);
 
+/**
+ * The provider, model and voice of one speech direction, in a dialog opened
+ * from its row: the row says what is set, and the form waits until asked for.
+ */
 function SpeechEndpointForm(props: SpeechEndpointFormProps) {
   const [problem, setProblem] = useState<string | undefined>(undefined);
+  const fieldId = useId();
   const label = props.direction === "transcription" ? "Transcription" : "Speech";
   const modelPresets =
     props.direction === "transcription"
       ? SPEECH_TRANSCRIPTION_MODEL_PRESETS
       : SPEECH_SYNTHESIS_MODEL_PRESETS;
-  const resolution = resolveSpeechEndpoint(props.current, props.instances);
   const options = props.eligible.map((instance) => ({
     id: String(instance.id),
     label: instance.displayName,
@@ -645,18 +677,20 @@ function SpeechEndpointForm(props: SpeechEndpointFormProps) {
         ]
       : options;
   const canSave = props.eligible.length > 0;
-  const formKey = `${currentInstanceId ?? ""}:${props.current?.modelId ?? ""}:${
-    props.direction === "synthesis" ? (props.current?.voice ?? "") : ""
-  }`;
+  const close = () => {
+    setProblem(undefined);
+    props.onClose();
+  };
 
   return (
-    <form
-      aria-label={`${label} endpoint`}
-      className="voice-settings__form"
-      key={formKey}
-      noValidate
+    <SettingsFormDialog
+      description={`Suggested models: ${modelPresets.join(", ")}.${
+        props.direction === "synthesis"
+          ? " Choose a voice supported by your model."
+          : " You can also enter another supported model ID."
+      }`}
+      onClose={close}
       onSubmit={(event) => {
-        event.preventDefault();
         const data = new FormData(event.currentTarget);
         const providerInstanceId = String(data.get("providerInstanceId") ?? "").trim();
         const modelId = String(data.get("modelId") ?? "").trim();
@@ -684,69 +718,58 @@ function SpeechEndpointForm(props: SpeechEndpointFormProps) {
           props.onSave(ref);
         }
       }}
+      open={props.open}
+      problem={
+        problem === undefined ? undefined : (
+          <OctantFieldError className="provider-settings__field-guidance">
+            {problem}
+          </OctantFieldError>
+        )
+      }
+      submitDisabled={!canSave}
+      submitLabel={`Save ${label.toLowerCase()} endpoint`}
+      title={`${label} endpoint`}
     >
-      <label>
-        <span>Provider</span>
+      <OctantField>
+        <OctantFieldLabel htmlFor={`${fieldId}-provider`}>Provider</OctantFieldLabel>
         <OctantSelectField
           aria-label={`${label} provider`}
           className="settings-view__select window-no-drag"
           defaultValue={currentInstanceId ?? selectOptions[0]?.id ?? ""}
           disabled={selectOptions.length === 0}
+          id={`${fieldId}-provider`}
           name="providerInstanceId"
           options={
             selectOptions.length === 0 ? [{ id: "", label: "No eligible provider" }] : selectOptions
           }
         />
-      </label>
-      <label>
-        <span>Model</span>
+      </OctantField>
+      <OctantField>
+        <OctantFieldLabel htmlFor={`${fieldId}-model`}>Model</OctantFieldLabel>
         <OctantInput
           aria-label={`${label} model`}
-          className="settings-view__text-input window-no-drag"
+          className="window-no-drag"
           defaultValue={props.current?.modelId === undefined ? "" : String(props.current.modelId)}
+          id={`${fieldId}-model`}
           name="modelId"
           placeholder={modelPresets[0]}
           spellCheck={false}
         />
-      </label>
+      </OctantField>
       {props.direction === "synthesis" ? (
-        <label>
-          <span>Voice</span>
+        <OctantField>
+          <OctantFieldLabel htmlFor={`${fieldId}-voice`}>Voice</OctantFieldLabel>
           <OctantInput
             aria-label="Speech voice"
-            className="settings-view__text-input window-no-drag"
+            className="window-no-drag"
             defaultValue={props.current?.voice === undefined ? "" : String(props.current.voice)}
+            id={`${fieldId}-voice`}
             name="voice"
             placeholder={SPEECH_SYNTHESIS_VOICE_PRESETS[0]}
             spellCheck={false}
           />
-        </label>
+        </OctantField>
       ) : null}
-      <p className="provider-settings__field-guidance">
-        Suggested models: {modelPresets.join(", ")}.
-        {props.direction === "synthesis"
-          ? " Choose a voice supported by your model."
-          : " You can also enter another supported model ID."}
-      </p>
-      {problem === undefined ? null : (
-        /* ui-boundary-exception: inline-field-error */
-        <p className="provider-settings__field-guidance" role="alert">
-          {problem}
-        </p>
-      )}
-      <p className="provider-settings__field-guidance" role="status">
-        {describeResolution(props.direction, resolution)}
-      </p>
-      <div className="settings-view__actions">
-        <OctantButton disabled={!canSave} size="sm" type="submit" variant="secondary">
-          Save {label.toLowerCase()} endpoint
-        </OctantButton>
-        {props.current === undefined ? null : (
-          <OctantButton onClick={props.onClear} size="sm" type="button" variant="ghost">
-            Clear {label.toLowerCase()} endpoint
-          </OctantButton>
-        )}
-      </div>
-    </form>
+    </SettingsFormDialog>
   );
 }

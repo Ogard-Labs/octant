@@ -110,12 +110,12 @@ describe("NativeHarnessSessionCard", () => {
       decideApproval: vi.fn(),
     };
     render(<NativeHarnessSessionCard client={client} threadId={threadId} />);
-    await waitFor(() => expect(screen.getByText(/frontier-large/)).toBeVisible());
+    await waitFor(() => expect(screen.getByText("Frontier Large")).toBeVisible());
 
     expect(screen.queryByTestId("native-harness-stats")).not.toBeInTheDocument();
   });
 
-  it("shows the lead and a fallback routing decision", async () => {
+  it("names the lead model by its name rather than its id, beside a fallback routing decision", async () => {
     const client = {
       session: vi.fn(async () => view()),
       command: vi.fn(),
@@ -123,7 +123,7 @@ describe("NativeHarnessSessionCard", () => {
       decideApproval: vi.fn(),
     };
     render(<NativeHarnessSessionCard client={client} threadId={threadId} />);
-    await waitFor(() => expect(screen.getByText(/frontier-large/)).toBeVisible());
+    await waitFor(() => expect(screen.getByText("Frontier Large")).toBeVisible());
     expect(screen.getByText(/fell back to spare after rate-limited/)).toBeVisible();
   });
 

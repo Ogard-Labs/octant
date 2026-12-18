@@ -186,21 +186,13 @@ describe("CanvasWorkspaceTab", () => {
       />,
     );
 
-    await waitFor(() => {
-      expect(
-        screen.getByRole("button", { name: /Pin Quarterly summary on the Zen desk/i }),
-      ).toBeInTheDocument();
-    });
-
-    fireEvent.click(screen.getByRole("button", { name: /Pin Quarterly summary on the Zen desk/i }));
+    await openCanvasTool("Pin in Zen");
     expect(onPinCanvasInFocusZone).toHaveBeenCalledWith({
       canvasId: quarterlyCanvasId,
       title: "Signed Q3 report",
     });
 
-    fireEvent.click(
-      screen.getByRole("button", { name: /Attach Signed Q3 report to thread context/i }),
-    );
+    await openCanvasTool("Attach to the message");
     expect(onAttachContext).toHaveBeenCalledWith(
       expect.objectContaining({
         canvasId: quarterlyCanvasId,
@@ -292,9 +284,7 @@ describe("CanvasWorkspaceTab", () => {
 
     // Attach reads the same state share does; it must target the version the
     // user actually has selected.
-    fireEvent.click(
-      screen.getByRole("button", { name: /Attach Signed Q3 report to thread context/i }),
-    );
+    await openCanvasTool("Attach to the message");
     expect(onAttachContext).toHaveBeenCalledWith(
       expect.objectContaining({
         versionId: quarterlyInventoryEntry.currentVersionId,
@@ -1740,21 +1730,14 @@ describe("CanvasWorkspaceTab", () => {
     render(<CanvasWorkspaceTab tab={canvasTab} client={client} />);
     await screen.findByRole("heading", { name: "Signed Q3 report" });
 
-    const user = userEvent.setup();
-    await user.click(screen.getByRole("button", { name: "More Canvas actions" }));
-    expect(await screen.findByRole("menuitem", { name: "Share…" })).not.toHaveAttribute(
-      "aria-disabled",
-      "true",
-    );
-    await user.keyboard("{Escape}");
+    expect(await screen.findByRole("button", { name: "Share" })).toBeEnabled();
 
     await openVersionHistory();
     fireEvent.click(await screen.findByTestId("canvas-version-1"));
     await screen.findByText("older");
 
-    await user.click(screen.getByRole("button", { name: "More Canvas actions" }));
-    const share = await screen.findByRole("menuitem", { name: "Share…" });
-    expect(share).toHaveAttribute("aria-disabled", "true");
+    const share = screen.getByRole("button", { name: "Share" });
+    expect(share).toBeDisabled();
     expect(share).toHaveAccessibleDescription("Older versions can't be shared.");
   });
 
@@ -1782,10 +1765,8 @@ describe("CanvasWorkspaceTab", () => {
     await openVersionHistory();
     fireEvent.click(await screen.findByTestId("canvas-version-1"));
 
-    const user = userEvent.setup();
-    await user.click(screen.getByRole("button", { name: "More Canvas actions" }));
-    const share = await screen.findByRole("menuitem", { name: "Share…" });
-    expect(share).toHaveAttribute("aria-disabled", "true");
+    const share = await screen.findByRole("button", { name: "Share" });
+    expect(share).toBeDisabled();
     expect(share).toHaveAccessibleDescription("Loading this version…");
   });
 

@@ -118,7 +118,10 @@ export function HostMemoryLimits({ client, memory, onSaved }: HostMemoryLimitsPr
           scope="host"
           settingId="host-memory-limits"
         >
-          <div className="host-settings__controls">
+          <div
+            className="host-settings__controls"
+            data-inline={mode === "automatic" ? "true" : undefined}
+          >
             <OctantSelectField
               aria-label="Memory limits"
               id={`${fieldId}-mode`}

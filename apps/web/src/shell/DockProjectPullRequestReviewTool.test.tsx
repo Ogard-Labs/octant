@@ -807,6 +807,54 @@ describe("a GitLab merge request in the review", () => {
     expect(open).toHaveBeenCalledWith(thread);
   });
 
+  it.each(["dock", "page"] as const)(
+    "turns Auto-fix on and off for a linked merge request without merge options on the %s",
+    async (layout) => {
+      const user = userEvent.setup();
+      const threadId = decodeCodeThreadId("20000000-0000-4000-8000-000000000001");
+      const view = { ...gitlabDetail(), linkedThreads: [{ threadId, title: "Repair pipeline" }] };
+      const generatedAt = "2026-08-22T08:00:00.000Z";
+      const off = decodeCodeProjectPullRequestSwitchesView({
+        version: 1,
+        target: gitlabQuery,
+        mergeWhenReady: { status: "off" },
+        autoFix: { status: "off" },
+        generatedAt,
+      });
+      const loadSwitches = vi.fn(async () => off);
+      const setAutoFix = vi
+        .fn()
+        .mockResolvedValueOnce({
+          status: "applied",
+          view: { ...off, autoFix: { status: "on", threadId, enabledAt: generatedAt } },
+        })
+        .mockResolvedValueOnce({ status: "refused", reason: "not-open" });
+      render(
+        <DockProjectPullRequestReviewTool
+          layout={layout}
+          query={gitlabQuery}
+          load={async () => view}
+          refresh={async () => view}
+          loadSwitches={loadSwitches}
+          setAutoFix={setAutoFix}
+        />,
+      );
+      const autoFix = await screen.findByRole("switch", { name: "Auto-fix" });
+      expect(loadSwitches).toHaveBeenCalledWith(gitlabQuery);
+      expect(screen.queryByRole("switch", { name: "Merge when ready" })).toBeNull();
+      await user.click(autoFix);
+      expect(setAutoFix).toHaveBeenCalledWith({ kind: "enable", target: gitlabQuery, threadId });
+      expect(autoFix).toBeChecked();
+      await user.click(autoFix);
+      expect(setAutoFix).toHaveBeenLastCalledWith({
+        kind: "disable",
+        target: gitlabQuery,
+        threadId,
+      });
+      expect(await screen.findByRole("alert")).toHaveTextContent(/Auto-fix.*merge request/);
+    },
+  );
+
   it("comments, reviews and closes a nested-group merge request on its own forge and path", async () => {
     const user = userEvent.setup();
     // The Guide and the reviewer would read through this; neither may be asked.
@@ -933,7 +981,12 @@ describe("a GitLab merge request in the review", () => {
     );
 
     await waitFor(() => expect(loadSwitches).toHaveBeenCalledWith(gitlabQuery));
-    expect(screen.queryByRole("switch", { name: "Auto-fix" })).toBeNull();
+    const autoFix = await screen.findByRole("switch", { name: "Auto-fix" });
+    expect(autoFix).toHaveAttribute("aria-disabled", "true");
+    expect(autoFix).toHaveAttribute(
+      "aria-description",
+      "Link a Code thread to this merge request to use Auto-fix.",
+    );
     await user.click(await screen.findByRole("switch", { name: "Merge when ready" }));
     await user.click(screen.getByRole("button", { name: "Confirm Merge when ready" }));
     expect(setMergeWhenReady).toHaveBeenCalledWith({

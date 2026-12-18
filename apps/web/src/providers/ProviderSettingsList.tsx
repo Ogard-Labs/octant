@@ -43,6 +43,8 @@ import { hostCredentialStore, thisComputerName, useHostPlatform } from "../platf
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
+import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
+import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
 import { SettingRow, SettingsSection } from "../settings/primitives";
@@ -161,6 +163,8 @@ export type ProviderSettingsListProps = Pick<
   readonly discoverySnapshot: DiscoverySnapshot | undefined;
   readonly presentationObservedByInstance?: ReadonlyMap<ProviderInstanceId, ProviderObservedState>;
   readonly createForm?: ReactNode;
+  /** The page's one main action, at the head of the list: Add provider. */
+  readonly addAction?: ReactNode;
   /**
    * Claude and Codex cards offer "Add account" when this is given: it opens
    * the create form for another account of the same driver.
@@ -480,16 +484,22 @@ export function ProviderSettingsList(props: ProviderSettingsListProps) {
           name "Providers". The readiness summary is the label's description. */}
       <SettingsSection
         actions={
-          props.showReorder === false || ordered.length < 2 ? undefined : (
-            <OctantButton
-              aria-pressed={reordering}
-              onClick={() => setReordering((current) => !current)}
-              size="sm"
-              type="button"
-              variant="ghost"
-            >
-              {reordering ? "Done reordering" : "Reorder providers"}
-            </OctantButton>
+          props.addAction === undefined &&
+          (props.showReorder === false || ordered.length < 2) ? undefined : (
+            <>
+              {props.showReorder === false || ordered.length < 2 ? null : (
+                <OctantButton
+                  aria-pressed={reordering}
+                  onClick={() => setReordering((current) => !current)}
+                  size="sm"
+                  type="button"
+                  variant="ghost"
+                >
+                  {reordering ? "Done reordering" : "Reorder providers"}
+                </OctantButton>
+              )}
+              {reordering ? null : props.addAction}
+            </>
           )
         }
         ariaLabel="Providers"
@@ -2086,63 +2096,65 @@ function ProviderRow(props: ProviderRowProps) {
                   <p className="provider-card__authority-note">{windowsChatNotice}</p>
                 ) : null}
                 {props.observed === undefined ? null : (
-                  <ProviderRuntimeIntegrationFacts
-                    instanceId={String(props.instance.id)}
-                    observed={props.observed}
-                  />
-                )}
-                {props.observed === undefined ? null : (
-                  <section
-                    aria-labelledby={`capabilities-${props.instance.id}`}
-                    className="provider-details__section provider-details__section--capabilities"
-                  >
-                    <h4 className="oct-section-label" id={`capabilities-${props.instance.id}`}>
-                      Capabilities
-                    </h4>
-                    <p className="oct-row-detail">Reported by the last connection check.</p>
-                    <dl>
-                      {capabilityLabels.map(([key, label]) => (
-                        <div key={key}>
-                          <dt>{label}</dt>
-                          <dd>{titleCase(props.observed!.capabilities[key] ?? "unsupported")}</dd>
-                        </div>
-                      ))}
-                      <div>
-                        <dt>Session rollback</dt>
-                        <dd>{sessionRollbackLabel(props.observed.capabilities)}</dd>
-                      </div>
-                      {turnModesLabel(props.observed.capabilities) === undefined ? null : (
+                  <ProviderRuntimeDetails instanceId={String(props.instance.id)}>
+                    <ProviderRuntimeIntegrationFacts
+                      instanceId={String(props.instance.id)}
+                      observed={props.observed}
+                    />
+                    <section
+                      aria-labelledby={`capabilities-${props.instance.id}`}
+                      className="provider-details__section provider-details__section--capabilities"
+                    >
+                      <h4 className="oct-section-label" id={`capabilities-${props.instance.id}`}>
+                        Capabilities
+                      </h4>
+                      <p className="oct-row-detail">Reported by the last connection check.</p>
+                      <dl>
+                        {capabilityLabels.map(([key, label]) => (
+                          <div key={key}>
+                            <dt>{label}</dt>
+                            <dd>{titleCase(props.observed!.capabilities[key] ?? "unsupported")}</dd>
+                          </div>
+                        ))}
                         <div>
-                          <dt>Runs turns in</dt>
-                          <dd>{turnModesLabel(props.observed.capabilities)}</dd>
+                          <dt>Session rollback</dt>
+                          <dd>{sessionRollbackLabel(props.observed.capabilities)}</dd>
                         </div>
-                      )}
-                      {windowsChatNotice === undefined ? null : (
-                        <div>
-                          <dt>Chat on Windows</dt>
-                          <dd>{windowsChatNotice}</dd>
-                        </div>
-                      )}
-                      {ownReviewerLabel(props.instance.driverKind, props.observed.capabilities) ===
-                      undefined ? null : (
-                        <div>
-                          <dt>Own reviewer</dt>
-                          <dd>
-                            {ownReviewerLabel(
-                              props.instance.driverKind,
-                              props.observed.capabilities,
-                            )}
-                          </dd>
-                        </div>
-                      )}
-                      {reviewVerdictsLabel(props.observed.capabilities) === undefined ? null : (
-                        <div>
-                          <dt>Reviewer verdicts</dt>
-                          <dd>{reviewVerdictsLabel(props.observed.capabilities)}</dd>
-                        </div>
-                      )}
-                    </dl>
-                  </section>
+                        {turnModesLabel(props.observed.capabilities) === undefined ? null : (
+                          <div>
+                            <dt>Runs turns in</dt>
+                            <dd>{turnModesLabel(props.observed.capabilities)}</dd>
+                          </div>
+                        )}
+                        {windowsChatNotice === undefined ? null : (
+                          <div>
+                            <dt>Chat on Windows</dt>
+                            <dd>{windowsChatNotice}</dd>
+                          </div>
+                        )}
+                        {ownReviewerLabel(
+                          props.instance.driverKind,
+                          props.observed.capabilities,
+                        ) === undefined ? null : (
+                          <div>
+                            <dt>Own reviewer</dt>
+                            <dd>
+                              {ownReviewerLabel(
+                                props.instance.driverKind,
+                                props.observed.capabilities,
+                              )}
+                            </dd>
+                          </div>
+                        )}
+                        {reviewVerdictsLabel(props.observed.capabilities) === undefined ? null : (
+                          <div>
+                            <dt>Reviewer verdicts</dt>
+                            <dd>{reviewVerdictsLabel(props.observed.capabilities)}</dd>
+                          </div>
+                        )}
+                      </dl>
+                    </section>
+                  </ProviderRuntimeDetails>
                 )}
               </div>
             ) : null}
@@ -2150,22 +2162,112 @@ function ProviderRow(props: ProviderRowProps) {
           {/* Removing is the last thing in a provider's details, apart from
               the routine actions. Beside Check connection and Configure it was
               one slip away from them. */}
-          <div className="provider-details__danger">
-            <span className="oct-row-detail">Removes this provider from Octant.</span>
-            <OctantButton
-              aria-label={`Remove ${props.instance.displayName}`}
-              disabled={disabled || (usesCredential && !props.credentialManagementAvailable)}
-              onClick={() => void props.onRemove(props.instance.id)}
-              size="sm"
-              type="button"
-              variant="destructive"
-            >
-              Remove
-            </OctantButton>
-          </div>
+          <ProviderRemoval
+            disabled={disabled || (usesCredential && !props.credentialManagementAvailable)}
+            instance={props.instance}
+            modelCount={props.observed?.models.length}
+            onRemove={props.onRemove}
+            usesCredential={usesCredential}
+          />
         </div>
       ) : null}
     </article>
+  );
+}
+
+/**
+ * What the runtime reported about itself (its integration and the capability
+ * grid) waits behind one closed button inside Connection details. Open with
+ * them, the grid of fourteen and more cells made a provider that needed a
+ * sign-in about four screens long, while the row's state, its fix and the
+ * failure facts above it already say what is on and what is failing.
+ */
+function ProviderRuntimeDetails(props: {
+  readonly instanceId: string;
+  readonly children: ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  const regionId = `runtime-details-${props.instanceId}`;
+  return (
+    <div className="provider-details__runtime">
+      <OctantButton
+        aria-controls={regionId}
+        aria-expanded={open}
+        className="prov-details-trigger provider-details__runtime-toggle"
+        onClick={() => setOpen((value) => !value)}
+        size="sm"
+        type="button"
+        variant="ghost"
+      >
+        Runtime details
+        <ChevronDown aria-hidden="true" className="prov-details-icon" size={16} />
+      </OctantButton>
+      <div className="provider-details__runtime-body" hidden={!open} id={regionId}>
+        {props.children}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Remove asks first. It acted at once, and with no Undo one slip lost an
+ * account's key or sign-in and every model choice made for it.
+ */
+function ProviderRemoval(props: {
+  readonly instance: ProviderInstance;
+  readonly modelCount: number | undefined;
+  readonly usesCredential: boolean;
+  readonly disabled: boolean;
+  readonly onRemove: ProviderSettingsViewProps["onRemove"];
+}) {
+  const [confirming, setConfirming] = useState(false);
+  const [pending, setPending] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const name = props.instance.displayName;
+  const models =
+    props.modelCount === undefined || props.modelCount === 0
+      ? "its model choices"
+      : `the choices for its ${props.modelCount} ${props.modelCount === 1 ? "model" : "models"}`;
+  return (
+    <div className="provider-details__danger">
+      <span className="oct-row-detail">Removes this provider from Octant.</span>
+      <OctantButton
+        aria-haspopup="dialog"
+        aria-label={`Remove ${name}…`}
+        disabled={props.disabled}
+        onClick={() => setConfirming(true)}
+        ref={trigger}
+        size="sm"
+        type="button"
+        variant="destructive"
+      >
+        Remove…
+      </OctantButton>
+      <OctantDialogPresence>
+        {confirming ? (
+          <OctantConfirmDialog
+            cancelLabel="Keep provider"
+            confirmLabel="Remove provider"
+            destructive
+            onCancel={() => setConfirming(false)}
+            onConfirm={() => {
+              setPending(true);
+              void props.onRemove(props.instance.id).finally(() => {
+                setPending(false);
+                setConfirming(false);
+              });
+            }}
+            pending={pending}
+            restoreFocus={trigger}
+            title={`Remove ${name}?`}
+          >
+            {`Octant forgets the ${name} account and ${models}${
+              props.usesCredential ? ", and deletes its saved key or sign-in" : ""
+            }. Threads that used it keep their history.`}
+          </OctantConfirmDialog>
+        ) : null}
+      </OctantDialogPresence>
+    </div>
   );
 }
 
@@ -2412,7 +2514,7 @@ function authenticationGuidance(
   }
   switch (instance.driverKind) {
     case "codex":
-      return "Run codex login in your terminal, then check the connection again.";
+      return "Sign in to Codex, then check the connection again.";
     case "opencode":
       return instance.configuration.serverUrl === undefined
         ? `Authenticate with OpenCode by running ${formatOpenCodeAuthCommand(instance.configuration.binaryPath, "login")}, then check the connection. Install or update Octant’s copy in Providers and Models.`

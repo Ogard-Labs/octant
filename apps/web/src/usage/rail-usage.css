@@ -21,6 +21,15 @@
   transform: rotate(-90deg);
 }
 
+/* Round a provider's 16px logo on the model menu's 28px face: flush with the
+   face and about 1.5px wide (1.7 of the 32 units drawn at 28px), it clears a
+   square logo's corners and the account's colour bar under the logo. */
+.rail-usage-ring[data-fit="logo"] {
+  width: 28px;
+  height: 28px;
+  stroke-width: 1.7;
+}
+
 .rail-usage-ring__track {
   stroke: color-mix(in oklab, var(--oct-fg) 12%, transparent);
 }

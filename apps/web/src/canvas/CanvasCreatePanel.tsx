@@ -28,6 +28,8 @@ export interface CanvasCreatePanelProps {
   readonly onImported?: (
     result: Extract<CanvasHtmlImportResult, { readonly kind: "imported" }>,
   ) => void;
+  /** Present when the panel stands in a dialog: closes it without creating. */
+  readonly onCancel?: () => void;
 }
 
 export function CanvasCreatePanel(props: CanvasCreatePanelProps) {
@@ -73,6 +75,7 @@ export function CanvasCreatePanel(props: CanvasCreatePanelProps) {
           {...(props.onAskAgentToFill === undefined
             ? {}
             : { onAskAgentToFill: props.onAskAgentToFill })}
+          {...(props.onCancel === undefined ? {} : { onCancel: props.onCancel })}
           onCreate={async (request) => {
             setDenial(null);
             const result = await create(request);

@@ -52,6 +52,28 @@ describe("the Apple workbench command", () => {
   });
 });
 
+describe("the Code search commands", () => {
+  it("opens Find in repository and Go to file for the Code thread in view", () => {
+    const onOpenCodeSearch = vi.fn();
+    const commands = buildOctantCommands(sources({ onOpenCodeSearch }));
+    for (const [title, scope] of [
+      ["Find in repository", "content"],
+      ["Go to file", "path"],
+    ] as const) {
+      const command = commands.find((candidate) => candidate.title === title);
+      if (command?.action.kind !== "run") throw new Error(`expected a run command ${title}`);
+      command.action.run();
+      expect(onOpenCodeSearch).toHaveBeenLastCalledWith(scope);
+    }
+  });
+
+  it("offers neither while no Code thread is in view", () => {
+    const titles = buildOctantCommands(sources()).map((command) => command.title);
+    expect(titles).not.toContain("Find in repository");
+    expect(titles).not.toContain("Go to file");
+  });
+});
+
 describe("the Reply detail commands", () => {
   function run(commands: ReadonlyArray<OctantCommand>, id: string): void {
     const command = commands.find((candidate) => candidate.id === id);
@@ -269,11 +291,13 @@ describe("the destination, sidebar and dock commands", () => {
     expect(titles).toEqual(
       expect.arrayContaining([
         "Go to Inbox",
-        "Settings: Appearance",
+        "Appearance",
         "Show or hide the sidebar",
         "Open Files",
       ]),
     );
+    // A Settings page is named once under its group, not "Settings: Appearance".
+    expect(commands.find((command) => command.title === "Appearance")?.group).toBe("Settings");
     const tool = commands.find((command) => command.id === "dock-tool:files");
     if (tool?.action.kind !== "run") throw new Error("expected a run command");
     tool.action.run();
@@ -298,23 +322,23 @@ describe("the destination, sidebar and dock commands", () => {
     );
     const found = (query: string) =>
       filterOctantCommands(commands, query).map((command) => command.title);
-    expect(found("settings: github")[0]).toBe("Settings: Integrations");
-    expect(found("settings: linear")[0]).toBe("Settings: Integrations");
-    expect(found("settings: web search")[0]).toBe("Settings: Integrations");
-    expect(found("web search")[0]).toBe("Settings: Integrations");
-    expect(found("settings: work")[0]).toBe("Settings: Chat & Work");
-    expect(found("settings: chat")[0]).toBe("Settings: Chat & Work");
-    expect(found("settings: device tools")[0]).toBe("Settings: Computer use");
-    expect(found("settings: to-dos")[0]).toBe("Settings: Data & storage");
-    expect(found("github")[0]).toBe("Settings: Integrations");
-    expect(found("limits")[0]).toBe("Settings: Limits");
+    expect(found("settings: github")[0]).toBe("Integrations");
+    expect(found("settings: linear")[0]).toBe("Integrations");
+    expect(found("settings: web search")[0]).toBe("Integrations");
+    expect(found("web search")[0]).toBe("Integrations");
+    expect(found("settings: work")[0]).toBe("Chat & Work");
+    expect(found("settings: chat")[0]).toBe("Chat & Work");
+    expect(found("settings: device tools")[0]).toBe("Computer use");
+    expect(found("settings: to-dos")[0]).toBe("Data & storage");
+    expect(found("github")[0]).toBe("Integrations");
+    expect(found("limits")[0]).toBe("Limits");
+    // A page shown by its own name still ranks as "Settings: Worktrees", so a
+    // mode's name typed alone runs the mode, not the page that starts with it.
+    expect(found("work")[0]).toBe("Switch to Work");
     // The old page's name ranks as a title, so it is not pushed behind every
     // command that merely mentions the word: beside the To-dos page's own
     // command, the Settings page is still among the title matches.
-    expect(found("to-dos").slice(0, 2).toSorted()).toEqual([
-      "Open To-dos",
-      "Settings: Data & storage",
-    ]);
+    expect(found("to-dos").slice(0, 2).toSorted()).toEqual(["Data & storage", "Open To-dos"]);
   });
 
   it("offers no Settings page for an integration that is switched off", () => {
@@ -332,10 +356,10 @@ describe("the destination, sidebar and dock commands", () => {
     const found = (commands: ReadonlyArray<OctantCommand>, query: string) =>
       filterOctantCommands(commands, query).map((command) => command.title);
     expect(found(pages("github"), "settings: github")).toEqual([]);
-    expect(found(pages("github"), "settings: linear")).toEqual(["Settings: Integrations"]);
+    expect(found(pages("github"), "settings: linear")).toEqual(["Integrations"]);
     // Web search is the host's own, so Integrations is offered with both off.
     expect(found(pages("github", "linear"), "settings: linear")).toEqual([]);
-    expect(found(pages("github", "linear"), "integrations")).toEqual(["Settings: Integrations"]);
+    expect(found(pages("github", "linear"), "integrations")).toEqual(["Integrations"]);
   });
 
   it("offers no dock tool when the host cannot open one", () => {

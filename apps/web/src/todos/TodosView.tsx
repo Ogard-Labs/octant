@@ -164,6 +164,7 @@ export function TodosView(props: TodosPageProps) {
   const [deleting, setDeleting] = useState<Todo>();
   const [problem, setProblem] = useState<string>();
   const [dragging, setDragging] = useState<string>();
+  const quickAddField = useRef<HTMLInputElement>(null);
   const counts = countTodos(todos);
   const shown = filterTodos(todos, filter);
   const tags = tagsInList(todos);
@@ -238,6 +239,7 @@ export function TodosView(props: TodosPageProps) {
             }
             return { status: "saved" };
           }}
+          inputRef={quickAddField}
           projects={choices}
         />
         {unsent.length === 0 ? null : (
@@ -375,7 +377,19 @@ export function TodosView(props: TodosPageProps) {
           </p>
         ) : view === undefined ? null : pageIsEmpty ? (
           <OctantEmpty
-            detail="Write down what you want to do. Hand a to-do to an agent when you are ready."
+            // The one action goes to the add field above: the empty list had
+            // no way in of its own, and the field's small Add was easy to miss.
+            action={
+              <OctantButton
+                onClick={() => quickAddField.current?.focus()}
+                size="sm"
+                type="button"
+                variant="outline"
+              >
+                Write a to-do
+              </OctantButton>
+            }
+            detail="Hand a to-do to an agent when you are ready."
             icon={<SquareCheck size={20} />}
             layout="line"
             title="No to-dos yet"

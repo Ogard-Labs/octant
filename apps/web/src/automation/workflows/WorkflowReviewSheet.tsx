@@ -13,10 +13,11 @@ import type {
   ScriptedWorkflowRouteDefinitionAnswer,
   ScriptedWorkflowRouteRefusal,
 } from "@octant/contracts/scripted-workflow-routes";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import "../../styles/workflow-sheets.css";
 import { OctantAlert } from "../../ui/base/OctantAlert";
 import { OctantButton } from "../../ui/base/OctantButton";
+import { OctantCollapsible } from "../../ui/base/OctantCollapsible";
 import { OctantSelectField, type OctantSelectOption } from "../../ui/base/OctantSelect";
 import { OctantSheet } from "../../ui/base/OctantSheet";
 import type {
@@ -66,7 +67,7 @@ export interface WorkflowReviewSheetProps {
   readonly onClose: () => void;
 }
 
-const LEVEL_LABELS: Readonly<Record<ScriptedWorkflowLevel, string>> = {
+export const LEVEL_LABELS: Readonly<Record<ScriptedWorkflowLevel, string>> = {
   "ask-first": "Ask first",
   "auto-accept-edits": "Auto-accept edits",
   auto: "Auto",
@@ -106,7 +107,7 @@ export function workflowRefusalSentence(
     const part = refusal?.changed ?? "file";
     return `The ${part} changed since you opened this. Close the sheet and review it again.`;
   }
-  return message ?? REFUSAL_WORDS[reason] ?? `This computer refused this: ${reason}.`;
+  return message ?? REFUSAL_WORDS[reason] ?? "This computer refused this.";
 }
 
 function displayJson(value: unknown): string {
@@ -125,6 +126,17 @@ export function WorkflowCodeBlock(props: { readonly label: string; readonly text
   );
 }
 
+/**
+ * A digest or id as a person reads it: its first eight characters, the whole
+ * value in the tooltip. The full value is what Enable
+ * and Reauthorize send; nobody compares 64 characters by eye.
+ */
+export function WorkflowDigest(props: { readonly value: string }) {
+  const bare = props.value.replace(/^sha256:/, "");
+  const short = bare.length > 8 ? bare.slice(0, 8) : bare;
+  return <code title={props.value}>{short}</code>;
+}
+
 export function WorkflowFactsList(props: {
   readonly facts: Readonly<Record<string, unknown>>;
   readonly digest: string;
@@ -141,7 +153,7 @@ export function WorkflowFactsList(props: {
         ))}
       </dl>
       <p className="workflow-sheet__digest">
-        Facts digest <code>{props.digest}</code>
+        Facts digest <WorkflowDigest value={props.digest} />
       </p>
     </div>
   );
@@ -155,10 +167,13 @@ export function WorkflowSheetFrame(props: {
   readonly onClose: () => void;
   readonly children: ReactNode;
   readonly foot: ReactNode;
+  /** Where focus lands when the sheet opens. Without it, the first control in the sheet. */
+  readonly initialFocus?: RefObject<HTMLElement | null>;
 }) {
   return (
     <OctantSheet
       className="workflow-sheet"
+      {...(props.initialFocus === undefined ? {} : { initialFocus: props.initialFocus })}
       label={props.label}
       onClose={props.onClose}
       open={props.open}
@@ -193,9 +208,21 @@ interface ReviewedCommand {
   readonly key: string;
   readonly run: string;
   readonly action: string | undefined;
-  readonly location: string;
-  readonly environment: string;
-  readonly timeout: string;
+  /** Where it runs, what it reads from the environment and how long it may take, said once. */
+  readonly sentence: string;
+}
+
+/** "apps/web in the agent's checkout", "the Project's folder". */
+function commandPlace(where: "project" | "agent-checkout", folder: string): string {
+  const root = where === "project" ? "the Project's folder" : "the agent's checkout";
+  const trimmed = folder.replace(/^\.\/?/, "");
+  return trimmed === "" ? root : `${trimmed} in ${root}`;
+}
+
+/** "CI", "CI and TEST_GROUP", "A, B and C". */
+function listInWords(items: ReadonlyArray<string>): string {
+  if (items.length <= 1) return items.join("");
+  return `${items.slice(0, -1).join(", ")} and ${items[items.length - 1] ?? ""}`;
 }
 
 /** A reference alone cannot tell the person what the host resolved at review. */
@@ -215,28 +242,34 @@ function reviewedCommands(declaration: unknown): ReadonlyArray<ReviewedCommand> 
       (where !== "project" && where !== "agent-checkout")
     )
       return undefined;
+    const reads = env.length === 0 ? "" : `, reading ${listInWords(env)} from the environment`;
     commands.push({
       key,
       run: entry.run,
       action,
-      location: `${where === "project" ? "Project" : "Agent checkout"} · ${folder}`,
-      environment: env.length === 0 ? "None declared" : env.join(", "),
-      timeout,
+      sentence: `Runs in ${commandPlace(where, folder)}${reads}, for at most ${timeout}.`,
     });
   }
   return commands;
 }
+
+/** What each kind of call lets a run do, said as the start of a sentence. */
+const CALL_SITE_WORDS = {
+  agent: "Starts an agent turn",
+  command: "Runs a reviewed command",
+  ask: "Asks you a question",
+  wait: "Waits for something outside the run",
+  start: "Starts another workflow",
+} as const;
 
 function callSiteLines(callSites: unknown): ReadonlyArray<string> {
   if (!isRecord(callSites)) return [];
   const lines: string[] = [];
   for (const name of ["agent", "command", "ask", "wait", "start"] as const) {
     const count = callSites[name];
-    if (typeof count === "number" && Number.isFinite(count)) {
+    if (typeof count === "number" && Number.isFinite(count) && count > 0) {
       lines.push(
-        count === 1
-          ? `1 place in the file calls ${name}`
-          : `${String(count)} places in the file call ${name}`,
+        `${CALL_SITE_WORDS[name]} from ${count === 1 ? "1 place" : `${String(count)} places`} in the file.`,
       );
     }
   }
@@ -517,12 +550,7 @@ export function WorkflowReviewSheet(props: WorkflowReviewSheetProps) {
       onClose={props.onClose}
       open={props.open}
       subtitle={
-        found === undefined ? undefined : (
-          <>
-            <code>{`.octant/workflows/${found.name}.ts`}</code> · digest{" "}
-            <code>{found.file.digest}</code>
-          </>
-        )
+        found === undefined ? undefined : <code>{`.octant/workflows/${found.name}.ts`}</code>
       }
       title={found === undefined ? "Review workflow" : `Review ${found.name}`}
     >
@@ -541,7 +569,9 @@ export function WorkflowReviewSheet(props: WorkflowReviewSheetProps) {
       ) : null}
       {props.read.status === "ready" && found === undefined ? (
         <OctantAlert tone="warning">
-          {`The file cannot be shown (${props.read.value.status}).`}
+          {
+            "The file cannot be shown. It may have been moved or removed; close this and review it again."
+          }
         </OctantAlert>
       ) : null}
       {found === undefined ? null : (
@@ -555,56 +585,12 @@ export function WorkflowReviewSheet(props: WorkflowReviewSheetProps) {
               file and review it again.
             </OctantAlert>
           ) : null}
-          <section className="workflow-sheet__section">
-            <h3>Source</h3>
-            <WorkflowCodeBlock label="Source" text={found.source} />
-          </section>
-          {triggerRevision === undefined ? (
-            <DiffSection found={found} />
-          ) : (
-            <p className="workflow-sheet__note">
-              Triggers use the enabled revision shown here. Open Review to change commands,
-              permissions or models.
-            </p>
-          )}
-          {commands === undefined ? (
-            <OctantAlert tone="danger">
-              Octant could not show every command. Check the declaration and review it again.
-            </OctantAlert>
-          ) : showsCommands ? (
-            <section className="workflow-sheet__section">
-              <h3>Commands</h3>
-              <p className="workflow-sheet__note">
-                Commands run the Project’s current code, which may change after you review it.
-              </p>
-              {commands.map((command) => (
-                <div className="workflow-sheet__declaration" key={command.key}>
-                  <strong className="workflow-sheet__note">{command.key}</strong>
-                  <WorkflowCodeBlock label={`Command ${command.key}`} text={command.run} />
-                  <dl className="workflow-sheet__pairs">
-                    {command.action === undefined ? null : (
-                      <div className="workflow-sheet__pair">
-                        <dt>Saved action</dt>
-                        <dd>{command.action}</dd>
-                      </div>
-                    )}
-                    <div className="workflow-sheet__pair">
-                      <dt>Working folder</dt>
-                      <dd>{command.location}</dd>
-                    </div>
-                    <div className="workflow-sheet__pair">
-                      <dt>Environment names</dt>
-                      <dd>{command.environment}</dd>
-                    </div>
-                    <div className="workflow-sheet__pair">
-                      <dt>Timeout</dt>
-                      <dd>{command.timeout}</dd>
-                    </div>
-                  </dl>
-                </div>
-              ))}
-            </section>
-          ) : null}
+          <MayDoSection
+            agentTurnLimit={props.agentTurnLimit}
+            callSites={found.callSites}
+            commands={commands}
+            declaration={declaration?.declaration}
+          />
           {props.onChangeTriggers === undefined ? null : (
             <WorkflowTriggerFields
               declaration={declaration?.declaration}
@@ -626,25 +612,7 @@ export function WorkflowReviewSheet(props: WorkflowReviewSheetProps) {
             />
           )}
           <section className="workflow-sheet__section">
-            <h3>Declaration</h3>
-            <DeclarationView declaration={declaration ?? found.declaration} />
-          </section>
-          <section className="workflow-sheet__section">
-            <h3>Call sites</h3>
-            <ul className="workflow-sheet__list">
-              {callSiteLines(found.callSites).map((line) => (
-                <li key={line}>{line}</li>
-              ))}
-            </ul>
-            <p className="workflow-sheet__note">
-              These count places in the file, not a limit on how often each one runs.
-            </p>
-            <p className="workflow-sheet__note">
-              {`A run and everything it starts may take at most ${String(props.agentTurnLimit)} agent turns. Change it in Settings.`}
-            </p>
-          </section>
-          <section className="workflow-sheet__section">
-            <h3>Authority</h3>
+            <h3>Level and models</h3>
             {showsCommands ? (
               <p className="workflow-sheet__note">
                 {shown?.level === "auto"
@@ -714,22 +682,109 @@ export function WorkflowReviewSheet(props: WorkflowReviewSheetProps) {
                 ))}
               </div>
             )}
-          </section>
-          <section className="workflow-sheet__section">
-            <h3>Facts</h3>
-            {factsNow !== undefined ? (
-              <WorkflowFactsList digest={factsNow.digest} facts={factsNow.facts} />
-            ) : found.facts.status === "unreadable" ? (
-              <p className="workflow-sheet__note">
-                {`The facts could not be read from ${found.facts.source}.`}
-              </p>
-            ) : (
+            {factsNow === undefined && found.facts.status !== "unreadable" ? (
               <p className="workflow-sheet__note">Pick the models first; the facts follow them.</p>
-            )}
+            ) : null}
           </section>
+          {triggerRevision === undefined ? (
+            <DiffSection found={found} />
+          ) : (
+            <p className="workflow-sheet__note">
+              Triggers use the enabled revision shown here. Open Review to change commands,
+              permissions or models.
+            </p>
+          )}
+          {/* What a person decides on is above, in sentences. The file, its
+              schemas and the digests Enable binds stay one click away: a sheet
+              that led with hashes and JSON asked a person to read them first. */}
+          <OctantCollapsible
+            className="workflow-sheet__details"
+            summary="Details"
+            summaryClassName="workflow-sheet__details-summary"
+          >
+            <div className="workflow-sheet__details-body">
+              <section className="workflow-sheet__section">
+                <h3>Source</h3>
+                <WorkflowCodeBlock label="Source" text={found.source} />
+                <p className="workflow-sheet__digest">
+                  File digest <WorkflowDigest value={found.file.digest} />
+                </p>
+              </section>
+              <section className="workflow-sheet__section">
+                <h3>Declaration</h3>
+                <DeclarationView declaration={declaration ?? found.declaration} />
+              </section>
+              <section className="workflow-sheet__section">
+                <h3>Facts</h3>
+                {factsNow !== undefined ? (
+                  <WorkflowFactsList digest={factsNow.digest} facts={factsNow.facts} />
+                ) : found.facts.status === "unreadable" ? (
+                  <p className="workflow-sheet__note">
+                    {`The facts could not be read from ${found.facts.source}.`}
+                  </p>
+                ) : (
+                  <p className="workflow-sheet__note">The facts follow the models you pick.</p>
+                )}
+              </section>
+            </div>
+          </OctantCollapsible>
         </>
       )}
     </WorkflowSheetFrame>
+  );
+}
+
+/**
+ * What the workflow may do, in sentences: what it is for, what it calls, the
+ * commands it runs and where, and the most it may spend in agent turns.
+ */
+function MayDoSection(props: {
+  readonly declaration: unknown;
+  readonly callSites: unknown;
+  readonly commands: ReadonlyArray<ReviewedCommand> | undefined;
+  readonly agentTurnLimit: number;
+}) {
+  const description =
+    isRecord(props.declaration) && typeof props.declaration.description === "string"
+      ? props.declaration.description
+      : undefined;
+  const lines = callSiteLines(props.callSites);
+  const { commands } = props;
+  return (
+    <section className="workflow-sheet__section">
+      <h3>What it may do</h3>
+      {description === undefined ? null : <p className="workflow-sheet__lead">{description}</p>}
+      {lines.length === 0 ? null : (
+        <ul className="workflow-sheet__list">
+          {lines.map((line) => (
+            <li key={line}>{line}</li>
+          ))}
+        </ul>
+      )}
+      {commands === undefined ? (
+        <OctantAlert tone="danger">
+          Octant could not show every command. Check the declaration and review it again.
+        </OctantAlert>
+      ) : commands.length === 0 ? null : (
+        <>
+          {commands.map((command) => (
+            <div className="workflow-sheet__command" key={command.key}>
+              <p className="workflow-sheet__command-name">
+                {command.action === undefined ? command.key : `${command.key} · ${command.action}`}
+              </p>
+              <WorkflowCodeBlock label={`Command ${command.key}`} text={command.run} />
+              <p className="workflow-sheet__note">{command.sentence}</p>
+            </div>
+          ))}
+          <p className="workflow-sheet__note">
+            Commands run the Project’s current code, which may change after you review it.
+          </p>
+        </>
+      )}
+      <p className="workflow-sheet__note">
+        {`${lines.length === 0 ? "" : "Each count is places in the file, not a limit on how often they run. "}A run and everything it starts may take at most ${String(props.agentTurnLimit)} agent turns; change it in Settings.`}
+      </p>
+    </section>
   );
 }
 
@@ -821,7 +876,6 @@ function DeclarationView(props: { readonly declaration: WorkflowFoundDefinition[
   const record = isRecord(body) ? body : undefined;
   return (
     <div className="workflow-sheet__declaration">
-      {typeof record?.description === "string" ? <p>{record.description}</p> : null}
       {record !== undefined && "input" in record ? (
         <WorkflowCodeBlock label="Input schema" text={displayJson(record.input)} />
       ) : null}
@@ -837,7 +891,7 @@ function DeclarationView(props: { readonly declaration: WorkflowFoundDefinition[
         <WorkflowCodeBlock label="Declaration" text={displayJson(body)} />
       ) : null}
       <p className="workflow-sheet__digest">
-        Declaration digest <code>{declaration.digest}</code>
+        Declaration digest <WorkflowDigest value={declaration.digest} />
       </p>
     </div>
   );

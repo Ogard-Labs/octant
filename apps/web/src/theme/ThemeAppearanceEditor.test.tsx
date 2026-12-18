@@ -35,7 +35,7 @@ function controller(): ThemeController {
 
 /** The blocks each page's half of the theme editor draws. */
 const BLOCKS_BY_PART = [
-  ["look", ["Colour scheme", "Fonts", "Accessibility", "Import or export theme"]],
+  ["look", ["Colour scheme", "Accessibility", "Import or export theme"]],
   ["text", ["Typography"]],
 ] as const;
 
@@ -322,9 +322,7 @@ describe("ThemeAppearanceEditor", () => {
     expect(screen.getByText("Interface font")).toBeVisible();
     text.unmount();
     render(<ThemeAppearanceEditor part="look" controller={controller()} />);
-    expect(screen.getByText("Import or export theme").closest("details")).not.toHaveAttribute(
-      "open",
-    );
+    expect(screen.getByText("Theme file").closest("details")).not.toHaveAttribute("open");
   });
 
   it("keeps every Appearance and Text section open, the JSON transfer disclosure included", () => {
@@ -410,53 +408,18 @@ describe("ThemeAppearanceEditor", () => {
     expect(screen.getByRole("textbox", { name: "Interface font custom stack" })).not.toBeVisible();
   });
 
-  it("exposes UI font and Code font pickers directly on Appearance and patches typography immediately", async () => {
-    const applyPatch = vi.fn(async () => true);
+  it("keeps the font pickers on Text and opens Text from Appearance's one line about them", async () => {
+    const onOpenText = vi.fn();
     const user = userEvent.setup();
-    render(<ThemeAppearanceEditor part="look" controller={{ ...controller(), applyPatch }} />);
+    render(<ThemeAppearanceEditor part="look" controller={controller()} onOpenText={onOpenText} />);
 
-    const uiPicker = screen.getByRole("combobox", { name: "UI font" });
-    await user.click(uiPicker);
-    await user.clear(uiPicker);
-    await user.type(uiPicker, "Inter");
-    await user.click(await screen.findByRole("option", { name: /^Inter(?! Variable)/ }));
-    expect(applyPatch).toHaveBeenLastCalledWith({
-      typography: {
-        ...DEFAULT_THEME_SETTINGS.typography,
-        ui: {
-          ...DEFAULT_THEME_SETTINGS.typography.ui,
-          family: "Inter, system-ui, sans-serif",
-        },
-      },
-    });
-
-    const codePicker = screen.getByRole("combobox", { name: "Code font" });
-    await user.click(codePicker);
-    await user.clear(codePicker);
-    await user.type(codePicker, "JetBrains");
-    await user.click(await screen.findByRole("option", { name: /JetBrains Mono/ }));
-    expect(applyPatch).toHaveBeenLastCalledWith({
-      typography: {
-        ...DEFAULT_THEME_SETTINGS.typography,
-        editor: {
-          ...DEFAULT_THEME_SETTINGS.typography.editor,
-          family: "'JetBrains Mono', ui-monospace, monospace",
-        },
-      },
-    });
-
-    const sizeField = screen.getByRole("spinbutton", { name: "Interface typography font size" });
-    await user.clear(sizeField);
-    await user.type(sizeField, "15");
-    expect(applyPatch).toHaveBeenLastCalledWith({
-      typography: {
-        ...DEFAULT_THEME_SETTINGS.typography,
-        ui: {
-          ...DEFAULT_THEME_SETTINGS.typography.ui,
-          size: 15,
-        },
-      },
-    });
+    expect(screen.queryByRole("combobox", { name: "UI font" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: "Code font" })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("spinbutton", { name: "Interface typography font size" }),
+    ).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Text" }));
+    expect(onOpenText).toHaveBeenCalledOnce();
   });
 
   it("offers the Octant appearance pack while that plugin is effective", async () => {

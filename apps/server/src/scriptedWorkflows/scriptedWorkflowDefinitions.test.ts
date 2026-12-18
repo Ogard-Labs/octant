@@ -1,6 +1,6 @@
 import { decodeScriptedWorkflowTriggerChoices } from "@octant/contracts/scripted-workflow-triggers";
 import { randomUUID } from "node:crypto";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -45,7 +45,7 @@ const CHOICES: ScriptedWorkflowEnableChoices = {
 
 class Fixture {
   readonly harness = new ScriptedTestHarness();
-  readonly root = mkdtempSync(join(tmpdir(), "octant-workflow-project-"));
+  readonly root = realpathSync(mkdtempSync(join(tmpdir(), "octant-workflow-project-")));
   readonly outside = mkdtempSync(join(tmpdir(), "octant-workflow-outside-"));
   readonly describeCalls: string[] = [];
   declaration: unknown = { concurrency: 1 };

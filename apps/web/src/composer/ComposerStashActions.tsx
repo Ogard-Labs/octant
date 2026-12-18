@@ -82,11 +82,11 @@ function BoundComposerStashActions(
   }, [chord, keybindings, surface]);
 
   // On New thread the stash's move is Save draft: the draft is kept in the
-  // sidebar's Drafts and the composer is the next draft at once.
+  // sidebar's Saved drafts and the composer is the next draft at once.
   const newThread = binding.newThreadDraft;
   const [confirmingDiscard, setConfirmingDiscard] = useState(false);
   const save = {
-    label: newThread || props.draftTools ? "Save draft" : "Stash draft",
+    label: "Save draft",
     icon: <Archive size={16} />,
     disabled: !hasContent || stash.busy || binding.unavailable !== undefined,
     onSelect: () => void stash.move(),
@@ -125,10 +125,7 @@ function BoundComposerStashActions(
       ? undefined
       : {
           key: "composer-stash",
-          text:
-            props.draftTools && stash.notice.text === "Draft stashed"
-              ? "Draft saved"
-              : stash.notice.text,
+          text: stash.notice.text,
           tone: stash.notice.tone === "success" ? "neutral" : "warning",
           ...(stash.notice.tone === "success" ? { transient: true } : {}),
         },
@@ -155,7 +152,7 @@ function BoundComposerStashActions(
               variant="ghost"
             >
               <FileStack aria-hidden="true" size={16} />
-              {!hasContent && <span>Drafts</span>}
+              {!hasContent && <span>Saved drafts</span>}
             </OctantButton>
             {hasContent && (
               <OctantButton

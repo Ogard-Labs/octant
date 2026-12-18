@@ -27,6 +27,7 @@ import { createThreadMessageQueueClient } from "../messageQueue/threadMessageQue
 import type { ThreadUtilityDockContentProps } from "../shell/dockModuleContext";
 import { isAuthorizedCanvasDocument } from "../shell/dockToolAvailability";
 import { PaneBar } from "../shell/PaneBar";
+import { relativeTimeLabel } from "../lib/relativeTime";
 import { Compass, SquarePen } from "../ui/icons";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
@@ -63,6 +64,13 @@ interface OpenArtifactSelection {
   readonly title: string;
   readonly projectId?: ProjectId;
 }
+
+/**
+ * The artifact each thread's tool last opened, for this window's session. The
+ * floating box at narrow widths unmounts the tool when it closes, and it came
+ * back on the list instead of the artifact that was open.
+ */
+const openArtifactByThread = new Map<string, OpenArtifactSelection>();
 
 /**
  * The library's table in a column that is 280px when tiled and 480px at least
@@ -113,7 +121,15 @@ export default function ArtifactsModule(props: Props) {
   const [state, setState] = useState<Listing>({ status: "loading" });
   const [threadCards, setThreadCards] = useState<ReadonlyArray<CanvasThreadReferenceCard>>([]);
   const [threadCardsLoaded, setThreadCardsLoaded] = useState(canvasClient === undefined);
-  const [open, setOpen] = useState<OpenArtifactSelection>();
+  const threadKey = `${subject.mode}:${String(subject.threadId)}`;
+  const [open, setOpenState] = useState<OpenArtifactSelection | undefined>(() =>
+    openArtifactByThread.get(threadKey),
+  );
+  const setOpen = (selection: OpenArtifactSelection | undefined) => {
+    if (selection === undefined) openArtifactByThread.delete(threadKey);
+    else openArtifactByThread.set(threadKey, selection);
+    setOpenState(selection);
+  };
   const [browsingList, setBrowsingList] = useState(false);
   const [observedAt, setObservedAt] = useState(() => new Date().toISOString());
   const [reloads, setReloads] = useState(0);
@@ -280,7 +296,9 @@ export default function ArtifactsModule(props: Props) {
         mode: resolvedOpen.mode,
         title: resolvedOpen.title,
         canvasId: resolvedOpen.canvasId,
-        ...(resolvedOpen.projectId === undefined ? {} : { projectId: resolvedOpen.projectId }),
+        // A Chat Canvas without a Project is named by `null`: the tab schema
+        // requires the field, and leaving it out failed every such Canvas here.
+        projectId: resolvedOpen.projectId ?? null,
       });
     } catch {
       tab = undefined;
@@ -296,7 +314,7 @@ export default function ArtifactsModule(props: Props) {
     const agentEditing =
       threadRunning === true &&
       (openThreadCard !== undefined || String(resolvedOpen.canvasId) === writtenCanvasId);
-    const renderArtifactHeader = (title: string, version: ReactNode) => (
+    const renderArtifactHeader = (title: string, version: ReactNode, tools?: ReactNode) => (
       <div className="pane-bar dock-artifacts__selection" role="group" aria-label="Artifact">
         {version === null ? (
           <h3 className="pane-bar__title">{title}</h3>
@@ -319,6 +337,9 @@ export default function ArtifactsModule(props: Props) {
             All artifacts
           </OctantButton>
         ) : null}
+        {tools === undefined ? null : (
+          <span className="canvas-workspace-tab__controls dock-artifacts__tools">{tools}</span>
+        )}
       </div>
     );
     const opening = renderArtifactHeader(resolvedOpen.title, null);
@@ -394,6 +415,8 @@ export default function ArtifactsModule(props: Props) {
             return (
               <li key={String(card.canvasId)}>
                 <OctantButton
+                  aria-label={`Open ${card.title}`}
+                  className="dock-canvas-tool__open"
                   onClick={() => {
                     setBrowsingList(false);
                     setOpen({
@@ -405,9 +428,12 @@ export default function ArtifactsModule(props: Props) {
                     });
                   }}
                   type="button"
-                  variant="secondary"
+                  variant="ghost"
                 >
-                  {`Open ${card.title}`}
+                  <span className="dock-canvas-tool__open-title">{card.title}</span>
+                  <span className="dock-canvas-tool__open-when">
+                    {`Updated ${relativeTimeLabel(card.createdAt)}`}
+                  </span>
                 </OctantButton>
               </li>
             );
@@ -502,7 +528,7 @@ export default function ArtifactsModule(props: Props) {
       <div className="dock-artifacts__body">
         {entries.length === 0 && claudePages.length === 0 ? (
           <OctantEmpty
-            detail="Artifacts and Claude hosted artifacts from this Project show here."
+            detail="Designs, documents and pages made in this Project's threads show here."
             icon={<Compass size={16} />}
             layout="line"
             title="No artifacts yet"

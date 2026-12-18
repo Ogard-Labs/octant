@@ -19,10 +19,11 @@ import type {
   LeasableDesktopProvider,
 } from "@octant/contracts";
 import { decodeDesktopPaneRequest } from "@octant/contracts";
-import { Clock, Keyboard, Power, RotateCw } from "../ui/icons";
+import { Clock, Keyboard, Monitor, Power, RotateCw } from "../ui/icons";
 import { useDockBarControls, type DockBarItem } from "../shell/dockBarControls";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { samePollingData } from "../polling/samePollingData";
+import { DeviceCard } from "../device/DeviceCard";
 import { DeviceLine } from "../device/DeviceLine";
 import { DeviceSpinner } from "../device/DeviceStage";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
@@ -524,7 +525,9 @@ export function DesktopToolbar(props: {
       dot: dotFor(state),
       cue: true,
     },
-    { kind: "text", id: "state", text: stateWords(state, props.now()), live: true },
+    // The separator keeps the desktop's name and its state apart; the state
+    // folds before the name, so it never stands alone behind the dot.
+    { kind: "text", id: "state", text: `· ${stateWords(state, props.now())}`, live: true },
   ];
   if (props.leases.length > 1)
     items.push({
@@ -812,28 +815,32 @@ function DesktopCard(props: {
     readonly icon?: "reconnect";
   };
 }) {
-  const headingId = useId();
   return (
-    <section aria-labelledby={headingId} className="device-card desktop-pane__card">
-      <PaneBar title={<span id={headingId}>{props.title}</span>}>
-        {props.busy === true ? <DeviceSpinner /> : null}
-        {props.info === undefined ? null : <InfoTip text={props.info} />}
-      </PaneBar>
-      {props.lede === undefined ? null : <p className="device-card__lede">{props.lede}</p>}
-      {props.action === undefined ? null : (
-        <div className="device-card__actions">
+    <DeviceCard
+      icon={Monitor}
+      actions={
+        props.action === undefined ? undefined : (
           <OctantButton
             disabled={props.action.busy === true}
             onClick={props.action.run}
-            size="sm"
             type="button"
+            variant="secondary"
           >
             {props.action.icon === "reconnect" ? <RotateCw aria-hidden="true" size={16} /> : null}
             {props.action.busy === true ? "Working…" : props.action.label}
           </OctantButton>
-        </div>
-      )}
-    </section>
+        )
+      }
+      marks={
+        <>
+          {props.busy === true ? <DeviceSpinner /> : null}
+          {props.info === undefined ? null : <InfoTip text={props.info} />}
+        </>
+      }
+      title={props.title}
+    >
+      {props.lede === undefined ? undefined : <p className="device-card__lede">{props.lede}</p>}
+    </DeviceCard>
   );
 }
 

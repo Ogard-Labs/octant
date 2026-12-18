@@ -186,8 +186,8 @@ export function SecretStoresSettingsSection(props: SecretStoresSettingsSectionPr
           </SettingsState>
         ) : !view.brokerAvailable ? (
           <SettingsState kind="empty">
-            This computer has no credential broker, so it cannot link a secret store. The Octant app
-            on macOS and a Linux computer with a keyring provide one.
+            This computer has no keychain Octant can use, so it cannot link a secret store. The
+            Octant app on macOS and a Linux computer with a keyring provide one.
           </SettingsState>
         ) : (
           <div className="setgroup">
@@ -220,6 +220,7 @@ export function SecretStoresSettingsSection(props: SecretStoresSettingsSectionPr
                     onClick={() => void run({ kind: "link-store", store: store.kind })}
                     size="sm"
                     type="button"
+                    variant="secondary"
                   >
                     Link {store.label}
                   </OctantButton>
@@ -240,43 +241,42 @@ export function SecretStoresSettingsSection(props: SecretStoresSettingsSectionPr
           description="Check that Octant can read an item. Nothing is shown or kept: the answer says whether the item was found. To use an item as a provider's key, open that provider in Providers & Models."
           title="Check an item"
         >
-          <form aria-label="Check an item" noValidate onSubmit={check}>
-            <div className="setgroup">
-              <SettingRow
-                description={
-                  linkedStore === undefined
-                    ? "Link a store first."
-                    : "An item reference looks like the example below."
-                }
-                focused={props.focusedSetting === "secret-store-check"}
-                htmlFor="secret-store-reference"
-                label="Item reference"
-                scope="host"
-                settingId="secret-store-check"
+          <form aria-label="Check an item" className="setgroup" noValidate onSubmit={check}>
+            <SettingRow
+              description={
+                linkedStore === undefined
+                  ? "Link a store first."
+                  : "An item reference looks like the example below."
+              }
+              focused={props.focusedSetting === "secret-store-check"}
+              htmlFor="secret-store-reference"
+              label="Item reference"
+              scope="host"
+              settingId="secret-store-check"
+            >
+              <OctantInput
+                autoComplete="off"
+                className="settings-view__text-input"
+                disabled={busy || linkedStore === undefined}
+                id="secret-store-reference"
+                maxLength={512}
+                onChange={(event) => {
+                  setReference(event.target.value);
+                  setChecked(undefined);
+                }}
+                placeholder={REFERENCE_PLACEHOLDER}
+                spellCheck={false}
+                value={reference}
+              />
+              <OctantButton
+                disabled={busy || linkedStore === undefined || reference.trim() === ""}
+                size="sm"
+                type="submit"
+                variant="secondary"
               >
-                <OctantInput
-                  autoComplete="off"
-                  className="settings-view__text-input"
-                  disabled={busy || linkedStore === undefined}
-                  id="secret-store-reference"
-                  maxLength={512}
-                  onChange={(event) => {
-                    setReference(event.target.value);
-                    setChecked(undefined);
-                  }}
-                  placeholder={REFERENCE_PLACEHOLDER}
-                  spellCheck={false}
-                  value={reference}
-                />
-                <OctantButton
-                  disabled={busy || linkedStore === undefined || reference.trim() === ""}
-                  size="sm"
-                  type="submit"
-                >
-                  Check
-                </OctantButton>
-              </SettingRow>
-            </div>
+                Check
+              </OctantButton>
+            </SettingRow>
           </form>
           <div aria-live="polite">
             {checked === undefined ? null : (
@@ -290,93 +290,92 @@ export function SecretStoresSettingsSection(props: SecretStoresSettingsSectionPr
 
       {view?.brokerAvailable === true ? (
         <SettingsSection
-          description="Let the AWS command line in Octant's own shell sign in without your credentials file. Point it at the two items that hold your access key pair. Each command gets a session that lasts one hour, made from that pair; the pair itself never leaves the credential broker."
+          description="Let the AWS command line in Octant's own shell sign in without your credentials file. Point it at the two items that hold your access key pair. Each command gets a session that lasts one hour, made from that pair; the pair itself never leaves Octant's keychain."
           title="AWS command line"
         >
-          <form aria-label="AWS command line" noValidate onSubmit={pointAws}>
-            <div className="setgroup">
-              <SettingRow
-                description={
-                  awsKey === undefined
-                    ? "Reading…"
-                    : awsKey === null
-                      ? "Not set, so commands get no AWS credentials from Octant."
-                      : `Set: the key ID comes from ${awsKey.accessKeyIdReference} and the secret key from ${awsKey.secretAccessKeyReference}.`
+          <form aria-label="AWS command line" className="setgroup" noValidate onSubmit={pointAws}>
+            <SettingRow
+              description={
+                awsKey === undefined
+                  ? "Reading…"
+                  : awsKey === null
+                    ? "Not set, so commands get no AWS credentials from Octant."
+                    : `Set: the key ID comes from ${awsKey.accessKeyIdReference} and the secret key from ${awsKey.secretAccessKeyReference}.`
+              }
+              focused={props.focusedSetting === "secret-store-aws-cli"}
+              label="Key pair"
+              scope="host"
+              settingId="secret-store-aws-cli"
+            >
+              <OctantButton
+                disabled={
+                  busy ||
+                  linkedStore === undefined ||
+                  awsKeyIdReference.trim() === "" ||
+                  awsSecretReference.trim() === ""
                 }
-                focused={props.focusedSetting === "secret-store-aws-cli"}
-                label="Key pair"
-                scope="host"
-                settingId="secret-store-aws-cli"
+                size="sm"
+                type="submit"
+                variant="secondary"
               >
+                {awsKey === null || awsKey === undefined ? "Use these items" : "Replace"}
+              </OctantButton>
+              {awsKey === null || awsKey === undefined ? null : (
                 <OctantButton
-                  disabled={
-                    busy ||
-                    linkedStore === undefined ||
-                    awsKeyIdReference.trim() === "" ||
-                    awsSecretReference.trim() === ""
-                  }
+                  disabled={busy}
+                  onClick={() => runAws({ kind: "clear-aws-cli-key" })}
                   size="sm"
-                  type="submit"
+                  type="button"
+                  variant="ghost"
                 >
-                  {awsKey === null || awsKey === undefined ? "Use these items" : "Replace"}
+                  Remove
                 </OctantButton>
-                {awsKey === null || awsKey === undefined ? null : (
-                  <OctantButton
-                    disabled={busy}
-                    onClick={() => runAws({ kind: "clear-aws-cli-key" })}
-                    size="sm"
-                    type="button"
-                    variant="ghost"
-                  >
-                    Remove
-                  </OctantButton>
-                )}
-              </SettingRow>
-              <SettingRow
-                description={
-                  linkedStore === undefined ? "Link a store first." : "The item holding the key ID."
-                }
-                htmlFor="secret-store-aws-key-id"
-                label="Access key ID item"
-                scope="host"
-                settingId="secret-store-aws-cli-key-id"
-              >
-                <OctantInput
-                  autoComplete="off"
-                  className="settings-view__text-input"
-                  disabled={busy || linkedStore === undefined}
-                  id="secret-store-aws-key-id"
-                  maxLength={512}
-                  onChange={(event) => setAwsKeyIdReference(event.target.value)}
-                  placeholder="op://Vault/AWS/key id"
-                  spellCheck={false}
-                  value={awsKeyIdReference}
-                />
-              </SettingRow>
-              <SettingRow
-                description={
-                  linkedStore === undefined
-                    ? "Link a store first."
-                    : "The item holding the secret access key."
-                }
-                htmlFor="secret-store-aws-secret"
-                label="Secret access key item"
-                scope="host"
-                settingId="secret-store-aws-cli-secret"
-              >
-                <OctantInput
-                  autoComplete="off"
-                  className="settings-view__text-input"
-                  disabled={busy || linkedStore === undefined}
-                  id="secret-store-aws-secret"
-                  maxLength={512}
-                  onChange={(event) => setAwsSecretReference(event.target.value)}
-                  placeholder="op://Vault/AWS/secret"
-                  spellCheck={false}
-                  value={awsSecretReference}
-                />
-              </SettingRow>
-            </div>
+              )}
+            </SettingRow>
+            <SettingRow
+              description={
+                linkedStore === undefined ? "Link a store first." : "The item holding the key ID."
+              }
+              htmlFor="secret-store-aws-key-id"
+              label="Access key ID item"
+              scope="host"
+              settingId="secret-store-aws-cli-key-id"
+            >
+              <OctantInput
+                autoComplete="off"
+                className="settings-view__text-input"
+                disabled={busy || linkedStore === undefined}
+                id="secret-store-aws-key-id"
+                maxLength={512}
+                onChange={(event) => setAwsKeyIdReference(event.target.value)}
+                placeholder="op://Vault/AWS/key id"
+                spellCheck={false}
+                value={awsKeyIdReference}
+              />
+            </SettingRow>
+            <SettingRow
+              description={
+                linkedStore === undefined
+                  ? "Link a store first."
+                  : "The item holding the secret access key."
+              }
+              htmlFor="secret-store-aws-secret"
+              label="Secret access key item"
+              scope="host"
+              settingId="secret-store-aws-cli-secret"
+            >
+              <OctantInput
+                autoComplete="off"
+                className="settings-view__text-input"
+                disabled={busy || linkedStore === undefined}
+                id="secret-store-aws-secret"
+                maxLength={512}
+                onChange={(event) => setAwsSecretReference(event.target.value)}
+                placeholder="op://Vault/AWS/secret"
+                spellCheck={false}
+                value={awsSecretReference}
+              />
+            </SettingRow>
           </form>
           <div aria-live="polite">
             {awsProblem === undefined ? null : (

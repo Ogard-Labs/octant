@@ -212,7 +212,11 @@ describe("a SettingRow that keeps the rest behind More", () => {
     const control = screen.getByRole("button", { name: "Add file" }).parentElement!;
     expect(control).toHaveClass("setrow-control");
     expect(control).not.toContainElement(more);
-    expect(more.closest("details")?.parentElement).toBe(screen.getByTestId("setting-row"));
+    // It closes the sentence's own cell instead of taking a line of its own.
+    const note = more.closest("details")?.parentElement;
+    expect(note).toHaveClass("setrow-note");
+    expect(note?.parentElement).toBe(screen.getByTestId("setting-row"));
+    expect(note).toContainElement(screen.getByText("Keeps agents out of these files."));
   });
 
   it("draws no More on a row that has nothing further to say", () => {

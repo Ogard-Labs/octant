@@ -38,10 +38,10 @@ it("keeps committed source until the person reviews and explicitly selects a cap
       }),
   );
   render(<ChildWorktreeSourceSection client={{ execute }} target={target} />);
-  await screen.findByText("Committed revision selected");
+  await screen.findByText("Agents start from the last commit.");
   await userEvent.click(screen.getByRole("button", { name: "Review current edits" }));
   expect(await screen.findByText(/new.txt — untracked/)).toBeVisible();
-  expect(screen.getByText("Committed revision selected")).toBeVisible();
+  expect(screen.getByText("Agents start from the last commit.")).toBeVisible();
   await userEvent.click(screen.getByRole("button", { name: "Use this snapshot" }));
   await waitFor(() =>
     expect(execute).toHaveBeenCalledWith(
@@ -52,5 +52,7 @@ it("keeps committed source until the person reviews and explicitly selects a cap
       }),
     ),
   );
-  expect(await screen.findByText(/Current edits snapshot selected:/)).toBeVisible();
+  expect(
+    await screen.findByText("Agents start from a snapshot of the current edits."),
+  ).toBeVisible();
 });

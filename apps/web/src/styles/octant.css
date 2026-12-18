@@ -2805,7 +2805,13 @@ html[data-octant-reduced-motion="true"] .octant-status-dot[data-live="true"] {
    78% bubble with a doubled edge in Chat, and an 88% bubble with the time
    inside it in Code. */
 .transcript-scroll {
-  flex: 1 1 auto;
+  /* Grows from nothing, not from its content's height: sized from its
+     content, a long transcript out-pulled the card that asks above the
+     composer and squeezed it to its heading. This is said here, on the frame
+     every mode shares, because a mode's own rule for the same element only
+     won where its stylesheet happened to load after this one (the check's
+     scene drew the card at 60px of 178 with Code's rule in place). */
+  flex: 1 1 0%;
   min-height: 0;
   padding: 12px 0 0;
   /* The last row and keyboard targets finish above the glass even though
@@ -3036,6 +3042,14 @@ html[data-octant-reduced-motion="true"] .octant-status-dot[data-live="true"] {
    ask-cards.css, which loads with the first card. */
 .ask-card__answer:not([data-ask-answer="quiet"]) {
   min-width: 72px;
+}
+/* A held answer on a card above the composer keeps its ink fill under the
+   shared disabled opacity. Everywhere else a held-back primary steps down to
+   a quiet wash (button.tsx); these cards' look is locked, and their pictures
+   showed the step-down on Save securely and Submit. */
+.ask-stack .octant-button-ink:disabled {
+  background-color: var(--oct-fg-strong);
+  color: var(--background);
 }
 
 @media (max-width: 680px) {

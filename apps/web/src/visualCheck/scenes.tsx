@@ -54,7 +54,14 @@ import { ProjectsDirectory } from "../projects/ProjectsDirectory";
 import { FirstRunOnboarding } from "../onboarding/FirstRunOnboarding";
 import type { ThemeController } from "../theme/useThemeController";
 import { PlanUsageProvider } from "../usage/PlanUsageContext";
-import { SCENE_LIST, type SceneMeta } from "./sceneList";
+import { PAGE_RENDERERS } from "./pageScenes";
+import {
+  MEASURED_SCENES,
+  SCENE_LIST,
+  SETTINGS_PAGE_SCENE,
+  SETTINGS_PAGES,
+  type SceneMeta,
+} from "./sceneList";
 import {
   agentRunClient,
   ARTIFACT_LISTING,
@@ -73,6 +80,8 @@ import {
   localUsageHistoryFixture,
   modelPickerCatalog,
   modelPickerGroups,
+  PICKER_USAGE_ACCOUNTS,
+  pickerUsageClient,
   planUsageClient,
   RAIL_ACCOUNTS,
   RAIL_USAGE_ACCOUNTS,
@@ -439,11 +448,23 @@ function ThreadScene(props: {
   readonly sent?: ReactNode;
   /** What this thread said about itself, above its composer. */
   readonly notices?: ReadonlyArray<ComposerNoticeItem>;
+  /** Many earlier turns, so the transcript is several windows long. */
+  readonly long?: boolean;
 }) {
   return (
     <section aria-label="Code thread" className="code-thread-workspace">
       <div className="code-thread-workspace__conversation transcript-scroll">
         <div className="code-thread-workspace__transcript thread-column">
+          {props.long === true
+            ? Array.from({ length: 24 }, (_, turn) => (
+                <article className="code-thread-workspace__message turn-agent" key={turn}>
+                  <p>
+                    Step {turn + 1}: read the composer, the draft store and the send path, ran the
+                    focused tests, and noted what each one covers before changing anything.
+                  </p>
+                </article>
+              ))
+            : null}
           <article aria-label="Your message" className="code-thread-workspace__message turn-user">
             <div className="bubble">
               <p>The composer loses focus after I send. Find the cause and fix it.</p>
@@ -565,6 +586,33 @@ function CatalogModelPicker(props: { readonly count: number }) {
       selectedModelId={models.at(-1)?.model.id}
       selectedProviderInstanceId={chosen?.instance.id}
     />
+  );
+}
+
+/**
+ * The picker on a thread's composer over three Claude accounts' plan readings
+ * and Codex, which reports none, so each standing draws its ring round a logo.
+ * Seven models open the full frame, so the rail shows every account; the one
+ * with room is chosen.
+ */
+function UsageModelPicker() {
+  const groups = modelPickerCatalog(7, PICKER_USAGE_ACCOUNTS);
+  const roomy = PICKER_USAGE_ACCOUNTS[0];
+  const chosen = groups.find(
+    (group) => roomy !== undefined && String(group.instance.id) === String(roomy.id),
+  );
+  return (
+    <PlanUsageProvider client={pickerUsageClient()} instances={PICKER_USAGE_ACCOUNTS}>
+      <ComposerModelPicker
+        groups={groups}
+        threadId={CATALOG_PICKER_THREAD}
+        modelOptionValues={{ effort: "high" }}
+        onModelOptionChange={noop}
+        onSelect={noop}
+        selectedModelId={chosen?.sections[0]?.models[0]?.model.id}
+        selectedProviderInstanceId={chosen?.instance.id}
+      />
+    </PlanUsageProvider>
   );
 }
 
@@ -744,6 +792,11 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
   {
     id: "thread-model-picker-seven",
     render: () => <ThreadScene picker={<CatalogModelPicker count={7} />} />,
+    settled: openCatalogPicker,
+  },
+  {
+    id: "thread-model-picker-usage",
+    render: () => <ThreadScene picker={<UsageModelPicker />} />,
     settled: openCatalogPicker,
   },
   {
@@ -1240,9 +1293,27 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
   { id: "thread-composer-markdown", render: () => <ThreadScene prompt={MARKDOWN_PROMPT} /> },
   { id: "questionnaire-card", render: () => <QuestionnaireCardScene /> },
   { id: "questionnaire-card-paged", render: () => <QuestionnaireCardPagedScene /> },
-  ...askRenderers((asks) => <ThreadScene asks={asks} />),
+  ...askRenderers((asks, shape) => <ThreadScene asks={asks} long={shape?.long === true} />),
+  ...SETTINGS_PAGES.map((section) => ({
+    id: `${SETTINGS_PAGE_SCENE}${section}`,
+    render: () => (
+      <SettingsView
+        initialDeepLink={{ section }}
+        nativeBoundsAvailable
+        onResetLayout={noop}
+        onResetNativeBounds={noop}
+        onSearchChange={noop}
+        onSettingsChange={noop}
+        search=""
+        settings={defaultShellSettings()}
+        sidebarVibrancySupported
+        themeController={themeController()}
+      />
+    ),
+  })),
   ...composerRenderers((parts) => <ThreadScene asks={null} {...parts} />),
   ...SURFACE_RENDERERS,
+  ...PAGE_RENDERERS,
   ...COORDINATOR_RENDERERS,
   ...WORKFLOW_RUN_RENDERERS,
   ...WORKFLOW_SHEET_RENDERERS,
@@ -1414,11 +1485,13 @@ function SubagentProgressScene() {
   );
 }
 
-export const SCENES: ReadonlyArray<VisualScene> = SCENE_LIST.map((meta) => {
-  const renderer = RENDERERS.find((candidate) => candidate.id === meta.id);
-  if (renderer === undefined) throw new Error(`Scene ${meta.id} has no renderer.`);
-  return { ...renderer, ...meta };
-});
+export const SCENES: ReadonlyArray<VisualScene> = [...SCENE_LIST, ...MEASURED_SCENES].map(
+  (meta) => {
+    const renderer = RENDERERS.find((candidate) => candidate.id === meta.id);
+    if (renderer === undefined) throw new Error(`Scene ${meta.id} has no renderer.`);
+    return { ...renderer, ...meta };
+  },
+);
 
 export function sceneById(id: string): VisualScene | undefined {
   return SCENES.find((scene) => scene.id === id);

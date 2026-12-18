@@ -9,6 +9,7 @@ import type {
 import type { ContextCompactionState } from "@octant/contracts/context-rpc";
 import type { ProviderInstanceId, ProviderModelId } from "@octant/contracts/providers";
 import { providerLimitWindowLabel } from "@octant/client-runtime";
+import { readableModelId } from "../providers/providerModelLabel";
 import { driverLabel, isModelEndpointDriverKind } from "../providers/providerSettingsPresentation";
 import { compactionStartedByRule } from "./compactionCause";
 import { compactTokenCount } from "./contextInspectorModel";
@@ -139,8 +140,11 @@ export function executorDestination(
 ): string {
   const provider = names.provider(executor.providerInstanceId) ?? "the thread's provider";
   if (executor.modelId === undefined) return provider;
-  const model =
-    names.model(executor.providerInstanceId, executor.modelId) ?? String(executor.modelId);
+  // A model listed by its id, or not named at all, reads as words ("Atlas
+  // Large"), not as the id ("atlas-large"); a real display name is kept.
+  const model = readableModelId(
+    names.model(executor.providerInstanceId, executor.modelId) ?? String(executor.modelId),
+  );
   return `${provider} · ${model}`;
 }
 

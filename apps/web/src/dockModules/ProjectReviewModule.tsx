@@ -1,3 +1,4 @@
+import { projectPullRequestKey } from "../code/projectPullRequestKey";
 import { lazy, Suspense } from "react";
 import type { DockProjectPullRequestReviewToolProps } from "../shell/DockProjectPullRequestReviewTool";
 import { DockModuleBoundary } from "../shell/DockModuleBoundary";
@@ -9,9 +10,7 @@ const Review = lazy(() =>
 );
 export function ProjectReviewModule(props: DockProjectPullRequestReviewToolProps) {
   return (
-    <DockModuleBoundary
-      key={`${props.query.projectId}:${props.query.repositoryOwner}/${props.query.repositoryName}:${props.query.number}`}
-    >
+    <DockModuleBoundary key={projectPullRequestKey(props.query)}>
       <Suspense fallback={loading("review")}>
         <Review {...props} />
       </Suspense>

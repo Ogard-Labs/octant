@@ -31,6 +31,7 @@ import type { HomeActivitySourceChoice, HomeTileArrange } from "./HomeTileArrang
 import {
   HOME_READ_EMPTY_SENTENCES,
   LOADING,
+  type HomeFigure,
   type HomeTileAction,
   type HomeWidgetReading,
 } from "./reading";
@@ -250,12 +251,26 @@ export function HomeBoard(props: HomeBoardProps) {
           "sentence" in pullRequests &&
           issues &&
           "sentence" in issues;
+        // While GitHub is not set up, the overview says so once, with its one
+        // action, in the pull requests and issues group. The issues line ("could
+        // not read", which cannot say which source failed and so read as a
+        // second fault) and This week's "GitHub is not connected" note were two
+        // more lines saying it again.
+        const githubNotice =
+          groupNotices === true &&
+          pullRequests?.status === "unavailable" &&
+          pullRequests.action !== undefined;
         const emptyAction = emptyOverviewAction(readings, props);
         // The first placed tile that needs GitHub offers setup. The status
         // line also reads pull requests, even on a board with only checks.
         let offeredSetup = false;
         function tileReading(read: HomeWidgetRead): HomeWidgetReading {
           const reading = readings.get(read) ?? LOADING;
+          if (githubNotice && read === "activity" && reading.status === "ready") {
+            return reading.figures === undefined
+              ? reading
+              : { ...reading, figures: reading.figures.map(withoutGithubNotice) };
+          }
           // A finished turn can leave a decision after its navigation row has gone idle.
           if (props.overview && read === "recent-threads" && reading.status === "ready") {
             const pending = readings.get("waiting-requests");
@@ -384,15 +399,17 @@ export function HomeBoard(props: HomeBoardProps) {
                         aria-label="Pull requests and issues"
                         className="home-overview__notices"
                       >
-                        <h2 className="oct-section-label">Pull requests and issues</h2>
+                        <h2 className="home-tile__name">Pull requests and issues</h2>
                         {bothOff ? null : (
                           <div className="home-tile__sentence">
                             <HomeTileSentence {...pullRequests} />
                           </div>
                         )}
-                        <div className="home-tile__sentence">
-                          <HomeTileSentence {...issues} />
-                        </div>
+                        {githubNotice && !bothOff ? null : (
+                          <div className="home-tile__sentence">
+                            <HomeTileSentence {...issues} />
+                          </div>
+                        )}
                       </section>
                     );
                   }
@@ -570,4 +587,15 @@ function useAnswered(
       active = false;
     };
   }, [shared, key]);
+}
+
+/**
+ * A This week figure's note without its "GitHub is not connected" lead, for
+ * the overview that already says so once above it.
+ */
+function withoutGithubNotice(figure: HomeFigure): HomeFigure {
+  if (figure.kind !== "count" || figure.note === undefined) return figure;
+  const rest = /^GitHub is not connected(?:\. | — )(.+)$/.exec(figure.note)?.[1];
+  if (rest === undefined) return figure;
+  return { ...figure, note: `${rest.charAt(0).toUpperCase()}${rest.slice(1)}` };
 }

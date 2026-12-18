@@ -39,6 +39,13 @@ word carries colour. `TurnHeader` in `apps/web/src/transcript/` is the one
 recipe; a mode maps its own lifecycle onto its vocabulary and adds nothing of
 its own.
 
+A turn the person stopped reads "You stopped this turn" in the meta ink, with
+no icon and no colour: a stop is the person's own choice, and a red cross with
+"Cancelled" read as a fault. Code drops the host's stop sentence ("Code turn
+was cancelled.") from the reply under it, so the stop is said once. A tool call
+the stop ended reads "stopped" with a quiet circle, stays closed, and never
+counts as a failed call.
+
 ## Strict notice
 
 When a provider launch was Strict, the host journals what Strict kept for it,
@@ -286,7 +293,13 @@ See [Workspace: Project hooks](workspace.md#project-hooks).
 The rest of the thread view is one set of recipes in `octant.css` and the
 reply prose in `chat.css`, worn by Chat, Work, and Code alike; a mode positions
 them and repaints nothing. The scroll frame (`transcript-scroll`) keeps 20px
-between rows. A row that shows only on hover (the time and Copy under a
+between rows. It grows from nothing (`flex: 1 1 0%`), never from the height of
+what it holds, so the cards that ask above the composer keep their own height
+above a transcript of any length: sized from its content, a long transcript
+squeezed the permission card to its heading, 98px of 178 in the running app
+and one word in the packaged one. The rule is on the shared frame because a
+mode's own rule for the same element won only where its stylesheet loaded
+later. A row that shows only on hover (the time and Copy under a
 message, the actions under an older reply) keeps its 28px so nothing moves when
 it appears, and stands in that space rather than adding to it when it ends its
 turn: added to it, a message stood 56px above its reply and 68px below the
@@ -540,7 +553,10 @@ text to open.
 
 A running action's name and preview use the reading ink at medium weight.
 When available the preview uses the recorded argument, so a progress message
-cannot displace the command or file. A folded group shows its count and up to
+cannot displace the command or file. A summary that is the call's raw JSON
+arguments is read for the field that names the command, file, search or page,
+so the row never shows the JSON; the raw arguments stay in the opened detail.
+A command's preview is set in mono, as the command itself is. A folded group shows its count and up to
 two distinct filenames from recorded reads and edits, then a count of the
 remaining names. Where space allows, an icon and number per kind follow,
 most frequent first ("terminal 4, file 5, pencil 2"), at
@@ -562,13 +578,18 @@ trusted, shows no time rather than an invented one. The preview is drawn, not re
 stays the one place the summary's words are, and clicking the row opens it as
 before. A completed call returns to the meta ink.
 
-A Code turn's checkout capture notes are one quiet, closed line below the
-reply: a camera icon and "Checkout capture · 19:04". The sentences sit inside
-it, so they do not read as part of the answer. Opened, it is one line of facts
-("Final capture 1 · 19:04:29 · since start tree 32962ea0"), then only what
+A Code turn's folder snapshot shows only when it tells the person something:
+a snapshot that is missing, not ready, cut short, or without its final
+comparison. A complete one draws nothing under the answer (a line under every
+reply saying the snapshot was taken told the person nothing). When shown, it
+is one quiet, closed line below the reply: a camera icon and "Saved a snapshot
+of the folder" (or "No snapshot of the folder"). The sentences sit inside it,
+so they do not read as part of the answer. Opened, it is one line of facts
+("Final snapshot · 19:04", the full time in its title), then only what
 applies: "No files changed." or, when files did change, that other people or
 agents may have changed them; that only part of the comparison is retained; and
-the host's own note, or that a final comparison is missing.
+the host's own note, or that a final comparison is missing. Tree hashes are
+not shown.
 
 The thread's own choice is a row of the thread's
 [info panel](workspace.md#thread-info) in Chat, Work, and Code. The
@@ -688,9 +709,12 @@ into the messages it was forked from, at the fork point, and up the thread it
 came from, so a fork reads as one conversation. Coming back to a thread puts
 the reader back on the row they left when its loaded messages still start where
 they did, and at the end otherwise. While a reader is scrolled away from the
-end of a following transcript, a secondary **Jump to latest** button floats at
-the foot of the transcript; it returns to the end, resumes following, and goes
-away once the reader is back at the end.
+end of a following transcript, **Jump to latest** floats at the end of the
+transcript's foot, just above the composer: a small outline icon button with a
+down arrow, named and titled "Jump to latest", whose opaque face nothing reads
+through, so it covers as little of the transcript as it can. It
+returns to the end, resumes following, and goes away once the reader is back at
+the end.
 
 On the phone, Jump to latest floats whenever the reader has scrolled away
 from the end, riding the keyboard with the composer, and a short
@@ -740,8 +764,9 @@ rows, oldest at the top (maintainer request, 2026-12-09). A person's message
 opens a turn; in Chat every turn row is one, a delivered report included. The
 rail is for finding a turn again in a long thread, so it shows only when at
 least two turns are loaded, the transcript is taller than its frame, and the
-gutter is at least 44px wide; in a narrower pane, and on the phone, it would
-lie over the start of every line, and it is left out. Turns on pages not yet
+gutter is at least 48px wide: the rail stands 12px in from the frame's edge and
+keeps 12px clear of the text. In a narrower pane, and on the phone, it would
+crowd or lie over the start of every line, and it is left out. Turns on pages not yet
 loaded have no mark until Load earlier brings them in.
 
 The current turn's mark is the long one: the turn at the top of the frame
@@ -1290,7 +1315,8 @@ figures in full.
 
 **Plan meters.** Remaining plan usage shows in the usage ring round the rail's
 account face and the account menu's Plan usage group, on a start screen as the [plan usage strip](start-screen.md#plan-usage-line)
-centred under the composer, and in Settings › Usage. It
+centred under the composer, as a ring round each account's logo in the
+[model picker's rail](#model-picker), and in Settings › Usage. It
 does not stand beside a thread's composer. Environment shows the current
 context window and **Total this thread**, the cumulative tokens recorded for this
 thread. The plan meter uses the start
@@ -1643,28 +1669,31 @@ exact thread and starts on one model.
 
 The desktop and web composer in Chat, Work, and Code offers **Saved drafts**
 in its + menu. The action that sets the current message aside reads **Save
-draft** on start screens and **Stash draft** in a thread. A
+draft** everywhere, and its notice says "Draft saved"; the feature has one
+name in front of a person, **Saved drafts**. A
 focused composer uses ⌘S or Ctrl+S by default, remappable under Keyboard
-shortcuts in Settings › Keybindings. With content it stashes the draft. When empty it restores the only
+shortcuts in Settings › Keybindings. With content it saves the draft. When empty it restores the only
 compatible entry or opens the list. Save and restore can include a draft with
 only attachments or selected context. The editor still handles Save in the
 editor's own focus.
 
-The stash keeps the text, caret, file bytes, and every typed selection with its
+A saved draft keeps the text, caret, file bytes, and every typed selection with its
 original provenance. Choosing a saved draft appends it to the current draft
 when all of it fits. Files stage through the destination's usual attachment
 path. A selection belonging to a source conversation, checkout, or provider
 scope keeps that binding. A to-do link also keeps its original list, mode and
 Project, and the to-do must still be open. A refusal identifies what could not
-move and keeps the full stash available.
+move and keeps the whole saved draft available.
 
-Stash clears the composer after the save commits. Restore consumes the saved
+Save draft clears the composer after the save commits. Restore consumes the saved
 entry when the whole destination draft is recoverable. If you reopen the
 composer in a new window, look in **Saved drafts** for a restored first
 message you left in the closed window. The list orders entries by when the
 draft was last saved or revised, including entries recovered from a closed
 window. Both actions are separate from send and the host's message queue. The
-list asks before removing an individual saved draft.
+list asks before deleting an individual saved draft. An empty list is the
+shared empty state: one line saying there are no saved drafts and what Save
+draft does.
 
 Search matches the whole message, file names, mode and source Project name.
 Each row shows a matching preview, then the Project, mode, age and file count
@@ -1685,7 +1714,7 @@ drafts left, Escape closes the dialog. A new task waits to move an oversized
 attachment until it fits the composer.
 
 On New thread the stash's save is **Save draft**, a button beside Send as well
-as the menu row and ⌘S: the draft is kept, listed in the sidebar's Drafts, and
+as the menu row and ⌘S: the draft is kept, listed in the sidebar's Saved drafts, and
 the composer is the next draft at once. The same menu offers **Discard draft**
 there. See [Start screen: New thread](start-screen.md#new-thread).
 
@@ -1718,7 +1747,17 @@ or white by its owner's design (OpenAI's, Ollama's) draws in the rail's own
 ink, as the star and the clock do, never in a hue. An item shows no
 words; its name and tooltip name the account, so two accounts of one provider
 differ by name, and an account's chosen colour is a short bar under its logo,
-an identity mark and never a state. A provider that is not ready says its state
+an identity mark and never a state. An account with a plan reading wears the
+rail's usage ring round its logo, flush with the 28px face and about 1.5px
+wide, so the bar stands clear inside it: the arc is what is left of the window
+that stops work first, in the provider's hue, and a spent window is an empty
+ring in the warning ink, as on the [rail's face](workspace-presentation.md#icon-rail-and-window-controls).
+An account that reports no window (an API key) has no ring, because an empty
+ring would claim a limit nobody reported. The tooltip adds a line per window
+as the start screen's pills say it ("5h · 62% left · resets in 2h 10m"), and
+the item is described by those lines too, so the share left is never the arc
+alone. Choosing between two accounts of one provider, or two providers, then
+means no guess at which has room (maintainer request, 2026-12-17). A provider that is not ready says its state
 in words in both, never by a dot ("Checking", "Not signed in", "Unavailable",
 "Incompatible", "Degraded", "Usage limit reached", "Near usage limit", "Not
 available in this thread"; a state and a usage limit that hold together are
@@ -1895,6 +1934,9 @@ bar each, and a footer action to the fuller surface (the context inspector, or
 Usage for a provider the host does not plan). If all buckets and the quota
 are unknown or unavailable and there are no windows, one line says **No
 account limits reported.** A retry deadline still appears independently.
+Until a window size or an account reading has arrived at all, the popover is
+the header's used figure and its footer alone, with no empty bar or
+placeholder rows.
 The breakdown lists only the
 parts the data attributes: planned threads show their manifest categories,
 overhead, reserve, and free space; a provider-run window shows the parts its
@@ -2020,14 +2062,19 @@ with a dashed edge and no fill while it waits, and always shown. Under each
 bubble, at its trailing edge, one quiet row says what the message waits on
 and holds its controls. Chat, Work and Code offer **Send now** with the send arrow
 when the queue is free. Edit, Move up, Move down and Remove are icon buttons
-with labels and tooltips. Edit and Remove sit together at the bubble's
-trailing edge and their accessible names include its position. For multiple
+with labels and tooltips. Edit and Remove sit together inside the bubble, at
+its trailing edge under the text, and their accessible names include its
+position (outside it, they read as controls of the message above). For multiple
 messages the move controls appear on
 hover and keyboard focus, and stay visible on touch. Edit turns the bubble
 into a field in place with **Save message** and **Cancel edit**.
 
 The count precedes the bubbles. A held queue leads with the held count,
 then the host's reason and recovery instructions beside **Resume queue**.
+A queue held because the person stopped the turn is not a fault: one quiet
+line in the meta ink reads "1 message waiting", then "Nothing is sent until
+you resume.", beside one outline **Resume**, with no danger colour, and the
+transcript's "You stopped this turn" says why.
 The interruption stays in the transcript and is also announced with the
 hold. **Send now** stays unavailable throughout the hold. While a delivery is being confirmed the
 person can **Check queue** instead. If the host cannot read a message, the

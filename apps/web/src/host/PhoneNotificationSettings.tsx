@@ -307,125 +307,133 @@ export function PhoneNotificationSettings(props: PhoneNotificationSettingsProps)
             />
           </SettingRow>
         </div>
-        <div className="settings-panel__stack">
-          <SettingRow
-            description={`${status.ios ? "Stored" : "Not stored"}: the .p8 key from your Apple Developer account.`}
-            more="The key goes to this computer's credential store and is never shown again."
-            label="Apple push key"
-            scope="host"
-            settingId="host-push-apple"
-          >
-            {status.ios ? (
-              <OctantButton
-                disabled={busy}
-                onClick={() => void removeCredential("ios")}
-                variant="secondary"
-              >
-                Remove
-              </OctantButton>
-            ) : null}
-          </SettingRow>
-          <OctantField>
-            <OctantFieldLabel htmlFor={appleKeyIdId}>Key ID</OctantFieldLabel>
-            <OctantInput
-              autoComplete="off"
-              id={appleKeyIdId}
-              onChange={(event) => setAppleDraft({ ...appleDraft, keyId: event.target.value })}
-              placeholder="ABCDE12345"
-              spellCheck={false}
-              value={appleDraft.keyId}
-            />
-          </OctantField>
-          <OctantField>
-            <OctantFieldLabel htmlFor={appleTeamIdId}>Team ID</OctantFieldLabel>
-            <OctantInput
-              autoComplete="off"
-              id={appleTeamIdId}
-              onChange={(event) => setAppleDraft({ ...appleDraft, teamId: event.target.value })}
-              placeholder="TEAM123456"
-              spellCheck={false}
-              value={appleDraft.teamId}
-            />
-          </OctantField>
-          <OctantField>
-            <OctantFieldLabel htmlFor={appleBundleIdId}>Bundle ID</OctantFieldLabel>
-            <OctantInput
-              autoComplete="off"
-              id={appleBundleIdId}
-              onChange={(event) => setAppleDraft({ ...appleDraft, bundleId: event.target.value })}
-              placeholder={APP_BUNDLE_ID}
-              spellCheck={false}
-              value={appleDraft.bundleId}
-            />
-            {EXTENSION_BUNDLE_ID.test(appleDraft.bundleId.trim()) ? (
-              <p className="settings-section-line">
-                Use the app's own Bundle ID, not an extension's. Apple refuses every notification
-                sent to an extension's ID.
-              </p>
-            ) : null}
-          </OctantField>
-          <OctantField>
-            <OctantFieldLabel htmlFor={applePrivateKeyId}>Private key (.p8 file)</OctantFieldLabel>
-            <OctantTextarea
-              autoComplete="off"
-              id={applePrivateKeyId}
-              onChange={(event) => setAppleDraft({ ...appleDraft, privateKey: event.target.value })}
-              rows={4}
-              spellCheck={false}
-              value={appleDraft.privateKey}
-            />
-          </OctantField>
-          <div className="host-settings__controls">
-            <OctantButton
-              disabled={
-                busy ||
-                appleDraft.keyId.trim() === "" ||
-                appleDraft.teamId.trim() === "" ||
-                appleDraft.bundleId.trim() === "" ||
-                appleDraft.privateKey.trim() === ""
-              }
-              onClick={() => void storeAppleKey()}
+        <div className="settings-panel__body">
+          <div className="settings-panel__stack">
+            <SettingRow
+              description={`${status.ios ? "Stored" : "Not stored"}: the .p8 key from your Apple Developer account.`}
+              more="The key goes to this computer's credential store and is never shown again."
+              label="Apple push key"
+              scope="host"
+              settingId="host-push-apple"
             >
-              {status.ios ? "Replace Apple key" : "Store Apple key"}
-            </OctantButton>
+              {status.ios ? (
+                <OctantButton
+                  disabled={busy}
+                  onClick={() => void removeCredential("ios")}
+                  variant="secondary"
+                >
+                  Remove
+                </OctantButton>
+              ) : null}
+            </SettingRow>
+            <OctantField>
+              <OctantFieldLabel htmlFor={appleKeyIdId}>Key ID</OctantFieldLabel>
+              <OctantInput
+                autoComplete="off"
+                id={appleKeyIdId}
+                onChange={(event) => setAppleDraft({ ...appleDraft, keyId: event.target.value })}
+                placeholder="ABCDE12345"
+                spellCheck={false}
+                value={appleDraft.keyId}
+              />
+            </OctantField>
+            <OctantField>
+              <OctantFieldLabel htmlFor={appleTeamIdId}>Team ID</OctantFieldLabel>
+              <OctantInput
+                autoComplete="off"
+                id={appleTeamIdId}
+                onChange={(event) => setAppleDraft({ ...appleDraft, teamId: event.target.value })}
+                placeholder="TEAM123456"
+                spellCheck={false}
+                value={appleDraft.teamId}
+              />
+            </OctantField>
+            <OctantField>
+              <OctantFieldLabel htmlFor={appleBundleIdId}>Bundle ID</OctantFieldLabel>
+              <OctantInput
+                autoComplete="off"
+                id={appleBundleIdId}
+                onChange={(event) => setAppleDraft({ ...appleDraft, bundleId: event.target.value })}
+                placeholder={APP_BUNDLE_ID}
+                spellCheck={false}
+                value={appleDraft.bundleId}
+              />
+              {EXTENSION_BUNDLE_ID.test(appleDraft.bundleId.trim()) ? (
+                <p className="settings-section-line">
+                  Use the app's own Bundle ID, not an extension's. Apple refuses every notification
+                  sent to an extension's ID.
+                </p>
+              ) : null}
+            </OctantField>
+            <OctantField>
+              <OctantFieldLabel htmlFor={applePrivateKeyId}>
+                Private key (.p8 file)
+              </OctantFieldLabel>
+              <OctantTextarea
+                autoComplete="off"
+                id={applePrivateKeyId}
+                onChange={(event) =>
+                  setAppleDraft({ ...appleDraft, privateKey: event.target.value })
+                }
+                rows={4}
+                spellCheck={false}
+                value={appleDraft.privateKey}
+              />
+            </OctantField>
+            <div className="host-settings__controls">
+              <OctantButton
+                disabled={
+                  busy ||
+                  appleDraft.keyId.trim() === "" ||
+                  appleDraft.teamId.trim() === "" ||
+                  appleDraft.bundleId.trim() === "" ||
+                  appleDraft.privateKey.trim() === ""
+                }
+                onClick={() => void storeAppleKey()}
+              >
+                {status.ios ? "Replace Apple key" : "Store Apple key"}
+              </OctantButton>
+            </div>
           </div>
         </div>
-        <div className="settings-panel__stack">
-          <SettingRow
-            description={`${status.android ? "Stored" : "Not stored"}: the service-account JSON file from your Firebase project.`}
-            more="The file goes to this computer's credential store and is never shown again."
-            label="Google service account"
-            scope="host"
-            settingId="host-push-google"
-          >
-            {status.android ? (
-              <OctantButton
-                disabled={busy}
-                onClick={() => void removeCredential("android")}
-                variant="secondary"
-              >
-                Remove
-              </OctantButton>
-            ) : null}
-          </SettingRow>
-          <OctantField>
-            <OctantFieldLabel htmlFor={googleAccountId}>Service account (JSON)</OctantFieldLabel>
-            <OctantTextarea
-              autoComplete="off"
-              id={googleAccountId}
-              onChange={(event) => setGoogleDraft(event.target.value)}
-              rows={4}
-              spellCheck={false}
-              value={googleDraft}
-            />
-          </OctantField>
-          <div className="host-settings__controls">
-            <OctantButton
-              disabled={busy || googleDraft.trim() === ""}
-              onClick={() => void storeGoogleAccount()}
+        <div className="settings-panel__body">
+          <div className="settings-panel__stack">
+            <SettingRow
+              description={`${status.android ? "Stored" : "Not stored"}: the service-account JSON file from your Firebase project.`}
+              more="The file goes to this computer's credential store and is never shown again."
+              label="Google service account"
+              scope="host"
+              settingId="host-push-google"
             >
-              {status.android ? "Replace service account" : "Store service account"}
-            </OctantButton>
+              {status.android ? (
+                <OctantButton
+                  disabled={busy}
+                  onClick={() => void removeCredential("android")}
+                  variant="secondary"
+                >
+                  Remove
+                </OctantButton>
+              ) : null}
+            </SettingRow>
+            <OctantField>
+              <OctantFieldLabel htmlFor={googleAccountId}>Service account (JSON)</OctantFieldLabel>
+              <OctantTextarea
+                autoComplete="off"
+                id={googleAccountId}
+                onChange={(event) => setGoogleDraft(event.target.value)}
+                rows={4}
+                spellCheck={false}
+                value={googleDraft}
+              />
+            </OctantField>
+            <div className="host-settings__controls">
+              <OctantButton
+                disabled={busy || googleDraft.trim() === ""}
+                onClick={() => void storeGoogleAccount()}
+              >
+                {status.android ? "Replace service account" : "Store service account"}
+              </OctantButton>
+            </div>
           </div>
         </div>
       </>

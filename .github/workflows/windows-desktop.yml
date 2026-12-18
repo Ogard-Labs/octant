@@ -6,6 +6,7 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - .github/workflows/windows-desktop.yml
+      - .github/workflows/ci-scope.yml
       - apps/desktop/**
       - apps/server/**
       - apps/web/**
@@ -28,8 +29,12 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  package:
+  scope:
     if: github.event.pull_request.draft != true
+    uses: ./.github/workflows/ci-scope.yml
+  package:
+    needs: scope
+    if: github.event.pull_request.draft != true && needs.scope.outputs.windows != 'false'
     name: Native Windows QA package
     runs-on: windows-2025
     timeout-minutes: 70

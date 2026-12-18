@@ -6,6 +6,7 @@ import {
 import { THREAD_READ_POSITIONS_PATH } from "@octant/contracts/thread-read-positions";
 import { authorizePrincipalAction } from "@octant/domain";
 import { ACTIVE_WORK_PATH } from "./activeWork/activeWorkRoutes";
+import { FORGE_ACCOUNTS_PATH } from "./forges/forgeAccounts";
 import { removeImageMetadata } from "./attachments/imageMetadataRemoval";
 import { NEW_DEVICE_ALERTS_PATH } from "./hub/newDeviceAlertRoutes";
 import { THREAD_MOVE_REQUEST_ROUTES } from "./hub/threadMoveRequestRoutes";
@@ -163,6 +164,8 @@ export function classifyProductAction(request: Request): string | undefined {
     return undefined;
   }
   if (path.startsWith("/api/code/")) {
+    // The host's logins are outside the Project overview read grant.
+    if (path === FORGE_ACCOUNTS_PATH) return undefined;
     // Debugging runs the program on the host and shows what it holds, which
     // stays with the host's own person. A device that person paired never
     // reaches this catalogue; for every device session that does, no remote

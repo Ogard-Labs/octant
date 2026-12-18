@@ -244,6 +244,7 @@ describe("message queue controls", () => {
     }
     render(<Harness />);
     expect(await screen.findByText("Sending into the running turn")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Send queued message 1 now" })).toBeNull();
     expect(screen.getByRole("button", { name: "Edit queued message 1" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Remove queued message 1" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Move queued message 1 down" })).toBeDisabled();
@@ -383,13 +384,13 @@ describe("message queue controls", () => {
     await waitFor(() => expect(screen.queryByText(/The queue is paused/)).not.toBeInTheDocument());
   });
 
-  it("says the last turn was stopped beside the message still waiting", async () => {
+  it("says a message waits after a stop, offers one Resume and never calls the stop a failure", async () => {
     const host = queueTestHost();
     const snapshot = decodeThreadMessageQueueSnapshot({
       scope: { mode: "chat", threadId },
       version: 2,
       paused: false,
-      holdReason: "cancelled",
+      holdReason: "failed",
       items: [
         {
           messageId: crypto.randomUUID(),
@@ -404,14 +405,18 @@ describe("message queue controls", () => {
     function Harness() {
       return (
         <ThreadMessageQueue
+          stopped
           queue={useThreadMessageQueue({ mode: "chat", threadId, client: host })}
         />
       );
     }
     render(<Harness />);
-    expect(await screen.findByText(/The last turn was stopped/)).toBeVisible();
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "1 message waiting Nothing is sent until you resume.",
+    );
+    expect(screen.queryByText(/failed/)).not.toBeInTheDocument();
     expect(screen.getByText("Waiting")).toBeVisible();
-    expect(screen.getByRole("button", { name: "Resume queue" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Resume" })).toBeEnabled();
   });
 
   it("explains a stopped queue and offers recovery before its messages without repeating blocked actions", async () => {

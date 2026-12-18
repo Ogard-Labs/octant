@@ -797,6 +797,17 @@ describe("the runs list", () => {
     expect(await screen.findByText("Only this Mac's window can edit benchmarks.")).toBeVisible();
   });
 
+  it("starts the first suite from the empty line, the one New suite on the page", async () => {
+    const actor = user();
+    mount(makeClient({ listSuites: vi.fn(async () => ({ suites: [] })) }));
+
+    expect(await screen.findByText("No suites yet")).toBeVisible();
+    const starts = screen.getAllByRole("button", { name: "New suite" });
+    expect(starts).toHaveLength(1);
+    await actor.click(starts[0] as HTMLElement);
+    expect(screen.getByRole("textbox", { name: "Suite name" })).toBeVisible();
+  });
+
   it("keeps the runs of a deleted suite reachable, to open and to purge", async () => {
     const actor = user();
     const client = makeClient({

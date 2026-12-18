@@ -35,7 +35,7 @@ export function ChildWorktreeSourceSection(props: {
           setFailure(
             result.kind === "project-terminal-refused"
               ? result.message
-              : "Child source is unavailable.",
+              : "What agents start from could not be read.",
           );
       })
       .catch(() => {
@@ -65,7 +65,7 @@ export function ChildWorktreeSourceSection(props: {
         setFailure(
           result.kind === "project-terminal-refused"
             ? result.message
-            : "Child source is unavailable.",
+            : "What agents start from could not be read.",
         );
     } catch {
       setFailure("The reply was lost. Refresh before you decide again. Nothing was retried.");
@@ -76,20 +76,20 @@ export function ChildWorktreeSourceSection(props: {
   };
   return (
     <section className="worktree-child-source">
-      <h2>Child worktree source</h2>
+      <h2>What agents start from</h2>
       <p>
         Choose the source for agents prepared from this thread. Existing agents keep their own copy.
         Committed revision is the default.
       </p>
       {review === undefined ? (
-        <p role="status">
-          {failure === undefined ? "Reading child source…" : "Child source unavailable"}
-        </p>
+        failure === undefined ? (
+          <p role="status">Reading what agents start from…</p>
+        ) : null
       ) : (
         <p role="status">
           {review.selection === "committed"
-            ? "Committed revision selected"
-            : `Current edits snapshot selected: ${review.selected?.id ?? "unavailable"}`}
+            ? "Agents start from the last commit."
+            : "Agents start from a snapshot of the current edits."}
         </p>
       )}
       {review?.selected === undefined ? null : (
@@ -138,8 +138,6 @@ export function ChildWorktreeSourceSection(props: {
             <time dateTime={review.preview.capturedAt}>
               Captured {new Date(review.preview.capturedAt).toLocaleString()}
             </time>
-            <br />
-            <code>{review.preview.id}</code>
             <br />
             Base: <code>{review.preview.baseRevision.slice(0, 12)}</code>
           </p>

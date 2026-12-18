@@ -1,3 +1,4 @@
+import "./code-review-pane.css";
 import type { CodeClient } from "@octant/client-runtime/code-client";
 import type {
   CodeCheckoutId,

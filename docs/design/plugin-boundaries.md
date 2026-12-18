@@ -261,7 +261,9 @@ The schema API, renderer contribution registry, vendor driver admission,
 Integration port, and plugin-module Settings/sidebar seams exist. The API is a
 curated re-export of contracts, preserving the contracts package's dependency
 direction. Some Settings rows remain host-compiled. Linear uses the Integration
-port as a bundled plugin.
+port as a bundled plugin. Its issue page reaches one host seam beyond its reads:
+**Start a thread** hands the issue to a New thread draft through the same
+draft-start callback the GitHub Issues destination uses, and nothing more.
 
 **Declarative Code tools.** An Agent Plugins package may declare up to sixteen
 bounded tools in `plugin.json` under `extensions.octant.codeTools`. Each declares
@@ -376,9 +378,18 @@ the repository, the viewer and merge requests, and declares
 `change-request.create`, `change-request.edit`, `comment`, `thread.resolve`,
 `review`, `review.request-changes`, `review.line-comments`,
 `review.unapprove`, `reviewers`, `change-request.retarget`, `merge`,
-`merge.auto`, `merge.queue`, `watch` and `viewer-permissions`, all through
-its call's `fetch` alone. The host uses `watch` for `observe` to check
-auto-merge on demand. It runs no GitLab watch. Retarget is available only
+`merge.auto`, `merge.queue`, `watch`, `ci.logs`, `ci.rerun` and
+`viewer-permissions`, all through its call's `fetch` alone. The host owns
+the watch schedule. The optional `activity` read adds review, job, discussion
+and train evidence to `observe`. A missing block cannot prove readiness.
+Member reads are scoped to the resolved project. A list can request creation
+order and descriptions. The default remains update order without bodies.
+For a routine the host binds the numeric account from its own sign-in read
+and the resolved GitLab project. The plugin gains no account endpoint.
+Any incomplete page, malformed item or different project fails that look.
+The host redacts job traces
+inside the credential lifetime and verifies the current pipeline and each
+planned job before admitting a bodyless retry. Retarget is available only
 during stack merge. The shared pull-request actions reach the reviewer,
 hub sharing and the Project ports and stay GitHub-only. A separate
 server-private router surface, held only by the host's GitLab authority,

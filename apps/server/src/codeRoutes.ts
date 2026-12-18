@@ -242,6 +242,11 @@ import {
 } from "@octant/contracts/code-debug";
 import { Schema } from "effect";
 import type { GitlabSwitchTarget } from "./code/codeProjectPullRequestSwitchService";
+import {
+  FORGE_ACCOUNTS_PATH,
+  readForgeAccounts,
+  type ForgeAccountSources,
+} from "./forges/forgeAccounts";
 import type { CodeDebugService } from "./code/codeDebugService";
 import type { CodeLanguageService } from "./code/codeLanguageService";
 import type { CodeService, CodeServiceExecutionContext } from "./code/codeService";
@@ -751,6 +756,7 @@ export interface CodeRouteDependencies {
     signal: AbortSignal,
   ) => Promise<string | undefined>;
   readonly service: CodeRouteService;
+  readonly forgeAccounts?: ForgeAccountSources;
   /** Makes the smaller pictures of image attachments; absent, the route answers unavailable. */
   readonly attachmentPictures?: AttachmentPictures;
   /**
@@ -941,6 +947,25 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
       return failureResponse(
         { category: "invalid", message: publicMessage(error, "Code request is invalid.") },
         error instanceof CodeRouteRejected ? error.status : 400,
+        origin,
+      );
+    }
+
+    // A grant cannot supply the person's confirmation or vouch for waking a
+    // linked thread, even if a pairing claim accompanies it.
+    if (
+      agentGrantSession &&
+      (route.kind === "project-pull-requests-merge" ||
+        route.kind === "project-pull-requests-merge-stack" ||
+        route.kind === "project-pull-requests-merge-when-ready" ||
+        route.kind === "project-pull-requests-auto-fix")
+    ) {
+      return failureResponse(
+        {
+          category: "unauthorized",
+          message: "An agent grant cannot merge or change pull-request switches.",
+        },
+        403,
         origin,
       );
     }
@@ -2304,6 +2329,21 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
             origin,
           );
         }
+        case "forge-accounts": {
+          requireMethodAndEmptyQuery(request, url, "GET");
+          if (!directlyPaired || !personPairedDeviceBinding || !admissionCurrent()) {
+            return failureResponse(
+              { category: "unauthorized", message: "Forge accounts require a Full pairing." },
+              403,
+              origin,
+            );
+          }
+          if (!dependencies.forgeAccounts)
+            throw new CodeRouteRejected("Forge accounts are unavailable.", 503);
+          const accounts = await readForgeAccounts(dependencies.forgeAccounts, request.signal);
+          if (!admissionCurrent()) throw new CodeRouteRejected("The pairing ended.", 401);
+          return jsonResponse(accounts, 200, origin, { "cache-control": "no-store" });
+        }
         case "project-pull-requests": {
           requireMethodAndEmptyQuery(request, url, "POST");
           requireJsonContentType(request);
@@ -2745,11 +2785,9 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
         case "project-pull-requests-auto-fix": {
           requireMethodAndEmptyQuery(request, url, "POST");
           requireJsonContentType(request);
-          // The click in a local window is the approval for both switches, as
-          // for a merge. A paired device may turn Merge when ready on, with its
-          // confirmation of the head (the service enforces it), but Auto-fix
-          // wakes a thread and stays with the local window; it is refused
-          // before anything decodes.
+          // Auto-fix can wake a thread. Only the person at a local window or
+          // on their Full pairing may enable it. Merge when ready goes through
+          // the merge checks for its caller and forge.
           if (
             operationInitiator !== "user" &&
             route.kind !== "project-pull-requests-merge-when-ready"
@@ -3465,6 +3503,7 @@ type MatchedRoute =
         | "board"
         | "planner-commands"
         | "planner-proposal-commands"
+        | "forge-accounts"
         | "project-pull-requests"
         | "project-pull-requests-refresh"
         | "project-pull-requests-detail"
@@ -3657,6 +3696,7 @@ function matchRoute(pathname: string): MatchedRoute | undefined {
   }
   const planner = /^\/api\/code\/planner\/([^/]+)$/.exec(pathname);
   if (planner !== null) return { kind: "planner", projectId: planner[1]! };
+  if (pathname === FORGE_ACCOUNTS_PATH) return { kind: "forge-accounts" };
   if (pathname === "/api/code/project-pull-requests") return { kind: "project-pull-requests" };
   if (pathname === "/api/code/project-pull-requests/refresh") {
     return { kind: "project-pull-requests-refresh" };

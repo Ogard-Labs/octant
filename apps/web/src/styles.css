@@ -1630,6 +1630,19 @@ strong {
   margin-right: var(--oct-space-2);
 }
 
+/* A Chat thread's own menu, drawn here by the thread. It stands before the
+   panel toggles, and ends the header itself while those are in the side panel's
+   bar. */
+.workspace-pane__thread-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+}
+
+.workspace-pane__thread-actions:last-child {
+  margin-right: var(--oct-space-2);
+}
+
 /* Environment's context-menu wrapper takes no box of its own. */
 .workspace-pane__environment-button {
   display: contents;
@@ -4555,8 +4568,8 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
-  min-height: 48px;
-  padding: 8px 0;
+  min-height: 36px;
+  padding: 4px 0;
   border-bottom: 1px solid var(--octant-border-soft);
 }
 
@@ -4901,9 +4914,9 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
   min-width: min(100%, 152px);
 }
 .side-panel-bar__tabs .content-tab {
-  flex: 0 1 auto;
-  width: 216px;
-  min-width: 108px;
+  flex: none;
+  width: auto;
+  min-width: 0;
   --oct-wash-selected: var(--workspace-tool-selected);
 }
 :is(.workspace-content-tabs, .side-panel-bar__tabs) .content-tab:hover {

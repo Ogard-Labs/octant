@@ -144,6 +144,7 @@ const resolvedAt = (host: string, path: string): GitlabRemoteRepository => ({
 function fixture(
   options: {
     readonly projects?: ReadonlyArray<CodeProjectPullRequestAuthorizedProject>;
+    readonly availability?: "unavailable" | "unverified";
     readonly remotes?: Readonly<Record<string, ReadonlyArray<FixtureRemote>>>;
     readonly remoteRepository?: GitlabMergeRequestReads["remoteRepository"];
     readonly gitlabList?: GitlabMergeRequestReads["listActive"];
@@ -234,6 +235,15 @@ function fixture(
     reads: {
       isEffective: options.effective ?? (() => true),
       remoteRepository,
+      summary: async ({ number }) => ({
+        status: "read",
+        headSha: "a".repeat(40),
+        state: number === 12 ? "open" : "merged",
+        headBranch: "search",
+        baseBranch: "main",
+        url: "https://gitlab.com/acme/platform/app/-/merge_requests/" + number,
+        pullRequestNodeId: String(9000 + number),
+      }),
       listActive: gitlabList,
       observeReviewByIdentity: gitlabDetail,
     },
@@ -242,6 +252,9 @@ function fixture(
   const service = new CodeProjectPullRequestService({
     projects: {
       bootstrap: async () => ({
+        ...(options.availability
+          ? { availability: [{ projectId: gitlabProject, status: options.availability }] }
+          : {}),
         active: options.projects ?? [
           codeProject(githubProject, "Octant", "/repos/octant"),
           codeProject(gitlabProject, "App", "/repos/app"),
@@ -311,7 +324,16 @@ describe("GitLab merge requests on the Pull requests views", () => {
       if (reference?.forge !== "gitlab" || reference.action !== "created") {
         throw new Error("Expected a GitLab create reference");
       }
+      const remotes = { "/repos/app": remote("https://gitlab.com/acme/platform/app.git") };
       const { service } = fixture({
+        remotes,
+        remoteRepository: gitlabAnswers({
+          "https://gitlab.com/acme/platform/app.git": resolvedAt("gitlab.com", "acme/platform/app"),
+          "https://other.example/acme/platform/app.git": resolvedAt(
+            "other.example",
+            "acme/platform/app",
+          ),
+        }),
         threadLinks: {
           registry,
           readThread: (id) => ({ id, projectId: gitlabProject, title: "Add search" }),
@@ -346,6 +368,46 @@ describe("GitLab merge requests on the Pull requests views", () => {
       );
       await service.refreshDetail(windowId, { ...gitlabTarget, number: 13 }, signal);
       expect(registry.listForThread(other)).toMatchObject([{ number: 13, forge: "gitlab" }]);
+      expect(await service.linkedSwitchTargets(windowId, threadId)).toEqual([gitlabTarget]);
+      expect(await service.authorizeGitlabSwitch(windowId, gitlabTarget, signal)).toMatchObject({
+        status: "authorized",
+        host: "gitlab.com",
+        canonicalTarget: gitlabTarget,
+        linkedThreadIds: [threadId],
+        pullRequestNodeId: "9012",
+      });
+      expect(registry.listForThread(threadId)).toMatchObject([{ changeRequestForgeId: "9012" }]);
+      registry.recordGitlabLink({
+        projectId: gitlabProject,
+        threadId,
+        host: "gitlab.com",
+        path: "acme/platform/app",
+        number: 11,
+        forgeId: "9011",
+        headBranch: "first",
+        baseBranch: "main",
+        url: "https://gitlab.com/acme/platform/app/-/merge_requests/11",
+      });
+      expect(await service.linkedSwitchTargets(windowId, threadId)).toEqual([gitlabTarget]);
+      registry.recordGitlabLink({
+        projectId: gitlabProject,
+        threadId,
+        host: "private.acme.io",
+        path: "acme/platform/app",
+        number: 42,
+        forgeId: "9042",
+        headBranch: "next",
+        baseBranch: "main",
+        url: "https://private.acme.io/acme/platform/app/-/merge_requests/42",
+      });
+      remotes["/repos/app"] = remote("https://private.acme.io/acme/platform/app.git");
+      expect(
+        await service.authorizeGitlabSwitch(windowId, { ...gitlabTarget, number: 42 }, signal),
+      ).toEqual({ status: "disconnected" });
+      remotes["/repos/app"] = remote("https://other.example/acme/platform/app.git");
+      expect(await service.authorizeGitlabSwitch(windowId, gitlabTarget, signal)).toEqual({
+        status: "not-authorized",
+      });
     } finally {
       connection.close();
     }
@@ -693,6 +755,26 @@ describe("GitLab merge requests on the Pull requests views", () => {
     ).resolves.toBeUndefined();
   });
 
+  it("refuses a previously resolved remote after credentials appear in the same sanitized URL", async () => {
+    const url = "https://gitlab.com/acme/platform/app.git";
+    const remotes = { "/repos/app": remote(url) };
+    const { service } = fixture({ remotes });
+    const resolve = () => service.gitlabRepository(windowId, gitlabProject, "fresh", signal);
+    expect(await resolve()).toBeDefined();
+    remotes["/repos/app"] = remote(url).map((row) => ({ ...row, credentialed: true }));
+    expect(await resolve()).toBeUndefined();
+  });
+
+  it.each(["unavailable", "unverified"] as const)(
+    "refuses a fresh repository read for a checkout marked %s",
+    async (availability) => {
+      const { service } = fixture({ availability });
+      expect(
+        await service.gitlabRepository(windowId, gitlabProject, "fresh", signal),
+      ).toBeUndefined();
+    },
+  );
+
   it("a navigation snapshot does not wait on glab", async () => {
     const { service, remoteRepository } = fixture({
       remoteRepository: () => new Promise(() => undefined),
@@ -845,6 +927,15 @@ describe("GitLab merge requests on the Pull requests views", () => {
     expect(view.rows).toHaveLength(100);
     expect(view.pullRequestsTruncated).toBe(true);
     expect(view.rows.filter((row) => row.forge === "gitlab")).toHaveLength(80);
+  });
+
+  it("resolves a self-managed Project for an agent watch before anyone opens the board", async () => {
+    const url = "https://code.acme.io/acme/platform/app.git";
+    const { service } = fixture({
+      remotes: { "/repos/app": remote(url) },
+      remoteRepository: gitlabAnswers({ [url]: resolvedAt("code.acme.io", "acme/platform/app") }),
+    });
+    expect(await service.projectForge(gitlabProject, true)).toBe("gitlab");
   });
 
   it("names a Project's forge for the refusals without waiting on glab", async () => {
@@ -1121,6 +1212,7 @@ describe("GitLab merge requests through glab and the forge router", () => {
       reads: {
         isEffective: () => true,
         remoteRepository: host.remoteRepository,
+        summary: router.forgeWrites.summary,
         listActive: router.pullRequests.listActive,
         observeReviewByIdentity: router.pullRequests.observeReviewByIdentity,
       },

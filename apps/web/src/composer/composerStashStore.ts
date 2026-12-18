@@ -171,7 +171,7 @@ const savedDraftListeners = new Set<() => void>();
 
 /**
  * Hears when this window saves, restores or discards a draft, so a list of
- * saved drafts (the sidebar's Drafts) reads them again. Another window's
+ * saved drafts (the sidebar's Saved drafts) reads them again. Another window's
  * change is read when this window next takes focus.
  */
 export function subscribeSavedComposerDrafts(listener: () => void): () => void {

@@ -778,7 +778,7 @@ describe("ChatTranscript", () => {
       "Waiting for approval",
       "Interrupted",
       "Failed",
-      "Cancelled",
+      "You stopped this turn",
     ]) {
       expect(screen.getByText(label)).toBeVisible();
     }

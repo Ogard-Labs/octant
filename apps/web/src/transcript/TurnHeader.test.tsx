@@ -26,7 +26,9 @@ describe("TurnHeader", () => {
         screen.getByText(
           outcome === "waiting"
             ? "Waiting for approval"
-            : outcome[0]?.toUpperCase() + outcome.slice(1),
+            : outcome === "cancelled"
+              ? "You stopped this turn"
+              : outcome[0]?.toUpperCase() + outcome.slice(1),
         ),
       ).toBeVisible();
     },

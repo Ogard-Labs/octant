@@ -298,6 +298,17 @@ export interface AutomationEditorCatalog {
   readonly threads?: ReadonlyArray<AutomationThreadOption>;
   readonly hosts: readonly AutomationHostOption[];
   readonly projects: readonly AutomationProjectOption[];
+  /**
+   * The Work and Code Projects a workflow can run in: every active one with a
+   * folder. A routine needs complete binding facts for its Project, and a Code
+   * Project no thread has prepared lacks them, so `projects` left it out and
+   * the Workflows page said there were no Projects while one was open.
+   */
+  readonly workflowProjects?: ReadonlyArray<{
+    readonly projectId: string;
+    readonly name: string;
+    readonly mode: "work" | "code";
+  }>;
   readonly executionProfiles: readonly AutomationExecutionProfileOption[];
   readonly authorityProfiles: readonly AutomationAuthorityProfileOption[];
   readonly actorId: string;

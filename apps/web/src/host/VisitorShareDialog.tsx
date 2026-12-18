@@ -156,7 +156,9 @@ export default function VisitorShareDialog(props: {
         <h1 id={titleId}>Share with visitor</h1>
       </div>
       <p>
-        {`Give someone outside your computers a read-only link to “${props.title}”. They see its messages and state, never tool output, files or approvals.`}
+        {/* A title that is a sentence loses its own stop inside the quotes:
+            with it the line read “…switching modes.”. with two. */}
+        {`Give someone outside your computers a read-only link to “${props.title.replace(/[.!?…]+$/u, "")}”. They see its messages and state, never tool output, files or approvals.`}
       </p>
       <OctantField>
         <OctantFieldLabel htmlFor={expiryId}>Link ends after</OctantFieldLabel>
@@ -167,25 +169,6 @@ export default function VisitorShareDialog(props: {
           value={expiry}
         />
       </OctantField>
-      <div className="project-dialog__actions">
-        <OctantButton onClick={props.onClose} type="button" variant="outline">
-          Close
-        </OctantButton>
-        <OctantButton
-          aria-describedby={shared === undefined ? undefined : keepId}
-          disabled={
-            action.busy ||
-            shared !== undefined ||
-            loaded.view === undefined ||
-            loaded.error !== undefined
-          }
-          onClick={() => void share()}
-          ref={makeButton}
-          type="button"
-        >
-          Make link
-        </OctantButton>
-      </div>
       {shared === undefined ? null : (
         <div
           aria-label="New visitor link"
@@ -261,6 +244,27 @@ export default function VisitorShareDialog(props: {
           view={loaded.view}
         />
       )}
+      {/* The footer ends the dialog: the link list and any notice stand above
+          it, not under Close and Make link. */}
+      <div className="project-dialog__actions">
+        <OctantButton onClick={props.onClose} type="button" variant="outline">
+          Close
+        </OctantButton>
+        <OctantButton
+          aria-describedby={shared === undefined ? undefined : keepId}
+          disabled={
+            action.busy ||
+            shared !== undefined ||
+            loaded.view === undefined ||
+            loaded.error !== undefined
+          }
+          onClick={() => void share()}
+          ref={makeButton}
+          type="button"
+        >
+          Make link
+        </OctantButton>
+      </div>
     </OctantDialog>
   );
 }

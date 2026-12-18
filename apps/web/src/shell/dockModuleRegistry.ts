@@ -111,7 +111,9 @@ export const dockModuleInputs = {
     "codeClient",
     "onSelectProjectPullRequest",
     "selectedProjectPullRequestKey",
+    "serverUrl",
     "subject",
+    "windowCapability",
   ],
   "pull-request": [],
   terminal: [

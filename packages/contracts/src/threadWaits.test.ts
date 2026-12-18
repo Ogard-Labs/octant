@@ -11,6 +11,21 @@ const runId = "95000000-0000-4000-8000-000000000003";
 const projectId = "10000000-0000-4000-8000-000000000001";
 
 describe("thread waits contracts", () => {
+  it("stops a GitLab watch without confusing it with an identically numbered GitHub watch", () => {
+    const target = { projectId, repositoryOwner: "group", repositoryName: "project", number: 12 };
+    const stop = {
+      kind: "stop-pull-request-wait",
+      mode: "code",
+      threadId,
+      wait: "watch",
+      target,
+      since: "2026-11-26T09:55:00.000Z",
+    };
+    const gitlab = { ...stop, target: { ...target, forge: "gitlab" } };
+    expect(decodeThreadWaitCommand(stop)).toEqual(stop);
+    expect(decodeThreadWaitCommand(gitlab)).toEqual(gitlab);
+  });
+
   it("decodes unified thread waits across live tasks, pull requests, wake-ups, and working agents", () => {
     const decoded = decodeThreadWaits({
       mode: "code",

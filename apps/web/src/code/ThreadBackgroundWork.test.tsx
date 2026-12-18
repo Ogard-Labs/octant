@@ -427,6 +427,41 @@ function unifiedWaits(over: Record<string, unknown> = {}): ThreadWaits {
 }
 
 describe("the unified waiting row", () => {
+  it("names a disconnected GitLab wait and stops only that merge request", async () => {
+    const user = userEvent.setup();
+    const gitlab = wait({
+      target: { ...target, forge: "gitlab" },
+      paused: true,
+      pausedBy: "gitlab-disconnected",
+    });
+    const client: UnifiedThreadWaitsClient = {
+      read: vi.fn(async () => unifiedWaits({ mode: "code", pullRequests: [wait(), gitlab] })),
+      execute: vi.fn(async () => ({ kind: "thread-wait-updated" as const, changed: true })),
+    };
+    render(
+      <ThreadBackgroundWork
+        threadId={threadId}
+        unified={{ mode: "code", client, turnRunning: false, resting: false }}
+      />,
+    );
+    expect(await screen.findByText("Waiting on 1 pull request, 1 merge request")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Show background work details" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Background work" }));
+    expect(dialog.getByText(/GitLab is disconnected/)).toBeVisible();
+    expect(dialog.getByText("Watching pull request #372")).toBeVisible();
+    await user.click(dialog.getByRole("button", { name: "Stop: Watching merge request !372" }));
+    await waitFor(() =>
+      expect(client.execute).toHaveBeenCalledExactlyOnceWith({
+        kind: "stop-pull-request-wait",
+        mode: "code",
+        threadId,
+        wait: "watch",
+        target: gitlab.target,
+        since: gitlab.since,
+      }),
+    );
+  });
+
   it("shows the pull request and lets the person stop its merge continuation", async () => {
     const user = userEvent.setup();
     const prompt = "Pull main and repeat the assessment.";

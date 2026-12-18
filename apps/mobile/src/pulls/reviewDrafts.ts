@@ -15,6 +15,7 @@ const scopeSchema = Schema.Struct({
   forgeHost: Schema.String,
   target: Schema.Struct({
     projectId: Schema.String,
+    forge: Schema.optional(Schema.Literal("gitlab")),
     repositoryOwner: Schema.String,
     repositoryName: Schema.String,
     number: positive,
@@ -70,8 +71,8 @@ export function reviewScope(
     hostId,
     hostKeyFingerprint,
     keyId,
-    forgeHost: forgeHost?.toLowerCase() ?? "github.com",
-    target: { projectId, repositoryOwner, repositoryName, number },
+    forgeHost: forgeHost?.toLowerCase() ?? (target.forge === "gitlab" ? "" : "github.com"),
+    target: { projectId, forge: target.forge, repositoryOwner, repositoryName, number },
   };
 }
 

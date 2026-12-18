@@ -221,6 +221,90 @@ it("opens a Project-less Chat thread's own artifact without requiring a Project"
   );
 
   expect(await screen.findByRole("heading", { name: "Chat sketch" })).toBeVisible();
+  // The heading also stands over the unavailable state, so the proof is that
+  // the dock asked for the Canvas itself and did not give up.
+  await vi.waitFor(() => expect(canvasClient.get).toHaveBeenCalled());
+  expect(screen.queryByText("Artifact is unavailable")).toBeNull();
+});
+
+it("lists a Project-less Chat thread's artifacts by name and opens the one chosen", async () => {
+  const threadId = "11111111-1111-4111-8111-111111111113";
+  const card = (suffix: string, title: string) => ({
+    schemaVersion: 1 as const,
+    kind: "canvas-reference-card" as const,
+    cardId: `20000000-0000-4000-8000-0000000000${suffix}`,
+    canvasId: `10000000-0000-4000-8000-0000000000${suffix}`,
+    versionId: `30000000-0000-4000-8000-0000000000${suffix}`,
+    title,
+    scope: {
+      hostId: "local",
+      mode: "chat" as const,
+      workspace: { kind: "chat-virtual" as const, projectId: null },
+    },
+    originThreadId: threadId,
+    status: "ready" as const,
+    authority: {
+      filesystem: false,
+      shell: false,
+      git: false,
+      network: false,
+      tools: true,
+      subagents: false,
+      executionPolicy: "plan" as const,
+      permissionPersistence: "current-session" as const,
+    },
+    actorId: "99999999-9999-4999-8999-999999999999",
+    providerInstanceId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    modelId: "octant-test-model",
+    createdAt: "2026-08-18T06:00:00.000Z",
+    actionCount: 0,
+  });
+  const canvasClient = {
+    threadReferenceCards: vi.fn(async () => ({
+      mode: "chat" as const,
+      threadId,
+      projectId: null,
+      cards: [card("1a", "First sketch"), card("1b", "Second sketch")],
+    })),
+    get: vi.fn(async () => ({ kind: "unavailable" as const })),
+  };
+  render(
+    <ArtifactsModule
+      canvasClient={canvasClient as never}
+      serverUrl="http://127.0.0.1:4000"
+      subject={{ mode: "chat", threadId }}
+      windowCapability="cap"
+    />,
+  );
+
+  // A row shows the artifact's name and when it was written; "Open" is in its
+  // accessible name only. The whole phrase as visible text was cut by the
+  // floating panel's edge.
+  const second = await screen.findByRole("button", { name: "Open Second sketch" });
+  expect(second).toHaveTextContent(/^Second sketchUpdated /);
+  expect(screen.getByRole("button", { name: "Open First sketch" })).toBeVisible();
+
+  fireEvent.click(second);
+  expect((await screen.findAllByRole("heading", { name: "Second sketch" })).length).toBeGreaterThan(
+    0,
+  );
+  expect(screen.queryByRole("button", { name: "Open First sketch" })).toBeNull();
+
+  // The floating box at narrow widths unmounts the tool when it closes; it
+  // comes back on the artifact that was open, not on the list.
+  cleanup();
+  render(
+    <ArtifactsModule
+      canvasClient={canvasClient as never}
+      serverUrl="http://127.0.0.1:4000"
+      subject={{ mode: "chat", threadId }}
+      windowCapability="cap"
+    />,
+  );
+  expect((await screen.findAllByRole("heading", { name: "Second sketch" })).length).toBeGreaterThan(
+    0,
+  );
+  expect(screen.queryByRole("button", { name: "Open First sketch" })).toBeNull();
 });
 
 it("forwards live agentEditing and live revision updates when the dock thread runs and revises an opened artifact", async () => {

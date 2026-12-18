@@ -379,7 +379,10 @@ export function RunDebugPanel(props: RunDebugPanelProps) {
                 proposal.status === "proposed" && proposal.configuration.name === endedByRestart,
             )?.configuration
           : undefined));
-  const refreshable = session === undefined && !localOnly;
+  // With no adapter there is nothing listed to refresh: the state offers its
+  // own Check again, and a bar holding only a refresh mark is not kept.
+  const noAdapter = listing.kind === "listed" && listing.result.adapters.length === 0;
+  const refreshable = session === undefined && !localOnly && !noAdapter;
   const hosted = useDockBarControls(
     refreshable
       ? [
@@ -497,6 +500,10 @@ export function RunDebugPanel(props: RunDebugPanelProps) {
                   setEditing({ kind: "confirm", configuration, unusedFields })
                 }
                 onStart={(configuration) => void start(configuration)}
+                onRefresh={() => {
+                  void refresh();
+                  validation.refresh();
+                }}
                 onWrite={(adapter) => setEditing({ kind: "draft", draft: emptyDraft(adapter) })}
                 pending={pending}
               />
@@ -573,8 +580,21 @@ function EndedLine(props: { readonly text: string }) {
  * Why the pane has nothing to run: the one centred state every pane uses (a
  * line, then the reason), not a card of its own.
  */
-function Refusal(props: { readonly title: string; readonly text: string }) {
-  return <OctantEmpty message={props.text} state="neutral" title={props.title} />;
+function Refusal(props: {
+  readonly title: string;
+  readonly text: string;
+  readonly onCheckAgain?: () => void;
+}) {
+  return (
+    <OctantEmpty
+      {...(props.onCheckAgain === undefined
+        ? {}
+        : { action: { label: "Check again", onClick: props.onCheckAgain } })}
+      message={props.text}
+      state="neutral"
+      title={props.title}
+    />
+  );
 }
 
 function Configurations(props: {
@@ -588,6 +608,7 @@ function Configurations(props: {
     unusedFields: ReadonlyArray<string>,
   ) => void;
   readonly onWrite: (adapter: string | undefined) => void;
+  readonly onRefresh: () => void;
 }) {
   const confirmedId = useId();
   const attachId = useId();
@@ -615,6 +636,7 @@ function Configurations(props: {
   if (adapters.length === 0) {
     return (
       <Refusal
+        onCheckAgain={props.onRefresh}
         text="No debug adapter is installed and switched on for Code. Add one in Settings › Skills & Extensions, review it, and switch it on."
         title="No debug adapter"
       />

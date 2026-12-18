@@ -175,6 +175,7 @@ export type PullRequestLinkObservationResult =
   | { readonly status: "ignored" };
 
 interface GitlabLink {
+  readonly forgeId?: string;
   readonly projectId: ProjectId;
   readonly threadId: CodeThreadId;
   readonly host: string;
@@ -639,7 +640,7 @@ export class PullRequestLinkService implements PullRequestLinkOwner {
     );
   }
 
-  /** GitLab creates have a confirmed address and never enter GitHub's alias or backfill paths. */
+  /** GitLab creates have a confirmed address and never enter GitHub's alias paths. */
   recordGitlabLink(input: GitlabLink): void {
     const { projectId, threadId, host, path, number, url, baseBranch, headBranch } = input;
     const repository = { forge: "gitlab", host, path };
@@ -652,7 +653,22 @@ export class PullRequestLinkService implements PullRequestLinkOwner {
           path: link.repositoryPath,
         }),
     );
+    const forgeId = input.forgeId;
     if (existing !== undefined) {
+      if (forgeId && existing.changeRequestForgeId && forgeId !== existing.changeRequestForgeId)
+        return;
+      if (forgeId && !existing.changeRequestForgeId) {
+        const payload = decodeCodePullRequestLinkForgeIdsBackfilled({
+          linkId: existing.linkId,
+          pullRequestNodeId: forgeId,
+        });
+        this.#appendEvent(
+          existing.linkId,
+          CODE_PULL_REQUEST_LINK_FORGE_IDS_BACKFILLED,
+          { kind: "forge-ids-backfilled", payload },
+          systemActor(),
+        );
+      }
       this.#attachThreads(existing, [threadId], systemActor());
       return;
     }
@@ -662,7 +678,7 @@ export class PullRequestLinkService implements PullRequestLinkOwner {
       projectId,
       threadIds: [threadId],
       repository,
-      changeRequest: { number },
+      changeRequest: { number, ...(forgeId && { forgeId }) },
       url,
       baseBranch,
       headBranch,

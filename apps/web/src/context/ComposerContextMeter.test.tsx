@@ -210,6 +210,40 @@ describe("ComposerContextMeter", () => {
     expect(within(popover).queryByRole("meter", { name: /Context window/ })).toBeNull();
   });
 
+  it("shows only the figure while no window size or account reading has arrived", async () => {
+    const fixture = contextFixture();
+    if (fixture.latestUsage === undefined) throw new Error("Fixture has no usage");
+    const user = userEvent.setup();
+    render(
+      <Harness
+        snapshot={{
+          ...fixture,
+          modelLimits: {
+            ...fixture.modelLimits,
+            contextWindow: 4_096,
+            source: "conservative-fallback",
+            confidence: "low",
+          },
+          latestUsage: { ...fixture.latestUsage, actualInputTokens: 34_300, contextTokens: 34_300 },
+          serviceLimits: {
+            ...fixture.serviceLimits,
+            requests: { status: "unavailable" },
+            tokens: { status: "unavailable" },
+            concurrency: { status: "unavailable" },
+            rateLimitWindows: [],
+            quota: "unavailable",
+          },
+        }}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: /Show context usage/i }));
+    const popover = screen.getByRole("dialog", { name: "Context used" });
+    expect(popover).toHaveTextContent("Context used34.3K");
+    expect(popover).not.toHaveTextContent("nothing to show");
+    expect(within(popover).queryByRole("region", { name: "Provider account limits" })).toBeNull();
+    expect(within(popover).getByRole("button", { name: "Inspect context" })).toBeEnabled();
+  });
+
   it("summarizes missing account readings once and keeps inspection available", async () => {
     const user = userEvent.setup();
     const fixture = contextFixture();
@@ -728,6 +762,27 @@ describe("ComposerContextMeter", () => {
     expect(used).not.toBeNull();
   });
 
+  it("leaves out the account limits section when the provider reports no limit", async () => {
+    const user = userEvent.setup();
+    render(
+      <ComposerContextMeterProvider
+        fallback={{ inputTokens: 165_600, outputTokens: 5_580, limits: [] }}
+        status="not-planned"
+        subjectKey="code-thread:a"
+      >
+        <ComposerContextMeterGate enabled>
+          <ComposerContextMeter />
+        </ComposerContextMeterGate>
+      </ComposerContextMeterProvider>,
+    );
+
+    await user.click(screen.getByRole("button", { name: /Provider reported/i }));
+    const popover = screen.getByRole("dialog", { name: "Provider usage" });
+    expect(popover).toHaveTextContent("Input165,600");
+    expect(within(popover).queryByRole("region", { name: "Provider account limits" })).toBeNull();
+    expect(popover).not.toHaveTextContent("Usage windows");
+  });
+
   it("keeps provider usage and account limits useful when no context plan exists", async () => {
     const user = userEvent.setup();
     render(
@@ -945,7 +1000,7 @@ describe("ComposerContextMeter", () => {
       "Reserved10010%",
       "Free space79680%",
     ]);
-    expect(popover).toHaveTextContent("Last sent · model-a · Provider reported");
+    expect(popover).toHaveTextContent("Last sent · Model A · Provider reported");
     expect(popover).toHaveTextContent(/Tools2 loaded · 6 deferred/);
     expect(popover).toHaveTextContent(/MCP0 loaded · 3 deferred/);
   });
@@ -1163,7 +1218,7 @@ describe("Compact session", () => {
     expect(screen.queryByRole("dialog", { name: "Context window" })).not.toBeInTheDocument();
     const confirm = screen.getByRole("dialog", { name: "Compact this session?" });
     expect(confirm).toHaveTextContent(
-      "The earlier conversation is replaced by a summary. From the next message the model sees the summary and the most recent messages. The full history stays in this thread. This sends the conversation to Codex at home · GPT Test and uses tokens. Codex writes the summary; Octant can't show it.",
+      "The earlier conversation is replaced by a summary. From the next message the model sees the summary and the most recent messages. The full history stays in this thread. This sends the conversation to Codex at home · GPT Test and uses tokens. Codex writes the summary, which is not shown here.",
     );
     expect(controller.compact).not.toHaveBeenCalled();
     await user.click(within(confirm).getByRole("button", { name: "Compact" }));
@@ -1190,7 +1245,7 @@ describe("Compact session", () => {
 
     const confirm = screen.getByRole("dialog", { name: "Compact this session?" });
     expect(confirm).toHaveTextContent("to Codex at home · GPT Test and uses tokens.");
-    expect(confirm).not.toHaveTextContent("can't show it");
+    expect(confirm).not.toHaveTextContent("not shown here");
     await user.click(within(confirm).getByRole("button", { name: "Cancel" }));
     expect(screen.queryByRole("dialog", { name: "Compact this session?" })).not.toBeInTheDocument();
   });

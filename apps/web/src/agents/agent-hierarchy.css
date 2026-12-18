@@ -954,3 +954,60 @@
   font-size: var(--oct-text-xs);
   font-weight: var(--oct-weight-medium);
 }
+
+/* The thread's network rules, one row in the Agents panel that opens them in
+   a dialog: a mark, the name, what the rules hold now in the meta ink, and a
+   chevron, on the panel's 12px inset. A host waiting for an answer is said in
+   the primary ink so it is not missed. */
+.agents-network-access {
+  display: flex;
+  width: 100%;
+  min-height: var(--oct-space-8);
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--oct-space-2);
+  padding: 0 var(--oct-space-3);
+  font-weight: var(--oct-weight-regular);
+  text-align: start;
+}
+
+.agents-network-access__label {
+  flex: none;
+}
+
+.agents-network-access__detail {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  color: var(--oct-meta);
+  font-size: var(--oct-text-detail);
+  text-align: end;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agents-network-access[data-waiting="true"] .agents-network-access__detail {
+  color: var(--oct-fg);
+}
+
+.agents-network-access > svg {
+  flex: none;
+  color: var(--oct-meta);
+}
+
+.agents-network-access__dialog {
+  width: min(560px, calc(100vw - 32px));
+}
+
+.agents-network-access__dialog .native-harness-card {
+  margin: 0;
+  border: 0;
+  padding: 0;
+}
+
+.agents-network-access__answers {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--oct-space-2);
+  margin-top: var(--oct-space-4);
+}

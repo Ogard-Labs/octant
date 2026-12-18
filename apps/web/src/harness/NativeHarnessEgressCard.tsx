@@ -261,11 +261,11 @@ export function NativeHarnessEgressCard(props: NativeHarnessEgressCardProps) {
       <div className="native-harness-card__head">
         <h3>Network access</h3>
         <label className="native-harness-egress__learn">
-          <span>Propose refused hosts</span>
+          <span>Ask about blocked hosts</span>
           <OctantSwitch
             checked={view.learnMode}
             disabled={busy}
-            label="Propose refused hosts"
+            label="Ask about blocked hosts"
             onCheckedChange={(enabled) => void send({ kind: "set-learn-mode", enabled })}
           />
         </label>

@@ -130,6 +130,7 @@ import {
   type GitlabAgentStanding,
 } from "../code/gitlabMergeRequestActions";
 import { standingMergeAllowanceFor } from "../code/standingMergeAllowance";
+import { gitlabRoutineEventSources } from "../extensions/gitlabRoutineEventSources";
 import { GitlabProjectMergeRequests } from "../code/gitlabProjectMergeRequests";
 import { CodeProjectPullRequestCadence } from "../code/codeProjectPullRequestCadence";
 import { CodeProjectPullRequestSnapshotStore } from "../code/codeProjectPullRequestSnapshotStore";
@@ -2072,7 +2073,7 @@ export function wireCode(deps: CodeDependencies) {
       // Only the remotes: the full observation also diffs the working tree
       // and hashes every changed file, which cost the two-second navigation
       // tick one to five seconds per memo miss on a large checkout.
-      remotes: { remotes: (root) => gitObservationPort.observeRemotes(root) },
+      remotes: { remotes: (root, signal) => gitObservationPort.observeRemotes(root, signal) },
       admittedHosts: () => githubAdmittedHosts.current(),
       admittedHostsRead: () => githubAdmittedHosts.firstRead(),
       list: projectPullRequestPorts.list,
@@ -2389,6 +2390,29 @@ export function wireCode(deps: CodeDependencies) {
       bindPullRequestSwitchReconciler,
       bindGitlabAgentStanding,
       gitlabMergeRequestActions,
+      gitlabRoutineEventSources: gitlabRoutineEventSources({
+        effective: gitlabMergeRequestReads.isEffective,
+        projects: () =>
+          persistence
+            .readProjects({ type: "code", lifecycle: "active" })
+            .map(({ id, name, version }) => ({ id, name, version })),
+        current: (id, version) => {
+          const project = persistence.readProject(id);
+          return (
+            project?.type === "code" &&
+            project.lifecycle === "active" &&
+            project.version === version
+          );
+        },
+        repository: (id, signal) =>
+          projectPullRequestService.gitlabRepository(
+            pullRequestCadenceWindowId,
+            id,
+            "fresh",
+            signal,
+          ),
+        read: forgeRouter.forgeWrites.readRoutineMergeRequests,
+      }),
       pullRequestLinkService,
       ghPullRequestActions: projectPullRequestPorts.actionPort,
       projectPullRequestActionService,

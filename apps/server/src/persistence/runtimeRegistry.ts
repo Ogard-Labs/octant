@@ -39,7 +39,9 @@ import {
   CHILD_WORKTREE_SEED_UPDATED,
   ChildWorktreeSeedUpdated,
   THREAD_WAKEUP_CHANGED,
+  THREAD_WAKEUP_CHANGED_V2,
   ThreadWakeupChanged,
+  ThreadWakeupChangedV2,
   OCTANT_IMPORT_RECORDED,
   OctantImportRecorded,
 } from "@octant/contracts";
@@ -1114,6 +1116,7 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
     .register("work.research-recorded@1", 1, WorkResearchFrame)
     .register("work.workflow-recorded@1", 1, WorkflowFrame)
     .register(THREAD_WAKEUP_CHANGED, 1, ThreadWakeupChanged)
+    .register(THREAD_WAKEUP_CHANGED_V2, 1, ThreadWakeupChangedV2)
     .register(OCTANT_IMPORT_RECORDED, 1, OctantImportRecorded)
     .register("work.request-recorded@1", 1, WorkRequestFrame)
     .register("zen.space-snapshot-recorded@1", 1, ZenSpaceSnapshotRecordedV1)

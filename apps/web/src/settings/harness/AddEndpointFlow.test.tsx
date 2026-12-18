@@ -15,7 +15,6 @@ import type { ModelToolCheck } from "../../providers/useProviderController";
 import { chooseSelectFieldOption } from "../../test/chooseSelectFieldOption.test-support";
 import { endpointPreset } from "./addEndpointSteps";
 import { AddEndpointFlow, type AddEndpointFlowProps, type AddedEndpoint } from "./AddEndpointFlow";
-import { EndpointChoices } from "./AddModelEndpoint";
 import { endpointStatus, type EndpointStatus, type ModelEndpointInstance } from "./endpointStatus";
 import { VoiceTip } from "./VoiceTip";
 
@@ -1029,19 +1028,9 @@ describe("Add endpoint, step by step", () => {
 });
 
 describe("Add endpoint presets", () => {
-  it("fills in OpenCode Go's name, address and protocol from its row, and links to where the key is made", async () => {
+  it("fills in OpenCode Go's name, address and protocol from its choice, and links to where the key is made", async () => {
     const user = userEvent.setup();
-    const props = renderFlow({
-      signIns: (flow) => (
-        <EndpointChoices
-          credentialManagementAvailable
-          disabled={false}
-          onAddWithKey={flow.choosePreset}
-          onSignIn={vi.fn()}
-        />
-      ),
-    });
-    await user.click(screen.getByRole("button", { name: "Add with key, OpenCode Go" }));
+    const props = renderFlow({ initialPreset: endpointPreset("opencode-go") });
 
     const form = screen.getByRole("form", { name: "Connect OpenCode Go" });
     expect(within(form).getByLabelText("Name")).toHaveValue("OpenCode Go");

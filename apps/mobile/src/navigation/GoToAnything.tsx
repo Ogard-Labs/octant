@@ -1,3 +1,4 @@
+import { pullRequestNumber } from "../pulls/pullRequestPresentation";
 import type { MobileInboxRow } from "@octant/client-runtime";
 import {
   createContext,
@@ -172,7 +173,7 @@ function presentHit(hit: GoToHit, hostLabel: (id: string) => string, hideMode: b
         key: "review-" + hit.review.id,
         heading: "Resume",
         label: formatScreenshotSafeLabel(
-          `${target.repositoryOwner}/${target.repositoryName} #${target.number}`,
+          `${target.repositoryOwner}/${target.repositoryName} ${pullRequestNumber(target)}`,
         ),
         detail: [
           drafts ? `${drafts} ${drafts === 1 ? "draft" : "drafts"}` : undefined,

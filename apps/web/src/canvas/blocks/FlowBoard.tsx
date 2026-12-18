@@ -19,12 +19,14 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type KeyboardEvent,
   type PointerEvent,
   type RefObject,
 } from "react";
 import { ChevronLeft, Play, RotateCcw, X } from "../../ui/icons";
 import { OctantAlert } from "../../ui/base/OctantAlert";
+import { BoardZoomControls } from "./BoardZoomControls";
 import { OctantButton } from "../../ui/base/OctantButton";
 import { OctantInput } from "../../ui/base/OctantInput";
 import { OctantSelectField } from "../../ui/base/OctantSelect";
@@ -327,30 +329,12 @@ export function FlowBoard(props: FlowBoardProps) {
       role="group"
     >
       <div className="canvas-board__controls">
-        <OctantButton
-          aria-label="Zoom in"
-          onClick={() => zoomBy(ZOOM_STEP)}
-          size="sm"
-          type="button"
-          variant="ghost"
-        >
-          +
-        </OctantButton>
-        <OctantButton
-          aria-label="Zoom out"
-          onClick={() => zoomBy(1 / ZOOM_STEP)}
-          size="sm"
-          type="button"
-          variant="ghost"
-        >
-          −
-        </OctantButton>
-        <OctantButton aria-label="Fit board" onClick={fit} size="sm" type="button" variant="ghost">
-          Fit
-        </OctantButton>
-        <span aria-live="polite" className="canvas-board__zoom">
-          {Math.round(viewport.zoom * 100)}%
-        </span>
+        <BoardZoomControls
+          onFit={fit}
+          onZoomIn={() => zoomBy(ZOOM_STEP)}
+          onZoomOut={() => zoomBy(1 / ZOOM_STEP)}
+          zoom={viewport.zoom}
+        />
         <OctantButton
           onClick={() => setPlaying(String(props.block.screens[0]?.screenId ?? ""))}
           ref={playButton}
@@ -426,6 +410,11 @@ export function FlowBoard(props: FlowBoardProps) {
               onKeyDown={(event) => onScreenKeyDown(event, screen.screenId)}
               onPointerDown={(event) => onScreenPointerDown(event, screen.screenId)}
               role={editable ? "button" : undefined}
+              // The layout's box sets where the edges join: its mid-height. A
+              // design frame fills the box; a mockup frame is as tall as its
+              // content and centred on that mid-height, so the arrow still
+              // meets its side without four fifths of an empty phone below.
+              style={{ "--canvas-flow-screen-h": `${String(screen.height)}px` } as CSSProperties}
               tabIndex={editable ? 0 : undefined}
             >
               {screen.source === "mockup" ? (

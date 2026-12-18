@@ -104,26 +104,28 @@ export function ProjectMemoryInspector(props: ProjectMemoryInspectorProps) {
       {...(props.embedded ? {} : { "aria-label": "Project memory" })}
       className={`project-memory-inspector window-no-drag${props.embedded ? " project-memory-inspector--embedded" : ""}`}
     >
-      <header className="project-memory-inspector__header">
-        <div>
-          {/* On the Project page the page already names the Project and the
-              heading is one section label among the others. */}
-          {props.embedded ? null : <span>Project context</span>}
-          <h2>Memory</h2>
-          {props.embedded ? null : <p>{props.project.name}</p>}
-        </div>
-        {props.embedded || props.onClose === undefined ? null : (
-          <OctantButton
-            aria-label="Close Project memory"
-            onClick={props.onClose}
-            size="icon"
-            type="button"
-            variant="ghost"
-          >
-            <X aria-hidden="true" size={16} />
-          </OctantButton>
-        )}
-      </header>
+      {/* On the Project page the row that opens this panel already says
+          Memory, so the panel carries no heading of its own. */}
+      {props.embedded ? null : (
+        <header className="project-memory-inspector__header">
+          <div>
+            <span>Project context</span>
+            <h2>Memory</h2>
+            <p>{props.project.name}</p>
+          </div>
+          {props.onClose === undefined ? null : (
+            <OctantButton
+              aria-label="Close Project memory"
+              onClick={props.onClose}
+              size="icon"
+              type="button"
+              variant="ghost"
+            >
+              <X aria-hidden="true" size={16} />
+            </OctantButton>
+          )}
+        </header>
+      )}
       <div className="project-memory-inspector__toolbar">
         <label>
           <span className="sr-only">Filter memory by kind</span>

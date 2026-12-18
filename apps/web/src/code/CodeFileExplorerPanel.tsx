@@ -48,6 +48,8 @@ export interface CodeFileExplorerPanelProps {
    * pane around the tree can give the whole of itself to the one state.
    */
   readonly onUnavailableChange?: (unavailable: boolean) => void;
+  /** False while the pane's bar is not standing: the tree's Refresh stays by its filter. */
+  readonly barControls?: boolean;
 }
 
 /**
@@ -115,6 +117,7 @@ export function CodeFileExplorerPanel(props: CodeFileExplorerPanelProps) {
         onOpenFile={props.onOpenFile}
         {...(props.onKeepFile === undefined ? {} : { onKeepFile: props.onKeepFile })}
         {...(props.changes === undefined ? {} : { changes: props.changes })}
+        {...(props.barControls === false ? { barControls: false } : {})}
         onRefresh={() => void controller.refresh()}
         refreshing={controller.status === "loading"}
         truncated={controller.truncated}

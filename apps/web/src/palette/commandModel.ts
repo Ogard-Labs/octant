@@ -45,6 +45,13 @@ export interface OctantCommand {
    * command, typed whole ("Settings: GitHub") or by its name alone.
    */
   readonly formerTitles?: ReadonlyArray<string>;
+  /**
+   * The title a query is ranked against when it is not the one shown. A
+   * Settings page shows its own name under the Settings heading but ranks as
+   * "Settings: name", so typing "work" still runs Switch to Work rather than
+   * opening Worktrees.
+   */
+  readonly rankedTitle?: string;
   readonly group: OctantCommandGroup;
   /** Words shown beside the title. State is always spelled out, never coloured. */
   readonly detail?: string;
@@ -128,13 +135,18 @@ function scoreTitle(title: string, needle: string): number | undefined {
 }
 
 function scoreCommand(command: OctantCommand, needle: string): number | undefined {
-  const titles = [command.title, ...(command.formerTitles ?? [])];
+  const titles = [command.rankedTitle ?? command.title, ...(command.formerTitles ?? [])];
   const titleRanks = titles.flatMap((title) => scoreTitle(title, needle) ?? []);
   if (titleRanks.length > 0) return Math.min(...titleRanks);
   const haystack = [...titles, command.detail ?? "", command.group, ...(command.keywords ?? [])]
     .join(" ")
     .toLowerCase();
-  if (haystack.includes(needle)) return 3;
+  // The group's name alone does not match: a group is a heading, and "work"
+  // matched every command under Workspace, ahead of Switch to Work.
+  const ownWords = [...titles, command.detail ?? "", ...(command.keywords ?? [])]
+    .join(" ")
+    .toLowerCase();
+  if (ownWords.includes(needle)) return 3;
   // Multi-word queries match when every whitespace-delimited token appears
   // anywhere across title, detail, group, or keywords (for example "settings github").
   const tokens = needle.split(/\s+/).filter((token) => token.length > 0);

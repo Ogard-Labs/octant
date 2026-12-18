@@ -292,8 +292,13 @@ export function CodeFilesViewer(props: CodeFilesViewerProps) {
     (hostFiles[0] === undefined ? undefined : `${HOST_TAB_PREFIX}${hostFiles[0].answer.path}`);
   const shownHost = hostFiles.find((tab) => tab.answer.path === activeHost);
   const activeDefaultView = files.find((entry) => entry.path === active)?.defaultView;
+  // With no file open the bar has nothing to act on, so it does not stand
+  // (an empty pane kept a row of a tree toggle and Refresh): the tree stays
+  // open, since it is how a file is chosen, and Refresh sits by its filter.
+  const nothingOpen = files.length === 0 && hostFiles.length === 0;
+  const treeShown = treeOpen || nothingOpen;
   useDockBarControls(
-    placement === undefined || unavailable
+    placement === undefined || unavailable || nothingOpen
       ? []
       : [
           {
@@ -395,7 +400,7 @@ export function CodeFilesViewer(props: CodeFilesViewerProps) {
           {citeNotice}
         </OctantAlert>
       )}
-      <div className="code-files-viewer__frame" data-tree={treeOpen ? "open" : "closed"}>
+      <div className="code-files-viewer__frame" data-tree={treeShown ? "open" : "closed"}>
         <div className="code-files-viewer__main">
           <div className="code-files-viewer__body">
             {shownHost !== undefined ? (
@@ -438,6 +443,7 @@ export function CodeFilesViewer(props: CodeFilesViewerProps) {
         <aside aria-label="Files" className="code-files-viewer__tree">
           <CodeFileExplorerPanel
             {...props.explorer}
+            barControls={!nothingOpen}
             changes={changes}
             onFilesChanged={onFilesChanged}
             onUnavailableChange={setListingFailed}

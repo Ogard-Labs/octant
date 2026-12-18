@@ -37,6 +37,7 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 import type { ProviderUsageLimitsClient } from "@octant/client-runtime/provider-usage-limits-client";
 import { SettingsSection } from "../settings/primitives";
 import { OctantButton } from "../ui/base/OctantButton";
+import { Plus } from "../ui/icons";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OpenCodeManagedUpdate } from "./OpenCodeManagedUpdate";
@@ -74,6 +75,11 @@ export interface ProviderSettingsViewProps {
   readonly latestVersions?: ReadonlyMap<ProviderInstanceId, string>;
   /** Asks the host for the newest releases; called when this page opens. */
   readonly onCheckLatestVersions?: () => void;
+  /**
+   * Opens the one Add provider flow, which also adds API providers and model
+   * endpoints. Without it, Add provider opens the account steps alone.
+   */
+  readonly onAddProvider?: () => void;
   readonly busy: boolean;
   readonly credentialManagementAvailable: boolean;
   readonly message?: string;
@@ -346,7 +352,7 @@ function keepUnlistedProviderOrder(
   return retained.length === 0 ? visibleOrder : [...visibleOrder, ...retained];
 }
 
-/** The wizard is open: from a card (with its provider) or from "Add provider manually". */
+/** The wizard is open: from a card (with its provider) or from Add provider. */
 interface AddWizardRequest {
   readonly sequence: number;
   readonly preset?: {
@@ -437,27 +443,21 @@ export function ProviderSettingsView(props: ProviderSettingsViewProps) {
             },
           }));
         }}
-        createForm={
-          <section className="provider-settings__manual">
-            <div className="provider-settings__create-heading">
-              <h3>Agent runtime</h3>
-              <p className="provider-settings__hint">
-                Installed runtimes are detected automatically. Use this for an unusual executable
-                location or a runtime the scan missed. Model endpoints such as OpenAI-compatible
-                APIs are added under Octant Harness › Model endpoints.
-              </p>
-            </div>
-            <OctantButton
-              aria-haspopup="dialog"
-              className="window-no-drag"
-              onClick={() => setWizard({ sequence: (wizard?.sequence ?? 0) + 1 })}
-              size="sm"
-              type="button"
-              variant="secondary"
-            >
-              Add provider manually
-            </OctantButton>
-          </section>
+        addAction={
+          <OctantButton
+            aria-haspopup="dialog"
+            className="window-no-drag"
+            onClick={() =>
+              props.onAddProvider === undefined
+                ? setWizard({ sequence: (wizard?.sequence ?? 0) + 1 })
+                : props.onAddProvider()
+            }
+            size="sm"
+            type="button"
+          >
+            <Plus aria-hidden="true" size={16} />
+            Add provider
+          </OctantButton>
         }
         credentialManagementAvailable={props.credentialManagementAvailable}
         {...(props.hostBridge === undefined ? {} : { hostBridge: props.hostBridge })}

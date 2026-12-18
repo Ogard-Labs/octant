@@ -28,6 +28,7 @@ import {
   CircleDot,
   CircleSlash,
   Folder,
+  Issue,
   Layers,
   RefreshCw,
   Search,
@@ -59,7 +60,7 @@ import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSpinner } from "../ui/base/OctantSpinner";
 import { OctantPopover } from "../ui/base/OctantPopover";
-import { describeGithubRemediation } from "./githubRemediation";
+import { describeGithubRemediation, retryAfterWords } from "./githubRemediation";
 import {
   DEFAULT_ISSUE_SORT,
   ISSUE_SORT_OPTIONS,
@@ -196,7 +197,7 @@ const STALE_REASON_LABELS: Readonly<Record<string, string>> = {
 const UNAVAILABLE_FALLBACKS: Readonly<Record<GithubCatalogueUnavailable["reason"], string>> = {
   unauthorized: "GitHub is not connected on this computer.",
   "scope-limited": "The GitHub account is missing a required scope.",
-  "rate-limited": "GitHub reported a rate limit. Try again later.",
+  "rate-limited": "GitHub reported a rate limit.",
   "insecure-storage": "This computer's GitHub credential storage is insecure.",
   "external-token": "An ambient GitHub token blocks this capability.",
   "invalid-cursor": "The issue page reference expired. Refresh the list.",
@@ -731,6 +732,18 @@ function IssueReader(props: GitHubIssueBrowserProps) {
     setSelected({ owner: row.owner, name: row.name, number: row.number });
   }, []);
   const busy = scope === "all" ? completed !== undefined : listBusy !== undefined;
+  // A notice already says why the list is empty; "No issues match" under it
+  // read as though the search had found nothing.
+  const everyRepositoryRefused =
+    scope === "all" && across.kind === "ready" && across.result.refused.length > 0;
+  // The header's freshness says when the list last refreshed; while a notice
+  // says the last refresh failed, "Updated just now" from an earlier read
+  // contradicted it.
+  const refreshFailed =
+    staleReason !== undefined ||
+    everyRepositoryRefused ||
+    (scope === "all" && across.kind === "unavailable") ||
+    (scope === "repository" && (list.kind === "error" || list.kind === "unavailable"));
   useLayoutEffect(() => {
     if (!open) return;
     if (listPane.current !== null) listPane.current.scrollTop = position.current.list;
@@ -820,28 +833,26 @@ function IssueReader(props: GitHubIssueBrowserProps) {
       // Nothing to list until a repository is chosen; the page says so in
       // one panel rather than opening on the whole catalogue.
       <div className="github-issue-browser__empty">
-        <Folder aria-hidden="true" size={20} />
-        <p className="github-issue-browser__empty-title">Choose a repository</p>
-        <p className="github-issue-browser__note">
-          Issues are read from any repository this computer can reach. Repositories a Code thread
-          has used are listed together here automatically.
-        </p>
-        <OctantButton
-          onClick={() => setRepositoryPickerOpen(true)}
-          size="sm"
-          type="button"
-          variant="secondary"
-        >
-          Choose a repository
-        </OctantButton>
+        <OctantEmpty
+          action={
+            <OctantButton
+              onClick={() => setRepositoryPickerOpen(true)}
+              size="sm"
+              type="button"
+              variant="outline"
+            >
+              Choose a repository
+            </OctantButton>
+          }
+          detail="Repositories a Code thread has used are listed here together."
+          icon={<Folder size={20} />}
+          layout="line"
+          title="Choose a repository to read its issues"
+        />
       </div>
     ) : (
       <div className="github-issue-browser__list-body">
-        {listLoading ? (
-          <p className="github-issue-browser__note" role="status">
-            Loading issues…
-          </p>
-        ) : null}
+        {listLoading ? <OctantEmpty layout="line" title="Loading issues…" /> : null}
 
         {scope === "all" && across.kind === "unavailable" ? (
           <UnavailableNotice message={across.message} onRetry={reload} role="alert" />
@@ -855,7 +866,10 @@ function IssueReader(props: GitHubIssueBrowserProps) {
 
         {listReady ? (
           <>
-            {staleReason === undefined ? null : (
+            {/* A refusal's own notice already says why the results are old:
+                "at least one repository could not be refreshed" over "GitHub
+                reported a rate limit" said one thing twice. */}
+            {staleReason === undefined || everyRepositoryRefused ? null : (
               <UnavailableNotice
                 message={`Results may be stale — ${staleReason}`}
                 onRetry={reload}
@@ -864,12 +878,14 @@ function IssueReader(props: GitHubIssueBrowserProps) {
               />
             )}
             {scope === "all" && across.kind === "ready" ? (
-              <AcrossNotes result={across.result} onRetry={reload} />
+              <AcrossNotes
+                onRetry={reload}
+                repositoryCount={recents?.length ?? 0}
+                result={across.result}
+              />
             ) : null}
-            {rows.length === 0 && busy ? null : rows.length === 0 ? (
-              <p className="github-issue-browser__note" role="status">
-                No issues match.
-              </p>
+            {rows.length === 0 && (busy || everyRepositoryRefused) ? null : rows.length === 0 ? (
+              <OctantEmpty layout="line" title="No issues match" />
             ) : groupRows ? (
               <div className="work-list__groups">
                 {groupIssuesByRepository(rows).map((group) => (
@@ -946,7 +962,13 @@ function IssueReader(props: GitHubIssueBrowserProps) {
           <h1 className="pr-page__list-title oct-page-title">Issues</h1>
           {chooser}
           <span className="oct-meta github-issue-browser__freshness" role="status">
-            {updatedAt !== undefined ? <IssueAge at={updatedAt} /> : busy ? "Checking…" : null}
+            {busy && (refreshFailed || updatedAt === undefined) ? (
+              "Checking…"
+            ) : refreshFailed ? (
+              "Last refresh failed"
+            ) : updatedAt !== undefined ? (
+              <IssueAge at={updatedAt} />
+            ) : null}
           </span>
           {browsing ? (
             <OctantTooltip label="Refresh issues">
@@ -972,7 +994,11 @@ function IssueReader(props: GitHubIssueBrowserProps) {
             <>
               <div className="pr-page__list-sub">
                 <span className="oct-meta pr-page__list-count">
-                  {listReady ? issueCountCopy(rows.length) : ""}
+                  {/* Nothing was read when every repository refused: "0 issues"
+                      read as a count. */}
+                  {listReady && !(everyRepositoryRefused && rows.length === 0)
+                    ? issueCountCopy(rows.length)
+                    : ""}
                 </span>
                 {scope !== "all" || completed === undefined ? null : (
                   <span className="oct-meta" role="status">
@@ -1038,16 +1064,29 @@ function IssueReader(props: GitHubIssueBrowserProps) {
  */
 function AcrossNotes(props: {
   readonly result: IssuesAcrossRepositories;
+  readonly repositoryCount: number;
   readonly onRetry: () => void;
 }) {
   const { result } = props;
   if (result.refused.length === 0 && result.truncated.length === 0) return null;
+  // One reason is one notice. A rate limit refuses every repository at once,
+  // and drew a red card per repository above the list.
+  const reasons = new Map<string, Array<string>>();
+  for (const refusal of result.refused) {
+    const names = reasons.get(refusal.message) ?? [];
+    names.push(`${refusal.owner}/${refusal.name}`);
+    reasons.set(refusal.message, names);
+  }
   return (
     <div className="github-issue-browser__across-notes">
-      {result.refused.map((refusal) => (
+      {[...reasons].map(([message, names]) => (
         <UnavailableNotice
-          key={`${refusal.owner}/${refusal.name}`}
-          message={`${refusal.owner}/${refusal.name}: ${refusal.message}`}
+          key={message}
+          message={
+            names.length === props.repositoryCount && names.length > 1
+              ? message
+              : `${names.join(", ")}: ${message}`
+          }
           onRetry={props.onRetry}
           role="alert"
         />
@@ -1108,9 +1147,16 @@ function issueStateGlyph(issue: Pick<GithubIssueRow, "state" | "stateReason">): 
   // A check reads as done. Work that was declined or filed twice was not, so it
   // takes a different shape, not only different words.
   const notDone = issue.stateReason === "not-planned" || issue.stateReason === "duplicate";
+  // The row colours its glyph by tone: done work takes the purple its pill
+  // shows, declined work stays grey, and only an unexplained close is red.
   return {
     label,
-    tone: "closed",
+    tone:
+      issue.stateReason === "completed"
+        ? "merged"
+        : issue.stateReason === "not-planned"
+          ? "draft"
+          : "closed",
     Icon: notDone ? CircleSlash : CircleCheck,
     ...(issue.stateReason === "completed" || issue.stateReason === "not-planned"
       ? { forgeState: issue.stateReason }
@@ -1146,7 +1192,9 @@ function IssueDetailPane(props: {
 }) {
   const { detail, selected } = props;
   if (selected === undefined || detail.kind === "idle") {
-    return <OctantEmpty layout="line" title="Select an issue to read it" />;
+    return (
+      <OctantEmpty icon={<Issue size={20} />} layout="line" title="Select an issue to read it" />
+    );
   }
   if (detail.kind === "loading") {
     return <OctantEmpty layout="line" title="Loading issue…" />;
@@ -1227,6 +1275,11 @@ function IssueDetailPane(props: {
               <span title={absoluteTimeFormatter.format(new Date(issue.updatedAt))}>
                 Updated {relativeTimeLabel(issue.updatedAt)}
               </span>
+              <span>
+                <a href={issue.url} rel="noreferrer" target="_blank">
+                  Open on GitHub
+                </a>
+              </span>
             </p>
             {issue.labels.length === 0 ? null : (
               <ul aria-label="Labels" className="github-issue-browser__labels">
@@ -1253,9 +1306,6 @@ function IssueDetailPane(props: {
               Body truncated.
             </p>
           ) : null}
-          {/* The address is shown as text: the pane reads GitHub, it does not
-              send anyone there from inside a Code thread. */}
-          <p className="github-issue-browser__url">{issue.url}</p>
           <section aria-label="Comments" className="github-issue-browser__comments-section">
             <h2 className="oct-nav-group">
               Comments <span className="oct-meta">{issue.comments.length}</span>
@@ -1344,8 +1394,11 @@ function unavailableMessage(state: {
     state.remediation === undefined
       ? UNAVAILABLE_FALLBACKS[state.reason]
       : describeGithubRemediation(state.remediation);
-  if (state.retryAfterSeconds === undefined) return base;
-  return `${base} Retry after ${state.retryAfterSeconds} seconds.`;
+  if (state.retryAfterSeconds === undefined)
+    return state.reason === "rate-limited" && state.remediation === undefined
+      ? `${base} Try again later.`
+      : base;
+  return `${base} ${retryAfterWords(state.retryAfterSeconds)}`;
 }
 
 function paginationFailureMessage(failure: PaginationFailure): string {

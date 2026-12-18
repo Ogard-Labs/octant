@@ -111,7 +111,8 @@ describe("ImageGenerationSettingsView", () => {
       />,
     );
     expect(screen.getByText(/Connect an OpenAI-compatible image API/)).toBeVisible();
-    expect(screen.getByText(/Saved profiles in Image generator/)).toBeVisible();
+    // The note on what a saved profile chooses waits behind the add row's More.
+    expect(screen.getByText(/Saved profiles in Image generator/)).toBeInTheDocument();
   });
 
   it("does not count a configured image profile as needing setup", () => {
@@ -199,6 +200,7 @@ describe("ImageGenerationSettingsView", () => {
         settings={{ customSources: [] }}
       />,
     );
+    await user.click(screen.getByRole("button", { name: "Add…" }));
     const form = screen.getByRole("form", { name: "Add image source" });
 
     await user.click(within(form).getByRole("button", { name: "Add image source" }));
@@ -237,6 +239,7 @@ describe("ImageGenerationSettingsView", () => {
         settings={settings}
       />,
     );
+    await user.click(screen.getByRole("button", { name: "Add…" }));
     const form = screen.getByRole("form", { name: "Add image source" });
     await user.type(within(form).getByRole("textbox", { name: "Image source label" }), "Again");
     await user.type(within(form).getByRole("textbox", { name: "Image source model" }), "recraftv3");
@@ -267,7 +270,7 @@ describe("ImageGenerationSettingsView", () => {
         settings={settings}
       />,
     );
-    expect(screen.getByText('"Recraft" runs Recraft with recraftv3.')).toBeVisible();
+    expect(screen.getByText("Runs Recraft with recraftv3.")).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Remove Recraft" }));
     expect(onSettingsChange).toHaveBeenCalledWith({ imageGeneration: { customSources: [] } });
   });
@@ -283,8 +286,6 @@ describe("ImageGenerationSettingsView", () => {
       ],
     };
     render(<ImageGenerationSettingsView onSettingsChange={vi.fn()} settings={settings} />);
-    expect(
-      screen.getByText('"Stale" is unavailable: The chosen provider no longer exists.'),
-    ).toBeVisible();
+    expect(screen.getByText("Unavailable: The chosen provider no longer exists.")).toBeVisible();
   });
 });
