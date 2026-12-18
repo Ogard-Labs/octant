@@ -3065,7 +3065,11 @@ pass or redesign leaves these rules intact. If the lock in
   were three looks on one card, and the grey grant lost its fill on the dark
   card). Deny stands at the start on a permission without other context.
   Name a longer-lived grant's scope, even when no one-call answer exists.
-  Only a one-call grant gets the solid ink for a tool call. Deny and Allow once are each at least 72px wide. When
+  Only a one-call grant gets the solid ink for a tool call. An answer that
+  cannot be given yet (Submit before a choice) takes the app's ordinary held
+  look, the quiet wash with the secondary ink (maintainer decision,
+  2026-12-18: a dark filled Submit was the heaviest thing on an unanswered
+  card). Deny and Allow once are each at least 72px wide. When
   space is tight, pair them on the first row and give each longer choice
   its own row below. Let long labels wrap. Keep reading and Tab order stable
   at every width, with the way out first, further choices in their original

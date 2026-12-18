@@ -938,6 +938,9 @@ describe("the public-block visual language", () => {
     expect(readFileSync(join(webRoot, "ui/base/AskAnswer.tsx"), "utf8")).toContain(
       'variant={tone === "proceed" ? "solid" : "outline"}',
     );
+    // An answer that cannot be given yet is the ordinary quiet held button,
+    // never the ink fill faded (maintainer decision, 2026-12-18).
+    expect(system).not.toMatch(/\.ask-stack \.octant-button-ink:disabled/);
     // Keep the one-call and denial controls paired on a narrow card.
     expect(cards).toMatch(
       /@container decision [^{]+\{[^}]*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/,
