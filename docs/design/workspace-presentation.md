@@ -2122,7 +2122,9 @@ menu holds Agents may merge, Agents may comment on merge requests and
 Refresh. A Project on neither supported forge is
 one notice at the foot, never an empty block. Where agents may merge is on, the
 group shows a quiet chip and the Repository settings button a dot. The Issues
-place uses the same row, group head and Sort menu. The dock packs its search,
+place uses the same row, group head and Sort menu. Babysit multiple… opens
+with every listed request that has a linked thread ticked, so Start names how
+many it will watch. The dock packs its search,
 freshness and rows at the top of its scroll area in the same row anatomy, one
 flat list with no menus.
 

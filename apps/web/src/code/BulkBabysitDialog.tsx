@@ -107,7 +107,11 @@ export function BulkBabysitDialog(props: {
   const title = `Babysit multiple ${noun}s`;
   const linked = props.rows.filter((row) => row.linkedThreads.length > 0);
   const unlinked = props.rows.length - linked.length;
-  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
+  // From the page every listed request starts ticked, so Start names how many
+  // it will watch; a thread's /babysit picks its own, one at a time.
+  const [selected, setSelected] = useState<ReadonlySet<string>>(() =>
+    props.threadId === undefined ? new Set(linked.map(projectPullRequestKey)) : new Set(),
+  );
   const [owners, setOwners] = useState<Readonly<Record<string, string>>>({});
   const [results, setResults] = useState<Readonly<Record<string, StartResult>>>({});
   const [all, setAll] = useState(false);

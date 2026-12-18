@@ -126,10 +126,18 @@ export function PullRequestBabysitDialog(props: {
 export function OverviewBabysitDialog(props: {
   readonly client: BabysitClient;
   readonly row: CodeProjectPullRequestRow;
+  /**
+   * Starts a Code thread in the request's Project that asks to babysit it.
+   * With nothing linked it is the way on: the dialog said where to go and
+   * offered only Close.
+   */
+  readonly onStartThread?: ((row: CodeProjectPullRequestRow) => void) | undefined;
   readonly onClose: () => void;
 }) {
   const { row } = props;
   const noun = row.forge === "gitlab" ? "merge request" : "pull request";
+  const shortRef = `${row.forge === "gitlab" ? "!" : "#"}${String(row.number)}`;
+  const onStartThread = props.onStartThread;
   const choices = useMemo(
     () =>
       row.linkedThreads.map((thread) => ({
@@ -151,8 +159,21 @@ export function OverviewBabysitDialog(props: {
       field="Repairing Code thread"
       placeholder="Choose the thread for repairs"
       // The list has no action that links a thread, so the sentence names the
-      // place that does: a request created from a Code thread is linked to it.
-      empty={`No Code thread is linked to this ${noun}. Babysitting runs in the Code thread that made it: open that thread and type /babysit.`}
+      // places that do: the Code thread that made the request, or a new one
+      // started from its branch.
+      empty={
+        onStartThread === undefined
+          ? `No Code thread is linked to this ${noun}. Babysitting runs in the Code thread that made it: open that thread and type /babysit.`
+          : `No Code thread is linked to this ${noun}. Babysitting runs in a Code thread: open the one that made it and type /babysit, or start one for it here.`
+      }
+      {...(onStartThread === undefined
+        ? {}
+        : {
+            emptyAction: {
+              label: `Start a Code thread for ${shortRef}`,
+              run: () => onStartThread(row),
+            },
+          })}
     />
   );
 }
@@ -189,7 +210,12 @@ function WatchChoiceDialog(props: {
       className="octant-confirmation"
       onClose={props.onClose}
     >
-      <h2 ref={title} tabIndex={-1} className="octant-confirmation__title" id={titleId}>
+      <h2
+        ref={title}
+        tabIndex={-1}
+        className="octant-confirmation__title pr-page__watch-title"
+        id={titleId}
+      >
         {props.title}
       </h2>
       {props.detail === undefined ? null : (

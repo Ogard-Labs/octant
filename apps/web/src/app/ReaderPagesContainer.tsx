@@ -1013,6 +1013,13 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
           actions.setSelectedProjectPullRequest(undefined);
         }}
         onSelectProjectPullRequest={actions.selectProjectPullRequest}
+        onStartPullRequestThread={(row) =>
+          startDraftFromPage(actions, {
+            kind: "prompt",
+            prompt: `Babysit ${row.forge === "gitlab" ? "merge request" : "pull request"} ${row.repositoryOwner}/${row.repositoryName}${row.forge === "gitlab" ? "!" : "#"}${String(row.number)}: ${row.title}`,
+            projectId: row.projectId,
+          })
+        }
         onSelectBoardPullRequest={actions.selectProjectPullRequestIdentity}
         pullRequestBackgroundRefresh={{
           enabledFor: (projectId) =>

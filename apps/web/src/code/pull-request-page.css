@@ -77,11 +77,10 @@
   flex-shrink: 0;
 }
 
-/* Pull requests' header spans the page on the frame's own columns: its rule
-   runs under the reading pane as Issues' and Linear's do, and the title and
-   its icons stay over the list column. Inside the list column the rule
-   stopped at 702 in a 1440 window, and over an empty page it was a short line
-   over nothing. */
+/* Pull requests' header spans the page on the frame's own columns, as Issues'
+   and Linear's do, and the title and its icons stay over the list column. It
+   draws no rule under itself: Projects, To-dos and Board have none, and the
+   list and the reading pane start on the same ground under it. */
 .pr-page__frame:has(> .pr-page__head) {
   grid-template-rows: auto minmax(0, 1fr);
 }
@@ -90,7 +89,6 @@
   display: grid;
   grid-column: 1 / -1;
   grid-template-columns: subgrid;
-  border-bottom: 1px solid var(--oct-hairline);
 }
 
 .pr-page__head > .pr-page__list-head {
@@ -101,24 +99,27 @@
 /* The header runs the page's width with the title and its list options at
    the start and the freshness and Refresh at the end, as on Issues and
    Linear. */
-.pr-page__head > .pr-page__list-head:has(> .pr-page__freshness) {
+.pr-page__head > .pr-page__list-head:has(> :is(.pr-page__freshness, .pr-page__bulk)) {
   grid-column: 1 / -1;
   flex-wrap: nowrap;
 }
 
-.pr-page__head > .pr-page__list-head:has(> .pr-page__freshness) > .pr-page__list-title {
+.pr-page__head
+  > .pr-page__list-head:has(> :is(.pr-page__freshness, .pr-page__bulk))
+  > .pr-page__list-title {
   flex: none;
 }
 
-/* Refresh ends the header at every width; the freshness, where it shows,
-   stands just before it. */
+/* Refresh ends the header at every width; the freshness stands just before
+   it, and Babysit multiple, where it shows, before that. */
+.pr-page__bulk,
 .pr-page__freshness,
 .pr-page__refresh {
   flex: none;
   margin-inline-start: auto;
 }
 
-.pr-page__freshness + .pr-page__refresh {
+:is(.pr-page__bulk, .pr-page__freshness) + :is(.pr-page__freshness, .pr-page__refresh) {
   margin-inline-start: 0;
 }
 
@@ -148,7 +149,6 @@
       var(--oct-space-4) + (var(--oct-surface-header-h) - var(--oct-rail-button-h)) / 2
     )
     var(--oct-space-3);
-  border-bottom: 1px solid var(--oct-hairline);
 }
 
 /* The page title role (oct-page-title), as on every destination: at the
@@ -171,9 +171,23 @@
 
 .pr-page__list-count {
   min-width: 0;
+  margin-inline-end: auto;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* A Babysit dialog's title runs the dialog's width: balanced like every
+   heading, a long request's name broke after its third word. */
+.pr-page__watch-title {
+  text-wrap: wrap;
+}
+
+/* Filter and Sort end the count row. */
+.pr-page__list-tools {
+  display: flex;
+  flex: none;
+  align-items: center;
 }
 
 .pr-page__list-actions {
@@ -392,16 +406,6 @@
 
   .pr-page__detail-back {
     display: block;
-  }
-
-  .pr-page__freshness {
-    display: none;
-  }
-
-  /* With the freshness gone, Refresh keeps the header's end rather than
-     stepping in beside the list's options. */
-  .pr-page__freshness + .pr-page__refresh {
-    margin-inline-start: auto;
   }
 }
 

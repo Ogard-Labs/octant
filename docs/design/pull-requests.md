@@ -1543,7 +1543,10 @@ CI or reviewers should be woken, not left polling; maintainer request,
   linked pull requests. The person selects one and starts Auto-fix with a
   completion rule. With none linked, the dialog offers the thread's own
   **Create pull request**, whose request is linked to the thread, beside Close. From the Pull requests list, a row offers the same controls
-  and a choice of repairing thread when several are linked. Each PR keeps its
+  and a choice of repairing thread when several are linked. A row no thread
+  is linked to offers **Start a Code thread for #N** beside Close: a Code
+  draft in the request's Project that asks to babysit it, so the dialog is
+  never a dead end. Each PR keeps its
   own rules and stop state, including when several belong to the same thread.
   Either surface can start a selection with shared conditions. The host applies
   each start independently and preserves any active owner's rules. The list

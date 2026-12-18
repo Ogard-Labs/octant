@@ -287,6 +287,31 @@ describe("CodeProjectPullRequests", () => {
     expect(screen.queryByRole("button", { name: "Start babysitting" })).toBeNull();
   });
 
+  it("offers to start a Code thread for a pull request no thread is linked to", async () => {
+    const user = userEvent.setup();
+    const base = view().rows[0]!;
+    const unlinked = { ...base, number: 13, linkedThreads: [] };
+    const snapshot = view({ rows: [unlinked] });
+    const onStartThread = vi.fn();
+    render(
+      <CodeProjectPullRequests
+        load={async () => snapshot}
+        refresh={async () => snapshot}
+        onStartThread={onStartThread}
+        babysitClient={{
+          queryProjectPullRequestSwitches: vi.fn(),
+          setProjectPullRequestAutoFix: vi.fn(),
+        }}
+      />,
+    );
+    await user.click(await screen.findByRole("button", { name: "Babysit octant/octant#13" }));
+    await user.click(await screen.findByRole("button", { name: "Start a Code thread for #13" }));
+    expect(onStartThread).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ number: 13, repositoryName: unlinked.repositoryName }),
+    );
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
   it("restores saved rules in the dialog and resumes directly from Needs me with the displayed budget", async () => {
     const user = userEvent.setup();
     const base = view().rows[0]!;
@@ -464,9 +489,10 @@ describe("CodeProjectPullRequests", () => {
     );
     await user.click(await screen.findByRole("button", { name: /Babysit multiple/ }));
     const dialog = within(screen.getByRole("dialog"));
-    for (const number of [12, 13, 14])
-      await user.click(dialog.getByRole("checkbox", { name: new RegExp("#" + number) }));
-    expect(dialog.getByRole("button", { name: /Start babysitting/ })).toBeDisabled();
+    for (const number of [12, 13, 14, 15])
+      expect(dialog.getByRole("checkbox", { name: new RegExp("#" + number) })).toBeChecked();
+    await user.click(dialog.getByRole("checkbox", { name: /#15/ }));
+    expect(dialog.getByRole("button", { name: /Start babysitting 3/ })).toBeDisabled();
     await user.click(dialog.getByRole("combobox", { name: /Repairing thread/ }));
     await user.click(await screen.findByRole("option", { name: "Build fixes" }));
     await user.click(dialog.getByRole("checkbox", { name: /all checks/ }));
