@@ -754,8 +754,7 @@
 }
 
 /* Mono meta, matching the system's .menu-label/.eyebrow treatment. */
-.project-dialog__header span,
-.project-overview__type {
+.project-dialog__header span {
   color: var(--oct-meta);
   font-family: var(--oct-font-mono);
   font-size: var(--oct-text-xs);
@@ -1057,11 +1056,16 @@
   opacity: var(--oct-disabled-opacity);
 }
 
+/* Held empty, the line took 25px under the footer and left a blank band at
+   the dialog's foot (review, 2026-12-18): it has room only when it speaks. */
 .project-dialog__status {
-  min-height: 17px;
-  margin: var(--oct-space-2) 0 0 !important;
+  margin: 0 !important;
   color: var(--oct-fg) !important;
   font-size: var(--oct-text-xs);
+}
+
+.project-dialog__status:not(:empty) {
+  padding-top: var(--oct-space-2);
 }
 
 /* The Project's page scrolls under its pane's header, which names the Project
@@ -1113,7 +1117,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   max-width: 944px;
   min-height: 0;
   margin-inline: auto;
-  padding: var(--oct-space-6) 32px 64px;
+  padding: var(--oct-space-6) var(--oct-surface-gutter) 64px;
   overflow: auto;
 }
 
@@ -1375,12 +1379,6 @@ button[aria-expanded="true"] > .project-overview-inspector__chevron {
   padding-top: 0;
   border-top: 0;
   border-bottom: 0;
-}
-
-@media (max-width: 920px) {
-  .projects-workspace--detail-only > .project-overview {
-    padding-inline: 24px;
-  }
 }
 
 /* The page pads itself, so its pane's panel adds nothing: at 680px and under

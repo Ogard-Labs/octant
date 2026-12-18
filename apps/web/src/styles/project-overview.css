@@ -112,9 +112,12 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   align-items: start;
 }
 
+/* The mark stands where a destination's Back glyph does, on the content's
+   left edge, so the name starts 30px in like every other page title. */
 .project-overview[data-project-type] .project-overview__identity {
   align-items: start;
-  gap: var(--oct-space-3);
+  /* 20px mark + 10px = the 30px a Back glyph leaves before a title. */
+  gap: calc(var(--oct-space-3) - 2px);
 }
 
 .project-overview[data-project-type]
@@ -140,14 +143,6 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   margin: 0;
   color: var(--oct-meta);
   font-size: var(--oct-text-xs);
-}
-
-.project-overview[data-project-type] .project-overview__root {
-  min-width: 0;
-  overflow: hidden;
-  font-family: var(--oct-font-mono);
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .project-overview[data-project-type] .project-overview__actions {
@@ -243,11 +238,12 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   font-weight: var(--oct-weight-medium);
 }
 
+/* A path here is read, not copied: the ordinary face, cut in the middle by
+   the row's text, with the whole path in its tooltip. */
 .project-folders__path {
   min-width: 0;
   overflow: hidden;
   color: var(--oct-fg);
-  font-family: var(--oct-font-mono);
   font-size: var(--oct-text-xs);
   font-weight: var(--oct-weight-regular);
   text-overflow: ellipsis;
@@ -917,17 +913,23 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 
 /* ---- Manage panels ------------------------------------------------------- */
 
-/* A panel opened from a row is one inset section under that row: a faint
-   well, one rhythm between its parts, quiet 12px help, and buttons in a row.
-   It repeats nothing the row above already says. */
+/* A panel opened from a row stands under that row on the page, on the
+   column's edges, and ends on the row's hairline: one rhythm between its parts,
+   quiet 12px help, and buttons in a row. It repeats nothing the row above
+   already says. Drawn as a grey well, it put a second box inside the section
+   and a third around the Memory lists (review, 2026-12-18). */
 .project-overview[data-project-type] .project-overview-inspector__content {
   display: grid;
   gap: var(--oct-space-3);
   margin-block-end: var(--oct-space-4);
-  padding: var(--oct-space-4);
-  border: 1px solid var(--oct-hairline);
-  border-radius: var(--oct-radius-md);
-  background: color-mix(in oklab, var(--oct-fg) 3%, transparent);
+  padding: 0;
+}
+
+/* Memory's filter row and lists stand on the column's edges too. */
+.project-overview[data-project-type]
+  .project-overview__memory
+  :is(.project-memory-inspector__toolbar, .project-memory-scroll) {
+  padding-inline: 0;
 }
 
 .project-overview[data-project-type]

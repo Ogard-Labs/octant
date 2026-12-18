@@ -38,7 +38,6 @@ import {
 } from "react";
 import { AddRepositoryToComputerContext } from "./addRepositoryToComputerContext";
 import type { OctantHostBridge } from "../shell/hostBridge";
-import { homeRelativePath } from "../lib/homeRelativePath";
 import { OctantButton, octantButtonClassName } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
 import { PaneActionsPlaces } from "../shell/PaneActionsPlaces";
@@ -527,13 +526,11 @@ export function ProjectOverview(props: ProjectOverviewProps) {
                   />
                 </h1>
               </form>
+              {/* The folder is said once, in the Repository (Folders) card
+                  beside the list; the line under the name keeps the kind. */}
               {props.project.type === "chat" ? null : (
                 <p className="project-overview__type">
                   <span>{label(props.project.type)} Project</span>
-                  <span aria-hidden="true">·</span>
-                  <span className="project-overview__root">
-                    {homeRelativePath(props.project.binding.canonicalRoot)}
-                  </span>
                 </p>
               )}
             </div>
