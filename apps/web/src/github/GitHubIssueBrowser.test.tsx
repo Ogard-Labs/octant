@@ -853,6 +853,11 @@ describe("GitHubIssueBrowser", () => {
     limited = true;
     fireEvent.click(screen.getByRole("button", { name: "Refresh issues" }));
     const notice = await screen.findByRole("alert");
+    // The reason stays on screen: without it a rate limit read as a Retry to
+    // press at once.
+    expect(
+      within(notice).getByText(/GitHub reported a rate limit\. Try again in 15 minutes\.$/),
+    ).toBeVisible();
     expect(notice).toHaveTextContent("Showing what was loaded a moment ago.");
     expect(within(notice).getByRole("button", { name: "Retry" })).toBeVisible();
 

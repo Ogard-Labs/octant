@@ -23,11 +23,12 @@ export function loadedAgoCopy(at: number, now: number): string {
  * The one notice an issue list shows when it cannot be read, the same on
  * GitHub and Linear: the warning mark at the start, a heading, the reason and
  * Retry in the outline look every Retry beside a failure wears. Over rows from
- * an earlier read it is two lines across the whole column instead: the heading
- * after the mark with Retry at its end (the reason is its tooltip and is read
- * aloud), then how old the rows are on a line of its own.
+ * an earlier read it spans the whole column instead: the heading after the
+ * mark with Retry at its end, then the reason and how old the rows are as one
+ * paragraph, each sentence kept whole on a line where the column allows.
  * Laid out as the card, its words stood in the column's narrow middle beside
- * the mark's own column and wrapped to four lines above the rows.
+ * the mark's own column and wrapped to four lines above the rows; with the
+ * reason only in a tooltip, a rate limit read as a Retry to press at once.
  */
 export function IssueListNotice(props: {
   readonly message: string;
@@ -58,13 +59,12 @@ export function IssueListNotice(props: {
       >
         <p className="issue-list-notice__reason">
           <TriangleAlert aria-hidden="true" size={16} />
-          <span title={props.message}>
-            {title}
-            <span className="sr-only">. {props.message}</span>
-          </span>
+          <span title={props.message}>{title}</span>
           {retry}
         </p>
-        <p className="issue-list-notice__age">{loadedAgoCopy(props.loadedAt, now.getTime())}</p>
+        <p className="issue-list-notice__age">
+          <span>{props.message}</span> <span>{loadedAgoCopy(props.loadedAt, now.getTime())}</span>
+        </p>
       </div>
     );
   }

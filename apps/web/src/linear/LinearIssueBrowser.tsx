@@ -129,6 +129,14 @@ export function LinearIssueBrowser(props: LinearIssueBrowserProps) {
   const [updatedAt, setUpdatedAt] = useState<number>();
   const [detail, setDetail] = useState<DetailState>({ status: "idle" });
   const [reloads, setReloads] = useState(0);
+  // The rows the list last read in full, and for which query and workspace:
+  // a refresh or Retry of that same list that fails keeps them under the
+  // notice, as Issues does, rather than leaving the column empty.
+  const lastReadRef = useRef<{
+    readonly query: LinearIssueListInput;
+    readonly accountRef: string | undefined;
+    readonly page: LinearIssueListPage;
+  }>(undefined);
   const listIssuesRef = useRef(props.listIssues);
   const getIssueRef = useRef(props.getIssue);
   const listIssueFiltersRef = useRef(props.listIssueFilters);
@@ -192,15 +200,13 @@ export function LinearIssueBrowser(props: LinearIssueBrowserProps) {
     load.then(
       (page) => {
         if (!active || generation !== listGenerationRef.current) return;
+        lastReadRef.current = { query, accountRef: activeAccountRef, page };
         setList({ status: "ready", page });
         setUpdatedAt(Date.now());
       },
       (error: unknown) => {
         if (!active || generation !== listGenerationRef.current) return;
-        setList({
-          status: "error",
-          message: failureMessage(error, "Linear issue browse is unavailable."),
-        });
+        setList(listFailure(error, lastReadRef.current, query, activeAccountRef));
       },
     );
     return () => {
@@ -216,14 +222,13 @@ export function LinearIssueBrowser(props: LinearIssueBrowserProps) {
     try {
       const next = await callListIssues({ ...query, cursor: page.endCursor });
       if (generation !== listGenerationRef.current) return;
-      setList({
-        status: "ready",
-        page: {
-          rows: [...page.rows, ...next.rows],
-          hasNextPage: next.hasNextPage,
-          ...(next.endCursor === undefined ? {} : { endCursor: next.endCursor }),
-        },
-      });
+      const more: LinearIssueListPage = {
+        rows: [...page.rows, ...next.rows],
+        hasNextPage: next.hasNextPage,
+        ...(next.endCursor === undefined ? {} : { endCursor: next.endCursor }),
+      };
+      lastReadRef.current = { query, accountRef: activeAccountRef, page: more };
+      setList({ status: "ready", page: more });
     } catch (error: unknown) {
       if (generation !== listGenerationRef.current) return;
       setList({
@@ -256,15 +261,13 @@ export function LinearIssueBrowser(props: LinearIssueBrowserProps) {
     void callListIssues(query).then(
       (next) => {
         if (generation !== listGenerationRef.current) return;
+        lastReadRef.current = { query, accountRef: activeAccountRef, page: next };
         setList({ status: "ready", page: next });
         setUpdatedAt(Date.now());
       },
       (error: unknown) => {
         if (generation !== listGenerationRef.current) return;
-        setList({
-          status: "error",
-          message: failureMessage(error, "Linear issue browse is unavailable."),
-        });
+        setList(listFailure(error, lastReadRef.current, query, activeAccountRef));
       },
     );
   };
@@ -547,6 +550,29 @@ export function LinearIssueBrowser(props: LinearIssueBrowserProps) {
 }
 
 /** The header's freshness, in the words Issues and Pull requests use. */
+/**
+ * A failed read of the list. When it asked again for the list that was last
+ * read, the rows from that read stay listed under the notice; for another
+ * query or workspace they would answer a question nobody asked.
+ */
+function listFailure(
+  error: unknown,
+  lastRead:
+    | {
+        readonly query: LinearIssueListInput;
+        readonly accountRef: string | undefined;
+        readonly page: LinearIssueListPage;
+      }
+    | undefined,
+  query: LinearIssueListInput,
+  accountRef: string | undefined,
+): ListState {
+  const message = failureMessage(error, "Linear issue browse is unavailable.");
+  return lastRead !== undefined && lastRead.query === query && lastRead.accountRef === accountRef
+    ? { status: "error", message, page: lastRead.page }
+    : { status: "error", message };
+}
+
 function ListAge({ at }: { readonly at: number }) {
   const now = useMinuteTick();
   return (

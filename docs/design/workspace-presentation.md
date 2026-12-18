@@ -2172,13 +2172,18 @@ an empty Linear workspace dropped the whole column while empty Issues kept it,
 and both drew a second empty state in the reader. A list that cannot be read
 shows one notice in the list column: the warning mark at the start, a heading
 ("Issues unavailable"), one sentence and one Retry, the same on GitHub and
-Linear. Over rows from an earlier read it is two lines across the whole list
-column, with no indent under its mark: the heading after the mark with Retry
-at its end (the reason is its tooltip and is read aloud with it), then
-"Showing what was loaded 12 minutes ago" on a line of its own, so old rows are
-not taken for current; in a column under 250px the heading, sentence and age
-wrapped to four lines under a 36px indent. Its Retry is the outline button
-every Retry beside a failure wears. A Linear row, and the reader's header,
+Linear. Over rows from an earlier read it spans the whole list column, with
+no indent under its mark: the heading after the mark with Retry at its end,
+then what went wrong and when to try again ("GitHub reported a rate limit.
+Try again in 15 minutes.") and "Showing what was loaded 12 minutes ago", so
+old rows are not taken for current. Each of those two sentences breaks as a
+whole: they share a line where the column allows and stand on two in the
+narrow column, so the notice is at most three lines. In a column under 250px
+the heading, sentence and age wrapped to four lines under a 36px indent, and
+with the reason only in the heading's tooltip a rate limit read as a Retry to
+press at once. Linear keeps the rows it last read under the notice as Issues
+does, when the failed read asked for the same list. Its Retry is the outline
+button every Retry beside a failure wears. A Linear row, and the reader's header,
 show the workflow state as a chip and the identifier in the one meta ink;
 green for three states and purple for one said little, and the reader once
 still coloured it.
