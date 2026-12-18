@@ -2970,8 +2970,10 @@ agent co-editing cues without widening frame isolation.
   Artifacts library header and Command Palette and **New design** in any
   thread's Artifacts dock. The header and palette entry return this window to
   the Design Studio thread and design it last made while that thread is still
-  listed and neither settled nor snoozed; otherwise they ask the host for a new
-  thread beside a blank artboard. A second design is made with **New design**.
+  listed and neither settled nor snoozed. A window that remembers none (another
+  window, a cleared profile) returns to the newest open thread named "Design
+  Studio" that holds a design; otherwise they ask the host for a new thread
+  beside a blank artboard. A second design is made with **New design**.
   The Studio's own bar names the frame, since the Canvas bar above it already
   names the design. Studio
   provides an infinite pan/zoom artboard, collapsible Frames & Layers tree,

@@ -66,6 +66,13 @@ interface OpenArtifactSelection {
 }
 
 /**
+ * The artifact each thread's tool last opened, for this window's session. The
+ * floating box at narrow widths unmounts the tool when it closes, and it came
+ * back on the list instead of the artifact that was open.
+ */
+const openArtifactByThread = new Map<string, OpenArtifactSelection>();
+
+/**
  * The library's table in a column that is 280px when tiled and 480px at least
  * when flexible: its container tiers drop the tags, the share mark and the
  * edited time so the name keeps the width.
@@ -114,7 +121,15 @@ export default function ArtifactsModule(props: Props) {
   const [state, setState] = useState<Listing>({ status: "loading" });
   const [threadCards, setThreadCards] = useState<ReadonlyArray<CanvasThreadReferenceCard>>([]);
   const [threadCardsLoaded, setThreadCardsLoaded] = useState(canvasClient === undefined);
-  const [open, setOpen] = useState<OpenArtifactSelection>();
+  const threadKey = `${subject.mode}:${String(subject.threadId)}`;
+  const [open, setOpenState] = useState<OpenArtifactSelection | undefined>(() =>
+    openArtifactByThread.get(threadKey),
+  );
+  const setOpen = (selection: OpenArtifactSelection | undefined) => {
+    if (selection === undefined) openArtifactByThread.delete(threadKey);
+    else openArtifactByThread.set(threadKey, selection);
+    setOpenState(selection);
+  };
   const [browsingList, setBrowsingList] = useState(false);
   const [observedAt, setObservedAt] = useState(() => new Date().toISOString());
   const [reloads, setReloads] = useState(0);

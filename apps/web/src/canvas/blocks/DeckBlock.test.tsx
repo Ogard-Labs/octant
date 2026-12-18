@@ -41,6 +41,8 @@ describe("deck", () => {
     const section = screen.getByRole("region", { name: "Launch deck, deck" });
     expect(within(section).getByText("2 slides")).toBeInTheDocument();
     expect(within(section).getByText("Open with the search.")).toBeInTheDocument();
+    // A slide with no title of its own is named in words, not by its raw kind.
+    expect(within(section).getByText("Chart")).toBeInTheDocument();
     // The deck places its blocks, so the chart and mockup read only here.
     expect(screen.queryAllByRole("region", { name: /Signups/ })).toHaveLength(0);
   });
@@ -72,6 +74,29 @@ describe("deck keys and edges", () => {
     expect(within(player).getByText("2 / 2")).toBeInTheDocument();
     await user.keyboard("{ArrowLeft}");
     expect(within(player).getByText("1 / 2")).toBeInTheDocument();
+  });
+
+  it("moves on ArrowRight as soon as Present opens, though the pane around it reads arrows", async () => {
+    const user = userEvent.setup();
+    const paneKeys = (event: {
+      key: string;
+      preventDefault: () => void;
+      stopPropagation: () => void;
+    }) => {
+      if (event.key.startsWith("Arrow")) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    };
+    render(
+      <div onKeyDown={paneKeys}>
+        <CanvasDocument definition={{ ...canvasFixture, blocks: [chart, mockup, deck] }} />
+      </div>,
+    );
+    await user.click(screen.getByRole("button", { name: /Present/ }));
+    const player = screen.getByRole("dialog", { name: "Presenting Launch deck" });
+    await user.keyboard("{ArrowRight}");
+    expect(within(player).getByText("2 / 2")).toBeInTheDocument();
   });
 
   it("leaves the arrows to a field the presenter is typing in", async () => {

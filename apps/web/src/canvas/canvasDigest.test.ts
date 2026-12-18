@@ -39,6 +39,18 @@ describe("a one-line read of a Canvas", () => {
     ).toEqual(["2 series"]);
   });
 
+  it("calls a deck slides and counts them, whatever its slides show", () => {
+    expect(
+      canvasDigest(
+        withBlocks([
+          { kind: "mockup", device: "phone", title: "Search" },
+          { kind: "metric", label: "Signups", value: 3 },
+          { kind: "deck", title: "Launch review", slides: [{}, {}] },
+        ]),
+      ),
+    ).toEqual({ kind: "mockup", label: "Slides", facts: ["2 slides"] });
+  });
+
   it("counts a sankey's flows, since it plots no series", () => {
     expect(
       canvasDigest(

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   designStudioVisitToReturnTo,
+  openDesignStudioThreadByName,
   readDesignStudioVisit,
   rememberDesignStudioVisit,
 } from "./designStudioReturn";
@@ -47,5 +48,18 @@ describe("Design Studio return", () => {
     const storage = memoryStorage();
     storage.setItem("octant.design-studio.last.v1", "{not json");
     expect(readDesignStudioVisit(storage)).toBeUndefined();
+  });
+});
+
+describe("returning to Design Studio without a remembered visit", () => {
+  it("finds the newest open thread the studio named and passes over settled ones", () => {
+    const threads = [
+      { threadId: "a", title: "Why does the sidebar jump" },
+      { threadId: "b", title: "Design Studio", completedAt: "2026-12-17T10:00:00.000Z" },
+      { threadId: "c", title: "Design Studio" },
+      { threadId: "d", title: "Design Studio" },
+    ];
+    expect(openDesignStudioThreadByName(threads)?.threadId).toBe("c");
+    expect(openDesignStudioThreadByName(threads.slice(0, 2))).toBeUndefined();
   });
 });

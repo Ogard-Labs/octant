@@ -289,6 +289,22 @@ it("lists a Project-less Chat thread's artifacts by name and opens the one chose
     0,
   );
   expect(screen.queryByRole("button", { name: "Open First sketch" })).toBeNull();
+
+  // The floating box at narrow widths unmounts the tool when it closes; it
+  // comes back on the artifact that was open, not on the list.
+  cleanup();
+  render(
+    <ArtifactsModule
+      canvasClient={canvasClient as never}
+      serverUrl="http://127.0.0.1:4000"
+      subject={{ mode: "chat", threadId }}
+      windowCapability="cap"
+    />,
+  );
+  expect((await screen.findAllByRole("heading", { name: "Second sketch" })).length).toBeGreaterThan(
+    0,
+  );
+  expect(screen.queryByRole("button", { name: "Open First sketch" })).toBeNull();
 });
 
 it("forwards live agentEditing and live revision updates when the dock thread runs and revises an opened artifact", async () => {

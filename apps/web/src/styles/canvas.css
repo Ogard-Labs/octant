@@ -267,6 +267,7 @@
 }
 
 .canvas-block__metric .cmetric-delta {
+  font-family: var(--oct-font-body);
   font-size: var(--oct-text-xs);
   font-variant-numeric: tabular-nums;
 }

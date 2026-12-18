@@ -87,9 +87,7 @@ export function DeckBlock(props: {
                         (variant) => String(variant.variantId) === String(slide.variantId),
                       )?.label ?? String(slide.variantId)
                     }`
-                  : block.kind === "design" || block.kind === "mockup"
-                    ? block.title
-                    : block.kind}
+                  : slideName(block)}
             </span>
             {slide.notes === undefined ? null : (
               <span className="canvas-deck__notes">{slide.notes}</span>
@@ -116,6 +114,17 @@ export function DeckBlock(props: {
       </OctantDialogPresence>
     </section>
   );
+}
+
+/**
+ * What a slide is called in the list: the block's own title or label, else
+ * its kind in words. The raw kind ("metric") read as an internal name.
+ */
+function slideName(block: CanvasBlock): string {
+  if ("title" in block && typeof block.title === "string" && block.title !== "") return block.title;
+  if ("label" in block && typeof block.label === "string" && block.label !== "") return block.label;
+  const words = block.kind.replaceAll("-", " ");
+  return `${words.charAt(0).toUpperCase()}${words.slice(1)}`;
 }
 
 function DeckPlayer(props: {
@@ -147,7 +156,8 @@ function DeckPlayer(props: {
   // The page's keys move the slides while the player is open, so they still
   // work after the last Next button is disabled and focus falls to the page.
   // A control that reads arrows itself (a field, a slider, a tab strip) keeps
-  // them.
+  // them. The player listens before the page does: the pane it opened from
+  // also reads arrow keys, and ArrowRight left the count at "1 / 2".
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (
@@ -159,11 +169,19 @@ function DeckPlayer(props: {
       ) {
         return;
       }
-      if (event.key === "ArrowRight" || event.key === "PageDown") step(1);
-      else if (event.key === "ArrowLeft" || event.key === "PageUp") step(-1);
+      const by =
+        event.key === "ArrowRight" || event.key === "PageDown"
+          ? 1
+          : event.key === "ArrowLeft" || event.key === "PageUp"
+            ? -1
+            : 0;
+      if (by === 0) return;
+      event.preventDefault();
+      event.stopPropagation();
+      step(by);
     };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
+    document.addEventListener("keydown", onKey, true);
+    return () => document.removeEventListener("keydown", onKey, true);
   }, [step]);
   const current = slides[index];
   const slide = current?.slide;
