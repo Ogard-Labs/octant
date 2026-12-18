@@ -57,6 +57,14 @@
   background: transparent;
 }
 
+/* With the menu's button in the pane's header, the row holds nothing at rest:
+   it takes no height, and comes back only for the receipt line an action
+   leaves. */
+.chat-workspace__header[data-menu-in-pane-header="true"] {
+  min-height: 0;
+  padding-top: 0;
+}
+
 .chat-workspace__meta {
   margin: 4px 0 0;
   color: var(--oct-muted);

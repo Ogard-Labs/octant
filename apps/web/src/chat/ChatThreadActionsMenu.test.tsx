@@ -161,6 +161,22 @@ describe("handing off a Chat thread from its actions menu", () => {
   });
 });
 
+describe("where the Chat thread actions button stands", () => {
+  it("stands in the pane header's place when one is offered, and is not drawn before that place exists", () => {
+    const place = document.createElement("span");
+    document.body.append(place);
+    const { container, rerender } = render(
+      <ChatThreadActionsMenu triggerPlace={null} view={view} />,
+    );
+    expect(screen.queryByRole("button", { name: "Thread actions" })).toBeNull();
+
+    rerender(<ChatThreadActionsMenu triggerPlace={place} view={view} />);
+    expect(within(place).getByRole("button", { name: "Thread actions" })).toBeVisible();
+    expect(within(container).queryByRole("button", { name: "Thread actions" })).toBeNull();
+    place.remove();
+  });
+});
+
 describe("moving a No-project Chat thread into a Project from its actions menu", () => {
   const projectId = "20000000-0000-4000-8000-000000000001" as never;
   const projects = [{ id: projectId, name: "Trip planning" }];

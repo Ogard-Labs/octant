@@ -748,7 +748,13 @@ where a coordinator and its workers appear. Built; rendered against mocked threa
   A Chat or Work thread's row menu carries the same **Continue after restart**
   checkbox, and a Work thread's the **Wake when a message arrives** checkbox.
   The same items appear in a Code thread pane's header menu (right-click the
-  header), above Close pane, through the same handlers. The board survey coordinator’s role follows its designation,
+  header), above Close pane, through the same handlers. A Chat thread's own
+  menu (the **…** Thread actions button) stands in the pane's header, before
+  the panel toggles; the receipt line an action leaves stays above the
+  transcript. Where no pane header is drawn around the thread (a side chat,
+  the paired web client) the button keeps a row of its own above the
+  transcript. It had that row everywhere, 36px of every Chat thread held for
+  one button. The board survey coordinator’s role follows its designation,
   so its menu omits the role item.
   A proposed worker's card above the coordinator's composer reads "<role> ·
   <model> · <why>" when the roles chose its model, and offers **Use Builder

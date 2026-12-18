@@ -14,6 +14,7 @@ import {
   UserRoundCog,
 } from "../ui/icons";
 import { useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   prepareThreadSnapshot,
   exportThreadBundle,
@@ -36,6 +37,13 @@ import { MoveToProjectDialog, type MoveToProjectDialogProps } from "./MoveToProj
 
 export interface ChatThreadActionsMenuProps {
   readonly view: ChatThreadView;
+  /**
+   * The place in the pane's header where the menu's button stands. Absent
+   * where no header offers one, which keeps the button on the thread's own
+   * row; null while the header's place has not mounted, when no button is
+   * drawn. The dialogs and the receipt line stay with the thread either way.
+   */
+  readonly triggerPlace?: HTMLElement | null;
   /**
    * Reads the whole thread from the host. Present when `view` may hold only
    * the newest messages, so Copy and Save always carry the whole conversation
@@ -321,28 +329,36 @@ export function ChatThreadActionsMenu(props: ChatThreadActionsMenuProps) {
         ]),
   ];
 
+  const menu = (
+    <OctantMenu
+      items={items}
+      onValueChange={(value) => {
+        if (value === "copy-conversation") copyConversation();
+        else if (value === "save-markdown") saveConversation();
+        else if (value === "export-thread") exportThread();
+        else if (value === "share-thread") setConfirming("share");
+        else if (value === "hand-off") setConfirming("hand-off");
+        else if (value === "move-to-project") setMoveOpen(true);
+        else if (value === "move-to-account") setAccountMoveOpen(true);
+        else if (value === "canvas") props.canvas?.onToggle();
+      }}
+      trigger={<Ellipsis aria-hidden="true" className="icon" size={16} />}
+      triggerClassName="shell-icon-button"
+      triggerLabel="Thread actions"
+      // Every item acts; none is a persistent choice, so each is announced
+      // as a menu item, not a radio button.
+      selectionMode="action"
+      value=""
+    />
+  );
+
   return (
     <div className="chat-workspace__thread-actions">
-      <OctantMenu
-        items={items}
-        onValueChange={(value) => {
-          if (value === "copy-conversation") copyConversation();
-          else if (value === "save-markdown") saveConversation();
-          else if (value === "export-thread") exportThread();
-          else if (value === "share-thread") setConfirming("share");
-          else if (value === "hand-off") setConfirming("hand-off");
-          else if (value === "move-to-project") setMoveOpen(true);
-          else if (value === "move-to-account") setAccountMoveOpen(true);
-          else if (value === "canvas") props.canvas?.onToggle();
-        }}
-        trigger={<Ellipsis aria-hidden="true" className="icon" size={16} />}
-        triggerClassName="shell-icon-button"
-        triggerLabel="Thread actions"
-        // Every item acts; none is a persistent choice, so each is announced
-        // as a menu item, not a radio button.
-        selectionMode="action"
-        value=""
-      />
+      {props.triggerPlace === undefined
+        ? menu
+        : props.triggerPlace === null
+          ? null
+          : createPortal(menu, props.triggerPlace)}
       {confirming === "share" ? (
         <OctantConfirmDialog
           title="Share as link"

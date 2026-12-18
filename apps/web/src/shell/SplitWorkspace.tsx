@@ -78,7 +78,7 @@ import type { OctantMode } from "@octant/contracts/modes";
 import { EnvironmentMark, type EnvironmentMarkProps } from "./EnvironmentMark";
 import { holdHandleMarksWhole } from "./headerMarkWhole";
 import { allDockToolButtons } from "./dockToolButtonsModel";
-import { DraftHeaderToolsContext } from "./draftHeaderTools";
+import { DraftHeaderToolsContext, ThreadHeaderActionsContext } from "./draftHeaderTools";
 import { holdThreadEnvironmentCardHost } from "./environmentCardHost";
 import { PaneDockToolGroup, PaneDockToolsContext } from "./PaneDockTools";
 import { DockModuleBoundary } from "./DockModuleBoundary";
@@ -759,6 +759,10 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
     active &&
     (surface.kind === "draft-thread" || (surface.kind === "welcome" && surface.mode !== "chat"));
   const [draftTools, setDraftTools] = useState<HTMLElement | null>(null);
+  // A Chat thread's menu stands in its header, before the panel toggles. The
+  // place is offered only while the header's lead is drawn.
+  const offersThreadActions = surface.kind === "chat-thread" && (showHeader || showTabs);
+  const [threadActions, setThreadActions] = useState<HTMLElement | null>(null);
   const title = titleOf(surface);
   // A Project's own views (its page, its conversation) are named by the
   // Project alone: the name stands where it does in a thread's header, and the
@@ -1175,6 +1179,12 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
                   <PaneActionsPlaces />
                 ) : null}
                 <span aria-hidden="true" className="workspace-pane__window-drag-space" />
+                {offersThreadActions ? (
+                  <span
+                    className="workspace-pane__thread-actions window-no-drag"
+                    ref={setThreadActions}
+                  />
+                ) : null}
                 {showTools && !showDraftTools ? (
                   <PaneDockToolGroup
                     active={active}
@@ -1233,7 +1243,11 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
           >
             <DockModuleBoundary resetKey={`${String(pane.paneId)}:${String(surface.id)}`}>
               <DraftHeaderToolsContext.Provider value={showDraftTools ? draftTools : null}>
-                {props.renderSurface(surface, pane.paneId)}
+                <ThreadHeaderActionsContext.Provider
+                  value={offersThreadActions ? threadActions : undefined}
+                >
+                  {props.renderSurface(surface, pane.paneId)}
+                </ThreadHeaderActionsContext.Provider>
               </DraftHeaderToolsContext.Provider>
             </DockModuleBoundary>
           </TerminalSlot>

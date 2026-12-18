@@ -6,6 +6,7 @@ import {
 } from "../composer/resultQuoteDraft";
 import type { ComposerNoticeItem } from "../composer/ComposerNotice";
 import { ComposerNoticeCard } from "../composer/ComposerNoticeCard";
+import { ThreadHeaderActionsContext } from "../shell/draftHeaderTools";
 import { useThreadNotices } from "../shell/threadNotices";
 import { threadDraftScope, typedClaimFor } from "@octant/client-runtime/typed-composer-text";
 import type { ServiceOfferClient } from "@octant/client-runtime/service-offer-client";
@@ -70,7 +71,7 @@ import {
   type PickerGroup,
 } from "@octant/domain";
 import { buildComposerPoolModel } from "@octant/domain/composer-pool-policy";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { useThreadMessageQueue } from "../messageQueue/useThreadMessageQueue";
 import { ThreadMessageQueue } from "../messageQueue/ThreadMessageQueue";
 import { messageTiming, useTurnSendPreference } from "../messageQueue/turnSendPreference";
@@ -721,6 +722,9 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
   // the unloaded-view return so their order never changes between renders.
   const [stopRequestedFor, setStopRequestedFor] = useState<string | undefined>(undefined);
   const [stopGraceElapsed, setStopGraceElapsed] = useState(false);
+  // The pane's header offers a place for the thread's menu; with none (a side
+  // chat, the paired web client) the menu keeps the row under the header.
+  const headerActionsPlace = useContext(ThreadHeaderActionsContext);
   const runningAttempt = view === undefined ? undefined : latestActiveAttempt(view);
   const stoppingAttemptId =
     runningAttempt !== undefined && stopRequestedFor === String(runningAttempt.id)
@@ -1800,9 +1804,13 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
             onRetry={props.controller.retry}
           />
           <div className="chat-workspace__conversation">
-            <header className="chat-workspace__header">
+            <header
+              className="chat-workspace__header"
+              {...(headerActionsPlace === undefined ? {} : { "data-menu-in-pane-header": "true" })}
+            >
               <h1 className="sr-only">{view.thread.title}</h1>
               <ChatThreadActionsMenu
+                {...(headerActionsPlace === undefined ? {} : { triggerPlace: headerActionsPlace })}
                 {...(readOnly || !props.onOpenCanvas ? {} : { onOpenCanvas: props.onOpenCanvas })}
                 {...(readOnly || props.moveToProject === undefined
                   ? {}
