@@ -383,7 +383,7 @@ export function NavigatorPanel(props: NavigatorPanelProps) {
             }
             className="shell-state outline-0"
             icon={<BotSparkle aria-hidden="true" size={16} />}
-            message="Navigator answers on the model you choose. It never picks one for you."
+            message="Navigator uses the model you choose."
             role="status"
             title="Choose a model for Navigator"
           />
