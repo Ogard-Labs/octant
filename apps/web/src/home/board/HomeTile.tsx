@@ -193,7 +193,7 @@ function tileState(props: HomeTileProps): TileState {
  * and a chart draw their places from the first frame and only their values
  * arrive. A read that could not be made says why in one sentence. A list's
  * count is the read's whole total, so a list longer than the slots says how
- * much the full list holds.
+ * many it shows of how many the full list holds ("3 of 24").
  */
 export function HomeTile(props: HomeTileProps) {
   const nameId = useId();
@@ -210,6 +210,11 @@ export function HomeTile(props: HomeTileProps) {
     (reading.rows.length > 0 || reading.empty === undefined)
       ? reading.rows.length
       : undefined;
+  // A list longer than its slots says how many it shows of how many: "24"
+  // over three rows read as a miscount (review, 2026-12-18).
+  const shownSlots = HOME_TILE_GEOMETRY[props.size].slots;
+  const countLabel =
+    count !== undefined && count > shownSlots ? `${shownSlots} of ${count}` : count;
   const singleDecision =
     props.overview &&
     reading.status === "ready" &&
@@ -238,7 +243,7 @@ export function HomeTile(props: HomeTileProps) {
           id={`${nameId}-count`}
           data-has-count={count > 0 ? "true" : undefined}
         >
-          {count}
+          {countLabel}
         </span>
       ) : null}
     </>

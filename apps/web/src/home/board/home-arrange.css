@@ -26,82 +26,25 @@
 
 .home-tile__resize {
   display: flex;
+  flex: none;
   align-items: center;
-  gap: var(--oct-space-2);
-  padding-inline-end: var(--oct-space-3);
+  padding-inline-end: var(--oct-space-2);
   border-inline-end: 1px solid var(--oct-hairline-strong);
 }
 
-/* In a narrow preview the sizes take a line of their own. The Remove
-   button stays at the title's end, clear of the size choices. */
-@container home-tile (width < max(23rem, 28em)) {
-  .home-tile__head:has(.home-tile__sizes) {
-    display: grid;
-    grid-template-columns: 16px 16px minmax(0, 1fr) 24px;
-    row-gap: var(--oct-space-1);
-    padding-block: var(--oct-space-1) var(--oct-space-2);
-  }
-
-  .home-tile[draggable="true"] .home-tile__label {
-    display: -webkit-box;
-    line-height: var(--oct-line-chrome-sm);
-    overflow-wrap: anywhere;
-    white-space: normal;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-  }
-
-  .home-tile__resize {
-    grid-column: 1 / -1;
-    grid-row: 2;
-    flex-wrap: wrap;
-    justify-self: start;
-    padding-inline-end: 0;
-    border: 0;
-  }
-
-  .home-tile__head:has(.home-tile__sizes) .home-tile__remove {
-    grid-column: 4;
-    grid-row: 1;
-  }
-
-  /* The extra header line takes one slot from the inert preview. */
-  .home-tile__head:has(.home-tile__sizes) + .home-tile__body .home-tile__slot:last-child,
-  .home-tile__body[inert] .home-meter__note,
-  .home-tile__body[inert] .home-figure__note {
-    display: none;
-  }
-}
-
-/* A word tray of the sizes the widget offers, as a pane bar's view switch. */
-.home-tile__sizes {
-  display: inline-flex;
-  height: 28px;
+/* The size is one quiet menu on the head's line, on every tile: a tray of
+   the words took a second line on a Small tile and cut its rows. */
+.home-tile__size {
   flex: none;
   gap: var(--oct-space-1);
-  align-items: center;
-  padding: 2px;
-  border-radius: var(--oct-radius-sm);
-  background: var(--octant-well);
 }
 
-.home-tile__size {
-  display: inline-flex;
-  height: max(24px, 1.3em);
-  min-height: 24px;
-  align-items: center;
-  justify-content: center;
-  padding: 0 var(--oct-space-2);
-  border: 0;
-  border-radius: var(--oct-radius-sm);
-  color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
-  font-weight: var(--oct-weight-medium);
-}
-
-.home-tile__size[data-pressed] {
-  background: var(--octant-control);
-  color: var(--oct-fg);
+/* On a narrow tile the grip already leads the head, so the glyph steps aside
+   while arranging and the name keeps the room ("Working now" was cut). */
+@container home-tile (width < max(23rem, 28em)) {
+  .home-tile[draggable="true"] .home-tile__glyph {
+    display: none;
+  }
 }
 
 /* The tile picked up stays in its place, quietly, until it is dropped; the

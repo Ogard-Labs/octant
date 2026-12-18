@@ -423,7 +423,8 @@ counts as holding none.
 
 - **Header.** The default page puts the date and last update below "Home".
   The header offers **Refresh Home**, **Customize Home** and **New thread**.
-  New thread opens the usual draft in the current mode. Customize is a named
+  New thread, the page's one primary button, opens the usual draft in the
+  current mode. Customize is a named
   icon button on the overview. Both actions use icons on narrow pages. The
   actions can move below the title when space is tight. An update to the time
   keeps the header's height.
@@ -1086,19 +1087,18 @@ way in and back to Customize Home on the way out. Each tile's head then holds:
   menu makes the same moves from the keyboard (**Move earlier**, **Move
   later**), and This week's menu also holds where its figures come from
   (**History from**: Your GitHub account or Recorded by Octant);
-- the **sizes** the widget offers, as a toggle of the words Small, Wide and
-  Large, shown only where it offers more than one. Hover and keyboard focus
-  name each size and give its grid span; the current span is announced to
-  screen readers on resize rather than printed beside the toggle, where it ran
-  to the card's edge.
+- the **size**, as one quiet menu on the head's line that names the current
+  size ("Small") and offers the sizes the widget has, each with its grid span
+  ("Wide · 2 × 1"), shown only where it offers more than one. It stands on the
+  head's line on every tile, whatever its width: a tray of the words fitted a
+  Wide tile's head and took a second line on a Small one, which cut that
+  tile's rows. The current span is announced to screen readers on resize.
 - **Remove** ("Remove {name}") stands apart from the sizes. After removal,
   focus moves to the next tile's grip, else the previous one's, else Add.
 
 While the board is arranged, what a tile holds stays in view but out of reach,
 so a drag or a press never opens a row, and the count steps aside for the
-controls. Below the larger of 23rem and 28em, size choices get their own
-row beneath the title. The inert preview gives up one list slot to keep the tile's span
-and height. **Add a widget** opens or closes the gallery beside its header
+controls. **Add a widget** opens or closes the gallery beside its header
 control without requiring a trip to the bottom of the board. Every change is stored as the board at once, starting from
 the person's last change rather than from settings that have not come back
 yet. Reset writes `null` and brings back Octant's whole default board; it
