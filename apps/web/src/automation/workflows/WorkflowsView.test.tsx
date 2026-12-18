@@ -202,7 +202,7 @@ describe("the Workflows page", () => {
     const dialog = await screen.findByRole("dialog", { name: /Review/ });
     const read = workflowDefinitionFixture("needs-review");
     await waitFor(() => {
-      expect(within(dialog).getAllByText(read.file.digest).length).toBeGreaterThan(0);
+      expect(within(dialog).getAllByTitle(read.file.digest).length).toBeGreaterThan(0);
     });
     const enable = within(dialog).getByRole("button", { name: "Enable" });
     await waitFor(() => expect((enable as HTMLButtonElement).disabled).toBe(false));

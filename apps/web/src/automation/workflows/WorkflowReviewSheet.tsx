@@ -67,7 +67,7 @@ export interface WorkflowReviewSheetProps {
   readonly onClose: () => void;
 }
 
-const LEVEL_LABELS: Readonly<Record<ScriptedWorkflowLevel, string>> = {
+export const LEVEL_LABELS: Readonly<Record<ScriptedWorkflowLevel, string>> = {
   "ask-first": "Ask first",
   "auto-accept-edits": "Auto-accept edits",
   auto: "Auto",
@@ -126,6 +126,17 @@ export function WorkflowCodeBlock(props: { readonly label: string; readonly text
   );
 }
 
+/**
+ * A digest or id as a person reads it: its first eight characters, the whole
+ * value in the tooltip. The full value is what Enable
+ * and Reauthorize send; nobody compares 64 characters by eye.
+ */
+export function WorkflowDigest(props: { readonly value: string }) {
+  const bare = props.value.replace(/^sha256:/, "");
+  const short = bare.length > 8 ? bare.slice(0, 8) : bare;
+  return <code title={props.value}>{short}</code>;
+}
+
 export function WorkflowFactsList(props: {
   readonly facts: Readonly<Record<string, unknown>>;
   readonly digest: string;
@@ -142,7 +153,7 @@ export function WorkflowFactsList(props: {
         ))}
       </dl>
       <p className="workflow-sheet__digest">
-        Facts digest <code>{props.digest}</code>
+        Facts digest <WorkflowDigest value={props.digest} />
       </p>
     </div>
   );
@@ -693,7 +704,7 @@ export function WorkflowReviewSheet(props: WorkflowReviewSheetProps) {
                 <h3>Source</h3>
                 <WorkflowCodeBlock label="Source" text={found.source} />
                 <p className="workflow-sheet__digest">
-                  File digest <code>{found.file.digest}</code>
+                  File digest <WorkflowDigest value={found.file.digest} />
                 </p>
               </section>
               <section className="workflow-sheet__section">
@@ -877,7 +888,7 @@ function DeclarationView(props: { readonly declaration: WorkflowFoundDefinition[
         <WorkflowCodeBlock label="Declaration" text={displayJson(body)} />
       ) : null}
       <p className="workflow-sheet__digest">
-        Declaration digest <code>{declaration.digest}</code>
+        Declaration digest <WorkflowDigest value={declaration.digest} />
       </p>
     </div>
   );
