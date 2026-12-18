@@ -788,18 +788,29 @@
   font-size: var(--oct-text-sm);
 }
 
-/* Drawn to the system's .input/.select/.textarea recipe at the small
-   control height until these controls adopt the classes themselves. */
+/* Drawn to the shared field look (`.oct-field` in components.css) at the small
+   control height until these controls adopt the classes themselves. This rule
+   outranks `.oct-field`, so it has to paint the same wash and hairline: with
+   the surface colour and the input border it drew a stark white box inside
+   every Project dialog, beside recessed fields everywhere else. */
 .project-dialog input:not([type="checkbox"]):not([type="radio"]),
 .project-dialog select,
 .project-dialog textarea,
 .project-overview__name {
   color: var(--oct-fg);
-  background: var(--oct-surface);
-  border: 1px solid var(--input);
+  background: var(--oct-fill-4);
+  border: 1px solid var(--oct-hairline);
   border-radius: var(--oct-radius-sm);
   font: inherit;
   font-size: var(--oct-text-sm);
+}
+
+.project-dialog input:not([type="checkbox"]):not([type="radio"]):hover,
+.project-dialog select:hover,
+.project-dialog textarea:hover,
+.project-overview__name:hover {
+  border-color: var(--oct-hairline-strong);
+  background: var(--oct-fill-3);
 }
 
 .project-dialog input:not([type="checkbox"]):not([type="radio"]) {
@@ -823,7 +834,8 @@
 .project-dialog select:focus-visible,
 .project-dialog textarea:focus-visible,
 .project-overview__name:focus-visible {
-  background: var(--octant-control-hover);
+  border-color: var(--input);
+  background: var(--accent);
 }
 
 /* The caption above the folder chooser. It is a paragraph rather than a label
