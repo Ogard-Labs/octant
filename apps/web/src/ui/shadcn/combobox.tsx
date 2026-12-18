@@ -1,6 +1,6 @@
 import { Combobox as ComboboxPrimitive } from "@base-ui/react/combobox";
 import type { ComponentProps } from "react";
-import { fieldPaint } from "./field-paint";
+import { fieldHint, fieldPaint } from "./field-paint";
 import { menuRow } from "./menu-row";
 import { cn } from "./utils";
 
@@ -31,7 +31,8 @@ export function ComboboxInput({
   return (
     <ComboboxPrimitive.Input
       className={cn(
-        "h-full min-w-0 flex-1 bg-transparent px-2 py-1 text-sm text-foreground outline-none selection:bg-primary selection:text-primary-foreground placeholder:text-(--oct-fg-faint) disabled:cursor-default disabled:opacity-(--oct-disabled-opacity)",
+        "h-full min-w-0 flex-1 bg-transparent px-2 py-1 text-sm text-foreground outline-none selection:bg-primary selection:text-primary-foreground disabled:cursor-default disabled:opacity-(--oct-disabled-opacity)",
+        fieldHint,
         className,
       )}
       data-slot="combobox-input"

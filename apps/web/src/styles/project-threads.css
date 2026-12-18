@@ -856,13 +856,14 @@
   text-align: left;
 }
 
-/* Until a folder is chosen the label reads as a placeholder. */
+/* Until a folder is chosen the label is a placeholder, in the fields' one
+   hint ink: in the secondary ink it read as a chosen value under the name
+   field's lighter placeholder. */
 .project-dialog__folder[data-chosen="false"] .project-dialog__folder-name {
-  color: var(--oct-muted);
+  color: var(--oct-field-hint, var(--octant-text-muted));
 }
 
 .project-dialog__folder:disabled {
-  cursor: default;
   opacity: var(--oct-disabled-opacity);
 }
 

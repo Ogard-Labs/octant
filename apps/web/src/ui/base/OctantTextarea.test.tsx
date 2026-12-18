@@ -16,7 +16,7 @@ describe("OctantTextarea", () => {
     const field = screen.getByRole("textbox", { name: "First message" });
     expect(field.className).toContain("composer-input");
     expect(field.className).not.toContain("rounded-lg");
-    expect(field.className).not.toContain("oct-field");
+    expect(field.className.split(/\s+/)).not.toContain("oct-field");
   });
 
   it("keeps focus classes free of drawn ring utilities", () => {

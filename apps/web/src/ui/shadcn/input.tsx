@@ -1,5 +1,5 @@
 import { forwardRef, type ComponentProps } from "react";
-import { fieldPaint } from "./field-paint";
+import { fieldHint, fieldPaint } from "./field-paint";
 import { cn } from "./utils";
 
 export type InputProps = ComponentProps<"input"> & {
@@ -17,8 +17,10 @@ export type InputProps = ComponentProps<"input"> & {
  */
 const frameRecipe = cn("h-[round(2rem,2px)] px-2 py-1", fieldPaint);
 
-const fieldRecipe =
-  "w-full min-w-0 text-base text-foreground outline-none selection:bg-primary selection:text-primary-foreground file:inline-flex file:h-(--oct-space-5) file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground placeholder:text-(--oct-fg-faint) disabled:pointer-events-none disabled:cursor-default disabled:opacity-(--oct-disabled-opacity) aria-invalid:border-destructive aria-invalid:ring-destructive/20 md:text-sm";
+const fieldRecipe = cn(
+  "w-full min-w-0 text-base text-foreground outline-none selection:bg-primary selection:text-primary-foreground file:inline-flex file:h-(--oct-space-5) file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground disabled:pointer-events-none disabled:cursor-default disabled:opacity-(--oct-disabled-opacity) aria-invalid:border-destructive aria-invalid:ring-destructive/20 md:text-sm",
+  fieldHint,
+);
 
 export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
   { className, type = "text", unstyled, ...props },
@@ -26,12 +28,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
 ) {
   return (
     <input
-      className={cn(
-        fieldRecipe,
-        unstyled === true ? undefined : frameRecipe,
-        type === "search" && "placeholder:text-(--octant-text-secondary)",
-        className,
-      )}
+      className={cn(fieldRecipe, unstyled === true ? undefined : frameRecipe, className)}
       data-slot="input"
       ref={ref}
       type={type}

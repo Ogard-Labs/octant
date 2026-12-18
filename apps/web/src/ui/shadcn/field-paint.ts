@@ -15,5 +15,12 @@
  * ("Untitled Project"), so in light a field keeps the page's muted ink
  * (`--oct-field-hint` in components.css, resolved on the root) in a dialog too.
  */
-export const fieldPaint =
-  "oct-field rounded-lg border placeholder:text-(--oct-field-hint,var(--octant-text-muted))";
+export const fieldHint = "placeholder:text-(--oct-field-hint,var(--octant-text-muted))";
+
+/*
+ * Every field, text area, search field and chooser shows its placeholder in
+ * this one hint ink, framed or not: a search field once took the secondary ink
+ * and a field a feature frames itself the faint one, so one empty field read
+ * as typed and the next all but vanished (review, 2026-12-18).
+ */
+export const fieldPaint = `oct-field rounded-lg border ${fieldHint}`;
