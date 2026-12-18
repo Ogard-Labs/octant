@@ -109,7 +109,9 @@
   min-height: 0;
   flex: 1 1 0;
   flex-direction: column;
-  overflow: hidden;
+  /* Lets Jump to latest stand in the composer's 24px margin below. */
+  overflow: clip;
+  overflow-clip-margin: var(--oct-space-6);
 }
 
 /* The scroll frame and its padding are the system's `.transcript-scroll`;
@@ -1184,21 +1186,21 @@ html[data-octant-reduced-motion="true"] .composer-voice__button[data-recording="
   background: var(--oct-surface);
 }
 
-/* Jump to latest floats at the foot of a following transcript the reader has
-   scrolled away from, above the composer's edge fade. It is the shared outline
-   icon button, whose opaque face nothing reads through, centred on the column:
-   at the column's right edge it sat on a code block's Copy and a table's last
-   cell, and in a narrow pane it touched the text's edge. */
+/* Jump to latest stands in the gap between the transcript and the composer,
+   centred on the column, 8px above the composer: the frame's sibling, so it
+   never lies on a line of text. Hung from the frame's padded foot, it sat on
+   the text, and rose to mid-pane over a held queue. Chat's frame reaches
+   under a glass composer by the overlap. A card or queue under the transcript
+   takes the gap, so the control keeps to the frame's foot. */
 .transcript-jump-anchor {
-  position: sticky;
-  bottom: 0;
+  position: relative;
   z-index: 3;
   height: 0;
 }
 
 .transcript-jump {
   position: absolute;
-  bottom: var(--oct-space-3);
+  bottom: calc(var(--oct-composer-overlap, 0px) - var(--oct-space-4));
   left: 50%;
   translate: -50%;
 }
@@ -1214,6 +1216,7 @@ html[data-octant-reduced-motion="true"] .composer-voice__button[data-recording="
   z-index: 3;
   height: 0;
 }
+  flex: none;
 
 .transcript-outline {
   position: absolute;
@@ -1224,6 +1227,22 @@ html[data-octant-reduced-motion="true"] .composer-voice__button[data-recording="
 }
 
 .transcript-outline:is(:hover, :focus-within) {
+/* While it shows, the frame's text is gone before the control's top edge. */
+.transcript-scroll:has(+ .transcript-jump-anchor) {
+  mask-image: linear-gradient(
+    to bottom,
+    transparent,
+    var(--oct-fg) var(--oct-space-3),
+    var(--oct-fg) calc(100% - var(--oct-space-8) - var(--oct-composer-overlap, 0px)),
+    transparent calc(100% - var(--oct-space-4) - var(--oct-composer-overlap, 0px))
+  );
+}
+
+:is(.transcript-jump-anchor, .chat-workspace__conversation):has(~ :not(:empty) ~ .thread-composer)
+  .transcript-jump {
+  bottom: var(--oct-space-1);
+}
+
   opacity: 1;
 }
 

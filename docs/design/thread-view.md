@@ -717,12 +717,14 @@ into the messages it was forked from, at the fork point, and up the thread it
 came from, so a fork reads as one conversation. Coming back to a thread puts
 the reader back on the row they left when its loaded messages still start where
 they did, and at the end otherwise. While a reader is scrolled away from the
-end of a following transcript, **Jump to latest** floats at the end of the
-transcript's foot, just above the composer, centred on the thread column: a
-small outline icon button with a down arrow, named and titled "Jump to latest",
-whose opaque face nothing reads through, so it covers as little of the
-transcript as it can. At the column's right edge it sat on a code block's
-Copy and touched the text's edge in a narrow pane. It
+end of a following transcript, **Jump to latest** stands in the gap between
+the transcript and the composer, centred on the thread column, its bottom edge
+8px above the composer's top edge: a small outline icon button with a down
+arrow, named and titled "Jump to latest". The transcript's text fades out
+before the button's top edge while it shows, so it lies on no line of text;
+when a card or a held queue stands between the transcript and the composer,
+the button keeps to the transcript's foot above it. Floating inside the
+transcript, it sat on the text, and over a held queue it rose to mid-pane. It
 returns to the end, resumes following, and goes away once the reader is back at
 the end.
 
