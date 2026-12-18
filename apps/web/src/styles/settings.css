@@ -4277,15 +4277,16 @@ html[data-octant-increased-contrast="true"]
    answer to an action, the reason a control is off) sits in a card like its
    rows. On the page ground under the label it read as stray text between
    cards (Code's Xcode builds, Worktrees' kept worktrees). A fold placed
-   between two row lists (Advanced cleanup) is a card for the same reason. */
+   between two row lists (Advanced cleanup) is a card for the same reason.
+   The error test sits outside `:is()` so this rule's `margin: 0` stays below
+   the step rule's weight: inside, it outweighed the step and a card after a
+   group touched it. */
 .settings-view
   .settings-card-section--open
-  > :is(
-    .settings-state:not(.settings-state--error),
-    .settings-section-line,
-    .settings-disclosure,
-    p:not([class])
-  ):not(:empty),
+  > :is(.settings-state, .settings-section-line, .settings-disclosure, p:not([class])):not(
+    :empty,
+    .settings-state--error
+  ),
 .settings-view
   .settings-card-section--open
   > [data-setting-id="access-activity"]
