@@ -8,7 +8,7 @@ import { samePollingData } from "../polling/samePollingData";
 import { getInjectedHostBridge, type OctantHostBridge } from "../shell/hostBridge";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
-import { SettingRow, SettingsSection } from "./primitives";
+import { SettingRow, SettingsSection, SettingsState } from "./primitives";
 
 type ManagedToolsBridge = Pick<
   OctantHostBridge,
@@ -29,10 +29,14 @@ const UPDATE_LABELS: Readonly<Record<ManagedToolStatus["update"], string>> = {
   failed: "Update unavailable",
 };
 
+/** A tool's name in front of a person; its package id stays in the row's sentence. */
+function toolLabel(tool: ManagedToolStatus): string {
+  return TOOL_LABELS[tool.tool] ?? tool.tool;
+}
+
 function toolDescription(tool: ManagedToolStatus): string {
-  const label = TOOL_LABELS[tool.tool] ?? tool.tool;
-  const source = tool.installed ? "installed release" : "bundled with Octant";
-  return `${label}, from the ${tool.packageName} package — ${source}.`;
+  const source = tool.installed ? "an installed release" : "the copy bundled with Octant";
+  return `From the ${tool.packageName} package, ${source}.`;
 }
 
 export function ManagedToolsSettingsView(props: {
@@ -137,7 +141,7 @@ export function ManagedToolsSettingsView(props: {
               <SettingRow
                 key={tool.tool}
                 settingId={`managed-tool-${tool.tool}`}
-                label={tool.tool}
+                label={toolLabel(tool)}
                 description={toolDescription(tool)}
                 scope="host"
               >
@@ -159,6 +163,7 @@ export function ManagedToolsSettingsView(props: {
             settingId="managed-tools-automatic-updates"
             label="Update device tools automatically"
             description="Check daily and upgrade each tool while it is idle."
+            more="Updates are verified against the package registry's published integrity hash before they replace the running copy."
             scope="host"
           >
             <OctantSwitch
@@ -176,37 +181,40 @@ export function ManagedToolsSettingsView(props: {
             focused={props.focusedSetting === "managed-tools-update-check"}
             settingId="managed-tools-update-check"
             label="Check device tools for updates"
-            description="Checks again without waiting for the daily check."
-            scope="host"
-          >
-            <div className="settings-view__actions">
-              <OctantButton
-                type="button"
-                size="sm"
-                variant="secondary"
-                disabled={busy || !supported || bridge?.checkManagedToolUpdates === undefined}
-                onClick={() => void run(bridge?.checkManagedToolUpdates)}
-              >
-                Check for updates
-              </OctantButton>
+            description={
+              // The answer reads under the row's name, where it has the row's
+              // width; beside the button it squeezed the name into two lines.
               <span role="status">
                 {status === undefined
                   ? "Checking tools…"
-                  : tools.map((tool) => `${tool.tool}: ${UPDATE_LABELS[tool.update]}`).join(" · ")}
+                  : tools.length === 0
+                    ? "Checks again without waiting for the daily check."
+                    : tools
+                        .map((tool) => `${toolLabel(tool)}: ${UPDATE_LABELS[tool.update]}`)
+                        .join(" · ")}
               </span>
-            </div>
+            }
+            scope="host"
+          >
+            <OctantButton
+              type="button"
+              size="sm"
+              variant="secondary"
+              disabled={busy || !supported || bridge?.checkManagedToolUpdates === undefined}
+              onClick={() => void run(bridge?.checkManagedToolUpdates)}
+            >
+              Check for updates
+            </OctantButton>
           </SettingRow>
         </div>
+        <div aria-live="polite">
+          {error !== undefined ? (
+            <SettingsState kind="error">{error}</SettingsState>
+          ) : status?.message === undefined ? null : (
+            <SettingsState kind="empty">{status.message}</SettingsState>
+          )}
+        </div>
       </SettingsSection>
-      {/* ui-boundary-exception: inline-field-error */}
-      <p
-        className="provider-settings__field-guidance"
-        role={error === undefined ? "status" : "alert"}
-      >
-        {error ??
-          status?.message ??
-          "Updates are verified against the package registry's published integrity hash before they replace the running copy."}
-      </p>
     </section>
   );
 }

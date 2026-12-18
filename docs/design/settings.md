@@ -128,7 +128,7 @@ endpoint account (Octant prepares those summaries) and where the runtime takes
 it. The rules are in
 [Automatic compaction](automatic-compaction.md#settings-and-provider-accounts); links to the
 rows' places on General and Providers & Models open them here.
-**Computer use** holds the plugin switch, guided setup, driver updates, **Remembered applications** listing each Project and application remembered from a below-Full-access approval with **Forget**, **Remembered desktop files** listing each Project whose agents' files into a disposable desktop on this machine were remembered, with **Forget**, and then **Device tools** and **Device tool updates**, the simulator and emulator tools Octant ships.
+**Computer use** holds the plugin switch, guided setup, driver updates, **Remembered applications** listing each Project and application remembered from a below-Full-access approval with **Forget**, **Remembered desktop files** listing each Project whose agents' files into a disposable desktop on this machine were remembered, with **Forget**, and then **Device tools** and **Device tool updates**, the simulator and emulator tools Octant ships, each named for what it is (**iOS Simulator stream**, **Android emulator stream**) with its package in the row's sentence. An update row's answer ("Up to date", each tool's state) reads under the row's name and only **Check for updates** stands at its end, so the name keeps the row's width; how updates are verified is the automatic-updates row's More.
 **Integrations** opens on web search (the data policy, then the backends) and
 then draws one card per service an enabled plugin contributes, GitHub, then
 GitLab, then Linear. A card is headed by the service's name beside its mark and
@@ -263,7 +263,13 @@ and "Projections", one file listed twice); credentials read "Keychain · 9
 items" ("Credential store" off a Mac) with the service names behind a
 disclosure; paths and service names are in the code face; and every Project
 sits in one **Projects** section, so the On this page row names only the page's
-own sections. AI
+own sections.
+
+On Permissions, Computer use and Diagnostics a folded section is a row in a
+grey group: its name in the row's ink and weight, what it holds ("None
+remembered", "No cloud machines") at the row's end, and consecutive folded rows
+a card's step apart. A bold heading on the page ground with its summary beside
+it was a third section style on pages whose other sections are groups. AI
 lists each provider kind on the page of what it serves: Providers & Models
 holds the agent runtimes Octant drives (ACP agents, CLIs, the Agent SDK, RPC
 runtimes). When this window

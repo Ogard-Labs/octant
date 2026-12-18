@@ -11,3 +11,46 @@
   font-size: var(--oct-text-detail);
   line-height: var(--oct-line-detail);
 }
+
+/* A folded section on these pages is a row in a grey group: its name in the
+   row's ink and weight, and what it holds at the trailing edge, where every
+   other row puts its value. A bold heading on the page ground with a sentence
+   beside it was a third section style. */
+:is(#settings-permissions, #settings-computer-use, #settings-diagnostics)
+  .settings-card-section--open
+  > .settings-section-head.settings-section-head--collapsible {
+  min-height: 52px;
+  padding: var(--oct-space-2) var(--oct-space-4);
+  background: var(--oct-settings-card-fill);
+  border-radius: var(--oct-radius-md);
+  outline: 1px solid var(--oct-hairline);
+  outline-offset: -1px;
+}
+
+:is(#settings-permissions, #settings-computer-use, #settings-diagnostics)
+  .settings-card-section--open
+  > .settings-section-head--collapsible
+  > h2 {
+  font-size: var(--oct-type-row-label);
+  font-weight: var(--oct-weight-medium);
+}
+
+:is(#settings-permissions, #settings-computer-use, #settings-diagnostics)
+  .settings-section-head--collapsible
+  > .settings-collapse__state {
+  flex: 0 1 auto;
+  margin-inline-start: auto;
+  text-align: end;
+}
+
+:is(#settings-permissions, #settings-computer-use, #settings-diagnostics)
+  .settings-card-section--open:not(.settings-card-section--collapsed)
+  > .settings-section-head--collapsible {
+  margin-bottom: var(--oct-space-3);
+}
+
+/* Folded rows follow one another a card's step apart, not a section's. */
+:is(#settings-permissions, #settings-computer-use, #settings-diagnostics)
+  .settings-card-section--collapsed:has(> .settings-section-head--collapsible) {
+  margin-top: calc(-1 * var(--oct-space-3));
+}
