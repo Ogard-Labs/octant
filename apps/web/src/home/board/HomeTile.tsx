@@ -115,7 +115,6 @@ function isKindGlyph(glyph: HomeBoardRowGlyph): glyph is HomeBoardKindGlyph {
 
 export interface HomeTileProps {
   readonly overview?: boolean;
-  readonly timeframe?: ReactNode;
   /** The placement's widget id: kept on the tile, so a test or a scene can find it. */
   readonly id: string;
   readonly size: HomeWidgetSize;
@@ -195,6 +194,17 @@ function tileState(props: HomeTileProps): TileState {
  * count is the read's whole total, so a list longer than the slots says how
  * many it shows of how many the full list holds ("3 of 24").
  */
+/**
+ * How many rows a list shows. A Small tile on a board shows two, each tall enough for a
+ * title on two lines over its meta line: three one-line rows cut nearly every
+ * title at a Small tile's width while the tile had the room for fewer, whole.
+ */
+function listSlots(props: Pick<HomeTileProps, "overview" | "size" | "view">): number {
+  return props.overview !== true && props.size === "small" && props.view?.piece === "list"
+    ? 2
+    : HOME_TILE_GEOMETRY[props.size].slots;
+}
+
 export function HomeTile(props: HomeTileProps) {
   const nameId = useId();
   const state = tileState(props);
@@ -212,7 +222,7 @@ export function HomeTile(props: HomeTileProps) {
       : undefined;
   // A list longer than its slots says how many it shows of how many: "24"
   // over three rows read as a miscount (review, 2026-12-18).
-  const shownSlots = HOME_TILE_GEOMETRY[props.size].slots;
+  const shownSlots = listSlots(props);
   const countLabel =
     count !== undefined && count > shownSlots ? `${shownSlots} of ${count}` : count;
   const singleDecision =
@@ -275,11 +285,7 @@ export function HomeTile(props: HomeTileProps) {
         ) : (
           <Glyph aria-hidden="true" className="home-tile__glyph" size={16} />
         )}
-        <h2
-          aria-labelledby={nameId}
-          className={props.timeframe ? "sr-only" : "home-tile__name"}
-          title={props.name}
-        >
+        <h2 aria-labelledby={nameId} className="home-tile__name" title={props.name}>
           {arrange !== undefined || seeAll === undefined || singleDecision ? (
             heading
           ) : (
@@ -296,7 +302,6 @@ export function HomeTile(props: HomeTileProps) {
             </OctantButton>
           )}
         </h2>
-        {props.timeframe}
         {arrange === undefined ? null : (
           <HomeTileArrangeEnd arrange={arrange} name={arrangeName} size={props.size} />
         )}
@@ -311,6 +316,7 @@ export function HomeTile(props: HomeTileProps) {
 function HomeTileBody(props: HomeTileProps & { readonly state: TileState }) {
   const { reading, state, view } = props;
   const slots = HOME_TILE_GEOMETRY[props.size].slots;
+  const rowSlots = listSlots(props);
   const sentence = (
     <ul className="home-tile__slots">
       <li className="home-tile__slot home-tile__sentence">
@@ -376,7 +382,7 @@ function HomeTileBody(props: HomeTileProps & { readonly state: TileState }) {
     return (
       <HomeListPiece
         rows={reading.rows}
-        slots={slots}
+        slots={rowSlots}
         title={props.name ?? ""}
         overview={props.overview === true}
         onOpenAll={props.seeAll?.onSelect}
@@ -415,27 +421,6 @@ function HomeFiguresPiece(props: {
   readonly figures: ReadonlyArray<DrawnFigure>;
   readonly overview: boolean;
 }) {
-  const noteId = useId();
-  // The overview can grow to hold one full explanation. Fixed board tiles
-  // need the compact notes to keep their two rows of figures in bounds.
-  const missing = props.figures.flatMap((figure) =>
-    figure.kind === "count" && figure.value === "—" && figure.note ? [figure.note] : [],
-  );
-  // Where any figure counts something, a note saying there are no records reads
-  // against that value: the missing figures then keep their dash alone, with
-  // the reason on hover and for assistive technology.
-  const anyValue = props.figures.some(
-    (figure) =>
-      figure.kind === "count" &&
-      figure.value !== undefined &&
-      figure.value !== "—" &&
-      figure.value !== "0",
-  );
-  const quietMissing = props.overview && anyValue;
-  const shared =
-    props.overview && !anyValue
-      ? missing.find((note, index) => missing.indexOf(note) !== index)
-      : undefined;
   const counts = props.figures.every((figure) => figure.kind === "count");
   return (
     <div
@@ -443,27 +428,10 @@ function HomeFiguresPiece(props: {
       data-count={String(props.figures.length)}
       data-piece={counts ? "counts" : "meters"}
     >
-      {shared === undefined ? null : (
-        <span className="home-figures__note oct-meta" id={noteId}>
-          {shared}
-        </span>
-      )}
       {props.figures.map((figure) => {
         switch (figure.kind) {
           case "count":
-            return (
-              <HomeCount
-                count={figure}
-                key={figure.figure}
-                overview={props.overview}
-                quietMissing={quietMissing}
-                sharedNoteId={
-                  shared !== undefined && figure.value === "—" && figure.note === shared
-                    ? noteId
-                    : undefined
-                }
-              />
-            );
+            return <HomeCount count={figure} key={figure.figure} />;
           case "meter":
             return <HomeMeter key={figure.id} meter={figure} overview={props.overview} />;
           case "meter-bars":
@@ -480,70 +448,59 @@ function HomeFiguresPiece(props: {
 }
 
 /**
- * A count: its caption, its value in tabular digits, and one line under it.
- * A value not yet known, and its line, are placeholder bars at their size. A value
- * with records behind it opens them.
+ * A count: its caption and its value in tabular digits. A value not yet known
+ * is a placeholder bar at its size. A value that could not be read is an en
+ * dash in the meta ink, whatever the reason, and the reason and where the count
+ * was read are its tooltip: four ways of saying "no value" ('—',
+ * 'Unavailable', 'Not recorded yet.', a source line) in one tile read as four
+ * different states. A count with records behind it is one button, the whole
+ * row, with no chevron of its own after the number.
  */
-function HomeCount(props: {
-  readonly count: HomeCountFact;
-  readonly overview: boolean;
-  /** The overview shows other values, so a missing figure is its dash alone. */
-  readonly quietMissing?: boolean;
-  readonly sharedNoteId: string | undefined;
-}) {
+function HomeCount(props: { readonly count: HomeCountFact }) {
   const { count } = props;
   const caption = HOME_COUNT_CAPTIONS[count.figure];
-  const quietNote =
-    (props.overview && count.value !== "—" && count.shortNote === undefined) ||
-    (props.quietMissing === true && count.value === "—");
-  const title = [
-    caption,
-    count.source,
-    quietNote && count.note !== count.source ? count.note : undefined,
-  ]
+  const missing = count.value === "—";
+  const title = [caption, count.source, count.note !== count.source ? count.note : undefined]
     .filter(Boolean)
     .join(" · ");
+  const parts = (
+    <>
+      <span className="oct-meta home-figure__caption">{caption}</span>
+      <span className="home-figure__value" data-missing={missing ? "true" : undefined}>
+        {count.value === undefined ? (
+          <span aria-hidden="true" className="skeleton home-figure__bar-value" />
+        ) : missing ? (
+          <>
+            <span aria-hidden="true">–</span>
+            <span className="sr-only">No value</span>
+          </>
+        ) : (
+          count.value
+        )}
+      </span>
+    </>
+  );
   return (
     <div
       aria-label={caption}
-      aria-describedby={props.sharedNoteId}
       className="home-figure"
       role="group"
-      {...(count.source === undefined ? {} : { title })}
+      {...(title === caption ? {} : { title })}
     >
-      <span className="oct-meta home-figure__caption">{caption}</span>
-      <span className="home-figure__value">
-        {count.value === undefined ? (
-          <span aria-hidden="true" className="skeleton home-figure__bar-value" />
-        ) : count.onOpen === undefined ? (
-          count.value
-        ) : (
-          <OctantButton
-            aria-label={`${caption}: ${count.value}. Show records`}
-            className="home-figure__open window-no-drag"
-            onClick={count.onOpen}
-            type="button"
-            variant="bare"
-          >
-            {count.value}
-            <ChevronRight aria-hidden="true" className="home-figure__chevron" size={16} />
-          </OctantButton>
-        )}
-      </span>
-      {props.sharedNoteId !== undefined ? null : (
-        <span className={quietNote ? "sr-only" : "oct-meta home-figure__note"} title={count.note}>
-          {count.note === undefined ? (
-            <span aria-hidden="true" className="skeleton home-figure__bar-note" />
-          ) : count.shortNote !== undefined ? (
-            <>
-              <span aria-hidden="true">{count.shortNote}</span>
-              <span className="sr-only">{count.note}</span>
-            </>
-          ) : (
-            count.note
-          )}
-        </span>
+      {count.onOpen === undefined ? (
+        parts
+      ) : (
+        <OctantButton
+          aria-label={`${caption}: ${count.value ?? ""}. Show records`}
+          className="home-figure__open window-no-drag"
+          onClick={count.onOpen}
+          type="button"
+          variant="bare"
+        >
+          {parts}
+        </OctantButton>
       )}
+      {count.note === undefined ? null : <span className="sr-only">{count.note}</span>}
     </div>
   );
 }

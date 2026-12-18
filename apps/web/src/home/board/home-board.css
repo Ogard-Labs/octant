@@ -181,6 +181,23 @@
   gap: 0;
 }
 
+/* A title takes a second line before it is cut: on the overview, whose rows
+   grow, and in a Small tile on a board, whose list shows two rows (HomeTile)
+   with the room for it. */
+.home-overview .home-tile__row-title,
+.home-board__grid .home-tile[data-size="small"] .home-tile__row-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+}
+
+.home-board__grid
+  .home-tile[data-size="small"]
+  .home-tile__slots:not(:has(> .home-tile__sentence)) {
+  grid-auto-rows: 60px;
+}
+
 /* The chip ends every row on one edge, so a pull request's chip and a
    thread's stand in one column: a row's own menu, shown on hover, sits before
    the chip rather than after it, and the chip keeps its words on one line
@@ -513,26 +530,6 @@
   padding-inline: 0;
 }
 
-.home-overview .activity-range-field {
-  width: 100%;
-}
-
-/* The timeframe is the tile's title and a menu: its chevron follows its words,
-   where Usage's and Today's follow theirs, not at the far edge of the column. */
-.home-overview .activity-range-field .activity-range-field__trigger {
-  width: auto;
-  max-width: 100%;
-}
-
-.home-overview .activity-range-field__trigger {
-  justify-content: flex-start;
-  gap: var(--oct-space-1);
-  padding-inline: 0;
-  color: var(--oct-fg-strong);
-  font-size: var(--oct-text-base);
-  font-weight: var(--oct-weight-strong);
-}
-
 .home-overview .home-figures[data-piece="counts"] {
   grid-template-columns: minmax(0, 1fr);
   padding-block: 0;
@@ -565,10 +562,6 @@
   font-size: var(--oct-text-sm);
   font-variant-numeric: tabular-nums;
   font-weight: var(--oct-weight-strong);
-}
-
-.home-overview .home-figure__note {
-  grid-column: 1 / -1;
 }
 
 .home-overview .home-meter__track {
@@ -619,12 +612,6 @@
   grid-template-columns: minmax(0, 1fr);
 }
 
-.home-figures__note {
-  grid-column: 1 / -1;
-  color: var(--oct-fg-2);
-  overflow-wrap: anywhere;
-}
-
 .home-figure {
   align-content: start;
   display: grid;
@@ -632,8 +619,7 @@
   gap: 2px;
 }
 
-.home-figure__caption,
-.home-figure__note {
+.home-figure__caption {
   overflow: hidden;
   min-width: 0;
   text-overflow: ellipsis;
@@ -656,11 +642,11 @@
   gap: 0;
 }
 
-.home-board__grid .home-figure :is(.home-figure__caption, .home-figure__note) {
+.home-board__grid .home-figure__caption {
   line-height: var(--oct-line-chrome-sm);
 }
 
-.home-overview .home-figure :is(.home-figure__caption, .home-figure__note) {
+.home-overview .home-figure__caption {
   overflow-wrap: anywhere;
   white-space: normal;
 }
@@ -676,29 +662,38 @@
   font-weight: var(--oct-weight-medium);
 }
 
-/* The value that opens its records keeps the value's own type. */
-.home-figure__open.home-figure__open {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--oct-space-1);
-  color: inherit;
-  font: inherit;
+/* No value is an en dash in the meta ink, its reason the row's tooltip. */
+.home-figure__value[data-missing] {
+  color: var(--oct-meta);
+  font-weight: var(--oct-weight-regular);
 }
 
-.home-figure__chevron {
-  color: var(--oct-meta);
+/* A count with records behind it is one button over the whole fact, laid on
+   the fact's own columns, and washes under the pointer like a list row. */
+.home-figure__open.home-figure__open {
+  display: grid;
+  height: auto;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: inherit;
+  justify-content: stretch;
+  gap: inherit;
+  margin-inline: calc(-1 * var(--oct-space-1));
+  padding: 0 var(--oct-space-1);
+  border: 0;
+  border-radius: var(--oct-radius-sm);
+  color: inherit;
+  font: inherit;
+  text-align: start;
+}
+
+.home-figure__open:hover {
+  background: var(--oct-wash-hover);
 }
 
 .home-figure__bar-value {
   width: 3ch;
   height: 16px;
-}
-
-.home-figure__note > .skeleton {
-  display: block;
-  width: 70%;
-  height: 8px;
-  margin-block: 4px;
 }
 
 /* A meter: the window and what is left of it, one 6px track with an optional

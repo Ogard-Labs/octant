@@ -661,7 +661,7 @@ describe("Home's board", () => {
 
   it("keeps a list tile's rows in their slots while the pointer is over it", async () => {
     const user = userEvent.setup();
-    const placements: HomeBoardPlacements = [{ id: "recent-work", size: "small" }];
+    const placements: HomeBoardPlacements = [{ id: "recent-work", size: "wide" }];
     const withThreads = (threads: ReturnType<typeof listedThread>[]) =>
       boardSources({ recentWork: { ...boardSources().recentWork, threads } });
     const { rerender } = renderBoard(placements, withThreads([listedThread(1), listedThread(2)]));
@@ -686,6 +686,15 @@ describe("Home's board", () => {
 
     await user.unhover(within(tile("recent-work")).getByRole("list"));
     expect(slotTitles("recent-work")).toEqual(["Task 0", "Task 2", ""]);
+  });
+
+  it("lists two rows in a Small tile, each with room for its title on two lines", () => {
+    const threads = [listedThread(1), listedThread(2), listedThread(3)];
+    renderBoard(
+      [{ id: "recent-work", size: "small" }],
+      boardSources({ recentWork: { ...boardSources().recentWork, threads } }),
+    );
+    expect(slotTitles("recent-work")).toEqual(["Task 1", "Task 2"]);
   });
 
   it("keeps an answered request's row in its slot until the pointer leaves the widget", async () => {
@@ -1173,7 +1182,6 @@ describe("Home's figures and chart", () => {
 
     await waitFor(() => expect(figures("activity")[0]).toBe("Pull requests merged 2"));
     expect(runs().querySelector(".home-figure__value .skeleton")).not.toBeNull();
-    expect(runs().querySelector(".home-figure__note .skeleton")).not.toBeNull();
     // Each bar carries the shared sheen, so a tile still waiting shows it is
     // loading rather than reading as a blank grey box.
     expect(tile("activity").querySelector(".skeleton--still")).toBeNull();

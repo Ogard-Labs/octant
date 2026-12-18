@@ -48,7 +48,6 @@ export interface HomeBoardProps {
   /** Counts the person's Refreshes: each one makes every read on the board look again. */
   readonly generation: number;
   readonly overview?: boolean;
-  readonly overviewTimeframe?: ReactNode;
   readonly onNewThread?: (() => void) | undefined;
   readonly counts: HomeThreadCounts;
   /** Whether the status line says how many pull requests are open (GitHub is on). */
@@ -445,7 +444,6 @@ export function HomeBoard(props: HomeBoardProps) {
                       key={placement.id}
                       name={name}
                       overview={props.overview === true}
-                      timeframe={read === "activity" ? props.overviewTimeframe : undefined}
                       view={view}
                       reading={reading}
                       seeAll={homeReadSeeAll(read, props.sources, () =>

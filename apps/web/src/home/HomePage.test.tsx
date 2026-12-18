@@ -125,7 +125,10 @@ describe("the Home page", () => {
     );
     expect(screen.queryByText("See all")).toBeNull();
     expect(within(tileOf("today")).queryByRole("table")).toBeNull();
-    const timeframe = within(tileOf("activity")).getByRole("combobox", {
+    // The timeframe is the board's, in the header: as This week's heading it
+    // was a menu among headings that open a page.
+    expect(within(tileOf("activity")).queryByRole("combobox")).toBeNull();
+    const timeframe = within(pageHeader()).getByRole("combobox", {
       name: "Activity timeframe",
     });
     await userEvent.click(timeframe);

@@ -150,11 +150,7 @@ export function HomePage(props: HomePageProps) {
   const overview = !arranging && layout.overview;
   const timeframe =
     props.sources.activity === undefined ? undefined : (
-      <ActivityTimeframeField
-        customization={choices}
-        onCustomizationChange={change}
-        overview={overview}
-      />
+      <ActivityTimeframeField customization={choices} onCustomizationChange={change} />
     );
   const arrangingBoard: HomeBoardArranging = {
     onMove: (id, toIndex) => arrange(moveHomeWidget(placements, id, toIndex)),
@@ -247,7 +243,7 @@ export function HomePage(props: HomePageProps) {
           <SurfaceHeader
             actions={
               <>
-                {overview ? null : timeframe}
+                {timeframe}
                 <IconButton
                   icon={RefreshCw}
                   label="Refresh Home"
@@ -298,7 +294,6 @@ export function HomePage(props: HomePageProps) {
         onAnswered={setUpdatedAt}
         onNewThread={props.onNewThread}
         overview={overview}
-        overviewTimeframe={overview ? timeframe : undefined}
         placements={placements}
         pullRequestsPart={props.pullRequestsPart}
         sources={props.sources}

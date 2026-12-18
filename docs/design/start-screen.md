@@ -531,8 +531,11 @@ Branches with work to push opens the whole list in a dialog over Home so
 rows past the tile's slots remain reachable. Under the head, the body is one
 of three host-drawn pieces:
 
-- **A list**: 40px slots, three in a Small or Wide tile and seven in a Large
-  one. A row is a glyph, the title over one line of facts, and a status chip
+- **A list**: 40px slots, three in a Wide tile and seven in a Large one; a
+  Small tile has two 60px slots, so its titles take a second line before they
+  are cut (three one-line rows cut nearly every title at a Small tile's
+  width). On the overview, whose rows grow, a title also takes two lines. A
+  row is a glyph, the title over one line of facts, and a status chip
   ([DESIGN.md: OctantStatusChip](../../DESIGN.md#octantstatuschip)) or the
   row's controls at its end; only a pass or a failure inks the chip, and a
   running or waiting word stays neutral; a row that answers where it stands draws itself in
@@ -826,24 +829,27 @@ is empty.
 
 **This week** holds four counts, **Pull requests merged**, **Issues closed**,
 **Releases published** and **Successful runs**, over the selected timeframe
-against the matching previous stretch. The timeframe selector heads the
-overview's activity list and stays in the page header for a saved grid.
-The overview puts successful runs first, with values aligned at the end of
-each row. Its timeframe menu is the list's title, its chevron after the words
-as Usage's and Today's follow theirs. Routine comparisons are available on
-hover and to screen readers. Missing, stale or partial readings keep visible
-explanations, except that once any count in the overview has a value, a
-missing one is its dash alone with the reason on hover: "no records for this
-period" above a count of 3 read as a contradiction. While the page shows pull
-requests read from GitHub, the counts drop the "GitHub is not connected" lead
-and keep what Octant recorded. The grid shows
-the context under each figure. Each caption is known before the read
-answers, so a count's place is named from the first frame and only its value
-arrives. The count opens a drill-down dialog listing the records (at most 25 a
-page against the frozen snapshot); a run opens its thread, a pull request or
-issue its GitHub page. The context line compares the count to the previous
-stretch only when the read is complete, and every count names where its answer
-came from: **Your GitHub account** or **Recorded by Octant**. Runs always read
+against the matching previous stretch. The timeframe selector is the board's
+and stands in the page header, on the overview as on a saved grid; the
+overview's list is headed by the timeframe's name with no chevron, since it
+opens no page. As the list's own title the selector was a menu whose down
+chevron stood among headings with right ones. The overview puts successful
+runs first, with values aligned at the end of each row. A figure is its
+caption and its value and nothing more, on the overview and in a grid tile.
+A value that could not be read is an en dash in the meta ink, whatever the
+reason; the reason, the comparison with the previous stretch and where the
+answer came from are the figure's tooltip and its text for screen readers.
+A dash, "Unavailable", "Not recorded yet." and a source line in one tile read
+as four different states. While the page shows pull requests read from
+GitHub, the counts drop the "GitHub is not connected" lead and keep what
+Octant recorded. Each caption is known before the read answers, so a count's
+place is named from the first frame and only its value arrives. A count with
+records behind it is one button over the whole row, with no chevron after the
+number, and opens a drill-down dialog listing the records (at most 25 a page
+against the frozen snapshot); a run opens its thread, a pull request or issue
+its GitHub page. The comparison with the previous stretch is given only when
+the read is complete, and every count names where its answer came from: **Your
+GitHub account** or **Recorded by Octant**. Runs always read
 Octant's journal; the choice of source, in the widget's arrange menu (History
 from), applies to the three delivery counts. A count pinned to its own
 timeframe before the board stays in the settings and is not read.
@@ -876,14 +882,10 @@ range is not counted. A count reads partial only when a repository could not
 be read or a range holds more than 200 matches per repository, and it says so
 when its read is partial, stale or unavailable. When GitHub is signed out or
 its sign-in lacks secure storage, Home uses Octant's records. Local records
-remain available as **Octant only**. An empty fallback or partial history
-shows a dash because it cannot establish a zero. A complete read that
+remain available, and their tooltip says so. An empty fallback or partial
+history shows a dash because it cannot establish a zero. A complete read that
 found nothing shows **0**, including a run count whose failed or canceled runs
-can still be opened. Short labels such as **Unavailable**, **Rate limited**
-and **Sign-in required** keep the full reason on hover and for screen readers.
-When several missing totals share a reason, the overview shows it once above
-the figures. Each affected figure references the same description. A total
-missing for a different reason keeps its own explanation.
+can still be opened. Each missing total names its own reason in its tooltip.
 A connected account whose read reached nothing (GitHub
 activity off, a missing read scope, or no Project on GitHub) says "GitHub
 activity is not available for your Projects.", never "Not connected.", which

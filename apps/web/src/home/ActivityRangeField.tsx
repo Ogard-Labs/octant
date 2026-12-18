@@ -19,7 +19,6 @@ export interface ActivityRangeFieldProps {
   /** The panel's resolver bound to its clock, time zone and week start. */
   readonly resolve: (range: ActivityRangeChoice) => ActivityRangeResult;
   readonly disabled?: boolean;
-  readonly variant?: "default" | "bare";
 }
 
 const NAMED_RANGE_OPTIONS: ReadonlyArray<{
@@ -118,7 +117,6 @@ export function ActivityRangeField(props: ActivityRangeFieldProps) {
         options={options}
         triggerClassName="activity-range-field__trigger"
         value={selectValue}
-        variant={props.variant ?? "default"}
       />
       {editing || props.value.kind === "custom" ? (
         <span className="activity-range-field__custom">
