@@ -89,14 +89,14 @@ describe("a rate-limited read across repositories", () => {
           kind: "unavailable",
           capability: "issues-read",
           reason: "rate-limited",
-          retryAfterSeconds: 45,
+          retryAfterSeconds: 900,
         }),
       },
       [{ owner: "octant", name: "app" }],
       { state: "closed", closedReason: "completed", pageSize: 20 },
     );
     expect(result.refused.map((refusal) => refusal.message)).toEqual([
-      "GitHub reported a rate limit. Try again later. Retry after 45 seconds.",
+      "GitHub reported a rate limit. Try again in 15 minutes.",
     ]);
   });
 });

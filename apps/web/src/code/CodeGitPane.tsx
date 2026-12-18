@@ -5,11 +5,15 @@ import type { CodeApprovalId } from "@octant/contracts/code";
 import type { CheckoutSubmodulesView } from "@octant/contracts/project-repositories";
 import type { ProviderExecutionPolicy } from "@octant/contracts/providers";
 import { decidesCodeEffectsByApproval } from "@octant/domain";
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense, useId, useState } from "react";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantButton } from "../ui/base/OctantButton";
+import { OctantIconButton } from "../ui/base/OctantButton";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
+import { OctantEmpty } from "../ui/base/OctantEmpty";
+import { OctantTooltip } from "../ui/base/OctantTooltip";
+import { ArrowDown, GitBranch, RefreshCw, RotateCcw, Sparkles } from "../ui/icons";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { CodeRepositoryPicker } from "./CodeRepositoryPicker";
@@ -23,19 +27,26 @@ type GitObservation = Extract<CodeOperationResult, { readonly kind: "git-observe
 type ApprovalAction = "stage" | "unstage" | "discard" | "commit" | "pull" | "push";
 
 /**
- * Git reports a two-character porcelain code. A person reads a word, so the
- * row shows one beside the code rather than asking the reader to know `??`.
+ * Git reports a two-character porcelain code. A person reads one plain word
+ * for what happened to the file; the code itself ("??", " M") is not shown.
  */
-function gitStatusLabel(index: string, worktree: string): string {
-  if (index === "?" || worktree === "?") return "Untracked";
-  if (index === "U" || worktree === "U") return "Conflict";
-  if (index === "R") return "Renamed";
-  if (index === "A") return "Added";
+function gitStatusWord(index: string, worktree: string): string {
+  if (index === "U" || worktree === "U" || (index === "A" && worktree === "A")) return "Conflict";
+  if (index === "D" && worktree === "D") return "Conflict";
+  if (index === "?" || worktree === "?" || index === "A") return "New";
+  if (index === "R" || index === "C") return "Renamed";
   if (index === "D" || worktree === "D") return "Deleted";
-  if (index === "M" && worktree === "M") return "Staged and modified";
-  if (index === "M") return "Staged";
-  if (worktree === "M") return "Modified";
   return "Changed";
+}
+
+/** In the index: part or all of the file's change goes into the next commit. */
+function isStaged(entry: { readonly index: string }): boolean {
+  return entry.index !== " " && entry.index !== "?";
+}
+
+/** All of the file's change is in the index, none left in the working folder. */
+function isFullyStaged(entry: { readonly index: string; readonly worktree: string }): boolean {
+  return isStaged(entry) && entry.worktree === " ";
 }
 
 export interface CodeGitPaneProps {
@@ -46,6 +57,8 @@ export interface CodeGitPaneProps {
   readonly observation: GitObservation;
   readonly onOpenModeMenu?: () => void;
   readonly onReviewPullRequest?: () => void;
+  /** Reads the checkout's status again. */
+  readonly onRefresh?: () => void;
   readonly requestApproval?: (
     command: Parameters<CodeClient["executeOperation"]>[0],
   ) => Promise<CodeApprovalId | undefined>;
@@ -65,29 +78,21 @@ export interface CodeGitPaneProps {
 }
 
 export function CodeGitPane(props: CodeGitPaneProps) {
-  const [selected, setSelected] = useState<ReadonlyArray<string>>([]);
+  const messageId = useId();
   const [commitMessage, setCommitMessage] = useState("");
   const [failure, setFailure] = useState<string>();
   const [lastResult, setLastResult] = useState<string>();
-  const [confirmingDiscard, setConfirmingDiscard] = useState(false);
+  type StatusEntry = (typeof props.observation.status)[number];
+  const [discarding, setDiscarding] = useState<StatusEntry>();
   const [suggesting, setSuggesting] = useState(false);
   const [busy, setBusy] = useState(false);
-  const livePaths = new Set<string>(props.observation.status.map((entry) => String(entry.path)));
-  const activeSelected = selected.filter((path) => livePaths.has(path));
-  const selectedPaths = new Set(activeSelected);
-  const allSelected =
-    props.observation.status.length > 0 &&
-    activeSelected.length === props.observation.status.length;
-  const staged = props.observation.status.filter(
-    (entry) => entry.index !== " " && entry.index !== "?",
-  );
+  const staged = props.observation.status.filter(isStaged);
   const head = props.observation.head;
   const remote = props.observation.upstream?.remote ?? props.observation.remotes[0]?.name;
   // Unstaging and discarding each answer to a different half of the status: one
   // needs the path to be in the index, the other needs it to be tracked at all.
   // A rename occupies two paths, and Git's pathspec applies only to the ones it
   // is given, so both sides travel together or the rename half-applies.
-  type StatusEntry = (typeof props.observation.status)[number];
   const withRenameSource = (
     entries: ReadonlyArray<StatusEntry>,
   ): ReadonlyArray<StatusEntry["path"]> => [
@@ -97,13 +102,6 @@ export function CodeGitPane(props: CodeGitPaneProps) {
       ),
     ),
   ];
-  const selectedStaged = withRenameSource(staged.filter((entry) => selectedPaths.has(entry.path)));
-  const selectedTracked = withRenameSource(
-    props.observation.status.filter(
-      (entry) => entry.index !== "?" && entry.worktree !== "?" && selectedPaths.has(entry.path),
-    ),
-  );
-
   const authorization = async (command: Parameters<CodeClient["executeOperation"]>[0]) => {
     if (props.executionPolicy === "full-access") return { kind: "full-access" } as const;
     // The person's own pull is fast-forward only and needs no card outside
@@ -134,7 +132,6 @@ export function CodeGitPane(props: CodeGitPaneProps) {
       if (result.kind === "operation-failed") setFailure(result.failure.message);
       else if (result.kind === "git-mutation-state" && result.state === "completed") {
         setLastResult(`${label} completed.`);
-        if (action !== "push") setSelected([]);
         if (action === "commit") setCommitMessage("");
       } else if (result.kind === "git-mutation-state")
         setFailure(
@@ -152,7 +149,6 @@ export function CodeGitPane(props: CodeGitPaneProps) {
         );
       else {
         setLastResult(`${label} requested. Waiting for the checkout to refresh.`);
-        if (action !== "push") setSelected([]);
       }
     } catch {
       setFailure("Git command failed. Refresh checkout state and retry.");
@@ -197,6 +193,77 @@ export function CodeGitPane(props: CodeGitPaneProps) {
     }
   };
 
+  const remoteName = remote;
+  const pushCommand = (): Parameters<CodeClient["executeOperation"]>[0] | undefined => {
+    if (head.kind !== "branch" || remoteName === undefined) return undefined;
+    const localRef = `refs/heads/${head.name}` as const;
+    const remoteRef = props.observation.upstream?.mergeRef ?? localRef;
+    return {
+      kind: "push-git",
+      operationId: props.createOperationId(),
+      gitOperationId: props.createGitOperationId(),
+      remote: remoteName,
+      localRef,
+      remoteRef,
+      expectedHeadOid: head.oid,
+      expectedStateToken: props.observation.stateToken,
+      confirmation: { remote: remoteName, refspec: `${localRef}:${remoteRef}` },
+      authorization: { kind: "full-access" },
+      ...props.scope,
+    } as never;
+  };
+  const pull = () => {
+    if (head.kind !== "branch") return;
+    void execute("pull", [], {
+      kind: "pull-git",
+      operationId: props.createOperationId(),
+      gitOperationId: props.createGitOperationId(),
+      expectedHeadOid: head.oid,
+      expectedStateToken: props.observation.stateToken,
+      ...props.scope,
+    });
+  };
+  // A checkbox is the file's place in the next commit: ticking it stages the
+  // file and clearing it unstages it, through the same operations and
+  // approvals the separate Stage and Unstage buttons used.
+  const include = (entries: ReadonlyArray<StatusEntry>) => {
+    const paths = entries.map((entry) => entry.path);
+    if (paths.length === 0) return;
+    void execute("stage", paths, {
+      kind: "stage-git",
+      operationId: props.createOperationId(),
+      gitOperationId: props.createGitOperationId(),
+      paths: paths as never,
+      expectedStateToken: props.observation.stateToken,
+      ...props.scope,
+    });
+  };
+  const leaveOut = (entries: ReadonlyArray<StatusEntry>) => {
+    const paths = withRenameSource(entries.filter(isStaged));
+    if (paths.length === 0) return;
+    void execute("unstage", paths, {
+      kind: "unstage-git",
+      operationId: props.createOperationId(),
+      gitOperationId: props.createGitOperationId(),
+      paths: paths as never,
+      expectedStateToken: props.observation.stateToken,
+      ...props.scope,
+    });
+  };
+  const status = props.observation.status;
+  const everyIncluded = status.length > 0 && status.every(isFullyStaged);
+  const discardPaths =
+    discarding === undefined || discarding.index === "?" || discarding.worktree === "?"
+      ? []
+      : withRenameSource([discarding]);
+  const plan = props.executionPolicy === "plan";
+  const branchWords =
+    head.kind === "detached"
+      ? "Detached HEAD"
+      : head.kind === "unborn"
+        ? `${head.name} (no commits yet)`
+        : head.name;
+
   return (
     <section aria-label="Git delivery" className="code-delivery-pane code-git-pane">
       <header className="code-delivery-pane__toolbar">
@@ -215,12 +282,9 @@ export function CodeGitPane(props: CodeGitPaneProps) {
               selectedCheckoutId={props.scope.checkoutId}
             />
           ) : null}
-          <p>
-            {head.kind === "detached"
-              ? "Detached HEAD"
-              : head.kind === "unborn"
-                ? `${head.name} (no commits yet)`
-                : head.name}
+          <p className="code-git-pane__branch">
+            <GitBranch aria-hidden="true" size={16} />
+            {branchWords}
           </p>
           {props.onReviewPullRequest === undefined ? null : (
             <OctantButton
@@ -232,43 +296,143 @@ export function CodeGitPane(props: CodeGitPaneProps) {
               Review pull request
             </OctantButton>
           )}
+          {plan ? null : (
+            <OctantTooltip label={remote === undefined ? "Pull" : `Pull from ${remote}`}>
+              <OctantIconButton
+                disabled={busy || head.kind !== "branch"}
+                label={remote === undefined ? "Pull" : `Pull from ${remote}`}
+                onClick={pull}
+                title=""
+                type="button"
+              >
+                <ArrowDown aria-hidden="true" size={16} />
+              </OctantIconButton>
+            </OctantTooltip>
+          )}
+          {props.onRefresh === undefined ? null : (
+            <OctantTooltip label="Refresh changes">
+              <OctantIconButton
+                disabled={busy}
+                label="Refresh changes"
+                onClick={props.onRefresh}
+                title=""
+                type="button"
+              >
+                <RefreshCw aria-hidden="true" size={16} />
+              </OctantIconButton>
+            </OctantTooltip>
+          )}
         </div>
       </header>
-      <ul className="code-git-pane__status">
-        {props.observation.status.map((entry) => (
-          <li
-            className={
-              props.executionPolicy === "plan"
-                ? "code-git-pane__status-row"
-                : "code-git-pane__status-row code-git-pane__status-row--selectable"
-            }
-            key={entry.path}
-          >
-            {props.executionPolicy === "plan" ? null : (
+      {status.length === 0 ? (
+        <OctantEmpty
+          detail="The working folder matches the last commit."
+          layout="line"
+          title="Nothing to commit"
+        />
+      ) : (
+        <div className="code-git-pane__changes">
+          <div className="code-git-pane__changes-head">
+            {plan ? null : (
               <OctantCheckbox
-                aria-label={`Select ${entry.path}`}
-                checked={selectedPaths.has(entry.path)}
-                onChange={(event) =>
-                  setSelected((current) =>
-                    event.target.checked
-                      ? [...current, entry.path]
-                      : current.filter((path) => path !== entry.path),
-                  )
+                aria-label={everyIncluded ? "Leave every file out" : "Include every file"}
+                checked={everyIncluded}
+                disabled={busy}
+                onChange={() =>
+                  everyIncluded
+                    ? leaveOut(status)
+                    : include(status.filter((entry) => !isFullyStaged(entry)))
                 }
               />
             )}
-            <code>
-              {entry.index}
-              {entry.worktree}
-            </code>
-            <span className="code-git-pane__status-label">
-              {gitStatusLabel(entry.index, entry.worktree)}
+            <span className="oct-section-label">
+              {status.length === 1 ? "1 changed file" : `${status.length} changed files`}
             </span>
-            <span>{entry.path}</span>
-          </li>
-        ))}
-      </ul>
-      {props.executionPolicy === "plan" ? (
+            {plan ? null : (
+              <span className="oct-meta code-git-pane__included">
+                {staged.length === 0 ? "None included" : `${staged.length} included`}
+              </span>
+            )}
+          </div>
+          <ul aria-label="Changed files" className="code-git-pane__files">
+            {status.map((entry) => {
+              const word = gitStatusWord(entry.index, entry.worktree);
+              const partly = isStaged(entry) && !isFullyStaged(entry);
+              const slash = String(entry.path).lastIndexOf("/");
+              // No trailing slash: the folder is cut from its start (right to
+              // left), where a trailing slash was drawn at the front ("/src").
+              const folder = slash < 0 ? "" : String(entry.path).slice(0, slash);
+              const name = String(entry.path).slice(slash + 1);
+              return (
+                <li
+                  className="code-git-pane__file"
+                  data-state={word.toLowerCase()}
+                  key={entry.path}
+                >
+                  {plan ? null : (
+                    <OctantCheckbox
+                      aria-label={`Include ${entry.path}`}
+                      checked={isFullyStaged(entry)}
+                      disabled={busy}
+                      onChange={(event) =>
+                        event.target.checked ? include([entry]) : leaveOut([entry])
+                      }
+                    />
+                  )}
+                  <span className="code-git-pane__path" title={entry.path}>
+                    <span className="code-git-pane__name">{name}</span>
+                    {folder === "" ? null : <span className="code-git-pane__folder">{folder}</span>}
+                  </span>
+                  <span className="code-git-pane__state">
+                    {partly ? `${word}, partly included` : word}
+                  </span>
+                  {plan || entry.index === "?" || entry.worktree === "?" ? null : (
+                    <OctantTooltip label={`Discard changes to ${name}`}>
+                      <OctantIconButton
+                        className="code-git-pane__discard"
+                        disabled={busy}
+                        label={`Discard changes to ${entry.path}`}
+                        onClick={() => setDiscarding(entry)}
+                        title=""
+                        type="button"
+                      >
+                        <RotateCcw aria-hidden="true" size={16} />
+                      </OctantIconButton>
+                    </OctantTooltip>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
+      {/* Discarding removes work no commit can bring back, so it asks once
+          before it runs rather than relying on the approval prompt alone. */}
+      <OctantDialogPresence>
+        {discarding !== undefined ? (
+          <OctantConfirmDialog
+            title="Discard changes?"
+            confirmLabel="Discard changes"
+            cancelLabel="Keep changes"
+            destructive
+            onCancel={() => setDiscarding(undefined)}
+            onConfirm={() => {
+              setDiscarding(undefined);
+              void execute("discard", discardPaths, {
+                kind: "discard-git-changes",
+                operationId: props.createOperationId(),
+                gitOperationId: props.createGitOperationId(),
+                paths: discardPaths as never,
+                expectedStateToken: props.observation.stateToken,
+                ...props.scope,
+              });
+            }}
+          >
+            Discard the uncommitted changes to {discarding.path}? This cannot be undone.
+          </OctantConfirmDialog>
+        ) : null}
+      </OctantDialogPresence>
+      {plan ? (
         <div className="code-delivery-pane__notice code-delivery-pane__notice--row">
           <p>Plan mode is read-only. Git mutation is unavailable.</p>
           {props.onOpenModeMenu === undefined ? null : (
@@ -277,177 +441,79 @@ export function CodeGitPane(props: CodeGitPaneProps) {
             </OctantButton>
           )}
         </div>
-      ) : (
-        <div className="code-git-pane__actions">
-          {props.observation.status.length === 0 ? null : (
-            <OctantButton
-              disabled={busy}
-              onClick={() =>
-                setSelected(allSelected ? [] : props.observation.status.map((entry) => entry.path))
-              }
-              size="sm"
-              type="button"
-              variant="ghost"
-            >
-              {allSelected ? "Clear selection" : "Select all"}
-            </OctantButton>
+      ) : status.length === 0 && remote === undefined ? null : (
+        <div className="code-git-pane__commit">
+          {status.length === 0 ? null : (
+            <>
+              <div className="code-git-pane__message-head">
+                <label htmlFor={messageId}>Commit message</label>
+                <OctantButton
+                  aria-label="Suggest a commit message"
+                  disabled={suggesting}
+                  onClick={() => void suggest()}
+                  size="sm"
+                  type="button"
+                  variant="ghost"
+                >
+                  <Sparkles aria-hidden="true" size={16} />
+                  {suggesting ? "Drafting…" : "Suggest"}
+                </OctantButton>
+              </div>
+              <OctantTextarea
+                id={messageId}
+                value={commitMessage}
+                onChange={(event) => setCommitMessage(event.target.value)}
+              />
+            </>
           )}
-          <OctantButton
-            disabled={busy || activeSelected.length === 0}
-            onClick={() =>
-              void execute("stage", activeSelected, {
-                kind: "stage-git",
-                operationId: props.createOperationId(),
-                gitOperationId: props.createGitOperationId(),
-                paths: activeSelected as [string, ...string[]] as never,
-                expectedStateToken: props.observation.stateToken,
-                ...props.scope,
-              })
-            }
-            size="sm"
-            type="button"
-            variant="secondary"
-          >
-            Stage {activeSelected.length} {activeSelected.length === 1 ? "file" : "files"}
-          </OctantButton>
-          <OctantButton
-            disabled={busy || selectedStaged.length === 0}
-            onClick={() =>
-              void execute("unstage", selectedStaged, {
-                kind: "unstage-git",
-                operationId: props.createOperationId(),
-                gitOperationId: props.createGitOperationId(),
-                paths: selectedStaged as never,
-                expectedStateToken: props.observation.stateToken,
-                ...props.scope,
-              })
-            }
-            size="sm"
-            type="button"
-            variant="secondary"
-          >
-            Unstage {selectedStaged.length} {selectedStaged.length === 1 ? "file" : "files"}
-          </OctantButton>
-          {/* Discarding removes work no commit can bring back, so it asks once
-              before it runs rather than relying on the approval prompt alone. */}
-          <OctantButton
-            disabled={busy || selectedTracked.length === 0}
-            onClick={() => setConfirmingDiscard(true)}
-            size="sm"
-            type="button"
-            variant="ghost"
-          >
-            Discard {selectedTracked.length} {selectedTracked.length === 1 ? "file" : "files"}
-          </OctantButton>
-          <OctantDialogPresence>
-            {confirmingDiscard ? (
-              <OctantConfirmDialog
-                title="Discard changes?"
-                confirmLabel="Discard changes"
-                cancelLabel="Keep changes"
-                destructive
-                onCancel={() => setConfirmingDiscard(false)}
-                onConfirm={() => {
-                  setConfirmingDiscard(false);
-                  void execute("discard", selectedTracked, {
-                    kind: "discard-git-changes",
-                    operationId: props.createOperationId(),
-                    gitOperationId: props.createGitOperationId(),
-                    paths: selectedTracked as never,
-                    expectedStateToken: props.observation.stateToken,
-                    ...props.scope,
-                  });
-                }}
+          <div className="code-git-pane__answers">
+            {status.length === 0 ? null : (
+              <OctantButton
+                disabled={busy || commitMessage.trim().length === 0 || staged.length === 0}
+                onClick={() =>
+                  void execute(
+                    "commit",
+                    staged.map((entry) => entry.path),
+                    {
+                      kind: "commit-git",
+                      operationId: props.createOperationId(),
+                      gitOperationId: props.createGitOperationId(),
+                      message: commitMessage,
+                      stagedSummary: staged as never,
+                      expectedStateToken: props.observation.stateToken,
+                      ...props.scope,
+                    },
+                  )
+                }
+                size="sm"
+                type="button"
+                variant="default"
               >
-                Discard uncommitted changes to {selectedTracked.length}{" "}
-                {selectedTracked.length === 1 ? "file" : "files"}? This cannot be undone.
-              </OctantConfirmDialog>
-            ) : null}
-          </OctantDialogPresence>
-          <label className="code-delivery-pane__field">
-            Commit message
-            <OctantTextarea
-              value={commitMessage}
-              onChange={(event) => setCommitMessage(event.target.value)}
-            />
-          </label>
-          <OctantButton
-            disabled={suggesting || props.observation.status.length === 0}
-            onClick={() => void suggest()}
-            size="sm"
-            type="button"
-            variant="ghost"
-          >
-            {suggesting ? "Drafting…" : "Suggest commit message"}
-          </OctantButton>
-          <OctantButton
-            disabled={busy || commitMessage.trim().length === 0 || staged.length === 0}
-            onClick={() =>
-              void execute(
-                "commit",
-                staged.map((entry) => entry.path),
-                {
-                  kind: "commit-git",
-                  operationId: props.createOperationId(),
-                  gitOperationId: props.createGitOperationId(),
-                  message: commitMessage,
-                  stagedSummary: staged as never,
-                  expectedStateToken: props.observation.stateToken,
-                  ...props.scope,
-                },
-              )
-            }
-            size="sm"
-            type="button"
-            variant="secondary"
-          >
-            Commit {staged.length} staged {staged.length === 1 ? "file" : "files"}
-          </OctantButton>
-          <OctantButton
-            disabled={busy || head.kind !== "branch" || remote === undefined}
-            onClick={() => {
-              if (head.kind !== "branch" || remote === undefined) return;
-              const localRef = `refs/heads/${head.name}` as const;
-              const remoteRef = props.observation.upstream?.mergeRef ?? localRef;
-              void execute("push", [`${remote} ${localRef}:${remoteRef}`], {
-                kind: "push-git",
-                operationId: props.createOperationId(),
-                gitOperationId: props.createGitOperationId(),
-                remote,
-                localRef,
-                remoteRef,
-                expectedHeadOid: head.oid,
-                expectedStateToken: props.observation.stateToken,
-                confirmation: { remote, refspec: `${localRef}:${remoteRef}` },
-                authorization: { kind: "full-access" },
-                ...props.scope,
-              } as never);
-            }}
-            size="sm"
-            type="button"
-            variant="secondary"
-          >
-            Push exact branch
-          </OctantButton>
-          <OctantButton
-            disabled={busy || head.kind !== "branch"}
-            onClick={() => {
-              if (head.kind !== "branch") return;
-              void execute("pull", [], {
-                kind: "pull-git",
-                operationId: props.createOperationId(),
-                gitOperationId: props.createGitOperationId(),
-                expectedHeadOid: head.oid,
-                expectedStateToken: props.observation.stateToken,
-                ...props.scope,
-              });
-            }}
-            size="sm"
-            type="button"
-            variant="secondary"
-          >
-            Pull
-          </OctantButton>
+                {staged.length === 0
+                  ? "Commit"
+                  : staged.length === 1
+                    ? "Commit 1 file"
+                    : `Commit ${staged.length} files`}
+              </OctantButton>
+            )}
+            {/* With no remote there is nowhere to push: a greyed Push stood
+                under a clean folder with nothing it could ever do. */}
+            {remote === undefined ? null : (
+              <OctantButton
+                disabled={busy || head.kind !== "branch"}
+                onClick={() => {
+                  const command = pushCommand();
+                  if (command === undefined) return;
+                  void execute("push", [remote], command);
+                }}
+                size="sm"
+                type="button"
+                variant="secondary"
+              >
+                {`Push to ${remote}`}
+              </OctantButton>
+            )}
+          </div>
         </div>
       )}
       {failure === undefined ? null : (

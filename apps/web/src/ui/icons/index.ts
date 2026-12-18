@@ -394,6 +394,13 @@ import { TextCollapse16Regular } from "@fluentui/react-icons/headless/svg/text-c
 import { TextQuote16Regular } from "@fluentui/react-icons/headless/svg/text-quote";
 import { TextT16Regular } from "@fluentui/react-icons/headless/svg/text-t";
 import {
+  RadioButton16Regular,
+  RadioButton20Filled,
+  RadioButton20Regular,
+  RadioButton24Filled,
+  RadioButton24Regular,
+} from "@fluentui/react-icons/headless/svg/radio-button";
+import {
   TicketDiagonal16Regular,
   TicketDiagonal20Filled,
   TicketDiagonal20Regular,
@@ -1038,6 +1045,12 @@ export const Terminal = /* @__PURE__ */ makeIcon("terminal", {
   16: Terminal16Fitted,
   20: WindowConsole20Regular,
 });
+/** GitHub's issue mark, a ring around a dot, drawn at the rail's sizes. */
+export const Issue = /* @__PURE__ */ makeIcon(
+  "issue",
+  { 16: RadioButton16Regular, 20: RadioButton20Regular, 24: RadioButton24Regular },
+  { 20: RadioButton20Filled, 24: RadioButton24Filled },
+);
 export const Ticket = /* @__PURE__ */ makeIcon(
   "ticket",
   { 16: TicketDiagonal16Regular, 20: TicketDiagonal20Regular, 24: TicketDiagonal24Regular },

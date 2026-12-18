@@ -40,6 +40,12 @@ export function PullRequestBabysitDialog(props: {
   readonly client: CodeClient;
   readonly projectId: ProjectId;
   readonly threadId: CodeThreadId;
+  /**
+   * Opens the thread's own Create pull request. A request made there is linked
+   * to the thread, so it is the way out when nothing is linked yet: the dialog
+   * said to link one and offered only Close.
+   */
+  readonly onCreatePullRequest?: (() => void) | undefined;
   readonly onClose: () => void;
 }) {
   const [rows, setRows] = useState<ReadonlyArray<CodeProjectPullRequestRow>>();
@@ -104,7 +110,14 @@ export function PullRequestBabysitDialog(props: {
       title={`Babysit a ${noun}`}
       field={`Linked ${noun}`}
       placeholder={`Choose a linked ${noun}`}
-      empty={`Link an open ${noun} to this Code thread to start babysitting.`}
+      empty={
+        props.onCreatePullRequest === undefined
+          ? `Link an open ${noun} to this Code thread to start babysitting.`
+          : `No open ${noun} is linked to this thread. Create one from its branch, then babysit it.`
+      }
+      {...(props.onCreatePullRequest === undefined
+        ? {}
+        : { emptyAction: { label: "Create pull request", run: props.onCreatePullRequest } })}
     />
   );
 }
@@ -151,6 +164,7 @@ function WatchChoiceDialog(props: {
   readonly field: string;
   readonly placeholder: string;
   readonly empty: string;
+  readonly emptyAction?: { readonly label: string; readonly run: () => void };
 }) {
   const titleId = useId();
   const title = useRef<HTMLHeadingElement>(null);
@@ -204,6 +218,17 @@ function WatchChoiceDialog(props: {
           <OctantButton type="button" variant="outline" onClick={props.onClose}>
             Close
           </OctantButton>
+          {props.choices?.length === 0 && props.emptyAction !== undefined ? (
+            <OctantButton
+              type="button"
+              onClick={() => {
+                props.emptyAction?.run();
+                props.onClose();
+              }}
+            >
+              {props.emptyAction.label}
+            </OctantButton>
+          ) : null}
         </div>
       )}
     </OctantDialog>

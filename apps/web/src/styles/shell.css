@@ -3091,11 +3091,6 @@ html[data-octant-density="compact"] .project-nav[data-activity-feed] {
     --oct-surface-head-pad: calc(var(--oct-pane-header-h) + var(--oct-space-4));
   }
 
-  /* This page lays itself out: its header stands a gap under the row too. */
-  .shell-frame .primary-workspace-layer .linear-issues > .surface-header {
-    margin-top: calc(var(--oct-pane-header-h) + var(--oct-space-4));
-  }
-
   /* The list a hidden sidebar shows while the pointer rests on Home in the
      rail: a float beside the rail, under the window's row, at the sidebar's own
      width, with the float's glass, line and shadow. It holds what the open

@@ -3673,6 +3673,9 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                 client={codeClient}
                 projectId={view.thread.projectId}
                 threadId={props.threadId}
+                {...(props.onCreatePullRequest === undefined
+                  ? {}
+                  : { onCreatePullRequest: props.onCreatePullRequest })}
                 onClose={() => setBabysitThread(undefined)}
               />
             ) : null}

@@ -53,8 +53,8 @@ export function SavedPullRequestViewsMenu(props: {
       title="Saved views"
       trigger={<Save aria-hidden="true" size={16} />}
       triggerClassName="work-list__icon-button"
-      triggerLabel="Views"
-      triggerTooltip="Views"
+      triggerLabel="Saved views"
+      triggerTooltip="Saved views"
       triggerVariant="ghost-icon"
     >
       <div className="code-project-pull-requests__views">

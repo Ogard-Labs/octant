@@ -45,6 +45,7 @@ const RAIL_GLYPHS = new Set([
   "House",
   "Images",
   "Inbox",
+  "Issue",
   "Layers",
   "MessageSquare",
   "Puzzle",

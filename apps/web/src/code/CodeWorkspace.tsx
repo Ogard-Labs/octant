@@ -1422,6 +1422,7 @@ function GitWorkspaceSurface(
       createOperationId={() => props.nextUuid() as never}
       executionPolicy={policy}
       observation={observation}
+      onRefresh={() => void observe()}
       {...(repositories.length > 1
         ? { repositories, onSelectRepository: setSelectedCheckoutId }
         : {})}

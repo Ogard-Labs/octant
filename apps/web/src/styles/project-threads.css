@@ -982,9 +982,12 @@
   gap: var(--oct-space-1);
 }
 
+/* Rows start at the left edge: the button recipe centred them, so short and
+   long branch names stood at different places. */
 .move-thread__when-choice {
   display: flex;
   align-items: center;
+  justify-content: flex-start;
   gap: var(--oct-space-2);
   width: 100%;
   height: auto;

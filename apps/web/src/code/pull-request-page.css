@@ -90,22 +90,22 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--oct-space-2);
-  padding-block: var(--oct-space-3);
+  /* The title stands where every other page's header puts it: a gap under the
+     window's row, centred on a header row (surface.css). At a plain 12px it
+     stood 10px higher than Inbox's, and the title jumped between pages. */
+  padding-block: calc(
+      var(--oct-space-4) + (var(--oct-surface-header-h) - var(--oct-rail-button-h)) / 2
+    )
+    var(--oct-space-3);
   border-bottom: 1px solid var(--oct-hairline);
 }
 
+/* The page title role (oct-page-title), as on every destination: at the
+   reader's 17px the Issues and Pull requests titles read as a pane's heading
+   beside 22px titles on their sibling pages. */
 .pr-page__list-head .pr-page__list-title {
   flex: 1 1 auto;
   min-width: 0;
-  margin: 0;
-  overflow: hidden;
-  color: var(--oct-fg-strong);
-  font-size: var(--oct-type-reader-heading);
-  font-weight: var(--oct-weight-strong);
-  letter-spacing: normal;
-  line-height: var(--oct-line-snug);
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 /* Keep the count and Repository together while both fit under the title. */

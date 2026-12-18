@@ -28,6 +28,7 @@ import type {
 } from "../automation/automationCenterModel";
 import type { CodeProjectPullRequestsProps } from "../code/CodeProjectPullRequests";
 import type { CodeThreadOpenTarget } from "../code/CodeThreadBoard";
+import type { LinearIssueThreadStart } from "../linear/LinearIssueBrowser";
 import { resolveUnconfirmedStep } from "../code/resolveUnconfirmedStep";
 import type { CodeBoardCoordinators, CodeBoardProjectRef } from "../code/codeBoardGrouping";
 import type { GithubCatalogueReadResponse } from "@octant/contracts";
@@ -105,6 +106,7 @@ export interface WorkspaceRailLayersProps {
   readonly linearIssuesOpen: boolean;
   readonly linearClient: IntegrationClient;
   readonly onCloseLinearIssues: () => void;
+  readonly onStartLinearThread?: (issue: LinearIssueThreadStart) => void;
   readonly workBoardOpen: boolean;
   readonly activeMode: OctantMode;
   readonly codeClient: CodeClient;
@@ -280,10 +282,12 @@ export function WorkspaceRailLayers(props: WorkspaceRailLayersProps) {
           <LazyRailSurface label="Linear">
             <LinearIssueBrowser
               getIssue={(input, accountRef) => props.linearClient.getIssue(input, accountRef)}
-              isNarrow={props.isNarrow}
               listIssueFilters={(accountRef) => props.linearClient.listIssueFilters(accountRef)}
               listIssues={(input, accountRef) => props.linearClient.listIssues(input, accountRef)}
               onClose={props.onCloseLinearIssues}
+              {...(props.onStartLinearThread === undefined
+                ? {}
+                : { onStartThread: props.onStartLinearThread })}
               {...(props.linearAccounts === undefined ? {} : { accounts: props.linearAccounts })}
               {...(props.projectLinearTarget === undefined
                 ? {}

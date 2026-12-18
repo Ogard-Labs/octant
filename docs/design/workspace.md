@@ -2569,7 +2569,10 @@ Catalogue reads stay on the existing GitHub catalogue read
 optional server-composed search, and an issue returns a bounded detail. The
 browser renders the body and comments as markdown with the shared renderer (raw
 HTML is skipped, images are named and never fetched); the issue's own address is
-shown as text and is never followed from inside a Code thread.
+one **Open on GitHub** link in its byline, opened in the system browser and never
+inside a Code thread. When GitHub rate-limits every repository the page reads, it
+says so once, with the wait in minutes ("Try again in 15 minutes"), and lists no
+empty result under the notice.
 
 Create-from-issue is implemented. The composer `Create from…` popup is one
 fixed 420 by 400 frame with provider tabs (GitHub, Linear, Terminal), a search
@@ -2651,7 +2654,13 @@ available. Browse goes through the Integration port
 ([operations](host-reads-and-commands.md#linear-issues)) with bounded page size
 and description bytes. Issue bodies are a live projection, not Octant source of
 truth; credentials and raw API payloads never enter prompts or tool output.
-Open in Linear is an external `linear.app` URL. Disabled, untrusted,
+Open in Linear is an external `linear.app` URL. The page is drawn on the GitHub
+issue browser's list, rows, filter bar and reading column, and its filters name
+what they narrow while they narrow nothing (All teams, Any state, Anyone, All
+projects). **Start a thread** on the issue being read hands it to a clean Code
+draft the way the GitHub issue browser and Home do: the draft's words name the
+issue and its `Create from…` carries the Linear issue, which the server
+reauthorizes at creation. Nothing is sent until the person sends it. Disabled, untrusted,
 unauthorized, expired, or rate-limited Linear accounts contribute no sidebar
 item, catalogue rows, or thread context. Chat/Work browse and Linear writes are
 not this surface.
