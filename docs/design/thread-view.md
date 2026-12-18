@@ -389,9 +389,11 @@ Their interface type scales independently of the transcript. Tool rows are
 mark (spinner, check, cross), indented together and parted by their height
 alone. While a card above the composer holds the turn on the person, an
 unfinished call shows the clock mark with no running clock, and a Code turn
-with no reply yet reads "Waiting for you" in the meta ink where it reads
+with no reply yet reads "Needs you" in the meta ink where it reads
 "Thinking…"; a spinner and a ticking timer said the call was running while it
-waited for the answer. A call that failed or was stopped still names what it
+waited for the answer. "Needs you" is the one name for that state, as the
+thread title's chip says it (2026-12-18: "Waiting for you" under the call
+beside "Needs you" in the title read as two states). A call that failed or was stopped still names what it
 ran ("bash ls -la"), as it did while running. Rows have no line between them
 (a hairline under every row made a turn's
 steps read as a table); at
