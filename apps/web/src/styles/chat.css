@@ -257,7 +257,7 @@
 /* The person's hover row gives its space up when it ends the turn, as
    components.css means it to; the menu's own control comes after it, so the
    rule there missed and a stopped turn stood 50px under its message. */
-.turn-user > .turn-action-menu > .turn-message-meta:has(+ .turn-action-menu__more:last-child) {
+.turn-user .turn-message-meta:has(+ .turn-action-menu__more) {
   margin-bottom: calc(var(--oct-space-5) * -1);
 }
 
@@ -887,19 +887,6 @@
 .chat-composer__actions {
   flex: 0 0 auto;
   margin-left: auto;
-}
-
-.chat-composer__visually-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  clip-path: inset(50%);
-  white-space: nowrap;
-  border: 0;
 }
 
 /* Selection lists are ULs so assistive technology counts them; the chips

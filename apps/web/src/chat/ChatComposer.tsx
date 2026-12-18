@@ -866,7 +866,7 @@ export function ChatComposer(props: ChatComposerProps) {
         </OctantButton>
         {props.research.enabled ? (
           <label htmlFor={researchRoutingId}>
-            <span className="chat-composer__visually-hidden">Research routing</span>
+            <span className="visually-hidden">Research routing</span>
             <OctantSelectField
               disabled={settingsLocked}
               id={researchRoutingId}
@@ -920,7 +920,7 @@ export function ChatComposer(props: ChatComposerProps) {
           <>
             {props.provider.options.length > 1 ? (
               <label htmlFor={providerId}>
-                <span className="chat-composer__visually-hidden">Provider</span>
+                <span className="visually-hidden">Provider</span>
                 <OctantSelectField
                   disabled={settingsLocked}
                   id={providerId}
@@ -931,7 +931,7 @@ export function ChatComposer(props: ChatComposerProps) {
               </label>
             ) : null}
             <label htmlFor={modelId}>
-              <span className="chat-composer__visually-hidden">Model</span>
+              <span className="visually-hidden">Model</span>
               <OctantSelectField
                 disabled={settingsLocked}
                 id={modelId}
@@ -1031,7 +1031,7 @@ export function ChatComposer(props: ChatComposerProps) {
       label={{
         className: "chat-composer__message-field",
         text: "Message",
-        textClassName: "chat-composer__visually-hidden",
+        textClassName: "visually-hidden",
       }}
       row={{
         ariaLabel: "Composer controls",
