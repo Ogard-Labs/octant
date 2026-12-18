@@ -227,8 +227,12 @@ new thread").
 **The list of Projects.** The compose button, Cmd+N and the palette first open
 a list of Projects over the window, in the palette's shape (maintainer
 decision, 2026-12-05): a search field, then the mode's active Projects, each
-with its computer and folder ("Local · ~/Dev/Repos/octant"). The current
-Project comes first and is marked. Cmd+1 to Cmd+9 pick the first nine.
+with its computer and folder ("Local · ~~/Dev/Repos/octant"). A folder deeper
+than three steps keeps its first and last folders with the middle folded at a
+folder boundary ("~~/…/octant"), and the row's tooltip holds the whole path: cut
+at the row's edge, a long path lost the folder that named it. The list is as
+tall as its rows, so a short list leaves no empty band above the footer. The
+current Project comes first and is marked. Cmd+1 to Cmd+9 pick the first nine.
 **No project** is available in Chat, Work and Code where Git is optional.
 Each row shows only its direct shortcut. The footer shows Enter once to
 select the highlighted row and Escape to leave the list. Escape opens the draft directly, as does

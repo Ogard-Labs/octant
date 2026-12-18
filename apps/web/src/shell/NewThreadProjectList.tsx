@@ -1,6 +1,20 @@
 import { useMemo, useRef, useState, type KeyboardEvent } from "react";
 import type { ProjectId } from "@octant/contracts/projects";
 import { homeRelativePath } from "../lib/homeRelativePath";
+
+/**
+ * A folder a person only reads: home-relative, its first and last folders with
+ * the middle folded at a folder boundary ("~/…/repository"). The row's tooltip
+ * holds the whole path; cut at the row's edge, a long path lost the one folder
+ * that named it.
+ */
+export function shortFolderPath(folder: string): string {
+  const path = homeRelativePath(folder);
+  const parts = path.split("/").filter((part) => part !== "");
+  if (parts.length <= 3) return path;
+  const head = path.startsWith("~") ? "~" : `/${parts[0] ?? ""}`;
+  return `${head}/…/${parts.at(-1) ?? ""}`;
+}
 import { isApplePlatform } from "../platform";
 import { ProjectMark } from "../projects/ProjectMark";
 import { OctantDialog } from "../ui/base/OctantDialog";
@@ -194,7 +208,7 @@ export function NewThreadProjectList(props: NewThreadProjectListProps) {
             row.kind === "project"
               ? row.project.folder === ""
                 ? row.project.location
-                : `${row.project.location} · ${homeRelativePath(row.project.folder)}`
+                : `${row.project.location} · ${shortFolderPath(row.project.folder)}`
               : "";
           const detail =
             row.kind === "no-project"
