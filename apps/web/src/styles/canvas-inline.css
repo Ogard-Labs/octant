@@ -419,11 +419,6 @@
   min-height: 24px;
 }
 
-.canvas-ref__chevron {
-  flex: none;
-  color: var(--oct-meta);
-}
-
 /* The column is bounded so a card's unwrapped title cannot set its width:
    an auto track grew to the title's full length, 666px in a 520px column
    beside the side panel, and the card's buttons ran under the panel. */
