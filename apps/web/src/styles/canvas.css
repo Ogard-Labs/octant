@@ -22,6 +22,29 @@
   max-width: 46rem;
 }
 
+/* A document of prose alone, such as a saved conversation, is one column
+   centred in its tab, title included, rather than a column at the left edge
+   beside an empty half. */
+.canvas-view:not(.canvas-view--thread, .canvas-view--studio):not(
+    :has(
+      > .canvas-view__body
+        > :not(
+          .canvas-block:is(
+            [data-block-kind="heading"],
+            [data-block-kind="rich-text"],
+            [data-block-kind="callout"],
+            [data-block-kind="link"],
+            [data-block-kind="divider"],
+            [data-block-kind="citation"]
+          )
+        )
+    )
+  )
+  > :is(.canvas-view__header, .canvas-view__body) {
+  max-width: 46rem;
+  margin-inline: auto;
+}
+
 /* The page an agent's preview is screenshotted from: the workspace backdrop
    the thread draws a Canvas on, and nothing else. */
 
@@ -53,6 +76,19 @@
 
 .canvas-block__rich-text {
   margin: var(--oct-space-1) 0;
+}
+
+/* A saved conversation names each speaker on a small line of its own above
+   the message, never run into its first sentence. */
+.canvas-transcript-message + .canvas-transcript-message {
+  margin-top: var(--oct-space-5);
+}
+
+.canvas-transcript-message__speaker {
+  margin: 0 0 var(--oct-space-1);
+  color: var(--oct-meta);
+  font-size: var(--oct-type-meta);
+  font-weight: var(--oct-weight-medium);
 }
 
 /* The system callout is a flex row of icon and body; this aside holds a bare

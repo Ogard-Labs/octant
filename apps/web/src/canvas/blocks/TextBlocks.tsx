@@ -46,6 +46,34 @@ export function toggleMarkdownTaskCheckbox(text: string, taskIndex: number): str
   });
 }
 
+export interface TranscriptMessage {
+  readonly speaker: "You" | "Assistant";
+  readonly text: string;
+}
+
+/**
+ * The messages of a conversation saved as a Canvas. Its blocks are written as
+ * `thread-<n>`, each message as the speaker's word on a line of its own above
+ * the message, messages a blank line apart. Markdown folds that line into the
+ * first sentence ("You Why does…"), so the renderer reads the speaker back out
+ * and draws it as a label. Any other block, or one that does not open on a
+ * speaker's line, is ordinary Markdown and returns `undefined`.
+ */
+export function transcriptMessages(block: {
+  readonly blockId: string;
+  readonly text: string;
+}): ReadonlyArray<TranscriptMessage> | undefined {
+  if (!/^thread-\d+$/.test(block.blockId)) return undefined;
+  if (!/^(You|Assistant)\n/.test(block.text)) return undefined;
+  return block.text.split(/\n\n(?=(?:You|Assistant)\n)/).map((part) => {
+    const lineEnd = part.indexOf("\n");
+    return {
+      speaker: part.slice(0, lineEnd) === "You" ? "You" : "Assistant",
+      text: part.slice(lineEnd + 1),
+    };
+  });
+}
+
 export function TextBlocks({
   block,
   editRuntime,
@@ -156,6 +184,28 @@ export function TextBlocks({
               rows={Math.max(3, Math.min(14, draft.split("\n").length + 1))}
               value={draft}
             />
+          </div>
+        );
+      }
+      const transcript = transcriptMessages({
+        blockId: String(block.blockId),
+        text: block.text,
+      });
+      if (transcript !== undefined) {
+        return (
+          <div
+            className="canvas-block__rich-text"
+            onDoubleClick={editRuntime === undefined ? undefined : startEditing}
+          >
+            {transcript.map((message, index) => (
+              <div
+                className="canvas-transcript-message"
+                key={`${String(index)}-${message.speaker}`}
+              >
+                <p className="canvas-transcript-message__speaker">{message.speaker}</p>
+                <Markdown body={message.text} className="chat-rich-text" />
+              </div>
+            ))}
           </div>
         );
       }
