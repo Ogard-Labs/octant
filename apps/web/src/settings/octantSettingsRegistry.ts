@@ -1881,7 +1881,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
         },
         {
           id: settingId("pull-request-watch-days"),
-          label: "Days a pull-request watch lasts",
+          label: "How long a pull-request watch lasts",
           scope: "host",
           keywords: "pull request watch days lifetime expire github",
         },
@@ -1965,7 +1965,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
         },
         {
           id: settingId("workflow-script-seconds"),
-          label: "Seconds a workflow script may run",
+          label: "How long a workflow script may run",
           scope: "host",
           keywords: "workflows script seconds worker time limit",
         },

@@ -362,6 +362,8 @@ sentence stays on the row and the rest moves behind More.
 **Octant's own limits** sit on Settings › Limits after Tool steps, as
 host settings in sections of number steppers (1 to the stated top) and
 switches, each stepper naming its default beside it once the value differs, and
+its unit after the field in a slot of its own, so the fields of a group end on
+one edge (the title does not repeat the unit; the field's spoken name does), and
 a Strict-only limit saying "Under Strict" in its sentence, with what holds
 outside Strict behind its More
 ([Octant's own limits become settings](approvals.md#approval-policies)):
@@ -373,15 +375,15 @@ only; and the switch **Run missed wake-ups on return**, on),
 **Octant Shield** (Denials in a row before you decide, 3, up to 50; Denials
 per thread before you decide, 20, up to 500),
 **Coordinators** (Coordinators per Project, 4, up to 32), **Pull requests**
-(Wakes per pull-request watch, 10, up to 100; Days a pull-request watch lasts,
-3, up to 30; Auto-fix tries per failure, 3, up to 20), **Waiting** (Latest a
-follow-up still runs, in hours, 24, up to 720; Time to run a shown provider
-command, in minutes, 10, up to 1,440, whose description says a secret held
+(Wakes per pull-request watch, 10, up to 100; How long a pull-request watch lasts,
+3 days, up to 30; Auto-fix tries per failure, 3, up to 20), **Waiting** (Latest a
+follow-up still runs, 24 hours, up to 720; Time to run a shown provider
+command, 10 minutes, up to 1,440, whose description says a secret held
 for the command is deleted when the time runs out; Longest
-Browser wait, in minutes, 10, up to 60, under Strict only, whose description
+Browser wait, 10 minutes, up to 60, under Strict only, whose description
 says outside Strict there is no wait limit and a Claude Code
 thread still ends one tool call at eleven minutes; Longest wait for an agent,
-in seconds, 120, up to 3,600), **Pick element** (Property reads per picked
+120 seconds, up to 3,600), **Pick element** (Property reads per picked
 element, 32, up to 1,024; Objects deep per picked element, 8, up to 64; past
 either, a pick adds the element without its component), **Browser
 recording** (Browser recording, frames a second, 30 or 60, 30 by default;

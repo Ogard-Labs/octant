@@ -1969,7 +1969,10 @@ is costly to render mounts only while open.
 - **Purpose.** A number with minus and plus. With `field` it is a plain
   right-aligned number field instead (the shared field, 28px, 88px wide, the
   unit as text after it, no buttons, the arrow keys step it, blur commits and clamps): every numeric
-  Settings row uses it.
+  Settings row uses it. In Settings the unit has a 32px slot after the field,
+  kept empty where there is no unit, so the fields of a group end on one edge
+  whatever follows them: sized to its unit, each field ended at its own x. The
+  row's title does not repeat the unit; the field's spoken name carries it.
 - **Anatomy.** `label`, `value`, `min`, `max`, `step`, `suffix`, `onChange`.
 - **Tokens.** 28px with the field paint, `--oct-radius-sm`, one border; ghost
   end buttons with 16px glyphs; the middle input `unstyled`, 14px, centred, the

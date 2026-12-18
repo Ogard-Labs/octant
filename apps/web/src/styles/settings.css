@@ -5302,6 +5302,15 @@ html[data-octant-increased-contrast="true"]
   gap: var(--oct-space-2);
 }
 
+/* Every number field in Settings keeps a 32px slot for its unit, filled or
+   not, so the fields of a group end on one edge and the units read down one
+   column. Sized to its unit, a field ended 15 to 37px short of the edge
+   ("s", "min", "hr", "days") and the column was ragged. */
+.settings-view .octant-number-field {
+  display: inline-grid;
+  grid-template-columns: auto 32px;
+}
+
 /* The unit beside a focused field steps up with it (see `.oct-menu-option`). */
 .octant-number-field:focus-within {
   --octant-text-muted: var(--octant-text-primary);
