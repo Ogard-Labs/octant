@@ -844,8 +844,15 @@
 }
 
 /* The address, its sign-in method and its key are long values: they take a
-   wider control than the 180px column so they read whole. */
-.endpoint-connection .setrow-control .endpoint-connection__wide {
+   wider control than the 180px column so they read whole, and every other
+   field and select of the group takes the same width, so Connection has one
+   control edge rather than four (174, 320, 180, 320). */
+.settings-view .endpoint-connection .setrow-control .endpoint-connection__wide,
+.settings-view .endpoint-connection .setrow-control .endpoint-detail__rename > input,
+.settings-view
+  .endpoint-connection
+  .setrow-control
+  :is(.settings-view__select, [data-slot="select-trigger"]) {
   width: 320px;
   max-width: 100%;
 }
