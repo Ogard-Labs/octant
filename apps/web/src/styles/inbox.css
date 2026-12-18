@@ -76,7 +76,6 @@
 .inbox-page__filter {
   position: relative;
   gap: var(--oct-space-1);
-  color: var(--oct-fg-2);
 }
 
 .inbox-card {
