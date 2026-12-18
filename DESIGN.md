@@ -3007,7 +3007,9 @@ way:
   mark, the title and a meta-ink sentence, with at most one button under them,
   the title on the panel's middle line whatever header the tool draws above it,
   so moving between tools never moves the line. Why: centred in what each
-  header left, the titles stood at a different height in every tool. A loading
+  header left, the titles stood at a different height in every tool. Side
+  Chat's first state, drawn by the chat transcript, takes the same line
+  (`dockModules/side-chat-dock.css`). A loading
   line stays at the top inset, where the content it stands in for begins.
   `styles/panels.css` and `styles/dock.css` hold these rules and a contract
   test pins them.
