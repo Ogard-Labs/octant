@@ -1,5 +1,6 @@
 import type { SidebarDestinationCustomization } from "@octant/contracts/shell";
-import { ChevronDown, ChevronUp } from "../ui/icons";
+import { useState } from "react";
+import { ChevronDown, ChevronUp, GripVertical } from "../ui/icons";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantSelectField, type OctantSelectOption } from "../ui/base/OctantSelect";
 import { IconButton } from "./IconButton";
@@ -36,12 +37,74 @@ export interface SidebarDestinationSettingsProps {
  */
 export function SidebarDestinationSettings(props: SidebarDestinationSettingsProps) {
   const destinations = sidebarDestinationOrder(props.customization);
+  const [dragging, setDragging] = useState<string>();
+  const [dropTarget, setDropTarget] = useState<string>();
+  const [announcement, setAnnouncement] = useState("");
+
+  /**
+   * Moves one destination to another's place, one swap at a time so a drag
+   * and the arrows store exactly the same order, then says where it landed:
+   * a drag shows the new place, but a screen reader hears nothing otherwise.
+   */
+  const moveTo = (id: string, targetIndex: number) => {
+    const from = destinations.findIndex((destination) => destination.id === id);
+    const moving = destinations[from];
+    if (moving === undefined || targetIndex === from) return;
+    const direction = targetIndex < from ? "up" : "down";
+    let next = props.customization;
+    for (let step = 0; step < Math.abs(targetIndex - from); step += 1) {
+      next = moveSidebarDestination(next, moving.id, direction);
+    }
+    props.onChange(next);
+    setAnnouncement(
+      `${moving.label} moved to position ${targetIndex + 1} of ${destinations.length}.`,
+    );
+  };
+
   return (
     <div className="flex w-full flex-col gap-2">
-      <ul className="flex flex-col">
+      <ul className="sidebar-destinations flex flex-col">
         {destinations.map((destination, index) => (
-          <li className="flex items-center justify-between gap-2 py-1" key={destination.id}>
-            <span className="min-w-0 flex-1 truncate text-sm">{destination.label}</span>
+          <li
+            className="flex items-center justify-between gap-2 py-1"
+            data-drop-target={dropTarget === destination.id ? "true" : undefined}
+            data-dragging={dragging === destination.id ? "true" : undefined}
+            key={destination.id}
+            onDragLeave={() => setDropTarget(undefined)}
+            onDragOver={(event) => {
+              if (dragging === undefined) return;
+              event.preventDefault();
+              event.dataTransfer.dropEffect = "move";
+              setDropTarget(destination.id);
+            }}
+            onDrop={(event) => {
+              event.preventDefault();
+              if (dragging !== undefined) moveTo(dragging, index);
+              setDragging(undefined);
+              setDropTarget(undefined);
+            }}
+          >
+            <span className="sidebar-destinations__name min-w-0 flex-1 truncate text-sm">
+              {/* The handle is for the pointer; the arrows are the keyboard way. */}
+              <span
+                aria-hidden="true"
+                className="sidebar-destinations__grip"
+                draggable
+                onDragEnd={() => {
+                  setDragging(undefined);
+                  setDropTarget(undefined);
+                }}
+                onDragStart={(event) => {
+                  event.dataTransfer.effectAllowed = "move";
+                  event.dataTransfer.setData("text/plain", destination.label);
+                  setDragging(destination.id);
+                }}
+                title="Drag to move"
+              >
+                <GripVertical size={16} />
+              </span>
+              {destination.label}
+            </span>
             {sidebarDestinationAlwaysShown(destination.id) ? (
               <span className="oct-meta w-[9rem] shrink-0">Always shown</span>
             ) : (
@@ -64,24 +127,21 @@ export function SidebarDestinationSettings(props: SidebarDestinationSettingsProp
                 disabled={index === 0}
                 icon={ChevronUp}
                 label={`Move ${destination.label} up`}
-                onClick={() =>
-                  props.onChange(moveSidebarDestination(props.customization, destination.id, "up"))
-                }
+                onClick={() => moveTo(destination.id, index - 1)}
               />
               <IconButton
                 disabled={index === destinations.length - 1}
                 icon={ChevronDown}
                 label={`Move ${destination.label} down`}
-                onClick={() =>
-                  props.onChange(
-                    moveSidebarDestination(props.customization, destination.id, "down"),
-                  )
-                }
+                onClick={() => moveTo(destination.id, index + 1)}
               />
             </span>
           </li>
         ))}
       </ul>
+      <p aria-live="polite" className="sr-only">
+        {announcement}
+      </p>
       <div className="flex justify-end">
         <OctantButton
           onClick={() => props.onChange({ order: [], visibility: [] })}

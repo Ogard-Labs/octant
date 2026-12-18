@@ -455,7 +455,7 @@ app: this computer's loopback address, and when Tailscale HTTPS is on also
 apps** list what each calls itself ("Calls itself Claude Code"), when it signed
 in, its last use and where from, and when it expires, with **Sign out** where
 the person may end it. A grant with none shows nothing extra. **Connect an app**
-is a row below the grants: the person picks Claude Code, Codex, OpenCode,
+is a row below the grants whose **Set up an app…** opens a dialog: the person picks Claude Code, Codex, OpenCode,
 Hermes Agent, OpenClaw, Other MCP client (the address and "sign in with
 OAuth") or Bridge (no OAuth), and sees that client's own command or config for
 a remote Streamable HTTP server with OAuth sign-in, each block with its own
