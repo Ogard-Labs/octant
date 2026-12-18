@@ -187,6 +187,11 @@ import { LOCAL_HOST_ID, decodeHostId, type HostId } from "@octant/contracts/host
 import { decodeCanvasCreateRequest } from "@octant/contracts/canvas-cards";
 import { buildCanvasCreationContext } from "./canvas/buildCanvasCreationContext";
 import {
+  designStudioVisitToReturnTo,
+  readDesignStudioVisit,
+  rememberDesignStudioVisit,
+} from "./canvas/studio/designStudioReturn";
+import {
   ALL_ENVIRONMENTS,
   pruneEnvironmentSelection,
   type EnvironmentSelection,
@@ -5105,12 +5110,18 @@ function LaunchedShell(
    */
   /** The person asked to see an artifact drawn in the thread beside that thread. */
   function openCanvasInSidebar(card: CanvasThreadReferenceCard): void {
-    const key = threadUtilityDockKey(card.scope.mode, String(card.originThreadId));
-    const document = {
-      kind: "canvas" as const,
+    showCanvasBesideThread(card.scope.mode, String(card.originThreadId), {
       canvasId: String(card.canvasId),
       title: card.title,
-    };
+    });
+  }
+  function showCanvasBesideThread(
+    mode: OctantMode,
+    threadId: string,
+    canvas: { readonly canvasId: string; readonly title: string },
+  ): void {
+    const key = threadUtilityDockKey(mode, threadId);
+    const document = { kind: "canvas" as const, ...canvas };
     setWrittenDocumentsByThread((current) =>
       new Map(current).set(
         key,
@@ -10230,10 +10241,29 @@ function LaunchedShell(
     setArtifactLibraryOpen(true);
   }
 
-  // Starts a fresh thread paired with a blank Design Studio artboard so the
-  // person lands directly in a side-by-side prompt + pan/zoom visual canvas.
+  // Returns to the last Design Studio thread while it is open; otherwise starts
+  // a fresh thread paired with a blank Design Studio artboard.
   async function openDesignStudio(): Promise<void> {
     closeWorkspaceReaders();
+    const returning = designStudioVisitToReturnTo(
+      readDesignStudioVisit(),
+      chatController.navigation,
+    );
+    if (returning !== undefined) {
+      const { thread, visit } = returning;
+      const reopened = await controller.openChatThread(
+        decodeChatThreadId(thread.threadId),
+        thread.title,
+        ...(thread.projectId === undefined ? [] : [decodeProjectId(thread.projectId)]),
+      );
+      if (reopened) {
+        showCanvasBesideThread("chat", visit.threadId, {
+          canvasId: visit.canvasId,
+          title: visit.title,
+        });
+        return;
+      }
+    }
     const createCanvas = canvasClient?.create;
     if (createCanvas === undefined) {
       createChat();
@@ -10294,6 +10324,11 @@ function LaunchedShell(
         }),
       );
       if (created.kind === "accepted") {
+        rememberDesignStudioVisit({
+          threadId: String(thread.id),
+          canvasId: String(created.card.canvasId),
+          title: created.card.title,
+        });
         openCanvasInSidebar(created.card);
       }
     } catch {
