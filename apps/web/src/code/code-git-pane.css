@@ -76,10 +76,12 @@
   padding: var(--oct-space-6) var(--oct-space-3);
 }
 
+/* The changed files sit under the message and take the rest of the pane, so
+   the form is not followed by an empty half of it. */
 .code-git-pane__changes {
   display: flex;
   min-height: 0;
-  flex: 0 1 auto;
+  flex: 1 1 auto;
   flex-direction: column;
 }
 
@@ -189,7 +191,7 @@
   flex: none;
   gap: var(--oct-space-2);
   padding: var(--oct-space-3);
-  border-top: 1px solid var(--oct-hairline);
+  border-bottom: 1px solid var(--oct-hairline);
 }
 
 .code-git-pane__message-head {

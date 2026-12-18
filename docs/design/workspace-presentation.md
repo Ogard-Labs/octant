@@ -1594,11 +1594,13 @@ folder, and its state in a word (New, Changed, Deleted, Renamed, Conflict,
 clearing it unstages it, each through the same `stage-git` and `unstage-git`
 operations and approvals the pane always used; a head checkbox includes or
 leaves out every file. **Discard changes** sits on a tracked file's row and
-asks before it discards. Under the list, the commit message has a small
-**Suggest** that drafts one, then **Commit** (primary, naming how many files go
-in) and **Push** (secondary, naming the remote). A clean checkout shows one line,
-"Nothing to commit", in place of the list and the message. Under Plan the rows
-show their state only; nothing stages, discards or pulls.
+asks before it discards. Above the list, under the header, the commit message
+has a small **Suggest** that drafts one, then **Commit** (primary, naming how
+many files go in) and **Push** (outline, naming the remote), both the ordinary
+28px buttons. The list takes the rest of the pane: with the message under it, a
+short list left most of the pane empty below the form. A clean checkout shows
+one line, "Nothing to commit", in place of the list and the message. Under Plan
+the rows show their state only; nothing stages, discards or pulls.
 
 **Moving a busy thread.** The Move to Project dialog offers turn timing while
 a Code turn is executing or waiting for the person's input. An idle thread
