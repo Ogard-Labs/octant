@@ -24,6 +24,7 @@ import {
 import { runSidebarRowDrop, sidebarRowDropDestination } from "./sidebarRowDropRules";
 import type { ThreadRowActions } from "./ThreadRowMenu";
 import { ProjectSidebarSection } from "./ProjectSidebarSection";
+import { sidebarTitle } from "./sidebarTitle.test-support";
 
 // Status is the default arrangement, so tests that read the Project tree choose it first.
 function chooseProjectTree(modes: ReadonlyArray<string> = ["chat", "work", "code"]): void {
@@ -932,14 +933,14 @@ describe("ProjectSidebarSection archive", () => {
       />,
     );
 
-    expect(screen.queryByText("Loose thread")).not.toBeInTheDocument();
+    expect(screen.queryByText(sidebarTitle("Loose thread"))).not.toBeInTheDocument();
     expect(screen.getByText("Archived Projects")).toBeVisible();
     expect(screen.getByRole("status")).toHaveTextContent("No archived Projects");
     await user.click(screen.getByRole("button", { name: "Open Archive" }));
     expect(onOpenArchive).toHaveBeenCalledOnce();
 
     await user.click(screen.getByRole("button", { name: "Show active Projects" }));
-    expect(screen.getByText("Loose thread")).toBeVisible();
+    expect(screen.getByText(sidebarTitle("Loose thread"))).toBeVisible();
     expect(screen.queryByText("Archived Projects")).not.toBeInTheDocument();
   });
 });

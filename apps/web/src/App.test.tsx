@@ -59,6 +59,7 @@ import {
 import { createCodeReadCursorStore } from "./code/codeControllerState";
 import { composerThreadDrafts } from "./composer/composerThreadDraftStore";
 import { newTaskTypedScope, newThreadDraftScope } from "./composer/useNewTaskPrompt";
+import { sidebarTitle } from "./projects/sidebarTitle.test-support";
 import { readLastModelChoice } from "./providers/modelChoiceMemory";
 import { composerTextWasTyped } from "@octant/client-runtime/typed-composer-text";
 import {
@@ -2015,11 +2016,13 @@ describe("App", () => {
 
       const sidebar = await screen.findByRole("complementary", { name: "Octant sidebar" });
       const servers = await within(sidebar).findByRole("region", { name: "On your servers" });
-      await waitFor(() => expect(within(servers).queryByText("Remote ordinary")).not.toBeNull());
+      await waitFor(() =>
+        expect(within(servers).queryByText(sidebarTitle("Remote ordinary"))).not.toBeNull(),
+      );
 
       await toggleCoordinators(user, sidebar);
-      expect(within(servers).queryByText("Remote coordinator")).not.toBeNull();
-      expect(within(servers).queryByText("Remote ordinary")).toBeNull();
+      expect(within(servers).queryByText(sidebarTitle("Remote coordinator"))).not.toBeNull();
+      expect(within(servers).queryByText(sidebarTitle("Remote ordinary"))).toBeNull();
     } finally {
       serverProjectsStub.projects = [];
     }
