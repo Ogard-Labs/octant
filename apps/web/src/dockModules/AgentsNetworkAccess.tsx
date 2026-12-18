@@ -1,0 +1,115 @@
+import { useEffect, useRef, useState } from "react";
+import type { ToolEgressThreadView } from "@octant/contracts";
+import type { NativeHarnessClient } from "@octant/client-runtime/native-harness-client";
+import { NativeHarnessEgressCard } from "../harness/NativeHarnessEgressCard";
+import { scheduleVisibleInterval } from "../polling/documentVisibility";
+import { OctantButton } from "../ui/base/OctantButton";
+import { OctantDialog } from "../ui/base/OctantDialog";
+import { ChevronRight, Globe } from "../ui/icons";
+import "../agents/agent-hierarchy.css";
+
+/**
+ * What the row says about the thread's network rules without opening them.
+ * Hosts a refused command asked for come first: they wait for a person.
+ */
+export function networkAccessSummary(view: ToolEgressThreadView): string {
+  const waiting = view.proposals.length;
+  if (waiting > 0) {
+    return waiting === 1
+      ? "1 host waits for your answer"
+      : `${String(waiting)} hosts wait for your answer`;
+  }
+  const allowed = view.threadRules.length + view.projectRules.length;
+  if (!view.enforced) return "Not applied at this thread's access";
+  if (allowed === 0) return "No hosts allowed";
+  return allowed === 1 ? "1 host allowed" : `${String(allowed)} hosts allowed`;
+}
+
+/**
+ * The thread's network rules, one row in the Agents panel that opens them in
+ * a dialog. The rules belong to this thread and its Project, so they stay
+ * reachable from here, but a host list and its form crowded out the agents
+ * the panel is for. The row shows only when the rules apply to the thread or
+ * it holds a rule or a waiting host, as the rules themselves did.
+ */
+export function AgentsNetworkAccess(props: {
+  readonly client: Pick<NativeHarnessClient, "egress" | "egressCommand">;
+  readonly threadId: string;
+  readonly refreshIntervalMs?: number;
+}) {
+  const [view, setView] = useState<ToolEgressThreadView | null>();
+  const [open, setOpen] = useState(false);
+  const row = useRef<HTMLButtonElement>(null);
+  const { client, threadId } = props;
+
+  useEffect(() => {
+    let live = true;
+    let inFlight = false;
+    const tick = () => {
+      if (inFlight) return;
+      inFlight = true;
+      client
+        .egress(threadId)
+        .then(
+          (next) => {
+            if (live) setView(next);
+          },
+          // The dialog's own read says what went wrong; the row keeps what it had.
+          () => undefined,
+        )
+        .finally(() => {
+          inFlight = false;
+        });
+    };
+    tick();
+    const stop = scheduleVisibleInterval(tick, props.refreshIntervalMs ?? 5_000);
+    return () => {
+      live = false;
+      stop();
+    };
+  }, [client, threadId, props.refreshIntervalMs]);
+
+  if (
+    view === undefined ||
+    view === null ||
+    (!view.enforced &&
+      view.threadRules.length === 0 &&
+      view.projectRules.length === 0 &&
+      view.proposals.length === 0)
+  ) {
+    return null;
+  }
+  const summary = networkAccessSummary(view);
+  return (
+    <>
+      <OctantButton
+        aria-haspopup="dialog"
+        className="agents-network-access"
+        data-waiting={view.proposals.length > 0 ? "true" : undefined}
+        onClick={() => setOpen(true)}
+        ref={row}
+        type="button"
+        variant="ghost"
+      >
+        <Globe aria-hidden="true" size={16} />
+        <span className="agents-network-access__label">Network access…</span>
+        <span className="agents-network-access__detail">{summary}</span>
+        <ChevronRight aria-hidden="true" size={16} />
+      </OctantButton>
+      <OctantDialog
+        className="agents-network-access__dialog"
+        label="Network access"
+        onClose={() => setOpen(false)}
+        open={open}
+        restoreFocus={row}
+      >
+        <NativeHarnessEgressCard client={client} threadId={threadId} />
+        <div className="agents-network-access__answers">
+          <OctantButton onClick={() => setOpen(false)} type="button" variant="outline">
+            Done
+          </OctantButton>
+        </div>
+      </OctantDialog>
+    </>
+  );
+}

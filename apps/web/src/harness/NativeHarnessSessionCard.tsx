@@ -371,14 +371,12 @@ export function NativeHarnessSessionCard(props: NativeHarnessSessionCardProps) {
         </form>
       )}
       <dl className="native-harness-card__facts">
-        <dt>Lead</dt>
-        <dd>
-          {String(view.session.lead.modelId)} on slot <code>{String(view.session.leadSlotId)}</code>
-        </dd>
+        <dt>Model</dt>
+        <dd>{String(view.session.lead.modelId)}</dd>
         <dt>Turns</dt>
         <dd>{view.session.turnsRun}</dd>
-        <dt>Context cuts</dt>
-        <dd>{view.session.cutovers}</dd>
+        <dt>Restarted from a summary</dt>
+        <dd>{view.session.cutovers === 1 ? "Once" : `${String(view.session.cutovers)} times`}</dd>
         {stats.length === 0 ? null : (
           <>
             <dt>Usage</dt>
