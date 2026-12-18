@@ -181,6 +181,8 @@ export interface ReaderPagesContainerProps {
   readonly codePullRequestsOpen: boolean;
   readonly codeProviderGroups: ReturnType<typeof buildModelPickerGroups>;
   readonly codeThreads: ReadonlyArray<CodeThread> | undefined;
+  /** The Chat sidebar's rows, so the Projects page counts a Chat Project's threads too. */
+  readonly chatThreadRows?: ReadonlyArray<ChatThreadNavigationItem>;
   readonly environmentNames: ReadonlyMap<string, string>;
   readonly githubClient: import("@octant/client-runtime/github-client").GithubClient;
   /** The signed-in GitHub login; the pull-request list's Involvement choices need it. */
@@ -309,6 +311,7 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
     codePullRequestsOpen,
     codeProviderGroups,
     codeThreads,
+    chatThreadRows,
     environmentNames,
     githubClient,
     githubIssuesReadAvailable,
@@ -755,8 +758,14 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
       const key = String(thread.projectId);
       counts.set(key, (counts.get(key) ?? 0) + 1);
     }
+    // A Chat Project's threads are the rows the Chat sidebar lists under it:
+    // left out, a Chat Project with six threads read 0.
+    for (const row of chatThreadRows ?? []) {
+      if (row.projectId === undefined) continue;
+      counts.set(row.projectId, (counts.get(row.projectId) ?? 0) + 1);
+    }
     return counts;
-  }, [codeNavigationRows, codeThreads, workThreads]);
+  }, [chatThreadRows, codeNavigationRows, codeThreads, workThreads]);
 
   const archiveCodeReader = useMemo(() => archiveReaderOf(codeClient), [codeClient]);
   const archiveWorkReader = useMemo(() => archiveReaderOf(workThreadClient), [workThreadClient]);

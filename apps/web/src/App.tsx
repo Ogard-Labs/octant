@@ -12678,6 +12678,7 @@ function LaunchedShell(
                           codePullRequestsOpen={codePullRequestsOpen}
                           codeProviderGroups={codeProviderGroups}
                           codeThreads={codeController.bootstrap?.threads}
+                          chatThreadRows={chatController.navigation}
                           environmentNames={environmentNames}
                           githubClient={githubClient}
                           githubIssuesReadAvailable={githubIssuesReadAvailable}
