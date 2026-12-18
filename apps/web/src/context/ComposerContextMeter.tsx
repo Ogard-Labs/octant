@@ -1142,13 +1142,12 @@ function emptyMessage(status: string): string {
   return "Context is unavailable.";
 }
 
-const exactNumber = new Intl.NumberFormat("en");
-
-// The inspector's own shape ("41.2K"), in every locale: with the system
-// locale this read "4,1k of 1 mill." on a Norwegian Mac.
-
+// The inspector's own shape ("41.2K"), in every locale, as the Environment
+// panel writes the same totals: "55,200" here beside "55.2K" there read as two
+// different figures. With the system locale this read "4,1k of 1 mill." on a
+// Norwegian Mac.
 function formatTokens(tokens: number): string {
-  return exactNumber.format(tokens);
+  return compactTokens(tokens);
 }
 
 function formatPercent(percent: number): string {

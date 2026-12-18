@@ -11,7 +11,11 @@ import { OctantButton } from "../ui/base/OctantButton";
 import { Gauge } from "../ui/icons";
 import { EnvironmentRow } from "./EnvironmentGroup";
 
-/** Keep the same reading as the composer's ring, even with no reported maximum. */
+/**
+ * Keep the same reading as the composer's ring. With no window named there is
+ * no current context to claim: a bare "18.4K used" here stood beside the
+ * popover's "doesn't report a context window" for the same thread.
+ */
 export function EnvironmentContextSection() {
   const scope = useComposerContextMeterScope();
   const [expanded, setExpanded] = useState(false);
@@ -39,15 +43,15 @@ export function EnvironmentContextSection() {
 
   return (
     <div className="environment-context">
-      <EnvironmentRow
-        icon={Gauge}
-        label="Current context"
-        detail={
-          <span className="environment-context__percent">
-            {`${percent === undefined ? used : formatShare(percent)} used`}
-          </span>
-        }
-      />
+      {percent === undefined ? null : (
+        <EnvironmentRow
+          icon={Gauge}
+          label="Current context"
+          detail={
+            <span className="environment-context__percent">{`${formatShare(percent)} used`}</span>
+          }
+        />
+      )}
       {reading.kind === "window" && percent !== undefined ? (
         <>
           <span

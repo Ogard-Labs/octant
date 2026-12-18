@@ -778,7 +778,7 @@ describe("ComposerContextMeter", () => {
 
     await user.click(screen.getByRole("button", { name: /Provider reported/i }));
     const popover = screen.getByRole("dialog", { name: "Provider usage" });
-    expect(popover).toHaveTextContent("Input165,600");
+    expect(popover).toHaveTextContent("Input166K");
     expect(within(popover).queryByRole("region", { name: "Provider account limits" })).toBeNull();
     expect(popover).not.toHaveTextContent("Usage windows");
   });
@@ -814,7 +814,7 @@ describe("ComposerContextMeter", () => {
     await user.click(button);
     const popover = screen.getByRole("dialog", { name: "Provider usage" });
     expect(popover).toHaveTextContent("Provider usage");
-    expect(popover).toHaveTextContent("Input25,500");
+    expect(popover).toHaveTextContent("Input25.5K");
     expect(popover).toHaveTextContent("Output38");
     // The panel must not imply a share of a window when the provider never
     // reported one; it says so in words rather than as an "Unavailable" row.
@@ -1031,7 +1031,7 @@ describe("ComposerContextMeter", () => {
     // window's occupancy, so they are not categories of it.
     const rows = within(within(popover).getByRole("table")).getAllByRole("row").slice(1);
     expect(rows.map((row) => row.textContent)).toEqual(["Used50K25%", "Free space150K75%"]);
-    expect(within(popover).getByLabelText("This thread")).toHaveTextContent("Input25,500Output38");
+    expect(within(popover).getByLabelText("This thread")).toHaveTextContent("Input25.5KOutput38");
   });
 
   it("turns the ring to the warning ink once most of the window is used", () => {

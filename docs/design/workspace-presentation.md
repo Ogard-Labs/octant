@@ -1453,9 +1453,10 @@ stay together. A menu ends in a chevron. Omit empty groups.
      token counts. The count sits on the same trailing edge as the thread
      total. **Details** on the left reveals the reported categories and their
      counts. The figures use right-aligned tabular digits. A reported estimate
-     carries ≈ and an accessible “Estimated” label. With used tokens but no named maximum it shows the used figure alone, with no
-     percent and no meter; with nothing reported it is one meta line saying so, with no meter, no
-     zero and no summary. The renderer never invents an estimate. A **Compact session** button sits at its foot where
+     carries ≈ and an accessible “Estimated” label. With used tokens but no named maximum there is
+     no Current context row: a bare "18.4K used" stood beside the composer popover's "doesn't
+     report a context window" for the same thread. With nothing reported it is one meta line
+     saying so, with no meter, no zero and no summary. The renderer never invents an estimate. A **Compact session** button sits at its foot where
      the thread offers one, through the composer's own confirmation and host path (maintainer
      request, 2026-11-16).
    - **Total this thread** uses a bar chart glyph for cumulative input and output
