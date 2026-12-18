@@ -657,7 +657,15 @@ inside a section. Everything inside takes the card's 16px inset, including
 content that is not a row. A setting's form that a row opens on demand (an
 endpoint for speech or transcription, a custom image source, an agent grant, a
 cloud machine) opens in a dialog with its fields in one column and its acting
-button last, so the page keeps its rows. Keybindings have their own
+button last, so the page keeps its rows. A row's small add form (Add folder,
+Block a tool, Let a credential through, a service address) is
+`SettingsAddField` in the row's control slot: the row's title and description
+keep the start, and the field (at the controls' 180px), a select when the entry
+needs one and the button sit on one line at the row's end, ending on the
+content edge, with a refused entry's reason under them. A form with more than
+two fields opens in `SettingsFormDialog` instead. Stacked under the row or
+running the card's width, these forms read as a page of their own dropped into
+a list of rows. Keybindings have their own
 destination, whose shortcut card has no heading of its own (the page title
 names it) and whose areas (Shell, Composer, Code, Review, Terminal) are the
 page's **On this page** links: a search field leads the list and filters it by what a shortcut

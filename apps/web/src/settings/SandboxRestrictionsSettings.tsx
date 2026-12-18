@@ -17,7 +17,13 @@ import { OctantCollapsible } from "../ui/base/OctantCollapsible";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantFieldError } from "../ui/base/OctantField";
-import { SettingsSection, SettingRow, SettingsCompactRow, SettingsState } from "./primitives";
+import {
+  SettingsAddField,
+  SettingsSection,
+  SettingRow,
+  SettingsCompactRow,
+  SettingsState,
+} from "./primitives";
 
 export interface SandboxSettingsScope {
   readonly id: string;
@@ -345,7 +351,7 @@ export function SandboxRestrictionsSettings(props: SandboxRestrictionsSettingsPr
                   label="Add folder"
                   description="Use the exact folder on this computer."
                 >
-                  <div className="flex w-full min-w-0 flex-wrap items-center gap-2">
+                  <SettingsAddField>
                     <label className="sr-only" htmlFor={pathId}>
                       Allowed folder path
                     </label>
@@ -369,7 +375,7 @@ export function SandboxRestrictionsSettings(props: SandboxRestrictionsSettingsPr
                     <OctantButton disabled={busy || path.trim() === ""} onClick={addFolder}>
                       Add
                     </OctantButton>
-                  </div>
+                  </SettingsAddField>
                 </SettingRow>
                 <SettingRow
                   settingId="sandbox-policy-blocked-actions"
@@ -473,45 +479,46 @@ export function SandboxRestrictionsSettings(props: SandboxRestrictionsSettingsPr
                   {/* The address field and Add end the row like every other
                       control; the endpoints already let through are rows of
                       their own under it, each with Remove. */}
-                  <div className="sandbox-local-services__add">
-                    <div className="settings-view__actions">
-                      <label className="sr-only" htmlFor={serviceId}>
-                        Local service address and port
-                      </label>
-                      <OctantInput
-                        id={serviceId}
-                        ref={serviceInput}
-                        value={serviceAddress}
-                        onChange={(event) => {
-                          setServiceAddress(event.target.value);
-                          setServiceProblem(undefined);
-                        }}
-                        disabled={busy || !snapshot.capabilities.blockedHostServices}
-                        placeholder="127.0.0.1:5173"
-                        aria-invalid={serviceProblem !== undefined}
-                        aria-describedby={
-                          serviceProblem === undefined ? undefined : `${serviceId}-error`
-                        }
-                      />
-                      <OctantButton
-                        aria-label="Add local service"
-                        disabled={
-                          busy ||
-                          !snapshot.capabilities.blockedHostServices ||
-                          serviceAddress.trim() === ""
-                        }
-                        onClick={addService}
-                        variant="secondary"
-                      >
-                        Add
-                      </OctantButton>
-                    </div>
-                    {serviceProblem === undefined ? null : (
-                      <OctantFieldError id={`${serviceId}-error`}>
-                        {serviceProblem}
-                      </OctantFieldError>
-                    )}
-                  </div>
+                  <SettingsAddField
+                    error={
+                      serviceProblem === undefined ? undefined : (
+                        <OctantFieldError id={`${serviceId}-error`}>
+                          {serviceProblem}
+                        </OctantFieldError>
+                      )
+                    }
+                  >
+                    <label className="sr-only" htmlFor={serviceId}>
+                      Local service address and port
+                    </label>
+                    <OctantInput
+                      id={serviceId}
+                      ref={serviceInput}
+                      value={serviceAddress}
+                      onChange={(event) => {
+                        setServiceAddress(event.target.value);
+                        setServiceProblem(undefined);
+                      }}
+                      disabled={busy || !snapshot.capabilities.blockedHostServices}
+                      placeholder="127.0.0.1:5173"
+                      aria-invalid={serviceProblem !== undefined}
+                      aria-describedby={
+                        serviceProblem === undefined ? undefined : `${serviceId}-error`
+                      }
+                    />
+                    <OctantButton
+                      aria-label="Add local service"
+                      disabled={
+                        busy ||
+                        !snapshot.capabilities.blockedHostServices ||
+                        serviceAddress.trim() === ""
+                      }
+                      onClick={addService}
+                      variant="secondary"
+                    >
+                      Add
+                    </OctantButton>
+                  </SettingsAddField>
                 </SettingRow>
                 {(draft.localServices ?? []).map((service) => {
                   const endpoint = `${service.host === "::1" ? "[::1]" : service.host}:${service.port}`;

@@ -641,6 +641,27 @@ export function SettingsOutputWell(props: {
 }
 
 /**
+ * A row's small add form, placed in a {@link SettingRow}'s control slot: the
+ * field, a select when the entry needs one, and the button on one line at the
+ * row's end, ending on the content edge, while the row's title and description
+ * keep the start. A refused entry says why under them. A form with more than
+ * two fields opens in `SettingsFormDialog` instead, so the page keeps its rows.
+ */
+export function SettingsAddField(props: {
+  /** The field, then the select if there is one, then the button. */
+  readonly children: ReactNode;
+  /** Why the last entry was refused, under the line. */
+  readonly error?: ReactNode;
+}) {
+  return (
+    <div className="setadd">
+      <div className="setadd__line">{props.children}</div>
+      {props.error}
+    </div>
+  );
+}
+
+/**
  * The one fold of Settings. Closed it is an ordinary row of its group: the
  * chevron at the row's start and the title in the row's ink and weight, one
  * line at 44px. Open, what it holds follows in the same group under a

@@ -884,7 +884,6 @@ html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer
 .setrow[data-setting-id="browser-computer-address"],
 .setrow[data-setting-id="browser-hub-claim"],
 .setrow[data-setting-id="skill-folders-added"],
-.setrow[data-setting-id="sandbox-policy-add-folder"],
 .setrow[data-setting-id="provider-credential-pass-through-add"],
 .setrow[data-setting-id="agent-access-connect-an-app"],
 .setrow[data-setting-id="paired-computers-code"],
@@ -908,7 +907,6 @@ html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer
 .setrow[data-setting-id="browser-computer-address"] > .setrow-control,
 .setrow[data-setting-id="browser-hub-claim"] > .setrow-control,
 .setrow[data-setting-id="skill-folders-added"] > .setrow-control,
-.setrow[data-setting-id="sandbox-policy-add-folder"] > .setrow-control,
 .setrow[data-setting-id="provider-credential-pass-through-add"] > .setrow-control,
 .setrow[data-setting-id="agent-access-connect-an-app"] > .setrow-control,
 .setrow[data-setting-id="paired-computers-code"] > .setrow-control,
@@ -922,20 +920,44 @@ html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer
   margin-top: var(--oct-space-3);
 }
 
-/* Local service exceptions: the address field, at the controls' width, and
-   Add end the row; a refused address says why under them. */
-.sandbox-local-services__add {
+/* A row's small add form (`SettingsAddField`): the field at the controls'
+   width, a select sized to its longest choice, and the button, on one line at
+   the row's end; a refused entry says why under them. A field stacked over a
+   select over a button, or a field running the card's width, read as a form
+   dropped into a list of rows. */
+.setadd {
   display: grid;
   justify-items: end;
   gap: var(--oct-space-1);
 }
 
-.sandbox-local-services__add > .settings-view__actions {
-  flex-wrap: nowrap;
+/* It keeps the row's two columns on a row that used to stack its form. */
+.setrow:has(> .setrow-control > .setadd) {
+  grid-template-columns: minmax(0, 1fr) auto;
 }
 
-.sandbox-local-services__add input {
+.setrow:has(> .setrow-control > .setadd) > .setrow-control {
+  grid-column: 2;
+  grid-row: 1 / -1;
+  justify-self: end;
+  margin-top: 0;
+}
+
+.setadd__line {
+  display: flex;
+  align-items: center;
+  gap: var(--oct-space-2);
+}
+
+.settings-view .setadd__line > input {
   width: var(--oct-settings-control);
+  flex: 0 0 auto;
+}
+
+.settings-view .setadd__line > button,
+.settings-view .setadd__line > .contents > [data-slot="select-trigger"] {
+  width: auto;
+  flex: 0 0 auto;
 }
 
 /* A speech endpoint is three fields and two actions; they read as one form
