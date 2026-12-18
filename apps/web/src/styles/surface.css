@@ -266,10 +266,8 @@
   padding-top: var(--oct-space-4);
 }
 
-/* A page with nothing on it puts its one line in one box, the body under the
-   title row, whatever else stands there (an add field, a count): the mark and
-   the title sit just above the box's middle and the rest hangs under them.
-   Centred among its siblings, the line stood at four heights on four pages. */
+/* A page's empty line: one box, the body under the title row, just above its
+   middle, so every page shows it at one height. */
 .surface__body > .surface__inner:has(.surface-page-empty, > .surface-empty) {
   position: relative;
   flex: 1 1 auto;
@@ -430,9 +428,7 @@
 }
 
 /* ── Sections and rows ─────────────────────────────────────────────────
-   A page section's heading is the label in the reading ink over a hairline,
-   on every page: grey over one page's cards and ink over another's rows read
-   as two kinds of heading. */
+   A page section's heading: the label in ink over a hairline. */
 
 .surface-section {
   display: grid;
@@ -463,7 +459,7 @@
   padding: 0;
 }
 
-/* Settings keeps its own grey labels where a page's section stands in it. */
+/* Not in Settings. */
 .surface :is(.surface-section, .surface-section__head) > .oct-section-label {
   color: var(--oct-fg);
 }
