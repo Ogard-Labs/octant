@@ -1,0 +1,100 @@
+import type { OctantMode } from "@octant/contracts/modes";
+import {
+  BellRing,
+  BotSparkle,
+  Check,
+  Clock,
+  Folders,
+  House,
+  PanelLeft,
+  Pin,
+  Play,
+  Plug,
+  Puzzle,
+  Search,
+  Settings,
+  SquareCheck,
+  SquarePen,
+  Undo2,
+  type IconComponent,
+} from "../ui/icons";
+import { dockToolIcon } from "../shell/dockToolIcons";
+import { modeIcons } from "../shell/ModeSwitcher";
+import { RIGHT_UTILITY_DOCK_SURFACES } from "../shell/rightUtilityDockModel";
+import { settingsPageIcon } from "../shell/SettingsNavigation";
+import { navigationIcon } from "../shell/SidebarNavigation";
+import type { SidebarNavigationDescriptorId } from "../shell/navigationModel";
+import type { OctantCommand } from "./commandModel";
+
+const MODES: ReadonlyArray<OctantMode> = ["chat", "work", "code"];
+
+function modeIcon(mode: string | undefined): IconComponent | undefined {
+  const known = MODES.find((candidate) => candidate === mode);
+  return known === undefined ? undefined : modeIcons[known];
+}
+
+function dockIcon(id: string): IconComponent | undefined {
+  const surface = RIGHT_UTILITY_DOCK_SURFACES.find((candidate) => candidate.id === id);
+  return surface === undefined ? undefined : dockToolIcon(surface.id);
+}
+
+function destinationIcon(id: string): IconComponent | undefined {
+  if (id === "home") return House;
+  // The palette's destinations use the rail's own ids; one the rail does not
+  // draw (Design Studio) keeps the empty column.
+  return navigationIcon(id as SidebarNavigationDescriptorId);
+}
+
+function frontThreadIcon(action: string): IconComponent | undefined {
+  if (action === "pin") return Pin;
+  if (action === "settle") return Check;
+  if (action === "reopen") return Undo2;
+  if (action === "wake") return BellRing;
+  if (action.startsWith("snooze")) return Clock;
+  return undefined;
+}
+
+/**
+ * The glyph a palette row leads with: the one the rail, the Settings rail, the
+ * dock or the mode switcher already draws for the same place or tool, so a
+ * command reads as the control it stands for. A command with no such glyph
+ * keeps the column empty, and its words stay on the others' edge.
+ */
+export function commandIcon(command: OctantCommand): IconComponent | undefined {
+  const [kind = "", first = "", second = ""] = command.id.split(":");
+  switch (kind) {
+    case "mode":
+      return modeIcon(first);
+    case "destination":
+      return destinationIcon(first);
+    case "settings-page":
+      return settingsPageIcon(first);
+    case "settings":
+      return Settings;
+    case "dock-tool":
+      return dockIcon(first);
+    case "skill":
+      return Puzzle;
+    case "plugin":
+      return command.group === "Connectors" ? Plug : Puzzle;
+    case "project-action":
+      return Play;
+    case "project":
+      return Folders;
+    case "needs-you":
+      return BellRing;
+    case "workspace":
+      if (first === "toggle-sidebar") return PanelLeft;
+      if (first === "todos" || first === "new-todo") return SquareCheck;
+      if (first === "navigator") return BotSparkle;
+      return undefined;
+    case "thread":
+      if (first === "new") return SquarePen;
+      if (first === "search") return Search;
+      if (first === "next-waiting") return BellRing;
+      if (first === "front") return frontThreadIcon(second);
+      return modeIcon(first);
+    default:
+      return undefined;
+  }
+}

@@ -45,6 +45,13 @@ export interface OctantCommand {
    * command, typed whole ("Settings: GitHub") or by its name alone.
    */
   readonly formerTitles?: ReadonlyArray<string>;
+  /**
+   * The title a query is ranked against when it is not the one shown. A
+   * Settings page shows its own name under the Settings heading but ranks as
+   * "Settings: name", so typing "work" still runs Switch to Work rather than
+   * opening Worktrees.
+   */
+  readonly rankedTitle?: string;
   readonly group: OctantCommandGroup;
   /** Words shown beside the title. State is always spelled out, never coloured. */
   readonly detail?: string;
@@ -128,7 +135,7 @@ function scoreTitle(title: string, needle: string): number | undefined {
 }
 
 function scoreCommand(command: OctantCommand, needle: string): number | undefined {
-  const titles = [command.title, ...(command.formerTitles ?? [])];
+  const titles = [command.rankedTitle ?? command.title, ...(command.formerTitles ?? [])];
   const titleRanks = titles.flatMap((title) => scoreTitle(title, needle) ?? []);
   if (titleRanks.length > 0) return Math.min(...titleRanks);
   const haystack = [...titles, command.detail ?? "", command.group, ...(command.keywords ?? [])]

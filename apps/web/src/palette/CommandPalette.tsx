@@ -17,6 +17,7 @@ import {
   OctantListboxOption,
   useOctantListbox,
 } from "../ui/base/OctantListbox";
+import { commandIcon } from "./commandIcon";
 import { keybindingActionForCommand } from "./commandKeybinding";
 import { useNeedsYou, useOctantCommands } from "./CommandRegistry";
 import { filterOctantCommands, groupOctantCommands, type OctantCommand } from "./commandModel";
@@ -253,6 +254,7 @@ export function CommandPalette() {
                   const chord =
                     actionId === undefined ? undefined : keybindings.bindings.get(actionId);
                   const shortcut = chord === undefined ? undefined : describeChord(chord, apple);
+                  const Icon = commandIcon(command);
                   return (
                     <OctantListboxOption
                       as="div"
@@ -282,6 +284,9 @@ export function CommandPalette() {
                       }}
                       selected={index === active}
                     >
+                      <span aria-hidden="true" className="command-palette__result-icon">
+                        {Icon === undefined ? null : <Icon size={16} />}
+                      </span>
                       <span className="command-palette__result-title">{command.title}</span>
                       {command.detail === undefined ? null : (
                         <span className="command-palette__result-detail">{command.detail}</span>
@@ -294,7 +299,7 @@ export function CommandPalette() {
                         className="command-palette__result-hint"
                         data-visible={index === active}
                       >
-                        <span>Enter</span>
+                        <OctantKbd>Enter</OctantKbd>
                       </span>
                     </OctantListboxOption>
                   );
