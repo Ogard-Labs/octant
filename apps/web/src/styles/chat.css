@@ -1216,6 +1216,7 @@ html[data-octant-reduced-motion="true"] .composer-voice__button[data-recording="
 .transcript-jump-anchor {
   position: relative;
   z-index: 3;
+  flex: none;
   height: 0;
 }
 
@@ -1226,28 +1227,6 @@ html[data-octant-reduced-motion="true"] .composer-voice__button[data-recording="
   translate: -50%;
 }
 
-/* The turn rail stands in the gutter left of the thread column, centred on
-   the frame. Its anchor is sticky at half the frame's height and has no height
-   itself, so it moves no row and leaves the virtualizer's margin alone. The
-   rail shows while the pointer is in its band of the gutter or focus is on it:
-   drawn at rest, unlabelled marks floated beside every turn. */
-.transcript-outline-anchor {
-  position: sticky;
-  top: 50%;
-  z-index: 3;
-  height: 0;
-}
-  flex: none;
-
-.transcript-outline {
-  position: absolute;
-  padding: var(--oct-space-3);
-  opacity: 0;
-  transform: translateY(-50%);
-  transition: opacity var(--oct-motion-fast) ease;
-}
-
-.transcript-outline:is(:hover, :focus-within) {
 /* While it shows, the frame's text is gone before the control's top edge. */
 .transcript-scroll:has(+ .transcript-jump-anchor) {
   mask-image: linear-gradient(
@@ -1264,6 +1243,27 @@ html[data-octant-reduced-motion="true"] .composer-voice__button[data-recording="
   bottom: var(--oct-space-1);
 }
 
+/* The turn rail stands in the gutter left of the thread column, centred on
+   the frame. Its anchor is sticky at half the frame's height and has no height
+   itself, so it moves no row and leaves the virtualizer's margin alone. The
+   rail shows while the pointer is in its band of the gutter or focus is on it:
+   drawn at rest, unlabelled marks floated beside every turn. */
+.transcript-outline-anchor {
+  position: sticky;
+  top: 50%;
+  z-index: 3;
+  height: 0;
+}
+
+.transcript-outline {
+  position: absolute;
+  padding: var(--oct-space-3);
+  opacity: 0;
+  transform: translateY(-50%);
+  transition: opacity var(--oct-motion-fast) ease;
+}
+
+.transcript-outline:is(:hover, :focus-within) {
   opacity: 1;
 }
 
