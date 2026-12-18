@@ -5,10 +5,6 @@
  * imported last (see App.tsx), and every value is derived from the semantic
  * `--octant-*` tokens defined in styles.css and packages/theme.
  *
- * How to tune the whole app from here:
- * - Materials: adjust `--octant-glass-*` and `--octant-shadow-*` in styles.css.
- * - Chips/cards: adjust `.octant-chip` / `.octant-card` once; consumers inherit.
- *
  * Interactive primitives (buttons, inputs, selects, menus, dialogs, tabs,
  * switches, tooltips) live in apps/web/src/ui/base and consume the same
  * tokens. Do not restyle primitives inside feature stylesheets.
@@ -162,9 +158,7 @@ html[data-octant-increased-contrast="true"] .octant-card {
   --accent: var(--octant-float-hover);
   --border: var(--octant-float-line);
   --oct-border: var(--octant-float-line);
-  /* A dark float is a step lighter than the sheet, and the quiet meta ink
-     reads 3.6:1 on it, so what a float holds takes the secondary ink for meta,
-     one step under its rows. */
+  /* Muted read 3.6:1 on a dark float: meta takes the secondary ink. */
   --octant-text-muted: var(--octant-float-meta);
   --oct-meta: var(--octant-float-meta);
   --muted-foreground: var(--octant-float-meta);
@@ -437,7 +431,11 @@ html[data-octant-theme-mode="light"] .turn-user .bubble {
   background: var(--octant-control-pressed);
 }
 
-/* Shared field paint (`ui/shadcn/field-paint.ts`). */
+/* Shared field paint (`ui/shadcn/field-paint.ts`). A light float's meta is
+   7:1; its placeholder keeps the page's muted ink, a hint. */
+html[data-octant-theme-mode="light"] {
+  --oct-field-hint: var(--octant-text-muted);
+}
 .oct-field {
   border-color: var(--oct-hairline);
   background: var(--oct-fill-4);

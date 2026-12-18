@@ -9,8 +9,11 @@
  * hollow wireframe box). Hover steps both fill and edge up cleanly, and focus
  * keeps the wash and takes the crisp input border: a focused first field once
  * took the control fill and read as a heavier grey block than the fields under
- * it. The placeholder is in the muted ink, at rest and in focus: the faint ink
- * measured 1.9:1 (dark) and 2.4:1 (light) on the wash, and the text ink would
- * read as if an example ("Add a to-do") had been typed.
+ * it. The placeholder is a hint: 4.5:1 to about 5:1 on its wash, at rest and
+ * in focus. The faint ink measured 1.9:1 (dark) and 2.4:1 (light), and a
+ * light float's meta ink (the text secondary, 7:1) read as a typed value
+ * ("Untitled Project"), so in light a field keeps the page's muted ink
+ * (`--oct-field-hint` in components.css, resolved on the root) in a dialog too.
  */
-export const fieldPaint = "oct-field rounded-lg border placeholder:text-(--octant-text-muted)";
+export const fieldPaint =
+  "oct-field rounded-lg border placeholder:text-(--oct-field-hint,var(--octant-text-muted))";
