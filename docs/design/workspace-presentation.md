@@ -707,6 +707,9 @@ neither pointer nor keyboard input, including Enter. A failed search replaces
 them with current local matches and the unavailable message. Clearing the
 field, changing mode or changing Project scope discards old matches immediately.
 A single character searches local titles and Project names only.
+While results show, the list's header (the view's name, its filters and
+its add button) is hidden with the list: search reads every thread whatever
+the view, so the view's name over the results said something they did not do.
 
 The open thread keeps the open row's fill and the row the keyboard is on gets
 an inset edge, so the two never read as one; the keyboard row is held by its

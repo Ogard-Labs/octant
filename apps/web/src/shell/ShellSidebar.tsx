@@ -437,11 +437,13 @@ export function ShellSidebar(props: ShellSidebarProps) {
   // The list's own header names the threads, so it stands over them: in the
   // head beside a rail, and under the destination rows when the rail is
   // folded into the sidebar (at 900 it sat over Inbox, To-dos and the rest).
-  // While a search shows its results the rows are hidden, and the header
-  // keeps its place in the head, which the search never takes.
+  // While a search shows its results the rows are hidden, and so is the
+  // header: search reads every thread whatever the view, so a view's name and
+  // its filters over the results said something the results did not do. Its
+  // slot stays mounted, so the list keeps its tools for when search ends.
   const scopeOverRows = besideRail === null && !searching;
   const scopeRow = (
-    <div className="sidebar__head-row sidebar__head-scope">
+    <div className="sidebar__head-row sidebar__head-scope" hidden={searching}>
       <div className="sidebar__head-scope-slot" data-octant-sidebar-scope ref={setScopeSlot} />
     </div>
   );
