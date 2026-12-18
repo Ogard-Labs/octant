@@ -5218,6 +5218,27 @@ html[data-octant-increased-contrast="true"]
   min-width: 0;
 }
 
+/* Ignored files' longest choice, "Remove ignored files (keep edits &
+   untracked)", is read whole: the row's select, the only one in its group,
+   takes that choice's width. Where that would leave the sentence narrower
+   than it reads, the select goes under it. */
+.setrow[data-setting-id="code-worktree-cleanup-ignored-files"] {
+  --oct-settings-control: 340px;
+}
+
+@container settings-content (max-width: 800px) {
+  .setrow[data-setting-id="code-worktree-cleanup-ignored-files"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .setrow[data-setting-id="code-worktree-cleanup-ignored-files"] > .setrow-control {
+    grid-column: 1;
+    grid-row: auto;
+    justify-self: start;
+    margin-top: var(--oct-space-3);
+  }
+}
+
 /* Under its sentence the path field takes the row, so the default it names
    ("Default (beside each repository)") is read whole. */
 .setrow[data-setting-id="code-worktree-location"] .worktree-location__field {
