@@ -1504,8 +1504,13 @@ input.switch:checked::after {
   border-color: var(--oct-accent);
 }
 /* Preserve the saved position without the active accent. The switch or
-   its enclosing menu item already applies the shared disabled opacity. */
-.octant-switch[data-slot="switch"][data-checked][data-disabled] {
+   its enclosing menu item already applies the shared disabled opacity.
+   A window that is not in front draws an on switch the same way: with the
+   accent stepped back to the light control, on was a pale track under the
+   off switch's dark knob, and off (with its strong edge) read heavier than
+   on in light, and brighter than on in dark. */
+.octant-switch[data-slot="switch"][data-checked][data-disabled],
+html[data-octant-window-inactive="true"] .octant-switch[data-checked] {
   --oct-accent: var(--octant-text-secondary);
   --oct-accent-on: var(--octant-workspace);
 }
