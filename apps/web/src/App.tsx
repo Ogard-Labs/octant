@@ -13561,6 +13561,10 @@ function LaunchedShell(
         {windowNotice === undefined ? null : (
           <OctantToast
             detail={windowNotice.detail}
+            // A notice that confirms something done leaves on its own, after the
+            // app's passing-notice time; a newer one starts its own timer.
+            key={`${windowNotice.title}\n${windowNotice.detail}`}
+            {...(windowNotice.tone === "success" ? { leavesAfterMs: 10_000 } : {})}
             onDismiss={() => setWindowNotice(undefined)}
             title={windowNotice.title}
             {...(windowNotice.tone === undefined ? {} : { tone: windowNotice.tone })}
