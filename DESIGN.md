@@ -1712,7 +1712,12 @@ float follows [Translucency](#translucency).
   held-back Add, so the outline joined the primary's rule. A held answer on a
   card above the composer is the exception: it keeps the ink fill under the
   disabled opacity, because those cards' look is locked
-  ([Cards above the composer](#cards-above-the-composer)). Glass: secondary and ghost fills
+  ([Cards above the composer](#cards-above-the-composer)). A dialog footer
+  reads as two looks, the outlined way out and the one solid step: the only
+  button it holds back is that step while it waits for the dialog's own input
+  (a name, a choice). A step the dialog cannot reach is not shown, and the
+  body says what comes first; held beside a ready step, Hand off's Write
+  hand-off was a grey third look. Glass: secondary and ghost fills
   are ink washes; outline rests on the card step; default and solid keep their
   fills.
 - **Keyboard and accessibility.** A native button; an icon-only button always

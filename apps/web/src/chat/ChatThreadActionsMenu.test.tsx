@@ -116,14 +116,14 @@ describe("handing off a Chat thread from its actions menu", () => {
     const dialog = await screen.findByRole("dialog", { name: "Hand off this conversation" });
     const move = within(dialog).getByRole("button", { name: "Move to Project…" });
     await vi.waitFor(() => expect(move).toHaveFocus());
-    expect(within(dialog).getByRole("button", { name: "Write hand-off" })).toBeDisabled();
-    // Cancel and the held Write hand-off outlined, the step that leads on last.
+    // The way out and the one step that leads on: a hand-off that cannot be
+    // written here is not offered beside them.
     expect(
       within(dialog)
         .getAllByRole("button")
         .filter((button) => button.closest(".octant-dialog__actions") !== null)
         .map((button) => button.textContent),
-    ).toEqual(["Cancel", "Write hand-off", "Move to Project…"]);
+    ).toEqual(["Cancel", "Move to Project…"]);
     await user.click(move);
     expect(await screen.findByRole("dialog", { name: "Move to Project" })).toBeVisible();
   });
