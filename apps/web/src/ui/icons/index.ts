@@ -337,7 +337,14 @@ import {
   QuestionCircle16Regular,
 } from "@fluentui/react-icons/headless/svg/question-circle";
 import { ReOrderDotsVertical16Regular } from "@fluentui/react-icons/headless/svg/re-order-dots-vertical";
-import { Record12Regular, Record16Regular } from "@fluentui/react-icons/headless/svg/record";
+import {
+  Record12Regular,
+  Record16Regular,
+  Record20Filled,
+  Record20Regular,
+  Record24Filled,
+  Record24Regular,
+} from "@fluentui/react-icons/headless/svg/record";
 import { Rename16Regular } from "@fluentui/react-icons/headless/svg/rename";
 import { Rocket16Regular } from "@fluentui/react-icons/headless/svg/rocket";
 import { Save16Regular } from "@fluentui/react-icons/headless/svg/save";
@@ -393,13 +400,7 @@ import {
 import { TextCollapse16Regular } from "@fluentui/react-icons/headless/svg/text-collapse";
 import { TextQuote16Regular } from "@fluentui/react-icons/headless/svg/text-quote";
 import { TextT16Regular } from "@fluentui/react-icons/headless/svg/text-t";
-import {
-  RadioButton16Regular,
-  RadioButton20Filled,
-  RadioButton20Regular,
-  RadioButton24Filled,
-  RadioButton24Regular,
-} from "@fluentui/react-icons/headless/svg/radio-button";
+import { RadioButton16Filled } from "@fluentui/react-icons/headless/svg/radio-button";
 import {
   TicketDiagonal16Regular,
   TicketDiagonal20Filled,
@@ -1045,11 +1046,15 @@ export const Terminal = /* @__PURE__ */ makeIcon("terminal", {
   16: Terminal16Fitted,
   20: WindowConsole20Regular,
 });
-/** GitHub's issue mark, a ring around a dot, drawn at the rail's sizes. */
+/**
+ * GitHub's issue mark, a ring around a dot, drawn at the rail's sizes: the
+ * open issue's glyph, which the Issues list draws at 16 as CircleDot. The
+ * empty radio ring it used before read as a status dot on the rail.
+ */
 export const Issue = /* @__PURE__ */ makeIcon(
   "issue",
-  { 16: RadioButton16Regular, 20: RadioButton20Regular, 24: RadioButton24Regular },
-  { 20: RadioButton20Filled, 24: RadioButton24Filled },
+  { 16: RadioButton16Filled, 20: Record20Regular, 24: Record24Regular },
+  { 20: Record20Filled, 24: Record24Filled },
 );
 export const Ticket = /* @__PURE__ */ makeIcon(
   "ticket",
