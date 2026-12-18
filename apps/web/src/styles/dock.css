@@ -616,7 +616,7 @@ html[data-octant-increased-contrast="true"] .floating-environment {
 }
 
 /* The shared card state holds its title 24px further down. */
-.right-utility-dock__tool .shell-state {
+.right-utility-dock__tool .shell-state:not(.shell-state--page, [data-state="loading"]) {
   top: max(0px, calc(50% - 64px));
 }
 
