@@ -311,9 +311,9 @@ describe("FirstRunOnboarding", () => {
 
     const optional = screen.getByRole("region", { name: "Optional setup" });
     await user.click(await within(optional).findByText("Data folder"));
-    expect(within(optional).getByText("~/Library/Application Support/Octant")).toHaveAttribute(
-      "title",
-      current,
+    // The path is cut in the middle, so it is two runs of text under one title.
+    expect(within(optional).getByTitle(current)).toHaveTextContent(
+      "~/Library/Application Support/Octant",
     );
     await user.click(within(optional).getByRole("button", { name: "Move…" }));
     // Escape closes only the confirmation: it must not reach first run, which
@@ -418,7 +418,7 @@ describe("FirstRunOnboarding", () => {
 
     expect(await screen.findByRole("heading", { name: "Your first thread" })).toBeVisible();
     const optional = screen.getByRole("region", { name: "Optional setup" });
-    expect(within(optional).getByText(current)).toBeVisible();
+    expect(within(optional).getByTitle(current)).toBeVisible();
     // The rail still opens every step.
     await user.click(railStep("Providers"));
     expect(screen.getByRole("heading", { name: "Choose your providers" })).toBeVisible();
