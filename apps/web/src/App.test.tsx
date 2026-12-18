@@ -8583,7 +8583,7 @@ describe("App", () => {
     ).toHaveClass("window-no-drag");
     expect(
       within(sidebar).getByRole("button", { name: "Account menu, Set your name" }),
-    ).toHaveClass("sidebar-item");
+    ).toHaveClass("rail-account");
     for (const button of within(sidebar).getAllByRole("button")) {
       expect(button).toHaveClass("window-no-drag");
     }

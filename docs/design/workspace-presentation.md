@@ -906,7 +906,10 @@ views, the quiet Projects section header carries Collapse/Expand all, Sort &
 Filter, and Add folder inline,
 [DESIGN.md: Window frame](../../DESIGN.md#window-frame)) and the threads; its
 profile row is not drawn beside the rail, whose account face is the same
-control, so nothing is offered twice. Rail icons use native 24px drawings with about 18–20px of visible ink on a 36px rounded-square face (`--oct-radius-sm`; a Project's own icon at 16px, its initial in a 20px outline),
+control, so nothing is offered twice. Where no rail shows (a narrow window),
+the sidebar's foot holds that same round face, not a row with the name
+beside it: the person control keeps one form at every width, and its tooltip
+and the account menu's first line name the person. Rail icons use native 24px drawings with about 18–20px of visible ink on a 36px rounded-square face (`--oct-radius-sm`; a Project's own icon at 16px, its initial in a 20px outline),
 Regular at rest and Filled when selected, larger than the 16px of a row's icon,
 which has a label beside it. The button is its face, and faces sit 4px apart,
 40px from one destination to the next. A

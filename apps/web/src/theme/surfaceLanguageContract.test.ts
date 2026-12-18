@@ -248,7 +248,6 @@ describe("surface language", () => {
     expect(read("projects/SidebarThreadRowContent.tsx")).toContain(
       "oct-nav-name sidebar-navigation__thread-title",
     );
-    expect(read("shell/SidebarProfile.tsx")).toContain("oct-nav-name sidebar-label");
     expect(read("shell/SplitWorkspace.tsx")).toContain("oct-nav-name workspace-pane__title");
     expect(read("shell/SettingsNavigation.tsx")).toContain("oct-nav-group setnav-section");
     expect(read("projects/ProjectSidebarSection.tsx")).toContain("oct-nav-group sidebar-section");
