@@ -6327,9 +6327,11 @@ describe("App", () => {
       "option",
     );
     expect(rows.map((row) => row.querySelector(".new-thread-projects__name")?.textContent)).toEqual(
-      ["Octant", "No project", "Add project…"],
+      ["Octant", "No project", "Add Project…"],
     );
-    expect(rows[0]).toHaveTextContent("Local · ~/Dev/Repos/octant");
+    // The folder by its last name; the row's tooltip holds the whole path.
+    expect(rows[0]).toHaveTextContent("Local · octant");
+    expect(rows[0]).toHaveAttribute("title", expect.stringContaining("/Dev/Repos/octant"));
 
     // Escape closes the list and opens the ready New Thread draft screen directly.
     await user.keyboard("{Escape}");

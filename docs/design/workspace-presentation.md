@@ -250,9 +250,9 @@ the separator. At 960px and narrower, the phone drawer included, there is no
 edge to drag.
 The directory provides search and All, Chat, Work, and Code filters, and is the
 [page table](../../DESIGN.md#lists-and-rows): a row is the Project's mark (its
-icon, else its letter tile), its name over its folder in the short form the New
-thread Project list uses (read from home, a long one folded to its first and
-last folders, the whole path in a tooltip; a whole build path filled the line),
+icon, else its letter tile), its name over its folder in a short form (read
+from home, a long one folded to its first and last folders, the whole path in
+a tooltip; a whole build path filled the line),
 with Relink required, Unverified or Archived after it and a healthy Project
 saying nothing more, its mode, and how many threads it holds, 0 included (a
 blank cell read as unknown). Canvases are not threads and are not counted. With no
