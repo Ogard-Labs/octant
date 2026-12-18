@@ -886,7 +886,6 @@ html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer
 .setrow[data-setting-id="chat-personality"],
 .setrow[data-setting-id="code-editor-arguments"],
 .setrow[data-setting-id="execution-context"],
-.setrow[data-setting-id="transcription"],
 .setrow[data-setting-id="synthesis"],
 .setrow[data-setting-id="custom-image-sources"],
 .setrow[data-setting-id="browser-computer-address"],
@@ -913,7 +912,6 @@ html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer
 .setrow[data-setting-id="chat-personality"] > .setrow-control,
 .setrow[data-setting-id="code-editor-arguments"] > .setrow-control,
 .setrow[data-setting-id="execution-context"] > .setrow-control,
-.setrow[data-setting-id="transcription"] > .setrow-control,
 .setrow[data-setting-id="synthesis"] > .setrow-control,
 .setrow[data-setting-id="browser-computer-address"] > .setrow-control,
 .setrow[data-setting-id="browser-hub-claim"] > .setrow-control,
@@ -947,9 +945,17 @@ html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer
   gap: var(--oct-space-1);
 }
 
-/* Transcribe with is a select with what the host would do under it; Other
-   model… opens the typed form in the same column. The microphone test stacks
-   its controls, the playback and what was heard the same way. */
+/* Transcribe with is a select at the row's end like every other row's, with
+   Apple Speech's one action beside it; what it does is the row's sentence. */
+.voice-settings__transcribe {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--oct-space-2);
+}
+
+/* A choice with a line under it stacks; so does the microphone test, its
+   controls, the playback and what was heard. */
 .voice-settings__choice,
 .voice-settings__test {
   display: grid;

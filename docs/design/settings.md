@@ -330,8 +330,10 @@ which Projects can connect. Octant Harness
 opens with model roles ([Model endpoints: Model roles](model-endpoints.md#model-roles)), helper agents, **Coordinator playbooks** (Steps per playbook, 16; Playbooks per Project, 32; Bytes per step result, 32,768; each with no ceiling, [Coordinator threads: Playbooks](coordinator-threads.md#playbooks)), and Navigator's models. Voice &
 images holds transcription (one Transcribe with menu: Off, Apple Speech on
 this Mac where the host can run it, each endpoint's transcription model,
-Other model…; Apple Speech shows whether its model is on this Mac and a
-Download model button that fetches it on request), the dictation Language and Your
+Other model…, a select at the row's end whose sentence says what the choice
+does now, since stacked under its sentence it read as a second row style;
+Apple Speech says whether its model is on this Mac, with a
+Download model button beside the select that fetches it on request), the dictation Language and Your
 dictionary, speech (one **Read aloud with** row that says which voice reads,
 this computer's or an endpoint's, with **Choose a voice…** or **Change…**), the
 Microphone dictation records from on this computer, a Test
