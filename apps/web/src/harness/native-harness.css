@@ -407,10 +407,12 @@
   margin-top: var(--oct-space-2);
 }
 
+/* The label column is at least 120px and keeps a 16px gutter, so the longest
+   label ("Network access") stands as clear of its value as the short ones. */
 .native-harness-card__facts {
   display: grid;
-  grid-template-columns: max-content 1fr;
-  gap: var(--oct-space-1) var(--oct-space-3);
+  grid-template-columns: minmax(120px, max-content) 1fr;
+  gap: var(--oct-space-1) var(--oct-space-4);
   margin: 0;
   font-size: var(--oct-type-meta);
 }

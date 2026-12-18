@@ -20,9 +20,10 @@ export default function TasksModule(props: Props) {
         // The tool's own mark: the neutral state's slashed circle also stood
         // for a clean checkout and an empty Artifacts panel.
         <OctantEmpty
-          detail="The agent's task list shows here."
+          className="shell-state outline-0"
           icon={<ListTodo aria-hidden="true" size={16} />}
-          layout="line"
+          message="The agent's task list shows here."
+          role="status"
           title="No task list yet"
         />
       ) : (

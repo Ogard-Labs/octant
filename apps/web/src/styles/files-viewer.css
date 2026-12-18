@@ -266,9 +266,14 @@
   color: var(--oct-muted);
 }
 
+/* A change mark ends the row in one column, a clear step past even a long
+   name, which gives up its last letters to an ellipsis first. */
 .code-file-explorer__mark {
   flex: none;
+  min-width: 1em;
   margin-inline-start: auto;
+  padding-inline-start: var(--oct-space-2);
+  text-align: center;
   color: var(--oct-fg);
   font-family: var(--oct-font-mono);
   font-size: var(--oct-text-xs);

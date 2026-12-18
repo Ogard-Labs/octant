@@ -27,7 +27,7 @@ export function DeviceSetup(props: {
             disabled={props.checking}
             onClick={props.onCheckAgain}
             type="button"
-            variant="secondary"
+            variant="outline"
           >
             {/* The same Check again as every tool's state: the retry glyph, then the words. */}
             <RefreshCw aria-hidden="true" size={16} />

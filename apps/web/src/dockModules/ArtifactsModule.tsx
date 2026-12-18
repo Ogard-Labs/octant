@@ -397,7 +397,7 @@ export default function ArtifactsModule(props: Props) {
               onClick={() => void handleCreateDesign()}
               size="sm"
               type="button"
-              variant="secondary"
+              variant="outline"
             >
               <SquarePen aria-hidden="true" size={16} />
               New design
@@ -459,7 +459,7 @@ export default function ArtifactsModule(props: Props) {
               onClick={() => void handleCreateDesign()}
               size="sm"
               type="button"
-              variant="secondary"
+              variant="outline"
             >
               <SquarePen aria-hidden="true" size={16} />
               {creatingDesign ? "Creating design…" : "New design"}
@@ -505,7 +505,7 @@ export default function ArtifactsModule(props: Props) {
             onClick={() => void handleCreateDesign()}
             size="sm"
             type="button"
-            variant="secondary"
+            variant="outline"
           >
             <SquarePen aria-hidden="true" size={16} />
             New design

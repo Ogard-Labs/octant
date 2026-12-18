@@ -9,6 +9,14 @@
   color: var(--oct-fg);
   background: var(--oct-bg);
   border-left: 0;
+  /* Every tool body stands on the panel's own ground, a Terminal included. */
+  --octant-terminal-well: var(--octant-workspace-base);
+}
+
+/* The Terminal's folder line is its foot, set off from the output by a hairline. */
+.right-utility-dock .terminal-status {
+  padding-top: var(--oct-space-1);
+  border-top: 1px solid var(--oct-hairline);
 }
 
 .right-utility-dock[data-maximized="true"] {
@@ -1164,12 +1172,6 @@ html[data-octant-increased-contrast="true"] .floating-environment {
   overflow: hidden;
   border-radius: 0;
   background: var(--octant-pane-fill);
-}
-
-/* The tile owns the Browser ground so it extends through the entire pane.
-   A standalone Browser stays transparent on the workspace sheet. */
-.dock-tile[data-dock-tile="browser"] {
-  background: var(--workspace-tool-surface);
 }
 
 /* The line is drawn above the tool, on the tile's top and left edges: the

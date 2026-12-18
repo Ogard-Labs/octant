@@ -546,6 +546,19 @@
   gap: var(--oct-space-2);
 }
 
+/* The state is one centred stack: the title sits on the axis the mark and the
+   button share, and its info mark hangs just past the title's last letter
+   instead of pushing the pair off centre. */
+.device-card:not(.device-card--sheet) > .device-card__head {
+  position: relative;
+}
+
+.device-card:not(.device-card--sheet) > .device-card__head > :not(.device-card__title) {
+  position: absolute;
+  left: 100%;
+  margin-left: calc(var(--oct-space-1) * -1);
+}
+
 .device-card__title {
   margin: 0;
   color: var(--oct-fg);
@@ -582,7 +595,7 @@
   font-size: var(--oct-text-xs);
 }
 
-.device-card__body :is(.device-checks, .device-picks) {
+.device-card__body .device-picks {
   margin: 0;
 }
 
@@ -590,23 +603,25 @@
   margin: 0;
 }
 
+/* The checklist is quieter than the title above it (13px under 14px), its
+   rows one 8px step apart, and the list itself is centred on the stack's
+   axis while its rows read from the start. */
 .device-checks {
   display: grid;
-  margin: 0 0 var(--oct-space-4);
+  gap: var(--oct-space-2);
+  width: fit-content;
+  max-width: 100%;
+  margin: var(--oct-space-2) auto var(--oct-space-1);
   padding: 0;
   list-style: none;
+  font-size: var(--oct-text-xs);
 }
 
 .device-checks li {
   display: grid;
-  grid-template-columns: 20px minmax(0, 1fr);
+  grid-template-columns: 16px minmax(0, 1fr);
+  align-items: start;
   gap: var(--oct-space-2);
-  padding: var(--oct-space-2) 0;
-  border-top: 1px solid var(--oct-border-soft);
-}
-
-.device-checks li:first-child {
-  border-top: 0;
 }
 
 .device-checks__mark {

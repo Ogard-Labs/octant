@@ -2531,7 +2531,24 @@ tab keeps up to 152px of minimum space while its neighbours can narrow to
 uses the accent in Colour and neutral ink in Mono. Provider marks keep their
 own appearance. A selected tab has a quiet fill, an inset
 hairline and a medium label. Colour accents the active tool
-icon and its matching Environment shortcut. Mono keeps both neutral. Tools and the inspector use the same opaque workspace hue. Increased contrast uses the
+icon and its matching Environment shortcut. Mono keeps both neutral. Tools and the inspector use the same opaque workspace hue.
+Every tool's body stands on the panel's own ground in the wide panel and in the
+narrow sheet, light and dark: the Terminal's default theme takes its ground
+from the same token (colours chosen in Settings › Text still win), and the
+Browser's start page has no tile of its own; a canvas or a web page shown in a
+tool keeps its own document ground. A tool's empty-state actions (Check again,
+Run, New design and the like) are outline buttons. Why: Tests, Agents and the
+Terminal stood on white, Browser on 247 and the device tools on 242 side by
+side in one strip, and in dark a grey action's fill matched the panel, so it
+read as bare text. Within the tools: the Terminal's folder line is a foot row
+under a hairline; a device setup's checklist is 13px under its 14px title, its
+rows one 8px step apart and centred on the stack's axis, with the info mark just
+past the title; Tests sets its command in the inline code chip; Tasks' sentence
+is the shared state's paragraph; Agents' fact labels keep a column of at least
+120px; and Files' A and M marks end each row in one column. Why: each drew a
+second rhythm or ink beside its neighbours (a louder checklist, a span 2px off
+the shared line, a label touching its value, a mark tight after a long name).
+Increased contrast uses the
 theme's solid surface and selection roles. Browser pages have a separate 36px
 strip under the address when at least two are open. The selected page has a quiet fill and
 a faint inset edge. Other pages rest on the toolbar. A persistent **+** opens
