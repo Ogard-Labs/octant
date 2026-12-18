@@ -48,6 +48,8 @@ import { PullRequestCheckDetailsLink, PullRequestChecksPopover } from "./PullReq
 import { MarkdownLinkActionsContext } from "../markdown/markdownLinkActions";
 import { PullRequestMoreMenu, usePullRequestActions } from "./PullRequestActionsMenu";
 import { relativeTimeLabel } from "../lib/relativeTime";
+import { OctantStatusChip } from "../ui/base/OctantStatusChip";
+import type { StatusTone } from "@octant/theme/status-presentation";
 import { PullRequestDiffWithNotes } from "./ProjectPullRequestDiff";
 import { OctantButton, octantButtonClassName } from "../ui/base/OctantButton";
 import { OctantCollapsible } from "../ui/base/OctantCollapsible";
@@ -135,6 +137,19 @@ const REVIEW_WORDS: Record<
   dismissed: "Dismissed",
   pending: "Pending",
   unknown: "Unknown",
+};
+
+/** A review's state is a chip, as a state is in the list beside the detail. */
+const REVIEW_TONES: Record<
+  CodeProjectPullRequestDetailObserved["reviews"][number]["state"],
+  StatusTone
+> = {
+  approved: "positive",
+  "changes-requested": "negative",
+  commented: "neutral",
+  dismissed: "neutral",
+  pending: "neutral",
+  unknown: "neutral",
 };
 
 type CheckState = CodeProjectPullRequestDetailObserved["checks"][number]["state"];
@@ -868,9 +883,12 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
                           <span className="pr-detail__name">
                             {review.author.length === 0 ? "Unknown reviewer" : review.author}
                           </span>
-                          <span className="pr-detail__state" data-state={review.state}>
+                          <OctantStatusChip
+                            className="pr-detail__state"
+                            tone={REVIEW_TONES[review.state]}
+                          >
                             {REVIEW_WORDS[review.state]}
-                          </span>
+                          </OctantStatusChip>
                         </li>
                       ))}
                     </ul>
@@ -1125,9 +1143,12 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
                         <PullRequestTimelineEntry
                           author={author}
                           badge={
-                            <span className="pr-detail__state" data-state={review.state}>
+                            <OctantStatusChip
+                              className="pr-detail__state"
+                              tone={REVIEW_TONES[review.state]}
+                            >
                               {REVIEW_WORDS[review.state]}
-                            </span>
+                            </OctantStatusChip>
                           }
                           body={review.body}
                           defaultOpen={!collapseOlder}
@@ -1150,7 +1171,11 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
                       return (
                         <PullRequestTimelineEntry
                           author={author}
-                          badge={<span className="oct-meta">Commented</span>}
+                          badge={
+                            <OctantStatusChip className="pr-detail__state" tone="neutral">
+                              Commented
+                            </OctantStatusChip>
+                          }
                           body={comment.body}
                           defaultOpen={!collapseOlder}
                           key={`comment-${comment.author}-${index}`}

@@ -20,6 +20,7 @@ import {
 import { useState } from "react";
 import { PullRequestControlsUnavailableError } from "@octant/client-runtime/code-client";
 import type { StatusTone } from "@octant/theme/status-presentation";
+import { absoluteTimeFormatter, relativeTimeLabel } from "../lib/relativeTime";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
 import { PullRequestHandBackSwitch } from "./PullRequestReviewerSettings";
@@ -506,7 +507,7 @@ export function freshnessCopy(freshness: CodeProjectPullRequestFreshness): strin
   if (freshness.status === "fresh") {
     return freshness.lastSuccessfulRefreshAt === undefined
       ? "Detail is fresh."
-      : `Last successful refresh ${formatUpdatedAt(freshness.lastSuccessfulRefreshAt)}.`;
+      : `Updated ${relativeTimeLabel(freshness.lastSuccessfulRefreshAt)}.`;
   }
   const reason =
     freshness.staleReason === "rate-limited"
@@ -531,7 +532,7 @@ export function freshnessCopy(freshness: CodeProjectPullRequestFreshness): strin
 
 export function formatUpdatedAt(value: string): string {
   const parsed = Date.parse(value);
-  return Number.isFinite(parsed) ? new Date(parsed).toLocaleString() : value;
+  return Number.isFinite(parsed) ? absoluteTimeFormatter.format(new Date(parsed)) : value;
 }
 
 /**

@@ -1318,20 +1318,10 @@
   flex-wrap: wrap;
 }
 
+/* A review's state is the shared status chip; here it only keeps its size. */
 .pr-detail__state {
   flex: 0 0 auto;
   max-width: 100%;
-  overflow-wrap: anywhere;
-  color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
-}
-
-.pr-detail__state[data-state="approved"] {
-  color: var(--oct-pr-open);
-}
-
-.pr-detail__state[data-state="changes-requested"] {
-  color: var(--oct-pr-closed);
 }
 
 /* A link-button among the facts: at least 24px with the shared focus
