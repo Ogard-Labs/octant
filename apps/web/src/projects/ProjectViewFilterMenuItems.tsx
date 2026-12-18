@@ -277,10 +277,9 @@ function ProjectViewStatusMenu(props: {
   const selected = props.statuses ?? [];
   return (
     <OctantMenuSub>
-      <OctantMenuSubTrigger>Thread status</OctantMenuSubTrigger>
+      <OctantMenuSubTrigger>Show threads that are…</OctantMenuSubTrigger>
       <OctantMenuSubPopup>
-        <OctantMenuGroup>
-          <OctantMenuGroupLabel>Show only</OctantMenuGroupLabel>
+        <OctantMenuGroup aria-label="Show threads that are">
           {props.kit.statusOrder.map((status) => (
             <OctantMenuCheckboxItem
               checked={selected.includes(status)}

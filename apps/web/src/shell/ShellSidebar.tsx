@@ -379,6 +379,7 @@ export function ShellSidebar(props: ShellSidebarProps) {
     profile: props.settings?.userProfile ?? defaultShellSettings().userProfile,
     ...(props.settingsShortcut === undefined ? {} : { settingsShortcut: props.settingsShortcut }),
     secondaryActions,
+    customizeInMore: moreActions.length > 0,
   };
   const railAccount = (
     <RailAccount {...accountProps} usagePresentation={props.settings.sidebarUsagePresentation} />

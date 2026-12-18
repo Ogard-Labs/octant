@@ -114,6 +114,8 @@ export interface SidebarProfileProps {
   /** The host's own key for Settings; absent where no key opens it (a browser). */
   readonly settingsShortcut?: string;
   readonly secondaryActions?: ReadonlyArray<SidebarSecondaryAction>;
+  /** The More menu offers Customize sidebar, so this menu does not repeat it. */
+  readonly customizeInMore?: boolean;
 }
 
 export const secondaryIcons: Record<SidebarAppMenuDescriptorId, IconComponent> = {
@@ -368,13 +370,15 @@ function AccountMenuPopup(props: SidebarProfileProps & { readonly side: "top" | 
               label="Providers"
               onClick={() => props.onOpenSettings({ section: "providers" })}
             />
-            <ProfileAction
-              icon={PanelLeft}
-              label="Customize sidebar"
-              onClick={() =>
-                props.onOpenSettings({ section: "appearance", setting: "sidebar-destinations" })
-              }
-            />
+            {props.customizeInMore === true ? null : (
+              <ProfileAction
+                icon={PanelLeft}
+                label="Customize sidebar"
+                onClick={() =>
+                  props.onOpenSettings({ section: "appearance", setting: "sidebar-destinations" })
+                }
+              />
+            )}
           </OctantMenuGroup>
           <OctantMenuSeparator />
           {usageLines.length === 0 ? null : (

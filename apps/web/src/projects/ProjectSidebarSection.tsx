@@ -2164,7 +2164,9 @@ function sortProjects(
 }
 
 const THREAD_ARRANGEMENT_OPTIONS = [
-  { id: "status", label: "Status", Icon: ListChecks },
+  // "By status", not "Status": the list's heading and the filter's own
+  // thread states also say status, and the three read as one thing.
+  { id: "status", label: "By status", Icon: ListChecks },
   { id: "projects", label: "Project tree", Icon: FolderTree },
   { id: "activity", label: "Activity feed", Icon: History },
 ] as const;

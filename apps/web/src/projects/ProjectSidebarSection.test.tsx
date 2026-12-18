@@ -32,7 +32,7 @@ function chooseProjectTree(modes: ReadonlyArray<string> = ["chat", "work", "code
   }
 }
 
-type Arrangement = "Status" | "Project tree" | "Activity feed";
+type Arrangement = "By status" | "Project tree" | "Activity feed";
 
 // Pre-load the lazy filter menu chunk so CI transform contention cannot trip
 // findByRole's 1s default timeout on the first menu open.
@@ -1081,7 +1081,7 @@ describe("ProjectSidebarSection activity view", () => {
         </SidebarThreadDragContext.Provider>,
       );
       // Status is the arrangement the sidebar opens on.
-      await expectArrangement(userEvent.setup(), "Status", true);
+      await expectArrangement(userEvent.setup(), "By status", true);
       const row = screen.getByRole("button", { name: /Estimate app rebrand effort/ });
 
       fireEvent.pointerDown(row, { button: 0, pointerId: 1 });
@@ -1673,7 +1673,7 @@ describe("ProjectSidebarSection activity view", () => {
         />,
       );
 
-      await expectArrangement(userEvent.setup(), "Status", true);
+      await expectArrangement(userEvent.setup(), "By status", true);
       await expectArrangement(userEvent.setup(), "Project tree", false);
       expect(screen.queryByRole("button", { name: "Collapse Test" })).not.toBeInTheDocument();
 
@@ -4106,7 +4106,7 @@ describe("ProjectSidebarSection row property visibility", () => {
 
     expect(treeRow.querySelector('[data-line="top"]')).toHaveTextContent("Planning");
     expect(treeRow.querySelector('[data-line="bottom"]')).toBeNull();
-    for (const arrangement of ["Status", "Activity feed"] as const) {
+    for (const arrangement of ["By status", "Activity feed"] as const) {
       await chooseArrangement(user, arrangement);
       const row = screen.getByRole("button", { name: /Planning/ });
       // Every listed thread is in one Project on one computer, so the title

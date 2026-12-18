@@ -1289,6 +1289,10 @@ describe("ShellSidebar", () => {
       section: "appearance",
       setting: "sidebar-destinations",
     });
+    // The account menu does not offer it a second time.
+    await user.click(screen.getByRole("button", { name: /^Account menu/ }));
+    expect(await screen.findByRole("menuitem", { name: "Settings" })).toBeVisible();
+    expect(screen.queryByRole("menuitem", { name: "Customize sidebar" })).toBeNull();
   });
 
   it("keeps the More row off and the destinations in the account menu when it is turned off", async () => {
