@@ -101,10 +101,12 @@
   margin: 0 auto 8px;
 }
 
+/* Grows from nothing, as Code's does, so a long conversation never squeezes
+   the card that asks above the composer. */
 .chat-workspace__conversation {
   display: flex;
   min-height: 0;
-  flex: 1 1 auto;
+  flex: 1 1 0;
   flex-direction: column;
   overflow: hidden;
 }
