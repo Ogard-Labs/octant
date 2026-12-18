@@ -1456,7 +1456,8 @@ row state the Project as a fact.
 
 **Switching a thread's branch.** The Switch branch dialog reads the working
 tree as it opens — the status entries and the state token, one observation —
-and lists the checkout's existing local branches beside it (the
+and lists the checkout's existing local branches beside it as one choice of
+radio rows (the
 server-authoritative ref list, minus the current branch, remote refs, and
 branches another worktree holds). That one reading is the consent: the
 switch sends `switch-git-branch` with the observed state token, and the

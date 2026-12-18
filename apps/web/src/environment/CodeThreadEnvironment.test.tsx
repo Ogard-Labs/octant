@@ -1669,12 +1669,12 @@ describe("CodeThreadEnvironment branch and move actions", () => {
     await user.click(await screen.findByRole("menuitem", { name: "Switch branch…" }));
 
     const dialog = await screen.findByRole("dialog", { name: "Switch branch" });
-    expect(await within(dialog).findByRole("button", { name: "main" })).toBeEnabled();
+    expect(await within(dialog).findByRole("radio", { name: "main" })).toBeEnabled();
     for (const absent of ["feature/issue-204", "held", "origin/main"]) {
-      expect(within(dialog).queryByRole("button", { name: absent })).toBeNull();
+      expect(within(dialog).queryByRole("radio", { name: absent })).toBeNull();
     }
 
-    await user.click(within(dialog).getByRole("button", { name: "main" }));
+    await user.click(within(dialog).getByRole("radio", { name: "main" }));
     await user.click(within(dialog).getByRole("button", { name: "Switch" }));
 
     await waitFor(() =>
@@ -1701,7 +1701,7 @@ describe("CodeThreadEnvironment branch and move actions", () => {
     await user.click(await screen.findByRole("menuitem", { name: "Switch branch…" }));
 
     const dialog = await screen.findByRole("dialog", { name: "Switch branch" });
-    await user.click(within(dialog).getByRole("button", { name: "main" }));
+    await user.click(within(dialog).getByRole("radio", { name: "main" }));
     await user.click(within(dialog).getByRole("button", { name: "Switch" }));
 
     expect(await within(dialog).findByText(/uncommitted changes/)).toBeVisible();
@@ -1745,7 +1745,7 @@ describe("CodeThreadEnvironment branch and move actions", () => {
     await user.click(await screen.findByRole("menuitem", { name: "Switch branch…" }));
 
     const dialog = await screen.findByRole("dialog", { name: "Switch branch" });
-    await user.click(within(dialog).getByRole("button", { name: "main" }));
+    await user.click(within(dialog).getByRole("radio", { name: "main" }));
     await user.click(within(dialog).getByRole("button", { name: "Switch" }));
     await within(dialog).findByText(/uncommitted changes/);
 
@@ -1778,7 +1778,7 @@ describe("CodeThreadEnvironment branch and move actions", () => {
     await user.click(await screen.findByRole("menuitem", { name: "Switch branch…" }));
 
     const dialog = await screen.findByRole("dialog", { name: "Switch branch" });
-    await user.click(within(dialog).getByRole("button", { name: "main" }));
+    await user.click(within(dialog).getByRole("radio", { name: "main" }));
     await user.click(within(dialog).getByRole("button", { name: "Switch" }));
 
     await user.click(await within(dialog).findByRole("button", { name: "Commit in Git" }));
@@ -1791,7 +1791,7 @@ describe("CodeThreadEnvironment branch and move actions", () => {
     const { user } = await openBranchMenuClicked({ onSwitchBranch });
     await user.click(await screen.findByRole("menuitem", { name: "Switch branch…" }));
     const dialog = await screen.findByRole("dialog", { name: "Switch branch" });
-    await within(dialog).findByRole("button", { name: "main" });
+    await within(dialog).findByRole("radio", { name: "main" });
     await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
     expect(onSwitchBranch).not.toHaveBeenCalled();
   });
