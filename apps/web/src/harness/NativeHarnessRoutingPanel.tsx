@@ -33,6 +33,7 @@ import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantSplitButton } from "../ui/base/OctantSplitButton";
 import { OctantSelectField } from "../ui/base/OctantSelect";
+import { readableModelId } from "../providers/providerModelLabel";
 import { ModelRoleEditor } from "./ModelRoleEditor";
 import { nativeHarnessReadinessById, roleSuggestionModels } from "./modelRoleOptions";
 import { RoleSuggestionPreview } from "./RoleSuggestionPreview";
@@ -353,9 +354,6 @@ export function NativeHarnessRoutingPanel(props: NativeHarnessRoutingPanelProps)
         <tr>
           <th scope="col">Role</th>
           <th scope="col">Model</th>
-          <th scope="col">
-            <span className="sr-only">Where it comes from</span>
-          </th>
         </tr>
       </thead>
       <tbody>{roles.map(editor)}</tbody>
@@ -467,7 +465,7 @@ export function NativeHarnessRoutingPanel(props: NativeHarnessRoutingPanelProps)
                   size="sm"
                   variant="default"
                 >
-                  Use {suggestedModel.model.displayName} as the Builder
+                  Use {readableModelId(suggestedModel.model.displayName)} as the Builder
                 </OctantButton>
               </div>
             )}

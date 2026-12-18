@@ -494,16 +494,15 @@ export function ModelRoleEditor(props: ModelRoleEditorProps) {
   );
   if (props.row !== undefined) {
     const fallbacks = candidates.length - 1;
-    // Where the choice came from, quietly: the role's own pick, or the one it
-    // falls back to while it has none.
+    // Where the choice came from, quietly. An empty role's chooser already
+    // reads "Same as Builder" or "Off", so the note says nothing more there:
+    // saying it twice in one row read as two facts (review, 2026-12-18).
     const source =
       candidates.length > 0
         ? `Chosen here · ${fallbacks === 0 ? "no fallback" : `${fallbacks} ${fallbacks === 1 ? "fallback" : "fallbacks"}`}`
         : role.id === "default"
           ? "Not chosen yet"
-          : emptyRoleLabel(role.id) === "Off"
-            ? "Off until chosen"
-            : "Follows Builder";
+          : undefined;
     return (
       <tr
         className="model-role-row"
@@ -521,8 +520,8 @@ export function ModelRoleEditor(props: ModelRoleEditorProps) {
           <div aria-labelledby={headingId} className="model-role" role="group">
             {models}
           </div>
+          {source === undefined ? null : <p className="model-role__source">{source}</p>}
         </td>
-        <td className="model-role__source">{source}</td>
       </tr>
     );
   }
