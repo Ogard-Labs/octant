@@ -374,7 +374,9 @@ then mono one step below the reply on the application ground, in the Files edito
 colours: the block draws plain, and colours once the editor's engine has
 loaded, which it does on the first fenced block with a language and never with
 the window; a language the editor does not know, or an engine that fails to
-load, stays plain. Tool summaries have 4px above and 12px below the group.
+load, stays plain. A block narrower than 680px wraps its long lines instead
+of scrolling sideways: beside a side panel the column cut the first line
+mid-word behind a sideways bar. Tool summaries have 4px above and 12px below the group.
 Their interface type scales independently of the transcript. Tool rows are
 28px each, the name at the meta size and the state at the right as a 16px
 mark (spinner, check, cross), indented together and parted by their height
@@ -710,9 +712,11 @@ came from, so a fork reads as one conversation. Coming back to a thread puts
 the reader back on the row they left when its loaded messages still start where
 they did, and at the end otherwise. While a reader is scrolled away from the
 end of a following transcript, **Jump to latest** floats at the end of the
-transcript's foot, just above the composer: a small outline icon button with a
-down arrow, named and titled "Jump to latest", whose opaque face nothing reads
-through, so it covers as little of the transcript as it can. It
+transcript's foot, just above the composer, centred on the thread column: a
+small outline icon button with a down arrow, named and titled "Jump to latest",
+whose opaque face nothing reads through, so it covers as little of the
+transcript as it can. At the column's right edge it sat on a code block's
+Copy and touched the text's edge in a narrow pane. It
 returns to the end, resumes following, and goes away once the reader is back at
 the end.
 
@@ -765,7 +769,10 @@ opens a turn; in Chat every turn row is one, a delivered report included. The
 rail is for finding a turn again in a long thread, so it shows only when at
 least two turns are loaded, the transcript is taller than its frame, and the
 gutter is at least 48px wide: the rail stands 12px in from the frame's edge and
-keeps 12px clear of the text. In a narrower pane, and on the phone, it would
+keeps 12px clear of the text. It is drawn only while the pointer is over its
+band of the gutter or focus is on it, and each mark's card first names the
+turn ("Turn 3 of 12"): drawn at rest, unlabelled marks floated beside every
+turn. In a narrower pane, and on the phone, it would
 crowd or lie over the start of every line, and it is left out. Turns on pages not yet
 loaded have no mark until Load earlier brings them in.
 

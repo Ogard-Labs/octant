@@ -247,6 +247,20 @@
   white-space: nowrap;
 }
 
+/* A finished reply's More actions stands at the end of its foot row, beside
+   the time: at the turn's top corner it lay over the reply's first line. */
+.turn-action-menu:has(> .turn-actions) > .turn-action-menu__more {
+  top: auto;
+  bottom: 0;
+}
+
+/* The person's hover row gives its space up when it ends the turn, as
+   components.css means it to; the menu's own control comes after it, so the
+   rule there missed and a stopped turn stood 50px under its message. */
+.turn-user > .turn-action-menu > .turn-message-meta:has(+ .turn-action-menu__more:last-child) {
+  margin-bottom: calc(var(--oct-space-5) * -1);
+}
+
 /* A Chat row is one whole turn: the person's message, then each attempt.
    The pieces sit 20px apart, the same distance the window keeps between
    rows in every mode, so a message and its reply read at one rhythm. */
@@ -439,6 +453,7 @@
    control at its end, then the code at the detail size on a surface set into
    the page. Chat, Work, and Code render the same object. */
 .code-block {
+  container-type: inline-size;
   overflow: hidden;
   margin: 0;
   border: 1px solid var(--oct-border);
@@ -495,6 +510,15 @@
   border-radius: 0;
   font-size: inherit;
   white-space: pre;
+}
+
+/* Under 680px a long line wraps rather than scrolling sideways: beside a side
+   panel the column cut the first line mid-word behind a sideways bar. */
+@container (width < 680px) {
+  .code-block__pre code {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
 }
 
 .chat-transcript__quoteable {
@@ -1276,8 +1300,9 @@ html[data-octant-reduced-motion="true"] .composer-voice__button[data-recording="
 
 /* Jump to latest floats at the foot of a following transcript the reader has
    scrolled away from, above the composer's edge fade. It is the shared outline
-   icon button at the end of the foot, whose opaque face nothing reads through,
-   so it covers as little of the transcript as it can. */
+   icon button, whose opaque face nothing reads through, centred on the column:
+   at the column's right edge it sat on a code block's Copy and a table's last
+   cell, and in a narrow pane it touched the text's edge. */
 .transcript-jump-anchor {
   position: sticky;
   bottom: 0;
@@ -1288,12 +1313,15 @@ html[data-octant-reduced-motion="true"] .composer-voice__button[data-recording="
 .transcript-jump {
   position: absolute;
   bottom: var(--oct-space-3);
-  right: var(--oct-space-3);
+  left: 50%;
+  translate: -50%;
 }
 
 /* The turn rail stands in the gutter left of the thread column, centred on
    the frame. Its anchor is sticky at half the frame's height and has no height
-   itself, so it moves no row and leaves the virtualizer's margin alone. */
+   itself, so it moves no row and leaves the virtualizer's margin alone. The
+   rail shows while the pointer is in its band of the gutter or focus is on it:
+   drawn at rest, unlabelled marks floated beside every turn. */
 .transcript-outline-anchor {
   position: sticky;
   top: 50%;
@@ -1303,8 +1331,14 @@ html[data-octant-reduced-motion="true"] .composer-voice__button[data-recording="
 
 .transcript-outline {
   position: absolute;
-  left: var(--oct-space-3);
+  padding: var(--oct-space-3);
+  opacity: 0;
   transform: translateY(-50%);
+  transition: opacity var(--oct-motion-fast) ease;
+}
+
+.transcript-outline:is(:hover, :focus-within) {
+  opacity: 1;
 }
 
 .transcript-outline__marks {
@@ -1373,7 +1407,7 @@ html[data-octant-reduced-motion="true"] .composer-voice__button[data-recording="
 /* The preview card stands 8px right of the rail, centred on its mark. */
 .transcript-outline__card {
   position: absolute;
-  left: calc(100% + var(--oct-space-2));
+  left: calc(100% - var(--oct-space-1));
   width: max-content;
   max-width: 320px;
   padding: var(--oct-space-3);
@@ -1406,6 +1440,7 @@ html[data-octant-reduced-motion="true"] .composer-voice__button[data-recording="
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .transcript-outline,
   .transcript-outline__mark::before {
     transition: none;
   }
