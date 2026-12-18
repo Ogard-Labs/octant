@@ -12,6 +12,7 @@ import { ChevronDown } from "../ui/icons";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
+import { IntegrationServiceCard } from "./IntegrationServiceCard";
 import { SettingRow, SettingsFactList, SettingsSection, SettingsState } from "./primitives";
 
 /**
@@ -163,53 +164,77 @@ export function GitHubConnectionSettings({
   const connected = snapshot.state === "ready" || snapshot.state === "scope-limited";
   const credentialRemovable = connected || snapshot.state === "insecure-storage";
 
-  return (
-    <section aria-label="GitHub" className="github-settings" id="settings-github">
-      <SettingsSection
-        description="GitHub authentication on the selected computer."
-        title="GitHub account"
+  const mainAction =
+    snapshot.state === "unauthorized" ? (
+      <OctantButton
+        disabled={commandBusy}
+        onClick={() => void runCommand({ kind: "setup", confirmation: "confirm-github-setup" })}
+        size="sm"
+        type="button"
+        variant="secondary"
       >
-        <SettingsFactList
-          facts={[
-            { label: "State", value: STATE_LABELS[snapshot.state] },
-            ...(account === undefined
-              ? []
-              : [
-                  {
-                    label: "Account",
-                    value: (
-                      <MaskedIdentity
-                        className="oct-meta--mono"
-                        kind="username"
-                        value={account.login}
-                      />
-                    ),
-                  },
-                ]),
-          ]}
-        />
-        {snapshot.remediation === undefined ? null : (
-          <p className="settings-section-line">{snapshot.remediation}</p>
-        )}
-        {snapshot.interaction === undefined ? null : (
-          <div aria-live="polite" className="github-settings__device-flow settings-section-line">
-            <p className="github-settings__note">
-              Enter this one-time code at{" "}
-              <a href={snapshot.interaction.verificationUri} rel="noreferrer" target="_blank">
-                github.com/login/device
-              </a>
-              , then refresh the status.
-            </p>
-            <code className="github-settings__device-code">{snapshot.interaction.userCode}</code>
-          </div>
-        )}
-      </SettingsSection>
+        Connect
+      </OctantButton>
+    ) : snapshot.state === "insecure-storage" ? (
+      <OctantButton
+        disabled={commandBusy}
+        onClick={() =>
+          void runCommand({
+            kind: "migrate-storage",
+            confirmation: "confirm-github-storage-migration",
+          })
+        }
+        size="sm"
+        type="button"
+        variant="secondary"
+      >
+        Move credential to secure storage
+      </OctantButton>
+    ) : undefined;
+
+  return (
+    <IntegrationServiceCard
+      account={
+        connected && account !== undefined ? (
+          <MaskedIdentity className="oct-meta--mono" kind="username" value={account.login} />
+        ) : (
+          STATE_LABELS[snapshot.state]
+        )
+      }
+      action={mainAction}
+      attention={
+        snapshot.interaction !== undefined ||
+        commandError !== undefined ||
+        (focusedSetting !== undefined && focusedSetting.startsWith("github"))
+      }
+      detail={
+        snapshot.remediation ??
+        (connected
+          ? STATE_LABELS[snapshot.state]
+          : "Connect to read repositories, issues and pull requests.")
+      }
+      id="settings-github"
+      logo="github"
+      name="GitHub"
+    >
+      {snapshot.interaction === undefined ? null : (
+        <div aria-live="polite" className="github-settings__device-flow settings-section-line">
+          <p className="github-settings__note">
+            Enter this one-time code at{" "}
+            <a href={snapshot.interaction.verificationUri} rel="noreferrer" target="_blank">
+              github.com/login/device
+            </a>
+            , then refresh the status.
+          </p>
+          <code className="github-settings__device-code">{snapshot.interaction.userCode}</code>
+        </div>
+      )}
 
       {connectedProfiles.length > 1 ||
       connectedProfiles.some((profile) => profile.host !== "github.com") ? (
         <SettingsSection
           description="Signed-in GitHub CLI profiles on this computer available for multi-repository cloning."
-          title="Signed-in Git profiles"
+          title="Signed-in profiles"
         >
           <ul className="setgroup github-settings__capabilities">
             {connectedProfiles.map((profile) => (
@@ -245,7 +270,10 @@ export function GitHubConnectionSettings({
       ) : null}
 
       {snapshot.capabilities.length === 0 ? null : (
-        <SettingsSection description="GitHub data available to Octant." title="GitHub capabilities">
+        <SettingsSection
+          description="What Octant can read from GitHub."
+          title="What Octant can read"
+        >
           <ul className="setgroup github-settings__capabilities">
             {snapshot.capabilities.map((capability) => (
               <li key={capability.kind}>
@@ -275,11 +303,11 @@ export function GitHubConnectionSettings({
                 "This computer's GitHub token is stored in gh's plaintext config file, so Octant blocks GitHub until it moves. Moving it keeps the same token and account; Octant writes it to this computer's secure credential store and only then lets gh drop the plaintext copy. If the secure store is unavailable the credential is left untouched.",
             }
           : {})}
-        title="GitHub connection"
+        title="Connection"
       >
         <div className="setgroup">
           <SettingRow
-            description="Set up, refresh access, or move the sign-in to secure storage."
+            description="Read the account again, or let Octant read GitHub Projects."
             focused={focusedSetting === "github-connection"}
             label="Connection"
             labelledBySection
@@ -287,35 +315,6 @@ export function GitHubConnectionSettings({
             settingId="github-connection"
           >
             <div className="github-settings__controls">
-              {snapshot.state === "insecure-storage" ? (
-                <OctantButton
-                  disabled={commandBusy}
-                  onClick={() =>
-                    void runCommand({
-                      kind: "migrate-storage",
-                      confirmation: "confirm-github-storage-migration",
-                    })
-                  }
-                  size="sm"
-                  type="button"
-                  variant="secondary"
-                >
-                  Move credential to secure storage
-                </OctantButton>
-              ) : null}
-              {snapshot.state === "unauthorized" ? (
-                <OctantButton
-                  disabled={commandBusy}
-                  onClick={() =>
-                    void runCommand({ kind: "setup", confirmation: "confirm-github-setup" })
-                  }
-                  size="sm"
-                  type="button"
-                  variant="secondary"
-                >
-                  Set up GitHub
-                </OctantButton>
-              ) : null}
               <OctantButton
                 disabled={commandBusy}
                 onClick={() => void refresh()}
@@ -394,7 +393,7 @@ export function GitHubConnectionSettings({
             <ChevronDown aria-hidden="true" size={16} />
           </OctantButton>
         }
-        title="GitHub diagnostics"
+        title="Diagnostics"
       >
         {diagnosticsOpen ? (
           <SettingsFactList
@@ -435,7 +434,7 @@ export function GitHubConnectionSettings({
           </>
         }
         tone="danger"
-        title="Revoke access on GitHub"
+        title="Log out"
       >
         {credentialRemovable ? (
           <div className="setgroup">
@@ -468,6 +467,6 @@ export function GitHubConnectionSettings({
           </div>
         ) : null}
       </SettingsSection>
-    </section>
+    </IntegrationServiceCard>
   );
 }

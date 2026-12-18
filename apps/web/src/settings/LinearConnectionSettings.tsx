@@ -26,6 +26,7 @@ import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
+import { IntegrationServiceCard } from "./IntegrationServiceCard";
 import {
   SettingRow,
   SettingsFactList,
@@ -64,6 +65,18 @@ const STATE_LABELS: Readonly<Record<IntegrationAuthenticationState, string>> = {
   "rate-limited": "Rate limited",
   unavailable: "Unavailable",
 };
+
+/**
+ * The host words a missing Linear sign-in app as the environment variable that
+ * would set it up. A person cannot act on a variable name, so the window says
+ * what they can do instead.
+ */
+const LINEAR_SIGN_IN_UNAVAILABLE =
+  "Linear sign-in is not set up on this computer. Open Manage and add a personal API key to connect.";
+
+function remediationText(remediation: string): string {
+  return /\bOCTANT_[A-Z0-9_]+\b/.test(remediation) ? LINEAR_SIGN_IN_UNAVAILABLE : remediation;
+}
 
 function accountLabel(entry: IntegrationAccountEntry): string {
   return entry.account?.workspace ?? entry.account?.login ?? entry.accountRef;
@@ -380,20 +393,59 @@ export function LinearConnectionSettings({
       return entry.isLegacy === true || (legacyRef === undefined && accounts.length === 1);
     }).length;
 
+  const firstReady = readyMultiAccounts[0];
   return (
-    <section
-      aria-label="Linear"
-      aria-busy={refreshing}
-      className="linear-settings"
+    <IntegrationServiceCard
+      account={
+        readyMultiAccounts.length === 0 || firstReady === undefined ? (
+          STATE_LABELS.unauthorized
+        ) : readyMultiAccounts.length > 1 ? (
+          `${String(readyMultiAccounts.length)} accounts`
+        ) : hideIdentities ? (
+          <MaskedIdentity kind="account" value={accountLabel(firstReady)} />
+        ) : (
+          accountLabel(firstReady)
+        )
+      }
+      action={
+        accounts.length === 0 && multi.oauthConfigured && multi.indexDamaged !== true ? (
+          <OctantButton
+            disabled={commandBusy || refreshing}
+            onClick={() => void runCommand("setup")}
+            size="sm"
+            type="button"
+            variant="secondary"
+          >
+            Connect
+          </OctantButton>
+        ) : undefined
+      }
+      attention={
+        multi.indexDamaged === true ||
+        authorizationUri !== undefined ||
+        commandError !== undefined ||
+        accounts.some(accountNeedsReconnect) ||
+        (focusedId !== undefined && focusedId.startsWith("linear"))
+      }
+      detail={
+        accounts.length === 0
+          ? multi.oauthConfigured
+            ? "Connect to read issues for your Projects."
+            : LINEAR_SIGN_IN_UNAVAILABLE
+          : accounts.some(accountNeedsReconnect)
+            ? "An account needs to be connected again."
+            : "Issues for your Projects."
+      }
       id="settings-linear"
+      logo="linear"
+      name="Linear"
     >
-      <SettingsSection
-        description="Linear accounts connected on this computer."
-        title="Linear workspaces"
-      >
+      <SettingsSection description="Linear accounts connected on this computer." title="Accounts">
         {multi.indexDamaged === true ? (
           <SettingsState kind="error">
-            {multi.remediation ?? "The Linear accounts index is damaged."}
+            {multi.remediation === undefined
+              ? "The Linear accounts index is damaged."
+              : remediationText(multi.remediation)}
           </SettingsState>
         ) : accounts.length === 0 ? (
           <>
@@ -401,7 +453,7 @@ export function LinearConnectionSettings({
             {multi.remediation === undefined ? (
               <p className="settings-section-line">Connect Linear to authorize this computer.</p>
             ) : (
-              <p className="settings-section-line">{multi.remediation}</p>
+              <p className="settings-section-line">{remediationText(multi.remediation)}</p>
             )}
           </>
         ) : (
@@ -473,7 +525,7 @@ export function LinearConnectionSettings({
         )}
       </SettingsSection>
 
-      <SettingsSection title="Linear connection">
+      <SettingsSection title="Connection">
         <div className="setgroup">
           <SettingRow
             description="Connect another Linear account, or refresh what Octant sees."
@@ -545,7 +597,7 @@ export function LinearConnectionSettings({
       bindableProjects.length > 0 ? (
         <SettingsSection
           description="Pick the Linear account, team, and optional Linear project each Project scopes its issues and octant_linear reads to."
-          title="Linear projects"
+          title="Projects"
         >
           {filtersLoading && filtersByAccount.size === 0 && readyMultiAccounts.length > 0 ? (
             <p className="settings-section-line">Loading Linear teams…</p>
@@ -737,7 +789,7 @@ export function LinearConnectionSettings({
 
       <SettingsSection
         description="A personal API key is stored in the same secret store on this computer as OAuth tokens, and is verified against Linear before being added as an account."
-        title="Linear API key"
+        title="API key"
       >
         {unusedPersonalKey ? (
           <div className="linear-settings__controls">
@@ -855,7 +907,7 @@ export function LinearConnectionSettings({
           </div>
         ) : null}
       </SettingsSection>
-    </section>
+    </IntegrationServiceCard>
   );
 }
 
@@ -910,15 +962,46 @@ function SingleAccountLinearSettings(props: SingleAccountProps) {
   const linearProjects = filters?.projects ?? [];
 
   return (
-    <section
-      aria-label="Linear"
-      aria-busy={props.refreshing}
-      className="linear-settings"
+    <IntegrationServiceCard
+      account={
+        connected && account !== undefined ? (
+          <MaskedIdentity kind="account" value={account.login} />
+        ) : (
+          STATE_LABELS[snapshot.state]
+        )
+      }
+      action={
+        snapshot.state === "unauthorized" ? (
+          <OctantButton
+            disabled={props.commandBusy || props.refreshing}
+            onClick={() => props.runCommand("setup")}
+            size="sm"
+            type="button"
+            variant="secondary"
+          >
+            {reconnect ? "Reconnect" : "Connect"}
+          </OctantButton>
+        ) : undefined
+      }
+      attention={
+        props.authorizationUri !== undefined ||
+        props.commandError !== undefined ||
+        (props.focusedId !== undefined && props.focusedId.startsWith("linear"))
+      }
+      detail={
+        snapshot.remediation === undefined
+          ? connected
+            ? "Issues for your Projects."
+            : "Connect to read issues for your Projects."
+          : remediationText(snapshot.remediation)
+      }
       id="settings-linear"
+      logo="linear"
+      name="Linear"
     >
       <SettingsSection
         description="Linear authentication on the selected computer."
-        title="Linear workspace"
+        title="Workspace"
       >
         <SettingsFactList
           facts={[
@@ -929,14 +1012,6 @@ function SingleAccountLinearSettings(props: SingleAccountProps) {
                   {
                     label: "User",
                     value: <MaskedIdentity kind="name" value={account.displayName} />,
-                  },
-                ]),
-            ...(account === undefined
-              ? []
-              : [
-                  {
-                    label: "Workspace",
-                    value: <MaskedIdentity kind="account" value={account.login} />,
                   },
                 ]),
             ...(account === undefined ? [] : [{ label: "Source", value: account.source }]),
@@ -954,7 +1029,7 @@ function SingleAccountLinearSettings(props: SingleAccountProps) {
           ]}
         />
         {snapshot.remediation === undefined ? null : (
-          <p className="settings-section-line">{snapshot.remediation}</p>
+          <p className="settings-section-line">{remediationText(snapshot.remediation)}</p>
         )}
         {props.authorizationUri === undefined ? null : (
           <p className="settings-section-line">
@@ -967,7 +1042,7 @@ function SingleAccountLinearSettings(props: SingleAccountProps) {
         )}
       </SettingsSection>
 
-      <SettingsSection title="Linear connection">
+      <SettingsSection title="Connection">
         <div className="setgroup">
           <SettingRow
             description="Connect or reconnect, and refresh what Octant sees."
@@ -1025,7 +1100,7 @@ function SingleAccountLinearSettings(props: SingleAccountProps) {
       {connected && bindableProjects.length > 0 ? (
         <SettingsSection
           description="Pick the Linear team (and optional Linear project) each Project scopes its issues and octant_linear reads to."
-          title="Linear projects"
+          title="Projects"
         >
           {props.filtersLoading && teams.length === 0 ? (
             <p className="settings-section-line">Loading Linear teams…</p>
@@ -1134,7 +1209,7 @@ function SingleAccountLinearSettings(props: SingleAccountProps) {
 
       <SettingsSection
         description="A personal API key is stored in the same secret store on this computer as OAuth tokens, and is never used as an OAuth fallback."
-        title="Linear API key"
+        title="API key"
       >
         <div className="linear-settings__controls">
           <OctantButton
@@ -1246,7 +1321,7 @@ function SingleAccountLinearSettings(props: SingleAccountProps) {
           </div>
         </SettingsSection>
       ) : null}
-    </section>
+    </IntegrationServiceCard>
   );
 }
 

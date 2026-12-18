@@ -2971,9 +2971,10 @@ describe("SettingsView", () => {
     renderSettings({ githubClient: githubClient as never });
     navigateTo("Integrations");
     expect(await screen.findByText("octocat")).toBeInTheDocument();
+    // On a page two integrations share, each service is one card under its own name.
+    expect(screen.getByRole("heading", { level: 2, name: "GitHub" })).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Manage GitHub" }));
     expect(screen.getByRole("button", { name: "Refresh status" })).toBeEnabled();
-    // On a page two integrations share, a heading says whose it is.
-    expect(screen.getByRole("heading", { level: 2, name: "GitHub connection" })).toBeVisible();
   });
 
   it("explains that the GitHub connection stays on the host when no client is available", () => {

@@ -126,10 +126,18 @@ it. The rules are in
 rows' places on General and Providers & Models open them here.
 **Computer use** holds the plugin switch, guided setup, driver updates, **Remembered applications** listing each Project and application remembered from a below-Full-access approval with **Forget**, **Remembered desktop files** listing each Project whose agents' files into a disposable desktop on this machine were remembered, with **Forget**, and then **Device tools** and **Device tool updates**, the simulator and emulator tools Octant ships.
 **Integrations** opens on web search (the data policy, then the backends) and
-then draws the Settings section each enabled plugin contributes, GitHub, then
-GitLab, then Linear. Every heading on it names its integration (Web search
-backends, GitHub connection, GitLab connection, Linear connection), and a
-plugin switched off takes its section with it.
+then draws one card per service an enabled plugin contributes, GitHub, then
+GitLab, then Linear. A card is headed by the service's name beside its mark and
+says in one line whose account Octant reads or **Not connected**; it offers one
+main action (**Connect** while nothing is connected) and **Manage**, which
+opens the service's other sections under the card, each headed for what it
+holds (Connection, Signed-in profiles, What Octant can read, Diagnostics, Log
+out). Manage opens by itself while the service needs the person: a sign-in
+under way, a command that failed, an account list that could not be read, or a
+link to one of its settings. GitLab's card wraps its sections unchanged. No line
+names an environment variable: where Linear sign-in is not set up on this
+computer, the card says so and points to a personal API key. A plugin switched
+off takes its card with it.
 **GitLab connection** shows the `glab` version (or "Install glab 1.130 or
 later"); **GitLab addresses** below it has one row per GitLab address a Project's
 remote names (a recognised GitLab name, or a host where `glab` holds a login;
