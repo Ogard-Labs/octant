@@ -1170,6 +1170,59 @@ describe("BrowserWorkspace", () => {
     }
   });
 
+  it("names two servers of one command by their folder, or by their port when they share it", async () => {
+    const listener = (port: number, workingDirectory: string) => ({
+      listenerId: `lsn_${String(port).padStart(32, "0")}`,
+      port,
+      url: `http://localhost:${port}/`,
+      processName: "bun",
+      workingDirectory,
+      workspaceLabel: "server",
+      attribution: "current-checkout",
+      startSource: "terminal",
+      bindScope: "loopback",
+      health: "listening",
+      openAvailable: true,
+      stop: { kind: "unavailable" },
+    });
+    localServers.snapshot = {
+      threadId,
+      projectId: authority.projectId,
+      currentCheckout: [
+        listener(4100, "/repo/apps/server"),
+        listener(4200, "/repo/apps/server"),
+        listener(4300, "/repo/tools/server"),
+      ],
+      other: [],
+      observedAt: "2026-07-27T20:00:00.000Z",
+    };
+    try {
+      render(
+        <BrowserWorkspace
+          client={client()}
+          projectId={authority.projectId as any}
+          tab={{
+            kind: "browser",
+            id: "90000000-0000-4000-8000-000000000041" as any,
+            mode: "code",
+            title: "Browser",
+            threadId: threadId as any,
+          }}
+        />,
+      );
+      const servers = screen.getByRole("list", { name: "Running servers" });
+      expect(
+        Array.from(servers.querySelectorAll("button"), (row) => row.getAttribute("aria-label")),
+      ).toEqual([
+        "Open bun · server on port 4100 at localhost:4100",
+        "Open bun · server on port 4200 at localhost:4200",
+        "Open bun · tools/server at localhost:4300",
+      ]);
+    } finally {
+      localServers.snapshot = undefined;
+    }
+  });
+
   it("renders unavailable truthfully when the tab has no owning thread", () => {
     render(
       <BrowserWorkspace

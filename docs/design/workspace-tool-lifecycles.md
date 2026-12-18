@@ -593,7 +593,10 @@ existing host Settings. Neither recovery grants access by navigation.
 address bar, never a placeholder site. In a Code thread it lists the servers the
 host reports as openable for the thread's Project, this checkout's first and
 then leftovers from elsewhere, leaving out any the host could not reach, the
-same reading Local servers shows. It fills the address with the first until the
+same reading Local servers shows. A server is named by its process or framework
+and its place; two that share that name take the folder they run in (its last
+two parts) and, when that is shared too, their port, since two rows both named
+"bun · server" differed only in their second line. It fills the address with the first until the
 person types, and choosing one opens it. It reads the servers only while no page
 is open. Under them, Recent lists the last eight pages the Browser showed, however
 they were reached (address bar, server row, conversation link, or a navigation

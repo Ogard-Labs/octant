@@ -2938,7 +2938,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
                   </header>
                   <ul aria-label="Running servers" className="browser-workspace__servers">
                     {serverSuggestions.map((server) => {
-                      const name = serverName(server);
+                      const name = serverName(server, serverSuggestions);
                       const address = serverAddressLabel(server.url);
                       return (
                         <li className="browser-workspace__server-row" key={server.listenerId}>
@@ -3226,10 +3226,31 @@ function openableServers(snapshot: LocalServerSnapshot): LocalServerSnapshot["cu
  * A server by what runs it and where: "vite · web". Named by the folder alone,
  * three servers of one checkout all read "server" and differed only by port.
  */
-function serverName(server: LocalServerSnapshot["currentCheckout"][number]): string {
+type ListedServer = LocalServerSnapshot["currentCheckout"][number];
+
+function baseServerName(server: ListedServer): string {
   const kind = server.framework ?? server.processName;
   const place = server.workspaceLabel ?? server.workingDirectory?.split(/[\\/]/).findLast(Boolean);
   return place === undefined || place === kind ? kind : `${kind} · ${place}`;
+}
+
+/**
+ * A server's name in the list. Two servers of one command in one place were
+ * both "bun · server" and differed only by the port in their second line, so a
+ * name another row shares takes the folder it runs in (its last two parts)
+ * and, when that is shared too, its port.
+ */
+function serverName(server: ListedServer, listed: ReadonlyArray<ListedServer>): string {
+  const base = baseServerName(server);
+  const twins = listed.filter((other) => baseServerName(other) === base);
+  if (twins.length < 2) return base;
+  const folder = (entry: ListedServer) =>
+    entry.workingDirectory?.split(/[\\/]/).filter(Boolean).slice(-2).join("/");
+  const own = folder(server);
+  if (own !== undefined && twins.filter((other) => folder(other) === own).length < 2) {
+    return `${server.framework ?? server.processName} · ${own}`;
+  }
+  return `${base} on port ${String(server.port)}`;
 }
 
 function serverAddressLabel(value: string): string {
