@@ -36,13 +36,21 @@ describe("ImageLibraryView", () => {
     );
   });
 
-  it("points at Voice & images when no image profile is configured", () => {
+  it("offers to add an image profile when none is configured", () => {
     const onOpenSettings = vi.fn();
     render(<ImageLibraryView client={client()} onOpenSettings={onOpenSettings} profiles={[]} />);
 
     expect(screen.getByRole("status")).toHaveTextContent("No image profile yet");
-    expect(screen.getByRole("status")).toHaveTextContent("Settings › Voice & images");
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Add an image model to make images from a prompt.",
+    );
     expect(screen.getByRole("button", { name: "Add an image profile" })).toBeVisible();
     expect(screen.queryByRole("button", { name: /Create image/ })).not.toBeInTheDocument();
+  });
+
+  it("names the Settings page when there is no button to open it", () => {
+    render(<ImageLibraryView client={client()} profiles={[]} />);
+
+    expect(screen.getByRole("status")).toHaveTextContent("Settings › Voice & images");
   });
 });
