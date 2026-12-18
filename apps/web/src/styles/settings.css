@@ -2897,9 +2897,13 @@ html[data-octant-increased-contrast="true"]
 }
 
 /* A read-only value at a row's end (automation delivery) is in the row
-   label's size and ink: the row is an ordinary row, not a small grey fact. */
+   label's size and ink: the row is an ordinary row, not a small grey fact.
+   A block, so its slot is one line of the label's height and the two share a
+   baseline; inline, the slot's taller strut set the value 2.7px under it. */
 .host-settings__fact-value {
+  display: block;
   color: var(--oct-fg);
+  text-align: end;
   font-size: var(--oct-type-row-label);
   line-height: var(--oct-line-label);
 }
