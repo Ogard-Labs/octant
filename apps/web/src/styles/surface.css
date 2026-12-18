@@ -430,9 +430,9 @@
 }
 
 /* ── Sections and rows ─────────────────────────────────────────────────
-   The same hairline grammar Settings uses: a label, a rule, rows. A section
-   of cards (`rule={false}`) leaves the rule out: the cards' own edges divide
-   it from the label. */
+   A page section's heading is the label in the reading ink over a hairline,
+   on every page: grey over one page's cards and ink over another's rows read
+   as two kinds of heading. */
 
 .surface-section {
   display: grid;
@@ -461,6 +461,11 @@
 
 .surface-section__head > .oct-section-label {
   padding: 0;
+}
+
+/* Settings keeps its own grey labels where a page's section stands in it. */
+.surface :is(.surface-section, .surface-section__head) > .oct-section-label {
+  color: var(--oct-fg);
 }
 
 .surface-section__actions {

@@ -2713,8 +2713,8 @@ Every list, board, reader and preference page is a `Surface`:
 Surface (measure 880px, or wide)
   SurfaceHeader   40px toolbar: Back · title · detail · actions
   surface-toolbar search · filters · view switch
-  SurfaceSection  section label over a hairline (rule={false}: a section of
-                  cards, whose edges already divide it, has none)
+  SurfaceSection  the page section heading: 15px/600 in the reading ink
+                  over a hairline
     surface-row   label + detail left, control right
   surface-table   a head naming the columns once, rows on its columns
   OctantEmpty layout="line"
@@ -2746,6 +2746,11 @@ Surface (measure 880px, or wide)
   has enough to scroll. Only a header inside a scroller of its own, on a page outside
   the window's sheet, pins and takes the page's opaque colour once a row passes beneath.
 - Back is a 28px ghost icon control at the leading edge.
+- **A page section heading** is `SurfaceSection`'s label: 15px/600 in the
+  reading ink (`--oct-fg`), with a hairline under it, on every page and over
+  rows and cards alike (Automations, the Project page, Artifacts, Usage). A
+  grey heading over one page's cards beside an ink heading over another's
+  rows read as two kinds of heading for one thing.
 - A destination's cards are the card fill with no hairline, in two columns
   where the pane allows;
   Settings groups keep their hairline because their rows have dividers. A card
