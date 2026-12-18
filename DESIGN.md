@@ -1687,10 +1687,12 @@ float follows [Translucency](#translucency).
 - **States.** Hover fills (ghost and outline take `--muted`), press darkens and
   moves nothing, `aria-expanded` and keyboard focus fill ghost and outline,
   `aria-invalid` danger border. Disabled is the shared 0.75 opacity
-  (`--oct-disabled-opacity`). The primary (`default`, `solid`) held back is
-  never the heaviest thing on the page: it also drops its ink fill for
-  `--oct-fill-2` with the secondary ink, quiet, its label still 3:1 or more and
-  the button still a shape on its ground, in light and dark. A held answer on a
+  (`--oct-disabled-opacity`). A held-back button is one look whatever its
+  rank: the primary (`default`, `solid`), `outline` and `secondary` drop their
+  fill and edge for `--oct-fill-2` with the secondary ink, quiet, its label
+  still 3:1 or more and the button still a shape on its ground, in light and
+  dark. A white outlined Add with full ink read as ready beside a dialog's grey
+  held-back Add, so the outline joined the primary's rule. A held answer on a
   card above the composer is the exception: it keeps the ink fill under the
   disabled opacity, because those cards' look is locked
   ([Cards above the composer](#cards-above-the-composer)). Glass: secondary and ghost fills
