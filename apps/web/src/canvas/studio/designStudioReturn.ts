@@ -71,3 +71,20 @@ export function designStudioVisitToReturnTo<Row extends DesignStudioThreadRow>(
     return undefined;
   return { visit, thread };
 }
+
+/**
+ * Without a remembered visit (another window, a cleared profile, a new
+ * origin), the newest open thread the studio named is the one to return to.
+ * Each such visit made another empty "Design Studio" thread beside the last.
+ */
+export function openDesignStudioThreadByName<
+  Row extends DesignStudioThreadRow & { readonly title: string },
+>(threads: ReadonlyArray<Row>): Row | undefined {
+  return threads.find(
+    (thread) =>
+      thread.title === "Design Studio" &&
+      thread.completedAt === undefined &&
+      thread.snooze === undefined &&
+      thread.markedDone !== true,
+  );
+}

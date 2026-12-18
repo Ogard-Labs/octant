@@ -188,6 +188,7 @@ import { decodeCanvasCreateRequest } from "@octant/contracts/canvas-cards";
 import { buildCanvasCreationContext } from "./canvas/buildCanvasCreationContext";
 import {
   designStudioVisitToReturnTo,
+  openDesignStudioThreadByName,
   readDesignStudioVisit,
   rememberDesignStudioVisit,
 } from "./canvas/studio/designStudioReturn";
@@ -10261,6 +10262,35 @@ function LaunchedShell(
           canvasId: visit.canvasId,
           title: visit.title,
         });
+        return;
+      }
+    }
+    const named =
+      returning === undefined ? openDesignStudioThreadByName(chatController.navigation) : undefined;
+    if (named !== undefined && canvasClient !== undefined) {
+      const design = await canvasClient
+        .threadReferenceCards({
+          mode: "chat",
+          threadId: named.threadId,
+          projectId: named.projectId === undefined ? null : decodeProjectId(named.projectId),
+        })
+        .then((outcome) => outcome.cards.find((card) => card.status === "ready"))
+        .catch(() => undefined);
+      if (
+        design !== undefined &&
+        (await controller.openChatThread(
+          decodeChatThreadId(named.threadId),
+          named.title,
+          ...(named.projectId === undefined ? [] : [decodeProjectId(named.projectId)]),
+        ))
+      ) {
+        const visit = {
+          threadId: named.threadId,
+          canvasId: String(design.canvasId),
+          title: design.title,
+        };
+        rememberDesignStudioVisit(visit);
+        showCanvasBesideThread("chat", visit.threadId, visit);
         return;
       }
     }
