@@ -19,7 +19,7 @@ import type {
   LeasableDesktopProvider,
 } from "@octant/contracts";
 import { decodeDesktopPaneRequest } from "@octant/contracts";
-import { Clock, Keyboard, Power, RotateCw } from "../ui/icons";
+import { Clock, Keyboard, Monitor, Power, RotateCw } from "../ui/icons";
 import { useDockBarControls, type DockBarItem } from "../shell/dockBarControls";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { samePollingData } from "../polling/samePollingData";
@@ -815,6 +815,7 @@ function DesktopCard(props: {
 }) {
   return (
     <DeviceCard
+      icon={Monitor}
       actions={
         props.action === undefined ? undefined : (
           <OctantButton

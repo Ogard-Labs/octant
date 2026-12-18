@@ -254,6 +254,7 @@ function VitalsView(props: {
           label="Energy"
           max={100}
           meterLabel="Battery charge"
+          fullIsGood
           used={latest.energy.batteryPercent}
           value={`${latest.energy.batteryPercent}%${latest.energy.charging ? " · charging" : ""}`}
         />
@@ -281,12 +282,17 @@ function VitalsMeter(props: {
   readonly value: string;
   readonly used: number;
   readonly max: number;
+  /** A full battery is the good end; a full disk or memory is a warning. */
+  readonly fullIsGood?: boolean;
 }) {
+  // At 90% a bar says so in words and in the danger ink: memory at 95% looked
+  // like every other bar in the panel.
+  const nearFull = props.fullIsGood !== true && props.used >= 0.9 * Math.max(1, props.max);
   return (
-    <div className="vitals__row">
+    <div className="vitals__row" data-near-full={nearFull ? "true" : undefined}>
       <div className="vitals__head">
         <span>{props.label}</span>
-        <span>{props.value}</span>
+        <span>{nearFull ? `${props.value} · nearly full` : props.value}</span>
       </div>
       <meter
         aria-label={props.meterLabel}

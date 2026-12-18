@@ -88,3 +88,13 @@
   border-radius: var(--oct-radius-pill);
   background: var(--oct-meta);
 }
+
+.vitals__row[data-near-full="true"] .vitals__head > span:last-child {
+  color: var(--oct-danger-fg);
+}
+
+.vitals__row[data-near-full="true"] .vitals__meter::-webkit-meter-optimum-value,
+.vitals__row[data-near-full="true"] .vitals__meter::-webkit-meter-suboptimum-value,
+.vitals__row[data-near-full="true"] .vitals__meter::-webkit-meter-even-less-good-value {
+  background: var(--oct-danger-fg);
+}

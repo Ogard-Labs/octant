@@ -453,7 +453,7 @@ export function CodeFileExplorer(props: CodeFileExplorerProps) {
               setCollapsedMatches(new Set());
               setQuery(event.currentTarget.value);
             }}
-            placeholder="Filter files"
+            placeholder="Filter"
             ref={search}
             type="search"
             value={query}
