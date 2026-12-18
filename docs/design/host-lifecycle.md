@@ -837,9 +837,9 @@ draining, and queued helpers wait until the drain lifts.
 
 Use Node 24 or later with the Bun version pinned in `package.json`. The
 `.node-version` selects Node 24 for local development and CI test jobs. The
-compatibility check repeats the selected web and server unit suites across
-four parallel CI shards on a pinned Node 26 release to catch runtime changes
-before updating the default.
+compatibility check repeats each selected web and server unit suite on four
+shards of a pinned Node 26 release. When both suites are selected, all eight
+shards can run in parallel.
 
 On a ready pull request, [CI](../../.github/workflows/ci.yml) always runs the
 static checks, typechecks and build. [Test selection](../../scripts/ci-scope.ts)
@@ -856,7 +856,9 @@ the scripts suite across workspace boundaries. Desktop changes add the
 desktop typecheck, tests and native Browser checks. Server changes add the
 upload, export and macOS server probes. Either runs Canvas containment.
 Changes under `apps/desktop/native/` run both groups because the server
-uses desktop helpers for confinement.
+uses desktop helpers for confinement. The job can restore the Bun dependency
+cache in the merge queue, but only saves it on pull requests and manual runs.
+A cache saved on a temporary queue ref cannot warm the next group.
 
 ```sh
 bun install --frozen-lockfile

@@ -28,26 +28,7 @@ jobs:
   scope:
     name: Determine affected CI scope
     if: github.event.pull_request.draft != true
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    outputs:
-      jobs: ${{ steps.scope.outputs.jobs }}
-      filters: ${{ steps.scope.outputs.filters }}
-      macos: ${{ steps.scope.outputs.macos }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 2
-          persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version-file: .node-version
-      - name: Inspect changed paths
-        id: scope
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: node scripts/ci-scope.ts
+    uses: ./.github/workflows/ci-scope.yml
 
   # The required matrix owns the native policy launches on both desktop
   # runner images, with the same Node and Bun pins as the desktop jobs.
@@ -398,9 +379,9 @@ jobs:
           OCTANT_REQUIRE_KOTLINC: "1"
         run: bun run --cwd apps/server test:unit -- --exclude=src/bunServe.test.ts --shard=${{ matrix.shard }}/4
 
-  # The unsharded suites can exhaust a runner's timeout even while tests are passing.
+  # Run the selected suites in parallel so a web shard never waits for a server shard.
   node-compatibility:
-    name: Web and server unit tests (Node 26, ${{ matrix.shard }}/4)
+    name: ${{ matrix.suite }} tests (Node 26, ${{ matrix.shard }}/4)
     needs: scope
     if: github.event.pull_request.draft != true && contains(fromJSON(needs.scope.outputs.jobs), 'node-compatibility')
     runs-on: ubuntu-24.04
@@ -408,6 +389,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        suite: ${{ fromJSON(needs.scope.outputs.node_suites) }}
         shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
@@ -419,10 +401,10 @@ jobs:
           bun-version: 1.4.4
       - run: bun install --frozen-lockfile
       - name: Web tests
-        if: contains(fromJSON(needs.scope.outputs.jobs), 'web')
+        if: matrix.suite == 'web'
         run: bun run --cwd apps/web test -- --shard=${{ matrix.shard }}/4
       - name: Server unit tests
-        if: contains(fromJSON(needs.scope.outputs.jobs), 'server')
+        if: matrix.suite == 'server'
         env:
           OCTANT_DATA_DIR: ${{ runner.temp }}/octant-ci-data
           OCTANT_REQUIRE_KOTLINC: "1"
@@ -527,12 +509,20 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.4
-      - uses: actions/cache@v4
+      # A merge group has a short-lived ref. Read warm caches there without
+      # uploading a new copy that later groups cannot reuse.
+      - uses: actions/cache/restore@v4
+        id: bun_cache
         with:
           path: ~/.bun/install/cache
           key: bun-cache-${{ runner.os }}-${{ hashFiles('bun.lock') }}
           restore-keys: bun-cache-${{ runner.os }}-
       - run: bun install --frozen-lockfile
+      - uses: actions/cache/save@v4
+        if: github.event_name != 'merge_group' && steps.bun_cache.outputs.cache-hit != 'true'
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ steps.bun_cache.outputs.cache-primary-key }}
       - if: fromJSON(needs.scope.outputs.macos).server
         run: bun run --cwd apps/server browser:uploads:smoke
       - name: Read the pinned Electron version

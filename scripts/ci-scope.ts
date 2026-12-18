@@ -128,8 +128,43 @@ export function selectCiTests(files: ReadonlyArray<string>): CiTests {
   return { jobs: [...jobs], filters: filters.join(" "), macos };
 }
 
-function pullRequestTests(): CiTests {
-  if (process.env.GITHUB_EVENT_NAME !== "pull_request") return allTests;
+function isUnitTest(path: string): boolean {
+  // The visual runner is itself a .test.ts file. Native probes and shared
+  // fixtures can also feed the package or the scenes directly.
+  return (
+    !path.startsWith("apps/web/src/visualCheck/") &&
+    /^(apps\/(desktop|server|web)|packages\/[a-z0-9-]+)\/src\/.+\.test\.tsx?$/.test(path)
+  );
+}
+
+export function selectCiScope(files: ReadonlyArray<string>) {
+  const tests = selectCiTests(files);
+  const inputs = files.filter((path) => !isUnitTest(path));
+  return {
+    ...tests,
+    nodeSuites: ["web", "server"].filter((suite) => tests.jobs.includes(suite)),
+    draw:
+      files.length === 0 ||
+      inputs.some(
+        (path) =>
+          path.startsWith("apps/web/") ||
+          path.startsWith("packages/theme/") ||
+          [
+            "packages/contracts/src/theme.ts",
+            "DESIGN.md",
+            ".github/workflows/visual-check.yml",
+            ".github/workflows/ci-scope.yml",
+            "scripts/ci-scope.ts",
+          ].includes(path),
+      ),
+    windows:
+      files.length === 0 ||
+      inputs.some((path) => !/^apps\/web\/visual-baselines\/[^/]+\.png$/.test(path)),
+  };
+}
+
+function pullRequestScope() {
+  if (process.env.GITHUB_EVENT_NAME !== "pull_request") return selectCiScope([]);
   try {
     // Compare the checked-out merge with its base. Both parents must match the
     // event. Disabling rename detection includes the old and new workspace.
@@ -138,22 +173,32 @@ function pullRequestTests(): CiTests {
       git("rev-parse", "HEAD^1", "HEAD^2").trim() !==
       `${process.env.BASE_SHA}\n${process.env.HEAD_SHA}`
     )
-      return allTests;
+      return selectCiScope([]);
     const paths = git("diff", "--name-only", "--no-renames", "-z", "HEAD^1", "HEAD");
-    return selectCiTests(paths.split("\0").filter(Boolean));
+    return selectCiScope(paths.split("\0").filter(Boolean));
   } catch {
     console.warn("Could not determine affected workspaces. Running all tests.");
-    return allTests;
+    return selectCiScope([]);
   }
 }
 
 if (import.meta.main) {
   const output = process.env.GITHUB_OUTPUT;
   if (!output) throw new Error("Missing GitHub step output path");
-  const { jobs, filters, macos } = pullRequestTests();
-  console.log({ jobs, filters, macos });
-  appendFileSync(
-    output,
-    `jobs=${JSON.stringify(jobs)}\nfilters=${filters}\nmacos=${JSON.stringify(macos)}\n`,
-  );
+  const { jobs, filters, macos, nodeSuites, draw, windows } = pullRequestScope();
+  // The queue already has the PR's pictures. Always honour an explicit redraw.
+  const outputs = {
+    jobs,
+    filters,
+    macos,
+    node_suites: nodeSuites,
+    draw:
+      process.env.GITHUB_EVENT_NAME !== "merge_group" &&
+      (draw || process.env.DESIGN_CHANGE === "true"),
+    windows,
+  };
+  console.log(outputs);
+  for (const [key, value] of Object.entries(outputs)) {
+    appendFileSync(output, `${key}=${typeof value === "string" ? value : JSON.stringify(value)}\n`);
+  }
 }

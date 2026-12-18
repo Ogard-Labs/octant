@@ -1,5 +1,10 @@
 @import "tailwindcss";
 
+/* Test data such as row-50 must not generate utilities in the shipped app.
+   CI can then skip drawing screens when only unit tests change. */
+@source not "../**/*.test.ts";
+@source not "../**/*.test.tsx";
+
 /* Nothing in the renderer ever adds a `.dark` class, so this variant used to
    match nothing and every `dark:` utility a recipe shipped was dead. The mode
    is a fact about the document: `ThemeSettingsProvider` writes the resolved
