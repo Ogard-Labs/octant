@@ -28,6 +28,19 @@
   min-width: 0;
 }
 
+/* A field in a dialog, not a popup's search: its placeholder is the shared
+   hint ink the other fields use, not the typed text's. */
+.github-picker__search.octant-popover-search input::placeholder {
+  color: var(--oct-field-hint, var(--octant-text-muted));
+}
+
+/* The notice stands where the list would, inside a dialog: flat, on a 4%
+   wash, like the app's other notices, not a raised card with a sheen. */
+.github-picker__results > .callout {
+  background: var(--oct-fill-4);
+  box-shadow: none;
+}
+
 .github-picker__filter-bar {
   display: flex;
   flex-wrap: wrap;
