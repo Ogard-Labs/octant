@@ -199,7 +199,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 
 .project-overview[data-project-type] .project-overview__card-title {
   margin: 0;
-  color: var(--oct-muted);
+  color: var(--oct-fg);
   font-family: var(--oct-font-display);
   font-size: var(--oct-text-sm);
   font-weight: var(--oct-weight-strong);
@@ -1151,7 +1151,8 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 
 /* A section's label leads its rows in the page's ink, as strong as the row
    names under it: a grey Context over a black Memory read lighter than the
-   rows it holds. More settings keeps its regular weight. */
+   rows it holds. Every section, More settings and the Repository card's
+   title included, takes this one heading style. */
 .project-overview[data-project-type]
   :is(
     .code-project-overview__sessions > .code-project-overview__section-header h2,
@@ -1162,7 +1163,10 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 
 /* The instructions row's name keeps one line: its column takes the name's
    width and the sentence beside it the rest. At 900 wide a shared column
-   broke "Project instructions" over two lines. */
+   broke "Project instructions" over two lines. Its label and field stand on
+   the column's edge with every other section's: a Settings row's 20px inset
+   put them 20px inside it. */
 .project-overview[data-project-type] .octant-instructions-row > .setrow {
   grid-template-columns: max-content minmax(0, 1fr);
+  padding-inline: 0;
 }

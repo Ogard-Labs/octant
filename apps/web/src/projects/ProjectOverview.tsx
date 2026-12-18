@@ -739,7 +739,7 @@ export function ProjectOverview(props: ProjectOverviewProps) {
         </div>
         {/*
           The rows people use most (Memory, Instructions) come first and open;
-          everything else follows folded under one quieter heading. A dozen
+          everything else follows folded under one more heading. A dozen
           folded rows at one weight gave a reader nothing to start from.
         */}
         {/* Every row here is the Project's own, so none repeats "Project"
@@ -780,7 +780,7 @@ export function ProjectOverview(props: ProjectOverviewProps) {
                 </ProjectOverviewInspector>
               )}
             </ProjectOverviewGroup>
-            <ProjectOverviewGroup label="More settings" quiet>
+            <ProjectOverviewGroup label="More settings">
               {/* The Code overview draws Coordinator and workers here, first
                 under More settings; it opens itself while a proposal waits. */}
               {props.project.type === "code" && props.codeOverview !== undefined ? (
@@ -1377,20 +1377,11 @@ function WorkDeveloperToolsSetting(props: {
 }
 
 /** A titled card of setting rows; drawn only when one of its rows is. */
-function ProjectOverviewGroup(props: {
-  readonly children: ReactNode;
-  readonly label: string;
-  /** The heading over the rows people open less often, set in the meta ink. */
-  readonly quiet?: boolean;
-}) {
+function ProjectOverviewGroup(props: { readonly children: ReactNode; readonly label: string }) {
   const headingId = useId();
   if (Children.toArray(props.children).length === 0) return null;
   return (
-    <section
-      aria-labelledby={headingId}
-      className="project-overview__group"
-      {...(props.quiet === true ? { "data-quiet": "true" } : {})}
-    >
+    <section aria-labelledby={headingId} className="project-overview__group">
       <h2 className="oct-section-label project-overview__section-label" id={headingId}>
         {props.label}
       </h2>

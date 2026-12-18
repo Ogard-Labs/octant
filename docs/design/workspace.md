@@ -363,8 +363,12 @@ both stand open when the page opens. A row's open panel stands under it on the
 page, on the column's edges, with no box of its own, and says nothing the row
 already says: Memory's panel has no Memory heading. Every other setting row (design system,
 Linear, brand kit, canvases, provider access, actions, hooks, models, spend
-and the rest) follows folded under **More settings**, whose label is set at
-regular weight so the page leads with Context. A row's name (Memory,
+and the rest) follows folded under **More settings**. Every section heading
+(Threads, Context, More settings and the Repository card's title) is one
+style, the section label at the strong weight in the page's ink: a lighter
+More settings and a grey Repository made three heading styles on one page.
+The Instructions row's label and field stand on the column's edge with the
+other sections, without a Settings row's inset. A row's name (Memory,
 Instructions) is set at the strong weight, heavier than the rows its panel
 holds (Active memory, Project instructions), so the panel reads as under it.
 Every row on the page is the Project's own, so none prints the Project scope
