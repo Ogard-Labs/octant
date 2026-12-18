@@ -104,7 +104,9 @@
 }
 
 .code-git-pane__included {
-  grid-column: 3 / -1;
+  /* The state words' column, not Discard's: the count ends on the edge the
+     rows' New and Changed end on. */
+  grid-column: 3;
   justify-self: end;
 }
 
