@@ -15,7 +15,7 @@ import {
 } from "@octant/domain/provider-policy";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
-import { SettingRow, SettingsCompactRow, SettingsSection } from "./primitives";
+import { SettingRow, SettingsFold, SettingsSection } from "./primitives";
 import { settingId } from "./registry";
 import {
   runtimeCompactionDefaultsText,
@@ -442,45 +442,46 @@ function AccountCompactionChoices(props: CompactionSettingsProps) {
           const rules = ACCOUNT_RULES.filter((rule) => rule.applies(facts));
           const ownCount = rules.filter((rule) => rule.read(own) !== undefined).length;
           return (
-            <SettingsCompactRow
-              detail={
-                <div className="compaction-account">
-                  {rules.map((rule) => {
-                    const controlId = `account-compaction-${String(instance.id)}-${rule.key}`;
-                    const choices = rule.choices(props.settings, own);
-                    const defaultLabel = labelOf(choices, rule.defaultId(props.settings));
-                    return (
-                      <div className="compaction-account__rule" key={rule.key}>
-                        <label htmlFor={controlId}>{rule.label}</label>
-                        <OctantSelectField
-                          aria-label={`${rule.label} for ${instance.displayName}`}
-                          id={controlId}
-                          onValueChange={(id) =>
-                            save(instance, rule.write(own, id === USE_DEFAULT ? undefined : id))
-                          }
-                          options={[
-                            { id: USE_DEFAULT, label: `Use default (${defaultLabel})` },
-                            ...choices,
-                          ]}
-                          value={rule.read(own) ?? USE_DEFAULT}
-                        />
-                      </div>
-                    );
-                  })}
-                </div>
-              }
+            // Each account is a fold row of the group, its state at the row's
+            // end; opened, its rules follow at the group's inset.
+            <SettingsFold
               focused={props.focusedSetting === settingId("account-compaction") && index === 0}
               key={String(instance.id)}
-              label={instance.displayName}
-              meta={
+              settingId="account-compaction"
+              state={
                 ownCount === 0
                   ? "Uses the defaults"
                   : ownCount === 1
                     ? "1 own choice"
                     : `${String(ownCount)} own choices`
               }
-              settingId="account-compaction"
-            />
+              title={instance.displayName}
+            >
+              <div className="compaction-account">
+                {rules.map((rule) => {
+                  const controlId = `account-compaction-${String(instance.id)}-${rule.key}`;
+                  const choices = rule.choices(props.settings, own);
+                  const defaultLabel = labelOf(choices, rule.defaultId(props.settings));
+                  return (
+                    <div className="compaction-account__rule" key={rule.key}>
+                      <label htmlFor={controlId}>{rule.label}</label>
+                      <OctantSelectField
+                        aria-label={`${rule.label} for ${instance.displayName}`}
+                        id={controlId}
+                        onValueChange={(id) =>
+                          save(instance, rule.write(own, id === USE_DEFAULT ? undefined : id))
+                        }
+                        options={[
+                          { id: USE_DEFAULT, label: `Use default (${defaultLabel})` },
+                          ...choices,
+                        ]}
+                        value={rule.read(own) ?? USE_DEFAULT}
+                      />
+                    </div>
+                  );
+                })}
+              </div>
+            </SettingsFold>
           );
         })}
       </div>

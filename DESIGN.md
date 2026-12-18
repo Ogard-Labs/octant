@@ -2884,10 +2884,11 @@ The kit is `settings/primitives.tsx`; contents are in
   default note. Its sentence says what on does.
 - **Per-account choices**: a rule that can differ per provider account
   (Compaction) keeps its default as the page's row and lists the accounts as
-  compact rows under **Each account**, each saying "Uses the defaults" or how
-  many own choices it keeps; its name opens one select per rule that applies
-  to its runtime, led by "Use default (…)" naming the default it follows. A
-  grid of every account by every rule is not used.
+  Settings fold rows under **Each account**, each saying "Uses the defaults" or
+  how many own choices it keeps at the row's end; opening one shows one select
+  per rule that applies to its runtime, led by "Use default (…)" naming the
+  default it follows. A grid of every account by every rule is not used, and a
+  filled pill per account read as a second fold look.
 - **Long pages**: long lists draw as compact rows (the name opening the row's
   detail of paths, permissions and secondary actions, a short state in the
   meta ink, the one main control trailing), and only reference or empty

@@ -395,13 +395,17 @@ describe("SettingsView", () => {
     const accounts = screen.getByRole("region", { name: "Each account" });
     // An account that cannot compact (an image profile) is not offered.
     expect(within(accounts).queryByText("Images")).toBeNull();
-    expect(within(accounts).getByRole("group", { name: "Codex setting" })).toHaveTextContent(
-      "1 own choice",
-    );
-    const claudeRow = within(accounts).getByRole("group", { name: "Claude work setting" });
+    // Each account is a fold row whose state stands at its end.
+    const fold = (name: string) => {
+      const details = within(accounts).getByText(name).closest("details");
+      if (details === null) throw new Error(`No fold for ${name}`);
+      return details;
+    };
+    expect(fold("Codex")).toHaveTextContent("1 own choice");
+    const claudeRow = fold("Claude work");
     expect(claudeRow).toHaveTextContent("Uses the defaults");
 
-    await user.click(within(claudeRow).getByRole("button", { name: "Claude work" }));
+    await user.click(within(claudeRow).getByText("Claude work"));
     // Only the rules that apply to Claude Code: no Octant-kept share, no
     // background switch its runtime does not take.
     expect(
@@ -428,8 +432,8 @@ describe("SettingsView", () => {
       },
     });
 
-    const codexRow = within(accounts).getByRole("group", { name: "Codex setting" });
-    await user.click(within(codexRow).getByRole("button", { name: "Codex" }));
+    const codexRow = fold("Codex");
+    await user.click(within(codexRow).getByText("Codex"));
     const codexQuiet = within(codexRow).getByRole("combobox", {
       name: "When a thread goes quiet for Codex",
     });
@@ -462,8 +466,9 @@ describe("SettingsView", () => {
     renderSettings({ ...COMPACTION_PAGE, providerController });
 
     const accounts = screen.getByRole("region", { name: "Each account" });
-    const row = within(accounts).getByRole("group", { name: "Endpoint setting" });
-    await user.click(within(row).getByRole("button", { name: "Endpoint" }));
+    const row = within(accounts).getByText("Endpoint").closest("details");
+    if (row === null) throw new Error("No fold for Endpoint");
+    await user.click(within(row).getByText("Endpoint"));
     expect(
       within(row)
         .getAllByRole("combobox")
