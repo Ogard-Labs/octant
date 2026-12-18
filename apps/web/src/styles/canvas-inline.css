@@ -185,6 +185,7 @@
 
 .canvas-ref-list {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--oct-space-2);
 }
 
@@ -421,8 +422,13 @@
   color: var(--oct-meta);
 }
 
+/* The column is bounded so a card's unwrapped title cannot set its width:
+   an auto track grew to the title's full length, 666px in a 520px column
+   beside the side panel, and the card's buttons ran under the panel. */
+
 .canvas-ref-wrap {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--oct-space-1);
 }
 

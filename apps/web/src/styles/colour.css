@@ -50,9 +50,10 @@
 
 /* Canvases in a thread take the hue of what they hold: a plan purple, a
    chart or a row of figures the first chart series' amber, a diagram teal,
-   a mockup pink, a table or document blue. The hue tints the card's ring
-   and ground, fills the document's mark, and colours a plan's progress and a
-   trend's change; the content's own marks keep their series colours. */
+   a mockup pink, a table or document blue. The hue is for marks only: it
+   fills the document's mark and colours a plan's progress and a trend's
+   change, while the card keeps the transcript's one grey card look (a
+   tinted ring and ground read louder than every other card in a thread). */
 .thread-canvas[data-kind="plan"],
 .canvas-ref[data-kind="plan"] {
   --canvas-hue: var(--octant-palette-purple, currentColor);
@@ -78,34 +79,8 @@
   --canvas-hue: var(--octant-palette-blue, currentColor);
 }
 
-:root[data-octant-style="colour"] .thread-canvas[data-kind],
-:root[data-octant-style="colour"] .canvas-ref[data-kind] {
-  border-color: color-mix(in oklab, var(--canvas-hue) 34%, var(--octant-border));
-  background: color-mix(
-    in oklab,
-    var(--canvas-hue) 6%,
-    var(--octant-card, var(--octant-workspace))
-  );
-}
-
-:root[data-octant-style="colour"] .canvas-ref[data-kind]:has(.canvas-ref__hit:hover) {
-  background: color-mix(
-    in oklab,
-    var(--canvas-hue) 10%,
-    var(--octant-card, var(--octant-workspace))
-  );
-}
-
-:root[data-octant-style="colour"] .thread-canvas[data-kind] .thread-canvas__header {
-  border-bottom-color: color-mix(in oklab, var(--canvas-hue) 22%, transparent);
-}
-
 :root[data-octant-style="colour"] .thread-canvas[data-kind] .thread-canvas__icon {
   color: var(--canvas-hue);
-}
-
-:root[data-octant-style="colour"] .canvas-ref[data-kind] .canvas-ref__preview {
-  border-color: color-mix(in oklab, var(--canvas-hue) 30%, transparent);
 }
 
 :root[data-octant-style="colour"] .canvas-ref[data-kind] .canvas-ref__progress-track {
