@@ -49,6 +49,7 @@ import { Surface, SurfaceHeader } from "../surface/SurfaceHeader";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
 import { OctantInput } from "../ui/base/OctantInput";
+import { absoluteTimeFormatter } from "../lib/relativeTime";
 import { OctantPopover } from "../ui/base/OctantPopover";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
@@ -731,7 +732,7 @@ function cardDetailRows(
   if (card.lastMeaningfulActivityAt !== null) {
     rows.push({
       label: "Last activity",
-      value: new Date(String(card.lastMeaningfulActivityAt)).toLocaleString(),
+      value: absoluteTimeFormatter.format(new Date(String(card.lastMeaningfulActivityAt))),
     });
   }
   return rows;
