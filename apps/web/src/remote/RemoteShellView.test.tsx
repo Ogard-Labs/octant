@@ -1080,7 +1080,7 @@ describe("RemoteShellView", () => {
       const threads = await screen.findByRole("navigation", { name: "Chat thread list" });
       await user.click(await within(threads).findByRole("button", { name: chatThread.title }));
       await user.click(await screen.findByRole("button", { name: "Thread actions" }));
-      await user.click(await screen.findByRole("menuitemradio", { name: "Show canvas" }));
+      await user.click(await screen.findByRole("menuitem", { name: "Show canvas" }));
       await user.click(
         await screen.findByRole("button", { name: new RegExp(canvasFixture.title) }),
       );
