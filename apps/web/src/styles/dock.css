@@ -533,12 +533,42 @@ html[data-octant-increased-contrast="true"] .floating-environment {
   padding: var(--oct-space-3);
 }
 
+/* A thread's artifacts are rows at their own height, each its name and when
+   it was last written. The grid's rows stretched to fill the panel, so two
+   artifacts stood as two tall blank tiles around a button that said "Open"
+   and the whole name, cut by the panel's edge when it floats. */
+.dock-canvas-tool:has(> .dock-canvas-tool__list) {
+  align-content: start;
+}
+
 .dock-canvas-tool__list {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
   gap: var(--oct-space-1);
-  padding: 0;
+  padding: 0 var(--oct-space-2);
   margin: 0;
   list-style: none;
+}
+
+.dock-canvas-tool__open {
+  justify-content: space-between;
+  gap: var(--oct-space-3);
+  width: 100%;
+  min-width: 0;
+}
+
+.dock-canvas-tool__open-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dock-canvas-tool__open-when {
+  flex: none;
+  color: var(--oct-meta);
+  font-size: var(--oct-text-detail);
 }
 
 .dock-utility-launcher {

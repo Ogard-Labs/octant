@@ -27,6 +27,7 @@ import { createThreadMessageQueueClient } from "../messageQueue/threadMessageQue
 import type { ThreadUtilityDockContentProps } from "../shell/dockModuleContext";
 import { isAuthorizedCanvasDocument } from "../shell/dockToolAvailability";
 import { PaneBar } from "../shell/PaneBar";
+import { relativeTimeLabel } from "../lib/relativeTime";
 import { Compass, SquarePen } from "../ui/icons";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
@@ -399,6 +400,8 @@ export default function ArtifactsModule(props: Props) {
             return (
               <li key={String(card.canvasId)}>
                 <OctantButton
+                  aria-label={`Open ${card.title}`}
+                  className="dock-canvas-tool__open"
                   onClick={() => {
                     setBrowsingList(false);
                     setOpen({
@@ -410,9 +413,12 @@ export default function ArtifactsModule(props: Props) {
                     });
                   }}
                   type="button"
-                  variant="secondary"
+                  variant="ghost"
                 >
-                  {`Open ${card.title}`}
+                  <span className="dock-canvas-tool__open-title">{card.title}</span>
+                  <span className="dock-canvas-tool__open-when">
+                    {`Updated ${relativeTimeLabel(card.createdAt)}`}
+                  </span>
                 </OctantButton>
               </li>
             );
