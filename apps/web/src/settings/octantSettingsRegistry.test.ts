@@ -896,6 +896,8 @@ const UNLISTED_SETTING_ROWS = new Set([
   "host-push-development",
   "host-push-apple",
   "host-push-google",
+  // Notifications' way to the hub's Push sender switch: search lands on the switch itself.
+  "notifications-push-sender",
 ]);
 
 /**

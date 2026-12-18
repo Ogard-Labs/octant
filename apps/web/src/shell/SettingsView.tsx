@@ -3215,20 +3215,25 @@ function NotificationsSection({
       {/* Push sender stays with the hub it belongs to; people look for it
           here, so this page names it and opens it. */}
       <SettingsSection title="Push for other computers">
-        <p className="settings-section-line">
-          A hub can send its other computers' phone notifications with this computer's keys. That
-          switch, Push sender, is on{" "}
-          <OctantButton
-            onClick={() =>
-              onApplyDeepLink({ section: "remote-access", setting: settingId("hub-push-sender") })
-            }
-            type="button"
-            variant="link"
+        <div className="setgroup">
+          <SettingRow
+            description="Lets a hub send its other computers' phone notifications with this computer's keys."
+            label="Push sender"
+            scope="host"
+            settingId="notifications-push-sender"
           >
-            Remote access
-          </OctantButton>
-          .
-        </p>
+            <OctantButton
+              onClick={() =>
+                onApplyDeepLink({ section: "remote-access", setting: settingId("hub-push-sender") })
+              }
+              size="sm"
+              type="button"
+              variant="secondary"
+            >
+              Open Remote access
+            </OctantButton>
+          </SettingRow>
+        </div>
       </SettingsSection>
       {props.automationNotificationClient === undefined ? (
         <SettingsSection title="Automation notifications">

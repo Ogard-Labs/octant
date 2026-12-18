@@ -2797,6 +2797,14 @@ html[data-octant-increased-contrast="true"]
   gap: 8px;
 }
 
+/* A read-only value at a row's end (automation delivery) is in the row
+   label's size and ink: the row is an ordinary row, not a small grey fact. */
+.host-settings__fact-value {
+  color: var(--oct-fg);
+  font-size: var(--oct-type-row-label);
+  line-height: var(--oct-line-label);
+}
+
 /* A select and its Save stay on one line; wrapped, Save hung under the select. */
 .settings-view .host-settings__controls[data-inline="true"] {
   flex-wrap: nowrap;

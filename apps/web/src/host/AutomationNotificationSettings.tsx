@@ -5,8 +5,9 @@ import {
   type AutomationNotificationClient,
 } from "@octant/client-runtime/automation-notification-client";
 import { OctantButton } from "../ui/base/OctantButton";
-import { SettingRow, SettingsFactList, SettingsSection } from "../settings/primitives";
+import { SettingRow, SettingsSection } from "../settings/primitives";
 import { OctantAlert } from "../ui/base/OctantAlert";
+import { HostValueRows } from "./HostValueRows";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
 
 /**
@@ -110,6 +111,8 @@ export function AutomationNotificationSettings(props: AutomationNotificationSett
       description="Get notified when an automation needs you or finishes. Notifications show status only: no prompts, files, credentials, or access details."
       title="Automation notifications"
     >
+      {/* One card: the switch, what delivery looks like now as ordinary rows,
+          and, when push is not set up, that notice as the card's last row. */}
       <div className="setgroup">
         <SettingRow
           description="Send automation status notifications from this computer."
@@ -125,25 +128,25 @@ export function AutomationNotificationSettings(props: AutomationNotificationSett
             onCheckedChange={() => void toggleEnabled()}
           />
         </SettingRow>
+        <HostValueRows
+          rows={[
+            { label: "Provider delivery", value: providerLabel },
+            { label: "Registered destinations", value: status.registeredDestinationCount },
+            { label: "Delivery", value: deliveryLabel },
+          ]}
+        />
+        {status.providerDelivery === "unavailable" ? (
+          <OctantAlert layout="row">
+            Push notifications are not set up on this computer. Your choice is saved, but
+            notifications cannot be delivered yet.
+          </OctantAlert>
+        ) : null}
       </div>
-      <SettingsFactList
-        facts={[
-          { label: "Provider delivery", value: providerLabel },
-          { label: "Registered destinations", value: status.registeredDestinationCount },
-          { label: "Delivery", value: deliveryLabel },
-        ]}
-      />
       {message === undefined ? null : (
         <p className="settings-section-line" role="status">
           {message}
         </p>
       )}
-      {status.providerDelivery === "unavailable" ? (
-        <p className="settings-section-line">
-          Push notifications are not set up on this computer. Your choice is saved, but
-          notifications cannot be delivered yet.
-        </p>
-      ) : null}
     </SettingsSection>
   );
 }

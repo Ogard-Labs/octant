@@ -225,11 +225,14 @@ what Octant sends while a person is away: **Phone notifications**, whose
 Apple push key and Google service account are rows in the same group as its
 switches, each saying whether it is stored, with **Add key…** or **Add
 account…** opening the fields in a Settings form dialog (a key is set once,
-so its four fields no longer fill the page every visit), a line
-**Push for other computers** that names the hub's **Push sender** switch and
-opens it on Remote access (the switch stays with the hub it belongs to;
-Settings search finds it from both words), and **Automation notifications**,
-whose on and off is a switch like every other setting's.
+so its four fields no longer fill the page every visit), **Push for other
+computers**, a **Push sender** row whose secondary **Open Remote access** opens
+the hub's switch there (the switch stays with the hub it belongs to; Settings
+search finds it from both words; a row's action is a button, not a link in a
+sentence), and **Automation notifications**, whose on and off is a switch like
+every other setting's, in one card with what delivery looks like now as
+ordinary rows and, while push is not set up on the computer, that notice as
+the card's last row.
 Permissions holds the files no agent may touch, then the provider tools the person blocked,
 then the network places and servers agents may reach (Network limits, Safe
 networks, Servers), then what a person has already allowed (remembered

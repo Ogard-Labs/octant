@@ -23,7 +23,7 @@ export interface PhoneNotificationSettingsProps {
 
 /** What the switch means: this computer sends directly to Apple and Google. */
 export const PHONE_NOTIFICATIONS_FACT =
-  "Send checked status notifications from this computer straight to Apple and Google for paired phones.";
+  "Send status notifications from this computer straight to Apple and Google.";
 
 const PHONE_NOTIFICATIONS_MORE =
   "This computer sends notifications directly to Apple and Google using your own push credentials, with no Octant-run relay. Every label is checked against secret patterns and known secrets on this computer before it leaves. Off by default.";
