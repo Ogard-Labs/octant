@@ -66,10 +66,15 @@ jobs:
         include:
           - target: darwin-arm64
             runner: macos-15
+          # Keep Linux runners on Ubuntu 24.04 (glibc 2.39): node-pty compiles
+          # against host glibc, and glibc 2.42+ bumps cfsetispeed/cfsetospeed,
+          # breaking Debian 12 (glibc 2.36) and Ubuntu 22.04/24.04 targets.
           - target: linux-x64
             runner: ubuntu-24.04
           - target: linux-arm64
             runner: ubuntu-24.04-arm
+          - target: win32-x64
+            runner: windows-2025
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
     permissions:
@@ -88,6 +93,7 @@ jobs:
       - if: startsWith(matrix.target, 'darwin-')
         run: bun run --cwd apps/desktop build
       - name: Package the headless build
+        shell: bash
         env:
           OCTANT_ARTIFACT_VERSION: ${{ inputs.version }}
           TARGET: ${{ matrix.target }}
@@ -109,7 +115,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [darwin-arm64, linux-x64, linux-arm64]
+        target: [darwin-arm64, linux-x64, linux-arm64, win32-x64]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -117,7 +123,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.source_commit != '' && inputs.source_commit || github.sha }}
+          ref: ${{ github.sha }}
           persist-credentials: false
       - uses: oven-sh/setup-bun@v2
         with:
@@ -214,4 +220,82 @@ jobs:
             scripts/publish-release-asset.sh "$tag" "${RUNNER_TEMP}/${installer_name}" "${installer_name}"
             scripts/publish-release-asset.sh "$tag" "${RUNNER_TEMP}/${installer_name}.sha256" "${installer_name}.sha256"
           fi
+          if [ "$TARGET" = "win32-x64" ]; then
+            ps_name="octant-${VERSION}-install.ps1"
+            cp scripts/install-headless.ps1 "${RUNNER_TEMP}/${ps_name}"
+            (cd "${RUNNER_TEMP}" && sha256sum "${ps_name}" > "${ps_name}.sha256")
+            scripts/publish-release-asset.sh "$tag" "${RUNNER_TEMP}/${ps_name}" "${ps_name}"
+            scripts/publish-release-asset.sh "$tag" "${RUNNER_TEMP}/${ps_name}.sha256" "${ps_name}.sha256"
+          fi
+          if [ "$TARGET" = "linux-x64" ] || [ "$TARGET" = "linux-arm64" ]; then
+            deb_arch="amd64"
+            if [ "$TARGET" = "linux-arm64" ]; then deb_arch="arm64"; fi
+            mkdir -p "${RUNNER_TEMP}/deb"
+            bun scripts/package-headless-deb.ts \
+              --tarball "${RUNNER_TEMP}/signed/${name}" \
+              --version "$VERSION" \
+              --arch "$deb_arch" \
+              --ring "$RING" \
+              --require-signature \
+              --out "${RUNNER_TEMP}/deb"
+            deb_name="octant-headless_${VERSION}_${deb_arch}.deb"
+            scripts/publish-release-asset.sh "$tag" "${RUNNER_TEMP}/deb/${deb_name}" "${deb_name}"
+            scripts/publish-release-asset.sh "$tag" "${RUNNER_TEMP}/deb/${deb_name}.sha256" "${deb_name}.sha256"
+          fi
           scripts/publish-update-feed.sh "$RING" "$out"
+      - if: matrix.target == 'linux-x64' || matrix.target == 'linux-arm64'
+        uses: actions/upload-artifact@v4
+        with:
+          name: signed-headless-${{ matrix.target }}
+          path: ${{ runner.temp }}/signed/octant-${{ inputs.version }}-${{ matrix.target }}.tar.gz
+          if-no-files-found: error
+          retention-days: 1
+
+  container:
+    name: Build and publish headless container image
+    needs: sign
+    if: ${{ !cancelled() && needs.sign.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: signed-headless-linux-x64
+          path: ${{ runner.temp }}/signed
+      - uses: actions/download-artifact@v4
+        with:
+          name: signed-headless-linux-arm64
+          path: ${{ runner.temp }}/signed
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and push multi-arch container image from signed tarballs
+        env:
+          VERSION: ${{ inputs.version }}
+          RING: ${{ inputs.ring }}
+          IMAGE: ghcr.io/ogard-labs/octant-headless
+        run: |
+          set -euo pipefail
+          channel="stable"
+          if [ "$RING" = "candidate" ]; then channel="preview"; fi
+          if [ "$RING" = "preview" ]; then channel="nightly"; fi
+          amd64="${RUNNER_TEMP}/signed/octant-${VERSION}-linux-x64.tar.gz"
+          arm64="${RUNNER_TEMP}/signed/octant-${VERSION}-linux-arm64.tar.gz"
+          scripts/build-headless-container.sh --version "$VERSION" --ring "$RING" \
+            --amd64-tarball "$amd64" --arm64-tarball "$arm64" \
+            --platform linux/amd64,linux/arm64 --tag "${IMAGE}:${VERSION}" --push
+          docker buildx imagetools create -t "${IMAGE}:${channel}" "${IMAGE}:${VERSION}"
+          if [ "$RING" = "stable" ]; then
+            docker buildx imagetools create -t "${IMAGE}:latest" "${IMAGE}:${VERSION}"
+          fi

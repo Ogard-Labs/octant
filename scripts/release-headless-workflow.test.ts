@@ -35,8 +35,10 @@ describe("the headless release workflow", () => {
   });
 
   it("signs in the ring's environment from the workflow's own checkout with only that ring's key", () => {
-    const sign = job(workflow, "sign", undefined);
+    const sign = job(workflow, "sign", "container");
     expect(sign).toContain("environment: ${{ inputs.environment }}");
+    expect(sign).toContain("ref: ${{ github.sha }}");
+    expect(sign).not.toContain("ref: ${{ inputs.source_commit");
     expect(sign).toContain(
       "OCTANT_UPDATE_FEED_PRIVATE_KEY: ${{ inputs.ring == 'stable' && secrets.OCTANT_UPDATE_FEED_PRIVATE_KEY || '' }}",
     );
@@ -50,7 +52,7 @@ describe("the headless release workflow", () => {
   });
 
   it("uploads the archive, per-version listing and versioned installer safely before publishing the ring feed", () => {
-    const sign = job(workflow, "sign", undefined);
+    const sign = job(workflow, "sign", "container");
     const attached = sign.indexOf('scripts/publish-release-asset.sh "$tag" "$file" "$name"');
     const signedListing = sign.indexOf("bun scripts/sign-update-feed.ts --headless");
     const perVersion = sign.indexOf(
@@ -67,14 +69,22 @@ describe("the headless release workflow", () => {
     expect(sign).not.toContain("gh release upload --clobber");
   });
 
-  it("covers all nine channel and target combinations (Stable, Preview, Nightly x darwin-arm64, linux-x64, linux-arm64)", () => {
-    const targets = ["darwin-arm64", "linux-x64", "linux-arm64"] as const;
+  it("covers all supported channel and target combinations, .deb assets, install.ps1, and multi-arch container job", () => {
+    const targets = ["darwin-arm64", "linux-x64", "linux-arm64", "win32-x64"] as const;
     const build = job(workflow, "build", "sign");
-    const sign = job(workflow, "sign", undefined);
+    const sign = job(workflow, "sign", "container");
+    const container = job(workflow, "container", undefined);
     for (const target of targets) {
       expect(build).toContain(`target: ${target}`);
       expect(sign).toContain(target);
     }
+    expect(sign).toContain("scripts/package-headless-deb.ts");
+    expect(sign).toContain("--require-signature");
+    expect(sign).toContain('ps_name="octant-${VERSION}-install.ps1"');
+    expect(container).toContain("needs: sign");
+    expect(container).toContain("ghcr.io/ogard-labs/octant-headless");
+    expect(container).toContain("linux/amd64,linux/arm64");
+    expect(container).not.toContain("OCTANT_UPDATE_FEED");
 
     // Stable -> ring: stable, environment: stable, gated before latest promotion
     expect(stable).toContain("uses: ./.github/workflows/release-headless.yml");

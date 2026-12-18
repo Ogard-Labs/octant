@@ -57,6 +57,8 @@ export interface LinuxReadinessReport {
   readonly arch: string;
   readonly osName?: string;
   readonly libc: "glibc" | "musl" | "unknown";
+  readonly inContainer?: boolean;
+  readonly userNamespacesUsable?: boolean;
   readonly userManagerAvailable: boolean;
   readonly userBusActive: boolean;
   readonly detachedRunnerAvailable: boolean;
@@ -92,6 +94,7 @@ export interface ProbeLinuxReadinessOptions {
   readonly readFreeBytes?: (path: string) => Promise<number | undefined>;
   readonly probeCredentials?: () => Promise<SecretServiceAvailability>;
   readonly probeCollectionLocked?: () => Promise<boolean | undefined>;
+  readonly detectContainer?: () => boolean;
 }
 
 const defaultRunner: ServiceCommandRunner = {
@@ -262,6 +265,28 @@ export async function probeLinuxReadiness(
   const osName = await (options.readOsRelease ?? defaultReadOsRelease)();
   const libc = await detectLibc(runner);
   const missingTools = missingLinuxHostTools({ platform: "linux", isExecutable });
+  const inContainer =
+    options.detectContainer !== undefined
+      ? options.detectContainer()
+      : isExecutable("/.dockerenv") ||
+        (await access("/.dockerenv")
+          .then(() => true)
+          .catch(() => false)) ||
+        (await access("/run/.containerenv")
+          .then(() => true)
+          .catch(() => false)) ||
+        (await readFile(join(options.installRoot, "installation.json"), "utf8")
+          .then(
+            (text) => text.includes('"owner":"container"') || text.includes('"owner": "container"'),
+          )
+          .catch(() => false));
+  let userNamespacesUsable: boolean | undefined;
+  if (!missingTools.some((t) => t.name === "bwrap") && isExecutable("/usr/bin/bwrap")) {
+    userNamespacesUsable = await runner
+      .run("/usr/bin/bwrap", ["--unshare-user", "--ro-bind", "/", "/", "/bin/true"])
+      .then(() => true)
+      .catch(() => false);
+  }
 
   const hasSystemctl = isExecutable("/usr/bin/systemctl");
   let userManagerAvailable = false;
@@ -333,8 +358,21 @@ export async function probeLinuxReadiness(
     blockers.push("musl libc is not supported by Octant Headless; use a glibc-based distribution.");
   }
   if (!userManagerAvailable) {
-    blockers.push(
-      "The per-user systemd manager (`systemctl --user`) is unavailable. Run `octant server run` in the foreground or supervise it externally (for example in a container or supervisord).",
+    if (inContainer) {
+      warnings.push(
+        "Running inside a container without systemd; run `octant server run` in the foreground and manage restarts and upgrades through your container runtime.",
+      );
+    } else {
+      blockers.push(
+        "The per-user systemd manager (`systemctl --user`) is unavailable. Run `octant server run` in the foreground or supervise it externally (for example in a container or supervisord).",
+      );
+    }
+  }
+  if (userNamespacesUsable === false) {
+    warnings.push(
+      inContainer
+        ? "Unprivileged user namespaces for `bwrap` are blocked by the container runtime. Confined sandboxes stay closed (Octant never falls back to unconfined execution or requests `--privileged`)."
+        : "`bwrap --unshare-user` failed; unprivileged user namespaces may be restricted on this kernel, so confined Work/Code sandboxes stay closed.",
     );
   }
   if (userManagerAvailable && !detachedRunnerAvailable) {
@@ -393,6 +431,8 @@ export async function probeLinuxReadiness(
     arch,
     ...(osName === undefined ? {} : { osName }),
     libc,
+    inContainer,
+    ...(userNamespacesUsable === undefined ? {} : { userNamespacesUsable }),
     userManagerAvailable,
     userBusActive,
     detachedRunnerAvailable,

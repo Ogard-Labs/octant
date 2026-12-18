@@ -1077,13 +1077,36 @@ directly person-paired Full device only). Alongside `prepare`, `start`, and
   quarantined until cleared explicitly.
 - **Channel transitions and rollback:** Switching to a slower channel never
   silently downgrades and refuses older store schemas; it waits until a newer
-  compatible release publishes. Explicit `octant rollback` / remote `rollback`
+  compatible release publishes. `octant update --channel <c> --allow-downgrade`
+  (or `--version <v>`) permits fetching an older signed build on the same
+  `storeVersion` only. Explicit `octant rollback` / remote `rollback`
   re-verifies the retained target under `versions/<version>` and requires an
   exact `storeVersion` match (otherwise an offline backup restore is required).
-- **Storage retention:** `octant update cleanup` is explicit-only (never
-  automatic background deletion) and confined to `versions/`, `staging/`, and
-  `headless-builds/`, preserving the active version, last verified healthy
-  fallback, pinned version, in-flight files, backups, and user data.
+- **Storage retention (maintainer decision, 2026-12-18):** After a confirmed
+  healthy upgrade (`octant server upgrade` or offline `octant update`), Octant
+  automatically prunes `versions/`, `staging/`, and `headless-builds/` keeping
+  the active version, **1** previous healthy fallback, and any pinned version
+  (preserving in-flight files, `backups/`, and user data). `octant update cleanup`
+  runs the same confined planner on demand with `--dry-run`.
+- **Interactive onboarding & uninstall safety:** Default automatic update mode
+  remains `manual` (zero background traffic until opted in); interactive
+  `octant up --pair` (never `--yes`, `--local-only`, `--json`, or non-TTY) may
+  offer a one-step opt-in to `install-when-idle` after pairing. Before
+  `octant uninstall` stops or removes the user service or launcher symlink, it
+  verifies installation ownership and desktop-service conflicts so externally
+  managed and desktop installations are never disturbed. The scheduler also
+  re-reads policy, ownership, window, work counts, and `nowMs` after download
+  completes before calling `startUnattended`.
+- **Container operation (maintainer decision, 2026-12-18):** A dedicated
+  multi-arch container image (`ghcr.io/ogard-labs/octant-headless`,
+  `linux/amd64` and `linux/arm64`, built from `deploy/headless/Dockerfile` on
+  `debian:bookworm-slim`) runs as unprivileged UID/GID `10001:10001` with
+  `installation.json` `owner: "container"` (root-owned, read-only to the host
+  process), `VOLUME ["/data", "/config", "/state"]`, `STOPSIGNAL SIGTERM`,
+  and a `/health` probe. `octant doctor` detects container execution and probes
+  `bwrap --unshare-user`; when unprivileged user namespaces are blocked by the
+  container runtime, confined sandboxes stay closed and Octant never requests
+  `--privileged` or falls back to unconfined execution.
 - **Compatibility recovery:** When a host's work wire version is older than a
   client's, clients probe `capabilities` (only after verifying identity, pin,
   revocation, and Full authorization) and recover the host through the narrow
@@ -1092,6 +1115,10 @@ directly person-paired Full device only). Alongside `prepare`, `start`, and
 - **Remote CLI:** `octant host` targets paired hosts only by explicit exact
   `--id <host-id>` or `--fleet` (never display names), reads non-secret
   descriptors from an owner-only (`0600`) file, rejects credentials on CLI
-  flags, resumes in-flight updates by `--request-id`, and uses exit codes
+  flags, resumes in-flight updates by `--request-id`, authenticates through the
+  paired-device session transport (`createRemoteSessionBridge` +
+  `authenticatedFetch` with per-request device proofs loaded from the OS
+  keyring, failing closed with exit code `4` when unpaired or locked and never
+  storing private keys in plaintext files), and uses exit codes
   `0` (ok), `1` (failed/refused/incompatible), `2` (usage/target/confirmation),
   `3` (partial fleet failure), and `4` (unauthorized/revoked).

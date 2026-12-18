@@ -42,7 +42,9 @@ describe("Linux unattended readiness probe", () => {
         "/usr/bin/systemctl --user --no-ask-password is-active octant.service": "active",
         "/usr/bin/systemd-run --version": "systemd 255",
         "/usr/bin/loginctl show-user 1000 --property=Linger --value": "yes\n",
+        "/usr/bin/bwrap --unshare-user --ro-bind / / /bin/true": "",
       }),
+      detectContainer: () => false,
       readOsRelease: async () => "Ubuntu 24.04.5 LTS",
       readFreeBytes: async () => 10 * 1024 * 1024 * 1024,
       probeCredentials: async () => ({ available: true, service: "available", tool: "available" }),
@@ -116,6 +118,7 @@ describe("Linux unattended readiness probe", () => {
       }),
       readOsRelease: async () => "Alpine Linux",
       readFreeBytes: async () => 5 * 1024 * 1024 * 1024,
+      detectContainer: () => false,
       probeCredentials: async () => ({
         available: false,
         service: "unavailable",
@@ -128,5 +131,36 @@ describe("Linux unattended readiness probe", () => {
     expect(report.credentials.state).toBe("absent");
     expect(report.blockers.some((b) => b.includes("octant server run"))).toBe(true);
     expect(report.blockers.some((b) => b.includes("musl"))).toBe(true);
+  });
+
+  it("downgrades missing systemd to a warning inside containers and reports blocked bwrap without suggesting privileged mode", async () => {
+    const report = await probeLinuxReadiness({
+      platform: "linux",
+      arch: "x64",
+      uid: 10001,
+      username: "octant",
+      env: { PATH: "/usr/bin:/bin" },
+      dataDirectory: "/data",
+      installRoot: "/opt/octant-headless",
+      temporaryDirectory: "/tmp",
+      detectContainer: () => true,
+      isExecutable: (p) => ["/usr/bin/git", "/usr/bin/lsof", "/usr/bin/bwrap"].includes(p),
+      runner: runnerFrom({
+        "/usr/bin/ldd --version": "ldd (Debian GLIBC 2.36) 2.36",
+        "/usr/bin/bwrap --unshare-user --ro-bind / / /bin/true": new Error("EPERM"),
+      }),
+      readOsRelease: async () => "Debian GNU/Linux 12 (bookworm)",
+      readFreeBytes: async () => 5 * 1024 * 1024 * 1024,
+      probeCredentials: async () => ({
+        available: false,
+        service: "unavailable",
+        tool: "unavailable",
+      }),
+    });
+    expect(report.inContainer).toBe(true);
+    expect(report.userNamespacesUsable).toBe(false);
+    expect(report.blockers).toEqual([]);
+    expect(report.warnings.some((w) => w.includes("container without systemd"))).toBe(true);
+    expect(report.warnings.some((w) => w.includes("never falls back to unconfined"))).toBe(true);
   });
 });
