@@ -10,7 +10,7 @@ import type { PickerGroup } from "@octant/domain";
 import { useState, type ReactNode } from "react";
 import { CompactingThread } from "../context/compactionTestSupport";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ChatComposer, type ChatComposerProps } from "./ChatComposer";
+import { ChatComposer, composerClearance, type ChatComposerProps } from "./ChatComposer";
 import { writeComposerSendKey } from "../composer/composerSendKey";
 import { registerNextWaitingOpener } from "../shell/nextWaitingNavigation";
 import { OctantCommandProvider } from "../palette/CommandRegistry";
@@ -672,6 +672,19 @@ describe("ChatComposer", () => {
 
     await user.click(trigger);
     expect(screen.queryByRole("combobox", { name: "Service tier" })).toBeNull();
+  });
+
+  it("opens model options 8px above the composer's top edge, clear of its text line", () => {
+    const surface = document.createElement("div");
+    surface.className = "thread-composer__surface";
+    const trigger = document.createElement("div");
+    surface.append(trigger);
+    surface.getBoundingClientRect = () => ({ top: 730 }) as DOMRect;
+    trigger.getBoundingClientRect = () => ({ top: 776 }) as DOMRect;
+    expect(composerClearance(trigger)).toBe(54);
+    // Outside a composer it keeps the popover's own 4px.
+    expect(composerClearance(document.createElement("div"))).toBe(4);
+    expect(composerClearance(null)).toBe(4);
   });
 
   it("offers no model-options control when the model declares none and no pool exists", () => {

@@ -364,6 +364,8 @@ export function ChatComposer(props: ChatComposerProps) {
   // belong to the next message and stay editable so it can be sent right away.
   const settingsLocked = props.isSending;
   const [modelOptionsOpen, setModelOptionsOpen] = useState(false);
+  const modelOptionsRef = useRef<HTMLDivElement>(null);
+  const [modelOptionsOffset, setModelOptionsOffset] = useState(4);
   const declaredModelOptions = props.modelOptions ?? [];
   // The compact picker owns all model settings. The fallback composer keeps
   // its separate option controls, and this surface still owns pool controls.
@@ -943,13 +945,17 @@ export function ChatComposer(props: ChatComposerProps) {
           </>
         )}
         {hasModelOptionControls ? (
-          <div className="chat-composer__model-options">
+          <div className="chat-composer__model-options" ref={modelOptionsRef}>
             <OctantPopover
               align="start"
               className="chat-composer__model-options-panel"
-              onOpenChange={setModelOptionsOpen}
+              onOpenChange={(next) => {
+                if (next) setModelOptionsOffset(composerClearance(modelOptionsRef.current));
+                setModelOptionsOpen(next);
+              }}
               open={modelOptionsOpen}
               side="top"
+              sideOffset={modelOptionsOffset}
               title="Model options"
               trigger={
                 <>
@@ -1187,4 +1193,16 @@ function providerCommandText(command: OctantCommand): string | undefined {
   return command.action.kind === "address" && command.id.startsWith("provider-command:")
     ? command.action.reference
     : undefined;
+}
+
+/**
+ * How far above its trigger, in the composer's foot row, a popover opens to
+ * stand 8px above the composer's top edge. Hung 4px above the trigger, Model
+ * options lay over the composer's text line.
+ */
+export function composerClearance(trigger: HTMLElement | null): number {
+  const composer = trigger?.closest(".thread-composer__surface");
+  if (trigger === null || composer === null || composer === undefined) return 4;
+  const rise = trigger.getBoundingClientRect().top - composer.getBoundingClientRect().top;
+  return Math.max(4, Math.round(rise) + 8);
 }
