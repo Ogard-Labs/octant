@@ -44,7 +44,11 @@ moved into this repository for one-command deploys (see
 ## Thread snapshots
 
 **Share as link** in a thread's **More** menu prepares a private Canvas for
-review. Chat also offers it in Thread actions. A Full paired browser offers
+review. Chat also offers it in Thread actions as **Share as link…**, which
+first opens a dialog saying what the copy holds (the newest messages, without
+files or tool records), that nothing leaves the computer, and where the
+public link is made (Export, then Public link, in the Canvas); its confirm
+reads **Make a private copy**, so the menu item never publishes by itself. A Full paired browser offers
 it on the active thread. `POST /api/threads/share-snapshot` takes only the
 mode and thread ID. The host requires a local window or the equivalent Full
 person grant, checks the export scope, resolves the active workspace again

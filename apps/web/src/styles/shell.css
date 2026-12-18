@@ -3756,7 +3756,7 @@ form > .attachment-strip.work-composer-adapter__attachments {
 
 .work-thread-workspace__conversation {
   min-height: 0;
-  flex: 1 1 auto;
+  flex: 1 1 0;
   overflow: auto;
   overscroll-behavior: contain;
 }

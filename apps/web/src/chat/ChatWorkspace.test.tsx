@@ -4517,15 +4517,13 @@ describe("ChatWorkspace", () => {
     });
   });
 
-  it("offers no multi-model pool when Settings define none", async () => {
-    const user = userEvent.setup();
+  it("offers no multi-model pool when Settings define none", () => {
     render(
       <ChatWorkspace controller={controllerFixture()} providerSnapshot={providerSnapshot()} />,
     );
-    await user.click(screen.getByRole("button", { name: "Model options" }));
-    const trigger = screen.getByRole("button", { name: "Use multiple models" });
-    expect(trigger).toBeDisabled();
-    expect(trigger).toHaveAccessibleDescription(/no agent-eligible models/i);
+    // Nothing to choose: no Model options that open onto one disabled button.
+    expect(screen.queryByRole("button", { name: "Model options" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Use multiple models" })).toBeNull();
   });
 
   it("sends fork and rewind commands against the version the user is looking at and returns the message to the composer", async () => {

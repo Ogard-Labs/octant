@@ -470,7 +470,12 @@ rather than given an assumed scope. Hand off
 own provider for a six-section hand-off document in one tool-free request,
 keeps it as a Canvas of the thread, and opens that Canvas in the dock; a
 running turn, an unready provider, or a thread outside a Project is refused as
-an ordinary answer. Hand off is authorized exactly as export is: an unreadable
+an ordinary answer. In Chat, **Hand off…** in Thread actions first opens a
+dialog that says what is written (what the thread is about, what was done and
+what is left), that it is kept as a Canvas of the thread and opens beside it,
+and confirms with **Write hand-off**; a thread outside a Project is told so
+there, with **Move to Project…** in place of a hand-off the host would refuse,
+and a refusal stays in the dialog. Hand off is authorized exactly as export is: an unreadable
 thread is refused identically, and a paired device may hand off only threads
 it may read. The dock follows the active
 pane's thread and Project, restores that subject's open tools, and presents an

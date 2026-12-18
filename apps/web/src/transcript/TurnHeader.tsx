@@ -6,7 +6,7 @@ import {
   formatDateTime,
   type TimestampFormatPreference,
 } from "../theme/timestampFormat";
-import { Ban, Circle, CircleAlert, CircleX, Clock, Copy, GitFork, RotateCcw } from "../ui/icons";
+import { Circle, CircleAlert, CircleX, Clock, Copy, GitFork, RotateCcw } from "../ui/icons";
 
 import { OctantIconButton } from "../ui/base/OctantButton";
 import { OctantSpinner } from "../ui/base/OctantSpinner";
@@ -68,7 +68,8 @@ const OUTCOME_LABELS: Record<TurnHeaderOutcome, string> = {
   waiting: "Waiting for approval",
   interrupted: "Interrupted",
   failed: "Failed",
-  cancelled: "Cancelled",
+  // A stop the person asked for is one quiet line, never a failure.
+  cancelled: "You stopped this turn",
   completed: "Completed",
 };
 
@@ -89,7 +90,6 @@ function outcomeIcon(outcome: TurnHeaderOutcome) {
     case "failed":
       return CircleX;
     case "cancelled":
-      return Ban;
     case "completed":
       return undefined;
   }

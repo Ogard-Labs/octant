@@ -73,6 +73,15 @@ describe("tool list summaries", () => {
     expect(toolPreview("command", undefined)).toBeUndefined();
   });
 
+  it("reads a call's raw JSON arguments as the command or file it names", () => {
+    expect(toolPreview("command", '{"command":"git status --short\\ngit log"}')).toBe(
+      "git status --short",
+    );
+    expect(toolPreview("read", '{"file_path":"/repo/src/list.ts","limit":40}')).toBe("list.ts");
+    expect(toolPreview("search", '{"pattern":"restoreOffset"}')).toBe("restoreOffset");
+    expect(toolPreview("other", '{"value":1}')).toBe('{"value":1}');
+  });
+
   it("writes a call's duration in meta-sized words", () => {
     expect(callDurationLabel(420)).toBe("420 ms");
     expect(callDurationLabel(3_200)).toBe("3.2 s");

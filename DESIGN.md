@@ -2550,7 +2550,7 @@ narrowest pane's width.
   - On a **start screen**, attach and where the thread runs lead the left side
     (the Project chooser with a soft resting fill, branch/Where, Environment
     when selectable, and "Create from…"). The model, approval mode, voice,
-    draft actions and Send anchor the right side. **Drafts** opens the picker.
+    draft actions and Send anchor the right side. **Saved drafts** opens the picker.
     Once there is content it becomes an icon beside **Save draft**. When
     the controls share a narrow row, both actions use icons with accessible
     names. At phone width reserve a second row for the actions so Send stays
@@ -2566,6 +2566,11 @@ narrowest pane's width.
     percentage (`21%`), voice, Stop, and Send anchor the right side. Checkout
     context (server threads) and `ThreadInfo` remain in `.composer-under` only
     when present.
+  - Chat offers **Model options** only when there is something to choose:
+    Settings define a model pool or the thread already uses one. Without
+    either it opened onto a single disabled switch. The unlabelled Web
+    research button keeps only its own cell's width, so the model pill
+    follows it at the row's ordinary gap.
 - **Plan usage pills** (start screens): the [plan usage
   strip](docs/design/start-screen.md#plan-usage-line) sits centered beneath the
   composer (and beneath suggestion chips when shown) as quiet hairline pills

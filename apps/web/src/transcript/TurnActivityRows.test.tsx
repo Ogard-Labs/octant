@@ -156,6 +156,30 @@ describe("TurnActivityRows", () => {
     expect(screen.queryByRole("button", { name: "Browser, running" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Browser, unfinished" })).toBeInTheDocument();
   });
+
+  it("reads a call that Stop ended as stopped, shut, and not as a failure", () => {
+    render(
+      <TurnActivityRows
+        activity={{
+          rows: [
+            {
+              kind: "tool",
+              id: "stopped",
+              toolName: "bash",
+              state: "failed",
+              summary: "App-managed action was cancelled.",
+            },
+          ],
+          reasoning: "",
+        }}
+        running={false}
+        settled
+      />,
+    );
+    const row = disclosure("bash, stopped");
+    expect(row.open).toBe(false);
+    expect(row).toHaveAttribute("data-state", "stopped");
+  });
   it("names each tool and opens failures beside collapsed successes", () => {
     render(<TurnActivityRows activity={mixed} running={false} />);
 

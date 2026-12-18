@@ -16,7 +16,7 @@ const holdMessage: Readonly<Record<ThreadMessageQueueHoldReason, string>> = {
   "binding-changed":
     "Thread settings changed. Restore them or requeue the messages before sending.",
   "authority-revoked": "This window no longer has permission to continue the queue.",
-  cancelled: "The last turn was stopped. Review the queue before resuming.",
+  cancelled: "Nothing is sent until you resume.",
   failed: "The last turn failed. Review the queue before resuming.",
   "thread-unavailable": "This thread is unavailable.",
   "content-unavailable": "A queued message cannot be read. Remove it and write it again.",
@@ -58,11 +58,18 @@ export function ThreadMessageQueue({
   showUnavailable = false,
   connectionLost = false,
   interrupted = false,
+  stopped = false,
   sendNow,
   onRegisterEditLast,
 }: {
   readonly queue: QueueState;
   readonly interrupted?: boolean;
+  /**
+   * The person stopped the last turn. The host may hold the queue as failed
+   * then; a stop the person asked for is not a failure, so the queue only
+   * says it waits.
+   */
+  readonly stopped?: boolean;
   /**
    * Hands the host a way to open Edit on the last editable queued message, for
    * the composer's chord; it answers whether one opened.
@@ -141,12 +148,15 @@ export function ThreadMessageQueue({
   // The host must read every item before resuming. Removing an unreadable
   // message leaves the hold in place until the person chooses to resume.
   const missingContent = snapshot?.items.some((item) => item.payload === undefined) === true;
+  const stoppedHold = holdReason === "cancelled" || (stopped && holdReason === "failed");
   const reason =
     holdReason === "content-unavailable" && !missingContent
       ? "A message was unreadable. Review the queue before resuming."
       : holdReason === undefined
         ? undefined
-        : holdMessage[holdReason];
+        : stoppedHold
+          ? holdMessage.cancelled
+          : holdMessage[holdReason];
   return (
     <section
       aria-label="Message queue"
@@ -165,13 +175,17 @@ export function ThreadMessageQueue({
         </Suspense>
       )}
       {snapshot !== undefined && (held || snapshot.items.length > 0) && (
-        <div className="thread-message-queue__state" data-held={held}>
+        <div
+          className="thread-message-queue__state"
+          data-held={held && !stoppedHold}
+          data-stopped={stoppedHold}
+        >
           <p role="status">
             <strong>
               {snapshot.items.length === 0
                 ? "Queue held"
-                : `${snapshot.items.length} ${snapshot.items.length === 1 ? "message" : "messages"} ${held ? "held" : "in queue"}`}
-            </strong>
+                : `${snapshot.items.length} ${snapshot.items.length === 1 ? "message" : "messages"} ${stoppedHold ? "waiting" : held ? "held" : "in queue"}`}
+            </strong>{" "}
             {reason !== undefined && (
               <>
                 {interrupted ? <span className="sr-only">Interrupted. </span> : null}
@@ -198,12 +212,12 @@ export function ThreadMessageQueue({
           ) : held || movable.length > 1 ? (
             <OctantButton
               type="button"
-              variant={held ? "solid" : "ghost"}
+              variant={stoppedHold ? "outline" : held ? "solid" : "ghost"}
               size="sm"
               disabled={disabled}
               onClick={() => void queue.change({ kind: held ? "resume" : "pause" })}
             >
-              {held ? "Resume queue" : "Pause queue"}
+              {stoppedHold ? "Resume" : held ? "Resume queue" : "Pause queue"}
             </OctantButton>
           ) : null}
         </div>
@@ -225,8 +239,9 @@ export function ThreadMessageQueue({
         </OctantButton>
       )}
       {/* Each waiting message stands where it will be sent: a person's bubble
-          at the end of the thread, dashed while it waits, its controls under
-          it. Listed in a panel with a header they read as a form to fill in. */}
+          at the end of the thread, dashed while it waits, its controls inside
+          it. Listed in a panel with a header they read as a form to fill in;
+          under the bubble the controls floated apart from the message. */}
       <ol>
         {snapshot?.items.map((item, index) => {
           const position = movable.findIndex((candidate) => candidate.messageId === item.messageId);
@@ -339,10 +354,8 @@ export function ThreadMessageQueue({
                   </div>
                 </div>
               ) : (
-                <>
-                  <div className="thread-message-queue__bubble">
-                    <p>{item.payload?.prompt ?? "Message content is unavailable."}</p>
-                  </div>
+                <div className="thread-message-queue__bubble">
+                  <p>{item.payload?.prompt ?? "Message content is unavailable."}</p>
                   <div className="thread-message-queue__actions">
                     <p className="thread-message-queue__facts">
                       {attachments > 0 && (
@@ -442,7 +455,7 @@ export function ThreadMessageQueue({
                       <X aria-hidden="true" />
                     </OctantButton>
                   </div>
-                </>
+                </div>
               )}
             </li>
           );

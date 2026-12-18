@@ -11,13 +11,32 @@ export async function prepareThreadLink(
   threadId: string,
   open: (card: CanvasThreadReferenceCard) => void,
 ): Promise<string> {
+  const outcome = await prepareThreadSnapshot(prepare, mode, threadId, open);
+  return outcome.kind === "prepared"
+    ? "Private snapshot saved. Review the text before choosing Export → Public link. Files and tool records are excluded. Set the destination in Settings → Permissions → Public links."
+    : outcome.message;
+}
+
+/**
+ * Asks the host for the thread's private snapshot Canvas and opens it. A
+ * surface that has already said what will be made needs only whether it was.
+ */
+export async function prepareThreadSnapshot(
+  prepare: NonNullable<ThreadExportClient["shareSnapshot"]>,
+  mode: OctantMode,
+  threadId: string,
+  open: (card: CanvasThreadReferenceCard) => void,
+): Promise<{ readonly kind: "prepared" } | { readonly kind: "refused"; readonly message: string }> {
   try {
     const result = await prepare({ mode, threadId });
-    if (result.kind === "denied") return result.message;
+    if (result.kind === "denied") return { kind: "refused", message: result.message };
     open(result.card);
-    return "Private snapshot saved. Review the text before choosing Export → Public link. Files and tool records are excluded. Set the destination in Settings → Permissions → Public links.";
+    return { kind: "prepared" };
   } catch {
-    return "Octant could not prepare the snapshot. Nothing was published.";
+    return {
+      kind: "refused",
+      message: "Octant could not prepare the snapshot. Nothing was published.",
+    };
   }
 }
 

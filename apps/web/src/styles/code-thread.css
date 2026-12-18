@@ -57,9 +57,13 @@
 /* The scroll frame, its padding, and the fade at its edges are the system's
    `.transcript-scroll`. (Code alone faded the top: cut off sharp right under
    the waiting row, half a line of the answer read as printed over that row.) */
+/* The transcript grows from nothing rather than from its content's height:
+   sized from its content, a long thread out-pulled the card that asks above
+   the composer and left only the card's head ("Permission", no command and
+   no answers). */
 .code-thread-workspace__conversation {
   display: flex;
-  flex: 1 1 auto;
+  flex: 1 1 0;
   flex-direction: column;
   min-height: 0;
 }

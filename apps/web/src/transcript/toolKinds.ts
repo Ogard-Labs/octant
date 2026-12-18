@@ -106,9 +106,48 @@ export function toolCallsAccessibleName(toolNames: ReadonlyArray<string>): strin
   return parts.length === 0 ? head : `${head}: ${parts.join(", ")}`;
 }
 
+/** The argument each kind of call is about, in the order providers name it. */
+const PREVIEW_FIELDS: Readonly<Record<ToolKind, ReadonlyArray<string>>> = {
+  command: ["command", "cmd", "script"],
+  read: ["file_path", "filePath", "path", "file"],
+  edit: ["file_path", "filePath", "path", "file"],
+  search: ["pattern", "query", "glob", "path"],
+  web: ["url", "query"],
+  mcp: [],
+  agent: ["description", "prompt"],
+  other: [],
+};
+
+/**
+ * The one argument a person reads when a call's summary is the provider's raw
+ * JSON arguments (`{"command":"git status"}`); the JSON itself stays in the
+ * row's detail.
+ */
+function argumentOf(kind: ToolKind, summary: string): string | undefined {
+  const text = summary.trim();
+  if (!text.startsWith("{")) return undefined;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return undefined;
+  const fields = new Map<string, unknown>(Object.entries(parsed));
+  for (const field of PREVIEW_FIELDS[kind]) {
+    const value = fields.get(field);
+    if (typeof value === "string" && value.trim().length > 0) return value;
+    if (Array.isArray(value) && value.every((part) => typeof part === "string")) {
+      return value.join(" ");
+    }
+  }
+  return undefined;
+}
+
 /** The mark a call carries in a row: the file's name, the command's first line, or the query. */
 export function toolPreview(kind: ToolKind, summary: string | undefined): string | undefined {
-  const line = summary
+  const argument = summary === undefined ? undefined : argumentOf(kind, summary);
+  const line = (argument ?? summary)
     ?.split("\n")
     .map((part) => part.trim())
     .find((part) => part.length > 0);

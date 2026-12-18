@@ -11,3 +11,9 @@
   color: var(--oct-meta);
   font-size: var(--oct-text-xs);
 }
+
+/* A command reads as the command it ran, in the code face; its raw arguments
+   stay in the row's detail. */
+.turn-activity__preview--call[data-tool-kind="command"] {
+  font-family: var(--oct-font-mono);
+}
