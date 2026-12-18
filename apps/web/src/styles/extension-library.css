@@ -13,6 +13,20 @@
   border-radius: var(--oct-radius-md);
 }
 
+/* The page's first chip already reads Library, so the section's heading is
+   kept only for screen readers and the chip row it names. */
+.library-section > h2 {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
 .library__search {
   position: relative;
   display: flex;
@@ -140,11 +154,13 @@
 }
 
 /* The name is the row's one button and opens the detail. Rendered bare so it
-   keeps no resting chip fill inside Settings and lifts quietly on hover. */
+   keeps no resting chip fill inside Settings and lifts quietly on hover. The
+   negative start margin takes its track 8px narrower than the button, so the
+   cap gives that back: at 100% every name was cut by its last letters. */
 .library__open {
   justify-content: flex-start;
   min-width: 0;
-  max-width: 100%;
+  max-width: calc(100% + var(--oct-space-2));
   height: var(--oct-rail-button-h);
   padding: 0 var(--oct-space-2);
   margin-inline-start: calc(-1 * var(--oct-space-2));
