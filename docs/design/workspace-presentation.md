@@ -1980,9 +1980,13 @@ Zen is a desk: the place to follow several threads at once, from any mode,
 beside their terminals, a browser, a canvas and notes. No other surface mixes
 modes; a split tree holds one. The account menu, the command palette and
 Settings › Keybindings name it the Zen desk, and an empty space asks for
-threads to put side by side, on an opaque card in the theme's card colour
-rather than frost, so it reads over any picture. That empty desk's sentence names **Threads** and
-**Add**, so those two carry their names on the Navigator bar; its other
+threads to put side by side, on an opaque dark card rather than frost, so it
+reads over any picture. The card, the dock and the spaces pill are night
+chrome in both themes: the desk's ground is a night photo whichever theme the
+app wears, and in light a white card and pale frosted keys were the brightest
+things on it. That empty desk's sentence names **Threads** and **Add**, so
+those two carry their names on the Navigator bar, and so does **Exit Zen**,
+because the way out should never be a glyph to decode; the other three
 controls stay glyphs with tooltips. Its calm ground, pictures and timer are how the
 desk looks, not what it is for (maintainer decision, 2026-11-30). Every card is a window: its title bar moves it, every edge and
 corner resizes it, the arrow keys nudge it and Alt with the arrows resizes it,
@@ -2016,9 +2020,11 @@ identifiers, not for the one label that says which thread this is. A card that i
 reads its host, mode, Project, and the model that answers, in that order. It
 does not print a stored ISO timestamp or a provider instance id.
 
-Zen's own chrome is one dock and one sheet. The dock is a row of icon keys,
-each named in a tooltip and to assistive technology: Threads, Add, Navigator,
-Appearance, then Hide and Exit Zen after a divider. Asking the Navigator lives
+Zen's own chrome is one dock and one sheet. The dock is a row of keys, each
+named in a tooltip and to assistive technology: Threads, Add, Navigator,
+Appearance, then Hide and Exit Zen after a divider. At most three of them are
+glyphs alone (Navigator, Appearance and Hide); the folded dock shows Show
+Navigator bar as a glyph and Exit Zen in words. Asking the Navigator lives
 in the Navigator panel, which shows the conversation as a thread under the
 same waiting and in-progress lines the popover shows. The panel docks at the
 desk's left edge, 400px wide, between the spaces bar and the dock. On a wall
