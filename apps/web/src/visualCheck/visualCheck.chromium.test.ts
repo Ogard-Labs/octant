@@ -225,8 +225,10 @@ it.runIf(process.env.OCTANT_VISUAL_CHECK === "1")(
     // runner; at 232 pictures, half of them took 568 s and the other half ran
     // out, and three shards of 228 took up to 428 s, so at 252 CI draws them
     // in four shards; four of 94 took up to 576 s and one ran out, so at 376
-    // it draws them in six, and at about 420 drawings (the measured Settings
-    // pages among them) in seven. Add a shard, not time, when a shard nears it.
+    // it draws them in six. At 542 drawings (the measured Settings pages among
+    // them) seven shards of 77 took 284 s to 489 s and one, on a runner half
+    // as fast as the quickest, ran out, so it draws them in ten. Add a shard,
+    // not time, when a shard nears it.
     const lifetime = setTimeout(stop, 600_000);
     const changed: string[] = [];
     const missing: string[] = [];
