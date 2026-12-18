@@ -470,8 +470,8 @@ function ProviderCatalogDetail(
       state.instance !== undefined ? (
         <SettingsSection title="Its endpoint">
           <p className="settings-section-line">
-            {state.instance.displayName} is configured under Providers & Models › Model endpoints, where
-            its address, key, and models are.
+            {state.instance.displayName} is configured under Providers & Models › Model endpoints,
+            where its address, key, and models are.
           </p>
           <div className="provider-catalog__actions">
             <OctantButton
