@@ -95,6 +95,7 @@
   justify-content: flex-start;
   gap: var(--oct-space-1);
   min-width: 0;
+  height: auto;
   min-height: var(--oct-rail-button-h);
   padding: 2px var(--oct-space-2) 2px var(--oct-space-1);
   border: 0;
@@ -133,6 +134,7 @@
 .canvas-start-from__title {
   min-width: 0;
   line-height: var(--oct-leading-snug);
+  white-space: normal;
   overflow-wrap: anywhere;
 }
 
