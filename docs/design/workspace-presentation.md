@@ -2418,6 +2418,8 @@ beside Home. After completion the automatic offer waits while a dialog or menu
 is open, Settings or Project
 create is up, a What's new announcement is showing, Zen is active, or the Inbox
 counts anything that needs attention, and it closes if a dialog opens over it.
+Only a surface drawn on screen counts: a popover kept mounted while closed (the
+start screen keeps some) neither holds the offer back nor closes the card.
 A person who finished setup before the tour existed has no record and is never
 offered it. Showing the tour's card, however it was opened, records it as seen in
 the same renderer-local storage the host notices use for their dismissals (no host
@@ -2425,7 +2427,8 @@ setting, network call or count); a card whose code cannot load records nothing, 
 the offer returns on a later start. Where the storage cannot be read the offer may
 come back too, which is harmless. The account
 menu's Help group offers "Take the tour" at any time, in any window with the
-sidebar showing, and records nothing else.
+sidebar showing, whatever the tour's record says; it always starts at step 1
+and records nothing else.
 
 ## Mode-specific utility chrome
 

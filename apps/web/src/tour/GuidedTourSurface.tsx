@@ -17,6 +17,7 @@ import {
   ANSWER_SURFACES,
   placeTourCard,
   resolveSteps,
+  surfaceShowing,
   TOUR_RING_PAD,
   type ResolvedStep,
   type TourPlacementRect,
@@ -194,7 +195,7 @@ export function GuidedTourSurface() {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
       const target = event.target instanceof Element ? event.target : document.body;
-      if (document.querySelector(ANSWER_SURFACES) !== null) return;
+      if (surfaceShowing(ANSWER_SURFACES)) return;
       if (event.key === "Escape") {
         event.preventDefault();
         closeGuidedTour();
@@ -214,7 +215,7 @@ export function GuidedTourSurface() {
   // A modal that opens over the tour (a permission prompt) takes the window.
   useEffect(() => {
     const check = () => {
-      if (document.querySelector(MODAL_SURFACES) !== null) closeGuidedTour();
+      if (surfaceShowing(MODAL_SURFACES)) closeGuidedTour();
     };
     const observer = new MutationObserver(check);
     observer.observe(document.body, { childList: true, subtree: true });

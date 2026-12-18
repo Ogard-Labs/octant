@@ -157,6 +157,30 @@ describe("GuidedTour", () => {
     expect(await screen.findByRole("dialog", { name: "Start work in a new thread" })).toBeVisible();
   });
 
+  it("opens from the menu beside popovers that stay mounted while closed, and gives way to one that opens", async () => {
+    render(
+      <>
+        <div hidden>
+          <div aria-label="Choose a branch" role="dialog" />
+        </div>
+        <Window blocked={false} firstRunStatus="completed" />
+      </>,
+    );
+    act(() => openGuidedTour());
+    const card = await screen.findByRole("dialog", { name: "Start work in a new thread" });
+    // Any change to the window makes the tour look again for a surface over it.
+    await act(async () => void document.body.append(document.createElement("div")));
+    expect(card).toBeInTheDocument();
+    expect(label()).toBe("1 of 4 · New thread");
+
+    const prompt = document.createElement("div");
+    prompt.setAttribute("role", "alertdialog");
+    draw(prompt, box(400, 200, 420, 240));
+    await act(async () => void document.body.append(prompt));
+    prompt.remove();
+    expect(isGuidedTourOpen()).toBe(false);
+  });
+
   it("moves with the arrow keys, closes on Escape and returns focus to where it was", async () => {
     render(<Window blocked={false} firstRunStatus="completed" />);
     const opener = screen.getByRole("button", { name: "Account menu, Test" });
