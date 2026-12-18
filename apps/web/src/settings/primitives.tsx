@@ -682,7 +682,9 @@ export function SettingsFold(props: {
   const details = useRef<HTMLDetailsElement>(null);
   const summary = useRef<HTMLElement>(null);
   const initialized = useRef(false);
-  useEffect(() => {
+  // Before the first paint, so a fold that starts open never shows closed for
+  // a frame and its rows are there as soon as the page is.
+  useLayoutEffect(() => {
     const element = details.current;
     if (element === null) return;
     if (!initialized.current) {
