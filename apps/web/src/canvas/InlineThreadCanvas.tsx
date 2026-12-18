@@ -7,6 +7,7 @@ import { decodeUtcTimestamp } from "@octant/contracts/events";
 import {
   ChevronsDownUp,
   ChevronsUpDown,
+  Ellipsis,
   FileStack,
   Maximize2,
   Minimize2,
@@ -15,6 +16,7 @@ import {
 } from "../ui/icons";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
+import { OctantMenu, type OctantMenuAction } from "../ui/base/OctantMenu";
 import { OctantTooltip } from "../ui/base/OctantTooltip";
 import { CanvasThreadReferenceCard as CanvasReferenceRow } from "./CanvasThreadReferenceCard";
 import { CanvasView } from "./CanvasView";
@@ -625,13 +627,33 @@ export function InlineThreadCanvas(props: InlineThreadCanvasProps) {
     );
   }
   // A row expanded in place folds straight back to its row, which is its card.
+  // Folded to a card, the one size action is to show it in the thread again.
   const toggle = !inline
     ? { label: "Show as card", next: "rest" as const, icon: ChevronsDownUp }
-    : expanded
-      ? { label: "Collapse", next: "rest" as const, icon: Minimize2 }
-      : { label: "Expand in thread", next: "expanded" as const, icon: Maximize2 };
+    : view === "card"
+      ? { label: "Show in thread", next: "rest" as const, icon: ChevronsUpDown }
+      : expanded
+        ? { label: "Collapse", next: "rest" as const, icon: Minimize2 }
+        : { label: "Expand in thread", next: "expanded" as const, icon: Maximize2 };
   const ToggleIcon = toggle.icon;
-  const foldLabel = view === "card" ? "Show in thread" : "Show as card";
+  // The header keeps two icons, the size action and Open; the rarer actions
+  // wait in its "…" menu. Four icons in a row read as unlabelled clutter.
+  const moreActions: ReadonlyArray<OctantMenuAction> = [
+    ...(!inline
+      ? []
+      : view === "card"
+        ? [{ label: "Expand in thread", onSelect: () => show("expanded") }]
+        : [{ label: "Show as card", onSelect: () => show("card") }]),
+    ...(restore.onRestore === undefined
+      ? []
+      : [
+          {
+            label: "Restore before this turn",
+            disabled: restore.busy,
+            onSelect: restore.onRestore,
+          },
+        ]),
+  ];
 
   return (
     <section
@@ -658,41 +680,6 @@ export function InlineThreadCanvas(props: InlineThreadCanvasProps) {
               <ToggleIcon aria-hidden="true" size={16} />
             </OctantButton>
           </OctantTooltip>
-          {inline ? (
-            <OctantTooltip label={foldLabel} side="top">
-              <OctantButton
-                aria-expanded={view !== "card"}
-                aria-label={foldLabel}
-                className="thread-canvas__action"
-                onClick={() => show(view === "card" ? "rest" : "card")}
-                size="icon"
-                type="button"
-                variant="ghost"
-              >
-                {view === "card" ? (
-                  <ChevronsUpDown aria-hidden="true" size={16} />
-                ) : (
-                  <ChevronsDownUp aria-hidden="true" size={16} />
-                )}
-              </OctantButton>
-            </OctantTooltip>
-          ) : null}
-          {restore.onRestore === undefined ? null : (
-            <OctantTooltip label="Restore before this turn" side="top">
-              <OctantButton
-                aria-label="Restore before this turn"
-                className="thread-canvas__action"
-                data-testid="canvas-card-restore"
-                disabled={restore.busy}
-                onClick={restore.onRestore}
-                size="icon"
-                type="button"
-                variant="ghost"
-              >
-                <RotateCcw aria-hidden="true" size={16} />
-              </OctantButton>
-            </OctantTooltip>
-          )}
           {props.onOpen === undefined ? null : (
             <OctantTooltip label={openLabel} side="top">
               <OctantButton
@@ -706,6 +693,20 @@ export function InlineThreadCanvas(props: InlineThreadCanvasProps) {
                 <PanelRight aria-hidden="true" size={16} />
               </OctantButton>
             </OctantTooltip>
+          )}
+          {moreActions.length === 0 ? null : (
+            <OctantMenu
+              actions={moreActions}
+              align="end"
+              items={[]}
+              onValueChange={() => undefined}
+              selectionMode="action"
+              trigger={<Ellipsis aria-hidden="true" size={16} />}
+              triggerClassName="thread-canvas__overflow"
+              triggerLabel="More Canvas actions"
+              triggerTooltip="More"
+              value=""
+            />
           )}
         </div>
       </header>

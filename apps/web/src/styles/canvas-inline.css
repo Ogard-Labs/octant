@@ -118,6 +118,27 @@
   min-height: var(--oct-rail-button-h);
 }
 
+/* The header's "…" holds the rarer actions; it is one more quiet icon button. */
+.thread-canvas__overflow {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--oct-rail-button-h);
+  height: var(--oct-rail-button-h);
+  border-radius: var(--oct-radius-md);
+  color: var(--oct-muted);
+}
+
+.thread-canvas__overflow:hover,
+.thread-canvas__overflow[aria-expanded="true"] {
+  background: var(--oct-wash-hover);
+  color: var(--oct-fg);
+}
+
+.thread-canvas__overflow:active {
+  background: var(--oct-wash-pressed);
+}
+
 .thread-canvas__viewport {
   position: relative;
 }

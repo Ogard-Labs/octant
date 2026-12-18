@@ -836,8 +836,16 @@ describe("Canvas create panel and card list", () => {
       localStorage.clear();
       const first = render(<InlineThreadCanvas card={inlineCard()} client={clientWith()} />);
       await screen.findByText("Signups this week");
+      // The header keeps its size action; showing as a card and restore wait in "…".
+      const header = screen.getByTestId("thread-canvas").querySelector("header");
+      expect(
+        [...(header?.querySelectorAll("button") ?? [])].map((button) =>
+          button.getAttribute("aria-label"),
+        ),
+      ).toEqual(["Expand in thread", "More Canvas actions"]);
 
-      await user.click(screen.getByRole("button", { name: "Show as card" }));
+      await user.click(screen.getByRole("button", { name: "More Canvas actions" }));
+      await user.click(await screen.findByRole("menuitem", { name: "Show as card" }));
       expect(screen.queryByText("Signups this week")).toBeNull();
       first.unmount();
 
@@ -1075,7 +1083,8 @@ describe("Canvas create panel and card list", () => {
 
       const second = render(<InlineThreadCanvas card={inlineCard()} client={clientWith()} />);
       expect(screen.getByTestId("thread-canvas")).toHaveAttribute("data-shown-as", "expanded");
-      await user.click(screen.getByRole("button", { name: "Show as card" }));
+      await user.click(screen.getByRole("button", { name: "More Canvas actions" }));
+      await user.click(await screen.findByRole("menuitem", { name: "Show as card" }));
       second.unmount();
 
       render(<InlineThreadCanvas card={inlineCard()} client={clientWith()} />);

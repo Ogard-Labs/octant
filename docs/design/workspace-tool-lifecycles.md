@@ -462,6 +462,11 @@ row. In Work and Code the frame also holds **Open in sidebar**, which opens
 the same Canvas in the dock tool, and a row opens it there too. Chat has no
 Canvas dock tool, so there the frame holds **Open Canvas**, and the frame and a row open
 the Canvas as a content tab beside the thread. Editing, comments, and sharing stay there.
+The frame's header keeps its size action (**Expand in thread** or
+**Collapse**) and the open action as icons; **Show as card**, **Expand in
+thread** on a card, and **Restore before this turn** wait in its **…** menu
+(More Canvas actions), because four unlabelled icons in one header read as a
+puzzle.
 A design that runs script is a prototype. Wherever it is drawn, a note under its
 header says what it can still send out: on desktop that it runs with no network
 connection, and in a browser that its script can still connect to another
