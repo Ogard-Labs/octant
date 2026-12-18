@@ -5,6 +5,7 @@ import {
   GitPullRequest,
   Images,
   Inbox,
+  Issue,
   Layers,
   Puzzle,
   SquareCheck,
@@ -168,10 +169,12 @@ export function navigationIcon(
       return SquareKanban;
     case "pull-requests":
       return GitPullRequest;
+    // Two trackers sat side by side in the rail under one ticket, and a
+    // person could tell them apart only by hovering. GitHub's issues take its
+    // ring-and-dot issue mark; Linear keeps the ticket.
     case "github-issues":
+      return Issue;
     case "linear-issues":
-      // An issue is a ticket wherever it is tracked; the issue's state glyph
-      // is a separate mark.
       return Ticket;
     case "projects":
       return Folders;
