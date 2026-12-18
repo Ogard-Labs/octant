@@ -814,7 +814,8 @@ offers Cancel (focused) and Use Full access, and is not shown again for that
 scope. **Protected files** opens Settings › Permissions, above Remembered
 websites: one row per built-in group (SSH private keys, cloud credentials,
 and so on) whose description lists the paths it covers on this host and the
-channel that replaces them, with a secondary **Remove** button; a removed group
+channel that replaces them (its closed line cuts the paths to one line, the full
+list in its tooltip and detail, so a long path never widens the page), with a secondary **Remove** button; a removed group
 reads "(not protected)" and offers **Protect again**. Remove opens
 `OctantConfirmDialog` in the destructive role ("Stop protecting …?", Cancel
 focused, **Remove protection**), because every agent can then read those
@@ -1073,8 +1074,8 @@ Unlink. Unlink waits for a confirmation that says which providers stop getting
 their key and that nothing in the store is changed. A refusal (a locked store,
 a missing tool) appears in the card's feedback slot, in the host's own words.
 **Check an item** takes an item reference and answers Found, locked, missing, or
-unreachable; it never shows what an item holds. On a host with no credential
-broker the card says so and offers no button.
+unreachable; it never shows what an item holds. On a host with no keychain
+Octant can use the card says so and offers no button.
 
 **Active secrets** lists every thread's
 [active secrets](credentials.md#thread-secrets), a row each: its title, then

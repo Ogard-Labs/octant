@@ -381,3 +381,12 @@
   display: grid;
   gap: var(--oct-space-2);
 }
+
+/* Protected files: a group's paths run to thousands of pixels on one line.
+   Cut on the closed row, they still counted toward the row's narrowest width,
+   so the whole Permissions page scrolled sideways. The meta takes no width of
+   its own and fills what the name and the button leave. */
+.settings-view .protected-files .crow__meta {
+  contain: inline-size;
+}
+

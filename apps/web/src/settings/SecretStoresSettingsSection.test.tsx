@@ -170,10 +170,10 @@ describe("SecretStoresSettingsSection", () => {
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
 
-  it("says plainly that a host with no credential broker cannot link a store", async () => {
+  it("says plainly that a host with no keychain Octant can use cannot link a store", async () => {
     const { client } = fakeClient(viewOf(false, "ready", false));
     render(<SecretStoresSettingsSection client={client} />);
-    expect(await screen.findByText(/no credential broker/)).toBeVisible();
+    expect(await screen.findByText(/no keychain Octant can use/)).toBeVisible();
     expect(screen.queryByRole("button", { name: /Link/ })).not.toBeInTheDocument();
   });
 

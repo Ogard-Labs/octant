@@ -29,7 +29,7 @@ type ProtectedFilesChange = {
 
 /** What the section says the guard is, in the person's words. */
 export const PROTECTED_FILES_FACT =
-  "Below Full access, agents cannot read or change these files. At Full access agents can read them, except that Octant's own tools still refuse provider sign-ins, and secret values are redacted from what Octant records. Use your SSH agent, the system's Git credential helper, and Octant's credential broker instead.";
+  "Below Full access, agents cannot read or change these files. At Full access agents can read them, except that Octant's own tools still refuse provider sign-ins, and secret values are redacted from what Octant records. Use your SSH agent, the system's Git credential helper, and the keys you link in Octant instead.";
 
 const CHANNEL_HINT: Record<BuiltInProtectedFiles["channel"], string> = {
   "ssh-agent": "Use SSH through your SSH agent.",
@@ -131,11 +131,11 @@ export function ProtectedFilesSettings(props: ProtectedFilesSettingsProps) {
                 label={group.removed ? `${group.label} (not protected)` : group.label}
                 meta={
                   // The paths are what is guarded, so they read on the closed
-                  // row, cut to one line; the detail holds the full list.
-                  <>
-                    {group.removed ? "Not protected" : "Protected"} ·{" "}
-                    <span>{group.paths.join(", ")}</span>
-                  </>
+                  // row, cut to one line; the pointer's tooltip and the detail
+                  // hold the full list, and a screen reader reads all of it.
+                  <span title={group.paths.join(", ")}>
+                    {group.removed ? "Not protected" : "Protected"} · {group.paths.join(", ")}
+                  </span>
                 }
                 settingId="protected-files"
               >
@@ -229,7 +229,11 @@ export function ProtectedFilesSettings(props: ProtectedFilesSettingsProps) {
     );
 
   return (
-    <SettingsSection description={PROTECTED_FILES_FACT} title="Protected files">
+    <SettingsSection
+      className="protected-files"
+      description={PROTECTED_FILES_FACT}
+      title="Protected files"
+    >
       {body}
       <OctantDialogPresence>
         {confirming === undefined ? null : (

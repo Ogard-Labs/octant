@@ -189,150 +189,158 @@ export function GoogleCliAccountSettings({
   return (
     <SettingsSection
       title="Google Cloud command line"
-      description="For gcloud commands in Octant's own shell. The linked service-account key stays in the broker; each command receives an expiring token in its own temporary file and private configuration."
+      description="For gcloud commands in Octant's own shell. The linked service-account key stays in your secret store; each command receives an expiring token in its own temporary file and private configuration."
     >
-      <p>
-        A token can access every Project allowed by this account&apos;s IAM roles and the OAuth
-        scopes you select. It is not confined to the thread&apos;s Project.
-      </p>
-      <form aria-label="Google Cloud command line" noValidate onSubmit={ask}>
-        <div className="setgroup">
-          <SettingRow
-            label="Current account"
-            scope="host"
-            settingId="secret-store-google-cli"
-            focused={focusedSetting === "secret-store-google-cli"}
-            description={
-              saved === undefined ? (
-                shown?.problem === undefined ? (
-                  "Reading Google Cloud account…"
-                ) : (
-                  "Google Cloud account not reported."
-                )
-              ) : saved.reference === null ? (
-                "No Google Cloud account configured."
+      {/* The form is the group itself: the card's look applies to a group that
+          is the section's own child, and a wrapper left these rows square and
+          touching their edges. */}
+      <form aria-label="Google Cloud command line" className="setgroup" noValidate onSubmit={ask}>
+        <SettingRow
+          label="Current account"
+          more={
+            <>
+              {saved?.reference === undefined || saved.reference === null ? null : (
+                <ul className="break-words">
+                  {saved.reference.scopes.map((scope) => (
+                    <li key={scope}>{scope}</li>
+                  ))}
+                </ul>
+              )}
+              <p>
+                {saved?.sessionExpiresAt === undefined
+                  ? "Tokens are issued when commands run and expire within one hour. No token issuance has been reported here."
+                  : `Last token expiry: ${absoluteTimeFormatter.format(new Date(saved.sessionExpiresAt))}.`}
+              </p>
+              <p>
+                Removing this reference stops Octant supplying tokens to future commands and cancels
+                commands still being prepared. It does not sign out this computer or revoke tokens
+                already received by a running command; those may remain valid until expiry.
+              </p>
+            </>
+          }
+          scope="host"
+          settingId="secret-store-google-cli"
+          focused={focusedSetting === "secret-store-google-cli"}
+          description={
+            saved === undefined ? (
+              shown?.problem === undefined ? (
+                "Reading Google Cloud account…"
               ) : (
-                <>
-                  <MaskedIdentity kind="email" value={saved.reference.serviceAccountEmail} />
-                  {` · ${saved.reference.reference}`}
-                </>
+                "Google Cloud account not reported."
               )
-            }
+            ) : saved.reference === null ? (
+              "No Google Cloud account configured."
+            ) : (
+              <>
+                <MaskedIdentity kind="email" value={saved.reference.serviceAccountEmail} />
+                {` · ${saved.reference.reference}`}
+              </>
+            )
+          }
+        >
+          <OctantButton
+            type="button"
+            size="sm"
+            variant="ghost"
+            disabled={busy}
+            onClick={() => refresh((value) => value + 1)}
           >
+            Read current Google account
+          </OctantButton>
+          {saved?.reference === null || saved?.reference === undefined ? null : (
             <OctantButton
               type="button"
               size="sm"
               variant="ghost"
               disabled={busy}
-              onClick={() => refresh((value) => value + 1)}
+              onClick={() => void remove()}
             >
-              Read current Google account
+              Remove Google Cloud account
             </OctantButton>
-            {saved?.reference === null || saved?.reference === undefined ? null : (
-              <OctantButton
-                type="button"
-                size="sm"
-                variant="ghost"
-                disabled={busy}
-                onClick={() => void remove()}
-              >
-                Remove Google Cloud account
-              </OctantButton>
-            )}
-          </SettingRow>
-          <SettingRow
-            label="Service account email"
-            scope="host"
-            settingId="secret-store-google-cli-email"
-            htmlFor="google-cli-email"
-            description="Must match the service account in the linked JSON item."
-          >
-            <OctantInput
-              className="settings-view__text-input"
-              id="google-cli-email"
-              autoComplete="off"
-              spellCheck={false}
-              maxLength={256}
-              disabled={busy || linkedStore === undefined}
-              value={fields.email}
-              onChange={(event) => setDraft({ ...fields, email: event.target.value })}
-            />
-          </SettingRow>
-          <SettingRow
-            label="Service-account JSON item"
-            scope="host"
-            settingId="secret-store-google-cli-reference"
-            htmlFor="google-cli-reference"
-            description={
-              linkedStore === undefined
-                ? "Link a secret store first."
-                : "Enter the linked item's address, not its JSON or private key."
-            }
-          >
-            <OctantInput
-              className="settings-view__text-input"
-              id="google-cli-reference"
-              autoComplete="off"
-              spellCheck={false}
-              maxLength={512}
-              placeholder="op://Vault/Google/service account JSON"
-              disabled={busy || linkedStore === undefined}
-              value={fields.reference}
-              onChange={(event) => setDraft({ ...fields, reference: event.target.value })}
-            />
-          </SettingRow>
-          <SettingRow
-            label="OAuth scopes"
-            scope="host"
-            settingId="secret-store-google-cli-scopes"
-            htmlFor="google-cli-scopes"
-            description="One Google OAuth scope URL per line, for only the access these commands need."
-          >
-            <OctantTextarea
-              className="settings-view__text-input"
-              id="google-cli-scopes"
-              rows={3}
-              maxLength={4096}
-              autoComplete="off"
-              spellCheck={false}
-              disabled={busy || linkedStore === undefined}
-              value={fields.scopes}
-              onChange={(event) => setDraft({ ...fields, scopes: event.target.value })}
-            />
-          </SettingRow>
-        </div>
-        <OctantButton
-          ref={review}
-          type="submit"
-          size="sm"
-          disabled={
-            busy ||
-            linkedStore === undefined ||
-            fields.reference.trim() === "" ||
-            fields.email.trim() === "" ||
-            fields.scopes.trim() === ""
+          )}
+        </SettingRow>
+        <SettingRow
+          label="Service account email"
+          scope="host"
+          settingId="secret-store-google-cli-email"
+          htmlFor="google-cli-email"
+          description="Must match the service account in the linked JSON item."
+        >
+          <OctantInput
+            className="settings-view__text-input"
+            id="google-cli-email"
+            autoComplete="off"
+            spellCheck={false}
+            maxLength={256}
+            disabled={busy || linkedStore === undefined}
+            value={fields.email}
+            onChange={(event) => setDraft({ ...fields, email: event.target.value })}
+          />
+        </SettingRow>
+        <SettingRow
+          label="Service-account JSON item"
+          scope="host"
+          settingId="secret-store-google-cli-reference"
+          htmlFor="google-cli-reference"
+          description={
+            linkedStore === undefined
+              ? "Link a secret store first."
+              : "Enter the linked item's address, not its JSON or private key."
           }
         >
-          Review Google Cloud account
-        </OctantButton>
+          <OctantInput
+            className="settings-view__text-input"
+            id="google-cli-reference"
+            autoComplete="off"
+            spellCheck={false}
+            maxLength={512}
+            placeholder="op://Vault/Google/service account JSON"
+            disabled={busy || linkedStore === undefined}
+            value={fields.reference}
+            onChange={(event) => setDraft({ ...fields, reference: event.target.value })}
+          />
+        </SettingRow>
+        <SettingRow
+          label="OAuth scopes"
+          scope="host"
+          settingId="secret-store-google-cli-scopes"
+          htmlFor="google-cli-scopes"
+          description="One Google OAuth scope URL per line, for only the access these commands need."
+        >
+          <OctantTextarea
+            className="settings-view__text-input"
+            id="google-cli-scopes"
+            rows={3}
+            maxLength={4096}
+            autoComplete="off"
+            spellCheck={false}
+            disabled={busy || linkedStore === undefined}
+            value={fields.scopes}
+            onChange={(event) => setDraft({ ...fields, scopes: event.target.value })}
+          />
+        </SettingRow>
+        <SettingRow
+          description="A token can reach every Project this account's IAM roles and the chosen scopes allow, not only the thread's Project."
+          label="Use this account"
+          scope="host"
+          settingId="secret-store-google-cli-review"
+        >
+          <OctantButton
+            ref={review}
+            type="submit"
+            size="sm"
+            disabled={
+              busy ||
+              linkedStore === undefined ||
+              fields.reference.trim() === "" ||
+              fields.email.trim() === "" ||
+              fields.scopes.trim() === ""
+            }
+          >
+            Review Google Cloud account
+          </OctantButton>
+        </SettingRow>
       </form>
-      {saved?.reference === undefined || saved.reference === null ? null : (
-        <ul className="break-words">
-          {saved.reference.scopes.map((scope) => (
-            <li key={scope}>{scope}</li>
-          ))}
-        </ul>
-      )}
-      <p>
-        {saved?.sessionExpiresAt === undefined
-          ? "Tokens are issued when commands run and expire within one hour. No token issuance has been reported here."
-          : `Last token expiry: ${absoluteTimeFormatter.format(new Date(saved.sessionExpiresAt))}.`}
-      </p>
-      <p>
-        Removing this reference stops Octant supplying tokens to future commands and cancels
-        commands still being prepared. It does not sign out this computer or revoke tokens already
-        received by a running command; those may remain valid until expiry.
-      </p>
       <div aria-live="polite">
         {shown?.problem === undefined ? null : (
           <SettingsState kind="error">{shown.problem}</SettingsState>
