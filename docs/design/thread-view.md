@@ -303,7 +303,14 @@ later. A row that shows only on hover (the time and Copy under a
 message, the actions under an older reply) keeps its 28px so nothing moves when
 it appears, and stands in that space rather than adding to it when it ends its
 turn: added to it, a message stood 56px above its reply and 68px below the
-reply before it (maintainer request, 2026-11-30). The frame fades the first and last
+reply before it (maintainer request, 2026-11-30). An older reply's row gives
+all of its 28px up, so a reply's last line stands one 32px turn gap (the
+window's 20px and the next message's 12px) above the next message; a reply's
+empty completed header adds nothing. A message's and a reply's More actions
+stands at the end of that foot row, after Copy, the link and the time, outside
+the bubble at every width: at the turn's top corner it lay inside the bubble,
+and above a reply that opened with a Canvas card it floated on a line of its
+own. A Canvas card in a reply keeps 24px above the text that follows it. The frame fades the first and last
 12px. Where a translucent composer follows directly, the lower fade continues
 across the 24px gap and 64px under the prompt. Only 18% of the ink reaches
 the glass edge, so even unblurred text stays faint. An equal increase in bottom

@@ -251,16 +251,45 @@
 
 /* A finished reply's More actions stands at the end of its foot row, beside
    the time: at the turn's top corner it lay over the reply's first line. */
-.turn-action-menu:has(> .turn-actions) > .turn-action-menu__more {
+.turn-action-menu:has(> .turn-actions, > .turn-agent > .turn-actions:last-child)
+  > .turn-action-menu__more {
   top: auto;
   bottom: 0;
 }
 
+.turn-action-menu:has(> .turn-agent > .turn-actions:last-child:not([data-latest="true"]))
+  > .turn-action-menu__more {
+  bottom: calc(var(--oct-space-5) * -1);
+}
+
+.turn-action-menu:not(:has(> .turn-header[data-outcome="completed"]:not(:empty)))
+  > .turn-actions:not([data-latest="true"])
+  + .turn-action-menu__more {
+  bottom: calc((var(--oct-space-6) + var(--oct-space-1)) * -1);
+}
+
 /* The person's hover row gives its space up when it ends the turn, as
    components.css means it to; the menu's own control comes after it, so the
-   rule there missed and a stopped turn stood 50px under its message. */
+   rule there missed and a stopped turn stood 50px under its message. The row
+   keeps room at its end for More actions, which stands on it after copy, link
+   and time: at the turn's top corner it lay inside the bubble. */
 .turn-user .turn-message-meta:has(+ .turn-action-menu__more) {
   margin-bottom: calc(var(--oct-space-5) * -1);
+}
+
+:is(
+  .turn-user .turn-message-meta:has(+ .turn-action-menu__more),
+  .turn-action-menu > .turn-user > .turn-message-meta:last-child
+) {
+  padding-inline-end: calc(var(--oct-space-8) + var(--oct-space-1));
+}
+
+:is(
+  .turn-user .turn-message-meta + *,
+  .turn-action-menu:has(> .turn-user > .turn-message-meta:last-child) > *
+).turn-action-menu__more {
+  top: auto;
+  bottom: calc(var(--oct-space-5) * -1);
 }
 
 /* A Chat row is one whole turn: the person's message, then each attempt.
@@ -269,14 +298,6 @@
 .chat-transcript__turn .turn-action-menu {
   display: grid;
   gap: 20px;
-}
-
-/* A reply that opens with a Canvas card starts the card below the turn's
-   More actions control. On the card's top edge the control sat under the
-   card's header, could not be clicked and covered the card's own buttons. */
-.chat-transcript__turn
-  .turn-agent:has(> .turn-header[data-outcome="completed"]:first-child + .thread-canvas-list) {
-  padding-block-start: var(--oct-space-8);
 }
 
 .chat-workspace__export-status {

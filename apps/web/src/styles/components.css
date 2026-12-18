@@ -1225,14 +1225,6 @@ html[data-octant-increased-contrast="true"] .folder-picker {
     opacity: 1;
     pointer-events: auto;
   }
-
-  /* The control sits at the turn's top-right corner, which is where a
-     right-aligned message bubble ends: at 390px it covered the last word of
-     the first line. The person's turn keeps a 32px column for it, the same
-     reserve the assistant's turn header already holds. */
-  .turn-user > .turn-action-menu {
-    padding-inline-end: 32px;
-  }
 }
 
 html[data-octant-increased-contrast="true"] .turn-action-menu__more {
