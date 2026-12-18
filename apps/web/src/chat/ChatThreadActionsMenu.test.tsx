@@ -62,7 +62,39 @@ it.each(["browser", "desktop"])(
   },
 );
 
+const projectView = {
+  thread: {
+    id: "00000000-0000-4000-8000-000000000901",
+    title: "Launch plan",
+    projectId: "20000000-0000-4000-8000-000000000001",
+  },
+} as never;
+
 describe("handing off a Chat thread from its actions menu", () => {
+  it("says what the hand-off makes and writes nothing until confirmed", async () => {
+    const user = userEvent.setup();
+    const handOffThread = vi.fn(async () => ({ kind: "refused", reason: "turn-running" }) as const);
+    render(<ChatThreadActionsMenu handOffClient={{ handOffThread }} view={projectView} />);
+    await user.click(screen.getByRole("button", { name: "Thread actions" }));
+    await user.click(await screen.findByRole("menuitemradio", { name: "Hand off…" }));
+    const dialog = await screen.findByRole("dialog", { name: "Hand off this conversation" });
+    expect(within(dialog).getByText(/writes a hand-off document/)).toBeVisible();
+    expect(handOffThread).not.toHaveBeenCalled();
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(handOffThread).not.toHaveBeenCalled();
+  });
+
+  it("asks for a Project first instead of offering a hand-off the host would refuse", async () => {
+    const user = userEvent.setup();
+    const handOffThread = vi.fn();
+    render(<ChatThreadActionsMenu handOffClient={{ handOffThread }} view={view} />);
+    await user.click(screen.getByRole("button", { name: "Thread actions" }));
+    await user.click(await screen.findByRole("menuitemradio", { name: "Hand off…" }));
+    const dialog = await screen.findByRole("dialog", { name: "Hand off this conversation" });
+    expect(within(dialog).getByText(/Move the conversation into a Project first/)).toBeVisible();
+    expect(within(dialog).getByRole("button", { name: "Write hand-off" })).toBeDisabled();
+  });
+
   it("shows why the host refused and hands nothing to the shell", async () => {
     const user = userEvent.setup();
     const handOffThread = vi.fn(async () => ({ kind: "refused", reason: "turn-running" }) as const);
@@ -71,11 +103,12 @@ describe("handing off a Chat thread from its actions menu", () => {
       <ChatThreadActionsMenu
         handOffClient={{ handOffThread }}
         onHandedOff={onHandedOff}
-        view={view}
+        view={projectView}
       />,
     );
     await user.click(screen.getByRole("button", { name: "Thread actions" }));
     await user.click(await screen.findByRole("menuitemradio", { name: "Hand off…" }));
+    await user.click(await screen.findByRole("button", { name: "Write hand-off" }));
     expect(
       await screen.findByText("Wait for the running turn to finish before handing off."),
     ).toBeVisible();
@@ -100,12 +133,14 @@ describe("handing off a Chat thread from its actions menu", () => {
       <ChatThreadActionsMenu
         handOffClient={{ handOffThread: vi.fn(async () => outcome as never) }}
         onHandedOff={onHandedOff}
-        view={view}
+        view={projectView}
       />,
     );
     await user.click(screen.getByRole("button", { name: "Thread actions" }));
     await user.click(await screen.findByRole("menuitemradio", { name: "Hand off…" }));
+    await user.click(await screen.findByRole("button", { name: "Write hand-off" }));
     expect(await screen.findByText("Hand-off: Launch plan is open in the dock.")).toBeVisible();
+    expect(screen.queryByRole("dialog", { name: "Hand off this conversation" })).toBeNull();
     expect(onHandedOff).toHaveBeenCalledWith(outcome);
   });
 
