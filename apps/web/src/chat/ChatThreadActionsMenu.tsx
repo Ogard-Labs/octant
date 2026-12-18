@@ -349,6 +349,8 @@ export function ChatThreadActionsMenu(props: ChatThreadActionsMenuProps) {
       trigger={<Ellipsis aria-hidden="true" className="icon" size={16} />}
       triggerClassName="shell-icon-button"
       triggerLabel="Thread actions"
+      // A lone "…" says nothing until pressed, in Side Chat's header above all.
+      triggerTooltip="Thread actions"
       // Every item acts; none is a persistent choice, so each is announced
       // as a menu item, not a radio button.
       selectionMode="action"

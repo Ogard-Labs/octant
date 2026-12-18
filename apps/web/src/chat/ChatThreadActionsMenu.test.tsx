@@ -71,6 +71,13 @@ const projectView = {
 } as never;
 
 describe("handing off a Chat thread from its actions menu", () => {
+  it("names its lone ellipsis in a tooltip", async () => {
+    const user = userEvent.setup();
+    render(<ChatThreadActionsMenu view={projectView} />);
+    await user.hover(screen.getByRole("button", { name: "Thread actions" }));
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("Thread actions");
+  });
+
   it("says what the hand-off makes and writes nothing until confirmed", async () => {
     const user = userEvent.setup();
     const handOffThread = vi.fn(async () => ({ kind: "refused", reason: "turn-running" }) as const);
