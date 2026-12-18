@@ -517,6 +517,25 @@ describe("CodeDiffPane", () => {
     expect(bar).toHaveAttribute("data-has-controls", "true");
   });
 
+  it("says how many new files Git counts that the diff leaves out", async () => {
+    const diff = available();
+    const withNewFile = {
+      ...diff,
+      observation: {
+        ...diff.observation,
+        status: [...diff.observation.status, { path: "notes.txt", index: "?", worktree: "?" }],
+      },
+    } as typeof diff;
+    render(
+      <CodeDiffPane client={client()} diff={withNewFile} loadRuntime={runtime().loadRuntime} />,
+    );
+    await screen.findByRole("region", { name: "src/index.ts" });
+    const status = screen
+      .getByRole("region", { name: "Review" })
+      .querySelector(".code-diff-pane__status") as HTMLElement;
+    expect(status).toHaveTextContent("2 files changed · +2 −1 · 1 new file not shown");
+  });
+
   it.each([320, 640])(
     "keeps every named control on the status row, with no toolbar row of its own, in a %ipx pane",
     async (width) => {

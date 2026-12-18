@@ -567,6 +567,17 @@ function AvailableDiff(
       : files.find((file) => file.path === confirmingDiscard);
   const confirmingTrackedPath = discardPathFor(confirmingFile);
   const changedCount = files.length > 0 ? files.length : props.snapshot.changedPaths.length;
+  // A diff holds only tracked files, so a new file Git does not track yet is
+  // not in it. Git and Environment count it, so the line says it is left out
+  // instead of disagreeing with them.
+  const shownPaths = new Set(files.map((file) => file.path));
+  const newNotShown =
+    content.kind === "ready"
+      ? props.snapshot.status.filter(
+          (entry) =>
+            (entry.index === "?" || entry.worktree === "?") && !shownPaths.has(String(entry.path)),
+        ).length
+      : 0;
   const totals =
     content.kind === "ready"
       ? files.reduce(
@@ -736,7 +747,14 @@ function AvailableDiff(
         ? null
         : createPortal(controls, toolbarSlot)}
       <div className="code-diff-pane__status">
-        <span className="code-diff-pane__totals">
+        <span
+          className="code-diff-pane__totals"
+          {...(newNotShown === 0
+            ? {}
+            : {
+                title: `${newNotShown.toLocaleString("en")} new ${newNotShown === 1 ? "file" : "files"} Git counts ${newNotShown === 1 ? "is" : "are"} not in the diff`,
+              })}
+        >
           {changedCount.toLocaleString("en")} {changedCount === 1 ? "file" : "files"} changed
           {totals === undefined ? null : (
             <>
@@ -749,6 +767,9 @@ function AvailableDiff(
               </span>
             </>
           )}
+          {newNotShown === 0
+            ? null
+            : ` · ${newNotShown.toLocaleString("en")} new ${newNotShown === 1 ? "file" : "files"} not shown`}
         </span>
         <span className="code-diff-pane__trail">
           {props.statusTrail}

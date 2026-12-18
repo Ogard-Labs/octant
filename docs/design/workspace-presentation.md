@@ -2294,7 +2294,10 @@ re-reads the comparison, findings and checks, and Select Git
 hunks; they fold into the bar's More menu when it is narrow. A row of their own
 under the bar held four icons at its right end and nothing else. Where no pane bar hosts them (the bottom panel) they end the status line;
 a 36px toolbar row of their own held a lone "⋯" over an empty bar (2026-11-29).
-One 32px status line follows and never wraps (the marks shorten first): "N files changed · +a −d" at the left and, at
+One 32px status line follows and never wraps (the marks shorten first): "N files changed · +a −d" at the left, then
+"· N new files not shown" when Git counts new files the diff leaves out (Git
+and Environment count them, so the line says so rather than disagreeing; in the
+side panel it gives up its end before the marks), and, at
 the right, the recorded checks ("No tests run") and the finding count ("No
 findings") as quiet meta text with icons (in a tile narrower than 520px the
 words leave and the icons stay, the words kept as each mark's name and tooltip,
@@ -2302,7 +2305,8 @@ before any text is cut), then an info icon whose tooltip carries
 the scope sentences (checkout changes only; extra Project folders are not
 included; local only, GitHub review mutation unavailable). No paragraph states
 an empty result: a "Findings" header with its count appears only when findings
-exist. The changed files are a list of rows (status letter M, A, D or R in the
+exist. In the side panel a lone changed file is named once, in its sticky
+header, with no list row above it saying the same. The changed files are a list of rows (status letter M, A, D or R in the
 diff tokens, the folder muted and the name strong, the counts at the right) that
 takes the diff to that file: a 240px left column when the pane is at least 840px
 wide, a short scrolling list above the diffs when narrower (at 760px the column

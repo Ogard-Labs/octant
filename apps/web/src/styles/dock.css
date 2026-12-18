@@ -13,6 +13,19 @@
   --octant-terminal-well: var(--octant-workspace-base);
 }
 
+/* Review names a lone file once, in its sticky header, not again in a list.
+   In a narrow panel its count line gives up its end before the review chips. */
+.right-utility-dock .code-diff-pane__files:has(> ul > li:only-child) {
+  display: none;
+}
+
+.right-utility-dock .code-diff-pane__totals {
+  min-width: 0;
+  flex: 0 100 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 /* The Terminal's folder line is its foot, set off from the output by a hairline. */
 .right-utility-dock .terminal-status {
   padding-top: var(--oct-space-1);
