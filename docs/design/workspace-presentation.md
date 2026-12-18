@@ -2314,6 +2314,11 @@ the update, so the card shows once. The collapsed icon rail never draws the
 card and does not acknowledge it; it waits for the sidebar to open. A browser
 or remote client has no card.
 
+The notes dialog (from the card, an announcement or General › Updates) shows
+the version in the meta ink, the notes' first line as a strong headline, then
+their paragraphs, and an outline Close 16px under the last one, as in every
+dialog. The notes are the release's own text and are never fetched.
+
 A release may bundle announcements beside its notes: one to five, shown in a
 row. They replace the card as a modal dialog laid out as a poster: a 200px
 picture running to the dialog's edges at its top (the aperture band with the

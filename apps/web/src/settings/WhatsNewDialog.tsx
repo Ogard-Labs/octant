@@ -2,6 +2,7 @@ import { useId, type RefObject } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import type { BundledWhatsNew } from "../shell/hostBridge";
+import "./whats-new.css";
 
 export interface WhatsNewDialogProps {
   readonly open: boolean;

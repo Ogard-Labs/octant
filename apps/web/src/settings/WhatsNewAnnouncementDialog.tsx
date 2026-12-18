@@ -3,6 +3,7 @@ import type { BundledWhatsNewAnnouncement } from "../shell/hostBridge";
 import { ApertureArt } from "../shell/ApertureArt";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
+import "./whats-new.css";
 
 export interface WhatsNewAnnouncementDialogProps {
   /** Absent while there is nothing to announce; the dialog is then closed. */
