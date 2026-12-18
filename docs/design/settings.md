@@ -813,6 +813,9 @@ with the controls above it. A fold that stands alone is a one-row group, never a
 card of its own. Five fold looks (a filled pill when open, a chevron on the
 right, a 74px card for one line, an indented chevron line, a bold category
 head) read as five different controls, so they became one.
+General's **What a check sends**, the Updates group's last row, and every fold on Usage
+(Operational details, More turn metrics, Turns by day, Octant health's two) are this fold too: an
+indented 32px line and a 52px card read as two more looks.
 
 A row that opens a set of its own (Text's Code typography and Terminal
 typography, Appearance's Theme file) is a drill-in row, by design: the whole

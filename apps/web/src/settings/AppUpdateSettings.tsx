@@ -29,9 +29,10 @@ import type {
 import { FleetUpdateDialog } from "./FleetUpdateDialog";
 import type { FleetUpdateSources } from "./fleetUpdateEngine";
 import { NightlyOctantImportRow } from "./NightlyOctantImportRow";
-import { SettingRow, SettingsDisclosure } from "./primitives";
+import { SettingRow, SettingsFold } from "./primitives";
 import { acknowledgeWhatsNewOnce } from "./whatsNewAcknowledgement";
 import { WhatsNewDialog } from "./WhatsNewDialog";
+import "./app-update-settings.css";
 
 export interface AppUpdateFleetProps {
   readonly localDisplayName: string;
@@ -66,8 +67,8 @@ export interface AppUpdateSettingsProps {
  * Check for, download, and apply an update — and say what a check discloses.
  *
  * Updates group: the version with its check and What's new, the release ring,
- * and automatic checks. What a check sends sits behind a disclosure under
- * those rows rather than in a policy document nobody opens: the person
+ * and automatic checks. What a check sends is the group's last row, a fold,
+ * rather than a policy document nobody opens: the person
  * deciding whether to leave automatic checks on is the person who should be
  * able to read it.
  */
@@ -381,12 +382,8 @@ export function AppUpdateSettings(
         />
       </SettingRow>
 
-      <SettingsDisclosure
-        className="app-update__disclosure"
-        title="What a check sends"
-        variant="inline"
-      >
-        <div className="app-update__disclosure-body">
+      <SettingsFold className="app-update__fold" title="What a check sends">
+        <div className="app-update__check-sends">
           <p>
             A check is a plain request for a file listing the latest version, and Octant compares it
             on this computer. It sends:
@@ -408,7 +405,7 @@ export function AppUpdateSettings(
             contact the update service.
           </p>
         </div>
-      </SettingsDisclosure>
+      </SettingsFold>
 
       <WhatsNewDialog
         document={whatsNew}
