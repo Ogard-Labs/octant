@@ -1769,11 +1769,14 @@ html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer
    control — it keeps its natural size and lands on the column's right edge like
    every other control does. A segmented choice is sized by its segments too:
    forced to the column, "Narrow / Medium / Wide" overflowed its track and
-   "Session / Project" left 40px of empty track. */
+   "Session / Project" left 40px of empty track. The shared select sits in a
+   layout-free wrapper (`.contents`); missed here, it sized to its text (58px
+   for "Off", 146 for "Runtime decides") beside 180px selects in one group. */
 .setrow-control > .settings-view__range,
 .setrow-control > .octant-number-stepper,
 .setrow-control > .settings-view__select,
 .setrow-control > [data-slot="select-trigger"],
+.setrow-control > .contents > [data-slot="select-trigger"],
 .setrow-control > .settings-font-picker {
   width: var(--oct-settings-control);
 }
@@ -3733,6 +3736,19 @@ html[data-octant-increased-contrast="true"]
   /* The composer draws it at the small step; in a row it is the row's control
      and reads at the same size as the select beside it (12.92 against 14). */
   font-size: var(--oct-text-detail);
+}
+
+/* In a row the chooser is a select, so it wears the select's paint (the
+   shared field's wash and hairline, `.oct-field`): drawn as the composer's
+   bare text, Default model read as a word beside the bordered selects. */
+.settings-view .setrow-control .composer-model-picker__trigger:not(:disabled) {
+  height: var(--oct-settings-control-height);
+  border-color: var(--oct-hairline);
+  background: var(--oct-fill-4);
+}
+.settings-view .setrow-control .composer-model-picker__trigger:not(:disabled):hover {
+  border-color: var(--oct-hairline-strong);
+  background: var(--oct-fill-3);
 }
 
 /* Provider card details moved from styles.css. */

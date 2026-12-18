@@ -2718,7 +2718,10 @@ The kit is `settings/primitives.tsx`; contents are in
   **More** only where it has more to say than its sentence.
 - **Row**: at least 52px, 12 by 16px inset, label 14px, detail 13px, control at
   the trailing edge at 28px (`--oct-settings-control-height`), its text 13px
-  (`--oct-text-detail`) on every page, a field, a select and a button alike. A compact row is
+  (`--oct-text-detail`) on every page, a field, a select and a button alike. A
+  select (and the model chooser, in the select's paint) is bordered and 180px
+  wide (`--oct-settings-control`), so a group's selects share one left edge;
+  sized to its text, "Off" was 58px beside 180px selects. A compact row is
   36px, one line. The detail is one sentence; what the row has to say beyond it
   (the mechanism, an exception, the rest of a safety condition) waits behind
   **More**, a quiet disclosure at the end of the sentence's last line (it
