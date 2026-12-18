@@ -23,8 +23,8 @@ export interface BrowserProfileControlProps {
   readonly signedInPagesAvailable: boolean;
   readonly disabled?: boolean;
   /**
-   * An icon button in the Browser's toolbar whose name and tooltip carry the
-   * words. A signed-in profile (anything but Private) also shows its name.
+   * A compact button in the Browser's toolbar: the profile's icon and its
+   * name, Private included (a bare eye-off glyph said nothing until hovered).
    */
   readonly iconOnly?: boolean;
   /** A sentence added to the icon's tooltip, such as what the agent may do with the page. */
@@ -150,15 +150,10 @@ export function BrowserProfileControl(props: BrowserProfileControlProps) {
           }}
           trigger={
             props.iconOnly === true ? (
-              stored ? (
-                // A page that runs as the person's own sign-in says so at rest.
-                <>
-                  {iconOf(props.profile)}
-                  <span className="browser-workspace__profile-name">{label(props.profile)}</span>
-                </>
-              ) : (
-                iconOf(props.profile)
-              )
+              <>
+                {iconOf(props.profile)}
+                <span className="browser-workspace__profile-name">{label(props.profile)}</span>
+              </>
             ) : (
               <>
                 {iconOf(props.profile)}
@@ -171,7 +166,7 @@ export function BrowserProfileControl(props: BrowserProfileControlProps) {
           }
           triggerClassName={
             props.iconOnly === true
-              ? `${octantButtonClassName({ variant: "ghost", size: "icon-sm" })} shell-icon-button${stored ? " browser-workspace__profile--named" : ""}`
+              ? `${octantButtonClassName({ variant: "ghost", size: "icon-sm" })} shell-icon-button browser-workspace__profile--named`
               : "browser-profile-control"
           }
           triggerDisabled={props.disabled === true}

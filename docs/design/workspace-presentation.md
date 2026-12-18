@@ -1787,10 +1787,10 @@ action, Dock on the Zen desk and Stop this Browser session, each only when it
 applies; the menu is absent when it would be empty. While a remote owner holds
 the page, **Reclaim locally** replaces Take over and Hand back as the trailing
 button, because a hand back is refused until the page is reclaimed. The profile
-icon names a signed-in profile (Project, Personal or a named account) beside
-itself in the meta ink and extra-small size the dock's cards use, so a page that
-acts as the person's own account is named at rest as it is everywhere else; a
-Private page, which signs nothing in, stays an icon. The name shortens with an
+icon names its profile (Private, Project, Personal or a named account) beside
+itself in the meta ink and extra-small size the dock's cards use, so a page's
+profile is named at rest as it is everywhere else; a bare eye-off glyph for
+Private said nothing until hovered (2026-12-18). The name shortens with an
 ellipsis before the address gives up width, and the icon and tooltip stay. No
 more than three icons trail the field besides More. When there would be more, or
 the address would otherwise be narrower than 120px, the left-most move into More
@@ -1804,7 +1804,13 @@ With no page open the row is the history buttons, the
 empty field and the profile icon. The page below lists recent pages and running
 local servers when available. A server is named by what runs it and where
 ("vite · web"), with its address under the name; named by its folder alone,
-three servers of one checkout all read "server". Both lists draw a plain 16px
+three servers of one checkout all read "server". Where rows share the command
+and the folder, only the port tells them apart, so the port is the name ("Port
+47861") and what runs it and where is the line under it ("bun · server"), the
+whole address in the row's tooltip: "bun · server on port 47861" over
+"127.0.0.1:47861" said the port twice and nothing else apart. The host gives
+the renderer a listener's process name, inferred framework, working folder,
+Project label and port, never its command line or script. Both lists draw a plain 16px
 mark, as the Pull requests list does, not a raised tile. Recent pages pair a title and address with the
 age at the trailing edge. With neither list the page centres **Start browser**,
 disabled until an address is entered. The address and start action both name

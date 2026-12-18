@@ -1214,9 +1214,22 @@ describe("BrowserWorkspace", () => {
       expect(
         Array.from(servers.querySelectorAll("button"), (row) => row.getAttribute("aria-label")),
       ).toEqual([
-        "Open bun · server on port 4100 at localhost:4100",
-        "Open bun · server on port 4200 at localhost:4200",
+        "Open bun · server at localhost:4100",
+        "Open bun · server at localhost:4200",
         "Open bun · tools/server at localhost:4300",
+      ]);
+      // Where only the port tells two rows apart, it is their name, said once.
+      expect(
+        Array.from(servers.querySelectorAll("button"), (row) =>
+          [
+            row.querySelector(".browser-workspace__server-name")?.textContent,
+            row.querySelector(".browser-workspace__server-meta")?.textContent,
+          ].join(" / "),
+        ),
+      ).toEqual([
+        "Port 4100 / bun · server",
+        "Port 4200 / bun · server",
+        "bun · tools/server / localhost:4300",
       ]);
     } finally {
       localServers.snapshot = undefined;

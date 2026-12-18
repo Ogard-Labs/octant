@@ -13,7 +13,7 @@ import {
 const projectId = "40000000-0000-4000-8000-000000000001" as never;
 
 describe("BrowserProfileControl in the Browser toolbar", () => {
-  it("shows the name of a signed-in profile beside its icon and leaves Private as an icon", () => {
+  it("shows the profile's name beside its icon, Private included", () => {
     const view = render(
       <BrowserProfileControl
         iconOnly
@@ -23,7 +23,8 @@ describe("BrowserProfileControl in the Browser toolbar", () => {
         signedInPagesAvailable
       />,
     );
-    expect(screen.queryByText("Private")).toBeNull();
+    // A bare eye-off glyph said nothing until it was hovered.
+    expect(screen.getByText("Private")).toBeVisible();
     expect(screen.getByRole("button", { name: "Browser profile: Private" })).toBeVisible();
 
     view.rerender(

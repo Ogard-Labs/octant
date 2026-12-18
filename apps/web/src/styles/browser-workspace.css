@@ -116,7 +116,7 @@
   flex: 0 0 auto;
 }
 
-/* A signed-in profile (anything but Private) names itself beside its icon, in
+/* The profile, Private included, names itself beside its icon, in
    the meta ink and size the dock's cards use for the same fact. The button
    gives up its words before the address gives up width: they shorten with an
    ellipsis and the icon stays. */
