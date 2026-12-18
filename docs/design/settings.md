@@ -56,9 +56,10 @@ the sample without saving a preference. **Compact preview** folds it back.
 **Accent** shows six swatches and keeps any other selected swatch visible.
 **Theme accent** shows and restores the preset's own colour. **More** reveals
 the full palette. Custom seed swatches retain hex readouts and one-click Reset.
-Quick-access **UI font**, **Code font**, **Font size**
-and macOS **Smooth text** controls under **Fonts** stay in sync with Settings ›
-Text. The Start-screen backdrop still takes one click to toggle. Sidebar's
+The fonts are set on Settings › Text alone: Appearance's **Fonts** section is
+one line saying so, with Text as a link that opens that page (maintainer
+decision, 2026-12-17; Appearance held a second copy of the face and size
+pickers, so one choice had two places). The Start-screen backdrop still takes one click to toggle. Sidebar's
 Thread rows editor surfaces Compact/Default/Detailed presets beside the live
 preview and keeps custom field zones behind a Customize fields disclosure.
 The preview shares the sidebar row, typography and density. Its rows keep their
@@ -75,12 +76,12 @@ person brings to Settings, and a group lists its pages in this order:
 
 | Group          | Pages, in order                                                                              | The question it answers                                                                                                         |
 | -------------- | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| General        | General                                                                                      | Who you are, app-wide defaults, and what Octant tells you                                                                       |
+| General        | General, Notifications                                                                       | Who you are, app-wide defaults, and what Octant tells you                                                                       |
 | Look & feel    | Appearance, Background, Text, Sidebar, Keybindings                                           | How it looks and is driven                                                                                                      |
 | AI             | Providers & Models, Octant Harness, Compaction, Voice & images, Chat & Work, Code, Worktrees | Which provider or model answers each job, when its threads compact, how each mode starts, and where worktrees live and clean up |
 | Tools          | Skills & Extensions, Computer use, Integrations                                              | What a running agent may reach                                                                                                  |
 | Safety         | Permissions, Limits, Secret stores, Memory                                                   | What an agent may touch, reach and remember, and how far it runs unattended                                                     |
-| Data & devices | Data & storage, Sync, Remote access, Public entrance, This computer, Usage                   | What this computer stores and the other computers it talks to                                                                   |
+| Data & devices | Data & storage, Browser, Sync, Remote access, This computer, Usage, Diagnostics              | What this computer stores and the other computers it talks to                                                                   |
 
 A page holds the settings of one question. No page holds more than thirty
 settings, and a page of one to three is
@@ -89,8 +90,8 @@ had grown to fifty settings, Appearance to forty and General to thirty-eight,
 while GitHub, Linear, Web search, Device tools and To-dos held one to three
 each, and Chat and Work each held a single section of defaults). Keybindings
 and Usage are one tool each and stay pages. **Appearance** holds the colour
-scheme, the window's glass, UI and code font pickers with base size and macOS
-Smooth text, accessibility, and theme import and export;
+scheme, the window's glass, a line that opens Text for the fonts,
+accessibility, and theme import and export;
 **Background** holds what is drawn behind the window's content, under one
 heading, Source and effect; **Text** holds Typography (the interface, code and
 terminal fonts), Reading (transcript text size and width, and reply
@@ -102,8 +103,11 @@ terminal holds them in this window's memory, about 10 MB for 10,000 lines 80
 columns wide and more for wider ones, which is why it is a setting. **Ask
 before stopping a busy terminal**, on by default, asks before Stop terminal,
 Close or Restart ends a terminal while a program runs in it, naming the
-program; a terminal at its prompt never asks. **Chat & Work** holds Chat defaults, Work defaults, and Replies (Stream
-replies, which covers every mode's transcript).
+program; a terminal at its prompt never asks. **Chat & Work** opens on **Your
+instructions** (Your instructions and Orchestration, what every agent reads
+first; they moved from General, maintainer decision, 2026-12-17), then holds
+Chat defaults, Work defaults, and Replies (Stream replies, which covers every
+mode's transcript).
 **Compaction** holds every rule for compacting a thread on its own, and sits
 in AI after Octant Harness because each rule can differ per provider account,
 the accounts Providers & Models and Octant Harness set up (maintainer
@@ -126,10 +130,18 @@ it. The rules are in
 rows' places on General and Providers & Models open them here.
 **Computer use** holds the plugin switch, guided setup, driver updates, **Remembered applications** listing each Project and application remembered from a below-Full-access approval with **Forget**, **Remembered desktop files** listing each Project whose agents' files into a disposable desktop on this machine were remembered, with **Forget**, and then **Device tools** and **Device tool updates**, the simulator and emulator tools Octant ships.
 **Integrations** opens on web search (the data policy, then the backends) and
-then draws the Settings section each enabled plugin contributes, GitHub, then
-GitLab, then Linear. Every heading on it names its integration (Web search
-backends, GitHub connection, GitLab connection, Linear connection), and a
-plugin switched off takes its section with it.
+then draws one card per service an enabled plugin contributes, GitHub, then
+GitLab, then Linear. A card is headed by the service's name beside its mark and
+says in one line whose account Octant reads or **Not connected**; it offers one
+main action (**Connect** while nothing is connected) and **Manage**, which
+opens the service's other sections under the card, each headed for what it
+holds (Connection, Signed-in profiles, What Octant can read, Diagnostics, Log
+out). Manage opens by itself while the service needs the person: a sign-in
+under way, a command that failed, an account list that could not be read, or a
+link to one of its settings. GitLab's card wraps its sections unchanged. No line
+names an environment variable: where Linear sign-in is not set up on this
+computer, the card says so and points to a personal API key. A plugin switched
+off takes its card with it.
 **GitLab connection** shows the `glab` version (or "Install glab 1.130 or
 later"); **GitLab addresses** below it has one row per GitLab address a Project's
 remote names (a recognised GitLab name, or a host where `glab` holds a login;
@@ -163,11 +175,11 @@ Pause new work, and **Keep the computer awake while agents work** — `Always`
 by default, `While on power`, or `Never`, with a quiet counts-only status line
 that reports held, idle, or unavailable and never shows thread titles: live on
 the desktop app, and as of the last load in a window with no desktop app), ahead of the facts about the background service; General had
-opened on those ten rows, before who the person is. General opens on Your identity (the profile), then **Hide account emails and usernames** (off by default, kept on this device only): when it is on, every place this window draws an account email, username or signed-in name shows a placeholder of similar width instead of the value. Click the placeholder, or press Enter or Space, to reveal it; it hides again when that control loses focus, including when its popover closes. The real value is not in the page, its title or its accessible name while it is masked, so copying and a screen reader cannot read it. Stored accounts, what agents see, and other computers stay as they are. The profile editor's own fields stay editable so a name or address can still be typed. The account face draws the person glyph instead of initials while names are hidden; a photo they imported is left. Followed by Your instructions (a)
+opened on those ten rows, before who the person is. General opens on Your identity (the profile), then **Hide account emails and usernames** (off by default, kept on this device only): when it is on, every place this window draws an account email, username or signed-in name shows a placeholder of similar width instead of the value. Click the placeholder, or press Enter or Space, to reveal it; it hides again when that control loses focus, including when its popover closes. The real value is not in the page, its title or its accessible name while it is masked, so copying and a screen reader cannot read it. Stored accounts, what agents see, and other computers stay as they are. The profile editor's own fields stay editable so a name or address can still be typed. The account face draws the person glyph instead of initials while names are hidden; a photo they imported is left. **Your instructions** (a
 multi-line field with its count, limit, a likely-secret warning, and Save,
 read-only where the window cannot change it) and Orchestration, the same field
 for coordinator threads ([Octant instructions](octant-instructions.md#settings)),
-and a **Threads** group with **Settle threads automatically** (the master switch, setting id
+open Chat & Work. General ends on a **Threads** group with **Settle threads automatically** (the master switch, setting id
 `put-away-when-done`, on by default; it was labelled **Settle threads when they're done** before the
 rules existed; its id and deep link are unchanged and its earlier search words still match) followed by its rules:
 **When you mark it Done**, **When its agent reports it finished** and **When its pull request
@@ -198,22 +210,42 @@ Up or Down cycles through the available choices. The group also has
 **While a turn runs** (Steer or Queue, Steer by default, kept on this
 device only), which says what a Chat, Work or Code message sent during a turn
 does (Chat since maintainer decision, 2026-12-13)
-([Thread view](thread-view.md#message-queue-and-stop)),
-and ends on Notifications, which opens with **Desktop notifications** (Banner,
+([Thread view](thread-view.md#message-queue-and-stop)).
+
+**Notifications** is a page of its own after General (maintainer decision,
+2026-12-17: the phone's push keys and the automation alerts had grown General
+to about 4,900 pixels). It opens with **Desktop notifications** (Banner,
 Sound, Banner and sound, or Off for every banner; Banner by default in the
 desktop app and Off in a browser; kept on this device only) and its **Show
-notices in the app** switch, off by default
+notices in the app** switch, off by default, a row of its own
 ([Workspace: Desktop notifications](workspace.md#desktop-notifications)), then
-what Octant sends while a person is away; Permissions holds the files no agent may touch, then the provider tools the person blocked,
+what Octant sends while a person is away: **Phone notifications**, whose
+Apple and Google push keys each sit in one card with their fields, a line
+**Push for other computers** that names the hub's **Push sender** switch and
+opens it on Remote access (the switch stays with the hub it belongs to;
+Settings search finds it from both words), and **Automation notifications**.
+Permissions holds the files no agent may touch, then the provider tools the person blocked,
 then the network places and servers agents may reach (Network limits, Safe
 networks, Servers), then what a person has already allowed (remembered
 websites, remembered tool approvals, public links); the counts and waits that
-bound unattended work are on Limits (see below). Profile and Notifications
-were pages of one and two controls, and Access was the other half of the
-question Permissions answers, so the rail listed three pages a person rarely
-needed alone; links to those pages open the page that holds them now. Data &
-storage holds what the host keeps (data map, caches, backup, recovery, export,
-retention, purge). Its data map names things for what they hold: **History**
+bound unattended work are on Limits (see below). Profile was a page of one
+control, and Access was the other half of the question Permissions answers, so
+the rail listed pages a person rarely needed alone; links to those pages open
+the page that holds them now. Data & storage holds what the host keeps
+(caches, backup, recovery, export, retention, purge, the to-do list's place),
+with room for a setting of what Canvas mirrors. The purge sentence names what
+it deletes and keeps in words ("thread history", "the usage totals"), never
+the store's own ids. **Browser** holds the five Browser groups (extensions,
+profiles, accounts, site permissions, uploads and downloads, background
+ownership and recorded flows) that filled Data & storage past 6,000 pixels.
+**Diagnostics**, the last page of Data & devices, holds what a person sends
+with a problem: **Reports** (Save diagnostics, the failure report and journal
+growth), **Versions and ids** (Octant version, wire version, computer id,
+instance), **Readiness**, **Capabilities** and the **Data map** with every
+path. These moved from This computer and Data & storage (maintainer decision,
+2026-12-17), so This computer keeps what it is and does: workflows, resources,
+the service, its policy, memory, lifecycle, automation and maintenance. The
+data map names things for what they hold: **History**
 is the record of everything that happened on this computer, and **Current
 state**, rebuilt from it, is listed only when it is a separate file (not
 "Workspace", a word the app already uses for other things) (both were "Journal"
@@ -224,7 +256,7 @@ sits in one **Projects** section, so the On this page row names only the page's
 own sections. AI
 lists each provider kind on the page of what it serves: Providers & Models
 holds the agent runtimes Octant drives (ACP agents, CLIs, the Agent SDK, RPC
-runtimes), and its manual add form offers only those kinds. When this window
+runtimes). When this window
 holds at least one paired computer, both **Providers & Models** and **Octant
 Harness** open with a **Computer** selector defaulting to this computer and
 sharing the chosen computer across the two pages (hidden when no other computer
@@ -239,26 +271,36 @@ secret stores, desktop credential bridge, native binary picker, desktop-managed
 OpenCode updater, automatic model calls, stalled turns, provider channels,
 model roles, agent settings, and Navigator models stay out of view. Providers & Models opens on the
 person's providers and their Defaults, then Find providers and Octant's own
-OpenCode copy, with the Provider catalog under them. For OpenCode, choose
+OpenCode copy, with the Provider catalog under them. **Add provider**, at the
+head of the providers list, is the page's one main action and opens one
+wizard for every kind (maintainer decision, 2026-12-17): its first step lists
+the accounts, every API provider (the sign-ins and the named services) and
+**Custom endpoint** (Azure AI Foundry, Amazon Bedrock, OpenAI-compatible,
+Anthropic-compatible, Local (Ollama)). **Model endpoints**, every endpoint Octant calls over an API itself,
+follow the providers in their own section; with no endpoint yet the section
+says so in one line with **Add endpoint**, which opens the same wizard. A
+sign-in endpoint (ChatGPT plan, OpenRouter) shows its terms under its choice
+once chosen and signs in from the wizard's main button. Two places to add a
+provider (an account form here, endpoints on Octant Harness) had people
+looking for an API key's home on the wrong page. For OpenCode, choose
 **OpenCode login** to use a local copy and `opencode auth login`, or
 **External server** to enter a server origin and password. Only local copies
 use Octant's installer and updater. For an external account, manage model
 sign-ins and updates on that server and replace the password through
 `octant provider key set`. [OpenCode](provider-runtimes.md#opencode) explains
 which Projects can connect. Octant Harness
-opens with Model endpoints, every endpoint Octant calls over an API itself
-(OpenAI-compatible, Anthropic-compatible, Ollama, Azure AI Foundry), followed
-by model roles ([Model endpoints: Model roles](model-endpoints.md#model-roles)), helper agents, **Coordinator playbooks** (Steps per playbook, 16; Playbooks per Project, 32; Bytes per step result, 32,768; each with no ceiling, [Coordinator threads: Playbooks](coordinator-threads.md#playbooks)), and Navigator's models; with no endpoint yet it offers three ways
-in instead (Sign in with ChatGPT, Sign in with OpenRouter, Add endpoint), each
-sign-in one click with its terms as a consent line under the button. Voice &
+opens with model roles ([Model endpoints: Model roles](model-endpoints.md#model-roles)), helper agents, **Coordinator playbooks** (Steps per playbook, 16; Playbooks per Project, 32; Bytes per step result, 32,768; each with no ceiling, [Coordinator threads: Playbooks](coordinator-threads.md#playbooks)), and Navigator's models. Voice &
 images holds transcription (one Transcribe with menu: Off, Apple Speech on
 this Mac where the host can run it, each endpoint's transcription model,
 Other model…; Apple Speech shows whether its model is on this Mac and a
 Download model button that fetches it on request), the dictation Language and Your
-dictionary, speech, the Microphone dictation records from on this computer, a Test
+dictionary, speech (one **Read aloud with** row that says which voice reads,
+this computer's or an endpoint's, with **Choose a voice…** or **Change…**), the
+Microphone dictation records from on this computer, a Test
 microphone row that plays a
 short clip back on this computer, the image profiles, custom image
-sources, and, once two image profiles are ready, **Used without asking** with one
+sources (a row per source that says what it runs, then **Add image source**),
+and, once two image profiles are ready, **Used without asking** with one
 select, **Image profile used without asking** (First ready profile, then each ready
 profile by name), the profile a thread at Full access, or outside Strict,
 uses instead of asking when its Project keeps no choice (maintainer decision,
@@ -272,7 +314,9 @@ to its old page. Look & feel holds Appearance (theme, window glass, accessibilit
 Text (typography, and Reading: transcript text size and width, Reply detail)
 and a separate Sidebar page (layout, plan usage at the icon rail's foot,
 destinations, where every place but Inbox can be hidden and Inbox's row says
-"Always shown" in place of the choice, **Thread folders** marked Experimental
+"Always shown" in place of the choice; each row has a handle to drag it by and
+up and down arrows as the keyboard way to move it, and a move is announced with
+the row's new place ("Board moved to position 5 of 13"), **Thread folders** marked Experimental
 and off by default—revealing **Let agents propose folders**, on by default, and
 **Auto-file new threads**, off by default, only while enabled, and preserving
 saved folders on disk when turned off—sidebar background, and Thread rows: the slot-based row editor on the page itself, one
@@ -391,6 +435,15 @@ While visible, sample ready, stale and unavailable connections on a
 Recent observations count more. Show unknown history without penalizing it.
 Restored links wait for the first interval before requesting load. A person
 editing a link can refresh load immediately without affecting the estimate.
+In the desktop app the section's card ends on **Prepare to shut down**, an
+ordinary row with a **Prepare…** button (it was a button the width of the
+page); without load balancing the row stands in a section of its own.
+
+Remote access says plainly what is not set up: while the remote listener is
+off and has no address, its facts are one line, "The remote listener is off",
+not a table of dashes. The two server setup guides, **Connect with Tailscale**
+and **Set up Cloudflare private routing**, stay folded, each closed line saying
+what it holds.
 
 **Hub settings** remain available to existing members in Settings › Remote
 access. Pair each new computer directly. Keep pending approvals, removal and
@@ -403,18 +456,21 @@ shows, with **Save the Projects**; it is the hub's own Act list, read at each
 request, and none ticked leaves a member's window nothing to start here
 ([Hub and spokes: the hub coordinates](hub-and-spokes.md#the-hub-coordinates-each-member-runs-its-own-work)).
 
-**Public entrance** has its own page, Settings › Public entrance, split from
-Remote access when that page was full, so search finds each control by its
-name (maintainer decision, 2026-11-27). It holds the **Public entrance**
-switch and **Tailscale Funnel** in one section,
-then **Visitor links**, **Webhook endpoints** and **Device relay**
+**Public entrance** is the last section of Settings › Remote access
+(maintainer decision, 2026-12-17; it was a page of its own from 2026-11-27,
+whose closed state was a list of rows each saying "turn it on first"). Closed,
+it is the **Public entrance** switch alone. Once it is open it offers
+**Tailscale Funnel** in the same card, then **Visitor links**, **Webhook
+endpoints** and **Device relay**
 ([Hub and spokes: public entrance](hub-and-spokes.md#public-entrance)). A
 standalone computer can enable its own entrance without joining a group.
-The service rows explain how to enable them. Visitor links and Device relay
-each need a separate switch, and the relay lists only this computer's paired
-devices. **Serve the public entrance** applies to previous standby setups.
-A paired browser keeps the rows with the reason they are unavailable. Links to the entrance or Funnel on Remote access open this
-page. The page loads as its own chunk.
+Visitor links and Device relay each need a separate switch, and the relay
+lists only this computer's paired devices. **Serve the public entrance**
+shows only on a standby the hub named. A window that cannot administer the
+entrance keeps the switch's row with the reason. Settings search finds every
+one of these controls, and a link to one that is not drawn lands on the
+switch; links to the old page open Remote access. The section loads as its own
+chunk.
 
 **Paired devices** on Settings › Remote access uses Settings rows. Pause remote
 access has its own card. While paused, the host leads with **Remote access is
@@ -442,7 +498,7 @@ app: this computer's loopback address, and when Tailscale HTTPS is on also
 apps** list what each calls itself ("Calls itself Claude Code"), when it signed
 in, its last use and where from, and when it expires, with **Sign out** where
 the person may end it. A grant with none shows nothing extra. **Connect an app**
-is a row below the grants: the person picks Claude Code, Codex, OpenCode,
+is a row below the grants whose **Set up an app…** opens a dialog: the person picks Claude Code, Codex, OpenCode,
 Hermes Agent, OpenClaw, Other MCP client (the address and "sign in with
 OAuth") or Bridge (no OAuth), and sees that client's own command or config for
 a remote Streamable HTTP server with OAuth sign-in, each block with its own
@@ -459,7 +515,7 @@ name the phone ("Stop notifications for Ada's phone"), and the labels stay
 short so the buttons sit beside the name as Paired devices' do. A test's answer
 is said in the row's own line. A test that finds the phone's registration gone
 clears it, so that row leaves the list and its answer is said under the list
-with the phone's name. The Apple key form in Settings › General starts with the
+with the phone's name. The Apple key form in Settings › Notifications starts with the
 Bundle ID `app.octant.mobile`, and an ID ending in `.notification-service`,
 `.status-widget` or `.share` shows a hint, not a refusal.
 
@@ -519,8 +575,14 @@ explanations. Section actions wrap when the column narrows. A section is a label
 description over one grouped card of hairline-divided rows (see "Page shell"
 for the kit). Discrete editors and install reviews keep their own boundaries
 inside a section. Everything inside takes the card's 16px inset, including
-content that is not a row. Keybindings have their own destination and raw JSON
-stays behind an advanced disclosure. Below the shortcuts, a Composer section
+content that is not a row. A setting's form that a row opens on demand (an
+endpoint for speech or transcription, a custom image source, an agent grant, a
+cloud machine) opens in a dialog with its fields in one column and its acting
+button last, so the page keeps its rows. Keybindings have their own
+destination: a search field leads the list and filters it by what a shortcut
+does or by its keys, written as symbols (⌘⇧P) or as the JSON writes them
+(Mod+Shift+P); each chord is drawn as a keycap with its symbols (⌘⌥↓); and raw
+JSON stays behind an advanced disclosure. Below the shortcuts, a Composer section
 holds **Send with** (Enter, ⌘↩ for multi-line prompts, or ⌘↩ always; Enter by
 default, kept on this device only), which says which key sends a prompt, and
 **Markdown as you type** (on by default, kept on this device only: lists
@@ -603,8 +665,18 @@ in [DESIGN.md: Appearance](../../DESIGN.md#appearance).
 
 ## Models, providers, and skills
 
-**Add provider account** keeps its five steps on one line, with a compact
-progress indicator on narrow screens. Only the content scrolls. On Connect
+**Add provider** keeps its steps on one line (Provider, then an account's
+Sign-in, Details, Connect and Done, or an endpoint's Connect, Models, Verify,
+Agents and Done), with a compact progress indicator on narrow screens. The
+dialog is one size on every step, 640px wide and at most 600px tall; only the
+content scrolls. Every step has the same header and a Cancel, and Back where
+there is a step to go back to. The first step shows one side at a time, under
+a two-way switch: **Accounts**, or **API providers and endpoints** (API
+providers, then Custom endpoint, each headed). The page's **Add provider** and
+first run open on Accounts; **Add endpoint** opens on the endpoint side with
+nothing chosen. The dialog is called **Add provider** wherever it starts; only
+a provider's own **Add account**, which opens the account steps alone for that
+provider, is titled **Add provider account**. On Connect
 the account name, instructions and selectable command identify the sign-in.
 Copy takes the entire command, including when the preview is shortened.
 If copying fails, Octant selects the text for manual copying. **Check
@@ -632,9 +704,18 @@ it, the chevron, or Escape returns to the list and puts focus back on the
 row's chevron. The page opens at most one row by itself, in place in the list,
 the first that needs attention (a sign-in, or a binary the scan found for a
 broken runtime), and none when no provider does; a row that comes to need
-attention while a provider's page is up waits, open, in the list. Remove is the
+attention while a provider's page is up waits, open, in the list. What the
+runtime reported about itself, its Integration facts and the Capabilities
+grid, waits inside Connection details behind one **Runtime details** button
+(`aria-expanded`), closed each time, also for a provider that needs a
+sign-in; the row's state, its fix, the failure facts and the enable switch
+keep saying what is on and what is failing while it is closed. Open with the
+rest, the grid made such a provider's page about four screens long. Remove is the
 last thing in those details, alone under a hairline with one line saying what
 it does, never among Check connection, Configure and the other routine actions.
+It asks first: a confirmation dialog names the account, the model choices kept
+for it and, when it has one, its saved key or sign-in, and starts on **Keep
+provider**; nothing is removed until **Remove provider**, since there is no Undo.
 A card per provider, two to a row, made the boxes the loudest thing on the
 page; details expanded in place, one row at a time, still grew the page by a
 provider's models and actions among rows that had nothing to do with them, to
@@ -707,8 +788,8 @@ which may set credentials again. The rule is in
 [Architecture: Security and authority](../architecture.md#security-and-authority)
 and [Approval policies](approvals.md#approval-policies).
 
-Provider catalog and the Octant Harness model endpoints (rows, detail
-sub-pages, and Add endpoint) follow
+Provider catalog and the model endpoints on Providers & Models (rows, detail
+sub-pages, and Add provider) follow
 [Providers and model endpoints](model-endpoints.md): one link per
 row named with its state, the state in words beside a dot whose shape carries
 it, one plain fix per problem, and precise protocol terms only in Diagnostics.
@@ -814,7 +895,8 @@ offers Cancel (focused) and Use Full access, and is not shown again for that
 scope. **Protected files** opens Settings › Permissions, above Remembered
 websites: one row per built-in group (SSH private keys, cloud credentials,
 and so on) whose description lists the paths it covers on this host and the
-channel that replaces them, with a secondary **Remove** button; a removed group
+channel that replaces them (its closed line cuts the paths to one line, the full
+list in its tooltip and detail, so a long path never widens the page), with a secondary **Remove** button; a removed group
 reads "(not protected)" and offers **Protect again**. Remove opens
 `OctantConfirmDialog` in the destructive role ("Stop protecting …?", Cancel
 focused, **Remove protection**), because every agent can then read those
@@ -1073,8 +1155,8 @@ Unlink. Unlink waits for a confirmation that says which providers stop getting
 their key and that nothing in the store is changed. A refusal (a locked store,
 a missing tool) appears in the card's feedback slot, in the host's own words.
 **Check an item** takes an item reference and answers Found, locked, missing, or
-unreachable; it never shows what an item holds. On a host with no credential
-broker the card says so and offers no button.
+unreachable; it never shows what an item holds. On a host with no keychain
+Octant can use the card says so and offers no button.
 
 **Active secrets** lists every thread's
 [active secrets](credentials.md#thread-secrets), a row each: its title, then
@@ -1094,7 +1176,7 @@ either surface has a field for a key, and nothing on them shows one.
 
 ## Save diagnostics
 
-This computer › Maintenance holds Save diagnostics beside the failure report. The row's
+Diagnostics › Reports holds Save diagnostics beside the failure report. The row's
 button, **Save diagnostics…**, saves nothing: it opens a plain list in place,
 headed "This file will include", with one row per section (name, how many
 entries it holds now or "Not available", and one sentence on what it holds),
@@ -1163,7 +1245,10 @@ Turn costs distinguish estimates from provider reports.
 
 Settings › Usage leads with Spending and places Usage preferences in a
 **Preferences** section below it. History leads with the total and provider
-list beside a daily chart. Keep the estimate label and info mark together.
+list beside a daily chart. A period with no recorded request says so once, as
+one quiet line (**No usage in this period**) in place of the total, Totals and
+the breakdown, with Source coverage kept below it; it led with a 36px
+**Unavailable** over a row of zeros. Keep the estimate label and info mark together.
 Each row shows the swatch, provider glyph and full name, with the primary
 reading aligned at the end. The session count, share and other measure sit
 below the name.
@@ -1200,8 +1285,10 @@ and likely cache misses. Both groups keep sparklines where measured and, for a
 bounded range, each reading's change against the same span before, toned by
 which way is good. The charts use Canvas visuals with hover readings and a
 disclosed table. They cover How turns ended (finished, stopped, and
-failed stacked by day or hour, failures in the alarm hue, beside the share that
-failed or stopped); Speed over time (typical first token and speed); Model
+failed stacked by day or hour, beside the share that failed or stopped; finished
+is drawn in the success colour, stopped, a person's own choice, in quiet ink and
+failed in danger, never in the order of the categorical palette, which drew
+finished turns brown and stopped ones green); Speed over time (typical first token and speed); Model
 comparison (ranked bars of typical and p95 first token and speed, full model
 names); and What fails most (failed turns by cause, failing tools). A tile's
 change is shown only beside the reading whose span it was measured against.

@@ -55,6 +55,16 @@
   gap: var(--oct-space-8);
   min-height: 250px;
 }
+/* Nothing in the period: one quiet line, not a two-column card held open. */
+.provider-history__overview--empty {
+  display: block;
+  min-height: 0;
+}
+/* The Settings panel draws the overview as a grid, so the empty line sat in
+   the first of two columns and wrapped at 275px in a 760px card. */
+.provider-history__overview--empty {
+  grid-template-columns: minmax(0, 1fr);
+}
 .provider-history__summary h3 {
   margin: 0 0 var(--oct-space-1);
   font-size: var(--oct-text-3xl);

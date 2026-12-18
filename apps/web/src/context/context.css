@@ -205,11 +205,13 @@
   min-height: 20px;
   align-items: center;
   gap: 8px;
-  font-size: var(--oct-text-detail);
 }
 
+/* The popover's heading: in the secondary ink it read as a caption, and the
+   popover had no title. */
 .context-window-popover__title {
-  color: var(--octant-text-secondary);
+  color: var(--oct-fg-strong);
+  font-weight: var(--oct-weight-medium);
 }
 
 .context-window-popover__total {
@@ -371,9 +373,16 @@
   font-size: var(--oct-text-xs);
 }
 
+/* Compact session is a ghost row like View usage and Turn details, on a
+   line of its own: a grey button beside a ghost link read as two styles in
+   one row. */
 .context-window-popover__compact {
-  flex: none;
-  margin-left: auto;
+  flex: 1 1 100%;
+  justify-content: flex-start;
+  margin: 0 -8px;
+  padding: 0 8px;
+  font-size: var(--oct-text-xs);
+  font-weight: 400;
 }
 
 .context-window-popover__limits {
@@ -496,17 +505,13 @@
    pulling it out by the same amount keeps the label on the content edge and
    lets the hover fill overhang it. */
 .context-window-popover__footer-action {
-  flex: 1 1 auto;
+  flex: 1 1 100%;
   min-width: 0;
   justify-content: space-between;
   margin: 0 -8px;
   padding: 0 8px;
   font-size: var(--oct-text-xs);
   font-weight: 400;
-}
-
-.context-window-popover__footer-action:has(~ .context-window-popover__compact) {
-  margin-right: 0;
 }
 
 .octant-dialog__popup.context-inspector-dialog {

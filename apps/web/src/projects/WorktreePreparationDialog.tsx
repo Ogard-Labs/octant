@@ -53,6 +53,10 @@ export function WorktreePreparationDialog(props: {
   );
   const [view, setView] = useState<View>();
   const [failure, setFailure] = useState<string>();
+  // A checkout Octant did not create has no setup to read. The host says so as
+  // a refusal, which read as an error in red ("no available managed
+  // preparation"); it is the plain answer to the question this tab asks.
+  const [noSetup, setNoSetup] = useState(false);
   const [busy, setBusy] = useState(false);
   const [refresh, setRefresh] = useState(0);
   useEffect(() => {
@@ -68,7 +72,11 @@ export function WorktreePreparationDialog(props: {
         if (result.kind === "worktree-preparation") {
           setView(result);
           setFailure(undefined);
+          setNoSetup(false);
           timer = setTimeout(() => void read(), 1000);
+        } else if (result.kind === "project-terminal-refused" && result.reason === "unavailable") {
+          setNoSetup(true);
+          setFailure(undefined);
         } else
           setFailure(
             result.kind === "project-terminal-refused" ? result.message : "Setup is unavailable.",
@@ -120,7 +128,7 @@ export function WorktreePreparationDialog(props: {
       <OctantTabs defaultValue="setup">
         <OctantTabsList className="worktree-preparation__tabs" aria-label="Worktree options">
           <OctantTabsTab value="setup">Setup</OctantTabsTab>
-          <OctantTabsTab value="source">Child source</OctantTabsTab>
+          <OctantTabsTab value="source">Agent copies</OctantTabsTab>
         </OctantTabsList>
         <OctantTabsPanel value="source">
           <ChildWorktreeSourceSection client={props.client} target={props.target} />
@@ -151,9 +159,11 @@ export function WorktreePreparationDialog(props: {
           <p role="status">
             {preparation === undefined
               ? view === undefined
-                ? "Checking setup…"
+                ? noSetup
+                  ? "This checkout has no setup. Octant sets up only the worktrees it creates."
+                  : "Checking setup…"
                 : "No setup recipe was recorded for this worktree."
-              : `Setup ${preparation.state}${preparation.exitCode === undefined ? "" : ` (exit ${preparation.exitCode})`}`}
+              : setupWords(preparation.state, preparation.exitCode)}
           </p>
           {preparation === undefined ? null : (
             <>
@@ -214,4 +224,28 @@ export function WorktreePreparationDialog(props: {
       </OctantTabs>
     </OctantDialog>
   );
+}
+
+type SetupState = NonNullable<View["preparation"]>["state"];
+
+/** The setup's state in a sentence, in place of its stored name. */
+function setupWords(state: SetupState, exitCode: number | undefined): string {
+  switch (state) {
+    case "pending":
+      return "Setup has not run yet.";
+    case "running":
+      return "Setup is running.";
+    case "succeeded":
+      return "Setup finished.";
+    case "failed":
+      return exitCode === undefined ? "Setup failed." : `Setup failed with exit code ${exitCode}.`;
+    case "cancelled":
+      return "Setup was cancelled.";
+    case "interrupted":
+      return "Setup was interrupted.";
+    case "skipped":
+      return "Setup was skipped.";
+    case "cleanup-uncertain":
+      return "Setup stopped, and Octant could not confirm it cleaned up after it.";
+  }
 }

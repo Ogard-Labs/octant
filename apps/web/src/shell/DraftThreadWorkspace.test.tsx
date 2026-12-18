@@ -652,10 +652,11 @@ describe("DraftThreadWorkspace", () => {
     expect(line).toHaveTextContent(/^1 working · Home$/);
 
     // With nothing waiting and nothing working the line still stands, so the
-    // column above it never moves when a count comes or goes.
+    // column above it never moves when a count comes or goes, and it says so
+    // before Home: alone, "Home" read as a stray label.
     rerender(draft(0, 0));
     expect(container.querySelector(".new-thread-foot")).toBe(line);
-    expect(line).toHaveTextContent(/^Home$/);
+    expect(line).toHaveTextContent(/^Nothing needs you · Home$/);
 
     await user.click(screen.getByRole("button", { name: "Open Home" }));
     expect(onOpenHome).toHaveBeenCalledOnce();

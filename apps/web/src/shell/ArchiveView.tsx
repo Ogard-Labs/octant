@@ -45,6 +45,7 @@ interface ArchivePages {
 }
 
 const ARCHIVE_PAGE_SIZE = 50;
+const ARCHIVE_OUTLINE_ROWS = ["first", "second", "third", "fourth"] as const;
 
 export interface ArchiveReader<T> {
   archivedThreads(page: {
@@ -204,6 +205,7 @@ export function ArchiveView(props: ArchiveViewProps) {
     chatArchive.kind === "loading" ||
     code.pages.status === "loading" ||
     work.pages.status === "loading";
+  const firstLoad = loadingArchive && entries.length === 0;
   const nothingArchived = !loadingArchive && projectFilter === ALL_PROJECTS && entries.length === 0;
   const olderArchived = code.pages.nextCursor !== undefined || work.pages.nextCursor !== undefined;
   // A read that failed is not an empty archive: the empty line says so
@@ -248,7 +250,7 @@ export function ArchiveView(props: ArchiveViewProps) {
       measure="wide"
       header={<SurfaceHeader onBack={props.onClose} title="Archive" />}
     >
-      {nothingArchived ? null : (
+      {nothingArchived || firstLoad ? null : (
         <div className="surface-toolbar">
           <OctantSelectField
             aria-label="Filter archive by Project"
@@ -267,8 +269,14 @@ export function ArchiveView(props: ArchiveViewProps) {
         </div>
       )}
 
-      {loadingArchive && entries.length === 0 ? (
-        <OctantEmpty state="loading" title="Loading archive" />
+      {firstLoad ? (
+        // The rows in outline, where the list will be: a spinner in the middle
+        // of the page was swapped for a row at the top when the read arrived.
+        <div aria-label="Loading archive" className="surface-loading__rows" role="status">
+          {ARCHIVE_OUTLINE_ROWS.map((row) => (
+            <span aria-hidden="true" className="skeleton surface-loading__row" key={row} />
+          ))}
+        </div>
       ) : entries.length === 0 ? (
         <OctantEmpty
           layout="line"

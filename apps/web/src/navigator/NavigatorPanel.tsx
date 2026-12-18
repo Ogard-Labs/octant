@@ -26,6 +26,7 @@ import { useChatController, type ChatReadCursorStore } from "../chat/useChatCont
 import { ComposerModelPicker } from "../providers/ComposerModelPicker";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
+import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { BotSparkle, Settings, Volume2, X } from "../ui/icons";
 import { useReadAloud } from "../voice/useReadAloud";
 import type {
@@ -234,78 +235,85 @@ export function NavigatorPanel(props: NavigatorPanelProps) {
         variant === "default" ? "navigator-panel" : `navigator-panel navigator-panel--${variant}`
       }
     >
-      <header className="navigator-panel__header">
-        <div className="navigator-panel__identity">
-          {/* Navigator's face: the first bot's own mark, round as a person's
+      {/* In the dock the tab already says "Navigator": a head that would hold
+          only that name again, with no model and no control, is left out. */}
+      {variant === "dock" &&
+      state.kind !== "ready" &&
+      detail === undefined &&
+      props.onClose === undefined ? null : (
+        <header className="navigator-panel__header">
+          <div className="navigator-panel__identity">
+            {/* Navigator's face: the first bot's own mark, round as a person's
               picture is, so it reads as someone and not as a place. */}
-          <span aria-hidden="true" className="navigator-panel__face">
-            <BotSparkle size={16} />
-          </span>
-          <div className="navigator-panel__about">
-            <h2>Navigator</h2>
-            {detail === undefined && !answering ? null : (
-              <p role="status">
-                {/* Two parts, because the panel's head is one row: the model gives
+            <span aria-hidden="true" className="navigator-panel__face">
+              <BotSparkle size={16} />
+            </span>
+            <div className="navigator-panel__about">
+              <h2>Navigator</h2>
+              {detail === undefined && !answering ? null : (
+                <p role="status">
+                  {/* Two parts, because the panel's head is one row: the model gives
                     way there and the word for a reply does not. */}
-                {detail === undefined ? null : (
-                  <span className="navigator-panel__detail" title={detail}>
-                    {detail}
-                  </span>
-                )}
-                {answering ? (
-                  <span className="navigator-panel__answering">
-                    {detail === undefined ? "Replying…" : " · Replying…"}
-                  </span>
-                ) : null}
-              </p>
+                  {detail === undefined ? null : (
+                    <span className="navigator-panel__detail" title={detail}>
+                      {detail}
+                    </span>
+                  )}
+                  {answering ? (
+                    <span className="navigator-panel__answering">
+                      {detail === undefined ? "Replying…" : " · Replying…"}
+                    </span>
+                  ) : null}
+                </p>
+              )}
+            </div>
+          </div>
+          <div className="navigator-panel__header-actions">
+            {state.kind === "ready" && readAloud.voice !== "none" ? (
+              <OctantIconButton
+                aria-pressed={readAloudOn}
+                className="window-no-drag"
+                label={
+                  readAloud.voice === "provider"
+                    ? "Read replies aloud"
+                    : "Read replies aloud (system voice)"
+                }
+                onClick={() => {
+                  const next = !readAloudOn;
+                  setReadAloudOn(next);
+                  lastHeardReply.current = latestReply?.key ?? null;
+                  if (!next) readAloud.stop();
+                }}
+                type="button"
+              >
+                <Volume2 aria-hidden="true" size={16} />
+              </OctantIconButton>
+            ) : null}
+            {state.kind === "ready" ? (
+              <OctantIconButton
+                className="window-no-drag"
+                label="Change model"
+                onClick={() =>
+                  props.onOpenSettings(navigatorSettingsTarget(state.snapshot.settingsTarget))
+                }
+                type="button"
+              >
+                <Settings aria-hidden="true" size={16} />
+              </OctantIconButton>
+            ) : null}
+            {props.onClose === undefined ? null : (
+              <OctantIconButton
+                className="window-no-drag"
+                label="Close"
+                onClick={props.onClose}
+                type="button"
+              >
+                <X aria-hidden="true" size={16} />
+              </OctantIconButton>
             )}
           </div>
-        </div>
-        <div className="navigator-panel__header-actions">
-          {state.kind === "ready" && readAloud.voice !== "none" ? (
-            <OctantIconButton
-              aria-pressed={readAloudOn}
-              className="window-no-drag"
-              label={
-                readAloud.voice === "provider"
-                  ? "Read replies aloud"
-                  : "Read replies aloud (system voice)"
-              }
-              onClick={() => {
-                const next = !readAloudOn;
-                setReadAloudOn(next);
-                lastHeardReply.current = latestReply?.key ?? null;
-                if (!next) readAloud.stop();
-              }}
-              type="button"
-            >
-              <Volume2 aria-hidden="true" size={16} />
-            </OctantIconButton>
-          ) : null}
-          {state.kind === "ready" ? (
-            <OctantIconButton
-              className="window-no-drag"
-              label="Change model"
-              onClick={() =>
-                props.onOpenSettings(navigatorSettingsTarget(state.snapshot.settingsTarget))
-              }
-              type="button"
-            >
-              <Settings aria-hidden="true" size={16} />
-            </OctantIconButton>
-          ) : null}
-          {props.onClose === undefined ? null : (
-            <OctantIconButton
-              className="window-no-drag"
-              label="Close"
-              onClick={props.onClose}
-              type="button"
-            >
-              <X aria-hidden="true" size={16} />
-            </OctantIconButton>
-          )}
-        </div>
-      </header>
+        </header>
+      )}
 
       {/* Reading is switched on in the header; this row exists only while a
           reply is being spoken or a voice refused, so it costs the
@@ -341,15 +349,13 @@ export function NavigatorPanel(props: NavigatorPanelProps) {
       ) : null}
 
       {state.kind === "unconfigured" ? (
-        <div className="navigator-panel__setup" role="status">
-          <div className="navigator-panel__setup-card">
-            <span aria-hidden="true" className="navigator-panel__setup-face">
-              <BotSparkle size={20} />
-            </span>
-            <strong>Choose a model for Navigator</strong>
-            <p>Navigator answers on the model you choose. It never picks one for you.</p>
-            <div className="navigator-panel__setup-action">
-              {canChooseHere ? (
+        <div className="navigator-panel__setup">
+          {/* The pane's one empty state, as every tool draws it: a neutral
+              mark, one line, one muted line and the one action. It was a
+              grey block with an accent tile no other state had. */}
+          <OctantEmpty
+            action={
+              canChooseHere ? (
                 <ComposerModelPicker
                   ariaLabel="Navigator default model"
                   groups={conversation.modelGroups}
@@ -373,9 +379,14 @@ export function NavigatorPanel(props: NavigatorPanelProps) {
                 >
                   Open Navigator settings
                 </OctantButton>
-              )}
-            </div>
-          </div>
+              )
+            }
+            className="shell-state outline-0"
+            icon={<BotSparkle aria-hidden="true" size={16} />}
+            message="Navigator answers on the model you choose. It never picks one for you."
+            role="status"
+            title="Choose a model for Navigator"
+          />
         </div>
       ) : null}
 

@@ -261,7 +261,9 @@ The schema API, renderer contribution registry, vendor driver admission,
 Integration port, and plugin-module Settings/sidebar seams exist. The API is a
 curated re-export of contracts, preserving the contracts package's dependency
 direction. Some Settings rows remain host-compiled. Linear uses the Integration
-port as a bundled plugin.
+port as a bundled plugin. Its issue page reaches one host seam beyond its reads:
+**Start a thread** hands the issue to a New thread draft through the same
+draft-start callback the GitHub Issues destination uses, and nothing more.
 
 **Declarative Code tools.** An Agent Plugins package may declare up to sixteen
 bounded tools in `plugin.json` under `extensions.octant.codeTools`. Each declares

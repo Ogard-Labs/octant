@@ -41,11 +41,13 @@ describe("SettingsSectionId", () => {
       "memory",
       "secret-stores",
       "data",
+      "browser",
       "todos",
       "sync",
       "remote-access",
       "public-entrance",
       "host",
+      "diagnostics",
       "usage",
     ]);
   });

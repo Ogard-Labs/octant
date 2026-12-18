@@ -3,6 +3,7 @@
  * them so the check, which runs in Node, can read the list without importing
  * a stylesheet.
  */
+import { octantSettingsNavigation } from "../settings/octantSettingsNavigation";
 import { WORKFLOW_PAGE_SCENES } from "./workflowPageSceneList";
 import { WORKFLOW_QUESTION_SCENES } from "./workflowQuestionSceneList";
 import { WORKFLOW_RUN_SCENES } from "./workflowRunSceneList";
@@ -43,6 +44,17 @@ export interface SceneMeta {
    * backdrop, so clearing it moves a pixel by about 19, inside the default.
    */
   readonly tolerance?: number;
+  /**
+   * Window sizes the scene is also measured at for layout faults, with no
+   * picture taken: the sizes a fault was seen at that the pictures' own two
+   * widths do not reach.
+   */
+  readonly measureAt?: ReadonlyArray<WindowSize>;
+}
+
+export interface WindowSize {
+  readonly width: number;
+  readonly height: number;
 }
 
 /** A pixel differs when any colour channel is off by more than this. */
@@ -238,6 +250,19 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   { id: "sign-in-card-fields", narrow: true },
   { id: "token-card", narrow: true },
   { id: "harness-approval", narrow: true },
+  // The same card above a transcript many windows long. In the running app
+  // the card was squeezed to its heading at these sizes (98px of 178 at
+  // 1440 wide, and to one word in a 600px tall window), under pictures that
+  // all passed.
+  {
+    id: "harness-approval-long-thread",
+    narrow: true,
+    measureAt: [
+      { width: 1440, height: 900 },
+      { width: 1000, height: 900 },
+      { width: 1440, height: 600 },
+    ],
+  },
   // A helper opened as its own thread, waiting on its question: the card above
   // its composer, then the same thread once the question was answered.
   {
@@ -360,12 +385,39 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   { id: "shell-notices-quit", narrow: true, waitFor: ".rail-usage-ring" },
   // A thread's notice standing above its composer, as a failed link does.
   { id: "thread-notice-composer" },
+  // Linear and Issues on the one list, each with its first issue open beside
+  // it (in the list's place at 760): rows whose long titles wrap, the named
+  // filters, and a description, a table and comments in the reading column.
+  { id: "linear-issues", narrow: true, open: ".work-list__row", waitFor: ".pr-detail__title" },
+  { id: "issues-page", narrow: true, open: ".work-list__row", waitFor: ".pr-detail__title" },
+  // The Git pane holding one file in each state it names, with the commit
+  // message field and its two buttons.
+  { id: "git-pane", narrow: true },
 ];
+
+/** The id a Settings page's measured scene starts with, before the page's own id. */
+export const SETTINGS_PAGE_SCENE = "settings-page-";
+
+/** Every Settings page, in the order Settings lists them. */
+export const SETTINGS_PAGES = Object.values(octantSettingsNavigation).map((page) => page.id);
 
 /** The window sizes a scene is drawn at: wide, and narrow or full where it asks. */
 export const WIDE = { width: 1280, height: 800 } as const;
 export const NARROW = { width: 760, height: 900 } as const;
 export const FULL = { width: 1600, height: 1000 } as const;
+
+/**
+ * Scenes that are measured for layout faults and never pictured: every
+ * Settings page, opened with no host behind it, loaded once and measured wide
+ * and then narrow. Pictures of them all would add four baselines a page for
+ * looks the Settings scenes above already hold. What no picture held was a
+ * page wider than its window: Permissions scrolled about 2,000px sideways
+ * (2026-12-17).
+ */
+export const MEASURED_SCENES: ReadonlyArray<SceneMeta> = SETTINGS_PAGES.map((page) => ({
+  id: `${SETTINGS_PAGE_SCENE}${page}`,
+  measureAt: [NARROW],
+}));
 
 export type UpdateMode = "off" | "changed" | "all";
 
@@ -380,14 +432,18 @@ export function updateMode(value: string | undefined): UpdateMode {
   return "off";
 }
 
-/** One picture the check takes: a scene, in one scheme, at one window size. */
+/** One drawing the check makes: a scene, in one scheme, at one window size. */
 export interface VisualShot {
   readonly name: string;
   readonly scene: string;
   readonly scheme: "light" | "dark";
-  readonly size: { readonly width: number; readonly height: number };
+  readonly size: WindowSize;
   /** How far a colour channel may move before a pixel counts as changed. */
   readonly tolerance: number;
+  /** Whether the drawing is compared with a baseline, or only measured. */
+  readonly picture: boolean;
+  /** More window sizes this drawing is measured at once it is taken. */
+  readonly measureAt: ReadonlyArray<WindowSize>;
 }
 
 /** One of the equal parts the check's pictures are split into, counted from 1. */
@@ -410,24 +466,38 @@ export function visualShard(value: string | undefined): VisualShard | undefined 
 }
 
 /**
- * Every picture the check takes, each with the tolerance it is compared at;
- * with a shard, every count-th picture starting at its index, so the shards
- * together take each picture exactly once.
+ * Every drawing the check makes, each picture with the tolerance it is
+ * compared at; with a shard, every count-th drawing starting at its index, so
+ * the shards together make each exactly once. The measured scenes come last
+ * and in one scheme: a page is as wide in light as in dark.
  */
 export function visualShots(shard?: VisualShard): ReadonlyArray<VisualShot> {
-  const all = SCENE_LIST.flatMap((scene) =>
+  const sizesOf = (scene: SceneMeta) =>
+    scene.full === true ? [FULL] : [WIDE, ...(scene.narrow === true ? [NARROW] : [])];
+  const pictures = SCENE_LIST.flatMap((scene) =>
     (["light", "dark"] as const).flatMap((scheme) =>
-      (scene.full === true ? [FULL] : [WIDE, ...(scene.narrow === true ? [NARROW] : [])]).map(
-        (size) => ({
-          name: `${scene.id}-${scheme}-${String(size.width)}`,
-          scene: scene.id,
-          scheme,
-          size,
-          tolerance: scene.tolerance ?? CHANNEL_TOLERANCE,
-        }),
-      ),
+      sizesOf(scene).map((size, position) => ({
+        name: `${scene.id}-${scheme}-${String(size.width)}`,
+        scene: scene.id,
+        scheme,
+        size,
+        tolerance: scene.tolerance ?? CHANNEL_TOLERANCE,
+        picture: true,
+        // Once a scene, not once a picture of it.
+        measureAt: scheme === "light" && position === 0 ? (scene.measureAt ?? []) : [],
+      })),
     ),
   );
+  const measured = MEASURED_SCENES.map((scene) => ({
+    name: `${scene.id}-dark-${String(WIDE.width)}`,
+    scene: scene.id,
+    scheme: "dark" as const,
+    size: WIDE,
+    tolerance: CHANNEL_TOLERANCE,
+    picture: false,
+    measureAt: scene.measureAt ?? [],
+  }));
+  const all: ReadonlyArray<VisualShot> = [...pictures, ...measured];
   return shard === undefined
     ? all
     : all.filter((_, position) => position % shard.count === shard.index - 1);

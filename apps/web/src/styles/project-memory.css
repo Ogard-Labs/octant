@@ -32,21 +32,6 @@
   box-shadow: none;
 }
 
-/* On the Project page the memory heading is one section label among the
-   others, not the panel's own title block. */
-.project-overview__memory .project-memory-inspector__header {
-  padding: 0 0 8px;
-  border-bottom: 1px solid var(--oct-border);
-}
-
-.project-overview__memory .project-memory-inspector__header h2 {
-  margin: 0;
-  color: var(--oct-meta);
-  font-size: var(--oct-text-sm);
-  font-weight: var(--oct-weight-medium);
-  letter-spacing: 0;
-}
-
 .project-memory-inspector--embedded {
   grid-template-areas:
     "header"

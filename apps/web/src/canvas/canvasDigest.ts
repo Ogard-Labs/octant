@@ -48,6 +48,19 @@ export function canvasDigest(definition: CanvasDefinition): CanvasDigest {
       progress: { done, total: tasks.length },
     };
   }
+  // A deck is what the reader opens, whatever its slides show: its mockup
+  // slide read as "Mockup · phone screen".
+  const deck = blocks.find(
+    (block): block is Extract<Block, { kind: "deck" }> => block.kind === "deck",
+  );
+  if (deck !== undefined) {
+    const count = deck.slides.length;
+    return {
+      kind: "mockup",
+      label: "Slides",
+      facts: [`${String(count)} ${count === 1 ? "slide" : "slides"}`],
+    };
+  }
   const chart = blocks.find(
     (block): block is Extract<Block, { kind: "chart" }> => block.kind === "chart",
   );

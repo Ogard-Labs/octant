@@ -8,6 +8,7 @@ import {
   isShadowedKeybinding,
   keybindingHolder,
   parseChord,
+  type OctantChord,
   type OctantKeybindingActionId,
 } from "@octant/domain";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -15,6 +16,9 @@ import { isApplePlatform, isDesktopApp } from "../platform";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
+import { OctantEmpty } from "../ui/base/OctantEmpty";
+import { OctantInput } from "../ui/base/OctantInput";
+import { OctantKbd } from "../ui/base/OctantKbd";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
 import { SettingsDisclosure } from "../settings/primitives";
 import { useKeybindings, type KeybindingController } from "./useKeybindings";
@@ -22,6 +26,21 @@ import { OctantAlert } from "../ui/base/OctantAlert";
 
 type KeybindingAction = (typeof OCTANT_KEYBINDING_ACTIONS)[number];
 type KeybindingArea = KeybindingAction["area"];
+
+const ARROW_SYMBOLS: Readonly<Record<string, string>> = {
+  ArrowUp: "↑",
+  ArrowDown: "↓",
+  ArrowLeft: "←",
+  ArrowRight: "→",
+};
+
+/** The chord as the keycaps read: an arrow is its arrow, not the word. */
+function chordKeys(chord: OctantChord, apple: boolean): string {
+  return describeChord(chord, apple).replace(
+    /Arrow(?:Up|Down|Left|Right)/g,
+    (name) => ARROW_SYMBOLS[name] ?? name,
+  );
+}
 
 export interface KeybindingSettingsProps {
   /** Injected in tests; otherwise the app's own store. */
@@ -47,10 +66,27 @@ export function KeybindingSettings(props: KeybindingSettingsProps) {
   const [draftError, setDraftError] = useState<string>();
   const [confirmResetAll, setConfirmResetAll] = useState(false);
   const resetAllRef = useRef<HTMLButtonElement>(null);
+  const [query, setQuery] = useState("");
+  const needle = query.trim().toLowerCase();
+
+  /**
+   * A search matches the action's name or its keys, written either way: the
+   * symbols the list shows (⌘⇧P) or the words the JSON uses (Mod+Shift+P).
+   */
+  const matches = (action: KeybindingAction): boolean => {
+    if (needle === "") return true;
+    if (action.label.toLowerCase().includes(needle)) return true;
+    const chord = controller.keybindings.bindings.get(action.id);
+    if (chord === undefined) return false;
+    return [chordKeys(chord, apple), describeChord(chord, apple), formatChord(chord)].some((text) =>
+      text.toLowerCase().includes(needle),
+    );
+  };
 
   const groups = OCTANT_KEYBINDING_ACTIONS.reduce<
     Array<{ readonly area: KeybindingArea; readonly actions: Array<KeybindingAction> }>
   >((result, action) => {
+    if (!matches(action)) return result;
     const group = result.find((candidate) => candidate.area === action.area);
     if (group === undefined) {
       result.push({ area: action.area, actions: [action] });
@@ -123,6 +159,21 @@ export function KeybindingSettings(props: KeybindingSettingsProps) {
 
   return (
     <div className="keybinding-settings">
+      <OctantInput
+        aria-label="Search shortcuts"
+        className="keybinding-settings__search"
+        onChange={(event) => setQuery(event.currentTarget.value)}
+        placeholder="Search by action or key"
+        type="search"
+        value={query}
+      />
+      {groups.length === 0 ? (
+        <OctantEmpty
+          detail="Search by what the shortcut does, or by its keys."
+          layout="line"
+          title={`No shortcut matches “${query.trim()}”.`}
+        />
+      ) : null}
       {groups.map((group) => {
         const headingId = `keybinding-settings-${group.area.toLowerCase()}`;
         return (
@@ -137,7 +188,7 @@ export function KeybindingSettings(props: KeybindingSettingsProps) {
             <ul className="keybinding-settings__list">
               {group.actions.map((action) => {
                 const chord = controller.keybindings.bindings.get(action.id);
-                const bound = chord === undefined ? "Not set" : describeChord(chord, apple);
+                const bound = chord === undefined ? "Not set" : chordKeys(chord, apple);
                 const custom =
                   chord !== undefined &&
                   formatChord(chord) !== defaultChordFor(action, apple, isDesktopApp());
@@ -163,7 +214,13 @@ export function KeybindingSettings(props: KeybindingSettingsProps) {
                       size="sm"
                       variant={recording === action.id ? "secondary" : "ghost"}
                     >
-                      {recording === action.id ? "Press a chord…" : bound}
+                      {recording === action.id ? (
+                        "Press a chord…"
+                      ) : chord === undefined ? (
+                        bound
+                      ) : (
+                        <OctantKbd form="cap">{bound}</OctantKbd>
+                      )}
                     </OctantButton>
                     {custom ? (
                       <OctantButton

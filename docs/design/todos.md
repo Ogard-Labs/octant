@@ -278,7 +278,8 @@ A to-do may be started again; each start adds a link.
   does not project another computer's thread state.
 - **Everywhere else.** The command palette offers New to-do and Open To-dos.
   New to-do, also on Mod+Shift+L (Settings › Keybindings), opens quick
-  add in a dialog over the current page. The phone app shows the
+  add in a dialog over the current page, titled New to-do, with Cancel and
+  Add in its footer. The phone app shows the
   list with quick add, Tick off and Start. Built on the phone: Inbox ›
   To-dos, from the computer the phone is connected to, with the open to-dos,
   then those done, a quick add line (title only), and a tap that ticks one
@@ -296,8 +297,9 @@ A to-do may be started again; each start adds a link.
   never sends the draft automatically.
 - **Empty.** A list that was read and holds no to-do draws no toolbar: under
   quick add the page shows the shared empty state centred, with the To-dos
-  mark, "No to-dos yet" and one sentence on what goes here and that a to-do can
-  be handed to an agent. When to-dos exist but the filters hide them, the
+  mark, "No to-dos yet", one sentence saying a to-do can be handed to an
+  agent, and one action, **Write a to-do**, that puts the cursor in the add
+  field. The add field's **Add** is the page's solid button. When to-dos exist but the filters hide them, the
   toolbar stays and one quiet line reads "No to-do matches these filters."
   (maintainer request, 2026-11-16).
 

@@ -18,7 +18,7 @@ import { OctantButton } from "../../ui/base/OctantButton";
 import { OctantEmpty } from "../../ui/base/OctantEmpty";
 import { OctantSelectField } from "../../ui/base/OctantSelect";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../../ui/base/OctantToggleGroup";
-import { ArrowLeft } from "../../ui/icons";
+import { ArrowLeft, Network } from "../../ui/icons";
 import type { AutomationThreadTarget } from "../automationCenterModel";
 import { useWorkflowsController, type WorkflowsCommandDraft } from "./useWorkflowsController";
 import { WorkflowDefinitions } from "./WorkflowDefinitions";
@@ -98,7 +98,8 @@ export function WorkflowsView(props: WorkflowsViewProps) {
     return (
       <div className="workflows">
         <OctantEmpty
-          message="Workflows run on macOS and Linux for now."
+          layout="line"
+          detail="Workflows run on macOS and Linux for now."
           title="Workflows are not supported on Windows yet."
         />
       </div>
@@ -328,12 +329,14 @@ function WorkflowsPage(props: WorkflowsViewProps) {
 
       {noProjects ? (
         <OctantEmpty
-          message="Workflows belong to a Work or Code Project. Add one first."
+          layout="line"
+          detail="Workflows belong to a Work or Code Project. Add one first."
           title="No Projects"
         />
       ) : refusedUnavailable ? (
         <OctantEmpty
-          message="This computer has not started the workflow runtime. Try again in a moment."
+          layout="line"
+          detail="This computer has not started the workflow runtime. Try again in a moment."
           title="Workflows is not running yet."
         />
       ) : (
@@ -368,7 +371,9 @@ function WorkflowsPage(props: WorkflowsViewProps) {
 
           {nothingYet ? (
             <OctantEmpty
-              message="Put a workflow file in .octant/workflows/ in the Project's folder and it will be listed under Definitions."
+              layout="line"
+              detail="Put a workflow file in .octant/workflows/ in the Project's folder and it will be listed under Definitions."
+              icon={<Network size={20} />}
               title="No workflows yet"
             />
           ) : tab === "runs" ? (
@@ -455,7 +460,7 @@ function LoadNote(props: { readonly load: WorkflowsLoad<unknown>; readonly what:
   if (load.status === "refused") {
     return (
       <OctantAlert tone="warning">
-        {load.message ?? `This computer refused (${load.reason}).`}
+        {load.message ?? `This computer refused to read ${props.what}.`}
       </OctantAlert>
     );
   }
@@ -546,7 +551,8 @@ function RunsTab(props: {
           {controller.runs.status === "ready" ? (
             controller.runs.value.items.length === 0 && controller.runsLeftOut === undefined ? (
               <OctantEmpty
-                message="Nothing matches. Start a workflow from Definitions."
+                layout="line"
+                detail="Nothing matches. Start a workflow from Definitions."
                 title="No runs"
               />
             ) : (

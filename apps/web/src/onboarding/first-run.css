@@ -701,19 +701,11 @@ button.first-run__fact-action {
   padding-inline: var(--oct-space-3);
 }
 
-.first-run__body[data-handoff] .first-run__panel {
-  padding-block: var(--oct-space-5);
-}
-
 .first-run__body[data-handoff] .first-run__step {
   gap: var(--oct-space-3);
 }
 
 @container first-run (width < 20rem) {
-  .first-run__body[data-handoff] .first-run__panel {
-    padding-block-start: var(--oct-space-3);
-  }
-
   .first-run__body[data-handoff] .first-run__step {
     gap: var(--oct-space-2);
   }

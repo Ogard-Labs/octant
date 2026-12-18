@@ -7,6 +7,9 @@
   z-index: 2;
 }
 
+/* The sentence takes the secondary role, which the glass pane steps up to the
+   primary ink (zen.css). Read in the muted ink it stayed grey on the lavender
+   pane, under 4.5:1 over a dark picture. */
 .zen-surface__empty {
   position: absolute;
   top: 50%;
@@ -15,7 +18,7 @@
   display: grid;
   max-width: 360px;
   gap: var(--oct-space-2);
-  color: var(--oct-muted);
+  color: var(--oct-fg-2);
   text-align: center;
   transform: translate(-50%, -50%);
 }

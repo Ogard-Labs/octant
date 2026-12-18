@@ -12,15 +12,13 @@ const TOOL_GROUPS: ReadonlyArray<{
   readonly columns: DockToolColumns;
   readonly ids: ReadonlyArray<RightUtilityDockSurfaceId>;
 }> = [
+  // The one grouping both the empty side panel's list and Add tool use: the
+  // common tools (and Navigator) first, then More tools and Devices. The two
+  // grouped the same tools differently until 2026-12-18.
   {
     label: "Core tools",
     columns: "two",
-    ids: ["browser", "terminal", "files", "review", "pull-requests", "side-chat"],
-  },
-  {
-    label: "Bots",
-    columns: "fit",
-    ids: ["navigator"],
+    ids: ["browser", "terminal", "files", "review", "pull-requests", "side-chat", "navigator"],
   },
   {
     label: "More tools",

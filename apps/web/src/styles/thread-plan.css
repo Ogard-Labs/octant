@@ -4,14 +4,13 @@
   gap: 8px;
 }
 
-.thread-plan-proposal.project-dialog {
+/* The New plan sheet is a plain shared dialog: its fields are the shared
+   fields, not the Project dialogs' own. */
+.thread-plan-proposal {
   --octant-dialog-width: 460px;
-
-  width: min(100%, 460px);
-  max-width: 460px;
 }
 
-.thread-plan-proposal h1 {
+.thread-plan-proposal .octant-dialog__title {
   margin-bottom: var(--oct-space-3);
 }
 
@@ -35,6 +34,10 @@
   display: flex;
   justify-content: flex-end;
   gap: var(--oct-space-2);
+}
+
+.thread-plan-proposal .thread-plan__actions {
+  margin-top: var(--oct-space-1);
 }
 
 .thread-plan__status,

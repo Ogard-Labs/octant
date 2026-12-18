@@ -1,3 +1,4 @@
+import "./code-terminal-pane.css";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { useDockBarControls } from "../shell/dockBarControls";
 import type { CodeClient } from "@octant/client-runtime/code-client";

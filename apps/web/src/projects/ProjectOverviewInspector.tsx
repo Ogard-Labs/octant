@@ -3,7 +3,7 @@ import { OctantButton } from "../ui/base/OctantButton";
 import { ChevronDown } from "../ui/icons";
 
 /**
- * A place among the Project page's setting rows, first in Access and limits,
+ * A place among the Project page's setting rows, first under More settings,
  * where the Project's mode draws a row of its own: a Code Project's planner
  * and workers. The page only offers the place; the mode's overview draws the
  * row, since it alone reads what the row says. Without a slot (the overview
@@ -28,9 +28,11 @@ export function ProjectOverviewInspector(props: {
   readonly label: string;
   readonly summary: string;
   readonly open?: boolean;
+  /** Starts open, for a row people use most; it still shuts when pressed. */
+  readonly defaultOpen?: boolean;
   readonly onOpenChange?: (open: boolean) => void;
 }) {
-  const [ownOpen, setOwnOpen] = useState(false);
+  const [ownOpen, setOwnOpen] = useState(props.defaultOpen === true);
   const open = props.open ?? ownOpen;
   const summaryId = useId();
   return (

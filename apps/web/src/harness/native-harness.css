@@ -14,9 +14,9 @@
   color: var(--color-destructive);
 }
 
-/* Model roles: one block per role, with its models as a list of chips under a
-   name. The Settings kit draws the inset hairline between the group's
-   children, so each role reads as its own row. */
+/* Model roles: one table of Role, Model and where the choice came from, a
+   hairline between rows. A block per role, each with its own Suggest and
+   Suggest from my benchmarks, read as a form rather than a list of roles. */
 .native-harness-roles__notice,
 .native-harness-job,
 .native-harness-card__head,
@@ -38,8 +38,114 @@
   padding: var(--oct-space-3) var(--oct-space-4);
 }
 
-.native-harness-role {
-  padding: var(--oct-space-3) var(--oct-space-4);
+/* The roles table stacks by the panel's own width, not the window's. */
+.native-harness-panel {
+  container: model-roles / inline-size;
+}
+
+/* Inset like the Settings kit's own hairlines, so the rows line up with the
+   offer above them and the disclosures below. */
+.model-roles-table {
+  width: calc(100% - 2 * var(--oct-space-4));
+  margin-inline: var(--oct-space-4);
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+/* The card's hairline above the table is drawn on the table, which already
+   sits at the row inset: the kit's own inset would put it 16px further in
+   than the row lines under it. */
+.settings-view .settings-card-section--open > .setgroup > .model-roles-table {
+  background-position: 0 0;
+  background-size: 100% 1px;
+}
+
+.model-roles-table thead th {
+  padding: var(--oct-space-3) var(--oct-space-3) var(--oct-space-2) 0;
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+  font-weight: var(--oct-weight-medium);
+  text-align: start;
+}
+
+/* Most of the row for the role, so its line of meaning is not wrapped into a
+   narrow column; a model chooser needs only its name. Where the choice came
+   from sits under its models. */
+.model-roles-table thead th:first-child {
+  width: 60%;
+}
+
+.model-roles-table thead th:last-child {
+  padding-inline-end: 0;
+}
+
+.model-role-row > * {
+  padding: var(--oct-space-3) var(--oct-space-3) var(--oct-space-3) 0;
+  border-top: 1px solid var(--oct-hairline);
+  text-align: start;
+  vertical-align: top;
+}
+
+.model-role-row > :last-child {
+  padding-inline-end: 0;
+}
+
+/* A role with nothing to choose from reads its state where a chooser's label
+   would start, not at the column's edge. */
+.model-role-row .model-role__empty > .model-role__chosen {
+  padding-inline-start: var(--oct-space-3);
+}
+
+.model-role-row > th {
+  font-weight: inherit;
+}
+
+.model-role-row .model-role__name {
+  display: block;
+  color: var(--oct-fg);
+  font-size: var(--oct-text-sm);
+  font-weight: var(--oct-weight-medium);
+}
+
+.model-role__meaning {
+  display: block;
+  margin-top: 2px;
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+}
+
+.model-role__source {
+  margin: var(--oct-space-1) 0 0;
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+}
+
+/* On a narrow window a row stacks: the role, its models, then the note. */
+@container model-roles (max-width: 640px) {
+  .model-roles-table thead {
+    display: none;
+  }
+
+  .model-roles-table,
+  .model-roles-table tbody,
+  .model-role-row,
+  .model-role-row > * {
+    display: block;
+    width: auto;
+  }
+
+  .model-role-row > * {
+    border-top: 0;
+  }
+
+  .model-role-row {
+    border-top: 1px solid var(--oct-hairline);
+  }
+
+  .model-role-row > td,
+  .model-role-row > th {
+    padding-block: var(--oct-space-1);
+  }
 }
 
 .model-role {
@@ -203,16 +309,18 @@
   border-top: 1px solid var(--oct-hairline);
 }
 
+/* A section of the Agents tool on the panel's own ground, on the 12px inset
+   its other rows use, with a hairline under it as the Environment tool parts
+   its groups. A grey box with a border here was a card style no other tool
+   in the panel used. */
 .native-harness-card {
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
+  gap: var(--oct-space-2);
   min-width: 0;
-  margin-bottom: 0.75rem;
-  padding: 0.75rem;
-  border: 1px solid color-mix(in srgb, var(--oct-fg) 12%, transparent);
-  border-radius: var(--oct-radius-md);
-  background: color-mix(in srgb, var(--oct-surface) 92%, var(--oct-fg) 8%);
+  margin-bottom: var(--oct-space-2);
+  padding: var(--oct-space-2) var(--oct-space-3) var(--oct-space-3);
+  border-bottom: 1px solid var(--oct-hairline);
 }
 
 /* A Work agent's own question in the stack above the composer, with the
@@ -259,47 +367,36 @@
   overflow-y: auto;
 }
 
+/* The section caption, as the Environment tool's group captions read. */
+/* The state chip sits by the caption and Pause keeps the far end, so the
+   chip is not read as a second button beside it. */
 .native-harness-card__head h3,
 .native-harness-card h4 {
-  flex: 1;
   margin: 0;
-  font-size: 1rem;
+  color: var(--oct-fg-strong);
+  font-size: var(--oct-type-meta);
+  font-weight: var(--oct-weight-medium);
+  line-height: var(--oct-line-meta);
+}
+
+.native-harness-card__head > button {
+  margin-inline-start: auto;
 }
 
 .native-harness-card h4 {
-  margin-top: 0.5rem;
-  font-size: var(--text-sm);
-  color: var(--color-muted-foreground);
-}
-
-.native-harness-card__status {
-  padding: 0 0.5rem;
-  border-radius: var(--oct-radius-sm);
-  font-size: var(--text-sm);
-  background: color-mix(in srgb, var(--oct-fg) 10%, transparent);
-}
-
-.native-harness-card__status--running {
-  background: color-mix(in srgb, var(--color-accent) 40%, transparent);
-}
-
-.native-harness-card__status--paused-by-advisor,
-.native-harness-card__status--paused-by-user,
-.native-harness-card__status--budget-limited,
-.native-harness-card__status--failed,
-.native-harness-card__status--recovery-required {
-  background: color-mix(in srgb, var(--color-destructive) 25%, transparent);
+  margin-top: var(--oct-space-2);
 }
 
 .native-harness-card__facts {
   display: grid;
   grid-template-columns: max-content 1fr;
-  gap: 0.25rem 0.75rem;
+  gap: var(--oct-space-1) var(--oct-space-3);
   margin: 0;
+  font-size: var(--oct-type-meta);
 }
 
 .native-harness-card__facts dt {
-  color: var(--color-muted-foreground);
+  color: var(--oct-meta);
 }
 
 .native-harness-card__facts dd {
@@ -462,13 +559,4 @@
 .role-suggestion__line {
   display: block;
   overflow-wrap: anywhere;
-}
-
-.native-harness-roles__suggest {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--oct-space-2);
-  padding: var(--oct-space-3) var(--oct-space-4) 0;
 }

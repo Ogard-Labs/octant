@@ -311,3 +311,9 @@
   height: auto;
   margin-inline-end: -4px;
 }
+
+/* New to-do over any page: its title, then the add line. */
+.todo-quick-add-dialog {
+  display: grid;
+  gap: var(--oct-space-3);
+}

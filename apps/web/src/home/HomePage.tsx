@@ -274,7 +274,7 @@ export function HomePage(props: HomePageProps) {
                     onClick={props.onNewThread}
                     title="New thread"
                     type="button"
-                    variant={overview ? "secondary" : "solid"}
+                    variant="solid"
                   >
                     <SquarePen aria-hidden="true" size={16} />
                     <span>New thread</span>

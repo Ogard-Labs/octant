@@ -812,7 +812,8 @@ under the rules below.
 Sub-slice 8c settled these details, taking the more restrictive option where
 the addendum left a choice open.
 
-- **Where it lives.** Run and debug is a Code dock tool. It reads the
+- **Where it lives.** Run and debug is a Code dock tool drawn on the side
+  panel's own ground, like the other tools, never a white sheet. It reads the
   thread and checkout the dock follows and calls the five local-window
   routes through `@octant/client-runtime/code-debug-client`; it decides no
   refusal itself. The listing names the thread's running session, so a

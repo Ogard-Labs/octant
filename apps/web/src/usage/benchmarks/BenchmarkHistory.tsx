@@ -16,6 +16,7 @@ import {
   type HistoryChart,
 } from "./benchmarkPresentation";
 import { useMemo } from "react";
+import { absoluteTimeFormatter } from "../../lib/relativeTime";
 
 export interface BenchmarkHistoryProps {
   readonly runs: ReadonlyArray<BenchmarkHistoryRun>;
@@ -66,7 +67,7 @@ export function BenchmarkHistory({ runs, names }: BenchmarkHistoryProps) {
                 {runs.flatMap((run) =>
                   run.rows.map((row, index) => (
                     <tr key={`${String(run.runId)}:${index}`}>
-                      <th scope="row">{new Date(run.startedAt).toLocaleString()}</th>
+                      <th scope="row">{absoluteTimeFormatter.format(new Date(run.startedAt))}</th>
                       <td>{RUN_STATUS_WORDS[run.status]}</td>
                       <td>{contenderLabel(row.contender, names)}</td>
                       <td>{formatRatio(row.checkPassRate)}</td>

@@ -55,8 +55,8 @@
   gap: var(--oct-space-1);
   margin: 0;
   padding: var(--oct-space-3);
-  background: var(--oct-surface);
-  border: 1px solid var(--oct-border);
+  background: var(--oct-settings-card-fill, var(--oct-surface));
+  border: 1px solid var(--oct-hairline);
   border-radius: var(--oct-radius-md);
 }
 
@@ -146,14 +146,45 @@
   min-width: 0;
 }
 
+/* How turns ended keeps meaning in its colours: finished is success, stopped
+   (a person's own choice) quiet ink, failed danger. Taking the series in
+   order drew finished turns brown and stopped ones green. The legend and
+   the chart data still name each one, so colour never carries it alone. */
+.diagnostics-dashboard__panel--outcomes .ser-1 {
+  --oct-ser: var(--oct-success);
+}
+.diagnostics-dashboard__panel--outcomes .ser-2 {
+  --oct-ser: var(--oct-meta);
+}
+.diagnostics-dashboard__panel--outcomes .ser-3 {
+  --oct-ser: var(--oct-danger);
+}
+
+/* In Settings a chart sits on the group ground like every other card there;
+   a white card with a border stood out among the grey groups. */
 .diagnostics-dashboard__panel {
   display: grid;
   min-width: 0;
   gap: var(--oct-space-2);
   padding: var(--oct-space-3);
-  background: var(--oct-surface);
-  border: 1px solid var(--oct-border);
+  background: var(--oct-settings-card-fill, var(--oct-surface));
+  border: 1px solid var(--oct-hairline);
   border-radius: var(--oct-radius-md);
+}
+
+/* Day labels and the legend read in the page's face: the canvas draws them in
+   the code face, which made "Finished" and "Nov 7" look like values to copy. */
+.diagnostics-dashboard__panel
+  .canvas-block__chart
+  :is(
+    .canvas-block__chart-label,
+    .canvas-chart__tick,
+    .chart-legend,
+    .chart-legend li,
+    .chart-legend button,
+    .canvas-block__chart-legend-item
+  ) {
+  font-family: inherit;
 }
 
 .diagnostics-dashboard__details-heading {

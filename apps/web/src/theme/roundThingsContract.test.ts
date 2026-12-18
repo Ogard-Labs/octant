@@ -159,6 +159,10 @@ const ROUND_SELECTORS: ReadonlyArray<string> = [
   ".provider-history__token-bar",
   ".provider-history__share",
   ".provider-limits__pace",
+  // Vitals' meters, one style for every reading with a maximum.
+  ".vitals__meter",
+  ".vitals__meter::-webkit-meter-bar",
+  ".vitals__meter::-webkit-meter-optimum-value, .vitals__meter::-webkit-meter-suboptimum-value, .vitals__meter::-webkit-meter-even-less-good-value",
   // A slider's track and thumb, a scrollbar's thumb, and a sheet's grabber.
   ".octant-slider::-webkit-slider-runnable-track",
   ".octant-slider::-moz-range-track",

@@ -16,14 +16,16 @@ import {
   listImageSourceEligibleInstances,
   resolveImageCustomSources,
 } from "@octant/domain";
-import { useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import type { ProviderController } from "../providers/useProviderController";
 import { ProviderCreateForm } from "../providers/ProviderSettingsConfiguration";
 import { ProviderSettingsList } from "../providers/ProviderSettingsList";
 import { OctantButton } from "../ui/base/OctantButton";
+import { OctantField, OctantFieldError, OctantFieldLabel } from "../ui/base/OctantField";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { SettingRow, SettingsSection } from "./primitives";
+import { SettingsFormDialog } from "./SettingsFormDialog";
 import { OctantAlert } from "../ui/base/OctantAlert";
 
 // Matches ImageGenerationCustomSource.label's Schema.maxLength(120): reject
@@ -64,6 +66,7 @@ export function ImageGenerationSettingsView(props: ImageGenerationSettingsViewPr
   );
   const resolved = resolveImageCustomSources(props.settings.customSources, instances);
   const atLimit = props.settings.customSources.length >= IMAGE_GENERATION_MAX_CUSTOM_SOURCES;
+  const [adding, setAdding] = useState(false);
 
   const apply = (customSources: ReadonlyArray<ImageGenerationCustomSource>) =>
     props.onSettingsChange({ imageGeneration: { ...props.settings, customSources } });
@@ -115,71 +118,77 @@ export function ImageGenerationSettingsView(props: ImageGenerationSettingsViewPr
             description="Connect an OpenAI-compatible image API, such as Recraft, as a custom image source."
           >
             <div className="setgroup">
+              {resolved.map((resolution, index) => {
+                const source = props.settings.customSources[index];
+                if (source === undefined) return null;
+                return (
+                  <SettingRow
+                    description={
+                      resolution.status === "ready"
+                        ? `Runs ${resolution.instance.displayName} with ${String(resolution.modelId)}.`
+                        : `Unavailable: ${resolution.reason}`
+                    }
+                    key={sourceKey(source)}
+                    label={resolution.label}
+                    scope="app"
+                    settingId={`custom-image-source-${String(index)}`}
+                  >
+                    <OctantButton
+                      aria-label={`Remove ${resolution.label}`}
+                      onClick={() =>
+                        apply(
+                          props.settings.customSources.filter(
+                            (candidate) => sourceKey(candidate) !== sourceKey(source),
+                          ),
+                        )
+                      }
+                      size="sm"
+                      type="button"
+                      variant="secondary"
+                    >
+                      Remove
+                    </OctantButton>
+                  </SettingRow>
+                );
+              })}
               <SettingRow
-                label="Custom image sources"
-                labelledBySection
+                description={
+                  eligible.length === 0
+                    ? "Add an OpenAI-compatible custom endpoint above, then choose its model here."
+                    : atLimit
+                      ? `Up to ${IMAGE_GENERATION_MAX_CUSTOM_SOURCES} custom image sources are supported. Remove one to add another.`
+                      : resolved.length === 0
+                        ? "No custom image sources are configured."
+                        : "Another model on an OpenAI-compatible endpoint."
+                }
+                label="Add image source"
+                more="Saved profiles in Image generator choose defaults for a generation, such as the model, size, and quality."
                 scope="app"
                 settingId="custom-image-sources"
               >
-                <p className="provider-settings__field-guidance">
-                  Saved profiles in Image generator choose defaults for a generation, such as the
-                  model, size, and quality.
-                </p>
-                {eligible.length === 0 ? (
-                  <p className="provider-settings__field-guidance" role="status">
-                    Add an OpenAI-compatible custom endpoint above, then choose its model here.
-                  </p>
-                ) : null}
-                {resolved.length === 0 && eligible.length > 0 ? (
-                  <p className="provider-settings__field-guidance" role="status">
-                    No custom image sources are configured.
-                  </p>
-                ) : resolved.length === 0 ? null : (
-                  <ul className="image-generation-settings__sources">
-                    {resolved.map((resolution, index) => {
-                      const source = props.settings.customSources[index];
-                      if (source === undefined) return null;
-                      return (
-                        <li key={sourceKey(source)}>
-                          <p className="provider-settings__field-guidance" role="status">
-                            {resolution.status === "ready"
-                              ? `"${resolution.label}" runs ${resolution.instance.displayName} with ${String(resolution.modelId)}.`
-                              : `"${resolution.label}" is unavailable: ${resolution.reason}`}
-                          </p>
-                          <OctantButton
-                            aria-label={`Remove ${resolution.label}`}
-                            onClick={() =>
-                              apply(
-                                props.settings.customSources.filter(
-                                  (candidate) => sourceKey(candidate) !== sourceKey(source),
-                                ),
-                              )
-                            }
-                            size="sm"
-                            type="button"
-                            variant="ghost"
-                          >
-                            Remove
-                          </OctantButton>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                )}
-                {atLimit ? (
-                  <p className="provider-settings__field-guidance" role="status">
-                    Up to {IMAGE_GENERATION_MAX_CUSTOM_SOURCES} custom image sources are supported.
-                    Remove one to add another.
-                  </p>
-                ) : eligible.length === 0 ? null : (
-                  <CustomImageSourceForm
-                    eligible={eligible}
-                    existing={props.settings.customSources}
-                    onAdd={(source) => apply([...props.settings.customSources, source])}
-                  />
-                )}
+                <OctantButton
+                  disabled={eligible.length === 0 || atLimit}
+                  onClick={() => setAdding(true)}
+                  size="sm"
+                  type="button"
+                  variant="secondary"
+                >
+                  Add…
+                </OctantButton>
               </SettingRow>
             </div>
+            {eligible.length === 0 ? null : (
+              <CustomImageSourceForm
+                eligible={eligible}
+                existing={props.settings.customSources}
+                onAdd={(source) => {
+                  setAdding(false);
+                  apply([...props.settings.customSources, source]);
+                }}
+                onClose={() => setAdding(false)}
+                open={adding}
+              />
+            )}
           </SettingsSection>
           {readyProfiles.length < 2 ? null : (
             <SettingsSection title="Used without asking">
@@ -363,7 +372,10 @@ function CustomImageSourceForm(props: {
   readonly eligible: ReadonlyArray<ProviderRegistrySnapshot["instances"][number]>;
   readonly existing: ReadonlyArray<ImageGenerationCustomSource>;
   readonly onAdd: (source: ImageGenerationCustomSource) => void;
+  readonly open: boolean;
+  readonly onClose: () => void;
 }) {
+  const fieldId = useId();
   const [problem, setProblem] = useState<string | undefined>(undefined);
   const options = props.eligible.map((instance) => ({
     id: String(instance.id),
@@ -378,12 +390,24 @@ function CustomImageSourceForm(props: {
     : (options[0]?.id ?? "");
 
   return (
-    <form
-      aria-label="Add image source"
-      className="voice-settings__form"
-      noValidate
-      onSubmit={(event) => {
-        event.preventDefault();
+    <SettingsFormDialog
+      description="An OpenAI-compatible image API, such as Recraft, and the model to use on it."
+      onClose={() => {
+        setProblem(undefined);
+        props.onClose();
+      }}
+      open={props.open}
+      problem={
+        problem === undefined ? undefined : (
+          <OctantFieldError className="provider-settings__field-guidance">
+            {problem}
+          </OctantFieldError>
+        )
+      }
+      submitDisabled={!canAdd}
+      submitLabel="Add image source"
+      title="Add image source"
+      onSubmit={() => {
         const trimmedLabel = label.trim();
         const trimmedProviderId = resolvedProviderId.trim();
         const trimmedModelId = modelId.trim();
@@ -422,11 +446,12 @@ function CustomImageSourceForm(props: {
         setModelId("");
       }}
     >
-      <label>
-        <span>Label</span>
+      <OctantField>
+        <OctantFieldLabel htmlFor={`${fieldId}-label`}>Label</OctantFieldLabel>
         <OctantInput
           aria-label="Image source label"
-          className="settings-view__text-input window-no-drag"
+          className="window-no-drag"
+          id={`${fieldId}-label`}
           maxLength={MAX_LABEL_LENGTH}
           name="label"
           onChange={(event) => setLabel(event.currentTarget.value)}
@@ -434,42 +459,33 @@ function CustomImageSourceForm(props: {
           spellCheck={false}
           value={label}
         />
-      </label>
-      <label>
-        <span>Provider</span>
+      </OctantField>
+      <OctantField>
+        <OctantFieldLabel htmlFor={`${fieldId}-provider`}>Provider</OctantFieldLabel>
         <OctantSelectField
           aria-label="Image source provider"
           className="settings-view__select window-no-drag"
           disabled={!canAdd}
+          id={`${fieldId}-provider`}
           name="providerInstanceId"
           onValueChange={setProviderInstanceId}
           options={canAdd ? options : [{ id: "", label: "No eligible provider" }]}
           value={resolvedProviderId}
         />
-      </label>
-      <label>
-        <span>Model</span>
+      </OctantField>
+      <OctantField>
+        <OctantFieldLabel htmlFor={`${fieldId}-model`}>Model</OctantFieldLabel>
         <OctantInput
           aria-label="Image source model"
-          className="settings-view__text-input window-no-drag"
+          className="window-no-drag"
+          id={`${fieldId}-model`}
           name="modelId"
           onChange={(event) => setModelId(event.currentTarget.value)}
-          placeholder="any model id the endpoint accepts"
+          placeholder="Any model ID the endpoint accepts"
           spellCheck={false}
           value={modelId}
         />
-      </label>
-      {problem === undefined ? null : (
-        /* ui-boundary-exception: inline-field-error */
-        <p className="provider-settings__field-guidance" role="alert">
-          {problem}
-        </p>
-      )}
-      <div className="settings-view__actions">
-        <OctantButton disabled={!canAdd} size="sm" type="submit" variant="secondary">
-          Add image source
-        </OctantButton>
-      </div>
-    </form>
+      </OctantField>
+    </SettingsFormDialog>
   );
 }

@@ -24,6 +24,7 @@ import {
   WORKFLOW_PAUSE_WORDS,
   isRecord,
   workflowButtonEffect,
+  workflowButtonNote,
   workflowRefusalWords,
   workflowRunStatusLabel,
   workflowRunStatusTone,
@@ -151,6 +152,10 @@ export function WorkflowRunDetail(props: WorkflowRunDetailProps) {
   const [pending, setPending] = useState(false);
   const { notice, settle } = useCommandNotice();
   const pause = run.pause;
+  const notes = admits.flatMap((button) => {
+    const note = workflowButtonNote(button, pause);
+    return note === undefined ? [] : [{ button, note }];
+  });
   const onlyCancel = admits.length === 1 && admits[0] === "cancel";
   // The host lists a pause's buttons in the order its table gives, so the first
   // one that is not Cancel is the one filled button; Cancel is never filled.
@@ -217,12 +222,10 @@ export function WorkflowRunDetail(props: WorkflowRunDetailProps) {
             ))}
           </div>
         )}
-        {admits.length === 0 ? null : (
+        {notes.length === 0 ? null : (
           <ul className="workflow-detail__effects oct-meta">
-            {admits.map((button) => (
-              <li key={button}>
-                {WORKFLOW_BUTTON_WORDS[button].label}: {workflowButtonEffect(button, pause)}
-              </li>
+            {notes.map(({ button, note }) => (
+              <li key={button}>{note}</li>
             ))}
           </ul>
         )}

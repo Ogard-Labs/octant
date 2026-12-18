@@ -48,7 +48,7 @@ import {
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
 } from "react";
-import { CircleCheck } from "../ui/icons";
+import { CircleCheck, MessageCircle } from "../ui/icons";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantSeparatorWithLabel } from "../ui/base/OctantSeparator";
 import { ThreadCheckpointControls } from "../checkpoints/ThreadCheckpointControls";
@@ -206,7 +206,7 @@ const attemptLabels: Record<ChatAttemptOutcome, string> = {
   waiting: "Waiting for approval",
   interrupted: "Interrupted",
   failed: "Failed",
-  cancelled: "Cancelled",
+  cancelled: "You stopped this turn",
   completed: "Completed",
 };
 
@@ -544,6 +544,8 @@ export function ChatTranscript(props: ChatTranscriptProps) {
       <section aria-label="Conversation" className="chat-transcript transcript-scroll">
         {lead}
         <div className="chat-transcript__empty">
+          {/* The mark every panel empty state carries, in the muted ink. */}
+          <MessageCircle aria-hidden="true" className="text-muted-foreground" size={16} />
           <h2>{props.readOnly === true ? "No messages yet" : "Start the conversation"}</h2>
           {props.readOnly === true ? null : (
             <p>Ask a question, draft something, or explore an idea.</p>

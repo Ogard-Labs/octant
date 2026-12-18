@@ -16,6 +16,7 @@ import { DeckBlock } from "./blocks/DeckBlock";
 import type { DiagramBoardLayoutRuntime } from "./blocks/DiagramBoard";
 import type { PlanTaskRuntime } from "./blocks/PlanBlock";
 import { OctantButton } from "../ui/base/OctantButton";
+import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { CanvasActionPanel } from "./CanvasActionPanel";
 import type { CanvasActionRuntime } from "./canvasActionRuntime";
 import type { DesignAssetRuntime, DesignFontRuntime } from "./blocks/designDocument";
@@ -338,7 +339,16 @@ export function CanvasDocument({
           <h1>{definition.title}</h1>
         </header>
       )}
-      <div className="canvas-view__body">{flow(canvasReadingOrder(content))}</div>
+      <div className="canvas-view__body">
+        {content.length === 0 && actions.length === 0 ? (
+          <OctantEmpty
+            message="Ask in its thread for what it should hold."
+            title="Nothing in this artifact yet"
+          />
+        ) : (
+          flow(canvasReadingOrder(content))
+        )}
+      </div>
       {actionRuntime !== undefined && actions.length > 0 ? (
         <CanvasActionPanel
           actions={actions}

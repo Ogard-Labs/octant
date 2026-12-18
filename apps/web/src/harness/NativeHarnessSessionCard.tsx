@@ -8,6 +8,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type {
   HarnessQuestionFile,
   NativeHarnessRouteDecision,
+  NativeHarnessSessionStatus,
   NativeHarnessSessionView,
 } from "@octant/contracts";
 import {
@@ -29,6 +30,9 @@ import { HarnessApprovalLostPanel, HarnessApprovalPanel } from "./HarnessApprova
 import { scheduleVisibleInterval } from "../polling/documentVisibility";
 import "./native-harness.css";
 import { OctantAlert } from "../ui/base/OctantAlert";
+import { OctantStatusChip } from "../ui/base/OctantStatusChip";
+import { readableModelId } from "../providers/providerModelLabel";
+import type { StatusTone } from "@octant/theme/status-presentation";
 
 export interface NativeHarnessSessionCardProps {
   readonly client: Pick<
@@ -56,6 +60,24 @@ function describeRoute(decision: NativeHarnessRouteDecision): string {
       return `${decision.job}: slot ${decision.requestedSlotId} is not configured, ran on ${decision.slotId} (${model})`;
     case "unroutable":
       return `${decision.job} → ${decision.slotId}: no model (${decision.reason})`;
+  }
+}
+
+/** The session's state on the shared chip, in the tone every state list uses. */
+function statusTone(status: NativeHarnessSessionStatus): StatusTone {
+  switch (status) {
+    case "running":
+      return "progress";
+    case "failed":
+      return "negative";
+    case "idle":
+      return "neutral";
+    case "waiting-approval":
+    case "paused-by-advisor":
+    case "paused-by-user":
+    case "budget-limited":
+    case "recovery-required":
+      return "held";
   }
 }
 
@@ -223,16 +245,14 @@ export function NativeHarnessSessionCard(props: NativeHarnessSessionCardProps) {
     <section aria-label="Agent coordination" className="native-harness-card">
       <div className="native-harness-card__head">
         <h3>Agent coordination</h3>
-        <span
-          className={`native-harness-card__status native-harness-card__status--${view.session.status}`}
-        >
+        <OctantStatusChip tone={statusTone(view.session.status)}>
           {nativeHarnessStatusLabel(view.session.status)}
-        </span>
+        </OctantStatusChip>
         <OctantButton
           disabled={busy}
           onClick={() => void pauseOrResume()}
           size="sm"
-          variant="secondary"
+          variant="outline"
         >
           {paused ? "Resume" : "Pause"}
         </OctantButton>
@@ -371,14 +391,22 @@ export function NativeHarnessSessionCard(props: NativeHarnessSessionCardProps) {
         </form>
       )}
       <dl className="native-harness-card__facts">
-        <dt>Lead</dt>
-        <dd>
-          {String(view.session.lead.modelId)} on slot <code>{String(view.session.leadSlotId)}</code>
+        <dt>Model</dt>
+        {/* The id stays in the tooltip for a person who must copy it. */}
+        <dd title={String(view.session.lead.modelId)}>
+          {readableModelId(String(view.session.lead.modelId))}
         </dd>
         <dt>Turns</dt>
         <dd>{view.session.turnsRun}</dd>
-        <dt>Context cuts</dt>
-        <dd>{view.session.cutovers}</dd>
+        {/* "Restarted from a summary 0 times" told a person nothing. */}
+        {view.session.cutovers === 0 ? null : (
+          <>
+            <dt>Restarted from a summary</dt>
+            <dd>
+              {view.session.cutovers === 1 ? "Once" : `${String(view.session.cutovers)} times`}
+            </dd>
+          </>
+        )}
         {stats.length === 0 ? null : (
           <>
             <dt>Usage</dt>

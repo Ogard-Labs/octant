@@ -3,6 +3,7 @@ import type { ThreadUtilityDockContentProps } from "../shell/dockModuleContext";
 import { ThreadTasksPanel } from "../transcript/ThreadTasksPanel";
 import { useThreadTaskList } from "../transcript/threadTaskLists";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
+import { ListTodo } from "../ui/icons";
 
 type Props = Pick<ThreadUtilityDockContentProps, "subject">;
 
@@ -16,9 +17,12 @@ export default function TasksModule(props: Props) {
   return (
     <section aria-label="Tasks" className="tasks-dock">
       {tasks === undefined ? (
+        // The tool's own mark: the neutral state's slashed circle also stood
+        // for a clean checkout and an empty Artifacts panel.
         <OctantEmpty
-          message="When the agent writes a task list for its work, it shows here."
-          state="neutral"
+          detail="When the agent writes a task list for its work, it shows here."
+          icon={<ListTodo aria-hidden="true" size={16} />}
+          layout="line"
           title="No task list yet"
         />
       ) : (

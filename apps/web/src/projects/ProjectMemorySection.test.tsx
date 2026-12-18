@@ -125,7 +125,11 @@ describe("Project memory in Project Overview", () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "Manage Memory" }));
+    // Memory is one of the rows the page opens on its own.
+    expect(screen.getByRole("button", { name: "Manage Memory" })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
     const memory = await screen.findByRole("region", { name: "Project memory" });
     expect(memory).toHaveTextContent("Keep memory explicit.");
     expect(memory).toHaveTextContent("Old layout.");

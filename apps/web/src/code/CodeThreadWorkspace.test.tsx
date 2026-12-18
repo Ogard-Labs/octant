@@ -176,6 +176,30 @@ describe("Babysitting a pull request", () => {
     expect(set).toHaveBeenCalledWith({ kind: "disable", target, threadId });
     expect(code.sendFollowUp).not.toHaveBeenCalled();
   });
+
+  it("offers to create a pull request when nothing is linked to babysit", async () => {
+    const user = userEvent.setup();
+    const onCreatePullRequest = vi.fn();
+    const client = {
+      ...controller().client,
+      queryProjectPullRequests: vi.fn().mockResolvedValue({ rows: [] }),
+      queryProjectPullRequestSwitches: vi.fn().mockResolvedValue({ autoFix: { status: "off" } }),
+      setProjectPullRequestAutoFix: vi.fn(),
+    };
+    render(
+      <CodeThreadWorkspace
+        controller={controller({ client })}
+        onCreatePullRequest={onCreatePullRequest}
+        threadId={threadId}
+      />,
+    );
+    await user.type(screen.getByLabelText("Follow-up message"), "/babysit{Enter}");
+    const dialog = within(
+      await screen.findByRole("dialog", { name: "Babysit a pull or merge request" }),
+    );
+    await user.click(await dialog.findByRole("button", { name: "Create pull request" }));
+    expect(onCreatePullRequest).toHaveBeenCalledOnce();
+  });
 });
 
 describe("Signing in to a server from a Code thread", () => {

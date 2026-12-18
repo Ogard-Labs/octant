@@ -14,6 +14,7 @@ import type { UtcTimestamp, AggregateType, AggregateId } from "@octant/contracts
 import type { UsageReconciliationId } from "@octant/contracts/context";
 import type { ProviderInstanceId, ProviderModelId } from "@octant/contracts/providers";
 import { UsageDashboard } from "./UsageDashboard";
+import { absoluteTimeFormatter } from "../lib/relativeTime";
 
 const queryAt = "2026-07-24T12:00:00.000Z" as UtcTimestamp;
 
@@ -205,13 +206,13 @@ describe("UsageDashboard", () => {
     expect(screen.getByLabelText("Filter by provider instance id")).toBeVisible();
   });
 
-  it("states when the figures were read as a sentence, not a stamp", async () => {
+  it("states when the figures were read in the app's one date style", async () => {
     render(<UsageDashboard client={createMockClient(seededResponse())} />);
 
     await screen.findByText("Total requests");
-    expect(screen.getByText(/^Queried \d{2}:\d{2} on \d{1,2} [A-Z][a-z]{2} \d{4}$/)).toHaveClass(
-      "oct-meta",
-    );
+    expect(
+      screen.getByText(`Queried ${absoluteTimeFormatter.format(new Date(queryAt))}`),
+    ).toHaveClass("oct-meta");
   });
 
   it("keeps latency behind Operational details after the primary totals", async () => {
@@ -293,11 +294,13 @@ describe("UsageDashboard", () => {
     );
   });
 
-  it("renders top consumers", async () => {
+  it("names each top consumer's kind in words rather than its internal type", async () => {
     const client = createMockClient(seededResponse());
     render(<UsageDashboard client={client} />);
-    expect(await screen.findByLabelText("Top usage consumers")).toBeInTheDocument();
-    expect(screen.getByText("thread-1")).toBeInTheDocument();
+    const table = await screen.findByLabelText("Top usage consumers");
+    expect(within(table).getByText("thread-1")).toBeInTheDocument();
+    expect(within(table).getByText("Chat")).toBeInTheDocument();
+    expect(within(table).queryByText("chat-thread")).not.toBeInTheDocument();
   });
 
   it("shows an empty state when no records match", async () => {

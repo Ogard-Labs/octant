@@ -10,6 +10,18 @@ First run, which opens over New thread, is specified here too.
 Update this specification with an approved change, following the
 [design workflow](README.md#changing-the-design).
 
+## First-run steps
+
+First run is a short run of counted steps: Providers, Project, Model (only
+when a model is on offer) and Mode, then **Your first thread**, the readiness
+view, which is the last step on the rail and in the count ("Step 5 of 5") and
+has the same footer as the others: Back and Skip setup in the secondary
+button, the step's action filled. Setting up a provider from the Providers
+step, in its Add provider dialog or in Settings, answers that step:
+when the person comes back first run continues at Project, never on the step
+they left from, and the host still records no outcome until the person
+finishes or skips.
+
 ## First-run provider folder scan
 
 On first run, the **Project** step (in Code mode) offers a host-side, read-only
@@ -359,7 +371,8 @@ count of none is left out, and the line keeps its one height whatever it says.
 symmetrically beneath the composer (maintainer decision, 2026-12-06); on narrow
 columns the counts shorten with an ellipsis while **Home** stays whole at the
 end. After Skip setup, a line with no counts offers **Take the tour** beside
-Home until the [guided tour](workspace-presentation.md#guided-tour) has been seen.
+Home until the [guided tour](workspace-presentation.md#guided-tour) has been seen;
+otherwise a line with no counts reads "Nothing needs you · Home".
 
 **While the composer loads.** New thread draws its own outline from start-up
 styles: a bar where the question stands, the box's outline at its size with
@@ -411,7 +424,8 @@ counts as holding none.
 
 - **Header.** The default page puts the date and last update below "Home".
   The header offers **Refresh Home**, **Customize Home** and **New thread**.
-  New thread opens the usual draft in the current mode. Customize is a named
+  New thread, the page's one primary button, opens the usual draft in the
+  current mode. Customize is a named
   icon button on the overview. Both actions use icons on narrow pages. The
   actions can move below the title when space is tight. An update to the time
   keeps the header's height.
@@ -1074,17 +1088,18 @@ way in and back to Customize Home on the way out. Each tile's head then holds:
   menu makes the same moves from the keyboard (**Move earlier**, **Move
   later**), and This week's menu also holds where its figures come from
   (**History from**: Your GitHub account or Recorded by Octant);
-- the **sizes** the widget offers, as a toggle of S, W and L named Small, Wide
-  and Large, shown only where it offers more than one. Hover and keyboard
-  focus name each size and give its grid span. The current span updates on resize.
+- the **size**, as one quiet menu on the head's line that names the current
+  size ("Small") and offers the sizes the widget has, each with its grid span
+  ("Wide · 2 × 1"), shown only where it offers more than one. It stands on the
+  head's line on every tile, whatever its width: a tray of the words fitted a
+  Wide tile's head and took a second line on a Small one, which cut that
+  tile's rows. The current span is announced to screen readers on resize.
 - **Remove** ("Remove {name}") stands apart from the sizes. After removal,
   focus moves to the next tile's grip, else the previous one's, else Add.
 
 While the board is arranged, what a tile holds stays in view but out of reach,
 so a drag or a press never opens a row, and the count steps aside for the
-controls. Below the larger of 23rem and 28em, size choices get their own
-row beneath the title. The inert preview gives up one list slot to keep the tile's span
-and height. **Add a widget** opens or closes the gallery beside its header
+controls. **Add a widget** opens or closes the gallery beside its header
 control without requiring a trip to the bottom of the board. Every change is stored as the board at once, starting from
 the person's last change rather than from settings that have not come back
 yet. Reset writes `null` and brings back Octant's whole default board; it
@@ -1102,8 +1117,8 @@ field ("Search widgets", focused when the gallery opens), and a body that
 scrolls under them. Escape closes it and focus returns to Add. Its sections are
 **Yours**, the person's own widgets and pinned Canvas blocks with **Make a
 widget**, **Octant**, Octant's eighteen widgets, and **From plugins**, the
-widgets enabled plugins offer. Each row shows the glyph in a miniature of
-the placed or starting size, the name, the source or plugin's name, and
+widgets enabled plugins offer. Each row shows the glyph in one mark of the
+same width for every widget, the name, the source or plugin's name, and
 **Add** or "On Home" when placed. **Delete** in Yours removes a personal
 widget from Yours and from the board. Make a widget previews the chosen
 size as it changes.

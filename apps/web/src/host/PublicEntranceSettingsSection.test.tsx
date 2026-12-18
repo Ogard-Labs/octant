@@ -94,24 +94,27 @@ describe("Public entrance settings", () => {
 
   it("is off until the window turns it on, and offers Funnel only once it is open", async () => {
     const user = userEvent.setup();
+    let enabled = false;
     const { calls } = renderEntrance({
-      status: {
+      status: () => ({
         status: 200,
-        body: hubWithEntrance({ enabled: false, listening: false, funnel: { enabled: false } }),
+        body: hubWithEntrance({ enabled, listening: enabled, funnel: { enabled: false } }),
+      }),
+      public: () => {
+        enabled = true;
+        return { status: 200, body: { status: "changed", enabled: true } };
       },
-      public: { status: 200, body: { status: "changed", enabled: true } },
     });
 
     const toggle = await screen.findByRole("switch", { name: "Public entrance" });
     expect(toggle).not.toBeChecked();
-    expect(screen.getByRole("switch", { name: "Tailscale Funnel" })).toHaveAttribute(
-      "aria-disabled",
-      "true",
-    );
+    expect(screen.queryByRole("switch", { name: "Tailscale Funnel" })).toBeNull();
+    expect(screen.queryByRole("switch", { name: "Visitor links" })).toBeNull();
     await user.click(toggle);
     await waitFor(() =>
       expect(calls.find((call) => call.operation === "public")?.body).toEqual({ enabled: true }),
     );
+    expect(await screen.findByRole("switch", { name: "Tailscale Funnel" })).not.toBeChecked();
   });
 
   it("turns Funnel on at port 443 and shows where the person's own front points", async () => {
@@ -174,13 +177,10 @@ describe("Public entrance settings", () => {
     expect(await screen.findByText(/^Serve the public entrance is on\./)).toBeVisible();
   });
 
-  it("offers a member the hub never named no choice to serve", async () => {
+  it("offers no choice to serve to a member the hub never named", async () => {
     renderEntrance({ status: { status: 200, body: memberWithEntrance(false, false) } });
     await screen.findByRole("switch", { name: "Public entrance" });
-    expect(screen.getByRole("switch", { name: "Serve the public entrance" })).toHaveAttribute(
-      "aria-disabled",
-      "true",
-    );
+    expect(screen.queryByRole("switch", { name: "Serve the public entrance" })).toBeNull();
   });
 
   it("says why the host refused to serve", async () => {
@@ -207,6 +207,12 @@ describe("Public entrance settings", () => {
               status: 200,
               body: {
                 ...memberWithEntrance(false, false),
+                // Webhook endpoints show once the entrance is open.
+                publicEntrance: {
+                  ...memberWithEntrance(false, false).publicEntrance,
+                  enabled: true,
+                  listening: true,
+                },
                 webhooks: { spoke: { endpoints: [], log: [], published: true } },
               },
             }
@@ -245,7 +251,7 @@ describe("Public entrance settings", () => {
 
 describe("Public entrance settings found by search", () => {
   it.each(ROWS)(
-    "keeps the %s row when an older host does not report standalone support",
+    "lands a search for %s on the entrance's row, saying why, when an older host does not report standalone support",
     async (settingId) => {
       renderEntrance(
         {
@@ -253,15 +259,16 @@ describe("Public entrance settings found by search", () => {
         },
         { focusedSetting: settingId },
       );
-      await waitFor(() => expect(landing(settingId)).not.toBeNull());
-      expect(landing(settingId)).toHaveTextContent("does not report standalone access");
-      await waitFor(() => expect(landing(settingId)).toHaveFocus());
+      const entrance = "hub-public-entrance";
+      await waitFor(() => expect(landing(entrance)).not.toBeNull());
+      expect(landing(entrance)).toHaveTextContent("does not report standalone access");
+      await waitFor(() => expect(landing(entrance)).toHaveFocus());
     },
   );
 
-  it("keeps every row in a browser, which has no hub bridge", () => {
+  it("keeps the entrance's row in a browser, which has no hub bridge", () => {
     render(<PublicEntranceSettingsSection />);
-    expect(ROWS.filter((row) => landing(row) === null)).toEqual([]);
+    expect(landing("hub-public-entrance")).not.toBeNull();
   });
 
   it.each([

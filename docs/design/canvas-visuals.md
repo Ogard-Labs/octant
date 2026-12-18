@@ -68,7 +68,9 @@ Canvas shows, in the renderer and in the static export. A chart, a metric block,
 and a table column may name an optional `format`: `number` (the default, locale
 grouping — 1,234,567), `compact` (1.36M), `percent` (a ratio where 1 is 100%),
 `bytes` (base-1024 — 1.5 KB), and `duration` (seconds — 1h 2m 5s). Numbers use
-tabular numerals so a column of readings aligns. A label longer than its slot
+tabular numerals so a column of readings aligns, and a number column's header
+ends on the right edge its figures end on. Table headers read in the text
+face, not mono. A label longer than its slot
 truncates with an ellipsis rather than wrapping or shrinking.
 
 **One tooltip.** Every chart mark has one hover and focus tooltip that names the

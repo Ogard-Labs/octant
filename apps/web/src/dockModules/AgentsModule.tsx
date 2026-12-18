@@ -1,9 +1,9 @@
 import type { ThreadUtilityDockContentProps } from "../shell/dockModuleContext";
 import { unavailable } from "./moduleState";
 import { AgentRunHierarchy } from "../agents/AgentRunHierarchy";
-import { NativeHarnessEgressCard } from "../harness/NativeHarnessEgressCard";
 import { NativeHarnessSessionCard } from "../harness/NativeHarnessSessionCard";
 import { decodeAgentRunParentThreadId } from "@octant/contracts/agent-run";
+import { AgentsNetworkAccess } from "./AgentsNetworkAccess";
 
 type Props = Pick<
   ThreadUtilityDockContentProps,
@@ -31,10 +31,7 @@ export default function AgentsModule(props: Props) {
         />
       )}
       {props.nativeHarnessClient === undefined || props.subject.mode !== "code" ? null : (
-        <NativeHarnessEgressCard
-          client={props.nativeHarnessClient}
-          threadId={props.subject.threadId}
-        />
+        <AgentsNetworkAccess client={props.nativeHarnessClient} threadId={props.subject.threadId} />
       )}
       <AgentRunHierarchy
         client={props.agentRunClient}

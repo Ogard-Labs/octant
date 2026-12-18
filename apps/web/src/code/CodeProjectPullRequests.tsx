@@ -1368,28 +1368,33 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
       data-empty={view !== undefined && (!ready || firstLoad) ? "true" : undefined}
     >
       <div className="pr-page__frame">
+        {/* The header spans the page, so its rule runs under the reading pane as
+            it does on Issues and Linear; the title and its icons stay over the
+            list column. */}
+        <header className="pr-page__head">
+          <div className="pr-page__list-head">
+            {/* Back leads the title, as it does on every destination. */}
+            {props.onClose === undefined ? null : (
+              <OctantButton
+                aria-label="Back to workspace"
+                className="work-list__icon-button pr-page__list-back"
+                onClick={props.onClose}
+                size="icon"
+                type="button"
+                variant="ghost"
+              >
+                <ArrowLeft aria-hidden="true" size={16} />
+              </OctantButton>
+            )}
+            <h1 className="pr-page__list-title oct-page-title">Pull requests</h1>
+            <div className="pr-page__list-actions">{listActions}</div>
+          </div>
+        </header>
         <div className="pr-page__list">
-          <header className="pr-page__list-header">
-            <div className="pr-page__list-head">
-              {/* Back leads the title, as it does on every destination. */}
-              {props.onClose === undefined ? null : (
-                <OctantButton
-                  aria-label="Back to workspace"
-                  className="work-list__icon-button pr-page__list-back"
-                  onClick={props.onClose}
-                  size="icon"
-                  type="button"
-                  variant="ghost"
-                >
-                  <ArrowLeft aria-hidden="true" size={16} />
-                </OctantButton>
-              )}
-              <h1 className="pr-page__list-title">Pull requests</h1>
-              <div className="pr-page__list-actions">{listActions}</div>
-            </div>
-            {ready &&
-            !firstLoad &&
-            (countCopy !== undefined || repositoriesSpanned >= 2 || repositories.length > 0) ? (
+          {ready &&
+          !firstLoad &&
+          (countCopy !== undefined || repositoriesSpanned >= 2 || repositories.length > 0) ? (
+            <div className="pr-page__list-header">
               <div className="pr-page__list-sub">
                 {countCopy === undefined ? null : (
                   <span className="oct-meta pr-page__list-count">{countCopy}</span>
@@ -1402,8 +1407,8 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
                   />
                 )}
               </div>
-            ) : null}
-          </header>
+            </div>
+          ) : null}
           {body}
         </div>
         {withDetail ? (
@@ -1940,13 +1945,14 @@ function PullRequestRows(props: {
                   />
                 ) : null}
                 {showPassed || showMergeable ? (
-                  <span className="pr-page__row-success">
-                    <PullRequestCheckStatusIcon size={16} state="success" />
+                  // A chip like the states beside it, without the blocking
+                  // fact's data-status: nothing on this row holds it up.
+                  <OctantStatusChip glyph="check-circle" tone="positive">
                     {showPassed
                       ? // GitLab runs one pipeline per merge request, and calls it that.
                         `${row.forge === "gitlab" ? "Pipeline" : "Checks"} passed`
                       : "Mergeable"}
-                  </span>
+                  </OctantStatusChip>
                 ) : null}
                 {checkRuns !== undefined && checkInfo !== undefined ? (
                   <PullRequestChecksPopover
@@ -2314,14 +2320,15 @@ export function freshnessCopy(freshness: CodeProjectPullRequestFreshness): strin
   if (freshness.status === "empty") {
     return freshness.lastSuccessfulRefreshAt === undefined
       ? "No GitHub snapshot yet. Refresh a connected Project to load active pull requests."
-      : `Last successful refresh ${relativeTimeLabel(freshness.lastSuccessfulRefreshAt)}.`;
+      : `Updated ${relativeTimeLabel(freshness.lastSuccessfulRefreshAt)}`;
   }
   if (freshness.status === "fresh") {
     return freshness.lastSuccessfulRefreshAt === undefined
       ? "Snapshot is fresh."
       : // Seconds precision on "when did this last refresh" is detail nobody
-        // acts on; the exact time is a hover away on every row.
-        `Last successful refresh ${relativeTimeLabel(freshness.lastSuccessfulRefreshAt)}.`;
+        // acts on; the exact time is a hover away on every row. The words are
+        // the ones Issues and Linear put in their headers.
+        `Updated ${relativeTimeLabel(freshness.lastSuccessfulRefreshAt)}`;
   }
   const reason =
     freshness.staleReason === "rate-limited"

@@ -124,7 +124,8 @@ describe("ProjectOverview renderer flows", () => {
     );
 
     const trigger = screen.getByRole("button", { name: /Project colour for/ });
-    expect(trigger.querySelector(".project-tile")).toHaveAttribute("data-project-color", "none");
+    // With no colour the header draws the sidebar's mark for this Project.
+    expect(trigger.querySelector(".project-mark--tile")).not.toBeNull();
     trigger.focus();
     await user.keyboard("{ArrowDown}");
     await user.click(await screen.findByRole("menuitemradio", { name: "Pink" }));

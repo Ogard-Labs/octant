@@ -334,7 +334,8 @@ the thread will start and are drawn by the draft itself, not the side panel
 (maintainer decision, 2026-12-05; see
 [Start screen: New thread](start-screen.md#new-thread)). An available empty
 side panel opens on a centred **Open a tool** launcher listing every tool the
-thread can open (with single-letter shortcuts for the primary tools) instead of
+thread can open (with single-letter shortcuts for the primary tools), in the
+same groups as **Add tool**, instead of
 duplicating Environment inside the side panel (maintainer decision, 2026-12-06);
 its top bar holds the **+** at the start and the bottom-panel and side-panel
 toggles at its trailing edge ([Side panel tabs](workspace-presentation.md#side-panel-tabs)).
@@ -397,11 +398,14 @@ Tests, Run and debug ([language services](debugger.md#debugger-panel-rules)),
 iOS Simulator, Android emulator, Desktop, and Vitals, as mode and capability allow. Chat
 admits only the [Agents dock](#subagents) and has no bottom panel. **Vitals**
 (Work and Code) shows the load on the host the dock is connected to, local or
-remote, from the host-resources read: a CPU history line with the core count,
-memory used and total, network in and out, disk throughput, disk space, GPU
-utilisation, and **Energy**. The readings are plain rows on the dock's own
-surface with a hairline between them, never boxes on a fill of their own, and a
-history line appears once it has two samples to join. Each reading is drawn
+remote, from the host-resources read: CPU with the core count, memory used and
+total, network in and out, disk throughput, disk space, GPU utilisation, and
+**Energy**. The readings are plain rows on the dock's own surface with a
+hairline between them, never boxes on a fill of their own. Every reading with a
+maximum (CPU, memory, disk space, GPU and the battery's charge) draws one thin
+meter in the same style, with its figure beside it; the rates with no maximum
+(network and disk throughput) draw a history line once they have two samples
+to join. Each reading is drawn
 only when that host reports it; a host with no battery draws no Energy row (maintainer request, 2026-11-16), and a figure the host cannot read
 is left out rather than drawn as zero. The tool keeps the last five minutes of
 samples in the window (nothing is stored), reads about every five seconds only
@@ -470,7 +474,12 @@ rather than given an assumed scope. Hand off
 own provider for a six-section hand-off document in one tool-free request,
 keeps it as a Canvas of the thread, and opens that Canvas in the dock; a
 running turn, an unready provider, or a thread outside a Project is refused as
-an ordinary answer. Hand off is authorized exactly as export is: an unreadable
+an ordinary answer. In Chat, **Hand off…** in Thread actions first opens a
+dialog that says what is written (what the thread is about, what was done and
+what is left), that it is kept as a Canvas of the thread and opens beside it,
+and confirms with **Write hand-off**; a thread outside a Project is told so
+there, with **Move to Project…** in place of a hand-off the host would refuse,
+and a refusal stays in the dialog. Hand off is authorized exactly as export is: an unreadable
 thread is refused identically, and a paired device may hand off only threads
 it may read. The dock follows the active
 pane's thread and Project, restores that subject's open tools, and presents an

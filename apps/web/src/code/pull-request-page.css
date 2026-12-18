@@ -41,13 +41,12 @@
   display: none;
 }
 
-/* The header keeps the list column's width, so it stays where it is when a
+/* The title row keeps the list column's width, so it stays where it is when a
    refresh or a repository fills the page. Across a 1104px page it left the back
-   arrow and the Repository control at the far right, away from the title. */
-.pr-page[data-empty="true"] .pr-page__list-header {
-  width: calc(384px - 2 * var(--oct-space-4));
+   arrow and the icons at the far right, away from the title. */
+.pr-page[data-empty="true"] .pr-page__head > .pr-page__list-head {
+  width: 384px;
   max-width: 100%;
-  align-self: flex-start;
 }
 
 .pr-page[data-empty="true"]
@@ -66,13 +65,41 @@
   flex-direction: column;
   gap: var(--oct-space-2);
   overflow: hidden auto;
-  padding: 0 var(--oct-space-4) var(--oct-space-6);
+  /* The column starts on the page gutter every destination starts on
+     (surface.css), so its title stands where theirs do: at 16px it stood 8px
+     left of To-dos, Board and Projects. */
+  padding: 0 var(--oct-space-4) var(--oct-space-6) var(--oct-surface-gutter);
 }
 
 /* The column scrolls; its parts keep their own height instead of shrinking
    into each other. */
 .pr-page__list > * {
   flex-shrink: 0;
+}
+
+/* Pull requests' header spans the page on the frame's own columns: its rule
+   runs under the reading pane as Issues' and Linear's do, and the title and
+   its icons stay over the list column. Inside the list column the rule
+   stopped at 702 in a 1440 window, and over an empty page it was a short line
+   over nothing. */
+.pr-page__frame:has(> .pr-page__head) {
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+.pr-page__head {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  border-bottom: 1px solid var(--oct-hairline);
+}
+
+.pr-page__head > .pr-page__list-head {
+  padding-inline: var(--oct-surface-gutter) var(--oct-space-4);
+  border-bottom: 0;
+}
+
+.pr-page__head + .pr-page__list {
+  padding-top: var(--oct-space-2);
 }
 
 .pr-page__list-header {
@@ -90,22 +117,22 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--oct-space-2);
-  padding-block: var(--oct-space-3);
+  /* The title stands where every other page's header puts it: a gap under the
+     window's row, centred on a header row (surface.css). At a plain 12px it
+     stood 10px higher than Inbox's, and the title jumped between pages. */
+  padding-block: calc(
+      var(--oct-space-4) + (var(--oct-surface-header-h) - var(--oct-rail-button-h)) / 2
+    )
+    var(--oct-space-3);
   border-bottom: 1px solid var(--oct-hairline);
 }
 
+/* The page title role (oct-page-title), as on every destination: at the
+   reader's 17px the Issues and Pull requests titles read as a pane's heading
+   beside 22px titles on their sibling pages. */
 .pr-page__list-head .pr-page__list-title {
   flex: 1 1 auto;
   min-width: 0;
-  margin: 0;
-  overflow: hidden;
-  color: var(--oct-fg-strong);
-  font-size: var(--oct-type-reader-heading);
-  font-weight: var(--oct-weight-strong);
-  letter-spacing: normal;
-  line-height: var(--oct-line-snug);
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 /* Keep the count and Repository together while both fit under the title. */
@@ -334,7 +361,7 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .pr-page[data-detail="open"] .pr-page__list,
+  .pr-page[data-detail="open"] :is(.pr-page__list, .pr-page__head),
   .pr-page[data-detail="none"] .pr-page__detail {
     display: none;
   }
@@ -1684,8 +1711,20 @@
   display: none;
 }
 
-.pr-page__watch-row:has(.pr-page__row-controls) .work-list__row {
+.pr-page__watch-row:has(.pr-page__row-controls > :not(.pr-page__row-actions)) .work-list__row {
   padding-bottom: var(--oct-space-1);
+}
+
+/* A row with no state chip (a draft) keeps its buttons at the end of its own
+   last line. On a line of their own, hidden at rest, they left a 50px gap
+   under the draft that no other row had. */
+.pr-page__row-controls:not(:has(> :not(.pr-page__row-actions))) {
+  margin-top: calc(-1 * max(24px, round(1.714rem, 2px)) - var(--oct-space-2));
+  pointer-events: none;
+}
+
+.pr-page__row-controls:not(:has(> :not(.pr-page__row-actions))) > .pr-page__row-actions {
+  pointer-events: auto;
 }
 
 .pr-page__row-controls,
@@ -1708,22 +1747,18 @@
   overflow-wrap: anywhere;
 }
 
-.pr-page__row-success {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--oct-space-1);
-  font-size: var(--oct-type-meta);
-  color: var(--oct-success-fg);
-}
-
+/* The checks control is a status chip that opens: the chip's height, fill and
+   corner, so "Checks passed" here and "Checks failing" beside it are one kind
+   of thing. As plain coloured text it read as a second style for one state. */
 .pr-page__row-controls .pr-checks-trigger {
-  height: auto;
+  min-height: 20px;
+  padding: 0 var(--oct-space-2);
+  border: 0;
+  background: var(--oct-fg-soft);
+  font-size: var(--oct-text-xs);
+  font-weight: var(--oct-weight-medium);
   white-space: normal;
   text-align: start;
-  padding-inline: var(--oct-space-1);
-  margin-inline-start: calc(-1 * var(--oct-space-1));
-  border: 0;
-  background: transparent;
 }
 
 .pr-page__row-controls .pr-checks-trigger[data-tone="positive"] {

@@ -24,12 +24,11 @@ export function WorkflowsSwitchRow(props: {
         <SettingRow
           description={
             unsupported
-              ? "Run workflow files from a Project's .octant/workflows folder. Not supported on Windows yet."
-              : "Run workflow files from a Project's .octant/workflows folder."
+              ? "Files in a Project's .octant/workflows folder. Not supported on Windows yet."
+              : "Files in a Project's .octant/workflows folder."
           }
           focused={props.focused}
-          label="Workflows"
-          labelledBySection
+          label="Run workflows on this computer"
           more="It is off by default. Turning it off suspends running workflows until it is on again."
           scope="host"
           settingId="workflows"

@@ -137,7 +137,7 @@ describe("Local servers on Home", () => {
     renderServers(source(client));
     const card = await findWidget("Local servers");
 
-    expect(await within(card).findByText("10")).toBeInTheDocument();
+    expect(await within(card).findByText("7 of 10")).toBeInTheDocument();
     expect(within(card).getAllByRole("button", { name: /^Open / })).toHaveLength(7);
   });
 

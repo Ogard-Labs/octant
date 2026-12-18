@@ -1619,7 +1619,7 @@ export function HubSettingsSection({
           <div className="setgroup">
             <SettingRow
               description="Send your spokes' phone notifications to Apple and Google using this computer's push credentials."
-              more="A computer whose person ticked Push hands the hub its checked status notifications, and this computer re-checks them and sends them directly to Apple and Google with the push credentials set in Settings › General. Off by default."
+              more="A computer whose person ticked Push hands the hub its checked status notifications, and this computer re-checks them and sends them directly to Apple and Google with the push credentials set in Settings › Notifications. Off by default."
               label="Push sender"
               scope="host"
               settingId="hub-push-sender"
@@ -1935,6 +1935,20 @@ export function HubSettingsSection({
                 onCheckedChange={(on) => void setTailscaleCertificate(on)}
               />
             </SettingRow>
+            {certificate.enabled ? null : (
+              <label className="check" htmlFor={transparencyId}>
+                <OctantCheckbox
+                  checked={transparencyRead}
+                  id={transparencyId}
+                  onChange={(event) => setTransparencyRead(event.target.checked)}
+                />
+                <span>
+                  Tailscale gets this certificate from a public authority, so this computer's
+                  tailnet name will appear in public certificate-transparency logs. I have read
+                  this.
+                </span>
+              </label>
+            )}
           </div>
           {certificate.enabled ? (
             <SettingsFactList
@@ -1947,19 +1961,7 @@ export function HubSettingsSection({
                   : [{ label: "Renewal", value: certificate.renewal }]),
               ]}
             />
-          ) : (
-            <label className="check" htmlFor={transparencyId}>
-              <OctantCheckbox
-                checked={transparencyRead}
-                id={transparencyId}
-                onChange={(event) => setTransparencyRead(event.target.checked)}
-              />
-              <span>
-                Tailscale gets this certificate from a public authority, so this computer's tailnet
-                name will appear in public certificate-transparency logs. I have read this.
-              </span>
-            </label>
-          )}
+          ) : null}
         </SettingsSection>
       )}
     </>

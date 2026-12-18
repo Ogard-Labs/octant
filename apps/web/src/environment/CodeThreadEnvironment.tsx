@@ -35,6 +35,7 @@ import { deriveCodeEnvironmentProjection } from "@octant/domain/shell-policy";
 import { Suspense, lazy, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import {
   ChevronRight,
+  CloudOff,
   Eye,
   FolderOpen,
   GitBranch,
@@ -862,6 +863,7 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
                 ? {}
                 : { observation: controller.observation })}
               {...(props.onOpenChanges === undefined ? {} : { onOpenChanges: props.onOpenChanges })}
+              connecting={props.checkoutAvailability === "waiting"}
               failureRef={failure}
               status={controller.status}
             />
@@ -905,13 +907,29 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
             {backgroundFetchStopped === "auth-failed" ||
             backgroundFetchStopped === "timeout" ||
             backgroundFetchStopped === "no-remote-branch" ? (
-              <p className="environment-row__note">
-                {backgroundFetchStopped === "auth-failed"
-                  ? "Background fetch paused: the remote refused Git's credentials."
-                  : backgroundFetchStopped === "timeout"
-                    ? "Background fetch paused: the last fetch took too long."
-                    : "Background fetch paused: the remote could not be found."}
-              </p>
+              // A row like the ones around it, the reason as its detail: as a
+              // loose caption it sat between two rows at a third weight. The
+              // label stays short: "Background fetch paused" was cut beside its
+              // reason in the 328px panel.
+              <EnvironmentRow
+                detail={
+                  backgroundFetchStopped === "auth-failed"
+                    ? "Credentials refused"
+                    : backgroundFetchStopped === "timeout"
+                      ? "Took too long"
+                      : "Remote not found"
+                }
+                icon={CloudOff}
+                label="Fetch paused"
+                muted
+                title={
+                  backgroundFetchStopped === "auth-failed"
+                    ? "The remote refused Git's credentials."
+                    : backgroundFetchStopped === "timeout"
+                      ? "The last fetch took too long."
+                      : "The remote could not be found."
+                }
+              />
             ) : null}
             <EnvironmentThreadIssues issues={props.threadIssues} onOpen={props.onOpenThreadPage} />
             {(props.linkedIssues?.length ?? 0) > 0 && props.onLinkIssue !== undefined ? (

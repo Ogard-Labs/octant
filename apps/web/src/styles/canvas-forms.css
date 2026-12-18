@@ -27,6 +27,32 @@
   gap: var(--oct-space-2);
 }
 
+/* Show canvas opens this dialog over the thread: a title, the templates as
+   cards, the labelled fields, then Cancel and Create at the trailing edge. */
+
+.octant-dialog__popup.chat-workspace__canvas-dialog {
+  --octant-dialog-width: 600px;
+  --octant-dialog-height: 760px;
+  padding: var(--oct-space-4);
+}
+
+.chat-workspace__canvas-dialog .chat-workspace__canvas {
+  display: grid;
+  gap: var(--oct-space-3);
+  margin: 0;
+}
+
+.canvas-create__label {
+  margin-top: var(--oct-space-1);
+  color: var(--oct-fg);
+  font-size: var(--oct-text-sm);
+  font-weight: var(--oct-weight-medium);
+}
+
+.canvas-revise-form .canvas-create__actions {
+  margin-top: var(--oct-space-2);
+}
+
 .canvas-revise-form textarea {
   min-height: 72px;
   resize: vertical;

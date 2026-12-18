@@ -1,6 +1,7 @@
 import { Sparkles } from "../ui/icons";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
+import { OctantDialog } from "../ui/base/OctantDialog";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
 import {
   ROUTINE_REQUEST_SUGGESTIONS,
@@ -15,12 +16,13 @@ export interface RoutineComposerProps {
   readonly timeZone: string;
   /** Hands the confirmed draft to whoever opens the editor with it filled in. */
   readonly onConfirm: (draft: RoutineRequestDraft) => void;
-  /** Closes the natural-language composer without creating a draft. */
+  /** Closes the dialog without creating a draft. */
   readonly onCancel?: () => void;
 }
 
 /**
- * Asking for a routine in your own words.
+ * Asking for a routine in your own words, in a dialog over the Automations
+ * page: Cancel and the button that opens the editor stand in its footer.
  *
  * The composer never creates anything. It reads the request, shows what it
  * understood, and waits: a schedule the host would act on unattended is not
@@ -31,6 +33,7 @@ export interface RoutineComposerProps {
 export function RoutineComposer(props: RoutineComposerProps) {
   const initialRequest = props.initialRequest?.trim() ?? "";
   const [request, setRequest] = useState(initialRequest);
+  const input = useRef<HTMLTextAreaElement>(null);
   const [draft, setDraft] = useState<RoutineRequestDraft | undefined>(() =>
     initialRequest === ""
       ? undefined
@@ -46,24 +49,29 @@ export function RoutineComposer(props: RoutineComposerProps) {
     );
   };
 
+  const close = props.onCancel ?? (() => undefined);
   return (
-    <section aria-label="Describe an automation" className="routine-composer">
-      <div className="routine-composer__head">
-        <label className="routine-composer__label" htmlFor="routine-composer-request">
-          <Sparkles aria-hidden="true" size={16} />
-          What do you want automated?
-        </label>
-        {props.onCancel === undefined ? null : (
-          <OctantButton onClick={props.onCancel} size="sm" type="button" variant="secondary">
-            Cancel
-          </OctantButton>
-        )}
-      </div>
+    <OctantDialog
+      className="routine-composer"
+      initialFocus={input}
+      label="Describe an automation"
+      labelledBy="routine-composer-title"
+      onClose={close}
+      open
+    >
+      <h2 className="octant-dialog__title" id="routine-composer-title">
+        Describe an automation
+      </h2>
+      <label className="routine-composer__label" htmlFor="routine-composer-request">
+        <Sparkles aria-hidden="true" size={16} />
+        What do you want automated?
+      </label>
       <OctantTextarea
         className="routine-composer__input textarea"
         id="routine-composer-request"
         onChange={(event) => read(event.target.value)}
         placeholder="Every weekday at 9:00, summarise what changed overnight"
+        ref={input}
         rows={2}
         value={request}
       />
@@ -91,16 +99,22 @@ export function RoutineComposer(props: RoutineComposerProps) {
               : routineScheduleLabel(draft.trigger, { timeZone: props.timeZone })}
           </p>
           <p className="routine-composer__draft-work">{draft.prompt}</p>
-          <OctantButton
-            onClick={() => props.onConfirm(draft)}
-            size="sm"
-            type="button"
-            variant="secondary"
-          >
-            {draft.needsSchedule ? "Review and add a schedule" : "Review this automation"}
-          </OctantButton>
         </div>
       )}
-    </section>
+      <div className="octant-dialog__actions">
+        <OctantButton onClick={close} type="button" variant="outline">
+          Cancel
+        </OctantButton>
+        <OctantButton
+          disabled={draft === undefined}
+          onClick={() => {
+            if (draft !== undefined) props.onConfirm(draft);
+          }}
+          type="button"
+        >
+          {draft?.needsSchedule === true ? "Review and add a schedule" : "Review this automation"}
+        </OctantButton>
+      </div>
+    </OctantDialog>
   );
 }

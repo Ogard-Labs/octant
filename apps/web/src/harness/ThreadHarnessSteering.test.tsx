@@ -164,7 +164,7 @@ describe("ThreadHarnessSteering", () => {
       steer,
     };
     render(<ThreadHarnessCards client={client as never} running threadId={threadId} />);
-    const input = await screen.findByRole("textbox", { name: "Note for the lead" });
+    const input = await screen.findByRole("textbox", { name: "Note for the agent" });
     await userEvent.type(input, "Use the smaller change");
     await userEvent.click(screen.getByRole("button", { name: "Send note" }));
     expect(await screen.findByText("The steering queue is full.")).toBeVisible();
@@ -194,7 +194,7 @@ describe("ThreadHarnessSteering", () => {
       steer,
     };
     render(<ThreadHarnessCards client={client as never} running threadId={threadId} />);
-    const input = await screen.findByRole("textbox", { name: "Note for the lead" });
+    const input = await screen.findByRole("textbox", { name: "Note for the agent" });
     await userEvent.type(input, "First note");
     await userEvent.click(screen.getByRole("button", { name: "Send note" }));
     await waitFor(() => expect(steer).toHaveBeenCalledTimes(1));
@@ -212,7 +212,7 @@ describe("ThreadHarnessSteering", () => {
       steer,
     };
     render(<ThreadHarnessCards client={client as never} running threadId={threadId} />);
-    const input = await screen.findByRole("textbox", { name: "Note for the lead" });
+    const input = await screen.findByRole("textbox", { name: "Note for the agent" });
     await userEvent.type(input, "Use sqlite");
     await userEvent.click(screen.getByRole("button", { name: "Send note" }));
     expect(await screen.findByText("The note was not queued. Try again.")).toBeVisible();
@@ -350,13 +350,13 @@ describe("ThreadHarnessSteering", () => {
           threadId={threadId}
         />,
       );
-      expect(await screen.findByRole("textbox", { name: "Note for the lead" })).toBeVisible();
+      expect(await screen.findByRole("textbox", { name: "Note for the agent" })).toBeVisible();
       await vi.advanceTimersByTimeAsync(200);
       expect(client.session.mock.calls.length).toBeGreaterThan(1);
       status = "idle";
       await vi.advanceTimersByTimeAsync(200);
       await waitFor(() =>
-        expect(screen.queryByRole("textbox", { name: "Note for the lead" })).toBeNull(),
+        expect(screen.queryByRole("textbox", { name: "Note for the agent" })).toBeNull(),
       );
     } finally {
       vi.useRealTimers();
@@ -391,7 +391,7 @@ describe("ThreadHarnessSteering", () => {
     render(<ThreadHarnessCards client={client as never} running={false} threadId={threadId} />);
     const list = await screen.findByRole("list", { name: "Notes for the running turn" });
     expect(within(list).getByText("not reached")).toBeVisible();
-    expect(screen.queryByRole("textbox", { name: "Note for the lead" })).toBeNull();
+    expect(screen.queryByRole("textbox", { name: "Note for the agent" })).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Discard unsent notes" }));
     await waitFor(() => expect(steer).toHaveBeenCalledWith(threadId, { kind: "clear" }));
   });

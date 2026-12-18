@@ -10,7 +10,10 @@
 }
 
 /* Inline Design Studio fills the Artifacts pane edge-to-edge with no document
-   padding or double scrollbars around the infinite pan/zoom artboard. */
+   padding or double scrollbars around the infinite pan/zoom artboard. The
+   document wrapper is in the chain too: as a block it held the studio at its
+   460px minimum, and a flat band stood under the artboard. */
+.canvas-workspace-tab--studio .canvas-workspace-tab__document,
 .canvas-workspace-tab--studio .canvas-tool-surface,
 .canvas-workspace-tab--studio .canvas-view--studio,
 .canvas-workspace-tab--studio .canvas-view--studio > .canvas-view__body,
@@ -68,12 +71,6 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-.design-studio__subtitle {
-  font-size: var(--oct-text-xs);
-  color: var(--oct-muted);
-  white-space: nowrap;
 }
 
 .design-studio__readonly-pill {

@@ -518,7 +518,7 @@ it("adds accounts without leaving setup and keeps disabled providers inactive", 
   expect(screen.queryByRole("button", { name: "Sign in Personal" })).toBeNull();
   const user = userEvent.setup();
   await user.click(screen.getByRole("button", { name: "Set up a provider" }));
-  const wizard = await screen.findByRole("dialog", { name: "Add provider account" });
+  const wizard = await screen.findByRole("dialog", { name: "Add provider" });
   await user.click(within(wizard).getByRole("button", { name: "Cancel" }));
   expect(view.onOpenProviderSettings).not.toHaveBeenCalled();
   expect(view.onSetProviderEnabled).not.toHaveBeenCalled();

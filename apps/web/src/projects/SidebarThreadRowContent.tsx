@@ -197,9 +197,19 @@ const LINE_CLASS_BY_KEY: Readonly<Record<SidebarRowLineKey, string>> = {
  * text, and the browser only elides the middle when the line runs out of room. */
 function oneLineTitle(title: string): ReactNode {
   if (title.length < 20) return title;
+  // A title that was stored cut short ends in an ellipsis, and its last word
+  // is where the cut fell, not an ending that tells two titles apart. Kept as
+  // one, it gave the row two ellipses: "Why does the sideba… arrive…".
+  if (title.endsWith("…") || title.endsWith("...")) return title;
   const lastSpace = title.lastIndexOf(" ");
   const previousSpace = title.lastIndexOf(" ", lastSpace - 1);
-  const split = previousSpace >= title.length / 2 ? previousSpace : lastSpace;
+  // Two words only while they stay short: the ending may take 55% of the
+  // line, and a wider one wrapped inside it, so "switching modes." showed
+  // "modes." beside blank room and the start of the title read "Keep the…".
+  const split =
+    previousSpace >= title.length / 2 && title.length - previousSpace - 1 <= 12
+      ? previousSpace
+      : lastSpace;
   const suffix =
     split >= title.length / 2 && split < title.length - 1
       ? title.slice(split + 1)
@@ -805,9 +815,31 @@ export function SidebarThreadRowContent(props: {
       }
     };
 
-    const prunedTop = pruneRenderedLineItems(layout.lines.top, isPopulated);
-    const prunedMiddle = pruneRenderedLineItems(layout.lines.middle, isPopulated);
-    const prunedBottom = pruneRenderedLineItems(layout.lines.bottom, isPopulated);
+    const configuredTitle = layout.lines.middle.find(
+      (item): item is Extract<SidebarRowSlotItem, { readonly field: "title" }> =>
+        item.kind === "field" && item.field === "title",
+    );
+    const keptTop = pruneRenderedLineItems(layout.lines.top, isPopulated);
+    // A first line left with nothing but the time (the Project is not named
+    // because every listed thread is in one) takes the title from the line
+    // below, and the lines under it move up. Seen before this: "5h" alone on
+    // the first line over "Keep the … modes." cut in the middle.
+    const keptTopFields = keptTop.filter((item) => item.kind === "field");
+    const liftTitle =
+      configuredTitle !== undefined &&
+      keptTopFields.length > 0 &&
+      keptTopFields.every((item) => item.field === "time-and-status");
+    const configuredLines: Readonly<Record<SidebarRowLineKey, ReadonlyArray<SidebarRowSlotItem>>> =
+      liftTitle
+        ? {
+            top: [configuredTitle, { kind: "spacer" }, ...keptTopFields],
+            middle: layout.lines.bottom,
+            bottom: [],
+          }
+        : layout.lines;
+    const prunedTop = liftTitle ? configuredLines.top : keptTop;
+    const prunedMiddle = pruneRenderedLineItems(configuredLines.middle, isPopulated);
+    const prunedBottomLine = pruneRenderedLineItems(configuredLines.bottom, isPopulated);
 
     // In fit mode, if middle carries only the provider icon and nothing else
     // for this thread, keep the row compact by folding the provider onto the
@@ -818,6 +850,17 @@ export function SidebarThreadRowContent(props: {
       middlePopulatedFields.length === 1 &&
       middlePopulatedFields[0]?.field === "provider" &&
       prunedTop.some((item) => item.kind === "field" && item.field === "title");
+    // The same for a last line that carries only the provider under a title
+    // line: the mark ends the title's line, so such a row is as tall as its
+    // neighbours (measured 71px against 57px with the mark on a third line).
+    const bottomPopulatedFields = prunedBottomLine.filter((item) => item.kind === "field");
+    const foldProviderOntoMiddle =
+      layout.rowHeight === "fit" &&
+      provider !== null &&
+      bottomPopulatedFields.length === 1 &&
+      bottomPopulatedFields[0]?.field === "provider" &&
+      prunedMiddle.some((item) => item.kind === "field" && item.field === "title");
+    const prunedBottom = foldProviderOntoMiddle ? [] : prunedBottomLine;
     // The state's word ends the second line only where that line is drawn
     // without it, and the first otherwise. It never opens or keeps a line, so
     // a thread that starts or stops being in a state does not change its row's
@@ -854,13 +897,13 @@ export function SidebarThreadRowContent(props: {
       readonly configured: ReadonlyArray<SidebarRowSlotItem>;
       readonly items: ReadonlyArray<SidebarRowSlotItem>;
     }> = [
-      { key: "top", configured: layout.lines.top, items: prunedTop },
+      { key: "top", configured: configuredLines.top, items: prunedTop },
       {
         key: "middle",
-        configured: layout.lines.middle,
+        configured: configuredLines.middle,
         items: foldProviderOntoTop ? [] : prunedMiddle,
       },
-      { key: "bottom", configured: layout.lines.bottom, items: prunedBottom },
+      { key: "bottom", configured: configuredLines.bottom, items: prunedBottom },
     ];
 
     return (
@@ -877,7 +920,8 @@ export function SidebarThreadRowContent(props: {
           const hasPinnedStatus = key === "top" && pinnedStatusOnTop;
           // The state's word stands in for the provider's folded mark.
           const hasFoldedProvider =
-            key === "top" && foldProviderOntoTop && provider !== null && wordOn !== "top";
+            (key === "top" && foldProviderOntoTop && provider !== null && wordOn !== "top") ||
+            (key === "middle" && foldProviderOntoMiddle && wordOn !== "middle");
           const hasWord = key === wordOn;
           const isEmpty = items.length === 0 && !hasPinnedStatus && !hasFoldedProvider && !hasWord;
           if (isEmpty && (layout.rowHeight === "fit" || !hasConfiguredFields)) {

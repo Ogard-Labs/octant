@@ -2,6 +2,7 @@ import type { TurnMetricsRecord } from "@octant/contracts";
 import { buildTurnDiagnosticsReport } from "@octant/domain";
 import { describe, expect, it } from "vitest";
 import { diagnosticsDashboard } from "./diagnosticsDashboard";
+import { formatDay } from "./usageHistoryPresentation";
 
 function turn(minute: number, overrides: Record<string, unknown> = {}): TurnMetricsRecord {
   const start = new Date(Date.UTC(2026, 10, 7, 10, minute)).toISOString();
@@ -56,8 +57,8 @@ describe("the Diagnostics dashboard", () => {
       "failed",
     ]);
     expect(dashboard.turnsOverTime?.series[0]?.points.map((point) => point.x)).toEqual([
-      "11-07 10h",
-      "11-07 11h",
+      `${formatDay("2026-11-07")} 10h`,
+      `${formatDay("2026-11-07")} 11h`,
     ]);
     expect(dashboard.troubledShareOverTime?.series[0]?.points.map((point) => point.y)).toEqual([
       50, 0,

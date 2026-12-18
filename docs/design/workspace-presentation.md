@@ -306,6 +306,12 @@ the provider mark on hover. On touch and at widths up to 560px, keep the
 overflow button in its own 32px slot with 4px on each side. The wake label
 and provider mark stay visible beside it.
 
+**Projects filter.** **Projects** in the Project view filters chooses Active,
+Archived or All Projects. Lifecycle belongs to a Project, so the Archived
+choice lists only archived Projects and their threads, never the threads in no
+Project; with none it says "No archived Projects. Archived threads are in
+Account, Archive." in the list's place.
+
 **Coordinators filter.** Code’s Project view filters include **Coordinators**
 in every list arrangement. It narrows only the Code sidebar rows across
 Projects to coordinators and their already visible workers, respecting each
@@ -319,10 +325,16 @@ all creation actions alone. See [Coordinators](workspace.md#coordinators).
 including in Active, Snoozed and Settled.
 
 1. The 16px Project mark and name start the first line. The state or age ends it.
-2. The title has the full width of the middle line. Until a layout is saved,
-   the selected row may use two title lines. An explicit title choice always
-   wins, including a saved single line.
-3. The computer starts the last line. Show its reported name beside a monitor,
+   When every listed thread is in one Project the mark and name are left out:
+   they would repeat on every row and tell none apart. The title then takes
+   their place before the state or age, so the time never stands alone on a
+   line, and the last line moves up under it.
+2. The title has the full width of the middle line. A selected row keeps the
+   same title lines as the others, so selecting a row never changes its height
+   or moves the rows under it. An explicit title choice always wins.
+3. The computer starts the last line only when the list can hold threads from
+   more than one computer (a server Project exists); with one computer it is
+   left out. Show its reported name beside a monitor,
    falling back to **This computer** when unavailable. A server Project uses
    the server’s alias. Let the name shorten before dropping a reference.
    If fewer than five characters fit and the local name would be truncated,
@@ -351,7 +363,10 @@ the state if it fits clear of the wake label. Reserve the action space on
 the title line even before hover or focus. Keep the three lines in
 Status and Activity and any explicitly positioned fields in place.
 Long single-line titles lose text in the middle so
-that similar titles retain their different endings. When the ending is
+that similar titles retain their different endings: the last word, or the last
+two while they hold at most 12 characters. A title that was stored cut short
+(it ends in an ellipsis) is cut at its end instead, so the row never shows two
+ellipses. When the ending is
 too wide, show its last full line without cutting a letter. The accessible name keeps
 the entire title. Activity and Status share a saved layout. Custom arrangements
 keep their fields and lines.
@@ -409,7 +424,8 @@ local Project names no host (maintainer decision, 2026-11-28). The activity
 truncates first, and both are read after the state in the row's accessible
 name. The Project tree's second line has no
 Project, because the Project is its heading. A row with nothing for its second
-line keeps the provider's mark at the end of the title line. The row is one
+line, or nothing but the mark for its last, keeps the provider's mark at the
+end of the title line, so a row is never a line taller for one glyph. The row is one
 button whose accessible name reads title, Project, branch, the counted marks,
 then state or time. A state is never colour alone.
 
@@ -508,7 +524,9 @@ theme-tinted selection or control fill, which drew a coloured slab on tinted
 presets), the same two states the thread tab strip draws, so pointing never looks like
 being there. Provider identity remains at the leading edge. A Project row leads with a 20px
 rounded letter tile: the Project's first letter, white, on the colour the person
-picked from the theme palette, or a neutral tile when none is set. The same tile
+picked from the theme palette. With no colour set it is the sidebar's Project
+mark, the same two letters on the same hue the sidebar draws, so a Project
+looks the same in the sidebar, the Projects page and its own page. The same tile
 heads the Project overview, where it is the colour picker; the row's actions menu
 offers Colour with a No colour choice, and an archived Project cannot change it.
 A Project with an icon (one a person chose, else the favicon or app icon in its
@@ -565,7 +583,9 @@ Clicking Search threads or pressing `thread-search` opens the
 field below those actions. Leaving an empty field or pressing Escape in it
 collapses it back into the header icon. The scope row holds
 the list's own controls (the Project scope and the view-and-filter control),
-and takes no room while the list hands it nothing. The list ends with
+and takes no room while the list hands it nothing. It names the threads, so it
+stands over them: in the head beside a rail, and under the destination rows
+when the rail folds into the sidebar. The list ends with
 its own rows: no strip stands under it. The strip that stood there until
 2026-12-07 held the app's name, Keyboard shortcuts and Open settings; the app's
 name is in Settings, at the head of its own sidebar, Keyboard shortcuts is a
@@ -714,7 +734,10 @@ removed it) leaves the thread at its newest turns
 arrangements, Status (the default), the Project tree, and the Activity feed,
 are the first group of the list's filter menu on the row the Project view
 picker uses ("Show threads as", a radio group; the button's count is for filters
-only), not a three-button switch and not an icon in the header. A list with no
+only), not a three-button switch and not an icon in the header. In that menu
+"Status" names only the arrangement: the filter by thread state is **Thread
+status** (its choices under **Show only**) and the sort by state is **Status
+order**. A list with no
 Project views to filter keeps the choice behind one glyph on that row
 (maintainer request, 2026-11-16). The phone's Work and Code tabs offer the
 same three as a segmented control above their thread list
@@ -824,7 +847,10 @@ rows the person keeps shown (Settings › Sidebar › Sidebar destinations decid
 which and in what order, for the rail as for the sidebar; the Inbox can move
 but not be hidden, and a stored choice to hide it from before is ignored and
 dropped on the next save). More holds the menu-only
-destinations and Customize sidebar. A Project tile shows its icon, or its initial
+destinations and Customize sidebar. Plugins is not a destination on the rail,
+in More or in the account menu: it is the Skills & Extensions page in Settings,
+and the command palette still finds it by the name Plugins. Settings › Sidebar
+does not list it either; a stored order that names it keeps its place. A Project tile shows its icon, or its initial
 outlined at icon size in the icons' muted ink, on the rail's own 36px rounded face; a
 context menu on a pinned one unpins it. The Activity feed is not a rail place: it is one of the list's three
 arrangements, chosen on the list itself, and its rail button changed how the
@@ -845,8 +871,8 @@ face fill and strong ink; an unread/waiting count shows as a 6px accent dot tuck
 upper trailing corner (`top: 4px; right: 4px`, with no opaque ground cutout ring so hovered and selected faces stay clean), while the exact count stays in the accessible name and hover tooltip beside the rail. Destinations
 have their own marks: Inbox a tray, Board a kanban, Issues and Linear the
 ticket, Pull requests the pull-request mark, Projects stacked folders, Agents a
-bot, Automations a calendar clock, Artifacts layers, Image generator images,
-and Plugins a puzzle piece.
+bot, Automations a calendar clock, Artifacts layers, and Image generator
+images.
 To-dos is a checked box. Its open total stays in the tooltip and accessible
 name. The rail reserves destination dots for unread or waiting items ([To-dos](todos.md#the-to-dos-destination)).
 
@@ -1205,24 +1231,29 @@ glyph and the pull request's title as tooltip, leaving **Review** for local diff
 maintainer decision, 2026-12-06), and
 every other tool one tab named for the tool. A pull request opened as a content tab
 (`Open as a tab`) opens a standalone `code-pr` tab in the workspace, with or without a
-Code thread in view. The side panel bar holds 32px tool tabs. They share space up
-to 216px apiece. An idle tab is transparent. The active one has a quiet fill,
-a hairline and a medium label. The close appears on selection, hover or focus
-without moving the label. Below `320px + 16em` the tabs share space by label
-length with a tighter icon gap. Below `200px + 20em` of usable bar width, inactive tools
-reduce to icons with accessible names and context menus. The selected tool
-keeps its name and close. A tighter inset below 320px leaves space for panel
-controls. The strip scrolls to the selection when the tabs no longer fit.
+Code thread in view. The side panel bar holds 32px tool tabs. A tool tab never
+cuts a word: it shows its whole name, up to 216px, or its icon alone, with the
+name as its tooltip and accessible name. When the names no longer fit the bar,
+the tabs turn to icons together; the selected tool keeps its name while that
+still fits. When even the icons do not fit, the tabs that do not fit fold into
+a **…** button ("N more open tools") whose menu lists each folded tool by icon
+and name, and the selected tool always stays in the strip. An idle tab is
+transparent. The active one has a quiet fill, a hairline and a medium label.
+The close appears on selection, hover or focus without moving the label; an
+icon-only tab closes from its context menu. A tighter inset below 320px leaves
+space for panel controls.
 Colour accents just the selected tool icon and the matching Environment
 shortcut (View changes for Review, or Agents). In a split only the selected
 tool receives this cue. Mono keeps both icons neutral.
 On a Mac its empty run moves the window, as the header's
 does, while the tabs, their closes and the + take a press. The tabs are a
 tablist named "Side panel" with one Tab stop: the arrows, Home and End move
-between tabs and bring one to the front, and a tab that does not fit scrolls
-into view as it is chosen or the panel narrows. With no tool open the bar holds the + at the start
+between tabs and bring one to the front. With no tool open the bar holds the + at the start
 and the panel toggles at its end, over the centred **Open a tool** launcher
 listing every available tool for the thread (maintainer decision, 2026-12-06).
+The launcher and **Add tool** use one grouping: the common tools (Browser,
+Terminal, Files, Review, Pull requests, Side Chat and Navigator) first without
+a heading, then **More tools** and **Devices** under their names.
 
 **The +.** The side and bottom panels' **Add tool** menus offer the tools
 available in that panel. Browser, Terminal, Files, Review, Pull requests,
@@ -1357,8 +1388,7 @@ stay together. A menu ends in a chevron. Omit empty groups.
    active Code Project exists. Its separate **Copy checkout path** control
    shows the full path on keyboard focus or hover. The next row names the
    branch or detached head, its main checkout or worktree, and opens the
-   Branch menu when available. The computer follows, including the host name
-   when remote. On desktop **Open in** follows the computer when an enabled
+   Branch menu when available. On desktop **Open in** follows when an enabled
    application is detected. Its label opens the checkout in the last chosen
    application, defaulting to the first in Settings order. The chevron opens
    the list and choosing an application opens it and remembers the choice.
@@ -1370,8 +1400,12 @@ stay together. A menu ends in a chevron. Omit empty groups.
    full Project path, repository root if distinct, worktree and working
    directory, each labelled with its own copy action. Paths wrap. A shared
    folder label alone cannot establish an absolute directory. Never append
-   that folder's subdirectory to the worktree. Keep the full summary,
+   that folder's subdirectory to the worktree. The computer closes the
+   group, including the host name when remote: the rows people use most
+   lead, and moving or sharing the thread is rarer. Keep the full summary,
    including running servers, as one sentence for assistive technology.
+   Environment stays filled while the thread's Git page stands in the
+   thread's place: that page keeps the thread's Environment.
 2. **Changes**: reads the checkout's working tree and upstream ahead count from the existing single
    Git status observation (`git status --porcelain=v1 -z --branch`, zero extra Git processes),
    reporting changed files (`N files`, opening Review), commits ahead (`N commits to push`, a row
@@ -1382,6 +1416,9 @@ stay together. A menu ends in a chevron. Omit empty groups.
    `Commit or push` (for changes or a named branch) and `Create pull request` (for a named branch)
    sitting side by side when readable. A `…` menu (`More for changes`) at the group
    header's right edge holds `New thread in this Project`. **Delivers** opens its choices here.
+   While the host is still reconnecting the checkout after a restart the group says
+   `Connecting repository…`, as the workbench does, and keeps `Repository unavailable` for a
+   checkout that cannot be read.
 3. **Pull requests** lists only requests linked to this thread. Keep stacks
    together, bottom first, with the Merge shortcut on the bottom layer.
    Clicking a row opens that pull request in its own `#N` tab in the side panel, and right-clicking
@@ -1456,7 +1493,8 @@ row state the Project as a fact.
 
 **Switching a thread's branch.** The Switch branch dialog reads the working
 tree as it opens — the status entries and the state token, one observation —
-and lists the checkout's existing local branches beside it (the
+and lists the checkout's existing local branches beside it as one choice of
+radio rows (the
 server-authoritative ref list, minus the current branch, remote refs, and
 branches another worktree holds). That one reading is the consent: the
 switch sends `switch-git-branch` with the observed state token, and the
@@ -1478,6 +1516,20 @@ branch and OID — against the exact checkout identity, so the next
 Environment read and the thread's binding both show the branch the checkout
 actually holds; a managed worktree is never re-observed through its
 Project's root.
+
+**The Git pane.** Commit or push opens one pane for the checkout's changes. Its
+header names the branch and keeps **Pull** and **Refresh changes** as named
+icon buttons. Each changed file is a row with a checkbox, its name before its
+folder, and its state in a word (New, Changed, Deleted, Renamed, Conflict,
+"partly included" when only some of it is staged). Ticking a file stages it and
+clearing it unstages it, each through the same `stage-git` and `unstage-git`
+operations and approvals the pane always used; a head checkbox includes or
+leaves out every file. **Discard changes** sits on a tracked file's row and
+asks before it discards. Under the list, the commit message has a small
+**Suggest** that drafts one, then **Commit** (primary, naming how many files go
+in) and **Push** (secondary, naming the remote). A clean checkout shows one line,
+"Nothing to commit", in place of the list and the message. Under Plan the rows
+show their state only; nothing stages, discards or pulls.
 
 **Moving a busy thread.** The Move to Project dialog offers turn timing while
 a Code turn is executing or waiting for the person's input. An idle thread
@@ -1729,7 +1781,7 @@ Each status heading has a mark, name, count and fine rule. Ready uses a ring,
 In progress a clock that turns into a spinner while a thread executes, Waiting
 a question mark and Done a check in a circle. Under Colour the last three use
 blue, purple and green. Lanes stand 16px apart on the page. An empty lane
-beside a filled one shows a 36px dashed outline with a minus. This is a
+says "No threads" in one quiet meta line under its heading, with no box. This is a
 reading surface and cards cannot be dragged. The lanes stack when four readable
 columns and their gaps no longer fit at the pane's interface text size. In
 stacked lanes and the narrow grouped list, Focus puts work first and names

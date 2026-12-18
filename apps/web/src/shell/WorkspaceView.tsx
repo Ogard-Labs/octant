@@ -2250,8 +2250,10 @@ function renderCodeTab(
   // Auxiliary Code surfaces (terminal, file, diff, tests, …) share the
   // thread rail and Browser/Computer Use preview with the thread tab;
   // mounting them per split pane just repeats the same rail and
-  // "Browser is active" card beside every surface of one thread.
-  if (tab.kind !== "code-overview") {
+  // "Browser is active" card beside every surface of one thread. Git keeps
+  // the thread's Environment: opened in the thread's place, it otherwise
+  // left the Environment panel beside it empty.
+  if (tab.kind !== "code-overview" && tab.kind !== "code-git") {
     return (
       <CodeWorkspaceErrorBoundary key={tab.id}>
         <div className="code-thread-environment code-thread-environment--surface">

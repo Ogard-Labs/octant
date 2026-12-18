@@ -92,7 +92,10 @@ export function DeviceToolbar(props: {
           value: props.currentId ?? "",
           onChange: (id) => props.onSelectDevice?.(id),
         }
-      : { kind: "text", id: "device", text: props.title, dot: props.dot },
+      : // The separator keeps the name and its state apart: the bar's gap
+        // alone read "Android emulator Not set up" as one phrase. The state
+        // folds last, so the name never stands alone with a trailing dot.
+        { kind: "text", id: "device", text: `${props.title} ·`, dot: props.dot },
     {
       kind: "text",
       id: "state",

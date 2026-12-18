@@ -2688,7 +2688,9 @@ export function useProviderController(options: ProviderControllerOptions) {
     ): Promise<ModelToolVerification> => {
       if (client === undefined) return "failed";
       setProbingIds((current) => new Set(current).add(instanceId));
-      setMessage(undefined);
+      // Every place that offers Verify tools says the outcome beside the
+      // model it checked. Saying it here as well put a passed check in the
+      // page's warning slot, so the good news read as an error, twice.
       try {
         const result = await client.execute({
           kind: "verify-model-tools",
@@ -2697,16 +2699,8 @@ export function useProviderController(options: ProviderControllerOptions) {
         });
         if (result.kind !== "model-tools-verified") return "failed";
         recordToolCheck(instanceId, modelId, result.appManagedTools === "supported");
-        if (mounted.current) {
-          setMessage(
-            result.appManagedTools === "supported"
-              ? `${String(modelId)} supports Octant-managed tools.`
-              : `${String(modelId)} did not call the test tool, so it stays Chat only.`,
-          );
-        }
         return result.appManagedTools;
-      } catch (error) {
-        if (mounted.current) setMessage(redactedProbeFailureMessage(error));
+      } catch {
         return "failed";
       } finally {
         endToolCheck(instanceId);

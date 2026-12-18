@@ -15,6 +15,13 @@ export interface EnvironmentGitGroupProps {
   readonly errorMessage?: string | undefined;
   readonly observation?: CodeEnvironmentObservation | undefined;
   readonly status: CodeEnvironmentControllerStatus;
+  /**
+   * The host is still reconnecting the checkout after a restart, so nothing
+   * has been read yet. The panel said "Repository unavailable" for this, the
+   * words for a folder that is gone, while the workbench beside it said it was
+   * connecting.
+   */
+  readonly connecting?: boolean;
   /** The failure block, so a parent can hand it the keyboard when a re-read fails. */
   readonly failureRef?: Ref<HTMLDivElement>;
   readonly onOpenChanges?: () => void;
@@ -28,10 +35,14 @@ export function EnvironmentGitGroup(props: EnvironmentGitGroupProps) {
         ? props.observation.reason
         : undefined;
 
-  if (props.status === "loading") {
+  if (props.status === "loading" || props.connecting === true) {
     return (
       <div className="environment-git-group__state" role="status">
-        <EnvironmentRow icon={ReviewDiff} label="Loading repository…" muted />
+        <EnvironmentRow
+          icon={ReviewDiff}
+          label={props.connecting === true ? "Connecting repository…" : "Loading repository…"}
+          muted
+        />
       </div>
     );
   }

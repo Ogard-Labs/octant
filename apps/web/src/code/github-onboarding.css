@@ -68,6 +68,11 @@
   gap: var(--oct-space-2);
 }
 
+/* The clone picker's footer: Cancel, then the step, on the dialog's right edge. */
+.github-onboarding__actions--footer {
+  justify-content: flex-end;
+}
+
 .github-onboarding__body [role="alert"] {
   margin: 0;
   line-height: var(--oct-leading-snug);

@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { SidebarDestinationSettings } from "./SidebarDestinationSettings";
@@ -20,7 +20,6 @@ describe("SidebarDestinationSettings", () => {
       "Automations",
       "Artifacts",
       "Image generator",
-      "Plugins",
     ]) {
       expect(screen.getByRole("combobox", { name: `${label} visibility` })).toHaveTextContent(
         ["New thread", "Board", "Pull requests", "Issues", "Linear", "Projects"].includes(label)
@@ -28,6 +27,22 @@ describe("SidebarDestinationSettings", () => {
           : "Menu only",
       );
     }
+  });
+
+  it("does not list Plugins, which the sidebar no longer draws, and still moves a row past its stored place", async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(
+      <SidebarDestinationSettings
+        customization={{ order: ["new-thread", "plugins", "inbox"], visibility: [] }}
+        onChange={onChange}
+      />,
+    );
+    expect(screen.queryByText("Plugins")).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "Move Inbox up" }));
+    const next = onChange.mock.lastCall?.[0] as { readonly order: ReadonlyArray<string> };
+    expect(next.order.indexOf("inbox")).toBeLessThan(next.order.indexOf("new-thread"));
   });
 
   it("hides a primary destination and clears back to the default", async () => {
@@ -56,9 +71,9 @@ describe("SidebarDestinationSettings", () => {
     const row = screen.getByText("Inbox").closest("li");
     expect(row).not.toBeNull();
     if (row === null) return;
-    expect(within(row).queryByRole("combobox")).toBeNull();
+    expect(within(row).getByRole("combobox", { name: "Inbox visibility" })).toBeDisabled();
     expect(within(row).queryByText("Don't show")).toBeNull();
-    expect(row).toHaveTextContent("Always shown");
+    expect(row).toHaveTextContent("Always show");
     await user.click(within(row).getByRole("button", { name: "Move Inbox down" }));
     expect(onChange).toHaveBeenCalledOnce();
   });
@@ -70,20 +85,20 @@ describe("SidebarDestinationSettings", () => {
       <SidebarDestinationSettings customization={untouched} onChange={onChange} />,
     );
 
-    await user.click(screen.getByRole("combobox", { name: "Plugins visibility" }));
+    await user.click(screen.getByRole("combobox", { name: "Agents visibility" }));
     await user.click(await screen.findByRole("option", { name: "Always show" }));
     expect(onChange).toHaveBeenLastCalledWith({
       order: [],
-      visibility: [{ id: "plugins", visibility: "shown" }],
+      visibility: [{ id: "agents", visibility: "shown" }],
     });
 
     rerender(
       <SidebarDestinationSettings
-        customization={{ order: [], visibility: [{ id: "plugins", visibility: "shown" }] }}
+        customization={{ order: [], visibility: [{ id: "agents", visibility: "shown" }] }}
         onChange={onChange}
       />,
     );
-    await user.click(screen.getByRole("combobox", { name: "Plugins visibility" }));
+    await user.click(screen.getByRole("combobox", { name: "Agents visibility" }));
     await user.click(await screen.findByRole("option", { name: "Menu only" }));
     expect(onChange).toHaveBeenLastCalledWith({ order: [], visibility: [] });
   });
@@ -98,6 +113,25 @@ describe("SidebarDestinationSettings", () => {
       order: ["new-thread", "todos", "inbox"],
       visibility: [],
     });
+    expect(screen.getByText(/^Inbox moved to position 3 of \d+\.$/)).toBeInTheDocument();
+  });
+
+  it("moves a destination dragged by its handle onto another row's place", () => {
+    const onChange = vi.fn();
+    render(<SidebarDestinationSettings customization={untouched} onChange={onChange} />);
+    const dataTransfer = { setData: vi.fn(), effectAllowed: "", dropEffect: "" };
+    const agents = screen.getByText("Agents").closest("li");
+    const newThread = screen.getByText("New thread").closest("li");
+    const handle = agents?.querySelector(".sidebar-destinations__grip");
+    if (handle == null || newThread === null) throw new Error("Missing destination rows");
+
+    fireEvent.dragStart(handle, { dataTransfer });
+    fireEvent.dragOver(newThread, { dataTransfer });
+    fireEvent.drop(newThread, { dataTransfer });
+
+    const next = onChange.mock.lastCall?.[0] as { readonly order: ReadonlyArray<string> };
+    expect(next.order[0]).toBe("agents");
+    expect(screen.getByText(/^Agents moved to position 1 of \d+\.$/)).toBeInTheDocument();
   });
 
   it("returns the sidebar to the untouched shell", async () => {
@@ -105,7 +139,7 @@ describe("SidebarDestinationSettings", () => {
     const onChange = vi.fn();
     render(
       <SidebarDestinationSettings
-        customization={{ order: ["inbox"], visibility: [{ id: "plugins", visibility: "shown" }] }}
+        customization={{ order: ["inbox"], visibility: [{ id: "agents", visibility: "shown" }] }}
         onChange={onChange}
       />,
     );

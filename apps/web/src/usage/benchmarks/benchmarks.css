@@ -339,3 +339,13 @@
   font-size: var(--oct-text-sm);
   overflow-wrap: anywhere;
 }
+
+/* In Settings an empty list is the grey group the rows would fill, as every
+   other Settings list draws it; a bare line and a button read as loose text. */
+.settings-view .benchmarks .surface-empty:not([data-tone="lane"]) {
+  padding: var(--oct-space-3) var(--oct-space-4);
+  background: var(--oct-settings-card-fill);
+  border-radius: var(--oct-radius-md);
+  outline: 1px solid var(--oct-hairline);
+  outline-offset: -1px;
+}

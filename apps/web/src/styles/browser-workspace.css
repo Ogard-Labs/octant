@@ -269,7 +269,6 @@
   font-size: var(--oct-text-xs);
 }
 
-.browser-workspace__empty,
 .browser-workspace__remote-empty {
   display: grid;
   place-content: center;
@@ -283,32 +282,6 @@
   text-align: center;
 }
 
-.browser-workspace__empty-icon {
-  display: grid;
-  width: 40px;
-  height: 40px;
-  margin-bottom: var(--oct-space-1);
-  place-items: center;
-  border: 1px solid var(--oct-hairline);
-  border-radius: var(--oct-radius-md);
-  background: var(--oct-fill-4);
-  color: var(--oct-muted);
-}
-
-.browser-workspace__empty > [data-slot="button"] {
-  margin-top: var(--oct-space-2);
-}
-
-/* An empty state's title is a row label and its sentence is a detail. */
-.browser-workspace__empty h2 {
-  color: var(--oct-fg);
-  font-size: var(--oct-text-sm);
-  font-weight: var(--oct-weight-medium);
-  letter-spacing: normal;
-  line-height: var(--oct-leading-label);
-}
-
-.browser-workspace__empty p,
 .browser-workspace__remote-empty p {
   max-width: 360px;
   color: var(--oct-muted);

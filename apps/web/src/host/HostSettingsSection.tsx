@@ -15,6 +15,8 @@ import type {
   SetThreadRetentionOutcome,
   ThreadPurgeReport,
   ThreadPurgeTombstone,
+  ThreadRetentionDeletedScope,
+  ThreadRetentionRetainedScope,
   ThreadRetentionState,
 } from "@octant/contracts/thread-retention";
 import { ProviderDriverKind } from "@octant/contracts/providers";
@@ -28,6 +30,7 @@ import { useCodeDebugWindowStore } from "../debug/CodeDebugWindowProvider";
 import { HostMemoryLimits } from "./HostMemoryLimits";
 import { HostPrivacyExport } from "./HostPrivacyExport";
 import { driverLabel } from "../providers/providerSettingsPresentation";
+import { OctantCollapsible } from "../ui/base/OctantCollapsible";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
 import { OctantSelectField } from "../ui/base/OctantSelect";
@@ -75,9 +78,19 @@ export interface HostSettingsSectionProps {
   readonly resources?: ReactNode;
   /** The Workflows switch, first on the page. */
   readonly workflows?: ReactNode;
-  /** Layout resets and diagnostics export, which close the Host page. */
+  /** Layout resets, which close the Host page. */
   readonly maintenance?: ReactNode;
   readonly focusedSetting?: string | undefined;
+  /**
+   * Which page the host's status serves. This computer says what the computer
+   * is and does; Diagnostics holds the reports, ids, readiness counts and
+   * capabilities a person reads only when something is wrong.
+   */
+  readonly view?: "computer" | "diagnostics";
+  /** Diagnostics only: saving reports, opening the page. */
+  readonly reports?: ReactNode;
+  /** Diagnostics only: where each file lives, closing the page. */
+  readonly dataMap?: ReactNode;
 }
 
 type StatusState =
@@ -141,7 +154,13 @@ export function HostSettingsSection({
   resources,
   workflows,
   focusedSetting,
+  view = "computer",
+  reports,
+  dataMap,
 }: HostSettingsSectionProps) {
+  const diagnostics = view === "diagnostics";
+  const pageName = diagnostics ? "Diagnostics" : "This computer";
+  const pageId = diagnostics ? "settings-diagnostics" : "settings-host";
   const [statusState, setStatusState] = useState<StatusState>({ kind: "loading" });
   const [refreshing, setRefreshing] = useState(false);
   const [refreshMessage, setRefreshMessage] = useState<string>();
@@ -203,22 +222,25 @@ export function HostSettingsSection({
 
   if (statusState.kind === "loading") {
     return (
-      <section aria-label="This computer" className="host-settings" id="settings-host">
-        <Fragment key="workflows">{workflows}</Fragment>
-        <Fragment key="resources">{resources}</Fragment>
+      <section aria-label={pageName} className="host-settings" id={pageId}>
+        <Fragment key="reports">{diagnostics ? reports : null}</Fragment>
+        <Fragment key="workflows">{diagnostics ? null : workflows}</Fragment>
+        <Fragment key="resources">{diagnostics ? null : resources}</Fragment>
         <SettingsState kind="loading">Loading status…</SettingsState>
         {/* A status read that never settles is itself a sign of a host in
             trouble, when reset and diagnostics are most wanted. */}
-        <Fragment key="maintenance">{maintenance}</Fragment>
+        <Fragment key="maintenance">{diagnostics ? null : maintenance}</Fragment>
+        <Fragment key="data-map">{diagnostics ? dataMap : null}</Fragment>
       </section>
     );
   }
 
   if (statusState.kind === "error") {
     return (
-      <section aria-label="This computer" className="host-settings" id="settings-host">
-        <Fragment key="workflows">{workflows}</Fragment>
-        <Fragment key="resources">{resources}</Fragment>
+      <section aria-label={pageName} className="host-settings" id={pageId}>
+        <Fragment key="reports">{diagnostics ? reports : null}</Fragment>
+        <Fragment key="workflows">{diagnostics ? null : workflows}</Fragment>
+        <Fragment key="resources">{diagnostics ? null : resources}</Fragment>
         <SettingsState kind="error">{statusState.message}</SettingsState>
         <OctantButton
           onClick={() => {
@@ -232,7 +254,8 @@ export function HostSettingsSection({
         </OctantButton>
         {/* Resetting a layout or exporting diagnostics is most wanted when the
             host is misbehaving, so an unreachable host must not hide them. */}
-        <Fragment key="maintenance">{maintenance}</Fragment>
+        <Fragment key="maintenance">{diagnostics ? null : maintenance}</Fragment>
+        <Fragment key="data-map">{diagnostics ? dataMap : null}</Fragment>
       </section>
     );
   }
@@ -243,6 +266,76 @@ export function HostSettingsSection({
     policy.kind === "known" && policy.enabled ? "disable" : "enable";
   const policyToggle = status.lifecycle[policyToggleAction];
 
+  const refreshAction = (
+    <OctantButton
+      disabled={refreshing}
+      onClick={() => void refresh()}
+      size="sm"
+      type="button"
+      variant="ghost"
+    >
+      Refresh status
+    </OctantButton>
+  );
+  const feedback = (
+    <div className="settings-feedback-slot" aria-live="polite">
+      {refreshMessage === undefined ? null : (
+        <SettingsState kind="error">{refreshMessage}</SettingsState>
+      )}
+    </div>
+  );
+
+  if (diagnostics) {
+    return (
+      <section
+        aria-label="Diagnostics"
+        aria-busy={refreshing}
+        className="host-settings"
+        id="settings-diagnostics"
+      >
+        {feedback}
+        <Fragment key="reports">{reports}</Fragment>
+        <SettingsSection
+          actions={refreshAction}
+          description="What to quote when you report a problem."
+          title="Versions and ids"
+        >
+          <SettingsFactList
+            facts={[
+              { label: "Octant version", value: <Identifier>{status.versions.server}</Identifier> },
+              { label: "Wire version", value: <Identifier>{status.versions.wire}</Identifier> },
+              { label: "Computer ID", value: <Identifier>{status.identity.hostId}</Identifier> },
+              { label: "Instance", value: <Identifier>{status.identity.instanceId}</Identifier> },
+            ]}
+          />
+        </SettingsSection>
+        <SettingsSection
+          description="How the store and the service are doing now."
+          title="Readiness"
+        >
+          <SettingsFactList facts={readinessFacts(status)} />
+        </SettingsSection>
+        <SettingsSection
+          description="What Octant's service can use on this computer."
+          title="Capabilities"
+        >
+          {status.capabilities.length === 0 ? (
+            <SettingsState kind="empty">No platform capabilities reported.</SettingsState>
+          ) : (
+            <ul className="setgroup host-settings__capabilities">
+              {status.capabilities.map((capability) => (
+                <li className="oct-row-detail" key={capability}>
+                  {capabilityLabel(capability)}
+                </li>
+              ))}
+            </ul>
+          )}
+        </SettingsSection>
+        <Fragment key="data-map">{dataMap}</Fragment>
+      </section>
+    );
+  }
+
   return (
     <section
       aria-label="This computer"
@@ -250,51 +343,40 @@ export function HostSettingsSection({
       className="host-settings"
       id="settings-host"
     >
-      <div className="settings-feedback-slot" aria-live="polite">
-        {refreshMessage === undefined ? null : (
-          <SettingsState kind="error">{refreshMessage}</SettingsState>
-        )}
-      </div>
+      {feedback}
       {/* Keyed, like the maintenance controls below, so a limit being typed is
           not remounted when the host's status arrives. After the feedback slot,
           which is placed as the page's first child. */}
       <Fragment key="workflows">{workflows}</Fragment>
       <Fragment key="resources">{resources}</Fragment>
       <SettingsSection
-        actions={
-          <OctantButton
-            disabled={refreshing}
-            onClick={() => void refresh()}
-            size="sm"
-            type="button"
-            variant="ghost"
-          >
-            Refresh status
-          </OctantButton>
-        }
+        actions={refreshAction}
         description="Octant's background service on this computer."
-        title="Identity"
+        title="Service"
       >
         <SettingsFactList
           facts={[
-            { label: "Computer ID", value: <Identifier>{status.identity.hostId}</Identifier> },
-            { label: "Instance", value: <Identifier>{status.identity.instanceId}</Identifier> },
-            { label: "Owner mode", value: OWNER_MODE_LABELS[status.identity.serviceMode] },
-            { label: "Octant version", value: <Identifier>{status.versions.server}</Identifier> },
-            { label: "Wire version", value: <Identifier>{status.versions.wire}</Identifier> },
+            { label: "Runs as", value: OWNER_MODE_LABELS[status.identity.serviceMode] },
+            { label: "Octant version", value: status.versions.server },
+            { label: "Uptime", value: formatUptime(status.readiness.uptimeSeconds) },
           ]}
         />
       </SettingsSection>
-
       <SettingsSection title="Service policy">
         <div className="setgroup">
           <SettingRow
             description={
-              policy.kind === "known"
-                ? policy.enabled
-                  ? `Automatic startup is enabled (updated ${policyUpdatedLabel(policy.updatedAt)}).`
-                  : `Automatic startup is disabled (updated ${policyUpdatedLabel(policy.updatedAt)}).`
-                : `Startup policy is unavailable. ${policy.reason}`
+              policy.kind === "known" ? (
+                policy.enabled ? (
+                  `Automatic startup is enabled (updated ${policyUpdatedLabel(policy.updatedAt)}).`
+                ) : (
+                  `Automatic startup is disabled (updated ${policyUpdatedLabel(policy.updatedAt)}).`
+                )
+              ) : (
+                <>
+                  Startup policy is unavailable. <CommandWords text={policy.reason} />
+                </>
+              )
             }
             label="Automatic startup"
             scope="host"
@@ -316,54 +398,6 @@ export function HostSettingsSection({
         </div>
       </SettingsSection>
 
-      <SettingsSection description="Current storage and client health." title="Readiness">
-        <SettingsFactList
-          facts={[
-            {
-              label: "Store",
-              value: `${status.readiness.store.state}, integrity ${status.readiness.store.integrity}`,
-            },
-            {
-              label: "Replay (journal / projections)",
-              value: (
-                <Identifier>
-                  {`${status.readiness.replay.journalHead} / ${status.readiness.replay.projections}`}
-                </Identifier>
-              ),
-            },
-            { label: "Connected clients", value: status.readiness.clientsConnected },
-            { label: "Uptime", value: formatUptime(status.readiness.uptimeSeconds) },
-            {
-              label: "Active work",
-              // Reporting "0 (attention required)" reads as a contradiction, so the
-              // qualifier only appears when there is live work to attend to.
-              value: `${status.work.active}${status.work.attentionRequired && status.work.active > 0 ? " (attention required)" : ""}`,
-            },
-            ...(status.memory === undefined
-              ? []
-              : [
-                  { label: "Memory", value: hostMemoryFact(status.memory) },
-                  ...(status.memory.lastRelief === undefined
-                    ? []
-                    : [
-                        {
-                          label: "Last memory relief",
-                          value: hostReliefFact(status.memory.lastRelief),
-                        },
-                      ]),
-                  ...(status.memory.previousStop === undefined
-                    ? []
-                    : [
-                        {
-                          label: "Last unexpected stop",
-                          value: `${formatMemoryEventTime(status.memory.previousStop.lastSeenAt)}, Octant using ${status.memory.previousStop.processMegabytes} MB`,
-                        },
-                      ]),
-                ]),
-          ]}
-        />
-      </SettingsSection>
-
       {status.memory === undefined ? null : (
         <SettingsSection
           description="When Octant counts this computer as low on memory and frees idle work."
@@ -373,24 +407,20 @@ export function HostSettingsSection({
         </SettingsSection>
       )}
 
-      <SettingsSection description="Capabilities available on this computer." title="Capabilities">
-        {status.capabilities.length === 0 ? (
-          <SettingsState kind="empty">No platform capabilities reported.</SettingsState>
-        ) : (
-          <ul className="setgroup host-settings__capabilities">
-            {status.capabilities.map((capability) => (
-              <li className="oct-row-detail" key={capability}>
-                {capabilityLabel(capability)}
-              </li>
-            ))}
-          </ul>
-        )}
-      </SettingsSection>
-
       <SettingsSection title="Lifecycle">
         <div className="setgroup">
           <SettingRow
-            description="Stop or restart Octant's background service on the chosen computer."
+            description={
+              <>
+                Stop or restart Octant's background service on the chosen computer.
+                {lifecycleReasons(status.lifecycle).map((reason) => (
+                  <Fragment key={reason}>
+                    {" "}
+                    <CommandWords text={reason} />
+                  </Fragment>
+                ))}
+              </>
+            }
             label="Background service"
             scope="host"
             settingId="host-lifecycle"
@@ -417,12 +447,6 @@ export function HostSettingsSection({
             </div>
           </SettingRow>
         </div>
-        {status.lifecycle.stop.kind === "unavailable" ? (
-          <p className="settings-section-line">{status.lifecycle.stop.reason}</p>
-        ) : null}
-        {status.lifecycle.restart.kind === "unavailable" ? (
-          <p className="settings-section-line">{status.lifecycle.restart.reason}</p>
-        ) : null}
         {lifecycleMessage === undefined ? null : lifecycleMessage.kind === "accepted" ? (
           <SettingsState kind="success">{lifecycleMessage.text}</SettingsState>
         ) : (
@@ -538,8 +562,6 @@ export function HostDataSettingsSection({
 
   return (
     <section aria-label="Data & privacy" className="host-settings" id="settings-data">
-      <DataMapPanel state={dataMapState} />
-
       <SettingsSection title="Backup">
         <div className="setgroup">
           <SettingRow
@@ -555,7 +577,7 @@ export function HostDataSettingsSection({
                 id={backupLabelId}
                 maxLength={64}
                 onChange={(event) => setBackupLabel(event.target.value)}
-                placeholder="Optional label, e.g. pre-upgrade"
+                placeholder="Label (optional)"
                 value={backupLabel}
               />
               <OctantButton
@@ -604,6 +626,35 @@ export function HostDataSettingsSection({
       </div>
     </section>
   );
+}
+
+/**
+ * Where each of this computer's files lives, on Diagnostics: paths are what a
+ * person reads out when something is wrong, and on Data & storage they made
+ * the page a wall of folders above the backup and retention controls.
+ */
+export function HostDataMapSection({ client }: { readonly client: HostControlClient }) {
+  const [state, setState] = useState<DataMapState>({ kind: "loading" });
+  useEffect(() => {
+    let current = true;
+    client.readDataMap().then(
+      (report) => {
+        if (current) setState({ kind: "ready", report });
+      },
+      (error: unknown) => {
+        if (current)
+          setState({
+            kind: "error",
+            message:
+              error instanceof Error ? error.message : "This computer's data map is unreachable.",
+          });
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [client]);
+  return <DataMapPanel state={state} />;
 }
 
 function DataMapPanel({ state }: { readonly state: DataMapState }) {
@@ -779,13 +830,27 @@ function ThreadRetentionPanel({
       tone="danger"
     >
       <div className="settings-panel__stack" id="settings-thread-retention">
+        {/* One sentence up front; the detail waits behind More, as on every
+            other row. Open, it was a dense paragraph before the first field. */}
         <p className="host-settings__note">
-          A retention window never deletes on its own. A confirmed purge removes the named thread —
-          or expired threads in a Project or on this computer — from ordinary reads, including
-          derived projections and that thread's own journal events. Unsent composer drafts for those
-          threads are removed from this client. Other threads, Projects, usage, and credentials
-          stay. SQLite free pages may keep bytes until the next store rebuild.
+          A retention window never deletes on its own: only a purge you confirm removes threads.
         </p>
+        <OctantCollapsible
+          chevron="start"
+          chevronSize={12}
+          className="setrow-more"
+          summary="More"
+          summaryClassName="setrow-more__summary"
+          summaryProps={{ "aria-label": "More about thread retention" }}
+        >
+          <p className="setrow-more__body">
+            A confirmed purge removes the named thread, or expired threads in a Project or on this
+            computer, from ordinary reads, including derived projections and that thread's own
+            journal events. Unsent composer drafts for those threads are removed from this client.
+            Other threads, Projects, usage, and credentials stay. The database may keep the bytes
+            until its next rebuild.
+          </p>
+        </OctantCollapsible>
         <p className="host-settings__note">
           Default for this computer: {formatRetentionWindow(state)}.
         </p>
@@ -896,6 +961,7 @@ function ThreadRetentionPanel({
                 .finally(() => setBusy(false));
             }}
             type="button"
+            variant="secondary"
           >
             Set retention window
           </OctantButton>
@@ -907,11 +973,13 @@ function ThreadRetentionPanel({
           />{" "}
           I understand this permanently erases the selected thread history.
         </label>
+        {/* What a purge deletes and keeps stays in view above Purge: it is
+            what the tick box agrees to, so it is never folded away. */}
         <p className="host-settings__note">
-          This will delete {THREAD_PURGE_DELETED_SCOPES.join(", ")}, including any managed worktrees
-          and initialized submodule commits inside them. It will retain{" "}
-          {THREAD_PURGE_RETAINED_SCOPES.join(", ")}. It will keep the aggregates but remove the
-          thread identity from {THREAD_PURGE_DELINKED_SCOPES.join(", ")}.
+          This will delete {purgeScopeList(THREAD_PURGE_DELETED_SCOPES)}, including any managed
+          worktrees and initialized submodule commits inside them. It will keep{" "}
+          {purgeScopeList(THREAD_PURGE_RETAINED_SCOPES)}. It will keep the totals in{" "}
+          {purgeScopeList(THREAD_PURGE_DELINKED_SCOPES)} but remove the thread from them.
         </p>
         <div className="host-settings__controls">
           <OctantButton
@@ -997,8 +1065,8 @@ function ThreadRetentionPanel({
             {outcome.alreadyPurged.length === 0
               ? ""
               : `, ${outcome.alreadyPurged.length} already purged`}
-            . Deleted {outcome.deleted.join(", ") || "nothing"}. Retained{" "}
-            {outcome.retained.join(", ")}.{keptFilesSentence(outcome)}
+            . Deleted {outcome.deleted.length === 0 ? "nothing" : purgeScopeList(outcome.deleted)}.
+            Kept {purgeScopeList(outcome.retained)}.{keptFilesSentence(outcome)}
           </SettingsState>
         ) : (
           <SettingsState kind="success">Retention window saved.</SettingsState>
@@ -1006,6 +1074,42 @@ function ThreadRetentionPanel({
       </div>
     </SettingsPanel>
   );
+}
+
+/**
+ * What a purge deletes and keeps, in words. The scopes are the host's names
+ * for its stores; printed as they are, the sentence before Purge read
+ * "thread-journal, thread-projections, sqlite-free-pages".
+ */
+const PURGE_SCOPE_WORDS: Readonly<
+  Record<ThreadRetentionDeletedScope | ThreadRetentionRetainedScope, string>
+> = {
+  "thread-journal": "the thread's history",
+  "thread-projections": "its saved views",
+  "thread-content": "its messages",
+  "thread-attachments": "its attachments",
+  "thread-canvases": "its canvases",
+  "thread-sessions": "its provider sessions",
+  "managed-worktrees": "its worktrees",
+  "project-memory": "Project memory it wrote",
+  "project-canvases": "Project canvases it made",
+  "host-identity": "this computer's identity",
+  "store-schema": "the database layout",
+  "other-threads": "other threads",
+  projects: "Projects",
+  "usage-records": "usage records",
+  "purge-tombstone": "a note that the thread was purged",
+  credentials: "credentials",
+  "external-repositories": "repositories outside Octant",
+  "sqlite-free-pages": "space the database has not reused yet",
+};
+
+function purgeScopeList(
+  scopes: ReadonlyArray<ThreadRetentionDeletedScope | ThreadRetentionRetainedScope>,
+): string {
+  const words = scopes.map((scope) => PURGE_SCOPE_WORDS[scope]);
+  if (words.length <= 1) return words.join("");
+  return `${words.slice(0, -1).join(", ")} and ${words.at(-1) ?? ""}`;
 }
 
 function tombstoneKey(tombstone: Pick<ThreadPurgeTombstone, "mode" | "threadId">): string {
@@ -1035,6 +1139,84 @@ function keptFilesSentence(report: ThreadPurgeReport): string {
     ? "The folder it was mirrored to now opens through a link, so the purge did not delete through it. Check it before deleting anything: it may be a file of yours with the same name."
     : "The folder they were mirrored to now opens through a link, so the purge did not delete through it. Check them before deleting anything: they may be files of yours with the same names.";
   return ` ${where} ${why}`;
+}
+
+/**
+ * The host's health in words: the store and the events it has replayed, who is
+ * connected, and memory. "Replay (journal / projections)" named the mechanism.
+ */
+function readinessFacts(
+  status: HostControlStatus,
+): ReadonlyArray<{ readonly label: string; readonly value: ReactNode }> {
+  return [
+    {
+      label: "Database",
+      value: `${status.readiness.store.state === "current" ? "Up to date" : status.readiness.store.state}, integrity ${status.readiness.store.integrity}`,
+    },
+    {
+      label: "Events read back",
+      value: (
+        <Identifier>
+          {`${status.readiness.replay.journalHead} recorded, ${status.readiness.replay.projections} applied`}
+        </Identifier>
+      ),
+    },
+    { label: "Connected windows", value: status.readiness.clientsConnected },
+    { label: "Uptime", value: formatUptime(status.readiness.uptimeSeconds) },
+    {
+      label: "Active work",
+      // Reporting "0 (attention required)" reads as a contradiction, so the
+      // qualifier only appears when there is live work to attend to.
+      value: `${status.work.active}${status.work.attentionRequired && status.work.active > 0 ? " (attention required)" : ""}`,
+    },
+    ...(status.memory === undefined
+      ? []
+      : [
+          { label: "Memory", value: hostMemoryFact(status.memory) },
+          ...(status.memory.lastRelief === undefined
+            ? []
+            : [{ label: "Last memory relief", value: hostReliefFact(status.memory.lastRelief) }]),
+          ...(status.memory.previousStop === undefined
+            ? []
+            : [
+                {
+                  label: "Last unexpected stop",
+                  value: `${formatMemoryEventTime(status.memory.previousStop.lastSeenAt)}, Octant using ${status.memory.previousStop.processMegabytes} MB`,
+                },
+              ]),
+        ]),
+  ];
+}
+
+/**
+ * Why Stop or Restart is held back, each reason once: on Windows both read
+ * the same sentence. They stood as loose lines under the card, 2px from it.
+ */
+function lifecycleReasons(lifecycle: HostControlStatus["lifecycle"]): ReadonlyArray<string> {
+  const reasons = [lifecycle.stop, lifecycle.restart].flatMap((action) =>
+    action.kind === "unavailable" ? [action.reason] : [],
+  );
+  return [...new Set(reasons)];
+}
+
+/**
+ * A host sentence that names a command between backticks: the command is
+ * something to type, so it takes the code face, and the backticks go.
+ */
+function CommandWords({ text }: { readonly text: string }) {
+  return (
+    <>
+      {text
+        .split("`")
+        .map((part, index) =>
+          index % 2 === 1 ? (
+            <code key={index}>{part}</code>
+          ) : (
+            <Fragment key={index}>{part}</Fragment>
+          ),
+        )}
+    </>
+  );
 }
 
 /** An id or version: the mono identifier role at the row's control edge. */

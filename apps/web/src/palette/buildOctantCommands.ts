@@ -236,17 +236,6 @@ export function buildOctantCommands(sources: OctantCommandSources): ReadonlyArra
       action: { kind: "run", run: destination.onOpen },
     });
   }
-  for (const page of sources.settingsPages ?? []) {
-    commands.push({
-      id: `settings-page:${page.sectionId}`,
-      title: `Settings: ${page.label}`,
-      formerTitles: (page.alsoFoundAs ?? []).map((name) => `Settings: ${name}`),
-      group: "Go to",
-      keywords: ["settings", "preferences", "page", page.label],
-      action: { kind: "run", run: page.onOpen },
-    });
-  }
-
   commands.push({
     id: `thread:new:${sources.activeMode}`,
     title: NEW_THREAD_LABEL[sources.activeMode],
@@ -396,6 +385,19 @@ export function buildOctantCommands(sources: OctantCommandSources): ReadonlyArra
     keywords: ["preferences", "providers", "appearance"],
     action: { kind: "run", run: sources.onOpenSettings },
   });
+  // A page is named once, under the Settings heading: "Settings: " on every row
+  // read as one long flat list. It still ranks by the prefixed name.
+  for (const page of sources.settingsPages ?? []) {
+    commands.push({
+      id: `settings-page:${page.sectionId}`,
+      title: page.label,
+      rankedTitle: `Settings: ${page.label}`,
+      formerTitles: (page.alsoFoundAs ?? []).map((name) => `Settings: ${name}`),
+      group: "Settings",
+      keywords: ["settings", "preferences", "page", page.label],
+      action: { kind: "run", run: page.onOpen },
+    });
+  }
 
   const replyDetail = sources.replyDetail;
   if (replyDetail !== undefined) {

@@ -576,6 +576,29 @@ describe("useProviderController", () => {
     expect(result.current.message).toBe("Provider CLI updated from 1.0.0 to 1.1.0.");
   });
 
+  it.each(["supported", "unsupported"] as const)(
+    "hands a %s tool check to the place that asked, with no page alert",
+    async (appManagedTools) => {
+      const api = client(snapshot([provider()], [observation()]));
+      vi.mocked(api.execute).mockResolvedValueOnce({
+        kind: "model-tools-verified",
+        instanceId: id,
+        modelId: "model-1" as never,
+        appManagedTools,
+      });
+      const { result } = renderHook(() => useProviderController({ client: api }));
+      await waitFor(() => expect(result.current.status).toBe("ready"));
+
+      await act(async () => {
+        await expect(result.current.verifyModelTools(id, "model-1" as never)).resolves.toBe(
+          appManagedTools,
+        );
+      });
+
+      expect(result.current.message).toBeUndefined();
+    },
+  );
+
   it("shows probe progress and keeps normalized results only", async () => {
     const pending = deferred<Awaited<ReturnType<ProviderClient["probe"]>>>();
     const api = client();

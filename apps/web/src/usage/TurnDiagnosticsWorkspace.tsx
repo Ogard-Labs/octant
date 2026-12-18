@@ -28,6 +28,8 @@ import { Surface, SurfaceHeader, SurfaceSection } from "../surface/SurfaceHeader
 import { DiagnosticsDashboardView } from "./DiagnosticsDashboardView";
 import { HostHealthSection } from "./HostHealthSection";
 import { UsageName } from "./UsageName";
+import { formatDay } from "./usageHistoryPresentation";
+import { absoluteTimeFormatter } from "../lib/relativeTime";
 import "./usageWorkspace.css";
 import "./turnDiagnostics.css";
 import { OctantCollapsible } from "../ui/base/OctantCollapsible";
@@ -60,11 +62,16 @@ function useWhen(): (timestamp: string) => string {
   return (timestamp) => formatWhen(timestamp, timeZone);
 }
 
+/** The app's one date style (medium date, short time), in the page's zone. */
 function formatWhen(timestamp: string, timeZone: string): string {
   try {
-    return new Date(timestamp).toLocaleString(undefined, { timeZone });
+    return new Date(timestamp).toLocaleString(undefined, {
+      dateStyle: "medium",
+      timeStyle: "short",
+      timeZone,
+    });
   } catch {
-    return new Date(timestamp).toLocaleString();
+    return absoluteTimeFormatter.format(new Date(timestamp));
   }
 }
 
@@ -509,8 +516,8 @@ function TrendTableSection({ report }: { readonly report: TurnDiagnosticsReport 
                 <tr key={bucket.key}>
                   <th scope="row">
                     {bucket.key.length > 10
-                      ? `${bucket.key.slice(0, 10)} ${bucket.key.slice(11, 16)}`
-                      : bucket.key}
+                      ? `${formatDay(bucket.key.slice(0, 10))} ${bucket.key.slice(11, 16)}`
+                      : formatDay(bucket.key)}
                   </th>
                   <td>{bucket.turns}</td>
                   <td>{bucket.failed}</td>

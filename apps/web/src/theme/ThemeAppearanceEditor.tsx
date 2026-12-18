@@ -80,6 +80,8 @@ export function ThemeAppearanceEditor(props: {
   readonly afterTypography?: ReactNode;
   /** The host's photo library; an imported theme's photo that is not in it is left out. */
   readonly photoLibrary?: BackgroundImageLibrary | undefined;
+  /** Opens Text, which holds the fonts; Appearance says where they are. */
+  readonly onOpenText?: () => void;
 }) {
   const focusedSetting = props.focusedSetting;
   const theme = props.controller;
@@ -488,77 +490,23 @@ export function ThemeAppearanceEditor(props: {
             </div>
           </SettingsSection>
           {props.afterScheme}
-          <SettingsSection
-            className="settings-theme-editor__fonts"
-            id="settings-appearance-fonts"
-            title="Fonts"
-          >
-            <div className="setgroup">
-              <SettingRow
-                description="Face used across menus, headings, and reading prose."
-                focused={focusedSetting === "appearance.typography.ui.family"}
-                label="UI font"
-                scope="app"
-                settingId="appearance.typography.ui.family"
-              >
-                <FontFamilyPicker
-                  label="UI font"
-                  onChange={(family) => setTypography("ui", { family })}
-                  surface="ui"
-                  value={draft.typography.ui.family}
-                />
-              </SettingRow>
-              <SettingRow
-                description="Monospace face used in diffs, code blocks, and editors."
-                focused={focusedSetting === "appearance.typography.editor.family"}
-                label="Code font"
-                scope="app"
-                settingId="appearance.typography.editor.family"
-              >
-                <FontFamilyPicker
-                  label="Code font"
-                  onChange={(family) => setTypography("editor", { family })}
-                  surface="editor"
-                  value={draft.typography.editor.family}
-                />
-              </SettingRow>
-              <SettingRow
-                description="Base text size across navigation, Settings, and transcripts."
-                focused={focusedSetting === "appearance.typography.ui.size"}
-                label="Font size"
-                scope="app"
-                settingId="appearance.typography.ui.size"
-              >
-                <OctantNumberStepper
-                  field
-                  label="Interface typography font size"
-                  max={32}
-                  min={8}
-                  onChange={(size) => setTypography("ui", { size })}
-                  suffix="px"
-                  value={draft.typography.ui.size}
-                />
-              </SettingRow>
-              {runsOnMac() ? (
-                <SettingRow
-                  description="Smooth, even edges on text."
-                  more="Off draws the system's fuller, grainier strokes."
-                  focused={focusedSetting === "appearance.typography.smoothing"}
-                  label="Smooth text"
-                  scope="app"
-                  settingId="appearance.typography.smoothing"
-                >
-                  <OctantSwitch
-                    checked={smoothText}
-                    label="Smooth text"
-                    onCheckedChange={(value) =>
-                      void theme.applyPatch({ fontSmoothing: value ? "on" : "off" })
-                    }
-                  />
-                </SettingRow>
-              ) : null}
-            </div>
-          </SettingsSection>
+          {/* The fonts live on Text alone. Appearance carried a second copy of
+              the face and size pickers, so one choice had two places. */}
+          {props.onOpenText === undefined ? null : (
+            <SettingsSection
+              className="settings-theme-editor__fonts"
+              id="settings-appearance-fonts"
+              title="Fonts"
+            >
+              <p className="settings-section-line">
+                Faces and sizes for the interface, code and terminals are set on{" "}
+                <OctantButton onClick={props.onOpenText} type="button" variant="link">
+                  Text
+                </OctantButton>
+                .
+              </p>
+            </SettingsSection>
+          )}
           <SettingsSection
             className="settings-theme-editor__accessibility"
             id="settings-accessibility"

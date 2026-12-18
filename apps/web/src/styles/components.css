@@ -812,7 +812,8 @@ html[data-octant-desktop-window="true"][data-octant-app-backdrop="true"]:not(
 
 /* Modal dialogs stay solid elevated floats in desktop windows as well so
    background headings, sidebar rows, or backdrops never bleed through modal
-   text. */
+   text. The tour's card stands on the same ground: at 96% the page behind it
+   showed through its picture. */
 html[data-octant-desktop-window="true"]:not(
     [data-octant-reduced-transparency="true"],
     [data-octant-increased-contrast="true"]
@@ -822,7 +823,12 @@ html[data-octant-desktop-window="true"][data-octant-app-backdrop="true"]:not(
     [data-octant-reduced-transparency="true"],
     [data-octant-increased-contrast="true"]
   )
-  .octant-dialog__popup.octant-dialog__popup {
+  .octant-dialog__popup.octant-dialog__popup,
+html[data-octant-desktop-window="true"]:not(
+    [data-octant-reduced-transparency="true"],
+    [data-octant-increased-contrast="true"]
+  )
+  .guided-tour__card {
   background: var(--octant-float);
   backdrop-filter: none;
   -webkit-backdrop-filter: none;

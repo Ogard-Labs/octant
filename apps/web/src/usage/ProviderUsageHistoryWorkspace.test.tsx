@@ -573,6 +573,29 @@ describe("Local provider usage history", () => {
       ),
     ).toBeVisible();
   });
+  it("says once that nothing was used in the period, rather than an Unavailable figure over empty tables", async () => {
+    const empty = history();
+    render(
+      <ProviderUsageHistoryWorkspace
+        client={{
+          load: async () => ({
+            ...empty,
+            providers: [],
+            models: [],
+            days: [],
+            dailyTotals: [],
+            cost: { pricedRecordCount: 0, unpricedRecordCount: 0 },
+            totals: { ...empty.totals, requestCount: 0, sessionCount: 0, totalTokens: 0 },
+          }),
+        }}
+      />,
+    );
+    expect(await screen.findByText("No usage in this period")).toBeVisible();
+    expect(screen.queryByRole("heading", { name: "Unavailable" })).not.toBeInTheDocument();
+    expect(screen.queryByText("Processed tokens")).not.toBeInTheDocument();
+    expect(screen.queryByRole("table", { name: "Usage by model" })).not.toBeInTheDocument();
+    expect(screen.getByText("Source coverage")).toBeVisible();
+  });
   it("shows a recoverable failure instead of pretending the chart is still loading", async () => {
     render(
       <ProviderUsageHistoryWorkspace

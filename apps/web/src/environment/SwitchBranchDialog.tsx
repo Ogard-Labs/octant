@@ -8,6 +8,7 @@ import type {
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
+import { OctantRadioGroup, OctantRadioGroupItem } from "../ui/base/OctantRadioGroup";
 
 export interface SwitchBranchDialogProps {
   /** The checkout's current branch, so it is never offered as a target. */
@@ -189,25 +190,26 @@ export function SwitchBranchDialog(props: SwitchBranchDialogProps) {
             : "No other local branch is free for this checkout."}
         </p>
       ) : (
-        <ul aria-label="Local branches" className="move-thread__list">
+        // One choice among the branches, drawn as the radio rows the move
+        // dialog uses: as outlined buttons they read as a stack of text fields.
+        <OctantRadioGroup
+          aria-label="Local branches"
+          className="move-thread__when-choices"
+          disabled={busy}
+          onValueChange={(next) => setBranch(next)}
+          value={branch ?? ""}
+        >
           {choices.map((ref) => (
-            <li key={ref.name}>
-              <OctantButton
-                aria-pressed={branch === ref.name}
-                className="move-thread__choice"
-                disabled={busy}
-                onClick={() => setBranch(ref.name)}
-                type="button"
-                variant="outline"
-              >
-                <span className="move-thread__title">
-                  <span className="move-thread__name">{ref.name}</span>
-                </span>
-              </OctantButton>
-              {branch === ref.name ? <span className="move-thread__reason">Selected</span> : null}
-            </li>
+            <OctantRadioGroupItem
+              className="move-thread__when-choice"
+              key={ref.name}
+              value={ref.name}
+            >
+              <span aria-hidden="true" className="code-where__dot" />
+              {ref.name}
+            </OctantRadioGroupItem>
           ))}
-        </ul>
+        </OctantRadioGroup>
       )}
       {staleNotice ? (
         <OctantAlert tone="warning">

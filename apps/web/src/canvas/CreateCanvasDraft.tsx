@@ -47,6 +47,8 @@ export interface CreateCanvasDraftProps {
    * the thread's own authority and nothing more.
    */
   readonly onAskAgentToFill?: (request: CanvasRecipeFillRequest) => Promise<boolean>;
+  /** Present when the draft stands in a dialog: its quiet answer, before Create. */
+  readonly onCancel?: () => void;
 }
 
 const BLANK = "blank";
@@ -57,7 +59,9 @@ export function CreateCanvasDraft({
   onSettled,
   recipes = [],
   onAskAgentToFill,
+  onCancel,
 }: CreateCanvasDraftProps) {
+  const fieldId = useId();
   const [title, setTitle] = useState("");
   const [prompt, setPrompt] = useState("");
   const [startFrom, setStartFrom] = useState<string>(BLANK);
@@ -143,22 +147,31 @@ export function CreateCanvasDraft({
       {recipes.length === 0 ? null : (
         <StartFromChooser onChange={setStartFrom} recipes={recipes} value={startFrom} />
       )}
+      <label className="canvas-create__label" htmlFor={`${fieldId}-title`}>
+        Title
+      </label>
       <OctantInput
-        aria-label="Title"
         className="input"
         data-testid="title-input"
+        id={`${fieldId}-title`}
         placeholder={recipe?.title ?? "Untitled canvas"}
         value={title}
         onChange={(e) => setTitle(e.target.value)}
       />
       {recipe === undefined ? (
-        <OctantTextarea
-          aria-label="Prompt"
-          className="textarea"
-          data-testid="prompt-input"
-          value={prompt}
-          onChange={(e) => setPrompt(e.target.value)}
-        />
+        <>
+          <label className="canvas-create__label" htmlFor={`${fieldId}-description`}>
+            Description
+          </label>
+          <OctantTextarea
+            className="textarea"
+            data-testid="prompt-input"
+            id={`${fieldId}-description`}
+            placeholder="What should it hold? (optional)"
+            value={prompt}
+            onChange={(e) => setPrompt(e.target.value)}
+          />
+        </>
       ) : onAskAgentToFill === undefined ? (
         <p className="canvas-start-from__note">
           Opens with the recipe's sections, each marked with what belongs there.
@@ -173,14 +186,19 @@ export function CreateCanvasDraft({
             <span>Ask this thread's agent to fill it in</span>
           </label>
           {askAgent ? (
-            <OctantTextarea
-              aria-label="What should it cover?"
-              className="textarea"
-              data-testid="fill-notes-input"
-              placeholder="What should it cover? (optional)"
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-            />
+            <>
+              <label className="canvas-create__label" htmlFor={`${fieldId}-notes`}>
+                What should it cover?
+              </label>
+              <OctantTextarea
+                className="textarea"
+                data-testid="fill-notes-input"
+                id={`${fieldId}-notes`}
+                placeholder="Optional"
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+              />
+            </>
           ) : (
             <p className="canvas-start-from__note">
               Opens with the recipe's sections, each marked with what belongs there.
@@ -193,9 +211,16 @@ export function CreateCanvasDraft({
           {denial}
         </div>
       ) : null}
-      <OctantButton data-testid="create-button" disabled={busy} size="sm" type="submit">
-        {willAskAgent ? "Create and ask agent" : "Create Canvas"}
-      </OctantButton>
+      <div className="octant-dialog__actions canvas-create__actions">
+        {onCancel === undefined ? null : (
+          <OctantButton onClick={onCancel} size="sm" type="button" variant="outline">
+            Cancel
+          </OctantButton>
+        )}
+        <OctantButton data-testid="create-button" disabled={busy} size="sm" type="submit">
+          {willAskAgent ? "Create and ask agent" : "Create Canvas"}
+        </OctantButton>
+      </div>
     </form>
   );
 }

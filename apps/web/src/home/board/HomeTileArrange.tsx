@@ -16,9 +16,8 @@ import {
   OctantMenuSeparator,
   OctantMenuTrigger,
 } from "../../ui/base/OctantMenu";
-import { OctantToggleGroup, OctantToggleGroupItem } from "../../ui/base/OctantToggleGroup";
-import { OctantTooltip } from "../../ui/base/OctantTooltip";
-import { GripVertical, X } from "../../ui/icons";
+import { OctantButton } from "../../ui/base/OctantButton";
+import { ChevronDown, GripVertical, X } from "../../ui/icons";
 import "./home-arrange.css";
 
 /** What a tile offers while the person arranges the board. */
@@ -62,12 +61,6 @@ export function widgetSizeLabel(size: HomeWidgetSize) {
   const { columns, rows } = HOME_TILE_GEOMETRY[size];
   return `${SIZE_NAMES[size]} · ${columns} × ${rows}`;
 }
-
-const SIZE_LETTERS: { readonly [Size in HomeWidgetSize]: string } = {
-  small: "S",
-  wide: "W",
-  large: "L",
-};
 
 const SIZE_ORDER: ReadonlyArray<HomeWidgetSize> = ["small", "wide", "large"];
 
@@ -140,7 +133,12 @@ export function HomeTileGrip(props: { readonly name: string; readonly arrange: H
   );
 }
 
-/** The head's end while arranging: the sizes the widget offers, then Remove. */
+/**
+ * The head's end while arranging: the size, as one menu, then Remove. The
+ * menu keeps every tile's head on one line: a tray of words fitted the head
+ * of a Wide tile and took a second line on a Small one, so the size stood in
+ * two places across one board and the second line cut the Small tile's rows.
+ */
 export function HomeTileArrangeEnd(props: {
   readonly name: string;
   readonly size: HomeWidgetSize;
@@ -152,28 +150,36 @@ export function HomeTileArrangeEnd(props: {
     <>
       {sizes.length < 2 ? null : (
         <div className="home-tile__resize">
-          <OctantToggleGroup<HomeWidgetSize>
-            aria-label={`Size of ${props.name}`}
-            className="home-tile__sizes"
-            onValueChange={(next) => {
-              const chosen = next[0];
-              if (chosen !== undefined && chosen !== props.size) arrange.onResize(chosen);
-            }}
-            value={[props.size]}
-          >
-            {sizes.map((size) => (
-              <OctantTooltip key={size} label={widgetSizeLabel(size)}>
-                <OctantToggleGroupItem
-                  aria-label={SIZE_NAMES[size]}
-                  className="home-tile__size"
-                  value={size}
-                >
-                  {SIZE_LETTERS[size]}
-                </OctantToggleGroupItem>
-              </OctantTooltip>
-            ))}
-          </OctantToggleGroup>
-          <output className="home-tile__dimensions oct-meta">{widgetSizeLabel(props.size)}</output>
+          <OctantMenuRoot>
+            <OctantMenuTrigger
+              aria-label={`Size of ${props.name}: ${SIZE_NAMES[props.size]}`}
+              render={<OctantButton className="home-tile__size" size="xs" variant="ghost" />}
+            >
+              <span className="home-tile__size-name">{SIZE_NAMES[props.size]}</span>
+              <ChevronDown aria-hidden="true" size={12} />
+            </OctantMenuTrigger>
+            <OctantMenuPortal>
+              <OctantMenuPositioner align="end">
+                <OctantMenuPopup aria-label={`Size of ${props.name}`}>
+                  <OctantMenuRadioGroup
+                    onValueChange={(value) => {
+                      const chosen = sizes.find((size) => size === value);
+                      if (chosen !== undefined && chosen !== props.size) arrange.onResize(chosen);
+                    }}
+                    value={props.size}
+                  >
+                    {sizes.map((size) => (
+                      <OctantMenuRadioItem closeOnClick key={size} value={size}>
+                        {widgetSizeLabel(size)}
+                      </OctantMenuRadioItem>
+                    ))}
+                  </OctantMenuRadioGroup>
+                </OctantMenuPopup>
+              </OctantMenuPositioner>
+            </OctantMenuPortal>
+          </OctantMenuRoot>
+          {/* Said for a screen reader as the size changes. */}
+          <output className="sr-only">{widgetSizeLabel(props.size)}</output>
         </div>
       )}
       <IconButton

@@ -248,6 +248,7 @@ export function AgentsCenter(props: AgentsCenterProps) {
                 <AgentsCenterListBody
                   controller={controller}
                   controls={controls}
+                  graph={showGraph}
                   onOpenThread={props.onOpenThread}
                   onStartThread={props.onStartThread}
                   projectNames={props.projectNames ?? new Map()}
@@ -399,6 +400,8 @@ function filtersAreActive(controller: AgentsCenterController): boolean {
 function AgentsCenterListBody(props: {
   readonly controller: AgentsCenterController;
   readonly controls: ReturnType<typeof useAgentRunControlCommands>;
+  /** The Graph tab is showing, so an empty page says what the graph would draw. */
+  readonly graph?: boolean;
   readonly onOpenThread?: AgentsCenterProps["onOpenThread"];
   readonly onStartThread?: (() => void) | undefined;
   readonly projectNames: ReadonlyMap<string, string>;
@@ -467,10 +470,18 @@ function AgentsCenterListBody(props: {
         detail={
           hasActiveFilters
             ? "Clear or adjust the active filters to see other runs."
-            : "Agents a thread starts for part of its work list here."
+            : props.graph === true
+              ? "The graph draws each agent under the thread that started it."
+              : "Agents a thread starts for part of its work list here."
         }
         icon={<Bot size={20} />}
-        title={hasActiveFilters ? "No agent runs match these filters" : "No agent runs yet"}
+        title={
+          hasActiveFilters
+            ? "No agent runs match these filters"
+            : props.graph === true
+              ? "No agents to draw yet"
+              : "No agent runs yet"
+        }
       />
     );
   }

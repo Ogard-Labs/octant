@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { chromium, type Browser, type Page } from "playwright-core";
 import { createServer } from "vite";
 import { expect, it } from "vitest";
+import { findLayoutFaults } from "./layoutFaults.test-support";
 import { verifyPairedDraftPurge } from "./pairedDraftPurge.test-support";
 import { updateMode, visualShard, visualShots, WIDE } from "./sceneList";
 
@@ -224,7 +225,10 @@ it.runIf(process.env.OCTANT_VISUAL_CHECK === "1")(
     // runner; at 232 pictures, half of them took 568 s and the other half ran
     // out, and three shards of 228 took up to 428 s, so at 252 CI draws them
     // in four shards; four of 94 took up to 576 s and one ran out, so at 376
-    // it draws them in six. Add a shard, not time, when a shard nears it.
+    // it draws them in six. At 542 drawings (the measured Settings pages among
+    // them) seven shards of 77 took 284 s to 489 s and one, on a runner half
+    // as fast as the quickest, ran out, so it draws them in ten. Add a shard,
+    // not time, when a shard nears it.
     const lifetime = setTimeout(stop, 600_000);
     const changed: string[] = [];
     const missing: string[] = [];
@@ -334,7 +338,30 @@ it.runIf(process.env.OCTANT_VISUAL_CHECK === "1")(
                   );
                 });
               await loading.quiet(shot.name);
-              const actual = await page.screenshot({ animations: "disabled", caret: "hide" });
+              // Measured, not compared, so no baseline can approve one (layoutFaults.test-support.ts).
+              for (const fault of await page.evaluate(findLayoutFaults))
+                shotFailures.push(`${shot.name}: ${fault}`);
+              const actual = shot.picture
+                ? await page.screenshot({ animations: "disabled", caret: "hide" })
+                : undefined;
+              for (const size of shot.measureAt) {
+                await page.setViewportSize(size);
+                await page.evaluate(
+                  () =>
+                    new Promise<void>((done) =>
+                      requestAnimationFrame(() => requestAnimationFrame(() => done())),
+                    ),
+                );
+                for (const fault of await page.evaluate(findLayoutFaults))
+                  shotFailures.push(
+                    `${shot.scene} at ${String(size.width)}x${String(size.height)}: ${fault}`,
+                  );
+              }
+              if (actual === undefined) {
+                outcomes[index] = { failures: shotFailures };
+                continue;
+              }
+              if (shot.measureAt.length > 0) await page.setViewportSize(shot.size);
               // Hit-test the exposed decision with a real pointer. A locator click
               // would wait for an overlay to disappear before sending the press.
               if (shot.scene === "thread-model-picker-seven") {

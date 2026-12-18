@@ -207,7 +207,7 @@ export function HostResourceSettings({
       key: "maxWorkers",
       label: "Total test workers",
       description: "Shared worker budget for managed commands.",
-      more: "Supported Vitest versions inherit their allocation.",
+      more: "Supported Vitest versions inherit their allocation. Claude and Codex inherit conservative test-worker defaults at launch. Native CLI delegation, arbitrary child processes and tools launched outside Octant are not hard-limited by these controls, and test-worker settings only apply to supported runners that preserve the launch environment.",
       min: 1,
       max: 16,
     },
@@ -238,6 +238,16 @@ export function HostResourceSettings({
       max: 50,
     },
   ];
+  // The sleep hold's state is the keep-awake row's own line. Drawn as a
+  // paragraph under the card it stacked flush against the card and the note
+  // under it, three cards with no gap between them.
+  const keepAwakeLine =
+    subscribeKeepAwake !== undefined
+      ? keepAwakeStatusLine(keepAwakeStatus)
+      : // No desktop app here: the host holds its own, as of the last load or Refresh load.
+        snapshot?.keepAwake === undefined
+        ? undefined
+        : keepAwakeStatusLine(snapshot.keepAwake);
   return (
     <SettingsSection
       title="Computer resources"
@@ -300,6 +310,7 @@ export function HostResourceSettings({
           focused={focusedSetting === "resource-save"}
         >
           <OctantButton
+            variant="secondary"
             disabled={saving}
             onClick={() =>
               void save({
@@ -338,7 +349,17 @@ export function HostResourceSettings({
         </SettingRow>
         <SettingRow
           label="Keep the computer awake while agents work"
-          description="Prevents idle system sleep while turns, child runs, workers, or an automation due within 5 minutes are active."
+          description={
+            <>
+              Prevents idle system sleep while turns, child runs, workers, or an automation due
+              within 5 minutes are active.
+              {keepAwakeLine === undefined ? null : (
+                <span className="host-resources__keep-awake-status" role="status">
+                  {keepAwakeLine}
+                </span>
+              )}
+            </>
+          }
           more="Display sleep is not prevented."
           scope="host"
           settingId="resource-keepAwake"
@@ -405,22 +426,6 @@ export function HostResourceSettings({
           </OctantButton>
         </SettingRow>
       </fieldset>
-      {subscribeKeepAwake !== undefined ? (
-        <p className="settings-section-line host-resources__keep-awake-status" role="status">
-          {keepAwakeStatusLine(keepAwakeStatus)}
-        </p>
-      ) : snapshot?.keepAwake === undefined ? null : (
-        // No desktop app here: the host holds its own, as of the last load or Refresh load.
-        <p className="settings-section-line host-resources__keep-awake-status" role="status">
-          {keepAwakeStatusLine(snapshot.keepAwake)}
-        </p>
-      )}
-      <p className="settings-section-line">
-        Claude and Codex inherit conservative test-worker defaults at launch. Native CLI delegation,
-        arbitrary child processes and tools launched outside Octant are not hard-limited by these
-        controls. Test-worker settings only apply to supported runners that preserve the launch
-        environment.
-      </p>
       {error === undefined ? null : <OctantAlert tone="danger">{error}</OctantAlert>}
     </SettingsSection>
   );

@@ -9,10 +9,13 @@ import { decodeThreadBoardPullRequestSummary } from "@octant/contracts";
 import { decodeProjectAction } from "@octant/contracts/projects";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useContext } from "react";
+import { createPortal } from "react-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { splitCallbacks, splitLayout } from "../App.test-fixtures";
 import { ThreadCoordinatorMenuItems } from "../projects/ThreadRowMenu";
 import { SplitWorkspace, type SplitWorkspaceProps } from "./SplitWorkspace";
+import { ThreadHeaderActionsContext } from "./draftHeaderTools";
 import { controlsTheWindowTakes, runsTheWindowMisses } from "./topRowDrag.test-support";
 import { PaneDockToolsContext, type PaneDockTools } from "./PaneDockTools";
 import { ProjectActionButtons } from "../projects/ProjectActionButtons";
@@ -967,6 +970,58 @@ describe("SplitWorkspace", () => {
     const side = within(header).getByRole("button", { name: "Show side panel" });
     await user.click(side);
     expect(tools.onTogglePanel).toHaveBeenCalledWith(firstPaneId, "side", side, false);
+  });
+
+  it("offers a Chat thread a place in its header for its own menu, before the panel toggles, and a Code thread none", () => {
+    function ThreadMenu() {
+      const place = useContext(ThreadHeaderActionsContext);
+      if (place === undefined) return <span>No place offered</span>;
+      return place === null
+        ? null
+        : createPortal(<button type="button">Thread actions</button>, place);
+    }
+    const single = (surface: object) =>
+      decodeWorkspaceLayoutNode({
+        kind: "pane",
+        nodeId: "00000000-0000-4000-8000-000000000611",
+        paneId: String(firstPaneId),
+        surface,
+      });
+    const { rerender } = render(
+      <PaneDockToolsContext.Provider
+        value={paneTools({ environment: false, sidePanelShown: false })}
+      >
+        <SplitWorkspace
+          {...splitCallbacks()}
+          activePaneId={firstPaneId}
+          layout={single(chatTab(0))}
+          mode="chat"
+          renderSurface={() => <ThreadMenu />}
+        />
+      </PaneDockToolsContext.Provider>,
+    );
+    const pane = screen.getByRole("region", { name: "Workspace pane: Chat 0" });
+    const place = within(pane)
+      .getByRole("button", { name: "Thread actions" })
+      .closest(".workspace-pane__thread-actions");
+    expect(place?.parentElement).toBe(pane.querySelector(".workspace-pane__lead"));
+    expect(place?.nextElementSibling).toBe(pane.querySelector(".workspace-pane__header-tools"));
+
+    rerender(
+      <PaneDockToolsContext.Provider
+        value={paneTools({ environment: false, sidePanelShown: false })}
+      >
+        <SplitWorkspace
+          {...splitCallbacks()}
+          activePaneId={firstPaneId}
+          layout={single(codeThreadTab())}
+          mode="code"
+          renderSurface={() => <ThreadMenu />}
+        />
+      </PaneDockToolsContext.Provider>,
+    );
+    expect(screen.getByText("No place offered")).toBeVisible();
+    expect(document.querySelector(".workspace-pane__thread-actions")).toBeNull();
   });
 
   it("gives a resting thread of a split its own controls, which show its panels and never hide them", async () => {

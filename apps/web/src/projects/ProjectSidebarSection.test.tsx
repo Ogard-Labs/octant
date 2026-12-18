@@ -904,6 +904,34 @@ describe("ProjectSidebarSection archive", () => {
     expect(onRestore).toHaveBeenCalledWith(archivedProject.id);
     expect(onArchive).not.toHaveBeenCalled();
   });
+
+  it("leaves threads in no Project out of the Archived view and says when it has nothing", () => {
+    window.localStorage.setItem(
+      "octant.code.project-view-preferences.v1",
+      JSON.stringify({ filters: { lifecycle: "archived" } }),
+    );
+
+    render(
+      <ProjectSidebarSection
+        archivedProjects={[]}
+        availabilityByProject={new Map()}
+        onArchive={vi.fn()}
+        onMove={vi.fn()}
+        onProjectOpen={vi.fn()}
+        onReorder={vi.fn()}
+        onRestore={vi.fn()}
+        onSelectThread={vi.fn()}
+        projectViewsEnabled
+        projects={[chatProjectA]}
+        threads={[
+          { threadId: "loose", title: "Loose thread", updatedAt: "2026-08-23T10:00:00.000Z" },
+        ]}
+      />,
+    );
+
+    expect(screen.queryByText("Loose thread")).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("No archived Projects.");
+  });
 });
 
 describe("ProjectSidebarSection threads filed in no Project", () => {
@@ -1787,7 +1815,8 @@ describe("ProjectSidebarSection activity view", () => {
           .getByRole("button", { name })
           .querySelector(".sidebar-navigation__thread-title")
           ?.getAttribute("data-title-lines");
-      expect(titleLines(/Approve the migration/)).toBe("two-lines");
+      // The open thread keeps one title line, so selecting it moves nothing.
+      expect(titleLines(/Approve the migration/)).toBe("one-line");
       expect(titleLines(/Draft release notes/)).toBe("one-line");
       const lastIdle = screen.getByRole("button", { name: /Estimate app rebrand effort/ });
       const shelf = screen.getByRole("button", { name: /^Active 2/ });
@@ -1983,7 +2012,8 @@ describe("ProjectSidebarSection activity view", () => {
         const card = screen.getByRole("button", { name: new RegExp(`^${title},`) });
         expect(card?.querySelector('[data-line="top"]')).toHaveTextContent("Test");
         expect(card?.querySelector('[data-line="middle"]')).toHaveTextContent(title);
-        expect(card?.querySelector('[data-line="bottom"]')).toHaveTextContent("This computer");
+        // With one computer, naming it on every row tells none apart.
+        expect(card).not.toHaveTextContent("This computer");
       }
       await user.click(screen.getByText("Settled"));
       const settled = screen.getByRole("button", { name: /Filed under the old project/ });
@@ -1993,7 +2023,7 @@ describe("ProjectSidebarSection activity view", () => {
       // and the row's one accessible name carries them all.
       expect(
         within(priority).getByRole("button", {
-          name: /^Update AuroraDocs logos, Test, This computer, Needs attention, Permission, \d+ \w+, Snooze ended, Ready for review, Follow-up$/,
+          name: /^Update AuroraDocs logos, Test, Needs attention, Permission, \d+ \w+, Snooze ended, Ready for review, Follow-up$/,
         }),
       ).toBeVisible();
       expect(within(priority).getAllByTitle(/^Permission/)).toHaveLength(2);
@@ -2823,7 +2853,7 @@ describe("ProjectSidebarSection code project views", () => {
     const trigger = screen.getByRole("button", { name: "Project view filters" });
     trigger.focus();
     await user.keyboard("{ArrowDown}");
-    expect(await screen.findByRole("menuitem", { name: "Lifecycle" })).toBeVisible();
+    expect(await screen.findByRole("menuitem", { name: "Projects" })).toBeVisible();
     // The items load when the menu first opens; keyboard focus still lands in it.
     await waitFor(() => expect(document.activeElement?.closest("[role='menu']")).not.toBeNull());
     expect(screen.getByRole("menuitemcheckbox", { name: "Show empty Projects" })).toBeVisible();
@@ -2984,7 +3014,7 @@ describe("ProjectSidebarSection code project views", () => {
     const trigger = screen.getByRole("button", { name: "Project view filters" });
     trigger.focus();
     await user.keyboard("{ArrowDown}");
-    const lifecycle = await screen.findByRole("menuitem", { name: "Lifecycle" });
+    const lifecycle = await screen.findByRole("menuitem", { name: "Projects" });
     await waitFor(() => expect(lifecycle).toHaveFocus());
     await user.keyboard("{ArrowDown}{ArrowDown}{ArrowDown}{ArrowRight}");
     await waitFor(() =>
@@ -4043,7 +4073,7 @@ describe("ProjectSidebarSection row property visibility", () => {
     expect(onArchiveThread).toHaveBeenCalledWith(codeThread.threadId);
   });
 
-  it("gives the title its own line between the Project and computer in Status and Activity while keeping Projects compact", async () => {
+  it("puts the title beside the time in Status and Activity when a Project and computer tell no rows apart, while keeping Projects compact", async () => {
     const user = userEvent.setup();
     render(
       <HostNetworkNameContext.Provider value="Studio">
@@ -4064,9 +4094,14 @@ describe("ProjectSidebarSection row property visibility", () => {
     for (const arrangement of ["Status", "Activity feed"] as const) {
       await chooseArrangement(user, arrangement);
       const row = screen.getByRole("button", { name: /Planning/ });
-      expect(row.querySelector('[data-line="top"]')).toHaveTextContent(/octant.*2h/);
-      expect(row.querySelector('[data-line="middle"]')).toHaveTextContent("Planning");
-      expect(row.querySelector('[data-line="bottom"]')).toHaveTextContent(/Studio.*2.*#12/);
+      // Every listed thread is in one Project on one computer, so the title
+      // takes the first line beside the time and what it carries moves up.
+      expect(row.querySelector('[data-line="top"]')).toHaveTextContent("2h");
+      expect(row.querySelector('[data-line="top"]')).not.toHaveTextContent("octant");
+      expect(row.querySelector('[data-line="top"]')).toHaveTextContent("Planning");
+      expect(row.querySelector('[data-line="middle"]')).toHaveTextContent(/2.*#12/);
+      expect(row.querySelector('[data-line="bottom"]')).toBeNull();
+      expect(row).not.toHaveTextContent("Studio");
       expect(within(row).getByText("#12").closest("[data-forge-state]")).toHaveAttribute(
         "data-forge-state",
         "open",
@@ -4094,18 +4129,16 @@ describe("ProjectSidebarSection row property visibility", () => {
       within(screen.getByRole("button", { name: /Planning/ })).getByText("feature/sidebar"),
     ).toBeVisible();
 
-    // Changing the tree leaves Activity’s title on its own line.
+    // Changing the tree leaves Activity’s row as it was: with one Project the
+    // title stands on the first line, beside the time.
     await chooseArrangement(user, "Activity feed");
     const activityCard = screen.getByRole("button", { name: /Planning/ });
-    expect(activityCard).toHaveAccessibleName(/This computer/);
-    expect(within(activityCard).getByText("This computer")).toBeVisible();
-    expect(screen.getByText("Planning").closest("[data-line]")).toHaveAttribute(
-      "data-line",
-      "middle",
-    );
+    expect(activityCard).not.toHaveAccessibleName(/This computer/);
+    expect(screen.getByText("Planning").closest("[data-line]")).toHaveAttribute("data-line", "top");
+    // The one Project every listed thread is in is not repeated on the row.
     expect(
-      within(screen.getByRole("button", { name: /Planning/ })).getByText("octant"),
-    ).toBeVisible();
+      within(screen.getByRole("button", { name: /Planning/ })).queryByText("octant"),
+    ).toBeNull();
     expect(within(screen.getByRole("button", { name: /Planning/ })).getByText("#12")).toBeVisible();
 
     await openRowCustomizer(user);

@@ -206,12 +206,12 @@ describe("ProjectMemoryInspector", () => {
     expect(screen.queryByText(/Approved by/)).not.toBeInTheDocument();
   });
 
-  it("embeds in Project Overview without a close control of its own", () => {
+  it("embeds in Project Overview without a heading or close control of its own", () => {
     renderInspector({ embedded: true });
 
-    expect(screen.getByRole("heading", { name: "Memory" })).toBeVisible();
-    // The page it sits on already names the Project; the embedded heading
-    // is one section label among the others and repeats nothing.
+    // The row that opens it already says Memory and the page names the
+    // Project, so the embedded panel repeats neither.
+    expect(screen.queryByRole("heading", { name: "Memory" })).not.toBeInTheDocument();
     expect(screen.queryByText("Source")).not.toBeInTheDocument();
     expect(screen.queryByText("Project context")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Close Project memory" })).not.toBeInTheDocument();

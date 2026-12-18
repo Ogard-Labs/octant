@@ -71,10 +71,13 @@ it.runIf(process.env.OCTANT_PAIRED_CANVAS_RENDERED === "1")(
           timeout: 60_000,
         });
         await page.getByRole("heading", { name: "Signed Q3 report" }).waitFor();
-        await page.getByRole("button", { name: "More Canvas actions" }).click();
-        expect(await page.getByRole("menuitem", { name: "Refine…" }).count()).toBe(0);
-        expect(await page.getByRole("menuitem", { name: "Export…" }).count()).toBe(0);
-        await page.getByRole("menuitem", { name: "Share…" }).click();
+        // Share stands in the Canvas toolbar. A paired reader has no owner
+        // action to wait in the menu beside it, so no menu is drawn.
+        const share = page.getByRole("button", { name: "Share", exact: true });
+        await share.waitFor();
+        expect(await page.getByRole("button", { name: "More Canvas actions" }).count()).toBe(0);
+        expect(await page.getByRole("button", { name: /^(Refine|Export)/ }).count()).toBe(0);
+        await share.click();
         const dialog = page.getByRole("dialog", { name: "Share canvas" });
         expect(
           await page
@@ -98,11 +101,8 @@ it.runIf(process.env.OCTANT_PAIRED_CANVAS_RENDERED === "1")(
           path: resolve(artifacts, `public-links-${width}.png`),
         });
         await page.keyboard.press("Escape");
-        await page.getByRole("button", { name: "More Canvas actions" }).focus();
-        await page.keyboard.press("Enter");
-        await page.keyboard.press("Escape");
         await page.waitForFunction(
-          () => document.activeElement?.getAttribute("aria-label") === "More Canvas actions",
+          () => document.activeElement?.textContent?.trim() === "Share",
           undefined,
           { timeout: 3000 },
         );
@@ -110,8 +110,7 @@ it.runIf(process.env.OCTANT_PAIRED_CANVAS_RENDERED === "1")(
       await page.goto(`${origin}/canvas-inventory-browser-evidence.html?public-links=error`, {
         timeout: 60_000,
       });
-      await page.getByRole("button", { name: "More Canvas actions" }).click();
-      await page.getByRole("menuitem", { name: "Share…" }).click();
+      await page.getByRole("button", { name: "Share", exact: true }).click();
       await page.getByText("Public links could not be read from this computer.").waitFor();
       await page.screenshot({
         path: resolve(artifacts, "public-links-unavailable.png"),

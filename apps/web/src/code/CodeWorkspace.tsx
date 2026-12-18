@@ -633,6 +633,7 @@ export function CodeWorkspace(props: CodeWorkspaceProps) {
           createTestRunId={() => nextUuid() as never}
           definitions={tests.definitions}
           executionPolicy={view.thread.executionPolicy}
+          {...(props.projectName === undefined ? {} : { folderName: props.projectName })}
           {...(onOpenModeMenu === undefined ? {} : { onOpenModeMenu })}
           {...(props.approvals?.test === undefined
             ? {}
@@ -1421,6 +1422,7 @@ function GitWorkspaceSurface(
       createOperationId={() => props.nextUuid() as never}
       executionPolicy={policy}
       observation={observation}
+      onRefresh={() => void observe()}
       {...(repositories.length > 1
         ? { repositories, onSelectRepository: setSelectedCheckoutId }
         : {})}

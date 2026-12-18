@@ -207,12 +207,15 @@ export function ComputerUseSetup(
             </OctantButton>
           </div>
         </SettingRow>
+        {/* The setup's answer is a row of its group: as a white card among
+            the grey groups it read as a different kind of thing (review,
+            2026-12-18). */}
+        {saveError || error || status?.verificationMessage || status?.message ? (
+          <OctantAlert layout="row" tone={saveError || error ? "danger" : "neutral"}>
+            {saveError ?? error ?? status?.verificationMessage ?? status?.message}
+          </OctantAlert>
+        ) : null}
       </div>
-      {saveError || error || status?.verificationMessage || status?.message ? (
-        <OctantAlert tone={saveError || error ? "danger" : "neutral"}>
-          {saveError ?? error ?? status?.verificationMessage ?? status?.message}
-        </OctantAlert>
-      ) : null}
     </SettingsSection>
   );
 }

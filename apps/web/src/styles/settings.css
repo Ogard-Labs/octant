@@ -179,6 +179,9 @@
   overflow-y: auto;
   overscroll-behavior-y: contain;
   scrollbar-gutter: stable;
+  /* Brings the selected page clear of the fades, not to the list's very edge
+     where the bottom fade washed it out. */
+  scroll-padding-block: calc(var(--oct-space-6) + var(--oct-space-2));
   mask-image: linear-gradient(
     to bottom,
     transparent,
@@ -855,13 +858,14 @@ html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer
 }
 
 .host-resources__keep-awake-status {
+  display: block;
   min-height: 1lh;
 }
 
 .setgroup-note {
   margin: 0;
   padding: 0 0 12px;
-  max-width: 64ch;
+  max-width: none;
   color: var(--octant-text-secondary);
   font-family: var(--oct-font-display);
   font-size: var(--oct-type-meta);
@@ -891,6 +895,9 @@ html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer
 .setrow[data-setting-id="sandbox-policy-add-folder"],
 .setrow[data-setting-id="sandbox-policy-local-services"],
 .setrow[data-setting-id="provider-credential-pass-through-add"],
+.setrow[data-setting-id="agent-access-connect-an-app"],
+.setrow[data-setting-id="paired-computers-code"],
+.setrow[data-setting-id="code-worktree-location"],
 .setrow:has(> .setrow-control .settings-accent-wrap [aria-expanded="true"]),
 .setrow:has(> .setrow-control .settings-transparency) {
   grid-template-columns: minmax(0, 1fr);
@@ -914,6 +921,9 @@ html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer
 .setrow[data-setting-id="sandbox-policy-add-folder"] > .setrow-control,
 .setrow[data-setting-id="sandbox-policy-local-services"] > .setrow-control,
 .setrow[data-setting-id="provider-credential-pass-through-add"] > .setrow-control,
+.setrow[data-setting-id="agent-access-connect-an-app"] > .setrow-control,
+.setrow[data-setting-id="paired-computers-code"] > .setrow-control,
+.setrow[data-setting-id="code-worktree-location"] > .setrow-control,
 .setrow:has(> .setrow-control .settings-accent-wrap [aria-expanded="true"]) > .setrow-control,
 .setrow:has(> .setrow-control .settings-transparency) > .setrow-control {
   grid-column: 1;
@@ -1038,7 +1048,7 @@ html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer
     overflow-wrap: anywhere;
   }
 
-  .setrow[data-setting-id="sidebar-destinations"] li > :last-child {
+  .setrow[data-setting-id="sidebar-destinations"] li > .sidebar-destinations__move {
     grid-column: 2;
     grid-row: 1 / 3;
   }
@@ -1109,8 +1119,7 @@ html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer
 }
 
 /* Meta on the lit row steps up to the primary ink (see `.oct-menu-option`). */
-.settings-search-results__option[aria-selected="true"],
-.settings-search-results__option:hover {
+.settings-search-results__option[aria-selected="true"] {
   --octant-text-muted: var(--octant-text-primary);
   --oct-meta: var(--octant-text-primary);
   --muted-foreground: var(--octant-text-primary);
@@ -1220,6 +1229,12 @@ html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer
   justify-items: start;
   padding: 0;
   text-align: start;
+}
+
+/* Read down the column, the sentence takes a section line's measure; held to
+   the centred page's 48ch it wrapped at about 300px in a 760px column. */
+.settings-view__content-inner .surface-empty:not([data-tone="lane"]) > .oct-row-detail {
+  max-width: 68ch;
 }
 
 /* Header feedback uses the heading's existing separation instead of adding
@@ -1398,9 +1413,11 @@ html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer
 }
 
 /* Facts (identity, versions, readiness) are rows over hairlines like every
-   other row: label on the left, value at the control edge. */
+   other row: label on the left, value at the control edge. The label keeps
+   its own width and the value wraps: with an `auto` value column a long
+   value ("Last memory relief") squeezed its label to one letter a line. */
 .settings-card-section--open > .settings-fact-list > .settings-fact-list__row {
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: max-content minmax(0, 1fr);
   min-height: 44px;
   padding: var(--oct-space-3) 0;
   border-top: 1px solid var(--oct-hairline);
@@ -1665,7 +1682,7 @@ html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer
 }
 
 .setrow-hint {
-  max-width: 62ch;
+  max-width: none;
   color: var(--oct-fg-2);
   font-family: var(--oct-font-display);
   font-size: var(--oct-type-meta);
@@ -1681,7 +1698,7 @@ html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer
 .setrow-more {
   grid-column: 1;
   grid-row: 3;
-  max-width: 62ch;
+  max-width: none;
   margin-top: var(--oct-space-1);
   color: var(--oct-meta);
   font-family: var(--oct-font-display);
@@ -2703,6 +2720,11 @@ html[data-octant-increased-contrast="true"]
   gap: 8px;
 }
 
+/* A select and its Save stay on one line; wrapped, Save hung under the select. */
+.settings-view .host-settings__controls[data-inline="true"] {
+  flex-wrap: nowrap;
+}
+
 .host-settings__routes {
   margin: 0;
   padding: 0;
@@ -3172,7 +3194,7 @@ html[data-octant-increased-contrast="true"]
 }
 
 .default-folder-settings__path {
-  max-width: 28ch;
+  max-width: 36ch;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -3949,7 +3971,7 @@ html[data-octant-increased-contrast="true"]
 }
 
 .settings-view .settings-card-section--open > .settings-section-note {
-  max-width: 68ch;
+  max-width: none;
   /* One rule for what follows a label and what follows a note: 12px, whole
      pixels (the label's and the note's lines are role leadings rounded to a
      pixel, not 1.45 of the size). */
@@ -4137,6 +4159,161 @@ html[data-octant-increased-contrast="true"]
 
 .settings-view .setrow-control > .settings-panel__stack {
   padding: 0;
+}
+
+/* What a section says about itself (an empty list, a load in progress, the
+   answer to an action, the reason a control is off) sits in a card like its
+   rows. On the page ground under the label it read as stray text between
+   cards (Code's Xcode builds, Worktrees' kept worktrees). A fold placed
+   between two row lists (Advanced cleanup) is a card for the same reason. */
+.settings-view
+  .settings-card-section--open
+  > :is(
+    .settings-state:not(.settings-state--error),
+    .settings-section-line,
+    .settings-disclosure,
+    p:not([class])
+  ):not(:empty),
+.settings-view
+  .settings-card-section--open
+  > [data-setting-id="access-activity"]
+  > .settings-state:not(.settings-state--error) {
+  max-width: none;
+  margin: 0;
+  padding: var(--oct-space-3) var(--oct-space-4);
+  color: var(--octant-text-secondary);
+  font-size: var(--oct-text-detail);
+  line-height: var(--oct-line-detail);
+  background: var(--oct-settings-card-fill);
+  border-radius: var(--oct-radius-md);
+  outline: 1px solid var(--oct-hairline);
+  outline-offset: -1px;
+}
+
+.settings-view .settings-card-section--open > .settings-state--success {
+  color: var(--octant-success-text);
+}
+
+.settings-view .settings-card-section--open > .settings-disclosure {
+  padding-block: 0;
+}
+
+.settings-view .settings-card-section--open > .settings-disclosure > summary {
+  width: 100%;
+  min-height: 52px;
+}
+
+.settings-view .settings-card-section--open > .settings-disclosure > .settings-disclosure__body {
+  padding: 0 0 var(--oct-space-3);
+}
+
+.settings-view
+  .settings-card-section--open
+  > .settings-disclosure
+  > summary
+  .settings-disclosure__label
+  > span:first-child {
+  color: var(--octant-text-primary);
+  font-size: var(--oct-type-row-label);
+  font-weight: var(--oct-weight-medium);
+}
+
+/* A row list inside the fold is the fold's own rows, so it draws no second card. */
+.settings-view .settings-card-section--open > .settings-disclosure .setgroup {
+  background: none;
+  outline-color: transparent;
+}
+
+.settings-view .settings-card-section--open > .settings-disclosure .setgroup > .setrow {
+  padding-inline: 0;
+}
+
+/* An action standing in a card's sentence (Appearance's Fonts line opening
+   Text) reads as a word of it, not as a button beside it. */
+.settings-view .settings-section-line [data-slot="button"][data-variant="link"] {
+  height: auto;
+  padding: 0;
+  vertical-align: baseline;
+  background: none;
+  font-size: inherit;
+}
+
+/* A note to tick before a row's switch turns on stands under that row, inside its card. */
+.settings-view .settings-card-section--open > .setgroup > .check {
+  padding: 0 var(--oct-space-4) var(--oct-space-3);
+  color: var(--octant-text-secondary);
+  font-size: var(--oct-text-detail);
+  line-height: var(--oct-line-detail);
+}
+
+/* The shared checkbox in a ticked line keeps its own 14px square box. The
+   line's bare-box rule (`.check input`, 18px at the control radius) drew the
+   Tailscale note's box as a round radio beside the map's square ones. */
+.settings-view .check > .octant-checkbox {
+  width: var(--oct-icon-sm);
+  height: var(--oct-icon-sm);
+  border-color: var(--octant-divider-strong);
+  border-radius: max(2px, calc(var(--oct-radius-sm) - 4px));
+  background: transparent;
+}
+
+.settings-view .check > .octant-checkbox:checked {
+  border-color: var(--primary);
+  background: var(--primary);
+}
+
+.settings-view .check > .octant-checkbox:checked::after {
+  width: 4px;
+  height: 8px;
+  border: solid var(--primary-foreground);
+  border-width: 0 2px 2px 0;
+  transform: translateY(-1px) rotate(45deg);
+}
+
+/* Access activity keeps its notices and its list under one search target;
+   the list draws as the section's card, its entries inset like rows. */
+.settings-view .settings-card-section--open > [data-setting-id="access-activity"] {
+  display: grid;
+  gap: var(--oct-space-3);
+}
+
+.settings-view .settings-card-section--open > [data-setting-id="access-activity"] > .setgroup {
+  background: var(--oct-settings-card-fill);
+  border-radius: var(--oct-radius-md);
+  outline: 1px solid var(--oct-hairline);
+  outline-offset: -1px;
+}
+
+.settings-view
+  .settings-card-section--open
+  > [data-setting-id="access-activity"]
+  > .setgroup
+  > .setrow {
+  padding-inline: var(--oct-space-4);
+}
+
+/* Cards in one section, whatever each holds, stand a step apart. */
+.settings-view
+  .settings-card-section--open
+  > :is(
+    .setgroup,
+    .settings-fact-list,
+    .settings-panel__body,
+    .settings-state,
+    .settings-section-line,
+    .settings-disclosure,
+    p:not([class])
+  )
+  + :is(
+    .setgroup,
+    .settings-fact-list,
+    .settings-panel__body,
+    .settings-state,
+    .settings-section-line,
+    .settings-disclosure,
+    p:not([class])
+  ) {
+  margin-top: var(--oct-space-3);
 }
 
 /* Sections keep one rhythm between them wherever the page nests them, and a
@@ -4776,6 +4953,13 @@ html[data-octant-increased-contrast="true"]
   min-width: 0;
 }
 
+/* Under its sentence the path field takes the row, so the default it names
+   ("Default (beside each repository)") is read whole. */
+.setrow[data-setting-id="code-worktree-location"] .worktree-location__field {
+  flex: 1 1 auto;
+  width: 100%;
+}
+
 .worktree-location__control {
   display: flex;
   gap: var(--oct-space-2);
@@ -4994,7 +5178,6 @@ html[data-octant-increased-contrast="true"]
   gap: var(--oct-space-1);
   min-width: 0;
   max-width: 60%;
-  margin-inline-start: calc(-1 * var(--oct-space-2));
 }
 
 .crow__name {
@@ -5062,6 +5245,14 @@ html[data-octant-increased-contrast="true"]
   color: var(--oct-fg-2);
   font-size: var(--oct-type-meta);
   overflow-wrap: anywhere;
+}
+
+/* Seconds between fetches is a number like the others: the number field's
+   88px and right-aligned figure, not a 174px text box read from the left. */
+.settings-view .setrow[data-setting-id="code-background-fetch"] input {
+  width: 88px;
+  min-width: 0;
+  text-align: end;
 }
 
 /* A number in a Settings row is a plain field, right-aligned with its unit
@@ -5223,8 +5414,10 @@ html[data-octant-increased-contrast="true"]
   gap: var(--oct-space-2);
 }
 
+/* Save closes the backends' card, at its trailing edge like a row's control. */
 .web-search-settings__save {
-  padding-top: var(--oct-space-3);
+  justify-content: flex-end;
+  padding: var(--oct-space-3) var(--oct-space-4);
 }
 
 .settings-app-background__characters {

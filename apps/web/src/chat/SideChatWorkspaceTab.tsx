@@ -187,6 +187,7 @@ function SideChatSidecarSurface(props: {
       <Suspense fallback={<OctantEmpty state="loading" title="Loading chat" />}>
         <ChatWorkspace
           controller={controller}
+          firstMessagePlaceholder="Ask something on the side…"
           sideChatReturnPending={returnPending}
           {...(returnClient === undefined
             ? {}

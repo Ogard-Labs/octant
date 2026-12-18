@@ -6,7 +6,7 @@ import type {
   GithubIssueStateFilter,
   GithubRepositoryRow,
 } from "@octant/contracts";
-import { describeGithubRemediation } from "./githubRemediation";
+import { describeGithubRemediation, retryAfterWords } from "./githubRemediation";
 
 /** An issue row that knows its repository, so a cross-repository list can attribute it. */
 export interface RepositoryIssueRow extends GithubIssueRow {
@@ -177,11 +177,13 @@ function refusalMessage(response: GithubCatalogueUnavailable): string {
     response.remediation !== undefined
       ? describeGithubRemediation(response.remediation)
       : response.reason === "rate-limited"
-        ? "GitHub reported a rate limit. Try again later."
+        ? response.retryAfterSeconds === undefined
+          ? "GitHub reported a rate limit. Try again later."
+          : "GitHub reported a rate limit."
         : "GitHub refused the read.";
   return response.retryAfterSeconds === undefined
     ? base
-    : `${base} Retry after ${String(response.retryAfterSeconds)} seconds.`;
+    : `${base} ${retryAfterWords(response.retryAfterSeconds)}`;
 }
 
 export function sortIssueRows<Row extends RepositoryIssueRow>(

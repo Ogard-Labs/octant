@@ -44,6 +44,7 @@ import type {
 import {
   decodeCanvasContextSelection,
   type CanvasContextSelection,
+  type CanvasContextSelectionId,
 } from "@octant/contracts/canvasContext";
 import type {
   CanvasRefreshCancelRequest,
@@ -61,10 +62,19 @@ import type {
   CanvasShareSnapshotRevokeRequest,
 } from "@octant/contracts/canvas-share-snapshot";
 import type { WorkspaceTab } from "@octant/contracts/shell";
-import { ChevronDown, Globe, MessageSquare, Ellipsis, X } from "../ui/icons";
+import {
+  ChevronDown,
+  Ellipsis,
+  Globe,
+  LayoutGrid,
+  MessageSquare,
+  Paperclip,
+  Share2,
+  X,
+} from "../ui/icons";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
-import { OctantMenu } from "../ui/base/OctantMenu";
+import { OctantMenu, type OctantMenuAction } from "../ui/base/OctantMenu";
 import { OctantPopover } from "../ui/base/OctantPopover";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { CanvasCommentsPanel, canvasCommentAnchorChoices } from "./CanvasCommentsPanel";
@@ -135,7 +145,6 @@ import { WindowNoticeContext } from "../shell/windowNotice";
 import { pinnedCanvasBlockDefaults } from "./homeCanvasPinning";
 import { CanvasView } from "./CanvasView";
 import { CanvasVersionCompare } from "./CanvasVersionCompare";
-import { CanvasWorkspaceTabActions } from "./CanvasWorkspaceTabActions";
 import "../styles/canvas.css";
 
 const CANVAS_TOOL_DIALOGS = [
@@ -164,8 +173,16 @@ export interface CanvasWorkspaceTabProps {
    * head metadata without unmounting the editor or discarding dirty drafts.
    */
   readonly revisionKey?: string;
-  /** The dock pairs the version picker with the selected snapshot's own title. */
-  readonly renderArtifactHeader?: (title: string, version: ReactNode) => ReactNode;
+  /**
+   * The dock pairs the version picker with the selected snapshot's own title,
+   * and the Canvas's tools stand in that same bar: drawing them in the dock's
+   * own bar as well stacked two bars above the Canvas.
+   */
+  readonly renderArtifactHeader?: (
+    title: string,
+    version: ReactNode,
+    tools?: ReactNode,
+  ) => ReactNode;
   /**
    * True while an agent turn is actively editing this Canvas. Shows a subtle
    * live "Agent editing" badge and highlights active design frames.
@@ -253,6 +270,8 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
     DEFAULT_CANVAS_PREVIEW_STRESS,
   );
   const [activeDirectionId, setActiveDirectionId] = useState<string | undefined>(undefined);
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const [directionsOpen, setDirectionsOpen] = useState(false);
   const [restoreBusy, setRestoreBusy] = useState(false);
   const [pendingRestore, setPendingRestore] = useState<
     | {
@@ -1875,6 +1894,53 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
       { key: "draft", mark: draftMark, draft: true },
     ]);
   }
+  // Share stands in the toolbar beside the menu: it is how a Canvas leaves
+  // this window, so it is not one row among the file exports.
+  const shareItem: { readonly disabled?: boolean; readonly description?: string } | undefined =
+    (shares !== undefined || props.client?.publicShares !== undefined) &&
+    selectedVersionId !== undefined
+      ? shares === undefined || sharingHead
+        ? {}
+        : {
+            disabled: true,
+            description: versionSettled
+              ? "Older versions can't be shared."
+              : "Loading this version…",
+          }
+      : undefined;
+  // Pinning and attaching are occasional, so they wait in the menu rather
+  // than standing in the toolbar beside the version and the Canvas's tools.
+  const tabActions: ReadonlyArray<OctantMenuAction> =
+    props.onAttachContext === undefined || selectedVersionId === undefined
+      ? []
+      : [
+          {
+            label: "Attach to the message",
+            icon: <Paperclip aria-hidden="true" size={16} />,
+            onSelect: () =>
+              props.onAttachContext?.({
+                id: crypto.randomUUID() as CanvasContextSelectionId,
+                canvasId: props.tab.canvasId,
+                versionId: selectedVersionId,
+                sequence: expectedSequence,
+                displayName: definition.title,
+                scope: "whole-canvas",
+              }),
+          },
+          ...(props.onPinCanvasInFocusZone === undefined
+            ? []
+            : [
+                {
+                  label: "Pin in Zen",
+                  icon: <LayoutGrid aria-hidden="true" size={16} />,
+                  onSelect: () =>
+                    props.onPinCanvasInFocusZone?.({
+                      canvasId: props.tab.canvasId,
+                      title: definition.title,
+                    }),
+                },
+              ]),
+        ];
   const overflowItems = [
     ...(props.client?.revise !== undefined && reviseBase !== null && reviseBase.mode === "chat"
       ? [
@@ -1895,23 +1961,6 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
             ...(viewingOlderVersion
               ? { disabled: true, description: "Older versions can't be refreshed." }
               : {}),
-          },
-        ]
-      : []),
-    ...((shares !== undefined || props.client?.publicShares !== undefined) &&
-    selectedVersionId !== undefined
-      ? [
-          {
-            label: "Share…",
-            value: "share",
-            ...(shares === undefined || sharingHead
-              ? {}
-              : {
-                  disabled: true,
-                  description: versionSettled
-                    ? "Older versions can't be shared."
-                    : "Loading this version…",
-                }),
           },
         ]
       : []),
@@ -2188,6 +2237,266 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
       )}
     </OctantPopover>
   );
+  // A Canvas's tools for what it holds sit in the one toolbar beside its
+  // version: the preview width (with the rarer stress tests behind it) and the
+  // design directions. Each was a bar of its own over the document, so a
+  // mockup opened under four stacked bars before its content.
+  const showsPreviewControls =
+    !isStudioDocument &&
+    displayedDefinition.blocks.some(
+      (block) => block.kind === "mockup" || block.kind === "design" || block.kind === "flow",
+    );
+  const showsDirections =
+    (displayedDefinition.directions ?? []).length > 0 ||
+    (displayedDefinition.blocks.some(
+      (block) => block.kind === "mockup" || block.kind === "design",
+    ) &&
+      documentEditRuntime !== undefined);
+  const previewWidthLabel =
+    previewStress.viewportWidth === undefined
+      ? "Auto"
+      : `${String(previewStress.viewportWidth)} px`;
+  const activeDirection = (displayedDefinition.directions ?? []).find(
+    (dir) => String(dir.directionId) === activeDirectionId,
+  );
+  const kindTools = (
+    <>
+      {showsPreviewControls ? (
+        <OctantPopover
+          align="start"
+          className="canvas-workspace-tab__tool-popover"
+          onOpenChange={setPreviewOpen}
+          open={previewOpen}
+          title="Preview"
+          trigger={
+            <>
+              <span>{`Width ${previewWidthLabel}`}</span>
+              <ChevronDown aria-hidden="true" size={12} />
+            </>
+          }
+          triggerLabel={`Preview width, ${previewWidthLabel}`}
+          triggerVariant="ghost"
+        >
+          <div
+            aria-label="Preview and stress-test controls"
+            className="canvas-workspace-tab__tool-group"
+            data-testid="canvas-preview-stress-bar"
+            role="toolbar"
+          >
+            <span className="canvas-workspace-tab__tool-label">Width</span>
+            <div className="canvas-workspace-tab__tool-row">
+              {CANVAS_PREVIEW_VIEWPORT_PRESETS.map((preset) => (
+                <OctantButton
+                  key={preset.label}
+                  aria-pressed={previewStress.viewportWidth === preset.width}
+                  onClick={() =>
+                    setPreviewStress((prev) => ({ ...prev, viewportWidth: preset.width }))
+                  }
+                  size="sm"
+                  type="button"
+                  variant={previewStress.viewportWidth === preset.width ? "secondary" : "ghost"}
+                >
+                  {preset.label}
+                </OctantButton>
+              ))}
+            </div>
+            <span className="canvas-workspace-tab__tool-label">Text size</span>
+            <div className="canvas-workspace-tab__tool-row">
+              {([1, 1.25, 1.5] as const).map((scale) => (
+                <OctantButton
+                  key={String(scale)}
+                  aria-pressed={previewStress.textScale === scale}
+                  onClick={() => setPreviewStress((prev) => ({ ...prev, textScale: scale }))}
+                  size="sm"
+                  type="button"
+                  variant={previewStress.textScale === scale ? "secondary" : "ghost"}
+                >
+                  {String(Math.round(scale * 100))}%
+                </OctantButton>
+              ))}
+            </div>
+            <span className="canvas-workspace-tab__tool-label">Stress test</span>
+            <div className="canvas-workspace-tab__tool-row">
+              <OctantButton
+                aria-pressed={previewStress.longLabels}
+                onClick={() =>
+                  setPreviewStress((prev) => ({ ...prev, longLabels: !prev.longLabels }))
+                }
+                size="sm"
+                type="button"
+                variant={previewStress.longLabels ? "secondary" : "ghost"}
+              >
+                Long labels
+              </OctantButton>
+              <OctantButton
+                aria-pressed={previewStress.emptyData}
+                onClick={() =>
+                  setPreviewStress((prev) => ({ ...prev, emptyData: !prev.emptyData }))
+                }
+                size="sm"
+                type="button"
+                variant={previewStress.emptyData ? "secondary" : "ghost"}
+              >
+                Empty data
+              </OctantButton>
+            </div>
+          </div>
+        </OctantPopover>
+      ) : null}
+      {showsDirections ? (
+        <OctantPopover
+          align="start"
+          className="canvas-workspace-tab__tool-popover"
+          onOpenChange={setDirectionsOpen}
+          open={directionsOpen}
+          title="Design directions"
+          trigger={
+            <>
+              <span>{activeDirection === undefined ? "Directions" : activeDirection.name}</span>
+              <ChevronDown aria-hidden="true" size={12} />
+            </>
+          }
+          triggerLabel={
+            activeDirection === undefined
+              ? "Design directions"
+              : `Design directions, ${activeDirection.name}`
+          }
+          triggerVariant="ghost"
+        >
+          <div
+            aria-label="Design directions"
+            className="canvas-workspace-tab__tool-group"
+            data-testid="canvas-directions-bar"
+            role="toolbar"
+          >
+            {(displayedDefinition.directions ?? []).map((dir) => (
+              <span key={dir.directionId} className="canvas-workspace-tab__direction-chip">
+                <OctantButton
+                  aria-pressed={activeDirectionId === String(dir.directionId)}
+                  onClick={() =>
+                    setActiveDirectionId((prev) =>
+                      prev === String(dir.directionId) ? undefined : String(dir.directionId),
+                    )
+                  }
+                  size="sm"
+                  type="button"
+                  variant={activeDirectionId === String(dir.directionId) ? "secondary" : "ghost"}
+                >
+                  {`${dir.name}, ${dir.status}`}
+                </OctantButton>
+                {documentEditRuntime !== undefined && dir.status !== "chosen" ? (
+                  <OctantButton
+                    onClick={() =>
+                      editSession.edit((current) =>
+                        current === undefined
+                          ? current
+                          : setCanvasDirectionStatus(
+                              current,
+                              String(dir.directionId),
+                              "chosen",
+                              decodeUtcTimestamp(new Date().toISOString()),
+                            ),
+                      )
+                    }
+                    size="sm"
+                    type="button"
+                    variant="ghost"
+                  >
+                    Choose
+                  </OctantButton>
+                ) : null}
+                {props.onStartPlanTask !== undefined &&
+                props.tab.projectId !== null &&
+                (props.tab.mode === "work" || props.tab.mode === "code") ? (
+                  <OctantButton
+                    onClick={() => {
+                      if (
+                        props.tab.projectId === null ||
+                        (props.tab.mode !== "work" && props.tab.mode !== "code")
+                      ) {
+                        return;
+                      }
+                      props.onStartPlanTask?.({
+                        mode: props.tab.mode,
+                        projectId: props.tab.projectId,
+                        prompt: `Continue from direction "${dir.name}" (${String(dir.directionId)}) in artifact "${definition.title}" at v${String(expectedSequence)}.`,
+                      });
+                    }}
+                    size="sm"
+                    type="button"
+                    variant="ghost"
+                  >
+                    Continue in new thread…
+                  </OctantButton>
+                ) : null}
+              </span>
+            ))}
+            {documentEditRuntime !== undefined && selectedVersionId !== undefined ? (
+              <OctantButton
+                onClick={() => {
+                  const currentDef = displayedDefinition;
+                  const nextIndex = (currentDef.directions ?? []).length + 1;
+                  const firstTarget = currentDef.blocks.find(
+                    (b) => b.kind === "mockup" || b.kind === "design",
+                  );
+                  if (firstTarget === undefined) return;
+                  const branched = branchCanvasDirection({
+                    definition: currentDef,
+                    sourceBlockIds: [String(firstTarget.blockId)],
+                    directionId: `dir-${String(nextIndex)}`,
+                    name: `Direction ${String.fromCharCode(64 + nextIndex)}`,
+                    originVersionId: selectedVersionId,
+                    originSequence: expectedSequence,
+                    createdAt: decodeUtcTimestamp(new Date().toISOString()),
+                  });
+                  if (branched.ok) {
+                    editSession.edit(branched.definition);
+                    setActiveDirectionId(String(branched.direction.directionId));
+                  }
+                }}
+                size="sm"
+                type="button"
+                variant="secondary"
+              >
+                Branch direction
+              </OctantButton>
+            ) : null}
+            {documentEditRuntime !== undefined &&
+            (displayedDefinition.directions ?? []).length >= 2 ? (
+              <>
+                {(
+                  ["copy", "style", "layout"] as const satisfies ReadonlyArray<DirectionAdoptScope>
+                ).map((scope) => (
+                  <OctantButton
+                    key={scope}
+                    onClick={() => {
+                      const currentDef = displayedDefinition;
+                      const dirs = currentDef.directions ?? [];
+                      const fromDir = dirs.at(-1);
+                      const toDir = dirs[0];
+                      if (fromDir === undefined || toDir === undefined) return;
+                      const adopted = adoptCanvasDirectionChanges({
+                        definition: currentDef,
+                        fromDirectionId: String(fromDir.directionId),
+                        toDirectionId: String(toDir.directionId),
+                        scope,
+                      });
+                      if (adopted.ok) editSession.edit(adopted.definition);
+                    }}
+                    size="sm"
+                    type="button"
+                    variant="ghost"
+                  >
+                    Adopt {scope}
+                  </OctantButton>
+                ))}
+              </>
+            ) : null}
+          </div>
+        </OctantPopover>
+      ) : null}
+    </>
+  );
   const toolbarControls = (
     <>
       {props.renderArtifactHeader === undefined ? versionPicker : null}
@@ -2252,25 +2561,8 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
           ) : null}
         </div>
       ) : null}
+      {kindTools}
       <span className="canvas-workspace-tab__spacer" />
-      {props.onAttachContext !== undefined && selectedVersionId !== undefined ? (
-        <CanvasWorkspaceTabActions
-          currentSequence={expectedSequence}
-          currentVersionId={selectedVersionId}
-          displayName={definition.title}
-          onAttachContext={props.onAttachContext}
-          {...(props.onPinCanvasInFocusZone === undefined
-            ? {}
-            : {
-                onPinInFocusZone: () =>
-                  props.onPinCanvasInFocusZone?.({
-                    canvasId: props.tab.canvasId,
-                    title: definition.title,
-                  }),
-              })}
-          tab={props.tab}
-        />
-      ) : null}
       {commentsAvailable ? (
         <OctantButton
           aria-expanded={commentsOpen}
@@ -2289,8 +2581,26 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
           )}
         </OctantButton>
       ) : null}
-      {overflowItems.length === 0 ? null : (
+      {shareItem === undefined ? null : (
+        <OctantButton
+          disabled={shareItem.disabled === true}
+          onClick={() => {
+            setExportTargetId(undefined);
+            setDialog("share");
+          }}
+          size="sm"
+          title={shareItem.description}
+          type="button"
+          variant="ghost"
+        >
+          <Share2 aria-hidden="true" size={16} />
+          Share
+        </OctantButton>
+      )}
+      {overflowItems.length === 0 && tabActions.length === 0 ? null : (
         <OctantMenu
+          actions={tabActions}
+          align="end"
           items={overflowItems}
           onValueChange={(value) => {
             if (
@@ -2381,7 +2691,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
       }
       data-studio={isStudioDocument ? "true" : undefined}
     >
-      {props.renderArtifactHeader?.(displayedDefinition.title, versionPicker)}
+      {props.renderArtifactHeader?.(displayedDefinition.title, versionPicker, toolbarControls)}
       <input
         accept=".csv,.tsv,.xlsx"
         aria-label="Import CSV or Excel spreadsheet"
@@ -2394,12 +2704,12 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
         ref={spreadsheetFileInputRef}
         type="file"
       />
-      {hosted ? (
+      {hosted && props.renderArtifactHeader === undefined ? (
         <CanvasBarControls>
           <span className="canvas-workspace-tab__controls">{toolbarControls}</span>
         </CanvasBarControls>
       ) : null}
-      {hosted ? (
+      {hosted || props.renderArtifactHeader !== undefined ? (
         htmlFileNotice
       ) : (
         <header className="canvas-workspace-tab__toolbar">
@@ -2457,203 +2767,6 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
             >
               Jump to current
             </OctantButton>
-          </div>
-        ) : null}
-        {!isStudioDocument &&
-        displayedDefinition.blocks.some(
-          (block) => block.kind === "mockup" || block.kind === "design" || block.kind === "flow",
-        ) ? (
-          <div
-            aria-label="Preview and stress-test controls"
-            className="canvas-workspace-tab__preview-bar"
-            data-testid="canvas-preview-stress-bar"
-            role="toolbar"
-          >
-            <span>Viewport:</span>
-            {CANVAS_PREVIEW_VIEWPORT_PRESETS.map((preset) => (
-              <OctantButton
-                key={preset.label}
-                aria-pressed={previewStress.viewportWidth === preset.width}
-                onClick={() =>
-                  setPreviewStress((prev) => ({ ...prev, viewportWidth: preset.width }))
-                }
-                size="sm"
-                type="button"
-                variant={previewStress.viewportWidth === preset.width ? "secondary" : "ghost"}
-              >
-                {preset.label}
-              </OctantButton>
-            ))}
-            <span>Text:</span>
-            {([1, 1.25, 1.5] as const).map((scale) => (
-              <OctantButton
-                key={String(scale)}
-                aria-pressed={previewStress.textScale === scale}
-                onClick={() => setPreviewStress((prev) => ({ ...prev, textScale: scale }))}
-                size="sm"
-                type="button"
-                variant={previewStress.textScale === scale ? "secondary" : "ghost"}
-              >
-                {String(Math.round(scale * 100))}%
-              </OctantButton>
-            ))}
-            <OctantButton
-              aria-pressed={previewStress.longLabels}
-              onClick={() =>
-                setPreviewStress((prev) => ({ ...prev, longLabels: !prev.longLabels }))
-              }
-              size="sm"
-              type="button"
-              variant={previewStress.longLabels ? "secondary" : "ghost"}
-            >
-              Long labels
-            </OctantButton>
-            <OctantButton
-              aria-pressed={previewStress.emptyData}
-              onClick={() => setPreviewStress((prev) => ({ ...prev, emptyData: !prev.emptyData }))}
-              size="sm"
-              type="button"
-              variant={previewStress.emptyData ? "secondary" : "ghost"}
-            >
-              Empty data
-            </OctantButton>
-          </div>
-        ) : null}
-        {(displayedDefinition.directions ?? []).length > 0 ||
-        (displayedDefinition.blocks.some(
-          (block) => block.kind === "mockup" || block.kind === "design",
-        ) &&
-          documentEditRuntime !== undefined) ? (
-          <div
-            aria-label="Design directions"
-            className="canvas-workspace-tab__directions-bar"
-            data-testid="canvas-directions-bar"
-            role="toolbar"
-          >
-            <span>Directions:</span>
-            {(displayedDefinition.directions ?? []).map((dir) => (
-              <span key={dir.directionId} className="canvas-workspace-tab__direction-chip">
-                <OctantButton
-                  aria-pressed={activeDirectionId === String(dir.directionId)}
-                  onClick={() =>
-                    setActiveDirectionId((prev) =>
-                      prev === String(dir.directionId) ? undefined : String(dir.directionId),
-                    )
-                  }
-                  size="sm"
-                  type="button"
-                  variant={activeDirectionId === String(dir.directionId) ? "secondary" : "ghost"}
-                >
-                  {dir.name} ({dir.status})
-                </OctantButton>
-                {documentEditRuntime !== undefined && dir.status !== "chosen" ? (
-                  <OctantButton
-                    onClick={() =>
-                      editSession.edit((current) =>
-                        current === undefined
-                          ? current
-                          : setCanvasDirectionStatus(
-                              current,
-                              String(dir.directionId),
-                              "chosen",
-                              decodeUtcTimestamp(new Date().toISOString()),
-                            ),
-                      )
-                    }
-                    size="sm"
-                    type="button"
-                    variant="ghost"
-                  >
-                    Choose
-                  </OctantButton>
-                ) : null}
-                {props.onStartPlanTask !== undefined &&
-                props.tab.projectId !== null &&
-                (props.tab.mode === "work" || props.tab.mode === "code") ? (
-                  <OctantButton
-                    onClick={() => {
-                      if (
-                        props.tab.projectId === null ||
-                        (props.tab.mode !== "work" && props.tab.mode !== "code")
-                      ) {
-                        return;
-                      }
-                      props.onStartPlanTask?.({
-                        mode: props.tab.mode,
-                        projectId: props.tab.projectId,
-                        prompt: `Continue from direction "${dir.name}" (${String(dir.directionId)}) in artifact "${definition.title}" at v${String(expectedSequence)}.`,
-                      });
-                    }}
-                    size="sm"
-                    type="button"
-                    variant="ghost"
-                  >
-                    Continue in new thread…
-                  </OctantButton>
-                ) : null}
-              </span>
-            ))}
-            {documentEditRuntime !== undefined && selectedVersionId !== undefined ? (
-              <OctantButton
-                onClick={() => {
-                  const currentDef = displayedDefinition;
-                  const nextIndex = (currentDef.directions ?? []).length + 1;
-                  const firstTarget = currentDef.blocks.find(
-                    (b) => b.kind === "mockup" || b.kind === "design",
-                  );
-                  if (firstTarget === undefined) return;
-                  const branched = branchCanvasDirection({
-                    definition: currentDef,
-                    sourceBlockIds: [String(firstTarget.blockId)],
-                    directionId: `dir-${String(nextIndex)}`,
-                    name: `Direction ${String.fromCharCode(64 + nextIndex)}`,
-                    originVersionId: selectedVersionId,
-                    originSequence: expectedSequence,
-                    createdAt: decodeUtcTimestamp(new Date().toISOString()),
-                  });
-                  if (branched.ok) {
-                    editSession.edit(branched.definition);
-                    setActiveDirectionId(String(branched.direction.directionId));
-                  }
-                }}
-                size="sm"
-                type="button"
-                variant="secondary"
-              >
-                + Branch direction
-              </OctantButton>
-            ) : null}
-            {documentEditRuntime !== undefined &&
-            (displayedDefinition.directions ?? []).length >= 2 ? (
-              <>
-                {(
-                  ["copy", "style", "layout"] as const satisfies ReadonlyArray<DirectionAdoptScope>
-                ).map((scope) => (
-                  <OctantButton
-                    key={scope}
-                    onClick={() => {
-                      const currentDef = displayedDefinition;
-                      const dirs = currentDef.directions ?? [];
-                      const fromDir = dirs.at(-1);
-                      const toDir = dirs[0];
-                      if (fromDir === undefined || toDir === undefined) return;
-                      const adopted = adoptCanvasDirectionChanges({
-                        definition: currentDef,
-                        fromDirectionId: String(fromDir.directionId),
-                        toDirectionId: String(toDir.directionId),
-                        scope,
-                      });
-                      if (adopted.ok) editSession.edit(adopted.definition);
-                    }}
-                    size="sm"
-                    type="button"
-                    variant="ghost"
-                  >
-                    Adopt {scope}
-                  </OctantButton>
-                ))}
-              </>
-            ) : null}
           </div>
         ) : null}
         {/* The document scrolls on its own so the drawer beside it stays put,

@@ -446,6 +446,7 @@ describe("Settings › Agent access › Connect an app", () => {
       />,
     );
     await screen.findByText(/2 threads started/);
+    await user.click(screen.getByRole("button", { name: "Set up an app…" }));
     await chooseSelectFieldOption(user, screen.getByRole("combobox", { name: "App" }), label);
     for (const text of texts) {
       expect(
@@ -473,6 +474,7 @@ describe("Settings › Agent access › Connect an app", () => {
       />,
     );
     await screen.findByText(/2 threads started/);
+    await user.click(screen.getByRole("button", { name: "Set up an app…" }));
     await chooseSelectFieldOption(
       user,
       screen.getByRole("combobox", { name: "Address" }),
@@ -504,6 +506,7 @@ describe("Settings › Agent access › Connect an app", () => {
     });
     const note = "Agents can connect only while Remote access is on.";
     const { bridge } = administrationFor(view, () => ({ kind: "done" }));
+    const user = userEvent.setup();
     const shown = render(
       <AgentAccessSettingsSection
         administration={bridge}
@@ -511,6 +514,7 @@ describe("Settings › Agent access › Connect an app", () => {
         projectNames={projectNames}
       />,
     );
+    await user.click(await screen.findByRole("button", { name: "Set up an app…" }));
     expect(await screen.findByText(note)).toBeVisible();
     expect(
       screen.getByDisplayValue(`claude mcp add --transport http octant ${endpoint}`),
@@ -524,6 +528,7 @@ describe("Settings › Agent access › Connect an app", () => {
       />,
     );
     await screen.findByText(/2 threads started/);
+    await user.click(screen.getByRole("button", { name: "Set up an app…" }));
     await waitFor(() => expect(screen.queryByText(note)).toBeNull());
   });
 });

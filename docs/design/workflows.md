@@ -1835,9 +1835,14 @@ workflow client over `/api/workflows`.
   a file that needs review or changed since review, and Start, Review and
   Disable for an enabled one. Review stays available so the person can pick up
   an edited Project action without revoking active runs. Review opens a sheet
-  with the file, its digest, the declaration,
-  the call sites as counts (places in the file, not a limit on how often each
-  runs), the level and models to choose, and the facts. It re-reads the facts for
+  that leads with what the workflow may do, in sentences: its description,
+  each kind of call site as a count ("Starts an agent turn from 2 places in
+  the file."; places in the file, not a limit on how often each runs), each
+  reviewed command with where it runs, what it reads from the environment and
+  its time limit, and the run's agent-turn limit. The trigger, the level and
+  models to choose and any change since the last review follow. The source,
+  the file digest, the declaration and the facts sit under one **Details**
+  disclosure, folded when the sheet opens. It re-reads the facts for
   each change of choice and keeps only the newest read. Enable sends exactly the
   source, declaration and facts digests the sheet showed, and never reads again
   first; a `facts-changed` refusal replaces the sheet's facts with the ones it

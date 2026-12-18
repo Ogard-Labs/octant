@@ -447,6 +447,15 @@
   color: var(--oct-muted);
 }
 
+/* The sidebar's Project mark at the tile's size, for a Project with no colour
+   picked: the same two letters on the same hue as its rows. */
+.project-mark.project-mark--tile {
+  width: 20px;
+  height: 20px;
+  border-radius: var(--oct-radius-sm);
+  font-size: var(--oct-text-xs);
+}
+
 /* A Project's own icon is the picture from its folder, drawn as an image at the
    icon scale. It keeps its proportions rather than being cropped to a square. */
 .project-icon {
@@ -728,9 +737,9 @@
   /*
    * Said as the shared dialog's own variables, not as competing width/height
    * overrides. Surface, border, radius, and shadow come from the shared dialog
-   * chrome and the material layer.
+   * chrome and the material layer. The width is the shared dialog's own: at
+   * 380px the Create Project answers were cut off at the trailing edge.
    */
-  --octant-dialog-width: 380px;
   --octant-dialog-height: 560px;
 
   margin: 0;
@@ -745,8 +754,7 @@
 }
 
 /* Mono meta, matching the system's .menu-label/.eyebrow treatment. */
-.project-dialog__header span,
-.project-overview__type {
+.project-dialog__header span {
   color: var(--oct-meta);
   font-family: var(--oct-font-mono);
   font-size: var(--oct-text-xs);
@@ -776,33 +784,52 @@
   line-height: var(--oct-line-snug);
 }
 
+/* A search field is a label too, holding its glyph and its input on one
+   line: the grid below stacked the Clone repositories search glyph above a
+   second, bordered box. The exclusion sits in :where() so these rules keep
+   their old weight, and a checkbox row's own label rule still wins. */
 .project-dialog form,
-.project-dialog label {
+.project-dialog label:where(:not(.octant-popover-search)) {
   display: grid;
   gap: var(--oct-space-2);
 }
 
 /* Reads as the system's .field label. */
-.project-dialog label {
+.project-dialog label:where(:not(.octant-popover-search)) {
   color: var(--oct-muted);
   font-size: var(--oct-text-sm);
 }
 
-/* Drawn to the system's .input/.select/.textarea recipe at the small
-   control height until these controls adopt the classes themselves. */
-.project-dialog input:not([type="checkbox"]):not([type="radio"]),
+/* Drawn to the shared field look (`.oct-field` in components.css) at the small
+   control height until these controls adopt the classes themselves. This rule
+   outranks `.oct-field`, so it has to paint the same wash and hairline: with
+   the surface colour and the input border it drew a stark white box inside
+   every Project dialog, beside recessed fields everywhere else. A popover's
+   search field is left to its own look. */
+.project-dialog
+  input:not([type="checkbox"]):not([type="radio"]):where(:not(.octant-popover-search *)),
 .project-dialog select,
 .project-dialog textarea,
 .project-overview__name {
   color: var(--oct-fg);
-  background: var(--oct-surface);
-  border: 1px solid var(--input);
+  background: var(--oct-fill-4);
+  border: 1px solid var(--oct-hairline);
   border-radius: var(--oct-radius-sm);
   font: inherit;
   font-size: var(--oct-text-sm);
 }
 
-.project-dialog input:not([type="checkbox"]):not([type="radio"]) {
+.project-dialog
+  input:not([type="checkbox"]):not([type="radio"]):where(:not(.octant-popover-search *)):hover,
+.project-dialog select:hover,
+.project-dialog textarea:hover,
+.project-overview__name:hover {
+  border-color: var(--oct-hairline-strong);
+  background: var(--oct-fill-3);
+}
+
+.project-dialog
+  input:not([type="checkbox"]):not([type="radio"]):where(:not(.octant-popover-search *)) {
   min-height: var(--oct-control-height-sm);
   padding: 0 var(--oct-space-3);
 }
@@ -819,11 +846,15 @@
   line-height: var(--oct-leading-snug);
 }
 
-.project-dialog input:not([type="checkbox"]):not([type="radio"]):focus-visible,
+.project-dialog
+  input:not([type="checkbox"]):not([type="radio"]):where(
+    :not(.octant-popover-search *)
+  ):focus-visible,
 .project-dialog select:focus-visible,
 .project-dialog textarea:focus-visible,
 .project-overview__name:focus-visible {
-  background: var(--octant-control-hover);
+  border-color: var(--input);
+  background: var(--accent);
 }
 
 /* The caption above the folder chooser. It is a paragraph rather than a label
@@ -906,6 +937,7 @@
 
 .project-dialog__actions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: var(--oct-space-2);
   margin-top: var(--oct-space-3);
@@ -916,28 +948,39 @@
   justify-content: flex-start;
 }
 
-/* The Projects a Work or Code thread may move into. Each choice is a plain
-   button so a name and its folder can stack; a Project the host would refuse is
-   greyed and the reason sits beside it. */
+/* The Projects a Work or Code thread may move into: one radio row each, the
+   shared radio dot before a name over its folder, and Move in the footer. A
+   Project the host would refuse is greyed and the reason sits under it. */
 .move-thread__list {
   display: grid;
-  gap: var(--oct-space-2);
+  gap: var(--oct-space-1);
   margin: var(--oct-space-3) 0 0;
-  padding: 0;
-  list-style: none;
 }
 
 .move-thread__choice {
   display: flex;
-  flex-direction: column;
   align-items: flex-start;
   justify-content: flex-start;
-  gap: 2px;
+  gap: var(--oct-space-2);
   width: 100%;
   height: auto;
-  padding: var(--oct-space-2) var(--oct-space-3);
+  padding: var(--oct-space-2);
   white-space: normal;
   text-align: left;
+}
+
+.move-thread__choice > .code-where__dot {
+  margin-top: 2px;
+}
+
+.move-thread__choice[aria-checked="true"] > .code-where__dot {
+  border: 4px solid var(--octant-text-primary);
+}
+
+.move-thread__text {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
 }
 
 .move-thread__title {
@@ -967,6 +1010,7 @@
 .move-thread__reason {
   display: block;
   margin-top: 2px;
+  padding-inline-start: var(--oct-space-8);
 }
 
 /* The busy-move choices read like the rows around them: one plain button per
@@ -982,9 +1026,12 @@
   gap: var(--oct-space-1);
 }
 
+/* Rows start at the left edge: the button recipe centred them, so short and
+   long branch names stood at different places. */
 .move-thread__when-choice {
   display: flex;
   align-items: center;
+  justify-content: flex-start;
   gap: var(--oct-space-2);
   width: 100%;
   height: auto;
@@ -1009,11 +1056,16 @@
   opacity: var(--oct-disabled-opacity);
 }
 
+/* Held empty, the line took 25px under the footer and left a blank band at
+   the dialog's foot (review, 2026-12-18): it has room only when it speaks. */
 .project-dialog__status {
-  min-height: 17px;
-  margin: var(--oct-space-2) 0 0 !important;
+  margin: 0 !important;
   color: var(--oct-fg) !important;
   font-size: var(--oct-text-xs);
+}
+
+.project-dialog__status:not(:empty) {
+  padding-top: var(--oct-space-2);
 }
 
 /* The Project's page scrolls under its pane's header, which names the Project
@@ -1065,7 +1117,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   max-width: 944px;
   min-height: 0;
   margin-inline: auto;
-  padding: var(--oct-space-6) 32px 64px;
+  padding: var(--oct-space-6) var(--oct-surface-gutter) 64px;
   overflow: auto;
 }
 
@@ -1231,6 +1283,12 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   margin: 0;
 }
 
+/* The rows people open less often follow under a lighter label, so the page
+   leads with Memory and Instructions rather than a dozen rows of one weight. */
+.project-overview__group[data-quiet] .project-overview__section-label {
+  font-weight: var(--oct-weight-regular);
+}
+
 /* The Settings section card: one hairline, the card radius, rows divided by
    a hairline inset from its edges. It never clips, because rows open menus. */
 .project-overview__card {
@@ -1321,12 +1379,6 @@ button[aria-expanded="true"] > .project-overview-inspector__chevron {
   padding-top: 0;
   border-top: 0;
   border-bottom: 0;
-}
-
-@media (max-width: 920px) {
-  .projects-workspace--detail-only > .project-overview {
-    padding-inline: 24px;
-  }
 }
 
 /* The page pads itself, so its pane's panel adds nothing: at 680px and under
@@ -1819,8 +1871,9 @@ button[aria-expanded="true"] > .project-overview-inspector__chevron {
   overflow-wrap: anywhere;
 }
 
-/* Adding several folders is a second way in, so it sits apart from Cancel and
-   Create at the leading edge. */
+/* Adding several folders is a second way in, so it stands on its own line at
+   the leading edge under the fields, apart from Cancel and Create. */
 .project-dialog__add-several {
-  margin-inline-end: auto;
+  justify-self: start;
+  margin-top: var(--oct-space-2);
 }

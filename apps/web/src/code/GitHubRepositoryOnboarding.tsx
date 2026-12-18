@@ -1106,7 +1106,7 @@ export function GitHubRepositoryOnboardingFlow(props: GitHubRepositoryOnboarding
                     onClick={() => setUseHostManagedFolder((value) => !value)}
                     size="sm"
                     type="button"
-                    variant="ghost"
+                    variant="outline"
                   >
                     {useHostManagedFolder ? "Choose custom folder" : "Use default folder"}
                   </OctantButton>
@@ -1369,7 +1369,11 @@ export function GitHubRepositoryOnboardingFlow(props: GitHubRepositoryOnboarding
               <span>Add cloned repositories as Code Projects</span>
             </label>
 
-            <div className="github-onboarding__actions">
+            {/* The dialog's way out stands in its footer, before the step. */}
+            <div className="github-onboarding__actions github-onboarding__actions--footer">
+              <OctantButton onClick={props.onDone} size="sm" type="button" variant="outline">
+                Cancel
+              </OctantButton>
               <OctantButton
                 disabled={!canReview}
                 onClick={() => void requestBatch()}

@@ -1494,8 +1494,13 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
     }
   }
 
+  /* A line that holds the title is not one of these: the mark that ends it
+     keeps its own width, and the buttons cover the title's end while they
+     show, as they do on a row without the mark. Measured with the buttons'
+     room kept there, a 232px line gave the title 174px and a long one read
+     "Why doe… arrive…". */
   .sidebar-navigation__thread-row[data-has-actions="true"]:not([data-has-lineage="true"])
-    .sidebar-navigation__thread-context
+    .sidebar-navigation__thread-context:not(:has(> .sidebar-navigation__thread-title))
     > .sidebar-navigation__thread-provider:last-child {
     inline-size: 50px;
     justify-content: flex-end;
@@ -1841,6 +1846,14 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
   > :is(.sidebar-navigation__thread-state, .sidebar-navigation__thread-when)
   + .sidebar-navigation__thread-provider {
   margin-inline-start: var(--oct-space-1);
+}
+
+/* The mark that ends the title's line stands at the line's end, whatever the
+   title's length. */
+.sidebar-navigation__thread-copy[data-custom-layout="true"]
+  .sidebar-navigation__thread-context:has(> .sidebar-navigation__thread-title)
+  > .sidebar-navigation__thread-provider:last-child {
+  margin-inline-start: auto;
 }
 
 .sidebar-navigation__thread-title[data-title-lines="two-lines"] {
@@ -2497,13 +2510,25 @@ html[data-octant-density="compact"] .project-nav[data-activity-feed] {
         :is(.sidebar-navigation__thread-when, .sidebar-navigation__thread-state),
       .sidebar-navigation__thread-copy[data-status-below]
         :is(.sidebar-navigation__thread-state-time, [data-wake]),
-      /* A folded provider follows the wake label in the same action slot. */
+      /* A folded provider follows the age, the state or the wake label in the
+         same action slot. Seen with only the wake label named here: the pin
+         drawn over "7h" and the tick over the provider's mark. */
       .sidebar-navigation__thread-copy:not([data-status-below])
         .sidebar-navigation__thread-main
-        > :is([data-wake], .sidebar-navigation__thread-pinned-status):has(+ .sidebar-navigation__thread-provider:last-child),
+        > :is(
+          [data-wake],
+          .sidebar-navigation__thread-pinned-status,
+          .sidebar-navigation__thread-when,
+          .sidebar-navigation__thread-state
+        ):has(+ .sidebar-navigation__thread-provider:last-child),
       .sidebar-navigation__thread-copy:not([data-status-below])
         .sidebar-navigation__thread-main
-        > :is([data-wake], .sidebar-navigation__thread-pinned-status)
+        > :is(
+          [data-wake],
+          .sidebar-navigation__thread-pinned-status,
+          .sidebar-navigation__thread-when,
+          .sidebar-navigation__thread-state
+        )
         + .sidebar-navigation__thread-provider:last-child,
       .sidebar-navigation__thread-copy[data-custom-layout="true"]:not([data-status-below])
         .sidebar-navigation__thread-main
@@ -3089,11 +3114,6 @@ html[data-octant-density="compact"] .project-nav[data-activity-feed] {
      the row clear and its header stands a gap under it. */
   .shell-frame .primary-workspace-layer {
     --oct-surface-head-pad: calc(var(--oct-pane-header-h) + var(--oct-space-4));
-  }
-
-  /* This page lays itself out: its header stands a gap under the row too. */
-  .shell-frame .primary-workspace-layer .linear-issues > .surface-header {
-    margin-top: calc(var(--oct-pane-header-h) + var(--oct-space-4));
   }
 
   /* The list a hidden sidebar shows while the pointer rests on Home in the
@@ -3756,7 +3776,7 @@ form > .attachment-strip.work-composer-adapter__attachments {
 
 .work-thread-workspace__conversation {
   min-height: 0;
-  flex: 1 1 auto;
+  flex: 1 1 0;
   overflow: auto;
   overscroll-behavior: contain;
 }

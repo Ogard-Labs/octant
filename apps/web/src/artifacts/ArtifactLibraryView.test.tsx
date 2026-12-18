@@ -95,12 +95,12 @@ describe("the artifact gallery", () => {
   it("shows every artifact with its Project, kind, share state, and when it was edited", () => {
     view({ filters: { tab: "all", query: "" } });
 
-    const card = screen.getByRole("button", { name: /Launch plan/ });
+    const card = screen.getByRole("button", { name: /^Launch plan/ });
     expect(within(card).getByText("Storefront · Chart")).toBeInTheDocument();
     expect(within(card).getByText("Shared")).toBeInTheDocument();
     expect(within(card).getByText("Edited 3 hours ago")).toBeInTheDocument();
     expect(
-      within(screen.getByRole("button", { name: /Schema map/ })).getByText("Private"),
+      within(screen.getByRole("button", { name: /^Schema map/ })).getByText("Private"),
     ).toBeInTheDocument();
   });
 
@@ -214,9 +214,9 @@ describe("the artifact gallery", () => {
     view({ filters: { tab: "by-tag", query: "" } });
 
     const launch = screen.getByRole("region", { name: "Launch" });
-    expect(within(launch).getByRole("button", { name: /Launch plan/ })).toBeInTheDocument();
+    expect(within(launch).getByRole("button", { name: /^Launch plan/ })).toBeInTheDocument();
     const none = screen.getByRole("region", { name: "No tags" });
-    expect(within(none).getByRole("button", { name: /Schema map/ })).toBeInTheDocument();
+    expect(within(none).getByRole("button", { name: /^Schema map/ })).toBeInTheDocument();
   });
 
   it("names no Project for a Canvas a Chat thread owns, and files it under No Project", () => {
@@ -247,7 +247,7 @@ describe("the artifact gallery", () => {
     const user = userEvent.setup();
     const { onOpen } = view({ filters: { tab: "all", query: "" } });
 
-    await user.click(screen.getByRole("button", { name: /Launch plan/ }));
+    await user.click(screen.getByRole("button", { name: /^Launch plan/ }));
 
     expect(onOpen).toHaveBeenCalledWith(listing.entries[0]);
   });
@@ -367,7 +367,7 @@ describe("choosing how the page reads", () => {
     await user.click(screen.getByRole("button", { name: "List" }));
 
     const group = screen.getByRole("region", { name: "Storefront" });
-    expect(within(group).getByRole("button", { name: /Launch plan/ })).toBeInTheDocument();
+    expect(within(group).getByRole("button", { name: /^Launch plan/ })).toBeInTheDocument();
   });
 
   it("returns to the gallery of preview cards", async () => {
@@ -400,7 +400,8 @@ describe("the person's own tags", () => {
     const onTagAdd = vi.fn();
     view({ filters: { tab: "all", query: "" }, onTagAdd });
 
-    await user.click(screen.getAllByRole("button", { name: /^Tag$/ })[0]!);
+    await user.click(screen.getAllByRole("button", { name: /^More actions for / })[0]!);
+    await user.click(await screen.findByRole("menuitem", { name: "Add tag…" }));
     await user.type(screen.getByLabelText("Tag name"), "Q4");
     await user.click(screen.getByRole("button", { name: "Add" }));
 
@@ -411,6 +412,7 @@ describe("the person's own tags", () => {
     view({ filters: { tab: "all", query: "" } });
 
     expect(screen.queryByRole("button", { name: /^Tag$/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^More actions for / })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Remove tag/ })).not.toBeInTheDocument();
     expect(screen.getByText("Launch")).toBeInTheDocument();
   });

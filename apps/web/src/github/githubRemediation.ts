@@ -23,3 +23,16 @@ export function describeGithubRemediation(remediation: string): string {
   const firstWord = words[0];
   return firstWord === undefined ? remediation : `${firstWord.toUpperCase()}${words.slice(1)}.`;
 }
+
+/**
+ * When GitHub says to wait, in the words a person uses. "Retry after 900
+ * seconds" asked the reader to do the arithmetic.
+ */
+export function retryAfterWords(seconds: number): string {
+  if (seconds < 60) return "Try again in a minute.";
+  const minutes = Math.ceil(seconds / 60);
+  if (minutes < 120)
+    return minutes === 1 ? "Try again in 1 minute." : `Try again in ${minutes} minutes.`;
+  const hours = Math.ceil(minutes / 60);
+  return `Try again in ${hours} hours.`;
+}

@@ -6,6 +6,7 @@ import {
   type CanvasChartBlock,
   type CanvasMetricBlock,
 } from "@octant/contracts/canvas";
+import { formatDay } from "./usageHistoryPresentation";
 
 /**
  * The Diagnostics dashboard as Canvas blocks, so it draws with the same
@@ -236,14 +237,19 @@ export function diagnosticsDashboard(
 
   const buckets = report.trend.slice(-MAX_CHART_POINTS);
   const span = report.bucket === "hour" ? "hour (UTC)" : "day";
-  // A short axis label: "11-07", or "11-07 14h" for an hour, so ticks are not cut.
-  // A trend over more than one calendar year keeps the year, or two days a year
-  // apart would share a label and the stacked chart would refuse the series.
+  // A short axis label in the page's one day style: "Nov 7", or "Nov 7 14h" for
+  // an hour, so ticks are not cut. A trend over more than one calendar year
+  // keeps the dated key, or two days a year apart would share a label and the
+  // stacked chart would refuse the series.
   const firstKey = report.trend[0]?.key ?? "";
   const lastKey = report.trend.at(-1)?.key ?? "";
   const spansYears = firstKey.slice(0, 4) !== lastKey.slice(0, 4);
   const tick = (key: string) =>
-    key.length > 10 ? `${key.slice(5, 10)} ${key.slice(11, 13)}h` : spansYears ? key : key.slice(5);
+    key.length > 10
+      ? `${formatDay(key.slice(0, 10))} ${key.slice(11, 13)}h`
+      : spansYears
+        ? key
+        : formatDay(key);
   const turnsOverTime =
     buckets.length === 0
       ? undefined
@@ -256,7 +262,8 @@ export function diagnosticsDashboard(
               y: bucket.finished,
             })),
           ),
-          // Third in the series order takes the alarm hue, so failures read red.
+          // Finished, Stopped and Failed keep this order: the dashboard's
+          // stylesheet colours them success, quiet ink and danger by position.
           series(
             "stopped",
             "Stopped",
@@ -284,22 +291,16 @@ export function diagnosticsDashboard(
   const troubledShareOverTime =
     buckets.length === 0
       ? undefined
-      : chart(
-          "troubled-share",
-          "bar",
-          `Share of turns that failed or stopped (%), by ${span}`,
-          "number",
-          [
-            series(
-              "troubled-share",
-              "Failed or stopped",
-              buckets.map((bucket) => ({
-                x: tick(bucket.key),
-                y: round(((bucket.failed + bucket.cancelled) / bucket.turns) * 100, "number"),
-              })),
-            ),
-          ],
-        );
+      : chart("troubled-share", "bar", `Failed or stopped (%), by ${span}`, "number", [
+          series(
+            "troubled-share",
+            "Failed or stopped",
+            buckets.map((bucket) => ({
+              x: tick(bucket.key),
+              y: round(((bucket.failed + bucket.cancelled) / bucket.turns) * 100, "number"),
+            })),
+          ),
+        ]);
 
   const ttftPoints = buckets.flatMap((bucket) =>
     bucket.timeToFirstTokenP50Ms === undefined

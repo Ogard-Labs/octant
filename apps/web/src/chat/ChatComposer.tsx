@@ -124,6 +124,8 @@ export type ChatFileSelectionResult =
   | { readonly status: "refused"; readonly reason: string };
 
 export interface ChatComposerProps {
+  /** What the empty box says before the thread's first message, in place of "Reply…". */
+  readonly firstMessagePlaceholder?: string;
   /** The draft this composer holds (see `threadDraftScope`). */
   readonly typedScope?: string | undefined;
   /** This thread's sent prompts, newest first, for ArrowUp recall. */
@@ -758,7 +760,11 @@ export function ChatComposer(props: ChatComposerProps) {
       aria-description={suggestionInput.hint}
       title={suggestionInput.hint}
       data-suggested={suggestionInput.suggested ? "true" : undefined}
-      placeholder={suggestionInput.placeholder}
+      placeholder={
+        suggestionInput.suggested || props.firstMessagePlaceholder === undefined
+          ? suggestionInput.placeholder
+          : props.firstMessagePlaceholder
+      }
       ref={messageRef}
       value={props.draft}
     />

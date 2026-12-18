@@ -55,12 +55,13 @@ import {
 /**
  * The states worth naming at the top of the card, most actionable first. A row
  * can hold several at once, so each is its own marker rather than a joined
- * phrase.
+ * phrase. While a turn runs or waits on the person, that live state is the
+ * thread's state: the card said "Ready for review" over "Working 1m".
  */
-function threadRowStates(thread: ChatThreadNavigationItem): ReadonlyArray<string> {
+function threadRowStates(thread: ChatThreadNavigationItem, live: boolean): ReadonlyArray<string> {
   const states: string[] = [];
   if (thread.followUp === true) states.push("Follow-up");
-  if (thread.unread === true) states.push("Ready for review");
+  if (thread.unread === true && !live) states.push("Ready for review");
   if (thread.pinned === true) states.push("Pinned");
   if (thread.woke === true) states.push("Snooze ended");
   if (thread.shelf === "completed") states.push("Settled");
@@ -483,12 +484,12 @@ export function ThreadRowInfoCard(props: {
   readonly thread: ChatThreadNavigationItem;
   readonly threadInView?: boolean;
 }) {
-  const states = threadRowStates(props.thread);
+  const live = threadLiveFact(props.thread);
+  const states = threadRowStates(props.thread, live !== undefined);
   const format = useTimestampFormat();
   const snoozed = props.thread.shelf === "snoozed" && !props.thread.woke;
   const issues = threadCardIssues(props.thread);
   const age = threadRowAge(snoozed ? props.thread.snooze?.lastActivityAt : props.thread.updatedAt);
-  const live = threadLiveFact(props.thread);
   const facts = threadRowFacts({
     ...(props.lineageParentTitle === undefined
       ? {}

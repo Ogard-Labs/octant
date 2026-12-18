@@ -59,9 +59,21 @@ describe("AgentMessagingFactsRow", () => {
   it("states the open in-flight count against the cap and the settled counts", () => {
     render(<AgentMessagingFactsRow client={undefined} facts={facts} />);
     const row = screen.getByLabelText("Agent messaging bounds");
-    expect(row.textContent).toContain("2 queued across visible threads · Limit 8 per sender");
-    expect(row.textContent).toContain("11 provider-delivered");
+    expect(row.textContent).toContain(
+      "2 messages waiting to be delivered (at most 8 from one thread)",
+    );
+    expect(row.textContent).toContain("11 messages delivered");
     expect(row.textContent).toContain("3 refused");
+  });
+
+  it("says no counts while every count is zero", () => {
+    render(
+      <AgentMessagingFactsRow
+        client={undefined}
+        facts={{ ...facts, openInFlight: 0, delivered: 0, refused: 0, recent: [] }}
+      />,
+    );
+    expect(screen.queryByLabelText("Agent messaging bounds")).toBeNull();
   });
 
   it("states the latest refusal by its reason instead of stranding it silently", () => {

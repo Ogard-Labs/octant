@@ -369,7 +369,7 @@ describe("SettingsView provider computer switching", () => {
       ).toBeInTheDocument();
 
       await user.click(screen.getByRole("button", { name: "Octant Harness" }));
-      expect(await screen.findByText("Model endpoints on devbox01.")).toBeInTheDocument();
+      expect(await screen.findByText("Octant Harness on devbox01.")).toBeInTheDocument();
       expect(
         screen.getByText(/Model roles, agent settings, and Navigator models are changed on/),
       ).toBeInTheDocument();

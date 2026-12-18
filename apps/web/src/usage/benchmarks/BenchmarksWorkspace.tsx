@@ -32,6 +32,7 @@ import { OctantTooltip } from "../../ui/base/OctantTooltip";
 import { Surface, SurfaceHeader, SurfaceSection } from "../../surface/SurfaceHeader";
 import { BenchmarkCaseCompare } from "./BenchmarkCaseCompare";
 import { BenchmarkHistory } from "./BenchmarkHistory";
+import { absoluteTimeFormatter } from "../../lib/relativeTime";
 import { BenchmarkLeaderboard } from "./BenchmarkLeaderboard";
 import { BenchmarkLiveGrid } from "./BenchmarkLiveGrid";
 import { BenchmarkRunBuilder } from "./BenchmarkRunBuilder";
@@ -116,7 +117,7 @@ function refusalSentence(error: unknown, fallback: string): string {
 }
 
 function formatWhen(timestamp: string): string {
-  return new Date(timestamp).toLocaleString();
+  return absoluteTimeFormatter.format(new Date(timestamp));
 }
 
 /**
@@ -148,6 +149,10 @@ export function BenchmarksWorkspace(props: BenchmarksWorkspaceProps) {
   >(undefined);
   const [historyRefresh, setHistoryRefresh] = useState(0);
   const [working, setWorking] = useState(false);
+  const startSuite = () => {
+    setNotice(undefined);
+    setEditing(blankSuiteDraft());
+  };
   const [cancelling, setCancelling] = useState(false);
 
   const mounted = useRef(true);
@@ -577,18 +582,13 @@ export function BenchmarksWorkspace(props: BenchmarksWorkspaceProps) {
         <SurfaceSection
           actions={
             <>
-              <OctantButton
-                onClick={() => {
-                  setNotice(undefined);
-                  setEditing(blankSuiteDraft());
-                }}
-                size="sm"
-                type="button"
-                variant="ghost"
-              >
-                <Plus aria-hidden="true" size={16} />
-                New suite
-              </OctantButton>
+              {/* With no suite yet, New suite is the empty line's one action. */}
+              {suites.length === 0 ? null : (
+                <OctantButton onClick={startSuite} size="sm" type="button" variant="ghost">
+                  <Plus aria-hidden="true" size={16} />
+                  New suite
+                </OctantButton>
+              )}
               <OctantButton
                 aria-expanded={importOpen}
                 onClick={() => setImportOpen((open) => !open)}
@@ -648,8 +648,13 @@ export function BenchmarksWorkspace(props: BenchmarksWorkspaceProps) {
           ) : null}
           {suites.length === 0 ? (
             <OctantEmpty
+              action={
+                <OctantButton onClick={startSuite} size="sm" type="button" variant="secondary">
+                  New suite
+                </OctantButton>
+              }
+              detail="A suite is a set of prompts with checks, run against several models to see which does best."
               layout="line"
-              detail="A suite is a set of prompts with checks. Run it against several models to see which does best."
               title="No suites yet"
             />
           ) : (

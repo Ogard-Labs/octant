@@ -33,6 +33,7 @@ function Harness(props: {
   readonly enabled?: boolean;
   readonly onChooseModel?: (model: NavigatorAssistantModelRef) => void;
   readonly onOpenSettings?: (target: { readonly section: string }) => void;
+  readonly variant?: "dock";
 }) {
   const controller = useNavigatorAssistant(
     props.client,
@@ -44,6 +45,7 @@ function Harness(props: {
       {...(props.conversation === undefined ? {} : { conversation: props.conversation })}
       {...(props.onChooseModel === undefined ? {} : { onChooseModel: props.onChooseModel })}
       onOpenSettings={props.onOpenSettings ?? (() => {})}
+      {...(props.variant === undefined ? {} : { variant: props.variant })}
     />
   );
 }
@@ -148,6 +150,13 @@ describe("NavigatorPanel", () => {
       section: "harness",
       setting: "default-model",
     });
+  });
+
+  it("does not name Navigator a second time under its own dock tab before a model is chosen", async () => {
+    render(<Harness client={client({ snapshot: unconfigured })} variant="dock" />);
+
+    expect(await screen.findByText("Choose a model for Navigator")).toBeVisible();
+    expect(screen.queryByRole("heading", { name: "Navigator" })).toBeNull();
   });
 
   it("lets the person choose Navigator's model where they opened it", async () => {
