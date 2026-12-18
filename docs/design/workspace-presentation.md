@@ -319,10 +319,14 @@ all creation actions alone. See [Coordinators](workspace.md#coordinators).
 including in Active, Snoozed and Settled.
 
 1. The 16px Project mark and name start the first line. The state or age ends it.
-2. The title has the full width of the middle line. Until a layout is saved,
-   the selected row may use two title lines. An explicit title choice always
-   wins, including a saved single line.
-3. The computer starts the last line. Show its reported name beside a monitor,
+   When every listed thread is in one Project the mark and name are left out:
+   they would repeat on every row and tell none apart.
+2. The title has the full width of the middle line. A selected row keeps the
+   same title lines as the others, so selecting a row never changes its height
+   or moves the rows under it. An explicit title choice always wins.
+3. The computer starts the last line only when the list can hold threads from
+   more than one computer (a server Project exists); with one computer it is
+   left out. Show its reported name beside a monitor,
    falling back to **This computer** when unavailable. A server Project uses
    the server’s alias. Let the name shorten before dropping a reference.
    If fewer than five characters fit and the local name would be truncated,
