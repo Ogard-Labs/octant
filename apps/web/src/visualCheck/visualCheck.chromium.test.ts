@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { chromium, type Browser, type Page } from "playwright-core";
 import { createServer } from "vite";
 import { expect, it } from "vitest";
-import { findLayoutFaults } from "./layoutFaults";
+import { findLayoutFaults } from "./layoutFaults.test-support";
 import { verifyPairedDraftPurge } from "./pairedDraftPurge.test-support";
 import { updateMode, visualShard, visualShots, WIDE } from "./sceneList";
 
@@ -336,7 +336,7 @@ it.runIf(process.env.OCTANT_VISUAL_CHECK === "1")(
                   );
                 });
               await loading.quiet(shot.name);
-              // Measured, not compared, so no baseline can approve one (layoutFaults.ts).
+              // Measured, not compared, so no baseline can approve one (layoutFaults.test-support.ts).
               for (const fault of await page.evaluate(findLayoutFaults))
                 shotFailures.push(`${shot.name}: ${fault}`);
               const actual = shot.picture

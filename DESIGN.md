@@ -3342,7 +3342,7 @@ expire after 14 days. The check does not cover the packaged app, the native
 material itself, other screens, or anything that moves.
 
 **Measured faults.** Every drawing is also measured
-(`visualCheck/layoutFaults.ts`), because a baseline drawn while a fault is
+(`visualCheck/layoutFaults.test-support.ts`), because a baseline drawn while a fault is
 there approves the fault. Three faults fail the check whatever the pictures
 say, and the `design change` label does not accept them:
 
