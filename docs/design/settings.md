@@ -495,8 +495,14 @@ behind the row's More, since a command in the row's sentence read as running
 text. A row's action is the Settings secondary button and a destructive one the
 destructive button; the solid one is kept for **Approve** where a request waits
 and for **Enable listener…** while the listener is off, so the page never shows
-two. **New agent grant** scrolls under its answers, and a hairline over Cancel
-and Make grant says the rows go on beneath.
+two. The listener's Hostname, Port and Certificate (and the two PEM fields for
+your own certificate) are rows of one group with their fields at the trailing
+edge, and the last row, Enable the listener, holds its buttons: labels over
+full-width fields read as a second form style. A link to the listener lands on
+Hostname. The connected-computers strip names a known reason in words after the
+state ("Not allowed · credential expired") and leaves out a code it cannot
+name. A Settings form dialog whose body scrolls, such as **New agent grant**,
+draws a hairline over its answers, saying the rows go on beneath.
 
 **Hub settings** remain available to existing members in Settings › Remote
 access. Pair each new computer directly. Keep pending approvals, removal and
@@ -530,7 +536,9 @@ access has its own card. While paused, the host leads with **Remote access is
 paused** and **Resume** above the pairing instructions. Each device leads with
 its name, then its host address and last seen time. The full access level stays
 visible, taking a row above the actions when space is short. Rename and the
-destructive Revoke are separate from the level. Revoke all has its own last card.
+destructive Revoke are separate from the level; Rename, Refresh, Sign out all
+other devices and Pause remote access are `secondary` buttons, as every row
+action in Settings is. Revoke all has its own last card.
 Each pairing request groups the device and host with the comparison code in
 two groups of three digits. **Device key fingerprint** reveals the full
 fingerprint. The device name repeats only in controls' accessible names.

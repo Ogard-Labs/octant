@@ -24,3 +24,24 @@
   max-width: 100%;
   margin-top: var(--oct-space-1);
 }
+
+/* Remote access: the listener's fields are rows. A hostname or a PEM block
+   takes twice a select's width at the row's end, a port a select's width. */
+.settings-view
+  .setrow[data-setting-id^="remote-listener-"]
+  > .setrow-control
+  > .settings-view__text-input {
+  width: calc(2 * var(--oct-settings-control));
+  max-width: 100%;
+}
+
+.settings-view .setrow[data-setting-id] > .setrow-control > .remote-listener__port {
+  width: var(--oct-settings-control);
+}
+
+/* "Made by this computer" is read whole: the choice grows past a select's
+   width rather than cut it. */
+.settings-view .setrow[data-setting-id="remote-listener-certificate"] .settings-view__select {
+  width: auto;
+  min-width: var(--oct-settings-control);
+}

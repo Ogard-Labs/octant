@@ -270,6 +270,23 @@ export function FederatedHostsLifecyclePanel(props: FederatedHostsLifecyclePanel
   );
 }
 
+/**
+ * A known reason in words after the state; a code a person cannot act on is
+ * left out rather than shown raw in brackets.
+ */
+const REASON_WORDS: Readonly<Record<string, string>> = {
+  expired: "credential expired",
+  revoked: "access revoked",
+  "lost-key": "device key lost",
+  "host-changed": "its identity changed",
+  offline: "offline",
+};
+
+function reasonWords(code: string | undefined): string {
+  const words = code === undefined ? undefined : REASON_WORDS[code];
+  return words === undefined ? "" : ` · ${words}`;
+}
+
 /** Compact shell strip summarizing non-ready federated hosts. */
 export function FederatedHostsLifecycleStrip(props: FederatedHostsLifecyclePanelProps) {
   const snapshots = useLifecycleSnapshots(props.lifecycle);
@@ -286,7 +303,7 @@ export function FederatedHostsLifecycleStrip(props: FederatedHostsLifecyclePanel
       {attention.map((entry) => (
         <span data-host-id={entry.hostId} key={entry.hostId}>
           {entry.displayName}: {STATE_LABELS[entry.state]}
-          {entry.reasonCode !== undefined ? ` (${entry.reasonCode})` : ""}
+          {reasonWords(entry.reasonCode)}
         </span>
       ))}
     </div>

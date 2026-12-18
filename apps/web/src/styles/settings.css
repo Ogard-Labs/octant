@@ -1023,7 +1023,6 @@ html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer
    declarations mirror the block above; new rows keep landing here while that
    one stays as the Background change left it. */
 .setrow[data-setting-id="sidebar-destinations"],
-.setrow[data-setting-id="remote-listener"],
 .setrow[data-setting-id="remote-pairing"],
 .setrow[data-setting-id="sync-bucket"],
 .setrow[data-setting-id="dictation-dictionary"] {
@@ -1031,7 +1030,6 @@ html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer
 }
 
 .setrow[data-setting-id="sidebar-destinations"] > .setrow-control,
-.setrow[data-setting-id="remote-listener"] > .setrow-control,
 .setrow[data-setting-id="remote-pairing"] > .setrow-control,
 .setrow[data-setting-id="sync-bucket"] > .setrow-control,
 .setrow[data-setting-id="dictation-dictionary"] > .setrow-control {

@@ -228,7 +228,10 @@ describe("FederatedHostsLifecycleStrip", () => {
     const lifecycle = createLifecycle([LOCAL, LAPTOP, OFFICE]);
     render(<FederatedHostsLifecycleStrip lifecycle={lifecycle} />);
     expect(screen.getByLabelText("Connected computer attention")).toHaveTextContent(
-      /Laptop: Not allowed/,
+      /Laptop: Not allowed · credential expired/,
+    );
+    expect(screen.getByLabelText("Connected computer attention")).not.toHaveTextContent(
+      "(expired)",
     );
     expect(screen.getByLabelText("Connected computer attention")).toHaveTextContent(
       /Office: Out of date/,

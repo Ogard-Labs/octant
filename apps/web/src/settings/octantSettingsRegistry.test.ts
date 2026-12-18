@@ -853,6 +853,13 @@ const UNLISTED_SETTING_ROWS = new Set([
   "thread-retention-mode",
   "thread-retention-window",
   "thread-retention-purge",
+  // The remote listener's fields: search lands on the Remote listener row
+  // under them, and its link on the first of them.
+  "remote-listener-hostname",
+  "remote-listener-port",
+  "remote-listener-certificate",
+  "remote-listener-certificate-pem",
+  "remote-listener-key-pem",
   // The Google Cloud account's action row: search lands on the account's own row above it.
   "secret-store-google-cli-review",
   "app-background-characters-reset",
