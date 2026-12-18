@@ -1543,7 +1543,13 @@ CI or reviewers should be woken, not left polling; maintainer request,
   linked pull requests. The person selects one and starts Auto-fix with a
   completion rule. With none linked, the dialog offers the thread's own
   **Create pull request**, whose request is linked to the thread, beside Close. From the Pull requests list, a row offers the same controls
-  and a choice of repairing thread when several are linked. A row no thread
+  and a choice of repairing thread when several are linked. Until that
+  choice is made the dialog already shows the rules and a held-back Start
+  babysitting, with one line over it that names the missing choice ("Choose
+  the thread that repairs this pull request."); the bulk dialog says the same
+  while a ticked row has no thread. A form that grew a third taller once the
+  thread was chosen, with no word on why it could not start yet, read as
+  broken. Rules set before the choice carry into it. A row no thread
   is linked to offers **Start a Code thread for #N** beside Close: a Code
   draft in the request's Project that asks to babysit it, so the dialog is
   never a dead end. Each PR keeps its

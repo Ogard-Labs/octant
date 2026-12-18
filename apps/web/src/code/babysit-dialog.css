@@ -1,0 +1,9 @@
+/* The line that says what a held-back start waits for stands over the
+   footer's buttons at their trailing edge, where the person looks for why. */
+.babysit-dialog__missing {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--oct-meta);
+  font-size: var(--oct-type-meta);
+  text-align: end;
+}

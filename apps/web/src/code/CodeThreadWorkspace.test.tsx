@@ -170,7 +170,9 @@ describe("Babysitting a pull request", () => {
     const dialog = within(await screen.findByRole("dialog", { name: "Babysit a pull request" }));
     await user.click(await dialog.findByRole("checkbox", { name: /all checks/ }));
     await user.type(dialog.getByLabelText("Required label (optional)"), "qa");
-    await user.click(dialog.getByRole("button", { name: "Start babysitting" }));
+    const start = dialog.getByRole("button", { name: "Start babysitting" });
+    await waitFor(() => expect(start).toBeEnabled());
+    await user.click(start);
     expect(set).toHaveBeenCalledWith({ kind: "enable", target, threadId, babysit });
     await user.click(await dialog.findByRole("button", { name: "Stop babysitting" }));
     expect(set).toHaveBeenCalledWith({ kind: "disable", target, threadId });

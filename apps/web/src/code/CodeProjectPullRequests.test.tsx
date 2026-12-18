@@ -266,10 +266,17 @@ describe("CodeProjectPullRequests", () => {
     const action = await screen.findByRole("button", { name: "Babysit octant/octant#12" });
     expect(read).not.toHaveBeenCalled();
     await user.click(action);
-    expect(screen.queryByRole("button", { name: "Start babysitting" })).toBeNull();
+    // The form stands whole before a thread is chosen, its start held back
+    // under a line that says what it waits for.
+    expect(screen.getByRole("button", { name: "Start babysitting" })).toBeDisabled();
+    expect(screen.getByText("Choose the thread that repairs this pull request.")).toBeVisible();
+    expect(screen.getByLabelText("Required label (optional)")).toBeVisible();
     await user.click(screen.getByRole("combobox", { name: "Repairing Code thread" }));
     await user.click(await screen.findByRole("option", { name: "Repair thread" }));
-    await user.click(await screen.findByRole("button", { name: "Start babysitting" }));
+    const start = screen.getByRole("button", { name: "Start babysitting" });
+    await waitFor(() => expect(start).toBeEnabled());
+    expect(screen.queryByText("Choose the thread that repairs this pull request.")).toBeNull();
+    await user.click(start);
     expect(write).toHaveBeenCalledExactlyOnceWith({
       kind: "enable",
       threadId: otherThread,
@@ -493,6 +500,7 @@ describe("CodeProjectPullRequests", () => {
       expect(dialog.getByRole("checkbox", { name: new RegExp("#" + number) })).toBeChecked();
     await user.click(dialog.getByRole("checkbox", { name: /#15/ }));
     expect(dialog.getByRole("button", { name: /Start babysitting 3/ })).toBeDisabled();
+    expect(dialog.getByText("Choose the thread that repairs each pull request.")).toBeVisible();
     await user.click(dialog.getByRole("combobox", { name: /Repairing thread/ }));
     await user.click(await screen.findByRole("option", { name: "Build fixes" }));
     await user.click(dialog.getByRole("checkbox", { name: /all checks/ }));
@@ -2705,7 +2713,9 @@ describe("GitLab merge requests on the Pull requests page", () => {
     const dialog = within(screen.getByRole("dialog"));
     expect(read).toHaveBeenCalledWith(gitlabTarget);
     expect(dialog.getByText(/the merge request is ready to merge/)).toBeVisible();
-    await user.click(await dialog.findByRole("button", { name: "Start babysitting" }));
+    const start = dialog.getByRole("button", { name: "Start babysitting" });
+    await waitFor(() => expect(start).toBeEnabled());
+    await user.click(start);
     expect(write).toHaveBeenCalledWith({ kind: "enable", threadId, target: gitlabTarget, babysit });
     await user.click(await dialog.findByRole("button", { name: "Stop babysitting" }));
     expect(write).toHaveBeenLastCalledWith({ kind: "disable", threadId, target: gitlabTarget });

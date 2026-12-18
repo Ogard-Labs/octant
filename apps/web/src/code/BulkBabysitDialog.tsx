@@ -18,6 +18,7 @@ import {
   OctantFieldError,
 } from "../ui/base/OctantField";
 import { OctantInput } from "../ui/base/OctantInput";
+import "./babysit-dialog.css";
 export type BabysitClient = Pick<
   CodeClient,
   "queryProjectPullRequestSwitches" | "setProjectPullRequestAutoFix" | "mergeProjectPullRequest"
@@ -47,6 +48,23 @@ export function requestNoun(rows: ReadonlyArray<CodeProjectPullRequestRow>): str
 
 export function invalidBabysitLabel(label: string) {
   return /[,\r\n]/.test(label);
+}
+
+/** What a babysitting thread does, said before its rules in every Babysit dialog. */
+export function babysitDescription(noun: string): string {
+  return `This thread fixes failing checks, reviews open findings, and updates the branch when needed. It stops when the ${noun} is ready to merge and its review threads are clear.`;
+}
+
+/**
+ * The line over a dialog's held-back start that says what it waits for, so the
+ * grey button is never the only sign that a choice is missing.
+ */
+export function BabysitMissing(props: { readonly children: string }) {
+  return (
+    <p className="babysit-dialog__missing" role="status">
+      {props.children}
+    </p>
+  );
 }
 
 export function BabysitRuleFields({
@@ -237,6 +255,11 @@ export function BulkBabysitDialog(props: {
       </div>
       <BabysitRuleFields all={all} label={label} busy={busy} setAll={setAll} setLabel={setLabel} />
       <div className="octant-dialog__actions">
+        {!busy && pending.some((row) => !owner(row)) ? (
+          <BabysitMissing>
+            {`Choose the thread that repairs each ${requestNoun(pending.filter((row) => !owner(row)))}.`}
+          </BabysitMissing>
+        ) : null}
         <OctantButton type="button" variant="outline" disabled={busy} onClick={props.onClose}>
           {pending.length === 0 ? "Close" : "Cancel"}
         </OctantButton>
