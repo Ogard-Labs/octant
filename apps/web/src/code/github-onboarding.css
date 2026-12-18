@@ -68,9 +68,13 @@
   gap: var(--oct-space-2);
 }
 
-/* The clone picker's footer: Cancel, then the step, on the dialog's right edge. */
+/* The clone picker's footer: Cancel, then the step, on the dialog's right
+   edge, under a hairline that runs across both columns, so it reads as the
+   dialog's footer and not the queue's. */
 .github-onboarding__actions--footer {
   justify-content: flex-end;
+  padding-top: var(--oct-space-3);
+  border-top: 1px solid var(--oct-hairline);
 }
 
 .github-onboarding__body [role="alert"] {

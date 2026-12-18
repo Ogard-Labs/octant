@@ -633,7 +633,7 @@ export function GitHubRepositoryPicker(props: GitHubRepositoryPickerProps) {
       onClick={() => void loadPage(trimmedQuery)}
       size="sm"
       type="button"
-      variant="secondary"
+      variant="outline"
     >
       Retry
     </OctantButton>
@@ -768,7 +768,7 @@ export function GitHubRepositoryPicker(props: GitHubRepositoryPickerProps) {
                       onClick={props.onOpenSettings}
                       size="sm"
                       type="button"
-                      variant="secondary"
+                      variant="outline"
                     >
                       Open GitHub settings
                     </OctantButton>
