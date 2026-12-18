@@ -3813,6 +3813,18 @@
   .canvas-workspace-tab__body:has(> .canvas-workspace-tab__drawer:not([hidden])) {
     --canvas-column-room: calc(100cqi - clamp(300px, 40cqi, 360px));
   }
+
+  /* A 16:9 box bounds a board in that narrower column by its height (a
+     flow's two phone screens drew 64px wide in a 900-wide window, with the
+     column empty under them), so beside the drawer the box takes the
+     picture's own proportions, as it does in a thread, up to most of the
+     window's height. */
+  .canvas-workspace-tab__body:has(> .canvas-workspace-tab__drawer:not([hidden]))
+    .canvas-board__svg {
+    aspect-ratio: auto;
+    width: 100%;
+    max-height: 70svh;
+  }
 }
 
 .canvas-workspace-tab__drawer-header {

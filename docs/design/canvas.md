@@ -1663,7 +1663,11 @@ The comments drawer takes its own room at the Canvas's right edge when the
 Canvas is at least 600px wide (a full tab beside the sidebar, the window 900
 wide included): 360px, narrowing to 300px as the Canvas does, and the document
 and its boards reflow into the rest, a board fitting its whole picture to the
-narrower column and filling the width again when the drawer closes. Opened on
+narrower column and filling the width again when the drawer closes. Beside the
+drawer a board's box takes its picture's own proportions, as it does in a
+thread, up to 70% of the window's height: a 16:9 box in that column bounds the
+picture by its height, so a flow's two phone screens drew 64px wide in a
+900-wide window with the column empty under them. Opened on
 a block, the drawer brings that block back into view after the reflow. Laid
 over the board in a 900-wide window, the drawer hid a flow's second screen and
 cut the first, so the thing being commented on was out of sight; smaller
