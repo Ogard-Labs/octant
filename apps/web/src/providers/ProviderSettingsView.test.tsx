@@ -3323,6 +3323,12 @@ describe("ProviderSettingsView", () => {
     );
     expect(props.onClearProviderCredential).toHaveBeenCalledWith(id);
     expect(await within(card).findByText("No key is saved for it yet.")).toBeVisible();
+    expect(
+      within(card).queryByRole("button", { name: "Clear stored API key for Private gateway" }),
+    ).toBeNull();
+    expect(
+      within(card).getByRole("button", { name: "Save HTTP settings for Private gateway" }),
+    ).toHaveFocus();
   });
 
   it("names a Linux host's credential store, not the Keychain, for a saved key", async () => {

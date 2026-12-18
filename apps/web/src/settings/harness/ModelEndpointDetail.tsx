@@ -779,6 +779,7 @@ function ConnectionSection(
 ) {
   const { instance, credential } = props;
   const [saved, setSaved] = useState(false);
+  const [renaming, setRenaming] = useState(false);
   let form: ReactNode = null;
   if (instance.driverKind === "openai-compatible") {
     form = (
@@ -855,7 +856,9 @@ function ConnectionSection(
             setSaved(false);
             const data = new FormData(event.currentTarget);
             void props.onRename(instance.id, String(data.get("displayName") ?? "")).then((ok) => {
-              if (ok) setSaved(true);
+              if (!ok) return;
+              setSaved(true);
+              setRenaming(false);
             });
           }}
         >
@@ -873,18 +876,25 @@ function ConnectionSection(
                 defaultValue={instance.displayName}
                 id={`endpoint-${String(instance.id)}-name`}
                 name="displayName"
-                onChange={() => setSaved(false)}
+                onChange={(event) => {
+                  setSaved(false);
+                  setRenaming(event.currentTarget.value !== instance.displayName);
+                }}
                 required
               />
-              <OctantButton
-                aria-label={`Save name for ${instance.displayName}`}
-                disabled={props.disabled}
-                size="sm"
-                type="submit"
-                variant="secondary"
-              >
-                Save
-              </OctantButton>
+              {/* The name's own Save shows once the name is edited: beside the
+                  connection's Save it put two Saves in one group. Enter saves too. */}
+              {renaming ? (
+                <OctantButton
+                  aria-label={`Save name for ${instance.displayName}`}
+                  disabled={props.disabled}
+                  size="sm"
+                  type="submit"
+                  variant="secondary"
+                >
+                  Save
+                </OctantButton>
+              ) : null}
               <span aria-live="polite" className="endpoint-detail__saved" role="status">
                 {saved ? "Saved" : ""}
               </span>
