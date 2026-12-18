@@ -319,6 +319,12 @@
   gap: var(--oct-space-3);
 }
 
+/* The add line's own gap already stands above the footer, so the footer
+   keeps 16px under the field as New plan's does, not 24px. */
+.todo-quick-add-dialog .todo-quick-add > .octant-dialog__actions {
+  margin-top: var(--oct-space-2);
+}
+
 .todo-quick-add__field {
   display: grid;
   gap: var(--oct-space-1);
