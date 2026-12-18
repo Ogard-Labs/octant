@@ -2,6 +2,7 @@ import type { DesktopPaneClient } from "@octant/client-runtime/desktop-pane-clie
 import type { DesktopSpendSummary } from "@octant/contracts/desktop-lease";
 import { useEffect, useState } from "react";
 import { desktopDollars } from "../desktop/desktopPaneModel";
+import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantFieldError } from "../ui/base/OctantField";
 import { OctantInput } from "../ui/base/OctantInput";
@@ -140,10 +141,10 @@ export function DesktopSpendCapSettings(props: {
             )}
           </div>
         </SettingRow>
+        {/* The month's count belongs to the cap's group; under it, outside
+            any card, it read as loose text (review, 2026-12-18). */}
+        <OctantAlert layout="row">{status}</OctantAlert>
       </div>
-      <p className="provider-settings__field-guidance" role="status">
-        {status}
-      </p>
       {invalid ? <OctantFieldError>Enter the cap in dollars, such as 50.</OctantFieldError> : null}
       {problem === undefined ? null : <OctantFieldError>{problem}</OctantFieldError>}
     </SettingsSection>

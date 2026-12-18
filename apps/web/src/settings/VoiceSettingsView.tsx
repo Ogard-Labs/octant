@@ -484,7 +484,7 @@ function TranscriptionMenu(props: TranscriptionMenuProps) {
         <p className="provider-settings__field-guidance" role="status">
           {describeResolution("transcription", resolution)}
           {props.choices.length === 0 && current === undefined
-            ? " No endpoint lists a transcription model yet; choose Other model… to enter one."
+            ? " No endpoint lists a transcription model yet; you can still enter one by name."
             : ""}
         </p>
       )}

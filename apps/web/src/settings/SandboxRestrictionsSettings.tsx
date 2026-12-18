@@ -11,6 +11,7 @@ import {
   sandboxRestrictionsScopeKey,
   useSandboxRestrictionsSnapshot,
 } from "../code/useSandboxRestrictionsSnapshot";
+import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCollapsible } from "../ui/base/OctantCollapsible";
 import { OctantInput } from "../ui/base/OctantInput";
@@ -241,24 +242,29 @@ export function SandboxRestrictionsSettings(props: SandboxRestrictionsSettingsPr
             </SettingsState>
           ) : (
             <>
-              {snapshot.enrollmentEnabled === false ? (
-                <SettingsState kind="empty">
-                  New policy enrollment is unavailable on this computer. Review Advanced protections
-                  and limitations; saved restrictions remain enforced.
-                </SettingsState>
-              ) : null}
-              <p className="settings-section-line">
-                {snapshot.legacyStrict === true ? "Legacy sandbox is" : "Strict is"}{" "}
-                {snapshot.strict === true ? "on" : "off"} · {snapshot.strictSource ?? "default"}.
-                Saved protections apply when Strict is on; required approvals remain.
-              </p>
-              {snapshot.running ? (
-                <p className="settings-section-line">
-                  Running work keeps its admitted policy. Stop the affected turn or terminal and
-                  start a new run to apply changes; changing settings cannot alter a running
-                  process.
-                </p>
-              ) : null}
+              {/* The notices are rows of one grey group, in the page's
+                  rhythm: drawn as boxes stacked 2px apart they touched the
+                  card above and each other (review, 2026-12-18). */}
+              <div className="setgroup">
+                {snapshot.enrollmentEnabled === false ? (
+                  <OctantAlert layout="row">
+                    New policy enrollment is unavailable on this computer. Review Advanced
+                    protections and limitations; saved restrictions remain enforced.
+                  </OctantAlert>
+                ) : null}
+                <OctantAlert layout="row">
+                  {snapshot.legacyStrict === true ? "Legacy sandbox is" : "Strict is"}{" "}
+                  {snapshot.strict === true ? "on" : "off"} · {snapshot.strictSource ?? "default"}.
+                  Saved protections apply when Strict is on; required approvals remain.
+                </OctantAlert>
+                {snapshot.running ? (
+                  <OctantAlert layout="row">
+                    Running work keeps its admitted policy. Stop the affected turn or terminal and
+                    start a new run to apply changes; changing settings cannot alter a running
+                    process.
+                  </OctantAlert>
+                ) : null}
+              </div>
               <div className="setgroup">
                 <SettingRow
                   settingId="sandbox-policy-summary"
