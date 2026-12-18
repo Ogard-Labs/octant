@@ -30,7 +30,6 @@ import { useCodeDebugWindowStore } from "../debug/CodeDebugWindowProvider";
 import { HostMemoryLimits } from "./HostMemoryLimits";
 import { HostPrivacyExport } from "./HostPrivacyExport";
 import { driverLabel } from "../providers/providerSettingsPresentation";
-import { OctantCollapsible } from "../ui/base/OctantCollapsible";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
 import { OctantSelectField } from "../ui/base/OctantSelect";
@@ -824,39 +823,23 @@ function ThreadRetentionPanel({
     ({ kind: "forever" } as const);
 
   return (
-    <SettingsPanel
+    <SettingsSection
       title="Thread retention"
       description="Set how long history is kept, or permanently delete chosen thread history."
       tone="danger"
     >
-      <div className="settings-panel__stack" id="settings-thread-retention">
-        {/* One sentence up front; the detail waits behind More, as on every
-            other row. Open, it was a dense paragraph before the first field. */}
-        <p className="host-settings__note">
-          A retention window never deletes on its own: only a purge you confirm removes threads.
-        </p>
-        <OctantCollapsible
-          chevron="start"
-          chevronSize={12}
-          className="setrow-more"
-          summary="More"
-          summaryClassName="setrow-more__summary"
-          summaryProps={{ "aria-label": "More about thread retention" }}
+      {/* Each choice is a row of its own, its words at the start and its
+          control at the end; Purge stands last, in a group of its own. */}
+      <div className="setgroup" id="settings-thread-retention">
+        <SettingRow
+          description="This computer, one Project or one thread."
+          htmlFor="thread-retention-scope"
+          label="Scope"
+          scope="host"
+          settingId="thread-retention-scope"
         >
-          <p className="setrow-more__body">
-            A confirmed purge removes the named thread, or expired threads in a Project or on this
-            computer, from ordinary reads, including derived projections and that thread's own
-            journal events. Unsent composer drafts for those threads are removed from this client.
-            Other threads, Projects, usage, and credentials stay. The database may keep the bytes
-            until its next rebuild.
-          </p>
-        </OctantCollapsible>
-        <p className="host-settings__note">
-          Default for this computer: {formatRetentionWindow(state)}.
-        </p>
-        <div className="host-settings__field">
-          <label htmlFor="thread-retention-scope">Scope</label>
           <OctantSelectField
+            className="settings-view__select"
             id="thread-retention-scope"
             onValueChange={(value) => {
               if (isRetentionScopeKind(value)) setScopeKind(value);
@@ -868,7 +851,7 @@ function ThreadRetentionPanel({
             ]}
             value={scopeKind}
           />
-        </div>
+        </SettingRow>
         {scopeKind === "project" ? (
           <PrivacyTargetSearch
             id="thread-retention-project"
@@ -888,9 +871,15 @@ function ThreadRetentionPanel({
         ) : null}
         {scopeKind === "thread" ? (
           <>
-            <div className="host-settings__field">
-              <label htmlFor="thread-retention-mode">Mode</label>
+            <SettingRow
+              description="The mode the thread is in."
+              htmlFor="thread-retention-mode"
+              label="Mode"
+              scope="host"
+              settingId="thread-retention-mode"
+            >
               <OctantSelectField
+                className="settings-view__select"
                 id="thread-retention-mode"
                 onValueChange={(value) => {
                   if (isThreadMode(value)) {
@@ -909,7 +898,7 @@ function ThreadRetentionPanel({
                 ]}
                 value={mode}
               />
-            </div>
+            </SettingRow>
             <PrivacyTargetSearch
               id="thread-retention-thread"
               label="Find a thread"
@@ -928,60 +917,76 @@ function ThreadRetentionPanel({
             />
           </>
         ) : null}
-        <div className="host-settings__field">
-          <label htmlFor="thread-retention-window">Retention window</label>
-          <OctantSelectField
-            id="thread-retention-window"
-            onValueChange={(value) => setWindowValue(value)}
-            options={[
-              { id: "forever", label: "Keep forever" },
-              { id: "7", label: "7 days" },
-              { id: "30", label: "30 days" },
-              { id: "90", label: "90 days" },
-              { id: "365", label: "365 days" },
-            ]}
-            value={windowValue}
-          />
-        </div>
-        <div className="host-settings__controls">
-          <OctantButton
-            disabled={busy || scope() === undefined}
-            onClick={() => {
-              const next = scope();
-              if (next === undefined) return;
-              setBusy(true);
-              void client
-                .setThreadRetention({ scope: next, window: selectedWindow })
-                .then((result) => {
-                  setOutcome(result);
-                  setPurgeFailure(undefined);
-                  // Success is the state snapshot; only a refusal carries `kind`.
-                  if (!("kind" in result)) setState(result);
-                })
-                .finally(() => setBusy(false));
-            }}
-            type="button"
-            variant="secondary"
-          >
-            Set retention window
-          </OctantButton>
-        </div>
-        <label className="host-settings__note">
-          <OctantCheckbox
-            checked={confirmPurge}
-            onChange={(event) => setConfirmPurge(event.currentTarget.checked)}
-          />{" "}
-          I understand this permanently erases the selected thread history.
-        </label>
-        {/* What a purge deletes and keeps stays in view above Purge: it is
-            what the tick box agrees to, so it is never folded away. */}
-        <p className="host-settings__note">
-          This will delete {purgeScopeList(THREAD_PURGE_DELETED_SCOPES)}, including any managed
-          worktrees and initialized submodule commits inside them. It will keep{" "}
-          {purgeScopeList(THREAD_PURGE_RETAINED_SCOPES)}. It will keep the totals in{" "}
-          {purgeScopeList(THREAD_PURGE_DELINKED_SCOPES)} but remove the thread from them.
-        </p>
-        <div className="host-settings__controls">
+        <SettingRow
+          description={`Default for this computer: ${formatRetentionWindow(state)}. Only a purge you confirm removes threads.`}
+          htmlFor="thread-retention-window"
+          label="Retention window"
+          more="A confirmed purge removes the named thread, or expired threads in a Project or on this computer, from ordinary reads, including derived projections and that thread's own journal events. Unsent composer drafts for those threads are removed from this client. Other threads, Projects, usage, and credentials stay. The database may keep the bytes until its next rebuild."
+          scope="host"
+          settingId="thread-retention-window"
+        >
+          <div className="host-settings__controls">
+            <OctantSelectField
+              className="settings-view__select"
+              id="thread-retention-window"
+              onValueChange={(value) => setWindowValue(value)}
+              options={[
+                { id: "forever", label: "Keep forever" },
+                { id: "7", label: "7 days" },
+                { id: "30", label: "30 days" },
+                { id: "90", label: "90 days" },
+                { id: "365", label: "365 days" },
+              ]}
+              value={windowValue}
+            />
+            <OctantButton
+              disabled={busy || scope() === undefined}
+              onClick={() => {
+                const next = scope();
+                if (next === undefined) return;
+                setBusy(true);
+                void client
+                  .setThreadRetention({ scope: next, window: selectedWindow })
+                  .then((result) => {
+                    setOutcome(result);
+                    setPurgeFailure(undefined);
+                    // Success is the state snapshot; only a refusal carries `kind`.
+                    if (!("kind" in result)) setState(result);
+                  })
+                  .finally(() => setBusy(false));
+              }}
+              size="sm"
+              type="button"
+              variant="secondary"
+            >
+              Set retention window
+            </OctantButton>
+          </div>
+        </SettingRow>
+      </div>
+      <div className="setgroup">
+        <SettingRow
+          description={
+            <>
+              {/* What a purge deletes and keeps stays in view beside Purge:
+                  it is what the tick box agrees to, so it is never folded away. */}
+              This will delete {purgeScopeList(THREAD_PURGE_DELETED_SCOPES)}, including any managed
+              worktrees and initialized submodule commits inside them. It will keep{" "}
+              {purgeScopeList(THREAD_PURGE_RETAINED_SCOPES)}. It will keep the totals in{" "}
+              {purgeScopeList(THREAD_PURGE_DELINKED_SCOPES)} but remove the thread from them.
+              <label className="host-settings__purge-confirm">
+                <OctantCheckbox
+                  checked={confirmPurge}
+                  onChange={(event) => setConfirmPurge(event.currentTarget.checked)}
+                />
+                I understand this permanently erases the selected thread history.
+              </label>
+            </>
+          }
+          label="Purge thread history"
+          scope="host"
+          settingId="thread-retention-purge"
+        >
           <OctantButton
             disabled={busy || !confirmPurge || scope() === undefined}
             onClick={() => {
@@ -1030,49 +1035,50 @@ function ThreadRetentionPanel({
                   setConfirmPurge(false);
                 });
             }}
+            size="sm"
             type="button"
-            variant="secondary"
+            variant="destructive"
           >
             Purge
           </OctantButton>
-        </div>
-        {breakpointCleanup?.store === breakpointStore && breakpointCleanup.threadIds.length > 0 ? (
-          <SettingsState kind="error">
-            Thread history was deleted, but saved breakpoint settings could not be removed. Check
-            this browser's device storage, then retry cleanup.
-            <OctantButton
-              type="button"
-              variant="secondary"
-              onClick={() => {
-                const failedIds = breakpointCleanup.threadIds.filter(
-                  (id) => !breakpointCleanup.store.purgeThread(id),
-                );
-                setBreakpointCleanup({ store: breakpointCleanup.store, threadIds: failedIds });
-              }}
-            >
-              Retry breakpoint cleanup
-            </OctantButton>
-          </SettingsState>
-        ) : null}
-        {purgeFailure === undefined ? null : (
-          <SettingsState kind="error">{purgeFailure}</SettingsState>
-        )}
-        {outcome === undefined ? null : "kind" in outcome ? (
-          <SettingsState kind="error">{outcome.guidance}</SettingsState>
-        ) : "operation" in outcome ? (
-          <SettingsState kind="success">
-            Purged {outcome.purged.length} thread{outcome.purged.length === 1 ? "" : "s"}
-            {outcome.alreadyPurged.length === 0
-              ? ""
-              : `, ${outcome.alreadyPurged.length} already purged`}
-            . Deleted {outcome.deleted.length === 0 ? "nothing" : purgeScopeList(outcome.deleted)}.
-            Kept {purgeScopeList(outcome.retained)}.{keptFilesSentence(outcome)}
-          </SettingsState>
-        ) : (
-          <SettingsState kind="success">Retention window saved.</SettingsState>
-        )}
+        </SettingRow>
       </div>
-    </SettingsPanel>
+      {breakpointCleanup?.store === breakpointStore && breakpointCleanup.threadIds.length > 0 ? (
+        <SettingsState kind="error">
+          Thread history was deleted, but saved breakpoint settings could not be removed. Check this
+          browser's device storage, then retry cleanup.
+          <OctantButton
+            type="button"
+            variant="secondary"
+            onClick={() => {
+              const failedIds = breakpointCleanup.threadIds.filter(
+                (id) => !breakpointCleanup.store.purgeThread(id),
+              );
+              setBreakpointCleanup({ store: breakpointCleanup.store, threadIds: failedIds });
+            }}
+          >
+            Retry breakpoint cleanup
+          </OctantButton>
+        </SettingsState>
+      ) : null}
+      {purgeFailure === undefined ? null : (
+        <SettingsState kind="error">{purgeFailure}</SettingsState>
+      )}
+      {outcome === undefined ? null : "kind" in outcome ? (
+        <SettingsState kind="error">{outcome.guidance}</SettingsState>
+      ) : "operation" in outcome ? (
+        <SettingsState kind="success">
+          Purged {outcome.purged.length} thread{outcome.purged.length === 1 ? "" : "s"}
+          {outcome.alreadyPurged.length === 0
+            ? ""
+            : `, ${outcome.alreadyPurged.length} already purged`}
+          . Deleted {outcome.deleted.length === 0 ? "nothing" : purgeScopeList(outcome.deleted)}.
+          Kept {purgeScopeList(outcome.retained)}.{keptFilesSentence(outcome)}
+        </SettingsState>
+      ) : (
+        <SettingsState kind="success">Retention window saved.</SettingsState>
+      )}
+    </SettingsSection>
   );
 }
 

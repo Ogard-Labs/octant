@@ -308,7 +308,7 @@ describe("HostSettingsSection", () => {
   it("shows the data inventory openly on Data & privacy, beside retention and backup", async () => {
     render(<HostDataSettingsSection client={makeClient()} />);
     expect(await screen.findByRole("region", { name: "Thread retention" })).toHaveClass(
-      "settings-panel",
+      "settings-card-section--open",
     );
     // Where each file lives is on Diagnostics, not between backup and retention.
     expect(screen.queryByText("Data map")).toBeNull();
