@@ -5614,6 +5614,16 @@ html[data-octant-increased-contrast="true"]
   grid-template-columns: auto 32px;
 }
 
+/* In a group where any number has a unit, every number keeps the slot, so all
+   its fields end on one x: Workflows ended three fields at the content edge
+   and the fourth, in seconds, 40px short of it. */
+.settings-view
+  :is(.setgroup, .settings-card-section):has(.octant-number-field__suffix)
+  .octant-number-field {
+  display: inline-grid;
+  grid-template-columns: auto 32px;
+}
+
 /* The unit beside a focused field steps up with it (see `.oct-menu-option`). */
 .octant-number-field:focus-within {
   --octant-text-muted: var(--octant-text-primary);
