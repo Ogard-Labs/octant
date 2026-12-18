@@ -593,6 +593,7 @@ export function CanvasCommentsPanel(props: CanvasCommentsPanelProps) {
                         new Map(current).set(commentId, event.target.value),
                       )
                     }
+                    placeholder="Reply…"
                     rows={1}
                     value={replyBodies.get(commentId) ?? ""}
                   />
@@ -624,54 +625,58 @@ export function CanvasCommentsPanel(props: CanvasCommentsPanelProps) {
                   >
                     Reply
                   </OctantButton>
-                  {/* A request already with the agent is not sent twice; once
-                      a revision answered it, the thread can go again. */}
-                  {resolved ||
-                  props.onSendToAgent === undefined ||
-                  agentState.kind === "sent" ? null : (
+                  {/* What is done to the thread itself, on a row of its own
+                      under the reply. */}
+                  <div className="canvas-comments__thread-actions">
+                    {/* A request already with the agent is not sent twice; once
+                        a revision answered it, the thread can go again. */}
+                    {resolved ||
+                    props.onSendToAgent === undefined ||
+                    agentState.kind === "sent" ? null : (
+                      <OctantButton
+                        aria-label={`Send comment on ${onLabel} to the agent`}
+                        disabled={working}
+                        onClick={() => void sendToAgent(thread, onLabel)}
+                        size="sm"
+                        type="button"
+                        variant="ghost"
+                      >
+                        Send to agent
+                      </OctantButton>
+                    )}
+                    {resolved ? null : (
+                      <OctantButton
+                        disabled={working}
+                        onClick={() =>
+                          void dispatch(
+                            (expectedSequence) => ({
+                              kind: "canvas-comment-resolve",
+                              canvasId: props.canvasId,
+                              commentId: thread.comment.commentId,
+                              resolvedBy: props.author,
+                              expectedSequence,
+                              issuedAt: now(),
+                            }),
+                            () => undefined,
+                          )
+                        }
+                        size="sm"
+                        type="button"
+                        variant="ghost"
+                      >
+                        Resolve
+                      </OctantButton>
+                    )}
                     <OctantButton
-                      aria-label={`Send comment on ${onLabel} to the agent`}
                       disabled={working}
-                      onClick={() => void sendToAgent(thread, onLabel)}
+                      onClick={() => setDeletingThread(thread)}
                       size="sm"
                       type="button"
                       variant="ghost"
                     >
-                      Send to agent
+                      Delete
                     </OctantButton>
-                  )}
-                  {resolved ? null : (
-                    <OctantButton
-                      disabled={working}
-                      onClick={() =>
-                        void dispatch(
-                          (expectedSequence) => ({
-                            kind: "canvas-comment-resolve",
-                            canvasId: props.canvasId,
-                            commentId: thread.comment.commentId,
-                            resolvedBy: props.author,
-                            expectedSequence,
-                            issuedAt: now(),
-                          }),
-                          () => undefined,
-                        )
-                      }
-                      size="sm"
-                      type="button"
-                      variant="ghost"
-                    >
-                      Resolve
-                    </OctantButton>
-                  )}
-                  <OctantButton
-                    disabled={working}
-                    onClick={() => setDeletingThread(thread)}
-                    size="sm"
-                    type="button"
-                    variant="ghost"
-                  >
-                    Delete
-                  </OctantButton>
+                  </div>
                 </div>
               </li>
             );

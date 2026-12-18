@@ -1672,9 +1672,11 @@ as the dock's, keeps the drawer laid over it. The drawer's one action,
 Comment, is a solid button of its own width at the end of the comment box's
 row, held back while the box is empty. A thread reads what it is on, its
 author and its state in the meta ink of the interface face, then its words and
-replies; its reply field takes the row, and Reply, Send to agent, Resolve and
-Delete follow as one row of buttons at their own width (stacked at the
-drawer's width, each read as a bar of its own). The version popover lists each version
+replies; its reply field, one line tall until something is typed, shares its
+row with Reply, and Send to agent, Resolve and Delete follow on a row of their
+own, each button at its own width (stacked at the drawer's width each read as
+a bar of its own, and all four in one row left Delete alone on a second line in
+the 300px drawer). The version popover lists each version
 as a menu row: its name in the ordinary face, its number, "Current" and any
 checkpoint in the meta ink under it, washed on the version shown.
 

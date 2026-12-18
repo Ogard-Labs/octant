@@ -2569,19 +2569,33 @@
   gap: var(--oct-space-2);
 }
 
-/* A thread's reply field takes the row, and its answers (Reply, Send to
-   agent, Resolve, Delete) follow it as one row of buttons at their own
-   width: stacked at the drawer's width, each read as a bar of its own. */
+/* A thread's reply field shares its row with Reply, one line tall until
+   something is typed, and what is done to the thread itself (Send to agent,
+   Resolve, Delete) follows on a row of its own, each button at its own
+   width. Stacked at the drawer's width each read as a bar of its own, and all
+   four in one row left Delete alone on a second line in the 300px drawer. */
 .canvas-comments__actions {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: end;
   gap: var(--oct-space-1);
 }
 
 .canvas-comments__actions > textarea {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: var(--oct-space-8);
+}
+
+/* The row starts a button's padding early, so its first word stands on the
+   line the comment's words and the reply field start on. */
+.canvas-comments__thread-actions {
+  display: flex;
   flex: 1 0 100%;
-  margin-bottom: var(--oct-space-1);
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--oct-space-1);
+  margin-inline-start: calc(-1 * var(--oct-space-2) - 1px);
 }
 
 /* The sheet's one action: a solid button of its own width at the end of the
