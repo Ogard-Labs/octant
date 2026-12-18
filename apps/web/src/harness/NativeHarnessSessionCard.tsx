@@ -271,7 +271,7 @@ export function NativeHarnessSessionCard(props: NativeHarnessSessionCardProps) {
           disabled={busy}
           onClick={() => void pauseOrResume()}
           size="sm"
-          variant="outline"
+          variant="secondary"
         >
           {paused ? "Resume" : "Pause"}
         </OctantButton>
