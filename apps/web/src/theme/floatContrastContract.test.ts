@@ -471,17 +471,21 @@ describe.each(["dark", "light"] as const)("text on a desktop float in %s", (sche
     expect(score(attention, [row, menu], page())).toBeGreaterThanOrEqual(TEXT);
   });
 
-  it("keeps a text field's placeholder readable on its wash, focused or not", () => {
-    // Focus keeps the resting wash, so the placeholder it shows is measured on it.
-    expect(fieldPaint).not.toMatch(/focus-visible:bg-/);
+  it("keeps a text field's placeholder readable on its wash, focused or not, and lighter than typed text", () => {
+    // Focus keeps the resting wash and the resting placeholder ink, so one
+    // measurement on the wash covers both, in a float and on the page.
+    expect(fieldPaint).not.toMatch(/focus-visible:bg-|focus-visible:placeholder:/);
+    const ink = utility(fieldPaint, "placeholder:text-") ?? "var(--oct-fg-faint)";
     const menu = float(scheme);
-    const field = menu.child(
-      declarations(components, ".oct-field"),
-      new Map([
-        ["color", utility(fieldPaint, "focus-visible:placeholder:text-") ?? "var(--oct-fg-faint)"],
-      ]),
-    );
-    expect(score(field, [field, menu], page())).toBeGreaterThanOrEqual(TEXT);
+    for (const ground of [menu, root(scheme)]) {
+      const field = ground.child(declarations(components, ".oct-field"));
+      const placeholder = field.child(new Map([["color", ink]]));
+      const typed = field.child(new Map([["color", "var(--oct-fg)"]]));
+      const layers = ground === menu ? [field, menu] : [field];
+      const placeholderScore = score(placeholder, layers, page());
+      expect(placeholderScore).toBeGreaterThanOrEqual(TEXT);
+      expect(score(typed, layers, page())).toBeGreaterThan(placeholderScore * 1.5);
+    }
   });
 
   it("keeps the value on a pointed-at or open Where row readable", () => {

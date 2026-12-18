@@ -147,7 +147,7 @@ accent; light mode uses clean paper surfaces with crisp dark ink.
 | Primary text           | `--octant-text-primary`      | `#e2e2e6` | `#27272a` | Reading text (replies, the composer), row labels, menu options, navigation names                                                                                    |
 | Secondary text         | `--octant-text-secondary`    | `#a6a6ae` | `#52525b` | Section labels, details, the Project's name in the breadcrumb, a resting tab, an idle thread row's title                                                            |
 | Muted text             | `--octant-text-muted`        | `#82828a` | `#6b6b74` | Meta lines, timestamps, counts, identifiers, navigation group captions, icons at rest                                                                               |
-| Faint text             | `--octant-text-faint`        | `#5c5c64` | `#9e9ea7` | Placeholders and disabled text; no contrast contract                                                                                                                |
+| Faint text             | `--octant-text-faint`        | `#5c5c64` | `#9e9ea7` | Disabled text; no contrast contract (a shared field's placeholder takes the muted ink)                                                                              |
 | Accent                 | `--octant-accent`            | `#1f6feb` | `#0169cc` | Checked switches, checked boxes, sliders, active scheme ring, unread marks; primary solid buttons take `--octant-text-strong`                                       |
 | Accent text            | `--octant-accent-text`       | `#58a6ff` | `#0169cc` | Accent as text, held to 4.5:1                                                                                                                                       |
 | Accent foreground      | `--octant-accent-foreground` | `#ffffff` | `#ffffff` | Text and checked switch thumb on the accent fill                                                                                                                    |
@@ -1904,9 +1904,12 @@ is costly to render mounts only while open.
 - **Purpose.** A single-line field.
 - **Tokens.** 28px, 8px inline padding, `--oct-radius-sm`, the field paint
   (`ui/shadcn/field-paint.ts`, the `oct-field` class): ink 4% with the
-  hairline at rest; 14px (15px under `md`); placeholder muted.
+  hairline at rest; 14px (15px under `md`); placeholder in the muted ink
+  (`--octant-text-muted`), at least 4.5:1 on the wash on a page and in a float,
+  and well under the typed text. _Why:_ the faint ink measured 1.9:1 (dark)
+  and 2.4:1 (light) on the wash, so an example was hard to read at rest.
 - **States.** Hover steps the fill and the hairline up once; focus keeps the
-  resting wash, steps the placeholder up to the meta ink and takes the input edge (keyboard,
+  resting wash and the placeholder's ink and takes the input edge (keyboard,
   with the focus edge) or ink 30% (pointer). A focused field once took the
   control fill, and a dialog's first field read as a heavier grey block than
   the fields under it. Invalid keeps the danger border; disabled 0.75. Glass:
@@ -2318,8 +2321,8 @@ and shortcut inside it steps up together. The shared menu row does this on
 `data-highlighted` (`.oct-menu-option`), a listbox option under the pointer or
 when its picker marks it active, and a feature row or field
 that paints the control hover fill itself restates the same three in that rule;
-a focused text field's placeholder steps up to the secondary ink, never the
-text ink, which made an example read as typed. A
+a text field's placeholder keeps the muted ink, never the text ink, which made
+an example read as typed. A
 row's state words (a thread's "Working") are meta, not accent. _Why:_ in the
 renderer the meta ink measured 4.04:1 on a dark float's hover fill and 4.43:1 on
 light control hover, under the 4.5:1 floor; the secondary ink reads 5.07:1 and
