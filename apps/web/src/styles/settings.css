@@ -5278,6 +5278,65 @@ html[data-octant-increased-contrast="true"]
   margin-inline-start: auto;
 }
 
+/* A folded section is a row in a grey group, on every page: its name in the
+   row's ink and weight, and what it holds at the trailing edge, where every
+   other row puts its value. A bold heading on the page ground with a sentence
+   beside it read as a third section style. */
+.settings-view
+  .settings-card-section--open
+  > .settings-section-head.settings-section-head--collapsible {
+  min-height: 52px;
+  padding: var(--oct-space-2) var(--oct-space-4);
+  background: var(--oct-settings-card-fill);
+  border-radius: var(--oct-radius-md);
+  outline: 1px solid var(--oct-hairline);
+  outline-offset: -1px;
+}
+
+.settings-view .settings-card-section--open > .settings-section-head--collapsible > h2 {
+  font-size: var(--oct-type-row-label);
+  font-weight: var(--oct-weight-medium);
+}
+
+.settings-view .settings-section-head--collapsible > .settings-collapse__state {
+  flex: 0 1 auto;
+  margin-inline-start: auto;
+  text-align: end;
+}
+
+/* Open, the row's actions follow its state at the trailing edge. */
+.settings-view
+  .settings-section-head--collapsible
+  > .settings-collapse__state
+  + .settings-section-head__actions {
+  margin-inline-start: 0;
+}
+
+.settings-view
+  .settings-card-section--open:not(.settings-card-section--collapsed)
+  > .settings-section-head--collapsible {
+  margin-bottom: var(--oct-space-3);
+}
+
+/* A folded row follows the section before it a card's step apart, not a
+   section's, so a run of folded rows reads as one list. */
+.settings-view
+  .settings-card-section
+  + .settings-card-section--collapsed:has(> .settings-section-head--collapsible) {
+  margin-top: calc(-1 * var(--oct-space-3));
+}
+
+/* A list's one line (loading, nothing yet) is a row of the group it belongs
+   to, at a row's inset and rhythm, not a second card stacked under it. */
+.settings-view
+  .settings-card-section--open
+  > .setgroup
+  > .settings-state:not(.settings-state--error) {
+  padding: var(--oct-space-3) var(--oct-space-4);
+  font-size: var(--oct-text-detail);
+  line-height: var(--oct-line-detail);
+}
+
 .settings-view
   .settings-card-section.settings-card-section--collapsed
   > :not(.settings-section-head) {

@@ -540,37 +540,24 @@ export function ProviderUsageHistoryWorkspace(props: {
               </HistoryBlock>
             </>
           )}
-          {data === undefined ? null : (
+          {data === undefined ? null : props.embedded === true ? (
+            // In Settings the fold is a folded section like every other: a
+            // grey row naming what it holds, not loose text under the cards.
+            <SettingsSection
+              collapse={{
+                summary: `${String(data.coverage.length)} ${
+                  data.coverage.length === 1 ? "source" : "sources"
+                }`,
+              }}
+              title="Source coverage"
+            >
+              <div className="settings-panel__body provider-history__coverage">
+                <SourceCoverage data={data} />
+              </div>
+            </SettingsSection>
+          ) : (
             <OctantCollapsible className="provider-history__coverage" summary="Source coverage">
-              <ul>
-                {data.coverage.map((source) => (
-                  <li
-                    key={`${historyProviderName(source.sourceKind)}/${source.sourceInstallationId}`}
-                  >
-                    <strong>{historyProviderName(source.sourceKind)}</strong>
-                    <span>
-                      {source.status} · {source.detail}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-              {(data.cost.pricingReferences?.length ?? 0) === 0 ? null : (
-                <ul>
-                  {data.cost.pricingReferences?.map((reference) => (
-                    <li key={`${reference.source}/${reference.revision}`}>
-                      <a href={reference.source} target="_blank" rel="noreferrer">
-                        {reference.source.replace(/^https:\/\//, "").split("/")[0]} · rates{" "}
-                        {reference.revision}
-                      </a>
-                    </li>
-                  ))}
-                </ul>
-              )}
-              <p>
-                API estimates use the recorded standard rates. Cache savings compare priced input
-                with the same input uncached; negative savings mean cache-write overhead.
-              </p>
-              <p>Read {absoluteTimeFormatter.format(new Date(data.queryAt))}.</p>
+              <SourceCoverage data={data} />
             </OctantCollapsible>
           )}
         </div>
@@ -724,6 +711,42 @@ function pauseImport(signal: AbortSignal): Promise<void> {
     signal.addEventListener("abort", finish, { once: true });
     if (signal.aborted) finish();
   });
+}
+
+/** Where the period's numbers come from, and the rates behind its estimates. */
+function SourceCoverage(props: { readonly data: LocalUsageHistoryResponse }) {
+  const data = props.data;
+  return (
+    <>
+      <ul>
+        {data.coverage.map((source) => (
+          <li key={`${historyProviderName(source.sourceKind)}/${source.sourceInstallationId}`}>
+            <strong>{historyProviderName(source.sourceKind)}</strong>
+            <span>
+              {source.status} · {source.detail}
+            </span>
+          </li>
+        ))}
+      </ul>
+      {(data.cost.pricingReferences?.length ?? 0) === 0 ? null : (
+        <ul>
+          {data.cost.pricingReferences?.map((reference) => (
+            <li key={`${reference.source}/${reference.revision}`}>
+              <a href={reference.source} target="_blank" rel="noreferrer">
+                {reference.source.replace(/^https:\/\//, "").split("/")[0]} · rates{" "}
+                {reference.revision}
+              </a>
+            </li>
+          ))}
+        </ul>
+      )}
+      <p>
+        API estimates use the recorded standard rates. Cache savings compare priced input with the
+        same input uncached; negative savings mean cache-write overhead.
+      </p>
+      <p>Read {absoluteTimeFormatter.format(new Date(data.queryAt))}.</p>
+    </>
+  );
 }
 
 /**
