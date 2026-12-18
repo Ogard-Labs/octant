@@ -563,10 +563,12 @@ zoom and Link selected come with a second computer, in one group with the map,
 since a toolbar and a count loose above an empty map read as unfinished. The connected-computers strip names a known reason in words after the
 state ("Not allowed · credential expired") and leaves out a code it cannot
 name. A Settings form dialog whose body scrolls, such as **New agent grant**,
-draws a hairline over its answers, saying the rows go on beneath; in New
-agent grant the rows also fade into the footer while more wait under it, and
-its name field's example reads "For example, Home bot", since a bare name read
-as one already filled in.
+draws a hairline over its answers, saying the rows go on beneath, and its rows
+fade into the footer while more wait under it; every scrolling form dialog
+does both, since one dialog with the fade beside others without it read as two
+kinds. New agent grant's name field's example reads "For example, Home bot",
+and a new cloud machine's "For example, Build box", since a bare name read as
+one already filled in.
 
 **Hub settings** remain available to existing members in Settings › Remote
 access. Pair each new computer directly. Keep pending approvals, removal and
@@ -1442,7 +1444,10 @@ either surface has a field for a key, and nothing on them shows one.
 
 ## Save diagnostics
 
-Diagnostics › Reports holds Save diagnostics beside the failure report. The row's
+Diagnostics › Reports holds Save diagnostics beside the failure report. Each
+row's button sits at the row's end like any other row's control, and the row
+gives what it opens (the list below, an export's receipt) its whole width only
+once it is open. The row's
 button, **Save diagnostics…**, saves nothing: it opens a plain list in place,
 headed "This file will include", with one row per section (name, how many
 entries it holds now or "Not available", and one sentence on what it holds),

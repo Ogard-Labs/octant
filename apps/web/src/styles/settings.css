@@ -850,11 +850,6 @@ html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer
   display: inline;
 }
 
-.host-resources__keep-awake-status {
-  display: block;
-  min-height: 1lh;
-}
-
 .setgroup-note {
   margin: 0;
   padding: 0 0 12px;
@@ -868,12 +863,14 @@ html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer
 /* Compound editors (multi-field controls) stack under their label instead of
    hanging off the right edge as a one-line value. Background's rebuilt rows
    are ordinary value rows, so only its catalog is compound, and the row no
-   longer appears here. */
+   longer appears here. The two diagnostics rows are ordinary button rows
+   until what they open (the file's review, an export's receipt) needs the
+   row's width. */
 .setrow[data-setting-id="sidebar-background"],
 .setrow[data-setting-id="environment-presentation"],
 .setrow[data-setting-id="user-profile"],
-.setrow[data-setting-id="save-diagnostics"],
-.setrow[data-setting-id="export-diagnostics"],
+.setrow[data-setting-id="save-diagnostics"]:has(.support-bundle__review),
+.setrow[data-setting-id="export-diagnostics"]:has(.diagnostics-export__receipt),
 .setrow[data-setting-id="journal-growth"],
 .setrow[data-setting-id="chat-personality"],
 .setrow[data-setting-id="code-editor-arguments"],
@@ -884,8 +881,6 @@ html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer
 .setrow[data-setting-id="browser-hub-claim"],
 .setrow[data-setting-id="skill-folders-added"],
 .setrow[data-setting-id="provider-credential-pass-through-add"],
-.setrow[data-setting-id="agent-access-connect-an-app"],
-.setrow[data-setting-id="paired-computers-code"],
 .setrow[data-setting-id="code-worktree-location"]:has(.worktree-location__control),
 .setrow:has(> .setrow-control .settings-accent-wrap [aria-expanded="true"]),
 .setrow:has(> .setrow-control .settings-transparency) {
@@ -895,8 +890,8 @@ html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer
 .setrow[data-setting-id="sidebar-background"] > .setrow-control,
 .setrow[data-setting-id="environment-presentation"] > .setrow-control,
 .setrow[data-setting-id="user-profile"] > .setrow-control,
-.setrow[data-setting-id="save-diagnostics"] > .setrow-control,
-.setrow[data-setting-id="export-diagnostics"] > .setrow-control,
+.setrow[data-setting-id="save-diagnostics"]:has(.support-bundle__review) > .setrow-control,
+.setrow[data-setting-id="export-diagnostics"]:has(.diagnostics-export__receipt) > .setrow-control,
 .setrow[data-setting-id="journal-growth"] > .setrow-control,
 .setrow[data-setting-id="chat-personality"] > .setrow-control,
 .setrow[data-setting-id="code-editor-arguments"] > .setrow-control,
@@ -906,8 +901,6 @@ html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer
 .setrow[data-setting-id="browser-hub-claim"] > .setrow-control,
 .setrow[data-setting-id="skill-folders-added"] > .setrow-control,
 .setrow[data-setting-id="provider-credential-pass-through-add"] > .setrow-control,
-.setrow[data-setting-id="agent-access-connect-an-app"] > .setrow-control,
-.setrow[data-setting-id="paired-computers-code"] > .setrow-control,
 .setrow[data-setting-id="code-worktree-location"]:has(.worktree-location__control)
   > .setrow-control,
 .setrow:has(> .setrow-control .settings-accent-wrap [aria-expanded="true"]) > .setrow-control,
@@ -1050,14 +1043,12 @@ html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer
    declarations mirror the block above; new rows keep landing here while that
    one stays as the Background change left it. */
 .setrow[data-setting-id="sidebar-destinations"],
-.setrow[data-setting-id="remote-pairing"],
 .setrow[data-setting-id="sync-bucket"],
 .setrow[data-setting-id="dictation-dictionary"] {
   grid-template-columns: minmax(0, 1fr);
 }
 
 .setrow[data-setting-id="sidebar-destinations"] > .setrow-control,
-.setrow[data-setting-id="remote-pairing"] > .setrow-control,
 .setrow[data-setting-id="sync-bucket"] > .setrow-control,
 .setrow[data-setting-id="dictation-dictionary"] > .setrow-control {
   grid-column: 1;

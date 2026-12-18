@@ -582,6 +582,11 @@ describe("machines in the person's cloud account", () => {
     });
     await user.click(await screen.findByRole("button", { name: "Create a machine…" }));
     const form = await screen.findByRole("form", { name: "Create a cloud machine" });
+    // The example reads as one, not as a name already filled in.
+    expect(within(form).getByLabelText("Machine and Project name")).toHaveAttribute(
+      "placeholder",
+      "For example, Build box",
+    );
     await user.type(within(form).getByLabelText("Machine and Project name"), "Build box");
     await user.type(within(form).getByLabelText("Folder on the machine"), "/home/octant/work");
     await user.type(within(form).getByLabelText("Image"), "ubuntu-24.04");

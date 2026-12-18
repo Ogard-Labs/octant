@@ -686,10 +686,6 @@
   align-items: center;
 }
 
-.settings-view .setrow[data-setting-id="desktop-spend-cap"] .settings-view__actions > input {
-  width: 8rem;
-}
-
 /* A long form (an agent grant) scrolls inside the dialog; its answers stay at
    the foot of the dialog on its own ground, so Cancel and the acting answer
    are in view however far the person has scrolled. */
@@ -715,5 +711,20 @@
 @container scroll-state(scrollable: y) {
   .settings-form-dialog .octant-dialog__actions {
     border-top-color: var(--oct-hairline);
+  }
+}
+
+/* While rows wait under the answers, they fade into the answers' ground above
+   the hairline, so the row the bar meets reads as going on, not as cut
+   through. At the end of the form the fade goes and only the line stays. */
+@container scroll-state(scrollable: bottom) {
+  .settings-form-dialog .octant-dialog__actions::before {
+    position: absolute;
+    inset-inline: 0;
+    bottom: 100%;
+    height: var(--oct-space-6);
+    background: linear-gradient(to bottom, transparent, var(--octant-float));
+    content: "";
+    pointer-events: none;
   }
 }

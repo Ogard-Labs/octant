@@ -41,43 +41,6 @@
   padding-bottom: 0;
 }
 
-/* Pairing link and Connect an app are ordinary rows with their button at the
-   row's end. The shared lists of compound rows still stack them under the
-   sentence, which left an empty band under Pairing link. */
-@media (min-width: 561px) {
-  .settings-view
-    .setrow:is(
-      [data-setting-id="remote-pairing"],
-      [data-setting-id="agent-access-connect-an-app"]
-    ) {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-
-  .settings-view
-    .setrow:is([data-setting-id="remote-pairing"], [data-setting-id="agent-access-connect-an-app"])
-    > .setrow-control {
-    grid-column: 2;
-    grid-row: 1 / -1;
-    justify-self: end;
-    margin-top: 0;
-  }
-}
-
-/* New agent grant is taller than most windows: while answers wait under its
-   footer, the rows fade into the footer's ground above the hairline, so the
-   row the footer meets reads as going on, not as cut through. */
-@container scroll-state(scrollable: bottom) {
-  .settings-form-dialog:has(.agent-grant-form) .octant-dialog__actions::before {
-    position: absolute;
-    inset-inline: 0;
-    bottom: 100%;
-    height: var(--oct-space-6);
-    background: linear-gradient(to bottom, transparent, var(--octant-float));
-    content: "";
-    pointer-events: none;
-  }
-}
-
 /* How it works opens into the fold's own inset, with no second gap above. */
 .setfold__body > .remote-setup__details {
   margin-top: 0;

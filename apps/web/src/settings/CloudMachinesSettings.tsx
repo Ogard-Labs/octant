@@ -429,7 +429,7 @@ export function CloudMachinesSettings(props: {
               autoComplete="off"
               id={`${fieldId}-name`}
               onChange={(event) => setName(event.currentTarget.value)}
-              placeholder="Build box"
+              placeholder="For example, Build box"
               type="text"
               value={name}
             />
