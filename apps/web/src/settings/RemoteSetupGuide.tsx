@@ -45,7 +45,9 @@ export function RemoteSetupGuide(props: {
     root.current?.querySelector<HTMLButtonElement>("button")?.focus();
     root.current?.scrollIntoView?.({ block: "center" });
   }, [props.focusedSetting]);
-  const [intent, setIntent] = useState<RemoteSetupIntent>();
+  // A segmented control always shows one chosen segment; the first journey
+  // is chosen until the person picks another. Choosing starts nothing.
+  const [intent, setIntent] = useState<RemoteSetupIntent>("control-host");
   const chosen = CHOICES.find((choice) => choice.intent === intent);
   return (
     <div ref={root}>
@@ -60,6 +62,7 @@ export function RemoteSetupGuide(props: {
           aria-label="Remote workflow"
           className="remote-setup__choices"
           onValueChange={(value) => setIntent(value)}
+          value={intent}
         >
           {CHOICES.map((choice) => (
             <OctantRadioGroupItem<RemoteSetupIntent>
@@ -151,7 +154,12 @@ export function RemoteSetupGuide(props: {
                 and pairing controls are unavailable in this client.
               </p>
             ) : (
-              <OctantButton onClick={() => props.onContinue(chosen.intent)} size="sm" type="button">
+              <OctantButton
+                onClick={() => props.onContinue(chosen.intent)}
+                size="sm"
+                type="button"
+                variant="secondary"
+              >
                 {chosen.next}
               </OctantButton>
             )}

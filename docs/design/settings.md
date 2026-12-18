@@ -489,8 +489,10 @@ not a table of dashes. The two server setup guides, **Connect with Tailscale**
 and **Set up Cloudflare private routing**, stay folded, each closed line saying
 what it holds. **What do you want to do remotely?** is a segmented control of
 its three journeys: as buttons they looked exactly like the page's section
-chips above them. **Pair with another computer** is one line, the code field
-with **Pair** beside it; making a code from a terminal (`octant pair`) waits
+chips above them. Control an Octant computer is chosen until the person picks
+another, since a segmented control with no segment chosen read as no choice at
+all; choosing starts nothing, and its Continue is the secondary button. **Pair
+with another computer** is one line, the code field with **Pair** beside it; making a code from a terminal (`octant pair`) waits
 behind the row's More, since a command in the row's sentence read as running
 text. A row's action is the Settings secondary button and a destructive one the
 destructive button; the solid one is kept for **Approve** where a request waits

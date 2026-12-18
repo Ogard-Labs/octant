@@ -9,10 +9,9 @@ describe("remote setup", () => {
     const user = userEvent.setup();
     render(<RemoteSetupGuide canConfigureHost={true} onContinue={open} />);
     const guide = screen.getByRole("region", { name: "What do you want to do remotely?" });
-    expect(within(guide).queryByRole("button", { name: /Continue/ })).toBeNull();
-
-    await user.click(within(guide).getByRole("radio", { name: "Control an Octant computer" }));
+    expect(within(guide).getByRole("radio", { name: "Control an Octant computer" })).toBeChecked();
     expect(guide).toHaveTextContent("Files, providers and the journal stay on that computer.");
+    expect(open).not.toHaveBeenCalled();
     await user.click(within(guide).getByRole("button", { name: "Continue to pairing" }));
     expect(open).toHaveBeenLastCalledWith("control-host");
 
