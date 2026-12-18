@@ -650,8 +650,10 @@
    row lower under a title row, so the question and the composer stand at one
    height in every case. Measured in Code before the rule: both rose by a row
    when a Project was chosen. Keyed on the surface kind alone, it later pushed a
-   draft that stands alone (every New task now) a row down instead. */
-.workspace-pane[data-surface-kind="draft-thread"]:has(> .workspace-pane__header) .welcome {
+   draft that stands alone (every New task now) a row down instead; keyed on any
+   header, a lone draft's row of tools put the question 42px lower after the New
+   thread list than after a mode switch. */
+.workspace-pane[data-surface-kind="draft-thread"][data-header="true"] .welcome {
   padding-top: calc(var(--oct-welcome-top) + var(--oct-pane-header-h));
 }
 
