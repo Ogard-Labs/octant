@@ -95,8 +95,8 @@
   justify-content: flex-start;
   gap: var(--oct-space-1);
   min-width: 0;
-  height: var(--oct-rail-button-h);
-  padding: 0 var(--oct-space-2) 0 var(--oct-space-1);
+  min-height: var(--oct-rail-button-h);
+  padding: 2px var(--oct-space-2) 2px var(--oct-space-1);
   border: 0;
   border-radius: var(--oct-radius-sm);
   background: transparent;
@@ -128,11 +128,12 @@
   visibility: visible;
 }
 
+/* A long name wraps onto a second line in its cell rather than being cut:
+   "App redesign prototype" read "App redesign protot…" in a 187px column. */
 .canvas-start-from__title {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: var(--oct-leading-snug);
+  overflow-wrap: anywhere;
 }
 
 .canvas-start-from__summary {
