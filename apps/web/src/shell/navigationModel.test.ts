@@ -10,6 +10,7 @@ import {
   layoutSidebarDestinations,
   moveSidebarDestination,
   sameLiveTurn,
+  SIDEBAR_DESTINATIONS,
   type NavigationAvailability,
   setSidebarDestinationVisibility,
   sidebarDestinationOrder,
@@ -77,7 +78,6 @@ describe("layoutSidebarDestinations", () => {
       "agents",
       "automations",
       "artifact-library",
-      "image-library",
       "plugins",
     ]);
   });
@@ -213,7 +213,6 @@ describe("layoutSidebarDestinations", () => {
       "agents",
       "automations",
       "artifact-library",
-      "image-library",
       "plugins",
     ]);
     expect(layout.menu).toEqual([]);
@@ -367,6 +366,30 @@ describe("buildSidebarNavigation", () => {
         plugins: "available",
       }).map((descriptor) => descriptor.id),
     ).toEqual(["agents", "automations", "artifact-library", "plugins"]);
+  });
+
+  it("reaches the Image generator from Artifacts alone and still loads an arrangement that names it", () => {
+    // Its page opens from the library header; a sidebar arranged before then
+    // may still name it, shown or moved, and loads with the entry skipped.
+    for (const moreEnabled of [false, true]) {
+      const layout = layoutSidebarDestinations({
+        activeMode: "code",
+        input: codeCapabilities,
+        moreEnabled,
+        customization: {
+          order: ["image-library", "inbox"],
+          visibility: [{ id: "image-library", visibility: "shown" }],
+        },
+      });
+      expect(layout.rows).not.toContain("image-library");
+      expect(layout.rows).toContain("inbox");
+      expect([...layout.menu, ...layout.more].map((descriptor) => descriptor.id)).not.toContain(
+        "image-library",
+      );
+    }
+    expect(SIDEBAR_DESTINATIONS.map((destination) => destination.id)).not.toContain(
+      "image-library",
+    );
   });
 
   it("offers the Image generator only when the host serves image generation", () => {

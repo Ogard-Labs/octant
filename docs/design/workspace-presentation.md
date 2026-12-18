@@ -940,8 +940,11 @@ face fill and strong ink; an unread/waiting count shows as a 6px accent dot tuck
 upper trailing corner (`top: 4px; right: 4px`, with no opaque ground cutout ring so hovered and selected faces stay clean), while the exact count stays in the accessible name and hover tooltip beside the rail. Destinations
 have their own marks: Inbox a tray, Board a kanban, Issues and Linear the
 ticket, Pull requests the pull-request mark, Projects stacked folders, Agents a
-bot, Automations a calendar clock, Artifacts layers, and Image generator
-images.
+bot, Automations a calendar clock, and Artifacts layers. The Image generator
+has no place on the rail, in More or in the account menu: it opens from the
+Artifacts header and the command palette ([Canvas](canvas.md)), so one way in
+is not listed twice; a saved arrangement that still names it loads with the
+entry skipped.
 To-dos is a checked box. Its open total stays in the tooltip and accessible
 name. The rail reserves destination dots for unread or waiting items ([To-dos](todos.md#the-to-dos-destination)).
 

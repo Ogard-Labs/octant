@@ -80,7 +80,6 @@ const AT_20: ReadonlyMap<string, string> = new Map([
   ["extensions/LibraryView.tsx", "an empty state's mark, and an item's mark in its tile"],
   ["gallery/patterns.tsx", "the gallery's empty states"],
   ["github/GitHubIssueBrowser.tsx", "an empty state's mark"],
-  ["image/ImageLibraryView.tsx", "an empty state's mark"],
   ["inbox/InboxView.tsx", "an empty state's mark"],
   ["linear/LinearIssueBrowser.tsx", "an empty state's mark"],
   ["projects/ProjectsDirectory.tsx", "an empty state's mark"],

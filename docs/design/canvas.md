@@ -1764,8 +1764,9 @@ holds it, and opens in a Chat tab; a paired device has no Project to be
 clamped to, so it sees none of them. Creation stays thread-scoped: an
 artifact carries the thread it was made in, so the library's create action
 starts a thread, and it is the page's one primary button. The Image generator
-is reached from the library header's **Image generator** action, not as a
-place of its own: its page has the same frame, and leaving it returns to
+is reached from the library header's **Image generator** action and the
+command palette's **Go to Image generator**, not as a place of its own (the
+sidebar, More and the account menu leave it out): its page has the same frame, and leaving it returns to
 Artifacts. The listing carries no filesystem path; an artifact's kind
 is read from its blocks rather than declared; a preview is drawn once by the
 host as a self-contained SVG and is absent when it could not be drawn;

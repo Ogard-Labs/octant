@@ -12101,6 +12101,10 @@ function LaunchedShell(
           ]),
       { id: "agents", label: "Agents", onOpen: openAgentsCenter },
       { id: "artifact-library", label: "Artifacts", onOpen: openArtifactLibrary },
+      // Not a sidebar place: Artifacts' header and this row open it.
+      ...(imageGenerationClient === undefined
+        ? []
+        : [{ id: "image-library", label: "Image generator", onOpen: openImageLibrary }]),
       { id: "design-studio", label: "Design Studio", onOpen: () => void openDesignStudio() },
       { id: "projects", label: "Projects", onOpen: openProjects },
     ],

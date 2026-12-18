@@ -700,7 +700,7 @@ modelId }`, and the model picker is provider-first. Each Claude instance is
   so the first hop is the only one. This holds for bundled and outside image
   drivers and for an outside video driver's clips, and closes DNS rebinding
   between a check and the fetch.
-  The **Image generator** surface (profile menu, host-wide `image-library`
+  The **Image generator** surface (opened from Artifacts, host-wide `image-library`
   scope;
   any registered window may use the `image-library` scope, while thread scopes
   keep thread authority and the agent tool generates only into its own thread)

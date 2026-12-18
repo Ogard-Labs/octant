@@ -1,9 +1,8 @@
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import type { ImageGenerationClient } from "@octant/client-runtime/image-generation-client";
 import { IMAGE_LIBRARY_SCOPE_ID, type ImageGenerationProfileView } from "@octant/contracts";
-import { Images } from "../ui/icons";
+import { Plus } from "../ui/icons";
 import { Surface, SurfaceHeader } from "../surface/SurfaceHeader";
-import { OctantButton } from "../ui/base/OctantButton";
 import { GeneratedImageList } from "./GeneratedImageList";
 import { ImageGenerationAction } from "./ImageGenerationAction";
 
@@ -15,7 +14,7 @@ export interface ImageLibraryViewProps {
 }
 
 /**
- * Image generation as its own surface, reached from the profile menu rather
+ * Image generation as its own surface, reached from Artifacts rather
  * than from a thread's composer. Jobs run in the host-wide library scope and
  * their artifacts stay in the host's attachment store, so a generated image
  * is kept locally whether or not it is ever attached to a thread.
@@ -49,30 +48,28 @@ export function ImageLibraryView(props: ImageLibraryViewProps) {
       }
     >
       {props.profiles.length === 0 ? (
+        // The shared state card, so its action is the 32px outline every
+        // empty state's action and every Retry wears; the quiet line's button
+        // was the control's own smaller size.
         <OctantEmpty
-          layout="line"
           {...(props.onOpenSettings === undefined
             ? {}
             : {
-                action: (
-                  <OctantButton
-                    onClick={props.onOpenSettings}
-                    size="sm"
-                    type="button"
-                    variant="outline"
-                  >
-                    Add an image profile
-                  </OctantButton>
-                ),
+                action: {
+                  label: "Add an image profile",
+                  onClick: props.onOpenSettings,
+                  glyph: Plus,
+                },
               })}
           // The button opens the place itself, so the sentence names the
           // Settings page only where there is no button.
-          detail={
+          message={
             props.onOpenSettings === undefined
               ? "Add an image model in Settings › Voice & images to make images from a prompt."
               : "Add an image model to make images from a prompt."
           }
-          icon={<Images size={20} />}
+          role="status"
+          state="neutral"
           title="No image profile yet"
         />
       ) : (

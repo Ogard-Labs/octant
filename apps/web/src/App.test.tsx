@@ -9283,7 +9283,9 @@ describe("App", () => {
       }),
     );
     await user.click(screen.getByRole("button", { name: "More destinations" }));
-    await user.click(await screen.findByRole("menuitem", { name: "Image generator" }));
+    expect(screen.queryByRole("menuitem", { name: "Image generator" })).not.toBeInTheDocument();
+    await user.click(await screen.findByRole("menuitem", { name: "Artifacts" }));
+    await user.click(await screen.findByRole("button", { name: "Image generator" }));
     expect(await screen.findByRole("region", { name: "Image generator" })).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Account menu, Set your name" }));
     await user.click(await screen.findByRole("menuitem", { name: "Archive" }));
@@ -9324,7 +9326,9 @@ describe("App", () => {
     );
     await screen.findByRole("region", { name: "Workspace pane: Controller foundation" });
     await user.click(screen.getByRole("button", { name: "More destinations" }));
-    await user.click(await screen.findByRole("menuitem", { name: "Image generator" }));
+    expect(screen.queryByRole("menuitem", { name: "Image generator" })).not.toBeInTheDocument();
+    await user.click(await screen.findByRole("menuitem", { name: "Artifacts" }));
+    await user.click(await screen.findByRole("button", { name: "Image generator" }));
 
     const generator = await screen.findByRole("region", { name: "Image generator" });
     expect(await within(generator).findByRole("button", { name: "Create image" })).toBeEnabled();

@@ -539,7 +539,6 @@ export const SIDEBAR_DESTINATIONS: ReadonlyArray<SidebarDestination> = [
   { id: "agents", label: "Agents", placement: "menu" },
   { id: "automations", label: "Automations", placement: "menu" },
   { id: "artifact-library", label: "Artifacts", placement: "menu" },
-  { id: "image-library", label: "Image generator", placement: "menu" },
   { id: "plugins", label: "Plugins", placement: "menu" },
 ];
 
