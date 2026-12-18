@@ -800,60 +800,25 @@
   font-size: var(--oct-text-sm);
 }
 
-/* Drawn to the shared field look (`.oct-field` in components.css) at the small
-   control height until these controls adopt the classes themselves. This rule
-   outranks `.oct-field`, so it has to paint the same wash and hairline: with
-   the surface colour and the input border it drew a stark white box inside
-   every Project dialog, beside recessed fields everywhere else. A popover's
-   search field is left to its own look. */
-.project-dialog
-  input:not([type="checkbox"]):not([type="radio"]):where(:not(.octant-popover-search *)),
-.project-dialog select,
-.project-dialog textarea,
+/* Project dialogs draw the shared field (`.oct-field`) untouched; only the
+   note field keeps room for a few lines. The title field on the Project page
+   is unstyled and paints itself here. */
 .project-overview__name {
   color: var(--oct-fg);
-  background: var(--oct-fill-4);
-  border: 1px solid var(--oct-hairline);
-  border-radius: var(--oct-radius-sm);
-  font: inherit;
-  font-size: var(--oct-text-sm);
+  border: 1px solid;
 }
 
-.project-dialog
-  input:not([type="checkbox"]):not([type="radio"]):where(:not(.octant-popover-search *)):hover,
-.project-dialog select:hover,
-.project-dialog textarea:hover,
 .project-overview__name:hover {
-  border-color: var(--oct-hairline-strong);
   background: var(--oct-fill-3);
 }
 
-.project-dialog
-  input:not([type="checkbox"]):not([type="radio"]):where(:not(.octant-popover-search *)) {
-  min-height: var(--oct-control-height-sm);
-  padding: 0 var(--oct-space-3);
-}
-
-.project-dialog select,
-.project-dialog textarea {
-  width: 100%;
-  padding: var(--oct-space-2) var(--oct-space-3);
+.project-overview__name:focus-visible {
+  border-color: var(--input);
 }
 
 .project-dialog textarea {
   min-height: 112px;
   resize: vertical;
-  line-height: var(--oct-leading-snug);
-}
-
-.project-dialog
-  input:not([type="checkbox"]):not([type="radio"]):where(
-    :not(.octant-popover-search *)
-  ):focus-visible,
-.project-dialog select:focus-visible,
-.project-dialog textarea:focus-visible,
-.project-overview__name:focus-visible {
-  border-color: var(--input);
 }
 
 /* The caption above the folder chooser. It is a paragraph rather than a label
@@ -882,8 +847,9 @@
   display: flex;
   align-items: center;
   gap: var(--oct-space-2);
-  min-height: var(--oct-control-height-sm);
-  padding: 0 var(--oct-space-3);
+  /* The shared field's height and inset, so it lines up with the name field. */
+  min-height: 2rem;
+  padding: 0 var(--oct-space-2);
   cursor: default;
   font: inherit;
   font-size: var(--oct-text-sm);
