@@ -1,0 +1,512 @@
+import {
+  HostUpdateClientError,
+  type HostUpdateClient,
+} from "@octant/client-runtime/host-update-client";
+import type { AggregateId } from "@octant/contracts";
+import {
+  HOST_UPDATE_POLICY_MODES,
+  type HostUpdateManagementSnapshot,
+  type HostUpdatePolicyMode,
+  type HostUpdatePolicyPatch,
+  type HostUpdateRing,
+  type HostUpdateStatus,
+} from "@octant/contracts/host-update";
+import { channelNameForRing, ringForChannelName, type HeadlessChannelName } from "@octant/domain";
+import { useCallback, useEffect, useState } from "react";
+import { OctantAlert } from "../ui/base/OctantAlert";
+import { OctantButton } from "../ui/base/OctantButton";
+import { OctantInput } from "../ui/base/OctantInput";
+import { OctantSelectField } from "../ui/base/OctantSelect";
+import { SettingRow, SettingsDisclosure } from "./primitives";
+
+const MODE_LABELS: Readonly<Record<HostUpdatePolicyMode, string>> = {
+  manual: "Manual only",
+  notify: "Check and notify",
+  download: "Download automatically",
+  "install-when-idle": "Install when idle",
+  scheduled: "Install in window",
+  pinned: "Pin version",
+};
+
+const CHANNEL_OPTIONS: ReadonlyArray<{
+  readonly value: HeadlessChannelName;
+  readonly label: string;
+}> = [
+  { value: "stable", label: "Stable" },
+  { value: "preview", label: "Preview" },
+  { value: "nightly", label: "Nightly" },
+];
+
+export interface HostUpdateManagementPanelProps {
+  readonly hostLabel: string;
+  readonly hostId?: string;
+  readonly client: HostUpdateClient;
+  readonly readOnlyReason?: string;
+}
+
+export function HostUpdateManagementPanel(props: HostUpdateManagementPanelProps) {
+  const { hostLabel, client, readOnlyReason } = props;
+  const [snapshot, setSnapshot] = useState<HostUpdateManagementSnapshot>();
+  const [status, setStatus] = useState<HostUpdateStatus>();
+  const [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string>();
+  const [notice, setNotice] = useState<string>();
+  const [manualCommand, setManualCommand] = useState<string>();
+  const [requestId, setRequestId] = useState<AggregateId>();
+  const [windowStart, setWindowStart] = useState("03:00");
+  const [windowDuration, setWindowDuration] = useState("120");
+  const [windowZone, setWindowZone] = useState(
+    () => Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
+  );
+  const [pinDraft, setPinDraft] = useState("");
+
+  const syncDrafts = useCallback((next: HostUpdateManagementSnapshot) => {
+    setSnapshot(next);
+    setStatus(next.status);
+    setPinDraft(next.policy.pinnedVersion ?? next.runningVersion);
+    if (next.policy.maintenanceWindow !== undefined) {
+      const w = next.policy.maintenanceWindow;
+      setWindowStart(
+        `${String(w.startHour).padStart(2, "0")}:${String(w.startMinute).padStart(2, "0")}`,
+      );
+      setWindowDuration(String(w.durationMinutes));
+      setWindowZone(w.timeZone);
+    }
+  }, []);
+
+  const refresh = useCallback(async () => {
+    setLoading(true);
+    setError(undefined);
+    setManualCommand(undefined);
+    try {
+      const next = await client.inspect();
+      syncDrafts(next);
+    } catch (caught) {
+      if (
+        caught instanceof HostUpdateClientError &&
+        (caught.statusCode === 400 || caught.statusCode === 404 || caught.statusCode === 501)
+      ) {
+        setError(
+          "This computer is running an older version of Octant and cannot be updated from here yet.",
+        );
+        setManualCommand("octant update");
+      } else {
+        setError(caught instanceof Error ? caught.message : "Could not read update status.");
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, [client, syncDrafts]);
+
+  useEffect(() => {
+    if (readOnlyReason !== undefined) {
+      setLoading(false);
+      return;
+    }
+    void refresh();
+  }, [readOnlyReason, refresh]);
+
+  const applyPolicy = async (patch: HostUpdatePolicyPatch) => {
+    setBusy(true);
+    setError(undefined);
+    setNotice(undefined);
+    try {
+      const next = await client.setPolicy(patch);
+      syncDrafts(next);
+      setNotice("Update settings saved.");
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Could not save update settings.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const checkForUpdate = async () => {
+    if (snapshot === undefined) return;
+    setBusy(true);
+    setError(undefined);
+    setNotice(undefined);
+    const id = crypto.randomUUID() as AggregateId;
+    setRequestId(id);
+    try {
+      const next = await client.update({
+        action: "prepare",
+        requestId: id,
+        expectedCurrentVersion: snapshot.runningVersion,
+        ring: snapshot.policy.ring,
+      });
+      setStatus(next);
+      if (next.state === "up-to-date") setNotice("This computer is up to date.");
+      if (next.state === "refused" || next.state === "failed") {
+        setError(next.message ?? "Could not check for updates.");
+      }
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Could not check for updates.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const startUpdate = async () => {
+    if (snapshot === undefined) return;
+    setBusy(true);
+    setError(undefined);
+    setNotice(undefined);
+    const id = requestId ?? (crypto.randomUUID() as AggregateId);
+    setRequestId(id);
+    try {
+      const next = await client.update({
+        action: "start",
+        requestId: id,
+        expectedCurrentVersion: snapshot.runningVersion,
+        drain: { kind: "wait", minutes: 10 },
+        ring: snapshot.policy.ring,
+      });
+      setStatus(next);
+      if (next.state === "running") {
+        setNotice(
+          "Update started. The computer will wait up to 10 minutes for active work, then restart.",
+        );
+      } else if (next.state === "refused" || next.state === "failed") {
+        setError(next.message ?? "Could not start update.");
+      }
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Could not start update.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const startRollback = async (targetVersion: string) => {
+    if (snapshot === undefined) return;
+    setBusy(true);
+    setError(undefined);
+    setNotice(undefined);
+    try {
+      const next = await client.rollback({
+        requestId: crypto.randomUUID() as AggregateId,
+        expectedCurrentVersion: snapshot.runningVersion,
+        targetVersion,
+        drain: { kind: "wait", minutes: 10 },
+      });
+      setStatus(next);
+      if (next.state === "running") {
+        setNotice(`Switching back to ${targetVersion}.`);
+      } else if (next.state === "refused" || next.state === "failed") {
+        setError(next.message ?? "Could not switch back.");
+      }
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Could not switch back.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const saveWindow = async () => {
+    const match = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(windowStart.trim());
+    const duration = Number(windowDuration.trim());
+    if (
+      match?.[1] === undefined ||
+      match[2] === undefined ||
+      !Number.isSafeInteger(duration) ||
+      duration < 15 ||
+      duration > 720
+    ) {
+      setError("Enter a valid start time (HH:MM) and duration between 15 and 720 minutes.");
+      return;
+    }
+    await applyPolicy({
+      mode: "scheduled",
+      maintenanceWindow: {
+        startHour: Number(match[1]),
+        startMinute: Number(match[2]),
+        durationMinutes: duration,
+        timeZone: windowZone.trim() || "UTC",
+      },
+    });
+  };
+
+  const idPrefix = `host-updates-${props.hostId ?? "local"}`;
+  if (readOnlyReason !== undefined) {
+    return (
+      <SettingRow
+        description={readOnlyReason}
+        label={hostLabel}
+        scope="host"
+        settingId={`${idPrefix}-readonly`}
+      >
+        <OctantButton disabled size="sm" type="button" variant="secondary">
+          Check for updates
+        </OctantButton>
+      </SettingRow>
+    );
+  }
+
+  if (loading && snapshot === undefined) {
+    return (
+      <SettingRow
+        description="Loading update status…"
+        label={hostLabel}
+        scope="host"
+        settingId={`${idPrefix}-loading`}
+      >
+        {null}
+      </SettingRow>
+    );
+  }
+
+  if (snapshot === undefined) {
+    return (
+      <>
+        <SettingRow
+          description={error ?? "Update status is unavailable."}
+          label={hostLabel}
+          scope="host"
+          settingId={`${idPrefix}-error`}
+        >
+          <OctantButton onClick={() => void refresh()} size="sm" type="button" variant="secondary">
+            Retry
+          </OctantButton>
+        </SettingRow>
+        {manualCommand === undefined ? null : (
+          <OctantAlert tone="warning">
+            Run <code>{manualCommand}</code> directly on this computer once, then update it from
+            here.
+          </OctantAlert>
+        )}
+      </>
+    );
+  }
+
+  const caps = snapshot.capabilities;
+  const activeChannel = channelNameForRing(snapshot.policy.ring);
+  const availableVersion =
+    status?.state === "update-available" ? status.toVersion : snapshot.availableVersion;
+  const summaryParts = [
+    `Octant ${snapshot.runningVersion}`,
+    activeChannel,
+    `managed by ${caps.owner}`,
+    snapshot.workInFlightCount > 0 ? `${snapshot.workInFlightCount} active` : "idle",
+    ...(snapshot.pendingApprovalCount > 0
+      ? [`${snapshot.pendingApprovalCount} waiting for approval`]
+      : []),
+    ...(snapshot.lastCheckAt === undefined ? [] : [`checked ${snapshot.lastCheckAt}`]),
+  ];
+
+  return (
+    <>
+      <SettingRow
+        description={summaryParts.join(" · ")}
+        label={hostLabel}
+        scope="host"
+        settingId={`${idPrefix}-summary`}
+      >
+        <div className="app-update__actions">
+          <OctantButton
+            disabled={busy || !caps.canCheck}
+            onClick={() => void checkForUpdate()}
+            size="sm"
+            type="button"
+            variant="secondary"
+          >
+            {status?.state === "preparing" ? "Checking…" : "Check for updates"}
+          </OctantButton>
+          {availableVersion !== undefined && availableVersion !== snapshot.runningVersion ? (
+            <OctantButton
+              disabled={busy || !caps.canSelfUpdate || snapshot.policy.mode === "pinned"}
+              onClick={() => void startUpdate()}
+              size="sm"
+              type="button"
+              variant="solid"
+            >
+              Update to {availableVersion}
+            </OctantButton>
+          ) : null}
+        </div>
+      </SettingRow>
+
+      {caps.skipReason === undefined ? null : (
+        <OctantAlert tone="neutral">{caps.skipReason}</OctantAlert>
+      )}
+      {error === undefined ? null : <OctantAlert tone="danger">{error}</OctantAlert>}
+      {notice === undefined ? null : <OctantAlert tone="neutral">{notice}</OctantAlert>}
+
+      {snapshot.quarantinedVersions.length > 0 ? (
+        <OctantAlert tone="warning">
+          Skipped after repeated failure: {snapshot.quarantinedVersions.join(", ")}.{" "}
+          <OctantButton
+            disabled={busy}
+            onClick={() => {
+              setBusy(true);
+              void client
+                .clearQuarantine()
+                .then(syncDrafts)
+                .catch(() => setError("Could not clear paused versions."))
+                .finally(() => setBusy(false));
+            }}
+            size="sm"
+            type="button"
+            variant="secondary"
+          >
+            Retry paused version
+          </OctantButton>
+        </OctantAlert>
+      ) : null}
+
+      <SettingRow
+        description="Choose when this computer checks for and installs signed updates."
+        label="Automatic updates"
+        scope="host"
+        settingId={`${idPrefix}-mode`}
+      >
+        <OctantSelectField
+          aria-label="Automatic updates"
+          disabled={busy || !caps.canChangePolicy}
+          onValueChange={(nextMode) => {
+            void applyPolicy({ mode: nextMode as HostUpdatePolicyMode });
+          }}
+          options={HOST_UPDATE_POLICY_MODES.map((mode) => ({
+            id: mode,
+            label: MODE_LABELS[mode],
+          }))}
+          value={snapshot.policy.mode}
+        />
+      </SettingRow>
+
+      {snapshot.policy.mode === "scheduled" ? (
+        <SettingRow
+          description="Start time (24h), duration in minutes, and time zone."
+          label="Update window"
+          scope="host"
+          settingId={`${idPrefix}-window`}
+        >
+          <div className="app-update__actions">
+            <OctantInput
+              aria-label="Window start time"
+              disabled={busy || !caps.canSchedule}
+              onChange={(event) => setWindowStart(event.target.value)}
+              value={windowStart}
+            />
+            <OctantInput
+              aria-label="Window duration minutes"
+              disabled={busy || !caps.canSchedule}
+              onChange={(event) => setWindowDuration(event.target.value)}
+              value={windowDuration}
+            />
+            <OctantInput
+              aria-label="Window time zone"
+              disabled={busy || !caps.canSchedule}
+              onChange={(event) => setWindowZone(event.target.value)}
+              value={windowZone}
+            />
+            <OctantButton
+              disabled={busy || !caps.canSchedule}
+              onClick={() => void saveWindow()}
+              size="sm"
+              type="button"
+              variant="secondary"
+            >
+              Save window
+            </OctantButton>
+          </div>
+        </SettingRow>
+      ) : null}
+
+      <SettingRow
+        description="Switching to a slower channel waits for a newer compatible release."
+        label="Release channel"
+        scope="host"
+        settingId={`${idPrefix}-channel`}
+      >
+        <OctantSelectField
+          aria-label="Release channel"
+          disabled={busy || !caps.canChangePolicy}
+          onValueChange={(nextChannel) => {
+            const ring: HostUpdateRing = ringForChannelName(nextChannel as HeadlessChannelName);
+            void applyPolicy({ ring });
+          }}
+          options={CHANNEL_OPTIONS.map((opt) => ({ id: opt.value, label: opt.label }))}
+          value={activeChannel}
+        />
+      </SettingRow>
+
+      <SettingRow
+        description="Hold this computer on one exact version."
+        label="Pinned version"
+        scope="host"
+        settingId={`${idPrefix}-pin`}
+      >
+        <div className="app-update__actions">
+          <OctantInput
+            aria-label="Pinned version"
+            disabled={busy || !caps.canChangePolicy}
+            onChange={(event) => setPinDraft(event.target.value)}
+            value={pinDraft}
+          />
+          {snapshot.policy.pinnedVersion === undefined ? (
+            <OctantButton
+              disabled={busy || !caps.canChangePolicy || pinDraft.trim().length === 0}
+              onClick={() => void applyPolicy({ mode: "pinned", pinnedVersion: pinDraft.trim() })}
+              size="sm"
+              type="button"
+              variant="secondary"
+            >
+              Pin
+            </OctantButton>
+          ) : (
+            <OctantButton
+              disabled={busy || !caps.canChangePolicy}
+              onClick={() => void applyPolicy({ mode: "manual", pinnedVersion: null })}
+              size="sm"
+              type="button"
+              variant="secondary"
+            >
+              Unpin
+            </OctantButton>
+          )}
+        </div>
+      </SettingRow>
+
+      {snapshot.rollbackCandidate === undefined ? null : (
+        <SettingRow
+          description={
+            snapshot.rollbackCandidate.compatible
+              ? `Keep ${snapshot.rollbackCandidate.version} ready to switch back to.`
+              : (snapshot.rollbackCandidate.reason ??
+                "Previous version requires restoring a backup.")
+          }
+          label="Previous version"
+          scope="host"
+          settingId={`${idPrefix}-rollback`}
+        >
+          <OctantButton
+            disabled={busy || !caps.canRollback || !snapshot.rollbackCandidate.compatible}
+            onClick={() => {
+              const candidate = snapshot.rollbackCandidate;
+              if (candidate !== undefined) void startRollback(candidate.version);
+            }}
+            size="sm"
+            type="button"
+            variant="secondary"
+          >
+            Switch back to {snapshot.rollbackCandidate.version}
+          </OctantButton>
+        </SettingRow>
+      )}
+
+      {snapshot.history.length === 0 ? null : (
+        <SettingsDisclosure title={`Recent update history (${snapshot.history.length})`}>
+          <ul>
+            {snapshot.history.map((entry, idx) => (
+              <li key={`${String(entry.requestId)}-${idx}`}>
+                {entry.recordedAt}: {entry.fromVersion} → {entry.toVersion} ({entry.outcome}
+                {entry.failureReason === undefined ? "" : `, ${entry.failureReason}`})
+              </li>
+            ))}
+          </ul>
+        </SettingsDisclosure>
+      )}
+    </>
+  );
+}
