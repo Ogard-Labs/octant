@@ -1646,7 +1646,7 @@ html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer
 /* A row list inside the fold is the group's own rows: no second card. */
 .settings-view .setfold__body > .setgroup {
   background-color: transparent;
-  outline: 0;
+  outline-color: transparent;
 }
 
 .setfold__body:not(:has(> :is(.setrow, .setgroup))) {

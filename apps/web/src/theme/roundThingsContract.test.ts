@@ -20,7 +20,6 @@ const ROUND_SELECTORS: ReadonlyArray<string> = [
   // Switches and radio buttons.
   "input.switch",
   "input.switch::after",
-  "input.switch:checked::after",
   '.octant-switch[data-slot="switch"]',
   '.octant-switch[data-slot="switch"] > [data-slot="switch-thumb"]',
   ".canvas-mockup__switch",
