@@ -6,12 +6,13 @@ import {
 } from "@octant/contracts/desktop-lease";
 import { useEffect, useState } from "react";
 import { CUA_SPACES_URL, isCuaDaemonMissing } from "../desktop/desktopPaneModel";
-import type { ExternalUrlHost } from "../shell/openExternalUrl";
+import { openExternalUrl, type ExternalUrlHost } from "../shell/openExternalUrl";
+import { OctantButton } from "../ui/base/OctantButton";
 import { OctantFieldError } from "../ui/base/OctantField";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
+import { ExternalLink } from "../ui/icons";
 import { SettingRow, SettingsSection } from "./primitives";
-import { SettingsSetupLink } from "./SettingsSetupLink";
 
 type Loaded =
   | { readonly status: "loading" }
@@ -167,9 +168,19 @@ export function DesktopLeaseSettings(props: {
             scope="host"
             focused={props.focusedSetting === "desktop-cua-spaces"}
           >
-            <SettingsSetupLink host={props.externalUrlHost} href={CUA_SPACES_URL}>
+            {/* The row's one action, so it is the page's ordinary row button
+                at its end, as Check for updates is, with the glyph that says
+                it opens outside Octant; as bare link text it read as a stray
+                word (review, 2026-12-18). */}
+            <OctantButton
+              onClick={() => openExternalUrl(props.externalUrlHost, CUA_SPACES_URL)}
+              size="sm"
+              type="button"
+              variant="secondary"
+            >
               Get Cua Spaces
-            </SettingsSetupLink>
+              <ExternalLink aria-hidden="true" size={16} />
+            </OctantButton>
           </SettingRow>
         ) : null}
       </div>
