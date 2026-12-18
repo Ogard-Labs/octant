@@ -431,7 +431,9 @@ export function TurnDiagnosticsWorkspace(props: TurnDiagnosticsWorkspaceProps) {
       ) : null}
 
       {report === undefined ? null : report.turns === 0 ? (
-        props.embedded === true ? (
+        props.embedded === true || props.client.hostHealth !== undefined ? (
+          // Octant health follows, so the page is not empty: the line stands
+          // where the turn figures would.
           emptyLine
         ) : (
           // The page's one empty box, under the title row, as on every page.

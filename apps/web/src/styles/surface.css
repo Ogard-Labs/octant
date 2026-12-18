@@ -267,8 +267,10 @@
 }
 
 /* A page's empty line: one box, the body under the title row, just above its
-   middle, so every page shows it at one height. */
-.surface__body > .surface__inner:has(.surface-page-empty, > .surface-empty) {
+   middle, so every page shows it at one height. A page without the shared
+   header (the standalone Turn health page) has no body: its one column is
+   the box. */
+.surface__inner:has(.surface-page-empty, > .surface-empty) {
   position: relative;
   flex: 1 1 auto;
 }

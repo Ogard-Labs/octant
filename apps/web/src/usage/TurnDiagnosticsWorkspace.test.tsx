@@ -211,6 +211,30 @@ describe("the Diagnostics page", () => {
     expect(empty.closest(".surface-page-empty")).not.toBeNull();
     expect(client.diagnostics.mock.calls.length).toBeGreaterThanOrEqual(3);
   });
+
+  it("keeps an empty range's line in place when Octant health follows it on the page", async () => {
+    render(
+      <TurnDiagnosticsWorkspace
+        client={{
+          diagnostics: async () => report([]),
+          hostHealth: async () => ({
+            generatedAt: "2026-11-07T12:00:00.000Z" as never,
+            resolution: "minute",
+            retentionDays: 14,
+            samples: [],
+            restarts: [],
+          }),
+        }}
+        now={() => now}
+        providers={[]}
+        timeZone="UTC"
+      />,
+    );
+    const empty = await screen.findByText("No turns in this range");
+    // A page box would stand over the health section that follows it.
+    expect(empty.closest(".surface-page-empty")).toBeNull();
+    expect(await screen.findByRole("region", { name: "Octant health" })).toBeInTheDocument();
+  });
 });
 
 describe("the Same prompt section", () => {

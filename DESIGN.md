@@ -2781,7 +2781,12 @@ Surface (measure 880px, or wide)
   box's middle, so the mark and the title land at one height on every page in
   a given window and the sentence and the button hang under them. Centred
   among its siblings, the line stood at four heights on four pages, and
-  centring the whole line moved the mark with the button under it.
+  centring the whole line moved the mark with the button under it. A page
+  drawn without the shared header has no body under a title row: its one
+  column is the box, so the line is centred there too. A page with a section
+  after the empty part (Turn health's Octant health) is not empty: its line
+  stands where the missing rows would, since a box laid over the page stood
+  over that section.
 - **Page edges.** A page is laid out on one grid, and its header sits on the
   content's edges, never beside them:
   - The page title's text and the first row of content start on the content's
