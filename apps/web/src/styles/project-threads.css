@@ -1831,9 +1831,10 @@ button[aria-expanded="true"] > .project-overview-inspector__chevron {
   overflow-wrap: anywhere;
 }
 
-/* Adding several folders is a second way in, so it stands on its own line at
-   the leading edge under the fields, apart from Cancel and Create. */
+/* Adding several folders is a second way in: the quiet action at the start
+   of the footer, as Import HTML… is in New Canvas. On its own line in the
+   small outline it was a third button look between the chooser and the
+   footer. */
 .project-dialog__add-several {
-  justify-self: start;
-  margin-top: var(--oct-space-2);
+  margin-inline-end: auto;
 }

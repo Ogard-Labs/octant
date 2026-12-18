@@ -421,11 +421,10 @@ function BoundProjectAddFolderDialog(props: ProjectCreateDialogProps) {
         className="project-dialog__add-several"
         disabled={choosing || submitting}
         onClick={() => setAddingSeveral(true)}
-        size="sm"
         type="button"
-        variant="outline"
+        variant="ghost"
       >
-        Add several folders at once…
+        Add several folders…
       </OctantButton>
     );
 
@@ -474,8 +473,8 @@ function BoundProjectAddFolderDialog(props: ProjectCreateDialogProps) {
             <span>Initialize as a Git repository</span>
           </label>
         ) : null}
-        {addSeveral}
         <div className="project-dialog__actions">
+          {addSeveral}
           <OctantButton onClick={requestClose} type="button" variant="outline">
             Cancel
           </OctantButton>
@@ -510,8 +509,8 @@ function BoundProjectAddFolderDialog(props: ProjectCreateDialogProps) {
             </span>
           </OctantButton>
         </div>
-        {addSeveral}
         <div className="project-dialog__actions">
+          {addSeveral}
           <OctantButton onClick={requestClose} type="button" variant="outline">
             Cancel
           </OctantButton>

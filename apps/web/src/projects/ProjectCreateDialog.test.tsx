@@ -274,7 +274,7 @@ describe("ProjectCreateDialog renderer flows", () => {
       />,
     );
 
-    await user.click(screen.getByRole("button", { name: "Add several folders at once…" }));
+    await user.click(screen.getByRole("button", { name: "Add several folders…" }));
     expect(
       screen.getByRole("checkbox", { name: "Set up Git in folders that do not have it" }),
     ).toBeChecked();
