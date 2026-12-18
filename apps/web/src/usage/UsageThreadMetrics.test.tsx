@@ -84,7 +84,7 @@ function statText(summary: TurnMetricsSummary, key: string): string {
 }
 
 describe("usage thread rows", () => {
-  it("uses the same readings as Thread info without repeating column headings", async () => {
+  it("uses Thread info's readings in the Usage tables' number form without repeating column headings", async () => {
     const summary = composerFixture();
     const client: UsageClient = {
       query: vi.fn(async () => queryResponse(summary)),
@@ -99,10 +99,10 @@ describe("usage thread rows", () => {
     const table = await screen.findByRole("table", { name: "Usage by thread" });
     expect(screen.queryByText(/Turn details/)).not.toBeInTheDocument();
     expect(within(table).getByRole("cell", { name: "100,000 input tokens" })).toHaveTextContent(
-      "100k",
+      "100K",
     );
     expect(within(table).getByRole("cell", { name: "10,000 output tokens" })).toHaveTextContent(
-      "10k",
+      "10K",
     );
     expect(within(table).queryByText(/[↑↓]/)).not.toBeInTheDocument();
     expect(within(table).getByRole("columnheader", { name: "Input cache hit" })).toBeVisible();
@@ -171,7 +171,7 @@ describe("usage thread rows", () => {
     );
     expect(screen.getByText(/only the turns listed/i)).toBeVisible();
     const row = screen.getByRole("row", { name: /144,000 input tokens/ });
-    expect(within(row).getByText("144k")).toBeVisible();
+    expect(within(row).getByText("144K")).toBeVisible();
     expect(row).not.toHaveTextContent(/Output|cache|Speed|First token|Cost|—/);
   });
 

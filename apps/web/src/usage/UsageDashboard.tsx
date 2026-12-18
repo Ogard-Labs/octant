@@ -33,7 +33,7 @@ import "../styles/usage.css";
 import { LatencyStatsSection } from "./LatencyStatsSection";
 import { UsageThreadMetrics } from "./UsageThreadMetrics";
 import { absoluteTimeFormatter } from "../lib/relativeTime";
-import { formatDay } from "./usageHistoryPresentation";
+import { compactTokens, formatDay } from "./usageHistoryPresentation";
 import { OctantAlert } from "../ui/base/OctantAlert";
 
 export interface UsageDashboardProps {
@@ -1125,11 +1125,9 @@ function OperationalMetric(props: {
   );
 }
 
+/** Every count on the Usage pages in one form: 950, 3.1K, 55.2K, 1.2M. */
 function formatNumber(value: number): string {
-  if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1)}M`;
-  if (value >= 10_000) return `${(value / 1_000).toFixed(0)}K`;
-  if (value >= 1_000) return `${(value / 1_000).toFixed(1)}K`;
-  return String(value);
+  return compactTokens(value);
 }
 
 function dateInputValue(timestamp: string | undefined): string {

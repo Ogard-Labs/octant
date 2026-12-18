@@ -1,4 +1,5 @@
 import {
+  type ThreadStat,
   turnDetail,
   type TurnDetailRow,
   usageThreadColumns,
@@ -15,6 +16,7 @@ import { OctantButton } from "../ui/base/OctantButton";
 import { ChevronDown, ChevronUp } from "../ui/icons";
 import "../styles/usage.css";
 import { UsageName } from "./UsageName";
+import { compactTokens } from "./usageHistoryPresentation";
 
 const COLUMN_LABEL: Readonly<Record<UsageThreadFigureKey, string>> = {
   input: "Input",
@@ -116,7 +118,7 @@ function ThreadRows(props: {
               <span className="usage-thread-metrics__key" aria-hidden="true">
                 {COLUMN_LABEL[column]}
               </span>
-              <span>{stat.value ?? stat.text}</span>
+              <span>{usageFigure(stat)}</span>
             </td>
           );
         })}
@@ -204,4 +206,18 @@ function DetailList(props: {
       </dl>
     </div>
   );
+}
+
+/**
+ * Thread info writes a count as "55k"; the Usage pages write every count as
+ * their tables do ("55.2K"), so a thread's row reads in the same form as the
+ * totals and the provider table beside it. The exact count is the one the
+ * figure's label states.
+ */
+function usageFigure(stat: ThreadStat): string {
+  if (stat.key === "input" || stat.key === "output") {
+    const exact = Number((stat.label.split(" ")[0] ?? "").replaceAll(",", ""));
+    if (stat.label !== "" && Number.isFinite(exact)) return compactTokens(exact);
+  }
+  return stat.value ?? stat.text;
 }

@@ -897,7 +897,10 @@ section draws a compact accent SVG bar chart directly above the daily, weekly,
 or cumulative breakdown table. Centre dates beneath their calendar slots.
 A missing report leaves a gap marked **No report**. A reported zero keeps
 its baseline mark. Comparable figures use tabular digits and align to the
-end of their columns. Its thread table shares readings with Thread info. Input cache
+end of their columns. Every count on the Usage pages, the thread table's
+included, reads in one compact form (`55.2K`, `3.1K`): the thread table takes
+Thread info's readings but writes them so, because "55k" beside "92K" read as
+two scales. Its thread table shares readings with Thread info. Input cache
 hit, speed, and first token are columns when measured. On narrow screens the
 readings follow the thread name in two columns, with **Show turns** beside the
 name. Opening a row lists that thread's turns. Hairlines separate the rows.
