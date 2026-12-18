@@ -1444,6 +1444,16 @@ html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer
   gap: var(--oct-space-2);
 }
 
+/* On the page ground the head spans the group's outer edge, so its actions
+   end the group's inset in from it, on the edge every row control under them
+   ends on. A folded section's head is a row of its own and pads itself. */
+.settings-view
+  .settings-card-section--open
+  > .settings-section-head:not(.settings-section-head--collapsible)
+  > .settings-section-head__actions {
+  margin-inline-end: var(--oct-settings-row-inset);
+}
+
 /* Same specificity trick as the open `> h2` rule below: the shared heading
    rule declares the card padding later in the file, so the open head needs
    both classes to win. */

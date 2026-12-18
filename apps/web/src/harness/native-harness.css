@@ -43,12 +43,6 @@
   container: model-roles / inline-size;
 }
 
-/* Suggest all ends on the role choosers' edge under it, the row inset, rather
-   than 16px further out on the group's own edge. */
-.settings-view .native-harness-panel .settings-section-head__actions {
-  margin-inline-end: var(--oct-space-4);
-}
-
 /* Inset like the Settings kit's own hairlines, so the rows line up with the
    offer above them and the disclosures below. */
 .model-roles-table {
