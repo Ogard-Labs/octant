@@ -144,10 +144,17 @@ the next name. Blank is
 the first row of Documents and the default. Choosing a group chooses its first
 recipe, so what is chosen is always in view; the group list is a tab list
 whose arrow keys move and choose, Tab goes on into the recipes, which are one
-radio group, and then to Title. Every group's panel stands in one grid cell,
-so the dialog keeps its size as the group changes, and the panels not shown
-are inert and hidden from assistive technology. Under about 640px of width
-the groups become a row above the list. Then come a labelled title and
+radio group, and then to Title. Both panes stand in one hairline frame, the
+groups set off from the recipes by a hairline. Every group's panel stands in
+one grid cell, so the frame is as tall as the tallest group and the dialog
+keeps its size as the group changes; a shorter group leaves its room inside
+the frame, where without one it read as an unexplained gap above Title. The
+panels not shown are inert and hidden from assistive technology. In a window
+too short for the whole dialog only the panes scroll, each on its own and
+fading where its list is cut, while Title, the description and the footer stay
+in view: the whole dialog used to scroll, with Title cut at its foot and no
+sign of what lay below. Under about 640px of width the groups become a row
+above the list. Then come a labelled title and
 description in the shared field, the thread's Canvases the transcript does not
 place, and a footer with **Import HTML…** as a quiet button at its start and
 Cancel and one acting button at its end. The contract carries no category, so

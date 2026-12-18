@@ -70,7 +70,11 @@ export function CanvasCreatePanel(props: CanvasCreatePanelProps) {
   if (create === undefined && importHtml === undefined) return null;
 
   return (
-    <section aria-label="Create Canvas" data-testid="canvas-create-panel">
+    <section
+      aria-label="Create Canvas"
+      className="canvas-create-panel"
+      data-testid="canvas-create-panel"
+    >
       {/* Offer the create draft only where the client carries plain create,
           rather than a form every submit of which the host would refuse. */}
       {create === undefined || importing ? null : (

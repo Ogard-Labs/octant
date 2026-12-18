@@ -83,12 +83,52 @@
   min-height: 121px;
 }
 
+/* In a window too short for the whole of New Canvas, only the templates
+   scroll: every box from the dialog down to the chooser is a column that may
+   shrink, and everything else in them keeps its height, so Title,
+   Description and the footer's buttons stay in view. The whole dialog used to
+   scroll, with Title cut at its foot and no sign of what lay below. */
+.octant-dialog__popup.chat-workspace__canvas-dialog:has(.canvas-start-from) {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.chat-workspace__canvas-dialog
+  :is(.chat-workspace__canvas, .canvas-create-panel, .canvas-revise-form):has(.canvas-start-from) {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.chat-workspace__canvas-dialog
+  :is(.chat-workspace__canvas, .canvas-create-panel, .canvas-revise-form, .canvas-start-from):has(
+    .canvas-start-from
+  )
+  > * {
+  flex: none;
+}
+
+.chat-workspace__canvas-dialog
+  :is(.chat-workspace__canvas, .canvas-create-panel)
+  > :has(.canvas-start-from),
+.chat-workspace__canvas-dialog .canvas-revise-form > .canvas-start-from,
+.chat-workspace__canvas-dialog .canvas-start-from > .canvas-start-from__panes {
+  flex: 0 1 auto;
+  min-height: 0;
+}
+
 /* Where a new Canvas starts: the groups as a short list on the left, the open
-   group's options as rows on the right. A row is a check slot, the name and
-   its summary in at most two lines. A row is as tall as its text, with the
-   same air above and under it: with two lines always reserved, a one-line row
-   stood in a hole and a two-line summary touched the next name. Every group's panel stands in one grid cell, so the pane is as tall
-   as the tallest group and the dialog keeps its size as the group changes. */
+   group's options as rows on the right, both inside one hairline frame. A row
+   is a check slot, the name and its summary in at most two lines. A row is as
+   tall as its text, with the same air above and under it: with two lines
+   always reserved, a one-line row stood in a hole and a two-line summary
+   touched the next name. Every group's panel stands in one grid cell, so the
+   frame is as tall as the tallest group and the dialog keeps its size as the
+   group changes; a shorter group leaves its room inside the frame, as any
+   list shorter than its box does, where without the frame it read as a gap
+   between the list and Title. Each pane scrolls on its own and fades where
+   its list is cut. */
 
 .canvas-start-from {
   display: flex;
@@ -106,8 +146,10 @@
 .canvas-start-from__panes {
   display: grid;
   grid-template-columns: 152px minmax(0, 1fr);
-  gap: var(--oct-space-4);
-  align-items: start;
+  grid-template-rows: minmax(0, 1fr);
+  overflow: hidden;
+  border: 1px solid var(--oct-border);
+  border-radius: var(--oct-radius-md);
 }
 
 .canvas-start-from__groups {
@@ -117,6 +159,10 @@
   gap: 2px;
   width: auto;
   height: auto;
+  min-height: 0;
+  padding: var(--oct-space-1);
+  overflow-y: auto;
+  border-right: 1px solid var(--oct-border);
 }
 
 .canvas-start-from__group {
@@ -142,12 +188,63 @@
 
 .canvas-start-from__stack {
   display: grid;
+  grid-template-rows: minmax(0, 1fr);
   min-width: 0;
+  min-height: 0;
 }
 
+@property --canvas-start-fade-top {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --canvas-start-fade-bottom {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+/* A scroll timeline drives each fade, so a list that fits draws none, the
+   foot fades while more lies below and the top once the list has moved. */
 .canvas-start-from__panel {
   grid-area: 1 / 1;
   min-width: 0;
+  min-height: 0;
+  padding: var(--oct-space-1);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-padding-block: var(--oct-space-6);
+  mask-image: linear-gradient(
+    to bottom,
+    transparent,
+    var(--oct-fg) var(--canvas-start-fade-top),
+    var(--oct-fg) calc(100% - var(--canvas-start-fade-bottom)),
+    transparent
+  );
+  animation:
+    canvas-start-fade-top linear both,
+    canvas-start-fade-bottom linear both;
+  animation-range:
+    0 var(--oct-space-6),
+    calc(100% - var(--oct-space-6)) 100%;
+  animation-timeline: scroll(self block), scroll(self block);
+}
+
+@keyframes canvas-start-fade-top {
+  to {
+    --canvas-start-fade-top: var(--oct-space-6);
+  }
+}
+
+@keyframes canvas-start-fade-bottom {
+  from {
+    --canvas-start-fade-bottom: var(--oct-space-6);
+  }
+
+  to {
+    --canvas-start-fade-bottom: 0px;
+  }
 }
 
 .canvas-start-from__panel[data-open="false"] {
@@ -229,11 +326,14 @@
 @media (max-width: 640px) {
   .canvas-start-from__panes {
     grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
   }
 
   .canvas-start-from__groups {
     flex-direction: row;
     flex-wrap: wrap;
+    border-right: 0;
+    border-bottom: 1px solid var(--oct-border);
   }
 }
 
