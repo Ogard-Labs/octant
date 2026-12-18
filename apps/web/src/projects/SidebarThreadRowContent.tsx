@@ -205,13 +205,19 @@ function oneLineTitle(title: string): ReactNode {
   if (title.endsWith("…") || title.endsWith("...")) return title;
   const lastSpace = title.lastIndexOf(" ");
   const previousSpace = title.lastIndexOf(" ", lastSpace - 1);
+  // A bracketed ending is kept whole, up to 24 characters: cut to its last
+  // word, "Cart prototype (document size)" read "Cart… size)", and the word
+  // that told it from "Cart prototype (phone size)" was gone.
+  const opening = title.endsWith(")") ? title.lastIndexOf(" (") : -1;
+  const bracket = opening > 0 && title.length - opening <= 25;
   // Two words only while they stay short, so the start keeps some room.
-  const split =
-    previousSpace >= title.length / 2 && title.length - previousSpace - 1 <= 12
+  const split = bracket
+    ? opening
+    : previousSpace >= title.length / 2 && title.length - previousSpace - 1 <= 12
       ? previousSpace
       : lastSpace;
   const suffix =
-    split >= title.length / 2 && split < title.length - 1
+    bracket || (split >= title.length / 2 && split < title.length - 1)
       ? title.slice(split)
       : Array.from(title).slice(-8).join("");
   return (
@@ -244,39 +250,58 @@ function ellipsisWidth(element: HTMLElement): number {
  * the line's edge it fell inside a word ("Keep the sidebar scrol…") or after
  * a space ("Keep the sidebar …"). The leftover room is never more than the
  * next word, and it sits after the title, where a short title's room is.
+ * When not even the first word fits beside a kept ending, the start is the
+ * ellipsis alone ("… (phone size)"), never a cut word ("Car… (phone size)");
+ * a title with no kept ending keeps the line's own cut.
+ */
+function fitHeadWords(title: HTMLElement) {
+  const head = title.querySelector<HTMLElement>(":scope > .middle-truncated-text__head") ?? title;
+  head.style.removeProperty("max-width");
+  title.removeAttribute("data-head-gone");
+  const text = head.firstChild;
+  const range = document.createRange();
+  if (!(text instanceof Text) || typeof range.getBoundingClientRect !== "function") return;
+  const widthTo = (end: number): number => {
+    range.setStart(text, 0);
+    range.setEnd(text, end);
+    return range.getBoundingClientRect().width;
+  };
+  const room = head.clientWidth;
+  if (room <= 0 || widthTo(text.data.length) <= room + 0.5) return;
+  const ellipsis = ellipsisWidth(head);
+  let cut: number | undefined;
+  for (let space = text.data.indexOf(" "); space > 0; space = text.data.indexOf(" ", space + 1)) {
+    const width = widthTo(space);
+    if (width + ellipsis > room) break;
+    cut = Math.ceil(width + ellipsis) + 1;
+  }
+  if (cut !== undefined) head.style.maxWidth = `${cut}px`;
+  else if (head !== title) {
+    head.style.maxWidth = "0";
+    title.setAttribute("data-head-gone", "");
+  }
+}
+
+/**
+ * Fits a one-line title on whole words, and fits it again whenever its room
+ * changes: the line's width, or a word, mark or action at the row's end (a
+ * row that gained "Finished" kept the fit made for its age and read "Keep
+ * th…"; one left by the pointer kept the fit made beside its actions).
  */
 function fitTitleWords(title: HTMLSpanElement | null) {
   if (title === null || typeof ResizeObserver === "undefined") return;
   const line = title.parentElement;
   if (line === null) return;
-  const head = title.querySelector<HTMLElement>(":scope > .middle-truncated-text__head") ?? title;
-  const observer = new ResizeObserver(() => {
-    head.style.removeProperty("max-width");
-    const text = head.firstChild;
-    if (!(text instanceof Text) || text.data.indexOf(" ") < 1) return;
-    const range = document.createRange();
-    if (typeof range.getBoundingClientRect !== "function") return;
-    const widthTo = (end: number): number => {
-      range.setStart(text, 0);
-      range.setEnd(text, end);
-      return range.getBoundingClientRect().width;
-    };
-    const room = head.clientWidth;
-    if (room <= 0 || widthTo(text.data.length) <= room + 0.5) return;
-    const ellipsis = ellipsisWidth(head);
-    let cut: number | undefined;
-    for (let space = text.data.indexOf(" "); space > 0; space = text.data.indexOf(" ", space + 1)) {
-      const width = widthTo(space);
-      if (width + ellipsis > room) break;
-      cut = Math.ceil(width + ellipsis) + 1;
-    }
-    // A first word wider than the room keeps the line's own cut.
-    if (cut !== undefined) head.style.maxWidth = `${cut}px`;
-  });
-  observer.observe(line);
+  const observer = new ResizeObserver(() => fitHeadWords(title));
+  // The spacer or the age grows back when the row's hover actions leave, and
+  // the title, sized to its fit, does not.
+  for (const box of [line, ...line.children]) observer.observe(box);
   return () => {
     observer.disconnect();
-    head.style.removeProperty("max-width");
+    title.removeAttribute("data-head-gone");
+    (
+      title.querySelector<HTMLElement>(":scope > .middle-truncated-text__head") ?? title
+    ).style.removeProperty("max-width");
   };
 }
 

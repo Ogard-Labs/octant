@@ -2039,10 +2039,16 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
   white-space: pre;
 }
 
-/* The ending is whole and unwrapped; the start gives up whole words
-   (`fitTitleWords`). */
+/* The ending is whole and unwrapped; the start gives up whole words, down to
+   the ellipsis alone, which the title draws: a browser keeps a first letter
+   (`fitTitleWords`). Held to a share of the title, which the fit narrows, the
+   ending lost letters ("…ocument size)"). */
 .sidebar-navigation__thread-title > .middle-truncated-text__tail {
-  max-width: 70%;
+  max-width: 100%;
+}
+
+.sidebar-navigation__thread-title[data-head-gone]::before {
+  content: "\2026";
 }
 
 /* The metadata already has one line. Reserve the measured word and mark
@@ -2255,34 +2261,6 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
 html[data-octant-density="compact"] .project-nav[data-activity-feed] {
   --feed-inset: var(--oct-space-1);
   --feed-caption-h: max(16px, round(calc(var(--oct-type-meta) * var(--oct-leading-snug)), 1px));
-}
-
-.sidebar-navigation__thread-unread {
-  padding: 0;
-  color: var(--oct-meta);
-  font-size: var(--oct-type-meta);
-  line-height: 1.4;
-  border: 0;
-  border-radius: 0;
-}
-
-/*
- * New-activity marker. Like the follow-up marker it is distinguished by more
- * than colour: a leading dot glyph and the visible "New activity" label, so it
- * stays legible without relying on hue.
- */
-.sidebar-navigation__thread-unread[data-indicator="unread"] {
-  color: var(--oct-fg);
-}
-
-.sidebar-navigation__thread-unread[data-indicator="unread"]::before {
-  content: "\25CF ";
-}
-
-.sidebar-navigation__thread-unread {
-  color: var(--octant-text-primary);
-  background: var(--oct-selection);
-  border-color: var(--octant-border-strong);
 }
 
 /* Show more and Show less are one quiet row at the end of a folded list. */

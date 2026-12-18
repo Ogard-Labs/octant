@@ -518,6 +518,62 @@ describe("SidebarThreadRowContent default layout", () => {
     expect(container.querySelector(".middle-truncated-text__tail")?.textContent).toBe(" modes.");
   });
 
+  it("keeps a bracketed ending whole, so two titles that differ inside it stay apart", () => {
+    for (const ending of ["(phone size)", "(document size)"]) {
+      const { container, unmount } = defaultRow({ title: `Cart prototype ${ending}` });
+      expect(container.querySelector(".middle-truncated-text__tail")?.textContent).toBe(
+        ` ${ending}`,
+      );
+      unmount();
+    }
+  });
+
+  it.each([
+    // The start's room in pixels (eight a character), and the start it shows:
+    // "0px" is the ellipsis alone, which the title draws.
+    ["Cart prototype (phone size)", 20, "0px"],
+    ["Cart prototype (phone size)", 200, ""],
+    ["Cart prototype (document size)", 20, "0px"],
+    ["Cart prototype (document size)", 100, "33px"],
+    ["Keep the sidebar scroll position when switching modes.", 100, "65px"],
+    ["Keep the sidebar scroll position when switching modes.", 40, "33px"],
+  ])("cuts %j on whole words, or to the ellipsis alone, in %ipx", (title, room, maxWidth) => {
+    const resizes: Array<() => void> = [];
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(callback: () => void) {
+          resizes.push(callback);
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    // Eight pixels a character; with no canvas here the ellipsis measures 0.
+    const measure = Object.getOwnPropertyDescriptor(Range.prototype, "getBoundingClientRect");
+    Object.defineProperty(Range.prototype, "getBoundingClientRect", {
+      configurable: true,
+      value(this: Range) {
+        return new DOMRect(0, 0, (this.endOffset - this.startOffset) * 8, 16);
+      },
+    });
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+    try {
+      const { container } = defaultRow({ title });
+      const head = container.querySelector<HTMLElement>(".middle-truncated-text__head");
+      if (head === null) throw new Error("Missing the title's start");
+      Object.defineProperty(head, "clientWidth", { value: room });
+      for (const resize of resizes) resize();
+      expect(head.style.maxWidth).toBe(maxWidth);
+      expect(head.parentElement?.hasAttribute("data-head-gone")).toBe(maxWidth === "0px");
+    } finally {
+      if (measure === undefined) Reflect.deleteProperty(Range.prototype, "getBoundingClientRect");
+      else Object.defineProperty(Range.prototype, "getBoundingClientRect", measure);
+      vi.restoreAllMocks();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("cuts a title that was stored cut short at its end, once", () => {
     const title = "Why does the sidebar jump when a new search result arrive…";
     const { container } = defaultRow({ title });

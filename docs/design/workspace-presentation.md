@@ -391,7 +391,10 @@ the title line even before hover or focus. Keep the three lines in
 Status and Activity and any explicitly positioned fields in place.
 Show a single-line title in full whenever it fits. Otherwise mark the missing
 middle with an ellipsis so similar titles retain their different endings: the
-last word, or the last two while they hold at most 12 characters. A title that
+last word, or the last two while they hold at most 12 characters, or a
+bracketed ending whole up to 24 ("(document size)"; cut to its last word,
+"Cart prototype (document size)" read "Cart… size)" and lost the word that
+told it from "Cart prototype (phone size)"). A title that
 was stored cut short (it ends in an ellipsis) is cut at its end instead, so the
 row never shows two ellipses. When the ending is
 too wide, show its last full line without cutting a letter. The accessible name keeps
@@ -427,7 +430,13 @@ title needs and "Needs you" is the one name the thread's own side and the
 group use for the same wait. A one-line title cuts on a whole word and its
 ellipsis follows that word directly, never a space; a long title keeps its
 ending whole, never wrapped to its last word beside blank room, so two titles
-that differ only at the end stay apart. The list's heading names the view as
+that differ only at the end stay apart. The start is whole words or nothing: when not
+even its first word fits before the kept ending, it is the ellipsis alone
+("… (phone size)"), never a cut word ("Car… (phone size)"); only an ending
+too wide on its own falls to the line's end cut. The fit is made again
+whenever the title's room changes, by the window or by a word, mark or
+action at the row's end: kept from before a row gained "Finished", it read
+"Keep th… modes.". The list's heading names the view as
 the filter menu's **Show threads as** does (**By status**, **Project tree**,
 **Activity feed**, **Folders**): a bare "Status" over a list the menu called
 "By status" read as two things.
