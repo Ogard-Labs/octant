@@ -2611,7 +2611,14 @@ narrowest pane's width.
     when present.
   - Chat offers **Model options** only when there is something to choose:
     Settings define a model pool or the thread already uses one. Without
-    either it opened onto a single disabled switch. The unlabelled Web
+    either it opened onto a single disabled switch. It is a menu: each
+    declared option is a row with its choice at the end, and **Use multiple
+    models** is the Approvals menu's switch row (icon, name, one meta line
+    saying what it does or how many models share the turns, a switch at the
+    end). The row opens the pool's models; the switch turns the pool off at
+    once, or on by asking for them, since a pool of one is none. _Why:_ a grey
+    label beside an outlined button was the only control of its kind among
+    the composer's menus. The unlabelled Web
     research button keeps only its own cell's width, so the model pill
     follows it at the row's ordinary gap.
 - **Plan usage pills** (start screens): the [plan usage

@@ -2,8 +2,6 @@ import type { MultiModelPool } from "@octant/contracts/multi-model-pool";
 import type { ProviderInstanceId, ProviderModelId } from "@octant/contracts/providers";
 import type { HostId } from "@octant/contracts/shell";
 import type { ComposerPoolModel } from "@octant/domain/composer-pool-policy";
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
@@ -48,19 +46,27 @@ function readyModel(overrides: Partial<Extract<ComposerPoolModel, { kind: "ready
 }
 
 describe("ComposerPoolControl", () => {
-  it("keeps the pool control stacked in narrow composer layouts", () => {
-    const styles = readFileSync(resolve(process.cwd(), "src/styles.css"), "utf8");
-    const chatStyles = readFileSync(resolve(process.cwd(), "src/styles/chat.css"), "utf8");
-    expect(styles).toMatch(
-      /\.composer-pool-control\s*\{[^}]*container:\s*composer-pool-control\s*\/\s*inline-size;/,
+  it("turns a pool off from its switch and asks for the models when turned on", async () => {
+    const user = userEvent.setup();
+    const onApply = vi.fn(async () => true);
+    const activePool: MultiModelPool = {
+      candidates: [candidate("gpt-5.2"), candidate("gpt-5.2-mini")],
+      mixedVendorEnabled: true,
+      fallbackAllowed: true,
+      higherCostFallbackAllowed: false,
+    } as MultiModelPool;
+    const { rerender } = render(
+      <ComposerPoolControl model={readyModel()} onApply={onApply} pool={activePool} />,
     );
-    expect(styles).toMatch(
-      /@container composer-pool-control \(max-width: 480px\)\s*\{[^}]*\.composer-pool-control__option\s*\{[^}]*grid-template-columns:\s*1fr;/,
-    );
-    // In Model options the control ends the Models row, sized by its button.
-    expect(chatStyles).toMatch(
-      /\.chat-composer__model-option > \.composer-pool-control\s*\{[^}]*container-type:\s*normal;/,
-    );
+
+    expect(screen.getByText("2 models share the turns")).toBeVisible();
+    await user.click(screen.getByRole("switch", { name: "Multiple models" }));
+    expect(onApply).toHaveBeenCalledWith(undefined);
+
+    rerender(<ComposerPoolControl model={readyModel()} onApply={onApply} />);
+    await user.click(screen.getByRole("switch", { name: "Multiple models" }));
+    expect(await screen.findByRole("button", { name: "Apply pool" })).toBeVisible();
+    expect(onApply).toHaveBeenCalledTimes(1);
   });
 
   it("shows an honest loading state before eligible models arrive", () => {

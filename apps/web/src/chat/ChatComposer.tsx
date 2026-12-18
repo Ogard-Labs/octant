@@ -987,12 +987,7 @@ export function ChatComposer(props: ChatComposerProps) {
                   />
                 </label>
               ))}
-              {props.poolControl === undefined ? null : (
-                <div className="chat-composer__model-option">
-                  <span>Models</span>
-                  {props.poolControl}
-                </div>
-              )}
+              {props.poolControl}
             </OctantPopover>
           </div>
         ) : null}
