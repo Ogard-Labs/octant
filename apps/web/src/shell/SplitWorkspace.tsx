@@ -623,6 +623,9 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
   }
   const tabLabel = (title: string, kind: string) =>
     sharedTitles.has(title) ? `${title}, ${kind}` : title;
+  const otherTitles = new Set(
+    navigation.filter((entry) => entry.kind !== "canvas").map((entry) => titleOf(entry)),
+  );
   const active = String(props.activePaneId) === String(pane.paneId);
   const focused = String(props.focusedPaneId) === String(pane.paneId);
   const canSplit = canSplitPane(props.layout, pane.paneId, props.totalWorkspacePaneCount);
@@ -1056,6 +1059,12 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
                       {navigation.map((entry) => {
                         const title = titleOf(entry);
                         const label = tabLabel(title, contentTabKinds[entry.kind].name);
+                        // A Canvas named like a tab beside it shows its kind, so the
+                        // strip never reads one name twice; the name stays in its tooltip.
+                        const shown =
+                          entry.kind === "canvas" && otherTitles.has(title)
+                            ? contentTabKinds.canvas.name
+                            : title;
                         const state = tabState(entry, props);
                         const provider =
                           props.showProviderIcons !== false &&
@@ -1112,8 +1121,8 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
                               ) : (
                                 <PaneTabMark entry={entry} provider={provider} />
                               )}
-                              <span aria-hidden={label !== title}>{title}</span>
-                              {label !== title ? <span className="sr-only">{label}</span> : null}
+                              <span aria-hidden={label !== shown}>{shown}</span>
+                              {label !== shown ? <span className="sr-only">{label}</span> : null}
                               {entry.kind === "code-terminal" &&
                               runningPrograms.has(String(entry.id)) ? (
                                 <span

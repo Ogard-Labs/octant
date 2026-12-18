@@ -152,7 +152,9 @@ describe("tabs side by side", () => {
         renderSurface={(surface) => surface.title}
       />,
     );
-    expect(screen.getByRole("tab", { name: "Chat 0, thread" })).toBeVisible();
+    expect(screen.getByRole("tab", { name: "Chat 0, thread" })).toHaveTextContent("Chat 0");
+    // The strip never reads one name twice: the Canvas shows its kind.
+    expect(screen.getByRole("tab", { name: "Chat 0, Canvas" })).toHaveTextContent(/^Canvas/);
     await user.click(screen.getByRole("tab", { name: "Chat 0, Canvas" }));
     expect(onActivateContentTab).toHaveBeenCalledWith(firstPaneId, canvas.id);
     expect(screen.getByRole("button", { name: "Close Chat 0, thread" })).toBeInTheDocument();

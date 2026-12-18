@@ -113,7 +113,9 @@ selected tab on selection or resize. Each label starts 8px after its 16px mark.
 A conversation shows its provider when available and enabled, otherwise a
 speech bubble. Other marks identify the content, such as a Canvas or file.
 When titles coincide, the tooltip, accessible tab name and close action
-include the kind. The selected tab uses a medium label on a quiet fill
+include the kind, and a Canvas tab shows the word Canvas in place of the name
+it shares (a thread and its Canvas read "Launch review deck" twice side by
+side; the name stays in the tooltip). The selected tab uses a medium label on a quiet fill
 with a hairline edge. A pane tab's own button spans the whole tab with
 the × laid over its end, so the shared keyboard focus edge outlines the whole
 tab: drawn on the label alone it boxed the title and left the × outside. A tab whose
