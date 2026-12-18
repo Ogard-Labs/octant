@@ -1350,74 +1350,84 @@ function ProviderRow(props: ProviderRowProps) {
               ))}
             </div>
           </section>
-          {/* Two buttons and a "…" at the row's end: Sign in while the account
-              needs it, otherwise Check connection, then Configure. The rarer
-              steps wait in the menu; six buttons in a loose row read as six
-              equal calls to action. */}
-          <div className="provider-card__actions">
-            {updateAvailable === undefined ? null : (
-              <span className="provider-card__update-available" role="status">
-                Update available ({props.observed?.detectedVersion} → {updateAvailable})
-              </span>
-            )}
-            {ownCliSignIn ? (
-              <AccountSignIn
-                disabled={disabled}
-                displayName={name}
-                instanceId={props.instance.id}
-                onBegin={props.onBeginProviderAuthentication}
-                onComplete={props.onCompleteProviderAuthentication}
-                onSignedIn={() => void props.onProbe(props.instance.id, { quiet: true })}
-                {...(props.onOpenExternalUrl === undefined
-                  ? {}
-                  : { onOpenExternalUrl: props.onOpenExternalUrl })}
-                startRequest={signInRequest}
-                withoutButton={!signInLeads}
-              />
-            ) : null}
-            {isMediaProfile || signInLeads ? null : (
+          {/* Two buttons and a "…" at the end of a row of their own, named
+              like Data handling above it: Sign in while the account needs it,
+              otherwise Check connection, then Configure. The rarer steps wait
+              in the menu; six buttons in a loose row read as six equal calls to
+              action, and without a name the row floated under the chips. */}
+          <section
+            aria-label={`Connection for ${name}`}
+            className="provider-details__section provider-card__connection"
+          >
+            <div>
+              <h4 className="oct-section-label">Connection</h4>
+              <p className="oct-row-detail">How Octant reaches it and runs it.</p>
+            </div>
+            <div className="provider-card__actions">
+              {updateAvailable === undefined ? null : (
+                <span className="provider-card__update-available" role="status">
+                  Update available ({props.observed?.detectedVersion} → {updateAvailable})
+                </span>
+              )}
+              {ownCliSignIn ? (
+                <AccountSignIn
+                  disabled={disabled}
+                  displayName={name}
+                  instanceId={props.instance.id}
+                  onBegin={props.onBeginProviderAuthentication}
+                  onComplete={props.onCompleteProviderAuthentication}
+                  onSignedIn={() => void props.onProbe(props.instance.id, { quiet: true })}
+                  {...(props.onOpenExternalUrl === undefined
+                    ? {}
+                    : { onOpenExternalUrl: props.onOpenExternalUrl })}
+                  startRequest={signInRequest}
+                  withoutButton={!signInLeads}
+                />
+              ) : null}
+              {isMediaProfile || signInLeads ? null : (
+                <OctantButton
+                  aria-label={`Check connection for ${props.instance.displayName}`}
+                  disabled={disabled || !props.instance.enabled}
+                  onClick={() => void props.onProbe(props.instance.id)}
+                  size="sm"
+                  type="button"
+                  variant="secondary"
+                >
+                  {props.probing ? "Checking…" : "Check connection"}
+                </OctantButton>
+              )}
               <OctantButton
-                aria-label={`Check connection for ${props.instance.displayName}`}
-                disabled={disabled || !props.instance.enabled}
-                onClick={() => void props.onProbe(props.instance.id)}
+                aria-controls={`provider-configuration-${props.instance.id}`}
+                aria-expanded={configurationOpen}
+                aria-label={`Configure ${props.instance.displayName}`}
+                onClick={() => setConfigurationOpen((current) => !current)}
                 size="sm"
                 type="button"
-                variant="secondary"
+                variant="ghost"
               >
-                {props.probing ? "Checking…" : "Check connection"}
+                <span>Configure</span>
+                <ChevronDown
+                  aria-hidden="true"
+                  className="provider-card__disclosure-icon"
+                  size={16}
+                />
               </OctantButton>
-            )}
-            <OctantButton
-              aria-controls={`provider-configuration-${props.instance.id}`}
-              aria-expanded={configurationOpen}
-              aria-label={`Configure ${props.instance.displayName}`}
-              onClick={() => setConfigurationOpen((current) => !current)}
-              size="sm"
-              type="button"
-              variant="ghost"
-            >
-              <span>Configure</span>
-              <ChevronDown
-                aria-hidden="true"
-                className="provider-card__disclosure-icon"
-                size={16}
-              />
-            </OctantButton>
-            {moreActions.length === 0 ? null : (
-              <OctantMenu
-                actions={moreActions}
-                align="end"
-                items={[]}
-                onValueChange={() => undefined}
-                selectionMode="action"
-                trigger={<Ellipsis aria-hidden="true" size={16} />}
-                triggerClassName={octantButtonClassName({ variant: "ghost", size: "icon-sm" })}
-                triggerLabel={`More actions for ${name}`}
-                triggerTooltip="More actions"
-                value=""
-              />
-            )}
-          </div>
+              {moreActions.length === 0 ? null : (
+                <OctantMenu
+                  actions={moreActions}
+                  align="end"
+                  items={[]}
+                  onValueChange={() => undefined}
+                  selectionMode="action"
+                  trigger={<Ellipsis aria-hidden="true" size={16} />}
+                  triggerClassName={octantButtonClassName({ variant: "ghost", size: "icon-sm" })}
+                  triggerLabel={`More actions for ${name}`}
+                  triggerTooltip="More actions"
+                  value=""
+                />
+              )}
+            </div>
+          </section>
           {located === undefined ? null : located.kind === "located" ? (
             <p className="provider-card__guidance" role="status">
               Octant checked the chosen binary and will use it ({located.version}).

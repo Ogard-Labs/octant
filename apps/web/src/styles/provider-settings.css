@@ -1180,6 +1180,20 @@
   background-size: 100% 1px;
 }
 
+/* A provider's actions are a row of their own under its name, Connection,
+   laid out as Data handling above it. A sign-in waiting for the browser takes
+   the row's width under the name. */
+.provider-card__connection {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  padding-top: var(--oct-space-3);
+  border-top: 1px solid var(--oct-hairline);
+}
+
+.provider-card__connection:has(.account-sign-in) > .provider-card__actions {
+  grid-column: 1 / -1;
+}
+
 /* A provider's actions (two buttons and "…") end on the content edge, as a
    row's control does; an update notice keeps the start of the line. */
 .prov-details .provider-card__actions {

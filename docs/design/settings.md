@@ -932,7 +932,9 @@ the fix. **Agent-eligible models** and **Octant's OpenCode copy** are fold
 rows of their groups too, their state (how many models, the installed
 version) on the row, since open they were a page of checkboxes and status
 under rows that did not need them. A provider's routine actions are at most
-two buttons and a **…** menu at the row's end: **Sign in** while the account
+two buttons and a **…** menu at the end of their own **Connection** row, named
+and laid out like Data handling above it (without a name they floated under
+that row's chips): **Sign in** while the account
 needs it, otherwise **Check connection**, then **Configure**; the menu holds
 the rest (Check connection or Sign in, Locate binary…, Add account, Update
 CLI). Six buttons side by side wrapped into a loose second row and gave a
