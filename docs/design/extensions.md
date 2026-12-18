@@ -86,7 +86,8 @@ none of Octant's tools
 ([Provider runtimes: Any ACP agent](runtime-acp.md#any-acp-agent)).
 
 **npm packages.** A person may type an npm package name, with an optional
-version, range, or dist-tag, in Marketplace or as
+version, range, or dist-tag, in Marketplace (behind **Add by package name**,
+after the catalog search that leads the view) or as
 `octant plugin install npm:<package>[@<version>]`. The host looks the package
 up on the registry the person's own npm settings name: `npm_config_registry`,
 then the user `.npmrc`'s scoped `@scope:registry`, then its `registry`, then
