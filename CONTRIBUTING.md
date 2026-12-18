@@ -59,11 +59,21 @@ running design is a row that you expand in the thread and then start with
 | `bun run test`      | Vitest across all workspaces                                      |
 | `bun run verify`    | The full chain CI runs: wiring, fmt, lint, typecheck, test, build |
 
-Use the [verification policy](AGENTS.md#testing-and-verification) to select
-checks. Bounded changes use focused local checks and required hosted CI; broad
-integration or uncertain dependency impact needs full local `bun run verify`.
-Always run `git diff --check`. Existing tests may supply the required coverage;
-adding tests is justified by an uncovered behavior or concrete risk.
+Choose checks by the affected surface and run `git diff --check`. Existing
+coverage counts when it proves the behavior. Use the appropriate test host
+and rely on required hosted CI for the rest of the integration suite.
+
+| Changed surface                                                          | Minimum additional verification                                                                                |
+| ------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------- |
+| Documentation only                                                       | Formatter, link/path and consistency checks                                                                    |
+| Configuration                                                            | Relevant configuration validation and affected runtime/build checks                                            |
+| Contracts                                                                | Focused contract tests and typecheck every consuming package                                                   |
+| Domain policy                                                            | Focused red/green policy tests and affected consumers                                                          |
+| Server, API, or persistence                                              | Route registration, auth/permission negatives, response/event shape, migrations/replay, and client integration |
+| Provider                                                                 | Provider-sdk conformance plus real-provider smoke when credentials or runtime exist                            |
+| Web UI                                                                   | Closest component/integration test for changed behavior plus rendered QA at relevant viewport/state boundaries |
+| Desktop/native lifecycle, sandbox, Keychain, terminal, IPC               | Desktop tests plus native-process or packaged-app smoke                                                        |
+| Broad integration, shared infrastructure, or uncertain dependency impact | `bun run verify` in the appropriate test environment                                                           |
 
 To measure Code history reads against a temporary store with all migrations,
 run the opt-in evidence benchmark from the repository root:
@@ -95,32 +105,9 @@ Once applicable checks pass, proceed to delivery under the
 
 ## Branches and pull requests
 
-- `main` is the only long-lived branch. Work on a feature branch
-  (`feature/<short-topic>` or `fix/<short-topic>`). A standalone or bottom PR
-  targets `main`; a dependent child PR may target the immediately preceding
-  feature branch.
-- Before opening a branch or PR, search the open PRs and branch ancestry for the
-  same task or user-visible outcome. Continue an existing PR for follow-up work
-  that belongs to it instead of creating a sibling PR.
-- Keep PRs focused on one outcome. Split unrelated changes.
-- One issue gets one branch and one PR; slices are commits, not PRs. Push work
-  in progress without opening a PR and open it once it is ready. Draft PRs run
-  no CI; marking one ready for review starts the run. Use a native GitHub stack
-  only when a maintainer asks for one or one PR would exceed about 1,500 changed
-  lines outside tests and generated files: link the parent and child PRs, record
-  their order, keep the stack linear with at most one child per layer, and
-  queue it from the lowest eligible PR. Stack layers whose base is not `main`
-  skip the advisory macOS and Windows jobs in the `CI` workflow. Use separate `main` PRs for
-  independent work. The full rules are in
-  [AGENTS.md](AGENTS.md#delivery-and-completion).
-- Agent commits, cloud or local, carry a session trailer; see
-  [AGENTS.md](AGENTS.md#delivery-and-completion) for the format.
-- CI must be green on the exact head being merged. If `main` has moved, a
-  standalone PR may rebase or merge `main`. A native stacked PR must
-  cascading-rebase onto the new `main` (`Rebase stack`, or `gh stack rebase`
-  then `gh stack push`); do not merge `main` into a stack layer. This explicit
-  stack operation is the exception to the ordinary no-rewrite rule; do not rebase
-  unrelated or shared work.
+- Follow the [delivery rules](AGENTS.md#delivery-and-completion). Use a feature
+  or fix branch targeting `main`. Reuse the PR for the same outcome and batch
+  related fixes before pushing. CI must pass on the exact head being merged.
 - Behavior changes come with tests (see below). Documentation changes to
   `docs/` or this file are welcome on their own. The VitePress user guide lives
   in [octant-site/docs](https://github.com/Ogard-Labs/octant-site/tree/main/docs).
@@ -168,8 +155,7 @@ implementation. See [AGENTS.md](AGENTS.md) for authority and delivery rules.
 - Straightforward control flow and explicit names beat cleverness. Do not add
   abstractions, config knobs, or extension points for hypothetical futures.
 - Fix bugs at the narrowest boundary that covers the root cause and its
-  callers. Do not turn a fix into a rewrite; leave unrelated cleanup for a
-  separate PR.
+  callers. Report significant unrelated findings without starting other work.
 - Respect the architecture: apps consume packages, contracts stay
   schema-only, domain logic stays pure, provider-specific payloads stop at
   adapters, and authority checks happen on the server before side effects.
@@ -180,6 +166,44 @@ implementation. See [AGENTS.md](AGENTS.md) for authority and delivery rules.
 - New identifiers, env vars, and storage use `@octant/*`, `OCTANT_*`, and
   Octant naming.
 
+### Code style and semantics
+
+Use `oxfmt` for formatting and `oxlint` for linting. Limit formatting to changed
+files. `bun run style:check` enforces the baseline in `scripts/code-style-baseline.json`.
+
+- TypeScript uses `strict`, `exactOptionalPropertyTypes` and `noUncheckedIndexedAccess`.
+  Narrow with `as` only when the type is known but invisible to the compiler.
+  Keep `any`, non-null `!`, `as unknown as` and tracker IDs out of shipped code.
+- Use `readonly` and `ReadonlyArray<T>` at boundaries and `#private` for class
+  state. Keep mutation inside the function that owns the value.
+- Compare branded IDs such as `CodeThreadId` and `WindowId` with
+  `String(a) === String(b)` when cross-type comparison is necessary.
+- Return a discriminated union for expected failures so callers handle refused,
+  failed and truncated cases. Throw only for broken invariants.
+- Name things for their product meaning. Explain surprising rules in comments.
+  Describe observable behavior in test titles.
+
+### Repository ownership
+
+| Surface                   | Owns                                                                                         |
+| ------------------------- | -------------------------------------------------------------------------------------------- |
+| `apps/desktop`            | Electron lifecycle, native windows, Keychain, macOS sandbox helpers, packaging               |
+| `apps/server`             | Authoritative command/event control plane, providers, tools, Git, terminals, remote          |
+| `apps/web`                | Shared React renderer for desktop and authenticated remote clients                           |
+| `apps/mobile`             | Expo remote-control client                                                                   |
+| `Ogard-Labs/octant-site`  | External VitePress user guide in `docs/`. independent build and publication                  |
+| `apps/share`              | Self-hostable public Canvas share service (reference implementation users deploy themselves) |
+| `packages/contracts`      | Schemas, commands, events, RPC, and versioned wire contracts. no runtime logic               |
+| `packages/domain`         | Pure policies and transitions. no Electron, React, database, filesystem, network, or I/O     |
+| `packages/provider-sdk`   | Driver interfaces, normalized runtime events, discovery, and conformance harness             |
+| `packages/client-runtime` | Authenticated transport, reconnect/replay, and query synchronization                         |
+| `packages/host-runtime`   | Host identity, paths, ownership, service and artifact lifecycle                              |
+| `packages/plugin-host`    | Manifests, normalized components, trust types, and pure effective-activation policy          |
+| `packages/plugin-api`     | Public plugin manifest, component, and contribution schemas for third parties                |
+| `packages/theme`          | Semantic theme schema, built-ins, importer, and editor/terminal projections                  |
+| `packages/cli`            | `octant` server and browser launcher                                                         |
+| `scripts`                 | Dev loop, packaging, smokes, and repository checks                                           |
+
 ## Testing and closeout
 
 [AGENTS.md](AGENTS.md#testing-and-verification) owns the verification rules and
@@ -188,13 +212,10 @@ changed acceptance criteria to evidence and name remaining blockers. Existing
 coverage is sufficient when it proves the behavior; do not add duplicate tests
 or repeat unaffected checks simply for another handoff.
 
-Keep the Linear description's current summary consistent with its status. An
-implementation issue normally closes after merge and its applicable acceptance
-checks; an explicit different delivery target is honored. Preserve required
-native/provider/human checks. Fix what you find while working (review findings,
-small gaps, flaky tests) immediately — on the same branch, or on an immediate
-separate fix PR with no Linear issue when unrelated — rather than filing it; see
-[AGENTS.md](AGENTS.md#implementation-discipline).
+Update Linear only for requested tracker work or closeout. An implementation
+issue normally closes after merge and applicable acceptance checks. Honor an
+explicit delivery target and keep outstanding native, provider or human
+checks visible.
 
 ## Releases
 
