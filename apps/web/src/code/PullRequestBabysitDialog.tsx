@@ -12,6 +12,7 @@ import { projectPullRequestKey, pullRequestRef } from "./projectPullRequestKey";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
+import { OctantField, OctantFieldLabel } from "../ui/base/OctantField";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import {
   autoFixCopy,
@@ -145,12 +146,13 @@ export function OverviewBabysitDialog(props: {
       choices={choices}
       onClose={props.onClose}
       {...(row.babysit ? { initialChoice: String(row.babysit.threadId) } : {})}
-      title={`Babysit ${pullRequestRef(row)}`}
+      title={`Babysit “${row.title}”`}
+      detail={pullRequestRef(row)}
       field="Repairing Code thread"
       placeholder="Choose the thread for repairs"
       // The list has no action that links a thread, so the sentence names the
       // place that does: a request created from a Code thread is linked to it.
-      empty={`No Code thread is linked to this ${noun}. A ${noun} created from a Code thread is linked to it: open that thread and type /babysit in its composer.`}
+      empty={`No Code thread is linked to this ${noun}. Babysitting runs in the Code thread that made it: open that thread and type /babysit.`}
     />
   );
 }
@@ -161,6 +163,8 @@ function WatchChoiceDialog(props: {
   readonly error?: string;
   readonly onClose: () => void;
   readonly title: string;
+  /** The request's reference under a title that names it. */
+  readonly detail?: string;
   readonly onBulk?: () => void;
   readonly initialChoice?: string;
   readonly field: string;
@@ -169,6 +173,7 @@ function WatchChoiceDialog(props: {
   readonly emptyAction?: { readonly label: string; readonly run: () => void };
 }) {
   const titleId = useId();
+  const fieldId = useId();
   const title = useRef<HTMLHeadingElement>(null);
   const [selected, setSelected] = useState(props.initialChoice ?? "");
   const choice =
@@ -187,6 +192,9 @@ function WatchChoiceDialog(props: {
       <h2 ref={title} tabIndex={-1} className="octant-confirmation__title" id={titleId}>
         {props.title}
       </h2>
+      {props.detail === undefined ? null : (
+        <p className="octant-confirmation__description">{props.detail}</p>
+      )}
       {props.error ? (
         <OctantAlert tone="warning">{props.error}</OctantAlert>
       ) : !props.choices ? (
@@ -196,13 +204,16 @@ function WatchChoiceDialog(props: {
       ) : props.choices.length === 0 ? (
         <p className="octant-confirmation__description">{props.empty}</p>
       ) : (
-        <OctantSelectField
-          aria-label={props.field}
-          value={choice?.id ?? ""}
-          placeholder={props.placeholder}
-          onValueChange={setSelected}
-          options={props.choices}
-        />
+        <OctantField>
+          <OctantFieldLabel htmlFor={fieldId}>{props.field}</OctantFieldLabel>
+          <OctantSelectField
+            id={fieldId}
+            value={choice?.id ?? ""}
+            placeholder={props.placeholder}
+            onValueChange={setSelected}
+            options={props.choices}
+          />
+        </OctantField>
       )}
       {props.onBulk && (
         <OctantButton type="button" variant="outline" onClick={props.onBulk}>
