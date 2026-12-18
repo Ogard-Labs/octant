@@ -43,6 +43,6 @@ describe("OctantTextarea", () => {
         .sort();
     expect(paint("Notes")).toEqual(paint("Name"));
     expect(paint("Notes")).toContain("oct-field");
-    expect(paint("Notes")).toContain("focus-visible:bg-accent");
+    expect(paint("Notes")).not.toContain("focus-visible:bg-accent");
   });
 });

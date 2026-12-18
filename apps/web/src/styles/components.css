@@ -223,6 +223,9 @@ html[data-octant-increased-contrast="true"] .octant-card {
   outline: 1px solid var(--oct-hairline-strong);
   outline-offset: -1px;
 }
+.octant-dialog__popup p {
+  text-wrap: wrap;
+}
 
 /* Desktop windows cannot blur text behind a menu. Even the dense fill
    lets a large start heading or the Home toolbar show through the choices. */
@@ -434,9 +437,7 @@ html[data-octant-theme-mode="light"] .turn-user .bubble {
   background: var(--octant-control-pressed);
 }
 
-/* Shared recessed native field paint (`ui/shadcn/field-paint.ts`): quiet ink
-   wash and faint hairline at rest, crisp step on hover, strong input edge on
-   keyboard focus. */
+/* Shared field paint (`ui/shadcn/field-paint.ts`). */
 .oct-field {
   border-color: var(--oct-hairline);
   background: var(--oct-fill-4);
@@ -447,7 +448,6 @@ html[data-octant-theme-mode="light"] .turn-user .bubble {
 }
 .oct-field:focus-visible {
   border-color: var(--input);
-  background: var(--accent);
 }
 
 /* Input and secret ask cards use deeper recessed fields with crisp accent

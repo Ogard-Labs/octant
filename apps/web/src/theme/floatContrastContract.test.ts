@@ -471,16 +471,14 @@ describe.each(["dark", "light"] as const)("text on a desktop float in %s", (sche
     expect(score(attention, [row, menu], page())).toBeGreaterThanOrEqual(TEXT);
   });
 
-  it("keeps a focused text field's placeholder readable", () => {
-    expect(fieldPaint).toContain("focus-visible:bg-accent");
+  it("keeps a text field's placeholder readable on its wash, focused or not", () => {
+    // Focus keeps the resting wash, so the placeholder it shows is measured on it.
+    expect(fieldPaint).not.toMatch(/focus-visible:bg-/);
     const menu = float(scheme);
     const field = menu.child(
+      declarations(components, ".oct-field"),
       new Map([
-        ["background", "var(--accent)"],
-        [
-          "color",
-          utility(fieldPaint, "focus-visible:placeholder:text-") ?? "var(--muted-foreground)",
-        ],
+        ["color", utility(fieldPaint, "focus-visible:placeholder:text-") ?? "var(--oct-fg-faint)"],
       ]),
     );
     expect(score(field, [field, menu], page())).toBeGreaterThanOrEqual(TEXT);

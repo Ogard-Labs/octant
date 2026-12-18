@@ -1900,10 +1900,12 @@ is costly to render mounts only while open.
 - **Tokens.** 28px, 8px inline padding, `--oct-radius-sm`, the field paint
   (`ui/shadcn/field-paint.ts`, the `oct-field` class): ink 4% with the
   hairline at rest; 14px (15px under `md`); placeholder muted.
-- **States.** Hover steps the fill and the hairline up once; keyboard focus
-  takes the control hover fill with the input edge; pointer focus brightens the
-  border to ink 30%; invalid keeps the danger border; disabled 0.75. Glass: the
-  fill is translucent ink, so nothing changes.
+- **States.** Hover steps the fill and the hairline up once; focus keeps the
+  resting wash, steps the placeholder up to the meta ink and takes the input edge (keyboard,
+  with the focus edge) or ink 30% (pointer). A focused field once took the
+  control fill, and a dialog's first field read as a heavier grey block than
+  the fields under it. Invalid keeps the danger border; disabled 0.75. Glass:
+  the fill is translucent ink, so nothing changes.
 - **Do** pass `unstyled` when the feature draws the frame (a toolbar search, a
   stepper's middle). **Don't** repaint a field from a feature stylesheet.
 
@@ -2778,16 +2780,19 @@ The kit is `settings/primitives.tsx`; contents are in
 
 Every dialog is `OctantDialog`: 16px inset, the dialog title role, answers in
 one row at the trailing edge (the dismissing answer outlined first, the acting
-answer filled last, both 28px). A dialog that draws to its edges sets its inset
+answer filled last, both 28px). A paragraph in a dialog fills the dialog's
+width (`text-wrap: wrap` over the page's `pretty`): balanced breaks left a
+short last line under a wider list or field and read as ragged. A dialog that draws to its edges sets its inset
 with one class. Every dialog stands on one ground and dims the page the same
 way:
 
 - **Ground.** The float (`--octant-float`), solid in the desktop app, with the
   strong hairline and the dialog shadow; no family paints its own.
 - **Fields.** One fill: the shared field (`oct-field`, ink 4% with the
-  hairline, a step up on hover, the control hover fill with the input edge on
-  keyboard focus). A white field with a border on a white dialog is not used;
-  a feature's raw input in a dialog takes `OctantInput` or the same paint.
+  hairline, a step up on hover, the input edge on focus over the same wash).
+  A white field with a border on a white dialog is not used; a feature's raw
+  input in a dialog takes `OctantInput` or the same paint, and a chooser that
+  is a button (a folder to pick) wears `oct-field` too.
 - **Backdrop.** Modal dialogs dim the page with the scrim, wherever they open
   (see [OctantDialog](#octantdialog)); a dialog over a dialog adds none.
 - **Held answer.** An acting answer that cannot be given yet is the quiet

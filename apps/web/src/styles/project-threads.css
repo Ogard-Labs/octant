@@ -854,7 +854,6 @@
 .project-dialog textarea:focus-visible,
 .project-overview__name:focus-visible {
   border-color: var(--input);
-  background: var(--accent);
 }
 
 /* The caption above the folder chooser. It is a paragraph rather than a label
