@@ -40,7 +40,7 @@ import {
   type HeadlessUpgradePorts,
 } from "./artifactInstall";
 import { OfflineStoreRestoreError, restoreOfflineStoreBackup } from "./offlineStoreRestore";
-import { createUserServiceManager } from "./serviceManager";
+import { createUserServiceManager, type UserServiceManager } from "./serviceManager";
 
 // The `octant server install|upgrade|uninstall` command layer: flag
 // parsing, report formatting, exit codes, and the production wiring of the
@@ -702,13 +702,27 @@ export function createLocalHeadlessUpgradePorts(
 }
 
 /** Binds the upgrade ports to the real host runtime for the bin entry point. */
-export function createHostHeadlessUpgradePorts(paths: HostRuntimePaths): HeadlessUpgradePorts {
-  const serviceManager = createUserServiceManager({ paths, uid: paths.uid });
+export function createHostHeadlessUpgradePorts(
+  paths: HostRuntimePaths,
+  serviceManager: Pick<
+    UserServiceManager,
+    "install" | "start" | "stop" | "status"
+  > = createUserServiceManager({ paths, uid: paths.uid }),
+): HeadlessUpgradePorts {
   return createLocalHeadlessUpgradePorts({
     dataDirectory: paths.dataDirectory,
     control: { request: (request) => requestHostRuntimeControl(paths, request) },
     serviceManager: {
       start: async () => {
+        // requestOwnerStop stops main.mjs, and maintenance ownership releases as
+        // soon as main.mjs drops its lock — while the parent `octant server run`
+        // supervisor (systemd MainPID / launchd job) may still be closing its
+        // credential broker. Stop it first when still active so `systemctl start`
+        // / `launchctl kickstart` is never a no-op that exits 0 and causes a
+        // false health-check rollback.
+        if ((await serviceManager.status()).active) {
+          await serviceManager.stop();
+        }
         await serviceManager.install();
         await serviceManager.start();
       },

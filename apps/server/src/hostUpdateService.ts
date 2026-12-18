@@ -811,7 +811,14 @@ export class HostUpdateService {
       };
     }
 
-    const cached = await this.#findMatchingCachedBuild(builds, target, input.ring);
+    const quarantined = await this.#quarantinedVersionSet();
+    const cached = await this.#findMatchingCachedBuild(
+      builds,
+      target,
+      input.ring,
+      undefined,
+      quarantined,
+    );
     if (cached !== undefined) {
       const transition = evaluateChannelTransition({
         currentRing,
@@ -1160,11 +1167,16 @@ export class HostUpdateService {
       )) ?? 0;
 
     // Check locally cached verified build matching ring/version first, then fetch from signed feed.
+    // Skip quarantined cached builds on unpinned checks so a rolled-back archive sitting in
+    // headless-builds/ never hides a newer or rolled-back release on the signed feed.
+    const quarantined =
+      requestedVersion === undefined ? await this.#quarantinedVersionSet() : undefined;
     const cached = await this.#findMatchingCachedBuild(
       this.#options.builds,
       target,
       requestedRing,
       requestedVersion,
+      quarantined,
     );
     if (cached !== undefined) {
       const { path: cachedPath, checked } = cached;
@@ -2211,11 +2223,22 @@ export class HostUpdateService {
     });
   }
 
+  async #quarantinedVersionSet(): Promise<ReadonlySet<string>> {
+    if (this.#options.stateStore === undefined) return new Set();
+    try {
+      const state = await this.#options.stateStore.read();
+      return new Set(state.quarantinedVersions);
+    } catch {
+      return new Set();
+    }
+  }
+
   async #findMatchingCachedBuild(
     builds: HeadlessBuilds,
     target: MemberInstallTarget,
     ring: HostUpdateRing,
     version?: string,
+    skipVersions?: ReadonlySet<string>,
   ): Promise<{ readonly path: string; readonly checked: VerifiedHeadlessBuild } | undefined> {
     if (version !== undefined && SAFE_VERSION.test(version)) {
       const exactPath = join(builds.folder, `octant-${version}-${target}.tar.gz`);
@@ -2228,7 +2251,11 @@ export class HostUpdateService {
     const newestPath = await builds.find(target);
     if (newestPath !== undefined) {
       const checked = await builds.check(newestPath, target);
-      if (checked.status === "verified" && checked.ring === ring) {
+      if (
+        checked.status === "verified" &&
+        checked.ring === ring &&
+        !(skipVersions?.has(checked.version) ?? false)
+      ) {
         return { path: newestPath, checked };
       }
     }

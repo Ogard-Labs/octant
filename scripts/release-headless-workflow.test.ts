@@ -48,7 +48,13 @@ describe("the headless release workflow", () => {
     expect(sign).toContain("bun scripts/sign-headless-artifact.ts");
     expect(sign).toContain('--version "$VERSION"');
     expect(sign).toContain('--target "$TARGET"');
-    expect(sign).not.toContain("package-headless.ts");
+    expect(sign).not.toContain("bun scripts/package-headless.ts");
+    // Rollbacks to commits predating win32-x64 skip that target cleanly in both build and sign.
+    const build = job(workflow, "build", "sign");
+    expect(build).toContain('"$TARGET" = "win32-x64"');
+    expect(build).toContain("grep -Fq '\"win32-x64\"' scripts/package-headless.ts");
+    expect(sign).toContain('"$TARGET" = "win32-x64"');
+    expect(sign).toContain("steps.support.outputs.supported == 'true'");
   });
 
   it("uploads the archive, per-version listing and versioned installer safely before publishing the ring feed", () => {

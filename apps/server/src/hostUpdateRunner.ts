@@ -121,11 +121,15 @@ const ALLOWED_ENV_KEYS = new Set([
 /**
  * Builds the path environment forwarded to the out-of-service upgrade runner so
  * `resolveHostRuntimePaths` resolves the exact same `stateDirectory` as the
- * running host. Matches `resolveServiceEnvironment` in `@octant/cli`: an
- * explicit `OCTANT_DATA_DIR` (or macOS / data-backed layout) forwards
- * `OCTANT_DATA_DIR`, whereas Linux XDG installations forward `XDG_DATA_HOME`
- * and `XDG_STATE_HOME` (and `XDG_CONFIG_HOME` when set) without inventing
- * `OCTANT_DATA_DIR`.
+ * running host. Matches `resolveServiceEnvironment` in `@octant/cli`: macOS or
+ * data-backed layouts (`stateDirectory === join(dataDirectory, "state")`)
+ * forward `OCTANT_DATA_DIR`, whereas Linux XDG installations forward
+ * `XDG_DATA_HOME` and `XDG_STATE_HOME` (and `XDG_CONFIG_HOME` when set) without
+ * forwarding `OCTANT_DATA_DIR`. `apps/server/src/main.ts` assigns
+ * `process.env.OCTANT_DATA_DIR = paths.dataDirectory` after resolving paths
+ * even on Linux XDG hosts, so forwarding it whenever present would flip the
+ * child upgrader's `stateDirectory` to `<dataDirectory>/state` and reject
+ * `--update-context` as outside the state directory.
  */
 export function resolveHostUpdateEnvironment(input: {
   readonly platform: NodeJS.Platform;
@@ -139,7 +143,7 @@ export function resolveHostUpdateEnvironment(input: {
   };
   const dataBackedPaths =
     input.platform === "darwin" || input.stateDirectory === join(input.dataDirectory, "state");
-  if (input.env.OCTANT_DATA_DIR !== undefined || dataBackedPaths) {
+  if (dataBackedPaths) {
     environment.OCTANT_DATA_DIR = input.dataDirectory;
   } else {
     environment.XDG_DATA_HOME = dirname(input.dataDirectory);

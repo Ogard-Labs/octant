@@ -80,17 +80,19 @@ if [ -f "$inst/current/octant-artifact.json" ]; then
   wv=$(sed -n 's/.*"wireVersion"[[:space:]]*:[[:space:]]*"\\([^"]*\\)".*/\\1/p' "$inst/current/octant-artifact.json" | head -n 1)
   printf 'version=%s\\nstoreVersion=%s\\nwireVersion=%s\\n' "$ver" "$sv" "$wv"
 fi
-if [ -f "$data/host-info.json" ]; then
-  infoUid=$(stat -c '%u' "$data/host-info.json" || stat -f '%u' "$data/host-info.json")
+if [ -f "$data/octant-host.json" ] && [ ! -L "$data/octant-host.json" ]; then
+  infoUid=$(stat -c '%u' "$data/octant-host.json" || stat -f '%u' "$data/octant-host.json")
   printf 'hostInfoUid=%s\\n' "$infoUid"
   if [ "$infoUid" = "$(id -u)" ]; then
-    hpid=$(sed -n 's/.*"pid"[[:space:]]*:[[:space:]]*\\([0-9][0-9]*\\).*/\\1/p' "$data/host-info.json" | head -n 1)
-    hport=$(sed -n 's/.*"port"[[:space:]]*:[[:space:]]*\\([0-9][0-9]*\\).*/\\1/p' "$data/host-info.json" | head -n 1)
-    hid=$(sed -n 's/.*"hostId"[[:space:]]*:[[:space:]]*"\\([^"]*\\)".*/\\1/p' "$data/host-info.json" | head -n 1)
-    hfp=$(sed -n 's/.*"fingerprint"[[:space:]]*:[[:space:]]*"\\([a-f0-9]\\{64\\}\\)".*/\\1/p' "$data/host-info.json" | head -n 1)
-    hver=$(sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\\([^"]*\\)".*/\\1/p' "$data/host-info.json" | head -n 1)
-    if [ -n "$hpid" ] && kill -0 "$hpid" 2>/dev/null; then
-      printf 'running=yes\\nrunningPort=%s\\nrunningHostId=%s\\nrunningFingerprint=%s\\nrunningVersion=%s\\n' "$hport" "$hid" "$hfp" "$hver"
+    hpid=""
+    if [ -f "$data/run/owner.json" ] && [ ! -L "$data/run/owner.json" ]; then
+      hpid=$(sed -n 's/.*"pid"[[:space:]]*:[[:space:]]*\\([0-9][0-9]*\\).*/\\1/p' "$data/run/owner.json" | head -n 1)
+    fi
+    hport=$(sed -n 's/.*"url"[[:space:]]*:[[:space:]]*"http:\\/\\/127\\.0\\.0\\.1:\\([0-9][0-9]*\\)[^"]*".*/\\1/p' "$data/octant-host.json" | head -n 1)
+    hid=$(sed -n 's/.*"hostId"[[:space:]]*:[[:space:]]*"\\([^"]*\\)".*/\\1/p' "$data/octant-host.json" | head -n 1)
+    hver=$(sed -n 's/.*"serverVersion"[[:space:]]*:[[:space:]]*"\\([^"]*\\)".*/\\1/p' "$data/octant-host.json" | head -n 1)
+    if [ -n "$hpid" ] && kill -0 "$hpid" 2>/dev/null && [ -n "$hport" ]; then
+      printf 'running=yes\\nrunningPort=%s\\nrunningHostId=%s\\nrunningVersion=%s\\n' "$hport" "$hid" "$hver"
     fi
   fi
 fi
@@ -119,7 +121,11 @@ EOF
 chmod 600 "$install_dir/installation.json"
 printf '%s\\n' "$session_id" > "$session_dir/session-id"
 rm -rf -- "$unpacked" "$session_dir/build.tar.gz"
-OCTANT_HOST=127.0.0.1 OCTANT_SERVER_PORT=0 OCTANT_DATA_DIR="$data_dir" OCTANT_STATE_DIR="$session_dir/state" OCTANT_CONFIG_DIR="$session_dir/config" OCTANT_INSTALL_ROOT="$install_dir" nohup "$install_dir/current/bin/octant" server run --port 0 >"$session_dir/server.log" 2>&1 </dev/null &
+chosen_port=$("$install_dir/current/lib/runtime/bun" -e 'const s = require("node:net").createServer(); s.listen(0, "127.0.0.1", () => { console.log(s.address().port); s.close(); });' </dev/null || true)
+case "$chosen_port" in
+  ''|*[!0-9]*) exit 10 ;;
+esac
+OCTANT_SERVER_PORT="$chosen_port" OCTANT_DATA_DIR="$data_dir" OCTANT_INSTALL_ROOT="$install_dir" nohup "$install_dir/current/bin/octant" server run --port "$chosen_port" >"$session_dir/server.log" 2>&1 </dev/null &
 pid=$!
 printf '%s\\n' "$pid" > "$session_dir/runtime.pid"
 i=0
@@ -129,9 +135,9 @@ while [ "$i" -lt 40 ]; do
   if ! kill -0 "$pid" 2>/dev/null; then
     exit 9
   fi
-  if [ -f "$data_dir/host-info.json" ]; then
-    port=$(sed -n 's/.*"port"[[:space:]]*:[[:space:]]*\\([0-9][0-9]*\\).*/\\1/p' "$data_dir/host-info.json" | head -n 1 || true)
-    host_id=$(sed -n 's/.*"hostId"[[:space:]]*:[[:space:]]*"\\([^"]*\\)".*/\\1/p' "$data_dir/host-info.json" | head -n 1 || true)
+  if [ -f "$data_dir/octant-host.json" ] && [ ! -L "$data_dir/octant-host.json" ]; then
+    port=$(sed -n 's/.*"url"[[:space:]]*:[[:space:]]*"http:\\/\\/127\\.0\\.0\\.1:\\([0-9][0-9]*\\)[^"]*".*/\\1/p' "$data_dir/octant-host.json" | head -n 1 || true)
+    host_id=$(sed -n 's/.*"hostId"[[:space:]]*:[[:space:]]*"\\([^"]*\\)".*/\\1/p' "$data_dir/octant-host.json" | head -n 1 || true)
     if [ -n "$port" ]; then
       break
     fi

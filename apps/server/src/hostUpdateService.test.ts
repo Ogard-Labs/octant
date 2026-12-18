@@ -21,6 +21,7 @@ import {
 import {
   HEADLESS_ARTIFACT_MANIFEST_FILENAME,
   HEADLESS_ARTIFACT_SIGNATURE_FILENAME,
+  HostUpdateStateStore,
   encodeHeadlessArtifactManifest,
   encodeHeadlessArtifactSignature,
   isPathConfinedWithin,
@@ -791,6 +792,36 @@ describe("HostUpdateService standalone headless lifecycle", () => {
     expect(runnerEnv.XDG_DATA_HOME).toBe("/home/deploy/.local/share");
     expect(runnerEnv.XDG_STATE_HOME).toBe("/home/deploy/.local/state");
 
+    // main.ts writes process.env.OCTANT_DATA_DIR = paths.dataDirectory after
+    // resolving paths even on default Linux XDG hosts; the runner must still
+    // emit XDG_* rather than OCTANT_DATA_DIR so stateDirectory stays aligned.
+    const postBootEnv = resolveHostUpdateEnvironment({
+      platform: "linux",
+      dataDirectory: hostPaths.dataDirectory,
+      stateDirectory: hostPaths.stateDirectory,
+      installRoot,
+      env: {
+        OCTANT_DATA_DIR: hostPaths.dataDirectory,
+        XDG_CONFIG_HOME: "/home/deploy/.config",
+      },
+    });
+    expect(postBootEnv.OCTANT_DATA_DIR).toBeUndefined();
+    expect(postBootEnv.XDG_DATA_HOME).toBe("/home/deploy/.local/share");
+    expect(postBootEnv.XDG_STATE_HOME).toBe("/home/deploy/.local/state");
+    expect(postBootEnv.XDG_CONFIG_HOME).toBe("/home/deploy/.config");
+    const postBootRunnerPaths = resolveHostRuntimePaths(
+      {
+        env: postBootEnv,
+        platform: "linux",
+        home: "/home/deploy",
+        temporaryDirectory: "/tmp",
+        uid: 1000,
+      },
+      { createDataDirectory: false },
+    );
+    expect(postBootRunnerPaths.stateDirectory).toBe(hostPaths.stateDirectory);
+    expect(postBootRunnerPaths.configDirectory).toBe(hostPaths.configDirectory);
+
     const runnerPaths = resolveHostRuntimePaths(
       {
         env: runnerEnv,
@@ -1056,6 +1087,104 @@ describe("HostUpdateService standalone headless lifecycle", () => {
     expect(installing.state).toBe("installing");
     expect(readJournalEvents(connection, HOST_UPDATE_REQUESTED_EVENT_NAME)).toHaveLength(1);
     expect(readJournalEvents(connection, HOST_UPDATE_STEP_EVENT_NAME)).toHaveLength(2);
+    service.dispose();
+  });
+
+  it("skips a quarantined cached build on unpinned prepare and scheduler checks so a newer or rolled-back feed release can still be fetched", async () => {
+    const keys = makeKeyPair();
+    const broken = buildSignedHeadlessFixture({
+      version: "0.2.0",
+      storeVersion: 1,
+      ring: "stable",
+      privateKeyBase64: keys.privateKeyBase64,
+    });
+    const { dir, connection, journal } = createJournalFixture();
+    const stateDirectory = join(dir, "state");
+    const folder = join(dir, "builds");
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, `octant-0.2.0-${TARGET}.tar.gz`), broken.tarBytes);
+    const stateStore = new HostUpdateStateStore({
+      path: join(stateDirectory, "host-update-state.json"),
+    });
+    await stateStore.write({
+      schemaVersion: 1,
+      consecutiveFailures: 1,
+      quarantinedVersions: ["0.2.0"],
+    });
+    const downloadCalls: Array<{ readonly version?: string; readonly newerThan?: string }> = [];
+    const baseBuilds = createHeadlessBuilds({
+      folder,
+      trustedKeys: {
+        stable: [keys.publicKeyBase64],
+        candidate: [],
+        preview: [],
+      },
+      uuid: randomUUID,
+    });
+    const builds: typeof baseBuilds = {
+      ...baseBuilds,
+      download: (input) => {
+        downloadCalls.push({
+          ...(input.version === undefined ? {} : { version: input.version }),
+          ...(input.newerThan === undefined ? {} : { newerThan: input.newerThan }),
+        });
+        return undefined;
+      },
+    };
+    const service = new HostUpdateService({
+      hostKind: "headless",
+      currentVersion: () => "0.1.0",
+      currentRing: () => "stable",
+      platform: PLATFORM,
+      arch: ARCH,
+      uid: 501,
+      stateDirectory,
+      installRoot: join(stateDirectory, "install"),
+      resultPath: join(stateDirectory, "host-update-result.json"),
+      pendingPath: join(stateDirectory, "host-update-pending.json"),
+      builds,
+      stateStore,
+      drain: new HostDrain({ now: () => NOW_MS }),
+      connection,
+      journal,
+      clock: () => "2026-11-28T14:00:00.000Z",
+      uuid: randomUUID,
+      sleep: async () => undefined,
+      readInstalledStoreVersion: async () => 1,
+      resolveInstall: async () => ({
+        installRoot: join(stateDirectory, "install"),
+        owner: "self-managed",
+        origin: "installer-script",
+        desktopConflict: false,
+      }),
+    });
+
+    // Unpinned prepare skips cached quarantined 0.2.0 and falls through to the feed download.
+    const unpinned = await service.handle({
+      action: "prepare",
+      requestId: decodeAggregateId(randomUUID()),
+      expectedCurrentVersion: "0.1.0",
+      ring: "stable",
+    });
+    expect(unpinned.state).toBe("refused");
+    expect(downloadCalls).toEqual([{ newerThan: "0.1.0" }]);
+
+    // Scheduler check also skips cached quarantined 0.2.0 and checks the feed.
+    const scheduled = await service.checkForScheduler({ ring: "stable", download: true });
+    expect(scheduled).toEqual({ status: "failed" });
+    expect(downloadCalls).toHaveLength(2);
+
+    // Explicit targetVersion pin still resolves the exact cached artifact without fetching.
+    const pinned = await service.handle({
+      action: "prepare",
+      requestId: decodeAggregateId(randomUUID()),
+      expectedCurrentVersion: "0.1.0",
+      ring: "stable",
+      targetVersion: "0.2.0",
+    });
+    expect(pinned.state).toBe("update-available");
+    expect(pinned.toVersion).toBe("0.2.0");
+    expect(downloadCalls).toHaveLength(2);
     service.dispose();
   });
 });

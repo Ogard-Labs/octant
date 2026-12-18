@@ -1,6 +1,11 @@
+import { execFileSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { AggregateId } from "@octant/contracts";
 import type { ShieldServer } from "@octant/contracts/shield-servers";
+import { encodeHostInfoReceipt, encodeOwnerReceipt } from "@octant/host-runtime";
 import { Schema } from "effect";
 import { describe, expect, it, vi } from "vitest";
 import type { ServerCall, ServerCallInput } from "../serverProjects/serverConnection";
@@ -574,5 +579,94 @@ describe("SshHostSessionService", () => {
     });
     const readRes = await handler(readReq);
     expect(readRes?.status).toBe(409);
+  });
+
+  it("probes real octant-host.json and run/owner.json receipts and never launches with port 0", () => {
+    const source = readFileSync(new URL("./sshHostSessionService.ts", import.meta.url), "utf8");
+    expect(source).not.toContain("host-info.json");
+    expect(source).not.toContain("--port 0");
+    expect(source).not.toContain("OCTANT_SERVER_PORT=0");
+    if (process.platform === "win32") return;
+
+    const root = mkdtempSync(join(tmpdir(), "octant-ssh-probe-"));
+    try {
+      const dataDir =
+        process.platform === "darwin"
+          ? join(root, "Library", "Application Support", "Octant")
+          : join(root, "xdg-data", "octant");
+      const stateDir = process.platform === "darwin" ? dataDir : join(root, "xdg-state", "octant");
+      mkdirSync(join(dataDir, "run"), { recursive: true });
+      mkdirSync(join(stateDir, "install", "current"), { recursive: true });
+      writeFileSync(
+        join(stateDir, "install", "installation.json"),
+        JSON.stringify({ schemaVersion: 1, owner: "self-managed", origin: "installer-script" }),
+      );
+      writeFileSync(
+        join(stateDir, "install", "current", "octant-artifact.json"),
+        JSON.stringify({ artifactVersion: "0.90.0", storeVersion: 141, wireVersion: "1" }),
+      );
+      const hostId = randomUUID();
+      const instanceId = randomUUID();
+      const endpoint = join(root, "octant.sock");
+      writeFileSync(
+        join(dataDir, "octant-host.json"),
+        encodeHostInfoReceipt({
+          schemaVersion: 1,
+          hostId,
+          instanceId,
+          url: "http://127.0.0.1:14910/",
+          controlEndpoint: endpoint,
+          serviceMode: "service",
+          serverVersion: "0.90.0",
+          wireVersion: "1",
+          updatedAt: "2026-12-18T21:00:00.000Z",
+        }),
+      );
+      writeFileSync(
+        join(dataDir, "run", "owner.json"),
+        encodeOwnerReceipt({
+          schemaVersion: 1,
+          hostId,
+          instanceId,
+          endpoint,
+          pid: process.pid,
+          processStart: "12345",
+          serverVersion: "0.90.0",
+          wireVersion: "1",
+          serviceMode: "service",
+          nonceDigest: "a".repeat(64),
+          createdAt: "2026-12-18T21:00:00.000Z",
+        }),
+      );
+
+      const output = execFileSync("/bin/sh", ["-c", SSH_SESSION_PROBE_SCRIPT], {
+        encoding: "utf8",
+        env: {
+          ...process.env,
+          HOME: root,
+          XDG_DATA_HOME: join(root, "xdg-data"),
+          XDG_STATE_HOME: join(root, "xdg-state"),
+        },
+      });
+      const lines = new Map(
+        output
+          .trim()
+          .split("\n")
+          .map((line) => {
+            const idx = line.indexOf("=");
+            return [line.slice(0, idx), line.slice(idx + 1)] as const;
+          }),
+      );
+      expect(lines.get("owner")).toBe("self-managed");
+      expect(lines.get("version")).toBe("0.90.0");
+      expect(lines.get("storeVersion")).toBe("141");
+      expect(lines.get("wireVersion")).toBe("1");
+      expect(lines.get("running")).toBe("yes");
+      expect(lines.get("runningPort")).toBe("14910");
+      expect(lines.get("runningHostId")).toBe(hostId);
+      expect(lines.get("runningVersion")).toBe("0.90.0");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });

@@ -84,21 +84,44 @@ jobs:
         with:
           ref: ${{ inputs.source_commit != '' && inputs.source_commit || github.sha }}
           persist-credentials: false
-      - uses: oven-sh/setup-bun@v2
+      # A Nightly rollback to a commit predating win32-x64 headless packaging
+      # has no win32-x64 entry in scripts/package-headless.ts. Skip it cleanly
+      # with a warning (matching release-build.yml's linux-arm64 guard) so the
+      # other targets and the multi-arch container image still publish.
+      - name: Check whether the source supports this target
+        id: support
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+          INPUT_SOURCE_COMMIT: ${{ inputs.source_commit }}
+        run: |
+          set -euo pipefail
+          if [ -n "$INPUT_SOURCE_COMMIT" ] && [ "$TARGET" = "win32-x64" ] && ! grep -Fq '"win32-x64"' scripts/package-headless.ts; then
+            echo "::warning title=No win32-x64 headless package::This rollback source predates win32-x64 headless packaging, so no win32-x64 archive or feed update will be published."
+            echo "supported=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "supported=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.support.outputs.supported == 'true'
+        uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.4
-      - run: bun install --frozen-lockfile
-      - run: bun run build --filter=!@octant/desktop --filter=!@octant/scripts
+      - if: steps.support.outputs.supported == 'true'
+        run: bun install --frozen-lockfile
+      - if: steps.support.outputs.supported == 'true'
+        run: bun run build --filter=!@octant/desktop --filter=!@octant/scripts
       # The macOS build carries the desktop's sandbox scope helper.
-      - if: startsWith(matrix.target, 'darwin-')
+      - if: steps.support.outputs.supported == 'true' && startsWith(matrix.target, 'darwin-')
         run: bun run --cwd apps/desktop build
       - name: Package the headless build
+        if: steps.support.outputs.supported == 'true'
         shell: bash
         env:
           OCTANT_ARTIFACT_VERSION: ${{ inputs.version }}
           TARGET: ${{ matrix.target }}
         run: bun scripts/package-headless.ts "$TARGET"
-      - uses: actions/upload-artifact@v4
+      - if: steps.support.outputs.supported == 'true'
+        uses: actions/upload-artifact@v4
         with:
           name: headless-${{ matrix.target }}
           path: out/headless/octant-${{ inputs.version }}-${{ matrix.target }}.tar.gz
@@ -125,15 +148,36 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-      - uses: oven-sh/setup-bun@v2
+      - name: Check whether the source supports this target
+        id: support
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET: ${{ matrix.target }}
+          SOURCE_COMMIT: ${{ inputs.source_commit }}
+        run: |
+          set -euo pipefail
+          if [ -n "$SOURCE_COMMIT" ] && [ "$TARGET" = "win32-x64" ]; then
+            pkg_src=$(gh api -H "Accept: application/vnd.github.raw+json" "repos/${GITHUB_REPOSITORY}/contents/scripts/package-headless.ts?ref=${SOURCE_COMMIT}")
+            if ! printf '%s' "$pkg_src" | grep -Fq '"win32-x64"'; then
+              echo "::warning title=No win32-x64 headless feed::Skipping win32-x64 headless signing and feed publication because this rollback source predates win32-x64 packaging."
+              echo "supported=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          fi
+          echo "supported=true" >> "$GITHUB_OUTPUT"
+      - if: steps.support.outputs.supported == 'true'
+        uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.4
-      - run: bun install --frozen-lockfile
-      - uses: actions/download-artifact@v4
+      - if: steps.support.outputs.supported == 'true'
+        run: bun install --frozen-lockfile
+      - if: steps.support.outputs.supported == 'true'
+        uses: actions/download-artifact@v4
         with:
           name: headless-${{ matrix.target }}
           path: ${{ runner.temp }}/headless
       - name: Sign the headless package
+        if: steps.support.outputs.supported == 'true'
         env:
           # Only the ring's own key: the stable key never reaches a preview
           # environment job, and the preview key never signs a stable build.
@@ -153,6 +197,7 @@ jobs:
             --target "$TARGET" \
             --out "${RUNNER_TEMP}/signed/${name}"
       - name: Attach it to the release
+        if: steps.support.outputs.supported == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ inputs.version }}
@@ -189,6 +234,7 @@ jobs:
       # exact build it names. The same signed listing is also attached to
       # `v<version>` for authenticated exact-version installs and pins.
       - name: Sign and publish the headless listing
+        if: steps.support.outputs.supported == 'true'
         env:
           OCTANT_UPDATE_FEED_PRIVATE_KEY: ${{ inputs.ring == 'stable' && secrets.OCTANT_UPDATE_FEED_PRIVATE_KEY || '' }}
           OCTANT_UPDATE_FEED_PREVIEW_PRIVATE_KEY: ${{ inputs.ring != 'stable' && secrets.OCTANT_UPDATE_FEED_PREVIEW_PRIVATE_KEY || '' }}
@@ -243,7 +289,7 @@ jobs:
             scripts/publish-release-asset.sh "$tag" "${RUNNER_TEMP}/deb/${deb_name}.sha256" "${deb_name}.sha256"
           fi
           scripts/publish-update-feed.sh "$RING" "$out"
-      - if: matrix.target == 'linux-x64' || matrix.target == 'linux-arm64'
+      - if: steps.support.outputs.supported == 'true' && (matrix.target == 'linux-x64' || matrix.target == 'linux-arm64')
         uses: actions/upload-artifact@v4
         with:
           name: signed-headless-${{ matrix.target }}
