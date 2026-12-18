@@ -106,6 +106,22 @@
   border-radius: var(--oct-radius-md);
 }
 
+/* Folded, the charts are the fold's rows, as More turn metrics' figures are:
+   a hairline over each and no box of their own inside the group. */
+.turn-diagnostics__details > .host-health__grid {
+  column-gap: var(--oct-space-4);
+  row-gap: 0;
+  padding-bottom: var(--oct-space-2);
+}
+
+.turn-diagnostics__details .host-health__metric {
+  padding: var(--oct-space-3) 0;
+  background: transparent;
+  border: none;
+  border-top: 1px solid var(--oct-hairline);
+  border-radius: 0;
+}
+
 .host-health__metric figcaption {
   display: flex;
   flex-wrap: wrap;
@@ -201,6 +217,13 @@
 .diagnostics-dashboard__metrics .canvas-block__metric {
   min-width: 0;
   gap: var(--oct-space-1);
+}
+
+/* The headline figures are on the group ground with a hairline, as the charts
+   and folds under them are; a white card stood out among them. */
+.diagnostics-dashboard__kpis .canvas-block__metric {
+  background: var(--oct-settings-card-fill, var(--oct-surface));
+  border-color: var(--oct-hairline);
 }
 
 .diagnostics-dashboard__more {

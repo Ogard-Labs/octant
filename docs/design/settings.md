@@ -1594,14 +1594,17 @@ failures, stops, tool failures, retries, first token, and speed; Failures by
 cause with the newest redacted message; Tools, most failures
 first; Retries, limits, and waits; Turns to investigate, whose Open button
 leaves Usage for that thread; Likely prompt-cache misses, worded as a
-likelihood; and Octant health, one small chart per measure on its own scale
-(memory in use, event-loop stalls, longest stall, slow database statements,
-request p95, database size), each with its peak and when, a restart note, and a
-disclosed table. A figure no turn measured is left out or reads Unavailable,
+likelihood; and Octant health, a restart note over two folds, **Show as
+charts** (one small chart per measure on its own scale: memory in use,
+event-loop stalls, longest stall, slow database statements, request p95,
+database size, each with its peak and when) and **Show as a table**, both
+closed at first, since six charts open grew the page by a third for a reading
+wanted when something went wrong. A figure no turn measured is left out or reads Unavailable,
 never zero. Inside Settings every one of them, a note that stands for an empty
 table and the Retries grid included, sits in a grey group under its heading,
-and a disclosed table (Turns by day, Octant health's table, More turn metrics)
-is that group's one fold row; on the page ground they read as loose lines
+and a disclosed table (Turns by day, Octant health's charts and table, More
+turn metrics) is that group's one fold row; the headline tiles take the same
+grey ground and hairline, not a white card; on the page ground they read as loose lines
 between the cards. A Settings table wraps its words rather than cut a column at
 the group's edge or scroll sideways. The header copies the whole report as JSON for offline analysis and benchmarking.
 

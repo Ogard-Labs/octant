@@ -124,11 +124,18 @@ export function HostHealthSection(props: {
                   .map(props.when)
                   .join(", ")}.`}
           </p>
-          <div className="host-health__grid">
-            {METRICS.map((metric) => (
-              <MetricStrip key={metric.id} metric={metric} samples={samples} when={props.when} />
-            ))}
-          </div>
+          {/* Six charts are the page's longest part and a reading for when
+              something went wrong, so they wait in a fold like the table. */}
+          <OctantCollapsible
+            className="turn-diagnostics__details turn-diagnostics__card"
+            summary="Show as charts"
+          >
+            <div className="host-health__grid">
+              {METRICS.map((metric) => (
+                <MetricStrip key={metric.id} metric={metric} samples={samples} when={props.when} />
+              ))}
+            </div>
+          </OctantCollapsible>
           <OctantCollapsible
             className="turn-diagnostics__details turn-diagnostics__card"
             summary="Show as a table"
