@@ -515,21 +515,12 @@ ul.board-col-body {
   display: flex;
 }
 
+/* A ghost button: its recipe paints hover, press and open; the count says
+   when filters are on. */
 .code-board__filters-toggle {
   gap: var(--oct-space-1);
   height: var(--oct-rail-button-h);
   padding: 0 12px;
-  color: var(--oct-fg-2);
-}
-
-.code-board__filters-toggle[aria-expanded="true"],
-.code-board__filters-toggle[data-active="true"],
-.code-board__filters-toggle:hover {
-  color: var(--oct-fg);
-  background: var(--oct-fg-soft);
-}
-.code-board__filters-toggle:active {
-  background: var(--oct-wash-pressed);
 }
 
 .code-board__filter-count {

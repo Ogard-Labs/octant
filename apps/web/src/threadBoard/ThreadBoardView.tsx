@@ -90,7 +90,6 @@ export function BoardFiltersToggle(props: {
       aria-expanded={props.bar.open}
       aria-label={props.activeCount === 0 ? "Filters" : `Filters, ${props.activeCount} active`}
       className="code-board__filters-toggle"
-      data-active={props.activeCount > 0}
       onClick={() => props.bar.setOpen(!props.bar.open)}
       ref={props.bar.toggleRef}
       type="button"
