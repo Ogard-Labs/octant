@@ -1518,11 +1518,16 @@ the eye; the summary sentence says the same to assistive technology.
 
 The rows in **Workspace** are themselves the actions their facts describe.
 The **Branch row** opens a menu (Branch) with Switch branch…, Move to a new
-worktree…, New thread on another branch…, and Worktrees. Move to a new
-worktree… appears only for a thread on the checkout it shares with its
+worktree…, New thread on another branch…, and Worktrees. The menu opens
+beside the row, level with it, because under the row it covered the Open in,
+Working folder and Checkout details values a switch or a move changes. Move to
+a new worktree… appears only for a thread on the checkout it shares with its
 Project, greyed with the reason while a turn runs or under Plan; its dialog
-(loaded when opened) takes an optional branch name, says the uncommitted
-changes are copied and the Project's folder keeps them, and after the move
+(loaded when opened) says its one decision in two lines (the thread moves to
+a worktree of its own on a new branch, with its uncommitted changes), keeps
+the rest under **What happens** (the Project's folder keeps the changes; the
+session ends and the next message continues), takes an optional branch name,
+and after the move
 names the new branch and repeats that the source still has the changes
 ([Architecture: moving a thread into its own worktree](code-worktrees.md#rebinding-and-managing-worktrees)). Switch branch… appears only while the host
 reports a readable local Git checkout — a remote root or a plain folder has
