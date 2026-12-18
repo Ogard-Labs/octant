@@ -3043,6 +3043,14 @@ html[data-octant-reduced-motion="true"] .octant-status-dot[data-live="true"] {
 .ask-card__answer:not([data-ask-answer="quiet"]) {
   min-width: 72px;
 }
+/* A held answer on a card above the composer keeps its ink fill under the
+   shared disabled opacity. Everywhere else a held-back primary steps down to
+   a quiet wash (button.tsx); these cards' look is locked, and their pictures
+   showed the step-down on Save securely and Submit. */
+.ask-stack .octant-button-ink:disabled {
+  background-color: var(--oct-fg-strong);
+  color: var(--background);
+}
 
 @media (max-width: 680px) {
   .turn-user .bubble {

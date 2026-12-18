@@ -1674,7 +1674,10 @@ float follows [Translucency](#translucency).
   (`--oct-disabled-opacity`). The primary (`default`, `solid`) held back is
   never the heaviest thing on the page: it also drops its ink fill for
   `--oct-fill-2` with the secondary ink, quiet, its label still 3:1 or more and
-  the button still a shape on its ground, in light and dark. Glass: secondary and ghost fills
+  the button still a shape on its ground, in light and dark. A held answer on a
+  card above the composer is the exception: it keeps the ink fill under the
+  disabled opacity, because those cards' look is locked
+  ([Cards above the composer](#cards-above-the-composer)). Glass: secondary and ghost fills
   are ink washes; outline rests on the card step; default and solid keep their
   fills.
 - **Keyboard and accessibility.** A native button; an icon-only button always
