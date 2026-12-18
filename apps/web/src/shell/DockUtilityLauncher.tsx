@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState, type ReactElement } from "react";
 import {
+  Check,
   ChevronLeft,
   ChevronRight,
   GitPullRequest,
@@ -151,12 +152,15 @@ export function DockUtilityLauncher(props: DockUtilityLauncherProps) {
       >
         <DockToolIcon surface={tool.id} />
         <span className="side-panel-add__label">{tool.label}</span>
-        {tool.open || tool.pressed ? (
-          <span aria-hidden="true" className="oct-meta">
-            Open
-          </span>
-        ) : null}
         {key === undefined ? null : <OctantKbd decorative>{key}</OctantKbd>}
+        {/* A check, not the word: with every tool open each row said "Open". The
+            row's description still says so to a screen reader. Its slot is kept
+            on every row, last, so the checks and the letters each line up. */}
+        <Check
+          aria-hidden="true"
+          className={tool.open || tool.pressed ? "oct-meta" : "oct-meta invisible"}
+          size={16}
+        />
       </OctantMenuItem>
     );
   }

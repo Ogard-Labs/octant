@@ -43,7 +43,11 @@ describe("right sidebar tool launcher", () => {
     await screen.findByRole("menuitem", { name: "Agents" });
     // Agents is a tab, so it stands where the strip has it, not in More tools.
     const rows = screen.getAllByRole("menuitem").map((item) => item.textContent ?? "");
-    expect(rows.slice(0, 4)).toEqual(["AgentsOpen", "TerminalOpenT", "BrowserB", "FilesF"]);
+    expect(rows.slice(0, 4)).toEqual(["Agents", "TerminalT", "BrowserB", "FilesF"]);
+    expect(screen.getByRole("menuitem", { name: "Terminal" })).toHaveAttribute(
+      "aria-description",
+      "Open",
+    );
     expect(rows).toContain("More tools");
   });
 

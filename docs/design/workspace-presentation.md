@@ -1272,7 +1272,9 @@ reveals the rest here and in the empty panel. Search covers the whole listing
 without first expanding it. Each request's glyph and number
 use its reported state. Back or Escape returns to the group entry.
 A tool the thread cannot use yet stays disabled with its reason. A tool
-already open is described as open.
+already open ends its row with a check in a slot every row keeps, after any
+letter, and is described as open: the word "Open" on every row of a panel
+with every tool open said nothing.
 
 **Find a tool or pull request** searches all groups by tool name, request
 number, title or repository. Tab or `/` reaches the field. Down moves to
