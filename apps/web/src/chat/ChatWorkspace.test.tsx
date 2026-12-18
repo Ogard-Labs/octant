@@ -2943,7 +2943,7 @@ describe("ChatWorkspace", () => {
     );
     await user.click(screen.getByRole("button", { name: "Model options" }));
     await user.click(screen.getByRole("combobox", { name: "Verbosity" }));
-    await user.click(await screen.findByRole("option", { name: "Verbosity: high" }));
+    await user.click(await screen.findByRole("option", { name: "high" }));
     expect(controller.execute).toHaveBeenCalledWith({
       kind: "change-chat-provider",
       threadId,
@@ -2953,9 +2953,9 @@ describe("ChatWorkspace", () => {
       modelOptionValues: { "service-tier": "fast", verbosity: "high" },
     });
 
-    expect(screen.getByRole("combobox", { name: "Speed" })).toHaveTextContent("Speed: fast");
+    expect(screen.getByRole("combobox", { name: "Speed" })).toHaveTextContent("fast");
     await user.click(screen.getByRole("combobox", { name: "Speed" }));
-    await user.click(await screen.findByRole("option", { name: "Speed: Default" }));
+    await user.click(await screen.findByRole("option", { name: "Default" }));
     expect(controller.execute).toHaveBeenLastCalledWith(
       expect.objectContaining({ kind: "change-chat-provider", modelOptionValues: {} }),
     );
@@ -2999,9 +2999,9 @@ describe("ChatWorkspace", () => {
 
     await user.click(screen.getByRole("button", { name: "Model options" }));
     await user.click(screen.getByRole("combobox", { name: "Verbosity" }));
-    await user.click(await screen.findByRole("option", { name: "Verbosity: high" }));
+    await user.click(await screen.findByRole("option", { name: "high" }));
     await user.click(screen.getByRole("combobox", { name: "Speed" }));
-    await user.click(await screen.findByRole("option", { name: "Speed: fast" }));
+    await user.click(await screen.findByRole("option", { name: "fast" }));
     // The rendered thread is still at version 3: the second change waits for
     // the first command's authoritative thread instead of racing it.
     expect(commands).toHaveLength(1);
@@ -3046,7 +3046,7 @@ describe("ChatWorkspace", () => {
 
     await user.click(screen.getByRole("button", { name: "Model options" }));
     await user.click(screen.getByRole("combobox", { name: "Verbosity" }));
-    await user.click(await screen.findByRole("option", { name: "Verbosity: high" }));
+    await user.click(await screen.findByRole("option", { name: "high" }));
     await user.click(screen.getByRole("button", { name: "Web research" }));
 
     // Both settings were requested, so both have to survive. Sending the
@@ -3096,7 +3096,7 @@ describe("ChatWorkspace", () => {
     // so nothing has re-rendered them for model B yet.
     await user.click(screen.getByRole("button", { name: "Model options" }));
     await user.click(screen.getByRole("combobox", { name: "Verbosity" }));
-    await user.click(await screen.findByRole("option", { name: "Verbosity: high" }));
+    await user.click(await screen.findByRole("option", { name: "high" }));
     // A third command, queued behind both, marks where the queue has got to:
     // the dropped change cannot slip in after it.
     await user.click(screen.getByRole("button", { name: "Web research" }));
@@ -3155,7 +3155,7 @@ describe("ChatWorkspace", () => {
 
     await user.click(screen.getByRole("button", { name: "Model options" }));
     await user.click(screen.getByRole("combobox", { name: "Verbosity" }));
-    await user.click(await screen.findByRole("option", { name: "Verbosity: high" }));
+    await user.click(await screen.findByRole("option", { name: "high" }));
     await user.type(screen.getByRole("textbox", { name: "Message" }), "Think hard{Enter}");
 
     // The turn must run the setting the person just chose, so it waits for the
@@ -4763,7 +4763,7 @@ describe("ChatWorkspace", () => {
 
     await user.click(screen.getByRole("button", { name: "Model options" }));
     await user.click(screen.getByRole("combobox", { name: "Verbosity" }));
-    await user.click(await screen.findByRole("option", { name: "Verbosity: high" }));
+    await user.click(await screen.findByRole("option", { name: "high" }));
     await scenario.act(user);
 
     // Sent on the rendered version, this would reach the host behind the option

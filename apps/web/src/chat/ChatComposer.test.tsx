@@ -691,7 +691,7 @@ describe("ChatComposer", () => {
     );
   });
 
-  it("offers one select per declared model option with Default first and reports changes", async () => {
+  it("offers one named row per declared model option with Default first and reports changes", async () => {
     const user = userEvent.setup();
     const onModelOptionChange = vi.fn();
     const { rerender, props } = renderComposer({
@@ -703,23 +703,19 @@ describe("ChatComposer", () => {
     });
 
     await user.click(screen.getByRole("button", { name: "Model options" }));
-    expect(screen.getByRole("combobox", { name: "Service tier" })).toHaveTextContent(
-      "Service tier: fast",
-    );
-    expect(screen.getByRole("combobox", { name: "Verbosity" })).toHaveTextContent(
-      "Verbosity: Default",
-    );
+    expect(screen.getByRole("combobox", { name: "Service tier" })).toHaveTextContent("fast");
+    expect(screen.getByRole("combobox", { name: "Verbosity" })).toHaveTextContent("Default");
 
     await user.click(screen.getByRole("combobox", { name: "Service tier" }));
     expect((await screen.findAllByRole("option")).map((option) => option.textContent)).toEqual([
-      "Service tier: Default",
-      "Service tier: fast",
+      "Default",
+      "fast",
     ]);
-    await user.click(screen.getByRole("option", { name: "Service tier: Default" }));
+    await user.click(screen.getByRole("option", { name: "Default" }));
     expect(onModelOptionChange).toHaveBeenCalledWith("service-tier", undefined);
 
     await user.click(screen.getByRole("combobox", { name: "Verbosity" }));
-    await user.click(await screen.findByRole("option", { name: "Verbosity: brief" }));
+    await user.click(await screen.findByRole("option", { name: "brief" }));
     expect(onModelOptionChange).toHaveBeenCalledWith("verbosity", "brief");
 
     rerender(<ChatComposer {...props} modelOptions={[]} />);
