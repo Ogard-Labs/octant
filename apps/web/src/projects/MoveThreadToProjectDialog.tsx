@@ -212,8 +212,9 @@ export function MoveThreadToProjectDialog(props: MoveThreadToProjectDialogProps)
         <h1 id={titleId}>Move to Project</h1>
       </div>
       <p id={descriptionId}>
-        &ldquo;{props.threadTitle}&rdquo; keeps its history and its access level, and stays a{" "}
-        {props.mode === "work" ? "Work thread" : "Code thread"}.{" "}
+        {/* A title's own closing stop inside the quotes read as two sentences. */}
+        &ldquo;{props.threadTitle.replace(/[.。]+$/u, "")}&rdquo; keeps its history and its access
+        level, and stays a {props.mode === "work" ? "Work thread" : "Code thread"}.{" "}
         {props.mode === "work"
           ? "It can move to another Work Project whose folder is the same as, or contains, its folder."
           : "It can move to another Code Project with the same repository folder."}
