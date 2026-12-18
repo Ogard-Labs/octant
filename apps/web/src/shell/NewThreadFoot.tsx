@@ -48,12 +48,13 @@ export function NewThreadFoot(props: NewThreadFootProps) {
         ))}
       </span>
       {/* With nothing to count and no tour to offer, the line still says
-          something before Home: alone, "Home" read as a stray label. */}
+          something before Home: alone, "Home" read as a stray label. The dot
+          stands inside the run, as a count's does: as a cell of its own the
+          line dropped the space before it, and it read "Nothing needs you·". */}
       {tour !== "due" && parts.length === 0 ? (
-        <>
-          <span className="new-thread-foot__counts">Nothing needs you</span>
-          <span aria-hidden="true"> · </span>
-        </>
+        <span className="new-thread-foot__counts">
+          Nothing needs you<span aria-hidden="true"> · </span>
+        </span>
       ) : null}
       {tour === "due" && parts.length === 0 ? (
         <>
