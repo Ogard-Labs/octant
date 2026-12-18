@@ -62,7 +62,9 @@ one line saying so, with Text as a link that opens that page (maintainer
 decision, 2026-12-17; Appearance held a second copy of the face and size
 pickers, so one choice had two places). The Start-screen backdrop still takes one click to toggle. Sidebar's
 Thread rows editor surfaces Compact/Default/Detailed presets beside the live
-preview and keeps custom field zones behind a Customize fields disclosure.
+preview and keeps custom field zones behind Customize fields, a plain line
+like Preset with its state and chevron at the end. The preview's sample
+titles are short enough to show whole at a sidebar's width.
 The preview shares the sidebar row, typography and density. Its rows keep their
 natural height and scroll when they need more room. The height choices use
 plain labels with this preview. A disabled suggestion switch names the setting

@@ -169,12 +169,14 @@ function samplePullRequest(
   };
 }
 
+// Titles short enough to show whole in a sidebar-wide preview: a cut title
+// reads as a fault of the layout being chosen.
 export const SAMPLE_SIDEBAR_PREVIEW_THREADS: ReadonlyArray<SidebarRowPreviewThread> = [
   {
     id: "working",
-    title: "Add customizable sidebar thread row layout",
+    title: "Add sidebar row layouts",
     projectName: "octant",
-    environment: { label: "Studio Mac", kind: "remote" },
+    environment: { label: "Studio", kind: "remote" },
     checkout: { checkoutKind: "managed-worktree", label: "feat/row-layout" },
     pullRequest: samplePullRequest(18642, "open", "passing"),
     issueCount: 2,
@@ -193,7 +195,7 @@ export const SAMPLE_SIDEBAR_PREVIEW_THREADS: ReadonlyArray<SidebarRowPreviewThre
   },
   {
     id: "input",
-    title: "Rename the settings sections for clarity",
+    title: "Rename settings sections",
     active: true,
     projectName: "website",
     environment: { label: "build-linux", kind: "remote" },
@@ -204,9 +206,9 @@ export const SAMPLE_SIDEBAR_PREVIEW_THREADS: ReadonlyArray<SidebarRowPreviewThre
   },
   {
     id: "unread",
-    title: "Fix the flaky deploy check on release tags",
+    title: "Fix the flaky deploy check",
     projectName: "octant",
-    environment: { label: "Studio Mac", kind: "local" },
+    environment: { label: "Studio", kind: "local" },
     pullRequest: samplePullRequest(18630, "merged", "unknown"),
     issueKey: { reference: "ENG-41", name: "Linear issue ENG-41" },
     provider: { displayName: "Claude", driverKind: "claude-code" },
@@ -221,9 +223,9 @@ export const SAMPLE_SIDEBAR_PREVIEW_THREADS: ReadonlyArray<SidebarRowPreviewThre
   },
   {
     id: "approval",
-    title: "Upgrade the editor keybinding resolver",
+    title: "Update editor keybindings",
     projectName: "website",
-    environment: { label: "Studio Mac", kind: "local" },
+    environment: { label: "Studio", kind: "local" },
     pullRequest: samplePullRequest(18660, "draft", "pending"),
     runningTerminalCount: 1,
     provider: { displayName: "Codex", driverKind: "codex-cli" },
@@ -238,9 +240,9 @@ export const SAMPLE_SIDEBAR_PREVIEW_THREADS: ReadonlyArray<SidebarRowPreviewThre
   },
   {
     id: "woke",
-    title: "Review the onboarding walkthrough copy",
+    title: "Review onboarding copy",
     projectName: "docs",
-    environment: { label: "Studio Mac", kind: "local" },
+    environment: { label: "Studio", kind: "local" },
     pullRequest: samplePullRequest(18664, "open", "failing"),
     provider: { displayName: "Claude", driverKind: "claude-code" },
     state: {
@@ -1110,10 +1112,14 @@ export function SidebarRowLayoutEditor(props: SidebarRowLayoutEditorProps) {
           className="sidebar-row-layout-customize"
           onToggle={(event) => setCustomFieldsOpen(event.currentTarget.open)}
           open={customFieldsOpen}
+          summaryClassName="sidebar-row-layout-customize__head"
           summary={
-            <span className="sidebar-row-layout-customize__summary">
-              Customize fields{activePreset === undefined ? " · Custom" : ""}
-            </span>
+            <>
+              <span className="sidebar-row-layout-editor__heading">Customize fields</span>
+              {activePreset === undefined ? (
+                <span className="sidebar-row-layout-customize__state">Custom</span>
+              ) : null}
+            </>
           }
         >
           <div className="sidebar-row-layout-customize__body">
