@@ -25,8 +25,11 @@ finishes or skips.
 The readiness view is drawn in Settings' grouped rows. What a thread needs
 is one group of rows, each ending in **Ready** or a **Set up** button (the
 ordinary 28px button with 12px sides, so every Set up in the list is as
-wide); **Optional setup** is one group of folds whose heads are as tall as
-a row; Updates is a switch row. What opens inside a fold, such as Computer
+wide); Updates is a switch row right under it; **Optional setup** is one
+group of folds whose heads are as tall as a row, last. Updates stands above
+the folds because its switch is the one answer on this step a person must
+see: in a window about 700px tall it stays in view at first paint, while
+the folds may scroll. What opens inside a fold, such as Computer
 use's guide or the list of capabilities, is that fold's rows and text, with
 no second card: before, the step mixed tick lists, icon folds, cards and
 switches. The dialog is only as tall as its rail (about 22rem, more when
@@ -1515,11 +1518,11 @@ again clears it. Going back clears the choice, and a different Project or
 folder binding never inherits it. **Start a thread** opens the chosen Project’s
 draft with the selected text, if any. Only sending the draft starts a run.
 
-**Optional setup** groups the remaining choices in a flat list. Each disclosure
-has a leading icon and a trailing chevron. Opening one keeps its siblings and
-their selections intact. **Computer use** shows the current desktop status.
-**Show setup** opens the same guided permissions and working test as Settings.
-Merely opening it requests no access. Progress survives relaunch.
+**Optional setup** groups the remaining choices in a flat list, after
+Updates. Each disclosure is a fold with a leading chevron. Opening one keeps
+its siblings and their selections intact. **Computer use** shows the current
+desktop status; opened, it shows the same guided permissions and working test
+as Settings. Merely opening it requests no access. Progress survives relaunch.
 
 **Personalize Octant** offers theme mode, UI font and size, density and a live
 sample. Changes use the usual appearance settings and settle before setup

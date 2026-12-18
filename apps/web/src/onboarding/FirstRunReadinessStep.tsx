@@ -191,25 +191,9 @@ export function FirstRunReadinessStep(props: FirstRunReadinessStepProps) {
         </ul>
       </section>
 
-      <section
-        aria-label="Optional setup"
-        className="settings-card-section settings-card-section--open first-run__options"
-      >
-        <h2>Optional setup</h2>
-        <div className="setgroup">
-          {props.computerUse}
-          {props.options}
-          {props.dataFolder}
-          {props.sessionImport}
-          <FirstRunOption label={props.children === null ? "Memory" : "Memory and capabilities"}>
-            <p className="first-run__caveat" role="note">
-              {FIRST_RUN_MEMORY_NOTICE}
-            </p>
-            {props.children}
-          </FirstRunOption>
-        </div>
-      </section>
-
+      {/* The update question comes before the optional folds: it is the one
+          answer on this step a person must see, so it stays in view at first
+          paint while the folds below may scroll. */}
       {props.updateChecks === undefined ? null : (
         <section aria-label="Updates" className="settings-card-section settings-card-section--open">
           <h2>Updates</h2>
@@ -231,6 +215,25 @@ export function FirstRunReadinessStep(props: FirstRunReadinessStepProps) {
           </ul>
         </section>
       )}
+
+      <section
+        aria-label="Optional setup"
+        className="settings-card-section settings-card-section--open first-run__options"
+      >
+        <h2>Optional setup</h2>
+        <div className="setgroup">
+          {props.computerUse}
+          {props.options}
+          {props.dataFolder}
+          {props.sessionImport}
+          <FirstRunOption label={props.children === null ? "Memory" : "Memory and capabilities"}>
+            <p className="first-run__caveat" role="note">
+              {FIRST_RUN_MEMORY_NOTICE}
+            </p>
+            {props.children}
+          </FirstRunOption>
+        </div>
+      </section>
     </div>
   );
 }
