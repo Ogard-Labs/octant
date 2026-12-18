@@ -301,13 +301,11 @@ export interface HeadlessReleaseInput {
 
 /**
  * Validate a headless build listing against the contract a host decodes it
- * with. Only Octant's rings carry headless builds: Octant Nightly, the only
- * app on `preview`, never installs a host.
+ * with. All three release rings (stable, candidate/Preview, and
+ * preview/Nightly) publish signed headless listings; each is signed and
+ * verified with that ring's own trusted keys.
  */
 export function buildHeadlessRelease(input: HeadlessReleaseInput): HeadlessBuildRelease {
-  if (input.ring === "preview") {
-    throw new Error("Octant Nightly's preview ring carries no headless build.");
-  }
   return decodeHeadlessBuildRelease({
     product: "octant",
     version: input.version,

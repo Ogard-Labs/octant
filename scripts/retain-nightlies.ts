@@ -21,6 +21,7 @@ const platforms = [
   ["linux-x64", "linux-x64.AppImage"],
   ["win32-x64", "win32-x64-setup.exe"],
 ] as const;
+const headlessTargets = ["darwin-arm64", "linux-x64", "linux-arm64"] as const;
 
 type Api = (path: string, mode?: "pages" | "asset" | "DELETE") => Buffer;
 interface Input {
@@ -216,6 +217,15 @@ function inventory(input: Input) {
       ),
     "Nightly platform feeds are incomplete or disagree.",
   );
+  const headlessPreviewKeys = headlessTargets.map(
+    (target) => `feed-preview/${target}.octant-headless.json`,
+  );
+  if (headlessPreviewKeys.some((key) => feeds.has(key))) {
+    check(
+      headlessPreviewKeys.every((key) => feeds.get(key) === current),
+      "Nightly headless feeds are incomplete or disagree.",
+    );
+  }
   return { releases, current, protectedTags: new Set(feeds.values()), feeds: stamps.sort() };
 }
 
@@ -291,19 +301,32 @@ function publishedNightly(release: Row, run: Row, tag: string, end: number) {
   )
     return false;
   const assets = rows(release.assets);
-  return (
-    assets.length === platforms.length &&
-    new Set(assets.map((a) => id(a.id))).size === platforms.length &&
-    platforms.every(([, suffix]) =>
-      assets.some(
-        (a) =>
-          a.name === `Octant-Nightly-${version}-${suffix}` &&
-          uploaded(a) &&
-          row(a.uploader).login === "github-actions[bot]" &&
-          started <= time(a.updated_at) &&
-          time(a.updated_at) <= end,
+  const desktopNames = platforms.map(([, suffix]) => `Octant-Nightly-${version}-${suffix}`);
+  const headlessNames = [
+    ...headlessTargets.map((target) => `octant-${version}-${target}.tar.gz`),
+    ...headlessTargets.map((target) => `octant-${version}-${target}.octant-headless.json`),
+    `octant-${version}-install.sh`,
+    `octant-${version}-install.sh.sha256`,
+  ];
+  const expectedSets: ReadonlyArray<ReadonlyArray<string>> = [
+    desktopNames,
+    [...desktopNames, ...headlessNames],
+  ];
+  const uniqueIds = new Set(assets.map((a) => id(a.id))).size;
+  return expectedSets.some(
+    (expected) =>
+      assets.length === expected.length &&
+      uniqueIds === expected.length &&
+      expected.every((expectedName) =>
+        assets.some(
+          (a) =>
+            a.name === expectedName &&
+            uploaded(a) &&
+            row(a.uploader).login === "github-actions[bot]" &&
+            started <= time(a.updated_at) &&
+            time(a.updated_at) <= end,
+        ),
       ),
-    )
   );
 }
 

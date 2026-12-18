@@ -299,11 +299,10 @@ jobs:
     secrets: inherit
 
   # The headless build of Octant, signed with the preview key and attached to
-  # this release. Octant Nightly never installs a host, and a rollback
-  # rebuilds a Nightly tag, so neither carries one.
+  # this release for both candidate (Preview) and preview (Nightly) runs,
+  # including Nightly rollback rebuilds (`source_commit`).
   headless:
     name: Headless build
-    if: inputs.flavor == 'stable' && inputs.source_commit == ''
     permissions:
       contents: write
     uses: ./.github/workflows/release-headless.yml
@@ -312,6 +311,8 @@ jobs:
       ring: ${{ inputs.ring }}
       product: ${{ inputs.product }}
       environment: preview
+      source_commit: ${{ inputs.source_commit }}
+      rollback_ref: ${{ inputs.rollback_ref }}
     secrets: inherit
 
   # Signs and publishes the feed without running any of the built source's

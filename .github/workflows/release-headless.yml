@@ -3,20 +3,21 @@
 # built for each target, signed with the ring's release key, and attached to
 # the release.
 #
-# Called by `release-build.yml` (Octant's candidate ring) and
-# `release-stable.yml`. Octant Nightly never installs a host, so its releases
-# carry no headless build. Two jobs so that no job both runs the built
-# source's own code and holds a key:
+# Called by `release-build.yml` (Octant's candidate/Preview and preview/Nightly
+# rings, including Nightly rollbacks via `source_commit`) and
+# `release-stable.yml`. Two jobs so that no job both runs the built source's
+# own code and holds a key:
 #
 #   build  runs the source (install scripts, build, packaging) on each
 #          target's own runner, because the build vendors native modules
 #          built there, and holds no secret.
 #   sign   reads only the ring's key and runs only this workflow's own
 #          scripts: it checks every file against the manifest, signs the
-#          manifest, packs the build again and attaches it to the release,
-#          then signs the listing of that build (its URL and digest) into
-#          the ring's feed, `<ring>/<target>.octant-headless.json`, and
-#          publishes it to the ring's feed mailbox.
+#          manifest, packs the build again and uploads it safely to the release,
+#          signs the per-version listing attached directly to `v<version>`,
+#          attaches the versioned `install.sh` bootstrap on `linux-x64`, then
+#          publishes `<ring>/<target>.octant-headless.json` to the ring's feed
+#          mailbox once the release asset is verified.
 #
 # Signing fails closed: with the ring's key unset, or a key `octant` does not
 # trust for the ring, nothing is attached. `octant server install` refuses a
@@ -31,7 +32,7 @@ on:
         required: true
         type: string
       ring:
-        description: "Update ring: stable or candidate."
+        description: "Update ring: stable, candidate (Preview), or preview (Nightly)."
         required: true
         type: string
       product:
@@ -41,6 +42,16 @@ on:
       environment:
         description: "Environment holding the ring's release key: stable or preview."
         required: true
+        type: string
+      source_commit:
+        description: "Optional commit to build for a Nightly rollback; empty builds the running ref."
+        required: false
+        default: ""
+        type: string
+      rollback_ref:
+        description: "Optional published Nightly tag being rebuilt, for release notes."
+        required: false
+        default: ""
         type: string
 
 permissions:
@@ -65,6 +76,9 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.source_commit != '' && inputs.source_commit || github.sha }}
+          persist-credentials: false
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.4
@@ -102,6 +116,9 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.source_commit != '' && inputs.source_commit || github.sha }}
+          persist-credentials: false
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.4
@@ -136,30 +153,36 @@ jobs:
           RING: ${{ inputs.ring }}
           PRODUCT: ${{ inputs.product }}
           TARGET: ${{ matrix.target }}
+          SOURCE_COMMIT: ${{ inputs.source_commit != '' && inputs.source_commit || github.sha }}
+          ROLLBACK_REF: ${{ inputs.rollback_ref }}
         run: |
           set -euo pipefail
-          file="${RUNNER_TEMP}/signed/octant-${VERSION}-${TARGET}.tar.gz"
+          name="octant-${VERSION}-${TARGET}.tar.gz"
+          file="${RUNNER_TEMP}/signed/${name}"
           tag="v${VERSION}"
-          # The desktop rows may create the release first; attach to it.
-          if gh release view "$tag" >/dev/null 2>&1; then
-            gh release upload "$tag" "$file" --clobber
-          elif [ "$RING" = "stable" ]; then
-            gh release create "$tag" "$file" --title "${PRODUCT} ${VERSION}" --generate-notes --latest=false \
-              || gh release upload "$tag" "$file" --clobber
-          else
-            gh release create "$tag" "$file" \
-              --prerelease \
-              --target "${GITHUB_SHA}" \
-              --title "${PRODUCT} ${VERSION} (${RING})" \
-              --notes "${RING} build of ${GITHUB_REF_NAME} at ${GITHUB_SHA}. Not a stable release." \
-              || gh release upload "$tag" "$file" --clobber
+          # The desktop rows may create the release first; create empty release
+          # if absent (handling a race safely), then publish via the staged
+          # verify-and-rename helper so a failed upload never leaves a broken
+          # or missing live archive.
+          if ! gh release view "$tag" >/dev/null 2>&1; then
+            if [ "$RING" = "stable" ]; then
+              gh release create "$tag" --target "${SOURCE_COMMIT}" --title "${PRODUCT} ${VERSION}" --generate-notes --latest=false \
+                || gh release view "$tag" >/dev/null 2>&1
+            else
+              gh release create "$tag" \
+                --prerelease \
+                --target "${SOURCE_COMMIT}" \
+                --title "${PRODUCT} ${VERSION} (${RING})" \
+                --notes "${RING} build of ${ROLLBACK_REF:-${GITHUB_REF_NAME}} at ${SOURCE_COMMIT}. Not a stable release." \
+                || gh release view "$tag" >/dev/null 2>&1
+            fi
           fi
-      # Listed in the ring's signed feed only once the build is attached, so
-      # a host that reads the listing finds the build it names. A host
-      # downloading a build for a server it installs over SSH trusts this
-      # listing's signature and digest, as the desktop updater trusts its own
-      # feed; the build's own release signature is checked after that.
-      - name: List it in the ring's feed
+          scripts/publish-release-asset.sh "$tag" "$file" "$name"
+      # Listed in the ring's signed feed only once the build is attached and
+      # verified on the release, so a host that reads the listing finds the
+      # exact build it names. The same signed listing is also attached to
+      # `v<version>` for authenticated exact-version installs and pins.
+      - name: Sign and publish the headless listing
         env:
           OCTANT_UPDATE_FEED_PRIVATE_KEY: ${{ inputs.ring == 'stable' && secrets.OCTANT_UPDATE_FEED_PRIVATE_KEY || '' }}
           OCTANT_UPDATE_FEED_PREVIEW_PRIVATE_KEY: ${{ inputs.ring != 'stable' && secrets.OCTANT_UPDATE_FEED_PREVIEW_PRIVATE_KEY || '' }}
@@ -169,10 +192,11 @@ jobs:
           TARGET: ${{ matrix.target }}
         run: |
           set -euo pipefail
+          tag="v${VERSION}"
           name="octant-${VERSION}-${TARGET}.tar.gz"
           # Constructed from the tag and the file name, as the desktop feed's
           # artifact URL is, never read back from a list query.
-          url="https://github.com/${GITHUB_REPOSITORY}/releases/download/v${VERSION}/${name}"
+          url="https://github.com/${GITHUB_REPOSITORY}/releases/download/${tag}/${name}"
           out="${RUNNER_TEMP}/feed/$(bun scripts/sign-update-feed.ts --print-feed-path --headless --ring "$RING" --target "$TARGET")"
           bun scripts/sign-update-feed.ts --headless \
             --version "$VERSION" \
@@ -182,4 +206,12 @@ jobs:
             --artifact "${RUNNER_TEMP}/signed/${name}" \
             --released-at "$(date -u +%Y-%m-%dT%H:%M:%S.000Z)" \
             --out "$out"
+          scripts/publish-release-asset.sh "$tag" "$out" "octant-${VERSION}-${TARGET}.octant-headless.json"
+          if [ "$TARGET" = "linux-x64" ]; then
+            installer_name="octant-${VERSION}-install.sh"
+            cp scripts/install-headless.sh "${RUNNER_TEMP}/${installer_name}"
+            (cd "${RUNNER_TEMP}" && sha256sum "${installer_name}" > "${installer_name}.sha256")
+            scripts/publish-release-asset.sh "$tag" "${RUNNER_TEMP}/${installer_name}" "${installer_name}"
+            scripts/publish-release-asset.sh "$tag" "${RUNNER_TEMP}/${installer_name}.sha256" "${installer_name}.sha256"
+          fi
           scripts/publish-update-feed.sh "$RING" "$out"

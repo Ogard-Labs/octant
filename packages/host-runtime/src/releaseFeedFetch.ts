@@ -351,3 +351,24 @@ export function headlessBuildFeedRelativePath(input: {
 }): string {
   return `${encodeURIComponent(input.ring)}/${encodeURIComponent(input.target)}.octant-headless.json`;
 }
+
+/**
+ * Where the signed listing for one exact retained headless build sits under the
+ * feed base: `versions/<version>/<target>.octant-headless.json`. Backed by the
+ * matching asset attached directly to `v<version>`, so it is retained and
+ * expired with that release instead of polluting `feed-<ring>`.
+ */
+export function headlessBuildVersionFeedRelativePath(input: {
+  readonly version: string;
+  readonly target: string;
+}): string {
+  return `versions/${encodeURIComponent(input.version)}/${encodeURIComponent(input.target)}.octant-headless.json`;
+}
+
+/** Filename of the signed per-version headless listing attached to a `v<version>` release. */
+export function headlessBuildReleaseListingFilename(input: {
+  readonly version: string;
+  readonly target: string;
+}): string {
+  return `octant-${input.version}-${input.target}.octant-headless.json`;
+}
