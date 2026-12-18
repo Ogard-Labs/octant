@@ -316,12 +316,12 @@
 
 .settings-view__outline ul {
   display: flex;
-  height: 100%;
+  flex-wrap: wrap;
+  min-height: 28px;
   align-items: center;
   gap: var(--oct-space-1);
   margin: 0;
   padding: 0;
-  overflow: clip;
   list-style: none;
 }
 
@@ -2741,17 +2741,28 @@ textarea.settings-view__text-input {
 .settings-view__theme-transfer {
   display: grid;
   gap: var(--oct-space-2);
-  padding-top: 8px;
 }
 
-/* Outranks the two-column Appearance field rule above: this field is a
-   block, label over control. */
-.settings-theme-editor .setgroup .settings-view__theme-transfer .settings-view__field {
-  display: grid;
+/* Theme JSON is a block, its label over the field, and the actions take the
+   row's inset under it: as a two-column row the field's width was a share of
+   a column sized to it, and it drew 35px wide. */
+.settings-view .settings-view__theme-transfer > .setrow {
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--oct-space-1);
-  min-height: 0;
-  padding: 0;
+}
+
+.settings-view .settings-view__theme-transfer > .setrow > .setrow-control {
+  grid-column: 1;
+  grid-row: auto;
+  justify-self: stretch;
+  margin-top: var(--oct-space-2);
+}
+
+.settings-view .settings-view__theme-transfer > :not(.setrow) {
+  margin-inline: var(--oct-settings-row-inset);
+}
+
+.settings-view .settings-view__theme-transfer > :last-child {
+  margin-bottom: var(--oct-space-3);
 }
 
 .settings-theme-editor__disclosure[open] > summary {
@@ -4579,6 +4590,34 @@ html[data-octant-increased-contrast="true"]
 
 .settings-view .setgroup > .settings-disclosure--section > .settings-disclosure__body {
   padding-inline: var(--oct-space-4);
+}
+
+/* The drill-in row (Text's Code and Terminal typography, Appearance's Theme
+   file): the whole row is the button, its chevron at the row's end on the
+   content edge. Rows it opens keep the group's own inset, under a hairline
+   and divided like the group's rows: padded once more by the body, Code
+   typography's fields ended 16px and 56px short of the content edge. */
+.settings-view
+  .setgroup
+  > .settings-disclosure--section
+  > .settings-disclosure__body:has(
+    > :is(.settings-view__theme-group, .settings-view__theme-transfer, .setgroup, .setrow)
+  ) {
+  padding: 0;
+}
+
+.settings-view .setgroup > .settings-disclosure--section > .settings-disclosure__body,
+.settings-view
+  .setgroup
+  > .settings-disclosure--section
+  > .settings-disclosure__body
+  > .settings-view__theme-group
+  > :not(legend)
+  ~ :not(legend) {
+  background-image: linear-gradient(var(--oct-hairline), var(--oct-hairline));
+  background-repeat: no-repeat;
+  background-position: var(--oct-settings-row-inset) 0;
+  background-size: calc(100% - 2 * var(--oct-settings-row-inset)) 1px;
 }
 
 .settings-view

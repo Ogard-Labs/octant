@@ -740,6 +740,15 @@ with the controls above it. A fold that stands alone is a one-row group, never a
 card of its own. Five fold looks (a filled pill when open, a chevron on the
 right, a 74px card for one line, an indented chevron line, a bold category
 head) read as five different controls, so they became one.
+
+A row that opens a set of its own (Text's Code typography and Terminal
+typography, Appearance's Theme file) is a drill-in row, by design: the whole
+row is the button, its title and one sentence at the start and a chevron at
+its end on the content edge, the same in all three. What it opens follows
+under a hairline, and its rows keep the group's inset, so their controls end
+on the content edge like every other row's. It differs from a fold on purpose:
+a fold shows a few more rows of the setting above it, a drill-in a whole set
+(a font, its size, its spacing) that would crowd the page if it stood open.
 Text keeps interface typography visible, with editor and terminal fonts
 in named disclosures. Appearance's header carries **Reset theme**, which, like
 theme import and export on the same page, acts on the whole theme: the look,
