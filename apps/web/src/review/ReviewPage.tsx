@@ -523,12 +523,14 @@ export function ReviewPage(props: ReviewPageProps) {
         tabIndex={-1}
       >
         {selected === undefined ? (
-          <OctantEmpty
-            detail="A thread that finishes its work waits here until you look it over."
-            icon={<ClipboardCheck size={16} />}
-            layout="line"
-            title="Nothing waiting for review"
-          />
+          <div className="surface-page-empty">
+            <OctantEmpty
+              detail="A thread that finishes its work waits here until you look it over."
+              icon={<ClipboardCheck size={16} />}
+              layout="line"
+              title="Nothing waiting for review"
+            />
+          </div>
         ) : (
           <>
             <nav aria-label="Finished threads" className="review-list">

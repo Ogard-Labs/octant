@@ -266,23 +266,20 @@
   padding-top: var(--oct-space-4);
 }
 
-/* A page with nothing on it centres its one line in the room under the
-   header, the way an empty window does. */
-.surface__inner:has(
-  > .surface-empty,
-  > .review-page__body > .surface-empty,
-  > .agents-center__body > .agents-center__list-pane > .surface-empty
-) {
-  display: flex;
+/* A page with nothing on it puts its one line in one box, the body under the
+   title row, whatever else stands there (an add field, a count): the mark and
+   the title sit just above the box's middle and the rest hangs under them.
+   Centred among its siblings, the line stood at four heights on four pages. */
+.surface__body > .surface__inner:has(.surface-page-empty, > .surface-empty) {
+  position: relative;
   flex: 1 1 auto;
-  flex-direction: column;
 }
 
-.surface__inner > .surface-empty,
-.surface__inner > .review-page__body:has(> .surface-empty),
-.surface__inner > .agents-center__body:has(> .agents-center__list-pane > .surface-empty) {
-  flex: 1 1 auto;
-  align-content: center;
+.surface-page-empty,
+.surface__body > .surface__inner > .surface-empty {
+  position: absolute;
+  top: calc(50% - 88px);
+  inset-inline: 0;
 }
 
 .surface--wide > .surface__inner,

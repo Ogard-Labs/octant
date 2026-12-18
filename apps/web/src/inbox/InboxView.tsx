@@ -404,40 +404,42 @@ export function InboxView(props: InboxViewProps) {
             </p>
           )}
           {groups.length === 0 ? (
-            <OctantEmpty
-              icon={<Inbox size={20} />}
-              layout="line"
-              {...(filter === "all"
-                ? { title: "Nothing needs you", detail: activeFilter?.empty ?? "" }
-                : { title: activeFilter?.empty ?? "" })}
-              {...(filter !== "all"
-                ? {
-                    action: (
-                      <OctantButton
-                        onClick={() => setFilter("all")}
-                        size="sm"
-                        type="button"
-                        variant="outline"
-                      >
-                        Show all
-                      </OctantButton>
-                    ),
-                  }
-                : props.onStartThread !== undefined
+            <div className="surface-page-empty">
+              <OctantEmpty
+                icon={<Inbox size={20} />}
+                layout="line"
+                {...(filter === "all"
+                  ? { title: "Nothing needs you", detail: activeFilter?.empty ?? "" }
+                  : { title: activeFilter?.empty ?? "" })}
+                {...(filter !== "all"
                   ? {
                       action: (
                         <OctantButton
-                          onClick={props.onStartThread}
+                          onClick={() => setFilter("all")}
                           size="sm"
                           type="button"
                           variant="outline"
                         >
-                          Start a thread
+                          Show all
                         </OctantButton>
                       ),
                     }
-                  : {})}
-            />
+                  : props.onStartThread !== undefined
+                    ? {
+                        action: (
+                          <OctantButton
+                            onClick={props.onStartThread}
+                            size="sm"
+                            type="button"
+                            variant="outline"
+                          >
+                            Start a thread
+                          </OctantButton>
+                        ),
+                      }
+                    : {})}
+              />
+            </div>
           ) : (
             groups.map((group) => (
               <section

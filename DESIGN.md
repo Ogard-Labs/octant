@@ -2752,8 +2752,16 @@ Surface (measure 880px, or wide)
   that is itself the button (a prompt suggestion, a creation path) is the
   suggestion card and keeps one hairline: in light the card fill is the page's
   own colour, and without the line the control read as loose text.
-- A page with nothing on it is the empty state alone, centred; search and
-  filters appear only once there is something to filter.
+- A page with nothing on it is the empty state alone; search and filters
+  appear only once there is something to filter.
+- **One box for a page's empty state.** The page wraps its line
+  (`OctantEmpty`, `layout="line"`) in `surface-page-empty`, and the line
+  stands in one box on every page: the page's body under the title row,
+  whatever else stands in it (an add field, a count row, a project choice). Its top is 88px above the
+  box's middle, so the mark and the title land at one height on every page in
+  a given window and the sentence and the button hang under them. Centred
+  among its siblings, the line stood at four heights on four pages, and
+  centring the whole line moved the mark with the button under it.
 - **Page edges.** A page is laid out on one grid, and its header sits on the
   content's edges, never beside them:
   - The page title's text and the first row of content start on the content's
@@ -3110,12 +3118,12 @@ pass or redesign leaves these rules intact. If the lock in
 
 `OctantEmpty` is the only empty state, and where it stands picks its layout:
 
-| Where                                                  | Layout                                             | What it holds                                                                                                                                 |
-| ------------------------------------------------------ | -------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| A page with nothing on it                              | `layout="line"`                                    | Centred in the room under the header: a 20px mark in the muted ink (optional), the title, one sentence in the detail role, at most one button |
-| A list, column or section in a page with other content | `layout="line"`, `tone="lane"` if beside full ones | Where the rows would be, not centred in the page: the same parts, no mark beside full columns                                                 |
-| A state inside a pane or panel                         | card (the default), or a `state`                   | The card, or in a dock tool the one line at the inset (see Toasts and notices, Panel layout)                                                  |
-| The whole window                                       | `layout="page"` with a `state`                     | The dotted mark, the title, one line, the way back as a link                                                                                  |
+| Where                                                  | Layout                                             | What it holds                                                                                                                                                    |
+| ------------------------------------------------------ | -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A page with nothing on it                              | `layout="line"` in `surface-page-empty`            | In the page's one empty box ([Page shell](#page-shell)): a 20px mark in the muted ink (optional), the title, one sentence in the detail role, at most one button |
+| A list, column or section in a page with other content | `layout="line"`, `tone="lane"` if beside full ones | Where the rows would be, not centred in the page: the same parts, no mark beside full columns                                                                    |
+| A state inside a pane or panel                         | card (the default), or a `state`                   | The card, or in a dock tool the one line at the inset (see Toasts and notices, Panel layout)                                                                     |
+| The whole window                                       | `layout="page"` with a `state`                     | The dotted mark, the title, one line, the way back as a link                                                                                                     |
 
 Every layout says one thing: a short title, one sentence, at most one action.
 The mark has one size per layout (20px on a page, 16px in a dock tool, the

@@ -22,22 +22,11 @@
   container: inbox-cards / inline-size;
 }
 
-/* An Inbox with nothing in it is a page with nothing on it: its one line
-   stands centred in the room under the tabs, as To-dos' does, not at the top
-   of an empty card. A tab that is not shown keeps its own display. */
-.inbox-page > .surface__body > .surface__inner:has(.inbox-card__body > .surface-empty),
-.inbox-page__cards:has(.inbox-card__body > .surface-empty),
-.inbox-page__cards > [role="tabpanel"]:not([hidden]):has(.inbox-card__body > .surface-empty),
-.inbox-card:has(> .inbox-card__body > .surface-empty),
-.inbox-card__body:has(> .surface-empty) {
-  display: flex;
-  flex: 1 1 auto;
-  flex-direction: column;
-}
-
-.inbox-card__body > .surface-empty {
-  flex: 1 1 auto;
-  align-content: center;
+/* With nothing in the list, the count row has nothing under it to divide
+   from, so it keeps no rule. */
+.inbox-page__cards:has(> [role="tabpanel"]:not([hidden]) .surface-page-empty)
+  > .inbox-page__toolbar {
+  border-bottom: 0;
 }
 
 .inbox-page__toolbar {
