@@ -821,11 +821,17 @@ under a **More providers** fold, because eighteen cards in one scroll left four
 in view; with none found, or every one, the cards are one list. Being found
 only orders the list: nothing is chosen for the person, and the fold opens by
 itself only when the chosen card is in it. The page's **Add provider** and
-first run open on Accounts; **Add endpoint** opens on the endpoint side with
-nothing chosen. The dialog is called **Add provider** wherever it starts, a
-provider's own **Add account** included: that opens the same account steps
-with its provider chosen, so a second title named a second dialog that does
-not exist. On Connect
+first run open on Accounts; **Add endpoint** opens on the endpoint side.
+Either side opens with nothing chosen and Next off until a card is chosen,
+and the numbered step strip keeps its room but waits, empty, until then: a
+card chosen for the person read as the dialog's decision, and a strip that
+changed with the switch named steps nobody had picked. Every card's mark sits
+in one tile of one size, corner and ground, the licensed logo or, where there
+is none, the provider's two letters, so logos and letters read as one family.
+A provider's own **Add account** opens the same dialog titled **Add account**,
+with its provider chosen and on the step after it, Sign-in; Back still reaches
+the cards. Asked to choose the provider again under the title Add provider, the
+person was told to repeat what they had just done. On Connect
 the account name, instructions and selectable command identify the sign-in.
 Copy takes the entire command, including when the preview is shortened.
 If copying fails, Octant selects the text for manual copying. **Check

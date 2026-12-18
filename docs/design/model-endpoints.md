@@ -411,9 +411,10 @@ footer, so saying it moves nothing.
    agent runtime the page offers. The ones the host found come first under
    Found on this computer, the rest under a More providers fold; with none
    found, or every one, they are one list and each card says whether the host
-   found it. A card that cannot be added here says why on the card. Opened from a
-   card's Add account, the card's provider is chosen and the dialog keeps the
-   one title, Add provider.
+   found it. A card that cannot be added here says why on the card. Nothing is
+   chosen when the dialog opens, and Next waits for a card. Opened from a
+   card's Add account, the dialog is titled Add account and starts on
+   Sign-in with the card's provider chosen; Back returns to these cards.
 2. **Sign-in.** The provider's existing authentication choices as radio cards
    (a subscription or the provider's own login, an API key, or for Claude a
    [gateway](#claude-gateway-accounts)), each saying

@@ -25,7 +25,7 @@ import {
 import { claudeConfigurationFromFields } from "../configuration/claudeAccountValues";
 import type { ProviderCreateProviderType } from "../configuration/ProviderCreateForm";
 import { AccountSignIn, signsInWithOwnCli } from "../AccountSignIn";
-import { ProviderGlyph } from "../ProviderGlyph";
+import { hasProviderLogo, ProviderGlyph } from "../ProviderGlyph";
 import { emptyTransientCredential, transientCredential } from "../ProviderSettingsCredentials";
 import type { ProviderSettingsViewProps } from "../ProviderSettingsView";
 import { WizardConnectStep, WizardDoneStep } from "./WizardConnectSteps";
@@ -178,7 +178,12 @@ export function AddProviderWizard(props: AddProviderWizardProps) {
   );
   const store = hostCredentialStore(hostPlatform);
   const [waiting, setWaiting] = useState(false);
-  const [step, setStep] = useState<WizardStep>("provider");
+  // From a provider's own Add account the provider is chosen, so the steps
+  // start on the one after it; Back still reaches the cards to change it.
+  const [step, setStep] = useState<WizardStep>(props.preset === undefined ? "provider" : "sign-in");
+  // Nothing is chosen when the dialog opens: a card chosen for the person
+  // (the first found) read as a decision the dialog had made for them.
+  const [picked, setPicked] = useState(props.preset !== undefined);
   const [type, setType] = useState<ProviderCreateProviderType>(
     props.preset?.providerType ?? props.providerTypes[0] ?? "opencode",
   );
@@ -420,9 +425,12 @@ export function AddProviderWizard(props: AddProviderWizardProps) {
   const probing = created !== undefined && props.probingIds.has(created.id);
   const onCard = step === "provider" && endpointFlow === undefined;
   const afterCreate = step === "connect" || step === "done";
-  // One name wherever the flow starts: a provider card's Add account opens the
-  // same account steps with its provider chosen, so it is not a second dialog.
-  const title = "Add provider";
+  // A provider card's Add account adds an account to a provider the person
+  // already has, so it says so; everywhere else the dialog adds a provider.
+  const title = props.preset === undefined ? "Add provider" : "Add account";
+  // What the shown side of the first step has chosen; until then there are no
+  // steps to name, so the list waits instead of changing with the switch.
+  const chosen = !onCard || (firstView === "accounts" ? picked : endpointChoice !== undefined);
   // One header for every kind: the first step, then the chosen kind's own.
   const endpointSteps =
     endpointChoice?.kind === "start" &&
@@ -461,6 +469,7 @@ export function AddProviderWizard(props: AddProviderWizardProps) {
     }
     setEndpointChoice(undefined);
     setType(card.type);
+    setPicked(true);
     setProblem(undefined);
   };
   const chooseEndpoint = (id: string) => {
@@ -483,12 +492,21 @@ export function AddProviderWizard(props: AddProviderWizardProps) {
           {/* The numbered strip shows where the person is; the count is
               said only to a screen reader, as the step changes. */}
           <span className="sr-only" aria-live="polite">
-            {currentIndex >= headerSteps.length
-              ? "Done"
-              : `Step ${currentIndex + 1} of ${headerSteps.length}`}
+            {!chosen
+              ? ""
+              : currentIndex >= headerSteps.length
+                ? "Done"
+                : `Step ${currentIndex + 1} of ${headerSteps.length}`}
           </span>
         </div>
-        <ol aria-label="Steps" className="add-provider-wizard__steps">
+        {/* Kept in the layout while it waits, so choosing a card does not
+            move the cards under the pointer. */}
+        <ol
+          aria-hidden={chosen ? undefined : true}
+          aria-label="Steps"
+          className="add-provider-wizard__steps"
+          data-waiting={chosen ? undefined : "true"}
+        >
           {headerSteps.map((candidate, index) => (
             <li
               aria-current={candidate.id === currentStepId ? "step" : undefined}
@@ -498,7 +516,11 @@ export function AddProviderWizard(props: AddProviderWizardProps) {
               key={candidate.id}
             >
               <span aria-hidden="true">
-                {index < currentIndex ? <Check size={12} /> : index + 1}
+                {index < currentIndex ? (
+                  <Check size={12} />
+                ) : (
+                  <span className="add-provider-wizard__step-number">{index + 1}</span>
+                )}
               </span>
               {candidate.label}
             </li>
@@ -527,8 +549,10 @@ export function AddProviderWizard(props: AddProviderWizardProps) {
                 const selected = value[0];
                 if (selected === undefined) return;
                 setFirstView(selected);
-                // Next acts on what the shown side has chosen.
+                // Next acts on what the shown side has chosen, and a side
+                // opens with nothing chosen.
                 if (selected === "accounts") setEndpointChoice(undefined);
+                else setPicked(false);
                 setProblem(undefined);
               }}
               value={[firstView]}
@@ -544,7 +568,7 @@ export function AddProviderWizard(props: AddProviderWizardProps) {
               cards={cards}
               label={props.endpoints === undefined ? "Provider" : "Accounts"}
               onChoose={chooseAccount}
-              value={endpointChoice === undefined ? type : ""}
+              value={picked && endpointChoice === undefined ? type : ""}
             />
           )}
           {props.endpoints === undefined || firstView !== "endpoints" ? null : (
@@ -889,7 +913,7 @@ export function AddProviderWizard(props: AddProviderWizardProps) {
           </OctantButton>
         ) : endpointFlow !== undefined ? null : (
           <OctantButton
-            disabled={props.busy && endpointChoice !== undefined}
+            disabled={(props.busy && endpointChoice !== undefined) || !chosen}
             onClick={next}
             type="button"
           >
@@ -926,7 +950,7 @@ function AccountChoiceGroups(props: {
       key={entry.type}
       value={entry.type}
     >
-      <ProviderGlyph driverKind={entry.type} displayName={entry.name} size={20} />
+      <ProviderMark driverKind={entry.type} name={entry.name} />
       <span className="add-provider-wizard__card-text">
         <span className="add-provider-wizard__card-name">{entry.name}</span>
         <span className="add-provider-wizard__card-detail" id={`wizard-card-${entry.type}-detail`}>
@@ -991,7 +1015,7 @@ function EndpointChoiceGroups(props: {
         key={choice.id}
         value={choice.id}
       >
-        <ProviderGlyph driverKind={text.glyph} displayName={text.name} size={20} />
+        <ProviderMark driverKind={text.glyph} name={text.name} />
         <span className="add-provider-wizard__card-text">
           <span className="add-provider-wizard__card-name">{text.name}</span>
           <span className="add-provider-wizard__card-detail" id={detailId}>
@@ -1051,4 +1075,21 @@ function endpointChoiceText(choice: EndpointChoice): {
   const kind = choice.start.kind;
   const entry = ENDPOINT_KINDS.find((candidate) => candidate.kind === kind);
   return { name: entry?.title ?? kind, detail: entry?.detail ?? "", glyph: kind };
+}
+
+/**
+ * A card's mark: the provider's logo or, where there is none, its two
+ * letters, both in one tile of one size, corner and ground, so a list that
+ * mixes them reads as one family.
+ */
+function ProviderMark(props: { readonly driverKind: string; readonly name: string }) {
+  return (
+    <span aria-hidden="true" className="add-provider-wizard__mark">
+      <ProviderGlyph
+        driverKind={props.driverKind}
+        displayName={props.name}
+        size={hasProviderLogo(props.driverKind) ? 18 : 26}
+      />
+    </span>
+  );
 }

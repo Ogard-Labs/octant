@@ -127,7 +127,8 @@ export const ENDPOINT_PRESETS: ReadonlyArray<EndpointPreset> = [
     kind: "openai-compatible",
     displayName: "OpenAI API",
     detail: "OpenAI models billed through your API account.",
-    glyph: "openai-compatible",
+    // OpenAI's own mark, the one its ChatGPT sign-in shows too.
+    glyph: "openai-image",
     baseUrl: "https://api.openai.com/v1",
     protocol: "responses",
     keyPage: { label: "the OpenAI API platform", url: "https://platform.openai.com/api-keys" },

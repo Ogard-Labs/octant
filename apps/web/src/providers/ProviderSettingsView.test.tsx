@@ -660,8 +660,7 @@ describe("ProviderSettingsView", () => {
     expect(within(dialog).getByRole("radiogroup", { name: "Custom endpoint" })).toBeVisible();
     expect(within(dialog).queryByRole("radiogroup", { name: "Accounts" })).toBeNull();
     expect(within(dialog).queryByRole("radio", { checked: true })).toBeNull();
-    await user.click(within(dialog).getByRole("button", { name: "Next" }));
-    expect(within(dialog).getByText("Choose an API provider or an endpoint.")).toBeVisible();
+    expect(within(dialog).getByRole("button", { name: "Next" })).toBeDisabled();
   });
 
   it("creates and edits Ollama as a loopback-only native API without credentials or binary controls", async () => {
@@ -873,7 +872,7 @@ describe("ProviderSettingsView", () => {
     expect(within(create).queryByLabelText("Account sign-in command")).toBeNull();
   });
 
-  it("adds another Claude account from the Claude card in a wizard that starts on Claude", async () => {
+  it("adds another Claude account from the Claude card in an Add account dialog past the provider step", async () => {
     const user = userEvent.setup();
     const props = fixture({ instance: claudeProvider() });
     renderProviderSettings(<GrowingSettings base={props} template={claudeProvider()} />);
@@ -882,12 +881,8 @@ describe("ProviderSettingsView", () => {
     await chooseCardAction(user, "Claude local", "Add account");
 
     // The page stays where it is: the wizard opens over it.
-    const dialog = await screen.findByRole("dialog", { name: "Add provider" });
-    expect(within(dialog).getByRole("radio", { name: /^Claude/ })).toHaveAttribute(
-      "aria-checked",
-      "true",
-    );
-    await user.click(within(dialog).getByRole("button", { name: "Next" }));
+    const dialog = await screen.findByRole("dialog", { name: "Add account" });
+    // Claude is chosen already, so the steps start on how it signs in.
     expect(within(dialog).getByRole("radio", { name: /^Claude subscription/ })).toHaveAttribute(
       "aria-checked",
       "true",
@@ -1016,7 +1011,9 @@ describe("ProviderSettingsView", () => {
     await user.click(screen.getByRole("button", { name: "Details for Codex local" }));
     await chooseCardAction(user, "Codex local", "Add account");
 
-    const dialog = await screen.findByRole("dialog", { name: "Add provider" });
+    const dialog = await screen.findByRole("dialog", { name: "Add account" });
+    // Back still reaches the provider step, with Codex chosen there.
+    await user.click(within(dialog).getByRole("button", { name: "Back" }));
     expect(within(dialog).getByRole("radio", { name: /^Codex/ })).toHaveAttribute(
       "aria-checked",
       "true",
