@@ -411,6 +411,11 @@ export interface OctantHostBridge {
   readonly cancelDataFolderMove?: () => Promise<DataFolderState>;
   /** Moves the folder the last move copied from to the Trash. */
   readonly trashPreviousDataFolder?: () => Promise<DataFolderState>;
+  /**
+   * Shows the data folder in Finder. macOS only: the app names no file
+   * manager on Linux. It takes no folder; the main process shows its own.
+   */
+  readonly revealDataFolder?: () => Promise<void>;
   /** Local application display only; never a host or capability identity. */
   readonly applicationIdentity?: Readonly<{
     readonly flavor: "nightly";
@@ -1397,6 +1402,13 @@ export function createHostBridge(
             decodeDataFolderState(await ipc.invoke(IPC_CHANNELS.dataFolderCancelMove)),
           trashPreviousDataFolder: async () =>
             decodeDataFolderState(await ipc.invoke(IPC_CHANNELS.dataFolderTrashPrevious)),
+          ...(platform === "darwin"
+            ? {
+                revealDataFolder: async () => {
+                  await ipc.invoke(IPC_CHANNELS.revealDataFolder);
+                },
+              }
+            : {}),
         }),
     // The background service and login item belong to Octant itself, never to
     // a Nightly client of it.

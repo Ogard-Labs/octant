@@ -5143,6 +5143,15 @@ function installIpcHandlers(): void {
       return request(dataFolderControl);
     });
   }
+  // Shows the data folder this host runs on in Finder. The request names no
+  // folder: the main process reveals the one it already opened.
+  ipcMain.handle(IPC_CHANNELS.revealDataFolder, (event, ...rest: ReadonlyArray<unknown>) => {
+    ownedTopLevelWindowContext(event);
+    if (rest.length !== 0 || dataFolderControl === undefined)
+      throw new Error("Octant rejected a Data folder request.");
+    if (process.platform !== "darwin") return;
+    shell.showItemInFolder(desktopDataDirectory);
+  });
   ipcMain.handle(IPC_CHANNELS.keepAwakeStatus, (event) => {
     ownedTopLevelWindowContext(event);
     return keepAwakeController?.status() ?? { state: "idle", reason: "no-work" };

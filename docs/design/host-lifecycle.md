@@ -533,6 +533,11 @@ Octant's desktop app on macOS and Linux;
 Windows keeps its data in the native profile folder and shows no Data folder
 row, and Nightly's own test data is not affected.
 
+On a Mac the row also shows the folder in Finder. That request carries no
+path: the main process reveals the data folder it opened, so a renderer can
+never ask it to reveal another folder, and Nightly, which never shows the
+row, has no such request.
+
 - **Where the choice lives.** `~/.octant/data-location.json`, outside every
   data folder, so the desktop, the `octant` command and the background service
   read the same choice before any of them opens a folder.

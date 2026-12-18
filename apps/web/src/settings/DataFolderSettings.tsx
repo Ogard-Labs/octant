@@ -41,6 +41,7 @@ export type DataFolderBridge = Pick<
   | "moveDataFolder"
   | "cancelDataFolderMove"
   | "trashPreviousDataFolder"
+  | "revealDataFolder"
 >;
 
 export interface DataFolderMove {
@@ -259,6 +260,21 @@ export function DataFolderSettings(props: {
   const move = useDataFolderMove(props.bridge);
   const [confirmingTrash, setConfirmingTrash] = useState(false);
   const { state, busy, message } = move;
+  // Only Octant's own window on a Mac shows the folder; a browser or a
+  // paired client has no such action, and the app names no file manager on
+  // other systems.
+  const reveal = props.bridge?.revealDataFolder;
+  const revealButton =
+    reveal === undefined ? null : (
+      <OctantButton
+        onClick={() => void reveal().catch(() => undefined)}
+        size="sm"
+        type="button"
+        variant="outline"
+      >
+        Show in Finder
+      </OctantButton>
+    );
 
   if (state === undefined || state.status === "unsupported") return null;
 
@@ -273,7 +289,10 @@ export function DataFolderSettings(props: {
             scope="app"
             settingId="data-folder"
           >
-            <DataFolderName path={state.current} />
+            <div className="data-folder-settings">
+              <DataFolderName path={state.current} />
+              {revealButton}
+            </div>
           </SettingRow>
         </div>
       </SettingsSection>
@@ -298,6 +317,7 @@ export function DataFolderSettings(props: {
         >
           <div className="data-folder-settings">
             <DataFolderName path={state.current} />
+            {revealButton}
             <OctantButton
               disabled={busy || move.pick === undefined}
               onClick={move.pick}

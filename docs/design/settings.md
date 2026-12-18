@@ -165,7 +165,8 @@ with the four workflow limits (see [Workflows](workflows.md#settings)). Four
 search entries would have put the page past thirty settings, so the runs-at-once
 row is found through the steps row's search words. **Data & storage** opens on
 **Data folder** in Octant's desktop app on macOS and Linux: where this
-computer's Octant keeps its data, with **Move…**, a line while a move waits
+computer's Octant keeps its data, with **Show in Finder** on a Mac and
+**Move…**, a line while a move waits
 for the next launch (**Don't move**, **Relaunch now**), and after a move
 **Previous data folder** with **Move to Trash**; its rules are in [Desktop and
 host lifecycle](host-lifecycle.md#data-folder-location). It ends on
@@ -262,8 +263,12 @@ down. The select shows the window saved for the chosen scope, so the choice in
 view is the one in force; a Project or thread with no window of its own reads
 "Not set". The data folder row names the folder itself beside **Move…**, with
 the whole path in its tooltip; the full path as a line of its own under the
-sentence made the row a line taller to say what the name says. Settings offers
-no Show in Finder for it: the desktop has no action that reveals a chosen folder. **Browser** holds what the agent's Browser keeps and may
+sentence made the row a line taller to say what the name says. On a Mac an
+outline **Show in Finder** stands between the name and **Move…**, since a
+folder named but not reachable left the person to find it by hand; the
+request names no folder (the desktop shows the one it runs on), and a browser,
+a paired client or Linux, where the app names no file manager, draws no
+button. **Browser** holds what the agent's Browser keeps and may
 fetch or send (extensions, profiles and accounts, session permissions,
 recurring downloads and uploads, the uploads and downloads switch and limits,
 captures kept per thread, background ownership and recorded flows), which
