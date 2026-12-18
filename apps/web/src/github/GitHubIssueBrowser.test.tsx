@@ -311,7 +311,7 @@ describe("GitHubIssueBrowser", () => {
     expect(screen.getByText("Login timeout")).toBeVisible();
     // The list says the refresh failed, with the one Retry; the reader does
     // not say it a second time.
-    expect(article).not.toHaveTextContent("Results may be stale");
+    expect(article).not.toHaveTextContent("Issues may be out of date");
     expect(screen.getAllByRole("button", { name: "Retry" })).toHaveLength(1);
     offline = false;
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
@@ -708,7 +708,7 @@ describe("GitHubIssueBrowser", () => {
     await selectFirstRepository();
 
     expect(await screen.findByRole("button", { name: /Issue 1/ })).toBeInTheDocument();
-    expect(screen.getByText(/Results may be stale/)).toBeInTheDocument();
+    expect(screen.getByText("Issues may be out of date")).toBeInTheDocument();
     expect(screen.getByText(/rate limit/)).toBeInTheDocument();
     const issuesCalls = () =>
       readCatalogue.mock.calls.filter(([request]) => request.kind === "issues").length;
@@ -813,6 +813,54 @@ describe("GitHubIssueBrowser", () => {
     expect(notice).not.toHaveTextContent("octant/repo-1");
     expect(screen.getAllByRole("alert")).toHaveLength(1);
     expect(screen.queryByText("No issues match")).not.toBeInTheDocument();
+  });
+
+  it("says the rows under a failed refresh are old and offers no reader prompt beside an empty list", async () => {
+    let limited = false;
+    let empty = false;
+    const readCatalogue = vi.fn(async (request: GithubCatalogueReadRequest) => {
+      if (request.kind === "recent-repositories") {
+        return {
+          kind: "recent-repositories",
+          rows: [repositoryRow(1)],
+        } satisfies GithubCatalogueReadResponse;
+      }
+      if (request.kind === "issues" && limited) {
+        return {
+          kind: "unavailable",
+          capability: "issues-read",
+          reason: "rate-limited",
+          retryAfterSeconds: 900,
+        } satisfies GithubCatalogueReadResponse;
+      }
+      if (request.kind === "issues" && empty) {
+        return {
+          kind: "issues",
+          page: {
+            rows: [],
+            sort: "updated-desc",
+            hasNextPage: false,
+            freshness: { status: "fresh" },
+          },
+        } satisfies GithubCatalogueReadResponse;
+      }
+      if (request.kind === "issues") return issuesPageOne;
+      throw new Error(`unexpected ${request.kind}`);
+    });
+    render(<GitHubIssueBrowser client={makeClient(readCatalogue)} />);
+    expect(await screen.findByText("Select an issue to read it")).toBeInTheDocument();
+
+    limited = true;
+    fireEvent.click(screen.getByRole("button", { name: "Refresh issues" }));
+    const notice = await screen.findByRole("alert");
+    expect(notice).toHaveTextContent("Showing what was loaded a moment ago.");
+    expect(within(notice).getByRole("button", { name: "Retry" })).toBeVisible();
+
+    limited = false;
+    empty = true;
+    fireEvent.click(within(notice).getByRole("button", { name: "Retry" }));
+    expect(await screen.findByText("No open issues")).toBeInTheDocument();
+    expect(screen.queryByText("Select an issue to read it")).not.toBeInTheDocument();
   });
 
   it("marks the current issue with fill and text emphasis in increased contrast", () => {

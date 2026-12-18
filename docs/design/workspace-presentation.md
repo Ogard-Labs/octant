@@ -2075,11 +2075,26 @@ the person's UI size.
 
 Issues, Linear and Pull requests say when the list last refreshed at the
 header's trailing edge beside its Refresh ("Updated 6m ago", or "Last refresh
-failed"), never in the list. Refresh ends the header at every width: where
-the page is too narrow for the freshness, it steps aside and Refresh keeps the
-edge rather than joining the list's options. A list that cannot be read shows one notice in
-the list column: the warning mark at the start, a heading ("Issues
-unavailable"), one sentence and one Retry, the same on GitHub and Linear.
+failed"), never in the list. Refresh ends the header at every width. On Pull
+requests the freshness keeps its words in a 900px window too; only a page too
+narrow for them lets it step aside. Like Projects, To-dos and Board, these
+headers draw no rule under themselves. Pull requests keeps at most two icons
+beside its title, Saved views and Repository settings, and **Babysit
+multiple…** joins the header's actions before the freshness; Filter and Sort,
+which shape the list, end the list's count row, where Issues and Linear keep
+Sort. Four icons beside the title read as one unlabelled cluster, and Babysit
+multiple stood alone on a row under the search. Issues, Linear and Pull requests are one list page: the list column with its
+search and filters always stays, an empty list says so once in that column,
+and the reader shows "Select an issue to read it" only beside rows to select;
+an empty Linear workspace dropped the whole column while empty Issues kept it,
+and both drew a second empty state in the reader. A list that cannot be read
+shows one notice in the list column: the warning mark at the start, a heading
+("Issues unavailable"), one sentence and one Retry, the same on GitHub and
+Linear. Over rows from an earlier read it adds "Showing what was loaded 12
+minutes ago" on its own line, so old rows are not taken for current, and its
+Retry is the outline button every Retry beside a failure wears. A Linear row
+shows its workflow state as a chip and its identifier in the one meta ink;
+green for three states and purple for one said little.
 While the list carries that notice, the reader does not repeat it, and a list
 left with no rows clears the reader to its empty state. Every attention chip
 on a pull request row carries a glyph, Conflicts included.
