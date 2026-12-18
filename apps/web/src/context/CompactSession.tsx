@@ -35,6 +35,8 @@ export function CompactSessionButton(props: {
   readonly className?: string;
   /** Draw it as an Environment row, a glyph and the name, rather than a button. */
   readonly row?: boolean;
+  /** Ghost where it stands among the context popover's ghost rows. */
+  readonly variant?: "ghost" | "secondary";
   readonly offer: CompactionOffer;
   readonly onRequest: () => void;
   readonly starting: boolean;
@@ -76,7 +78,7 @@ export function CompactSessionButton(props: {
           size="sm"
           title={reason}
           type="button"
-          variant="secondary"
+          variant={props.variant ?? "secondary"}
         >
           Compact session
         </OctantButton>

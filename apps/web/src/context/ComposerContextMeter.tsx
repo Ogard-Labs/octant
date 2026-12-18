@@ -34,6 +34,7 @@ import {
 } from "./composerContextMeterScope";
 import { resetCountdownLabel } from "../lib/relativeTime";
 import { ThreadStatsMenu } from "../threadStats/ThreadStatsMenu";
+import { readableModelId } from "../providers/providerModelLabel";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
@@ -311,6 +312,7 @@ function CompactControls(props: {
         offer={props.offer}
         onRequest={props.onRequest}
         starting={props.compaction.controller.starting}
+        variant="ghost"
       />
     </>
   );
@@ -469,22 +471,19 @@ function ContextUsageFallback(props: {
           ) : null}
         </>
       )}
-      <LimitSection>
-        {fallback.limits.length === 0 ? (
-          <p className="context-window-popover__limit-state">
-            <span>Usage windows</span>
-            <span>Not reported</span>
-          </p>
-        ) : (
-          fallback.limits.map((limit) => (
+      {/* A section that would hold only "Not reported" is left out: the
+          popover showed three sections for a thread with one fact to tell. */}
+      {fallback.limits.length === 0 ? null : (
+        <LimitSection>
+          {fallback.limits.map((limit) => (
             <WindowLimitRow
               key={limit.window}
               limit={limit}
               showScope={distinctScopes(fallback.limits) > 1}
             />
-          ))
-        )}
-      </LimitSection>
+          ))}
+        </LimitSection>
+      )}
       {props.onOpenUsage === undefined && props.compactControls === undefined ? null : (
         <PopoverFooter
           {...(props.onOpenUsage === undefined
@@ -682,7 +681,7 @@ function ContextUsagePopover(props: {
         <div className="context-window-popover__details" id={breakdownId}>
           <SegmentLegend segments={windowModel.segments} />
           <p className="context-window-popover__source">
-            {windowModel.sourceLabel} · {snapshot.modelLimits.modelId} ·{" "}
+            {windowModel.sourceLabel} · {readableModelId(snapshot.modelLimits.modelId)} ·{" "}
             {contextWindowUsedSourceLabel(windowModel.usedSource)}
           </p>
           <div className="context-window-popover__capabilities">
