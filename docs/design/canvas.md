@@ -547,6 +547,16 @@ Sizing in the column is in [Canvas visuals](canvas-visuals.md#data-visualisation
 A card from an older host,
 or one no loaded turn can place, stays in the thread's card list.
 
+A Canvas open in a tab or the dock has one toolbar, hosted by the pane's bar
+when there is one: the version (and the agent's mark while it edits) on the
+left, then the tools for what the Canvas holds (**Width** for a mockup, design
+or flow, with the rarer text-size, long-label and empty-data tests behind it,
+and **Directions** where a design can branch), then Comments, **Share** and the
+menu on the right. Attaching the Canvas to the message, pinning it in Zen,
+refining, exports and the other occasional actions wait in the menu. A deck's
+**Present** stays on the deck it plays. The preview and direction tools were
+bars of their own, so a mockup opened under four stacked bars.
+
 ## Charts and dashboards
 
 A chart is a closed type: line, area, bar, scatter, distribution, pie, donut,
@@ -2887,8 +2897,9 @@ and `octant_canvas` keep their existing names for continuity.
   preserve disjoint manual edits and fail closed on overlapping field
   conflicts. Static `design` frames expose `data-octant-id` anchors without
   granting `allow-scripts` (running prototypes keep `allow-scripts` alone).
-  A non-destructive preview bar tests viewport width, text scale (100%–150%),
-  long labels, and empty data without mutating stored definitions.
+  A non-destructive Width control in the Canvas toolbar tests viewport width,
+  and holds the rarer text scale (100%–150%), long labels, and empty data
+  tests, without mutating stored definitions.
 - **Stateful UX prototypes, persistent named directions, and decision context.**
   `FlowPlayer` executes declarative overlay stacks (with Esc/backdrop dismiss),
   closed-pattern form validation, async loading/failure/retry transitions, and

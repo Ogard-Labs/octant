@@ -3484,12 +3484,6 @@
   background: var(--oct-wash-pressed);
 }
 
-.canvas-workspace-tab__actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--oct-space-1);
-}
-
 /* The document always owns the full width; comments slide over it rather
    than taking a column, which in a narrow dock left half the width to the
    document. The body is the frame both sit in and does not scroll: the
@@ -3505,9 +3499,7 @@
   isolation: isolate;
 }
 
-.canvas-workspace-tab__historical-banner,
-.canvas-workspace-tab__preview-bar,
-.canvas-workspace-tab__directions-bar {
+.canvas-workspace-tab__historical-banner {
   flex: none;
   display: flex;
   flex-wrap: wrap;
@@ -3526,7 +3518,32 @@
 
 .canvas-workspace-tab__direction-chip {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
+  gap: var(--oct-space-1);
+}
+
+/* The preview and direction tools open from the toolbar as one small panel:
+   a quiet label over each row of choices. */
+
+.canvas-workspace-tab__tool-popover {
+  padding: var(--oct-space-3);
+  width: min(360px, calc(100vw - 32px));
+}
+
+.canvas-workspace-tab__tool-group {
+  display: grid;
+  gap: var(--oct-space-2);
+}
+
+.canvas-workspace-tab__tool-label {
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+}
+
+.canvas-workspace-tab__tool-row {
+  display: flex;
+  flex-wrap: wrap;
   gap: var(--oct-space-1);
 }
 
@@ -6073,13 +6090,8 @@ html[data-octant-reduced-motion="true"] .canvas-workspace-tab__agent-dot {
   body:has(.canvas-workspace-tab):not(:has(.design-studio-dialog)) .canvas-workspace-tab__drawer,
   body:has(.canvas-workspace-tab):not(:has(.design-studio-dialog))
     .canvas-workspace-tab__historical-banner,
-  body:has(.canvas-workspace-tab):not(:has(.design-studio-dialog))
-    .canvas-workspace-tab__preview-bar,
-  body:has(.canvas-workspace-tab):not(:has(.design-studio-dialog))
-    .canvas-workspace-tab__directions-bar,
   body:has(.canvas-workspace-tab):not(:has(.design-studio-dialog)) .canvas-workspace-tab__outline,
   body:has(.canvas-workspace-tab):not(:has(.design-studio-dialog)) .canvas-tool-rail,
-  body:has(.canvas-workspace-tab):not(:has(.design-studio-dialog)) .canvas-workspace-tab__actions,
   body:has(.canvas-workspace-tab):not(:has(.design-studio-dialog)) .canvas-design__header-actions,
   body:has(.canvas-workspace-tab):not(:has(.design-studio-dialog)) .canvas-design__open,
   body:has(.canvas-workspace-tab):not(:has(.design-studio-dialog)) .canvas-block__comment-marker,
