@@ -66,7 +66,10 @@
   flex-direction: column;
   gap: var(--oct-space-2);
   overflow: hidden auto;
-  padding: 0 var(--oct-space-4) var(--oct-space-6);
+  /* The column starts on the page gutter every destination starts on
+     (surface.css), so its title stands where theirs do: at 16px it stood 8px
+     left of To-dos, Board and Projects. */
+  padding: 0 var(--oct-space-4) var(--oct-space-6) var(--oct-surface-gutter);
 }
 
 /* The column scrolls; its parts keep their own height instead of shrinking

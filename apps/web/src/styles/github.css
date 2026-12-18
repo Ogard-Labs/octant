@@ -8,7 +8,8 @@
   grid-column: 1 / -1;
   width: 100%;
   flex-wrap: nowrap;
-  padding-inline: var(--oct-space-4);
+  /* On the page gutter, as the list under it and every other destination. */
+  padding-inline: var(--oct-surface-gutter) var(--oct-space-4);
 }
 
 .github-issue-browser__bar .pr-page__list-title.oct-page-title {

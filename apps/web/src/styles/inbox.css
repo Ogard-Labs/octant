@@ -14,13 +14,9 @@
   max-width: 790px;
 }
 
-/* The Inbox starts on the edge Issues, Linear and Pull requests start on, 16px
-   in from the sheet, rather than centred: centred, its title stood 136px right
-   of theirs at 1440px. */
-.inbox-page {
-  --oct-surface-gutter: var(--oct-space-4);
-}
-
+/* The Inbox starts on the page gutter, as Issues, Linear and Pull requests do,
+   rather than centred: centred, its title stood 136px right of theirs at
+   1440px. */
 .inbox-page > :is(.surface__head, .surface__body) > .surface__inner {
   margin-inline: var(--oct-surface-gutter) auto;
 }

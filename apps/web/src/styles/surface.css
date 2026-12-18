@@ -1875,16 +1875,41 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   max-width: 1000px;
 }
 
+/* No gap: the title's line is as tall as the header's row (below), and that
+   leading already holds the date as near as a gap did under a shorter line. */
 .home-page--overview .surface-header__copy {
   flex-direction: column;
   align-items: flex-start;
-  gap: var(--oct-space-1);
+  gap: 0;
 }
 
 .home-page--overview .surface-header__detail {
   max-width: 100%;
   white-space: normal;
   text-wrap: balance;
+}
+
+/* The title keeps the row every other destination gives it. With the date on a
+   second line the header grew to 58px and centred Back and the actions between
+   the two lines, 9px under the title, and the title stood 3px higher than on
+   To-dos, so it jumped when a person moved between the two. The row is the
+   shared header's height less its padding. */
+.home-page--overview .surface-header {
+  align-items: flex-start;
+}
+
+.home-page--overview .oct-page-title {
+  line-height: calc(var(--oct-surface-header-h) - 2 * var(--oct-space-1));
+}
+
+.home-page--overview .surface-header__back {
+  margin-block-start: calc(
+    (var(--oct-surface-header-h) - 2 * var(--oct-space-1) - var(--oct-rail-button-h)) / 2
+  );
+}
+
+.home-page--overview .surface-header__actions {
+  min-height: calc(var(--oct-surface-header-h) - 2 * var(--oct-space-1));
 }
 
 .home-page--overview .surface-header__actions .home-page__customize {
