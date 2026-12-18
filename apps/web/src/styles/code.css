@@ -354,6 +354,168 @@ html:not([data-octant-reduced-transparency="true"])
   font-size: var(--oct-text-detail);
 }
 
+/* The Git pane: the branch and its two quiet actions (Pull, Refresh) on one
+   line under the title; the changed files as a list of rows a person ticks
+   into the next commit; the message and the two answers, Commit and Push, at
+   the end. Seven full-width grey buttons, three of them saying "0 files",
+   stood here before. */
+.code-delivery-pane__toolbar > .code-git-pane__toolbar-meta {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--oct-space-1);
+}
+
+.code-git-pane__toolbar-meta > .code-git-pane__branch {
+  display: inline-flex;
+  min-width: 0;
+  flex: 0 1 auto;
+  margin-inline-end: var(--oct-space-1);
+  align-items: center;
+  gap: var(--oct-space-1);
+  overflow-wrap: anywhere;
+  color: var(--oct-fg-2);
+  font-size: var(--oct-text-detail);
+}
+
+.code-git-pane__branch > svg {
+  flex: none;
+  color: var(--oct-meta);
+}
+
+.code-git-pane > .surface-empty {
+  padding: var(--oct-space-6) var(--oct-space-3);
+}
+
+.code-git-pane__changes {
+  display: flex;
+  min-height: 0;
+  flex: 0 1 auto;
+  flex-direction: column;
+}
+
+.code-git-pane__changes-head,
+.code-git-pane__file {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--oct-space-2);
+  padding-inline: var(--oct-space-3);
+}
+
+.code-git-pane__changes-head {
+  min-height: 36px;
+  border-bottom: 1px solid var(--oct-hairline);
+}
+
+.code-git-pane__changes-head > .oct-section-label {
+  grid-column: 2;
+}
+
+.code-git-pane__included {
+  grid-column: 3 / -1;
+  justify-self: end;
+}
+
+.code-git-pane__files {
+  min-height: 0;
+  margin: 0;
+  padding: var(--oct-space-1) 0;
+  overflow: auto;
+  list-style: none;
+}
+
+.code-git-pane__file {
+  min-height: 32px;
+}
+
+.code-git-pane__file:hover {
+  background: var(--oct-wash-hover);
+}
+
+.code-git-pane__path {
+  display: flex;
+  min-width: 0;
+  align-items: baseline;
+  gap: var(--oct-space-2);
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.code-git-pane__name {
+  flex: none;
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--oct-fg);
+  font-size: var(--oct-text-detail);
+  text-overflow: ellipsis;
+}
+
+/* The folder takes what the name leaves, and cuts from its start so the part
+   nearest the file stays readable. */
+.code-git-pane__folder {
+  min-width: 0;
+  flex: 1 1 0;
+  overflow: hidden;
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+  text-overflow: ellipsis;
+  direction: rtl;
+  text-align: start;
+}
+
+.code-git-pane__state {
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+  white-space: nowrap;
+}
+
+.code-git-pane__file[data-state="conflict"] .code-git-pane__state {
+  color: var(--oct-danger-fg);
+}
+
+/* Discard waits behind the pointer or the keyboard, in a slot kept for it,
+   so the state word beside it never moves. */
+.code-git-pane__file > [data-slot="tooltip-trigger"],
+.code-git-pane__discard {
+  grid-column: 4;
+}
+
+.code-git-pane__discard {
+  opacity: 0;
+}
+
+.code-git-pane__file:hover .code-git-pane__discard,
+.code-git-pane__discard:focus-visible {
+  opacity: 1;
+}
+
+.code-git-pane__commit {
+  display: grid;
+  flex: none;
+  gap: var(--oct-space-2);
+  padding: var(--oct-space-3);
+  border-top: 1px solid var(--oct-hairline);
+}
+
+.code-git-pane__message-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--oct-space-2);
+  color: var(--oct-fg-2);
+  font-size: var(--oct-text-detail);
+}
+
+.code-git-pane__answers {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--oct-space-2);
+}
+
 .code-review-pane__findings li {
   display: grid;
   gap: var(--oct-space-1);

@@ -11,7 +11,7 @@ import {
 } from "./CodeDeliveryPane.test-fixtures";
 
 describe("CodeGitPane", () => {
-  it("shows exact status and sends only explicitly selected stage paths", async () => {
+  it("names each change in a word and stages a file when it is ticked into the commit", async () => {
     const client = codeClient();
     render(
       <CodeGitPane
@@ -25,13 +25,35 @@ describe("CodeGitPane", () => {
     );
 
     expect(screen.getByText("feature/delivery")).toBeVisible();
-    fireEvent.click(screen.getByRole("checkbox", { name: "Select src/changed.ts" }));
-    fireEvent.click(screen.getByRole("button", { name: "Stage 1 file" }));
+    expect(screen.getAllByText("Changed")).toHaveLength(2);
+    expect(screen.queryByText("M")).not.toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: "Include src/staged.ts" })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "Include src/changed.ts" })).not.toBeChecked();
+    expect(screen.queryByRole("button", { name: /0 files/ })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Include src/changed.ts" }));
     await waitFor(() =>
       expect(client.executeOperation).toHaveBeenCalledWith(
         expect.objectContaining({ kind: "stage-git", paths: ["src/changed.ts"] }),
       ),
     );
+  });
+
+  it("says the folder is clean instead of offering commits of nothing", () => {
+    render(
+      <CodeGitPane
+        client={codeClient()}
+        createGitOperationId={() => ids.git as never}
+        createOperationId={() => ids.operation as never}
+        executionPolicy="full-access"
+        observation={{ ...gitObservation, status: [], changedPaths: [] }}
+        scope={scope}
+      />,
+    );
+
+    expect(screen.getByRole("status")).toHaveTextContent("Nothing to commit");
+    expect(screen.queryByRole("button", { name: /^Commit/ })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Commit message")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Push to origin" })).toBeEnabled();
   });
 
   it("names a branch with no commits yet and offers staging but not push", async () => {
@@ -49,9 +71,8 @@ describe("CodeGitPane", () => {
 
     expect(screen.getByText("main (no commits yet)")).toBeVisible();
     // Nothing exists to push, but the first commit must still be reachable.
-    expect(screen.getByRole("button", { name: "Push exact branch" })).toBeDisabled();
-    fireEvent.click(screen.getByRole("checkbox", { name: "Select src/changed.ts" }));
-    fireEvent.click(screen.getByRole("button", { name: "Stage 1 file" }));
+    expect(screen.getByRole("button", { name: "Push to origin" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Include src/changed.ts" }));
     await waitFor(() =>
       expect(client.executeOperation).toHaveBeenCalledWith(
         expect.objectContaining({ kind: "stage-git", paths: ["src/changed.ts"] }),
@@ -73,6 +94,7 @@ describe("CodeGitPane", () => {
       />,
     );
     expect(screen.queryByRole("button", { name: /stage|commit|push/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
 
     rerender(
       <CodeGitPane
@@ -85,8 +107,7 @@ describe("CodeGitPane", () => {
         scope={scope}
       />,
     );
-    fireEvent.click(screen.getByRole("checkbox", { name: "Select src/changed.ts" }));
-    fireEvent.click(screen.getByRole("button", { name: "Stage 1 file" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Include src/changed.ts" }));
     await waitFor(() =>
       expect(requestApproval).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -114,7 +135,7 @@ describe("CodeGitPane", () => {
         scope={scope}
       />,
     );
-    fireEvent.click(screen.getByRole("button", { name: "Push exact branch" }));
+    fireEvent.click(screen.getByRole("button", { name: "Push to origin" }));
     await waitFor(() =>
       expect(client.executeOperation).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -140,7 +161,7 @@ describe("CodeGitPane", () => {
     fireEvent.change(screen.getByLabelText("Commit message"), {
       target: { value: "feat: deliver panes" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Commit 1 staged file" }));
+    fireEvent.click(screen.getByRole("button", { name: "Commit 1 file" }));
     await waitFor(() =>
       expect(client.executeOperation).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -152,7 +173,7 @@ describe("CodeGitPane", () => {
     );
   });
 
-  it("unstages only the selected paths the checkout reports as staged", async () => {
+  it("unstages a staged file when it is left out of the commit", async () => {
     const client = codeClient();
     render(
       <CodeGitPane
@@ -165,12 +186,7 @@ describe("CodeGitPane", () => {
       />,
     );
 
-    // Selecting a change that is not in the index leaves nothing to unstage.
-    fireEvent.click(screen.getByRole("checkbox", { name: "Select src/changed.ts" }));
-    expect(screen.getByRole("button", { name: "Unstage 0 files" })).toBeDisabled();
-
-    fireEvent.click(screen.getByRole("checkbox", { name: "Select src/staged.ts" }));
-    fireEvent.click(screen.getByRole("button", { name: "Unstage 1 file" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Include src/staged.ts" }));
     await waitFor(() =>
       expect(client.executeOperation).toHaveBeenCalledWith(
         expect.objectContaining({ kind: "unstage-git", paths: ["src/staged.ts"] }),
@@ -197,8 +213,8 @@ describe("CodeGitPane", () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole("checkbox", { name: "Select src/new.ts" }));
-    fireEvent.click(screen.getByRole("button", { name: "Unstage 2 files" }));
+    expect(screen.getByText("Renamed")).toBeVisible();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Include src/new.ts" }));
     await waitFor(() =>
       expect(client.executeOperation).toHaveBeenCalledWith(
         expect.objectContaining({ kind: "unstage-git", paths: ["src/new.ts", "src/old.ts"] }),
@@ -220,11 +236,13 @@ describe("CodeGitPane", () => {
       />,
     );
 
-    await user.click(screen.getByRole("checkbox", { name: "Select src/changed.ts" }));
-    await user.click(screen.getByRole("button", { name: "Discard 1 file" }));
+    await user.click(screen.getByRole("button", { name: "Discard changes to src/changed.ts" }));
     expect(client.executeOperation).not.toHaveBeenCalled();
 
-    const opener = screen.getByRole("button", { name: "Discard 1 file", hidden: true });
+    const opener = screen.getByRole("button", {
+      name: "Discard changes to src/changed.ts",
+      hidden: true,
+    });
     await waitFor(() => expect(screen.getByRole("button", { name: "Keep changes" })).toHaveFocus());
     await user.keyboard("{Escape}");
     await waitFor(() => expect(opener).toHaveFocus());
@@ -234,7 +252,7 @@ describe("CodeGitPane", () => {
     await waitFor(() => expect(opener).toHaveFocus());
     expect(client.executeOperation).not.toHaveBeenCalled();
 
-    await user.click(screen.getByRole("button", { name: "Discard 1 file" }));
+    await user.click(opener);
     await user.click(screen.getByRole("button", { name: "Discard changes" }));
     await waitFor(() =>
       expect(client.executeOperation).toHaveBeenCalledWith(
@@ -264,7 +282,7 @@ describe("CodeGitPane", () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "Suggest commit message" }));
+    fireEvent.click(screen.getByRole("button", { name: "Suggest a commit message" }));
     await waitFor(() =>
       expect(screen.getByLabelText("Commit message")).toHaveValue(
         "Add the unstage button\n\nThe index was the only way back.",
@@ -294,7 +312,7 @@ describe("CodeGitPane", () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "Suggest commit message" }));
+    fireEvent.click(screen.getByRole("button", { name: "Suggest a commit message" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(/Write one yourself/i);
     expect(screen.getByLabelText("Commit message")).toHaveValue("");
   });
@@ -312,8 +330,7 @@ describe("CodeGitPane", () => {
         scope={scope}
       />,
     );
-    fireEvent.click(screen.getByRole("checkbox", { name: "Select src/changed.ts" }));
-    fireEvent.click(screen.getByRole("button", { name: "Stage 1 file" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Include src/changed.ts" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(/Git command failed/i);
   });
 
@@ -337,8 +354,7 @@ describe("CodeGitPane", () => {
         scope={scope}
       />,
     );
-    fireEvent.click(screen.getByRole("checkbox", { name: "Select src/changed.ts" }));
-    fireEvent.click(screen.getByRole("button", { name: "Stage 1 file" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Include src/changed.ts" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(
       /Stage failed\. fatal: unable to auto-detect email address/i,
     );
@@ -365,7 +381,7 @@ describe("CodeGitPane", () => {
         scope={scope}
       />,
     );
-    fireEvent.click(screen.getByRole("button", { name: "Push exact branch" }));
+    fireEvent.click(screen.getByRole("button", { name: "Push to origin" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(
       /Push may have reached the remote.*Refresh to check the remote branch before pushing again/i,
     );
@@ -391,8 +407,7 @@ describe("CodeGitPane", () => {
         scope={scope}
       />,
     );
-    fireEvent.click(screen.getByRole("checkbox", { name: "Select src/changed.ts" }));
-    fireEvent.click(screen.getByRole("button", { name: "Stage 1 file" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Include src/changed.ts" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(
       /Stage needs an identity.*Settings.*Your profile/i,
     );
@@ -439,8 +454,7 @@ describe("CodeGitPane", () => {
         scope={scope}
       />,
     );
-    fireEvent.click(screen.getByRole("checkbox", { name: "Select src/changed.ts" }));
-    fireEvent.click(screen.getByRole("button", { name: "Stage 1 file" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Include src/changed.ts" }));
 
     expect(await screen.findByRole("status")).toHaveTextContent(/stage requested.*refresh/i);
     expect(screen.queryByText(/stage completed/i)).not.toBeInTheDocument();

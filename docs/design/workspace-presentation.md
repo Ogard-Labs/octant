@@ -1479,6 +1479,20 @@ Environment read and the thread's binding both show the branch the checkout
 actually holds; a managed worktree is never re-observed through its
 Project's root.
 
+**The Git pane.** Commit or push opens one pane for the checkout's changes. Its
+header names the branch and keeps **Pull** and **Refresh changes** as named
+icon buttons. Each changed file is a row with a checkbox, its name before its
+folder, and its state in a word (New, Changed, Deleted, Renamed, Conflict,
+"partly included" when only some of it is staged). Ticking a file stages it and
+clearing it unstages it, each through the same `stage-git` and `unstage-git`
+operations and approvals the pane always used; a head checkbox includes or
+leaves out every file. **Discard changes** sits on a tracked file's row and
+asks before it discards. Under the list, the commit message has a small
+**Suggest** that drafts one, then **Commit** (primary, naming how many files go
+in) and **Push** (secondary, naming the remote). A clean checkout shows one line,
+"Nothing to commit", in place of the list and the message. Under Plan the rows
+show their state only; nothing stages, discards or pulls.
+
 **Moving a busy thread.** The Move to Project dialog offers turn timing while
 a Code turn is executing or waiting for the person's input. An idle thread
 with an open follow-up offers an immediate move. The two timing choices are
