@@ -2535,7 +2535,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
         },
         {
           id: settingId("hub-public-entrance"),
-          label: "Public entrance",
+          label: "Open the public entrance",
           scope: "host",
           keywords:
             "hub public entrance internet open close listener address off by default tailscale funnel port 443 tls front own tunnel proxy standby stand in standing in failover serve answer",

@@ -74,7 +74,7 @@ export function HubPublicEntranceSection(props: {
         <SettingRow
           description="One narrow door to the internet for visitor links, webhooks and your devices away."
           focused={focusedSetting === "hub-public-entrance"}
-          label="Public entrance"
+          label="Open the public entrance"
           more="It answers only those routes, never pairing, administration, or anything between your computers. Visitor links, webhooks, and the device relay each stay off until you turn them on. Pausing remote access closes it. Off by default."
           scope="host"
           settingId="hub-public-entrance"
@@ -82,7 +82,7 @@ export function HubPublicEntranceSection(props: {
           <OctantSwitch
             checked={view.enabled}
             disabled={props.busy}
-            label="Public entrance"
+            label="Open the public entrance"
             onCheckedChange={props.onEntrance}
           />
         </SettingRow>

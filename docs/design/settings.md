@@ -539,8 +539,10 @@ the person picks another, since a segmented control with no segment chosen
 read as no choice at all; choosing starts nothing. Then come **How it works**,
 a fold holding the journey's steps and notes; for a server journey, the server
 (and folder and runtime) to check as rows; **Read-only checks**, a row whose
-state is a chip (Not checked, Checking…, Reconnecting…, Ready, Connected,
-Disconnected, Stopped) beside its button at the row's end, with what it found
+state (Not checked, Checking…, Reconnecting…, Ready, Connected, Disconnected,
+Stopped) is plain meta text before its button at the row's end, as Computer
+use's Working test says its state, because a chip with the button's fill read
+as a second, dimmed button, with what it found
 as the row under it; **Next step**, a row whose Continue is the secondary
 button; and the two server setup guides, **Connect with Tailscale** and **Set
 up Cloudflare private routing**, as folds whose closed line says what each
@@ -589,7 +591,9 @@ request, and none ticked leaves a member's window nothing to start here
 **Public entrance** is the last section of Settings › Remote access
 (maintainer decision, 2026-12-17; it was a page of its own from 2026-11-27,
 whose closed state was a list of rows each saying "turn it on first"). Closed,
-it is the **Public entrance** switch alone. Once it is open it offers
+it is the **Open the public entrance** switch alone, the row named for what it
+does under the section's name (titled "Public entrance" too, it repeated the
+heading; Settings search still finds it by those words). Once it is open it offers
 **Tailscale Funnel** in the same card, then **Visitor links**, **Webhook
 endpoints** and **Device relay**
 ([Hub and spokes: public entrance](hub-and-spokes.md#public-entrance)). A

@@ -7,12 +7,10 @@ import type {
 import type { ShieldServer } from "@octant/contracts/shield-servers";
 import { useEffect, useId, useRef, useState } from "react";
 import type { PrivateListenerPublicStatus } from "../shell/hostBridge";
-import type { StatusTone } from "@octant/theme/status-presentation";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
-import { OctantStatusChip } from "../ui/base/OctantStatusChip";
 import { SettingRow } from "./primitives";
 import type { RemoteSetupIntent } from "./RemoteSetupGuide";
 
@@ -188,14 +186,6 @@ export function RemoteSetupChecks(props: {
             : phase === "disconnected"
               ? "Disconnected"
               : "Stopped";
-  const phaseTone: StatusTone =
-    phase === "connected"
-      ? "positive"
-      : phase === "checking" || phase === "reconnecting"
-        ? "progress"
-        : phase === "disconnected"
-          ? "negative"
-          : "neutral";
   // Why the check cannot run here, as the row's sentence and what to do instead.
   const unavailable: readonly [string, string] | undefined = host
     ? props.readHostStatus === undefined
@@ -357,8 +347,11 @@ export function RemoteSetupChecks(props: {
         settingId="remote-setup-checks"
       >
         <div className="host-settings__controls">
-          <span aria-busy={busy} aria-live="polite">
-            <OctantStatusChip tone={phaseTone}>{phaseWord}</OctantStatusChip>
+          {/* The state is the row's meta text, as Computer use's Working test
+              says it: a chip of the same 7% fill beside the button read as a
+              second, dimmed button. */}
+          <span aria-busy={busy} aria-live="polite" className="oct-meta">
+            {phaseWord}
           </span>
           {busy ? (
             <OctantButton
