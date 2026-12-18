@@ -49,6 +49,7 @@ import { FederatedHostsLifecyclePanel } from "./FederatedHostsLifecyclePanel";
 import type { HostFederationLifecycle } from "@octant/client-runtime/host-federation-lifecycle";
 import type { HostDataMap } from "@octant/contracts/host-data-map";
 import { HostDataMapView } from "./HostDataMap";
+import { HostValueRows } from "./HostValueRows";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { formatMemoryEventTime, hostMemoryFact, hostReliefFact } from "./hostMemoryNotice";
 
@@ -357,13 +358,15 @@ export function HostSettingsSection({
         description="Octant's background service on this computer."
         title="Service"
       >
-        <SettingsFactList
-          facts={[
-            { label: "Runs as", value: OWNER_MODE_LABELS[status.identity.serviceMode] },
-            { label: "Octant version", value: status.versions.server },
-            { label: "Uptime", value: formatUptime(status.readiness.uptimeSeconds) },
-          ]}
-        />
+        <div className="setgroup">
+          <HostValueRows
+            rows={[
+              { label: "Runs as", value: OWNER_MODE_LABELS[status.identity.serviceMode] },
+              { label: "Octant version", value: status.versions.server },
+              { label: "Uptime", value: formatUptime(status.readiness.uptimeSeconds) },
+            ]}
+          />
+        </div>
       </SettingsSection>
       <SettingsSection title="Service policy">
         <div className="setgroup">

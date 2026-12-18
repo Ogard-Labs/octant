@@ -848,15 +848,11 @@ html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer
   visibility: hidden;
 }
 
-/* The load readings are three lines once read; the room is held from the
-   first frame so the rows under them do not step down when they arrive. */
+/* The load readings are one line, as is the sentence before them, so the
+   rows under them do not step down when they arrive; More, after them on
+   that line, holds the last reading and why new work waits. */
 .host-resources__readings {
-  display: block;
-  min-height: 3lh;
-}
-
-.host-resources__readings > span {
-  display: block;
+  display: inline;
 }
 
 .host-resources__keep-awake-status {
