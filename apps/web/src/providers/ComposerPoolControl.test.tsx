@@ -57,8 +57,9 @@ describe("ComposerPoolControl", () => {
     expect(styles).toMatch(
       /@container composer-pool-control \(max-width: 480px\)\s*\{[^}]*\.composer-pool-control__option\s*\{[^}]*grid-template-columns:\s*1fr;/,
     );
+    // In Model options the control ends the Models row, sized by its button.
     expect(chatStyles).toMatch(
-      /\.chat-composer \.composer-pool-control\s*\{[^}]*min-width:\s*132px;/,
+      /\.chat-composer__model-option > \.composer-pool-control\s*\{[^}]*container-type:\s*normal;/,
     );
   });
 

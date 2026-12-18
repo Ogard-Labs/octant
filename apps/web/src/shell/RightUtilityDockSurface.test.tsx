@@ -311,7 +311,7 @@ describe("the side panel", () => {
     expect(screen.getByRole("button", { name: "Add tool" })).toBeVisible();
   });
 
-  it("opens Add tool to the right with the common tools first and the rest grouped", async () => {
+  it("opens Add tool to the right with the strip's tools first, then the common tools and the rest grouped", async () => {
     const user = userEvent.setup();
     const onChoose = vi.fn();
     render(<SidePanel initial={opened("terminal")} onChoose={onChoose} />);
@@ -319,9 +319,10 @@ describe("the side panel", () => {
     const menu = await screen.findByRole("menu", { name: "Add tool" });
     expect(menu).toHaveAttribute("data-align", "start");
     const items = within(menu).getAllByRole("menuitem");
+    // Terminal is the strip's one tab, so it leads the menu as it leads the strip.
     const names = [
-      "Browser",
       "Terminal",
+      "Browser",
       "Files",
       "Review",
       "Pull requests",
