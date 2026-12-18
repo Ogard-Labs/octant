@@ -74,6 +74,7 @@ export function goToHits(input: {
           return (
             row.hostId === hostId &&
             row.mode === "code" &&
+            target.forge === undefined &&
             link?.projectId === target.projectId &&
             link.repositoryOwner === target.repositoryOwner &&
             link.repositoryName === target.repositoryName &&

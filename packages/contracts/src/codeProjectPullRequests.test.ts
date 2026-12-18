@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { Schema } from "effect";
+import { ForgeAccount, ForgeAccounts } from "./index";
 import {
   decodeCodeProjectPullRequestActionCommand,
   decodeCodeProjectPullRequestActionContext,
@@ -334,6 +336,32 @@ describe("Code Project pull-request contracts", () => {
       ).toMatchObject({ freshness: { status: "stale", staleReason } });
     }
   });
+});
+
+it("pairs forge logins with their hosts without admitting credentials or settings", () => {
+  const accounts = [
+    { forge: "github", host: "github.com", login: "alice_corp" },
+    { forge: "gitlab", host: "code.example:8443", login: "alice.dev" },
+  ];
+  const decode = Schema.decodeUnknownSync(ForgeAccounts, { onExcessProperty: "error" });
+  expect(decode(accounts)).toEqual(accounts);
+  expect(decode([])).toEqual([]);
+  for (const change of [
+    { forge: "unknown" },
+    { host: "https://code.example" },
+    { login: "glpat-abcdefghijklmnopqrst" },
+    { login: "ghp_abcdefghijklmnopqrst" },
+    { login: "" },
+    { token: "secret" },
+    { scopes: ["api"] },
+  ]) {
+    const row = { ...accounts[1], ...change };
+    expect(() => decode([row])).toThrow();
+    expect(() =>
+      Schema.decodeUnknownSync(ForgeAccount, { onExcessProperty: "error" })(row),
+    ).toThrow();
+  }
+  expect(() => decode(Array(97).fill(accounts[0]))).toThrow();
 });
 
 describe("GitLab repositories in the Pull requests views", () => {

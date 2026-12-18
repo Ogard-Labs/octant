@@ -80,6 +80,8 @@ import {
   localUsageHistoryFixture,
   modelPickerCatalog,
   modelPickerGroups,
+  PICKER_USAGE_ACCOUNTS,
+  pickerUsageClient,
   planUsageClient,
   RAIL_ACCOUNTS,
   RAIL_USAGE_ACCOUNTS,
@@ -587,6 +589,33 @@ function CatalogModelPicker(props: { readonly count: number }) {
   );
 }
 
+/**
+ * The picker on a thread's composer over three Claude accounts' plan readings
+ * and Codex, which reports none, so each standing draws its ring round a logo.
+ * Seven models open the full frame, so the rail shows every account; the one
+ * with room is chosen.
+ */
+function UsageModelPicker() {
+  const groups = modelPickerCatalog(7, PICKER_USAGE_ACCOUNTS);
+  const roomy = PICKER_USAGE_ACCOUNTS[0];
+  const chosen = groups.find(
+    (group) => roomy !== undefined && String(group.instance.id) === String(roomy.id),
+  );
+  return (
+    <PlanUsageProvider client={pickerUsageClient()} instances={PICKER_USAGE_ACCOUNTS}>
+      <ComposerModelPicker
+        groups={groups}
+        threadId={CATALOG_PICKER_THREAD}
+        modelOptionValues={{ effort: "high" }}
+        onModelOptionChange={noop}
+        onSelect={noop}
+        selectedModelId={chosen?.sections[0]?.models[0]?.model.id}
+        selectedProviderInstanceId={chosen?.instance.id}
+      />
+    </PlanUsageProvider>
+  );
+}
+
 /** The Environment section beside that thread, from the side panel's fixtures. */
 function ThreadEnvironmentScene() {
   return (
@@ -763,6 +792,11 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
   {
     id: "thread-model-picker-seven",
     render: () => <ThreadScene picker={<CatalogModelPicker count={7} />} />,
+    settled: openCatalogPicker,
+  },
+  {
+    id: "thread-model-picker-usage",
+    render: () => <ThreadScene picker={<UsageModelPicker />} />,
     settled: openCatalogPicker,
   },
   {

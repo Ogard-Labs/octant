@@ -53,6 +53,24 @@ function handler(overrides: Partial<Parameters<typeof createRemoteRouteHandler>[
 }
 
 describe("remote route policy", () => {
+  it("forwards only the signed forge account read outside the restricted action catalogue", () => {
+    const path = "/api/code/forge-accounts";
+    const remote = createRemoteRoutePolicy({ origin });
+    expect(remote.inspect(request(path))).toMatchObject({
+      kind: "allow",
+      surface: "authenticated-product",
+      maxResponseBytes: 64 * 1_024,
+    });
+    expect(classifyProductAction(request(path))).toBeUndefined();
+    for (const denied of [
+      request(path, { method: "POST" }),
+      request(path, { method: "HEAD" }),
+      request(path + "?host=gitlab.example"),
+      request(path, { headers: { origin: "https://elsewhere.example" } }),
+    ])
+      expect(remote.inspect(denied).kind).toBe("reject");
+  });
+
   it("forwards only the next-message read and keeps follow-up cards and lineage local", () => {
     const threadId = "00000000-0000-4000-8000-000000000001";
     const path = `/api/thread-next-messages?mode=chat&threadId=${threadId}`;

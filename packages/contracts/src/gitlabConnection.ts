@@ -1,4 +1,5 @@
 import { Schema } from "effect";
+import { GITLAB_SECRET as TOKENISH, GitlabLogin } from "./forgeAccountText";
 import type { ForgeHost } from "./forgeIdentity";
 import { GithubRepositoryHost } from "./githubOnboarding";
 
@@ -20,8 +21,6 @@ const GitlabForgeHost: Schema.Codec<ForgeHost, string> = GithubRepositoryHost.pi
   Schema.brand("ForgeHost"),
 );
 
-const TOKENISH =
-  /(?:\b(?:glpat|gloas|gldt|glrtr?|glcbt|gljsrt|glptt|glft|glimt|glagent|glwt|glsoat|glffct)-[A-Za-z0-9_-]{8,}|GR1348941[A-Za-z0-9_-]{8,}|bearer\s+|token=|private-token)/i;
 const line = (limit: number) =>
   Schema.Trimmed.check(
     Schema.isNonEmpty(),
@@ -31,12 +30,6 @@ const line = (limit: number) =>
 
 /** A version as `major.minor` or `major.minor.patch`, such as `19.4` or `1.140.0`. */
 const VersionText = Schema.String.check(Schema.isPattern(/^\d{1,4}\.\d{1,4}(?:\.\d{1,6})?$/));
-
-/** A GitLab username. */
-const GitlabLogin = Schema.String.check(
-  Schema.isMaxLength(255),
-  Schema.isPattern(/^[A-Za-z0-9_.][A-Za-z0-9_.-]*$/),
-);
 
 export const GitlabTokenKind = Schema.Literals(["pat", "oauth2"]);
 export type GitlabTokenKind = typeof GitlabTokenKind.Type;

@@ -1,3 +1,5 @@
+import { Schema } from "effect";
+import { DeviceId, RemoteSessionId, decodeStableHostId } from "@octant/contracts/remote-access";
 import { AGENT_ACCESS_ORIGIN } from "./clientPrincipal";
 import { codeLanguageReferencesFixture } from "./code/codeLanguageReferencesTestFixtures";
 import {
@@ -97,6 +99,40 @@ describe("Code routes", () => {
     const bodyRead = vi.spyOn(command, "arrayBuffer");
     expect((await route(command))?.status).toBe(401);
     expect(bodyRead).not.toHaveBeenCalled();
+  });
+
+  it("keeps the paired forge account read closed to local windows, agents and other device sessions", async () => {
+    const path = "/api/code/forge-accounts";
+    const route = routeFixture();
+    expect((await route(new Request("http://127.0.0.1" + path)))?.status).toBe(401);
+    expect((await route(request(path)))?.status).toBe(403);
+    const deviceId = "00000000-0000-4000-8000-000000000915";
+    for (const access of [
+      { admittedBy: "host-person", origin: AGENT_ACCESS_ORIGIN },
+      { admittedBy: "host-person", accessLevel: "read-only" },
+      { admittedBy: "host-person", accessLevel: "approve-and-steer" },
+      { admittedBy: "hub-roster" },
+      {},
+    ] as const) {
+      const remote = request(path);
+      bindPrincipalRouteContext(remote, {
+        principal: createRemoteDevicePrincipal({
+          hostId: decodeStableHostId("00000000-0000-4000-8000-000000000914"),
+          deviceId: Schema.decodeUnknownSync(DeviceId)(deviceId),
+          credentialGeneration: 1,
+          origin: "https://octant.invalid",
+          protocolVersion: 1,
+          capabilityDigest: digest,
+          sessionId: Schema.decodeUnknownSync(RemoteSessionId)(
+            "00000000-0000-4000-8000-000000000916",
+          ),
+          ...access,
+        }),
+        scopeId: decodeWindowId(deviceId),
+        abortSignal: new AbortController().signal,
+      });
+      expect((await route(remote))?.status).toBe(403);
+    }
   });
 
   it("admits windows and directly paired readers to line attribution and refuses hub and agent sessions", async () => {
@@ -4648,6 +4684,82 @@ describe("Code project pull-request detail routes", () => {
       sent.headers.set("x-octant-owner-unlock", proof);
       return sent;
     };
+
+    it("checks a hub client's unlock against the GitLab request without giving it the host person's authority", async () => {
+      const mergeProjectPullRequest = vi.fn(
+        () => ({ status: "refused", reason: "not-authorized" }) as const,
+      );
+      const pairedMergeUnlock = unlockPort(true, missing);
+      const route = routeFixture({ mergeProjectPullRequest, pairedMergeUnlock });
+      const path = "/api/code/project-pull-requests/merge";
+      const body = { ...mergeBody, forge: "gitlab", repositoryOwner: "group/sub" };
+      const ask = () => remoteDeviceRequest(path, body, { admittedBy: "hub-roster" });
+      expect(await (await route(ask()))?.json()).toEqual(missing);
+      expect(mergeProjectPullRequest).not.toHaveBeenCalled();
+      pairedMergeUnlock.verify.mockReturnValue({
+        status: "unlocked",
+        ownerMemberId: missing.hostMemberId,
+      });
+      const unlocked = ask();
+      unlocked.headers.set("x-octant-owner-unlock", "cHJvb2Y");
+      expect(await (await route(unlocked))?.json()).toEqual({
+        status: "refused",
+        reason: "not-authorized",
+      });
+      expect(pairedMergeUnlock.verify).toHaveBeenLastCalledWith({
+        path,
+        body: JSON.stringify(body),
+        proof: "cHJvb2Y",
+      });
+      expect(mergeProjectPullRequest).toHaveBeenCalledWith(
+        expect.any(String),
+        body,
+        expect.any(AbortSignal),
+        "remote-device",
+        expect.objectContaining({ kind: "remote-device" }),
+      );
+    });
+
+    it("refuses a grant's GitLab merge and switches even if it carries a host pairing claim", async () => {
+      const mergeProjectPullRequest = vi.fn();
+      const mergeProjectPullRequestStack = vi.fn();
+      const setProjectPullRequestMergeWhenReady = vi.fn();
+      const setProjectPullRequestAutoFix = vi.fn();
+      const route = routeFixture({
+        mergeProjectPullRequest,
+        mergeProjectPullRequestStack,
+        setProjectPullRequestMergeWhenReady,
+        setProjectPullRequestAutoFix,
+      });
+      const target = { ...detailQuery, forge: "gitlab", repositoryOwner: "group/sub" };
+      const { number, ...repository } = target;
+      for (const [path, body] of [
+        ["merge", { ...mergeBody, ...target }],
+        [
+          "merge-stack",
+          {
+            ...repository,
+            method: "squash",
+            confirmed: true,
+            items: [{ number, headSha: mergeHeadSha }],
+          },
+        ],
+        ["merge-when-ready", { kind: "enable", target, headSha: mergeHeadSha, confirmed: true }],
+        ["auto-fix", { kind: "disable", target }],
+      ] as const) {
+        const response = await route(
+          remoteDeviceRequest("/api/code/project-pull-requests/" + path, body, {
+            admittedBy: "host-person",
+            origin: AGENT_ACCESS_ORIGIN,
+          }),
+        );
+        expect(response?.status, path).toBe(403);
+      }
+      expect(mergeProjectPullRequest).not.toHaveBeenCalled();
+      expect(mergeProjectPullRequestStack).not.toHaveBeenCalled();
+      expect(setProjectPullRequestMergeWhenReady).not.toHaveBeenCalled();
+      expect(setProjectPullRequestAutoFix).not.toHaveBeenCalled();
+    });
 
     it("refuses a paired client's merge without an unlock when the host asks for one, and merges nothing", async () => {
       const mergeProjectPullRequest = vi.fn();

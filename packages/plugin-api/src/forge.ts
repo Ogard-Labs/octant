@@ -108,6 +108,10 @@ export interface ForgeObserveRequest extends ForgeChangeRequestRequest {
 export interface ForgeListRequest extends ForgeRepositoryRequest {
   readonly state: "open" | "closed" | "merged" | "all";
   readonly limit: number;
+  /** Newest first, by last update unless creation time is requested. */
+  readonly order?: "created" | "updated";
+  /** Include the description of each listed change request. */
+  readonly withBody?: true;
   /**
    * When present, only change requests whose head (source) branch is this
    * branch are listed. The host asks this to find the one change request of a
@@ -255,6 +259,8 @@ export interface ForgeChangeRequest {
   readonly forgeId?: string;
   readonly url: string;
   readonly title: string;
+  /** Only on a list that requested descriptions with `withBody`. */
+  readonly body?: string;
   readonly state: "open" | "closed" | "merged";
   readonly draft: boolean;
   readonly author: string;

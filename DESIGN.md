@@ -3285,11 +3285,14 @@ a shared control.
 **Visual check.** The `visual-check.yml` workflow draws the key screens in a
 pinned Chromium (the one that matches `playwright-core`, not the runner's Chrome)
 and compares each picture with its baseline in `apps/web/visual-baselines`. It
-draws on a pull request that touches `apps/web`, the theme packages, the theme
-contract or this file, so a later change cannot quietly spoil the look that
-landed. `Visual check` is a required check: on any other pull request, and in
-the merge queue, it reports passed without drawing, since the pull request's own
-run already compared the change. The scenes (`apps/web/visual-check.html`, source in
+draws on a pull request that touches `apps/web`, the theme package, the theme
+contract, this file, the visual workflow or its selector. TypeScript unit tests
+under `src/` alone do not trigger drawing. Tailwind excludes `*.test.ts` and
+`*.test.tsx` from the renderer's CSS inputs. The visual runner, scenes, fixtures
+and baselines still do. The `design change` label and an uncertain merge diff
+also trigger drawing. The required `Visual check` accepts a skip only when the
+selector explicitly omits drawing, including in the merge queue where the PR
+already compared the change. The scenes (`apps/web/visual-check.html`, source in
 `apps/web/src/visualCheck/`) are New thread, its command and model menus, the Code side panel, the
 Appearance and Usage Settings pages, full-window Settings on its Sidebar page
 (the sheet's size and the thread rows editor on the page), the Agents, Artifacts and Automations

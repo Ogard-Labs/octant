@@ -17,6 +17,10 @@ every non-macOS platform, so a Windows feed builds on it and is not trusted
 before the path has been exercised on a real image. Windows x64 QA packaging uses a matching native build host and emits a portable
 ZIP through `OCTANT_PACKAGE_TARGET=win32-x64`. The hosted Windows job rebuilds
 native dependencies and verifies them inside the packaged Electron runtime.
+For pull requests in its path filter, the job skips packaging only when the
+verified merge diff contains solely TypeScript unit tests under workspace
+source directories or web baseline PNGs. Visual check fixtures, native probes,
+tooling, uncertain diffs and manual runs keep the package checks.
 The archive builds the existing native Windows owner and credential helper
 from source and includes only `resources/native/octant-windows-host-owner.node`
 and `resources/native/octant-credential-helper.exe`. The build uses the locked

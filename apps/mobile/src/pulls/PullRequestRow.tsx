@@ -18,6 +18,7 @@ import {
   pullRequestBadges,
   pullRequestChecks,
   pullRequestRepository,
+  pullRequestNumber,
   pullRequestReview,
   pullRequestRowAttention,
   pullRequestStateChip,
@@ -147,7 +148,7 @@ export function PullRequestRow(props: {
       ? undefined
       : stack.parent === undefined
         ? `Layer ${stack.position} of ${stack.size} of a stack`
-        : `Layer ${stack.position} of ${stack.size} of a stack, on #${stack.parent}`;
+        : `Layer ${stack.position} of ${stack.size} of a stack, on ${pullRequestNumber({ forge: row.forge, number: stack.parent })}`;
 
   const leadingSwipe: SwipeAction[] = [];
   const trailingSwipe: SwipeAction[] = [];
@@ -209,7 +210,7 @@ export function PullRequestRow(props: {
       accessibilityLabel={[
         title,
         state.label,
-        `${repository} #${row.number}`,
+        `${repository} ${row.forge === "gitlab" ? "merge request " : ""}${pullRequestNumber(row)}`,
         open ? checks.label : "",
         open ? review.label : "",
         ...badges,
@@ -227,7 +228,7 @@ export function PullRequestRow(props: {
         selected ? styles.selected : null,
         pressed ? styles.pressed : null,
       ]}
-      testID={`mobile-pr-row-${row.number}`}
+      testID={`mobile-${row.forge === "gitlab" ? "mr" : "pr"}-row-${row.number}`}
     >
       <View style={styles.glyph}>
         <Icon color={pullRequestStateInk(mark.state, colors)} name={markIcon} size={16} />
@@ -269,7 +270,7 @@ export function PullRequestRow(props: {
           <Text numberOfLines={1} style={styles.place}>
             {metaParts.join(" · ")}
           </Text>
-          <Text style={styles.number}>{`#${row.number}`}</Text>
+          <Text style={styles.number}>{pullRequestNumber(row)}</Text>
         </View>
         {open &&
         (row.checkCounts !== undefined || badges.length > 0 || stackLabel !== undefined) ? (

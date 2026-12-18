@@ -1,3 +1,4 @@
+import { pullRequestRef } from "../inbox/keptPages";
 import { describe, expect, it } from "vitest";
 import { KEPT_DRAFT_MAX_AGE_MS, KEPT_DRAFT_MAX_BYTES } from "../inbox/keptDrafts";
 import { createReviewDrafts, emptyReview, reviewScope, reviewOnHead } from "./reviewDrafts";
@@ -150,4 +151,20 @@ describe("unfinished pull request reviews", () => {
       expect(device.text()).toBeUndefined();
     }
   });
+});
+
+it("restores GitLab draft routes separately from a pull request with the same coordinates", async () => {
+  const device = phone();
+  const first = await device.open();
+  const gitlab = reviewScope(pairing, {
+    hostId: pairing.hostId,
+    forgeHost: "gitlab.example.org",
+    target: { ...target, forge: "gitlab" },
+  });
+  first.save(gitlab, review);
+  await first.flush();
+  const restored = await device.open();
+  expect(restored.read({ ...gitlab, target })).toBeUndefined();
+  expect(restored.resumes()[0]?.pullRequest.target.forge).toBe("gitlab");
+  expect(pullRequestRef(gitlab.target)).not.toBe(pullRequestRef(target));
 });

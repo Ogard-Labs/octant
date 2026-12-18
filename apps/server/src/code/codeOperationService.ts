@@ -10300,7 +10300,7 @@ interface GitlabPullRequestCaller {
 const GITLAB_MERGE_REQUESTS_UNAVAILABLE =
   "GitLab merge requests are not available on this host. Nothing reached GitLab.";
 const GITLAB_ON_PAIRED_DEVICE =
-  "GitLab merge requests are not available on the phone yet. Nothing reached GitLab.";
+  "This GitLab thread operation is unavailable on a paired device. Nothing reached GitLab.";
 const GITLAB_ON_SERVER =
   "GitLab merge requests in a Project on a server are not available in Octant yet. Nothing reached GitLab.";
 const GITLAB_LINKED_CHECKOUT =

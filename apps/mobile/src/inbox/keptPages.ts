@@ -1,4 +1,4 @@
-import type { MobileCodeConversation } from "@octant/client-runtime";
+import type { MobileCodeConversation, MobilePullRequestSwitchTarget } from "@octant/client-runtime";
 import {
   ChatThreadView,
   CodeProjectPullRequestDetailView,
@@ -262,11 +262,6 @@ export function readKeptPage(
   return undefined;
 }
 
-/** `${projectId}:${owner}/${name}#${number}`: how a pull request is named on a computer. */
-export const pullRequestRef = (target: {
-  readonly projectId: string;
-  readonly repositoryOwner: string;
-  readonly repositoryName: string;
-  readonly number: number;
-}): string =>
-  `${target.projectId}:${target.repositoryOwner}/${target.repositoryName}#${String(target.number)}`;
+/** Keep the original GitHub page keys and distinguish GitLab even for a two-part path. */
+export const pullRequestRef = (target: MobilePullRequestSwitchTarget): string =>
+  `${target.projectId}:${target.repositoryOwner}/${target.repositoryName}${target.forge === "gitlab" ? "!" : "#"}${target.number}`;

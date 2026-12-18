@@ -2352,8 +2352,9 @@ open tabs with the same mark and number (same forge, same number) are each
 qualified with the repository, `app!12`; a GitHub `#12` and a GitLab `!12` are
 not duplicates. A stacked GitLab row's tooltip reads "Layer 2 of 3 of a stack,
 on !11", and its Home **More** button is named "More for merge request !12".
-GitLab merge requests appear only in windows on the computer running Octant;
-a remote window shows none. The first-visit fetch runs once per window session,
+Desktop windows on the host request GitLab merge requests. A remote web
+window still omits them. The [phone app](mobile-maturity.md) requests
+GitLab alongside GitHub. The first-visit fetch runs once per window session,
 never in the dock. When every listed connected
 Project is unchecked (no cached check and no successful refresh) and there is a
 GitHub login, or the page is GitLab-only, it runs Refresh all (asking for

@@ -1487,58 +1487,68 @@ describe("pull request task-list toggle helper", () => {
 });
 
 describe("pull requests saved on the phone", () => {
-  it("opens a saved pull request's detail and diff read-only while its computer is out of reach", async () => {
-    const transport = scenario.transports[0];
-    if (transport === undefined) throw new Error("the sample has a computer");
-    const list = await listMobilePullRequests(transport);
-    const row =
-      list.status === "ready" ? list.rows.find((entry) => entry.number === 812) : undefined;
-    if (row === undefined) throw new Error("the sample lists #812");
-    const read = await loadMobilePullRequestDetail(transport, {
-      projectId: row.projectId,
-      repositoryOwner: row.repositoryOwner,
-      repositoryName: row.repositoryName,
-      number: row.number,
-    });
-    if (read.status !== "ready") throw new Error("the sample answers #812");
-    const asked: string[] = [];
-    context.kept = {
-      noteThreadPage: async () => undefined,
-      notePullRequestPage: async () => undefined,
-      threadPage: async () => undefined,
-      pullRequestRows: (hostId: string) => (hostId === studio ? [row] : []),
-      forgetPullRequestPage: async () => undefined,
-      whenLoaded: async () => undefined,
-      pullRequestPage: async (hostId: string) => {
-        asked.push(hostId);
-        return {
-          page: { view: read.view, row },
-          savedAt: new Date(Date.now() - 5 * 60_000).toISOString(),
-        };
-      },
-    };
-    // The phone is opened again with no computer in reach.
-    act(() => root.unmount());
-    document.body.replaceChildren();
-    context.session = {
-      ...(context.session as object),
-      health: scenario.hosts.map((host) => ({ hostId: String(host.hostId), kind: "unavailable" })),
-      transport: undefined,
-      transports: [],
-      transportForHost: () => undefined,
-    };
-    await mount();
-    await press("mobile-pr-row-812");
-    expect(asked).toEqual([studio]);
-    expect(seen("mobile-pull-request-saved-page")?.textContent).toContain("Read-only until");
-    expect(seen("mobile-pr-detail")?.textContent).toContain(row.title);
-    expect(seen("mobile-pr-merge-open")).toBeUndefined();
-    await press("mobile-pr-tab-changes");
-    await press("mobile-pr-file-0");
-    expect(seen("mobile-pr-unified-diff")?.textContent).toContain("const groupBy");
-    expect(seen("mobile-diff-line-RIGHT-2")).toBeUndefined();
-    context.kept = undefined;
-  });
+  it.each([
+    { number: 812, rowId: "mobile-pr-row-812" },
+    { number: 12, rowId: "mobile-mr-row-12" },
+  ])(
+    "opens the saved detail and diff of $rowId read-only while its computer is out of reach",
+    async ({ number, rowId }) => {
+      const transport = scenario.transports[0];
+      if (transport === undefined) throw new Error("the sample has a computer");
+      const list = await listMobilePullRequests(transport, { forges: ["gitlab"] });
+      const row =
+        list.status === "ready" ? list.rows.find((entry) => entry.number === number) : undefined;
+      if (row === undefined) throw new Error("Missing sample row");
+      const read = await loadMobilePullRequestDetail(transport, {
+        forge: row.forge,
+        projectId: row.projectId,
+        repositoryOwner: row.repositoryOwner,
+        repositoryName: row.repositoryName,
+        number: row.number,
+      });
+      if (read.status !== "ready") throw new Error("Missing sample detail");
+      const asked: string[] = [];
+      context.kept = {
+        noteThreadPage: async () => undefined,
+        notePullRequestPage: async () => undefined,
+        threadPage: async () => undefined,
+        pullRequestRows: (hostId: string) => (hostId === studio ? [row] : []),
+        forgetPullRequestPage: async () => undefined,
+        whenLoaded: async () => undefined,
+        pullRequestPage: async (hostId: string) => {
+          asked.push(hostId);
+          return {
+            page: { view: read.view, row },
+            savedAt: new Date(Date.now() - 5 * 60_000).toISOString(),
+          };
+        },
+      };
+      // The phone is opened again with no computer in reach.
+      act(() => root.unmount());
+      document.body.replaceChildren();
+      context.session = {
+        ...(context.session as object),
+        health: scenario.hosts.map((host) => ({
+          hostId: String(host.hostId),
+          kind: "unavailable",
+        })),
+        transport: undefined,
+        transports: [],
+        transportForHost: () => undefined,
+      };
+      await mount();
+      await press(rowId);
+      expect(asked).toEqual([studio]);
+      expect(seen("mobile-pull-request-saved-page")?.textContent).toContain("Read-only until");
+      expect(seen("mobile-pr-detail")?.textContent).toContain(row.title);
+      expect(seen("mobile-pr-merge-open")).toBeUndefined();
+      await press("mobile-pr-tab-changes");
+      await press("mobile-pr-file-0");
+      expect(seen("mobile-pr-unified-diff")?.textContent).toContain("const groupBy");
+      expect(seen("mobile-diff-line-RIGHT-2")).toBeUndefined();
+      context.kept = undefined;
+    },
+  );
 });
 
 describe("host pull request reconciliation", () => {
@@ -1698,3 +1708,263 @@ describe("Merge when ready's off switch", () => {
     );
   });
 });
+
+it("opens a GitLab merge request from Needs my review, reviews its head and confirms only an allowed method", async () => {
+  await press("mobile-prs-filter-review");
+  await press("mobile-prs-filter-review-needs-my-review");
+  expect(seen("mobile-mr-row-12")?.textContent).toContain("!12");
+  await press("mobile-mr-row-12");
+  expect(seen("mobile-pr-detail")?.textContent).toContain("Open on GitLab");
+  for (const action of [
+    "tab-guide",
+    "edit-open",
+    "reviewers",
+    "work-on-pr",
+    "body-reactions",
+    "start-code-thread",
+  ]) {
+    expect(seen("mobile-pr-" + action)).toBeUndefined();
+  }
+  await press("mobile-pr-tab-conversation");
+  expect(seen("mobile-pr-labels")).toBeUndefined();
+  await setField("mobile-pr-comment-input", "/merge");
+  await press("mobile-pr-action-comment");
+  expect(seen("mobile-pr-action-notice")?.textContent).toContain("quick action");
+  await setField("mobile-pr-comment-input", "This looks good");
+  await press("mobile-pr-action-comment");
+  expect(seen("mobile-pr-action-notice")?.textContent).toContain("Posted");
+  await press("mobile-pr-reply-open-0");
+  await setField("mobile-pr-reply-input-0", "Yes, on a tablet too.");
+  await press("mobile-pr-reply-send-0");
+  expect(seen("mobile-pr-action-notice")?.textContent).toContain("Posted your reply.");
+  await press("mobile-pr-action-approve");
+  expect(seen("mobile-pr-review-preview")?.textContent).toContain("!12");
+  await press("mobile-pr-review-confirm");
+  expect(seen("mobile-pr-action-notice")?.textContent).toContain("Approved the merge request");
+  await press("mobile-pr-action-close");
+  await press("mobile-pr-action-reopen");
+  await press("mobile-pr-tab-overview");
+  await press("mobile-pr-merge-when-ready-open");
+  expect(seen("mobile-pr-merge")?.textContent).toContain("GitLab");
+  await press("mobile-pr-merge-confirm");
+  await press("mobile-pr-merge-when-ready-off");
+  await press("mobile-pr-merge-open");
+  expect(seen("mobile-pr-merge")?.textContent).toContain("Merge !12 now?");
+  expect(seen("mobile-pr-merge")?.textContent).toContain("merge commit");
+  expect(seen("mobile-pr-merge")?.textContent).not.toContain("Squash");
+  await press("mobile-pr-merge-confirm");
+  expect(seen("mobile-pr-detail")?.textContent).toContain("Merged");
+}, 30000);
+
+it("includes line comments in a GitLab verdict without offering an unsupported comment-only review", async () => {
+  await press("mobile-mr-row-12");
+  await press("mobile-pr-tab-changes");
+  await press("mobile-pr-file-0");
+  await press("mobile-diff-line-RIGHT-2");
+  await setField("mobile-pr-line-comment-input", "Keep the current grouping.");
+  await press("mobile-pr-line-comment-save");
+  await press("mobile-pr-diff-review-drafts");
+  expect(seen("mobile-pr-action-review-comment")).toBeUndefined();
+  await press("mobile-pr-action-request-changes");
+  expect(seen("mobile-pr-review-preview")?.textContent).toContain("Keep the current grouping.");
+  await press("mobile-pr-review-confirm");
+  expect(seen("mobile-pr-action-notice")?.textContent).toContain("Requested changes.");
+}, 30000);
+
+it("keeps a read-only pairing out of forge accounts and GitLab writes", async () => {
+  act(() => root.unmount());
+  document.body.replaceChildren();
+  const source = scenario.transports[0];
+  if (!source) throw new Error("Missing sample computer");
+  const send = source.authenticatedFetch;
+  const fetch = vi.spyOn(source, "authenticatedFetch").mockImplementation(async (request) => {
+    const response = await send(request);
+    if (request.path !== "/api/remote/auth/device") return response;
+    const device = (await response.json()) as Record<string, unknown>;
+    return Response.json({ ...device, accessLevel: "read-only" });
+  });
+  try {
+    await mount();
+    await press("mobile-mr-row-12");
+    expect(seen("mobile-pr-detail")?.textContent).toContain("!12");
+    expect(seen("mobile-pr-merge")).toBeUndefined();
+    expect(seen(`mobile-mr-auto-fix-on-${unlistedThread}`)).toBeUndefined();
+    expect(seen(`mobile-pr-babysit-on-${unlistedThread}`)).toBeUndefined();
+    await press("mobile-pr-tab-conversation");
+    expect(seen("mobile-pr-action-comment")).toBeUndefined();
+    expect(seen("mobile-pr-action-approve")).toBeUndefined();
+    expect(fetch.mock.calls.map(([request]) => request.path)).not.toContain(
+      "/api/code/forge-accounts",
+    );
+  } finally {
+    fetch.mockRestore();
+  }
+}, 30000);
+
+it("drops a GitLab confirmation after a refresh and refuses a head the phone has not shown", async () => {
+  const source = scenario.transports[0];
+  if (!source) throw new Error("Missing sample computer");
+  await press("mobile-mr-row-12");
+  expect(seen("mobile-pr-merge-open")).toBeUndefined();
+  await press("mobile-pr-merge-refresh");
+  await press("mobile-pr-merge-open");
+  expect(seen("mobile-pr-merge-confirm")).toBeDefined();
+  const send = source.authenticatedFetch;
+  let head = "a".repeat(40);
+  const fetch = vi.spyOn(source, "authenticatedFetch").mockImplementation(async (request) => {
+    const response = await send(request);
+    if (request.path !== "/api/code/project-pull-requests/detail/refresh") return response;
+    const view = (await response.json()) as { detail: Record<string, unknown> };
+    return Response.json({ ...view, detail: { ...view.detail, headSha: head } });
+  });
+  try {
+    await press("mobile-pr-tab-conversation");
+    await setField("mobile-pr-comment-input", "Checking the new changes.");
+    await press("mobile-pr-action-comment");
+    await press("mobile-pr-tab-overview");
+    expect(seen("mobile-pr-merge-confirm")).toBeUndefined();
+    head = "b".repeat(40);
+    await press("mobile-pr-merge-open");
+    expect(seen("mobile-pr-merge-confirm")).toBeUndefined();
+    expect(seen("mobile-pr-merge-notice")?.textContent).toContain("changed");
+  } finally {
+    fetch.mockRestore();
+  }
+}, 30000);
+
+it("requires another review if the same GitLab path and head move to a different address", async () => {
+  const source = scenario.transports[0];
+  if (!source) throw new Error("Missing sample computer");
+  await press("mobile-mr-row-12");
+  await press("mobile-pr-merge-refresh");
+  const send = source.authenticatedFetch;
+  const fetch = vi.spyOn(source, "authenticatedFetch").mockImplementation(async (request) => {
+    const response = await send(request);
+    if (request.path !== "/api/code/project-pull-requests/detail/refresh") return response;
+    const view = (await response.json()) as { detail: { url: string } };
+    return Response.json({
+      ...view,
+      detail: { ...view.detail, url: view.detail.url.replace("gitlab.com", "gitlab.example.org") },
+    });
+  });
+  try {
+    await press("mobile-pr-merge-open");
+    expect(seen("mobile-pr-merge-confirm")).toBeUndefined();
+    expect(seen("mobile-pr-merge-notice")?.textContent).toContain("changed");
+    await press("mobile-pr-tab-conversation");
+    await setField("mobile-pr-comment-input", "Checking review");
+    await press("mobile-pr-action-comment");
+    expect(seen("mobile-pr-detail-error")?.textContent).toContain("GitLab address changed");
+    expect(seen("mobile-pr-action-approve")).toBeUndefined();
+  } finally {
+    fetch.mockRestore();
+  }
+}, 30000);
+
+it("offers separate Auto-fix and Babysit confirmations on a linked GitLab merge request", async () => {
+  const choose = (button: string) =>
+    vi.spyOn(Alert, "alert").mockImplementation((_title, _body, buttons) => {
+      buttons?.find((entry) => entry.text === button)?.onPress?.();
+    });
+  try {
+    await press("mobile-mr-row-12");
+    choose("Turn on Auto-fix");
+    await press(`mobile-mr-auto-fix-on-${unlistedThread}`);
+    expect(seen("mobile-pr-babysit")?.textContent).toContain("Auto-fix");
+    choose("Turn off Auto-fix");
+    await press(`mobile-mr-auto-fix-off-${unlistedThread}`);
+    choose("Required checks");
+    await press(`mobile-pr-babysit-on-${unlistedThread}`);
+    expect(seen("mobile-pr-babysit")?.textContent).toBe("Checking");
+  } finally {
+    vi.restoreAllMocks();
+  }
+}, 30000);
+
+it("confirms a nested GitLab stack with each reviewed head and reports a train hold on the next layer", async () => {
+  const source = scenario.transports[0];
+  if (!source) throw new Error("Missing sample computer");
+  const merges: unknown[] = [];
+  const transport: typeof source = {
+    ...source,
+    authenticatedFetch: async (request) => {
+      const body = JSON.parse(String(request.body ?? "{}")) as { number?: number; forge?: string };
+      if (request.path === "/api/code/project-pull-requests/merge-stack") {
+        merges.push(body);
+        return Response.json({
+          status: "stopped",
+          merged: [12],
+          stoppedAt: 13,
+          outcome: { status: "not-landed" },
+        });
+      }
+      if (request.path === "/api/code/project-pull-requests/detail/refresh" && body.number === 13) {
+        if (body.forge !== "gitlab") return new Response(null, { status: 404 });
+        const response = await source.authenticatedFetch({
+          ...request,
+          body: JSON.stringify({ ...body, number: 12 }),
+        });
+        const detail = (await response.json()) as { detail: Record<string, unknown> };
+        return Response.json({
+          ...detail,
+          query: body,
+          detail: {
+            ...detail.detail,
+            number: 13,
+            url: String(detail.detail.url).replace("merge_requests/12", "merge_requests/13"),
+            baseBranch: "feature/review-filters",
+            headBranch: "feature/labels",
+            headSha: "d".repeat(40),
+          },
+        });
+      }
+      const response = await source.authenticatedFetch(request);
+      if (
+        !["/api/code/project-pull-requests", "/api/code/project-pull-requests/refresh"].includes(
+          request.path,
+        )
+      )
+        return response;
+      const list = (await response.json()) as { rows: Array<Record<string, unknown>> };
+      const bottom = list.rows.find((row) => row.forge === "gitlab");
+      if (bottom)
+        list.rows.push({
+          ...bottom,
+          number: 13,
+          baseBranch: bottom.headBranch,
+          headBranch: "feature/labels",
+        });
+      return Response.json(list);
+    },
+  };
+  context.session = {
+    ...(context.session as Record<string, unknown>),
+    transport,
+    transports: [transport],
+    transportForHost: () => transport,
+  };
+  act(() => root.unmount());
+  document.body.replaceChildren();
+  await mount();
+  await press("mobile-mr-row-12");
+  await press("mobile-pr-merge-refresh");
+  expect(seen("mobile-pr-rebase-stack-open")).toBeUndefined();
+  await press("mobile-pr-merge-stack-open");
+  expect(seen("mobile-pr-stack")?.textContent).toContain("!12 (fffffff), !13 (ddddddd)");
+  await press("mobile-pr-merge-stack-confirm");
+  expect(merges).toMatchObject([
+    {
+      forge: "gitlab",
+      repositoryOwner: "acme/design",
+      repositoryName: "mobile-kit",
+      method: "merge",
+      baseBranch: "main",
+      confirmed: true,
+      items: [
+        { number: 12, headSha: "f".repeat(40) },
+        { number: 13, headSha: "d".repeat(40) },
+      ],
+    },
+  ]);
+  expect(seen("mobile-pr-merge-notice")?.textContent).toContain("Merged !12. GitLab accepted !13");
+}, 30000);

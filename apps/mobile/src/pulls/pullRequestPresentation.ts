@@ -2,10 +2,13 @@ import type {
   MobilePullRequestActionContextRead,
   MobilePullRequestActionResult,
   MobilePullRequestList,
+  MobilePullRequestSwitchTarget,
   MobilePullRequestWorkThreadResult,
+  RemoteSessionStanding,
 } from "@octant/client-runtime";
 import type {
   CodeProjectPullRequestConnection,
+  ForgeAccount,
   CodeProjectPullRequestRow,
   PullRequestBabysitStatus,
   PullRequestStackPlace,
@@ -21,6 +24,7 @@ import {
   REVIEW_PRESENTATION,
   type StatusTone,
 } from "@octant/theme/status-presentation";
+import { pullRequestRef } from "../inbox/keptPages";
 import { MOBILE_COPY } from "../copy";
 import type { StillStatusGlyph } from "../ui/statusPresentation";
 import type { MobileHostHealth } from "../session/MobileHostSessionHub";
@@ -34,7 +38,7 @@ import type {
 export interface MobilePullRequest {
   readonly hostId: string;
   readonly row: CodeProjectPullRequestRow;
-  /** Forge host when this Project connects to GitHub Enterprise rather than `github.com`. */
+  /** GitLab instance or GitHub Enterprise host, as reported by the Project. */
   readonly forgeHost?: string;
   /** Set when the host is stale or unreachable and this row is kept read-only. */
   readonly stale?: boolean;
@@ -176,15 +180,30 @@ export function reconcileHostPullRequestLists(input: {
         list.freshness.status === "stale" && list.freshness.staleReason === "rate-limited";
       const stale = healthStale || list.freshness.status === "stale";
       const retryTime = formatRetryAfter(list.freshness.retryAfter);
-      const notice = rateLimited
-        ? retryTime === undefined
-          ? MOBILE_COPY.pullRequestsRateLimited
-          : MOBILE_COPY.pullRequestsRateLimitedUntil(retryTime)
-        : healthStale
-          ? MOBILE_COPY.pullRequestsHostStale
-          : list.freshness.status === "stale"
-            ? MOBILE_COPY.pullRequestsStale
-            : undefined;
+      const includesGitlab =
+        list.projects.some(
+          (project) => project.kind === "connected" && project.forge === "gitlab",
+        ) ||
+        list.rows.some((row) => row.forge === "gitlab") ||
+        (list.rows.length === 0 && prior?.rows.some((row) => row.forge === "gitlab"));
+      let notice: string | undefined;
+      if (rateLimited && includesGitlab) {
+        notice =
+          retryTime === undefined
+            ? "Rate limit reached. Showing the last results."
+            : `Rate limit reached. Try again after ${retryTime}.`;
+      } else if (rateLimited) {
+        notice =
+          retryTime === undefined
+            ? MOBILE_COPY.pullRequestsRateLimited
+            : MOBILE_COPY.pullRequestsRateLimitedUntil(retryTime);
+      } else if (healthStale) {
+        notice = MOBILE_COPY.pullRequestsHostStale;
+      } else if (stale) {
+        notice = includesGitlab
+          ? "Some requests could not be refreshed. Pull down to try again."
+          : MOBILE_COPY.pullRequestsStale;
+      }
       const state: MobilePullRequestHostState = rateLimited
         ? "rate-limited"
         : stale
@@ -253,9 +272,34 @@ export function reconcileHostPullRequestLists(input: {
   return next;
 }
 
+/** Older computers reported the host person without a separate access level. */
+export function hasFullForgeAccess(standing: RemoteSessionStanding | undefined): boolean {
+  return (
+    standing?.actsAsHostPerson === true &&
+    (standing.accessLevel === undefined || standing.accessLevel === "full")
+  );
+}
+
 export function pullRequestKey(pullRequest: MobilePullRequest): string {
   const { row } = pullRequest;
-  return `${pullRequest.hostId}:${row.projectId}:${row.repositoryOwner}/${row.repositoryName}#${row.number}`;
+  return `${pullRequest.hostId}:${pullRequestRef(row)}`;
+}
+
+export function pullRequestNumber({
+  forge,
+  number,
+}: Pick<MobilePullRequestSwitchTarget, "forge" | "number">): string {
+  return `${forge === "gitlab" ? "!" : "#"}${number}`;
+}
+
+export function mobilePullRequestTarget({
+  projectId,
+  forge,
+  repositoryOwner,
+  repositoryName,
+  number,
+}: CodeProjectPullRequestRow): MobilePullRequestSwitchTarget {
+  return { projectId, forge, repositoryOwner, repositoryName, number };
 }
 
 export function pullRequestRepository(row: CodeProjectPullRequestRow): string {
@@ -371,7 +415,7 @@ export function pullRequestNeedsMyReview(
 export function filterAndSortMobilePullRequests(input: {
   readonly snapshots: ReadonlyMap<string, HostPullRequestSnapshot>;
   readonly filter: PullRequestViewFilter;
-  readonly viewerLogins: ReadonlyMap<string, string | ReadonlyMap<string, string>>;
+  readonly viewerLogins: ReadonlyMap<string, ReadonlyArray<ForgeAccount>>;
 }): ReadonlyArray<MobilePullRequest> {
   const { snapshots, filter, viewerLogins } = input;
   const wanted = filter.query.trim().toLowerCase();
@@ -380,7 +424,10 @@ export function filterAndSortMobilePullRequests(input: {
   const matched: MobilePullRequest[] = [];
 
   for (const snapshot of snapshots.values()) {
-    const stacks = derivePullRequestStacks(snapshot.rows);
+    const stacks = [
+      ...derivePullRequestStacks(snapshot.rows.filter((row) => row.forge === undefined)),
+      ...derivePullRequestStacks(snapshot.rows.filter((row) => row.forge === "gitlab")),
+    ];
     stacksByHost.set(snapshot.hostId, stacks);
     const places = pullRequestStackPlaces(stacks);
     for (const [row, place] of places) {
@@ -396,7 +443,10 @@ export function filterAndSortMobilePullRequests(input: {
         project.host !== undefined &&
         project.host.trim().length > 0
       ) {
-        forgeHostByProject.set(String(project.projectId), project.host.trim());
+        forgeHostByProject.set(
+          `${project.forge ?? "github"}:${project.projectId}`,
+          project.host.trim(),
+        );
       }
     }
     for (const row of snapshot.rows) {
@@ -407,17 +457,16 @@ export function filterAndSortMobilePullRequests(input: {
       ) {
         continue;
       }
-      const forgeHost = forgeHostByProject.get(String(row.projectId));
-      const viewerLogin =
-        typeof hostLogins === "string"
-          ? hostLogins
-          : hostLogins?.get((forgeHost ?? "github.com").toLowerCase());
+      const forge = row.forge ?? "github";
+      const forgeHost = forgeHostByProject.get(`${forge}:${row.projectId}`);
+      const accountHost =
+        forgeHost?.toLowerCase() ?? (forge === "github" ? "github.com" : undefined);
       if (wanted.length > 0) {
         const repo = pullRequestRepository(row).toLowerCase();
         const hay =
           row.title.toLowerCase().includes(wanted) ||
           repo.includes(wanted) ||
-          `#${row.number}`.includes(wanted) ||
+          pullRequestNumber(row).includes(wanted) ||
           row.author.toLowerCase().includes(wanted) ||
           row.headBranch.toLowerCase().includes(wanted) ||
           row.baseBranch.toLowerCase().includes(wanted) ||
@@ -433,7 +482,12 @@ export function filterAndSortMobilePullRequests(input: {
 
       if (
         filter.reviewFilter === "needs-my-review" &&
-        !pullRequestNeedsMyReview(row, viewerLogin)
+        !hostLogins?.some(
+          (account) =>
+            account.forge === forge &&
+            account.host === accountHost &&
+            pullRequestNeedsMyReview(row, account.login),
+        )
       ) {
         continue;
       }
@@ -494,11 +548,17 @@ export function groupPullRequestsByRepository(
   }> = [];
   for (const entry of pullRequests) {
     const label = pullRequestRepository(entry.row);
-    const key = label.toLowerCase();
+    const host = entry.forgeHost ?? (entry.row.forge === "gitlab" ? "" : "github.com");
+    const key = `${entry.row.forge ?? "github"}:${host}:${label}`.toLowerCase();
     const existing = groups.find((group) => group.key === key);
     if (existing === undefined) {
       groups.push({
-        id: repoGroupSlug(entry.row.repositoryOwner, entry.row.repositoryName),
+        id: repoGroupSlug(
+          entry.row.forge || entry.forgeHost
+            ? `${entry.row.forge ?? "github"}-${host}-${entry.row.repositoryOwner}`
+            : entry.row.repositoryOwner,
+          entry.row.repositoryName,
+        ),
         key,
         label,
         pullRequests: [entry],
@@ -527,11 +587,11 @@ export function groupMobilePullRequests(
 export function pullRequestStackForRow(
   row: Pick<
     CodeProjectPullRequestRow,
-    "projectId" | "repositoryOwner" | "repositoryName" | "number"
+    "projectId" | "forge" | "repositoryOwner" | "repositoryName" | "number"
   >,
   sameHostRows: ReadonlyArray<CodeProjectPullRequestRow>,
 ): ReadonlyArray<CodeProjectPullRequestRow> {
-  const stacks = derivePullRequestStacks(sameHostRows);
+  const stacks = derivePullRequestStacks(sameHostRows.filter((entry) => entry.forge === row.forge));
   return (
     stacks.find((stack) =>
       stack.some(
@@ -735,7 +795,12 @@ const BABYSIT_STATUS: Readonly<Record<PullRequestBabysitStatus, string>> = {
 /** What the babysit says now, or Off when nothing watches the pull request. */
 export function babysitStatusLabel(row: CodeProjectPullRequestRow): string {
   if (row.babysit === undefined) return MOBILE_COPY.pullRequestBabysitOff;
-  return row.babysit.blockerDetail ?? BABYSIT_STATUS[row.babysit.status];
+  return (
+    row.babysit.blockerDetail ??
+    (row.forge === "gitlab" && row.babysit.status === "connection"
+      ? "Waiting for GitLab"
+      : BABYSIT_STATUS[row.babysit.status])
+  );
 }
 
 /**
@@ -755,8 +820,13 @@ export function pullRequestMergeWhenReadyOn(input: {
 /** Action context refusal or unavailability wording, preserving the host's own words. */
 export function pullRequestActionContextCopy(
   context: Exclude<MobilePullRequestActionContextRead, { readonly status: "read" }>,
+  forge?: "gitlab",
 ): string {
   if ("hostMessage" in context && context.hostMessage !== undefined) return context.hostMessage;
+  if (forge)
+    return context.status === "refused"
+      ? "This computer does not allow merge request actions from this phone."
+      : "Could not read GitLab discussions.";
   if (context.status === "refused") {
     return "This computer does not allow pull-request actions from this phone.";
   }
@@ -770,8 +840,33 @@ export function pullRequestActionContextCopy(
 /** Action refusal or unavailability wording, preserving the host's own words. */
 export function pullRequestActionRefusalCopy(
   outcome: Exclude<MobilePullRequestActionResult, { readonly status: "done" }>,
+  forge?: "gitlab",
 ): string {
   if ("hostMessage" in outcome && outcome.hostMessage !== undefined) return outcome.hostMessage;
+  if (forge) {
+    if (outcome.status === "unavailable")
+      return outcome.reason === "unauthenticated"
+        ? "GitLab sign-in is unavailable."
+        : "GitLab could not be reached. Refresh to check what was posted.";
+    switch (outcome.reason) {
+      case "not-authorized":
+        return "This computer does not allow this action from this phone.";
+      case "not-open":
+        return "The merge request is no longer open.";
+      case "not-closed":
+        return "The merge request is no longer closed.";
+      case "merged":
+        return "The merge request has already merged.";
+      case "stale":
+        return "The merge request changed. Refresh and review the new head.";
+      case "own-pull-request":
+        return "GitLab does not allow this review on your own merge request.";
+      case "invalid":
+        return "GitLab did not accept the text, line or discussion. Submit or discard any pending GitLab comments first.";
+      default:
+        return "GitLab refused the action or recorded only part of it. Refresh to see what was posted.";
+    }
+  }
   if (outcome.status === "unavailable") {
     return outcome.reason === "unauthenticated"
       ? "That did not go through: GitHub authentication is unavailable."

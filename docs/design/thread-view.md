@@ -1311,7 +1311,8 @@ figures in full.
 
 **Plan meters.** Remaining plan usage shows in the usage ring round the rail's
 account face and the account menu's Plan usage group, on a start screen as the [plan usage strip](start-screen.md#plan-usage-line)
-centred under the composer, and in Settings › Usage. It
+centred under the composer, as a ring round each account's logo in the
+[model picker's rail](#model-picker), and in Settings › Usage. It
 does not stand beside a thread's composer. Environment shows the current
 context window and **Total this thread**, the cumulative tokens recorded for this
 thread. The plan meter uses the start
@@ -1740,7 +1741,17 @@ or white by its owner's design (OpenAI's, Ollama's) draws in the rail's own
 ink, as the star and the clock do, never in a hue. An item shows no
 words; its name and tooltip name the account, so two accounts of one provider
 differ by name, and an account's chosen colour is a short bar under its logo,
-an identity mark and never a state. A provider that is not ready says its state
+an identity mark and never a state. An account with a plan reading wears the
+rail's usage ring round its logo, flush with the 28px face and about 1.5px
+wide, so the bar stands clear inside it: the arc is what is left of the window
+that stops work first, in the provider's hue, and a spent window is an empty
+ring in the warning ink, as on the [rail's face](workspace-presentation.md#icon-rail-and-window-controls).
+An account that reports no window (an API key) has no ring, because an empty
+ring would claim a limit nobody reported. The tooltip adds a line per window
+as the start screen's pills say it ("5h · 62% left · resets in 2h 10m"), and
+the item is described by those lines too, so the share left is never the arc
+alone. Choosing between two accounts of one provider, or two providers, then
+means no guess at which has room (maintainer request, 2026-12-17). A provider that is not ready says its state
 in words in both, never by a dot ("Checking", "Not signed in", "Unavailable",
 "Incompatible", "Degraded", "Usage limit reached", "Near usage limit", "Not
 available in this thread"; a state and a usage limit that hold together are

@@ -382,7 +382,12 @@ the repository, the viewer and merge requests, and declares
 `viewer-permissions`, all through its call's `fetch` alone. The host owns
 the watch schedule. The optional `activity` read adds review, job, discussion
 and train evidence to `observe`. A missing block cannot prove readiness.
-Member reads are scoped to the resolved project. The host redacts job traces
+Member reads are scoped to the resolved project. A list can request creation
+order and descriptions. The default remains update order without bodies.
+For a routine the host binds the numeric account from its own sign-in read
+and the resolved GitLab project. The plugin gains no account endpoint.
+Any incomplete page, malformed item or different project fails that look.
+The host redacts job traces
 inside the credential lifetime and verifies the current pipeline and each
 planned job before admitting a bodyless retry. Retarget is available only
 during stack merge. The shared pull-request actions reach the reviewer,

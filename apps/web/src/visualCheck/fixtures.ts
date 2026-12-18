@@ -19,6 +19,7 @@ import {
   decodeWorkspaceTab,
   decodeWorkspaceTabId,
   type AgentRunCenterSummary,
+  type ClaudeAccountAccent,
   type CodeAttachmentReference,
   type CodeEnvironmentObservation,
   type DiscoverySnapshot,
@@ -595,7 +596,7 @@ export function threadRoutinesClient(): AutomationClient {
 
 // --- Rail ------------------------------------------------------------------
 
-function claudeAccount(id: string, displayName: string) {
+function claudeAccount(id: string, displayName: string, accent?: ClaudeAccountAccent) {
   return decodeProviderInstance({
     id,
     displayName,
@@ -604,6 +605,7 @@ function claudeAccount(id: string, displayName: string) {
       kind: "claude-agent-sdk",
       binaryPath: "/opt/homebrew/bin/claude",
       authentication: "subscription",
+      ...(accent === undefined ? {} : { accent }),
     },
     enabled: true,
     environmentPolicy: "inherit-host",
@@ -702,6 +704,36 @@ export function planUsageClient(
 /** The plan readings of the rail-usage scene's two accounts. */
 export function railUsageClient(): ProviderUsageLimitsClient {
   return planUsageClient(RAIL_USAGE_STANDINGS);
+}
+
+/**
+ * Three Claude accounts in the model menu, each in a colour of its own: one
+ * with room, one near its limit and one at it, so a ring of each kind stands
+ * round a logo with the account's bar under it.
+ */
+const PICKER_USAGE_STANDINGS = [
+  {
+    account: claudeAccount("40000000-0000-4000-8000-000000000001", "Claude Max", "rust"),
+    status: "allowed",
+    utilization: 0.38,
+  },
+  {
+    account: claudeAccount("40000000-0000-4000-8000-000000000002", "Claude Team", "teal"),
+    status: "warning",
+    utilization: 0.88,
+  },
+  {
+    account: claudeAccount("40000000-0000-4000-8000-000000000003", "Claude Lab", "violet"),
+    status: "exhausted",
+    utilization: 1,
+  },
+] as const;
+
+export const PICKER_USAGE_ACCOUNTS = PICKER_USAGE_STANDINGS.map((standing) => standing.account);
+
+/** The plan readings of the model menu's three Claude accounts. */
+export function pickerUsageClient(): ProviderUsageLimitsClient {
+  return planUsageClient(PICKER_USAGE_STANDINGS);
 }
 
 /**
@@ -1220,11 +1252,15 @@ const PICKER_MODEL_NAMES = [
 /**
  * One account listing `count` models (at most seven), each with reasoning
  * levels, beside a second provider: the picker's list as short as three models
- * and as long as seven.
+ * and as long as seven. With `claudes`, each of those accounts lists them.
  */
-export function modelPickerCatalog(count: number) {
-  const claude = claudeAccount("30000000-0000-4000-8000-000000000001", "Claude Code");
-  const codex = USAGE_LIMIT_ACCOUNTS[2] ?? claude;
+export function modelPickerCatalog(
+  count: number,
+  claudes: ReadonlyArray<ProviderInstance> = [
+    claudeAccount("30000000-0000-4000-8000-000000000001", "Claude Code"),
+  ],
+) {
+  const codex = USAGE_LIMIT_ACCOUNTS[2];
   const effort = {
     kind: "selection",
     id: "effort",
@@ -1244,17 +1280,16 @@ export function modelPickerCatalog(count: number) {
         lastSuccessfulProbeAt: VISUAL_NOW,
       }),
     ] as const;
+  const claudeModels = PICKER_MODEL_NAMES.slice(0, count).map((name) => ({
+    ...pickerModel(name.toLowerCase().replaceAll(" ", "-"), name),
+    options: [effort],
+  }));
+  const codexModels = [pickerModel("gpt-5", "GPT-5"), pickerModel("gpt-5-mini", "GPT-5 mini")];
   return buildModelPickerGroups({
-    instances: [claude, codex],
+    instances: codex === undefined ? claudes : [...claudes, codex],
     observedByInstance: new Map([
-      observed(
-        claude,
-        PICKER_MODEL_NAMES.slice(0, count).map((name) => ({
-          ...pickerModel(name.toLowerCase().replaceAll(" ", "-"), name),
-          options: [effort],
-        })),
-      ),
-      observed(codex, [pickerModel("gpt-5", "GPT-5"), pickerModel("gpt-5-mini", "GPT-5 mini")]),
+      ...claudes.map((claude) => observed(claude, claudeModels)),
+      ...(codex === undefined ? [] : [observed(codex, codexModels)]),
     ]),
     mode: "code",
   });

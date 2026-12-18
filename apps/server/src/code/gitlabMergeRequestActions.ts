@@ -6,8 +6,8 @@
  * actions, its authorization and its `@1` record never see a GitLab merge
  * request. The checks:
  *
- * - The caller: the person at a desktop window (a paired device cannot write
- *   to GitLab yet), or an agent thread whose posture the host reads again:
+ * - The caller: the person at a desktop window or on their Full paired
+ *   device, or an agent thread whose posture the host reads again:
  *   Plan refuses every write before anything else.
  * - Agents may comment: an agent's comment, reply or resolve that claims the
  *   Project's choice, or Full access, is held to it again here, as the
@@ -34,9 +34,9 @@
  *   confirmed, and every merge sends that head so GitLab refuses one that
  *   moved. When GitLab must rebase the branch first, the rebased head is
  *   answered as stale and nothing merges until a caller sees it.
- * - Required checks: an agent's immediate merge, and every stack layer, waits
- *   for the required checks at the head that lands. An agent's auto-merge and
- *   the person's own window merge are not held to them, as on GitHub.
+ * - Required checks: a device's or agent's immediate merge and every stack
+ *   layer wait for the required checks at the head that lands. GitLab itself
+ *   waits for checks on auto-merge.
  * - A merge train holds a merge that GitLab accepted: it answers queued, and a
  *   stack stops there, since nothing above may land on a base its layer has
  *   not reached.
@@ -382,6 +382,33 @@ const GITLAB = decodeForgeKind("gitlab");
 const NOT_AUTHORIZED = { status: "refused", reason: "not-authorized" } as const;
 const UNAVAILABLE = { status: "unavailable", reason: "unavailable" } as const;
 
+// The route gives a Full pairing the person's authority ("local-window")
+// and keeps the device as actor. A device actor alone grants no authority.
+function isHostPerson(
+  caller: CodeProjectPullRequestCaller,
+  actor: EventActor | undefined,
+): boolean {
+  return (
+    caller === "local-window" &&
+    (actor === undefined || actor.kind === "local-user" || actor.kind === "remote-device")
+  );
+}
+
+function personMergeJournal(
+  projectId: ProjectId,
+  caller: CodeProjectPullRequestCaller,
+  actor: EventActor | undefined,
+): MergeJournal {
+  return {
+    projectId,
+    allowedBy: "person",
+    ...(caller === "remote-device" || actor?.kind === "remote-device"
+      ? { caller: "remote-device" }
+      : {}),
+    ...(actor === undefined ? {} : { actor }),
+  };
+}
+
 /** Appends one of the person's GitLab actions as its own single-event aggregate. */
 export function journalPullRequestActionV2(
   journal: Pick<Journal, "append">,
@@ -590,14 +617,16 @@ export class GitlabMergeRequestActions {
     caller: CodeProjectPullRequestCaller,
     actor?: EventActor,
   ): Promise<CodeProjectPullRequestActionOutcome> {
-    // A paired device, even one mapped to the window, cannot write to GitLab
-    // yet; its refusal is kept when the Project's host is already known.
-    const fromWindow =
-      caller === "local-window" && (actor === undefined || actor.kind === "local-user");
+    const authorized =
+      isHostPerson(caller, actor) &&
+      (actor?.kind !== "remote-device" ||
+        ["comment", "reply", "approve", "request-changes", "close", "reopen"].includes(
+          command.kind,
+        ));
     const repository = await this.#repository(
       windowId,
       command.projectId,
-      fromWindow ? "fresh" : "remembered",
+      authorized ? "fresh" : "remembered",
       signal,
     );
     // With no resolved GitLab project there is no repository to name, so
@@ -607,7 +636,7 @@ export class GitlabMergeRequestActions {
       const built = recordOf(command, repository, result);
       if (built !== undefined) this.#record(built, actor);
     };
-    if (!fromWindow || !namesRepository(command, repository)) {
+    if (!authorized || !namesRepository(command, repository)) {
       record(NOT_AUTHORIZED);
       return NOT_AUTHORIZED;
     }
@@ -778,12 +807,9 @@ export class GitlabMergeRequestActions {
   }
 
   /**
-   * The person's merge from a desktop window, journaled once as merge `@2`
-   * with the Project's host, refusals included. A paired device cannot merge
-   * on GitLab yet. As on GitHub, a merge that says the person confirmed the
-   * head and the required checks is held to those checks; the window's own
-   * confirm step stands in for them otherwise, and GitLab still holds its own
-   * pipeline rule.
+   * A paired device must confirm the head. A local window can also ask the
+   * host to check the required checks by sending that confirmation. Both
+   * paths journal refusals against the Project's host.
    */
   async merge(
     windowId: WindowId,
@@ -795,31 +821,31 @@ export class GitlabMergeRequestActions {
     | GitlabMergeRefused
     | Extract<CodeProjectPullRequestMergeOutcome, { readonly status: "merged" | "queued" }>
   > {
-    const fromWindow =
-      caller === "local-window" && (actor === undefined || actor.kind === "local-user");
+    const authorized = isHostPerson(caller, actor);
+    const paired = actor?.kind === "remote-device";
+    const confirmed = !paired || command.confirmed === true;
     const repository = await this.#repository(
       windowId,
       command.projectId,
-      fromWindow ? "fresh" : "remembered",
+      authorized && confirmed ? "fresh" : "remembered",
       signal,
     );
     if (repository === undefined) return NOT_AUTHORIZED;
-    const journal: MergeJournal = {
-      projectId: command.projectId,
-      ...(caller === "remote-device" ? { caller: "remote-device" } : {}),
-      allowedBy: "person",
-      ...(actor === undefined ? {} : { actor }),
-    };
-    if (!fromWindow || !namesRepository(command, repository)) {
+    const journal = personMergeJournal(command.projectId, caller, actor);
+    const permitted = authorized && namesRepository(command, repository);
+    if (!permitted || !confirmed) {
+      const refused = permitted
+        ? ({ status: "refused", reason: "not-confirmed" } as const)
+        : NOT_AUTHORIZED;
       this.#journalMerge(
         journal,
         repository,
         command.number,
         command.method,
         command.headSha,
-        NOT_AUTHORIZED,
+        refused,
       );
-      return NOT_AUTHORIZED;
+      return refused;
     }
     return this.#mergeOne(
       repository,
@@ -828,7 +854,7 @@ export class GitlabMergeRequestActions {
         method: command.method,
         headSha: command.headSha,
         ...(command.baseBranch === undefined ? {} : { baseBranch: command.baseBranch }),
-        checks: command.confirmed === true ? "local-window" : undefined,
+        checks: paired ? "remote-device" : command.confirmed === true ? "local-window" : undefined,
       },
       journal,
       signal,
@@ -836,7 +862,7 @@ export class GitlabMergeRequestActions {
   }
 
   /**
-   * The person's stack merge from a desktop window, from the bottom layer.
+   * The person's confirmed stack merge, from the bottom layer.
    * Each layer is journaled as its own merge.
    */
   async mergeStack(
@@ -846,9 +872,7 @@ export class GitlabMergeRequestActions {
     caller: CodeProjectPullRequestCaller,
     actor?: EventActor,
   ): Promise<CodeProjectPullRequestStackMergeOutcome> {
-    const fromWindow =
-      caller === "local-window" && (actor === undefined || actor.kind === "local-user");
-    if (!fromWindow) return NOT_AUTHORIZED;
+    if (!isHostPerson(caller, actor)) return NOT_AUTHORIZED;
     const repository = await this.#repository(windowId, command.projectId, "fresh", signal);
     if (repository === undefined || !namesRepository(command, repository)) return NOT_AUTHORIZED;
     return this.#mergeStack(
@@ -858,12 +882,8 @@ export class GitlabMergeRequestActions {
         items: command.items,
         ...(command.baseBranch === undefined ? {} : { baseBranch: command.baseBranch }),
       },
-      {
-        projectId: command.projectId,
-        allowedBy: "person",
-        ...(actor === undefined ? {} : { actor }),
-      },
-      "local-window",
+      personMergeJournal(command.projectId, caller, actor),
+      actor?.kind === "remote-device" ? "remote-device" : "local-window",
       signal,
     );
   }
@@ -1040,7 +1060,7 @@ export class GitlabMergeRequestActions {
    * auto-merge, which joins the merge train where the project has one.
    * Turning it on names the head the person saw and a method the project
    * allows; turning it off is GitLab's cancel, which the merge request's
-   * author may do without merge rights. A paired device cannot use it yet.
+   * author may do without merge rights.
    */
   async setMergeWhenReady(
     windowId: WindowId,
@@ -1049,9 +1069,14 @@ export class GitlabMergeRequestActions {
     signal: AbortSignal,
     actor?: EventActor,
   ): Promise<CodeProjectPullRequestSwitchOutcome> {
-    const fromWindow =
-      caller === "local-window" && (actor === undefined || actor.kind === "local-user");
-    if (!fromWindow) return NOT_AUTHORIZED;
+    if (!isHostPerson(caller, actor)) return NOT_AUTHORIZED;
+    if (
+      actor?.kind === "remote-device" &&
+      command.kind === "enable" &&
+      command.confirmed !== true
+    ) {
+      return NOT_AUTHORIZED;
+    }
     const target = command.target;
     const repository = await this.#repository(windowId, target.projectId, "fresh", signal);
     if (repository === undefined || !namesRepository(target, repository)) return NOT_AUTHORIZED;
@@ -1090,16 +1115,24 @@ export class GitlabMergeRequestActions {
       signal,
     );
     if (turnedOn.status === "merged") {
-      this.#autoMerged(repository, target.number, method, command.headSha, {
-        projectId: target.projectId,
-        allowedBy: "person",
-        ...(actor === undefined ? {} : { actor }),
-      });
+      this.#autoMerged(
+        repository,
+        target.number,
+        method,
+        command.headSha,
+        personMergeJournal(target.projectId, caller, actor),
+      );
     } else if (turnedOn.status === "enabled" || turnedOn.status === "queued") {
       this.#changeMergeWhenReady(
         repository,
         target,
-        { kind: "enabled", method, headSha: command.headSha, allowedBy: "person" },
+        {
+          kind: "enabled",
+          method,
+          headSha: command.headSha,
+          allowedBy: "person",
+          ...(actor?.kind === "remote-device" ? { caller: "remote-device" } : {}),
+        },
         actor,
       );
     } else {
@@ -1525,7 +1558,7 @@ export class GitlabMergeRequestActions {
       readonly baseBranch?: string;
     },
     journal: MergeJournal,
-    checks: "local-window" | "agent-on-request" | "agent-on-standing-permission",
+    checks: Exclude<MergeRequest["checks"], undefined>,
     signal: AbortSignal,
   ): Promise<CodeProjectPullRequestStackMergeOutcome> {
     if (command.items.length === 0) return { status: "refused", reason: "empty" };
@@ -1948,7 +1981,11 @@ interface MergeRequest {
   readonly headSha: string;
   readonly baseBranch?: string;
   /** Who the required checks are decided for; absent, they are not read. */
-  readonly checks: "local-window" | "agent-on-request" | "agent-on-standing-permission" | undefined;
+  readonly checks:
+    | CodeProjectPullRequestCaller
+    | "agent-on-request"
+    | "agent-on-standing-permission"
+    | undefined;
 }
 
 /** What one merge attempt came to, as its record keeps it. */
