@@ -633,6 +633,7 @@ export function CodeWorkspace(props: CodeWorkspaceProps) {
           createTestRunId={() => nextUuid() as never}
           definitions={tests.definitions}
           executionPolicy={view.thread.executionPolicy}
+          {...(props.projectName === undefined ? {} : { folderName: props.projectName })}
           {...(onOpenModeMenu === undefined ? {} : { onOpenModeMenu })}
           {...(props.approvals?.test === undefined
             ? {}

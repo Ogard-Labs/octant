@@ -235,3 +235,26 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
+
+/* ─── Tests: where it runs and the one action on a line ──────────────── */
+/* The folder on the leading edge and Run at the trailing edge at its own
+   width; the button spanned the pane as a pale bar. */
+.code-test-pane__run {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--oct-space-2) var(--oct-space-3);
+  min-width: 0;
+}
+
+.code-test-pane__where {
+  min-width: 0;
+  color: var(--oct-meta);
+  font-size: var(--oct-text-detail);
+  overflow-wrap: anywhere;
+}
+
+.code-test-pane__run > :is(button, .code-test-pane__plan-notice) {
+  flex: none;
+}

@@ -46,6 +46,22 @@ describe("CodeTestPane", () => {
     expect(await screen.findByText("15 tests passed")).toBeVisible();
   });
 
+  it("names the folder a test runs in instead of a dot for the checkout's top", () => {
+    render(
+      <CodeTestPane
+        client={codeClient()}
+        createOperationId={() => ids.operation as never}
+        createTestRunId={() => ids.testRun as never}
+        definitions={[{ ...testDefinition, cwd: "." }]}
+        executionPolicy="full-access"
+        folderName="notes-app"
+        scope={scope}
+      />,
+    );
+    expect(screen.getByText("Runs in notes-app")).toBeVisible();
+    expect(screen.queryByText(/Working directory/)).toBeNull();
+  });
+
   it("shows a running state immediately after approval, before the host answers", async () => {
     const client = codeClient();
     const pending = deferred<CodeOperationResult>();
