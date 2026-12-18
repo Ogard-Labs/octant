@@ -802,7 +802,12 @@ reason and retry action available.
 
 Chat and Navigator defaults use the same compact model chooser as composers,
 with the current selection in the row and the searchable catalog in a bounded
-popup. Unconfigured defaults say Choose model.
+popup. Unconfigured defaults say Choose model. In a Settings row the chooser
+looks exactly like the shared select (its edge, inset and chevron ink, no
+provider mark or letter badge beside the value, so None is plain text) at one
+wider width, 288px, because a model's name was cut at 180px; one width serves
+every select of a group, so a group that holds a model chooser gives all its
+selects that width rather than mixing 288 and 180.
 
 Operational settings use progressive disclosure. Provider and skill lists lead
 with compact readiness counts. On Providers & Models each provider group is
