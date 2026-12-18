@@ -12037,8 +12037,6 @@ function LaunchedShell(
       { id: "artifact-library", label: "Artifacts", onOpen: openArtifactLibrary },
       { id: "design-studio", label: "Design Studio", onOpen: () => void openDesignStudio() },
       { id: "projects", label: "Projects", onOpen: openProjects },
-      // Plugins is not on the rail; the palette still finds it by that name.
-      { id: "plugins", label: "Plugins", onOpen: openSkillsSettings },
     ],
     settingsPages: settingsCommandPages((contributedSection) =>
       isSettingsSectionAvailable(contributedSection, firstPartyPluginsEffective),

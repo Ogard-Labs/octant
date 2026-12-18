@@ -6,6 +6,7 @@ import {
   Clock,
   Folders,
   House,
+  Palette,
   PanelLeft,
   Pin,
   Play,
@@ -40,8 +41,10 @@ function dockIcon(id: string): IconComponent | undefined {
 
 function destinationIcon(id: string): IconComponent | undefined {
   if (id === "home") return House;
-  // The palette's destinations use the rail's own ids; one the rail does not
-  // draw (Design Studio) keeps the empty column.
+  // Design Studio is not on the rail; it takes the palette that names design
+  // elsewhere, so no row in Go to stands without a glyph.
+  if (id === "design-studio") return Palette;
+  // The other destinations use the rail's own ids.
   return navigationIcon(id as SidebarNavigationDescriptorId);
 }
 
