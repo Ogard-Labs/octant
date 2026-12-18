@@ -2694,7 +2694,7 @@ html[data-octant-reduced-motion="true"] .octant-status-dot[data-live="true"] {
   font-size: var(--oct-text-base);
 }
 .palette-input::placeholder {
-  color: var(--oct-fg-faint);
+  color: var(--oct-field-hint, var(--octant-text-muted));
 }
 .palette-input:focus {
   outline: none;

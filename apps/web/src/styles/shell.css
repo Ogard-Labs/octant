@@ -1173,7 +1173,7 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
 }
 
 .sidebar-search__field::placeholder {
-  color: var(--oct-meta);
+  color: var(--oct-field-hint, var(--octant-text-muted));
 }
 
 .sidebar__head-row[data-search-open="true"] .sidebar-search__field {
@@ -1184,10 +1184,6 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
 
 .sidebar__head-row[data-search-open="true"] .sidebar-search__field:focus-visible {
   background: var(--oct-fill-3);
-}
-
-.sidebar__head-row[data-search-open="true"] .sidebar-search__field::placeholder {
-  color: var(--octant-text-primary);
 }
 
 .sidebar-search__field:hover {

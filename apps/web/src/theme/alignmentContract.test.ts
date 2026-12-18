@@ -85,7 +85,7 @@ describe("the shell's edges and gaps", () => {
     expect(search).toMatch(/flex:\s*1 1 auto/);
     expect(rule(shell, ".sidebar-search__field")).toMatch(/height:\s*var\(--oct-rail-button-h\)/);
     expect(rule(shell, ".sidebar-search__field::placeholder")).toMatch(
-      /color:\s*var\(--oct-meta\)/,
+      /color:\s*var\(--oct-field-hint, var\(--octant-text-muted\)\)/,
     );
     // The 16px glyph stands 6px into the field, on the rows' text edge.
     expect(rule(shell, ".sidebar-search__icon")).toMatch(
