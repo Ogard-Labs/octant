@@ -84,6 +84,12 @@
   font-weight: var(--oct-weight-regular);
 }
 
+/* A restart's date in Octant health's line is one unit: it never breaks
+   inside itself. */
+.host-health__when {
+  white-space: nowrap;
+}
+
 .host-health__grid {
   display: grid;
   /* A grid item sizes to its content by default; this one must shrink to the

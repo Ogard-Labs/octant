@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import type { HostHealthHistory, HostHealthSample } from "@octant/contracts";
 import type { UsageClient } from "@octant/client-runtime/usage-client";
 import { SurfaceSection } from "../surface/SurfaceHeader";
@@ -56,6 +56,13 @@ const METRICS: ReadonlyArray<Metric> = [
     note: "The size of the journal database file.",
   },
 ];
+
+/** What comes before the item at `index` of a list of `count` in running text: "a and b", "a, b, and c". */
+function listJoin(index: number, count: number): string {
+  if (index === 0) return "";
+  if (index < count - 1) return ", ";
+  return count === 2 ? " and " : ", and ";
+}
 
 type LoadState =
   | { readonly status: "loading" }
@@ -120,11 +127,28 @@ export function HostHealthSection(props: {
           <p className="usage-workspace__note">
             One point per {history.resolution}; an hour keeps its worst minute. Kept for{" "}
             {history.retentionDays} days.{" "}
-            {restarts.length === 0
-              ? "No restart in this range."
-              : `Restarted ${restarts.length} time${restarts.length === 1 ? "" : "s"}: ${restarts
-                  .map(props.when)
-                  .join(", ")}.`}
+            {restarts.length === 0 ? (
+              "No restart in this range."
+            ) : (
+              <>
+                Restarted {restarts.length} time{restarts.length === 1 ? "" : "s"}:{" "}
+                {/* The table's short date, each one unbroken, joined as a list
+                    in words: the full style's own commas read as more dates. */}
+                {restarts.map((restart, index) => (
+                  <Fragment key={`${restart}-${String(index)}`}>
+                    {listJoin(index, restarts.length)}
+                    <time
+                      className="host-health__when"
+                      dateTime={restart}
+                      title={props.when(restart)}
+                    >
+                      {(props.shortWhen ?? props.when)(restart)}
+                    </time>
+                  </Fragment>
+                ))}
+                .
+              </>
+            )}
           </p>
           {/* Six charts are the page's longest part and a reading for when
               something went wrong, so they wait in a fold like the table. */}
