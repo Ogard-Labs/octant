@@ -1875,6 +1875,18 @@
   box-shadow: inset 0 -1px 0 var(--oct-border);
 }
 
+/* A column's name reads in the text face, not the shared presentation
+   table's mono, and stands over its values: a number column's name ends on
+   the right edge its figures end on. */
+.canvas-block__table-grid thead th {
+  font-family: var(--oct-font-body);
+  letter-spacing: normal;
+}
+
+.canvas-block__table-grid thead th.canvas-block__table-head--number {
+  text-align: right;
+}
+
 .canvas-block__table-sort {
   display: inline-flex;
   align-items: center;

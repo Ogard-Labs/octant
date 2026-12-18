@@ -2857,7 +2857,8 @@ and `octant_canvas` keep their existing names for continuity.
   comments anchor to `frame` targets with versioned context replay.
 - **Rich Markdown documents, outline, and exports.** `rich-text` and `callout`
   blocks render safe Markdown (zero raw HTML, safe http(s) links, clickable
-  task checkboxes) with direct inline editing, a collapsible heading outline
+  task checkboxes) in the transcript's prose recipe, so a Canvas made from a
+  conversation keeps its lists, tables and heading scale, with direct inline editing, a collapsible heading outline
   for multi-section documents, targeted agent `blockEdits`, selectable-text
   `@media print` PDF styling, and zero-dependency redacted OOXML `.docx` export.
 - **Multi-sheet formula spreadsheets and bounded IO.** `spreadsheet` blocks
