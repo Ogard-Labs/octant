@@ -66,6 +66,8 @@ export interface AddProviderEndpoints {
     readonly start: EndpointStart;
     readonly onStepChange: (step: AddEndpointStep) => void;
     readonly onBack: () => void;
+    /** The dialog's fixed footer, where the flow draws each step's actions. */
+    readonly actions: HTMLElement | null;
   }) => ReactNode;
   /** The flow has added its endpoint, so leaving keeps it: Cancel reads Close. */
   readonly added: boolean;
@@ -137,6 +139,7 @@ export function AddProviderWizard(props: AddProviderWizardProps) {
   const [endpointChoice, setEndpointChoice] = useState<EndpointChoice>();
   const [endpointFlow, setEndpointFlow] = useState<EndpointStart>();
   const [endpointStep, setEndpointStep] = useState<AddEndpointStep>("connect");
+  const [flowActions, setFlowActions] = useState<HTMLElement | null>(null);
   // The first step shows one side at a time: every kind at once was one
   // scroll of about thirty cards (review, 2026-12-18).
   const [firstView, setFirstView] = useState<FirstStepView>(
@@ -505,6 +508,7 @@ export function AddProviderWizard(props: AddProviderWizardProps) {
               start: endpointFlow,
               onStepChange: setEndpointStep,
               onBack: () => setEndpointFlow(undefined),
+              actions: flowActions,
             })}
         <section hidden={!onCard}>
           <p className="add-provider-wizard__lead">
@@ -848,15 +852,18 @@ export function AddProviderWizard(props: AddProviderWizardProps) {
           <p role="status">{props.message}</p>
         ) : null}
       </div>
+      {/* One footer for every step and both sides: Cancel and Back in
+          outline, grouped with the solid main action at the trailing edge. */}
       <footer className="add-provider-wizard__foot">
+        <span className="add-provider-wizard__spacer" />
         {step === "done" || (endpointFlow !== undefined && endpointStep === "done") ? null : (
           <OctantButton onClick={props.onClose} type="button" variant="outline">
             {afterCreate || endpointAdded ? "Close" : "Cancel"}
           </OctantButton>
         )}
-        <span className="add-provider-wizard__spacer" />
-        {/* An API provider's steps carry their own actions, Back on Connect
-            among them, since each acts on the endpoint it adds. */}
+        {/* An API provider's steps draw their own actions into the slot
+            below, Back on Connect among them, since each acts on the
+            endpoint it adds. */}
         {endpointFlow !== undefined ? null : step === "provider" || afterCreate ? null : (
           <OctantButton
             disabled={creating}
@@ -866,7 +873,7 @@ export function AddProviderWizard(props: AddProviderWizardProps) {
               if (previous !== undefined) setStep(previous);
             }}
             type="button"
-            variant="secondary"
+            variant="outline"
           >
             Back
           </OctantButton>
@@ -908,6 +915,7 @@ export function AddProviderWizard(props: AddProviderWizardProps) {
             {selectedSignIn?.action ?? "Next"}
           </OctantButton>
         )}
+        <span className="add-provider-wizard__flow-actions" ref={setFlowActions} />
       </footer>
     </OctantDialog>
   );

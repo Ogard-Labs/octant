@@ -75,6 +75,18 @@ describe("ProviderGlyph", () => {
     expect(screen.getByText("IG")).toHaveClass("provider-glyph--monogram");
   });
 
+  it("tells two API providers apart by their own names", () => {
+    render(
+      <>
+        <ProviderGlyph displayName="OpenAI API" driverKind="openai-compatible" />
+        <ProviderGlyph displayName="OpenRouter API" driverKind="openai-compatible" />
+      </>,
+    );
+
+    expect(screen.getByText("OA")).toHaveClass("provider-glyph--monogram");
+    expect(screen.getByText("OR")).toHaveClass("provider-glyph--monogram");
+  });
+
   it.each(["anthropic-compatible", "openai-compatible"])(
     "keeps %s as a neutral monogram because its endpoint brand is unknown",
     (driverKind) => {

@@ -385,6 +385,11 @@
   flex: 1 1 auto;
 }
 
+/* An API provider's step actions join the footer's own row. */
+.add-provider-wizard__flow-actions {
+  display: contents;
+}
+
 .add-provider-wizard__foot button {
   min-height: 32px;
   padding-inline: var(--oct-space-3);

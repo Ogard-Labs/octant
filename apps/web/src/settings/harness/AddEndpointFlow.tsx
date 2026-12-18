@@ -14,8 +14,11 @@ import {
   type NativeHarnessClient,
 } from "@octant/client-runtime/native-harness-client";
 import { ollamaAddressWarning } from "@octant/domain";
+import { createPortal } from "react-dom";
 import { Cloud, Link, MessagesSquare, X } from "../../ui/icons";
 import {
+  createContext,
+  useContext,
   useEffect,
   useId,
   useRef,
@@ -143,7 +146,14 @@ export type AddEndpointFlowProps = Pick<
    * Runs inside Add provider, whose header draws the steps and whose first
    * step chose the kind: Back on Connect returns there.
    */
-  readonly embedded?: { readonly onBack: () => void };
+  readonly embedded?: {
+    readonly onBack: () => void;
+    /**
+     * The dialog's fixed footer: each step's actions are drawn there, beside
+     * its Cancel, rather than at the end of the scrolling body.
+     */
+    readonly actions?: HTMLElement | null;
+  };
   /** Voice settings, so an endpoint with voice models can offer them when it is added. */
   readonly voice?: VoiceLinks;
   readonly onStepChange?: (step: AddEndpointStep) => void;
@@ -270,16 +280,29 @@ export function AddEndpointFlow(props: AddEndpointFlowProps) {
   }
 
   return (
-    <div className="endpoint-flow">
-      {step === "done" || props.embedded !== undefined ? null : (
-        <FlowSteps
-          current={step}
-          steps={kind === "amazon-bedrock" ? ENDPOINT_STEP_NAMES.slice(0, 2) : ENDPOINT_STEP_NAMES}
-        />
-      )}
-      {body}
-    </div>
+    <FlowActionsSlot.Provider value={props.embedded?.actions ?? null}>
+      <div className="endpoint-flow">
+        {step === "done" || props.embedded !== undefined ? null : (
+          <FlowSteps
+            current={step}
+            steps={
+              kind === "amazon-bedrock" ? ENDPOINT_STEP_NAMES.slice(0, 2) : ENDPOINT_STEP_NAMES
+            }
+          />
+        )}
+        {body}
+      </div>
+    </FlowActionsSlot.Provider>
   );
+}
+
+/** Where a step draws its actions: the hosting dialog's footer, when it gives one. */
+const FlowActionsSlot = createContext<HTMLElement | null>(null);
+
+function FlowActions(props: { readonly children: ReactNode }) {
+  const slot = useContext(FlowActionsSlot);
+  if (slot !== null) return createPortal(props.children, slot);
+  return <div className="endpoint-flow__actions">{props.children}</div>;
 }
 
 function FlowSteps(props: {
@@ -397,6 +420,7 @@ type ConnectStepProps = AddEndpointFlowProps & {
 };
 
 function ConnectStep(props: ConnectStepProps) {
+  const formId = useId();
   const presentation = endpointKindPresentation(props.kind);
   const hostPlatform = useHostPlatform();
   const keyStore = hostCredentialStore(hostPlatform);
@@ -452,11 +476,10 @@ function ConnectStep(props: ConnectStepProps) {
             </p>
           )}
         </div>
-        <div className="endpoint-flow__actions">
+        <FlowActions>
           {status.fix?.kind === "try-again" || (bedrock && status.fix?.kind === "check-now") ? (
             <OctantButton
               onClick={() => void props.onProbe(added.instance.id, { quiet: true })}
-              size="sm"
               type="button"
               variant="secondary"
             >
@@ -465,7 +488,6 @@ function ConnectStep(props: ConnectStepProps) {
           ) : failing && status.fix !== undefined ? (
             <OctantButton
               onClick={() => props.onOpenAdded(focusForFix(status))}
-              size="sm"
               type="button"
               variant="secondary"
             >
@@ -475,12 +497,11 @@ function ConnectStep(props: ConnectStepProps) {
           <OctantButton
             disabled={status.tone === "checking"}
             onClick={props.onContinue}
-            size="sm"
             type="button"
           >
             {bedrock ? "Finish" : "Continue"}
           </OctantButton>
-        </div>
+        </FlowActions>
       </>
     );
   }
@@ -620,6 +641,7 @@ function ConnectStep(props: ConnectStepProps) {
     <form
       aria-label={`Connect ${preset?.displayName ?? presentation.title}`}
       className="endpoint-flow__form"
+      id={formId}
       noValidate
       onSubmit={submit}
     >
@@ -947,7 +969,9 @@ function ConnectStep(props: ConnectStepProps) {
           </div>
         </SettingsDisclosure>
       )}
-      {props.kind === "openai-compatible" ? (
+      {/* Bedrock's OpenAI-compatible route is a custom address, so the
+          guide belongs to the custom endpoint, not to a named provider. */}
+      {props.kind === "openai-compatible" && preset === undefined ? (
         <SettingsDisclosure title="Connecting Amazon Bedrock?" variant="inline">
           <BedrockMantleGuide />
         </SettingsDisclosure>
@@ -957,14 +981,14 @@ function ConnectStep(props: ConnectStepProps) {
           {problem}
         </OctantAlert>
       )}
-      <div className="endpoint-flow__actions">
-        <OctantButton onClick={props.onBack} size="sm" type="button" variant="ghost">
+      <FlowActions>
+        <OctantButton onClick={props.onBack} type="button" variant="outline">
           Back
         </OctantButton>
-        <OctantButton disabled={props.busy || submitting} size="sm" type="submit">
+        <OctantButton disabled={props.busy || submitting} form={formId} type="submit">
           {submitting ? "Adding…" : "Check and add"}
         </OctantButton>
-      </div>
+      </FlowActions>
     </form>
   );
 }
@@ -977,6 +1001,7 @@ function ConnectStep(props: ConnectStepProps) {
  * the host once the endpoint is added, never here.
  */
 function BedrockConnectForm(props: ConnectStepProps) {
+  const formId = useId();
   const presentation = endpointKindPresentation("amazon-bedrock");
   const computer = thisComputerName(useHostPlatform());
   const [name, setName] = useState(presentation.defaultName ?? "");
@@ -1023,6 +1048,7 @@ function BedrockConnectForm(props: ConnectStepProps) {
     <form
       aria-label={`Connect ${presentation.title}`}
       className="endpoint-flow__form"
+      id={formId}
       noValidate
       onSubmit={submit}
     >
@@ -1095,14 +1121,14 @@ function BedrockConnectForm(props: ConnectStepProps) {
           {problem}
         </OctantAlert>
       )}
-      <div className="endpoint-flow__actions">
-        <OctantButton onClick={props.onBack} size="sm" type="button" variant="ghost">
+      <FlowActions>
+        <OctantButton onClick={props.onBack} type="button" variant="outline">
           Back
         </OctantButton>
-        <OctantButton disabled={props.busy || submitting} size="sm" type="submit">
+        <OctantButton disabled={props.busy || submitting} form={formId} type="submit">
           {submitting ? "Adding…" : "Check and add"}
         </OctantButton>
-      </div>
+      </FlowActions>
     </form>
   );
 }
@@ -1524,21 +1550,20 @@ function ModelsActions(props: {
             : "Next, Octant checks each model can use its tools: one short request per model, which the service may bill."}
         </p>
       )}
-      <div className="endpoint-flow__actions">
-        <OctantButton onClick={props.onSkip} size="sm" type="button" variant="ghost">
+      <FlowActions>
+        <OctantButton onClick={props.onSkip} type="button" variant="ghost">
           Skip for now
         </OctantButton>
         <OctantButton
           disabled={props.busy || props.count === 0}
           onClick={props.onContinue}
-          size="sm"
           type="button"
         >
           {requests === 0
             ? "Continue"
             : `Continue and verify tools (${requests} ${requests === 1 ? "request" : "requests"})`}
         </OctantButton>
-      </div>
+      </FlowActions>
     </>
   );
 }
@@ -1718,11 +1743,11 @@ function VerifyStep(props: VerifyStepProps) {
           ? "Checking one model at a time…"
           : `${verifiedCount} of ${props.chosen.length} verified for tools. Chat only models are added and answer in chat.`}
       </p>
-      <div className="endpoint-flow__actions">
-        <OctantButton disabled={running} onClick={props.onContinue} size="sm" type="button">
+      <FlowActions>
+        <OctantButton disabled={running} onClick={props.onContinue} type="button">
           Continue
         </OctantButton>
-      </div>
+      </FlowActions>
     </>
   );
 }
@@ -1972,20 +1997,14 @@ function AgentsStep(props: AgentsStepProps) {
           {problem}
         </OctantAlert>
       )}
-      <div className="endpoint-flow__actions">
-        <OctantButton
-          disabled={saving}
-          onClick={props.onDone}
-          size="sm"
-          type="button"
-          variant="ghost"
-        >
+      <FlowActions>
+        <OctantButton disabled={saving} onClick={props.onDone} type="button" variant="ghost">
           Skip
         </OctantButton>
-        <OctantButton disabled={saving} onClick={() => void finish()} size="sm" type="button">
+        <OctantButton disabled={saving} onClick={() => void finish()} type="button">
           {saving ? "Saving…" : "Finish"}
         </OctantButton>
-      </div>
+      </FlowActions>
     </>
   );
 }
@@ -2034,19 +2053,14 @@ function DoneStep(props: {
           voiceModels={props.voiceModels}
         />
       )}
-      <div className="endpoint-flow__actions">
-        <OctantButton
-          onClick={() => props.onOpenAdded()}
-          size="sm"
-          type="button"
-          variant="secondary"
-        >
+      <FlowActions>
+        <OctantButton onClick={() => props.onOpenAdded()} type="button" variant="secondary">
           Open details
         </OctantButton>
-        <OctantButton onClick={props.onClose} size="sm" type="button">
+        <OctantButton onClick={props.onClose} type="button">
           Done
         </OctantButton>
-      </div>
+      </FlowActions>
     </>
   );
 }

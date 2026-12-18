@@ -76,9 +76,18 @@ export function ProviderGlyph(props: ProviderGlyphProps) {
   );
 }
 
+/**
+ * Two letters for a name with no drawn mark. A trailing "API" says how it is
+ * reached, not whose it is, so it gives no letter: "OpenAI API" and
+ * "OpenRouter API" both read "OA" when it did. A one-word name takes its
+ * second capital, so "OpenRouter" is "OR" and "OpenAI" is "OA".
+ */
 export function monogram(displayName: string): string {
-  const words = displayName.trim().split(/\s+/);
+  const words = displayName
+    .trim()
+    .split(/\s+/)
+    .filter((word, index) => index === 0 || word.toUpperCase() !== "API");
   const first = words[0]?.[0] ?? "?";
-  const second = words[1]?.[0] ?? "";
+  const second = words[1]?.[0] ?? /^.[^A-Z]*([A-Z])/.exec(words[0] ?? "")?.[1] ?? "";
   return `${first}${second}`.toUpperCase();
 }

@@ -638,7 +638,10 @@ describe("ProviderSettingsView", () => {
     expect(within(create).queryByLabelText(/binary|api key|credential/i)).not.toBeInTheDocument();
     expect(within(create).getByText(/doesn't install or start it/i)).toBeVisible();
     expect(within(create).getByLabelText("Ollama address")).toHaveValue("http://127.0.0.1:11434");
-    await user.click(within(create).getByRole("button", { name: "Check and add" }));
+    // The step's actions stand in the dialog's fixed footer, and still submit its form.
+    const add = screen.getByRole("button", { name: "Check and add" });
+    expect(add.closest("footer")).not.toBeNull();
+    await user.click(add);
     expect(props.onCreateOllama).toHaveBeenCalledWith("Ollama local", {
       kind: "ollama-native-http",
       baseUrl: "http://127.0.0.1:11434",

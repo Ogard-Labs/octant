@@ -456,7 +456,7 @@ export function ModelEndpointSettingsView(props: ModelEndpointSettingsViewProps)
               closeAdd();
               void addSignInEndpoint(offer);
             },
-            renderFlow: ({ start, onStepChange, onBack }) => (
+            renderFlow: ({ start, onStepChange, onBack, actions }) => (
               <>
                 {props.message !== undefined && addStep === "connect" ? (
                   <OctantAlert className="provider-settings__alert" tone="warning">
@@ -465,7 +465,7 @@ export function ModelEndpointSettingsView(props: ModelEndpointSettingsViewProps)
                 ) : null}
                 <AddEndpointFlow
                   {...flowProps}
-                  embedded={{ onBack }}
+                  embedded={{ onBack, actions }}
                   {...("preset" in start
                     ? { initialPreset: start.preset }
                     : { initialKind: start.kind })}
