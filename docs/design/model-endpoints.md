@@ -189,7 +189,7 @@ Providers & Models lists its model endpoints, in their own **Model endpoints** s
 
 ### Endpoint detail
 
-Opening a row replaces the page with the endpoint's detail sub-page (a Back control and Escape), whose h1 is the endpoint's name; Back returns focus to the row. The sub-page leads with the state, Check now, and Use, then the one fix, then Sign-in or API key, Models (search, a Shown / Hidden / All filter, each model by its name in the row's face with its id as the tooltip, a switch per model, and the plain tags "Reads images" and "Chat only · Verify tools", with a line under a Chat only model giving the reason its last tool check left it so, whether a person ran that check or the host ran it at the model's first use; the line saying what Verify tools sends shows only while a listed model carries Verify tools), Where your data goes (two labelled checkboxes the person sets, with per-model overrides in a disclosure), Name and address, Diagnostics (a disclosure that opens by itself only while the endpoint is failing, holding the address, protocol, authentication, last check with the host's precise answer, tool use, and capabilities), and Remove last, confirmed in a dialog that starts on Keep and names the model roles that lose a model. Precise terms (protocol names, bearer, capability names) appear only in Diagnostics.
+Opening a row replaces the page with the endpoint's detail sub-page (a Back control and Escape), whose h1 is the endpoint's name; Back returns focus to the row. The sub-page is a Settings page like any other: its name is the 22px page title on the column's edge, the state line (state, model count, last check) is the page's one line under it, and Check now is its one ghost action; every section below is a grey group of rows, so the page reads like its neighbours rather than as a list of hairlines. It leads with the one fix, then Sign-in or API key, Models (a first row, Use this endpoint, whose switch turns the endpoint off while keeping its settings; then one group with search, a Shown / Hidden / All filter, each model by its name in the row's face with its id as the tooltip, a switch per model, and the plain tags "Reads images" and "Chat only · Verify tools", with a line under a Chat only model giving the reason its last tool check left it so, whether a person ran that check or the host ran it at the model's first use; the line saying what Verify tools sends shows only while a listed model carries Verify tools), Where your data goes (two switch rows the person sets, with per-model overrides in a folded row of the same group), Cloud sessions where the endpoint offers them, Connection (name, address, authentication, key and protocol as rows of one group, the address, authentication and key 320px wide so their values read whole, with Diagnostics as a folded group under it that opens by itself only while the endpoint is failing, holding the address, protocol, authentication, last check with the host's precise answer, tool use, and capabilities), and Remove last, confirmed in a dialog that starts on Keep and names the model roles that lose a model. Precise terms (protocol names, bearer, capability names) appear only in Diagnostics.
 
 ### Subscription sign-in lifecycle
 
@@ -226,7 +226,7 @@ sign-ins use, with the button "Sign in with your organization", the consent
 line naming what the sign-in does, "Signed in as" the account the directory
 named, and a Sign out line that says it removes this computer's sign-in only and
 does not end the organization session (sign-out answers Signed out on this
-computer). Name and address keeps the endpoint's sign-in method: its
+computer). Connection keeps the endpoint's sign-in method: its
 Authentication select (API key or Organization account) and the tenant and
 client fields, and a note that switching methods removes what was stored for
 the other. An organization account adds the checkbox "Allow sign-in with a
@@ -272,7 +272,7 @@ refused with a sentence naming all three. The endpoint is added with no key
 and reads Sign in to use; the sign-in starts from its detail page.
 
 The detail page uses the same Sign-in panel as Azure AI Foundry, with the
-gateway's own consent line. Name and address shows the issuer as fixed text,
+gateway's own consent line. Connection shows the issuer as fixed text,
 never as a field, and offers Client ID and Scope; the note says changing the
 client, scope, or address signs the endpoint out and that the issuer is fixed,
 so signing in at another means adding a new endpoint. It offers no key field,
@@ -377,7 +377,7 @@ longer works and gives the command instead of Signed in as, keeping Sign out
 to clear what is left of it. It never offers
 Sign in, and the page's
 alert is left out for Sign in to use, whose guidance the section already
-gives. Name and address edits the region, portal, portal region, account,
+gives. Connection edits the region, portal, portal region, account,
 role, and models, and its note says changing anything but the models signs
 the endpoint out. Diagnostics names "Signs in for", the role, account, and
 portal.

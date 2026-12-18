@@ -73,7 +73,7 @@ import {
   type EndpointStatus,
   type ModelEndpointInstance,
 } from "./endpointStatus";
-import { EndpointMark, EndpointState } from "./ModelEndpointRow";
+import { EndpointState } from "./ModelEndpointRow";
 import { ProviderCloudOptIn } from "./ProviderCloudOptIn";
 
 /** Where the detail page puts focus when a row's fix opened it. */
@@ -231,43 +231,32 @@ export function ModelEndpointDetail(props: ModelEndpointDetailProps) {
         <ChevronLeft aria-hidden="true" size={16} />
         Providers &amp; Models
       </OctantButton>
-      <header className="endpoint-detail__head">
-        <EndpointMark instance={instance} size={20} />
-        <div className="endpoint-detail__title">
-          <h1 className="endpoint-detail__name" id={headingId} ref={heading} tabIndex={-1}>
+      {/* The page head every Settings page has: the 22px title on the
+          column's edge, one line of state under it, and one ghost action at
+          the far end. Use is the first row of Models, where it says what it
+          turns off. */}
+      <header className="settings-view__header">
+        <div className="settings-view__header-text">
+          <h1 className="oct-page-title" id={headingId} ref={heading} tabIndex={-1}>
             {name}
           </h1>
-          <p className="endpoint-detail__state">
+          <p className="settings-view__description endpoint-detail__state">
             <EndpointState status={props.status} />
             {modelCount === undefined ? null : <span>· {modelCount}</span>}
             {checkedAt === undefined ? null : <span>· checked {checkedAgo(checkedAt)}</span>}
           </p>
         </div>
-        <div className="endpoint-detail__controls">
-          <OctantButton
-            aria-label={`Check ${name} now`}
-            disabled={disabled || !instance.enabled}
-            onClick={() => void props.onProbe(instance.id, { quiet: true })}
-            size="sm"
-            type="button"
-            variant="ghost"
-          >
-            {props.checking ? "Checking…" : "Check now"}
-          </OctantButton>
-          <span className="endpoint-detail__use">
-            <span aria-hidden="true">Use</span>
-            <OctantSwitch
-              checked={instance.enabled}
-              disabled={disabled}
-              label={`Use ${name}`}
-              onCheckedChange={(enabled) => {
-                void props.onSetEnabled(instance.id, enabled).then((updated) => {
-                  if (updated && enabled) void props.onProbe(instance.id, { quiet: true });
-                });
-              }}
-            />
-          </span>
-        </div>
+        <OctantButton
+          aria-label={`Check ${name} now`}
+          className="settings-view__header-action"
+          disabled={disabled || !instance.enabled}
+          onClick={() => void props.onProbe(instance.id, { quiet: true })}
+          size="sm"
+          type="button"
+          variant="ghost"
+        >
+          {props.checking ? "Checking…" : "Check now"}
+        </OctantButton>
       </header>
       {/* A sign-in fix with nothing to explain is the Sign-in section itself,
           as is a Bedrock endpoint's first sign-in, whose guidance that section
@@ -311,8 +300,9 @@ export function ModelEndpointDetail(props: ModelEndpointDetailProps) {
       {props.providerCloudSessionClient === undefined ? null : (
         <ProviderCloudOptIn client={props.providerCloudSessionClient} instanceId={instance.id} />
       )}
-      <NameAndAddressSection {...props} credential={credential} disabled={disabled} />
-      <DiagnosticsSection {...props} failing={failing} />
+      <ConnectionSection {...props} credential={credential} disabled={disabled}>
+        <DiagnosticsSection {...props} failing={failing} />
+      </ConnectionSection>
       <RemoveSection {...props} disabled={disabled} />
     </div>
   );
@@ -334,7 +324,7 @@ function AccessSection(
   if (props.signInEndpoint) {
     return (
       <SettingsSection title="Sign-in">
-        <div className="endpoint-detail__panel" data-endpoint-sign-in="">
+        <div className="settings-panel__body" data-endpoint-sign-in="">
           {(instance.driverKind === "openai-compatible" ||
             instance.driverKind === "anthropic-compatible") && (
             <SubscriptionEndpointSignIn
@@ -438,12 +428,14 @@ function AccessSection(
           ) : null}
         </SettingRow>
       </div>
-      <ProviderLinkedKeyEditor
-        disabled={props.disabled}
-        displayName={instance.displayName}
-        instanceId={instance.id}
-        onChanged={(next) => credential.finishMutation(credential.beginMutation(), true, next)}
-      />
+      <div className="settings-panel__body">
+        <ProviderLinkedKeyEditor
+          disabled={props.disabled}
+          displayName={instance.displayName}
+          instanceId={instance.id}
+          onChanged={(next) => credential.finishMutation(credential.beginMutation(), true, next)}
+        />
+      </div>
     </SettingsSection>
   );
 }
@@ -506,23 +498,41 @@ function ModelsSection(props: ModelEndpointDetailProps & { readonly disabled: bo
       })
       .finally(() => setVerifying(undefined));
   };
+  const name = instance.displayName;
   return (
     <SettingsSection
       description="Shown models appear in the model picker and in Model roles."
       title="Models"
     >
+      <div className="setgroup">
+        <SettingRow
+          description="Off keeps its settings and offers none of its models."
+          label="Use this endpoint"
+          scope="host"
+          settingId={`endpoint-${String(instance.id)}-use`}
+        >
+          <OctantSwitch
+            checked={instance.enabled}
+            disabled={props.disabled}
+            label={`Use ${name}`}
+            onCheckedChange={(enabled) => {
+              void props.onSetEnabled(instance.id, enabled).then((updated) => {
+                if (updated && enabled) void props.onProbe(instance.id, { quiet: true });
+              });
+            }}
+          />
+        </SettingRow>
+      </div>
       {models.length === 0 ? (
-        <div className="endpoint-detail__panel">
-          <p className="endpoint-detail__note">
-            {observed === undefined
-              ? "Octant lists its models after a check."
-              : instance.driverKind === "amazon-bedrock"
-                ? "Its models are listed once it's signed in. Change them under Name and address."
-                : "It lists no models. Add the model IDs you use under Name and address."}
-          </p>
-        </div>
+        <p className="settings-section-line">
+          {observed === undefined
+            ? "Octant lists its models after a check."
+            : instance.driverKind === "amazon-bedrock"
+              ? "Its models are listed once it's signed in. Change them under Connection."
+              : "It lists no models. Add the model IDs you use under Connection."}
+        </p>
       ) : (
-        <div className="endpoint-models">
+        <div className="setgroup endpoint-models">
           <div className="endpoint-models__tools">
             <OctantInput
               aria-label={`Search ${instance.displayName} models`}
@@ -556,7 +566,7 @@ function ModelsSection(props: ModelEndpointDetailProps & { readonly disabled: bo
             )}
           </div>
           {rows.length === 0 ? (
-            <p className="endpoint-detail__note">No models match.</p>
+            <p className="endpoint-models__none">No models match.</p>
           ) : (
             <ul aria-label={`${instance.displayName} models`} className="endpoint-models__list">
               {rows.map((model) => {
@@ -624,7 +634,7 @@ function ModelsSection(props: ModelEndpointDetailProps & { readonly disabled: bo
           {!rows.some(
             (model) => observed !== undefined && !modelCarriesAppManagedTools(observed, model.id),
           ) ? null : (
-            <p className="endpoint-detail__note">
+            <p className="endpoint-models__none">
               {instance.driverKind === "ollama"
                 ? "Verify tools sends one request, which Ollama runs on this computer."
                 : "Verify tools sends one request, which the service may bill."}
@@ -673,13 +683,15 @@ function VoiceSection(props: ModelEndpointDetailProps & { readonly disabled: boo
   if (voiceModels.transcription === undefined && voiceModels.speech === undefined) return null;
   return (
     <SettingsSection description="Models here that Voice can use." title="Voice">
-      <VoiceTip
-        disabled={props.disabled}
-        instanceId={props.instance.id}
-        instanceName={props.instance.displayName}
-        links={props.voice}
-        voiceModels={voiceModels}
-      />
+      <div className="settings-panel__body">
+        <VoiceTip
+          disabled={props.disabled}
+          instanceId={props.instance.id}
+          instanceName={props.instance.displayName}
+          links={props.voice}
+          voiceModels={voiceModels}
+        />
+      </div>
     </SettingsSection>
   );
 }
@@ -689,29 +701,27 @@ function DataSection(props: ModelEndpointDetailProps & { readonly disabled: bool
   const tags = instance.dataTags ?? [];
   const models = props.observed?.models ?? [];
   const ownTags = models.filter((model) => (model.dataTags ?? []).length > 0).length;
-  const dataId = useId();
   return (
     <SettingsSection
       description="You set these; Octant can't check them. A Project that requires one only uses models marked with it."
       title="Where your data goes"
     >
-      <div className="endpoint-detail__panel endpoint-data">
+      <div className="setgroup endpoint-data">
         {(["eu", "zdr"] as const).map((tag) => (
-          <label className="endpoint-data__choice" key={tag}>
-            <OctantCheckbox
-              aria-describedby={`${dataId}-${tag}`}
-              aria-label={DATA_TAG_COPY[tag].label}
+          <SettingRow
+            description={DATA_TAG_COPY[tag].detail}
+            key={tag}
+            label={DATA_TAG_COPY[tag].label}
+            scope="host"
+            settingId={`endpoint-${String(instance.id)}-data-${tag}`}
+          >
+            <OctantSwitch
               checked={tags.includes(tag)}
               disabled={props.disabled}
-              onChange={() => void props.onDataTagsChange(instance.id, toggleTag(tags, tag))}
+              label={DATA_TAG_COPY[tag].label}
+              onCheckedChange={() => void props.onDataTagsChange(instance.id, toggleTag(tags, tag))}
             />
-            <span>
-              <span className="endpoint-data__label">{DATA_TAG_COPY[tag].label}</span>
-              <span className="endpoint-data__detail" id={`${dataId}-${tag}`}>
-                {DATA_TAG_COPY[tag].detail}
-              </span>
-            </span>
-          </label>
+          </SettingRow>
         ))}
         {models.length === 0 ? null : (
           <SettingsDisclosure
@@ -719,7 +729,6 @@ function DataSection(props: ModelEndpointDetailProps & { readonly disabled: bool
               ? {}
               : { description: `${ownTags} ${ownTags === 1 ? "model is" : "models are"} set` })}
             title="Set these per model"
-            variant="inline"
           >
             <ul className="endpoint-data__models">
               {models.map((model) => {
@@ -757,10 +766,15 @@ function DataSection(props: ModelEndpointDetailProps & { readonly disabled: bool
   );
 }
 
-function NameAndAddressSection(
+/**
+ * Its name, address, sign-in method, key and protocol as rows of one group,
+ * with the precise terms folded under it.
+ */
+function ConnectionSection(
   props: ModelEndpointDetailProps & {
     readonly disabled: boolean;
     readonly credential: CredentialStatusController;
+    readonly children: ReactNode;
   },
 ) {
   const { instance, credential } = props;
@@ -830,8 +844,8 @@ function NameAndAddressSection(
     );
   }
   return (
-    <SettingsSection title="Name and address">
-      <div className="endpoint-detail__panel">
+    <SettingsSection title="Connection">
+      <div className="setgroup endpoint-connection">
         <form
           className="provider-card__edit"
           key={`name:${instance.version}`}
@@ -879,6 +893,7 @@ function NameAndAddressSection(
         </form>
         {form}
       </div>
+      {props.children}
     </SettingsSection>
   );
 }
@@ -1028,7 +1043,7 @@ function DiagnosticsSection(props: ModelEndpointDetailProps & { readonly failing
       .catch(() => setCopied(false));
   };
   return (
-    <section aria-label="Diagnostics" className="endpoint-detail__diagnostics">
+    <section aria-label="Diagnostics" className="setgroup endpoint-detail__diagnostics">
       <SettingsDisclosure
         // Opens by itself while the endpoint is failing, and stays folded otherwise.
         defaultOpen={props.failing}

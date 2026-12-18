@@ -5644,7 +5644,7 @@ describe("where Settings lists each provider kind", () => {
     const props = fixture({ instance: httpProvider(), observed: observation() });
     renderExpanded(<ModelEndpointSettingsView {...props} />);
 
-    await user.click(screen.getByRole("checkbox", { name: "Nothing is kept after the reply" }));
+    await user.click(screen.getByRole("switch", { name: "Nothing is kept after the reply" }));
     expect(props.onDataTagsChange).toHaveBeenCalledWith(id, ["zdr"]);
   });
 

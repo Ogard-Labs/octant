@@ -404,7 +404,6 @@ function ProviderCatalogDetail(
 ) {
   const { entry } = props;
   const { state } = entry;
-  const driverKind = entry.driverKind;
   const root = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const headingId = useId();
@@ -447,13 +446,12 @@ function ProviderCatalogDetail(
         <ChevronLeft aria-hidden="true" size={16} />
         Provider catalog
       </OctantButton>
-      <header className="endpoint-detail__head">
-        <CatalogMark driverKind={driverKind} name={entry.name} />
-        <div className="endpoint-detail__title">
-          <h1 className="endpoint-detail__name" id={headingId} ref={heading} tabIndex={-1}>
+      <header className="settings-view__header">
+        <div className="settings-view__header-text">
+          <h1 className="oct-page-title" id={headingId} ref={heading} tabIndex={-1}>
             {entry.name}
           </h1>
-          <p className="endpoint-detail__state">
+          <p className="settings-view__description endpoint-detail__state">
             <CatalogState status={status} />
             <span>· {kindLabel(state, entry.driverKind)}</span>
           </p>

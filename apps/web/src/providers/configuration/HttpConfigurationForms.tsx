@@ -141,8 +141,10 @@ export function HttpConfigurationForm(props: HttpConfigurationFormProps) {
             authentication={saved.authentication}
             authenticationLabel={`Authentication for ${props.instance.displayName}`}
             credentialInput={credentialInput}
+            controlClassName="endpoint-connection__wide"
             credentialLabel={`API key for ${props.instance.displayName}`}
             credentialManagementAvailable={props.credentialManagementAvailable}
+            rowsFor={String(props.instance.id)}
           />
           <DirectEndpointSignIn
             baseUrl={props.instance.configuration.baseUrl}
@@ -191,7 +193,7 @@ export function HttpConfigurationForm(props: HttpConfigurationFormProps) {
       >
         <OctantTextarea
           aria-label={`Manual model IDs for ${props.instance.displayName}`}
-          className="settings-view__text-input"
+          className="settings-view__text-input endpoint-connection__wide"
           defaultValue={props.instance.configuration.manualModelIds.join(", ")}
           name="manualModelIds"
           rows={2}
@@ -232,10 +234,11 @@ export function HttpConfigurationForm(props: HttpConfigurationFormProps) {
                 () => props.credential.finishMutation(generation, false, "missing"),
               );
             }}
+            aria-label={`Clear stored API key for ${props.instance.displayName}`}
             type="button"
             variant="destructive"
           >
-            Clear stored API key for {props.instance.displayName}
+            Clear stored API key
           </OctantButton>
         ) : null}
       </div>
@@ -378,8 +381,10 @@ export function AnthropicConfigurationForm(props: AnthropicConfigurationFormProp
             authentication={saved.authentication}
             authenticationLabel={`Authentication for ${props.instance.displayName}`}
             credentialInput={credentialInput}
+            controlClassName="endpoint-connection__wide"
             credentialLabel={`API key for ${props.instance.displayName}`}
             credentialManagementAvailable={props.credentialManagementAvailable}
+            rowsFor={String(props.instance.id)}
             supportsApiKey
           />
           <DirectEndpointSignIn
@@ -433,7 +438,7 @@ export function AnthropicConfigurationForm(props: AnthropicConfigurationFormProp
       >
         <OctantTextarea
           aria-label={`Manual model IDs for ${props.instance.displayName}`}
-          className="settings-view__text-input"
+          className="settings-view__text-input endpoint-connection__wide"
           defaultValue={props.instance.configuration.manualModelIds.join(", ")}
           name="manualModelIds"
           rows={2}
@@ -472,10 +477,11 @@ export function AnthropicConfigurationForm(props: AnthropicConfigurationFormProp
                 () => props.credential.finishMutation(generation, false, "missing"),
               );
             }}
+            aria-label={`Clear stored API key for ${props.instance.displayName}`}
             type="button"
             variant="destructive"
           >
-            Clear stored API key for {props.instance.displayName}
+            Clear stored API key
           </OctantButton>
         ) : null}
       </div>
@@ -664,10 +670,11 @@ export function FoundryConfigurationForm(props: FoundryConfigurationFormProps) {
                 () => props.credential.finishMutation(generation, false, "missing"),
               );
             }}
+            aria-label={`Clear stored API key for ${props.instance.displayName}`}
             type="button"
             variant="destructive"
           >
-            Clear stored API key for {props.instance.displayName}
+            Clear stored API key
           </OctantButton>
         ) : null}
       </div>
@@ -989,7 +996,7 @@ function BaseUrlField(props: {
         <OctantInput
           aria-describedby={`endpoint-guidance-${props.instanceId}${changed ? ` ${noteId}` : ""}`}
           aria-label={props.ariaLabel}
-          className="settings-view__text-input"
+          className="settings-view__text-input endpoint-connection__wide"
           name="baseUrl"
           onChange={(event) => setValue(event.currentTarget.value)}
           required

@@ -939,6 +939,8 @@ const COMPUTED_SETTING_ROWS: Readonly<Record<string, string>> = {
   "endpoint-*-key": "model-endpoints",
   "endpoint-*-name": "model-endpoints",
   "endpoint-*-remove": "model-endpoints",
+  "endpoint-*-use": "model-endpoints",
+  "endpoint-*-data-*": "model-endpoints",
   "harness-slot-*": "model-roles",
   "open-in-*": "open-in-applications",
   "managed-tool-*": "managed-tools-automatic-updates",

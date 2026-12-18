@@ -1679,17 +1679,20 @@ function ActiveSectionContent({
                   value={props.settings.providerCredentialPassThrough}
                 />
               </div>
-              <ProviderCatalogSection
-                discoveryController={props.discoveryController}
-                {...(props.hostBridge === undefined ? {} : { hostBridge: props.hostBridge })}
-                {...(props.hostBridge?.selectRuntimeBinary === undefined
-                  ? {}
-                  : { selectRuntimeBinary: props.hostBridge.selectRuntimeBinary })}
-                onDetailChange={onCatalogEntryChange}
-                onOpenModelEndpoints={openModelEndpoints}
-                onOpenProviders={scrollToProviders}
-                providerController={props.providerController}
-              />
+              {/* An endpoint's detail page stands alone, without the catalog under it. */}
+              <div hidden={harnessEndpointOpen && !catalogEntryOpen}>
+                <ProviderCatalogSection
+                  discoveryController={props.discoveryController}
+                  {...(props.hostBridge === undefined ? {} : { hostBridge: props.hostBridge })}
+                  {...(props.hostBridge?.selectRuntimeBinary === undefined
+                    ? {}
+                    : { selectRuntimeBinary: props.hostBridge.selectRuntimeBinary })}
+                  onDetailChange={onCatalogEntryChange}
+                  onOpenModelEndpoints={openModelEndpoints}
+                  onOpenProviders={scrollToProviders}
+                  providerController={props.providerController}
+                />
+              </div>
             </>
           )}
         </div>
