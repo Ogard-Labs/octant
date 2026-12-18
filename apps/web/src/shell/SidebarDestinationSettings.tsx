@@ -8,6 +8,7 @@ import {
   moveSidebarDestination,
   setSidebarDestinationVisibility,
   sidebarDestinationAlwaysShown,
+  sidebarDestinationArrangeable,
   sidebarDestinationOrder,
   sidebarDestinationVisibility,
   type SidebarDestinationPlacement,
@@ -36,7 +37,13 @@ export interface SidebarDestinationSettingsProps {
  * a destination here moves it there. Inbox can move but not be hidden.
  */
 export function SidebarDestinationSettings(props: SidebarDestinationSettingsProps) {
-  const destinations = sidebarDestinationOrder(props.customization);
+  // The stored order still holds a destination the sidebar no longer draws;
+  // it is not listed, and a move counts its steps in the stored order so
+  // passing its place never leaves a row one short.
+  const stored = sidebarDestinationOrder(props.customization);
+  const destinations = stored.filter((destination) =>
+    sidebarDestinationArrangeable(destination.id),
+  );
   const [dragging, setDragging] = useState<string>();
   const [dropTarget, setDropTarget] = useState<string>();
   const [announcement, setAnnouncement] = useState("");
@@ -51,8 +58,11 @@ export function SidebarDestinationSettings(props: SidebarDestinationSettingsProp
     const moving = destinations[from];
     if (moving === undefined || targetIndex === from) return;
     const direction = targetIndex < from ? "up" : "down";
+    const target = destinations[targetIndex];
+    if (target === undefined) return;
+    const steps = Math.abs(stored.indexOf(target) - stored.indexOf(moving));
     let next = props.customization;
-    for (let step = 0; step < Math.abs(targetIndex - from); step += 1) {
+    for (let step = 0; step < steps; step += 1) {
       next = moveSidebarDestination(next, moving.id, direction);
     }
     props.onChange(next);

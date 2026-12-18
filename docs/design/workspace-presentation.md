@@ -835,7 +835,8 @@ but not be hidden, and a stored choice to hide it from before is ignored and
 dropped on the next save). More holds the menu-only
 destinations and Customize sidebar. Plugins is not a destination on the rail,
 in More or in the account menu: it is the Skills & Extensions page in Settings,
-and the command palette still finds it by the name Plugins. A Project tile shows its icon, or its initial
+and the command palette still finds it by the name Plugins. Settings › Sidebar
+does not list it either; a stored order that names it keeps its place. A Project tile shows its icon, or its initial
 outlined at icon size in the icons' muted ink, on the rail's own 36px rounded face; a
 context menu on a pinned one unpins it. The Activity feed is not a rail place: it is one of the list's three
 arrangements, chosen on the list itself, and its rail button changed how the

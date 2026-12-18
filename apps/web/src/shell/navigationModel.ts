@@ -544,6 +544,17 @@ export const SIDEBAR_DESTINATIONS: ReadonlyArray<SidebarDestination> = [
 ];
 
 /**
+ * Whether Settings offers a destination for arranging. Plugins has no place on
+ * the rail or in its menus any more: it only opened a Settings page, which the
+ * command palette still does. Its id stays in the list so a customization
+ * stored before then keeps its order; listed in Settings, its row changed
+ * nothing in the sidebar.
+ */
+export function sidebarDestinationArrangeable(id: SidebarDestinationId): boolean {
+  return id !== "plugins";
+}
+
+/**
  * Effective placement a reader of the sidebar sees. "Menu" is the untouched
  * home of a workspace destination; it is never persisted, because a primary
  * destination has no menu to return to.
