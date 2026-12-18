@@ -58,7 +58,9 @@ describe("CodeTestPane", () => {
         scope={scope}
       />,
     );
-    expect(screen.getByText("Runs bun run test in notes-app.")).toBeVisible();
+    expect(screen.getByRole("status")).toHaveTextContent("Runs bun run test in notes-app.");
+    // The command is set as a command, in the mono face, inside the sentence.
+    expect(screen.getByText("bun run test", { selector: "code" })).toBeVisible();
     expect(screen.queryByText(/Working directory/)).toBeNull();
   });
 

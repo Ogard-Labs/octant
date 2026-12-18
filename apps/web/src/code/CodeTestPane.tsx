@@ -219,12 +219,15 @@ export function CodeTestPane(props: CodeTestPaneProps) {
             title="No tests to run"
           />
         ) : (
+          // The card form, as Navigator draws it, so the command can be set
+          // in the mono face: the line form's sentence is plain text only.
           <OctantEmpty
             action={
+              // Every tool state's action: 32px, its label the sentence's size.
               <OctantButton
                 aria-label={`Run ${selected.name}`}
+                className="text-xs"
                 onClick={() => void run()}
-                size="sm"
                 type="button"
                 variant="secondary"
               >
@@ -232,9 +235,15 @@ export function CodeTestPane(props: CodeTestPaneProps) {
                 Run
               </OctantButton>
             }
-            detail={`Runs ${selected.argv.join(" ")} in ${runFolder(selected.cwd, props.folderName)}.`}
+            className="shell-state outline-0"
             icon={<FlaskConical aria-hidden="true" size={16} />}
-            layout="line"
+            message={
+              <>
+                Runs <code className="oct-meta--mono">{selected.argv.join(" ")}</code> in{" "}
+                {runFolder(selected.cwd, props.folderName)}.
+              </>
+            }
+            role="status"
             title="No test run yet"
           />
         )}
