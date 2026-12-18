@@ -1465,7 +1465,8 @@ What the rail holds, in which order and in which state, is in the same section.
 
 **The list's head.** Rows on the ground, from under the window row, as wide as
 the thread rows under them. The top row pairs the mode switch with Search,
-labelled when space permits, and, when no rail stands beside it, Home. The
+labelled when a rail stands beside the list, and, when none does, Home, with
+Search as its icon there: its word pushed the head onto a second row at 900. The
 **New thread** icon button (**New chat** in Work) ends the row, after
 **New coordinator** in Code. Work and Code have this one head, so Search and
 the new-thread control stand in the same places in both modes; a full-width

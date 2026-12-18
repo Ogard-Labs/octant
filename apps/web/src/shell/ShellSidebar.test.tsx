@@ -464,6 +464,38 @@ describe("ShellSidebar", () => {
     expect(newThread).toHaveBeenCalledOnce();
   });
 
+  it("draws Search as its icon where Home joins the head, so the head stays one row", () => {
+    const head = (railBeside: boolean) =>
+      render(
+        <ShellSidebar
+          codeNavigation={{ actions: { "new-code-thread": vi.fn() } }}
+          home={{ active: false, onOpen: vi.fn() }}
+          onAddFolder={vi.fn()}
+          onOpenNavigator={vi.fn()}
+          onOpenSettings={vi.fn()}
+          projectSection={null}
+          railBeside={railBeside}
+          settings={defaultShellSettings()}
+          threadSearch={{
+            query: "",
+            onQueryChange: vi.fn(),
+            contentStatus: "idle",
+            onOpen: vi.fn(),
+            onShowAll: vi.fn(),
+          }}
+          workspace={{ ...defaultWindowWorkspace(windowId), activeMode: "code" }}
+        />,
+      );
+    const folded = head(false);
+    const search = screen.getByRole("button", { name: "Search threads" });
+    expect(search.parentElement).toContainElement(screen.getByRole("button", { name: "Home" }));
+    expect(search).not.toHaveTextContent("Search");
+    folded.unmount();
+
+    head(true);
+    expect(screen.getByRole("button", { name: "Search threads" })).toHaveTextContent("Search");
+  });
+
   it("omits disabled modes instead of rendering unavailable controls", () => {
     render(
       <ShellSidebar

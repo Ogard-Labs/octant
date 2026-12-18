@@ -1440,9 +1440,7 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
 
   /* A line that holds the title is not one of these: the mark that ends it
      keeps its own width, and the buttons cover the title's end while they
-     show, as they do on a row without the mark. Measured with the buttons'
-     room kept there, a 232px line gave the title 174px and a long one read
-     "Why doe… arrive…". */
+     show, as they do on a row without the mark. */
   .sidebar-navigation__thread-row[data-has-actions="true"]:not([data-has-lineage="true"])
     .sidebar-navigation__thread-context:not(:has(> .sidebar-navigation__thread-title))
     > .sidebar-navigation__thread-provider:last-child {
@@ -2026,14 +2024,21 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
   /* Whole-pixel lines, so a row is a whole number of pixels tall. */
   line-height: var(--thread-line-title);
   color: var(--oct-fg);
-  /* A clamped line breaks between words, so a long title ends on a whole
-     word and its ellipsis, never inside a word or in the middle. */
+  /* Clamped over word boxes, a title's ellipsis falls between words. */
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 1;
   overflow: hidden;
   white-space: normal;
   word-break: break-word;
+}
+.sidebar-navigation__thread-title > span {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: top;
+  white-space: nowrap;
 }
 
 /* The metadata already has one line. Reserve the measured word and mark

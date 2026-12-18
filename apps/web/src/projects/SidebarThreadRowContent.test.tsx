@@ -496,12 +496,12 @@ describe("SidebarThreadRowContent default layout", () => {
     expect(top?.querySelector(".sidebar-navigation__thread-provider")).not.toBeNull();
   });
 
-  it("writes a long one-line title whole, for the line to end it on a word", () => {
+  it("writes a long one-line title whole, one box per word, for the line to end it on a word", () => {
     const title = "Keep the sidebar scroll position when switching modes.";
     const { container } = defaultRow({ title });
     const shown = container.querySelector('[data-line="middle"] .sidebar-navigation__thread-title');
     expect(shown?.textContent).toBe(title);
-    expect(shown?.children).toHaveLength(0);
+    expect([...(shown?.children ?? [])].map((word) => word.textContent)).toEqual(title.split(" "));
     expect(
       container.querySelector('[data-line="top"] .sidebar-navigation__thread-age'),
     ).toHaveTextContent("3h");
@@ -558,13 +558,10 @@ describe("SidebarThreadRowContent default layout", () => {
           provider.style.marginInlineStart = "4px";
         }
         Object.defineProperty(top, "clientWidth", { get: () => width });
-        Object.defineProperty(
-          top.querySelector(".sidebar-navigation__thread-title"),
-          "scrollWidth",
-          {
-            value: 135,
-          },
-        );
+        // Three words of 45px: the title is 135px wide.
+        for (const word of top.querySelectorAll(".sidebar-navigation__thread-title > span")) {
+          Object.defineProperty(word, "scrollWidth", { value: 45 });
+        }
         Object.defineProperty(
           state.querySelector(".sidebar-navigation__thread-state-word"),
           "offsetWidth",

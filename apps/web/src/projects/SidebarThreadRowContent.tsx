@@ -193,6 +193,29 @@ const LINE_CLASS_BY_KEY: Readonly<Record<SidebarRowLineKey, string>> = {
   bottom: "sidebar-navigation__thread-detail",
 };
 
+/**
+ * A title as one box per word, so the line clamp's ellipsis drops whole words
+ * and a cut title ends on a word in every mode. Over plain text the ellipsis
+ * cut into the last word that fit ("Keep the sidebar scrol…").
+ */
+function wordBoxes(title: string): ReactNode {
+  return title
+    .split(/(\s+)/)
+    .map((part, index) =>
+      index % 2 === 1 || part === "" ? part : <span key={`${String(index)}-${part}`}>{part}</span>,
+    );
+}
+
+/** A title of word boxes is as wide as its words and the spaces between them. */
+function titleWidthOf(title: HTMLElement): number {
+  const words = [...title.children];
+  if (words.length === 0) return title.scrollWidth;
+  // A space in the interface face is about 0.28em.
+  const fontSize = Number.parseFloat(getComputedStyle(title).fontSize);
+  const space = Number.isFinite(fontSize) ? fontSize * 0.28 : 0;
+  return words.reduce((width, word) => width + word.scrollWidth, 0) + space * (words.length - 1);
+}
+
 /** Measure the full inline combination even while the mark and
  * word are below, so a resize back to the wider layout cannot oscillate. */
 function fitThreadStatus(copy: HTMLSpanElement | null) {
@@ -208,10 +231,7 @@ function fitThreadStatus(copy: HTMLSpanElement | null) {
   );
   const observer = new ResizeObserver(() => {
     const age = state.querySelector<HTMLElement>(".sidebar-navigation__thread-state-time");
-    const titleWidth =
-      title.children.length === 0
-        ? title.scrollWidth
-        : [...title.children].reduce((width, part) => width + part.scrollWidth, 0);
+    const titleWidth = titleWidthOf(title);
     const wordWidth = word.offsetWidth;
     const stateWidth =
       wordWidth +
@@ -649,7 +669,7 @@ export function SidebarThreadRowContent(props: {
                 className="oct-nav-name sidebar-navigation__thread-title"
                 data-title-lines={item.display}
               >
-                {props.title}
+                {wordBoxes(props.title)}
               </span>
               {props.workerCounts}
             </Fragment>
@@ -937,7 +957,9 @@ export function SidebarThreadRowContent(props: {
   return (
     <span className="sidebar-navigation__thread-copy">
       <span className="sidebar-navigation__thread-main">
-        <span className="oct-nav-name sidebar-navigation__thread-title">{props.title}</span>
+        <span className="oct-nav-name sidebar-navigation__thread-title">
+          {wordBoxes(props.title)}
+        </span>
         {props.workerCounts}
         {whenNode}
         {hasQuietLine ? null : (statusWordNode ?? provider)}

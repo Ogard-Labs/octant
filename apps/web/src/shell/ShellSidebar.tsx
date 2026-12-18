@@ -539,7 +539,12 @@ export function ShellSidebar(props: ShellSidebarProps) {
                         ) : (
                           <Search aria-hidden="true" size={16} />
                         )}
-                        {searchVisible ? null : <span>Search</span>}
+                        {/* Home joins the head when no rail stands beside it, and the
+                            word would push the head onto a second row there. */}
+                        {searchVisible ||
+                        (props.home !== undefined && besideRail === null) ? null : (
+                          <span>Search</span>
+                        )}
                       </OctantIconButton>
                     </OctantTooltip>
                   )}
