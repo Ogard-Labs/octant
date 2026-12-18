@@ -4,7 +4,7 @@ import type { GithubCatalogueReadResponse } from "@octant/contracts";
 import type { ThreadPendingRequest, WaitingAsk } from "@octant/contracts/pending-requests";
 import type { GithubAssignedWorkPage } from "@octant/contracts";
 import type { AssignedLinearIssuesList } from "./loadAssignedLinearIssues";
-import { CircleDot, Filter, Folder, RefreshCw, Ticket } from "../ui/icons";
+import { CircleDot, Filter, Folder, Inbox, RefreshCw, Ticket } from "../ui/icons";
 import { pullRequestStateMark } from "../code/pullRequestState";
 import { useEffect, useId, useState, type ReactNode } from "react";
 import type { ThreadAttentionSignal } from "../notifications/threadAttention";
@@ -397,8 +397,11 @@ export function InboxView(props: InboxViewProps) {
           )}
           {groups.length === 0 ? (
             <OctantEmpty
+              icon={<Inbox size={20} />}
               layout="line"
-              title={activeFilter?.empty ?? ""}
+              {...(filter === "all"
+                ? { title: "Nothing needs you", detail: activeFilter?.empty ?? "" }
+                : { title: activeFilter?.empty ?? "" })}
               {...(filter !== "all"
                 ? {
                     action: (

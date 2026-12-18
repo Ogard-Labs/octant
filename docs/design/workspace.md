@@ -2145,7 +2145,10 @@ each page (maintainer request, 2026-11-29).
 
 ### Inbox page
 
-The Inbox opens on **Needs you** in one reading column up to 790px wide.
+The Inbox opens on **Needs you** on the shared page measure, ending on the
+same right edge as To-dos; a question and its choices keep their own reading
+measure inside it. With nothing waiting it is a page with nothing on it: the
+`OctantEmpty` line centred under the tabs, with **Start a thread**.
 The title retains today's date and the waiting and urgent counts when
 anything waits. Refresh sits at the trailing edge when there are connected
 sources. Each connected source (**GitHub**, **Linear**) has a separate tab.
