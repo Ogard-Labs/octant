@@ -19,12 +19,12 @@ describe("asking for a routine in your own words", () => {
 
     await user.type(
       screen.getByLabelText("What do you want automated?"),
-      "Every weekday at 9:00, summarise what changed overnight",
+      "Every weekday at 9:00, summarize what changed overnight",
     );
 
     expect(screen.getByText("Weekdays at 9:00", { selector: draftSchedule })).toBeVisible();
     expect(
-      screen.getByText("summarise what changed overnight", { selector: draftWork }),
+      screen.getByText("summarize what changed overnight", { selector: draftWork }),
     ).toBeVisible();
     // Reading a request is not creating a routine.
     expect(onConfirm).not.toHaveBeenCalled();

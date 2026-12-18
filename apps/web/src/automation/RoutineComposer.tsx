@@ -70,7 +70,7 @@ export function RoutineComposer(props: RoutineComposerProps) {
         className="routine-composer__input"
         id="routine-composer-request"
         onChange={(event) => read(event.target.value)}
-        placeholder="Every weekday at 9:00, summarise what changed overnight"
+        placeholder="Every weekday at 9:00, summarize what changed overnight"
         ref={input}
         rows={2}
         value={request}

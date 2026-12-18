@@ -13,7 +13,7 @@ const context: RoutineRequestContext = {
 describe("drafting a routine from a plain-English request", () => {
   it("reads a weekday schedule and keeps the work separate from the schedule", () => {
     const draft = draftRoutineFromRequest(
-      "Every weekday at 9:00, summarise what changed overnight",
+      "Every weekday at 9:00, summarize what changed overnight",
       context,
     );
 
@@ -24,7 +24,7 @@ describe("drafting a routine from a plain-English request", () => {
       timeZone: "UTC",
     });
     // The schedule is the host's job now, so the prompt must not repeat it.
-    expect(draft.prompt).toBe("summarise what changed overnight");
+    expect(draft.prompt).toBe("summarize what changed overnight");
     expect(draft.needsSchedule).toBe(false);
   });
 
@@ -44,7 +44,7 @@ describe("drafting a routine from a plain-English request", () => {
     });
   });
 
-  it("summarises a request to repeat every minute as Every minute", () => {
+  it("summarizes a request to repeat every minute as Every minute", () => {
     const draft = draftRoutineFromRequest("Every minute, check the queue", context);
 
     expect(draft.trigger).toMatchObject({ kind: "interval", intervalMinutes: 1 });
