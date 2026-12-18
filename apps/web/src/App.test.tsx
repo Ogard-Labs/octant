@@ -7733,6 +7733,8 @@ describe("App", () => {
       expect(
         screen.queryByRole("complementary", { name: "Octant sidebar" }),
       ).not.toBeInTheDocument();
+      // The Project row is one of the checkout's rows, folded under Checkout details.
+      await user.click(within(environment).getByRole("button", { name: /^Checkout details/ }));
       await user.click(within(environment).getByRole("button", { name: /Octant/ }));
       const dialog = await screen.findByRole("dialog", { name: "Move to Project" });
       expect(dialog).toBeVisible();
@@ -7855,6 +7857,7 @@ describe("App", () => {
     await openQuickDockTool(user, dock, "Environment");
     const environment = await screen.findByRole("region", { name: "Environment" });
     await within(environment).findByRole("region", { name: "Environment details" });
+    await user.click(within(environment).getByRole("button", { name: /^Checkout details/ }));
     await user.click(within(environment).getByRole("button", { name: /Octant/ }));
     const dialog = await screen.findByRole("dialog", { name: "Move to Project" });
     await user.click(within(dialog).getByRole("radio", { name: "Stop and move now" }));
