@@ -32,11 +32,6 @@
   border-inline-end: 1px solid var(--oct-hairline-strong);
 }
 
-.home-tile__dimensions {
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-}
-
 /* In a narrow preview the sizes take a line of their own. The Remove
    button stays at the title's end, clear of the size choices. */
 @container home-tile (width < max(23rem, 28em)) {
@@ -92,12 +87,11 @@
 
 .home-tile__size {
   display: inline-flex;
-  width: max(24px, 1.6em);
   height: max(24px, 1.3em);
   min-height: 24px;
   align-items: center;
   justify-content: center;
-  padding: 0;
+  padding: 0 var(--oct-space-2);
   border: 0;
   border-radius: var(--oct-radius-sm);
   color: var(--oct-meta);
@@ -222,16 +216,21 @@ html[data-octant-increased-contrast="true"] .home-tile[data-drop-target="true"] 
   padding: 0 var(--oct-space-3);
 }
 
+/* One mark for every widget. Its footprint used to be drawn to scale, so the
+   list held pills of two widths that read as two kinds of thing; the size is
+   in the mark's name and tooltip. */
 .home-gallery__preview {
   display: grid;
-  width: 48px;
-  height: 36px;
+  width: 32px;
+  height: 28px;
   place-items: center;
   flex: none;
 }
 
 .home-gallery__preview > span {
   display: grid;
+  width: 100%;
+  height: 100%;
   place-items: center;
   color: var(--oct-fg-2);
   background: var(--oct-fg-soft);

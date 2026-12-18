@@ -508,7 +508,9 @@ theme-tinted selection or control fill, which drew a coloured slab on tinted
 presets), the same two states the thread tab strip draws, so pointing never looks like
 being there. Provider identity remains at the leading edge. A Project row leads with a 20px
 rounded letter tile: the Project's first letter, white, on the colour the person
-picked from the theme palette, or a neutral tile when none is set. The same tile
+picked from the theme palette. With no colour set it is the sidebar's Project
+mark, the same two letters on the same hue the sidebar draws, so a Project
+looks the same in the sidebar, the Projects page and its own page. The same tile
 heads the Project overview, where it is the colour picker; the row's actions menu
 offers Colour with a No colour choice, and an archived Project cannot change it.
 A Project with an icon (one a person chose, else the favicon or app icon in its
@@ -1755,7 +1757,7 @@ Each status heading has a mark, name, count and fine rule. Ready uses a ring,
 In progress a clock that turns into a spinner while a thread executes, Waiting
 a question mark and Done a check in a circle. Under Colour the last three use
 blue, purple and green. Lanes stand 16px apart on the page. An empty lane
-beside a filled one shows a 36px dashed outline with a minus. This is a
+says "No threads" in one quiet meta line under its heading, with no box. This is a
 reading surface and cards cannot be dragged. The lanes stack when four readable
 columns and their gaps no longer fit at the pane's interface text size. In
 stacked lanes and the narrow grouped list, Focus puts work first and names

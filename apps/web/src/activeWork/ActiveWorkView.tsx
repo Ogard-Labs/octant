@@ -14,6 +14,7 @@ import {
   threadBoardStatusLabel,
   threadBoardStatusReasonLabel,
 } from "../threadBoard/threadBoardGrouping";
+import { Bot } from "../ui/icons";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { useActiveWork, type ActiveWorkHost, type ActiveWorkReading } from "./useActiveWork";
@@ -78,6 +79,8 @@ export function ActiveWorkView(props: ActiveWorkViewProps) {
         <OctantEmpty layout="line" title="Reading active work…" />
       ) : (
         <OctantEmpty
+          detail="Threads that are running or waiting on you show here."
+          icon={<Bot size={20} />}
           layout="line"
           title={
             notes.length === 0 ? "No active work" : "No active work on the computers that answered"
@@ -86,7 +89,12 @@ export function ActiveWorkView(props: ActiveWorkViewProps) {
             ? {}
             : {
                 action: (
-                  <OctantButton onClick={props.onStartThread} type="button" variant="outline">
+                  <OctantButton
+                    onClick={props.onStartThread}
+                    size="sm"
+                    type="button"
+                    variant="outline"
+                  >
                     Start a thread
                   </OctantButton>
                 ),

@@ -179,7 +179,9 @@ export function ThreadPlanPanel(props: ThreadPlanPanelProps) {
                   else props.onCancelProposal?.();
                 }}
                 type="button"
-                variant="ghost"
+                // The sheet's Cancel is the shared dialogs' outlined one; a
+                // revision in the panel keeps the quiet one.
+                variant={inSheet && !revising ? "outline" : "ghost"}
               >
                 Cancel
               </OctantButton>

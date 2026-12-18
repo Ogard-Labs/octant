@@ -27,13 +27,22 @@ import { HEAD_GLYPHS } from "./HomeTile";
 import { SIZE_NAMES, widgetSizeLabel } from "./HomeTileArrange";
 import "./home-arrange.css";
 
-function WidgetPreview(props: { readonly glyph: HomeWidgetGlyph; readonly size: HomeWidgetSize }) {
+function WidgetPreview(props: {
+  readonly glyph: HomeWidgetGlyph;
+  readonly size: HomeWidgetSize;
+  /** Make a widget draws the chosen size; the gallery's rows draw one mark. */
+  readonly showSize?: boolean;
+}) {
   const Glyph = HEAD_GLYPHS[props.glyph];
   const { columns, rows } = HOME_TILE_GEOMETRY[props.size];
   const label = widgetSizeLabel(props.size);
   return (
     <span className="home-gallery__preview" role="img" aria-label={label} title={label}>
-      <span style={{ width: `${columns * 50}%`, height: `${rows * 50}%` }}>
+      <span
+        {...(props.showSize === true
+          ? { style: { width: `${columns * 50}%`, height: `${rows * 50}%` } }
+          : {})}
+      >
         <Glyph aria-hidden="true" size={16} />
       </span>
     </span>
@@ -430,7 +439,7 @@ function MakeWidgetForm(props: {
       <div className="home-gallery__maker-field">
         <div className="home-gallery__section-head">
           <span className="home-gallery__maker-label">Size</span>
-          <WidgetPreview glyph={icon} size={effectiveSize} />
+          <WidgetPreview glyph={icon} showSize size={effectiveSize} />
         </div>
         <OctantToggleGroup<HomeWidgetSize>
           aria-label="Widget size"

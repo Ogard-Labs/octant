@@ -152,6 +152,16 @@ export function MoveThreadToProjectDialog(props: MoveThreadToProjectDialogProps)
     return undefined;
   }
 
+  // A list of options with Move at the foot, not a column of outlined
+  // buttons: each name over its folder in a box read as a heading, not as a
+  // choice. The only Project that can take the thread is chosen already.
+  const [chosen, setChosen] = useState<string>();
+  const movable = candidates.filter((project) => reasonFor(project) === undefined);
+  const [onlyMovable] = movable;
+  const onlyChoice =
+    movable.length === 1 && onlyMovable !== undefined ? String(onlyMovable.id) : undefined;
+  const selected = chosen ?? onlyChoice;
+
   // Every way the dialog goes away while a move is queued — Cancel move, the
   // footer button, Escape, the backdrop — drops that same queued request, so
   // a move the person dismissed never dispatches silently behind the dialog.
@@ -244,45 +254,64 @@ export function MoveThreadToProjectDialog(props: MoveThreadToProjectDialogProps)
             : `This thread belongs to “${isScratchProject(current) ? SCRATCH_PROJECT_GROUP_LABEL : current.name}”. There is no other ${kind.project} to move this ${kind.noun} into.`}
         </p>
       ) : (
-        <ul aria-label={`${kind.project}s`} className="move-thread__list">
+        <OctantRadioGroup<string>
+          aria-label={`${kind.project}s`}
+          className="move-thread__list"
+          disabled={busy || pending !== undefined}
+          onValueChange={setChosen}
+          value={selected ?? ""}
+        >
           {candidates.map((project) => {
             const reason = reasonFor(project);
             const reasonId = `${descriptionId}-${String(project.id)}`;
             return (
-              <li key={String(project.id)}>
-                <OctantButton
+              <div className="move-thread__option" key={String(project.id)}>
+                <OctantRadioGroupItem<string>
                   aria-describedby={reason === undefined ? undefined : reasonId}
                   className="move-thread__choice"
-                  disabled={busy || pending !== undefined || reason !== undefined}
-                  onClick={() => void move(String(project.id))}
-                  type="button"
-                  variant="outline"
+                  disabled={reason !== undefined}
+                  value={String(project.id)}
+                  variant="ghost"
                 >
-                  <span className="move-thread__title">
-                    <ProjectIcon
-                      fallback={<Folder aria-hidden="true" size={16} />}
-                      projectId={String(project.id)}
-                      size={16}
-                    />
-                    <span className="move-thread__name">{project.name}</span>
+                  <span aria-hidden="true" className="code-where__dot" />
+                  <span className="move-thread__text">
+                    <span className="move-thread__title">
+                      <ProjectIcon
+                        fallback={<Folder aria-hidden="true" size={16} />}
+                        projectId={String(project.id)}
+                        size={16}
+                      />
+                      <span className="move-thread__name">{project.name}</span>
+                    </span>
+                    <span className="move-thread__folder">{bound(project)}</span>
                   </span>
-                  <span className="move-thread__folder">{bound(project)}</span>
-                </OctantButton>
+                </OctantRadioGroupItem>
                 {reason === undefined ? null : (
                   <span className="move-thread__reason" id={reasonId}>
                     {reason}
                   </span>
                 )}
-              </li>
+              </div>
             );
           })}
-        </ul>
+        </OctantRadioGroup>
       )}
       {refusal === undefined ? null : <OctantAlert tone="danger">{refusal}</OctantAlert>}
       <div className="project-dialog__actions">
         <OctantButton disabled={busy} onClick={dismiss} type="button" variant="outline">
           {pending === undefined ? "Cancel" : "Cancel move"}
         </OctantButton>
+        {candidates.length === 0 ? null : (
+          <OctantButton
+            disabled={busy || pending !== undefined || selected === undefined}
+            onClick={() => {
+              if (selected !== undefined) void move(selected);
+            }}
+            type="button"
+          >
+            Move
+          </OctantButton>
+        )}
       </div>
     </OctantDialog>
   );

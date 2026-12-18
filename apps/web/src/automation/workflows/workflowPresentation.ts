@@ -119,6 +119,24 @@ export function workflowButtonEffect(
   return effect;
 }
 
+/**
+ * What the run's page says under its buttons: only what a button's name does
+ * not already say. A line per button ("Cancel: Ends the run.") repeated each
+ * label and buried the one warning that mattered, that Run again may repeat.
+ */
+export function workflowButtonNote(
+  button: ScriptedWorkflowRouteButton,
+  pause: ScriptedWorkflowRouteRunSummary["pause"],
+): string | undefined {
+  if (button === "run-again" || button === "continue-at-reset") {
+    return workflowButtonEffect(button, pause);
+  }
+  if (button === "retry" && pause?.reason === "cut-off") {
+    return "Retry starts the step over. The earlier turn may have done part of the work.";
+  }
+  return undefined;
+}
+
 const OUTCOME_LABELS: Readonly<Record<string, string>> = {
   completed: "Completed",
   stopped: "Stopped",
@@ -225,5 +243,5 @@ export function workflowRefusalWords(reason: string, message?: string): string {
     "workflows-off": "Workflows are turned off in Settings.",
     "stale-pause": "The run moved on before your answer arrived. Reload and look again.",
   };
-  return known[reason] ?? message ?? `Octant refused this (${reason}).`;
+  return known[reason] ?? message ?? "Octant refused this.";
 }

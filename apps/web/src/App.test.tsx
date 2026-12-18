@@ -3324,9 +3324,15 @@ describe("App", () => {
     );
     await user.click(within(quickStart).getByRole("button", { name: "Start thread" }));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "The chat was created, but it could not be opened. Open it from the sidebar to continue.",
-    );
+    // The Project page's Memory row stands open, so its own read may answer
+    // with an alert too; this one is the sidebar's.
+    expect(
+      (
+        await screen.findByText(
+          "The chat was created, but it could not be opened. Open it from the sidebar to continue.",
+        )
+      ).closest("[role='alert']"),
+    ).not.toBeNull();
     expect(screen.queryByRole("region", { name: "Workspace pane: Exact created chat" })).toBeNull();
     expect(chatApi.execute).toHaveBeenCalledWith({
       kind: "create-chat-thread",
@@ -4884,7 +4890,6 @@ describe("App", () => {
     await openSidebarProject(user, "Octant");
     const overview = (await screen.findByDisplayValue("Octant")).closest(".project-overview");
     if (!(overview instanceof HTMLElement)) throw new Error("Expected Octant Overview.");
-    await user.click(within(overview).getByRole("button", { name: "Manage Memory" }));
     expect(await within(overview).findByText("Keep this Project's memory visible.")).toBeVisible();
     expect(document.querySelector("#environment-hub, #context-sidebar")).toBeNull();
     expect(screen.queryByRole("tab", { name: "Project memory" })).not.toBeInTheDocument();
@@ -4899,7 +4904,6 @@ describe("App", () => {
     await openSidebarProject(user, "Other Repository");
     const otherOverview = screen.getByDisplayValue("Other Repository").closest(".project-overview");
     if (!(otherOverview instanceof HTMLElement)) throw new Error("Expected other Overview.");
-    await user.click(within(otherOverview).getByRole("button", { name: "Manage Memory" }));
     await waitFor(() => expect(projectApi.memory).toHaveBeenCalledWith(otherProjectId));
     expect(within(otherOverview).queryByText("Keep this Project's memory visible.")).toBeNull();
   });
@@ -4985,7 +4989,6 @@ describe("App", () => {
   });
 
   it("opens memory for the invoking Chat Project instead of the globally active split", async () => {
-    const user = userEvent.setup();
     const betaMemory = deferred<Awaited<ReturnType<ProjectClient["memory"]>>>();
     const firstChatProject = {
       id: projectId,
@@ -5083,13 +5086,11 @@ describe("App", () => {
     const alphaOverview = await screen.findByDisplayValue("Project Alpha");
     const alphaProject = alphaOverview.closest(".project-overview");
     if (!(alphaProject instanceof HTMLElement)) throw new Error("Expected Project Alpha overview.");
-    await user.click(within(alphaProject).getByRole("button", { name: "Manage Memory" }));
     const alphaMemory = await within(alphaProject).findByRole("region", { name: "Project memory" });
     expect(await within(alphaMemory).findByText("Memory 1")).toBeVisible();
 
     const betaOverview = screen.getByDisplayValue("Project Beta").closest(".project-overview");
     if (!(betaOverview instanceof HTMLElement)) throw new Error("Expected Project Beta overview.");
-    await user.click(within(betaOverview).getByRole("button", { name: "Manage Memory" }));
     const betaMemoryRegion = within(betaOverview).getByRole("region", { name: "Project memory" });
     expect(within(betaMemoryRegion).queryByText("Memory 1")).not.toBeInTheDocument();
     expect(within(betaMemoryRegion).getByRole("button", { name: "Add memory" })).toBeDisabled();
@@ -5284,7 +5285,6 @@ describe("App", () => {
     const alphaOverview = await screen.findByDisplayValue("Project Alpha");
     const alphaProject = alphaOverview.closest(".project-overview");
     if (!(alphaProject instanceof HTMLElement)) throw new Error("Expected Project Alpha overview.");
-    await user.click(within(alphaProject).getByRole("button", { name: "Manage Memory" }));
     const alphaMemory = await within(alphaProject).findByRole("region", { name: "Project memory" });
     await within(alphaMemory).findByText("Alpha remembers the roadmap.");
 
@@ -7799,7 +7799,8 @@ describe("App", () => {
     await user.click(within(environment).getByRole("button", { name: /Octant/ }));
     const dialog = await screen.findByRole("dialog", { name: "Move to Project" });
     await user.click(within(dialog).getByRole("radio", { name: "Stop and move now" }));
-    await user.click(within(dialog).getByRole("button", { name: /Octant mirror/ }));
+    await user.click(within(dialog).getByRole("radio", { name: /Octant mirror/ }));
+    await user.click(within(dialog).getByRole("button", { name: "Move" }));
 
     // Routed through the slot: the stop names the operation that slot started.
     // The window controller alone could not identify it and refused instead.

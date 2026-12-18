@@ -410,12 +410,16 @@ function BoundProjectAddFolderDialog(props: ProjectCreateDialogProps) {
     );
   }
 
+  // A second way in, so it stands on its own line under the fields rather
+  // than in the answers' row: beside Cancel and Create Project the row needed
+  // 394px in a 348px dialog and the buttons were cut off.
   const addSeveral =
     addCodeFolders === undefined ? null : (
       <OctantButton
         className="project-dialog__add-several"
         disabled={choosing || submitting}
         onClick={() => setAddingSeveral(true)}
+        size="sm"
         type="button"
         variant="ghost"
       >
@@ -467,8 +471,8 @@ function BoundProjectAddFolderDialog(props: ProjectCreateDialogProps) {
             <span>Initialize as a Git repository</span>
           </label>
         ) : null}
+        {addSeveral}
         <div className="project-dialog__actions">
-          {addSeveral}
           <OctantButton onClick={requestClose} type="button" variant="outline">
             Cancel
           </OctantButton>
@@ -502,8 +506,8 @@ function BoundProjectAddFolderDialog(props: ProjectCreateDialogProps) {
             </span>
           </OctantButton>
         </div>
+        {addSeveral}
         <div className="project-dialog__actions">
-          {addSeveral}
           <OctantButton onClick={requestClose} type="button" variant="outline">
             Cancel
           </OctantButton>

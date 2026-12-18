@@ -38,9 +38,15 @@ export function TodoQuickAddDialog(props: {
       className="todo-quick-add-dialog"
       initialFocus={input}
       label="New to-do"
+      labelledBy="todo-quick-add-dialog-title"
       onClose={props.onClose}
       open={props.open}
     >
+      {/* A titled dialog like every other: the bare field read as a stray
+          search box over the page. */}
+      <h2 className="octant-dialog__title" id="todo-quick-add-dialog-title">
+        New to-do
+      </h2>
       <TodoQuickAdd
         inputRef={input}
         onAdded={props.onClose}

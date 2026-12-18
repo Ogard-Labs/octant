@@ -38,11 +38,6 @@
   font-size: var(--oct-text-detail);
 }
 
-/* A fact about delivery, not a step in creating: it sits under the cards. */
-.automation-center__delivery {
-  margin: 1rem 0 0;
-}
-
 .automation-center__body {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -373,21 +368,26 @@
   }
 }
 
+/* Describing an automation is a dialog: the shared inset and footer, a
+   field wide enough for a sentence, then what Octant read from it. */
 .routine-composer {
+  --octant-dialog-width: 560px;
+
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
-  padding: 0.75rem;
-  border: 1px solid var(--oct-border-soft);
-  border-radius: var(--oct-radius-md);
+  gap: var(--oct-space-3);
+}
+
+.routine-composer .octant-dialog__actions {
+  margin-top: var(--oct-space-1);
 }
 
 .routine-composer__label {
   display: flex;
   align-items: center;
-  gap: 0.35rem;
-  color: var(--oct-fg);
-  font-size: var(--oct-text-base);
+  gap: var(--oct-space-2);
+  color: var(--oct-muted);
+  font-size: var(--oct-text-sm);
 }
 
 .routine-composer__suggestions {
@@ -403,15 +403,16 @@
   font-size: var(--oct-text-xs);
 }
 
+/* What Octant understood, read back in a quiet well with the dialog's inset. */
 .routine-composer__draft {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 0.35rem;
-  padding: 0.5rem;
-  border-radius: var(--oct-radius-sm);
-  background: var(--oct-surface);
-  font-size: var(--oct-text-base);
+  gap: var(--oct-space-1);
+  padding: var(--oct-space-3);
+  border-radius: var(--oct-radius-md);
+  background: var(--oct-fill-4);
+  font-size: var(--oct-text-sm);
 }
 
 .routine-composer__draft-schedule {

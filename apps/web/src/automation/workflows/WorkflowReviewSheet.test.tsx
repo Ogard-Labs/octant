@@ -73,13 +73,16 @@ describe("WorkflowReviewSheet", () => {
     expect(screen.getByLabelText("Command check").textContent).toBe(
       "bun run test --filter 'one two'",
     );
-    expect(screen.getByText("Run tests")).toBeInTheDocument();
-    expect(screen.getByText("Agent checkout · apps/web")).toBeInTheDocument();
-    expect(screen.getByText("CI, TEST_GROUP")).toBeInTheDocument();
-    expect(screen.getByText("25 minutes")).toBeInTheDocument();
+    expect(screen.getByText("check · Run tests")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Runs in apps/web in the agent's checkout, reading CI and TEST_GROUP from the environment, for at most 25 minutes.",
+      ),
+    ).toBeInTheDocument();
     expect(screen.getByLabelText("Command build")).toHaveTextContent("bun run build");
-    expect(screen.getByText("Project · .")).toBeInTheDocument();
-    expect(screen.getByText("10 minutes")).toBeInTheDocument();
+    expect(
+      screen.getByText("Runs in the Project's folder, for at most 10 minutes."),
+    ).toBeInTheDocument();
     expect(screen.getByText(/Project.*code.*may change/i)).toBeInTheDocument();
     expect(screen.getByText(/choose Auto or Full access/i)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Enable" })).toBeDisabled();
@@ -182,8 +185,10 @@ describe("WorkflowReviewSheet", () => {
       callSites: { agent: 2, command: 1, ask: 1, wait: 0, start: 0 },
     };
     sheet({ read: ready(found) });
-    expect(screen.getByText("2 places in the file call agent")).toBeInTheDocument();
-    expect(screen.getByText("1 place in the file calls command")).toBeInTheDocument();
+    expect(screen.getByText("Starts an agent turn from 2 places in the file.")).toBeInTheDocument();
+    expect(
+      screen.getByText("Runs a reviewed command from 1 place in the file."),
+    ).toBeInTheDocument();
     expect(screen.getByText(/not a limit/i)).toBeInTheDocument();
   });
 

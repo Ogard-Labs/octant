@@ -39,7 +39,7 @@
   gap: var(--oct-space-3);
 }
 
-.projects-table__project > :is(.project-tile, .project-icon) {
+.projects-table__project > :is(.project-tile, .project-mark, .project-icon) {
   flex: none;
 }
 

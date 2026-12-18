@@ -159,8 +159,7 @@ export function WorkflowTriggerFields(props: {
       const outcome = await operation();
       if (outcome.status === "lost")
         setNotice("Octant did not respond. Refresh the trigger before retrying.");
-      if (outcome.status === "refused")
-        setNotice(outcome.message ?? `Octant refused this change (${outcome.reason}).`);
+      if (outcome.status === "refused") setNotice(outcome.message ?? "Octant refused this change.");
     } finally {
       setBusy(false);
     }

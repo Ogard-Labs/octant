@@ -296,8 +296,9 @@ A to-do may be started again; each start adds a link.
   never sends the draft automatically.
 - **Empty.** A list that was read and holds no to-do draws no toolbar: under
   quick add the page shows the shared empty state centred, with the To-dos
-  mark, "No to-dos yet" and one sentence on what goes here and that a to-do can
-  be handed to an agent. When to-dos exist but the filters hide them, the
+  mark, "No to-dos yet", one sentence saying a to-do can be handed to an
+  agent, and one action, **Write a to-do**, that puts the cursor in the add
+  field. The add field's **Add** is the page's solid button. When to-dos exist but the filters hide them, the
   toolbar stays and one quiet line reads "No to-do matches these filters."
   (maintainer request, 2026-11-16).
 

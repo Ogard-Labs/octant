@@ -347,20 +347,25 @@ Chat Project) wait in a **More Project actions** menu at its right, and
 Archive keeps its confirmation. When the Project's folder is unavailable,
 **Choose new root** stays beside New thread, because it is then the remedy.
 At 880px of page width and up the page has two columns: the main column holds
-Threads, then Context, then Access and limits, and a 320px side column holds
+Threads, then Context, then More settings, and a 320px side column holds
 the Repository card (Folders on a Work Project). Below that it is one column
-in the order Threads, Context, Access and limits, Repository. The card floats
+in the order Threads, Context, More settings, Repository. The card floats
 beside the main column rather than sharing rows with it, so it never stretches
 to the list's height and Context follows Threads whatever the card's height.
-The main column has no cards. A section is its label (Threads, Context, Access
-and limits; the section label) over a hairline, then rows that each end on a
+Context holds the rows people use most, **Memory** and **Instructions**, and
+both stand open when the page opens. Every other setting row (design system,
+Linear, brand kit, canvases, provider access, actions, hooks, models, spend
+and the rest) follows folded under **More settings**, whose label is set at
+regular weight so the page leads with Context.
+The main column has no cards. A section is its label (Threads, Context, More
+settings; the section label) over a hairline, then rows that each end on a
 hairline, set straight on the page: text stands on the column's edge, so the
 labels, the thread titles and the setting rows share one left edge and the
 ages and the chevrons one right edge. Until 2026-12-08 every section was a
 card, so a Code Project's page was five boxes in two columns (maintainer
 request). The Repository card is the page's one card, in the Settings family:
 a 12px radius, a 2% ink fill, a hairline, its title the section label. A Code
-Project's **Coordinator and workers** row comes first in Access and limits.
+Project's **Coordinator and workers** row comes first under More settings.
 It holds **Board survey**, **Starting workers** and **Show workers**. The
 survey heading ends in a refresh control. The row names the designated
 coordinator and says it always proposes. Hosts without board surveys show
@@ -2058,12 +2063,17 @@ detail (maintainer request, 2026-11-16). The Artifacts toolbar is search, one
 Filter menu (Kind, Project, Mode and Tag as radio groups), the gallery and list
 switch, and the tabs. Automations has one "New automation" button in the page
 header; it opens a menu of Describe with Octant and Create manually, each with
-its sentence as the item's description, and the two-card creation section is
-gone. The toolbar is search, the List and Calendar switch, and one Filter menu
+one short sentence as the item's description, and the two-card creation section is
+gone. Describe with Octant opens a dialog, "Describe an automation": one field
+for what to automate in the person's own words, the suggestion chips under it,
+the draft's schedule and work once Octant has read them, and Cancel and the
+acting button (**Review this automation**, or **Review and add a schedule**
+when the draft has none) in its footer. The toolbar is search, the List and Calendar switch, and one Filter menu
 (Status, Group, Sort, Mode and Show completed). Every Filter button reads
 "Filter" with the number of non-default choices, says it in its accessible name
 ("Filter, 2 active"), and its menu ends with Reset filters while anything is on.
-The Automations notice about notification delivery sits under the list, and the
+Whether push notifications can be delivered is said once, in Settings ›
+Notifications, not on this page. The
 suggested templates are a three-column grid of equal-height cards, kept in the
 empty state beside the same single button. The Automations list query carries
 each Automation's last seven runs (oldest first) and the 30-day totals over the
@@ -2554,8 +2564,8 @@ An empty board says so once above its columns ("No Code threads yet"). The
 columns stay. A ready, unfiltered Code board offers **New thread** when the
 window can open the usual draft. It sends nothing. A filtered board offers
 **Clear filters** instead. Clearing the filters returns focus to **Search
-threads** in both Work and Code. In side-by-side columns an empty lane beside a filled one has a
-quiet minus and names the empty state for assistive technology. In a tight
+threads** in both Work and Code. In side-by-side columns an empty lane says "No threads" in one quiet
+line, read as a status by assistive technology. In a tight
 pane Focus groups the empty statuses in one summary. See [Board presentation](workspace-presentation.md#board).
 
 **GitHub issue browser.** The first-party GitHub plugin contributes a second

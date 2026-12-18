@@ -250,16 +250,16 @@ describe("the To-dos page", () => {
 
 describe("the To-dos page layout", () => {
   it("shows an empty list as a centred empty state with only the add field above it", async () => {
+    const user = userEvent.setup();
     const host = fakeHost();
     render(<Page client={host.client} />);
 
     expect(await screen.findByText("No to-dos yet")).toBeVisible();
-    expect(
-      screen.getByText(
-        "Write down what you want to do. Hand a to-do to an agent when you are ready.",
-      ),
-    ).toBeVisible();
-    expect(screen.getByRole("textbox", { name: "New to-do" })).toBeVisible();
+    expect(screen.getByText("Hand a to-do to an agent when you are ready.")).toBeVisible();
+    const field = screen.getByRole("textbox", { name: "New to-do" });
+    expect(field).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Write a to-do" }));
+    expect(field).toHaveFocus();
     expect(screen.queryByRole("group", { name: "Show to-dos" })).toBeNull();
     expect(screen.queryByRole("button", { name: /^Filter/ })).toBeNull();
   });
@@ -463,7 +463,7 @@ describe("a change made elsewhere", () => {
   it("shows a to-do another device added as soon as the host says the list changed", async () => {
     const host = fakeHost();
     const view = render(<Page client={host.client} revision={0} />);
-    expect(await screen.findByText(/Write down what you want to do/)).toBeVisible();
+    expect(await screen.findByText(/Hand a to-do to an agent/)).toBeVisible();
 
     host.apply({ kind: "add-todo", todoId: crypto.randomUUID(), title: "Added on the phone" });
     view.rerender(<Page client={host.client} revision={1} />);

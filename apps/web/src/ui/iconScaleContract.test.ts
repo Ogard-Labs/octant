@@ -70,6 +70,7 @@ const AT_20: ReadonlyMap<string, string> = new Map([
     "ui/base/OctantEmpty.tsx",
     "the whole-window state's dotted mark: a mask cut from the 20px drawing, not an icon",
   ],
+  ["activeWork/ActiveWorkView.tsx", "an empty state's mark"],
   ["agents/AgentsCenter.tsx", "an empty state's mark"],
   ["artifacts/ArtifactLibraryView.tsx", "an empty state's mark"],
   ["automation/AutomationCenter.tsx", "an empty state's mark"],
