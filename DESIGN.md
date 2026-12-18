@@ -1670,7 +1670,11 @@ float follows [Translucency](#translucency).
   by height.
 - **States.** Hover fills (ghost and outline take `--muted`), press darkens and
   moves nothing, `aria-expanded` and keyboard focus fill ghost and outline,
-  disabled 0.75, `aria-invalid` danger border. Glass: secondary and ghost fills
+  `aria-invalid` danger border. Disabled is the shared 0.75 opacity
+  (`--oct-disabled-opacity`). The primary (`default`, `solid`) held back is
+  never the heaviest thing on the page: it also drops its ink fill for
+  `--oct-fill-2` with the secondary ink, quiet, its label still 3:1 or more and
+  the button still a shape on its ground, in light and dark. Glass: secondary and ghost fills
   are ink washes; outline rests on the card step; default and solid keep their
   fills.
 - **Keyboard and accessibility.** A native button; an icon-only button always
@@ -1820,9 +1824,13 @@ is costly to render mounts only while open.
   `octant-dialog__backdrop`, `__viewport`, `__popup`, `__title`.
 - **Tokens.** 420px wide (`--octant-dialog-width`), at most 640px tall
   (`--octant-dialog-height`), each capped at the viewport less 48px; 16px content
-  inset; `--oct-radius-xl`; the float with no border and `--octant-shadow-pop`; the scrim
-  (`--octant-scrim` at 62% dark, 38% light); viewport padding 24px; at
-  `--oct-z-floating`.
+  inset; `--oct-radius-xl`; the float with no border, the strong hairline and
+  `--octant-shadow-dialog`; the scrim (`--octant-scrim` at 62% dark, 38% light);
+  viewport padding 24px; at `--oct-z-floating`.
+- **Backdrop.** Every dialog dims the page with its scrim, also when it opens
+  over Settings or a sheet (which are dialogs themselves; the library draws no
+  backdrop for a nested dialog unless asked, so a dialog there once dimmed
+  nothing). A dialog opened from another dialog adds no second scrim.
 - **States.** Leaving: backdrop and popup are `inert`. Glass: dense float.
 - **Accessibility.** Modal; Escape and an outside press call `onClose`; a
   visually hidden title from `label` when there is no visible heading; focus
@@ -2604,11 +2612,22 @@ Surface (measure 880px, or wide)
   SurfaceLoading  the page in outline
 ```
 
-- The header is the page title role, the large one (26px, 600), on every
-  destination, with its detail beside it on the same baseline in the detail
-  role (13px, secondary). The page starts 16px under the sheet's top row, which holds the window's controls.
-  Detail is a fact that changes (a count, a time zone), never a sentence about
-  the page.
+- **One page title.** Every destination and every Settings page opens on
+  the page title role (`oct-page-title`): 22px at the default interface size,
+  600, strong ink, snug tracking, one line that ends in an ellipsis. It is
+  drawn by `SurfaceHeader` (Settings by its own header in the same role), and
+  no page sets another size, weight or tracking on it, Home included (a
+  contract test holds this). The title stands on the content's left edge, or
+  30px after Back's glyph where the page has Back. Its detail stands after it
+  on the same baseline in the detail role (14px, secondary) and drops under the
+  title when the row is narrow. The header's actions end on the content's right
+  edge, on the title's row. The page starts 16px under the sheet's top row,
+  which holds the window's controls. Detail is a fact that changes (a count, a
+  time zone), never a sentence about the page.
+- **One left edge.** A page's column starts on the gutter (24px in from the
+  pane), not centred in the pane, whether it keeps the reading measure or is
+  wide: a narrower page ends sooner, it does not start later. So every
+  destination's title and first row stand at one x in a given window.
 - The header stands over the page's scroller (`Surface`'s `header`), so it never has a
   fill and never moves: rows are cut where it ends and fade out over the 12px gap under
   it ([Window frame](#window-frame)). Where the system draws scroll bars in the layout,
@@ -2727,9 +2746,22 @@ The kit is `settings/primitives.tsx`; contents are in
 Every dialog is `OctantDialog`: 16px inset, the dialog title role, answers in
 one row at the trailing edge (the dismissing answer outlined first, the acting
 answer filled last, both 28px). A dialog that draws to its edges sets its inset
-with one class. A sheet is for a page-sized surface with the app live behind it;
-a non-modal glass panel anchored in its surface (Zen) stays a panel. Dialogs and
-sheets share `--oct-z-floating`; popups stand above them.
+with one class. Every dialog stands on one ground and dims the page the same
+way:
+
+- **Ground.** The float (`--octant-float`), solid in the desktop app, with the
+  strong hairline and the dialog shadow; no family paints its own.
+- **Fields.** One fill: the shared field (`oct-field`, ink 4% with the
+  hairline, a step up on hover, the control hover fill with the input edge on
+  keyboard focus). A white field with a border on a white dialog is not used;
+  a feature's raw input in a dialog takes `OctantInput` or the same paint.
+- **Backdrop.** Modal dialogs dim the page with the scrim, wherever they open
+  (see [OctantDialog](#octantdialog)); a dialog over a dialog adds none.
+- **Held answer.** An acting answer that cannot be given yet is the quiet
+  disabled primary (see [OctantButton](#octantbutton-and-octanticonbutton)),
+  never a dimmed ink slab. A sheet is for a page-sized surface with the app live behind it;
+  a non-modal glass panel anchored in its surface (Zen) stays a panel. Dialogs and
+  sheets share `--oct-z-floating`; popups stand above them.
 
 ### Toasts and notices
 
@@ -2936,8 +2968,25 @@ pass or redesign leaves these rules intact. If the lock in
 
 ### Empty, loading and whole-window states
 
+`OctantEmpty` is the only empty state, and where it stands picks its layout:
+
+| Where                                                  | Layout                                             | What it holds                                                                                                                                 |
+| ------------------------------------------------------ | -------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| A page with nothing on it                              | `layout="line"`                                    | Centred in the room under the header: a 20px mark in the muted ink (optional), the title, one sentence in the detail role, at most one button |
+| A list, column or section in a page with other content | `layout="line"`, `tone="lane"` if beside full ones | Where the rows would be, not centred in the page: the same parts, no mark beside full columns                                                 |
+| A state inside a pane or panel                         | card (the default), or a `state`                   | The card, or in a dock tool the one line at the inset (see Toasts and notices, Panel layout)                                                  |
+| The whole window                                       | `layout="page"` with a `state`                     | The dotted mark, the title, one line, the way back as a link                                                                                  |
+
+Every layout says one thing: a short title, one sentence, at most one action.
+The mark has one size per layout (20px on a page, 16px in a dock tool, the
+24px tile on a card, 96px for the whole window), whatever glyph the page
+hands in. A page's own empty markup, a second sentence or a second button is
+not used.
+
 - A destination still loading shows its outline (`SurfaceLoading`); the sheen
-  stops under reduced motion.
+  stops under reduced motion. A list still loading under a header that is
+  already drawn shows its rows in outline (`surface-loading__rows`), not a
+  spinner in the middle of the page.
 - A route or tool still loading is one quiet line on the page, never a card.
 - A state inside a pane is `OctantEmpty`'s card layout.
 - A new, empty Code thread is one composed start block, never a bare sentence
@@ -3157,7 +3206,8 @@ reading veil.
 
 A card beside the real control with a 2px accent ring around that control;
 nothing else dims. The card is the floating recipe (`--oct-radius-lg`, the
-float, `--octant-shadow-pop`), 336px wide, at `--oct-z-floating`. It holds a
+float with its one hairline outline, `--octant-shadow-pop`) on the dialog's
+ground, solid in the desktop app, 336px wide, at `--oct-z-floating`. It holds a
 picture of the feature drawn from rows, chips and lines over a faint dot grid
 in ink and the accent; a label "n of N · Topic" in 12px accent text; a title in
 the dialog-part role (15/600); one or two lines of detail; progress dots; a
