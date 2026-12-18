@@ -2,11 +2,13 @@ import { useEffect, useState } from "react";
 import type { DiagnosticsExportClient } from "@octant/client-runtime/diagnostics-export-client";
 import type { JournalGrowth } from "@octant/contracts";
 import { OctantAlert } from "../ui/base/OctantAlert";
+import { OctantCollapsible } from "../ui/base/OctantCollapsible";
 
 /**
  * Journal events per aggregate kind over the last 14 days, with the journal's
  * row count and database size. It reads once when Settings opens and never on a
  * timer. It shows kind names and counts only; the host sends nothing else.
+ * Closed, it is one line of totals; the table opens under it.
  */
 
 type GrowthState =
@@ -41,46 +43,89 @@ export function JournalGrowthTable({ client }: { readonly client: DiagnosticsExp
   const { growth } = state;
   const firstDay = growth.days[0];
   const lastDay = growth.days[growth.days.length - 1];
-  return (
-    <div className="journal-growth">
-      <p className="journal-growth__summary">
-        Journal head {formatCount(growth.journalHead)} · {formatBytes(growth.databaseBytes)}{" "}
-        database
-      </p>
-      {growth.kinds.length === 0 ? (
+  const recent = growth.kinds.reduce((sum, entry) => sum + entry.total, 0);
+  // A column of lines that mostly draw the same shape (every event on the
+  // last day, on a new data folder) says nothing a total does not, so it is
+  // left out; the counts per day stay in each row's text.
+  const shapes = new Map<string, number>();
+  for (const entry of growth.kinds) {
+    const shape = sparklineShape(entry.counts);
+    shapes.set(shape, (shapes.get(shape) ?? 0) + 1);
+  }
+  const showShape = Math.max(...shapes.values()) * 2 <= growth.kinds.length;
+  const totals = `Journal head ${formatCount(growth.journalHead)} · ${formatBytes(growth.databaseBytes)} database`;
+  if (growth.kinds.length === 0) {
+    return (
+      <div className="journal-growth">
+        <p className="journal-growth__summary">{totals}</p>
         <p className="journal-growth__note">No journal events in the last 14 days.</p>
-      ) : (
-        <table className="journal-growth__table">
-          <caption className="journal-growth__caption">
-            Events per kind, {firstDay} to {lastDay}
-          </caption>
-          <thead>
-            <tr>
-              <th scope="col">Kind</th>
-              <th scope="col">14 days</th>
-              <th scope="col">Events</th>
-            </tr>
-          </thead>
-          <tbody>
-            {growth.kinds.map((entry) => (
+      </div>
+    );
+  }
+  return (
+    <OctantCollapsible
+      chevron="start"
+      chevronSize={12}
+      className="journal-growth"
+      summary={
+        <span className="journal-growth__summary">
+          {`${formatCount(recent)} ${recent === 1 ? "event" : "events"} in ${String(growth.kinds.length)} ${growth.kinds.length === 1 ? "kind" : "kinds"} · ${totals}`}
+        </span>
+      }
+      summaryClassName="journal-growth__toggle"
+    >
+      <table className="journal-growth__table">
+        <caption className="journal-growth__caption">
+          Events per kind, {firstDay} to {lastDay}
+        </caption>
+        <thead>
+          <tr>
+            <th scope="col">Kind</th>
+            {showShape ? <th scope="col">14 days</th> : null}
+            <th scope="col">Events</th>
+          </tr>
+        </thead>
+        <tbody>
+          {growth.kinds.map((entry) => {
+            const days = entry.counts
+              .map((count, index) => `${growth.days[index]}: ${count}`)
+              .join(", ");
+            return (
               <tr key={entry.kind}>
-                <th scope="row">{entry.kind}</th>
-                <td>
-                  <Sparkline counts={entry.counts} />
-                  <span className="sr-only">
-                    {entry.counts
-                      .map((count, index) => `${growth.days[index]}: ${count}`)
-                      .join(", ")}
-                  </span>
-                </td>
+                <th scope="row">
+                  {kindName(entry.kind)}
+                  {showShape ? null : <span className="sr-only">{days}</span>}
+                </th>
+                {showShape ? (
+                  <td>
+                    <Sparkline counts={entry.counts} />
+                    <span className="sr-only">{days}</span>
+                  </td>
+                ) : null}
                 <td>{formatCount(entry.total)}</td>
               </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-    </div>
+            );
+          })}
+        </tbody>
+      </table>
+    </OctantCollapsible>
   );
+}
+
+/**
+ * A kind as a person reads it: "code-thread" is "Code thread". The kind is a
+ * fixed word list on the host, so its words are already plain; only the
+ * hyphens and the lower-case start were machine.
+ */
+function kindName(kind: string): string {
+  const words = kind.replace(/[-_.]+/g, " ").trim();
+  return words.length === 0 ? kind : words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+/** Two rows draw the same line when their counts are the same up to scale. */
+function sparklineShape(counts: ReadonlyArray<number>): string {
+  const max = Math.max(1, ...counts);
+  return counts.map((count) => (count / max).toFixed(2)).join(",");
 }
 
 /** A glance at the shape; the row's screen-reader text lists each day's count. */

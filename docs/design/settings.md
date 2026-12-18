@@ -261,9 +261,17 @@ state**, rebuilt from it, is listed only when it is a separate file (not
 "Workspace", a word the app already uses for other things) (both were "Journal"
 and "Projections", one file listed twice); credentials read "Keychain · 9
 items" ("Credential store" off a Mac) with the service names behind a
-disclosure; paths and service names are in the code face; and every Project
-sits in one **Projects** section, so the On this page row names only the page's
-own sections.
+disclosure; service names are in the code face, and a path is read, not
+copied, so it is in the ordinary face on one line, from the data folder down
+("data/chat/scratch"), with the whole path in its tooltip (a full path wrapped
+mid-word); and every Project sits in one **Projects** section, so the On this
+page row names only the page's own sections. The Data map and Projects are
+reference material and start folded, each closed line saying what it holds
+("25 places on This Mac", "3 Projects"); Journal growth is one line of totals
+that opens to its table, each kind named in words ("Code thread", not
+"code-thread"), and the 14-day lines are left out when most kinds draw the
+same shape, which says nothing the totals do not. Together this took
+Diagnostics from over 6,000 pixels to about 2,000.
 
 On Permissions, Computer use and Diagnostics a folded section is a row in a
 grey group: its name in the row's ink and weight, what it holds ("None

@@ -6,7 +6,7 @@ import type {
   HostDataMapOutboundCategory,
   HostDataMapProject,
 } from "@octant/contracts/host-data-map";
-import type { ReactNode } from "react";
+import { createContext, useContext, type ReactNode } from "react";
 import { SettingsFactList, SettingsPanel, SettingsState } from "../settings/primitives";
 import { OctantCollapsible } from "../ui/base/OctantCollapsible";
 
@@ -34,17 +34,56 @@ export interface HostDataMapViewProps {
  * a category the host could not verify is shown as unknown, never filled in.
  */
 export function HostDataMapView({ report }: HostDataMapViewProps) {
-  return (
-    <div className="host-data-map" data-setting-id="data-map" id="settings-data-map">
-      <SettingsPanel
-        title="Data map"
-        description="What this computer stores, and where. Names and places only, never secrets. Read-only."
-      >
-        <HostFacts report={report} />
-      </SettingsPanel>
-      <ProjectList report={report} />
-    </div>
+  const host = report.host;
+  const places = [host.journal, host.projections, ...host.artifacts.map((entry) => entry.location)];
+  const known = new Set(
+    [...places, ...host.caches.map((entry) => entry.location)].flatMap((location) =>
+      location.kind === "known" ? [location.path] : [],
+    ),
   );
+  // Reference material, read when something is wrong: closed, each part is
+  // one line that says what it holds.
+  return (
+    <DataFolder.Provider value={dataFolderOf(places)}>
+      <div className="host-data-map" data-setting-id="data-map" id="settings-data-map">
+        <SettingsPanel
+          collapse={{
+            summary: `${String(known.size)} ${known.size === 1 ? "place" : "places"} on ${host.displayName}`,
+          }}
+          title="Data map"
+          description="What this computer stores, and where. Names and places only, never secrets. Read-only."
+        >
+          <HostFacts report={report} />
+        </SettingsPanel>
+        <ProjectList report={report} />
+      </div>
+    </DataFolder.Provider>
+  );
+}
+
+/**
+ * The folder this computer keeps its own files in: the one its history and
+ * artifacts share. A path under it reads from that folder down, so it fits
+ * one line; the whole path is its tooltip.
+ */
+const DataFolder = createContext<string | undefined>(undefined);
+
+function dataFolderOf(locations: ReadonlyArray<HostDataMapLocation>): string | undefined {
+  const paths = locations.flatMap((location) =>
+    location.kind === "known" ? [location.path.split("/")] : [],
+  );
+  const first = paths[0];
+  if (first === undefined) return undefined;
+  // With one path, its folder; with more, the folders they all start with.
+  let shared = paths.length === 1 ? first.slice(0, -1) : first;
+  for (const parts of paths.slice(1)) {
+    let length = 0;
+    while (length < shared.length && length < parts.length - 1 && shared[length] === parts[length])
+      length += 1;
+    shared = shared.slice(0, length);
+  }
+  // A folder as wide as the disk or the home folder says nothing a full path does not.
+  return shared.filter((part) => part.length > 0).length < 3 ? undefined : shared.join("/");
 }
 
 function HostFacts({ report }: { readonly report: HostDataMap }) {
@@ -84,7 +123,8 @@ function ProjectList({ report }: { readonly report: HostDataMap }) {
       </SettingsPanel>
     );
   }
-  if (report.projects.projects.length === 0) {
+  const count = report.projects.projects.length;
+  if (count === 0) {
     return (
       <SettingsPanel title="Projects" description={description}>
         <SettingsState kind="empty">No Projects on this computer.</SettingsState>
@@ -92,7 +132,11 @@ function ProjectList({ report }: { readonly report: HostDataMap }) {
     );
   }
   return (
-    <SettingsPanel title="Projects" description={description}>
+    <SettingsPanel
+      collapse={{ summary: `${String(count)} ${count === 1 ? "Project" : "Projects"}` }}
+      title="Projects"
+      description={description}
+    >
       <div className="settings-panel__stack">
         {report.projects.projects.map((project) => (
           <section
@@ -179,12 +223,23 @@ function OutboundList(props: { readonly categories: ReadonlyArray<HostDataMapOut
   );
 }
 
-/** A path is set in the code face; a place the host could not verify says so. */
+/**
+ * A path a person reads, in the ordinary face on one line: from the data
+ * folder down where it lies under it, whole in its tooltip. A place the host
+ * could not verify says so.
+ */
 function LocationValue(props: { readonly location: HostDataMapLocation }) {
-  return props.location.kind === "known" ? (
-    <span className="host-data-map__path">{props.location.path}</span>
-  ) : (
-    UNKNOWN
+  const folder = useContext(DataFolder);
+  if (props.location.kind !== "known") return UNKNOWN;
+  const path = props.location.path;
+  const shown =
+    folder !== undefined && path.startsWith(`${folder}/`)
+      ? `${folder.slice(folder.lastIndexOf("/") + 1)}/${path.slice(folder.length + 1)}`
+      : path;
+  return (
+    <span className="host-data-map__place" title={path}>
+      {shown}
+    </span>
   );
 }
 
