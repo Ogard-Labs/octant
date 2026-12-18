@@ -17,7 +17,10 @@ import { codeClient, ids, scope, terminalResult } from "./CodeDeliveryPane.test-
 import { MarkdownFileActionsContext } from "../markdown/markdownLinkActions";
 import { TerminalEditorContext } from "./terminalEditor";
 
-const codeStyles = readFileSync(resolve(process.cwd(), "src/styles/code.css"), "utf8");
+// The terminal pane's own rules load with the pane, beside the shared pane rules.
+const codeStyles = ["src/styles/code.css", "src/code/code-terminal-pane.css"]
+  .map((path) => readFileSync(resolve(process.cwd(), path), "utf8"))
+  .join("\n");
 
 describe("CodeTerminalPane", () => {
   it("lets the emulator fill the pane without a second terminal toolbar", () => {

@@ -1,3 +1,4 @@
+import "./code-git-pane.css";
 import type { CodeClient } from "@octant/client-runtime/code-client";
 import type { CodeCheckoutId, CodeGitOperationId, CodeThreadId } from "@octant/contracts/code";
 import type { CodeOperationId, CodeOperationResult } from "@octant/contracts/code-operations";

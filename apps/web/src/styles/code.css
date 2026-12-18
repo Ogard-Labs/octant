@@ -111,37 +111,11 @@
   margin: 0;
 }
 
-.code-terminal-pane__ended {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--oct-space-2);
-  margin: 0;
-}
-
-.code-terminal-pane__ended > p {
-  margin: 0;
-}
-
 /* The label wraps a system-styled control; only the label text is ours. */
 .code-delivery-pane__field {
   display: grid;
   gap: var(--oct-space-1);
   color: var(--oct-muted);
-}
-
-.code-terminal-pane > :is([aria-label="Repository terminal"], [aria-label="Project terminal"]) {
-  min-height: 0;
-  flex: 1;
-  padding: var(--oct-space-2) var(--oct-space-4) var(--oct-space-3);
-  overflow: hidden;
-  /* The engine themes its cells on the terminal well; the padding around
-     them paints the same colour so a session never sits in a mismatched frame. */
-  background: var(--octant-terminal-well);
-}
-
-.code-terminal-pane {
-  position: relative;
 }
 
 /* Names the chord out of the terminal or editor. It keeps its row so focusing
@@ -193,18 +167,6 @@
   opacity: 1;
 }
 
-/* Under Glass the terminal is a lifted plate, the terminal well with 12% of the
-   ink; the runtime paints the cells the same mix, so the frame and the cells
-   stay one colour. */
-html:not([data-octant-reduced-transparency="true"])
-  .shell--material-translucent
-  :is(
-    .code-terminal-pane > :is([aria-label="Repository terminal"], [aria-label="Project terminal"]),
-    .code-terminal-pane .terminal-status
-  ) {
-  background: color-mix(in srgb, var(--octant-terminal-well), var(--octant-text-strong) 12%);
-}
-
 /* The code editor and the terminal draw their scrollbars as elements of their
    own, so the one scrollbar rule in styles.css cannot reach them. Their
    runtimes ask each library for the thumb's colours, and the editor for its
@@ -247,27 +209,6 @@ html:not([data-octant-reduced-transparency="true"])
   }
 }
 
-/* Where the actions menu floats (nothing hosts it), the output keeps clear of
-   it: a gutter as wide as the button and its inset, so no line runs under it.
-   Without it the button covered the end of the first lines. */
-.code-terminal-pane:has(> .code-terminal-pane__actions-menu)
-  > :is([aria-label="Repository terminal"], [aria-label="Project terminal"]) {
-  padding-inline-end: calc(var(--oct-rail-button-h) + var(--oct-space-2) + var(--oct-space-1));
-}
-
-.code-terminal-pane__actions-menu {
-  position: absolute;
-  z-index: 3;
-  top: var(--oct-space-1);
-  right: var(--oct-space-2);
-  opacity: 0.58;
-}
-
-.code-terminal-pane:hover .code-terminal-pane__actions-menu,
-.code-terminal-pane:focus-within .code-terminal-pane__actions-menu {
-  opacity: 1;
-}
-
 /* The one icon control that keeps a fill and an edge: it floats over terminal
    output, where a ghost button would sit on top of text. Its box is the rail
    button's, like every other panel control. */
@@ -279,20 +220,6 @@ html:not([data-octant-reduced-transparency="true"])
   background: var(--oct-surface);
   border: 1px solid var(--oct-border);
   border-radius: var(--oct-radius-sm);
-}
-
-.code-terminal-pane__context-menu {
-  display: block;
-  width: 100%;
-  height: 100%;
-  min-height: 0;
-}
-
-/* The actions trigger floats over the pane's top-right corner, so a notice
-   above the terminal keeps its text and its own action clear of it. */
-.code-terminal-pane > .code-terminal-pane__browser,
-.code-terminal-pane > p[role="status"] {
-  padding-right: calc(var(--oct-rail-button-h) + var(--oct-space-4));
 }
 
 .code-test-pane__definition,
@@ -325,297 +252,6 @@ html:not([data-octant-reduced-transparency="true"])
   margin: 0;
   overflow: auto;
   list-style: none;
-}
-
-.code-git-pane__status {
-  gap: 2px;
-  padding: var(--oct-space-2);
-}
-
-.code-git-pane__status li {
-  display: grid;
-  align-items: center;
-  gap: var(--oct-space-2);
-  min-height: 28px;
-  padding: var(--oct-space-1) var(--oct-space-2);
-}
-
-/* Plan mode has no select checkbox, so the status code leads the row. */
-.code-git-pane__status-row {
-  grid-template-columns: 24px auto minmax(0, 1fr);
-}
-
-.code-git-pane__status-row--selectable {
-  grid-template-columns: auto 24px auto minmax(0, 1fr);
-}
-
-.code-git-pane__status-label {
-  color: var(--oct-meta);
-  font-size: var(--oct-text-detail);
-}
-
-/* The Git pane: the branch and its two quiet actions (Pull, Refresh) on one
-   line under the title; the changed files as a list of rows a person ticks
-   into the next commit; the message and the two answers, Commit and Push, at
-   the end. Seven full-width grey buttons, three of them saying "0 files",
-   stood here before. */
-.code-delivery-pane__toolbar > .code-git-pane__toolbar-meta {
-  display: flex;
-  min-width: 0;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: var(--oct-space-1);
-}
-
-.code-git-pane__toolbar-meta > .code-git-pane__branch {
-  display: inline-flex;
-  min-width: 0;
-  flex: 0 1 auto;
-  margin-inline-end: var(--oct-space-1);
-  align-items: center;
-  gap: var(--oct-space-1);
-  overflow-wrap: anywhere;
-  color: var(--oct-fg-2);
-  font-size: var(--oct-text-detail);
-}
-
-.code-git-pane__branch > svg {
-  flex: none;
-  color: var(--oct-meta);
-}
-
-.code-git-pane > .surface-empty {
-  padding: var(--oct-space-6) var(--oct-space-3);
-}
-
-.code-git-pane__changes {
-  display: flex;
-  min-height: 0;
-  flex: 0 1 auto;
-  flex-direction: column;
-}
-
-.code-git-pane__changes-head,
-.code-git-pane__file {
-  display: grid;
-  /* Discard keeps its column on every row, so a state word on a row that
-     cannot be discarded (a new file) lines up with the rest. */
-  grid-template-columns: 16px minmax(0, 1fr) auto var(--oct-rail-button-h);
-  align-items: center;
-  gap: var(--oct-space-2);
-  padding-inline: var(--oct-space-3);
-}
-
-.code-git-pane__changes-head {
-  min-height: 36px;
-  border-bottom: 1px solid var(--oct-hairline);
-}
-
-.code-git-pane__changes-head > .oct-section-label {
-  grid-column: 2;
-}
-
-.code-git-pane__included {
-  grid-column: 3 / -1;
-  justify-self: end;
-}
-
-.code-git-pane__files {
-  min-height: 0;
-  margin: 0;
-  padding: var(--oct-space-1) 0;
-  overflow: auto;
-  list-style: none;
-}
-
-.code-git-pane__file {
-  min-height: 32px;
-}
-
-.code-git-pane__file:hover {
-  background: var(--oct-wash-hover);
-}
-
-.code-git-pane__path {
-  grid-column: 2;
-  display: flex;
-  min-width: 0;
-  align-items: baseline;
-  gap: var(--oct-space-2);
-  overflow: hidden;
-  white-space: nowrap;
-}
-
-.code-git-pane__name {
-  flex: none;
-  max-width: 100%;
-  overflow: hidden;
-  color: var(--oct-fg);
-  font-size: var(--oct-text-detail);
-  text-overflow: ellipsis;
-}
-
-/* The folder takes what the name leaves, and cuts from its start so the part
-   nearest the file stays readable. */
-.code-git-pane__folder {
-  min-width: 0;
-  flex: 1 1 0;
-  overflow: hidden;
-  color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
-  text-overflow: ellipsis;
-  direction: rtl;
-  text-align: start;
-}
-
-/* Fixed columns: under Plan a row has no checkbox, and the path must not
-   fall into its 16px column. */
-.code-git-pane__state {
-  grid-column: 3;
-  color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
-  white-space: nowrap;
-}
-
-.code-git-pane__file[data-state="conflict"] .code-git-pane__state {
-  color: var(--oct-danger-fg);
-}
-
-/* Discard waits behind the pointer or the keyboard, in a slot kept for it,
-   so the state word beside it never moves. */
-.code-git-pane__file > [data-slot="tooltip-trigger"],
-.code-git-pane__discard {
-  grid-column: 4;
-  opacity: 0;
-}
-
-.code-git-pane__file:hover .code-git-pane__discard,
-.code-git-pane__discard:focus-visible {
-  opacity: 1;
-}
-
-.code-git-pane__commit {
-  display: grid;
-  flex: none;
-  gap: var(--oct-space-2);
-  padding: var(--oct-space-3);
-  border-top: 1px solid var(--oct-hairline);
-}
-
-.code-git-pane__message-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--oct-space-2);
-  color: var(--oct-fg-2);
-  font-size: var(--oct-text-detail);
-}
-
-.code-git-pane__answers {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: var(--oct-space-2);
-}
-
-.code-review-pane__findings li {
-  display: grid;
-  gap: var(--oct-space-1);
-  min-height: 54px;
-  padding: var(--oct-space-2) var(--oct-space-3);
-  border-bottom: 1px solid var(--oct-border);
-}
-
-.code-review-pane__findings li:hover {
-  background: var(--oct-fg-soft);
-}
-
-.code-review-pane__findings span {
-  color: var(--oct-meta);
-}
-
-.code-review-pane__findings div {
-  display: flex;
-  gap: var(--oct-space-2);
-}
-
-/* Line notes sit between the diff and the findings: pending drafts the person
-   sends together, so they read as a short list, not as tracked findings. */
-.code-line-notes {
-  display: grid;
-  gap: var(--oct-space-2);
-  padding: var(--oct-space-3) var(--oct-space-4);
-  border-bottom: 1px solid var(--oct-border);
-}
-
-.code-line-notes__title {
-  margin: 0;
-  font-size: var(--oct-text-sm);
-  font-weight: 600;
-}
-
-.code-line-notes__hint,
-.code-line-notes__anchor {
-  margin: 0;
-  color: var(--oct-meta);
-}
-
-.code-line-notes__form {
-  display: grid;
-  gap: var(--oct-space-2);
-}
-
-.code-line-notes__excerpt {
-  display: block;
-  padding: var(--oct-space-1) var(--oct-space-2);
-  overflow: hidden;
-  color: var(--oct-fg-2);
-  background: var(--oct-surface);
-  border: 1px solid var(--oct-border);
-  border-radius: var(--oct-radius-sm);
-  font-family: var(--oct-font-mono);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.code-line-notes__list {
-  display: grid;
-  gap: 0;
-  padding: 0;
-  margin: 0;
-  list-style: none;
-}
-
-.code-line-notes__list li {
-  display: grid;
-  gap: var(--oct-space-1);
-  padding: var(--oct-space-2) 0;
-  border-bottom: 1px solid var(--oct-border);
-}
-
-.code-line-notes__list p {
-  margin: 0;
-  white-space: pre-wrap;
-}
-
-.code-line-notes__actions {
-  display: flex;
-  gap: var(--oct-space-2);
-}
-
-.code-line-notes > button {
-  justify-self: start;
-}
-
-.code-line-notes__thread-picker {
-  display: flex;
-  align-items: center;
-  gap: var(--oct-space-2);
-}
-
-.code-line-notes__thread-select {
-  max-width: 100%;
 }
 
 .code-editor-pane,
@@ -2024,22 +1660,6 @@ html[data-octant-increased-contrast="true"] .code-editor-pane__warning {
   max-width: 100%;
   flex: none;
   color: var(--oct-fg);
-  font-weight: var(--oct-weight-medium);
-}
-
-.code-review-pane__header {
-  display: flex;
-  height: 28px;
-  align-items: center;
-  gap: var(--oct-space-2);
-  padding: 0 var(--oct-space-3);
-  color: var(--oct-muted);
-  font-size: var(--oct-text-xs);
-}
-
-.code-review-pane__header h2 {
-  margin: 0;
-  font-size: var(--oct-text-xs);
   font-weight: var(--oct-weight-medium);
 }
 /* The changed files: a left column when the pane is wide, a short list above
