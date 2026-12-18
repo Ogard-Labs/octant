@@ -1536,7 +1536,8 @@ CI or reviewers should be woken, not left polling; maintainer request,
   refused, no turn is sent.
 - **Babysit a pull request.** Choosing `/babysit` in a Code thread opens its
   linked pull requests. The person selects one and starts Auto-fix with a
-  completion rule. From the Pull requests list, a row offers the same controls
+  completion rule. With none linked, the dialog offers the thread's own
+  **Create pull request**, whose request is linked to the thread, beside Close. From the Pull requests list, a row offers the same controls
   and a choice of repairing thread when several are linked. Each PR keeps its
   own rules and stop state, including when several belong to the same thread.
   Either surface can start a selection with shared conditions. The host applies
