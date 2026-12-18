@@ -47,7 +47,13 @@ export function UsageName(props: { readonly kind: string; readonly id: string | 
     props.id.length > 24
       ? `${KIND_LABELS[props.kind] ?? "Item"} · ${props.id.slice(0, 8)}…`
       : props.id;
-  return <span title={props.id}>{known ?? fallback}</span>;
+  // The tooltip holds the whole name, where a table cuts it to one line, over
+  // the id it stands for.
+  return (
+    <span title={known === undefined ? props.id : `${known}\n${props.id}`}>
+      {known ?? fallback}
+    </span>
+  );
 }
 
 const ERASED_THREADS_TITLE =

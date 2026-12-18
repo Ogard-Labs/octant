@@ -1347,7 +1347,8 @@ cost. **Requests** shows the requests and tokens Octant counted itself.
 **Turn health** is how turns went, and **Benchmarks** follows where the host
 offers it. Spending and Requests stay separate sources; the two totals are
 never added. How exact the Requests totals are is one meta line in words ("13
-exact · 1 estimated"), not chips reading "Exact: 13". The state of a read rides
+exact · 1 estimated"), not chips reading "Exact: 13", under **Total requests**,
+the count it qualifies (on a line of its own it read as a stray note). The state of a read rides
 on one line in the 24px between the toolbar and Overview, so an empty state
 leaves no gap there. A period change replaces the query, cancels the previous read, and cannot
 render a late result under the new period. A refresh keeps the previous reading
@@ -1369,7 +1370,12 @@ where the host has no Spending), since they govern what happens when spending
 meets a limit; a search that lands on one opens Spending. Every tab shares one
 toolbar row: the tabs at the start, that tab's filters after them, its own
 tools and refresh last at the end; Turn health names its time zone on the read
-line under its filters. The tabs stay a segmented control, because they switch
+line under its filters. Turn health's four filters do not fit beside the tabs,
+so they are one row of equal selects right under the toolbar, edge to edge, each named by its
+value (Last 7 days, All modes, All providers, By day) with no label above it;
+labels over full-width selects read as a form. In Top consumers and By provider
+the subject or model takes the widest column on one line, its whole name in the
+tooltip. The tabs stay a segmented control, because they switch
 the view rather than jump to a section as page chips do. Inside Settings each
 table, and the Activity chart over its table, sits on the grey group ground
 with the card's 16px inset, and the section labels above them carry no rule,

@@ -21,6 +21,17 @@
   margin: 0;
 }
 
+/* The filters are one row of equal selects, from the Settings select width
+   up to the column's edge, that wraps when narrow. */
+.usage-workspace__filters.turn-diagnostics__filters {
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.turn-diagnostics__filters > .usage-workspace__field {
+  flex: 1 1 160px;
+}
+
 .turn-diagnostics__models :is(th, td):not(:first-child) {
   text-align: end;
 }

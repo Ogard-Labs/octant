@@ -310,20 +310,22 @@ export function UsageDashboard(props: UsageDashboardProps) {
       ) : null}
 
       <div className="usage-totals" role="group" aria-label="Summary totals">
-        <UsageTotal label="Total requests" value={data.totals.totalRequests} />
+        {/* How exact the requests are rides under the count it qualifies; on a
+            line of its own it read as a stray note under all three totals. */}
+        <UsageTotal label="Total requests" value={data.totals.totalRequests}>
+          <UsageQualityLine
+            counts={[
+              [data.totals.exactCount, "exact"],
+              [data.totals.estimatedCount, "estimated"],
+              [data.totals.reconciledCount, "reconciled"],
+              [data.totals.staleCount, "stale"],
+              [data.totals.unavailableCount, "unavailable"],
+            ]}
+          />
+        </UsageTotal>
         <UsageTotal label="Input tokens" value={data.totals.totalInputTokens} />
         <UsageTotal label="Output tokens" value={data.totals.totalOutputTokens} />
       </div>
-
-      <UsageQualityLine
-        counts={[
-          [data.totals.exactCount, "exact"],
-          [data.totals.estimatedCount, "estimated"],
-          [data.totals.reconciledCount, "reconciled"],
-          [data.totals.staleCount, "stale"],
-          [data.totals.unavailableCount, "unavailable"],
-        ]}
-      />
 
       {data.turnMetrics === undefined || data.turnMetrics.turns.length === 0 ? null : (
         <UsageThreadMetrics
@@ -394,7 +396,9 @@ export function UsageDashboard(props: UsageDashboardProps) {
                         <td>
                           <UsageName kind="provider" id={row.providerInstanceId} />
                         </td>
-                        <td>{row.modelId}</td>
+                        <td className="usage-dashboard__subject" title={row.modelId}>
+                          {row.modelId}
+                        </td>
                         <td>{row.requestCount}</td>
                         <td>{formatNumber(row.totalInputTokens)}</td>
                         <td>{formatNumber(row.totalOutputTokens)}</td>
@@ -965,7 +969,7 @@ function TopConsumersSection({
             {consumers.map((consumer) => (
               <tr key={`${consumer.subjectType}/${consumer.subjectId}`}>
                 <td>{usageKindLabel(consumer.subjectType)}</td>
-                <td>
+                <td className="usage-dashboard__subject">
                   <UsageName kind={consumer.subjectType} id={consumer.subjectId} />
                 </td>
                 <td>{consumer.requestCount}</td>
@@ -1097,13 +1101,18 @@ function confirmMessageFor(action: ConfirmDialogProps["action"]): string {
   return "Purge usage records older than 30 days? This cannot be undone.";
 }
 
-function UsageTotal(props: { readonly label: string; readonly value: number | undefined }) {
+function UsageTotal(props: {
+  readonly label: string;
+  readonly value: number | undefined;
+  readonly children?: ReactNode;
+}) {
   return (
     <div className="usage-total">
       <span className="usage-total__value">
         {props.value === undefined ? "Unavailable" : formatNumber(props.value)}
       </span>
       <span className="oct-meta">{props.label}</span>
+      {props.children}
     </div>
   );
 }

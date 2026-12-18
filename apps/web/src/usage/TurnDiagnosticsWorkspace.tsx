@@ -331,9 +331,15 @@ export function TurnDiagnosticsWorkspace(props: TurnDiagnosticsWorkspaceProps) {
         />
       )}
 
-      <div aria-label="Diagnostics filters" className="usage-workspace__filters" role="group">
+      {/* One row of selects under the toolbar, each named by its value; labels
+          above full-width selects made a form of four filters. */}
+      <div
+        aria-label="Diagnostics filters"
+        className="usage-workspace__filters turn-diagnostics__filters"
+        role="group"
+      >
         <label className="usage-workspace__field">
-          <span>Range</span>
+          <span className="sr-only">Range</span>
           <OctantSelectField
             aria-label="Diagnostics range"
             onValueChange={(value) => {
@@ -345,7 +351,7 @@ export function TurnDiagnosticsWorkspace(props: TurnDiagnosticsWorkspaceProps) {
           />
         </label>
         <label className="usage-workspace__field">
-          <span>Mode</span>
+          <span className="sr-only">Mode</span>
           <OctantSelectField
             aria-label="Filter diagnostics by mode"
             onValueChange={(value) =>
@@ -361,7 +367,7 @@ export function TurnDiagnosticsWorkspace(props: TurnDiagnosticsWorkspaceProps) {
           />
         </label>
         <label className="usage-workspace__field">
-          <span>Provider</span>
+          <span className="sr-only">Provider</span>
           <OctantSelectField
             aria-label="Filter diagnostics by provider"
             onValueChange={(value) =>
@@ -378,13 +384,13 @@ export function TurnDiagnosticsWorkspace(props: TurnDiagnosticsWorkspaceProps) {
           />
         </label>
         <label className="usage-workspace__field">
-          <span>Trend by</span>
+          <span className="sr-only">Trend by</span>
           <OctantSelectField
             aria-label="Diagnostics trend bucket"
             onValueChange={(value) => setBucket(value as TurnDiagnosticsBucketSize)}
             options={[
-              { id: "day", label: "Day" },
-              { id: "hour", label: "Hour" },
+              { id: "day", label: "By day" },
+              { id: "hour", label: "By hour" },
             ]}
             value={bucket}
           />
