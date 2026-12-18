@@ -15,7 +15,10 @@ import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantRadioGroup, OctantRadioGroupItem } from "../ui/base/OctantRadioGroup";
+import { OctantTabs, OctantTabsList, OctantTabsTab } from "../ui/base/OctantTabs";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
+import { useMediaQueryMatches } from "../theme/useMediaQueryMatches";
+import { BLANK_START as BLANK, groupCanvasStartOptions } from "./canvasRecipeGroups";
 import { Check } from "../ui/icons";
 
 export interface CanvasCreationContext {
@@ -53,8 +56,6 @@ export interface CreateCanvasDraftProps {
   /** A quiet action at the start of the footer, such as Import HTML…. */
   readonly leadingAction?: ReactNode;
 }
-
-const BLANK = "blank";
 
 export function CreateCanvasDraft({
   context,
@@ -161,52 +162,56 @@ export function CreateCanvasDraft({
         value={title}
         onChange={(e) => setTitle(e.target.value)}
       />
-      {recipe === undefined ? (
-        <>
-          <label className="canvas-create__label" htmlFor={`${fieldId}-description`}>
-            Description
-          </label>
-          <OctantTextarea
-            data-testid="prompt-input"
-            id={`${fieldId}-description`}
-            placeholder="What should it hold? (optional)"
-            value={prompt}
-            onChange={(e) => setPrompt(e.target.value)}
-          />
-        </>
-      ) : onAskAgentToFill === undefined ? (
-        <p className="canvas-start-from__note">
-          Opens with the recipe's sections, each marked with what belongs there.
-        </p>
-      ) : (
-        <>
-          <label className="canvas-start-from__ask check">
-            <OctantCheckbox
-              checked={askAgent}
-              onChange={(event) => setAskAgent(event.target.checked)}
+      {/* What follows Title changes with the choice; the dialog holds room for
+          the tallest, so choosing a template does not resize it. */}
+      <div className="canvas-create__details">
+        {recipe === undefined ? (
+          <>
+            <label className="canvas-create__label" htmlFor={`${fieldId}-description`}>
+              Description
+            </label>
+            <OctantTextarea
+              data-testid="prompt-input"
+              id={`${fieldId}-description`}
+              placeholder="What should it hold? (optional)"
+              value={prompt}
+              onChange={(e) => setPrompt(e.target.value)}
             />
-            <span>Ask this thread's agent to fill it in</span>
-          </label>
-          {askAgent ? (
-            <>
-              <label className="canvas-create__label" htmlFor={`${fieldId}-notes`}>
-                What should it cover?
-              </label>
-              <OctantTextarea
-                data-testid="fill-notes-input"
-                id={`${fieldId}-notes`}
-                placeholder="Optional"
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
+          </>
+        ) : onAskAgentToFill === undefined ? (
+          <p className="canvas-start-from__note">
+            Opens with the recipe's sections, each marked with what belongs there.
+          </p>
+        ) : (
+          <>
+            <label className="canvas-start-from__ask check">
+              <OctantCheckbox
+                checked={askAgent}
+                onChange={(event) => setAskAgent(event.target.checked)}
               />
-            </>
-          ) : (
-            <p className="canvas-start-from__note">
-              Opens with the recipe's sections, each marked with what belongs there.
-            </p>
-          )}
-        </>
-      )}
+              <span>Ask this thread's agent to fill it in</span>
+            </label>
+            {askAgent ? (
+              <>
+                <label className="canvas-create__label" htmlFor={`${fieldId}-notes`}>
+                  What should it cover?
+                </label>
+                <OctantTextarea
+                  data-testid="fill-notes-input"
+                  id={`${fieldId}-notes`}
+                  placeholder="Optional"
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                />
+              </>
+            ) : (
+              <p className="canvas-start-from__note">
+                Opens with the recipe's sections, each marked with what belongs there.
+              </p>
+            )}
+          </>
+        )}
+      </div>
       {denial ? (
         <div className="field-error" data-testid="denial-message">
           {denial}
@@ -229,22 +234,16 @@ export function CreateCanvasDraft({
   );
 }
 
-interface StartFromOption {
-  readonly value: string;
-  readonly title: string;
-  readonly description: string;
-}
-
 /**
  * Where a new Canvas starts: blank, or one of the host's recipes.
  *
- * A compact list of names, the chosen one checked and its one-line summary
- * under the list, so every recipe shows at once without a box that scrolls
- * inside the dialog. A radio group with one tab stop: arrow keys, Home and End
- * move the choice and the focus together, as a native radio group does. Each
- * option's name is its title and its description the one-line summary, so a
- * screen reader hears what a recipe holds for every option, not only the
- * chosen one.
+ * Two panes: the groups as a short vertical tab list, and beside it the open
+ * group's options as rows, each a name over its one-line summary, all on one
+ * pitch. Choosing a group chooses its first option, so what is chosen is
+ * always in view. Every group's panel stands in the same grid cell, so the
+ * dialog keeps its size as the group changes; the panels not shown are inert
+ * and hidden from assistive technology. The options stay one radio group with
+ * one tab stop, and each option's summary is its accessible description.
  */
 function StartFromChooser(props: {
   readonly recipes: ReadonlyArray<CanvasDocumentRecipe>;
@@ -252,53 +251,97 @@ function StartFromChooser(props: {
   readonly onChange: (value: string) => void;
 }) {
   const labelId = useId();
-  const descriptionPrefix = useId();
-  const options: ReadonlyArray<StartFromOption> = [
+  const idPrefix = useId();
+  // Under about 640px the groups become a row above the list, and the arrow
+  // keys that move along them follow.
+  const narrow = useMediaQueryMatches("(max-width: 640px)");
+  const groups = groupCanvasStartOptions([
     { value: BLANK, title: "Blank", description: "An empty Canvas with its title." },
     ...props.recipes.map((recipe) => ({
       value: String(recipe.id),
       title: recipe.title,
       description: recipe.summary ?? recipe.whenToUse,
     })),
-  ];
-  const chosen = options.find((option) => option.value === props.value) ?? options[0];
+  ]);
+  const shown =
+    groups.find((group) => group.options.some((option) => option.value === props.value)) ??
+    groups[0];
 
   return (
     <div className="canvas-start-from">
       <p className="canvas-start-from__label" id={labelId}>
         Start from
       </p>
-      <OctantRadioGroup
-        aria-labelledby={labelId}
-        className="canvas-start-from__options"
-        onValueChange={props.onChange}
-        value={props.value}
+      <OctantTabs
+        className="canvas-start-from__panes"
+        onValueChange={(next) => {
+          const group = groups.find((candidate) => candidate.id === next);
+          if (group !== undefined && group !== shown) props.onChange(group.options[0].value);
+        }}
+        orientation={narrow ? "horizontal" : "vertical"}
+        value={shown?.id}
       >
-        {options.map((option, index) => {
-          const descriptionId = `${descriptionPrefix}-${index}`;
-          return (
-            <OctantRadioGroupItem
-              aria-describedby={descriptionId}
-              aria-label={option.title}
-              className="canvas-start-from__option"
-              key={option.value}
-              title={option.title}
-              value={option.value}
+        <OctantTabsList
+          activateOnFocus
+          aria-label="Template groups"
+          className="canvas-start-from__groups"
+        >
+          {groups.map((group) => (
+            <OctantTabsTab
+              className="canvas-start-from__group"
+              id={`${idPrefix}-tab-${group.id}`}
+              key={group.id}
+              value={group.id}
             >
-              <Check aria-hidden="true" className="canvas-start-from__check" size={16} />
-              <span className="canvas-start-from__title">{option.title}</span>
-              <span className="sr-only" id={descriptionId}>
-                {option.description}
-              </span>
-            </OctantRadioGroupItem>
-          );
-        })}
-      </OctantRadioGroup>
-      {chosen === undefined ? null : (
-        <p aria-hidden="true" className="canvas-start-from__summary">
-          {chosen.description}
-        </p>
-      )}
+              {group.label}
+            </OctantTabsTab>
+          ))}
+        </OctantTabsList>
+        <div className="canvas-start-from__stack">
+          {groups.map((group) => {
+            const open = group === shown;
+            return (
+              <div
+                aria-hidden={open ? undefined : true}
+                aria-labelledby={`${idPrefix}-tab-${group.id}`}
+                className="canvas-start-from__panel"
+                data-open={open ? "true" : "false"}
+                inert={!open}
+                key={group.id}
+                role="tabpanel"
+              >
+                <OctantRadioGroup
+                  aria-labelledby={labelId}
+                  className="canvas-start-from__options"
+                  onValueChange={props.onChange}
+                  value={props.value}
+                >
+                  {group.options.map((option) => {
+                    const descriptionId = `${idPrefix}-${option.value}`;
+                    return (
+                      <OctantRadioGroupItem
+                        aria-describedby={descriptionId}
+                        aria-label={option.title}
+                        className="canvas-start-from__option"
+                        key={option.value}
+                        value={option.value}
+                      >
+                        <Check aria-hidden="true" className="canvas-start-from__check" size={16} />
+                        <span className="canvas-start-from__text">
+                          <span className="canvas-start-from__title">{option.title}</span>
+                          <span className="canvas-start-from__summary" id={descriptionId}>
+                            {option.description}
+                          </span>
+                        </span>
+                      </OctantRadioGroupItem>
+                    );
+                  })}
+                </OctantRadioGroup>
+              </div>
+            );
+          })}
+        </div>
+      </OctantTabs>
     </div>
   );
 }

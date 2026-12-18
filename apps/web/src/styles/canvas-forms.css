@@ -27,20 +27,20 @@
   gap: var(--oct-space-2);
 }
 
-/* Show canvas opens this dialog over the thread: a title, the templates as a
-   compact list, the labelled fields, then Import HTML… at the footer's start
+/* Show canvas opens this dialog over the thread: a title, the templates in
+   their groups, the labelled fields, then Import HTML… at the footer's start
    and Cancel and Create at its trailing edge. The fields are the shared field,
    at its own height and text size. */
 
 .octant-dialog__popup.chat-workspace__canvas-dialog {
-  --octant-dialog-width: 600px;
-  --octant-dialog-height: 760px;
+  --octant-dialog-width: 720px;
+  --octant-dialog-height: 820px;
   padding: var(--oct-space-4);
 }
 
 .chat-workspace__canvas-dialog .chat-workspace__canvas {
   display: grid;
-  gap: var(--oct-space-3);
+  gap: var(--oct-space-2);
   margin: 0;
 }
 
@@ -65,9 +65,29 @@
   resize: vertical;
 }
 
-/* Where a new Canvas starts: one line per option, in as many columns as the
-   dialog holds, so every recipe shows at once. The chosen one carries a check
-   and the selection wash; its summary reads under the list. */
+.canvas-create__details {
+  display: flex;
+  flex-direction: column;
+  gap: var(--oct-space-2);
+}
+
+/* New Canvas holds the chooser above its fields; three lines of description
+   keep the dialog inside a 860px window with no scroll. The fields under
+   Title keep the room of the tallest set (Ask the agent, its label and its
+   field), so choosing a template never resizes the dialog. */
+.chat-workspace__canvas-dialog .canvas-revise-form textarea {
+  min-height: 56px;
+}
+
+.chat-workspace__canvas-dialog .canvas-create__details {
+  min-height: 121px;
+}
+
+/* Where a new Canvas starts: the groups as a short list on the left, the open
+   group's options as rows on the right. A row is a check slot, the name and
+   its summary in at most two lines, at one height whether the summary wraps
+   or not. Every group's panel stands in one grid cell, so the pane is as tall
+   as the tallest group and the dialog keeps its size as the group changes. */
 
 .canvas-start-from {
   display: flex;
@@ -78,37 +98,83 @@
 .canvas-start-from__label {
   margin: 0;
   font-size: var(--oct-text-sm);
-  font-weight: 600;
+  font-weight: var(--oct-weight-medium);
   color: var(--oct-fg);
 }
 
-.canvas-start-from__options {
+.canvas-start-from__panes {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 168px), 1fr));
-  gap: 2px var(--oct-space-1);
-  align-content: start;
+  grid-template-columns: 152px minmax(0, 1fr);
+  gap: var(--oct-space-4);
+  align-items: start;
+}
+
+.canvas-start-from__groups {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+  width: auto;
+  height: auto;
+}
+
+.canvas-start-from__group {
+  justify-content: flex-start;
+  height: var(--oct-rail-button-h);
+  padding: 0 var(--oct-space-2);
+  border-radius: var(--oct-radius-sm);
+  color: var(--oct-fg-2);
+  font-size: var(--oct-type-row-label);
+  font-weight: var(--oct-weight-regular);
+}
+
+.canvas-start-from__group:hover {
+  background: var(--oct-wash-hover);
+  color: var(--oct-fg);
+}
+
+.canvas-start-from__group[data-active] {
+  background: var(--oct-wash-selected);
+  color: var(--oct-fg-strong);
+  font-weight: var(--oct-weight-medium);
+}
+
+.canvas-start-from__stack {
+  display: grid;
+  min-width: 0;
+}
+
+.canvas-start-from__panel {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+
+.canvas-start-from__panel[data-open="false"] {
+  visibility: hidden;
+}
+
+.canvas-start-from__options {
+  display: flex;
+  flex-direction: column;
 }
 
 .canvas-start-from__option {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: flex-start;
-  gap: var(--oct-space-1);
+  gap: var(--oct-space-2);
   min-width: 0;
   height: auto;
-  min-height: var(--oct-rail-button-h);
-  padding: 2px var(--oct-space-2) 2px var(--oct-space-1);
+  padding: var(--oct-space-1) var(--oct-space-2);
   border: 0;
   border-radius: var(--oct-radius-sm);
   background: transparent;
-  color: var(--oct-fg-2);
-  font-size: var(--oct-text-sm);
+  color: var(--oct-fg);
   text-align: left;
 }
 
 .canvas-start-from__option:hover {
   background: var(--oct-wash-hover);
-  color: var(--oct-fg);
 }
 .canvas-start-from__option:active {
   background: var(--oct-wash-pressed);
@@ -117,11 +183,12 @@
 .canvas-start-from__option[aria-checked="true"] {
   background: var(--oct-wash-selected);
   color: var(--oct-fg-strong);
-  font-weight: var(--oct-weight-medium);
 }
 
+/* The check sits on the name's line. */
 .canvas-start-from__check {
   flex: none;
+  margin-block: 1px;
   visibility: hidden;
 }
 
@@ -129,19 +196,45 @@
   visibility: visible;
 }
 
-/* A long name wraps onto a second line in its cell rather than being cut:
-   "App redesign prototype" read "App redesign protot…" in a 187px column. */
-.canvas-start-from__title {
+.canvas-start-from__text {
+  display: flex;
+  flex-direction: column;
   min-width: 0;
-  line-height: var(--oct-leading-snug);
-  white-space: normal;
-  overflow-wrap: anywhere;
 }
 
+.canvas-start-from__title {
+  overflow: hidden;
+  font-size: var(--oct-type-row-label);
+  font-weight: var(--oct-weight-medium);
+  line-height: var(--oct-line-snug);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Two lines are always reserved, so a summary that fits on one leaves its row
+   on the same pitch as one that wraps. */
 .canvas-start-from__summary {
-  margin: var(--oct-space-1) 0 0;
-  font-size: var(--oct-type-meta);
+  display: -webkit-box;
+  height: calc(2 * var(--oct-line-snug));
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   color: var(--oct-meta);
+  font-size: var(--oct-type-meta);
+  font-weight: var(--oct-weight-regular);
+  line-height: var(--oct-line-snug);
+  white-space: normal;
+}
+
+@media (max-width: 640px) {
+  .canvas-start-from__panes {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .canvas-start-from__groups {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
 }
 
 .canvas-start-from__note {

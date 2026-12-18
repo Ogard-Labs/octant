@@ -133,15 +133,26 @@ block kind it waits for, never a data block with invented values. The create
 request keeps its ordinary scope and authority checks. In a Chat thread's
 menu, **Show canvas** opens the thread's newest Canvas when it has one; a
 thread without one offers **New canvas…** instead, which opens the Create
-Canvas panel as a dialog over the thread: the recipes as a compact list of
-names in columns, the chosen one checked with its one-line summary under the
-list, a labelled title and description in the shared field, the thread's
-Canvases the transcript does not place, then a footer with **Import HTML…** as
-a quiet button at its start and Cancel and one acting button at its end. It
-was pushed into the conversation's column as a form; the recipes were cards
-with miniatures in a box that scrolled inside the dialog and cut cards in
-half, so every name now shows at once and the summary is read for the chosen
-one (each option still carries its summary for a screen reader). When the Create Canvas
+Canvas panel as a dialog over the thread, about 720px wide. **Start from** is
+a two-pane chooser: on the left the groups as a short vertical tab list
+(Documents, Engineering, Slides and data, Design, then From skills for a
+recipe the renderer's group table does not name, shown only when it has one);
+on the right the open group's recipes as rows, each a check slot, the name and
+its one-line summary in at most two lines, every row on one pitch. Blank is
+the first row of Documents and the default. Choosing a group chooses its first
+recipe, so what is chosen is always in view; the group list is a tab list
+whose arrow keys move and choose, Tab goes on into the recipes, which are one
+radio group, and then to Title. Every group's panel stands in one grid cell,
+so the dialog keeps its size as the group changes, and the panels not shown
+are inert and hidden from assistive technology. Under about 640px of width
+the groups become a row above the list. Then come a labelled title and
+description in the shared field, the thread's Canvases the transcript does not
+place, and a footer with **Import HTML…** as a quiet button at its start and
+Cancel and one acting button at its end. The contract carries no category, so
+the groups are a renderer table keyed by recipe id. Twenty-seven names in a
+grid read row by row with no summaries took a while to scan and a wrapped
+name broke the grid's pitch; groups with a summary on every row read at a
+glance. When the Create Canvas
 panel belongs to a thread, the person may also ask that thread's agent to fill
 it in: after the Canvas exists, the renderer sends an ordinary turn on the
 thread with the new Canvas attached as whole-canvas context, so the agent

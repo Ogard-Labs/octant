@@ -381,34 +381,47 @@ describe("Start a Canvas from a recipe", () => {
     };
   }
 
-  it("offers Blank and every recipe, each with one line, as one keyboard radio group", async () => {
+  it("offers the starting points in groups, and choosing a group chooses its first one", async () => {
     const user = userEvent.setup();
     const client = recipeClient();
     render(<CanvasCreatePanel client={client as unknown as CanvasClient} context={chatContext} />);
 
-    const group = await screen.findByRole("radiogroup", { name: "Start from" });
-    const options = within(group).getAllByRole("radio");
-    expect(options.map((option) => option.getAttribute("aria-label"))).toEqual([
-      "Blank",
-      "Implementation plan",
-      "Field notes",
-    ]);
-    expect(options[0]).toHaveAttribute("aria-checked", "true");
-    expect(options[1]).toHaveAccessibleDescription(
+    const groups = await screen.findByRole("tablist", { name: "Template groups" });
+    // A recipe the renderer does not know, such as a skill's, has a group of its own.
+    expect(
+      within(groups)
+        .getAllByRole("tab")
+        .map((tab) => tab.textContent),
+    ).toEqual(["Documents", "Engineering", "From skills"]);
+    const blank = screen.getByRole("radio", { name: "Blank" });
+    expect(blank).toHaveAttribute("aria-checked", "true");
+    expect(blank).toHaveAccessibleDescription("An empty Canvas with its title.");
+    // Only the open group's options can be reached.
+    expect(screen.queryByRole("radio", { name: "Implementation plan" })).toBeNull();
+
+    within(groups).getByRole("tab", { name: "Documents" }).focus();
+    await user.keyboard("{ArrowDown}");
+    expect(screen.getByRole("tab", { name: "Engineering" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    const plan = screen.getByRole("radio", { name: "Implementation plan" });
+    expect(plan).toHaveAttribute("aria-checked", "true");
+    expect(plan).toHaveAccessibleDescription(
       "Goal, phased tasks with status, risks, and what done means.",
     );
+    expect(plan.tabIndex).toBe(0);
+    expect(screen.queryByRole("radio", { name: "Blank" })).toBeNull();
+
+    await user.click(screen.getByRole("tab", { name: "From skills" }));
     // A contributed recipe without a summary still says when it fits.
-    expect(options[2]).toHaveAccessibleDescription("When a skill offers field notes.");
-    // One tab stop; arrows move the choice.
-    expect(options.map((option) => option.tabIndex)).toEqual([0, -1, -1]);
-    options[0]?.focus();
-    await user.keyboard("{ArrowDown}");
-    expect(options[1]).toHaveAttribute("aria-checked", "true");
-    expect(options[1]).toHaveFocus();
-    await user.keyboard("{End}");
-    expect(options[2]).toHaveFocus();
-    await user.keyboard("{ArrowDown}");
-    expect(options[0]).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByRole("radio", { name: "Field notes" })).toHaveAccessibleDescription(
+      "When a skill offers field notes.",
+    );
+    expect(screen.getByRole("radio", { name: "Field notes" })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
   });
 
   it("starts the recipe's skeleton without asking anyone when no thread is attached", async () => {
@@ -416,7 +429,11 @@ describe("Start a Canvas from a recipe", () => {
     const client = recipeClient();
     render(<CanvasCreatePanel client={client as unknown as CanvasClient} context={chatContext} />);
 
-    await user.click(await screen.findByRole("radio", { name: "Implementation plan" }));
+    await user.click(await screen.findByRole("tab", { name: "Engineering" }));
+    expect(screen.getByRole("radio", { name: "Implementation plan" })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
     expect(screen.queryByRole("checkbox", { name: /fill it in/i })).toBeNull();
     expect(screen.queryByTestId("prompt-input")).toBeNull();
     await user.click(screen.getByRole("button", { name: "Create Canvas" }));
@@ -452,7 +469,11 @@ describe("Start a Canvas from a recipe", () => {
       />,
     );
 
-    await user.click(await screen.findByRole("radio", { name: "Implementation plan" }));
+    await user.click(await screen.findByRole("tab", { name: "Engineering" }));
+    expect(screen.getByRole("radio", { name: "Implementation plan" })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
     expect(
       screen.getByRole("checkbox", { name: "Ask this thread's agent to fill it in" }),
     ).toBeChecked();
@@ -479,7 +500,11 @@ describe("Start a Canvas from a recipe", () => {
         onAskAgentToFill={onAskAgentToFill}
       />,
     );
-    await user.click(await screen.findByRole("radio", { name: "Implementation plan" }));
+    await user.click(await screen.findByRole("tab", { name: "Engineering" }));
+    expect(screen.getByRole("radio", { name: "Implementation plan" })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
     await user.click(
       screen.getByRole("checkbox", { name: "Ask this thread's agent to fill it in" }),
     );
