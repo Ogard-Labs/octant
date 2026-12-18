@@ -399,7 +399,9 @@ html:not([data-octant-reduced-transparency="true"])
 .code-git-pane__changes-head,
 .code-git-pane__file {
   display: grid;
-  grid-template-columns: 16px minmax(0, 1fr) auto auto;
+  /* Discard keeps its column on every row, so a state word on a row that
+     cannot be discarded (a new file) lines up with the rest. */
+  grid-template-columns: 16px minmax(0, 1fr) auto var(--oct-rail-button-h);
   align-items: center;
   gap: var(--oct-space-2);
   padding-inline: var(--oct-space-3);
@@ -436,6 +438,7 @@ html:not([data-octant-reduced-transparency="true"])
 }
 
 .code-git-pane__path {
+  grid-column: 2;
   display: flex;
   min-width: 0;
   align-items: baseline;
@@ -466,7 +469,10 @@ html:not([data-octant-reduced-transparency="true"])
   text-align: start;
 }
 
+/* Fixed columns: under Plan a row has no checkbox, and the path must not
+   fall into its 16px column. */
 .code-git-pane__state {
+  grid-column: 3;
   color: var(--oct-meta);
   font-size: var(--oct-text-xs);
   white-space: nowrap;
@@ -481,9 +487,6 @@ html:not([data-octant-reduced-transparency="true"])
 .code-git-pane__file > [data-slot="tooltip-trigger"],
 .code-git-pane__discard {
   grid-column: 4;
-}
-
-.code-git-pane__discard {
   opacity: 0;
 }
 

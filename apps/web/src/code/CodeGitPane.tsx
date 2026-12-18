@@ -359,7 +359,9 @@ export function CodeGitPane(props: CodeGitPaneProps) {
               const word = gitStatusWord(entry.index, entry.worktree);
               const partly = isStaged(entry) && !isFullyStaged(entry);
               const slash = String(entry.path).lastIndexOf("/");
-              const folder = slash < 0 ? "" : String(entry.path).slice(0, slash + 1);
+              // No trailing slash: the folder is cut from its start (right to
+              // left), where a trailing slash was drawn at the front ("/src").
+              const folder = slash < 0 ? "" : String(entry.path).slice(0, slash);
               const name = String(entry.path).slice(slash + 1);
               return (
                 <li
