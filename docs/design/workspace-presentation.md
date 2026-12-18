@@ -247,9 +247,12 @@ the separator. At 960px and narrower, the phone drawer included, there is no
 edge to drag.
 The directory provides search and All, Chat, Work, and Code filters, and is the
 [page table](../../DESIGN.md#lists-and-rows): a row is the Project's mark (its
-icon, else its letter tile), its name over its folder read from home in mono
-(with Relink required, Unverified or Archived after it, and a healthy Project
-saying nothing more), its mode, and how many threads it holds. With no
+icon, else its letter tile), its name over its folder in the short form the New
+thread Project list uses (read from home, a long one folded to its first and
+last folders, the whole path in a tooltip; a whole build path filled the line),
+with Relink required, Unverified or Archived after it and a healthy Project
+saying nothing more, its mode, and how many threads it holds, 0 included (a
+blank cell read as unknown). Canvases are not threads and are not counted. With no
 Projects the page is its empty state alone. The name column stops at 32rem, so
 the mode and the count stay beside the name and the room after them is empty.
 Until December 2026 it was a list

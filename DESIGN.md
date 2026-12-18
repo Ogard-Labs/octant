@@ -3177,7 +3177,10 @@ are the one borderless 28px chip (see Start screen).
 Artifacts, Automations, Projects) draws them as one table, `surface-table` in
 `styles/surface-table.css`, which those pages import so the window's first
 paint does not carry it. A 32px head in the Meta role names the columns once, and
-each row is a hairline rail on the head's own columns. The page sets
+each row is a hairline rail on the head's own columns. The table has no box,
+ground or border of its own: it stands on the page with plain rules, as the
+Linear list and the thread lists do, since a white bordered box made it the one
+list that looked unlike the others. The page sets
 `--surface-table-columns`: the name column takes the room and the trailing
 columns have fixed widths, so a status changing or a figure ticking changes a
 cell's words and never moves a column. Projects, whose rows hold two short
