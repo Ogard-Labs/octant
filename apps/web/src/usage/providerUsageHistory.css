@@ -55,6 +55,11 @@
   gap: var(--oct-space-8);
   min-height: 250px;
 }
+/* Nothing in the period: one quiet line, not a two-column card held open. */
+.provider-history__overview--empty {
+  display: block;
+  min-height: 0;
+}
 .provider-history__summary h3 {
   margin: 0 0 var(--oct-space-1);
   font-size: var(--oct-text-3xl);

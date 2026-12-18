@@ -153,7 +153,9 @@ models on the same prompts
 ([model benchmarks](model-benchmarks.md)). Suites lists each suite
 with its case count and last run, and offers New suite, Import suite (a file or
 pasted JSON, read through the contract, a failure worded as one sentence), and
-per-row Edit, Export as JSON, and Delete. The editor holds the name and
+per-row Edit, Export as JSON, and Delete. With no suite yet the list is one
+quiet line, **No suites yet**, whose one action is **New suite**, and the
+header keeps only Import suite. The editor holds the name and
 description; cases of kind prompt or Code (a Code case adds the Code Project and
 branch or tag), each with a title, prompt, reference answer, rubric line, and a
 checks list for every check kind; and an optional judge model with its rubric.

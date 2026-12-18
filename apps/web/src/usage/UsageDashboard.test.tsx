@@ -293,11 +293,13 @@ describe("UsageDashboard", () => {
     );
   });
 
-  it("renders top consumers", async () => {
+  it("names each top consumer's kind in words rather than its internal type", async () => {
     const client = createMockClient(seededResponse());
     render(<UsageDashboard client={client} />);
-    expect(await screen.findByLabelText("Top usage consumers")).toBeInTheDocument();
-    expect(screen.getByText("thread-1")).toBeInTheDocument();
+    const table = await screen.findByLabelText("Top usage consumers");
+    expect(within(table).getByText("thread-1")).toBeInTheDocument();
+    expect(within(table).getByText("Chat")).toBeInTheDocument();
+    expect(within(table).queryByText("chat-thread")).not.toBeInTheDocument();
   });
 
   it("shows an empty state when no records match", async () => {

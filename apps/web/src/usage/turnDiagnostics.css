@@ -146,6 +146,20 @@
   min-width: 0;
 }
 
+/* How turns ended keeps meaning in its colours: finished is success, stopped
+   (a person's own choice) quiet ink, failed danger. Taking the series in
+   order drew finished turns brown and stopped ones green. The legend and
+   the chart data still name each one, so colour never carries it alone. */
+.diagnostics-dashboard__panel--outcomes .ser-1 {
+  --oct-ser: var(--oct-success);
+}
+.diagnostics-dashboard__panel--outcomes .ser-2 {
+  --oct-ser: var(--oct-meta);
+}
+.diagnostics-dashboard__panel--outcomes .ser-3 {
+  --oct-ser: var(--oct-danger);
+}
+
 .diagnostics-dashboard__panel {
   display: grid;
   min-width: 0;

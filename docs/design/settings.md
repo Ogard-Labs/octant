@@ -1178,7 +1178,10 @@ Turn costs distinguish estimates from provider reports.
 
 Settings › Usage leads with Spending and places Usage preferences in a
 **Preferences** section below it. History leads with the total and provider
-list beside a daily chart. Keep the estimate label and info mark together.
+list beside a daily chart. A period with no recorded request says so once, as
+one quiet line (**No usage in this period**) in place of the total, Totals and
+the breakdown, with Source coverage kept below it; it led with a 36px
+**Unavailable** over a row of zeros. Keep the estimate label and info mark together.
 Each row shows the swatch, provider glyph and full name, with the primary
 reading aligned at the end. The session count, share and other measure sit
 below the name.
@@ -1215,8 +1218,10 @@ and likely cache misses. Both groups keep sparklines where measured and, for a
 bounded range, each reading's change against the same span before, toned by
 which way is good. The charts use Canvas visuals with hover readings and a
 disclosed table. They cover How turns ended (finished, stopped, and
-failed stacked by day or hour, failures in the alarm hue, beside the share that
-failed or stopped); Speed over time (typical first token and speed); Model
+failed stacked by day or hour, beside the share that failed or stopped; finished
+is drawn in the success colour, stopped, a person's own choice, in quiet ink and
+failed in danger, never in the order of the categorical palette, which drew
+finished turns brown and stopped ones green); Speed over time (typical first token and speed); Model
 comparison (ranked bars of typical and p95 first token and speed, full model
 names); and What fails most (failed turns by cause, failing tools). A tile's
 change is shown only beside the reading whose span it was measured against.

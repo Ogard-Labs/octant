@@ -256,7 +256,8 @@ export function diagnosticsDashboard(
               y: bucket.finished,
             })),
           ),
-          // Third in the series order takes the alarm hue, so failures read red.
+          // Finished, Stopped and Failed keep this order: the dashboard's
+          // stylesheet colours them success, quiet ink and danger by position.
           series(
             "stopped",
             "Stopped",

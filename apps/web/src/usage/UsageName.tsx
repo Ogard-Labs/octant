@@ -22,6 +22,14 @@ const KIND_LABELS: Readonly<Record<string, string>> = {
   thread: "Thread",
 };
 
+/** What a usage subject is, in words: "Code thread", never "code-thread". */
+export function usageKindLabel(kind: string): string {
+  const known = KIND_LABELS[kind];
+  if (known !== undefined) return known;
+  const words = kind.replace(/-/g, " ");
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
 /**
  * Resolve only already-loaded identities; opening Usage never fetches task
  * content. Usage from a purged thread has no identity to name, so it reads as

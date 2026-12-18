@@ -1,5 +1,5 @@
 import { OctantEmpty } from "../ui/base/OctantEmpty";
-import { UsageName } from "./UsageName";
+import { UsageName, usageKindLabel } from "./UsageName";
 import type {
   UsageExportFormat,
   UsageQueryFilter,
@@ -963,7 +963,7 @@ function TopConsumersSection({
       >
         <thead>
           <tr>
-            <th scope="col">Subject type</th>
+            <th scope="col">Kind</th>
             <th scope="col">Subject</th>
             <th scope="col">Requests</th>
             <th scope="col">Input tokens</th>
@@ -973,7 +973,7 @@ function TopConsumersSection({
         <tbody>
           {consumers.map((consumer) => (
             <tr key={`${consumer.subjectType}/${consumer.subjectId}`}>
-              <td>{consumer.subjectType}</td>
+              <td>{usageKindLabel(consumer.subjectType)}</td>
               <td>
                 <UsageName kind={consumer.subjectType} id={consumer.subjectId} />
               </td>
