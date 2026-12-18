@@ -428,17 +428,21 @@ export function WebSearchSettingsView(props: WebSearchSettingsViewProps) {
                   </SettingsCompactRow>
                 );
               })}
+          {/* The row's sentence stays at two lines beside the form; what a
+              SearXNG instance does with a query needs the card's width, so
+              it is behind the row's More. */}
           <SettingRow
             description={
               addOffer.address === "never"
                 ? `${addOffer.index}. Its key is asked for once it is added.`
                 : addKind === "searxng"
-                  ? `The instance's address: HTTPS, or HTTP on a loopback address. ${SEARXNG_WARNING}`
+                  ? "Its address: HTTPS, or HTTP on this computer."
                   : `${addOffer.index}. The EU host your agreement names, if it names one.`
             }
             focused={props.focusedSetting === "web-search-add"}
             htmlFor={`${ids}-kind`}
             label="Add backend"
+            {...(addKind === "searxng" ? { more: SEARXNG_WARNING } : {})}
             scope="host"
             settingId="web-search-add"
           >
@@ -470,7 +474,11 @@ export function WebSearchSettingsView(props: WebSearchSettingsViewProps) {
                 />
               )}
               <OctantButton
-                disabled={busy || draft.backends.length >= MAX_WEB_SEARCH_BACKENDS}
+                disabled={
+                  busy ||
+                  draft.backends.length >= MAX_WEB_SEARCH_BACKENDS ||
+                  (addOffer.address === "required" && addAddress.trim() === "")
+                }
                 onClick={add}
                 size="sm"
                 type="button"

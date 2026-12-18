@@ -651,20 +651,6 @@
   flex-basis: 0;
 }
 
-/* Add backend's description is two sentences: beside a select, a field and a
-   button it was squeezed into a 290px column over five lines. The controls
-   take a line of their own under it, the address field the free width. */
-.settings-view .setrow[data-setting-id="web-search-add"] > .setrow-control {
-  grid-column: 1 / -1;
-  grid-row: auto;
-  justify-self: stretch;
-  margin-top: var(--oct-space-2);
-}
-
-.settings-view .setrow[data-setting-id="web-search-add"] .settings-view__text-input {
-  flex: 1 1 12rem;
-}
-
 /* Branch prefix is a short text value, drawn at the control column's width
    like the selects under it. */
 .settings-view .setrow[data-setting-id="code-worktree-branch-prefix"] .settings-view__text-input {

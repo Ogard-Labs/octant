@@ -168,6 +168,29 @@ describe("Web search on Settings › Integrations", () => {
     expect(screen.getByRole("combobox", { name: "Data policy" })).toHaveTextContent("EU only");
   });
 
+  it("holds Add back until a SearXNG instance has an address, and keeps the SearXNG note behind More", async () => {
+    const user = userEvent.setup();
+    render(<WebSearchSettingsView client={client()} newId={() => newId} />);
+    await chooseSelectFieldOption(
+      user,
+      await screen.findByRole("combobox", { name: "Backend kind" }),
+      "SearXNG",
+    );
+    expect(screen.getByRole("button", { name: "Add" })).toBeDisabled();
+    expect(screen.getByText("Its address: HTTPS, or HTTP on this computer.")).toBeVisible();
+    expect(screen.getByLabelText("More about Add backend")).toBeInTheDocument();
+    await user.type(screen.getByRole("textbox", { name: "Backend address" }), "https://s.example/");
+    expect(screen.getByRole("button", { name: "Add" })).toBeEnabled();
+
+    await chooseSelectFieldOption(
+      user,
+      screen.getByRole("combobox", { name: "Backend kind" }),
+      "Mojeek",
+    );
+    expect(screen.getByRole("button", { name: "Add" })).toBeEnabled();
+    expect(screen.queryByLabelText("More about Add backend")).not.toBeInTheDocument();
+  });
+
   it("names each entry's controls by position when two entries share a kind", async () => {
     const user = userEvent.setup();
     const host = client();
