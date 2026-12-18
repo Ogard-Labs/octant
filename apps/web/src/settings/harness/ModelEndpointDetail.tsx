@@ -884,7 +884,7 @@ function authenticationFact(
       : "None";
   }
   if (instance.driverKind === "amazon-bedrock") {
-    return "Organization single sign-on (IAM Identity Center role; the credential broker signs each request)";
+    return "Organization single sign-on (IAM Identity Center role; Octant signs each request with it)";
   }
   if (instance.driverKind === "azure-foundry") {
     return instance.configuration.authentication === "directory-oauth"
