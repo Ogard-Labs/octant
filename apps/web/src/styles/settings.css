@@ -890,7 +890,6 @@ html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer
 .setrow[data-setting-id="browser-hub-claim"],
 .setrow[data-setting-id="skill-folders-added"],
 .setrow[data-setting-id="sandbox-policy-add-folder"],
-.setrow[data-setting-id="sandbox-policy-local-services"],
 .setrow[data-setting-id="provider-credential-pass-through-add"],
 .setrow[data-setting-id="agent-access-connect-an-app"],
 .setrow[data-setting-id="paired-computers-code"],
@@ -915,7 +914,6 @@ html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer
 .setrow[data-setting-id="browser-hub-claim"] > .setrow-control,
 .setrow[data-setting-id="skill-folders-added"] > .setrow-control,
 .setrow[data-setting-id="sandbox-policy-add-folder"] > .setrow-control,
-.setrow[data-setting-id="sandbox-policy-local-services"] > .setrow-control,
 .setrow[data-setting-id="provider-credential-pass-through-add"] > .setrow-control,
 .setrow[data-setting-id="agent-access-connect-an-app"] > .setrow-control,
 .setrow[data-setting-id="paired-computers-code"] > .setrow-control,
@@ -927,6 +925,22 @@ html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer
   grid-row: auto;
   justify-self: stretch;
   margin-top: var(--oct-space-3);
+}
+
+/* Local service exceptions: the address field, at the controls' width, and
+   Add end the row; a refused address says why under them. */
+.sandbox-local-services__add {
+  display: grid;
+  justify-items: end;
+  gap: var(--oct-space-1);
+}
+
+.sandbox-local-services__add > .settings-view__actions {
+  flex-wrap: nowrap;
+}
+
+.sandbox-local-services__add input {
+  width: var(--oct-settings-control);
 }
 
 /* A speech endpoint is three fields and two actions; they read as one form

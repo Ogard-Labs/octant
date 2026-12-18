@@ -470,31 +470,14 @@ export function SandboxRestrictionsSettings(props: SandboxRestrictionsSettingsPr
                   description="Allow an exact address and port through the proxy while blocking other ambient local services."
                   more="The service's effects are a separate authority."
                 >
-                  <div className="settings-section-stack">
-                    {(draft.localServices ?? []).map((service) => {
-                      const endpoint = `${service.host === "::1" ? "[::1]" : service.host}:${service.port}`;
-                      return (
-                        <SettingsCompactRow key={endpoint} label={endpoint}>
-                          <OctantButton
-                            variant="ghost"
-                            disabled={busy}
-                            aria-label={`Remove local service ${endpoint}`}
-                            onClick={() =>
-                              updateDraft({
-                                ...draft,
-                                localServices: draft.localServices?.filter(
-                                  (entry) => entry !== service,
-                                ),
-                              })
-                            }
-                          >
-                            Remove
-                          </OctantButton>
-                        </SettingsCompactRow>
-                      );
-                    })}
-                    <label htmlFor={serviceId}>Local service address and port</label>
+                  {/* The address field and Add end the row like every other
+                      control; the endpoints already let through are rows of
+                      their own under it, each with Remove. */}
+                  <div className="sandbox-local-services__add">
                     <div className="settings-view__actions">
+                      <label className="sr-only" htmlFor={serviceId}>
+                        Local service address and port
+                      </label>
                       <OctantInput
                         id={serviceId}
                         ref={serviceInput}
@@ -511,14 +494,16 @@ export function SandboxRestrictionsSettings(props: SandboxRestrictionsSettingsPr
                         }
                       />
                       <OctantButton
+                        aria-label="Add local service"
                         disabled={
                           busy ||
                           !snapshot.capabilities.blockedHostServices ||
                           serviceAddress.trim() === ""
                         }
                         onClick={addService}
+                        variant="secondary"
                       >
-                        Add local service
+                        Add
                       </OctantButton>
                     </div>
                     {serviceProblem === undefined ? null : (
@@ -528,6 +513,28 @@ export function SandboxRestrictionsSettings(props: SandboxRestrictionsSettingsPr
                     )}
                   </div>
                 </SettingRow>
+                {(draft.localServices ?? []).map((service) => {
+                  const endpoint = `${service.host === "::1" ? "[::1]" : service.host}:${service.port}`;
+                  return (
+                    <SettingsCompactRow key={endpoint} label={endpoint}>
+                      <OctantButton
+                        variant="ghost"
+                        disabled={busy}
+                        aria-label={`Remove local service ${endpoint}`}
+                        onClick={() =>
+                          updateDraft({
+                            ...draft,
+                            localServices: draft.localServices?.filter(
+                              (entry) => entry !== service,
+                            ),
+                          })
+                        }
+                      >
+                        Remove
+                      </OctantButton>
+                    </SettingsCompactRow>
+                  );
+                })}
                 <SettingRow
                   settingId="sandbox-policy-credentials"
                   scope={

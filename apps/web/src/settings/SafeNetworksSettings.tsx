@@ -168,9 +168,32 @@ function PlaceList(props: PlaceListProps) {
 
   return (
     <div className="safe-networks__list" role="group" aria-label={`${props.label} places`}>
-      {props.places.length === 0 ? (
-        <p className="safe-networks__empty">No places trusted.</p>
-      ) : (
+      {/* Rows like every other Settings list: the list's name and count with
+          Save at the row's end, a row per place, and an add row whose fields
+          end the row, so no field has a label above it. */}
+      <div className="setrow">
+        <span className="setrow-label">{props.label}</span>
+        <p className="setrow-hint">
+          {props.places.length === 0
+            ? "No places trusted."
+            : props.places.length === 1
+              ? "1 place trusted."
+              : `${String(props.places.length)} places trusted.`}
+          {dirty ? " Not saved yet." : ""}
+        </p>
+        <div className="setrow-control">
+          <OctantButton
+            disabled={props.busy || !dirty}
+            onClick={props.onSave}
+            size="sm"
+            type="button"
+            variant="secondary"
+          >
+            {props.saveLabel}
+          </OctantButton>
+        </div>
+      </div>
+      {props.places.length === 0 ? null : (
         <ul className="safe-networks__places">
           {props.places.map((place, index) => {
             const refused = props.problem?.placeIndex === index;
@@ -201,84 +224,85 @@ function PlaceList(props: PlaceListProps) {
           })}
         </ul>
       )}
-      <div className="safe-networks__add">
-        <div className="host-settings__field">
-          <label htmlFor={`${fieldId}-kind`}>Kind</label>
-          <OctantSelectField
-            id={`${fieldId}-kind`}
-            aria-label={`Kind of place for ${props.label}`}
-            onValueChange={(next) => {
-              const chosen = KIND_OPTIONS.find((option) => option.id === next);
-              if (chosen !== undefined) setKind(chosen.id);
-              setFormProblem(undefined);
-            }}
-            options={KIND_OPTIONS}
-            value={kind}
-          />
-        </div>
-        {kind === "private-network" ? (
-          <div className="host-settings__field">
-            <label htmlFor={`${fieldId}-tag`}>Network</label>
+      <div className="setrow">
+        <span className="setrow-label">Add a place</span>
+        <div className="setrow-control">
+          <div className="safe-networks__add">
             <OctantSelectField
-              id={`${fieldId}-tag`}
-              aria-label={`Private network for ${props.label}`}
+              aria-label={`Kind of place for ${props.label}`}
+              className="safe-networks__kind-field"
               onValueChange={(next) => {
-                const chosen = TAG_OPTIONS.find((option) => option.id === next);
-                if (chosen !== undefined) setTag(chosen.id);
+                const chosen = KIND_OPTIONS.find((option) => option.id === next);
+                if (chosen !== undefined) setKind(chosen.id);
+                setFormProblem(undefined);
               }}
-              options={TAG_OPTIONS}
-              value={tag}
+              options={KIND_OPTIONS}
+              value={kind}
             />
-          </div>
-        ) : (
-          <div className="host-settings__field">
-            <label htmlFor={`${fieldId}-value`}>
-              {kind === "range" ? "Address range" : kind === "domain" ? "Domain" : "Host"}
+            {kind === "private-network" ? (
+              <OctantSelectField
+                aria-label={`Private network for ${props.label}`}
+                className="safe-networks__value-field"
+                onValueChange={(next) => {
+                  const chosen = TAG_OPTIONS.find((option) => option.id === next);
+                  if (chosen !== undefined) setTag(chosen.id);
+                }}
+                options={TAG_OPTIONS}
+                value={tag}
+              />
+            ) : (
+              <>
+                <label className="sr-only" htmlFor={`${fieldId}-value`}>
+                  {kind === "range" ? "Address range" : kind === "domain" ? "Domain" : "Host"}
+                </label>
+                <OctantInput
+                  autoCapitalize="off"
+                  autoComplete="off"
+                  className="safe-networks__value-field"
+                  id={`${fieldId}-value`}
+                  onChange={(event) => setValue(event.currentTarget.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") {
+                      event.preventDefault();
+                      add();
+                    }
+                  }}
+                  placeholder={VALUE_PLACEHOLDERS[kind]}
+                  spellCheck={false}
+                  type="text"
+                  value={value}
+                />
+              </>
+            )}
+            <label className="sr-only" htmlFor={`${fieldId}-port`}>
+              Port (optional)
             </label>
             <OctantInput
-              autoCapitalize="off"
-              autoComplete="off"
-              id={`${fieldId}-value`}
-              onChange={(event) => setValue(event.currentTarget.value)}
+              className="safe-networks__port-field"
+              id={`${fieldId}-port`}
+              inputMode="numeric"
+              onChange={(event) => setPort(event.currentTarget.value)}
               onKeyDown={(event) => {
                 if (event.key === "Enter") {
                   event.preventDefault();
                   add();
                 }
               }}
-              placeholder={VALUE_PLACEHOLDERS[kind]}
-              spellCheck={false}
+              placeholder="Any port"
               type="text"
-              value={value}
+              value={port}
             />
+            <OctantButton
+              disabled={props.busy}
+              onClick={add}
+              size="sm"
+              type="button"
+              variant="secondary"
+            >
+              Add place
+            </OctantButton>
           </div>
-        )}
-        <div className="host-settings__field safe-networks__port-field">
-          <label htmlFor={`${fieldId}-port`}>Port (optional)</label>
-          <OctantInput
-            id={`${fieldId}-port`}
-            inputMode="numeric"
-            onChange={(event) => setPort(event.currentTarget.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter") {
-                event.preventDefault();
-                add();
-              }
-            }}
-            placeholder="Any"
-            type="text"
-            value={port}
-          />
         </div>
-        <OctantButton
-          disabled={props.busy}
-          onClick={add}
-          size="sm"
-          type="button"
-          variant="secondary"
-        >
-          Add place
-        </OctantButton>
       </div>
       {kind === "private-network" ? (
         <p className="safe-networks__hint">
@@ -290,17 +314,6 @@ function PlaceList(props: PlaceListProps) {
       {props.problem === undefined ? null : (
         <SettingsState kind="error">{props.problem.message}</SettingsState>
       )}
-      <div className="safe-networks__actions">
-        <OctantButton
-          disabled={props.busy || !dirty}
-          onClick={props.onSave}
-          size="sm"
-          type="button"
-          variant="secondary"
-        >
-          {props.saveLabel}
-        </OctantButton>
-      </div>
     </div>
   );
 }
@@ -562,7 +575,6 @@ export function SafeNetworksSettings(props: SafeNetworksSettingsProps) {
         )}
       </SettingsPanel>
       <SettingsPanel description={SAFE_NETWORKS_INTRO} title="Safe networks">
-        <h3 className="safe-networks__heading">Every Project</h3>
         <PlaceList
           busy={busy}
           label="Every Project"

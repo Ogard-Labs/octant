@@ -754,23 +754,28 @@
   color: var(--oct-meta);
 }
 
-/* Settings > Permissions > Safe networks: one row per trusted place or refused
-   host over hairlines, and the add form on a wrapping line. */
+/* Settings > Permissions > Safe networks: rows over hairlines like every
+   Settings list: the list's name with Save at its end, one row per trusted
+   place or refused host, and an add row whose fields end the row. */
 .safe-networks {
   display: grid;
   gap: var(--oct-space-4);
 }
 
-.safe-networks__heading {
-  margin: 0 0 var(--oct-space-2);
-  color: var(--oct-fg);
-  font-size: var(--oct-text-sm);
-  font-weight: var(--oct-weight-medium);
-}
-
 .safe-networks__list {
   display: grid;
   gap: var(--oct-space-3);
+}
+
+.safe-networks__list > .setrow {
+  padding: 0;
+  border-top: 0;
+}
+
+.safe-networks__list > * + .setrow,
+.safe-networks__list > .setrow + .safe-networks__places {
+  padding-top: var(--oct-space-3);
+  border-top: 1px solid var(--oct-hairline);
 }
 
 .safe-networks__places,
@@ -804,8 +809,7 @@
 .safe-networks__kind,
 .safe-networks__port,
 .safe-networks__detail,
-.safe-networks__hint,
-.safe-networks__empty {
+.safe-networks__hint {
   color: var(--oct-meta);
   font-size: var(--oct-text-xs);
 }
@@ -827,7 +831,6 @@
   font-size: var(--oct-text-xs);
 }
 
-.safe-networks__empty,
 .safe-networks__hint {
   margin: 0;
   max-width: 560px;
@@ -836,17 +839,23 @@
 .safe-networks__add {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
-  gap: var(--oct-space-2) var(--oct-space-3);
-}
-
-.safe-networks__port-field {
-  max-width: 120px;
-}
-
-.safe-networks__actions {
-  display: flex;
+  align-items: center;
+  justify-content: flex-end;
   gap: var(--oct-space-2);
+}
+
+/* The selects sit in a layout-free wrapper, so these reach them as
+   descendants; a select's own width is the whole line. */
+.safe-networks__add .safe-networks__kind-field {
+  width: 112px;
+}
+
+.safe-networks__add .safe-networks__value-field {
+  width: 160px;
+}
+
+.safe-networks__add .safe-networks__port-field {
+  width: 88px;
 }
 
 .safe-networks__status {

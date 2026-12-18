@@ -1051,7 +1051,9 @@ require approval; Claude's native escape asks for each command and is never a
 remembered folder or session grant.
 
 Local service exceptions accept an exact `127.0.0.1:port` or `[::1]:port` and
-enable ambient host-service blocking. The entered endpoint remains a draft
+enable ambient host-service blocking. The address field and Add end the row,
+like every other row's control, and each endpoint let through is a row of its
+own under it with Remove. The entered endpoint remains a draft
 until Save; invalid input keeps focus and an associated error, and stale saves
 retain the draft. Each endpoint can be removed. The description and inline
 denial card identify the service's effects as a separate authority, rather than
@@ -1191,8 +1193,12 @@ Project** list, a **Project** picker that says whether the chosen Project
 follows the every-Project list or has its own (with **Use its own list** and
 **Follow every-Project list**), and **Recently refused**. A place row shows its
 kind in the meta role, its value in the code font, an optional port, and a
-quiet Remove; the add row is Kind, value, optional Port, and Add place, and
-Save sends the whole list. A refusal from the host shows inline in the alert
+quiet Remove. Each list is rows like every Settings list: it opens with a row
+naming it and its count, with Save at that row's end (Save sends the whole
+list), and ends with an **Add a place** row whose Kind, value, optional Port
+and Add place end the row, their names spoken rather than printed above them,
+because labels over full-width fields were a second form style on a page of
+rows. A refusal from the host shows inline in the alert
 role and marks the refused row; nothing decides validity in the renderer
 beyond a port's range. Each refused host row shows `host:port`, the runtime,
 its count and age, and a quiet **Trust**, which adds that host and port to
