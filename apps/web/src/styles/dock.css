@@ -2018,29 +2018,13 @@ html[data-octant-increased-contrast="true"] .floating-environment {
   overflow-wrap: anywhere;
 }
 
-/* The narrow dock sheet stands at its full height, as the docked column does,
-   so the tool scrolls inside itself. Tiles are positioned by percentages of
-   the tile area, and a sheet sized to its content gave them no height at all
-   (a 78px dialog holding only the tab strip). A Canvas had the same need, so
-   the document scrolls inside itself and its comments drawer stays put. */
-/* The panel's own ground runs to the sheet's edge: one frame, not a float rim
-   around a page-coloured body. */
+/* A dialog that holds the panel's surface stands at a definite height, as the
+   docked column does, so the tool fills it and scrolls inside itself. The
+   narrow window's sheet is no longer a dialog (side-panel-sheet.css). */
 .octant-dialog__popup:has(> .right-utility-dock__surface) {
   height: min(var(--octant-dialog-height, 640px), calc(100vh - 48px));
   padding: 0;
   overflow: hidden;
-}
-
-/* A Canvas pins its own rule: the general one above gives every sheet this
-   height, and a Canvas depends on it so its sticky table header stays inside
-   the document, under the comments drawer. */
-.octant-dialog__popup:has(> .right-utility-dock__surface .canvas-workspace-tab) {
-  height: min(var(--octant-dialog-height, 640px), calc(100vh - 48px));
-}
-
-.octant-dialog__popup > .right-utility-dock__surface {
-  width: 100%;
-  height: 100%;
 }
 
 @media (prefers-reduced-motion: reduce) {

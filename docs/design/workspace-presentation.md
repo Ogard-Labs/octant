@@ -94,8 +94,9 @@ The [Browser toolbar](#browser-toolbar) groups navigation, address and trailing 
 tools open from the + at the end of its tab bar ([Side panel tabs](#side-panel-tabs));
 Environment's button is the shell's icon button at the end of the thread's own
 header, `aria-pressed` while its card is open, with its context menu's Close
-and nothing to arrange. At 960px and under the side panel is a modal sheet over
-an inert window with the same tab bar, and there is no dragging. Zen remains in
+and nothing to arrange. At 960px and under the side panel is a sheet docked to
+the stage's right edge, over the thread and above its composer, with the same
+tab bar and no dragging. Zen remains in
 the account menu.
 
 ## Content tabs
@@ -990,8 +991,8 @@ always at hand while the sidebar is hidden, with one exception: in a window
 840px wide or narrower, with the sidebar hidden and the side panel open, the
 row is too crowded for all of them, and Back and Forward give way first (they
 have no shortcut or menu item; they come back as the panel closes, and at that
-width the open panel is a modal sheet over an inert window, so nothing in the
-row is reached while it is open). Show sidebar, Search, New thread and the
+width the open panel is the narrow sheet, which leaves the row's other
+controls in reach). Show sidebar, Search, New thread and the
 panel toggles stay (maintainer decision, 2026-12-09). No rail
 appears below the narrow-window breakpoint (960px): there the width belongs to
 the page, and below the drawer breakpoint a hidden sidebar is a closed
@@ -1400,14 +1401,26 @@ menu offers **Move to side panel**, which opens that tool as a tab in front of
 the side panel. One instance appears in one region at a time, and a Terminal
 keeps its one server session when moved.
 
-**The narrow sheet.** At 960px and below the side panel is a modal sheet over
-an inert window with the same tab bar, one tool shown at a time, no split
-and no dragging, and a **Close side panel** button
-after the +, which closes the sheet. A dialog, a sheet or Settings already in
-front stays in front: the side panel's sheet waits beneath it, mounted, and
-shows once it closes, since a window narrowed with Find in repository or a
-Settings form open raised the panel over them. A dialog a tool opens from
-inside the sheet still opens over it. A stored split stays for a wider window.
+**The narrow sheet.** At 960px and below the side panel is a sheet docked to
+the stage's right edge: from under the stage's top row to 8px above the
+composer of the thread beside it, with no backdrop and no blur. It is as wide
+as the docked panel would be (what the panel asks for, at most half the
+workspace, at least its default 360px) and never wider than the window less 48px. It has
+the panel's ground made opaque, a hairline on its left and bottom edges, a
+rounded bottom-left corner and the float shadow. The same tab bar heads it,
+with one tool shown at a time, no split and no dragging, and a **Close side
+panel** button after the +, which closes the sheet; Escape closes it too while
+the keyboard is inside it, unless something in it answered the key first. It
+takes the keyboard on its Close as it opens and gives it back to what opened
+it as it closes. Nothing outside it is inert: the thread beside it scrolls and
+answers clicks, and the composer under it takes typing, so a tool and the
+thread are read together. A dialog, a menu, a toast, Settings and the narrow
+sidebar drawer always stand in front of it, since it stands in the workspace's
+own layer, and a native Browser page in the thread under it leaves the window
+where the sheet covers it. Why: a modal box over a blurred, blocked thread hid
+the very conversation a tool is opened to work on, and at 900 by 600 it covered
+the composer (maintainer decision, 2026-12-18). A stored split stays for a
+wider window.
 
 ## Environment tool
 
