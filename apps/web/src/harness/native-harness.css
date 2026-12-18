@@ -77,6 +77,7 @@
 
 .model-roles-table thead th:last-child {
   padding-inline-end: 0;
+  text-align: end;
 }
 
 .model-role-row > * {
@@ -90,10 +91,33 @@
   padding-inline-end: 0;
 }
 
-/* A role with nothing to choose from reads its state where a chooser's label
-   would start, not at the column's edge. */
-.model-role-row .model-role__empty > .model-role__chosen {
-  padding-inline-start: var(--oct-space-3);
+/* An empty role's choice is the row's control: the bordered 180px select at
+   the column's trailing edge, as on every other Settings page. Drawn as the
+   composer's bare text, the choices ended 140px short of the group's edge.
+   A held choice says why under it, and so does where a choice came from. */
+.model-role-row .model-role__empty {
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--oct-space-1);
+}
+
+.model-role-row .composer-model-picker {
+  width: var(--oct-settings-control);
+}
+
+.model-role-row .composer-model-picker__trigger:not(:disabled) {
+  height: var(--oct-settings-control-height);
+  border-color: var(--oct-hairline);
+  background: var(--oct-fill-4);
+}
+
+.model-role-row .composer-model-picker__trigger:not(:disabled):hover {
+  border-color: var(--oct-hairline-strong);
+  background: var(--oct-fill-3);
+}
+
+.model-role-row :is(.model-role__held-reason, .model-role__source) {
+  text-align: end;
 }
 
 .model-role-row > th {
@@ -181,10 +205,6 @@
 
 .model-role__name {
   font-weight: 600;
-}
-
-.model-role__chosen {
-  color: var(--color-muted-foreground);
 }
 
 .model-role__empty,
