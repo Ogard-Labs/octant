@@ -667,7 +667,9 @@ person cannot see why it came up ("browser" no longer offers Desktop
 notifications); elsewhere keywords keep finding rows by the words people use. The results are
 one grey group, as every other list in Settings is (hairline rows on the page
 ground read as a different kind of page), with the lit row a rounded fill
-inside it. Enter opens the top
+inside it. Where results apply (This app, This computer) is said once, as
+the heading of its results, not on every row; each scope keeps the ranking's
+order and the best result's scope comes first. Enter opens the top
 result, Down moves into the list, and Escape clears the field, then leaves
 it. Every Settings row a person can see is indexed; a test fails when a new
 row is not.
