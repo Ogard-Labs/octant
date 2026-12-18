@@ -8,6 +8,7 @@ import {
   defaultProcessIsAlive,
   createPortableImagePort,
   isPortableImageBytes,
+  launchPortableImage,
   readPortableImageLocation,
   REPLACED_PROCESS_VARIABLE,
   relaunchPortableImage,
@@ -376,6 +377,63 @@ describe("relaunching a portable image", () => {
 
     expect(seen?.env[REPLACED_PROCESS_VARIABLE]).toBe("4242");
     expect(seen?.env.PATH).toBe("/usr/bin");
+  });
+
+  it("launches a sibling image without the mount, replaced process marker, or omitted variables", async () => {
+    let seen: PortableImageSpawnOptions | undefined;
+    const child: PortableImageChild = {
+      once: (event, listener) => {
+        if (event === "spawn") listener();
+      },
+      unref: () => undefined,
+    };
+
+    await launchPortableImage("/opt/Octant-Nightly.AppImage", {
+      env: {
+        APPIMAGE: "/opt/Octant.AppImage",
+        APPDIR: "/tmp/mount",
+        [REPLACED_PROCESS_VARIABLE]: "111",
+        OCTANT_DATA_DIR: "/tmp/stable-data",
+        PATH: "/usr/bin",
+      },
+      omitEnvKeys: ["OCTANT_DATA_DIR"],
+      spawnImpl: (_path, _args, options) => {
+        seen = options;
+        return child;
+      },
+    });
+
+    expect(seen?.env.APPIMAGE).toBeUndefined();
+    expect(seen?.env.APPDIR).toBeUndefined();
+    expect(seen?.env[REPLACED_PROCESS_VARIABLE]).toBeUndefined();
+    expect(seen?.env.OCTANT_DATA_DIR).toBeUndefined();
+    expect(seen?.env.PATH).toBe("/usr/bin");
+    expect(seen?.detached).toBe(true);
+  });
+
+  it("invokes onReplaced with the verified version before quitting and still quits if it throws", async () => {
+    const { path } = await imageDir();
+    const next = imageBytes("replacement-v2");
+    const events: string[] = [];
+    const port = createPortableImagePort({
+      env: { APPIMAGE: path },
+      relaunch: async () => undefined,
+      onReplaced: async (info) => {
+        events.push(`replaced:${info.path}:${info.version}:${info.size}`);
+        throw new Error("receipt write failed");
+      },
+      quit: () => {
+        events.push("quit");
+      },
+    });
+
+    expect(await port.replaceAndRelaunch(next, digestOf(next), "0.3.0-preview.20261218.2")).toEqual(
+      { kind: "relaunched" },
+    );
+    expect(events).toEqual([
+      `replaced:${path}:0.3.0-preview.20261218.2:${next.byteLength}`,
+      "quit",
+    ]);
   });
 
   it("quits only after the replaced image has been accepted", async () => {
