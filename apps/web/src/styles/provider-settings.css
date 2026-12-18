@@ -904,9 +904,9 @@
   max-width: 100%;
 }
 
+/* A model reads by its name in the row's face; its id is the tooltip. */
 .endpoint-model__id {
-  font-family: var(--oct-font-mono);
-  font-size: var(--oct-text-xs);
+  font-size: var(--oct-type-row-label);
   overflow-wrap: anywhere;
 }
 
@@ -945,13 +945,13 @@
 
 .endpoint-data__label {
   color: var(--oct-fg);
-  font-size: var(--oct-text-sm);
+  font-size: var(--oct-type-row-label);
   font-weight: var(--oct-weight-medium);
 }
 
 .endpoint-data__detail {
-  color: var(--octant-text-secondary);
-  font-size: var(--oct-text-sm);
+  color: var(--oct-meta);
+  font-size: var(--oct-type-meta);
 }
 
 .endpoint-data__inline {
@@ -1245,7 +1245,9 @@
   width: 100%;
 }
 
-.provider-model-visibility > ul {
+/* Named by its class so the provider card's general list indent does not
+   push the rows 20px in from the search field above them. */
+.provider-model-visibility > .provider-model-visibility__list {
   max-height: min(320px, 36vh);
   overflow-y: auto;
   padding: 0;
@@ -1314,9 +1316,9 @@
   border-top: 1px solid var(--oct-hairline);
 }
 
+/* The button's resting fill is its edge, so it starts at the text edge. */
 .provider-details__runtime-toggle {
   justify-self: start;
-  margin-inline-start: calc(-1 * var(--oct-space-2));
 }
 
 .provider-details__runtime-body {

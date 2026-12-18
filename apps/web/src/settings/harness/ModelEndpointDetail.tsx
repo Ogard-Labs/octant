@@ -35,6 +35,7 @@ import {
 } from "../../platform";
 import { ChatOnlyVerify } from "../../providers/ChatOnlyVerify";
 import { ModelContextWindowField } from "../../providers/ModelContextWindowField";
+import { readableModelId } from "../../providers/providerModelLabel";
 import { ProviderLinkedKeyEditor } from "../../providers/ProviderLinkedKeyEditor";
 import type { ProviderOAuthSignInState } from "../../providers/ProviderOAuthSignIn";
 import type { ProviderSettingsViewProps } from "../../providers/ProviderSettingsView";
@@ -571,7 +572,9 @@ function ModelsSection(props: ModelEndpointDetailProps & { readonly disabled: bo
                   : undefined;
                 return (
                   <li className="endpoint-model" key={String(model.id)}>
-                    <span className="endpoint-model__id">{model.displayName}</span>
+                    <span className="endpoint-model__id" title={String(model.id)}>
+                      {readableModelId(model.displayName)}
+                    </span>
                     <span className="endpoint-model__tags">
                       {readsImages ? <span className="endpoint-tag">Reads images</span> : null}
                       {chatOnly ? (
@@ -615,11 +618,18 @@ function ModelsSection(props: ModelEndpointDetailProps & { readonly disabled: bo
               })}
             </ul>
           )}
-          <p className="endpoint-detail__note">
-            {instance.driverKind === "ollama"
-              ? "Verify tools sends one request, which Ollama runs on this computer."
-              : "Verify tools sends one request, which the service may bill."}
-          </p>
+          {/* The note explains the Verify tools button, so it shows only
+              while a row carries one; with every model able to use tools it
+              pointed at a control the page did not have. */}
+          {!rows.some(
+            (model) => observed !== undefined && !modelCarriesAppManagedTools(observed, model.id),
+          ) ? null : (
+            <p className="endpoint-detail__note">
+              {instance.driverKind === "ollama"
+                ? "Verify tools sends one request, which Ollama runs on this computer."
+                : "Verify tools sends one request, which the service may bill."}
+            </p>
+          )}
         </div>
       )}
     </SettingsSection>
@@ -716,7 +726,9 @@ function DataSection(props: ModelEndpointDetailProps & { readonly disabled: bool
                 const modelTags = model.dataTags ?? [];
                 return (
                   <li key={String(model.id)}>
-                    <span className="endpoint-model__id">{model.displayName}</span>
+                    <span className="endpoint-model__id" title={String(model.id)}>
+                      {readableModelId(model.displayName)}
+                    </span>
                     {(["eu", "zdr"] as const).map((tag) => (
                       <label className="endpoint-data__inline" key={tag}>
                         <OctantCheckbox

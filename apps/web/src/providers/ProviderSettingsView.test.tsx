@@ -1377,7 +1377,7 @@ describe("ProviderSettingsView", () => {
     const card = screen.getByRole("article", { name: "Codex local" });
     expect(within(card).getByText("Codex", { selector: ".prov-meta" })).toBeVisible();
     expect(within(card).queryByText(/\bCLI$/)).toBeNull();
-    expect(within(card).getByText(/codex login/i)).toBeVisible();
+    expect(within(card).getByText(/Sign in to Codex/)).toBeVisible();
     expect(within(card).getByLabelText("Account directory")).toHaveValue("~/.codex");
     expect(within(card).getByText(/Remember for this Project/)).toHaveTextContent(/one-shot/i);
     expect(within(card).getByText(/Remember for this Project/)).toHaveTextContent(
@@ -3568,7 +3568,9 @@ describe("ProviderSettingsView", () => {
     expect(within(diagnostics).getByText(/Streaming/, { selector: "dd" })).toBeInTheDocument();
     const models = within(page).getByRole("list", { name: "Private gateway models" });
     expect(within(models).getByText("Model One")).toBeVisible();
-    expect(within(models).getByText("manual-model")).toBeVisible();
+    // A model no catalogue names reads by a name made from its id; the id
+    // itself is the row's tooltip.
+    expect(within(models).getByText("Manual Model")).toHaveAttribute("title", "manual-model");
     expect(within(page).queryByText(/remains usable with degraded discovery/i)).toBeNull();
   });
 
