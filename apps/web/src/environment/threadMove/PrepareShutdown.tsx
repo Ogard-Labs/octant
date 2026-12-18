@@ -93,10 +93,18 @@ function candidates({ chat, code, work }: PrepareShutdownProps) {
 
 type PersonalMoveCommand = Extract<MoveCommand, { threadId: string }>;
 
+/** The list is grouped under each mode's name, in the sidebar's order. */
+const MODE_GROUPS = [
+  ["chat", "Chat"],
+  ["work", "Work"],
+  ["code", "Code"],
+] as const satisfies ReadonlyArray<readonly [CommandThread["mode"], string]>;
+
 /** Hold a stable list while source rows become read-only. The host checks live state at each step. */
 export function PrepareShutdown(props: PrepareShutdownProps) {
   const { baseUrl, windowCapability, hold, onClose } = props;
   const heading = useId();
+  const closeRef = useRef<HTMLButtonElement>(null);
   const live = candidates(props);
   const [initial] = useState(live);
   const [selected, setSelected] = useState<ReadonlyMap<string, Outcome>>(() => new Map());
@@ -234,6 +242,8 @@ export function PrepareShutdown(props: PrepareShutdownProps) {
   return (
     <OctantDialog
       className="project-dialog prepare-shutdown"
+      // A list of checkboxes is not where a person starts: focus waits on Close.
+      initialFocus={closeRef}
       label="Prepare to shut down"
       labelledBy={heading}
       onClose={close}
@@ -289,185 +299,205 @@ export function PrepareShutdown(props: PrepareShutdownProps) {
           </OctantButton>
         </p>
       ) : null}
-      <ul className="move-thread__list" aria-busy={busy}>
-        {threads.map(({ thread, blocked }) => {
-          const { threadId, title } = thread;
-          const mode = thread.mode === "chat" ? "Chat" : thread.mode === "work" ? "Work" : "Code";
-          const result = selected.get(threadId);
-          if (blocked && editable(result) && current?.threadId !== threadId)
-            return (
-              <li className="move-thread__choice" key={threadId}>
-                <span>
-                  {mode} · {title}
-                </span>
-                <span role="status">{blocked}</span>
-                {selected.has(threadId) ? (
-                  <OctantButton
-                    variant="outline"
-                    size="sm"
-                    disabled={busy}
-                    onClick={() => toggle(threadId)}
-                  >
-                    Leave here
-                  </OctantButton>
-                ) : null}
-                {props.onOpen ? (
-                  <OctantButton
-                    variant="outline"
-                    size="sm"
-                    aria-label={"Open " + title}
-                    disabled={busy || pending}
-                    onClick={() => {
-                      if (active.current || hold.current) return;
-                      close();
-                      props.onOpen?.(thread);
-                    }}
-                  >
-                    Open thread
-                  </OctantButton>
-                ) : null}
-              </li>
-            );
-          return (
-            <li className="move-thread__choice" key={threadId}>
-              <label className="move-thread__title">
-                <OctantCheckbox
-                  aria-label={"Select " + title}
-                  disabled={busy || !editable(result)}
-                  checked={selected.has(threadId)}
-                  onChange={() => toggle(threadId)}
-                />
-                <span>
-                  {mode} · {title}
-                </span>
-              </label>
-              {selected.has(threadId) &&
-              editable(result) &&
-              options.length > 0 &&
-              (options.length > 1 || destinations.has(threadId)) ? (
-                <OctantSelectField
-                  aria-label={"Destination for " + title}
-                  value={destinations.get(threadId) ?? ""}
-                  disabled={busy}
-                  placeholder="Choose a destination"
-                  options={perThreadOptions}
-                  onValueChange={(value) => {
-                    const next = new Map(destinations);
-                    if (value) next.set(threadId, value);
-                    else next.delete(threadId);
-                    setDestinations(next);
-                    setSelected(new Map(selected).set(threadId, undefined));
-                  }}
-                />
-              ) : null}
-              {current?.threadId === threadId &&
-              !(current.kind === "preview" && result?.status === "preview") ? (
-                <span role="status">{current.kind === "confirm" ? "Moving…" : "Checking…"}</span>
-              ) : result?.status === "projects" ||
-                (mode === "Work" && result?.status === "scratch") ? (
-                <MoveProjectPicker
-                  result={result}
-                  disabled={busy}
-                  onChoose={(projectChoice) =>
-                    void run([
-                      { kind: "preview", threadId, destination: result.destination, projectChoice },
-                    ])
-                  }
-                />
-              ) : result?.status === "preview" ? (
-                <>
-                  <span>
-                    {result.name} · {result.providerName} · {result.model}
-                  </span>
-                  <MoveContentReview
-                    result={result}
-                    disabled={busy}
-                    onReview={(action) => void run([{ ...action, threadId }])}
-                  />
-                  {result.phoneRequired &&
-                    (result.phoneRequestId ? (
-                      <span>
-                        Approve this thread on the selected phone in Home, then move it here.
-                      </span>
-                    ) : (
-                      <OctantButton
-                        size="sm"
+      {MODE_GROUPS.map(([groupMode, groupLabel]) => {
+        const group = threads.filter((row) => row.thread.mode === groupMode);
+        if (!group.length) return null;
+        const groupHeading = `${heading}-${groupMode}`;
+        return (
+          <section aria-labelledby={groupHeading} key={groupMode}>
+            <h2 className="prepare-shutdown__group" id={groupHeading}>
+              {groupLabel}
+            </h2>
+            <ul className="move-thread__list" aria-busy={busy}>
+              {group.map(({ thread, blocked }) => {
+                const { threadId, title } = thread;
+                const mode =
+                  thread.mode === "chat" ? "Chat" : thread.mode === "work" ? "Work" : "Code";
+                const result = selected.get(threadId);
+                if (blocked && editable(result) && current?.threadId !== threadId)
+                  return (
+                    <li className="move-thread__choice" key={threadId}>
+                      <span>{title}</span>
+                      <span role="status">{blocked}</span>
+                      {selected.has(threadId) ? (
+                        <OctantButton
+                          variant="outline"
+                          size="sm"
+                          disabled={busy}
+                          onClick={() => toggle(threadId)}
+                        >
+                          Leave here
+                        </OctantButton>
+                      ) : null}
+                      {props.onOpen ? (
+                        <OctantButton
+                          variant="outline"
+                          size="sm"
+                          aria-label={"Open " + title}
+                          disabled={busy || pending}
+                          onClick={() => {
+                            if (active.current || hold.current) return;
+                            close();
+                            props.onOpen?.(thread);
+                          }}
+                        >
+                          Open thread
+                        </OctantButton>
+                      ) : null}
+                    </li>
+                  );
+                return (
+                  <li className="move-thread__choice" key={threadId}>
+                    <label className="move-thread__title">
+                      <OctantCheckbox
+                        aria-label={"Select " + title}
+                        disabled={busy || !editable(result)}
+                        checked={selected.has(threadId)}
+                        onChange={() => toggle(threadId)}
+                      />
+                      <span>{title}</span>
+                    </label>
+                    {selected.has(threadId) &&
+                    editable(result) &&
+                    options.length > 0 &&
+                    (options.length > 1 || destinations.has(threadId)) ? (
+                      <OctantSelectField
+                        aria-label={"Destination for " + title}
+                        value={destinations.get(threadId) ?? ""}
                         disabled={busy}
-                        onClick={() =>
+                        placeholder="Choose a destination"
+                        options={perThreadOptions}
+                        onValueChange={(value) => {
+                          const next = new Map(destinations);
+                          if (value) next.set(threadId, value);
+                          else next.delete(threadId);
+                          setDestinations(next);
+                          setSelected(new Map(selected).set(threadId, undefined));
+                        }}
+                      />
+                    ) : null}
+                    {current?.threadId === threadId &&
+                    !(current.kind === "preview" && result?.status === "preview") ? (
+                      <span role="status">
+                        {current.kind === "confirm" ? "Moving…" : "Checking…"}
+                      </span>
+                    ) : result?.status === "projects" ||
+                      (mode === "Work" && result?.status === "scratch") ? (
+                      <MoveProjectPicker
+                        result={result}
+                        disabled={busy}
+                        onChoose={(projectChoice) =>
                           void run([
                             {
                               kind: "preview",
                               threadId,
                               destination: result.destination,
-                              askPhone: result.review,
-                              ...(result.projectChoice
-                                ? { projectChoice: result.projectChoice }
-                                : {}),
-                              ...(result.selectedUntracked
-                                ? { selectedUntracked: result.selectedUntracked }
-                                : {}),
+                              projectChoice,
                             },
                           ])
                         }
-                      >
-                        Ask phone
-                      </OctantButton>
-                    ))}
-                  {current?.threadId === threadId ? <span role="status">Checking…</span> : null}
-                </>
-              ) : result?.status === "complete" ? (
-                <span>Confirmed by {result.name}</span>
-              ) : result?.status === "refused" ? (
-                <span>{result.message}</span>
-              ) : result?.status === "pending" ? (
-                <>
-                  {result.projectTerminalChanged ? (
-                    <span>
-                      Project terminal activity changed. Cancel the move and review it again.
-                    </span>
-                  ) : result.schedulesChanged ? (
-                    <span>Schedules changed. Cancel the move and review it again.</span>
-                  ) : (
-                    <span>Waiting for {result.name}.</span>
-                  )}
-                  <div className="move-thread__title">
-                    <OctantButton
-                      variant="outline"
-                      size="sm"
-                      disabled={busy || result.schedulesChanged || result.projectTerminalChanged}
-                      onClick={() => void run([{ kind: "retry", threadId }])}
-                    >
-                      Retry
-                    </OctantButton>
-                    {result.canCancel ? (
-                      <OctantButton
-                        variant="ghost"
-                        size="sm"
-                        disabled={busy}
-                        onClick={() => void run([{ kind: "cancel", threadId }])}
-                      >
-                        Cancel move
-                      </OctantButton>
+                      />
+                    ) : result?.status === "preview" ? (
+                      <>
+                        <span>
+                          {result.name} · {result.providerName} · {result.model}
+                        </span>
+                        <MoveContentReview
+                          result={result}
+                          disabled={busy}
+                          onReview={(action) => void run([{ ...action, threadId }])}
+                        />
+                        {result.phoneRequired &&
+                          (result.phoneRequestId ? (
+                            <span>
+                              Approve this thread on the selected phone in Home, then move it here.
+                            </span>
+                          ) : (
+                            <OctantButton
+                              size="sm"
+                              disabled={busy}
+                              onClick={() =>
+                                void run([
+                                  {
+                                    kind: "preview",
+                                    threadId,
+                                    destination: result.destination,
+                                    askPhone: result.review,
+                                    ...(result.projectChoice
+                                      ? { projectChoice: result.projectChoice }
+                                      : {}),
+                                    ...(result.selectedUntracked
+                                      ? { selectedUntracked: result.selectedUntracked }
+                                      : {}),
+                                  },
+                                ])
+                              }
+                            >
+                              Ask phone
+                            </OctantButton>
+                          ))}
+                        {current?.threadId === threadId ? (
+                          <span role="status">Checking…</span>
+                        ) : null}
+                      </>
+                    ) : result?.status === "complete" ? (
+                      <span>Confirmed by {result.name}</span>
+                    ) : result?.status === "refused" ? (
+                      <span>{result.message}</span>
+                    ) : result?.status === "pending" ? (
+                      <>
+                        {result.projectTerminalChanged ? (
+                          <span>
+                            Project terminal activity changed. Cancel the move and review it again.
+                          </span>
+                        ) : result.schedulesChanged ? (
+                          <span>Schedules changed. Cancel the move and review it again.</span>
+                        ) : (
+                          <span>Waiting for {result.name}.</span>
+                        )}
+                        <div className="move-thread__title">
+                          <OctantButton
+                            variant="outline"
+                            size="sm"
+                            disabled={
+                              busy || result.schedulesChanged || result.projectTerminalChanged
+                            }
+                            onClick={() => void run([{ kind: "retry", threadId }])}
+                          >
+                            Retry
+                          </OctantButton>
+                          {result.canCancel ? (
+                            <OctantButton
+                              variant="ghost"
+                              size="sm"
+                              disabled={busy}
+                              onClick={() => void run([{ kind: "cancel", threadId }])}
+                            >
+                              Cancel move
+                            </OctantButton>
+                          ) : null}
+                        </div>
+                      </>
+                    ) : result?.status === "unknown" ? (
+                      <>
+                        <span>Lost contact before confirmation.</span>
+                        <OctantButton
+                          variant="outline"
+                          size="sm"
+                          disabled={busy}
+                          onClick={() => void run([{ kind: "inspect", threadId }])}
+                        >
+                          Check move
+                        </OctantButton>
+                      </>
                     ) : null}
-                  </div>
-                </>
-              ) : result?.status === "unknown" ? (
-                <>
-                  <span>Lost contact before confirmation.</span>
-                  <OctantButton
-                    variant="outline"
-                    size="sm"
-                    disabled={busy}
-                    onClick={() => void run([{ kind: "inspect", threadId }])}
-                  >
-                    Check move
-                  </OctantButton>
-                </>
-              ) : null}
-            </li>
-          );
-        })}
-      </ul>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        );
+      })}
       {confirm.length ? (
         <p>
           The originals become read-only. Sign-ins, memory and tool activity stay here. Each
@@ -500,6 +530,7 @@ export function PrepareShutdown(props: PrepareShutdownProps) {
           variant="outline"
           disabled={busy || (pending && !acknowledged)}
           onClick={close}
+          ref={closeRef}
         >
           Close
         </OctantButton>
