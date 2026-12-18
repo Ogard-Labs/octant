@@ -5488,6 +5488,13 @@ html[data-octant-increased-contrast="true"]
   text-align: right;
 }
 
+/* Worktrees' fetch interval saves when it loses focus, so it is a Settings
+   text field drawn at a number field's width, with its unit in the slot. */
+.settings-view .worktree-fetch-seconds {
+  width: 88px;
+  text-align: right;
+}
+
 .octant-number-field__suffix {
   color: var(--muted-foreground);
   font-size: var(--oct-text-xs);

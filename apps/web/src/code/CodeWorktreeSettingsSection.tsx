@@ -794,7 +794,7 @@ function WorktreeSettingsControls(
             <span className="octant-number-field window-no-drag">
               <OctantInput
                 aria-label="Seconds between background fetches"
-                className="octant-number-field__input"
+                className="settings-view__text-input worktree-fetch-seconds"
                 id="code-background-fetch"
                 inputMode="numeric"
                 onBlur={commitFetchSeconds}
