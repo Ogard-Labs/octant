@@ -299,8 +299,10 @@ function PlaceList(props: PlaceListProps) {
               type="text"
               value={port}
             />
+            {/* Held until there is something to add, like Add and Block on
+                this page; a private network's choice is never empty. */}
             <OctantButton
-              disabled={props.busy}
+              disabled={props.busy || (kind !== "private-network" && value.trim() === "")}
               onClick={add}
               size="sm"
               type="button"

@@ -54,9 +54,50 @@ describe("ProtectedFilesSettings", () => {
     expect(screen.getByText("SSH private keys")).not.toBeVisible();
     await user.click(fold);
     expect(screen.getByText("SSH private keys")).toBeVisible();
-    // The paths are the row's sentence, whole, not a line cut to fit.
-    expect(screen.getByText("~/.ssh/id_* (not .pub)")).toBeVisible();
+    // The paths are the row's sentence, each whole in its tooltip.
+    expect(screen.getByTitle("~/.ssh/id_* (not .pub)")).toBeVisible();
     expect(screen.getByText(PROTECTED_FILES_FACT)).toBeVisible();
+  });
+
+  it("names two paths of a long group and counts the rest, listed whole behind More", async () => {
+    const paths = [
+      "~/Library/Keychains/* (not the login keychain)",
+      "~/Library/Application Support/1Password/Data",
+      "~/Library/Application Support/1Password",
+      "~/Library/Application Support/Bitwarden",
+    ];
+    const { fake } = client(
+      snapshot({
+        builtIns: [
+          {
+            id: "keychains-and-vaults",
+            label: "Keychains and password vaults",
+            paths,
+            channel: "keychain-api",
+            removed: false,
+          },
+        ],
+      }),
+    );
+    const user = userEvent.setup();
+    render(<ProtectedFilesSettings client={fake} />);
+    await user.click(await screen.findByText("Built-in protections"));
+
+    const row = screen.getByRole("group", { name: "Keychains and password vaults setting" });
+    const sentence = row.querySelector(".setrow-hint");
+    // Each path is one unit on its line, so the sentence breaks only between paths.
+    expect(sentence?.querySelectorAll(".middle-truncated-text")).toHaveLength(2);
+    expect(within(row).getByTitle(paths[0] ?? "")).toBeVisible();
+    expect(sentence).toHaveTextContent(/, \+2 more/u);
+    await user.click(within(row).getByText("More"));
+    const all = within(row).getByRole("list", {
+      name: "Paths Keychains and password vaults covers",
+    });
+    expect(
+      within(all)
+        .getAllByRole("listitem")
+        .map((item) => item.textContent),
+    ).toEqual(paths);
   });
 
   it("shows a path outside the home folder by its last folders, whole in its tooltip", async () => {
@@ -75,7 +116,7 @@ describe("ProtectedFilesSettings", () => {
       }),
     );
     render(<ProtectedFilesSettings client={fake} />);
-    expect(await screen.findByText("…/data/remote")).toHaveAttribute("title", data);
+    expect(await screen.findByTitle(data)).toHaveTextContent("…/data/remote");
     expect(screen.queryByText(data)).toBeNull();
   });
 

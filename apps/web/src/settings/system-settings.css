@@ -75,11 +75,24 @@
 
 #settings-permissions .shield-servers__block > :is(.shield-servers__note, .shield-servers__empty),
 #settings-permissions .setfold__body > :is(.shield-servers__note, .shield-servers__empty) {
+  max-width: none;
   margin: 0;
+}
+
+/* A missing SSH agent is the group's notice row, on the block's inset: the
+   empty-state face drew it at 15px, above every other line of the group. */
+#settings-permissions .shield-servers__block > .callout--row {
+  padding-inline: 0;
+}
+
+/* A protection's whole list behind its More: one path a line, whole. */
+#settings-permissions .protected-files__all {
+  padding: 0;
+  list-style: none;
 }
 
 /* Block a tool's line holds a field, a provider and Block; a tool's name is
    short, so the field is narrower and the row's sentence keeps its width. */
-#settings-permissions .setrow[data-setting-id="blocked-tools-add"] {
-  --oct-settings-control: 140px;
+#settings-permissions .setrow[data-setting-id="blocked-tools-add"] .setadd__line > input {
+  width: 140px;
 }

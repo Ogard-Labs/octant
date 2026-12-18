@@ -6,6 +6,7 @@ import {
   type ProtectedFilesSettings as ProtectedFilesSnapshot,
 } from "@octant/contracts/protected-files";
 import { useCallback, useEffect, useId, useState } from "react";
+import { MiddleTruncatedText } from "../lib/MiddleTruncatedText";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
@@ -47,25 +48,33 @@ const CHANNEL_HINT: Record<BuiltInProtectedFiles["channel"], string> = {
   none: "No agent channel replaces these.",
 };
 
+/** The paths a group's row names; the rest are counted, and listed behind its More. */
+const SHOWN_PATHS = 2;
+
 /**
- * A path outside the home folder (Octant's own data folder, say) is read, not
- * copied, so it shows its last two folders; the whole path is its tooltip.
+ * One path on one line: it wraps only between paths, never inside one, and a
+ * path too long for the line is cut in the middle with the whole path in its
+ * tooltip. A path outside the home folder (Octant's own data folder, say) is
+ * read, not copied, so it shows its last two folders.
  */
 function ProtectedPath(props: { readonly path: string }) {
   const parts = props.path.split("/").filter((part) => part !== "");
-  if (!props.path.startsWith("/") || parts.length <= 3) return <>{props.path}</>;
-  return <span title={props.path}>…/{parts.slice(-2).join("/")}</span>;
+  const shown =
+    props.path.startsWith("/") && parts.length > 3 ? `…/${parts.slice(-2).join("/")}` : props.path;
+  return <MiddleTruncatedText title={props.path} value={shown} />;
 }
 
 function ProtectedPaths(props: { readonly paths: ReadonlyArray<string> }) {
+  const hidden = props.paths.length - SHOWN_PATHS;
   return (
     <>
-      {props.paths.map((path, index) => (
+      {props.paths.slice(0, SHOWN_PATHS).map((path, index) => (
         <span key={path}>
           {index === 0 ? null : ", "}
           <ProtectedPath path={path} />
         </span>
       ))}
+      {hidden > 0 ? `, +${String(hidden)} more` : null}
     </>
   );
 }
@@ -283,7 +292,18 @@ function BuiltInRow(props: {
     <SettingRow
       description={<ProtectedPaths paths={group.paths} />}
       label={group.removed ? `${group.label} (not protected)` : group.label}
-      more={group.removed ? "Agents can read these now." : CHANNEL_HINT[group.channel]}
+      more={
+        <>
+          {group.paths.length > SHOWN_PATHS ? (
+            <ul aria-label={`Paths ${group.label} covers`} className="protected-files__all">
+              {group.paths.map((path) => (
+                <li key={path}>{path}</li>
+              ))}
+            </ul>
+          ) : null}
+          <p>{group.removed ? "Agents can read these now." : CHANNEL_HINT[group.channel]}</p>
+        </>
+      }
       scope="host"
       settingId={`protected-files-${group.id}`}
     >

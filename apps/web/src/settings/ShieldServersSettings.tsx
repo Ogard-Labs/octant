@@ -858,13 +858,13 @@ export function ShieldServersSettings(props: ShieldServersSettingsProps) {
                       : "Your SSH agent is ready on this computer."}
                   </p>
                 ) : view.sshAgent === "missing" && view.sshAuth?.localKeys === true ? (
-                  <SettingsState kind="empty">
+                  <OctantAlert layout="row">
                     Local SSH keys were found, but no SSH agent is running for Octant. Start your
                     SSH agent or 1Password SSH agent so agents can sign in without reading key
                     files.
-                  </SettingsState>
+                  </OctantAlert>
                 ) : view.sshAgent === "missing" ? (
-                  <SettingsState kind="empty">{SHIELD_SSH_AGENT_MISSING_NOTE}</SettingsState>
+                  <OctantAlert layout="row">{SHIELD_SSH_AGENT_MISSING_NOTE}</OctantAlert>
                 ) : null}
                 <p className="shield-servers__note">{SHIELD_SERVERS_ALWAYS_ASK_NOTE}</p>
               </>

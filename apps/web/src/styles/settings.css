@@ -945,9 +945,15 @@ html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer
   flex: 0 0 auto;
 }
 
-.settings-view .setadd__line > button,
-.settings-view .setadd__line > .contents > [data-slot="select-trigger"] {
+.settings-view .setadd__line > button {
   width: auto;
+  flex: 0 0 auto;
+}
+
+/* A select in the line is the 180px of every other select in Settings: sized
+   to its choice, a provider picker stood 121px wide beside them. */
+.settings-view .setadd__line > .contents > [data-slot="select-trigger"] {
+  width: 180px;
   flex: 0 0 auto;
 }
 

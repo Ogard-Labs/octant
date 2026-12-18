@@ -729,7 +729,8 @@ button last, so the page keeps its rows. A row's small add form (Add folder,
 Block a tool, Let a credential through, a service address) is
 `SettingsAddField` in the row's control slot: the row's title and description
 keep the start, and the field (at the controls' 180px), a select when the entry
-needs one and the button sit on one line at the row's end, ending on the
+needs one (180px, as every select in Settings; sized to its choice a provider
+select stood 121px wide) and the button sit on one line at the row's end, ending on the
 content edge, with a refused entry's reason under them. A form with more than
 two fields opens in `SettingsFormDialog` instead. Stacked under the row or
 running the card's width, these forms read as a page of their own dropped into
@@ -1135,9 +1136,13 @@ offers Cancel (focused) and Use Full access, and is not shown again for that
 scope. **Protected files** opens Settings › Permissions, above Remembered
 websites: the built-in groups still protected are one **Built-in protections**
 fold row whose closed line counts them ("11 protected"); open, each group (SSH
-private keys, cloud credentials, and so on) is a row whose sentence lists every
-path it covers on this host, wrapped and never cut, with the channel that
-replaces them behind its More and a secondary **Remove** button. A path outside
+private keys, cloud credentials, and so on) is a row whose sentence names at
+most two of the paths it covers on this host and counts the rest ("+3 more"),
+with the whole list, one path a line, and the channel that replaces them behind
+its More, and a secondary **Remove** button. A path is one unit: the sentence
+breaks only between paths, and a path too long for the line is cut in the
+middle with the whole path in its tooltip, because every path wrapped at its
+spaces made the fold a wall of four- and five-line rows. A path outside
 the home folder, such as Octant's own data folder, shows its last two folders
 ("…/data/remote") with the whole path in its tooltip, because a build folder's
 absolute path ran the row's width for one fact. A removed group leads the
@@ -1342,7 +1347,8 @@ naming it and its count, with Save at that row's end (Save sends the whole
 list), and ends with an **Add a place** row whose Kind, value, optional Port
 and Add place end the row, their names spoken rather than printed above them,
 because labels over full-width fields were a second form style on a page of
-rows. A refusal from the host shows inline in the alert
+rows. Add place is held until the place has a name or address, as Add and
+Block are on the same page. A refusal from the host shows inline in the alert
 role and marks the refused row; nothing decides validity in the renderer
 beyond a port's range. Each refused host row shows `host:port`, the runtime,
 its count and age, and a quiet **Trust**, which adds that host and port to
@@ -1351,7 +1357,8 @@ runtimes through these rules, a plain note says the lists are saved but not appl
 ([Provider runtime network](network-egress.md#provider-runtime-network)).
 **Servers** opens with a sentence saying agents reach these servers with the
 person's SSH agent or a key Octant makes and keeps for one server, and Octant
-never reads key files, a quiet note when no SSH agent is running, one line per
+never reads key files, the group's notice row (info glyph, 13px) when no SSH
+agent is running, the notes under it running the card's width, one line per
 profile (Read-only, Operate, Admin) and one saying lock-out and destructive
 actions always ask. A server row shows `user@alias` in the code font, its
 profile, its runbook path, how many deploys it has, and "Key Octant keeps"

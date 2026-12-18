@@ -146,6 +146,17 @@ describe("SafeNetworksSettings", () => {
     expect(within(refusedRow as HTMLElement).getByText("Refused")).toBeVisible();
   });
 
+  it("holds Add place until the place has a name or address", async () => {
+    const { user } = setup({});
+    const list = await screen.findByRole("group", { name: "Every Project places" });
+    const addPlace = within(list).getByRole("button", { name: "Add place" });
+    expect(addPlace).toBeDisabled();
+    await user.type(within(list).getByLabelText("Host"), "   ");
+    expect(addPlace).toBeDisabled();
+    await user.type(within(list).getByLabelText("Host"), "example.com");
+    expect(addPlace).toBeEnabled();
+  });
+
   it("does not send a port that is not a number from 1 to 65535", async () => {
     const { command, user } = setup({});
     const list = await screen.findByRole("group", { name: "Every Project places" });
