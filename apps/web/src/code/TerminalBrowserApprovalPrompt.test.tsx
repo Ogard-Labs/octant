@@ -221,16 +221,16 @@ describe("TerminalBrowserApprovalPrompt", () => {
     expect(card).toHaveTextContent(
       "Let the agent use https://example.com in the Personal profile?",
     );
-    // A dialog's order: the way out with an edge first, the standing answers
-    // quiet, approving once last in the ink.
+    // A dialog's order: the way out first, the standing answers in the same
+    // outline, approving once last in the ink.
     expect(
       within(card)
         .getAllByRole("button")
         .map((button) => [button.textContent, button.getAttribute("data-variant")]),
     ).toEqual([
       ["Deny", "outline"],
-      ["Always allow", "secondary"],
-      ["Allow all sites in this profile", "secondary"],
+      ["Always allow", "outline"],
+      ["Allow all sites in this profile", "outline"],
       ["Approve once", "solid"],
     ]);
     fireEvent.click(screen.getByRole("button", { name: "Allow all sites in this profile" }));

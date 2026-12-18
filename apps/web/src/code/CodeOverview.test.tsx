@@ -1096,14 +1096,14 @@ describe("CoordinatorProposalCards", () => {
       within(card).getByText("Hard problems · Opus 5.5 · a race across two services"),
     ).toBeVisible();
     // Declining is the way out, first; Use Builder instead is a further
-    // choice; reviewing to approve proceeds, last.
+    // choice in the same outline; reviewing to approve proceeds, last and solid.
     expect(
       within(card)
         .getAllByRole("button")
         .map((button) => [button.textContent, button.getAttribute("data-variant")]),
     ).toEqual([
       ["Decline", "outline"],
-      ["Use Builder instead", "secondary"],
+      ["Use Builder instead", "outline"],
       ["Review and approve", "solid"],
     ]);
     const builder = within(card).getByRole("button", { name: "Use Builder instead" });
