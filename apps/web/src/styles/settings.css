@@ -1710,6 +1710,7 @@ html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer
 .setrow-more {
   display: inline;
   color: var(--oct-meta);
+  font-size: var(--oct-type-meta);
 }
 
 /* A pointer target of 24px, 44px on touch, without growing the line: the
@@ -1722,7 +1723,6 @@ html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer
   gap: 2px;
   border-radius: var(--oct-radius-sm);
   vertical-align: baseline;
-  cursor: pointer;
 }
 
 .setrow-more__summary:hover,
