@@ -10,7 +10,12 @@ import { OctantInput } from "../ui/base/OctantInput";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantButton } from "../ui/base/OctantButton";
-import { OctantField, OctantFieldError, OctantFieldLabel } from "../ui/base/OctantField";
+import {
+  OctantField,
+  OctantFieldDescription,
+  OctantFieldError,
+  OctantFieldLabel,
+} from "../ui/base/OctantField";
 import { SettingRow, SettingsCompactRow, SettingsSection } from "./primitives";
 import { SettingsFormDialog } from "./SettingsFormDialog";
 import "../credentials/credentialRequests.css";
@@ -229,14 +234,28 @@ export function CommandCredentialBindingsSettings(props: {
           />
         </OctantField>
         <OctantField>
-          <OctantFieldLabel htmlFor={`${id}-args`}>Fixed arguments · one per line</OctantFieldLabel>
-          <OctantTextarea id={`${id}-args`} name="args" rows={3} />
+          {/* Short labels with their detail under the field: a label carrying
+              its format wrapped onto two lines in the dialog. */}
+          <OctantFieldLabel htmlFor={`${id}-args`}>Fixed arguments</OctantFieldLabel>
+          <OctantTextarea
+            aria-describedby={`${id}-args-help`}
+            id={`${id}-args`}
+            name="args"
+            rows={3}
+          />
+          <OctantFieldDescription id={`${id}-args-help`}>One per line.</OctantFieldDescription>
         </OctantField>
         <OctantField>
-          <OctantFieldLabel htmlFor={`${id}-directory`}>
-            Directory within the Project · empty for root
-          </OctantFieldLabel>
-          <OctantInput autoComplete="off" id={`${id}-directory`} name="directory" />
+          <OctantFieldLabel htmlFor={`${id}-directory`}>Directory in the Project</OctantFieldLabel>
+          <OctantInput
+            aria-describedby={`${id}-directory-help`}
+            autoComplete="off"
+            id={`${id}-directory`}
+            name="directory"
+          />
+          <OctantFieldDescription id={`${id}-directory-help`}>
+            Empty runs it at the Project&apos;s root.
+          </OctantFieldDescription>
         </OctantField>
         <OctantField>
           <OctantFieldLabel htmlFor={`${id}-account`}>1Password account ID</OctantFieldLabel>
@@ -250,20 +269,23 @@ export function CommandCredentialBindingsSettings(props: {
           />
         </OctantField>
         <OctantField>
-          <OctantFieldLabel htmlFor={`${id}-environment`}>
-            Credential references · one ENV=op://… mapping per line
-          </OctantFieldLabel>
+          <OctantFieldLabel htmlFor={`${id}-environment`}>Credential references</OctantFieldLabel>
           <OctantTextarea
+            aria-describedby={`${id}-environment-help`}
             id={`${id}-environment`}
             name="environment"
             required
             rows={4}
             spellCheck={false}
           />
+          <OctantFieldDescription id={`${id}-environment-help`}>
+            One ENV=op://… mapping per line.
+          </OctantFieldDescription>
         </OctantField>
         <OctantField>
-          <OctantFieldLabel htmlFor={`${id}-timeout`}>Run timeout · seconds</OctantFieldLabel>
+          <OctantFieldLabel htmlFor={`${id}-timeout`}>Run timeout</OctantFieldLabel>
           <OctantInput
+            aria-describedby={`${id}-timeout-help`}
             id={`${id}-timeout`}
             name="timeout"
             type="number"
@@ -272,6 +294,9 @@ export function CommandCredentialBindingsSettings(props: {
             defaultValue={60}
             required
           />
+          <OctantFieldDescription id={`${id}-timeout-help`}>
+            Seconds, at most 300.
+          </OctantFieldDescription>
         </OctantField>
         <p className="oct-meta">
           The recipient and its descendants receive these credentials. Full access with Strict off
