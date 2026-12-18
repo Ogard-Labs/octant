@@ -18,7 +18,7 @@ import { OctantButton } from "../../ui/base/OctantButton";
 import { OctantEmpty } from "../../ui/base/OctantEmpty";
 import { OctantSelectField } from "../../ui/base/OctantSelect";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../../ui/base/OctantToggleGroup";
-import { ArrowLeft } from "../../ui/icons";
+import { ArrowLeft, Network } from "../../ui/icons";
 import type { AutomationThreadTarget } from "../automationCenterModel";
 import { useWorkflowsController, type WorkflowsCommandDraft } from "./useWorkflowsController";
 import { WorkflowDefinitions } from "./WorkflowDefinitions";
@@ -373,6 +373,7 @@ function WorkflowsPage(props: WorkflowsViewProps) {
             <OctantEmpty
               layout="line"
               detail="Put a workflow file in .octant/workflows/ in the Project's folder and it will be listed under Definitions."
+              icon={<Network size={20} />}
               title="No workflows yet"
             />
           ) : tab === "runs" ? (

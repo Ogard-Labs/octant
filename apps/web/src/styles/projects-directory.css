@@ -49,10 +49,6 @@
   flex-direction: column;
 }
 
-.projects-table__path {
-  font-family: var(--oct-font-mono);
-}
-
 .projects-table__state[data-status="Relink required"] {
   color: var(--octant-warning-text);
 }

@@ -725,7 +725,7 @@ export function GitHubRepositoryPicker(props: GitHubRepositoryPickerProps) {
               onClick={() => onSelectMany(options)}
               size="sm"
               type="button"
-              variant="ghost"
+              variant="outline"
             >
               {visibleUnselectedCount === 0
                 ? "All visible selected"

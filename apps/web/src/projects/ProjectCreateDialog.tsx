@@ -421,7 +421,7 @@ function BoundProjectAddFolderDialog(props: ProjectCreateDialogProps) {
         onClick={() => setAddingSeveral(true)}
         size="sm"
         type="button"
-        variant="ghost"
+        variant="outline"
       >
         Add several folders at once…
       </OctantButton>
