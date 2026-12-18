@@ -210,4 +210,41 @@ describe("HostUpdateManagementPanel", () => {
     await new Promise((r) => setTimeout(r, 120));
     expect(slowClient.update).toHaveBeenCalledTimes(1);
   });
+
+  it("clears busy state and aborts polling when switching hosts without remounting", async () => {
+    const clientA = makeClient(makeSnapshot({ runningVersion: "0.2.0" }));
+    vi.mocked(clientA.update).mockResolvedValue({
+      hostKind: "headless",
+      state: "preparing",
+      fromVersion: "0.2.0",
+    });
+    const clientB = makeClient(makeSnapshot({ runningVersion: "0.5.0" }));
+
+    const view = render(
+      <HostUpdateManagementPanel
+        client={clientA}
+        hostId="host-a"
+        hostLabel="Host A"
+        pollIntervalMs={50}
+      />,
+    );
+    await waitFor(() => expect(screen.getByText(/Octant 0\.2\.0/)).toBeTruthy());
+    fireEvent.click(screen.getByRole("button", { name: "Check for updates" }));
+    await waitFor(() => expect(clientA.update).toHaveBeenCalledTimes(1));
+
+    view.rerender(
+      <HostUpdateManagementPanel
+        client={clientB}
+        hostId="host-b"
+        hostLabel="Host B"
+        pollIntervalMs={50}
+      />,
+    );
+    await waitFor(() => expect(screen.getByText(/Octant 0\.5\.0/)).toBeTruthy());
+    expect(
+      (screen.getByRole("button", { name: "Check for updates" }) as HTMLButtonElement).disabled,
+    ).toBe(false);
+    await new Promise((r) => setTimeout(r, 120));
+    expect(clientA.update).toHaveBeenCalledTimes(1);
+  });
 });

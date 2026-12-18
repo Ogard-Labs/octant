@@ -871,11 +871,20 @@ export class HostUpdateService {
     readonly ring: HostUpdateRing;
     readonly version: string;
   }): Promise<HostUpdateStatus> {
-    const policy =
-      this.#options.policyStore === undefined
-        ? undefined
-        : await this.#options.policyStore.read().catch(() => undefined);
-    if (policy !== undefined) {
+    if (this.#options.policyStore !== undefined) {
+      const policy = await this.#options.policyStore.read().catch(() => undefined);
+      if (policy === undefined) {
+        return {
+          requestId: input.requestId,
+          hostKind: "headless",
+          state: "deferred",
+          fromVersion: input.expectedCurrentVersion,
+          toVersion: input.version,
+          ring: input.ring,
+          step: "verify",
+          message: "Automatic update deferred because the update policy could not be read.",
+        };
+      }
       if (policy.mode === "pinned") {
         return {
           requestId: input.requestId,

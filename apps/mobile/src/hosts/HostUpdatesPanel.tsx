@@ -281,6 +281,9 @@ export function HostUpdatesPanel(props: HostUpdatesPanelProps) {
           gap: mobileSpacing.xs,
         },
         button: {
+          minHeight: 44,
+          maxWidth: "100%",
+          justifyContent: "center",
           paddingHorizontal: mobileSpacing.md,
           paddingVertical: mobileSpacing.sm,
           borderRadius: mobileRadii.sm,
@@ -295,6 +298,10 @@ export function HostUpdatesPanel(props: HostUpdatesPanelProps) {
         buttonText: {
           ...mobileTypography.body,
           color: colors.textPrimary,
+          flexShrink: 1,
+        },
+        buttonPrimaryText: {
+          color: colors.accentForeground,
         },
       }),
     [colors],
@@ -316,12 +323,13 @@ export function HostUpdatesPanel(props: HostUpdatesPanelProps) {
 
   return (
     <View
-      accessible
       accessibilityLabel={`Updates for ${hostLabel}`}
       style={styles.card}
       testID={`mobile-host-updates-${hostId}`}
     >
-      <Text style={styles.title}>Updates</Text>
+      <Text accessibilityRole="header" style={styles.title}>
+        Updates
+      </Text>
       {!canConnect ? (
         <Text style={styles.meta}>Connect to {hostLabel} to check or manage updates.</Text>
       ) : snapshot !== undefined ? (
@@ -360,7 +368,9 @@ export function HostUpdatesPanel(props: HostUpdatesPanelProps) {
                 ]}
                 testID={`mobile-host-updates-apply-${hostId}`}
               >
-                <Text style={styles.buttonText}>Update to {availableVersion}</Text>
+                <Text style={[styles.buttonText, styles.buttonPrimaryText]}>
+                  Update to {availableVersion}
+                </Text>
               </Pressable>
             ) : null}
           </View>
@@ -383,15 +393,25 @@ export function HostUpdatesPanel(props: HostUpdatesPanelProps) {
                   ]}
                   testID={`mobile-host-updates-mode-${mode}`}
                 >
-                  <Text style={styles.buttonText}>{MODE_LABELS[mode]}</Text>
+                  <Text style={[styles.buttonText, active ? styles.buttonPrimaryText : null]}>
+                    {MODE_LABELS[mode]}
+                  </Text>
                 </Pressable>
               );
             })}
           </View>
         </>
       ) : null}
-      {message === undefined ? null : <Text style={styles.meta}>{message}</Text>}
-      {error === undefined ? null : <Text style={styles.error}>{error}</Text>}
+      {message === undefined ? null : (
+        <Text accessibilityLiveRegion="polite" style={styles.meta}>
+          {message}
+        </Text>
+      )}
+      {error === undefined ? null : (
+        <Text accessibilityLiveRegion="polite" accessibilityRole="alert" style={styles.error}>
+          {error}
+        </Text>
+      )}
     </View>
   );
 }

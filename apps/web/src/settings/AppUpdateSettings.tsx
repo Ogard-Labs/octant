@@ -821,6 +821,7 @@ function ConnectedHeadlessHostsUpdates(props: {
           client={selectedClient}
           hostId={String(selected.hostId)}
           hostLabel={selected.displayName}
+          key={String(selected.hostId)}
           {...(selected.state === "ready" || selected.state === "incompatible"
             ? {}
             : { readOnlyReason: `This computer is currently ${selected.state}.` })}

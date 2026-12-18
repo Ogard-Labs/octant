@@ -104,5 +104,13 @@ describe("the headless release workflow", () => {
     expect(preview).toContain("ring: candidate");
     expect(nightly).toContain("uses: ./.github/workflows/release-build.yml");
     expect(nightly).toContain('ring="preview"');
+
+    // Every reusable-workflow caller must forward packages: write to the
+    // container job so GitHub Actions accepts the workflow graph at parse time.
+    expect(job(stable, "headless", "latest")).toContain("packages: write");
+    expect(sharedHeadless).toContain("packages: write");
+    expect(job(preview, "release", "latest")).toContain("packages: write");
+    expect(job(nightly, "release", "retention")).toContain("packages: write");
+    expect(container).toContain("github.repository == 'Ogard-Labs/octant'");
   });
 });

@@ -66,6 +66,7 @@ export interface HostUpdateManagementPanelProps {
 export function HostUpdateManagementPanel(props: HostUpdateManagementPanelProps) {
   const { hostLabel, client, readOnlyReason, pollIntervalMs = DEFAULT_PREPARE_POLL_MS } = props;
   const pollAbortRef = useRef<AbortController | null>(null);
+  const refreshGenRef = useRef(0);
   const [snapshot, setSnapshot] = useState<HostUpdateManagementSnapshot>();
   const [status, setStatus] = useState<HostUpdateStatus>();
   const [busy, setBusy] = useState(false);
@@ -96,13 +97,16 @@ export function HostUpdateManagementPanel(props: HostUpdateManagementPanelProps)
   }, []);
 
   const refresh = useCallback(async () => {
+    const gen = ++refreshGenRef.current;
     setLoading(true);
     setError(undefined);
     setManualCommand(undefined);
     try {
       const next = await client.inspect();
+      if (gen !== refreshGenRef.current) return;
       syncDrafts(next);
     } catch (caught) {
+      if (gen !== refreshGenRef.current) return;
       if (
         caught instanceof HostUpdateClientError &&
         (caught.statusCode === 400 || caught.statusCode === 404 || caught.statusCode === 501)
@@ -115,14 +119,20 @@ export function HostUpdateManagementPanel(props: HostUpdateManagementPanelProps)
         setError(caught instanceof Error ? caught.message : "Could not read update status.");
       }
     } finally {
-      setLoading(false);
+      if (gen === refreshGenRef.current) setLoading(false);
     }
   }, [client, syncDrafts]);
 
   useEffect(() => {
+    setBusy(false);
+    setStatus(undefined);
+    setRequestId(undefined);
+    setNotice(undefined);
+    setError(undefined);
     return () => {
       pollAbortRef.current?.abort();
       pollAbortRef.current = null;
+      refreshGenRef.current += 1;
     };
   }, [client, props.hostId]);
 
