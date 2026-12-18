@@ -7,7 +7,7 @@
     var(--octant-text-primary)
   );
   --octant-dialog-width: 58rem;
-  --octant-dialog-height: min(92dvh, 48rem);
+  --octant-dialog-height: min(92dvh, 50rem);
   --setup-inset: var(--oct-space-8);
   --setup-rail-width: 15.5rem;
   container: first-run / inline-size;
@@ -15,7 +15,11 @@
   flex-direction: column;
   /* Borrow up to 12px from each outer gutter before wrapping the footer. */
   min-inline-size: min(19rem, calc(100vw - 24px));
-  block-size: var(--octant-dialog-height);
+  /* As tall as its step, its top where the tallest step's would be, so the
+     title stays put and a short step leaves no empty band above the footer. */
+  min-block-size: min(26rem, 100%);
+  align-self: start;
+  margin-block-start: calc((100dvh - 48px - min(var(--octant-dialog-height), 100dvh - 48px)) / 2);
   padding: 0;
   overflow-y: auto;
   background: var(--oct-bg);
@@ -669,10 +673,7 @@ html[data-octant-theme-mode="light"]:not([data-octant-style="mono"])
   gap: var(--oct-space-3);
 }
 
-/*
- * A missing handoff fact is itself the control that opens the matching setup
- * surface. It keeps the name's type and only adds a button's cursor and focus.
- */
+/* A link inside a sentence keeps the sentence's type. */
 button.first-run__fact-action {
   margin: 0;
   min-height: 24px;
@@ -681,14 +682,6 @@ button.first-run__fact-action {
   text-align: start;
   text-decoration: underline;
   text-underline-offset: 0.15em;
-}
-
-/* The state word rides at the control edge, where a fact row's value sits. It
-   stays quiet without changing typeface. */
-.first-run__provider-state {
-  font-size: var(--oct-text-xs);
-  white-space: nowrap;
-  color: var(--oct-muted);
 }
 
 .first-run__notice {

@@ -1474,8 +1474,10 @@ says so in a warning notice and records nothing; the next press goes on without
 that answer, so a refusing host can never leave the dialog impossible to leave.
 A refused outcome is reported the same way and the dialog stays open.
 The readiness view puts provider, Project and model first in a compact list.
-Each ready answer has a check. Missing answers keep their **Needed** label
-and a link back to setup. On narrow screens details sit below each label.
+Each ready answer has a check. A missing answer's row ends in a secondary
+**Set up** button (named "Set up Provider" and so on) that opens its setup
+surface; the name stays plain row text, because an underlined name was a link
+style nothing else in the app used. On narrow screens details sit below each label.
 When all three are ready, **Choose a first message** offers three editable
 starting points for the selected workspace. Code can suggest reviewing recent
 changes when a connected repository is known. Choosing a suggestion previews
@@ -1510,7 +1512,11 @@ covers Browser, helper agents and person memory. Dismissing it leaves Computer
 use available. The separate **Updates** question follows the group. See
 [Optional capabilities](#optional-capability-card-in-your-first-task).
 
-The dialog holds one height across steps. A step opens at the top. On the
+The dialog is as tall as its step, up to the height the tallest step takes,
+and its top stays where that tallest step's would be, so the title and the
+rail never move and the footer follows the step: one height for every step
+left about 380px of empty dialog above the first step's footer. A step opens
+at the top. On the
 final view a fine divider above the footer signals more content below.
 No gradient covers the controls. Opening a choice reveals its controls and
 reserves room for the next row when possible. Keyboard focus stays on the opener. Reduced motion makes the move
@@ -1540,7 +1546,7 @@ dialog shortens the labels while keeping full accessible names. **Check again** 
 its description. **How providers work** keeps a route to Provider settings when
 account setup opens in place. The rows sit directly on the dialog surface, separated by a single
 inset hairline. A short list uses the spare height for more space around
-each account. The dialog and footer stay in place as steps change. Setup
+each account. The dialog's top and its rail stay in place as steps change. Setup
 guidance, pending steps and neutral states draw their secondary text a
 little closer to the theme's primary text for legibility. Expanded rows
 share a rounded wash with their actions.

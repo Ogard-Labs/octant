@@ -1005,7 +1005,7 @@ describe("FirstRunOnboarding", () => {
 
     await openHandoff(user);
     expect(screen.getByText("No Code folder yet. A thread starts in a Project.")).toBeVisible();
-    await user.click(screen.getByRole("button", { name: "Project" }));
+    await user.click(screen.getByRole("button", { name: "Set up Project" }));
     expect(screen.queryByRole("dialog")).toBeNull();
 
     await user.click(screen.getByRole("button", { name: "Close setup" }));
@@ -1257,9 +1257,9 @@ describe("FirstRunOnboarding", () => {
     expect(screen.getByText("No Code folder yet. A thread starts in a Project.")).toBeVisible();
     expect(screen.getByText("No model this computer can use in Code yet.")).toBeVisible();
     expect(screen.getByRole("button", { name: "Set up a provider" })).toBeVisible();
-    await user.click(screen.getByRole("button", { name: "Project" }));
+    await user.click(screen.getByRole("button", { name: "Set up Project" }));
     expect(props.onCreateProject).toHaveBeenCalledWith("code");
-    await user.click(screen.getByRole("button", { name: "Model" }));
+    await user.click(screen.getByRole("button", { name: "Set up Model" }));
     expect(props.onOpenProviderSettings).toHaveBeenCalledOnce();
     expect(props.controller.complete).not.toHaveBeenCalled();
     expect(props.onStartThread).not.toHaveBeenCalled();

@@ -128,25 +128,22 @@ export function FirstRunReadinessStep(props: FirstRunReadinessStepProps) {
             return (
               <li data-state={fact.ready ? "ready" : "missing"} key={fact.id}>
                 <Icon aria-hidden="true" size={16} />
-                <span className="first-run__fact-label">
-                  {fact.ready ? (
-                    fact.label
-                  ) : (
-                    <OctantButton
-                      className="first-run__fact-action"
-                      onClick={() => props.onSetup(FACT_TARGET[fact.id])}
-                      type="button"
-                      variant="link"
-                    >
-                      {fact.label}
-                    </OctantButton>
-                  )}
-                </span>
+                <span className="first-run__fact-label">{fact.label}</span>
                 <span className="first-run__fact-detail">{fact.detail}</span>
                 {fact.ready ? (
                   <span className="sr-only">Ready</span>
                 ) : (
-                  <span className="first-run__provider-state">Needed</span>
+                  // A missing fact opens the surface that answers it, as a
+                  // row's button at its end; its name was a link nowhere else had.
+                  <OctantButton
+                    aria-label={`Set up ${fact.label}`}
+                    onClick={() => props.onSetup(FACT_TARGET[fact.id])}
+                    size="sm"
+                    type="button"
+                    variant="secondary"
+                  >
+                    Set up
+                  </OctantButton>
                 )}
               </li>
             );

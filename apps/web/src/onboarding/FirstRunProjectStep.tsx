@@ -49,7 +49,7 @@ const MODE_COPY: Record<FirstRunTaskMode, { readonly label: string; readonly lea
   },
   code: {
     label: "Code",
-    lead: "Your mode controls when Octant asks before editing files.",
+    lead: "Your first thread reads and edits files in this folder.",
   },
 };
 
