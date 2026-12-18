@@ -298,7 +298,7 @@ export default function ArtifactsModule(props: Props) {
     const agentEditing =
       threadRunning === true &&
       (openThreadCard !== undefined || String(resolvedOpen.canvasId) === writtenCanvasId);
-    const renderArtifactHeader = (title: string, version: ReactNode) => (
+    const renderArtifactHeader = (title: string, version: ReactNode, tools?: ReactNode) => (
       <div className="pane-bar dock-artifacts__selection" role="group" aria-label="Artifact">
         {version === null ? (
           <h3 className="pane-bar__title">{title}</h3>
@@ -321,6 +321,9 @@ export default function ArtifactsModule(props: Props) {
             All artifacts
           </OctantButton>
         ) : null}
+        {tools === undefined ? null : (
+          <span className="canvas-workspace-tab__controls dock-artifacts__tools">{tools}</span>
+        )}
       </div>
     );
     const opening = renderArtifactHeader(resolvedOpen.title, null);
@@ -504,7 +507,7 @@ export default function ArtifactsModule(props: Props) {
       <div className="dock-artifacts__body">
         {entries.length === 0 && claudePages.length === 0 ? (
           <OctantEmpty
-            detail="Artifacts and Claude hosted artifacts from this Project show here."
+            detail="Designs, documents and pages made in this Project's threads show here."
             icon={<Compass size={16} />}
             layout="line"
             title="No artifacts yet"

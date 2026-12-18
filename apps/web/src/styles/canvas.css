@@ -9,6 +9,19 @@
   padding: var(--oct-space-6);
 }
 
+/* Prose keeps a reading measure: a conversation saved as a Canvas ran its
+   lines the full 1025px of a wide tab. Boards, tables, decks and designs keep
+   the width they are given. */
+.canvas-view__body
+  > .canvas-block:is(
+    [data-block-kind="heading"],
+    [data-block-kind="rich-text"],
+    [data-block-kind="callout"],
+    [data-block-kind="link"]
+  ) {
+  max-width: 46rem;
+}
+
 /* The page an agent's preview is screenshotted from: the workspace backdrop
    the thread draws a Canvas on, and nothing else. */
 

@@ -37,6 +37,12 @@
   margin-inline-start: auto;
 }
 
+/* The Canvas's own tools close the artifact's one bar, after its name. */
+.dock-artifacts__tools {
+  flex-wrap: wrap;
+  margin-inline-start: auto;
+}
+
 .dock-artifacts__bar {
   gap: var(--oct-space-1);
 }
@@ -470,13 +476,18 @@
   padding: 0 0.625rem 0.625rem;
 }
 
+/* Two lines before the cut: one cut "Cart prototype (phone …" where the
+   card had room for the rest. */
 .artifact-card__title {
+  display: -webkit-box;
   overflow: hidden;
   color: var(--oct-fg);
   font-size: var(--oct-text-base);
   font-weight: var(--oct-weight-medium);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow-wrap: anywhere;
 }
 
 .artifact-card__meta,

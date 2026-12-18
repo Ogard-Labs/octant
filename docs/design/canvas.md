@@ -1686,14 +1686,21 @@ a window on this host only, under **No Project**, while its thread still
 holds it, and opens in a Chat tab; a paired device has no Project to be
 clamped to, so it sees none of them. Creation stays thread-scoped: an
 artifact carries the thread it was made in, so the library's create action
-starts a thread. The listing carries no filesystem path; an artifact's kind
+starts a thread, and it is the page's one primary button. The Image generator
+is reached from the library header's **Image generator** action, not as a
+place of its own: its page has the same frame, and leaving it returns to
+Artifacts. The listing carries no filesystem path; an artifact's kind
 is read from its blocks rather than declared; a preview is drawn once by the
 host as a self-contained SVG and is absent when it could not be drawn;
 opening an entry opens the same document by `canvasId`; and the listing is
 bounded and says when it is cut. The dock's **Artifacts** tool reads the
 same listing asked for the thread's Project, and opens an entry in the dock
 beside the thread rather than in a tab. A Chat Canvas outside every
-Project opens there too: its tab names the Project as `null`. Its list is the library's List table
+Project opens there too: its tab names the Project as `null`. An open
+artifact has one bar under the dock's tabs: its name, version and **All
+artifacts**, then the Canvas's own tools (Comments, Share, the menu), never a
+second bar of tools above or below it. An artifact with nothing in it shows
+the shared empty card inside the panel. Its list is the library's List table
 (not a second row design). In the dock it keeps the name and the sync mark at
 every width, without the tags, share and edited columns, so a dock resized past
 its 480px minimum never squeezes the name to make room for them. Below 360px the
@@ -2951,14 +2958,20 @@ agent co-editing cues without widening frame isolation.
   or store. When an Artifact's sole block is a static visual `design` block
   (`runsScript !== true` and `size !== "document"`), the Artifacts pane opens
   directly into the lazy-loaded inline Design Studio pan/zoom artboard
-  (auto-fitted, with Layers and Inspector starting collapsed as floating
+  (fitted to the pane's width, never below 50%, the frame's top in view, with
+  Layers and Inspector starting collapsed as floating
   drawers in narrow side docks and expandable to a full-viewport modal); mixed
   Artifacts and `size: "document"` articles keep their document view and offer
   **Edit in Studio**. The built-in `"design-studio"` recipe creates a clean
   visual starter frame (`Fraunces` + `Plus Jakarta Sans`, `1200 × 900`,
   addressable `data-octant-id` layers), reachable from **Design Studio** in the
-  Artifacts library header and Command Palette (which opens a new thread beside
-  the blank artboard) and **New design** in any thread's Artifacts dock. Studio
+  Artifacts library header and Command Palette and **New design** in any
+  thread's Artifacts dock. The header and palette entry return this window to
+  the Design Studio thread and design it last made while that thread is still
+  listed and neither settled nor snoozed; otherwise they ask the host for a new
+  thread beside a blank artboard. A second design is made with **New design**.
+  The Studio's own bar names the frame, since the Canvas bar above it already
+  names the design. Studio
   provides an infinite pan/zoom artboard, collapsible Frames & Layers tree,
   click/drill selection, direct drag-to-move, 8 resize handles, Alt/Option
   distance guides, inline text editing, floating tool bar (Select `V`, Hand `H`,
