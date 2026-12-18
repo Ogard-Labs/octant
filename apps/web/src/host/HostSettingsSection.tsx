@@ -973,12 +973,22 @@ function ThreadRetentionPanel({
           />{" "}
           I understand this permanently erases the selected thread history.
         </label>
-        <p className="host-settings__note">
-          This will delete {purgeScopeList(THREAD_PURGE_DELETED_SCOPES)}, including any managed
-          worktrees and initialized submodule commits inside them. It will keep{" "}
-          {purgeScopeList(THREAD_PURGE_RETAINED_SCOPES)}. It will keep the totals in{" "}
-          {purgeScopeList(THREAD_PURGE_DELINKED_SCOPES)} but remove the thread from them.
-        </p>
+        {/* The full account of a purge waits behind a fold like the rows'
+            More: open, it was six lines of small print before Purge. */}
+        <OctantCollapsible
+          chevron="start"
+          chevronSize={12}
+          className="setrow-more"
+          summary="What a purge removes"
+          summaryClassName="setrow-more__summary"
+        >
+          <p className="setrow-more__body">
+            This will delete {purgeScopeList(THREAD_PURGE_DELETED_SCOPES)}, including any managed
+            worktrees and initialized submodule commits inside them. It will keep{" "}
+            {purgeScopeList(THREAD_PURGE_RETAINED_SCOPES)}. It will keep the totals in{" "}
+            {purgeScopeList(THREAD_PURGE_DELINKED_SCOPES)} but remove the thread from them.
+          </p>
+        </OctantCollapsible>
         <div className="host-settings__controls">
           <OctantButton
             disabled={busy || !confirmPurge || scope() === undefined}

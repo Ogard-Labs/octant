@@ -291,22 +291,16 @@ export function diagnosticsDashboard(
   const troubledShareOverTime =
     buckets.length === 0
       ? undefined
-      : chart(
-          "troubled-share",
-          "bar",
-          `Share of turns that failed or stopped (%), by ${span}`,
-          "number",
-          [
-            series(
-              "troubled-share",
-              "Failed or stopped",
-              buckets.map((bucket) => ({
-                x: tick(bucket.key),
-                y: round(((bucket.failed + bucket.cancelled) / bucket.turns) * 100, "number"),
-              })),
-            ),
-          ],
-        );
+      : chart("troubled-share", "bar", `Failed or stopped (%), by ${span}`, "number", [
+          series(
+            "troubled-share",
+            "Failed or stopped",
+            buckets.map((bucket) => ({
+              x: tick(bucket.key),
+              y: round(((bucket.failed + bucket.cancelled) / bucket.turns) * 100, "number"),
+            })),
+          ),
+        ]);
 
   const ttftPoints = buckets.flatMap((bucket) =>
     bucket.timeToFirstTokenP50Ms === undefined

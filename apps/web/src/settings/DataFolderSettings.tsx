@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { homeRelativePath } from "../lib/homeRelativePath";
+import { MiddleTruncatedText } from "../lib/MiddleTruncatedText";
 import type {
   DataFolderChoice,
   DataFolderRefusal,
@@ -155,11 +156,19 @@ export function useDataFolderMove(
   };
 }
 
+/**
+ * A path to read, not to copy: the ordinary face, cut in the middle so the
+ * folder's own name stays, the whole path in its tooltip. As inline code its
+ * width cap did not hold where the path stood alone in a row, and a launch
+ * folder ran to the card's edge.
+ */
 export function DataFolderPath(props: { readonly path: string }) {
   return (
-    <code className="data-folder-settings__path" title={props.path}>
-      {homeRelativePath(props.path)}
-    </code>
+    <MiddleTruncatedText
+      className="data-folder-settings__path"
+      title={props.path}
+      value={homeRelativePath(props.path)}
+    />
   );
 }
 
