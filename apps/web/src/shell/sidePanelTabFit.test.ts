@@ -29,6 +29,13 @@ describe("the side panel's tool tabs", () => {
     );
   });
 
+  it("keep the open tool's name in the narrow window's sheet where the docked panel would drop it", () => {
+    const fit = (keepOpenName: boolean) =>
+      fitSidePanelTabs({ available: 220, labelWidths: FIVE_TOOLS, selectedIndex: 2, keepOpenName });
+    expect(fit(false)).toEqual({ kind: "icons", named: false });
+    expect(fit(true)).toEqual({ kind: "overflow", shown: 1, named: true });
+  });
+
   it("move the tabs that still do not fit into one menu, keeping a slot for an open tool from it", () => {
     expect(fitSidePanelTabs({ available: 120, labelWidths: FIVE_TOOLS, selectedIndex: 0 })).toEqual(
       { kind: "overflow", shown: 1, named: false },

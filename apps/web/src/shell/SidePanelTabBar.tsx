@@ -88,6 +88,12 @@ export interface SidePanelTabBarProps {
   readonly add: SidePanelAddMenuProps;
   /** Drawn after the + (the narrow window's sheet puts its Close there). */
   readonly trailing?: ReactNode;
+  /**
+   * The bar heads the narrow window's sheet: the open tool keeps its name, and
+   * a lone tab has no close of its own, since the sheet's Close is the one way
+   * out (two × in one row closed the same thing).
+   */
+  readonly sheet?: boolean;
 }
 
 /**
@@ -102,7 +108,7 @@ export function SidePanelTabBar(props: SidePanelTabBarProps) {
   const strip = useSelectedTabStrip(props.activeTabId);
   const [dragged, setDragged] = useState<string>();
   const [drop, setDrop] = useState<{ readonly tabId: string; readonly after: boolean }>();
-  const { bar, fit } = useSidePanelTabFit(props.tabs, props.activeTabId);
+  const { bar, fit } = useSidePanelTabFit(props.tabs, props.activeTabId, props.sheet === true);
   const { visible, folded } =
     fit.kind === "overflow"
       ? shownSidePanelTabs(props.tabs, props.activeTabId, fit.shown)
@@ -151,6 +157,7 @@ export function SidePanelTabBar(props: SidePanelTabBarProps) {
                 : undefined
             }
             entry={tab}
+            closable={props.sheet !== true || props.tabs.length > 1}
             face={tabFace(fit, tab.id === props.activeTabId)}
             key={tab.stableKey ?? tab.id}
             menu={props.menuFor(tab.id)}
@@ -195,6 +202,7 @@ function tabFace(fit: SidePanelTabFit, selected: boolean): "name" | "icon" {
 function useSidePanelTabFit(
   tabs: ReadonlyArray<SidePanelTabEntry>,
   activeTabId: string | undefined,
+  keepOpenName: boolean,
 ) {
   const bar = useRef<HTMLDivElement>(null);
   const [room, setRoom] = useState(0);
@@ -236,6 +244,7 @@ function useSidePanelTabFit(
     available: labelWidths.length === tabs.length ? room : 0,
     labelWidths,
     selectedIndex: tabs.findIndex((tab) => tab.id === activeTabId),
+    keepOpenName,
   });
   return { bar, fit };
 }
@@ -388,6 +397,8 @@ export function SidePanelEmptyPicker(props: SidePanelAddMenuProps) {
 
 function SidePanelTab(props: {
   readonly entry: SidePanelTabEntry;
+  /** Whether the tab draws its own ×; Delete and the context menu still close it. */
+  readonly closable: boolean;
   /** Its whole name, or its icon alone with the name as its tooltip and accessible name. */
   readonly face: "name" | "icon";
   readonly selected: boolean;
@@ -480,13 +491,15 @@ function SidePanelTab(props: {
             <span aria-label={entry.busy} className="content-tab__busy" role="img" />
           )}
         </OctantButton>
-        <OctantIconButton
-          className="content-tab__close text-muted-foreground window-no-drag"
-          label={`Close ${entry.label}`}
-          onClick={props.onClose}
-        >
-          <X aria-hidden="true" size={12} />
-        </OctantIconButton>
+        {props.closable ? (
+          <OctantIconButton
+            className="content-tab__close text-muted-foreground window-no-drag"
+            label={`Close ${entry.label}`}
+            onClick={props.onClose}
+          >
+            <X aria-hidden="true" size={12} />
+          </OctantIconButton>
+        ) : null}
       </OctantContextMenuTrigger>
       {props.menu.length === 0 ? null : (
         <OctantContextMenuContent aria-label={`${entry.label} tab`}>

@@ -411,6 +411,7 @@ export function RightUtilityDockSurface(props: RightUtilityDockSurfaceProps) {
                 moveNextTo(tabId, neighbourId, after),
             })}
         onSelect={props.onSelectSurface}
+        sheet={narrow}
         tabs={barTabs.map((tab) => {
           const surface = surfaceOf(tab);
           return {

@@ -2038,8 +2038,12 @@ html[data-octant-increased-contrast="true"] .floating-environment {
    the tile area, and a sheet sized to its content gave them no height at all
    (a 78px dialog holding only the tab strip). A Canvas had the same need, so
    the document scrolls inside itself and its comments drawer stays put. */
+/* The panel's own ground runs to the sheet's edge: one frame, not a float rim
+   around a page-coloured body. */
 .octant-dialog__popup:has(> .right-utility-dock__surface) {
   height: min(var(--octant-dialog-height, 640px), calc(100vh - 48px));
+  padding: 0;
+  overflow: hidden;
 }
 
 /* A Canvas pins its own rule: the general one above gives every sheet this

@@ -52,6 +52,11 @@ export function fitSidePanelTabs(input: {
   readonly available: number;
   readonly labelWidths: ReadonlyArray<number>;
   readonly selectedIndex: number;
+  /**
+   * The narrow window's sheet shows one tool at a time, so the open tool keeps
+   * its name beside a single icon: a strip of icons alone named nothing there.
+   */
+  readonly keepOpenName?: boolean;
 }): SidePanelTabFit {
   const { available, labelWidths, selectedIndex } = input;
   if (available <= 0 || labelWidths.length === 0) return { kind: "names" };
@@ -69,7 +74,7 @@ export function fitSidePanelTabs(input: {
   // another tool never changes how many tabs stay in the strip.
   const widestNamed = Math.max(...labelWidths.map(namedTabWidth));
   const namedShown = iconsBeside(available, widestNamed);
-  if (namedShown >= MIN_ICONS_BESIDE_NAME) {
+  if (namedShown >= (input.keepOpenName === true ? 1 : MIN_ICONS_BESIDE_NAME)) {
     return { kind: "overflow", shown: Math.min(labelWidths.length - 1, namedShown), named: true };
   }
   if (rowWidth(icons) <= available) return { kind: "icons", named: false };

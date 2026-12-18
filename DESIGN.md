@@ -2495,7 +2495,12 @@ open tool keeps its name, and the idle tabs that do not fit beside it fold into
 a **…** menu; a tool chosen from that menu takes a slot of its own after the
 tabs that stay, which never move. A strip of icons alone had to be hovered to
 tell Tasks, Agents and Artifacts apart, and a chosen tool that replaced the last
-icon changed the strip under the pointer. Pane content tabs use the same height, maximum
+icon changed the strip under the pointer. In the narrow window's sheet the open
+tool keeps its name beside as few as one icon, and a sheet that holds one tool
+draws no × on its tab, since the sheet's Close is the one way out; the sheet's
+body runs to its edge on the panel's own ground, one frame. Why: at 900 the
+sheet showed icons alone, two closes in one row and a float rim around a
+page-coloured body. Pane content tabs use the same height, maximum
 width, leading 16px mark and left-aligned text. In a crowded pane the current
 tab keeps up to 152px of minimum space while its neighbours can narrow to
 88px. The strip scrolls to keep the selected tab in view. The selected mark
