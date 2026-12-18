@@ -1,4 +1,12 @@
-import { useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
 import { createPortal } from "react-dom";
 import {
   setNativeSurfaceEnvironmentCard,
@@ -12,8 +20,11 @@ import { PANE_TOOL_OPENED_EVENT, useEnvironmentCardHost } from "./environmentCar
 import { IconButton } from "./IconButton";
 import { PaneDockToolsContext } from "./PaneDockTools";
 import { environmentWidths } from "./rightUtilityDockModel";
+import { useComposerClearance } from "./useComposerClearance";
 
 const ENVIRONMENT_PINNED_STORAGE_KEY = "octant:environment-pinned";
+
+const paneOf = (card: HTMLElement): Element | null => card.closest(".workspace-pane");
 
 function readEnvironmentPinned(): boolean {
   try {
@@ -90,6 +101,12 @@ export function FloatingEnvironment(props: FloatingEnvironmentProps) {
     (host?.classList.contains("workspace-layer") ||
       (canPin && ((props.tools === "empty" && openedBesidePicker) || !fits)));
   const placement = useTools ? "tools" : fits ? "column" : "thread";
+  // Where the thread cannot spare a column, Environment is the narrow side
+  // panel's sheet: docked to the pane's right edge, ending above the composer.
+  const sheet =
+    placement === "thread" && host?.classList.contains("workspace-pane__environment") === true;
+  const cardRef = useRef<HTMLElement | null>(null);
+  const clearance = useComposerClearance(cardRef, sheet, paneOf);
   const back = useRef<HTMLButtonElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
   const previousPlacement = useRef(placement);
@@ -184,7 +201,10 @@ export function FloatingEnvironment(props: FloatingEnvironmentProps) {
       className="floating-environment"
       data-pinned={pinnedHere ? "true" : undefined}
       data-placement={placement}
-      ref={setCard}
+      ref={(node) => {
+        cardRef.current = node;
+        setCard(node);
+      }}
       onKeyDown={(event) => {
         if (event.key !== "Escape" || event.defaultPrevented) return;
         // A menu or a dialog opened from the card is portalled out of it but
@@ -195,7 +215,11 @@ export function FloatingEnvironment(props: FloatingEnvironmentProps) {
         event.stopPropagation();
         close();
       }}
-      style={{ width: placement === "column" ? inspector : "100%" }}
+      style={
+        sheet
+          ? ({ "--octant-side-sheet-clearance": `${clearance}px` } as CSSProperties)
+          : { width: placement === "column" ? inspector : "100%" }
+      }
     >
       <header className="floating-environment__controls">
         <h2 className="floating-environment__title">

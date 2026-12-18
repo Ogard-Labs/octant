@@ -1050,8 +1050,10 @@ over two tools side by side when the person splits it
 ([Side panel tabs](#side-panel-tabs)). **Environment** is the focused
 thread's inspector. Its header button also works at sheet widths. Opening
 it keeps the selected tool, Browser page, split and stored width. It never
-covers the conversation, selection, jump to latest, draft, queue or a
-decision, including a request arriving during inspection.
+takes the conversation, selection, jump to latest, draft, queue or a
+decision from the person, including a request arriving during inspection;
+the sheet of item 4 lies over the thread's right part only, as the side
+panel's does.
 
 1. Use an already open, empty tool column first. **Back to tools** restores
    the picker. A hidden panel stays hidden. Asking for the picker while
@@ -1065,10 +1067,16 @@ decision, including a request arriving during inspection.
    Environment in place of its tools. **Back to tools** restores the same
    mounted tools and their scroll positions. A native Browser page leaves
    the window while hidden and reattaches to the same running page.
-4. Without a second column, the inspector takes the pane as a dedicated
-   view. **Back to thread** and a live count of pending requests lead back
+4. Without a second column, the inspector is the narrow side panel's sheet
+   ([The narrow sheet](#right-dock-and-bottom-panel)) docked to the pane's
+   right edge: under the pane's top row, ending 8px above the thread's
+   composer, with no backdrop, and the thread beside it scrolls, answers
+   clicks and takes typing; a dialog, a menu and Settings stand in front of
+   it. **Back to thread** and a live count of pending requests lead back
    to the complete decisions. The thread stays mounted with its unsent
-   text. Only the thread presents the decision controls. A row of the
+   text. Only the thread presents the decision controls. Why: as a view
+   that took the whole pane it hid the very thread being inspected, at 900
+   wide the whole workspace. A row of the
    inspector that opens a tool in that pane (Commit or push, Create pull
    request) closes the inspector, because the tool opens under it and could
    not be seen.

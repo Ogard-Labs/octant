@@ -1681,17 +1681,19 @@ strong {
   grid-column: 2;
 }
 
-/* The dedicated view borrows only its own pane. The previous view stays
-   mounted and keeps its scroll position, with no controls left in tab order. */
-.workspace-pane:has(> .workspace-pane__environment > [data-placement="thread"])
-  > :is(.workspace-pane__header, .workspace-pane__panel, .draft-environment__button),
+/* The dedicated view borrows only its own place. The previous view stays
+   mounted and keeps its scroll position, with no controls left in tab order.
+   In a pane it is a sheet instead (side-panel-sheet.css). */
 .workspace-layer:has(> .floating-environment[data-placement="thread"]) > .primary-workspace-layer {
   display: none;
 }
 
-.workspace-pane > .workspace-pane__environment:has(> [data-placement="thread"]),
 .workspace-layer > .floating-environment[data-placement="thread"] {
   grid-column: 1;
+}
+
+.workspace-pane > .workspace-pane__environment:has(> [data-placement="thread"]) {
+  display: contents;
 }
 
 /* When the inspector takes the tool column the Browser loses its client

@@ -290,6 +290,10 @@ describe("the floating Environment card", () => {
       expect(onClose).not.toHaveBeenCalled();
       resize(640);
       expect(card).toHaveAttribute("data-placement", "thread");
+      // A sheet docked in the pane: it takes the sheet's width, not the pane's,
+      // and knows how far above the pane's foot to stop.
+      expect(card.style.width).toBe("");
+      expect(card.style.getPropertyValue("--octant-side-sheet-clearance")).toBe("0px");
       act(() => {
         window.dispatchEvent(new Event(PANE_TOOL_OPENED_EVENT));
       });
