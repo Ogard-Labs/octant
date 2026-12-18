@@ -2070,8 +2070,11 @@ next read as two kinds of news).
 
 Running and Done today are sidebar lists and To review is a master-detail
 page with its own keys, so they keep their own layouts; they do not render the
-Inbox row. An empty list page ends in one action: Inbox, To review and Agents
-offer Start a thread; Artifacts, the Image generator and Agents describe in two
+Inbox row. An empty list page ends in at most one action, the page's own next
+step: Inbox offers Start a thread; To review and Agents' Runs and Graph offer
+none and say when something arrives ("Agents appear here when a thread hands
+off part of its work"), since every empty page offering Start a thread made
+the button mean nothing; Artifacts and the Image generator describe in two
 short lines what the page is for beside their existing add button. The
 Projects list shows each Work or Code Project's thread count at the trailing
 edge in place of "Available"; only a state that needs the person (Archived,
@@ -2087,7 +2090,9 @@ Filter menu (Kind, Project, Mode and Tag as radio groups), the gallery and list
 switch, and the tabs. Automations has one "New automation" button in the page
 header; it opens a menu of Describe with Octant and Create manually, each with
 one short sentence as the item's description, and the two-card creation section is
-gone. Describe with Octant opens a dialog, "Describe an automation": one field
+gone. An empty Automations page shows the suggested automations as cards, the
+last of them **Write your own**, which opens the same dialog empty, so the
+grid ends on a full row. Describe with Octant opens a dialog, "Describe an automation": one field
 for what to automate in the person's own words, the suggestion chips under it,
 the draft's schedule and work once Octant has read them, and Cancel and the
 acting button (**Review this automation**, or **Review and add a schedule**
@@ -2165,7 +2170,9 @@ each page (maintainer request, 2026-11-29).
 The Inbox opens on **Needs you** on the shared page measure, ending on the
 same right edge as To-dos; a question and its choices keep their own reading
 measure inside it. With nothing waiting it is a page with nothing on it: the
-`OctantEmpty` line centred under the tabs, with **Start a thread**.
+`OctantEmpty` line centred under the tabs, with **Start a thread**. With no
+other source connected, Needs you is the list's heading rather than a tab to
+pick (no fill, no hover), and the filter is a named **Filter** button.
 The title retains today's date and the waiting and urgent counts when
 anything waits. Refresh sits at the trailing edge when there are connected
 sources. Each connected source (**GitHub**, **Linear**) has a separate tab.

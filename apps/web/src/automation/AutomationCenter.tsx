@@ -493,6 +493,17 @@ export function AutomationCenter(props: AutomationCenterProps) {
                           <span>{suggestion.request}</span>
                         </OctantButton>
                       ))}
+                      {/* The last card is the person's own: it opens the same
+                          dialog empty, and fills the grid's last row. */}
+                      <OctantButton
+                        className="automation-center__suggestion"
+                        onClick={() => setDescribeRequest("")}
+                        type="button"
+                        variant="bare"
+                      >
+                        <strong>Write your own</strong>
+                        <span>Say what to do and when, in your own words</span>
+                      </OctantButton>
                     </div>
                   </SurfaceSection>
                 ) : null}

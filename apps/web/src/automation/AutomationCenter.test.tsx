@@ -227,6 +227,16 @@ describe("AutomationCenter default surface", () => {
       "Every weekday at 9:00, summarise what changed in this Project overnight",
     );
   });
+
+  it("ends the suggestions with a card that opens the dialog for the person's own words", async () => {
+    const client = fakeClient({
+      list: vi.fn(async () => ({ kind: "automation-list" as const, items: [] })),
+    });
+    renderCenter({ client });
+
+    await userEvent.click(await screen.findByRole("button", { name: /Write your own/ }));
+    expect(screen.getByLabelText("What do you want automated?")).toHaveValue("");
+  });
 });
 
 describe("AutomationCenter row actions", () => {

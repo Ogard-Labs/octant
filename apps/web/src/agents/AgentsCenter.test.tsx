@@ -275,7 +275,9 @@ describe("AgentsCenter", () => {
     render(<AgentsCenter client={createClient({ center: vi.fn(async () => ({ items: [] })) })} />);
     const title = await screen.findByText("No agent runs yet");
     expect(title.closest("[role='status']")).toHaveClass("surface-empty");
-    expect(screen.getByText(/Agents a thread starts for part of its work/)).toBeVisible();
+    expect(
+      screen.getByText(/Agents appear here when a thread hands off part of its work/),
+    ).toBeVisible();
   });
 
   it("offers search and filters only once there are runs to filter", async () => {

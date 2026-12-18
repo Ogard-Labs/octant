@@ -67,7 +67,7 @@ export interface AgentsCenterProps {
     readonly projectId: ProjectId;
   }) => void;
   readonly onClose?: () => void;
-  /** The one action from an empty page: start a thread, where agents begin. */
+  /** Unused by the page: an empty Runs or Graph says when agents appear rather than offering Start a thread. */
   readonly onStartThread?: () => void;
   readonly narrow?: boolean;
   readonly projectNames?: ReadonlyMap<string, string>;
@@ -250,7 +250,6 @@ export function AgentsCenter(props: AgentsCenterProps) {
                   controls={controls}
                   graph={showGraph}
                   onOpenThread={props.onOpenThread}
-                  onStartThread={props.onStartThread}
                   projectNames={props.projectNames ?? new Map()}
                   providerLabels={props.providerLabels ?? new Map()}
                   onSelect={(runId) => controller.select(runId)}
@@ -403,7 +402,6 @@ function AgentsCenterListBody(props: {
   /** The Graph tab is showing, so an empty page says what the graph would draw. */
   readonly graph?: boolean;
   readonly onOpenThread?: AgentsCenterProps["onOpenThread"];
-  readonly onStartThread?: (() => void) | undefined;
   readonly projectNames: ReadonlyMap<string, string>;
   readonly providerLabels: ReadonlyMap<string, string>;
   readonly onSelect: (runId: string) => void;
@@ -453,26 +451,13 @@ function AgentsCenterListBody(props: {
                 </OctantButton>
               ),
             }
-          : props.onStartThread === undefined
-            ? {}
-            : {
-                action: (
-                  <OctantButton
-                    onClick={props.onStartThread}
-                    size="sm"
-                    type="button"
-                    variant="outline"
-                  >
-                    Start a thread
-                  </OctantButton>
-                ),
-              })}
+          : {})}
         detail={
           hasActiveFilters
             ? "Clear or adjust the active filters to see other runs."
             : props.graph === true
               ? "The graph draws each agent under the thread that started it."
-              : "Agents a thread starts for part of its work list here."
+              : "Agents appear here when a thread hands off part of its work."
         }
         icon={<Bot size={20} />}
         title={

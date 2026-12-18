@@ -250,7 +250,6 @@ describe("the To-dos page", () => {
 
 describe("the To-dos page layout", () => {
   it("shows an empty list as a centred empty state with only the add field above it", async () => {
-    const user = userEvent.setup();
     const host = fakeHost();
     render(<Page client={host.client} />);
 
@@ -258,8 +257,8 @@ describe("the To-dos page layout", () => {
     expect(screen.getByText("Hand a to-do to an agent when you are ready.")).toBeVisible();
     const field = screen.getByRole("textbox", { name: "New to-do" });
     expect(field).toBeVisible();
-    await user.click(screen.getByRole("button", { name: "Write a to-do" }));
-    expect(field).toHaveFocus();
+    // The add field is the way in: the empty state repeats it with no button.
+    expect(screen.queryByRole("button", { name: "Write a to-do" })).toBeNull();
     expect(screen.queryByRole("group", { name: "Show to-dos" })).toBeNull();
     expect(screen.queryByRole("button", { name: /^Filter/ })).toBeNull();
   });

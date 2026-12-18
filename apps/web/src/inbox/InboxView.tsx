@@ -358,18 +358,21 @@ export function InboxView(props: InboxViewProps) {
             )}
           </OctantTabsList>
           {activeTab !== "Needs you" ? null : (
-            <OctantIconButton
+            <OctantButton
               aria-expanded={filtersOpen}
-              className="work-list__icon-button"
-              label="Inbox filters"
+              aria-label="Inbox filters"
+              className="inbox-page__filter"
               onClick={() => setFiltersOpen(!filtersOpen)}
+              size="sm"
               type="button"
+              variant="ghost"
             >
               <Filter aria-hidden="true" size={16} />
+              <span>Filter</span>
               {filter === "all" ? null : (
                 <OctantStatusDot small tone="accent" className="work-list__active-dot" />
               )}
-            </OctantIconButton>
+            </OctantButton>
           )}
         </div>
         <InboxCard

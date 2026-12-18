@@ -63,6 +63,22 @@
   font-size: var(--octant-ui-font-size);
 }
 
+/* With no other source the one tab is the list's heading, not a control to
+   pick: it drops the tab's fill and hover, and keeps its role and count. */
+.inbox-page__toolbar [role="tablist"] > [role="tab"]:only-child {
+  padding-inline: 0;
+  background: transparent;
+  color: var(--oct-fg);
+  pointer-events: none;
+}
+
+/* Filter is named, as on Artifacts; its dot marks a filter in use. */
+.inbox-page__filter {
+  position: relative;
+  gap: var(--oct-space-1);
+  color: var(--oct-fg-2);
+}
+
 .inbox-card {
   min-width: 0;
 }

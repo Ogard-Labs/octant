@@ -298,8 +298,8 @@ A to-do may be started again; each start adds a link.
 - **Empty.** A list that was read and holds no to-do draws no toolbar: under
   quick add the page shows the shared empty state centred, with the To-dos
   mark, "No to-dos yet", one sentence saying a to-do can be handed to an
-  agent, and one action, **Write a to-do**, that puts the cursor in the add
-  field. The add field's **Add** is the page's solid button. When to-dos exist but the filters hide them, the
+  agent, and no button: the add field directly above is the way in, and a
+  second control for the same thing read as two ways to do it. The add field's **Add** is the page's solid button. When to-dos exist but the filters hide them, the
   toolbar stays and one quiet line reads "No to-do matches these filters."
   (maintainer request, 2026-11-16).
 
