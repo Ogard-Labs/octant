@@ -36,6 +36,7 @@ import { SettingsFormDialog } from "../settings/SettingsFormDialog";
 import { useAgentEndpoints, type AgentEndpointSources } from "./agentEndpoints";
 import { ConnectAnApp } from "./ConnectAnApp";
 import { SignedInApps, SignInCodePanel, type SignInCodeShown } from "./SignInApp";
+import "./agent-grant-dialog.css";
 
 /**
  * A key that has just claimed a connection code waits for the person to
