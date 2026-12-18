@@ -184,9 +184,11 @@ heading and the Quit button stay in view however long the reason is), and one
 Quit button. It names no log, because the reason is written only to stderr and
 a person who opened the app from the Dock cannot read that; the reason is
 selectable text in the window. The window stands in front and takes focus:
-it is owned by the launch window when that window is on screen, so the launch
-window's own "Octant could not start" never covers the reason (a packaged
-launch opened the reason behind it, 2026-12-17). A refused data folder is named with its path
+it is owned by the launch window, whether that window is on screen already or
+opens after it, so the launch window's own "Octant could not start" never
+covers the reason (a packaged launch opened the reason behind it, 2026-12-17,
+and a start refused before the launch window's first paint still did on
+2026-12-18). A refused data folder is named with its path
 and what to change, never by the check's code: until 2026-11-29 a data folder
 made with the system's default permissions (0755) read "Octant host path
 validation failed (unsafe-mode)" with only Quit (maintainer request). For that

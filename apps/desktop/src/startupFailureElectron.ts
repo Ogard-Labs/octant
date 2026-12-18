@@ -13,12 +13,12 @@ import {
 //
 // `front` is for a failure that ends the app. The launch window stays on
 // screen saying only "Octant could not start", and a packaged launch opened the
-// window that says why behind it (2026-12-17), so that window is owned by the
-// visible launch window, which keeps it above it, and takes focus when shown.
+// window that says why behind it (2026-12-17). So that window is owned by a
+// visible window of the app, which keeps it above that window, and takes focus
+// when shown. A start refused before the launch window's first paint showed
+// this window first and the launch window then opened over it (packaged app,
+// 2026-12-18), so a window shown later becomes the owner too.
 function createStartupFailureWindow(title: string, front = false): StartupFailureWindow {
-  const owner = front
-    ? BrowserWindow.getAllWindows().find((other) => !other.isDestroyed() && other.isVisible())
-    : undefined;
   const window = new BrowserWindow({
     width: 520,
     height: 260,
@@ -29,7 +29,6 @@ function createStartupFailureWindow(title: string, front = false): StartupFailur
     maximizable: false,
     fullscreenable: false,
     show: false,
-    ...(owner === undefined ? {} : { parent: owner }),
     webPreferences: {
       sandbox: true,
       contextIsolation: true,
@@ -38,13 +37,35 @@ function createStartupFailureWindow(title: string, front = false): StartupFailur
     },
   });
   window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  const standInFront = () => {
+    if (window.isDestroyed()) return;
+    if (window.getParentWindow() === null) {
+      const owner = BrowserWindow.getAllWindows().find(
+        (other) => other !== window && !other.isDestroyed() && other.isVisible(),
+      );
+      if (owner !== undefined) window.setParentWindow(owner);
+    }
+    window.moveTop();
+    window.focus();
+  };
+  if (front) {
+    const standOver = (other: BrowserWindow) => {
+      if (other === window) return;
+      other.on("show", () => {
+        if (!window.isDestroyed() && window.isVisible()) standInFront();
+      });
+    };
+    for (const other of BrowserWindow.getAllWindows()) standOver(other);
+    const onCreated = (_event: unknown, other: BrowserWindow) => standOver(other);
+    app.on("browser-window-created", onCreated);
+    window.once("closed", () => app.off("browser-window-created", onCreated));
+  }
   return {
     load: (url) => window.loadURL(url),
     show: () => {
       window.show();
       if (!front) return;
-      window.moveTop();
-      window.focus();
+      standInFront();
       if (process.platform === "darwin") app.focus({ steal: true });
     },
     onNavigate: (listener) => {
