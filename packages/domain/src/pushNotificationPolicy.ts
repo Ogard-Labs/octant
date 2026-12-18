@@ -455,11 +455,18 @@ export function genericPushAlert(
 ): CheckedPushMessageV2 {
   if (message.type !== "alert") return message;
   const { threadId, mode, ...alert } = message.alert;
+  // The native clients reserve this exact pair for an unavailable secret
+  // check. Never promote that fallback to a checked, actionable update.
+  const fallback =
+    alert.title === REMOTE_PUSH_PLACEHOLDER_ALERT.title &&
+    alert.body === REMOTE_PUSH_PLACEHOLDER_ALERT.body;
   return brand({
     type: "alert",
     alert: {
       ...alert,
-      ...REMOTE_PUSH_PLACEHOLDER_ALERT,
+      ...(fallback
+        ? REMOTE_PUSH_PLACEHOLDER_ALERT
+        : { title: "Octant", body: "Open Octant to see the update." }),
       ...(!hideThread && threadId !== undefined
         ? { threadId, ...(mode === undefined ? {} : { mode }) }
         : {}),

@@ -26,6 +26,15 @@ if let link = raw["isAbout"] as? [String: String],
   FileHandle.standardOutput.write(Data("{\"about\":\(about)}\n".utf8))
   exit(0)
 }
+if raw["defaultTap"] as? Bool == true, let alert = parsed {
+  let link = DirectNotificationParser.responseLink(
+    kind: alert.kind, hostId: alert.hostId, deepLink: alert.deepLink,
+    categoryIdentifier: alert.category?.identifier ?? "", actionIdentifier: nil,
+    forgottenHosts: forgotten)
+  let result = ["tap": link ?? "", "category": alert.category?.rawValue ?? ""]
+  FileHandle.standardOutput.write(try! JSONSerialization.data(withJSONObject: result))
+  exit(0)
+}
 let output: [String: String] =
   parsed.map {
     [

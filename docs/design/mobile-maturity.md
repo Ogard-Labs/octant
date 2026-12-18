@@ -990,7 +990,8 @@ is selected.
 The privacy boundary is one approved local pairing. The pilot must never
 notify another pairing, even on a host with previous registrations or a hub
 grant. APNs and FCM still receive the token, host ID, fixed kind and transport
-metadata. Pilot alerts use **Octant** and **A paired computer has an update**.
+metadata. Checked pilot alerts use **Octant** and **Open Octant to see the update.**
+The reserved safety placeholder still applies when the secret check cannot run.
 They carry no thread ID or mode, so taps use the paired computer or a fixed
 list. Live status and both directions of forwarding are blocked. A delegated
 token cannot prove a local pairing. Ordinary alerts also use generic text by

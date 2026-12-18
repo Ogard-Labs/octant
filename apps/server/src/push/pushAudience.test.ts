@@ -36,6 +36,7 @@ const message = buildPushAlert({
 });
 const test = buildPushAlert({ ...base, source: "test" });
 const pilot = { mode: "pilot", deviceIds: [deviceId] };
+const genericCopy = { title: "Octant", body: "Open Octant to see the update." };
 const roots: string[] = [];
 afterEach(() => {
   for (const path of roots.splice(0)) rmSync(path, { recursive: true, force: true });
@@ -127,7 +128,7 @@ describe("host phone audience", () => {
     expect(send).toHaveBeenCalledTimes(2);
     expect(send).toHaveBeenCalledWith(
       expect.objectContaining({
-        message: { type: "alert", alert: expect.objectContaining(REMOTE_PUSH_PLACEHOLDER_ALERT) },
+        message: { type: "alert", alert: expect.objectContaining(genericCopy) },
       }),
     );
     expect(JSON.stringify(send.mock.calls)).not.toMatch(/Private|private-thread|threadId|"mode"/);
@@ -153,6 +154,27 @@ describe("host phone audience", () => {
       reason: "off",
     });
   });
+  it("keeps the safety placeholder when the host could not check its secrets", async () => {
+    const fallback = buildPushAlert({
+      ...base,
+      source: "thread",
+      kind: "approval-needed",
+      threadId: "private-thread",
+      mode: "code",
+      threadTitles: true,
+      heldSecrets: { status: "unavailable" },
+    });
+    for (const policy of [pilot, undefined]) {
+      const { transport, send } = setup(policy);
+      await transport.send({ destination, message: fallback });
+      expect(send).toHaveBeenCalledWith(
+        expect.objectContaining({
+          message: { type: "alert", alert: expect.objectContaining(REMOTE_PUSH_PLACEHOLDER_ALERT) },
+        }),
+      );
+      if (policy) expect(JSON.stringify(send.mock.calls)).not.toContain("private-thread");
+    }
+  });
   it("restricts Android on the same host even with forwarding granted", async () => {
     const { transport, send, hand } = setup(pilot, true);
     const android = { ...destination, platform: "android" } as const;
@@ -161,7 +183,7 @@ describe("host phone audience", () => {
     expect(send).toHaveBeenCalledOnce();
     expect(send).toHaveBeenCalledWith({
       destination: android,
-      message: { type: "alert", alert: expect.objectContaining(REMOTE_PUSH_PLACEHOLDER_ALERT) },
+      message: { type: "alert", alert: expect.objectContaining(genericCopy) },
     });
     expect(hand).not.toHaveBeenCalled();
   });
@@ -186,7 +208,7 @@ describe("host phone audience", () => {
     expect(hand).toHaveBeenCalledOnce();
     expect(send).toHaveBeenCalledOnce();
     const generic = expect.objectContaining({
-      message: { type: "alert", alert: expect.objectContaining(REMOTE_PUSH_PLACEHOLDER_ALERT) },
+      message: { type: "alert", alert: expect.objectContaining(genericCopy) },
     });
     expect(send).toHaveBeenCalledWith(generic);
     expect(hand).toHaveBeenCalledWith(generic, undefined);

@@ -13,6 +13,7 @@ import { decodeStableHostId, type UtcTimestamp } from "@octant/contracts";
 import {
   buildLiveStatusPushMessage,
   buildPushAlert,
+  genericPushAlert,
 } from "@octant/domain/push-notification-policy";
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "..");
@@ -22,6 +23,37 @@ const hostId = decodeStableHostId("11111111-1111-4111-8111-111111111111");
 const threadId = "00000000-0000-4000-8000-000000000001";
 const collapseId = "q2HnS1wZcV0k3fA8uYt7Rg";
 const occurredAt = "2026-11-28T12:00:00.000Z" as UtcTimestamp;
+
+function genericThread(pilot: boolean, canCheck = true) {
+  const checked = buildPushAlert({
+    source: "thread",
+    kind: "approval-needed",
+    hostId,
+    threadId,
+    mode: "code",
+    computerLabel: "Private computer",
+    threadTitle: "Private thread",
+    threadTitles: pilot,
+    collapseId,
+    sequence: 1,
+    occurredAt,
+    heldSecrets: canCheck ? { status: "ready", values: [] } : { status: "unavailable" },
+  });
+  const redacted = genericPushAlert(checked, pilot);
+  if (redacted.type !== "alert") throw new Error("expected an alert");
+  const { version, kind, hostId: computer, threadId: thread, mode, title, body } = redacted.alert;
+  return {
+    octant: {
+      v: version,
+      kind,
+      hostId: computer,
+      ...(thread === undefined ? {} : { threadId: thread }),
+      ...(mode === undefined ? {} : { mode }),
+    },
+    title,
+    body,
+  };
+}
 
 const scratch = mkdtempSync(join(tmpdir(), "octant-direct-push-phone-"));
 afterAll(() => {
@@ -124,6 +156,24 @@ describe("phone native direct v2 push parsers", () => {
         deepLink: `octant://hosts/${hostId}/threads/code/${threadId}`,
         category: "review",
       });
+
+      // Intentional generic text preserves a default tap. The reserved safety
+      // placeholder is not actionable, even when it carries valid routing IDs.
+      const pilot = genericThread(true);
+      expect(run({ ...pilot, defaultTap: true })).toEqual({
+        tap: `octant://hosts/${hostId}`,
+        category: "",
+      });
+      expect(run({ ...genericThread(false), defaultTap: true })).toEqual({
+        tap: `octant://hosts/${hostId}/threads/code/${threadId}`,
+        category: "review",
+      });
+      expect(run({ ...pilot, forgottenHosts: [hostId] })).toEqual({ status: "placeholder" });
+      expect(run({ ...pilot, octant: { ...pilot.octant, mode: "code" } })).toEqual({
+        status: "placeholder",
+      });
+      for (const hidden of [true, false])
+        expect(run(genericThread(hidden, false))).toEqual({ status: "placeholder" });
 
       // Forgotten host is hidden behind generic placeholder.
       expect(
@@ -331,6 +381,27 @@ describe("phone native direct v2 push parsers", () => {
           execFileSync("java", ["-jar", jar, ...args], { encoding: "utf8" }).trim(),
         ) as Record<string, string>;
 
+      const args = (pilot: boolean, canCheck = true) => {
+        const { octant, title, body } = genericThread(pilot, canCheck);
+        return Object.entries({ ...octant, title, body }).map(([key, value]) => `${key}=${value}`);
+      };
+      expect(run(args(true))).toMatchObject({
+        status: "parsed",
+        deepLink: `octant://hosts/${hostId}`,
+        category: "",
+      });
+      expect(run(args(false))).toMatchObject({
+        status: "parsed",
+        deepLink: `octant://hosts/${hostId}/threads/code/${threadId}`,
+        category: "review",
+      });
+      expect(run([...args(true), `__forgotten=${hostId}`])).toEqual({ status: "placeholder" });
+      expect(run([...args(true), "mode=code"])).toEqual({ status: "placeholder" });
+      // The Android parser suppresses named actions on the reserved placeholder.
+      expect(run(args(false, false))).toMatchObject({
+        category: "",
+        body: "A paired computer has an update",
+      });
       expect(
         run([
           "v=2",
